@@ -153,8 +153,17 @@ describe("the finish day", () => {
       status: "approved",
       finish_by: "2026-12-24T03:00:00Z",
     } as const;
-    assert.equal(finishDayOf(by, NEW_YORK, NOW).text, "Wed 23 Dec");
-    assert.equal(finishDayOf(by, "Asia/Tokyo", NOW).text, "Thu 24 Dec");
+    assert.equal(finishDayOf(by, NEW_YORK, NOW).text, "Wed 23");
+    assert.equal(finishDayOf(by, "Asia/Tokyo", NOW).text, "Thu 24");
+  });
+
+  it("names its month only when that isn't the site's month now", () => {
+    const finish = (finish_by: string, timeZone = NEW_YORK) =>
+      finishDayOf({ status: "approved", finish_by }, timeZone, NOW).text;
+    const newYear = "2027-01-01T03:00:00Z";
+    assert.equal(finish(newYear), "Thu 31");
+    assert.equal(finish(newYear, "Asia/Tokyo"), "Fri 1 Jan");
+    assert.equal(finish("2025-12-23T15:00:00Z"), "Tue 23 Dec");
   });
 
   it("is late once its time has passed, unless the work is over", () => {
@@ -290,6 +299,21 @@ describe("a row's one state", () => {
         label.startsWith("Permit") || status === "cancelled",
       );
     });
+
+  it("draws the unmet check's own icon", () => {
+    const icon = (name: string) =>
+      rowStateOf({ status: "approved", readiness: [check(name)] } as never)
+        .icon;
+    assert.deepEqual(
+      [
+        "permit_or_lockout",
+        "parts_kitted",
+        "machine_available",
+        "tools_or_contractor_booked",
+      ].map(icon),
+      ["lock", "cube", "machine-access", "vendor"],
+    );
+  });
 });
 
 describe("a row's third line", () => {

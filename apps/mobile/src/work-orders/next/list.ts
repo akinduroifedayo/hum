@@ -36,6 +36,7 @@ import {
 } from "../model.ts";
 import { readinessLineOf } from "../readiness.ts";
 import type { WorkOrderNode } from "../store.ts";
+import { checkIcon } from "./readiness-model.ts";
 
 export type ListTab = "open" | "waiting" | "closed";
 export const listSorts = ["finish", "priority", "title", "code"] as const;
@@ -111,13 +112,19 @@ export function byFinish(now: number) {
     Date.parse(a.finish_by) - Date.parse(b.finish_by);
 }
 
+/** `Wed 23`, with its month only when that isn't the site's month now. */
 export function finishDayOf(
   order: { status: WorkOrderStatus; finish_by: string },
   timeZone: string,
   now: number,
-): { text: string; late: boolean } {
+): { text: string; full: string; late: boolean } {
+  const day = siteToday(new Date(order.finish_by), timeZone);
+  const full = dayLabel(day);
+  const thisMonth =
+    day.slice(0, 7) === siteToday(new Date(now), timeZone).slice(0, 7);
   return {
-    text: dayLabel(siteToday(new Date(order.finish_by), timeZone)),
+    text: thisMonth ? full.slice(0, full.lastIndexOf(" ")) : full,
+    full,
     late: isLate(order, now),
   };
 }
@@ -257,7 +264,7 @@ export function unmetState(order: Checked): RowState | null {
       ? t("mobile.workQueue.otherChecks", { count: unmet.length - 1 })
       : "";
   return {
-    icon: permit ? "lock" : "warning",
+    icon: checkIcon[first],
     label: `${checkWord(first)}${more}`,
     tone: "amber",
   };
@@ -390,7 +397,7 @@ export function workRowOf(
     title: unbroken(order.title),
     cancelled: order.status === "cancelled",
     priority: isLocked(order.status) ? null : order.priority,
-    day,
+    day: { text: day.text, late: day.late },
     where: asset?.name || unbroken(metaLine(location, large)),
     state: rowStateOf(order),
     lead: lead && initials(lead),
@@ -400,8 +407,8 @@ export function workRowOf(
       codeOf(order),
       order.title,
       day.late
-        ? t("mobile.next.list.late", { day: day.text })
-        : t("mobile.next.list.finish", { day: day.text }),
+        ? t("mobile.next.list.late", { day: day.full })
+        : t("mobile.next.list.finish", { day: day.full }),
       workOrderStatusLabels[order.status],
       hold &&
         t("mobile.next.list.heldFor", {

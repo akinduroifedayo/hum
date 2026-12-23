@@ -52,7 +52,7 @@ export interface NextCheck {
   } | null;
 }
 
-const icons: Record<ReadinessCheckName, IconName> = {
+export const checkIcon: Record<ReadinessCheckName, IconName> = {
   permit_or_lockout: "lock",
   parts_kitted: "cube",
   machine_available: "machine-access",
@@ -113,7 +113,7 @@ export function nextChecksOf(
       check: row.check,
       label: row.label,
       met: row.met,
-      icon: row.met ? "check" : icons[row.check],
+      icon: row.met ? "check" : checkIcon[row.check],
       reason,
       by: setBack,
       note: row.note,
