@@ -9453,4 +9453,7 @@ export const web = {
   "web.orderPage.moveDown": "Move down",
   "web.orderPage.checklistActions": "Checklist actions",
   "web.orderPage.noneYet": "None yet",
+  "web.orderPage.sort": "Sort",
+  "web.orderPage.byFinish": "Finish time",
+  "web.orderPage.view": "{view} {count}",
 } as const satisfies Catalog;

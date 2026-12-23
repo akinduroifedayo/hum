@@ -130,6 +130,7 @@ import { createGuestsApi } from "../guest-api.ts";
 import { ShortagePurchaseDialog } from "../LivePurchaseDraft.tsx";
 import { AssetPicture } from "../locations/AssetPicture.tsx";
 import { AssetStatePill } from "../locations/AssetStatePill.tsx";
+import { lookIsNext } from "../look.ts";
 import { mediaCopy } from "../media-copy.ts";
 import {
   closeWaits,
@@ -144,6 +145,7 @@ import { copyText } from "../people/CopyLink.tsx";
 import { BreakInPill } from "../planner/BreakIn.tsx";
 import { PlannerWeekPage } from "../planner/PlannerWeekPage.tsx";
 import { provenancePoints } from "../pm-meter-copy.ts";
+import { LeaveDialog } from "../priority/PrioritySettingsPage.tsx";
 import { readinessCopy } from "../readiness-copy.ts";
 import {
   mayChooseChecks,
@@ -186,6 +188,7 @@ import { isFilterShortcut, type Layout } from "../shell-model.ts";
 import { statesCopy } from "../states-copy.ts";
 import { loadFailureBody } from "../states-model.ts";
 import type { TriageApi } from "../triage-api.ts";
+import { draftLeaveIntro, unsavedDraft } from "../unsaved-draft.ts";
 import { holdCopy } from "../work-order-hold-copy.ts";
 import {
   HOLD_GUARD_MS,
@@ -285,6 +288,9 @@ import {
   QueueLayout,
   UnmetChecks,
 } from "./QueueControls.tsx";
+import { QueuePane } from "./QueuePane.tsx";
+import { groupsByFinish, queueList } from "./queue-groups.ts";
+import { filtersBeyondTab } from "./queue-tabs.ts";
 import {
   LeadAction,
   NextStepBlock,
@@ -293,6 +299,7 @@ import {
   useRecordWidth,
 } from "./RecordPage.tsx";
 import { RecordSkeleton } from "./RecordSkeleton.tsx";
+import { useArrowFollow } from "./useArrowFollow.ts";
 import { VoiceNote } from "./VoiceNote.tsx";
 import { StatusPill } from "./WorkOrderStatusPill.tsx";
 /** What the person chose here, kept for a Back or Forward's fresh mount (#768). */
@@ -424,6 +431,8 @@ export function WorkOrdersPage({
   const recordWidth = useRecordWidth();
   const recordLayout = recordLayoutOf(recordWidth);
   const pinned = recordLayout.leadButton === "bar";
+  const next = lookIsNext();
+  const listBeside = next && (recordWidth === "wide" || recordWidth === "mid");
   const noRead = noReadOf(session);
   const reads = noRead === null;
   const [restored] = useState(() =>
@@ -523,6 +532,17 @@ export function WorkOrdersPage({
   };
   const [wideQueue, setWideQueue] = useState(restored?.wideQueue ?? false);
   const [resumeFocusFor, setResumeFocusFor] = useState<string | null>(null);
+  const showFromList = useCallback((id: string) => {
+    setOpenedFrom("list");
+    setSelected(id);
+  }, []);
+  const arrows = useArrowFollow({
+    selected,
+    details,
+    loadDetail,
+    onShow: showFromList,
+  });
+  const { loadedAhead } = arrows;
   const checklist = useChecklist(api, reads ? selected : null, online);
   const checklistState =
     checklist.load.kind === "loaded"
@@ -640,8 +660,8 @@ export function WorkOrdersPage({
     setTimeEntry(null);
     setClosingOut(null);
     setMissingChecklistFor(null);
-    if (selected !== null) loadDetail(selected);
-  }, [selected, loadDetail]);
+    if (selected !== null && !loadedAhead(selected)) loadDetail(selected);
+  }, [selected, loadDetail, loadedAhead]);
 
   // The site's close-out lists and required fields (#162), kept once read.
   const loadCloseOutSetting = useCallback(async () => {
@@ -820,6 +840,10 @@ export function WorkOrdersPage({
     if (asset) return [asset.code, asset.name].filter(Boolean).join(" · ");
     return placeById.get(w.location_id)?.name ?? words.none;
   };
+  const drawingOf = (w: WorkOrder) => {
+    const type = w.asset_id && assetById.get(w.asset_id)?.asset_type_id;
+    return (type && assetTypes.get(type)?.drawing) || null;
+  };
   /** The queue card's line 3: the asset's code, or the place when there is none. */
   const placeCode = (w: WorkOrder) => {
     const asset = w.asset_id ? assetById.get(w.asset_id) : undefined;
@@ -848,6 +872,19 @@ export function WorkOrdersPage({
   const tabular = recordWidth !== "narrow" && recordWidth !== "phone";
   const activeDisplay = tabular ? display : defaultOrderDisplay;
   const register = useOrderRegister(listed.rows, activeDisplay);
+  // Folding a group is the table's own; the list beside a record has no folds.
+  const unfolded = activeDisplay.group
+    ? register.body.flatMap((group) => group.subRows.map((r) => r.original))
+    : listed.rows;
+  const byFinish = groupsByFinish({
+    view: shown,
+    sorted: filters.sort !== null,
+    narrowed: filtersBeyondTab(shown, filters, chosen),
+    searching: query.trim() !== "",
+    grouped: activeDisplay.group !== null,
+  });
+  const queue = queueList(unfolded, byFinish, new Date(nowIso), site.time_zone);
+  const listOrders = listBeside ? queue.orders : register.orders;
   const narrowed =
     filters.mine ||
     chosen.length > 0 ||
@@ -859,8 +896,8 @@ export function WorkOrdersPage({
     setChosen([]);
     setFilters({ ...initialQueue, sort: filters.sort });
   };
-  const queueOpen = compact ? drawer.open : wideQueue;
-  const beside = !compact && wideQueue;
+  const queueOpen = next ? listBeside : compact ? drawer.open : wideQueue;
+  const beside = next ? listBeside : !compact && wideQueue;
   useLayoutEffect(() => {
     if (!selected) return;
     const queue = drawerRef.current;
@@ -871,6 +908,7 @@ export function WorkOrdersPage({
     }
   }, [beside, selected]);
   const wideRecord =
+    !next &&
     !compact &&
     reads &&
     selected !== null &&
@@ -889,6 +927,10 @@ export function WorkOrdersPage({
     return () => document.removeEventListener("keydown", onKey);
   }, [wideRecord, filterRef]);
   const open = (id: string, from: OpenedFrom = "elsewhere") => {
+    if (next && selected !== null && from === "list") {
+      arrows.open(id);
+      return;
+    }
     setOpenedFrom(from);
     setSelected(id);
     if (queueOpen && !beside) closeQueue();
@@ -911,6 +953,15 @@ export function WorkOrdersPage({
     target.focus({ preventScroll: true });
     target.scrollIntoView({ block: "nearest" });
   }, [filterRef, selected, view]);
+  const enterRecord = arrows.entering && order !== null;
+  const entered = useEffectEvent(arrows.entered);
+  useEffect(() => {
+    if (!enterRecord) return;
+    document
+      .querySelector<HTMLElement>(".wo-record-sheet .wo-title")
+      ?.focus({ preventScroll: true });
+    entered();
+  }, [enterRecord]);
   // A menu row hands focus back to its trigger before it runs (the menu
   // part), so what has focus here is the button the dialog returns to.
   const openDialog = (next: WorkOrderDialog) => {
@@ -1539,7 +1590,48 @@ export function WorkOrdersPage({
       </>
     );
 
-  const tray = (
+  const tray = next ? (
+    <QueuePane
+      list={list}
+      rows={{
+        ...queue,
+        label: words.queueLabel(site.name),
+        selected,
+        tabRow: arrows.row,
+        now: new Date(nowIso),
+        timeZone: site.time_zone,
+        breakIn,
+        drawingOf,
+        placeCode,
+        isStopped,
+        onArrow: arrows.arrow,
+        onEnter: arrows.enter,
+        onOpen: openFromList,
+      }}
+      counts={listed}
+      shown={shown}
+      onShow={setShown}
+      filters={filters}
+      change={setFilters}
+      chosen={chosen}
+      onChoose={setChosen}
+      display={display}
+      onDisplay={setDisplay}
+      narrowed={narrowed}
+      searching={query.trim() !== ""}
+      clear={clearQueue}
+      search={
+        <Search query={query} filterRef={filterRef} onQuery={searchQueue} />
+      }
+      boards={boardSwitch(null)}
+      skeleton={<QueueSkeleton />}
+      filterRef={filterRef}
+      tabsAsMenu={recordWidth === "mid"}
+      online={online}
+      onNew={mayCreate ? () => openDialog({ kind: "new" }) : undefined}
+      onRetry={reload}
+    />
+  ) : (
     <Queue
       boardSwitch={boardSwitch(null)}
       siteName={site.name}
@@ -1923,47 +2015,53 @@ export function WorkOrdersPage({
     : null;
   const pager =
     order && recordLayout.pager
-      ? pagerOf(register.orders, order.id, openedFrom)
+      ? pagerOf(listOrders, order.id, listBeside ? "list" : openedFrom)
       : null;
   const menuEdit = inMenu.includes("edit") ? editOrder : undefined;
   const menuFollowUp = inMenu.includes("followUp") ? raiseFollowUp : undefined;
 
   return (
     <>
-      <div
-        className={`tray-scrim${queueOpen && !beside ? " is-open" : ""}`}
-        aria-hidden="true"
-        onClick={closeQueue}
-      />
-      <aside
-        ref={drawerRef}
-        id={drawerId}
-        className={
-          beside
-            ? "shell-tray wo-tray is-beside"
-            : `shell-tray wo-tray is-drawer${queueOpen ? " is-open" : ""}`
-        }
-        {...(beside ? {} : { role: "dialog", "aria-modal": true })}
-        aria-label={words.queueLabel(site.name)}
-        inert={!queueOpen}
-        onKeyDown={onDrawerKey}
-      >
-        {tray}
-      </aside>
+      {next ? null : (
+        <div
+          className={`tray-scrim${queueOpen && !beside ? " is-open" : ""}`}
+          aria-hidden="true"
+          onClick={closeQueue}
+        />
+      )}
+      {next && !listBeside ? null : (
+        <aside
+          ref={drawerRef}
+          id={drawerId}
+          className={
+            beside
+              ? "shell-tray wo-tray is-beside"
+              : `shell-tray wo-tray is-drawer${queueOpen ? " is-open" : ""}`
+          }
+          {...(beside ? {} : { role: "dialog", "aria-modal": true })}
+          aria-label={words.queueLabel(site.name)}
+          inert={!queueOpen}
+          onKeyDown={next ? undefined : onDrawerKey}
+        >
+          {tray}
+        </aside>
+      )}
       <main className="shell-sheet wo-sheet wo-record-sheet">
         <header className="sheet-head wo-head">
-          <button
-            ref={triggerRef}
-            type="button"
-            className="hum-btn hum-btn--secondary sheet-tray-button"
-            aria-description={beside ? words.closeQueue : words.openQueue}
-            aria-expanded={queueOpen}
-            aria-controls={drawerId}
-            onClick={beside ? closeQueue : openQueue}
-          >
-            <Icon id="doc" size={14} />
-            {words.queueButton(register.orders.length)}
-          </button>
+          {next ? null : (
+            <button
+              ref={triggerRef}
+              type="button"
+              className="hum-btn hum-btn--secondary sheet-tray-button"
+              aria-description={beside ? words.closeQueue : words.openQueue}
+              aria-expanded={queueOpen}
+              aria-controls={drawerId}
+              onClick={beside ? closeQueue : openQueue}
+            >
+              <Icon id="doc" size={14} />
+              {words.queueButton(register.orders.length)}
+            </button>
+          )}
           <nav aria-label={words.breadcrumb} className="at-crumbs-nav">
             <ol className="sheet-crumbs is-chevron at-crumbs wo-crumbs">
               <li>
@@ -2012,7 +2110,7 @@ export function WorkOrdersPage({
           ) : null}
           {pager ? <RecordPager pager={pager} onOpen={openFromList} /> : null}
           {order ? (
-            <div className="wo-actions">
+            <div className="wo-actions" inert={arrows.waiting}>
               {raiseFollowUp && !menuFollowUp ? (
                 <button
                   type="button"
@@ -2062,7 +2160,12 @@ export function WorkOrdersPage({
             </div>
           ) : null}
         </header>
-        <div ref={recordBody} className="wo-body" key={selected}>
+        <div
+          ref={recordBody}
+          className="wo-body"
+          key={selected}
+          inert={arrows.waiting}
+        >
           {!online && order && !isLocked(order.status) && !closing ? (
             <div className="wo-note" role="status">
               <Icon id="wifi-off" size={16} />
@@ -2413,7 +2516,7 @@ export function WorkOrdersPage({
           )}
         </div>
         {order && pinned ? (
-          <div ref={pinActionBar} className="wo-bar">
+          <div ref={pinActionBar} className="wo-bar" inert={arrows.waiting}>
             {barPrimary === "resume" ? (
               resumeAction
             ) : pinnedButton ? (
@@ -2480,6 +2583,13 @@ export function WorkOrdersPage({
         />
       ) : null}
       {dialogs}
+      {arrows.asking ? (
+        <LeaveDialog
+          intro={draftLeaveIntro(unsavedDraft() ?? "close-out")}
+          onStay={arrows.stay}
+          onLeave={arrows.leave}
+        />
+      ) : null}
       {holdDialogOpen && order && isHoldable(order.status) ? (
         <PutOnHoldDialog
           order={order as WorkOrder & { status: HoldableStatus }}
@@ -2678,6 +2788,21 @@ function ListSentAt({ at }: { at: string }) {
       <span className="wo-mono">{at}</span>
       {text.slice(i + at.length)}
     </>
+  );
+}
+
+function QueueSkeleton() {
+  return (
+    <div className="nq-list-skeleton" role="status" aria-busy="true">
+      <span className="sr-only">{words.loading}</span>
+      {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+        <span key={i} className="nq-skeleton-row">
+          <span className="hum-skeleton" />
+          <span className="hum-skeleton" />
+          <span className="hum-skeleton" />
+        </span>
+      ))}
+    </div>
   );
 }
 
