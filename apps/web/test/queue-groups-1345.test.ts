@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { WorkOrder } from "@hum/session";
 import {
-  byFinishTime,
   finishMark,
   groupsByFinish,
+  type QueueChoices,
   queueGroups,
   queueList,
 } from "../src/work-orders/queue-groups.ts";
@@ -187,15 +187,15 @@ describe("a choice wins over the grouping", () => {
 
   it("puts the soonest finish first inside a group", () => {
     const now = new Date("2026-12-22T15:00:00Z");
-    const rows = byFinishTime([
+    const rows = [
       order("sunday", "2026-12-27T15:00:00Z", { priority: 1 }),
       order("wednesday", "2026-12-23T15:00:00Z", { priority: 3 }),
       order("hours late", "2026-12-22T12:00:00Z", { priority: 1 }),
       order("days late", "2026-12-20T15:00:00Z", { priority: 3 }),
       order("also wednesday", "2026-12-23T15:00:00Z", { priority: 4 }),
-    ]);
+    ];
     assert.deepEqual(
-      queueList(rows, true, now, NEW_YORK).orders.map((row) => row.id),
+      queueList(rows, none, now, NEW_YORK).orders.map((row) => row.id),
       ["days late", "hours late", "wednesday", "also wednesday", "sunday"],
     );
   });
@@ -207,15 +207,36 @@ describe("a choice wins over the grouping", () => {
       order("late", "2026-12-20T15:00:00Z"),
     ];
     assert.deepEqual(
-      queueList(rows, true, now, NEW_YORK).orders.map((row) => row.id),
+      queueList(rows, none, now, NEW_YORK).orders.map((row) => row.id),
       ["late", "later"],
     );
-    const chosen = queueList(rows, false, now, NEW_YORK);
-    assert.equal(chosen.groups, null);
-    assert.deepEqual(
-      chosen.orders.map((row) => row.id),
-      ["later", "late"],
-    );
+  });
+
+  it("keeps the soonest finish first under a search or filter, without groups", () => {
+    const now = new Date("2026-12-22T15:00:00Z");
+    const rows = [
+      order("later", "2027-03-01T15:00:00Z"),
+      order("late", "2026-12-20T15:00:00Z"),
+    ];
+    const listed = (chosen: Partial<QueueChoices>) => {
+      const { groups, orders } = queueList(
+        rows,
+        { ...none, ...chosen },
+        now,
+        NEW_YORK,
+      );
+      assert.equal(groups, null);
+      return orders.map((row) => row.id);
+    };
+    for (const chosen of [{ narrowed: true }, { searching: true }])
+      assert.deepEqual(listed(chosen), ["late", "later"]);
+    for (const chosen of [
+      { sorted: true },
+      { grouped: true },
+      { view: "closed" },
+      { sorted: true, narrowed: true },
+    ] as const)
+      assert.deepEqual(listed(chosen), ["later", "late"]);
   });
 });
 

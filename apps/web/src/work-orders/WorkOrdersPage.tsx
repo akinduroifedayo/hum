@@ -262,7 +262,7 @@ import {
 } from "./QueueControls.tsx";
 import { QueuePane } from "./QueuePane.tsx";
 import { GroupedRows } from "./QueueRows.tsx";
-import { byFinishTime, groupsByFinish, queueList } from "./queue-groups.ts";
+import { queueList } from "./queue-groups.ts";
 import { filtersBeyondTab } from "./queue-tabs.ts";
 import {
   LeadAction,
@@ -660,9 +660,9 @@ export function WorkOrdersPage({
     if (reads && online) void loadCloseOutSetting();
   }, [reads, online, loadCloseOutSetting]);
 
-  // Tick operational durations once a minute (DESIGN.md: never animate, out of live regions).
+  // Tick operational durations and the finish groups once a minute, and on opening or
+  // leaving a job (DESIGN.md: never animate, out of live regions).
   useEffect(() => {
-    if (!selected) return;
     setNowIso(new Date().toISOString());
     const id = setInterval(() => setNowIso(new Date().toISOString()), 60_000);
     return () => clearInterval(id);
@@ -848,26 +848,21 @@ export function WorkOrdersPage({
   );
   const tabular = recordWidth !== "narrow" && recordWidth !== "phone";
   const activeDisplay = tabular ? display : defaultOrderDisplay;
-  const register = useOrderRegister(listed.rows, activeDisplay);
-  // Folding a group is the table's own; the list beside a record has no folds.
-  const unfolded = activeDisplay.group
-    ? register.body.flatMap((group) => group.subRows.map((r) => r.original))
-    : listed.rows;
-  const byFinish = groupsByFinish({
-    view: shown,
-    sorted: filters.sort !== null,
-    narrowed: filtersBeyondTab(shown, filters, chosen),
-    searching: query.trim() !== "",
-    grouped: activeDisplay.group !== null,
-  });
-  const finishOrder =
-    shown === "open" && filters.sort === null && activeDisplay.group === null;
-  const queue = queueList(
-    finishOrder ? byFinishTime(unfolded) : unfolded,
-    byFinish,
+  const finishing = queueList(
+    listed.rows,
+    {
+      view: shown,
+      sorted: filters.sort !== null,
+      narrowed: filtersBeyondTab(shown, filters, chosen),
+      searching: query.trim() !== "",
+      grouped: activeDisplay.group !== null,
+    },
     new Date(nowIso),
     site.time_zone,
   );
+  const register = useOrderRegister(finishing, activeDisplay, plan);
+  // Folding a group is the table's own; the list beside a record has no folds.
+  const queue = { ...finishing, orders: register.all };
   const listOrders = listBeside || !tabular ? queue.orders : register.orders;
   const narrowed =
     filters.mine ||
@@ -2690,7 +2685,7 @@ function WorkOrderList({
   timeZone: string;
   list: ReturnType<typeof useWorkOrders>["list"];
   rows: WorkOrder[];
-  /** The order and groups the narrow list shows. */
+  /** The order and groups the table and the narrow list show. */
   queue: ReturnType<typeof queueList>;
   breakIn: ReadonlySet<string>;
   counts: ReturnType<typeof queueOf>;
@@ -2903,7 +2898,6 @@ function WorkOrderList({
               filters={filters}
               change={change}
               dense={dense}
-              plan={plan}
               preview={(w) => {
                 const info = listPlanCells(w, plan);
                 return (
@@ -3111,7 +3105,7 @@ function WorkOrderList({
                       : "web.workQueue.ascending",
                     { column: words.columns[sort.column] },
                   )
-                : shown === "open" && !tabular
+                : shown === "open" && display.group === null
                   ? t("web.orderPage.soonestFirst")
                   : undefined,
             )}

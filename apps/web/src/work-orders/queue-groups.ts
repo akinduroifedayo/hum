@@ -62,20 +62,23 @@ export function queueGroups(
 }
 
 /** Soonest finish first, which is also longest late first. Ties keep their order. */
-export function byFinishTime(rows: readonly WorkOrder[]): WorkOrder[] {
+function byFinishTime(rows: readonly WorkOrder[]): WorkOrder[] {
   return [...rows].sort(
     (a, b) => Date.parse(a.finish_by) - Date.parse(b.finish_by),
   );
 }
 
-/** A chosen sort, filter, search or group wins, and closed work has no finish to wait for. */
-export function groupsByFinish(chosen: {
+/** What someone chose for the queue, by which of its controls. */
+export interface QueueChoices {
   view: "open" | "closed";
   sorted: boolean;
   narrowed: boolean;
   searching: boolean;
   grouped: boolean;
-}): boolean {
+}
+
+/** A chosen sort, filter, search or group wins, and closed work has no finish to wait for. */
+export function groupsByFinish(chosen: QueueChoices): boolean {
   return (
     chosen.view === "open" &&
     !chosen.sorted &&
@@ -85,15 +88,20 @@ export function groupsByFinish(chosen: {
   );
 }
 
-/** What the list shows, and the one order the pager and arrow keys follow. */
+/**
+ * What the list and the full-width table show, and the one order the pager and
+ * arrow keys follow. A search or filter drops the groups but not their order.
+ */
 export function queueList(
-  rows: readonly WorkOrder[],
-  byFinish: boolean,
+  rows: WorkOrder[],
+  chosen: QueueChoices,
   now: Date,
   timeZone: string,
-): { groups: QueueGroup[] | null; orders: readonly WorkOrder[] } {
-  if (!byFinish) return { groups: null, orders: rows };
-  const groups = queueGroups(rows, now, timeZone);
+): { groups: QueueGroup[] | null; orders: WorkOrder[] } {
+  const ordered = chosen.view === "closed" || chosen.sorted || chosen.grouped;
+  const orders = ordered ? rows : byFinishTime(rows);
+  if (!groupsByFinish(chosen)) return { groups: null, orders };
+  const groups = queueGroups(orders, now, timeZone);
   return { groups, orders: groups.flatMap((group) => group.rows) };
 }
 
