@@ -312,7 +312,7 @@ import {
   type StartHere,
   useJustStarted,
 } from "./RecordPanels.tsx";
-import { RecordSkeleton } from "./RecordSkeleton.tsx";
+import { RecordSkeleton, TitleSkeleton } from "./RecordSkeleton.tsx";
 import { useArrowFollow } from "./useArrowFollow.ts";
 import { VoiceNote } from "./VoiceNote.tsx";
 import { StatusPill } from "./WorkOrderStatusPill.tsx";
@@ -1896,6 +1896,7 @@ export function WorkOrdersPage({
         })
       : { kind: "none" as const };
   const loading = state === undefined || state.kind === "loading";
+  const failed = state?.kind === "failed";
   const block = leadBlockOf(lead, {
     myTimer,
     closing: closing || panelOpen,
@@ -1909,7 +1910,7 @@ export function WorkOrdersPage({
       reopenable ||
       holdPanel?.canResume === true,
     online,
-    loading,
+    loading: loading || (next && failed),
   });
   const shownBlock = header.lead === "shown" ? block : null;
   const barPrimary =
@@ -2047,7 +2048,7 @@ export function WorkOrdersPage({
       assetRetired={selectedAsset?.state === "retired"}
       inColumn={recordLayout.tabs === "column"}
       onEdit={editOrder}
-      editDisabled={!online}
+      offline={!online}
       onActivity={showActivity}
     />
   ) : (
@@ -2075,8 +2076,12 @@ export function WorkOrdersPage({
         timeZone={site.time_zone}
         onActivity={showActivity}
       />
+    ) : next && loading ? (
+      <TitleSkeleton />
     ) : null;
   const titleInHeader = recordLayout.actionsRow === "crumbs";
+  const offlineNote =
+    !online && order !== null && !isLocked(order.status) && !closing;
 
   const crumb = order
     ? crumbOf({
@@ -2220,11 +2225,11 @@ export function WorkOrdersPage({
             </nav>
           )}
           {titleInHeader ? title : null}
-          {order && detail ? (
+          {order && detail && !(next && failed) ? (
             <RecordSections key={order.id} body={recordBody} />
           ) : null}
           {pager ? <RecordPager pager={pager} onOpen={openFromList} /> : null}
-          {order ? (
+          {order && !(next && failed) ? (
             <div className="wo-actions" inert={arrows.waiting}>
               {raiseFollowUp && !menuFollowUp ? (
                 <button
@@ -2259,13 +2264,13 @@ export function WorkOrdersPage({
           key={selected}
           inert={arrows.waiting}
         >
-          {!online && order && !isLocked(order.status) && !closing ? (
+          {offlineNote ? (
             <div className="wo-note" role="status">
               <Icon id="wifi-off" size={16} />
               <p>{words.noConnectionBanner}</p>
             </div>
           ) : null}
-          {state?.kind === "stale" && order ? (
+          {state?.kind === "stale" && order && !(next && offlineNote) ? (
             <div className="wo-note" role="status">
               <Icon id="alert" size={16} />
               <div>
@@ -2285,7 +2290,7 @@ export function WorkOrdersPage({
               <p>{moveProblem}</p>
             </div>
           ) : null}
-          {detail && order && !(next && loading) ? (
+          {detail && order && !(next && (loading || failed)) ? (
             <CostSection
               onOpenOrder={onOpenPurchaseOrder}
               key={`cost-${order.id}`}
@@ -2619,13 +2624,16 @@ export function WorkOrdersPage({
               )}
             </CostSection>
           ) : state?.kind === "failed" ? (
-            <OpenFailed
-              notHere={state.failure.error === "not_found"}
-              tried={clockTime(state.tried, site.time_zone, true)}
-              offline={!online}
-              onBack={backToList}
-              onRetry={() => selected !== null && loadDetail(selected)}
-            />
+            <>
+              {next && !titleInHeader ? title : null}
+              <OpenFailed
+                notHere={state.failure.error === "not_found"}
+                tried={clockTime(state.tried, site.time_zone, true)}
+                offline={!online}
+                onBack={next ? null : backToList}
+                onRetry={() => selected !== null && loadDetail(selected)}
+              />
+            </>
           ) : (
             <>
               {next && !titleInHeader ? title : null}
@@ -4846,10 +4854,11 @@ function OpenFailed({
   notHere: boolean;
   tried: string;
   offline: boolean;
-  onBack: () => void;
+  /** Null where the record already shows the way back. */
+  onBack: (() => void) | null;
   onRetry: () => void;
 }) {
-  const back = (
+  const back = onBack && (
     <button
       type="button"
       className="hum-btn hum-btn--secondary"
@@ -4862,7 +4871,7 @@ function OpenFailed({
     return (
       <div className="wo-empty" role="alert">
         <h2 className="hum-type-title-section">{words.gone}</h2>
-        <div className="sheet-actions">{back}</div>
+        {back ? <div className="sheet-actions">{back}</div> : null}
       </div>
     );
   return (

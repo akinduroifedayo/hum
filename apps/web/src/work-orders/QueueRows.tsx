@@ -177,7 +177,13 @@ function QueueRow({
         onKeyDown={(event) => onKeyDown(event, order.id)}
         onMouseEnter={(event) => onCut(cutTitleOf(event.currentTarget))}
         onMouseLeave={() => onCut(null)}
-        onFocus={(event) => onCut(cutTitleOf(event.currentTarget))}
+        onFocus={(event) => {
+          // Focus can scroll the row into view, and a scroll hides the title.
+          const row = event.currentTarget;
+          requestAnimationFrame(() => {
+            if (document.activeElement === row) onCut(cutTitleOf(row));
+          });
+        }}
         onBlur={() => onCut(null)}
       >
         <span className="nq-tile" aria-hidden="true">

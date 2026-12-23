@@ -178,6 +178,9 @@
 [data-look="next"] .nq-list-empty p {
   margin: 0;
 }
+[data-look="next"] .nq-list-empty h2 {
+  color: var(--text-primary);
+}
 [data-look="next"] .wo-tray.is-beside .wo-queue {
   padding: 0;
   scroll-padding: 30px 0 0;
@@ -624,6 +627,13 @@
   margin: 0;
   font-size: 14px;
   line-height: 20px;
+}
+
+[data-look="next"] .wo-record-left > section > .wo-plan-head + .nq-synced {
+  margin: 0;
+}
+[data-look="next"] .wo-record-left > section > .nq-synced + .nq-none {
+  margin-top: -8px;
 }
 
 /* Checks before start */
@@ -1101,6 +1111,16 @@
   margin-bottom: calc(-1 * var(--nq-pad));
   border-bottom: 0;
 }
+/* Problem, cause and remedy read across, as they are answered. */
+@container co-section (width >= 34rem) {
+  [data-look="next"] .co-section :is(.co-picks, .co-read) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 16px;
+  }
+  [data-look="next"] .co-read > :nth-child(5):last-child {
+    grid-column: span 2;
+  }
+}
 [data-look="next"] .co-section .co-time {
   border-top: 0;
 }
@@ -1125,6 +1145,25 @@
   font-family: var(--font-sans);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
+}
+
+/* Reasons for a hold match the urgency choices in a new work order. */
+[data-look="next"] .wo-hold-reason-option {
+  padding-block: 0;
+  border-color: var(--border-hairline);
+  border-radius: 10px;
+}
+[data-look="next"] .wo-hold-reason-option.is-selected {
+  border-color: var(--tab-current-fg);
+  background: var(--tab-current-bg);
+}
+[data-look="next"] .wo-hold-reason-option.is-selected .wo-hold-option-icon {
+  color: var(--tab-current-fg);
+}
+@media (hover: hover) and (pointer: fine) {
+  [data-look="next"] .wo-hold-reason-option:not(.is-selected):hover {
+    border-color: var(--border-control);
+  }
 }
 
 [data-look="next"] .wo-time-section > .wo-muted {
@@ -1243,6 +1282,9 @@
   min-height: 42px;
   padding-block: 8px;
 }
+[data-look="next"] .wo-job .cost-rows[aria-hidden="true"] {
+  border-top: 0;
+}
 [data-look="next"] .wo-job .cost-rows > .cost-row:last-child {
   border-bottom: 0;
 }
@@ -1331,7 +1373,7 @@
 [data-look="next"] .nq-activity {
   margin-top: 8px;
   padding-top: 8px;
-  border-top: 1px solid var(--border-strong);
+  border-top: 1px solid var(--border-hairline);
 }
 [data-look="next"] .wo-record-left > .nq-details {
   padding-bottom: 8px;
@@ -1423,6 +1465,84 @@
   background: none;
 }
 
+/* A part of the record that didn't load, and the page's own notes */
+[data-look="next"]
+  :is(
+    .nq-panel-failed,
+    .wo-record .state-failed,
+    .nq-activity .at-rail-failed,
+    .nq-activity .comment-state:has(> [role="alert"])
+  ) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 16px;
+  padding: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
+[data-look="next"] .wo-record-left .cl-section > .state-failed {
+  padding-bottom: 12px;
+}
+[data-look="next"] .wo-record .state-failed > .state-failed-pill {
+  display: none;
+}
+[data-look="next"] .wo-record .state-failed > :is(h2, p) {
+  grid-column: 1;
+  font-size: 13px;
+  line-height: 18px;
+}
+[data-look="next"] .wo-record .state-failed > h2,
+[data-look="next"] .nq-panel-failed > p,
+[data-look="next"] .nq-activity .at-rail-failed > p,
+[data-look="next"]
+  .nq-activity
+  .comment-state
+  > [role="alert"]
+  > p:first-child {
+  margin: 0;
+  color: var(--text-primary);
+  font-weight: 500;
+}
+[data-look="next"] .wo-record .state-failed > .state-failed-actions {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  margin: 0;
+}
+[data-look="next"] .wo-body > .wo-note:not(.is-redline) {
+  border-color: var(--border-hairline);
+  border-radius: 10px;
+  background: var(--bg-sheet);
+}
+[data-look="next"] .wo-record .state-section-offline {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+[data-look="next"] .wo-record-left .cl-section > .state-section-offline {
+  padding-bottom: 12px;
+}
+[data-look="next"] .wo-body > .wo-empty {
+  justify-items: start;
+  margin: 0;
+  padding: 0;
+  text-align: left;
+}
+[data-look="next"] .wo-body > .wo-empty > .state-failed-pill {
+  justify-self: start;
+}
+[data-look="next"] .wo-body > .wo-empty > .wo-mono {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+[data-look="next"] .wo-job :is(.nq-link, .wo-link):disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
 /* The record while it loads, at the heights it will have */
 [data-look="next"] .nq-skeleton-panel {
   border: 1px solid var(--border-hairline);
@@ -1438,6 +1558,22 @@
 }
 [data-look="next"] .nq-skeleton-panel > span + span {
   border-top: 1px solid var(--border-hairline);
+}
+[data-look="next"] .nq-skeleton-title {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  box-sizing: border-box;
+  height: 52px;
+  padding-top: 6px;
+}
+[data-look="next"] .nq-skeleton-title > .hum-skeleton {
+  width: min(420px, 70%);
+  height: 20px;
+}
+[data-look="next"] .nq-skeleton-title > .hum-skeleton + .hum-skeleton {
+  width: min(300px, 50%);
+  height: 12px;
 }
 [data-look="next"] .nq-skeleton-facts > span {
   display: flex;

@@ -64,6 +64,7 @@ import {
   useCommentThread,
   type WebThread,
 } from "../comments/Thread.tsx";
+import { lookIsNext } from "../look.ts";
 import {
   type RequestWayIn,
   type WayInLink,
@@ -733,6 +734,9 @@ export function RecordActivity({
         </div>
       </>
     );
+  // One failure for the panel, with one Try again for both reads.
+  const threadFailed =
+    lookIsNext() && entriesFailed && !!thread?.failed && !thread.rows;
   const entriesFailure = entriesFailed ? (
     <div className="at-rail-failed" role="alert">
       <p>{words.activityFailed}</p>
@@ -740,7 +744,10 @@ export function RecordActivity({
         <button
           type="button"
           className="hum-btn hum-btn--secondary"
-          onClick={activity.retry}
+          onClick={() => {
+            activity.retry();
+            if (threadFailed) thread?.reload();
+          }}
         >
           {words.tryAgain}
         </button>
@@ -779,7 +786,9 @@ export function RecordActivity({
   return (
     <>
       {head}
-      {showComments ? <CommentThreadState thread={thread} /> : null}
+      {showComments && !threadFailed ? (
+        <CommentThreadState thread={thread} />
+      ) : null}
       {/* Beside a thread too, shown or hidden by the Kind (asset Work). */}
       {entriesFailure}
       {controls.withdrawError ? (

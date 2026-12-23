@@ -28,6 +28,7 @@ import {
 } from "react";
 import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
 import { createCaller, humFetch, writeSignal } from "../api-call.ts";
+import { lookIsNext } from "../look.ts";
 import { requesterReach } from "../requester-reach.ts";
 import { preparePhoto } from "../requests/photo.ts";
 import { type DraftPhoto, partOf, sha256Hex } from "../requests-model.ts";
@@ -699,7 +700,7 @@ export function CommentThreadState({ thread }: { thread: WebThread }) {
         onRetry={thread.reload}
       />
     );
-  if (thread.failed)
+  if (thread.failed && (thread.online || !lookIsNext()))
     return (
       <div className="comment-state">
         <div role="alert">

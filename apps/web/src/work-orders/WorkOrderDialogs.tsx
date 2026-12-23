@@ -62,6 +62,7 @@ import {
 } from "@/segmented-control.tsx";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
 import { critChip } from "../criticality-model.ts";
+import { lookIsNext } from "../look.ts";
 import { mediaCopy } from "../media-copy.ts";
 import { markProblem, markReasonError } from "../media-model.ts";
 import { readinessCopy } from "../readiness-copy.ts";
@@ -2015,7 +2016,8 @@ export function StatusPopover({
           {label}
         </button>
         <Menu
-          placement="bottom start"
+          // i18n-ignore: Menu placements.
+          placement={lookIsNext() ? "bottom end" : "bottom start"}
           popoverClassName="wo-status-menu"
           aria-label={head}
         >

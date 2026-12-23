@@ -440,7 +440,7 @@ export function RecordDetails({
   assetRetired,
   inColumn,
   onEdit,
-  editDisabled,
+  offline,
   onActivity,
 }: {
   id: string;
@@ -456,7 +456,7 @@ export function RecordDetails({
   assetRetired: boolean;
   inColumn: boolean;
   onEdit: (() => void) | undefined;
-  editDisabled: boolean;
+  offline: boolean;
   onActivity: () => void;
 }) {
   const [history, setHistory] = useState(false);
@@ -523,7 +523,7 @@ export function RecordDetails({
           <button
             type="button"
             className="nq-link"
-            disabled={editDisabled}
+            disabled={offline}
             onClick={onEdit}
           >
             {words.edit}
@@ -630,6 +630,7 @@ export function RecordDetails({
               type="button"
               className="nq-link"
               aria-expanded={composing}
+              disabled={offline}
               onClick={() => setComposing(!composing || typed)}
             >
               {t("web.comments.comment")}

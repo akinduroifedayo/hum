@@ -316,9 +316,26 @@ describe("The new record page", () => {
   });
 
   it("shows bars, not empty panels, while the next record loads", () => {
-    assert.match(page, /detail && order && !\(next && loading\) \? \(/);
+    assert.match(
+      page,
+      /detail && order && !\(next && \(loading \|\| failed\)\) \? \(/,
+    );
     assert.match(skeleton, /lookIsNext\(\) \? \(\s*<PanelSkeleton/);
     assert.match(css, /\.hum-skeleton \{[^}]*animation: none/);
+  });
+
+  it("says a record or part didn't load, and offers no action on it", () => {
+    assert.match(
+      page,
+      /\{order && !\(next && failed\) \? \(\s*<div className="wo-actions"/,
+    );
+    assert.match(page, /onBack=\{next \? null : backToList\}/);
+    for (const part of [parts, kit])
+      assert.match(part, /className="nq-panel-failed" role="alert"/);
+  });
+
+  it("stops a comment while the page is offline", () => {
+    assert.match(panels, /aria-expanded=\{composing\}\s*disabled=\{offline\}/);
   });
 
   it("fades the started job once, at 200ms, and the met checks at 120ms", () => {

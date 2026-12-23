@@ -52,6 +52,8 @@ const sortColumns: readonly OrderColumn[] = [
   "dayAndShift",
 ];
 
+type Tab = readonly [id: QueueTab, label: string, count: number];
+
 /** The new look's work order list, beside the record from 1024px. */
 export function QueuePane({
   list,
@@ -120,7 +122,7 @@ export function QueuePane({
 
   const { sort } = filters;
   const tab = queueTab(shown, filters);
-  const tabs: readonly (readonly [QueueTab, string, number])[] = [
+  const tabs: readonly Tab[] = [
     ["open", words.open, counts.open],
     ["waiting", readinessCopy.notReady, counts.waitingTotal],
     ["progress", workOrderStatusLabels.in_progress, counts.progressTotal],
@@ -136,6 +138,7 @@ export function QueuePane({
   const first = list.kind === "loading";
   const failed = list.kind === "failed";
   const missing = failed && list.view === null;
+  const counted = !first && !missing;
   const clearAll = () => {
     clear();
     if (tools) filterRef.current?.focus();
@@ -146,7 +149,7 @@ export function QueuePane({
       <h2 className="sr-only">{words.workOrders}</h2>
       <div className="nq-list-head">
         {tabsAsMenu ? (
-          <ViewMenu tabs={tabs} tab={tab} onTab={showTab} />
+          <ViewMenu tabs={tabs} tab={tab} counted={counted} onTab={showTab} />
         ) : (
           <SegmentedControl
             className="nq-tabs"
@@ -159,10 +162,14 @@ export function QueuePane({
               <SegmentedControlItem
                 key={id}
                 id={id}
-                aria-label={t("web.orderPage.view", { view: label, count })}
+                aria-label={
+                  counted
+                    ? t("web.orderPage.view", { view: label, count })
+                    : label
+                }
               >
                 {label}
-                {id === "closed" ? null : (
+                {id === "closed" || !counted ? null : (
                   <span className="nq-tab-count">{count}</span>
                 )}
               </SegmentedControlItem>
@@ -318,10 +325,12 @@ export function QueuePane({
 function ViewMenu({
   tabs,
   tab,
+  counted,
   onTab,
 }: {
-  tabs: readonly (readonly [QueueTab, string, number])[];
+  tabs: readonly Tab[];
   tab: QueueTab;
+  counted: boolean;
   onTab: (tab: QueueTab) => void;
 }) {
   const current = tabs.find(([id]) => id === tab);
@@ -330,9 +339,9 @@ function ViewMenu({
       <ChipMenu
         name={words.views}
         label={
-          current
+          current && counted
             ? t("web.orderPage.view", { view: current[1], count: current[2] })
-            : words.views
+            : (current?.[1] ?? words.views)
         }
         active={false}
         onClear={() => onTab("open")}
@@ -344,7 +353,7 @@ function ViewMenu({
               key={id}
               id={id}
               label={label}
-              count={count}
+              count={counted ? count : undefined}
               onPick={() => onTab(id)}
             />
           ))}

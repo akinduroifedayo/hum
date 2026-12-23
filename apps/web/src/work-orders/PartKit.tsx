@@ -26,6 +26,7 @@ import {
 import { lookIsNext } from "../look.ts";
 import { useModalDialog } from "../modal-dialog.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { TryAgain } from "../shell/States.tsx";
 
 export function PartKit({
   host,
@@ -40,7 +41,14 @@ export function PartKit({
   const [writeBlocked, setWriteBlocked] = useState(false);
   const service = host.source.kit;
   if (!service) return null;
-  if ("error" in service.result)
+  if ("error" in service.result) {
+    if (lookIsNext() && service.result.error === "failed")
+      return host.source.failed ? null : (
+        <div className="nq-panel-failed" role="alert">
+          <p>{kitWords.failed}</p>
+          {host.online ? <TryAgain onClick={host.source.refresh} /> : null}
+        </div>
+      );
     return (
       <p role="status">
         {service.result.error === "unavailable"
@@ -57,6 +65,7 @@ export function PartKit({
         )}
       </p>
     );
+  }
 
   const kit = service.result.kit;
   const view = partKitView(kit, host.source.catalog);

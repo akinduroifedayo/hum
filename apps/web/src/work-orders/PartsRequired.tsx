@@ -34,6 +34,7 @@ import { lookIsNext } from "../look.ts";
 import { useModalDialog } from "../modal-dialog.ts";
 import { partsPulled } from "../readiness-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { TryAgain } from "../shell/States.tsx";
 
 import { PartKit } from "./PartKit.tsx";
 import { liveSource, savingSignal } from "./saving-signal.ts";
@@ -61,7 +62,12 @@ export function PartsRequired(
   const recovered = draft?.recover(host);
   const editor = recovered ?? draft;
   if (recovered) setEditor(recovered);
-  const failure = host.source.failed ? (
+  const failure = !host.source.failed ? null : lookIsNext() ? (
+    <div className="nq-panel-failed" role="alert">
+      <p>{t("session.reservations.failed")}</p>
+      {host.online ? <TryAgain onClick={host.source.refresh} /> : null}
+    </div>
+  ) : (
     <div role="alert">
       {t("session.reservations.failed")}
       <button
@@ -72,7 +78,7 @@ export function PartsRequired(
         {t("session.reservations.refresh")}
       </button>
     </div>
-  ) : null;
+  );
   const rows = reservationRows(access);
   const link = reservationResultLink(host, saved);
   return (
@@ -102,7 +108,11 @@ export function PartsRequired(
           </button>
         )}
       </div>
-      {!host.online && <p>{t("session.reservations.offline")}</p>}
+      {!host.online && !(lookIsNext() && !rows) && (
+        <p className={lookIsNext() ? "nq-synced" : undefined}>
+          {t("session.reservations.offline")}
+        </p>
+      )}
       {failure ??
         (!rows && !host.online ? (
           <p>{t("session.part-kit.noOfflineCopy")}</p>
@@ -118,11 +128,11 @@ export function PartsRequired(
             />
           </div>
         ) : rows.length === 0 ? (
-          <p>
-            {lookIsNext()
-              ? words("web.orderPage.noneYet")
-              : t("session.reservations.empty")}
-          </p>
+          lookIsNext() ? (
+            <p className="nq-none">{words("web.orderPage.noneYet")}</p>
+          ) : (
+            <p>{t("session.reservations.empty")}</p>
+          )
         ) : lookIsNext() ? (
           <PartsTable
             rows={rows}

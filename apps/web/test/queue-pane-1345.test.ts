@@ -70,6 +70,10 @@ describe("The new list beside the record", () => {
     assert.equal(page.match(/inert=\{arrows\.waiting\}/g)?.length, 3);
   });
 
+  it("gives no count it hasn't loaded", () => {
+    assert.match(pane, /const counted = !first && !missing;/);
+  });
+
   it("makes Tab stop on one row, and fills the record on screen", () => {
     assert.match(rows, /tabIndex=\{order\.id === tabRow \? 0 : -1\}/);
     assert.match(rows, /aria-current=\{current \? "true" : undefined\}/);

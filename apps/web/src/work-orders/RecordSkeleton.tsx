@@ -62,7 +62,17 @@ export function RecordSkeleton({
           </div>
         </div>
       )}
-      {phase === "long-wait" ? <LongWaitLoader /> : null}
+      {phase === "long-wait" && !lookIsNext() ? <LongWaitLoader /> : null}
+    </div>
+  );
+}
+
+/** The title and the line under it, while the page has no job to name yet. */
+export function TitleSkeleton() {
+  return (
+    <div className="nq-record-title nq-skeleton-title" aria-hidden="true">
+      <span className="hum-skeleton" />
+      <span className="hum-skeleton" />
     </div>
   );
 }
