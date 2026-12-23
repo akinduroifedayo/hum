@@ -846,6 +846,18 @@ describe("links under a finger", () => {
   });
 });
 
+describe("the menu on a comment under a finger", () => {
+  it("doesn't reach over the link below it", () => {
+    const menu = ".nq-activity .hum-btn.comment-actions-trigger";
+    const coarse = "@media (pointer: coarse)";
+    assert.equal(shown(menu, "margin-block", coarse), undefined);
+    assert.equal(
+      shown(".hum-btn.comment-actions-trigger", "height", coarse),
+      "44px",
+    );
+  });
+});
+
 describe("a crowded row under a finger", () => {
   // The 44px floor takes the place of a button's own least width, so a button
   // that shrinks goes narrower than its name.
@@ -915,7 +927,7 @@ describe("motion", () => {
         )
         .flatMap(({ selector }) => subject(selector).match(/^\.[\w-]+/) ?? []),
     );
-    for (const row of [".parts-result-btn", ".inbox-row"])
+    for (const row of [".parts-result-btn", ".inbox-row", ".pw-day-head"])
       assert.ok(held.has(row), row);
     // A row can go by a second name, with a fade of its own.
     const names = new Set(
@@ -938,6 +950,43 @@ describe("motion", () => {
         .map(({ selector }) => selector),
       [],
     );
+  });
+
+  it("keeps the words of a chosen day readable while its heading is held", () => {
+    const named = (value = "") => value.match(/^var\(--([\w-]+)\)$/)?.[1] ?? "";
+    const press = named(shown(".pw-day-head:active", "background"));
+    const chosen = named(shown(".pw-grid thead [data-selected]", "background"));
+    for (const scheme of ["light", "dark"] as const) {
+      const colour = resolvedColors(scheme);
+      const [red, green, blue, share] = (
+        colour[press as ColorTokenName].match(/[\d.]+/g) ?? []
+      ).map(Number);
+      const under = colour[chosen as ColorTokenName];
+      const ground = [red, green, blue]
+        .map((channel = 0, at) => {
+          const below = Number.parseInt(
+            under.slice(1 + at * 2, 3 + at * 2),
+            16,
+          );
+          return Math.round(channel * (share ?? 1) + below * (1 - (share ?? 1)))
+            .toString(16)
+            .padStart(2, "0");
+        })
+        .join("");
+      for (const word of [
+        ".pw-day-title",
+        ".pw-day-title.is-over",
+        ".pw-day-ratio",
+      ]) {
+        const ink = named(shown(word, "color"));
+        const held = named(shown(".pw-day-head:active", `--${ink}`)) || ink;
+        assert.ok(
+          contrastRatio(colour[held as ColorTokenName], `#${ground}`) >=
+            contrastThreshold.AA,
+          `${word} in --${held} on #${ground}, ${scheme}`,
+        );
+      }
+    }
   });
 
   it("has no keyframes that change a size", () => {

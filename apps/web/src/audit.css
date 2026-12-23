@@ -1529,7 +1529,6 @@ button.audit-activity-more {
 }
 
 .nq-activity .hum-btn.comment-actions-trigger {
-  margin-block: -3px;
   margin-inline-start: auto;
   border-color: transparent;
   background: transparent;
@@ -1542,6 +1541,7 @@ button.audit-activity-more {
     min-width: 24px;
     height: 24px;
     min-height: 24px;
+    margin-block: -3px;
   }
 }
 
