@@ -113,8 +113,21 @@ export function mount(type: Drawn["type"], first: Props): Mounted {
       s.stop = run();
     });
   };
+  const reducer = (
+    reduce: (was: unknown, action: unknown) => unknown,
+    initial: unknown,
+    init?: (initial: unknown) => unknown,
+  ) => {
+    const [value, set] = state(() => (init ? init(initial) : initial));
+    const change = set as (next: (was: unknown) => unknown) => void;
+    return [
+      value,
+      memo(() => (action: unknown) => change((was) => reduce(was, action)), []),
+    ];
+  };
   const hooks = {
     useState: state,
+    useReducer: reducer,
     useRef: (value: unknown) => slot(() => ({ current: value })).value,
     useMemo: memo,
     useCallback: (f: unknown, deps?: readonly unknown[]) => memo(() => f, deps),

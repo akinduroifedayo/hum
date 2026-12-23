@@ -103,6 +103,38 @@ export function PurchaseRowLines({
   );
 }
 
+/** The list's place when it has no rows to show: a load that failed can be
+ * tried again, a list the person may not read says who can help. */
+export function PurchasesNotLoaded({
+  problem,
+  onRetry,
+}: {
+  problem: PurchaseProblem;
+  onRetry: () => void;
+}) {
+  return (
+    <div className="parts-empty-state" role="alert">
+      {problem === "refused" ? (
+        <p>{t("web.report-combined.problem.gone")}</p>
+      ) : (
+        <>
+          <h2 className="hum-type-title-section">
+            {t("web.purchases.loadFailed")}
+          </h2>
+          <p>{t("web.asset-types-copy.checkNetwork")}</p>
+        </>
+      )}
+      <button
+        type="button"
+        className="hum-btn hum-btn--secondary"
+        onClick={onRetry}
+      >
+        {t("web.comments.retry")}
+      </button>
+    </div>
+  );
+}
+
 export function LivePurchases({
   site,
   online,
@@ -704,23 +736,13 @@ export function LivePurchases({
           {!online ? (
             <p role="status">{w.live}</p>
           ) : failed ? (
-            <div className="parts-empty-state">
-              <p role="alert">
-                {failed === "refused"
-                  ? w.denied
-                  : t("web.purchases.loadFailed")}
-              </p>
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary"
-                onClick={() => {
-                  setFailed(undefined);
-                  setReload((n) => n + 1);
-                }}
-              >
-                {t("web.comments.retry")}
-              </button>
-            </div>
+            <PurchasesNotLoaded
+              problem={failed}
+              onRetry={() => {
+                setFailed(undefined);
+                setReload((n) => n + 1);
+              }}
+            />
           ) : !queue ? (
             <output
               aria-busy="true"

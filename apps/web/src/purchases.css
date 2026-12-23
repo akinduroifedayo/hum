@@ -1039,6 +1039,12 @@
 .purchase-queue > p {
   padding-inline: var(--space-lg);
 }
+@media (pointer: fine) {
+  .purchase-queue .parts-empty-state .hum-btn {
+    height: var(--height-btn-primary);
+    min-height: 0;
+  }
+}
 .purchase-draft .purchase-draft-layout {
   gap: var(--space-lg);
 }

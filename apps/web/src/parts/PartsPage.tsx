@@ -1358,14 +1358,14 @@ export function PartsPage({
               </div>
             )}
           </>
-        ) : (
+        ) : state.load.kind === "loaded" && state.load.parts.length > 0 ? (
           <div className="parts-empty-state">
             <h2 className="hum-type-title-section">
               {words.selectPromptTitle}
             </h2>
             <p>{words.selectPromptBody}</p>
           </div>
-        )}
+        ) : null}
       </section>
 
       {countTarget && countTarget.siteId === siteId && mayCount && (
