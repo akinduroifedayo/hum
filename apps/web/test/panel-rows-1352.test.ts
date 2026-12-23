@@ -44,20 +44,19 @@ describe("People and Agents rows (#1352)", () => {
       /@container people-row \(width < 420px\) \{\s*\.agent-row :is\(\.agent-row-roles, \.agent-row-key:not\(\.agent-row-writes\)\) \{\s*position: absolute;/,
     );
   });
+
+  it("sets the agent's times and counts in Geist", () => {
+    const figures = body(css, ".agent-activity dd");
+    assert.match(figures, /font-variant-numeric: tabular-nums;/);
+    assert.doesNotMatch(figures, /mono|--type-code/);
+  });
 });
 
-describe("Faults the dark captures showed (#1352, #1353)", () => {
+describe("PM record at phone width (#1353)", () => {
   it("keeps Version history on one line and cuts the PM's name on a phone", () => {
     assert.match(
       read("../src/pms.css"),
       /\.pm-crumbs:has\(> li:nth-child\(3\)\) > li:is\(:first-child, :last-child\) \{\s*flex-shrink: 0;\s*white-space: nowrap;/,
-    );
-  });
-
-  it("makes the request's panel as wide as the details panel under it", () => {
-    assert.match(
-      body(read("../src/requests.css"), ".is-compact .wo-page.triage-request"),
-      /max-width: none;/,
     );
   });
 });

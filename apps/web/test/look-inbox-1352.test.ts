@@ -196,7 +196,7 @@ const foot = (html: string) => {
   );
 };
 
-describe("the Inbox and requests to decide ", () => {
+describe("the Inbox and requests to decide", () => {
   afterEach(() => {
     delete shared.triageRequests;
   });
@@ -233,5 +233,12 @@ describe("the Inbox and requests to decide ", () => {
       [true, true, true],
     );
     assert.deepEqual(foot(triage({ state: "rejected" })), []);
+  });
+
+  it("makes a narrow request's panel as wide as the details under it", () => {
+    assert.match(
+      readFileSync(new URL("requests.css", src), "utf8"),
+      /\n\.is-compact \.wo-page\.triage-request \{\s*max-width: none;/,
+    );
   });
 });

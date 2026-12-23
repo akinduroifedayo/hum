@@ -60,7 +60,6 @@ describe("tabular figures on the shared web primitives (#817)", () => {
       ["schedule.css", ".sch-range"],
       ["labour/labour-settings.css", ".labour-figures"],
       ["conflicts.css", ".agent-mark-time"],
-      ["people.css", ".agent-activity dd"],
       ["sites.css", ".panel-rows dd.is-number"],
     ];
     for (const [file, selector] of figures) {
