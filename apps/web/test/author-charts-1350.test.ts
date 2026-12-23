@@ -34,6 +34,7 @@ import {
   pictureOf,
   plainDetail,
 } from "../src/reports/builder/plot-model.ts";
+import { compareWeight, cssRules, weight } from "./css-rules.ts";
 
 const src = new URL("../src/", import.meta.url);
 registerHooks({
@@ -48,8 +49,12 @@ registerHooks({
     return next(specifier, context);
   },
   load(url, context, next) {
-    if (/\.(css|svg|png|webp)$/.test(url))
-      return { format: "module", source: "", shortCircuit: true };
+    if (/\.(css|svg|png|webp)(\?.*)?$/.test(url))
+      return {
+        format: "module",
+        source: "export default '';",
+        shortCircuit: true,
+      };
     if (!url.endsWith(".tsx")) return next(url, context);
     const { outputText } = ts.transpileModule(
       readFileSync(new URL(url), "utf8"),
@@ -76,6 +81,7 @@ const { ChartPreview } = await import(
 const { AuthorHeatmap } = await import(
   "../src/reports/builder/AuthorChart.tsx"
 );
+const { PinCard } = await import("../src/home/HomePins.tsx");
 
 const ZONE = "America/Chicago";
 const NOW = "2026-12-22T18:00:00.000Z";
@@ -440,5 +446,145 @@ describe("a heat map", () => {
     assert.equal(key.length, 4);
     assert.match(key[0] ?? "", /1/);
     assert.match(key[3] ?? "", /3.*4/);
+  });
+});
+
+/** The custom properties home.css sets, weakest first. */
+const homeVars = cssRules(readFileSync(new URL("home/home.css", src), "utf8"))
+  .flatMap(({ selectors, declarations }) =>
+    selectors.map((selector) => ({
+      selector,
+      vars: declarations.filter(([property]) => property.startsWith("--")),
+    })),
+  )
+  .filter(({ vars }) => vars.length > 0)
+  .sort((a, b) => compareWeight(weight(a.selector), weight(b.selector)));
+
+interface Tag {
+  data: Record<string, string>;
+  vars: Record<string, string>;
+}
+
+/** Whether a selector of classes and attributes finds the last of these tags. */
+function finds(selector: string, tags: Tag[]): boolean {
+  const steps = selector.split(" ").map((step) => {
+    const parts = step.match(/\.[\w-]+|\[[\w-]+(="[^"]*")?\]/g) ?? [];
+    assert.equal(parts.join(""), step, `can't read ${selector}`);
+    return ({ data }: Tag) =>
+      parts.every((part) => {
+        const [name = "", value] = part.slice(1).split(/="|"?\]$/);
+        if (part.startsWith(".")) return data.class?.split(" ").includes(name);
+        return value ? data[name] === value : Object.hasOwn(data, name);
+      });
+  });
+  let from = 0;
+  for (const step of steps.slice(0, -1)) {
+    const at = tags.slice(from, -1).findIndex(step);
+    if (at < 0) return false;
+    from += at + 1;
+  }
+  return tags.slice(-1).some((tag) => steps.at(-1)?.(tag));
+}
+
+/** The chart colours a page's tags name, after home.css has changed them. */
+function coloursIn(html: string): string[] {
+  const root = {
+    "--data-series-1": "colour 1",
+    "--data-series-2": "colour 2",
+    "--data-series-3": "colour 3",
+    "--data-last-period": "earlier",
+  };
+  const open: Tag[] = [];
+  const colours = new Set<string>();
+  for (const [, end, given = ""] of html.matchAll(
+    /<(\/?)[a-z][\w-]*((?:"[^"]*"|[^">])*)>/gi,
+  )) {
+    if (end) {
+      open.pop();
+      continue;
+    }
+    const above = open.at(-1)?.vars ?? root;
+    const vars: Tag["vars"] = { ...above };
+    const data = Object.fromEntries(
+      [...given.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, key, own]) => [
+        key,
+        own,
+      ]),
+    );
+    const tag = { data, vars };
+    for (const rule of homeVars)
+      if (finds(rule.selector, [...open, tag]))
+        for (const [property, value] of rule.vars)
+          vars[property] = value.replace(
+            /^var\((--[\w-]+).*\)$/,
+            (_, from) => above[from as keyof typeof above] ?? "not set",
+          );
+    for (const [, colour = ""] of given.matchAll(/var\((--data-[\w-]+)\)/g))
+      colours.add(vars[colour] ?? "not set");
+    if (!given.endsWith("/")) open.push(tag);
+  }
+  assert.deepEqual(open, [], "every tag closes");
+  return [...colours].sort();
+}
+
+describe("a chart on a coloured Home card", () => {
+  const card = (color: string, ...given: Parameters<typeof results>) => {
+    const result = results(...given);
+    const value = {
+      site_id: "site-1",
+      as_of: NOW,
+      filters: {},
+      data: {
+        widget: { id: id(1), revision: 1, chart: result.chart, home: [] },
+        home: {},
+        result,
+      },
+    };
+    const slot = {
+      value,
+      failure: null,
+      refreshing: false,
+      stale: false,
+      expired: false,
+    };
+    return `<div class="home-body">${renderToStaticMarkup(
+      createElement(PinCard, {
+        widget: {
+          pin: { id: id(1), slot },
+          size: "medium",
+          title: null,
+          color,
+        },
+        monitor: {},
+        context: {
+          siteId: "site-1",
+          timeZone: ZONE,
+          online: true,
+          now: new Date(NOW),
+        },
+      }),
+    )}</div>`;
+  };
+  const cards = [
+    ["iris", "colour 1"],
+    ["teal", "colour 2"],
+    ["rose", "colour 3"],
+  ] as const;
+
+  it("takes the card's colour when it draws one", () => {
+    for (const [color, shown] of cards) {
+      const line = card(color, WEEK, "line", { legend: "top" } as never);
+      assert.deepEqual(coloursIn(line), [shown], color);
+      assert.deepEqual(coloursIn(card(color, WEEK, "gauge")), [shown], color);
+    }
+  });
+
+  it("keeps its own colours when it draws two or more", () => {
+    for (const [color] of cards) {
+      const combo = coloursIn(card(color, WEEK, "combo"));
+      assert.deepEqual(combo, ["colour 1", "colour 2"], color);
+      const stack = coloursIn(card(color, WEEK, "stacked_bar"));
+      assert.deepEqual(stack, ["colour 1", "colour 2", "colour 3"], color);
+    }
   });
 });

@@ -170,8 +170,13 @@ export function AuthorChart({
     axes.bars ?? (twoScales ? bars.label : null),
   ];
   const Figures = slices ? PartRows : PlaceRows;
+  const colors = new Set(series.flatMap(({ color }) => color ?? []));
   return (
-    <div className="author-chart">
+    <div
+      className="author-chart"
+      // A Home card's colour is only for a chart that draws one.
+      data-own-colors={colors.size > 1 || undefined}
+    >
       <div
         className={`rb-plot is-legend-${plot.legend === "none" ? "top" : plot.legend}`}
       >
