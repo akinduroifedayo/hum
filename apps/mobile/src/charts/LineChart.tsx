@@ -9,7 +9,7 @@ import { spacing } from "@hum/tokens";
 import { StyleSheet, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 import { largeTextScale } from "../shell/layout.ts";
-import { HumText, useNextShell } from "../shell/ui";
+import { HumText } from "../shell/ui";
 import { ChartControls, ChartLegend, ChartPlot, LineKey } from "./ChartPlot";
 import {
   heightOf,
@@ -20,6 +20,7 @@ import {
   plotHeight,
   strongAxisText,
 } from "./plot.ts";
+import { useChartShell } from "./shell.ts";
 
 const EARLIER = "5 4";
 const SO_FAR = "2 3";
@@ -28,7 +29,7 @@ const SO_FAR = "2 3";
  * One line of readings, with the period before dashed under it. A drag, a tap,
  * the buttons or a screen reader picks a date.
  */
-export function NextLines({
+export function LineChart({
   label,
   names,
   days,
@@ -64,7 +65,7 @@ export function NextLines({
   sayAt: (at: number) => string[];
   steps: { earlier: string; later: string };
 }) {
-  const { colors, fontScale, type } = useNextShell();
+  const { colors, fontScale, type } = useChartShell();
   const large = fontScale >= largeTextScale;
   const count = days.length;
   const yOf = heightOf(ticks[0] ?? 1, fontScale);

@@ -27,7 +27,7 @@ import {
   useComplianceStore,
 } from "../pm-compliance/PmComplianceScreens";
 import { Layer, PushedPage, usePad } from "../pms/PmPages";
-import { HumText, NextLook, useShell } from "../shell/ui";
+import { HumText, useShell } from "../shell/ui";
 import { ChartInsight } from "./ChartInsight";
 import { CombinedReports } from "./CombinedReports";
 import { CustomReportChart, ReportCard } from "./CustomReportChart";
@@ -70,15 +70,7 @@ interface ScreenProps {
 }
 
 /** A published custom report, read and filtered here and written on the web. */
-export function CustomReportScreen(props: ScreenProps) {
-  return (
-    <NextLook>
-      <Report {...props} />
-    </NextLook>
-  );
-}
-
-function Report({
+export function CustomReportScreen({
   store,
   combined = null,
   siteName,

@@ -8,12 +8,13 @@ import {
   visiblePivotHeaders,
 } from "@hum/session";
 import { currentDots, previousDots, splitLine } from "@hum/session/chart-marks";
-import { nextResolvedColors, radius, spacing } from "@hum/tokens";
+import { nextResolvedColors, spacing } from "@hum/tokens";
 import { type ReactNode, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 import { InfoRow, TextAction } from "../asset-types/ui";
 import { chartCard } from "../charts/plot.ts";
+import { useChartShell } from "../charts/shell.ts";
 import { soFar } from "../pm-compliance/history-copy.ts";
 import { trendMarks } from "../pm-compliance/trend-marks.ts";
 import { usePad } from "../pms/PmPages";
@@ -145,14 +146,14 @@ export function ReportCard({
   title: string;
   children?: ReactNode;
 }) {
-  const { colors, look } = useShell();
+  const { colors } = useShell();
   const pad = usePad();
   return (
     <View style={pad}>
       <View
         style={[
           styles.card,
-          look === "next" && chartCard,
+          chartCard,
           { backgroundColor: colors.surface, borderColor: colors.hairline },
         ]}
       >
@@ -227,10 +228,9 @@ function PictureView({
 
 /** What an author's colour is on this phone. The period before is quiet. */
 function useMarkColor() {
-  const { colors, look, scheme } = useShell();
+  const { colors, scheme } = useChartShell();
   return ({ before, color }: Pick<PlotSeries, "before" | "color">): string => {
     if (before) return colors.dataLastPeriod;
-    if (look !== "next") return colors.focus;
     if (color === "iris") return colors.dataSeries1;
     const named = nextResolvedColors(scheme);
     return named[color === "teal" ? "data-series-2" : "data-series-3"];
@@ -239,29 +239,25 @@ function useMarkColor() {
 
 /** Lines over the report's dates. The rows under it say every figure. */
 function Lines({ plot }: { plot: PlotPicture }) {
-  const { colors, look } = useShell();
-  const next = look === "next";
+  const { colors } = useChartShell();
   const colorOf = useMarkColor();
   const [width, setWidth] = useState(0);
-  const stroke = next ? 1.75 : 2;
+  const stroke = 1.75;
   const marksOf = (rates: readonly (number | null)[]) =>
     trendMarks(rates, width, plotHeight, inset);
-  const lines = lineRates(plot).map((each, at) => {
-    const { dots, path } = marksOf(each.rates);
+  const lines = lineRates(plot).map((each) => {
     const { firm, tail } = splitLine(
       each.rates,
-      next && plot.unfinished && !each.before,
+      plot.unfinished && !each.before,
     );
     const shown = (each.before ? previousDots : currentDots)(each.rates);
-    const alone = (place: number) =>
-      !dots.some((other) => Math.abs(other.at - place) === 1);
     return {
       ...each,
-      dots: dots.filter((dot) => (next ? shown[dot.at] : alone(dot.at))),
-      path: next ? marksOf(firm).path : path,
+      dots: marksOf(each.rates).dots.filter(({ at }) => shown[at]),
+      path: marksOf(firm).path,
       tail: tail && marksOf(tail).path,
       color: colorOf(each),
-      dash: each.before ? "5 4" : at > 0 && !next ? "2 3" : undefined,
+      dash: each.before ? "5 4" : undefined,
     };
   });
   return (
@@ -340,12 +336,12 @@ function Lines({ plot }: { plot: PlotPicture }) {
 }
 
 function Bars({ plot }: { plot: PlotPicture }) {
-  const { colors, look } = useShell();
+  const { colors } = useChartShell();
   const colorOf = useMarkColor();
   const [all, setAll] = useState(false);
   const rows = plotRows(plot).map(({ unfinished, ...row }) => ({
     ...row,
-    label: look === "next" && unfinished ? soFar(row.label) : row.label,
+    label: unfinished ? soFar(row.label) : row.label,
   }));
   const shown = all ? rows : rows.slice(0, FIRST_ROWS);
   return (
@@ -375,7 +371,7 @@ function Bars({ plot }: { plot: PlotPicture }) {
               {width === null ? null : (
                 <View
                   style={[
-                    look === "next" ? styles.square : styles.fill,
+                    styles.fill,
                     {
                       width: `${Math.max(1, Math.round(100 * width))}%`,
                       backgroundColor: colorOf({ before, color }),
@@ -485,8 +481,6 @@ function Pivot({
 const styles = StyleSheet.create({
   card: {
     overflow: "hidden",
-    borderRadius: radius.sheet,
-    borderWidth: StyleSheet.hairlineWidth,
     paddingBottom: spacing.sm,
   },
   title: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg },
@@ -513,6 +507,5 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   mark: { gap: spacing.unit },
-  fill: { height: 8, borderRadius: radius.xs },
-  square: { height: 8 },
+  fill: { height: 8 },
 });

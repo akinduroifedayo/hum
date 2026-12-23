@@ -5,8 +5,9 @@ import { StyleSheet, View } from "react-native";
 import { TextAction } from "../asset-types/ui";
 import { Icon } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
-import { HumText, Press, useNextShell } from "../shell/ui";
+import { HumText, Press } from "../shell/ui";
 import { axisText, columnWidths } from "./plot.ts";
+import { useChartShell } from "./shell.ts";
 
 const FIRST_ROWS = 12;
 /** The least room a date keeps before the figures go under it. */
@@ -36,7 +37,7 @@ export function FigureRows({
   showAll: (count: number) => string;
   showFewer: string;
 }) {
-  const { colors, fontScale, platform } = useNextShell();
+  const { colors, fontScale, platform } = useChartShell();
   const [all, setAll] = useState(false);
   const [width, setWidth] = useState(0);
   const widths = columnWidths(
@@ -120,7 +121,7 @@ function Row({
   stacked: boolean;
   chevron: boolean;
 }) {
-  const { colors, platform, type } = useNextShell();
+  const { colors, platform, type } = useChartShell();
   const named =
     typeof figures === "string"
       ? [figures]

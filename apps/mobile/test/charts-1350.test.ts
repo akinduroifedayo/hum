@@ -9,7 +9,6 @@ import {
   nextPhoneType,
   nextResolvedColors,
   type Scheme,
-  themeForScheme,
 } from "@hum/tokens";
 import * as plot from "../src/charts/plot.ts";
 import * as comparisonCopy from "../src/pm-compliance/comparison-copy.ts";
@@ -39,11 +38,9 @@ const LARGE = 2;
 
 const files = [
   "charts/ChartPlot.tsx",
-  "charts/NextLines.tsx",
+  "charts/LineChart.tsx",
   "charts/FigureRows.tsx",
-  "pm-compliance/NextHistory.tsx",
   "pm-compliance/PeriodFigures.tsx",
-  "pm-compliance/NextTrend.tsx",
 ];
 const viewed =
   (name: string) =>
@@ -64,7 +61,6 @@ const constants = {
 interface Look {
   platform?: NativePlatform;
   scheme?: Scheme;
-  look?: "next" | "today";
   fontScale?: number;
   width?: number;
 }
@@ -73,22 +69,15 @@ function draw(
   file: string,
   name: string,
   props: Record<string, unknown>,
-  {
-    platform = "ios",
-    scheme = "light",
-    look = "next",
-    fontScale = 1,
-    width = 358,
-  }: Look = {},
+  { platform = "ios", scheme = "light", fontScale = 1, width = 358 }: Look = {},
   extra: Record<string, unknown> = {},
 ) {
   const shell = {
-    look,
     platform,
     scheme,
     fontScale,
     motion: { pressScale: 0.97 },
-    colors: look === "next" ? nextPhoneColors(scheme) : themeForScheme(scheme),
+    colors: nextPhoneColors(scheme),
   };
   const mounted = mount(
     {
@@ -112,7 +101,7 @@ function draw(
       ...reportModel,
       ...constants,
       useShell: () => shell,
-      useNextShell: () => ({ ...shell, type: nextPhoneType[platform] }),
+      useChartShell: () => ({ ...shell, type: nextPhoneType[platform] }),
       HumText: ({ text, style, ...rest }: Record<string, unknown>) =>
         h("HumText", { ...rest, style: [text, style] }),
       GestureDetector: viewed("gesture"),
@@ -274,7 +263,7 @@ const lines = (over: Record<string, unknown> = {}) => {
 
 describe("the phone line chart", () => {
   const show = (over: Record<string, unknown> = {}, look: Look = {}) =>
-    draw("charts/NextLines.tsx", "NextLines", lines(over), look)();
+    draw("charts/LineChart.tsx", "LineChart", lines(over), look)();
   const dots = (drawn: Drawn, color: string) =>
     partsOf(drawn, "Circle").filter(({ fill }) => fill === color).length;
 
@@ -418,8 +407,8 @@ describe("the phone PM history", () => {
     open: (row: unknown) => void = () => {},
   ) =>
     draw(
-      "pm-compliance/NextHistory.tsx",
-      "NextHistory",
+      "pm-compliance/CycleTimeline.tsx",
+      "CycleTimeline",
       { periods, today: "2026-12-07", open, ...over },
       look,
     )();
@@ -505,8 +494,8 @@ describe("the phone PM comparison", () => {
   ];
   const trend = (over: Record<string, unknown> = {}, look: Look = {}) =>
     draw(
-      "pm-compliance/NextTrend.tsx",
-      "NextTrend",
+      "pm-compliance/PeriodComparison.tsx",
+      "TrendLines",
       { rows, today: "2026-12-07", target: 95, ...over },
       look,
     )();
@@ -552,32 +541,19 @@ describe("the phone backlog trend", () => {
     reading(15, null, "failed"),
     { ...reading(22, 41), at: null },
   ];
-  const chart = (look: Look) =>
-    draw(
-      "reports/TrendChart.tsx",
-      "TrendChart",
-      {
-        current,
-        previous: null,
-        weeks: 4,
-        limit: 40,
-        measure: "count",
-        picked: 3,
-        onPick: () => {},
-      },
-      look,
-      {
-        TodayTrendChart: viewed("today"),
-      },
-    )();
 
-  it("changes only with the switch on", () => {
-    const today = chart({ look: "today" });
-    assert.ok(today.parts.some(({ props }) => props.testID === "today"));
-    assert.equal(partsOf(today, "NextLines").length, 0);
-    const next = chart({ look: "next" });
-    assert.equal(partsOf(next, "NextLines").length, 1);
-    assert.ok(wordsOf(next).includes("Limit 40"));
+  it("draws one line with the limit named", () => {
+    const drawn = draw("reports/TrendChart.tsx", "TrendChart", {
+      current,
+      previous: null,
+      weeks: 4,
+      limit: 40,
+      measure: "count",
+      picked: 3,
+      onPick: () => {},
+    })();
+    assert.equal(partsOf(drawn, "LineChart").length, 1);
+    assert.ok(wordsOf(drawn).includes("Limit 40"));
   });
 
   for (const platform of platforms)
@@ -704,26 +680,5 @@ describe("a chart an author chose, on the phone", () => {
     );
     assert.ok(fills.every(({ borderRadius }) => borderRadius === undefined));
     assert.ok(wordsOf(drawn).includes("Wed so far"));
-  });
-
-  it("stays as it was with the switch off", () => {
-    const today = { look: "today" } as const;
-    const { focus, dataLastPeriod } = themeForScheme("light");
-    const drawn = show("Lines", plotted, today);
-    const paths = partsOf(drawn, "Path").filter(({ fill }) => fill === "none");
-    assert.deepEqual(
-      paths.map(({ stroke, strokeWidth, strokeDasharray }) => [
-        stroke,
-        strokeWidth,
-        strokeDasharray,
-      ]),
-      [
-        [focus, 2, undefined],
-        [focus, 2, "2 3"],
-        [dataLastPeriod, 2, "5 4"],
-      ],
-    );
-    assert.equal(partsOf(drawn, "Circle").length, 2);
-    assert.equal(wordsOf(show("Bars", plotted, today)).includes("Wed"), true);
   });
 });

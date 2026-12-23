@@ -7,7 +7,7 @@ import { GestureDetector } from "react-native-gesture-handler";
 import Svg, { Path } from "react-native-svg";
 import { ChartStep } from "../shell/ChartStep";
 import { largeTextScale } from "../shell/layout.ts";
-import { HumText, useNextShell } from "../shell/ui";
+import { HumText } from "../shell/ui";
 import {
   type AxisName,
   axisText,
@@ -18,9 +18,10 @@ import {
   strongAxisText,
 } from "./plot.ts";
 import { useScrub } from "./scrub.ts";
+import { useChartShell } from "./shell.ts";
 
 /**
- * The new look's plot: a scale, gridlines, the marks a chart draws and the
+ * A chart's plot: a scale, gridlines, the marks a chart draws and the
  * names under them. A drag, a tap or a screen reader picks a place.
  */
 export function ChartPlot({
@@ -53,7 +54,7 @@ export function ChartPlot({
   foot?: (width: number) => ReactNode;
   children: (width: number) => ReactNode;
 }) {
-  const { colors, fontScale } = useNextShell();
+  const { colors, fontScale } = useChartShell();
   const [width, setWidth] = useState(0);
   const pickAt = (at: number) => {
     if (at >= 0 && at < count) onPick(at);
@@ -189,7 +190,7 @@ export function ChartLegend({
 }: {
   items: readonly { label: string; mark: ReactNode }[];
 }) {
-  const { colors } = useNextShell();
+  const { colors } = useChartShell();
   return (
     <View style={styles.legend}>
       {items.map(({ label, mark }) => (

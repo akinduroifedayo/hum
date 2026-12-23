@@ -30,7 +30,7 @@ import {
   siteToday,
   spokenText,
 } from "@hum/session";
-import { iconSize, nativeLift, radius, spacing } from "@hum/tokens";
+import { iconSize, radius, spacing } from "@hum/tokens";
 import DateTimePicker, {
   DateTimePickerAndroid,
 } from "@react-native-community/datetimepicker";
@@ -61,7 +61,7 @@ import { Icon } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
 import type { PmsOpen } from "../shell/pm-trail.ts";
 import { LoadFailedNote, SkeletonBars } from "../shell/states";
-import { HumText, NextLook, Press, useShell } from "../shell/ui";
+import { HumText, Press, useShell } from "../shell/ui";
 import { MetaLine } from "../work-orders/MetaLine";
 import { CycleTimeline } from "./CycleTimeline";
 import {
@@ -185,7 +185,6 @@ export function NumberCard({
   historyFirst = false,
   onOpenOutcome,
   tone,
-  lifted,
   sentence,
   more,
   children,
@@ -198,12 +197,11 @@ export function NumberCard({
   historyFirst?: boolean;
   onOpenOutcome?: (outcome: PmCycleOutcome) => void;
   tone: "amber" | "clear" | null;
-  lifted: boolean;
   sentence: string;
   more: string | null;
   children?: ReactNode;
 }) {
-  const { colors, platform, scheme, look } = useShell();
+  const { colors } = useShell();
   const target = part ? null : site.target;
   const subset = part ? (
     <HumText type="meta" color={colors.textSecondary}>
@@ -214,14 +212,8 @@ export function NumberCard({
     <View
       style={[
         styles.card,
-        lifted && look !== "next"
-          ? nativeLift(platform, scheme)
-          : {
-              backgroundColor: colors.surface,
-              borderColor: colors.hairline,
-              borderWidth: StyleSheet.hairlineWidth,
-            },
-        look === "next" && chartCard,
+        chartCard,
+        { backgroundColor: colors.surface, borderColor: colors.hairline },
       ]}
     >
       {historyFirst ? history : null}
@@ -562,15 +554,7 @@ export interface ComplianceReportProps {
     | null;
 }
 
-export function PmComplianceReport(props: ComplianceReportProps) {
-  return (
-    <NextLook>
-      <ComplianceReport {...props} />
-    </NextLook>
-  );
-}
-
-function ComplianceReport({
+export function PmComplianceReport({
   store,
   opening = null,
   views = null,
@@ -1234,7 +1218,6 @@ function ReportBody({
           }
           onOpenOutcome={(number) => onOpenCycles({ number, group: siteGroup })}
           tone={shows.tone}
-          lifted={shows.lifted}
           sentence={
             site.rate === null
               ? nothingDueText(site, copy.range)
