@@ -204,7 +204,7 @@ The web sidebar expands from 1240 × 660 and can collapse for wider registers. T
 
 Ife approved this direction on 2026-12-22, including that it replaces four earlier picks: the full-page work order, the filled status pill, the shaded report trend and the tiled PM count. It ships behind a switch that is off by default. **Switch off:** nothing in this section applies and every older section stands. **Switch on:** this section wins wherever it differs from an older one. When the switch is removed, move these values into the token blocks and delete the lines they replace.
 
-The switch is `data-look="next"` on `<html>`. Turned on, the shared values and shared parts below apply to every web page, because a navy rail on one page and a light one on the next reads as a fault. A page's layout changes only once this section sets its rules and the page is built to them. Work orders ([#1345](https://github.com/akinduroifedayo/hum/issues/1345)) and Reports have theirs below, for web, iPhone and Android. So do the pages in *Pages and panels*, *Registers and lists* and *Inbox and requests to decide*. The phone apps have the same switch as an internal build setting, off by default and never shown in the app (*Phones*, below). Nothing here adds a feature, a field or a permission.
+The switch is `data-look="next"` on `<html>`. Turned on, the shared values and shared parts below apply to every web page, because a navy rail on one page and a light one on the next reads as a fault. A page's layout changes only once this section sets its rules and the page is built to them. Work orders ([#1345](https://github.com/akinduroifedayo/hum/issues/1345)) and Reports have theirs below, for web, iPhone and Android. So do the pages in *Pages and panels*, *Registers and lists* and *Inbox and requests to decide*, and the forms and settings in *Forms and fields* and *Dates and times*. The phone apps have the same switch as an internal build setting, off by default and never shown in the app (*Phones*, below). Nothing here adds a feature, a field or a permission.
 
 ### Web sizes
 
@@ -324,7 +324,7 @@ Widths are CSS pixels after zoom, so 200% zoom moves a laptop to a smaller layou
 
 ### Phones
 
-The iPhone and Android apps get the new look on the work list, the work order record and the screens opened from it: checklist, readiness checks, parts, hold, add time and cost, change status, the start warning, assign and schedule, new and edit work order, route checkpoints, activity, close-out and sections. Those without a board take the new colours, type, buttons and cards and keep today's arrangement. An asset, part or purchase opened from a work order keeps its current look until its record has rules. Reports on phones follow *Charts* and *Reports pages*, below. Lists, settings, the Inbox and requests follow the phone paragraphs in *Pages and panels*, *Registers and lists* and *Inbox and requests to decide*. With the switch on, a screen that has not been built to its new-look rules, such as Home or the planner's week, keeps its current look, so nothing is half changed. Home reuses the work list's parts; they stay as they are there until Home is built.
+The iPhone and Android apps get the new look on the work list, the work order record and the screens opened from it: checklist, readiness checks, parts, hold, add time and cost, change status, the start warning, assign and schedule, new and edit work order, route checkpoints, activity, close-out and sections. Those without a board take the new colours, type, buttons and cards and keep today's arrangement. An asset, part or purchase opened from a work order keeps its current look until its record has rules. Reports on phones follow *Charts* and *Reports pages*, below. Lists, settings, the Inbox and requests follow the phone paragraphs in *Pages and panels*, *Registers and lists* and *Inbox and requests to decide*. Forms outside work orders follow those in *Forms and fields* and *Dates and times*. With the switch on, a screen that has not been built to its new-look rules, such as Home or the planner's week, keeps its current look, so nothing is half changed. Home reuses the work list's parts; they stay as they are there until Home is built.
 
 **Which source wins.** The [approved phone boards](https://app.paper.design/file/01MAFTF9FNV9NMFKJJDFFFP6FH) set the arrangement and sizes. *Web sizes* does not apply, and phones do not get denser. Where the boards differ from each other or from this section, this section wins. Colours come from *Colours* above, not from the boards. *Sharp, quiet surfaces* applies, apart from its web radii. The older phone sections still set what each screen does: which action shows in each state, permissions, gestures, sheets, large text and sync. A board that leaves out an action does not remove it.
 
@@ -508,7 +508,7 @@ These are arrangements. What each page shows, who sees it and the actions on it 
 
 ### Pages and panels
 
-These rules cover People, Agents, Asset types, Sites, Notifications, Parts, Purchases, Requests, Settings, the PM pages and the audit trail. They set surfaces and spacing. Each page keeps today’s arrangement, fields, permissions and actions. How a record is rearranged, and how its fields look, waits for that record’s or form’s own rules.
+These rules cover People, Agents, Asset types, Sites, Notifications, Parts, Purchases, Requests, Settings, the PM pages and the audit trail. They set surfaces and spacing. Each page keeps today’s arrangement, fields, permissions and actions. How a record is rearranged waits for that record’s own rules. Fields follow *Forms and fields* and *Dates and times*, below.
 
 **Three surfaces.** The page is the ground colour. The list column is white, with one `1px` line on its right and no gap around it. Everything read or edited is a white panel on the ground: radius `10px`, a `1px` line, no shadow, `16px` inside and `16px` between panels. A panel never holds another panel. Groups inside one are split by a line or a `14/20` 600 heading, and the last row has no line.
 
@@ -620,6 +620,107 @@ What may be decided, by whom, with which words and keys is in *Conflict Inbox (#
 | Long value or code | Wraps in full in both cards. The buttons stay level |
 
 **Phones.** The two cards stack, each with its own outlined button in it, `Keep device` and `Keep server`, at the size in *Conflict Inbox (#57)*. There is no choice to mark first and no single `Keep` at the foot. `Enter corrected value` follows as a row. A proposal shows the agent’s name, what it would change as a grouped card, then its reason and sources; its three buttons stack at full width, outlined. A request keeps its bottom bar with `Approve into work order` filled. The bar is solid with a `1px` line above it. With no signal, each decision that works offline today still does, and says it will send later. At the largest text the cards and buttons grow and the page scrolls; the bar never covers a value.
+
+### Forms and fields
+
+These rules cover every form, dialog and settings section outside work orders, whose own forms change when their ticket takes this up. Each form keeps today’s fields, order, defaults, validation rules, words, permissions and what it saves. *Field labels (web)* and *Dialogs (web)* still set order, focus on opening, closing and what is read aloud. The sizes and looks below win. On a coarse pointer every field, button and choice is at least `44px` high, as in *Web sizes*.
+
+**Field.** `36px` high, radius `8px`, `--bg-sheet`, `1px` `--border-control` outline, text `14/20` and `12px` in from the sides. Label `13/18` 600 above it, help and error `12.5/18` beneath, `6px` between them. A placeholder is an example in quiet text, never the label. A field that can’t be changed is plain text with its label, not a greyed box. Hover darkens nothing; focus is the `2px` ring.
+
+**Layout.** One column, read top to bottom. Short fields that belong together, such as an interval and its lead time, share a row; they stack when either would be under `160px`. `16px` between fields, `24px` between groups, and a group is named by a `14/20` 600 heading. A form on a page is at most `720px` wide, in white panels on the ground. A field is as wide as its answer: numbers, dates and times stay under `240px` on a page, and names and notes take the column.
+
+| To choose | Use |
+|---|---|
+| On or off, for a setting | Switch |
+| Any number from a short list | Tick boxes |
+| One of up to five that need explaining | Radio buttons, each with its line of help |
+| One of two to four short words | Segmented control |
+| One from a longer fixed list | `Select` |
+| A person, asset, part, place or vendor | The searchable picker, with name, code and place in each row |
+
+This is for the look of a choice a form already offers. It doesn’t change which choices there are. When a form is rebuilt, its native `<select>` becomes Hum’s `Select`. Until then the native one takes the field’s closed look.
+
+**Ticks, radios and switches** turn blue when on, as the boards draw them: `--link-fg`, with the mark or thumb in `--bg-sheet`. This replaces ink with the switch on; the shapes and sizes stay Hum’s. The box and circle are `18px` with a `--border-control` outline. A switch is `36 × 20`, and off is a `--border-control` track, because `--border-strong` is too faint to see. The label is part of the target: at least `32px` high for a tick or radio, `44px` for a switch as today. The mark appears at once. The thumb slides over `120ms`, or jumps with reduced motion. These marks don’t count as the one filled button.
+
+**Segmented control.** `36px` in a form, `32px` in a toolbar. The track is `--bg-elevated` with a `1px` line. The chosen part is `--bg-sheet` with a `--border-control` outline and 600 text, and the parts keep their width when the choice moves.
+
+**Choices in a box.** Options with a line of help, and the role grid, share one outlined box split by `1px` lines. The chosen cell fills in `--signal-focus-bg` with its name in 600. The role grid is two columns, and one below `900px`, as today. `Requester` keeps its own row above it, and the lines it shows. Every cell in a row is the same height. A long plain tick list has no fills.
+
+**Numbers.** The unit sits inside the field on the right in quiet text, and is part of the spoken label. Figures are tabular. Scrolling never changes a number. `−` and `+` appear only on small whole counts, such as parts to issue. A number that is out of range stays as typed, with the limit in the error.
+
+**Notes.** A long answer starts at three lines and grows to eight, then scrolls. A count shows only when it is close to a limit.
+
+**Errors.** A field is checked when the person leaves it and again on save, never while they type. Once wrong, it clears as soon as it is right. The outline turns `--signal-redline-text`, and one sentence under it says what to do, with the alert icon. A save with errors moves focus to the first one. If it is off screen the form scrolls to it, label included. This replaces the timing and focus in *Close-out rules, admin (#373)*. When the server refuses a save, everything typed stays, and the message goes beside the field it names, or in the foot.
+
+**A save that can’t be pressed** stays readable. In place of `45%` it has a `--bg-elevated` fill, a `--border-strong` outline and quiet text, at the same size and with the same words. The reason sits beside it, or on the field. This is for forms and settings on the web.
+
+**Dialogs.** Widths, the header, the close button, both lines and the button order stay as in *Dialogs (web)*. The buttons are `32px`, and stay `44px` in the *Confirmation sheet*. The filled primary is blue, and a destructive one stays red. Pressed and saving, a button keeps its width.
+
+**Result panel.** Only where Hum already works out the answer today, such as the first dates of a new PM. It sits beside the fields on the ground colour, `272px` wide. In a `720px` dialog that leaves `448px` for the form. On a page, such as PM setup, it is a panel beside the form. It holds a quiet title, the answer in `22/28` 600, then plain rows of words and figures. Where both don’t fit, and always below `768px`, it goes under the fields it explains. It updates when a field is left or a choice made, and is read out politely. While it works the old answer stays, and with a field missing it says which one. If the answer can’t be worked out it says so, with `Try again` as today. It is never the only place for a warning. The bars, sample emails, lock screens and shift pictures on the boards are left out, and so is the list of what a person can do in `Add person`.
+
+**Settings.** One section is one panel, or a few with names. A row is at least `48px`: the name in `14/20` 500 with its help under it on the left, and the control on the right. The help wraps and the control stays level with the name. When the control would leave the words under `240px`, it moves beneath them. A dependent row sits under its parent, indented `24px`, and is absent while the parent is off if that is how it works today. A person who may only look sees the value in words and one line on who can change it.
+
+- **Saving.** Sections that save with `Save changes` keep doing so. The foot appears with the first change: what changed or what is missing on the left, `Discard` and then the filled `Save changes` on the right. Sections that save each change at once show nothing extra when it works. When it fails, the control goes back and the row says so.
+- **Leaving** with something unsaved asks first wherever it does today, in today’s words.
+- **Tables in settings** follow *Registers and lists*. Editing a cell uses the same field. Section names in capitals, coloured fills in the Priority table and boxes such as `No rate` go: levels are words, and `No rate` is quiet text.
+- **Priority** keeps its table. **Crews and shifts** keeps its rows and its strip of days. The `Try it` panel and the shift timeline on the boards are left out.
+
+| Width | Forms and settings |
+|---|---|
+| 1024 and up | The settings menu, then the section, at most `720px`. Tables may take the full page |
+| 768 to 1023 | The section, with today’s way back to the menu. Dialogs keep their width |
+| Below 768 | One column, `16px` sides. Dialogs with fields fill the screen, with the foot in view |
+| Under 600 high | The header and foot stay, the fields scroll, and the focused field is never behind either |
+
+| State | What shows |
+|---|---|
+| Loading | Labels in place and still bars where the values go. Nothing can be saved yet |
+| Couldn’t load | The panel says what didn’t load, with `Try again`. No empty fields that look like real settings |
+| Saving | The button is busy. Fields keep their values and can’t be changed |
+| Save failed | `These changes weren’t saved`, the reason and `Try again` in the foot. The fields stay as typed |
+| No connection | Fields can still be read and typed in. Save can’t be pressed, and the note says why |
+| Someone else changed it | Today’s words and choices. What this person typed is never dropped without asking |
+| Permission taken away | The form turns to plain values, with one line on who can change it. Unsaved words can still be copied |
+| A picker finds nothing | One line with what was typed, and `Add` only where it is offered today |
+| Long words | Labels, options and help wrap. A closed select cuts its value and shows it in full on hover and focus |
+
+**Phones.** The label sits above its field in `14/18` 600. A field is `52` high on iPhone and `56` on Android, radius `12`, text `16/22`, on `--bg-sheet` with the `--border-control` outline. Two short numbers may share a row, and stack at large text. One of two or three short words is a row of equal buttons, `48` high, the chosen one with a `2` `--link-fg` outline and the `--signal-focus-bg` fill; longer choices open today’s sheet. Settings are rows in grouped cards. A chosen option in a list has a blue tick at the end of its row on iPhone and a blue tick box or radio on Android. Switches are the system’s own, blue when on. Numbers bring up the number keyboard, with the unit in the field. `Next` moves on through the fields and the last one closes the keyboard.
+
+The one filled button sits in the bottom bar at `56` and rises with the keyboard. The focused field, its label and its error always stay in view above it. While it can’t be pressed it keeps the look it has today. A result, such as the first due date, is a grouped card under the fields. A form that works offline today still does, and says it will send later. Swiping away or going back with something typed asks first where it does today. Who may edit what on a phone doesn’t change, and the settings that are web only, such as the Priority table, stay web only.
+
+### Dates and times
+
+**What stays.** The order of day, month and year follows the person’s browser or phone, as it does today. So do the value that is saved, the earliest and latest dates, and which time zone counts. `Today` is today at the site, not on the laptop. Dates in text keep today’s form.
+
+**Date field, web.** The parts are typed in place, and a calendar button sits at the end. Once a date is complete its weekday shows before the button in quiet text, such as `Wed`, so a swapped day and month is easy to catch. It is at least `176px` wide. It uses the React Aria date parts in Hum’s look, with `@internationalized/date`, only on date fields.
+
+**Calendar.** One month in a floating panel, `256px` wide with `16px` inside, radius `10px`, under the field, or over it when there is no room below. It never covers its own field.
+
+- **Head.** The month and year in `14/20` 600, with previous and next buttons at `32px`. Then the weekday letters in quiet text, Monday first.
+- **Days** are `32px` squares, radius `8px`, `44px` on a coarse pointer, where the panel grows to `340px`. There are always six rows, so the panel never changes height. Days from the months either side are left blank.
+- **Marks.** The chosen day is filled in `--link-fg` with `--bg-sheet` text. Today has a `1px` `--link-fg` outline and is announced. Hover is the grey fill. A day that can’t be chosen is in `--border-control` with no hover, never takes a click, and is announced as unavailable.
+- **Choosing** a day fills the field, closes the panel and returns focus to the field. There is no `Apply`. `Escape` closes it and changes nothing.
+- **Foot.** `Today` when it is allowed, and `Clear` only on an optional date. With neither, there is no foot.
+
+**Keyboard.** Left and Right move between the parts, Up and Down change one, and digits type it. `Alt` with Down opens the calendar. In it the arrows move by day and week, `Page Up` and `Page Down` by month, with `Shift` by year, `Home` and `End` to the first and last day of the month, and `Enter` chooses.
+
+**Two dates.** A range is two date fields side by side, `From` and `To`, stacked under `400px`. When the calendar is open the days between are filled in `--signal-focus-bg`. An end before the start is an error on the end, and neither date is moved for the person. Ready-made ranges, such as those in Reports, stay as they are.
+
+**Time.** It stays the browser’s own time input at the same height, typed in place, in the 12 or 24 hour form the person’s browser uses today. Hum adds no clock face and no list. A shift that ends the next day says `next day` beside the end. A date with a time is the two fields in one row under one label.
+
+**Time zone.** When the site’s zone isn’t the person’s own, one quiet line under the field names it, such as `Dallas time`. Where a page already names the zone, that is enough.
+
+| State | What shows |
+|---|---|
+| Empty | The parts in quiet text, in the person’s order. No date is filled in that isn’t filled in today |
+| Half typed | Nothing until the field is left, then `Enter the full date` |
+| Out of range | It stays as typed, and the error names the limit, such as `Choose 23 Dec or later` |
+| A day that doesn’t exist | The field corrects it to the last day of that month, and the weekday shows the result |
+| Can’t be changed | The date in words, with no field |
+
+**Phones.** The field shows the date in words, such as `Wed 23 Dec`, with the calendar icon, and opens the system’s own date or time picker in blue. The iPhone picker opens in place or in a sheet, as it does today; Android’s is its own dialog. Closing it without choosing puts back what was there. The earliest and latest dates are set on the picker itself. An optional date has `Clear`. A range is two rows in one card.
+
+**Motion.** The calendar opens and closes like a menu, and at once from the keyboard. Months change without sliding.
 
 ### Done when
 
@@ -1487,7 +1588,7 @@ Before/after captures of web and both phones, light and dark, go to the design l
 - **One state per screen:** A screen shows one sync state at a time. Offline shows data saved on the device with `Queued · N` and a neutral `No connection` note, never skeletons; skeletons are for first load online only; a sync error is an inline banner (web) or actionable Snackbar (Android) saying what is queued and `Try again`.
   - **Phone sync error message (PR #181 review):** with changes waiting, the body reads `2 changes are queued on this phone and stay here until Hum syncs.` (one: `1 change is queued on this phone and stays here until Hum syncs.`); never “…will upload on their own”, which isn’t true while nothing retries. With nothing waiting: `Nothing on this phone is waiting to upload.` `Try again` re-runs the sync (push, then pull). Tapping it hides the message; a new failure shows it again. Dismissal is per failure and never undone by a re-render.
 - **Android Material 3 dialog:** simple confirms (title, one or two sentences, two text buttons, no input) use the system dialog: React Native `Alert`, styled by the app’s Material 3 theme with the signal-focus token as primary (`#1F4FCC` light / `#A2C1FE` dark), `28dp` corners, token surface and text, sentence-case buttons (Expo config plugin, PR #138). Judge dialogs on a development or release build (#546), never in a generic preview app, which draws its own square, UPPERCASE, system-blue dialog. No custom React Native dialog component. A confirm that needs input (a required reason) can’t use `Alert` on Android, so it is a Material 3 full-screen dialog (`144-29`); a short form with a few fields is a modal bottom sheet (`144-31`).
-- **Actions that need a connection (product lead's ruling, same as Sites form ruling 5 in PR #180):** in a form someone is filling, the primary stays in place at `45%` disabled, a `No connection` note says why, and what they typed (and any photo) stays; it turns back on when the connection returns. On lists and pages, actions that start new work and need a connection (`Add person`, role edits) are hidden, not disabled.
+- **Actions that need a connection (product lead's ruling, same as Sites form ruling 5 in PR #180):** in a form someone is filling, the primary stays in place at `45%` disabled, a `No connection` note says why, and what they typed (and any photo) stays; it turns back on when the connection returns. New look, web: it keeps a readable look in place of `45%` (*Forms and fields*). On lists and pages, actions that start new work and need a connection (`Add person`, role edits) are hidden, not disabled.
 - **Out of Scope for V1:** Desktop apps (macOS / Windows) are out of scope for V1 per `specs/hum-v1.md`.
 
 
@@ -1646,13 +1747,13 @@ Concentric corner nesting (`innerRadius = max(4px, outerRadius - padding)`):
 ### Core Primitives
 - **Don't: no coloured strip along the top edge of a rounded card, on any screen** (web and phone, light and dark): no accent bar, family-colour rule or status stripe on a card's top edge. Ife turned down Reports option B for its `3px` card top rule: "I hate b due to the ai looking box corners" (2026-12-10, relayed by the product lead). Extending the ban to every card is the design lead's call, so no other screen brings the look back. Status goes in a pill, word or icon inside the card; emphasis goes through the lift. One exception, by name: the dark lift's `1px` violet-300 top edge (*Pass 2 look › Lift*), a hairline that is part of the locked lift, not a colour strip.
 - **Primary / AI Confirm / Secondary Buttons:** Primary (Marigold `#F5BD54` light / Porcelain `#F7F3EC` dark, `#1A1033` label, one per view, `34px` web / `50pt` in-list / `56pt` pinned on phones), AI `Confirm` / `Create draft` / `Apply move` (always the standard secondary, with the AI marker beside them; never cobalt, never the Marigold primary), Secondary (`#FFFFFF`/`#1B1E24` + `1px` strong border). Every button implements default, hover (fine pointer only), `2px` focus-visible ring with `2px` offset (see *Hum accents* for web colours), `scale(0.97)` active, `45%` disabled, and inline loading states.
-- **Switches:** on = ink track (`--text-primary` in either theme) with a `--bg-sheet` thumb; off = `--border-strong` track. The same on web (`AiSwitch`) and phones (`trackColor` set on every `Switch`). Never Marigold, cobalt or the platform default green or blue. For switches that require a connection, use the disabled state in *Actions that need a connection* and follow the screen’s offline rules. Offline-capable switches stay available.
+- **Switches:** on = ink track (`--text-primary` in either theme) with a `--bg-sheet` thumb; off = `--border-strong` track. The same on web (`AiSwitch`) and phones (`trackColor` set on every `Switch`). Never Marigold, cobalt or the platform default green or blue. New look: *Forms and fields* has them blue when on, with a darker off track. For switches that require a connection, use the disabled state in *Actions that need a connection* and follow the screen’s offline rules. Offline-capable switches stay available.
 - **Button order:** dialog and sheet footers put the secondary dismiss action first and the primary last. In-page action rows under a form or card put the primary first by default. Follow named screen orders such as Today’s `More` then `Start work` on a wide row. On phones, stack full-width actions with the primary on top or pin it, following the screen’s layout. Use the action labels specified for each screen.
 - **Optional fields:** individually optional labels read `<Label> (optional)`. When two fields are optional as a pair, use their group caption, as in Mail service. Required fields carry no marker unless a count says what’s required or a screen section names a marker (the agent proposal Reject reason).
 - **Phone sheet headers:** for nav-bar confirmation, put dismiss first, then the title, then confirm. iOS `formSheet` shows the dismiss label, and an Android full-screen dialog uses a leading `×`. For a pinned bottom primary, use a leading title and trailing dismiss by default (*Header at large text (#502)*). Follow the named layouts for Flag equipment and capture-first Close-out. Titles use `title-section` (`17pt / 600` iOS, `16sp / 600` Android). **Exception (#717):** the iPhone reason sheet in its Cancel work order variant labels the header dismiss `Close`, not `Cancel`, so it doesn't read as the same action as the redline `Cancel work order` primary. The bar doesn't repeat `Keep work order` either; that stays the pinned text button (*Work Order Page & Lifecycle (#144) › Cancel*). The On hold and other reason variants keep `Cancel`.
 - **Navigation icons:** the web sidebar and the phone tab bar draw their icons from `brand/icons/` (phone tabs by permission: see *Pass 2 look › Phone tabs by permission*; Today and Home = `today.svg`, Work orders = `work-order.svg`, PMs = `pm-schedule.svg`, Assets = `asset.svg`, Parts = `part.svg`, Reports = `reports.svg`, Inbox and Conflict Inbox = `inbox.svg`, Notifications = `notifications.svg`, Manage = `manage.svg`; #678, design lead's board 02 "After · 1.75") at `1.75` stroke (BRAND.md §5), one weight for every nav item on every platform. A nav item with no brand file gets one drawn into `brand/icons/` before it ships. The selected item keeps the same outline on its pill; it is never filled.
-- **Inputs & Segmented Controls:** `1px` strong border, `8px` radius, `34px` web / `44pt` mobile, inline `--signal-redline` error message beneath (`#D73431` light; never tooltip-only; web layout in *Field labels (web)*). Segmented switches (`Details | Activity`, `Unlocked | Locked`, `US | Metric`) use a recessed tray track + elevated thumb. Dark: track `#0F1117`, thumb `#1B1E24` with a `rgba(255,255,255,0.08)` hairline, never the sheet colour `#14161C` (on a dark sheet that hides which segment is chosen).
-- **Field labels (web) (#653):** the default label style for every web form field, in dialogs, sheets, settings pages and auth sheets. **Precedence:** these are defaults. Any rule a screen section names for any part of a field wins over them.
+- **Inputs & Segmented Controls** (new look: *Forms and fields* sets the sizes and outline)**:** `1px` strong border, `8px` radius, `34px` web / `44pt` mobile, inline `--signal-redline` error message beneath (`#D73431` light; never tooltip-only; web layout in *Field labels (web)*). Segmented switches (`Details | Activity`, `Unlocked | Locked`, `US | Metric`) use a recessed tray track + elevated thumb. Dark: track `#0F1117`, thumb `#1B1E24` with a `rgba(255,255,255,0.08)` hairline, never the sheet colour `#14161C` (on a dark sheet that hides which segment is chosen).
+- **Field labels (web) (#653)** (new look: *Forms and fields* sets the type sizes)**:** the default label style for every web form field, in dialogs, sheets, settings pages and auth sheets. **Precedence:** these are defaults. Any rule a screen section names for any part of a field wins over them.
   - **Order:** label, then the control, then the error, then the help line, stacked with a `6px` gap (the shared `Row`, `at-row-field`). By default the label sits above its control; a placeholder never stands in for it.
   - **Label:** Row title type, Geist `13px / 600`, `--text-primary`, built as the shared `hum-label` class, which #709 defines and which replaces the older `at-label` and the undefined `hum-field-label`. Until #709 merges, `main` still ships those two classes, and `hum-label` there has no CSS of its own. Optional and required markers follow *Optional fields*: `<Label> (optional)` in the same style, a group caption for an optional pair (Mail service `Sign-in`), and no marker on required fields unless the section names one (the agent proposal Reject dialog's `Reason · required, Plant Copilot gets this back`).
   - **Error:** directly under the control, `12px / 17px`, `--signal-redline` (`#D73431` light, `#FEA69C` dark), with the `14px` `alert` icon where the screen draws it. The control gets `aria-invalid`. By default both show, error first; the error does not replace the help line.
@@ -1763,7 +1864,7 @@ Merging this section installs nothing. Each package is added in the PR for the f
 |---|---|---|
 | Record header | "**A**, status pill on the ID line (B and C out)" | *Title anatomy* › *Status pill on the ID line*; *Record page anatomy (#819)* › Nameplate |
 | P1 table frame and toolbar | "Keep Hum's for now; ask again at the tables step" | Deferred, not closed. No framed table or toolbar look until it is asked again at the tables step (fit table, Table row) |
-| P2 tick box, single choice, switch | "Keep Hum's" | The copied `Checkbox`, `Radio` and `Switch` arrive in Hum's look; the stock drawn controls are not taken |
+| P2 tick box, single choice, switch | "Keep Hum's" | The copied `Checkbox`, `Radio` and `Switch` arrive in Hum's look; the stock drawn controls are not taken. New look: same shapes, blue when on (*Forms and fields*) |
 | P3 segmented control | "Keep Hum's" | Hum's tray and thumb stay; the stock filled track is not taken |
 | P4 control heights | "Keep Hum's single 34px height" | One `34px` control height (theme map); no second or third height |
 | P5 dialog layout | "**Take the proposal** (close button and the two divider lines)" | *Dialogs (web)* › *P5 layout (#881)* |
@@ -1786,7 +1887,7 @@ Merging this section installs nothing. Each package is added in the PR for the f
 | Segmented control, tabs | `Details \| Activity`, `US \| Metric`, view switchers | `SegmentedControl`, `Tabs` | **Rebuild planned**, Hum's look (P3: "Keep Hum's"); thumb timing below |
 | Fields | Every form | `Input`, `Textarea`, `NumberField` | **Only when touched** (Ife, 2026-12-11; *Look picks (#881)*). A field moves onto the copied part when its screen is rebuilt; no whole-app migration PR. *Field labels (web)* still decides layout and ARIA |
 | Checkbox, radio, switch | Forms, checklists, `AiSwitch` | `Checkbox`, `Radio`, `Switch` | **Rebuild planned**, Hum's look (P2: "Keep Hum's"); no drawn tick animation (100+ a day) |
-| Select, combobox | Asset, people and reason pickers | `Select`, `Combobox` | **Rebuild planned** the pickers this file already wanted custom. Native `<select>` elements are not swept |
+| Select, combobox | Asset, people and reason pickers | `Select`, `Combobox` | **Rebuild planned** the pickers this file already wanted custom. Native `<select>` elements are not swept. New look: a form's native ones change when that form is rebuilt (*Forms and fields*) |
 | Menu, popover, tooltip | The 9 `role="menu"` menus, site switcher, filters, sidebar labels (#870) | React Aria `Menu`, `Popover`, `Tooltip` with BoardUI styles | **Rebuild planned**; shell and rows per *Menus and action pop-ups (web) (#870)*. BoardUI's own Dropdown is not a keyboard menu and is not used |
 | Right-click menu | The menus a row already opens by right-click, the ContextMenu key or `Shift+F10`: location rows (tree and Work Sheet), and the asset-type field by right-click only (#870) | `ContextMenu`, with the row styles it shares with the menus (`menu-styles`) | **Rebuild planned**, Hum's look; rules under *Menus and action pop-ups (web) (#870)* › Right-click. No new package: it is React Aria `Menu` in a React Aria `Popover` |
 | Command menu | #871 | `CommandPalette` | **Rebuild planned** to the approved design; its DESIGN.md section (#873) lands before the build |
@@ -1795,7 +1896,8 @@ Merging this section installs nothing. Each package is added in the PR for the f
 | Toast | `shell/Toast.tsx` | `Toast` | **Proof first**, same condition; keeps `role="status"` and `--bg-dock`. Swipe away is approved (*Motion (the library)*, use 2) |
 | Table | The 17 web tables | `DataTable` with TanStack Table 8 | **At its step.** Delivery log first. Keeps `<table>` semantics, `aria-sort`, mono times and counts, the stacked list under `768px` |
 | Charts, stat readouts | Reports and Home | Stat and chart cards with Recharts 3 | **At its step.** *Reports and chart colour* governs colour |
-| Date picker, tree view | Date fields, asset tree | `DatePicker`, `TreeView` | **Held.** Need a package or an animation this section does not allow yet; if taken, their motion is redone in CSS |
+| Date picker | Date fields | `DatePicker` | **Planned with the new look** (*Dates and times*), with the approved `@internationalized/date`. Its motion is redone in CSS |
+| Tree view | Asset tree | `TreeView` | **Held.** Needs an animation this section does not allow yet; if taken, its motion is redone in CSS |
 | Rail, footer, title anatomy, empty states, planner week grid, media and PDF | Shell and Hum-only screens | — | **Hum's own.** Approved work; no library part replaces it |
 
 **Motion limits.** These follow *Motion, Spring Physics & Haptics* and win over any library default.
@@ -3955,7 +4057,7 @@ Scope: [#373](https://github.com/akinduroifedayo/hum/issues/373), WO rules 10, 1
 
   `Discard` + `Save changes` save the whole setting with its `version`. Saves are audited like other settings.
 - **List size:** 8 choices including Other. At 8, `Add` is dimmed, with `A list holds 8 choices, Other included. Retire one to add another.` The API doesn't cap the length, so the editor enforces it.
-- **Errors (Hold-reasons pattern, circle-bang icon):** these apply on Save. The message shows in an alert above `Discard` / `Save changes` and is announced; focus stays where it was (as built at `04adefd`; moving focus to the first error is a follow-up below).
+- **Errors (Hold-reasons pattern, circle-bang icon; with the new look on, *Forms and fields* sets when a field is checked and where focus goes):** these apply on Save. The message shows in an alert above `Discard` / `Save changes` and is announced; focus stays where it was (as built at `04adefd`; moving focus to the first error is a follow-up below).
   - Blank name, over 120 characters, or a duplicate or `Other`: each is named with its work type and list.
   - Name taken on the server (`closeout_entry_name_taken`): `Two choices on one list read the same, or one reads “Other”. Rename one and save again.`
   - Version conflict (`closeout_setting_changed`): `Someone else changed close-out settings while you were editing. Reload to see their changes.` + `Reload settings`.
