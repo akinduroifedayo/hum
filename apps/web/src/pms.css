@@ -204,7 +204,7 @@
     padding-inline: var(--space-lg);
   }
   .pm-table-wrap {
-    margin: 0 var(--space-md) var(--space-2xl);
+    margin: 0 var(--space-lg) var(--space-2xl);
   }
   .pm-table thead {
     display: none;

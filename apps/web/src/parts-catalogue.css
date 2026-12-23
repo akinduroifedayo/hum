@@ -536,7 +536,6 @@
 .parts-bin-table th.is-num,
 .parts-bin-table td.is-num {
   text-align: right;
-  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -554,6 +553,7 @@
 }
 .parts-bin-table td:nth-child(2):not(.is-num) {
   font-family: var(--font-mono);
+  white-space: nowrap;
 }
 .parts-bin-table td:nth-child(5).is-num {
   font-weight: 600;
@@ -1329,9 +1329,6 @@
   }
   .parts-bin-table > tbody > tr > td:not([colspan="6"]) {
     padding-block: var(--space-unit);
-  }
-  .parts-bin-table :is(th, td).is-num {
-    font-family: var(--font-sans);
   }
   .parts-bin-table td:nth-child(2):not(.is-num) {
     font-size: 12px;

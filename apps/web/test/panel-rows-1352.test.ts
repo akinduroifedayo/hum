@@ -74,3 +74,22 @@ describe("Asset register rows (#1353)", () => {
     );
   });
 });
+
+describe("A part's storerooms and bins (#1353)", () => {
+  const css = read("../src/parts-catalogue.css");
+
+  it("sets the stock columns in Geist, aligned right", () => {
+    const at = css.indexOf(".parts-bin-table td.is-num {");
+    const figures = css.slice(at, css.indexOf("}", at));
+    assert.match(figures, /text-align: right;/);
+    assert.match(figures, /font-variant-numeric: tabular-nums;/);
+    assert.doesNotMatch(figures, /font-family/);
+  });
+
+  it("keeps a bin code on one line", () => {
+    assert.match(
+      body(css, ".parts-bin-table td:nth-child(2):not(.is-num)"),
+      /white-space: nowrap;/,
+    );
+  });
+});
