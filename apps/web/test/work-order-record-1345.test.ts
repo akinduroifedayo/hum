@@ -20,6 +20,7 @@ const page = read("work-orders/WorkOrdersPage.tsx");
 const panels = read("work-orders/RecordPanels.tsx");
 const checklist = read("work-orders/ChecklistSection.tsx");
 const parts = read("work-orders/PartsRequired.tsx");
+const kit = read("work-orders/PartKit.tsx");
 const skeleton = read("work-orders/RecordSkeleton.tsx");
 const css = read("look-work-orders.css");
 
@@ -234,7 +235,7 @@ describe("The new record page", () => {
     );
   });
 
-  it("names every part of the parts table for assistive technology", () => {
+  it("names every part of the parts table and pick list for assistive technology", () => {
     for (const role of [
       "table",
       "rowgroup",
@@ -243,7 +244,26 @@ describe("The new record page", () => {
       "rowheader",
       "cell",
     ])
-      assert.ok(parts.includes(`role="${role}"`), role);
+      for (const table of [parts, kit])
+        assert.ok(table.includes(`role="${role}"`), role);
+  });
+
+  it("gives the pick list the parts table's rows, with the pick at the end", () => {
+    const table = kit.slice(kit.indexOf("function PickTable"));
+    const order = [
+      "nq-part-name",
+      "nq-bin",
+      "{row.held}",
+      "{row.picked}",
+      "{row.shortage}",
+      "nq-part-actions",
+    ].map((mark) => table.indexOf(mark));
+    assert.ok(order.every((at) => at > 0));
+    assert.deepEqual(
+      order,
+      order.toSorted((a, b) => a - b),
+    );
+    assert.match(kit, /lookIsNext\(\) \? \(\s*<PickTable/);
   });
 
   it("shows bars, not empty panels, while the next record loads", () => {

@@ -3990,7 +3990,6 @@ function WorkOrderSheet({
   ) : null;
   const media = (
     <>
-      {" "}
       <UploadCard detail={detail} />
       <Attachments
         detail={detail}

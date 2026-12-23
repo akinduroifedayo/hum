@@ -1,4 +1,5 @@
 import { t } from "@hum/i18n/session";
+import { t as words } from "@hum/i18n/web";
 import {
   type PartKit as Kit,
   kitScope,
@@ -11,8 +12,17 @@ import {
   type ReservationHost,
   readyDraft,
   recoverKitEditor,
+  reservationLocations,
 } from "@hum/session";
 import { useEffect, useReducer, useRef, useState } from "react";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/table.tsx";
 import { lookIsNext } from "../look.ts";
 import { useModalDialog } from "../modal-dialog.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -106,39 +116,51 @@ export function PartKit({
         </p>
       )}
       {(!compact || expanded) &&
-        view.placements.map((placement) => (
-          <div className="wo-kit-bin" key={placement.id}>
-            <h4>{placement.name}</h4>
-            {placement.rows.map((row) => (
-              <div className="wo-kit-row" key={row.id}>
-                <div>
-                  <strong>{row.name}</strong>
-                  <p aria-live="polite">
-                    {row.shortage > 0 && (
-                      <span className="wo-needs-schedule">
-                        <Icon id="warning" size={14} />{" "}
-                      </span>
-                    )}
-                    {kitWords.progress(row.held, row.picked, row.shortage)}
-                  </p>
+        (lookIsNext() ? (
+          <PickTable
+            kit={kit}
+            catalog={host.source.catalog}
+            onPick={
+              canWrite
+                ? (id) => show(new PartKitEditor(pickDraft(kit, id)))
+                : undefined
+            }
+          />
+        ) : (
+          view.placements.map((placement) => (
+            <div className="wo-kit-bin" key={placement.id}>
+              <h4>{placement.name}</h4>
+              {placement.rows.map((row) => (
+                <div className="wo-kit-row" key={row.id}>
+                  <div>
+                    <strong>{row.name}</strong>
+                    <p aria-live="polite">
+                      {row.shortage > 0 && (
+                        <span className="wo-needs-schedule">
+                          <Icon id="warning" size={14} />{" "}
+                        </span>
+                      )}
+                      {kitWords.progress(row.held, row.picked, row.shortage)}
+                    </p>
+                  </div>
+                  {canWrite && row.held > 0 ? (
+                    <button
+                      type="button"
+                      className="hum-btn hum-btn--secondary"
+                      aria-label={kitWords.openPick(row.name, row.bin)}
+                      onClick={() =>
+                        show(new PartKitEditor(pickDraft(kit, row.id)))
+                      }
+                    >
+                      {kitWords.pick}
+                    </button>
+                  ) : row.held === 0 && row.shortage === 0 && row.picked > 0 ? (
+                    <span>{kitWords.picked}</span>
+                  ) : null}
                 </div>
-                {canWrite && row.held > 0 ? (
-                  <button
-                    type="button"
-                    className="hum-btn hum-btn--secondary"
-                    aria-label={kitWords.openPick(row.name, row.bin)}
-                    onClick={() =>
-                      show(new PartKitEditor(pickDraft(kit, row.id)))
-                    }
-                  >
-                    {kitWords.pick}
-                  </button>
-                ) : row.held === 0 && row.shortage === 0 && row.picked > 0 ? (
-                  <span>{kitWords.picked}</span>
-                ) : null}
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          ))
         ))}
       {view.split && (
         <div>
@@ -193,6 +215,117 @@ export function PartKit({
         />
       )}
     </section>
+  );
+}
+
+/** The new look's pick list: the parts table's rows in bin order, each with its pick at the end. */
+function PickTable({
+  kit,
+  catalog,
+  onPick,
+}: {
+  kit: Kit;
+  catalog: ReservationHost["source"]["catalog"];
+  onPick: ((reservationId: string) => void) | undefined;
+}) {
+  const rows =
+    partKitView(kit, catalog)?.placements.flatMap((place) => place.rows) ?? [];
+  const locations = reservationLocations(catalog);
+  const partOf = new Map(
+    kit.reservations.map((line) => [
+      line.id,
+      locations.get(line.part_bin_id)?.part,
+    ]),
+  );
+  const canPick = (row: (typeof rows)[number]) => !!onPick && row.held > 0;
+  const isPicked = (row: (typeof rows)[number]) =>
+    row.held === 0 && row.shortage === 0 && row.picked > 0;
+  const actions = rows.some((row) => canPick(row) || isPicked(row));
+  return (
+    <Table role="table" className="nq-parts" aria-labelledby="wo-pick-list">
+      <TableHeader role="rowgroup">
+        <TableRow role="row">
+          <TableHead role="columnheader">
+            {words("web.orderPage.part")}
+          </TableHead>
+          <TableHead role="columnheader">
+            {words("web.orderPage.bin")}
+          </TableHead>
+          <TableHead role="columnheader" className="is-number">
+            {t("session.reservations.heldCount")}
+          </TableHead>
+          <TableHead role="columnheader" className="is-number">
+            {t("session.reservations.pickedCount")}
+          </TableHead>
+          <TableHead role="columnheader" className="is-number">
+            {t("session.reservations.shortCount")}
+          </TableHead>
+          {actions ? (
+            <TableHead role="columnheader">
+              <span className="sr-only">{words("web.orderPage.actions")}</span>
+            </TableHead>
+          ) : null}
+        </TableRow>
+      </TableHeader>
+      <TableBody role="rowgroup" aria-live="polite">
+        {rows.map((row) => {
+          const part = partOf.get(row.id);
+          return (
+            <TableRow role="row" key={row.id}>
+              <TableHead role="rowheader" scope="row">
+                <span className="nq-part-name">{part?.name ?? row.name}</span>
+                {part ? (
+                  <span className="nq-part-meta">
+                    <span className="nq-code">{part.code}</span> · {row.unit}
+                  </span>
+                ) : null}
+              </TableHead>
+              <TableCell role="cell" className="nq-bin">
+                <span>{row.location}</span>
+              </TableCell>
+              <TableCell
+                role="cell"
+                className="is-number"
+                data-label={t("session.reservations.heldCount")}
+              >
+                {row.held}
+              </TableCell>
+              <TableCell
+                role="cell"
+                className="is-number"
+                data-label={t("session.reservations.pickedCount")}
+              >
+                {row.picked}
+              </TableCell>
+              <TableCell
+                role="cell"
+                className={`is-number${row.shortage > 0 ? " is-short" : ""}`}
+                data-label={t("session.reservations.shortCount")}
+              >
+                {row.shortage > 0 ? <Icon id="warning" size={14} /> : null}
+                {row.shortage}
+              </TableCell>
+              {actions ? (
+                <TableCell role="cell" className="nq-part-actions">
+                  {canPick(row) ? (
+                    <button
+                      type="button"
+                      className="hum-btn hum-btn--secondary"
+                      aria-label={kitWords.openPick(row.name, row.bin)}
+                      onClick={() => onPick?.(row.id)}
+                    >
+                      {kitWords.pick}
+                    </button>
+                  ) : isPicked(row) ? (
+                    kitWords.picked
+                  ) : null}
+                </TableCell>
+              ) : null}
+            </TableRow>
+          );
+        })}
+      </TableBody>
+    </Table>
   );
 }
 

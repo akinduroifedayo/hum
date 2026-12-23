@@ -229,7 +229,7 @@ export function ChecksPanel({
           tabIndex={-1}
           className="hum-type-title-section"
         >
-          {met && startable ? (
+          {met && (startable || order.status === "scheduled") ? (
             <>
               <Icon id="check-circle" size={16} />
               {t("web.orderPage.ready")}
