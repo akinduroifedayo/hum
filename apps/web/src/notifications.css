@@ -239,11 +239,6 @@
 .notif-waiting-row {
   align-items: center;
 }
-.notif-row-main:active,
-.notif-waiting-row:active,
-.notif-item-open:active {
-  background: var(--bg-tray);
-}
 @media (hover: hover) and (pointer: fine) {
   .notif-row-main:hover,
   .notif-waiting-row:hover,
@@ -251,6 +246,12 @@
   .notif-item-open:hover {
     background: var(--bg-elevated);
   }
+}
+/* After the hover, which weighs the same: a held mouse is also over the row. */
+.notif-row-main:active,
+.notif-waiting-row:active,
+.notif-item-open:active {
+  background: var(--bg-tray);
 }
 .notif-kind,
 .notif-waiting-icon {

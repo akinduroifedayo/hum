@@ -90,6 +90,8 @@ const textareaStyles = {
     "data-invalid:border-border-error-default",
     "data-readonly:bg-input-disabled-background data-readonly:text-text-secondary",
     "ui-disabled",
+    // A read-only field keeps its 3:1 outline while its form saves.
+    "data-readonly:data-disabled:opacity-100",
   ].join(" "),
 
   textarea: [

@@ -846,9 +846,6 @@ button.at-crumb {
   padding: var(--space-xl) var(--space-2xl);
   overflow-y: auto;
 }
-.at-dialog-body.is-busy :is(.hum-input, .at-scale, .at-drawings) {
-  opacity: 0.6;
-}
 .at-dialog-stack {
   display: grid;
   gap: var(--space-lg);

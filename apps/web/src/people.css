@@ -664,10 +664,6 @@
 .add-fields {
   display: grid;
   gap: var(--space-xl);
-  transition: opacity var(--duration-fade) linear;
-}
-.add-fields.is-busy {
-  opacity: var(--opacity-people-submitting);
 }
 .add-pair {
   display: grid;
