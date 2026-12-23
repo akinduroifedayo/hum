@@ -112,3 +112,18 @@ export function frontMatterSection(
 function unquote(v: string): string {
   return v.trim().replace(/^"(.*)"$/, "$1");
 }
+
+/**
+ * The section that holds Hum's look: from the nearest `## ` heading above
+ * `### Work order page`, whatever that heading says, down to that line.
+ */
+export function lookSection(md: string): string {
+  const end = md.search(/^### Work order page$/m);
+  if (end < 0) throw new Error("DESIGN.md has no `### Work order page`");
+  const start = [...md.slice(0, end).matchAll(/^## .+$/gm)].at(-1)?.index;
+  if (start === undefined)
+    throw new Error(
+      "DESIGN.md has no `## ` heading above `### Work order page`",
+    );
+  return md.slice(start, end);
+}

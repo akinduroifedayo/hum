@@ -6,7 +6,7 @@ import {
   resolvedColors,
   type Scheme,
 } from "../src/index.ts";
-import { designMd, resolveVar } from "./design-md.ts";
+import { designMd, lookSection, resolveVar } from "./design-md.ts";
 
 const css = generateCss();
 
@@ -168,17 +168,31 @@ describe("themes in the cascade", () => {
 });
 
 describe("values in the cascade", () => {
-  const section = designMd.slice(
-    designMd.indexOf("### Colours\n"),
-    designMd.indexOf("### Work order page"),
-  );
-  const rows = [...section.matchAll(/^\|(.+)\|$/gm)].map((m) =>
-    (m[1] as string).split("|").map((cell) => cell.trim()),
-  );
   const names = (cell: string) =>
     [...cell.matchAll(/`--([\w-]+)`/g)].map((m) => m[1] as ColorTokenName);
 
+  it("finds the section by the page it ends at, whatever its heading says", () => {
+    const today = lookSection(designMd);
+    const heading = today.slice(0, today.indexOf("\n"));
+    const renamed = designMd.replace(heading, "## Hum's look (2026-12-22)");
+    assert.equal(
+      lookSection(renamed),
+      today.replace(heading, "## Hum's look (2026-12-22)"),
+    );
+    assert.throws(
+      () => lookSection(designMd.replace(/^### Work order page$/m, "")),
+      /no `### Work order page`/,
+    );
+    assert.throws(
+      () => lookSection("### Work order page\n"),
+      /no `## ` heading above/,
+    );
+  });
+
   it("matches every colour in DESIGN.md's table", () => {
+    const rows = [...lookSection(designMd).matchAll(/^\|(.+)\|$/gm)].map((m) =>
+      (m[1] as string).split("|").map((cell) => cell.trim()),
+    );
     let checked = 0;
     for (const cells of rows) {
       const [, tokens = "", ...schemes] = cells;
