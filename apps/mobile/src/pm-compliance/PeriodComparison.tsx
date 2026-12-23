@@ -21,6 +21,7 @@ import {
   comparisonCountsText,
 } from "./comparison-copy.ts";
 import { datesText, rateText } from "./copy.ts";
+import { NextTrend, TrendFigures } from "./NextTrend";
 import { trendMarks } from "./trend-marks.ts";
 
 type Open = (period: PmCompliancePeriod) => void;
@@ -28,18 +29,31 @@ type Open = (period: PmCompliancePeriod) => void;
 export function PeriodComparison({
   value,
   comparison,
+  target,
   onOpen,
 }: {
   value: Pick<PmComplianceAnswer, "range" | "site">;
   comparison: PmComplianceComparison;
+  /** The whole site's, or null when it has none or this is part of it. */
+  target: number | null;
   onOpen: Open;
 }) {
+  const { look } = useShell();
   const rows = pmComplianceTrend(comparison);
   const pair = pmCompliancePeriodPair(value, comparison);
   const both = ["current", "previous"] as const;
+  const next = look === "next";
+  const lines = pmComplianceTrendDraws(rows) ? (
+    next ? (
+      <NextTrend rows={rows} today={value.range.today} target={target} />
+    ) : (
+      <TrendLines rows={rows} />
+    )
+  ) : null;
   return (
     <>
       <Section title={comparisonCopy.title} foot={comparisonCopy.basis}>
+        {next ? lines : null}
         {both.map((series) => {
           const { left_out, ...point } = pair[series];
           const { from, to } = point.period;
@@ -59,9 +73,20 @@ export function PeriodComparison({
             pmComplianceChange(value.site, comparison),
           )}
         />
-        {pmComplianceTrendDraws(rows) ? <TrendLines rows={rows} /> : null}
+        {next ? null : lines}
       </Section>
-      {rows.length > 1
+      {next && rows.length > 1
+        ? both.map((series) => (
+            <Section key={series} title={comparisonCopy.byDate[series]}>
+              <TrendFigures
+                points={rows.map((row) => row[series])}
+                today={value.range.today}
+                onOpen={onOpen}
+              />
+            </Section>
+          ))
+        : null}
+      {!next && rows.length > 1
         ? both.map((series) => (
             <Section
               key={series}

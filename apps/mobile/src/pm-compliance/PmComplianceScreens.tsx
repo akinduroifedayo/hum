@@ -54,13 +54,14 @@ import {
   SkeletonRows,
 } from "../asset-types/ui";
 import { ChoiceField, FieldGroup, Note, PrimaryButton } from "../auth/ui";
+import { chartCard } from "../charts/plot.ts";
 import { EmptyBlock, Layer, PushedPage, usePad } from "../pms/PmPages";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
 import type { PmsOpen } from "../shell/pm-trail.ts";
 import { LoadFailedNote, SkeletonBars } from "../shell/states";
-import { HumText, Press, useShell } from "../shell/ui";
+import { HumText, NextLook, Press, useShell } from "../shell/ui";
 import { MetaLine } from "../work-orders/MetaLine";
 import { CycleTimeline } from "./CycleTimeline";
 import {
@@ -202,7 +203,7 @@ export function NumberCard({
   more: string | null;
   children?: ReactNode;
 }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors, platform, scheme, look } = useShell();
   const target = part ? null : site.target;
   const subset = part ? (
     <HumText type="meta" color={colors.textSecondary}>
@@ -213,13 +214,14 @@ export function NumberCard({
     <View
       style={[
         styles.card,
-        lifted
+        lifted && look !== "next"
           ? nativeLift(platform, scheme)
           : {
               backgroundColor: colors.surface,
               borderColor: colors.hairline,
               borderWidth: StyleSheet.hairlineWidth,
             },
+        look === "next" && chartCard,
       ]}
     >
       {historyFirst ? history : null}
@@ -560,7 +562,15 @@ export interface ComplianceReportProps {
     | null;
 }
 
-export function PmComplianceReport({
+export function PmComplianceReport(props: ComplianceReportProps) {
+  return (
+    <NextLook>
+      <ComplianceReport {...props} />
+    </NextLook>
+  );
+}
+
+function ComplianceReport({
   store,
   opening = null,
   views = null,
@@ -1196,6 +1206,7 @@ function ReportBody({
     <PeriodComparison
       value={copy}
       comparison={copy.comparison}
+      target={judged?.target ?? null}
       onOpen={(period) =>
         onOpenCycles({ number: "due", group: siteGroup, period })
       }
@@ -1214,6 +1225,7 @@ function ReportBody({
               <CycleTimeline
                 key={copy.range.from + copy.range.to}
                 periods={copy.periods}
+                today={copy.range.today}
                 open={(period) =>
                   onOpenCycles({ number: "due", group: siteGroup, period })
                 }

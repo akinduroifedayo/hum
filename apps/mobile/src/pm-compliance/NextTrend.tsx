@@ -1,0 +1,113 @@
+import { t } from "@hum/i18n/mobile";
+import type {
+  PmCompliancePeriod,
+  PmComplianceTrendPoint,
+  PmComplianceTrendRow,
+} from "@hum/session";
+import { spacing } from "@hum/tokens";
+import { useState } from "react";
+import { StyleSheet, View } from "react-native";
+import { NextLines } from "../charts/NextLines";
+import { comparisonCopy, comparisonCountsText } from "./comparison-copy.ts";
+import { dayText, rateText } from "./copy.ts";
+import { periodDates, soFar } from "./history-copy.ts";
+import { PeriodFigures } from "./PeriodFigures";
+
+/** Both periods' rates as two lines, with the whole site's target over them. */
+export function NextTrend({
+  rows,
+  today,
+  target,
+}: {
+  rows: PmComplianceTrendRow[];
+  /** The site's day. A period that ends on it isn't finished. */
+  today: string;
+  target: number | null;
+}) {
+  const end = rows.length - 1;
+  const [picked, pick] = useState(end);
+  const unfinished = rows[end]?.current.period.to === today;
+  const when = (text: string, at: number) =>
+    unfinished && at === end ? soFar(text) : text;
+  const say = (point: PmComplianceTrendPoint, dates: string) =>
+    [
+      dates,
+      comparisonCountsText(point),
+      ...(point.rate === null ? [] : [rateText(point.rate)]),
+    ].join(" · ");
+  const lastAt = rows.findLastIndex(({ current }) => current.rate !== null);
+  const last = rows[lastAt]?.current.rate ?? null;
+  return (
+    <View style={styles.chart}>
+      <NextLines
+        label={comparisonCopy.title}
+        names={comparisonCopy}
+        days={rows.map(({ current }, at) =>
+          when(dayText(current.period.from, false), at),
+        )}
+        current={rows.map(({ current }) => current.rate)}
+        previous={rows.map(({ previous }) => previous.rate)}
+        ticks={[100, 50, 0]}
+        tickText={rateText}
+        level={
+          target === null
+            ? null
+            : {
+                kind: "target",
+                at: target,
+                name: t("mobile.charts.target", { value: rateText(target) }),
+              }
+        }
+        last={last === null ? null : when(rateText(last), lastAt)}
+        unfinished={unfinished}
+        picked={Math.min(picked, end)}
+        onPick={pick}
+        sayAt={(at) => {
+          const row = rows[at];
+          if (!row) return [];
+          return [
+            say(row.current, when(periodDates(row.current.period), at)),
+            `${comparisonCopy.previous} · ${say(row.previous, periodDates(row.previous.period))}`,
+          ];
+        }}
+        steps={{
+          earlier: t("mobile.reportsOverview.earlier"),
+          later: t("mobile.reportsOverview.later"),
+        }}
+      />
+    </View>
+  );
+}
+
+/** One period's exact figures by date. */
+export function TrendFigures({
+  points,
+  today,
+  onOpen,
+}: {
+  points: readonly PmComplianceTrendPoint[];
+  today: string;
+  onOpen: (period: PmCompliancePeriod) => void;
+}) {
+  return (
+    <View style={styles.figures}>
+      <PeriodFigures
+        rows={points.map((point) => {
+          const dates = periodDates(point.period);
+          return {
+            period: point.period,
+            date: point.period.to === today ? soFar(dates) : dates,
+            rate: point.rate,
+            none: comparisonCountsText(point),
+          };
+        })}
+        open={onOpen}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  chart: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
+  figures: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
+});

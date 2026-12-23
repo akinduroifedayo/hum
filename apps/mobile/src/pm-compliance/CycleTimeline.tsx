@@ -20,25 +20,23 @@ import { ChartStep } from "../shell/ChartStep";
 import { Icon } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { datesText, dayText, rateText } from "./copy.ts";
-
-function date(row: PmCompliancePeriod) {
-  return row.from === row.to
-    ? dayText(row.from, false)
-    : datesText(row.from, row.to);
-}
-function result(row: PmCompliancePeriod) {
-  return row.due
-    ? t("mobile.pmHistory.compare", { onTime: row.on_time, due: row.due })
-    : t("mobile.pmHistory.noDue");
-}
+import { dayText, rateText } from "./copy.ts";
+import { periodDates as date, periodResult as result } from "./history-copy.ts";
+import { NextHistory } from "./NextHistory";
 
 type Props = {
   periods: PmCompliancePeriod[];
   open: (period: PmCompliancePeriod) => void;
 };
 
-export function CycleTimeline({ periods, open }: Props) {
+export function CycleTimeline({
+  periods,
+  today,
+  open,
+}: Props & { today: string }) {
+  const { look } = useShell();
+  if (look === "next")
+    return <NextHistory periods={periods} today={today} open={open} />;
   const populated = periods.filter((p) => p.due);
   const last = populated.at(-1);
   if (!last) return null;
