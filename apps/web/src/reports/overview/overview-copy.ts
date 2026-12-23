@@ -39,14 +39,6 @@ export function overviewReadingText(reading: OverviewReading): string {
   }
 }
 
-export const overviewPreviousText = ({ day, reading }: OverviewDay): string =>
-  reading.kind === "count"
-    ? t("web.reports-overview.pointPrevious", {
-        count: reading.count,
-        date: pmDayText(day),
-      })
-    : overviewReadingText(reading);
-
 /** Beside the count; null until the earlier reading is in. */
 export function overviewChangeText(
   now: number,

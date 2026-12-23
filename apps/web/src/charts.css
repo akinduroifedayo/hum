@@ -1,0 +1,130 @@
+/* Tables of a chart's exact figures */
+.chart-figures {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.chart-figures :is(th, td) {
+  height: 32px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border-hairline);
+  font-weight: 400;
+  text-align: start;
+}
+.chart-figures :is(th, td).is-number {
+  text-align: end;
+}
+.chart-figures small {
+  margin-inline-end: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.chart-figures .is-words {
+  color: var(--text-secondary);
+}
+.chart-figures tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.chart-figures tr:has([aria-pressed="true"]) > * {
+  background: var(--signal-focus-bg);
+}
+.chart-figures button {
+  min-height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--link-fg);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.chart-figures button[aria-pressed="true"] {
+  font-weight: 600;
+}
+.chart-figures button:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .chart-figures tbody tr:not(:has([aria-pressed="true"])):hover > * {
+    background: var(--bg-elevated);
+  }
+  .chart-figures button:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+@media (pointer: coarse) {
+  .chart-figures button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+.chart-figures-all {
+  min-height: 32px;
+  margin-top: 4px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--link-fg);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.chart-figures-all:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .chart-figures-all:hover {
+    background: var(--bg-elevated);
+  }
+}
+@media (pointer: coarse) {
+  .chart-figures-all {
+    min-height: 44px;
+  }
+}
+@media screen {
+  .chart-figures-box:not(.is-all) tbody tr:nth-child(n + 13) {
+    display: none;
+  }
+}
+@media print {
+  .chart-figures-all {
+    display: none;
+  }
+}
+
+/* What a chart says about the place under the pointer */
+.plain-chart-tip {
+  max-width: 300px;
+  padding: 10px 12px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-float);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.plain-chart-tip p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 7px;
+  margin: 0;
+}
+.plain-chart-tip p + p {
+  margin-top: 5px;
+}
+.plain-chart-tip b {
+  margin-inline-start: auto;
+  color: var(--text-primary);
+  font-weight: 600;
+}

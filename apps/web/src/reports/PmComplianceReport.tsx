@@ -434,6 +434,7 @@ function Report({
     value.periods?.length && value.site.due > 0 ? (
       <CycleTimeline
         periods={value.periods}
+        today={value.range.today}
         open={(period) => open("due", all, period.due, period)}
       />
     ) : null;

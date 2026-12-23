@@ -188,6 +188,9 @@ function InspectorFields({
   const id = useId();
   const set = (next: Partial<ReportOverviewSettings>) =>
     onDraft({ ...draft, ...next });
+  // A saved area draws as a line, and stays saved until someone picks another
+  // type.
+  const style = draft.style === "area" ? "line" : draft.style;
   return (
     <form
       className="rov-fields"
@@ -222,14 +225,11 @@ function InspectorFields({
         </span>
         <SegmentedControl
           aria-labelledby={`${id}-style`}
-          selectedKeys={[draft.style]}
-          onSelectionChange={onChoice((style: ReportOverviewStyle) =>
-            set({ style }),
-          )}
+          selectedKeys={[style]}
+          onSelectionChange={onChoice((picked: ReportOverviewStyle) => {
+            if (picked !== style) set({ style: picked });
+          })}
         >
-          <SegmentedControlItem id="area">
-            {t("web.reports-overview.styleArea")}
-          </SegmentedControlItem>
           <SegmentedControlItem id="line">
             {t("web.reports-overview.styleLine")}
           </SegmentedControlItem>
