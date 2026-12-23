@@ -1368,6 +1368,7 @@
 @media (min-width: 768px) {
   /* Asset register: name and place share one line. */
   .asset-register .loc-content-row td {
+    height: var(--web-row-height);
     padding-block: 0;
   }
   .asset-register .asset-row-open {
@@ -1421,6 +1422,9 @@
   }
 }
 @media (min-width: 768px) and (pointer: coarse) {
+  .asset-register .loc-content-row td {
+    height: 44px;
+  }
   .asset-table .asset-picture {
     width: 44px;
     height: 44px;

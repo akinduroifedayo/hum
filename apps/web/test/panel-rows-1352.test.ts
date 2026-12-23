@@ -60,3 +60,17 @@ describe("PM record at phone width (#1353)", () => {
     );
   });
 });
+
+describe("Asset register rows (#1353)", () => {
+  it("are the register height with a mouse and 44px by touch", () => {
+    const css = read("../src/assets.css");
+    assert.match(
+      css,
+      /@media \(min-width: 768px\) \{\s*\.asset-register \.loc-content-row td \{\s*height: var\(--web-row-height\);\s*padding-block: 0;/,
+    );
+    assert.match(
+      css,
+      /@media \(min-width: 768px\) and \(pointer: coarse\) \{\s*\.asset-register \.loc-content-row td \{\s*height: 44px;/,
+    );
+  });
+});
