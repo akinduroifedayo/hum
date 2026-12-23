@@ -41,6 +41,7 @@ import {
   type ReadinessCheckName,
   readinessCheckLabels,
   readinessCount,
+  reservationAccess,
   routeProgress,
   type Session,
   shownAt,
@@ -2045,6 +2046,8 @@ export function WorkOrdersPage({
       placeText={placeText(order)}
       assetRetired={selectedAsset?.state === "retired"}
       inColumn={recordLayout.tabs === "column"}
+      onEdit={editOrder}
+      editDisabled={!online}
       onActivity={showActivity}
     />
   ) : (
@@ -2090,6 +2093,32 @@ export function WorkOrdersPage({
   const menuEdit = inMenu.includes("edit") ? editOrder : undefined;
   const menuFollowUp =
     next || inMenu.includes("followUp") ? raiseFollowUp : undefined;
+  const moreMenu =
+    order &&
+    (mayChangePriority(order, may) ||
+      planning ||
+      menuEdit ||
+      menuFollowUp ||
+      onAsk) ? (
+      <MoreMenu
+        isOpen={more}
+        onOpenChange={setMore}
+        onEdit={menuEdit}
+        editDisabled={!online}
+        onFollowUp={menuFollowUp}
+        onAssign={
+          planning
+            ? () => openDialog({ kind: "plan", id: order.id })
+            : undefined
+        }
+        onChangePriority={
+          mayChangePriority(order, may)
+            ? () => openDialog({ kind: "priority", id: order.id })
+            : undefined
+        }
+        onAsk={onAsk ? () => onAsk(order.id) : undefined}
+      />
+    ) : null;
   const cameFrom = sourceBack?.orderId === selected ? sourceBack : undefined;
 
   return (
@@ -2217,32 +2246,10 @@ export function WorkOrdersPage({
                   {words.edit}
                 </button>
               ) : null}
-              {mayChangePriority(order, may) ||
-              planning ||
-              menuEdit ||
-              menuFollowUp ||
-              onAsk ? (
-                <MoreMenu
-                  isOpen={more}
-                  onOpenChange={setMore}
-                  onEdit={menuEdit}
-                  editDisabled={!online}
-                  onFollowUp={menuFollowUp}
-                  onAssign={
-                    planning
-                      ? () => openDialog({ kind: "plan", id: order.id })
-                      : undefined
-                  }
-                  onChangePriority={
-                    mayChangePriority(order, may)
-                      ? () => openDialog({ kind: "priority", id: order.id })
-                      : undefined
-                  }
-                  onAsk={onAsk ? () => onAsk(order.id) : undefined}
-                />
-              ) : null}
+              {next ? null : moreMenu}
               {pinned ? null : resumeAction}
               {pinned ? null : statusAction}
+              {next ? moreMenu : null}
             </div>
           ) : null}
         </header>
@@ -3765,6 +3772,15 @@ function WorkOrderSheet({
       <StatusPill status={source.status} />
     </div>
   ) : null;
+  const partsAccess =
+    reservations &&
+    reservationAccess({
+      source: reservations,
+      order,
+      may,
+      online,
+      open: onOpenOrder,
+    });
   const partsSection = reservations && (
     <PartsRequired
       key={[
@@ -4012,8 +4028,16 @@ function WorkOrderSheet({
       proposedBy(["work_type", "sub_type_id"]),
     ].filter((line) => line !== null);
     const problemId = `wo-problem-${order.id}`;
+    const problemProposal = proposedBy(["description"]);
+    const hasProblem =
+      order.description ||
+      problemProposal ||
+      startedBy ||
+      said.length > 0 ||
+      sourceLink ||
+      detail.request_photo_ids?.length;
     const panels: Record<RecordSection, ReactNode> = {
-      problem: (
+      problem: hasProblem ? (
         <section className="wo-plan nq-problem" aria-labelledby={problemId}>
           <div className="wo-plan-head">
             <h2 id={problemId} className="hum-type-title-section">
@@ -4024,7 +4048,7 @@ function WorkOrderSheet({
             <div className="wo-problem-text">
               {order.description || t("web.orderPage.noneYet")}
               {mark("description")}
-              {proposedBy(["description"])}
+              {problemProposal}
             </div>
             {startedBy}
             {said.map((line, index) => (
@@ -4036,7 +4060,7 @@ function WorkOrderSheet({
             ) : null}
           </div>
         </section>
-      ),
+      ) : null,
       checks: (
         <ChecksPanel
           order={order}
@@ -4051,6 +4075,16 @@ function WorkOrderSheet({
           onMarkMet={onMarkMet}
           onSetBack={onSetBack}
           onChooseChecks={onChooseChecks}
+          waitsOn={{ parts: partsAccess?.rows ?? undefined, assetState }}
+          onOpenParts={
+            partsAccess
+              ? () => {
+                  const parts = document.getElementById("required-parts");
+                  parts?.closest("section")?.scrollIntoView();
+                  parts?.focus({ preventScroll: true });
+                }
+              : undefined
+          }
         />
       ),
       nextStep: lead,

@@ -32,6 +32,7 @@ import {
 import { writeSignal } from "../api-call.ts";
 import { lookIsNext } from "../look.ts";
 import { useModalDialog } from "../modal-dialog.ts";
+import { partsPulled } from "../readiness-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 
 import { PartKit } from "./PartKit.tsx";
@@ -83,14 +84,20 @@ export function PartsRequired(
           ref={heading}
           tabIndex={-1}
         >
-          {t("session.reservations.title")}
+          {lookIsNext()
+            ? words("web.orderPage.parts")
+            : t("session.reservations.title")}
         </h2>
+        {lookIsNext() && access.rows?.length ? (
+          <span className="nq-count">{partsPulled(access.rows)}</span>
+        ) : null}
         {access.reserve && (
           <button
             className="hum-btn hum-btn--secondary"
             type="button"
             onClick={() => setEditor(new ReservationEditor(host, null))}
           >
+            {lookIsNext() ? <Icon id="plus" size={16} /> : null}
             {t("session.reservations.reserve")}
           </button>
         )}

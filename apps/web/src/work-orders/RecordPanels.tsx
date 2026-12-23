@@ -25,7 +25,11 @@ import {
 import { FieldMark, OpenClashes } from "../conflicts/FieldReview.tsx";
 import { AssetStatePill } from "../locations/AssetStatePill.tsx";
 import { readinessCopy } from "../readiness-copy.ts";
-import { mayChooseChecks, readinessRows } from "../readiness-model.ts";
+import {
+  mayChooseChecks,
+  readinessRows,
+  unmetReason,
+} from "../readiness-model.ts";
 import { firstToMark } from "../record-page-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { useUnsavedDraft } from "../unsaved-draft.ts";
@@ -170,6 +174,8 @@ export function ChecksPanel({
   onMarkMet,
   onSetBack,
   onChooseChecks,
+  waitsOn,
+  onOpenParts,
 }: {
   order: WorkOrder;
   /** Starting is this person's next step. */
@@ -185,6 +191,9 @@ export function ChecksPanel({
   onMarkMet: (check: ReadinessCheckName) => void;
   onSetBack: (check: ReadinessCheckName) => void;
   onChooseChecks: () => void;
+  waitsOn: Parameters<typeof unmetReason>[1];
+  /** Absent when the record has no Parts panel. */
+  onOpenParts: (() => void) | undefined;
 }) {
   const rows = readinessRows(order, may, timeZone);
   const choose = mayChooseChecks(order, may);
@@ -284,7 +293,8 @@ export function ChecksPanel({
         <p className="nq-none">{t("web.orderPage.noneYet")}</p>
       ) : waiting || open ? (
         <ul id={listId} className="nq-check-list">
-          {rows.map((row) => {
+          {rows.map((row, index) => {
+            const marked = Boolean(order.readiness[index]?.marked_at);
             const permit = row.check === "permit_or_lockout";
             const booked =
               row.check === "tools_or_contractor_booked" &&
@@ -294,11 +304,16 @@ export function ChecksPanel({
                 <Icon id={checkIcon(row.check)} size={18} />
                 <strong>{row.label}</strong>
                 <div className="nq-check-why">
-                  <span className="nq-check-state">
+                  <span
+                    className="nq-check-state"
+                    title={marked ? undefined : (row.by ?? undefined)}
+                  >
                     {row.met ? <Icon id="check-circle" size={14} /> : null}
                     {permit && !row.met && startable
                       ? t("web.record-page.confirmFirst")
-                      : row.state}
+                      : row.met
+                        ? row.state
+                        : unmetReason(row.check, waitsOn)}
                   </span>
                   {row.check === "tools_or_contractor_booked" ? (
                     <BookingLines
@@ -307,7 +322,7 @@ export function ChecksPanel({
                       onOpenPurchaseOrder={onOpenPurchaseOrder}
                     />
                   ) : null}
-                  {row.by ? <span>{row.by}</span> : null}
+                  {marked && row.by ? <span>{row.by}</span> : null}
                   {row.note ? <span>{row.note}</span> : null}
                 </div>
                 {row.action && !booked ? (
@@ -325,6 +340,14 @@ export function ChecksPanel({
                     {row.action === "mark"
                       ? readinessCopy.markMet
                       : readinessCopy.setBack}
+                  </button>
+                ) : row.check === "parts_kitted" && !row.met && onOpenParts ? (
+                  <button
+                    type="button"
+                    className="hum-btn hum-btn--secondary"
+                    onClick={onOpenParts}
+                  >
+                    {t("web.orderPage.openParts")}
                   </button>
                 ) : null}
               </li>
@@ -357,6 +380,7 @@ export function MachinePanel({
       {children}
       {last ? (
         <p className="nq-last-order">
+          <Icon id="history" size={16} />
           <span>{t("web.orderPage.lastOrder")}</span>
           <button
             type="button"
@@ -413,6 +437,8 @@ export function RecordDetails({
   placeText,
   assetRetired,
   inColumn,
+  onEdit,
+  editDisabled,
   onActivity,
 }: {
   id: string;
@@ -427,12 +453,16 @@ export function RecordDetails({
   placeText: string;
   assetRetired: boolean;
   inColumn: boolean;
+  onEdit: (() => void) | undefined;
+  editDisabled: boolean;
   onActivity: () => void;
 }) {
   const [history, setHistory] = useState(false);
   const [everything, setEverything] = useState(false);
   const [all, setAll] = useState(false);
   const [typed, setTyped] = useState(false);
+  const [composing, setComposing] = useState(false);
+  const commentLink = useRef<HTMLButtonElement>(null);
   useUnsavedDraft("record", typed);
   const stepsId = useId();
   const sub = subTypes.find((s) => s.id === order.sub_type_id);
@@ -485,14 +515,27 @@ export function RecordDetails({
       className={inColumn ? "nq-details is-column" : "nq-details"}
       aria-label={words.railLabel(codeOf(order))}
     >
-      <h2 className="hum-type-title-section">{words.details}</h2>
+      <div className="nq-details-head">
+        <h2 className="hum-type-title-section">{words.details}</h2>
+        {onEdit ? (
+          <button
+            type="button"
+            className="nq-link"
+            disabled={editDisabled}
+            onClick={onEdit}
+          >
+            {words.edit}
+          </button>
+        ) : null}
+      </div>
       <dl className="nq-facts">
         <div>
           <dt>{t("web.orderPage.status")}</dt>
-          <dd>
-            {workOrderStatusLabels[order.status]}
-            <span className="nq-fact-note">
-              {words.since(siteDayTime(order.status_since, timeZone))}
+          <dd className="nq-fact-status">
+            <span
+              title={words.since(siteDayTime(order.status_since, timeZone))}
+            >
+              {workOrderStatusLabels[order.status]}
               {order.status === "closed" ? ` · ${words.locked}` : null}
             </span>
             {detail && order.status !== "cancelled" ? (
@@ -568,16 +611,29 @@ export function RecordDetails({
           : t("web.orderPage.moreFacts", { count: more.length })}
       </button>
       <div className="nq-activity">
-        <h2
-          id={`${id}-activity`}
-          tabIndex={-1}
-          className="hum-type-title-section"
-        >
-          {t("web.orderPage.activity")}
-          {record?.total ? (
-            <span className="nq-count">{record.total}</span>
+        <div className="nq-details-head">
+          <h2
+            id={`${id}-activity`}
+            tabIndex={-1}
+            className="hum-type-title-section"
+          >
+            {t("web.orderPage.activity")}
+            {record?.total ? (
+              <span className="nq-count">{record.total}</span>
+            ) : null}
+          </h2>
+          {record?.thread?.rows?.viewer.may_comment ? (
+            <button
+              ref={commentLink}
+              type="button"
+              className="nq-link"
+              aria-expanded={composing}
+              onClick={() => setComposing(!composing || typed)}
+            >
+              {t("web.comments.comment")}
+            </button>
           ) : null}
-        </h2>
+        </div>
         <OpenClashes table="work_order" id={order.id} />
         {record ? (
           <>
@@ -587,6 +643,12 @@ export function RecordDetails({
               requestSource={codeOf(order)}
               limit={all ? undefined : LATEST}
               onDraftChange={setTyped}
+              composing={composing}
+              onComposed={() => {
+                setComposing(false);
+                setTyped(false);
+                commentLink.current?.focus();
+              }}
             />
             <button
               type="button"

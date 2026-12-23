@@ -216,6 +216,7 @@ export function CommentRow({
   withdraw,
   landed = false,
   tinted = false,
+  brief = false,
 }: {
   comment: CommentView;
   zone: string;
@@ -225,6 +226,8 @@ export function CommentRow({
   landed?: boolean;
   /** Its tint, until the person scrolls or 10 s pass. */
   tinted?: boolean;
+  /** Leaves out how long it can still be edited. */
+  brief?: boolean;
 }) {
   const when = (at: string) => siteClock(at, zone);
   return (
@@ -300,7 +303,7 @@ export function CommentRow({
               ? t("web.comments.uploading")
               : null,
             comment.edited ? t("web.comments.edited") : null,
-            edit && comment.editLeftMs
+            edit && !brief && comment.editLeftMs
               ? t("web.comments.editLeft", {
                   count: Math.ceil(comment.editLeftMs / 60_000),
                 })

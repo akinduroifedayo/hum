@@ -482,10 +482,16 @@ export function RecordActivity({
   onDraftChange,
   requestSource,
   limit,
+  composing,
+  onComposed,
 }: {
   activity: RecordActivityState;
   /** Shows only this many of the latest lines, until a Kind is chosen. */
   limit?: number | undefined;
+  /** Whether the comment field is open; left out, it always is. */
+  composing?: boolean | undefined;
+  /** The open field posted, or its edit was given up. */
+  onComposed?: (() => void) | undefined;
   /** The request view's crumb word for this record: its code or its name (#764). */
   requestSource?: string;
   /** A muted line the record adds under an entry, such as `Hum gave Priority 2`. */
@@ -511,6 +517,13 @@ export function RecordActivity({
     showComments ? thread.comments : [],
     shownTime,
   );
+  const composerOpen = composing !== false || controls.editing !== null;
+  useEffect(() => {
+    if (composing !== undefined && composerOpen)
+      headRef.current?.parentElement
+        ?.querySelector<HTMLElement>(".comment-compose textarea")
+        ?.focus();
+  }, [composing, composerOpen]);
   const short =
     limit !== undefined && kind === null && activity.returning === null;
   const listed = short ? combined.slice(0, limit) : combined;
@@ -669,18 +682,23 @@ export function RecordActivity({
       withdraw={controls.withdraw(comment)}
       landed={comment.id === landing?.id}
       tinted={comment.id === landing?.id && landing.tinted}
+      brief={short}
     />
   );
-  const composerBox = thread ? (
-    <CommentComposer
-      key={`${thread.key}:${controls.editing?.id ?? "new"}:${controls.revision}`}
-      thread={thread}
-      label={label}
-      edit={controls.editing}
-      closeEdit={controls.clear}
-      onDraftChange={onDraftChange}
-    />
-  ) : null;
+  const composerBox =
+    thread && composerOpen ? (
+      <CommentComposer
+        key={`${thread.key}:${controls.editing?.id ?? "new"}:${controls.revision}`}
+        thread={thread}
+        label={label}
+        edit={controls.editing}
+        closeEdit={() => {
+          controls.clear();
+          onComposed?.();
+        }}
+        onDraftChange={onDraftChange}
+      />
+    ) : null;
   // The helper sits under the composer, and the two pin together (#706).
   const composer =
     thread && helper && thread.rows?.viewer.may_comment ? (
@@ -817,6 +835,7 @@ export function RecordActivity({
                       ? { name, onOpen: openRequest(line) }
                       : null
                   }
+                  brief={short}
                 />
               );
             })}

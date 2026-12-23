@@ -413,17 +413,33 @@ export function ChecklistSection({
         panel === null &&
         lookIsNext() ? (
           <MenuTrigger>
-            <button
-              type="button"
-              className="nq-icon-button"
-              aria-label={t("web.orderPage.checklistActions")}
-            >
-              <Icon id="more" size={18} />
-            </button>
+            {canManage ? (
+              <button
+                ref={addRef}
+                type="button"
+                className="hum-btn hum-btn--secondary"
+              >
+                <Icon id="plus" size={14} />
+                {words.addStep}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="nq-icon-button"
+                aria-label={t("web.orderPage.checklistActions")}
+              >
+                <Icon id="more" size={18} />
+              </button>
+            )}
             <Menu
               aria-label={t("web.orderPage.checklistActions")}
               placement="bottom end"
             >
+              {canManage ? (
+                <MenuItem onAction={() => setEditing({ kind: "new" })}>
+                  {t("web.orderPage.newStep")}
+                </MenuItem>
+              ) : null}
               {canManage ? (
                 <MenuItem onAction={() => setPanel("use")}>
                   {words.useTemplate}
@@ -602,7 +618,7 @@ export function ChecklistSection({
         <p className="cl-meta">{CHECKLIST_FROZEN_LINE}</p>
       ) : null}
 
-      {canManage && !editorOpen && panel === null ? (
+      {canManage && !editorOpen && panel === null && !lookIsNext() ? (
         <div className="cl-add">
           <button
             ref={addRef}

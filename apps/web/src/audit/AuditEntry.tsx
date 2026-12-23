@@ -413,6 +413,7 @@ export function ActivityEntry({
   related,
   note = null,
   link = null,
+  brief = false,
 }: {
   entry: AuditEntryView;
   timeZone: string;
@@ -421,6 +422,8 @@ export function ActivityEntry({
   note?: string | null;
   /** A decided request on its asset (#764): the title opens the request. */
   link?: { name: string; onOpen: () => void } | null;
+  /** Leaves out what each field was and is. */
+  brief?: boolean;
 }) {
   const title = auditEntryTitle(entry);
   const proposedBy = auditProposedBy(entry);
@@ -478,7 +481,7 @@ export function ActivityEntry({
         {proposedBy ? <p className="audit-reason">{proposedBy}</p> : null}
         {underGrant ? <p className="audit-reason">{underGrant}</p> : null}
         {entry.reason ? <p className="audit-reason">“{entry.reason}”</p> : null}
-        <AuditFields entry={entry} expanded />
+        {brief ? null : <AuditFields entry={entry} expanded />}
         {note ? <p className="audit-activity-note">{note}</p> : null}
       </div>
     </li>

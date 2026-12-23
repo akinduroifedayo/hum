@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { partsPulled, unmetReason } from "../src/readiness-model.ts";
 import {
   firstToMark,
   lastOrderOn,
@@ -166,6 +167,37 @@ describe("One filled button", () => {
   });
 });
 
+describe("Why a check waits", () => {
+  const part = (required: number, ...picked: number[]) =>
+    ({
+      required,
+      allocations: picked.map((units) => ({ picked: units })),
+    }) as unknown as Parameters<typeof partsPulled>[0][number];
+  const parts = [part(1, 0), part(2, 1, 1), part(4, 3)];
+
+  it("counts the parts with every unit picked", () => {
+    assert.equal(partsPulled(parts), "1 of 3 pulled");
+  });
+
+  it("says what the record knows, and no more", () => {
+    const known = { parts, assetState: "in_service" };
+    assert.equal(unmetReason("parts_kitted", known), "1 of 3 pulled");
+    assert.equal(unmetReason("machine_available", known), "Still in service");
+    assert.equal(unmetReason("permit_or_lockout", known), "Not in place yet");
+    assert.equal(
+      unmetReason("tools_or_contractor_booked", known),
+      "Not booked yet",
+    );
+    const unknown = { parts: undefined, assetState: undefined };
+    for (const check of ["parts_kitted", "machine_available"] as const)
+      assert.equal(unmetReason(check, unknown), "Not met");
+    assert.equal(
+      unmetReason("parts_kitted", { ...unknown, parts: [] }),
+      "Not met",
+    );
+  });
+});
+
 describe("The step being answered", () => {
   const rows = [
     { id: "a", result: { outcome: "pass" } },
@@ -226,6 +258,23 @@ describe("The new record page", () => {
       page,
       /next \|\| inMenu\.includes\("followUp"\) \? raiseFollowUp/,
     );
+  });
+
+  it("keeps adding a step and templates in one menu", () => {
+    const menu = checklist.slice(
+      checklist.indexOf("checklistActions"),
+      checklist.indexOf("</Menu>"),
+    );
+    assert.match(menu, /newStep[\s\S]*useTemplate/);
+    assert.match(
+      checklist,
+      /panel === null && !lookIsNext\(\) \? \(\s*<div className="cl-add"/,
+    );
+  });
+
+  it("opens the comment field from its link and gives focus back after", () => {
+    assert.match(panels, /composing=\{composing\}/);
+    assert.match(panels, /onComposed=\{[\s\S]*?commentLink\.current\?\.focus/);
   });
 
   it("puts Catalogue parts used below the close-out form", () => {
