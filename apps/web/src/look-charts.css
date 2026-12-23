@@ -145,3 +145,74 @@
     padding-inline: var(--space-lg);
   }
 }
+
+/* PM history */
+[data-look="next"] .pmc-plot .hum-chart {
+  box-shadow: none;
+}
+[data-look="next"] .pmc-plot .hum-chart-legend li span {
+  width: 12px;
+  height: 12px;
+  border-radius: 0;
+}
+[data-look="next"] :is(.pmc-axis, .pmc-dates) {
+  color: var(--text-secondary);
+}
+[data-look="next"] .pmc-dates > span:last-child {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+[data-look="next"] .pmc-basic-plot[data-halved] {
+  background:
+    linear-gradient(var(--border-hairline), var(--border-hairline)) 0 50% / 100%
+    1px no-repeat;
+}
+[data-look="next"] .pmc-basic-plot .is-unfinished span {
+  outline: 1.5px dashed var(--pmc-series-met);
+  outline-offset: -1.5px;
+  background: none;
+}
+[data-look="next"] .pmc-basic-plot .is-unfinished span.pmc-missed {
+  outline-color: var(--pmc-series-missed);
+  background: repeating-linear-gradient(
+    135deg,
+    var(--pmc-series-missed) 0 1.4px,
+    transparent 1.4px 4.25px
+  );
+}
+[data-look="next"] .pmc-periods-all {
+  min-height: 32px;
+  margin-top: 4px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--link-fg);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+[data-look="next"] .pmc-periods-all:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  [data-look="next"] .pmc-periods-all:hover {
+    background: var(--bg-elevated);
+  }
+}
+@media (pointer: coarse) {
+  [data-look="next"] .pmc-periods-all {
+    min-height: 44px;
+  }
+}
+@media screen {
+  [data-look="next"] .pmc-periods:not(.is-all) .is-older {
+    display: none;
+  }
+}
+@media print {
+  [data-look="next"] .pmc-periods-all {
+    display: none;
+  }
+}

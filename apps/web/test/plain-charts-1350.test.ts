@@ -509,9 +509,9 @@ describe("the chart type picker", () => {
     const { control, offered, parts } = picker("area");
     assert.deepEqual(offered, ["line", "bars"]);
     assert.deepEqual(control?.selectedKeys, ["line"]);
-    assert.deepEqual(drafts, []);
+    assert.equal(drafts.length, 0);
     control?.onSelectionChange(new Set(["line"]));
-    assert.deepEqual(drafts, []);
+    assert.equal(drafts.length, 0);
     const compare = parts.find(({ props }) => props.isSelected === true);
     compare?.props.onChange(false);
     assert.equal(drafts[0]?.style, "area");
@@ -635,5 +635,208 @@ describe("the PM comparison", () => {
     assert.equal(table.match(/>50% · 3 of 6 on time so far</g)?.length, 1);
     assert.match(table, /aria-label="[^"]*3 of 6 on time so far"/);
     assert.doesNotMatch(table, /4 of 4 on time so far/);
+  });
+});
+
+const { default: CyclePlot } = await import("../src/reports/CyclePlot.tsx");
+const { CycleTimeline } = await import("../src/reports/CycleTimeline.tsx");
+/** One-day periods from 1 July, each `[on time, due]`. */
+const daily = (counts: [number, number][]) =>
+  counts.map(([onTime, due], at) => {
+    const day = `2026-07-${String(at + 1).padStart(2, "0")}`;
+    return step(day, day, onTime, due);
+  });
+const fourteen = daily(
+  Array.from({ length: 14 }, (_, at): [number, number] =>
+    at === 12 ? [0, 0] : [3, 4],
+  ),
+);
+
+describe("the PM history", () => {
+  const rows = fourteen.map((row) => ({
+    ...row,
+    missed: row.due - row.on_time,
+  }));
+  const plot = (over: Props = {}) => {
+    const given = {
+      rows,
+      ceiling: 4,
+      halved: true,
+      unfinished: false,
+      ...over,
+    };
+    const { type, props } = returned(CyclePlot as never, given);
+    return all(returned(type as never, props));
+  };
+  const timeline = (periods: Props[], today: string, over: Props = {}) => ({
+    periods,
+    today,
+    open: () => {},
+    ...over,
+  });
+  const drawn = (periods: Props[], today: string) =>
+    markup(createElement(CycleTimeline, timeline(periods, today)));
+  const table = (html: string) =>
+    [
+      ...html
+        .slice(html.indexOf("<tbody>"))
+        .matchAll(/<tr( class="is-older")?>(.*?)<\/tr>/g),
+    ].map(([, older, row = ""]) => ({
+      older: Boolean(older),
+      button: row.includes("<button"),
+      text: row.replace(/<[^>]+>/g, "|").replace(/\|+/g, "|"),
+    }));
+
+  it("keeps today's plot, axis and page with the switch off", () => {
+    const parts = all(
+      returned(CyclePlot as never, {
+        rows,
+        ceiling: 4,
+        halved: false,
+        unfinished: false,
+      }),
+    );
+    assert.equal(named(parts, "CartesianGrid").length, 0);
+    assert.deepEqual(
+      named(parts, "Bar").map(({ shape }) => shape),
+      [undefined, undefined],
+    );
+    const html = drawn(fourteen, "2026-07-14");
+    assert.doesNotMatch(html, /<table|so ?far|is-unfinished|data-halved/i);
+    assert.match(html, /aria-hidden="true"><span>4<\/span><span>0<\/span>/);
+  });
+
+  it("draws gridlines, a baseline and square columns", () => {
+    switchOn();
+    const parts = plot();
+    assert.deepEqual(
+      named(parts, "CartesianGrid")[0]?.horizontalValues,
+      [2, 4],
+    );
+    assert.deepEqual(
+      named(plot({ ceiling: 5, halved: false }), "CartesianGrid")[0]
+        ?.horizontalValues,
+      [5],
+    );
+    assert.equal(named(parts, "ReferenceLine")[0]?.y, 0);
+    assert.deepEqual(
+      named(parts, "Bar").map(({ radius }) => radius),
+      [0, 0],
+    );
+  });
+
+  it("outlines each part of an unfinished period, the missed one hatched", () => {
+    switchOn();
+    const at = (originalDataIndex: number) =>
+      named(plot({ unfinished: true }), "Bar").map(
+        ({ shape, fill }) =>
+          shape({ x: 0, y: 0, width: 20, height: 30, fill, originalDataIndex })
+            .props,
+      );
+    const [met, missed] = at(13);
+    assert.equal(met.fill, "none");
+    assert.equal(met.stroke, "var(--pmc-series-met)");
+    assert.equal(met.strokeWidth, 1.5);
+    assert.match(missed.fill, /^url\(#.*-open\)$/);
+    assert.equal(missed.stroke, "var(--pmc-series-missed)");
+    assert.equal(at(12)[0].stroke, undefined);
+  });
+
+  it("shows the newest 12 periods and keeps the rest a button away", () => {
+    switchOn();
+    const html = drawn(fourteen, "2026-07-20");
+    const listed = table(html);
+    assert.equal(listed.length, 14);
+    assert.deepEqual(
+      listed.map(({ older }) => older),
+      Array.from({ length: 14 }, (_, at) => at >= 12),
+    );
+    assert.match(listed[0]?.text ?? "", /^\|14 Jul\|3\|1\|4\|75%\|$/);
+    assert.equal(listed[1]?.text, "|13 Jul|0|0|0|No cycles due|");
+    assert.equal(listed[1]?.button, false);
+    assert.equal(listed.filter(({ button }) => button).length, 13);
+    assert.match(html, /aria-expanded="false">Show all 14<\/button>/);
+    assert.doesNotMatch(html, /so ?far|is-unfinished/i);
+    assert.doesNotMatch(
+      drawn(fourteen.slice(0, 12), "2026-07-20"),
+      /aria-expanded/,
+    );
+  });
+
+  it("opens a period's records from its row", () => {
+    switchOn();
+    const opened: string[] = [];
+    const [given] = named(
+      all(
+        returned(
+          CycleTimeline as never,
+          timeline(fourteen, "2026-07-20", {
+            open: (period: Props) => opened.push(period.from),
+          }),
+        ),
+      ),
+      "PeriodTable",
+    );
+    const buttons = all(
+      returned(
+        all(
+          returned(CycleTimeline as never, timeline(fourteen, "2026-07-20")),
+        ).find((part) => nameOf(part) === "PeriodTable")?.type as never,
+        given as Props,
+      ),
+    ).filter(({ type }) => (type as unknown) === "button");
+    buttons[0]?.props.onClick();
+    buttons[1]?.props.onClick();
+    assert.deepEqual(opened, ["2026-07-14", "2026-07-12"]);
+  });
+
+  it("outlines the fallback's last period too, and no empty part", () => {
+    switchOn();
+    const periods = [...fourteen.slice(0, 13), { ...fourteen[13], on_time: 4 }];
+    const page = all(
+      returned(
+        CycleTimeline as never,
+        timeline(periods as Props[], "2026-07-14"),
+      ),
+    );
+    const html = markup(
+      page.find(({ props }) => props.fallback)?.props.fallback,
+    );
+    assert.match(html, /data-halved="true"/);
+    assert.equal(html.match(/is-unfinished/g)?.length, 1);
+    assert.match(
+      html,
+      /is-unfinished"><span class="pmc-missed" hidden=""[^>]*><\/span><span class="pmc-met" style/,
+    );
+  });
+
+  it("says so far in the readout, the range, the axis and the row", () => {
+    switchOn();
+    const html = drawn(fourteen, "2026-07-14");
+    assert.match(html, /<strong>14 Jul so far<\/strong>/);
+    assert.match(html, /aria-valuetext="14 Jul so far, 3 of 4 on time"/);
+    assert.match(html, /<span>14 Jul so far<\/span><\/div>/);
+    assert.equal(table(html)[0]?.text, "|14 Jul so far|3|1|4|75%|");
+    assert.match(html, />Rate<\/th>/);
+    const empty = drawn(
+      [...fourteen.slice(0, 13), { ...fourteen[13], due: 0, on_time: 0 }],
+      "2026-07-14",
+    );
+    assert.equal(table(empty)[0]?.text, "|14 Jul so far|0|0|0|No cycles due|");
+  });
+
+  it("keeps the plain list for four periods, with so far where it applies", () => {
+    switchOn();
+    const four = daily([
+      [1, 2],
+      [2, 2],
+      [0, 1],
+      [1, 1],
+    ]);
+    const html = drawn(four, "2026-07-04");
+    assert.doesNotMatch(html, /<table|type="range"/);
+    assert.equal(html.match(/>4 Jul so far</g)?.length, 1);
+    assert.match(html, /aria-label="Open 4 Jul so far, 1 of 1 on time"/);
+    assert.doesNotMatch(html, /3 Jul so far/);
   });
 });
