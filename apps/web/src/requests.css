@@ -934,6 +934,10 @@
 .triage-request > :is(.wo-plan, .triage-panel) {
   padding: var(--space-lg);
 }
+/* One column: the request's panel is as wide as the details panel under it. */
+.is-compact .wo-page.triage-request {
+  max-width: none;
+}
 .triage-body > .wo-rail-inner > *,
 .triage-body > .wo-rail-inner > .rail-body {
   padding-inline: var(--space-lg);

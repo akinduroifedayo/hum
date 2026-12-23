@@ -120,8 +120,9 @@
   width: 100%;
   min-height: 42px;
   box-sizing: border-box;
-  padding: var(--space-unit) 14px;
-  border: 0;
+  /* 14px to the words, the clear border included. */
+  padding: var(--space-unit) calc(14px - var(--hairline-width));
+  border: var(--hairline-width) solid transparent;
   background: transparent;
   color: var(--text-primary);
   font: inherit;

@@ -29,6 +29,11 @@
   .sheet-crumbs.at-crumbs.pm-crumbs li:last-child::before {
     display: inline;
   }
+  /* Three crumbs: the PM's name gives way, not the way back or this page. */
+  .pm-crumbs:has(> li:nth-child(3)) > li:is(:first-child, :last-child) {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
 }
 
 .pm-list-sheet {

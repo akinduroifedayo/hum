@@ -1,0 +1,63 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+
+const read = (path: string) =>
+  readFileSync(new URL(path, import.meta.url), "utf8").replace(
+    /\/\*[\s\S]*?\*\//g,
+    "",
+  );
+const body = (css: string, selector: string) => {
+  const at = css.indexOf(`\n${selector} {`);
+  assert.notEqual(at, -1, selector);
+  return css.slice(css.indexOf("{", at) + 1, css.indexOf("}", at));
+};
+
+describe("People and Agents rows (#1352)", () => {
+  const css = read("../src/people.css");
+
+  it("fills the selected row to its edges and draws no line around it", () => {
+    const row = body(css, ".person-row");
+    assert.match(
+      row,
+      /border: var\(--hairline-width\) solid transparent;/,
+      "a clear border shows in forced colours and moves nothing",
+    );
+    assert.doesNotMatch(row, /border-radius|background-clip|margin/);
+    assert.equal(
+      body(css, '.person-row[aria-current="true"]').trim(),
+      "background: var(--signal-focus-bg);",
+    );
+  });
+
+  it("starts the words 14px in, the border included, on a 42px row", () => {
+    const row = body(css, ".person-row");
+    assert.match(row, /min-height: 42px;/);
+    assert.match(row, /box-sizing: border-box;/);
+    assert.match(row, /calc\(14px - var\(--hairline-width\)\)/);
+  });
+
+  it("cuts the role and the key before the agent's name", () => {
+    assert.match(body(css, ".agent-row .agent-row-foot"), /flex: 1 9999 auto;/);
+    assert.match(
+      css,
+      /@container people-row \(width < 420px\) \{\s*\.agent-row :is\(\.agent-row-roles, \.agent-row-key:not\(\.agent-row-writes\)\) \{\s*position: absolute;/,
+    );
+  });
+});
+
+describe("Faults the dark captures showed (#1352, #1353)", () => {
+  it("keeps Version history on one line and cuts the PM's name on a phone", () => {
+    assert.match(
+      read("../src/pms.css"),
+      /\.pm-crumbs:has\(> li:nth-child\(3\)\) > li:is\(:first-child, :last-child\) \{\s*flex-shrink: 0;\s*white-space: nowrap;/,
+    );
+  });
+
+  it("makes the request's panel as wide as the details panel under it", () => {
+    assert.match(
+      body(read("../src/requests.css"), ".is-compact .wo-page.triage-request"),
+      /max-width: none;/,
+    );
+  });
+});
