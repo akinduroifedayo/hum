@@ -1,4 +1,5 @@
 .shell:not(.is-compact):has(> .wo-list-sheet),
+.shell:not(.is-compact):has(> .wo-no-access),
 .shell:not(.is-compact):has(> .wo-record-sheet) {
   grid-template-columns: var(--dock-width) minmax(0, 1fr);
 }
@@ -2368,7 +2369,10 @@ td.wo-muted {
 }
 
 /* In the header the button stands level with the others, and its line hangs
-   below the row. The line adds no width of its own, so it wraps to the row's. */
+   below the row, flush right and adding no width of its own. */
+.wo-head:has(.wo-resume-group) {
+  align-items: flex-start;
+}
 .wo-actions:has(> .wo-resume-group) {
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -2378,10 +2382,28 @@ td.wo-muted {
   display: contents;
 }
 .wo-actions .wo-resume-consequence {
+  display: flex;
+  justify-content: flex-end;
   order: 1;
   width: 0;
   min-width: 100%;
-  text-align: right;
+  white-space: nowrap;
+}
+/* Beside the title there is room under the row, so the header keeps its height. */
+@media (min-width: 1280px) {
+  .wo-head:has(.wo-resume-group):not(:has(> .nq-back)) {
+    align-items: center;
+  }
+  .wo-head:not(:has(> .nq-back)) > .wo-actions {
+    position: relative;
+  }
+  .wo-head:not(:has(> .nq-back)) .wo-resume-consequence {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    width: auto;
+    min-width: 0;
+  }
 }
 
 .wo-resume-consequence {
@@ -3558,7 +3580,6 @@ td.wo-muted {
   color: var(--text-secondary);
   font-size: 12.5px;
   font-weight: 500;
-  letter-spacing: 0;
 }
 .nq-group > .nq-head.is-late {
   color: var(--signal-redline-text);
@@ -4084,12 +4105,15 @@ li[data-met="true"] .nq-check-state {
   font-size: 13px;
 }
 .wo-job .nq-parts :is(th, td) {
-  box-sizing: border-box;
-  height: 42px;
-  padding: 5px 8px;
-  border-bottom: 1px solid var(--border-hairline);
+  padding-inline: 8px;
   text-align: start;
   vertical-align: middle;
+}
+.wo-job .nq-parts tbody > tr > :is(th, td) {
+  box-sizing: border-box;
+  height: 42px;
+  padding-block: 5px;
+  border-bottom: 1px solid var(--border-hairline);
 }
 .wo-job .nq-parts tr > :first-child {
   padding-inline-start: var(--nq-pad);

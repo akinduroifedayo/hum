@@ -317,7 +317,11 @@
 
 .cl-step .hum-btn {
   flex: none;
-  min-height: 32px;
+}
+@media not all and (pointer: coarse) {
+  .cl-steps .cl-step .hum-btn {
+    min-height: 32px;
+  }
 }
 
 /* Pass and Fail already say what the step takes. */

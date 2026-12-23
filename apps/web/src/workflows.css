@@ -678,8 +678,7 @@
 }
 .pm-section .cl-group,
 .asset-form .asset-form-section,
-.doc-trail,
-.cost-section .cost-ledger-head {
+.doc-trail {
   padding-block: 14px;
 }
 .doc-page-head .doc-page-actions,

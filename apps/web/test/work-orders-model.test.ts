@@ -273,6 +273,11 @@ describe("a role that can't read work orders", () => {
       read("shell/Shell.tsx"),
       /<WorkOrdersPage\s[\s\S]{0,400}?onHome=\{returnHome\}/,
     );
+    // One sheet and no list beside it, so it takes the page's full width.
+    assert.match(
+      read("work-orders.css"),
+      /\.shell:not\(\.is-compact\):has\(> \.wo-no-access\)[^{]*\{\s*grid-template-columns: var\(--dock-width\) minmax\(0, 1fr\);/,
+    );
   });
 });
 

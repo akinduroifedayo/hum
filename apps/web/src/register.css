@@ -467,6 +467,8 @@
   }
 }
 .shell .hum-type-title-page,
+.shell .req-card .req-title,
+.shell .req-guard .req-guard-title,
 .shell h1 {
   letter-spacing: var(--type-title-page-tracking);
   line-height: var(--type-title-page-line-height);
