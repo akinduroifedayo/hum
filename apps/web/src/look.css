@@ -468,4 +468,15 @@
     ) {
     min-width: 44px;
   }
+  /* What holds a grown target grows with it. */
+  [data-look="next"] [role="radiogroup"]:has(> button[role="radio"]) {
+    height: auto;
+  }
+  [data-look="next"] :is(th, td) label:has([type="checkbox"], [type="radio"]) {
+    align-items: center;
+    justify-content: center;
+  }
+  [data-look="next"] .loc-row {
+    height: 44px;
+  }
 }
