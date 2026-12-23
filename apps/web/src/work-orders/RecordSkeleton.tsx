@@ -1,3 +1,4 @@
+import { lookIsNext } from "../look.ts";
 import type { RecordLayout } from "../record-page-model.ts";
 import { LongWaitLoader } from "../shell/States.tsx";
 import { useLoadingPhase } from "../shell/useLoadingPhase.ts";
@@ -5,9 +6,12 @@ import { useLoadingPhase } from "../shell/useLoadingPhase.ts";
 export function RecordSkeleton({
   layout,
   label,
+  atOnce,
 }: {
   layout: RecordLayout;
   label: string;
+  /** The record before this one already stayed up for the wait. */
+  atOnce: boolean;
 }) {
   const phase = useLoadingPhase();
   return (
@@ -17,7 +21,9 @@ export function RecordSkeleton({
       aria-busy="true"
     >
       <span className="sr-only">{label}</span>
-      {phase !== "frame" ? (
+      {phase === "frame" && !atOnce ? null : lookIsNext() ? (
+        <PanelSkeleton columns={layout.columns} />
+      ) : (
         <div
           className={`wo-record wo-job${layout.columns === 2 ? " is-two" : ""}`}
           aria-hidden="true"
@@ -55,8 +61,43 @@ export function RecordSkeleton({
             </div>
           </div>
         </div>
-      ) : null}
+      )}
       {phase === "long-wait" ? <LongWaitLoader /> : null}
     </div>
   );
+}
+
+/** Panels with their final header and row heights, so nothing moves on arrival. */
+function PanelSkeleton({ columns }: { columns: RecordLayout["columns"] }) {
+  return (
+    <div
+      className={`wo-record wo-job${columns === 2 ? " is-two" : ""}`}
+      aria-hidden="true"
+    >
+      <div className="wo-job-main">
+        <div className="wo-record-body">
+          <div className="wo-record-left">
+            {[4, 2, 6, 3].map((rows) => (
+              <div key={rows} className="nq-skeleton-panel">
+                <SkeletonRows count={rows} />
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+      {columns === 2 ? (
+        <div className="wo-record-right nq-skeleton-facts">
+          <SkeletonRows count={8} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function SkeletonRows({ count }: { count: number }) {
+  return [..."abcdefgh"].slice(0, count).map((row) => (
+    <span key={row}>
+      <span className="hum-skeleton" />
+    </span>
+  ));
 }

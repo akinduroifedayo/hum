@@ -6,6 +6,7 @@ import {
   type Priority,
   purchaseCopy,
   type ReadinessCheckName,
+  readinessChoiceOpen,
   siteDayTime,
   siteStepTime,
   stepperOf,
@@ -27,6 +28,7 @@ import { readinessCopy } from "../readiness-copy.ts";
 import { mayChooseChecks, readinessRows } from "../readiness-model.ts";
 import { firstToMark } from "../record-page-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { useUnsavedDraft } from "../unsaved-draft.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
 import {
   activityNote,
@@ -139,6 +141,18 @@ export interface StartHere {
   blockedReason: string | null;
 }
 
+/** True once work started on the order while its record was on screen. */
+export function useJustStarted({ id, status }: WorkOrder): boolean {
+  const [seen, setSeen] = useState({ id, status, started: false });
+  if (seen.id === id && seen.status === status) return seen.started;
+  const started =
+    seen.id === id &&
+    status === "in_progress" &&
+    readinessChoiceOpen(seen.status);
+  setSeen({ id, status, started });
+  return started;
+}
+
 /**
  * The checks a job waits for, each with its reason. Once all are met they
  * fold to one row, and stay a press away.
@@ -220,7 +234,7 @@ export function ChecksPanel({
               <Icon id="check-circle" size={16} />
               {t("web.orderPage.ready")}
             </>
-          ) : waiting && startable ? (
+          ) : waiting && readinessChoiceOpen(order.status) ? (
             t("web.orderPage.beforeStart")
           ) : (
             readinessCopy.heading
@@ -418,6 +432,8 @@ export function RecordDetails({
   const [history, setHistory] = useState(false);
   const [everything, setEverything] = useState(false);
   const [all, setAll] = useState(false);
+  const [typed, setTyped] = useState(false);
+  useUnsavedDraft("record", typed);
   const stepsId = useId();
   const sub = subTypes.find((s) => s.id === order.sub_type_id);
   const mark = (field: string) => (
@@ -570,6 +586,7 @@ export function RecordDetails({
               noteOf={(entry) => activityNote(entry.action, given)}
               requestSource={codeOf(order)}
               limit={all ? undefined : LATEST}
+              onDraftChange={setTyped}
             />
             <button
               type="button"

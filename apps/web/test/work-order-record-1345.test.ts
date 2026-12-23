@@ -1,11 +1,27 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
   firstToMark,
   lastOrderOn,
   type RecordSection,
   recordSectionsOf,
+  stepToAnswer,
 } from "../src/record-page-model.ts";
+import {
+  draftLeaveIntro,
+  holdDraft,
+  unsavedDraft,
+} from "../src/unsaved-draft.ts";
+
+const read = (file: string) =>
+  readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
+const page = read("work-orders/WorkOrdersPage.tsx");
+const panels = read("work-orders/RecordPanels.tsx");
+const checklist = read("work-orders/ChecklistSection.tsx");
+const parts = read("work-orders/PartsRequired.tsx");
+const skeleton = read("work-orders/RecordSkeleton.tsx");
+const css = read("look-work-orders.css");
 
 const all: readonly RecordSection[] = [
   "bin",
@@ -146,5 +162,106 @@ describe("One filled button", () => {
     assert.equal(firstToMark(rows, false)?.check, "b");
     assert.equal(firstToMark(rows, true), null);
     assert.equal(firstToMark([{ action: null }], false), null);
+  });
+});
+
+describe("The step being answered", () => {
+  const rows = [
+    { id: "a", result: { outcome: "pass" } },
+    { id: "b", result: null },
+    { id: "c", result: { outcome: "pass" } },
+    { id: "d", result: null },
+  ];
+  it("is the first one without a result until the person picks another", () => {
+    assert.equal(stepToAnswer(rows, null), "b");
+    assert.equal(stepToAnswer(rows, "d"), "d");
+  });
+
+  it("moves on to the next one once the picked step has a result", () => {
+    assert.equal(stepToAnswer(rows, "c"), "d");
+    const lastDone = rows.with(3, { id: "d", result: { outcome: "fail" } });
+    assert.equal(stepToAnswer(lastDone, "d"), "b");
+  });
+
+  it("is none when every step has a result, or there are no steps", () => {
+    assert.equal(stepToAnswer(rows.slice(0, 1), null), null);
+    assert.equal(stepToAnswer([], "gone"), null);
+  });
+
+  it("folds the other steps only in the new look, never over typed text", () => {
+    assert.match(checklist, /if \(onOpen && draft === ""\)/);
+    assert.match(checklist, /const next = lookIsNext\(\)/);
+  });
+});
+
+describe("Typing on a record that isn't saved", () => {
+  it("counts, and the leave question says what is lost", () => {
+    const release = holdDraft("record");
+    assert.equal(unsavedDraft(), "record");
+    assert.match(draftLeaveIntro("record"), /work order isn’t saved/);
+    release();
+    assert.equal(unsavedDraft(), null);
+  });
+
+  it("is held for a comment and a checklist answer behind the switch", () => {
+    assert.match(panels, /useUnsavedDraft\("record", typed\)/);
+    assert.match(panels, /onDraftChange=\{setTyped\}/);
+    const held = checklist.match(/useUnsavedDraft\("record",[^;]*/g) ?? [];
+    assert.equal(held.length, 2);
+    for (const hold of held) assert.match(hold, /lookIsNext\(\) &&/);
+  });
+});
+
+describe("The new record page", () => {
+  it("keeps the breadcrumb for the shipped look", () => {
+    assert.match(
+      page,
+      /backToList"\)\}\s*<\/button>\s*\)\s*\) : \(\s*<nav aria-label=\{words\.breadcrumb\}/,
+    );
+  });
+
+  it("puts Raise follow-up in More", () => {
+    assert.match(
+      page,
+      /next \|\| inMenu\.includes\("followUp"\) \? raiseFollowUp/,
+    );
+  });
+
+  it("puts Catalogue parts used below the close-out form", () => {
+    assert.match(
+      page,
+      /next \? \(\s*<>\s*\{closeOut\}\s*\{partsUsed\}\s*<\/>\s*\) : \(\s*<>\s*\{partsUsed\}\s*\{closeOut\}/,
+    );
+  });
+
+  it("names every part of the parts table for assistive technology", () => {
+    for (const role of [
+      "table",
+      "rowgroup",
+      "row",
+      "columnheader",
+      "rowheader",
+      "cell",
+    ])
+      assert.ok(parts.includes(`role="${role}"`), role);
+  });
+
+  it("shows bars, not empty panels, while the next record loads", () => {
+    assert.match(page, /detail && order && !\(next && loading\) \? \(/);
+    assert.match(skeleton, /lookIsNext\(\) \? \(\s*<PanelSkeleton/);
+    assert.match(css, /\.hum-skeleton \{[^}]*animation: none/);
+  });
+
+  it("fades the started job once, at 200ms, and the met checks at 120ms", () => {
+    assert.match(page, /justStarted \? " is-starting" : ""/);
+    assert.match(
+      css,
+      /\.is-starting \.wo-lead \{\s*animation: next-fade-in 200ms/,
+    );
+    assert.match(
+      css,
+      /\.is-folding > \.wo-plan-head \{\s*animation: next-fade-in 120ms/,
+    );
+    assert.match(css, /prefers-reduced-motion: reduce[\s\S]*150ms/);
   });
 });

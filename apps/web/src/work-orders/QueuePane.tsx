@@ -75,6 +75,7 @@ export function QueuePane({
   tabsAsMenu,
   online,
   onNew,
+  onTable,
   onRetry,
 }: {
   list: ListState;
@@ -99,6 +100,8 @@ export function QueuePane({
   tabsAsMenu: boolean;
   online: boolean;
   onNew: (() => void) | undefined;
+  /** Closes the record for the full-width table. */
+  onTable: () => void;
   onRetry: () => void;
 }) {
   const [tools, setTools] = useState(false);
@@ -224,15 +227,20 @@ export function QueuePane({
               shown={shown}
               change={change}
             />
-            <SortMenu filters={filters} change={change} />
+            <SortMenu shown={shown} filters={filters} change={change} />
             <OrderGroupMenu display={display} onDisplay={onDisplay} />
+            <button type="button" className="nq-link" onClick={onTable}>
+              {t("web.orderPage.asTable")}
+            </button>
           </div>
           {filtering ? (
             <p className="nq-tool-count">
               {words.filteredCount(rows.orders.length, counts.total)}
-              <button type="button" className="nq-link" onClick={clearAll}>
-                {words.clearFilters}
-              </button>
+              {empty ? null : (
+                <button type="button" className="nq-link" onClick={clearAll}>
+                  {words.clearFilters}
+                </button>
+              )}
             </p>
           ) : null}
         </div>
@@ -348,9 +356,11 @@ function ViewMenu({
 
 /** Picking the sorted column again turns it round, as its table heading does. */
 function SortMenu({
+  shown,
   filters,
   change,
 }: {
+  shown: WorkOrderView;
   filters: QueueFilters;
   change: (filters: QueueFilters) => void;
 }) {
@@ -373,10 +383,14 @@ function SortMenu({
       onClear={() => change({ ...filters, sort: null })}
       choice="single"
     >
-      <ChipMenuRows selected={[sort?.column ?? "finish"]}>
+      <ChipMenuRows selected={[sort?.column ?? "default"]}>
         <MenuOption
-          id="finish"
-          label={t("web.orderPage.byFinish")}
+          id="default"
+          label={
+            shown === "open"
+              ? t("web.orderPage.byFinish")
+              : t("web.orderPage.newestFirst")
+          }
           onPick={() => change({ ...filters, sort: null })}
         />
         {sortColumns.map((column) => (

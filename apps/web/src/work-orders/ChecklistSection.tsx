@@ -53,10 +53,11 @@ import {
   stepChanges,
 } from "../checklist-model.ts";
 import { lookIsNext } from "../look.ts";
-import type { Weight } from "../record-page-model.ts";
+import { stepToAnswer, type Weight } from "../record-page-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { SectionLoadFailed, TryAgain } from "../shell/States.tsx";
 import { statesCopy } from "../states-copy.ts";
+import { useUnsavedDraft } from "../unsaved-draft.ts";
 import type {
   WorkOrdersApi,
   WorkOrdersFailure,
@@ -129,6 +130,7 @@ export function ChecklistSection({
   const [editing, setEditing] = useState<Editing>(null);
   const [openPanel, setPanel] = useState<TemplatePanel>(null);
   const [announcement, setAnnouncement] = useState("");
+  const [answering, setAnswering] = useState<string | null>(null);
   const addRef = useRef<HTMLButtonElement>(null);
 
   const [pending, setPending] = useState(false);
@@ -205,6 +207,12 @@ export function ChecklistSection({
     canRun && state.total > 1 && state.first_missing_step_id
       ? stepStates.get(state.first_missing_step_id)
       : null;
+
+  const next = lookIsNext();
+  const answered = stepToAnswer(
+    sections.flatMap((section) => section.steps),
+    answering,
+  );
 
   const focusRow = (id: string) =>
     requestAnimationFrame(() =>
@@ -328,6 +336,7 @@ export function ChecklistSection({
         }
         onMoveLater={later ? () => void reorder(row.id, later.id) : undefined}
         onOpenOrder={onOpenOrder}
+        onFocus={next && canRun ? () => setAnswering(row.id) : undefined}
       >
         {canRun && step && !row.result ? (
           <ResultEntry
@@ -335,6 +344,21 @@ export function ChecklistSection({
             step={step}
             number={row.number}
             disabled={!canWrite || pending}
+            onOpen={
+              next && row.id !== answered
+                ? () => {
+                    setAnswering(row.id);
+                    requestAnimationFrame(() =>
+                      document
+                        .getElementById(stepAnchor(row.id))
+                        ?.querySelector<HTMLElement>(
+                          ".cl-entry :is(input, textarea), .cl-detents button",
+                        )
+                        ?.focus(),
+                    );
+                  }
+                : undefined
+            }
             onRecord={async (input) => {
               if (
                 await write(() => api.recordChecklistResult(order.id, input))
@@ -646,6 +670,7 @@ function StepRowView({
   onMoveEarlier,
   onMoveLater,
   onOpenOrder,
+  onFocus,
   children,
 }: {
   row: StepRow;
@@ -656,6 +681,8 @@ function StepRowView({
   onMoveEarlier?: () => void;
   onMoveLater?: () => void;
   onOpenOrder: (id: string) => void;
+  /** The row itself took focus, from a click or a link to this step. */
+  onFocus: (() => void) | undefined;
   children: ReactNode;
 }) {
   return (
@@ -663,6 +690,12 @@ function StepRowView({
       id={stepAnchor(row.id)}
       className="cl-step"
       tabIndex={-1}
+      onFocus={
+        onFocus &&
+        ((event) => {
+          if (event.target === event.currentTarget) onFocus();
+        })
+      }
       data-state={
         !lookIsNext()
           ? undefined
@@ -809,15 +842,19 @@ function ResultEntry({
   step,
   number,
   disabled,
+  onOpen,
   onRecord,
 }: {
   step: ChecklistStep;
   number: number;
   disabled: boolean;
+  /** Another step is being answered, and this opens this one instead. */
+  onOpen: (() => void) | undefined;
   onRecord: (result: ChecklistResultInput & { id: string }) => Promise<void>;
 }) {
   const inputId = useId();
   const [draft, setDraft] = useState("");
+  useUnsavedDraft("record", lookIsNext() && draft !== "");
   const [problem, setProblem] = useState<string | null>(null);
   const retry = useRef<{ value: string; id: string } | null>(null);
   const send = (input: ChecklistResultInput) => {
@@ -826,6 +863,20 @@ function ResultEntry({
       retry.current = { value, id: crypto.randomUUID() };
     void onRecord({ ...input, id: retry.current.id });
   };
+
+  // Typed text stays in view until it's saved or cleared.
+  if (onOpen && draft === "")
+    return (
+      <button
+        type="button"
+        className="nq-link cl-answer"
+        aria-label={t("web.orderPage.answerStep", { step: number })}
+        disabled={disabled}
+        onClick={onOpen}
+      >
+        {t("web.orderPage.answer")}
+      </button>
+    );
 
   if (step.kind === "pass_fail") {
     return (
@@ -965,6 +1016,8 @@ export function StepEditor({
   const [draft, setDraft] = useState<StepDraft>(() =>
     draftOfStep(step, section),
   );
+  const titleTyped = draft.title !== draftOfStep(step, section).title;
+  useUnsavedDraft("record", lookIsNext() && !nested && titleTyped);
   const [shown, setShown] = useState(false);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<{

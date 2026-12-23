@@ -12,7 +12,6 @@ import {
   confirmForCandidates,
   currentSite,
   defaultHoldReasons,
-  directPurchaseCopy,
   type HoldableStatus,
   type HoldReason,
   hasDayAndShift,
@@ -39,7 +38,6 @@ import {
   pmOrderSource,
   pmPartLine,
   priorities,
-  purchaseCopy,
   type ReadinessCheckName,
   readinessCheckLabels,
   readinessCount,
@@ -293,7 +291,7 @@ import {
   UnmetChecks,
 } from "./QueueControls.tsx";
 import { QueuePane } from "./QueuePane.tsx";
-import { groupsByFinish, queueList } from "./queue-groups.ts";
+import { byFinishTime, groupsByFinish, queueList } from "./queue-groups.ts";
 import { filtersBeyondTab } from "./queue-tabs.ts";
 import {
   LeadAction,
@@ -311,6 +309,7 @@ import {
   RecordDetails,
   RecordTitle,
   type StartHere,
+  useJustStarted,
 } from "./RecordPanels.tsx";
 import { RecordSkeleton } from "./RecordSkeleton.tsx";
 import { useArrowFollow } from "./useArrowFollow.ts";
@@ -899,7 +898,14 @@ export function WorkOrdersPage({
     searching: query.trim() !== "",
     grouped: activeDisplay.group !== null,
   });
-  const queue = queueList(unfolded, byFinish, new Date(nowIso), site.time_zone);
+  const finishOrder =
+    shown === "open" && filters.sort === null && activeDisplay.group === null;
+  const queue = queueList(
+    finishOrder ? byFinishTime(unfolded) : unfolded,
+    byFinish,
+    new Date(nowIso),
+    site.time_zone,
+  );
   const listOrders = listBeside ? queue.orders : register.orders;
   const narrowed =
     filters.mine ||
@@ -1645,6 +1651,7 @@ export function WorkOrdersPage({
       tabsAsMenu={recordWidth === "mid"}
       online={online}
       onNew={mayCreate ? () => openDialog({ kind: "new" }) : undefined}
+      onTable={backToList}
       onRetry={reload}
     />
   ) : (
@@ -2271,7 +2278,7 @@ export function WorkOrdersPage({
               <p>{moveProblem}</p>
             </div>
           ) : null}
-          {detail && order ? (
+          {detail && order && !(next && loading) ? (
             <CostSection
               onOpenOrder={onOpenPurchaseOrder}
               key={`cost-${order.id}`}
@@ -2450,7 +2457,7 @@ export function WorkOrdersPage({
                   loading={loading}
                   closing={closing}
                   closeOut={
-                    next && closing ? (
+                    next ? (
                       <>
                         {closeOut}
                         {partsUsed}
@@ -2613,7 +2620,14 @@ export function WorkOrdersPage({
               onRetry={() => selected !== null && loadDetail(selected)}
             />
           ) : (
-            <RecordSkeleton layout={recordLayout} label={words.loading} />
+            <>
+              {next && !titleInHeader ? title : null}
+              <RecordSkeleton
+                layout={recordLayout}
+                label={words.loading}
+                atOnce={next && order !== null}
+              />
+            </>
           )}
         </div>
         {order && pinned ? (
@@ -3692,6 +3706,7 @@ function WorkOrderSheet({
   timeEntries: ReactNode;
 }) {
   const order = detail.work_order;
+  const justStarted = useJustStarted(order);
   const madeFrom = pmOrderSource(order);
   const header = priorityHeader(order, timeZone);
   const creator =
@@ -4063,7 +4078,9 @@ function WorkOrderSheet({
       unmet: unmetChecks(order.readiness).length,
     });
     return (
-      <article className={`wo-record wo-job${two ? " is-two" : ""}`}>
+      <article
+        className={`wo-record wo-job${two ? " is-two" : ""}${justStarted ? " is-starting" : ""}`}
+      >
         {title}
         <div className="wo-job-main">
           <ReviewBanner table="work_order" id={order.id} />
@@ -4607,6 +4624,7 @@ function CancelledBlock({
     : "";
   return (
     <section className="wo-cancelled" aria-label={words.status}>
+      {lookIsNext() ? <h2>{workOrderStatusLabels.cancelled}</h2> : null}
       <div className="wo-status-row">
         {cancel ? (
           <span className="wo-since">
