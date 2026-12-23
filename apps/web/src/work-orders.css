@@ -1041,6 +1041,10 @@
 .wo-override > .audit-link {
   flex: none;
 }
+/* A short name keeps to the edge of its 44px on a touch screen. */
+.nq-details-head > .nq-link {
+  text-align: end;
+}
 .wo-note p {
   margin: 0;
 }

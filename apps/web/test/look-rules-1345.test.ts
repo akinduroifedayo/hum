@@ -890,6 +890,13 @@ describe("links under a finger", () => {
     assert.ok(under + padding + past >= 0, `${under} ${padding} ${past}`);
   });
 
+  it("keep a short name level with the edge of the details", () => {
+    assert.equal(
+      shown(".nq-details-head > .nq-link", "text-align", coarse),
+      "end",
+    );
+  });
+
   it("include the picture in a row of assets", () => {
     for (const side of ["min-width", "min-height"])
       assert.equal(
