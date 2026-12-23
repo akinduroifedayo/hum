@@ -421,7 +421,11 @@ export type Refusal =
   | { kind: "reload"; toast: string | null }
   | { kind: "toast"; text: string };
 
-export function refusalOf(failure: ProposalFailure): Refusal {
+/** `rejecting` when the decision was Reject, whose dialog stays open. */
+export function refusalOf(
+  failure: ProposalFailure,
+  rejecting = false,
+): Refusal {
   switch (failure.error) {
     case "proposal_changed":
     case "priority_changed":
@@ -471,7 +475,10 @@ export function refusalOf(failure: ProposalFailure): Refusal {
     case "work_order_lead_twice":
       return { kind: "toast", text: words.refused[failure.error] };
     default:
-      return { kind: "toast", text: conflictsCopy.failed };
+      return {
+        kind: "toast",
+        text: rejecting ? copy.rejectFailed : conflictsCopy.failed,
+      };
   }
 }
 

@@ -296,8 +296,8 @@ const proposal: AgentProposalView = {
 const queued = { ...proposal, fields: ["scheduled_day"] };
 
 describe("an agent proposal Hum couldn't save", () => {
-  const failed = { ok: false, error: { error: "no_connection" } };
-  const open = async () => {
+  const open = async (error = "no_connection") => {
+    const failed = { ok: false, error: { error } };
     const asked: unknown[][] = [];
     const toasts: string[] = [];
     const answer = async (...args: unknown[]) => {
@@ -355,6 +355,18 @@ describe("an agent proposal Hum couldn't save", () => {
       return one(block.tree(), "RejectProposalDialog").props;
     });
     assert.equal(asked.length, 1);
+    assert.deepEqual(toasts, []);
+  });
+
+  it("says a rejection the server didn't take wasn't saved", async () => {
+    const { toasts, block, props } = await open("internal");
+    const { proposalsCopy } = await import("../src/agent-proposals-copy.ts");
+    button(block.tree(), proposalsCopy.reject).props.onClick();
+    await rejectKeepsReason(one(block.tree(), "RejectProposalDialog"), () => {
+      block.update(props());
+      return one(block.tree(), "RejectProposalDialog").props;
+    });
+    assert.equal(props().problem, proposalsCopy.rejectFailed);
     assert.deepEqual(toasts, []);
   });
 });

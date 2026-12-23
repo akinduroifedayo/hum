@@ -520,6 +520,14 @@ describe("refused decisions", () => {
       text: "Hum couldn’t apply that choice.",
     });
   });
+
+  it("says a rejection wasn't saved, and that its reason is kept", () => {
+    for (const error of ["no_connection", "internal"] as const)
+      assert.deepEqual(refusalOf({ error }, true), {
+        kind: "toast",
+        text: "Hum couldn’t reject this proposal. Your reason is still here. Try again.",
+      });
+  });
 });
 
 describe("toasts", () => {

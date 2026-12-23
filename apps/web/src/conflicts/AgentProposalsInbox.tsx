@@ -278,9 +278,10 @@ export function AgentProposalsInbox({
   const refused = (
     shown: AgentProposalView,
     failure: ProposalFailure,
+    rejecting: boolean,
     say: (text: string) => void,
   ) => {
-    const refusal = refusalOf(failure);
+    const refusal = refusalOf(failure, rejecting);
     if (refusal.kind === "replace") {
       put(refusal.view);
       if (refusal.toast) notify(refusal.toast);
@@ -313,7 +314,7 @@ export function AgentProposalsInbox({
     if (!result.ok) {
       if (result.error.error === "no_connection")
         say(copy.offline(siteClock(new Date().toISOString(), timeZone)));
-      else refused(shown, result.error, say);
+      else refused(shown, result.error, decision.kind === "reject", say);
       return false;
     }
     const made = madeRecord(result.value);
