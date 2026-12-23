@@ -86,9 +86,12 @@
 }
 .pmcmp-steps.pmc-table th,
 .pmcmp-steps.pmc-table td {
-  padding: var(--space-sm) var(--space-2xl);
   text-align: start;
   white-space: normal;
+  padding-inline: var(--space-2xl);
+}
+.pmcmp-steps.pmc-table tbody :is(th, td) {
+  padding-block: var(--space-sm);
 }
 .pmcmp-steps .pmc-meta,
 .pmcmp-none {

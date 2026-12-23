@@ -19,7 +19,6 @@ import {
   withoutNot,
 } from "./css-rules.ts";
 
-const SWITCH = '[data-look="next"] ';
 const src = new URL("../src/", import.meta.url);
 const read = (file: string) => readFileSync(new URL(file, src), "utf8");
 const filesOf = (kind: string) =>
@@ -27,13 +26,17 @@ const filesOf = (kind: string) =>
     .filter((file) => !file.startsWith("ui-proof/"))
     .sort();
 
-type Rule = CssRule & { file: string };
-const rules: Rule[] = filesOf("css").flatMap((file) =>
-  cssRules(read(file))
-    .filter((rule) => !inKeyframes(rule))
-    .map((rule) => ({ ...rule, file })),
+/** The stylesheets in the order they load: the app's own, then each page's. */
+const app = [...read("main.tsx").matchAll(/^import "\.\/(.+\.css)";$/gm)].map(
+  ([, file = ""]) => file,
 );
-const look = rules.filter((rule) => rule.file === "look.css");
+const sheets = [
+  ...app,
+  ...filesOf("css").filter((file) => !app.includes(file)),
+];
+const rules: CssRule[] = sheets.flatMap((file) =>
+  cssRules(read(file)).filter((rule) => !inKeyframes(rule)),
+);
 
 const says = (rule: CssRule, property: string, value: string | RegExp) =>
   rule.declarations.some(
@@ -42,25 +45,56 @@ const says = (rule: CssRule, property: string, value: string | RegExp) =>
       (typeof value === "string" ? value === is : value.test(is)),
   );
 
-/** Whether the switch gives this selector's element that value, by weight and
- * not by which stylesheet loads last. */
-function switched(
+/** Every rule's selectors one by one, in the order they load. */
+const written = rules.flatMap((rule) =>
+  rule.selectors.flatMap(spelledOut).map((selector) => ({ selector, rule })),
+);
+
+/** The parts of a selector, each as the names, states and tag in it. */
+const partsOf = (selector: string) =>
+  withoutNot(selector)
+    .replace(/\s*[>+~]\s*/g, " ")
+    .split(" ")
+    .filter((part) => part && part !== ":root")
+    .map(
+      (part) =>
+        part.match(/::?[\w-]+(\(.*\))?|\.[\w-]+|\[.*?\]|^[a-z]+/g) ?? [],
+    );
+
+/** Whether everything `selector` picks is also picked by `other`. */
+function covers(other: string, selector: string): boolean {
+  const mine = partsOf(selector);
+  const theirs = partsOf(other);
+  const has = (whole: string[] = [], part: string[] = []) =>
+    part.every((name) => whole.includes(name));
+  if (!has(mine.pop(), theirs.pop())) return false;
+  let at = 0;
+  for (const part of mine)
+    if (at < theirs.length && has(part, theirs[at])) at++;
+  return at === theirs.length;
+}
+
+/** What the page shows for a property of what `selector` picks: the heaviest rule
+ * wins, and of two that weigh the same the one that loads last. */
+function shown(
   selector: string,
   property: string,
-  value: string | RegExp,
   within = "",
-): boolean {
-  const wanted = SWITCH + withoutNot(selector);
-  return look.some(
-    (rule) =>
-      (rule.within.length === 0 || rule.within.join() === within) &&
-      says(rule, property, value) &&
-      rule.selectors.some(
-        (each) =>
-          compareWeight(weight(each), weight(selector)) > 0 &&
-          spelledOut(each).some((one) => withoutNot(one) === wanted),
-      ),
-  );
+): string | undefined {
+  const names =
+    property === "border-color" ? ["border", "border-color"] : [property];
+  let winner: { value: string; weighs: ReturnType<typeof weight> } | undefined;
+  for (const { selector: other, rule } of written) {
+    if (rule.within.length > 0 && rule.within.join() !== within) continue;
+    const value = rule.declarations
+      .filter(([name]) => names.includes(name))
+      .at(-1)?.[1];
+    if (value === undefined || !covers(other, selector)) continue;
+    const weighs = weight(other);
+    if (!winner || compareWeight(weighs, winner.weighs) >= 0)
+      winner = { value, weighs };
+  }
+  return winner?.value;
 }
 
 interface Tag {
@@ -114,7 +148,7 @@ const tags: Tag[] = filesOf("tsx").flatMap((file) => {
 const typedIn = ["input", "select", "textarea"];
 const notTyped = ["checkbox", "radio", "range", "file", "hidden"];
 
-describe("the new look's field outlines", () => {
+describe("field outlines", () => {
   const schemes = ["light", "dark"] as const;
   const grounds: ColorTokenName[] = ["bg-ground", "bg-sheet", "bg-elevated"];
   const lowest = (name: ColorTokenName) =>
@@ -127,17 +161,18 @@ describe("the new look's field outlines", () => {
       }),
     );
   const colours = Object.keys(resolvedColors("light")) as ColorTokenName[];
+  const token = (value = "") => value.match(/var\(--([\w-]+)\)$/)?.[1] ?? "";
   const faint = new Set<string>(
     colours.filter((name) => lowest(name) < contrastThreshold["AA-UI"]),
   );
 
   const named = (selector: string) =>
     subject(withoutNot(selector)).match(/\.[\w-]+/g) ?? [];
-  const each = rules.flatMap((rule) =>
-    rule.selectors
-      .flatMap(spelledOut)
-      .map((selector) => ({ selector, rule, names: named(selector) })),
-  );
+  const each = written.map(({ selector, rule }) => ({
+    selector,
+    rule,
+    names: named(selector),
+  }));
   /** Classes of a field, of a box that shows the focus of the field in it, and
    * of a card that is a choice. */
   const fields = new Set([
@@ -157,17 +192,15 @@ describe("the new look's field outlines", () => {
       .flatMap(({ names }) => names),
     ".lst-stepper",
   ]);
-  const faintOutlines = [
+  const outlined = [
     ...new Set(
       each
         .filter(
           ({ selector, rule, names }) =>
             (typedIn.includes(subject(selector).match(/^[a-z]+/)?.[0] ?? "") ||
               names.some((name) => fields.has(name))) &&
-            rule.declarations.some(
-              ([property, value]) =>
-                /^border(-color)?$/.test(property) &&
-                faint.has(value.match(/var\(--([\w-]+)\)$/)?.[1] ?? ""),
+            rule.declarations.some(([property]) =>
+              /^border(-color)?$/.test(property),
             ),
         )
         .map(({ selector }) => selector),
@@ -181,7 +214,6 @@ describe("the new look's field outlines", () => {
     ".guest-row": "a row that opens a page",
     ".notif-push-card": "its radio dot has the outline",
     ".pm-mode": "its radio dot has the outline",
-    ".pm-mode.is-chosen": "its radio dot has the outline",
     ".purchase-offer": "its radio dot has the outline",
     ".wo-compose .wo-urgency-row": "its radio dot has the outline",
     ".wo-card.is-selected": "a selected row",
@@ -191,104 +223,89 @@ describe("the new look's field outlines", () => {
   it("read at 3:1 in both themes, or are listed with a reason", () => {
     assert.ok(faint.has("border-strong") && faint.has("border-hairline"));
     assert.ok(!faint.has("border-control") && !faint.has("text-primary"));
-    assert.ok(faintOutlines.length > Object.keys(left).length);
+    assert.ok(outlined.length > 40, `${outlined.length} outlines`);
+    const reasoned = Object.keys(left);
+    const low = outlined.filter((selector) =>
+      faint.has(token(shown(selector, "border-color"))),
+    );
     assert.deepEqual(
-      faintOutlines
-        .filter(
-          (selector) =>
-            !["var(--border-control)", "var(--text-primary)"].some((outline) =>
-              switched(selector, "border-color", outline),
-            ),
-        )
-        .sort(),
-      Object.keys(left).sort(),
+      low.filter((selector) => !reasoned.some((one) => covers(one, selector))),
+      [],
+    );
+    assert.deepEqual(
+      reasoned.filter((one) => !low.includes(one)),
+      [],
     );
   });
 
   it("cover the filter that is a list inside a button's box", () => {
-    assert.ok(
-      switched(".flg-chip-select", "border-color", "var(--border-control)"),
+    assert.equal(
+      token(shown(".flg-chips .flg-chip-select", "border-color")),
+      "border-control",
     );
   });
 
   it("read at 3:1 around a field Hum filled in", () => {
-    const share = look
-      .filter((rule) =>
-        rule.selectors.includes('[data-look="next"] .hum-input.is-ai'),
-      )
+    assert.equal(
+      shown(".hum-input.is-ai", "border-color"),
+      "var(--plate-ai-field-border)",
+    );
+    const shares = rules
       .flatMap((rule) => rule.declarations)
+      .filter(([name]) => name === "--plate-ai-field-border")
       .map(
         ([, value]) =>
           value.match(
-            /^color-mix\(in srgb, var\(--signal-focus\) (\d+)%, transparent\)$/,
+            /^color-mix\( ?in srgb, var\(--signal-focus\) (\d+)%, transparent ?\)$/,
           )?.[1],
-      )
-      .find(Boolean);
-    assert.ok(share, "the switch sets the outline");
-    for (const scheme of schemes) {
-      const colour = resolvedColors(scheme);
-      const channel = (hex: string, at: number) =>
-        Number.parseInt(hex.slice(at, at + 2), 16);
-      const mixed = [1, 3, 5].map((at) => {
-        const line = channel(colour["signal-focus"], at) * Number(share);
-        const fill =
-          channel(colour["signal-focus-bg"], at) * (100 - Number(share));
-        return Math.round((line + fill) / 100)
-          .toString(16)
-          .padStart(2, "0");
-      });
-      for (const ground of [...grounds, "signal-focus-bg"] as const)
-        assert.ok(
-          contrastRatio(`#${mixed.join("")}`, colour[ground]) >=
-            contrastThreshold["AA-UI"],
-          `${scheme}, on ${ground}`,
+      );
+    // The nameplate form and the PM draft each name it.
+    assert.equal(shares.length, 2);
+    for (const share of shares)
+      for (const scheme of schemes) {
+        const colour = resolvedColors(scheme);
+        const channel = (hex: string, at: number) =>
+          Number.parseInt(hex.slice(at, at + 2), 16);
+        const mixed = [1, 3, 5].map((at) => {
+          const line = channel(colour["signal-focus"], at) * Number(share);
+          const fill =
+            channel(colour["signal-focus-bg"], at) * (100 - Number(share));
+          return Math.round((line + fill) / 100)
+            .toString(16)
+            .padStart(2, "0");
+        });
+        for (const ground of [...grounds, "signal-focus-bg"] as const)
+          assert.ok(
+            contrastRatio(`#${mixed.join("")}`, colour[ground]) >=
+              contrastThreshold["AA-UI"],
+            `${share}% ${scheme}, on ${ground}`,
+          );
+      }
+  });
+});
+
+describe("menus opened from the keyboard", () => {
+  for (const menu of [".quick-panel", ".site-switcher", ".tsp-menu"])
+    it(`${menu} is instant, under reduced motion too`, () => {
+      const named = new RegExp(`\\${menu}(?![\\w-])`);
+      const moving = written.filter(
+        ({ selector, rule }) =>
+          named.test(subject(selector)) &&
+          !selector.includes("[data-instant]") &&
+          says(rule, "animation", /^(?!none$)/),
+      );
+      assert.ok(moving.length > 0);
+      // From each way it moves, in and out, at every width.
+      for (const { selector, rule } of moving)
+        assert.equal(
+          shown(`${selector}[data-instant]`, "animation", rule.within.join()),
+          "none",
+          [selector, ...rule.within].join(" in "),
         );
-    }
-  });
+    });
 });
 
-describe("the new look's menus opened from the keyboard", () => {
-  const instant = look.findIndex(
-    (rule) =>
-      says(rule, "animation", "none") &&
-      rule.selectors.some((selector) => selector.includes("[data-instant]")),
-  );
-
-  it("are instant, under reduced motion too", () => {
-    const rule = look[instant];
-    assert.ok(rule);
-    assert.deepEqual(rule.within, []);
-    const parts = rule.selectors.flatMap(spelledOut).map((selector) => ({
-      name: subject(selector).replace("[data-instant]", ""),
-      weighs: weight(selector),
-    }));
-    assert.deepEqual(parts.map(({ name }) => name).sort(), [
-      ".quick-panel",
-      ".site-switcher",
-      ".tsp-menu",
-    ]);
-    const slower = rules.flatMap((other) =>
-      other.selectors
-        .flatMap(spelledOut)
-        .filter((selector) => {
-          const part = parts.find(({ name }) =>
-            new RegExp(`\\${name}(?![\\w-])`).test(subject(selector)),
-          );
-          if (!part || !says(other, "animation", /^(?!none$)/)) return false;
-          const more = compareWeight(weight(selector), part.weighs);
-          return (
-            more > 0 ||
-            (more === 0 &&
-              (other.file !== "look.css" || look.indexOf(other) > instant))
-          );
-        })
-        .map((selector) => [selector, ...other.within].join(" in ")),
-    );
-    assert.deepEqual(slower, []);
-  });
-});
-
-describe("the new look's links under a finger", () => {
+describe("links under a finger", () => {
   const coarse = "@media (pointer: coarse)";
   /** Links with room already, and where it comes from. */
   const large: Record<string, string> = {
@@ -316,59 +333,34 @@ describe("the new look's links under a finger", () => {
       .filter(
         (link) =>
           !(link.replace(/^a(?=\.)/, "") in large) &&
-          !switched(link, "min-height", "44px", coarse) &&
-          !switched(
-            `${link}::after`,
-            "inset",
+          shown(link, "min-height", coarse) !== "44px" &&
+          shown(`${link}::after`, "inset", coarse) !==
             "min(0px, calc(50% - 22px))",
-            coarse,
-          ),
       );
     assert.deepEqual(small, []);
   });
 
   it("include the picture in a row of assets", () => {
     for (const side of ["min-width", "min-height"])
-      assert.ok(
-        switched(".asset-row-open .asset-picture", side, "44px", coarse),
+      assert.equal(
+        shown(".asset-row-open .asset-picture", side, coarse),
+        "44px",
       );
   });
 });
 
-describe("the new look's motion", () => {
+describe("motion", () => {
   const sizes =
     /(^|[\s,])(all|(min-|max-)?(width|height|(inline|block)-size)|(margin|padding)[\w-]*|gap|flex[\w-]*|grid[\w-]*|border-width|font-size|line-height)(?=[\s,]|$)/;
 
   it("never animates a size", () => {
-    const moving = rules
-      .filter(
-        (rule) =>
-          says(rule, "transition", sizes) ||
-          says(rule, "transition-property", sizes),
-      )
-      .flatMap((rule) =>
-        rule.selectors.flatMap(spelledOut).map((selector) => ({
-          selector,
-          within: rule.within.join(),
-        })),
-      );
-    assert.ok(moving.length > 0);
+    assert.ok(rules.some((rule) => says(rule, "transition", /./)));
     assert.deepEqual(
-      moving
+      written
         .filter(
-          ({ selector, within }) =>
-            !switched(
-              selector,
-              "transition",
-              /^(none|transform [^,]*)$/,
-              within,
-            ) &&
-            !switched(
-              selector,
-              "transition",
-              /^(none|transform [^,]*)$/,
-              "@media (prefers-reduced-motion: no-preference)",
-            ),
+          ({ rule }) =>
+            says(rule, "transition", sizes) ||
+            says(rule, "transition-property", sizes),
         )
         .map(({ selector }) => selector),
       [],

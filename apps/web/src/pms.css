@@ -94,12 +94,8 @@
   font-size: var(--type-body-size);
 }
 .pm-table thead th {
-  padding: var(--space-sm) var(--space-lg);
-  border-bottom: 1px solid var(--border-hairline);
-  color: var(--text-muted);
-  font-size: var(--type-meta-size);
-  font-weight: 500;
   text-align: left;
+  padding-inline: var(--space-lg);
 }
 .pm-table td {
   box-sizing: border-box;
@@ -419,18 +415,15 @@
   border-collapse: collapse;
 }
 .pm-history-table th {
-  padding: var(--space-sm) var(--space-lg);
-  border-bottom: 1px solid var(--border-hairline);
-  background: var(--bg-elevated);
-  color: var(--text-secondary);
-  font-size: var(--type-meta-size);
-  font-weight: 600;
   text-align: left;
+  padding-inline: var(--space-lg);
 }
 .pm-history-table td {
   padding: var(--space-md) var(--space-lg);
   border-bottom: 1px solid var(--border-hairline);
   vertical-align: middle;
+  box-sizing: border-box;
+  height: var(--web-row-height);
 }
 .pm-history-table tr:last-child td {
   border-bottom: 0;
@@ -1300,11 +1293,6 @@
 }
 .pm-list-sheet .pm-table-wrap {
   border-radius: 10px;
-}
-.pm-list-sheet .pm-table thead th {
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 550;
 }
 .pm-table .pm-asset-row th {
   background: var(--bg-tray);

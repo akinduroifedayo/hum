@@ -13,7 +13,7 @@
   inset: 0 0 var(--status-height) var(--dock-width);
 }
 /* Where the status bar is the bar on top (register.css), the room is below it. */
-@media (min-width: 1024px) and (min-height: 680px) {
+@media (min-width: 768px) and (min-height: 680px) {
   .shell:has(> .shell-status[data-workspace]) .ask-frame {
     --status-height: 0px;
     top: calc(var(--workspace-bar-height) + var(--space-md));
@@ -171,7 +171,6 @@
   font-size: 18px;
   font-weight: 600;
   line-height: 24px;
-  letter-spacing: -0.02em;
   text-wrap: balance;
 }
 .ask-stopped {
@@ -469,16 +468,21 @@
   height: 24px;
   padding-inline: var(--space-sm);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: 0;
   white-space: nowrap;
+}
+
+@media (min-width: 768px) and (min-height: 680px) {
+  .shell-status .hum-btn.ask-trigger {
+    height: 32px;
+  }
 }
 .hum-btn.ask-trigger[aria-expanded="true"] {
   --btn-border: var(--tab-current-fg);
 }
 @media (min-width: 1024px) and (min-height: 680px) {
   .shell-status .hum-btn.ask-trigger {
-    height: 34px;
     padding-inline: var(--space-md);
     font-size: 13px;
   }
@@ -541,9 +545,7 @@
   max-height: max(200px, calc(100% - 112px - var(--ask-lift)));
   border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
   font-size: 15px;
-  transition:
-    transform var(--duration-drawer) var(--ease-drawer),
-    height var(--duration-drawer-exit) var(--ease-drawer);
+  transition: transform var(--duration-drawer) var(--ease-drawer);
 }
 .ask-panel.is-sheet.is-full {
   height: 100%;
