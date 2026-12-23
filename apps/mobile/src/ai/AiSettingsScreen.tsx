@@ -620,8 +620,7 @@ function SwitchRow({
         value={value}
         disabled={disabled}
         onValueChange={onChange}
-        style={stacked ? styles.leadingSwitch : undefined}
-        {...switchLook(colors)}
+        {...switchLook(colors, stacked)}
       />
     </View>
   );
@@ -694,5 +693,4 @@ const styles = StyleSheet.create({
     gap: spacing.unit,
   },
   rowText: { flex: 1, flexShrink: 1 },
-  leadingSwitch: { alignSelf: "flex-start" },
 });

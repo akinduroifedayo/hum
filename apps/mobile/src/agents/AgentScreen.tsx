@@ -590,8 +590,7 @@ function ReadOnlyRow({
           value={on}
           disabled={disabled}
           onValueChange={onChange}
-          style={stacked ? styles.leadingSwitch : undefined}
-          {...switchLook(colors)}
+          {...switchLook(colors, stacked)}
         />
       ) : on ? (
         <Badge icon="hold" label={label} />
@@ -683,7 +682,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
   },
-  leadingSwitch: { alignSelf: "flex-start" },
   trailLink: {
     alignSelf: "flex-start",
     flexDirection: "row",

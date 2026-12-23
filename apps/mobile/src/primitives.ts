@@ -11,9 +11,16 @@ import {
   spacing,
 } from "@hum/tokens";
 
-/** The system's own switch in Hum's colours: blue on, the field outline off. */
-export function switchLook(colors: HumColors) {
+/**
+ * The system's own switch in Hum's colours: blue on, the field outline off.
+ * iPhone pins a switch to the top of its row unless it is told where to sit;
+ * `stacked` is for a switch under its words.
+ */
+export function switchLook(colors: HumColors, stacked = false) {
   return {
+    style: {
+      alignSelf: stacked ? ("flex-start" as const) : ("center" as const),
+    },
     trackColor: { true: colors.link, false: colors.controlLine },
     thumbColor: colors.surface,
     ios_backgroundColor: colors.controlLine,

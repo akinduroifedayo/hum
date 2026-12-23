@@ -31,6 +31,14 @@ describe("native switches", () => {
     }
   });
 
+  it("sits in the middle of its row, or under its words when stacked", () => {
+    assert.equal(switchLook(humTheme.light).style.alignSelf, "center");
+    assert.equal(
+      switchLook(humTheme.light, true).style.alignSelf,
+      "flex-start",
+    );
+  });
+
   it("gives every switch in the app its colours, never the system's green", () => {
     const src = new URL("../src/", import.meta.url);
     const bare = readdirSync(src, { recursive: true, encoding: "utf8" })
