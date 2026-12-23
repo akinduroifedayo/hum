@@ -169,7 +169,10 @@ export function TextButton({
       <HumText
         type="body"
         color={fg}
-        style={tone === "neutral" ? undefined : styles.medium}
+        style={[
+          tone !== "neutral" && styles.medium,
+          align === "center" && styles.center,
+        ]}
       >
         {label}
       </HumText>

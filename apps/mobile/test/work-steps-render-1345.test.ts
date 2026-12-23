@@ -6,7 +6,12 @@ import * as session from "@hum/session";
 import type { Json, SyncedRow } from "@hum/sync";
 import { DeviceStore, type SyncState } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
-import { humTheme, type NativePlatform, phoneType } from "@hum/tokens";
+import {
+  humTheme,
+  type NativePlatform,
+  phoneSizes,
+  phoneType,
+} from "@hum/tokens";
 import { rowPill } from "../src/locations/copy.ts";
 import { buttonLook, lockedButton } from "../src/primitives.ts";
 import * as checklist from "../src/work-orders/checklist.ts";
@@ -411,7 +416,11 @@ describe("the checklist", () => {
 });
 
 describe("a route's list", () => {
-  const drawnRow = (over: Partial<RouteCheckpoint>) => {
+  const drawnRow = (
+    over: Partial<RouteCheckpoint>,
+    name = "Pump 3",
+    look: Look = {},
+  ) => {
     const checkpoint = {
       id: "checkpoint-3",
       number: 3,
@@ -424,13 +433,18 @@ describe("a route's list", () => {
     };
     const opened: string[] = [];
     const drawn = last(
-      mounted("work-orders/RouteRun.tsx", "CheckpointRow", {
-        ...routeRunView,
-        words: routeRunCopy,
-        RecordTag: () => h("View"),
-      }).show(() => ({
+      mounted(
+        "work-orders/RouteRun.tsx",
+        "CheckpointRow",
+        {
+          ...routeRunView,
+          words: routeRunCopy,
+          RecordTag: () => h("View"),
+        },
+        look,
+      ).show(() => ({
         checkpoint,
-        asset: { name: "Pump 3", code: "PU-3", place: "Line 3" },
+        asset: { name, code: "PU-3", place: "Line 3" },
         first: false,
         onPress: () => opened.push(checkpoint.id),
       })),
@@ -447,6 +461,13 @@ describe("a route's list", () => {
     );
     press(drawn.parts.find((p) => p.type === "Press") as Part);
     assert.deepEqual(opened, ["checkpoint-3"]);
+  });
+
+  it("makes its machine's name smaller before it splits the longest word", () => {
+    const name = "Infeed Conveyor C-310";
+    const { drawn } = drawnRow({}, name, { fontScale: 3.1, width: 402 });
+    const { maxScale } = saying(drawn, name).props as { maxScale: number };
+    assert.ok(maxScale >= 2 && maxScale < 3.1, `${maxScale}`);
   });
 
   it("shows its number and is a full target", () => {
@@ -573,7 +594,9 @@ describe("a hold", () => {
       h("Press", { label: "Put on hold", style: { height: 56 } });
     const retried: string[] = [];
     const drawn = last(
-      mounted("work-orders/HoldPanel.tsx", "HoldFooter").show(() => ({
+      mounted("work-orders/HoldPanel.tsx", "HoldFooter", {
+        useBottomInset: () => 0,
+      }).show(() => ({
         timers: "Your timer stops",
         error: "Not saved",
         onRetry: () => retried.push("retry"),
@@ -670,8 +693,10 @@ describe("the total a sheet is about", () => {
 });
 
 describe("what still stops Complete", () => {
-  const gap = (props: Record<string, unknown>) =>
-    last(mounted("work-orders/BarGap.tsx", "BarGap").show(() => props));
+  const gap = (props: Record<string, unknown>, look: Look = {}) =>
+    last(
+      mounted("work-orders/BarGap.tsx", "BarGap", {}, look).show(() => props),
+    );
 
   it("is one full row that names it and opens it", () => {
     let opened = 0;
@@ -686,6 +711,21 @@ describe("what still stops Complete", () => {
     assert.equal(at(row).width, 358);
     press(row);
     assert.equal(opened, 1);
+  });
+
+  it("grows to 200% text and stops, so the bar leaves the page in view", () => {
+    const tall = (fontScale: number) =>
+      at(
+        button(
+          gap(
+            { title: "3 steps left", action: "Go to step 3", onPress() {} },
+            { fontScale },
+          ),
+          "3 steps left. Go to step 3",
+        ),
+      ).height;
+    assert.ok(tall(2) > tall(1) * 1.5);
+    assert.equal(tall(3.1), tall(2));
   });
 
   it("is words alone when there is nowhere to go", () => {
@@ -718,6 +758,7 @@ describe("a part of the job", () => {
       mounted(
         "work-orders/PartCards.tsx",
         "PartCards",
+        // The file's own scale: the harness reads functions and styles only.
         { ...session, t: tSession },
         look,
       ).show(() => ({
@@ -742,6 +783,21 @@ describe("a part of the job", () => {
     assert.deepEqual(spots([4, 1, 2, 1]), spots([1200000, 0, 1200000, 0]));
   });
 
+  it("gives a name and each count the card's width at the largest text", () => {
+    const drawn = card([4, 4, 0, 0], { fontScale: 3.1, width: 370 });
+    const room = 370 - 2 * phoneSizes.panel.padding;
+    for (const [label, value] of [
+      ["Needed", 4],
+      ["Short", 0],
+    ]) {
+      const count = drawn.parts.find(
+        (p) => p.props.accessibilityLabel === `${label}, ${value}`,
+      );
+      assert.ok(count, `${label}`);
+      assert.ok(at(count).width >= room - 2, `${at(count).width}`);
+    }
+  });
+
   it("shows the bin's code whole, in the codes' face, at every text size", () => {
     for (const look of [{}, { fontScale: 3.1, width: 288 }]) {
       const drawn = card([4, 4, 0, 0], look);
@@ -755,7 +811,7 @@ describe("a part of the job", () => {
   });
 
   it("puts the counts two by two at large text", () => {
-    const drawn = card([4, 1, 2, 1], { fontScale: 3.1 });
+    const drawn = card([4, 1, 2, 1], { fontScale: 2 });
     const [needed, held, picked] = ["Needed", "Held", "Picked"].map((label) =>
       at(saying(drawn, label)),
     );

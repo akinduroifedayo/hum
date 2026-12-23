@@ -984,9 +984,11 @@ export function CloseOutSheet({
                   tone={gapOf("time") ? "error" : "normal"}
                 />
                 {gapOf("time") ? (
-                  <FieldError
-                    text={gapText({ field: "time", reason: "empty" })}
-                  />
+                  <View style={styles.errorAbove}>
+                    <FieldError
+                      text={gapText({ field: "time", reason: "empty" })}
+                    />
+                  </View>
                 ) : null}
                 <Box>
                   <TimeRow
@@ -2750,6 +2752,8 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     marginTop: spacing.unit,
   },
+  /** An error above its card; elsewhere the error sits under the field. */
+  errorAbove: { marginBottom: spacing.sm },
   partRow: {
     flexDirection: "row",
     alignItems: "center",

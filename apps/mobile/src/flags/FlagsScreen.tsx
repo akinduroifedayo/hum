@@ -70,7 +70,7 @@ import { QuietLine } from "../shell/parts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
 import { ScreenBar } from "../sites/ui";
-import { StepInput } from "../work-orders/step-blocks";
+import { FieldLabel, StepInput } from "../work-orders/step-blocks";
 import { flagProblemText, flagCopy as words } from "./copy.ts";
 import { pictureSizeFor, usablePhoto } from "./photo.ts";
 import { locationFromScan, locationMatches } from "./scan.ts";
@@ -910,9 +910,7 @@ function Choice<T extends string | null>({
   const chosen = options.find((o) => o.value === value);
   return (
     <View style={styles.field}>
-      <HumText type="body" color={colors.textSecondary}>
-        {label}
-      </HumText>
+      <FieldLabel>{label}</FieldLabel>
       <Press
         label={`${label}: ${chosen?.label ?? ""}`}
         hint={help}
@@ -1162,9 +1160,7 @@ function FlagForm({
         onChange={setName}
       />
       <View style={styles.field}>
-        <HumText type="body" color={colors.textSecondary}>
-          {words.location}
-        </HumText>
+        <FieldLabel>{words.location}</FieldLabel>
         <Press
           label={
             place
@@ -1237,9 +1233,7 @@ function FlagForm({
         </>
       ) : null}
       <View style={styles.field}>
-        <HumText type="body" color={colors.textSecondary}>
-          {words.photo}
-        </HumText>
+        <FieldLabel>{words.photo}</FieldLabel>
         {shownPhoto ? (
           <View style={styles.inline}>
             <Image
@@ -1674,9 +1668,7 @@ function AddForm({
       </HumText>
       <StepInput label={words.name} value={name} onChange={setName} />
       <View style={styles.field}>
-        <HumText type="body" color={colors.textSecondary}>
-          {assetCopy.code}
-        </HumText>
+        <FieldLabel>{assetCopy.code}</FieldLabel>
         <HumText type="body-large" color={colors.textPrimary}>
           {locationWords.codeLater}
         </HumText>

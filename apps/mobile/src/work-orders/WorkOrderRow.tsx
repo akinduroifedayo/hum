@@ -1,10 +1,11 @@
 import { iconSize, phoneSizes, spacing } from "@hum/tokens";
-import { Animated, StyleSheet, View } from "react-native";
+import { Animated, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Icon } from "../shell/icons";
 import {
   largeTextScale,
   rootTitleMaxScale,
   screenMargin,
+  wholeWordScale,
 } from "../shell/layout.ts";
 import { toneColors } from "../shell/parts";
 import { HumText, Press, useShell } from "../shell/ui";
@@ -108,6 +109,7 @@ export function WorkOrderRow({
   onPress: () => void;
 }) {
   const { colors, type, fontScale } = useShell();
+  const { width } = useWindowDimensions();
   const large = fontScale >= largeTextScale;
   const toneColor = useToneColor();
   const planFade = useDisclosure(row.plan !== null);
@@ -137,6 +139,11 @@ export function WorkOrderRow({
               text={type.rowTitle}
               color={row.cancelled ? colors.textSecondary : colors.textPrimary}
               lines={{ normal: 1, large: "wrap" }}
+              maxScale={wholeWordScale(
+                row.title,
+                type.rowTitle.fontSize,
+                width - screenMargin * 2 - spacing["2xl"],
+              )}
               style={large ? undefined : styles.fill}
             >
               {row.title}

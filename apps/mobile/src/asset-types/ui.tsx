@@ -4,6 +4,7 @@ import { spokenText } from "@hum/session";
 import {
   assetPicture,
   disabledOpacity,
+  nativeType,
   phoneSizes,
   phoneType,
   radius,
@@ -45,7 +46,13 @@ import {
   useTopInset,
 } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
-import { type Lines, largeTextScale, touchTarget } from "../shell/layout.ts";
+import {
+  type Lines,
+  largeTextScale,
+  screenMargin,
+  touchTarget,
+  wholeWordScale,
+} from "../shell/layout.ts";
 import { HumText, Press, useSegmentStack, useShell } from "../shell/ui";
 import { useDisclosure } from "../shell/useDisclosure";
 import { BackControl, SheetDismiss } from "../sites/ui";
@@ -437,6 +444,7 @@ export function InfoRow({
   plain?: boolean;
 }) {
   const { colors, platform, fontScale } = useShell();
+  const { width } = useWindowDimensions();
   const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
   const fact = phoneType[platform].fact;
@@ -451,6 +459,11 @@ export function InfoRow({
           text={fact}
           color={colors.textPrimary}
           lines={labelLines}
+          maxScale={wholeWordScale(
+            label,
+            fact.fontSize,
+            width - (screenMargin + spacing.lg) * 2 - spacing.md - 14,
+          )}
         >
           {label}
         </HumText>
@@ -460,7 +473,12 @@ export function InfoRow({
           </HumText>
         ) : null}
         {large && value ? (
-          <HumText type="body" mono color={colors.textSecondary}>
+          <HumText
+            type="body-large"
+            text={fact}
+            tabular
+            color={colors.textSecondary}
+          >
             {value}
           </HumText>
         ) : null}
@@ -834,7 +852,7 @@ export function OptionSheet({
   const ios = platform === "ios";
   const [query, setQuery] = useState("");
   const [focused, setFocused] = useState(false);
-  const { height } = useWindowDimensions();
+  const { height, width } = useWindowDimensions();
   const searchable = options.length > 7;
   const searchLabel = t("mobile.option.search", { title });
   const visible = filterOptions(options, searchable ? query : "", (o) =>
@@ -941,6 +959,15 @@ export function OptionSheet({
             <View style={styles.fill}>
               <HumText
                 type="body-large"
+                // Clear of the row's own icon and its tick or chevron.
+                maxScale={wholeWordScale(
+                  option.label,
+                  nativeType[platform]["body-large"].size,
+                  width -
+                    (screenMargin + 1 + spacing.lg) * 2 -
+                    (option.leading ? 32 : 0) -
+                    (option.leading || option.id === selected ? 32 : 0),
+                )}
                 color={
                   option.id === selected ? colors.focus : colors.textPrimary
                 }

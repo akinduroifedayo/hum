@@ -384,6 +384,7 @@ export function reportScene({
     ...(firstFieldMeasures
       ? {}
       : { SheetFirstField: ({ children }: { children: unknown }) => children }),
+    TextScaleCap: { Provider: (p: { children: unknown }) => p.children },
     ...more,
     useContext: (ctx: { current: unknown }) => ctx.current,
     useImperativeHandle: (ref: unknown, make: () => unknown) => {

@@ -24,7 +24,7 @@ import {
 import { PrimaryButton } from "../auth/ui";
 import { segmentedLook } from "../primitives";
 import { useBack } from "../shell/back-handler.ts";
-import { useBottomInset, useSafeWidth } from "../shell/frame";
+import { useSafeWidth } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
@@ -41,6 +41,7 @@ import {
   ChoiceCard,
   ChoiceRow,
   EntryField,
+  FieldLabel,
   StepInput,
   StepNote,
 } from "./step-blocks";
@@ -86,7 +87,6 @@ export function PutOnHoldSheet({
   onClose: () => void;
 }) {
   const { colors, reduceMotion } = useShell();
-  const bottomInset = useBottomInset();
   const scroll = useRef<ScrollViewInstance>(null);
   const [reasonKey, setReasonKey] = useState<string | null>(null);
   const [note, setNote] = useState("");
@@ -146,15 +146,7 @@ export function PutOnHoldSheet({
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={styles.sheetBackdrop}
       >
-        <View
-          style={[
-            styles.sheetCard,
-            {
-              backgroundColor: colors.surface,
-              paddingBottom: bottomInset + spacing.md,
-            },
-          ]}
-        >
+        <View style={[styles.sheetCard, { backgroundColor: colors.canvas }]}>
           <SheetHeader
             title={t("mobile.work-orders.HoldSection.PutOnHoldSheet", {
               codeOf: codeOf(order),
@@ -300,9 +292,7 @@ export function TimeCategoryField({
 
   return (
     <View style={styles.fieldGroup}>
-      <HumText type="meta" color={colors.textSecondary}>
-        {label}
-      </HumText>
+      <FieldLabel>{label}</FieldLabel>
       <View
         accessibilityRole="radiogroup"
         accessibilityLabel={spokenText(label)}
@@ -407,7 +397,7 @@ function TimeEntrySheet({
           style={[
             styles.sheetCard,
             {
-              backgroundColor: colors.surface,
+              backgroundColor: colors.canvas,
               height:
                 fontScale >= largeTextScale ? "88%" : manual ? "72%" : "52%",
             },

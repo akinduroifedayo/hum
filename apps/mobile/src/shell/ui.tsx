@@ -54,7 +54,7 @@ import {
 } from "./layout.ts";
 import { spokenLabel } from "./spoken.ts";
 import type { ShellStatus } from "./sync.ts";
-import { TextScaleOverride } from "./textScale.ts";
+import { TextScaleCap, TextScaleOverride } from "./textScale.ts";
 
 export interface Shell extends HumAppearance {
   platform: NativePlatform;
@@ -186,9 +186,13 @@ export function HumText({
 >) {
   const { platform, fontScale } = useShell();
   const override = useContext(TextScaleOverride);
+  const around = useContext(TextScaleCap);
   const base = text ?? nativeTextStyle(platform, type);
   const { accessibilityLabel, ...props } = rest;
-  const limit = capScale(maxScale, nativeTitleMaxScale(platform, type));
+  const limit = capScale(
+    capScale(maxScale, around),
+    nativeTitleMaxScale(platform, type),
+  );
   const scale = override === null ? 1 : Math.min(override, limit ?? override);
   return (
     <Text

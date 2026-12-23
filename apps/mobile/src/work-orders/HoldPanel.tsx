@@ -4,6 +4,7 @@ import { phoneSizes, spacing } from "@hum/tokens";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { TextButton } from "../auth/ui";
+import { useBottomInset } from "../shell/frame";
 import { largeTextScale } from "../shell/layout.ts";
 import { HumText, useShell } from "../shell/ui";
 import { Panel, PanelRow, StatusLine } from "./blocks";
@@ -12,6 +13,7 @@ import { StatusChip } from "./StatusChip";
 import {
   ChoiceCard,
   ChoiceRow,
+  FieldLabel,
   Lane,
   StepButton,
   StepNote,
@@ -300,9 +302,7 @@ export function HoldFields({
           {reasonError}
         </StepNote>
       ) : (
-        <HumText type="body" text={type.status} color={colors.textSecondary}>
-          {ask}
-        </HumText>
+        <FieldLabel>{ask}</FieldLabel>
       )}
       <ChoiceCard label={ask} invalid={!!reasonError}>
         {reasons.map((reason) => (
@@ -336,8 +336,18 @@ export function HoldFooter({
   children: ReactNode;
 }) {
   const { colors } = useShell();
+  const bottomInset = useBottomInset();
   return (
-    <View style={[styles.footer, { borderTopColor: colors.hairline }]}>
+    <View
+      style={[
+        styles.footer,
+        {
+          backgroundColor: colors.surface,
+          borderTopColor: colors.hairline,
+          paddingBottom: bottomInset + spacing.md,
+        },
+      ]}
+    >
       {timers ? (
         <StepNote icon="timer" color={colors.amberText}>
           {timers}

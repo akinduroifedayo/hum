@@ -30,18 +30,20 @@ function draw(
   {
     platform = "ios",
     scheme = "light",
+    fontScale = 1,
     extra = {},
   }: {
     platform?: NativePlatform;
     scheme?: Scheme;
+    fontScale?: number;
     extra?: Record<string, unknown>;
   } = {},
 ): Drawn {
-  const shell = shellOf(platform, scheme);
+  const shell = { ...shellOf(platform, scheme), fontScale };
   return mount(
     {
       platform,
-      fontScale: 1,
+      fontScale,
       width: 390,
       sync: { kind: "synced", ago: "just-now" },
     },
@@ -85,6 +87,44 @@ describe("the pinned bar", () => {
         assert.equal(style.borderTopWidth, 1);
         assert.equal(style.borderTopColor, hairline);
       }
+  });
+
+  it("stops its text at 200%, so the page stays in view", () => {
+    let most: unknown;
+    draw(
+      "shell/pinned-bar.tsx",
+      "PinnedActionBar",
+      { children: h("View") },
+      {
+        fontScale: 3.1,
+        extra: {
+          useBottomInset: () => 34,
+          BarScope: {},
+          useContext: () => ({ keyboard: false }),
+          TextScaleCap: {
+            Provider: (p: { value: number; children: unknown }) => {
+              most = p.value;
+              return p.children;
+            },
+          },
+        },
+      },
+    );
+    assert.equal(most, 2);
+  });
+});
+
+describe("a sheet's header", () => {
+  it("stops its title at 200%, so the sheet's fields stay in view", () => {
+    const title = "Move WO-0008 back to Scheduled?";
+    const drawn = draw(
+      "sites/ui.tsx",
+      "SheetHeader",
+      { title, cancel: "Cancel", onClose: () => {} },
+      { fontScale: 3.1, extra: { TextButton: () => h("View") } },
+    );
+    const heading = drawn.parts.find((p) => p.props.children === title);
+    assert.equal(heading?.props.maxScale, 2);
   });
 });
 

@@ -390,7 +390,7 @@ function CorrectTimeSheet({
           style={[
             styles.card,
             {
-              backgroundColor: colors.surface,
+              backgroundColor: colors.canvas,
               height: fontScale >= largeTextScale ? "88%" : "72%",
             },
           ]}

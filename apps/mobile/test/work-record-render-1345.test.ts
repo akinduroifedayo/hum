@@ -14,6 +14,7 @@ import {
   dottedText,
   lockedButton,
 } from "../src/primitives.ts";
+import { screenMargin, wholeWordScale } from "../src/shell/layout.ts";
 import type { SyncState } from "../src/shell/sync.ts";
 import {
   checklistCopy,
@@ -82,6 +83,8 @@ function mounted(
       dotsAtLineEnd,
       dottedText,
       spokenText,
+      screenMargin,
+      wholeWordScale,
       unbroken: (text: string) => text,
       Children,
       Fragment: "Fragment",
@@ -401,6 +404,30 @@ describe("the record's top", () => {
     assert.ok(
       at(saying(drawn, "Conveyor drive, infeed end")).y >= at(picture).bottom,
     );
+  });
+
+  it("makes a fact smaller before it splits its longest word", () => {
+    const words = "Not scheduled yet";
+    const drawn = mounted("work-orders/RecordTop.tsx", "RecordFacts", {
+      fontScale: 3.1,
+    })
+      .show(() => ({
+        facts: [
+          {
+            id: "day",
+            icon: "calendar",
+            text: words,
+            sub: null,
+            tone: "plain",
+            spoken: words,
+            opens: "planSection",
+          },
+        ],
+        onOpen: () => {},
+      }))
+      .at(-1) as Drawn;
+    const { maxScale } = saying(drawn, words).props as { maxScale: number };
+    assert.ok(maxScale >= 2 && maxScale < 3.1, `${maxScale}`);
   });
 
   it("keeps the facts on one text column, with a full target where one opens", () => {

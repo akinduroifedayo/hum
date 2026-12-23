@@ -329,6 +329,7 @@ export function sheetScene({
         return props.children;
       },
     },
+    TextScaleCap: { Provider: (p: { children: unknown }) => p.children },
     useContext: () => barScope,
     // Paint only: drawn absolutely or inside the bar's absolute fade.
     Svg: () => h("View"),

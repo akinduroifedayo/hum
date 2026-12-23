@@ -1,10 +1,14 @@
 import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import { StyleSheet, View } from "react-native";
 import { Icon } from "../shell/icons";
+import { recordTextMaxScale } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Lane } from "./step-blocks";
 
-/** What still stops Complete, named in the bar. The whole row opens it. */
+/**
+ * What still stops Complete, named in the bar. The whole row opens it. The
+ * bar's words stop at 2×, so at the largest text the page behind still shows.
+ */
 export function BarGap({
   title,
   body,
@@ -17,19 +21,22 @@ export function BarGap({
   action?: string | null;
   onPress?: () => void;
 }) {
-  const { colors, type, platform } = useShell();
+  const { colors, type, platform, fontScale } = useShell();
   const row = [styles.gap, { minHeight: phoneSizes.target[platform] }];
   const words = (
     <>
       <Lane
         icon="warning"
         color={colors.amberText}
-        line={type.status.lineHeight}
+        line={
+          type.status.lineHeight * Math.min(1, recordTextMaxScale / fontScale)
+        }
       />
       <View style={styles.words}>
         <HumText
           type="body"
           text={type.status}
+          maxScale={recordTextMaxScale}
           tabular
           color={colors.textPrimary}
         >
@@ -39,13 +46,19 @@ export function BarGap({
           <HumText
             type="meta"
             text={type.checkReason}
+            maxScale={recordTextMaxScale}
             color={colors.textSecondary}
           >
             {body}
           </HumText>
         ) : null}
         {action && onPress ? (
-          <HumText type="body" text={type.status} color={colors.link}>
+          <HumText
+            type="body"
+            text={type.status}
+            maxScale={recordTextMaxScale}
+            color={colors.link}
+          >
             {action}
           </HumText>
         ) : null}

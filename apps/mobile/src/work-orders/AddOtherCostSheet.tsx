@@ -31,7 +31,7 @@ import {
   type OtherCostOrder,
   otherCostDraftInput,
 } from "./other-cost.ts";
-import { StepButton, StepInput, StepNote } from "./step-blocks";
+import { FieldLabel, StepButton, StepInput, StepNote } from "./step-blocks";
 import { typedCost } from "./step-model.ts";
 import { Choice } from "./WorkOrdersScreen";
 
@@ -269,9 +269,9 @@ export function AddOtherCostSheet({
 
               {media || receipt ? (
                 <View style={styles.stack}>
-                  <HumText type="body" color={colors.textSecondary}>
+                  <FieldLabel>
                     {t("mobile.work-orders.otherCost.receipt")}
-                  </HumText>
+                  </FieldLabel>
                   <View style={styles.actions}>
                     {preview ? (
                       <Image

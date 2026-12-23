@@ -11,12 +11,17 @@ import {
   StyleSheet,
   TextInput,
   type TextInputInstance,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { buttonLook, lockedButton } from "../primitives";
 import { ActionButton } from "../shell/action-button";
 import { Icon, type IconName } from "../shell/icons";
-import { largeTextScale } from "../shell/layout.ts";
+import {
+  largeTextScale,
+  screenMargin,
+  wholeWordScale,
+} from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Panel } from "./blocks";
 import { initialsOf } from "./step-model.ts";
@@ -164,7 +169,13 @@ export function StepFrame({
 }) {
   const { colors, type } = useShell();
   const { stepTitle } = useStepType();
+  const { width } = useWindowDimensions();
   const text = open ? stepTitle : done ? type.fact : type.rowTitle;
+  const lane = iconSize.large + spacing.md;
+  const room =
+    width -
+    (screenMargin + phoneSizes.panel.padding + 1) * 2 -
+    (open || !onOpen ? lane : lane * 2);
   const head = (
     <>
       <Lane icon={icon} color={iconColor} line={text.lineHeight} />
@@ -172,6 +183,7 @@ export function StepFrame({
         <HumText
           type="body-large"
           text={text}
+          maxScale={wholeWordScale(title, text.fontSize, room)}
           color={done && !open ? colors.textSecondary : colors.textPrimary}
         >
           {title}
@@ -372,6 +384,16 @@ export function EntryField({
  * A text field, its label over it, with an outline that reads at 3:1 and the
  * error right under it.
  */
+/** What a field or a set of choices is for, above it. */
+export function FieldLabel({ children }: { children: ReactNode }) {
+  const { colors, type } = useShell();
+  return (
+    <HumText type="body-large" text={type.rowTitle} color={colors.textPrimary}>
+      {children}
+    </HumText>
+  );
+}
+
 export function StepInput({
   label,
   help,
@@ -412,9 +434,7 @@ export function StepInput({
   const plain = preserveCase || keyboard === "email-address";
   return (
     <View style={styles.field}>
-      <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
-        {label}
-      </HumText>
+      <FieldLabel>{label}</FieldLabel>
       <TextInput
         ref={inputRef}
         accessibilityLabel={spokenText(label)}

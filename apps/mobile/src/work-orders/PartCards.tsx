@@ -10,7 +10,7 @@ import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { TextButton } from "../auth/ui";
 import { Icon } from "../shell/icons";
-import { largeTextScale } from "../shell/layout.ts";
+import { countRowScale, largeTextScale } from "../shell/layout.ts";
 import { HumText, useShell } from "../shell/ui";
 import { Panel, PanelRow, StatusLine } from "./blocks";
 import { partStateOf, placeParts } from "./step-model.ts";
@@ -20,7 +20,10 @@ import { partStateOf, placeParts } from "./step-model.ts";
 
 type PartRow = NonNullable<ReturnType<typeof reservationRows>>[number];
 
-/** A name on the left and what it comes to on the right; they never overlap. */
+/**
+ * A name on the left and what it comes to on the right; they never overlap.
+ * At large text the name has the line to itself.
+ */
 export function PartLine({
   name,
   children,
@@ -29,14 +32,14 @@ export function PartLine({
   /** The amount or the state. */
   children?: ReactNode;
 }) {
-  const { colors, type } = useShell();
+  const { colors, type, fontScale } = useShell();
   return (
     <View style={styles.split}>
       <HumText
         type="body-large"
         text={type.rowTitle}
         color={colors.textPrimary}
-        style={styles.name}
+        style={fontScale >= largeTextScale ? styles.nameAlone : styles.name}
       >
         {name}
       </HumText>
@@ -142,7 +145,13 @@ function PartCard({
             key={q.label}
             accessible
             accessibilityLabel={spokenText(`${q.label}, ${q.value}`)}
-            style={fontScale >= largeTextScale ? styles.half : styles.quarter}
+            style={
+              fontScale >= countRowScale
+                ? styles.countRow
+                : fontScale >= largeTextScale
+                  ? styles.half
+                  : styles.quarter
+            }
           >
             <HumText
               {...quiet}
@@ -326,6 +335,7 @@ const styles = StyleSheet.create({
     rowGap: 2,
   },
   name: { flex: 1, minWidth: 150 },
+  nameAlone: { width: "100%" },
   // Centres the state on the first line of the name.
   state: { paddingTop: 2 },
   part: {
@@ -338,4 +348,11 @@ const styles = StyleSheet.create({
   counts: { flexDirection: "row", flexWrap: "wrap", rowGap: spacing.sm },
   quarter: { width: "25%" },
   half: { width: "50%" },
+  countRow: {
+    width: "100%",
+    flexDirection: "row",
+    alignItems: "baseline",
+    justifyContent: "space-between",
+    gap: spacing.md,
+  },
 });

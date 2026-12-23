@@ -24,7 +24,7 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 import { landingOf } from "../shell/gestures.ts";
 import { Icon } from "../shell/icons";
-import { largeTextScale } from "../shell/layout.ts";
+import { largeTextScale, recordTextMaxScale } from "../shell/layout.ts";
 import { PinnedActionBar } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
 import { useTapGuard } from "../shell/use-tap-guard.ts";
@@ -99,6 +99,7 @@ export function CompleteBar({
         <HumText
           type="body"
           text={phoneType[platform].status}
+          maxScale={recordTextMaxScale}
           color={colors.link}
         >
           {words.completeButton}
@@ -261,6 +262,7 @@ function SlideTrack({
         >
           <HumText
             type="body-large"
+            maxScale={recordTextMaxScale}
             color={
               state === "ready" ? colors.textPrimary : colors.textSecondary
             }

@@ -31,6 +31,7 @@ import {
   chevronOnly,
   frostedBack,
   largeTextScale,
+  recordTextMaxScale,
   screenBarPillLayout,
   syncPillChrome,
   titleFirstPill,
@@ -849,6 +850,7 @@ export function SheetHeader({
       type="title-section"
       accessibilityRole="header"
       color={colors.textPrimary}
+      maxScale={recordTextMaxScale}
       style={[styles.sheetHeaderTitle, large && styles.sheetHeaderTitleStacked]}
     >
       {title}

@@ -8,7 +8,7 @@ import {
   spacing,
 } from "@hum/tokens";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { ActionButton } from "../shell/action-button";
 import { Icon, type IconName } from "../shell/icons";
 import {
@@ -16,6 +16,8 @@ import {
   largeTextScale,
   recordTextMaxScale,
   rootTitleMaxScale,
+  screenMargin,
+  wholeWordScale,
 } from "../shell/layout.ts";
 import { HumText, LargeTitle, Press, useShell } from "../shell/ui";
 import { RailCard, Tabs } from "./blocks";
@@ -189,6 +191,7 @@ function RunningJob({
   onPress: () => void;
 }) {
   const { colors, type, fontScale } = useShell();
+  const { width } = useWindowDimensions();
   const large = fontScale >= largeTextScale;
   return (
     <RailCard
@@ -210,6 +213,15 @@ function RunningJob({
             text={type.rowTitle}
             color={colors.railText}
             lines={{ normal: 1, large: "wrap" }}
+            maxScale={wholeWordScale(
+              title,
+              type.rowTitle.fontSize,
+              width -
+                screenMargin * 2 -
+                phoneSizes.panel.padding * 2 -
+                iconSize.standard -
+                spacing.md,
+            )}
           >
             {unbroken(title)}
           </HumText>

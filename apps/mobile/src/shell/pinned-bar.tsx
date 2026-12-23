@@ -14,7 +14,9 @@ import {
   type ViewStyle,
 } from "react-native";
 import { useBottomInset } from "./frame";
+import { recordTextMaxScale } from "./layout.ts";
 import { pinnedBar, pinnedBarClearance } from "./pinned-bar-surface.ts";
+import { TextScaleCap } from "./textScale.ts";
 import { useShell } from "./ui";
 
 /**
@@ -94,7 +96,8 @@ export function PinnedBarScope({
 
 /**
  * The bar itself: a solid sheet with a 1px line above, whatever the page's
- * ground, padded by 10px 16px plus the home indicator.
+ * ground, padded by 10px 16px plus the home indicator. Its text stops at 200%,
+ * so the bar leaves the page in view at the largest sizes.
  */
 export function PinnedActionBar({
   style,
@@ -118,7 +121,9 @@ export function PinnedActionBar({
         },
       ]}
     >
-      <View style={[styles.content, style]}>{children}</View>
+      <TextScaleCap.Provider value={recordTextMaxScale}>
+        <View style={[styles.content, style]}>{children}</View>
+      </TextScaleCap.Provider>
     </View>
   );
 }

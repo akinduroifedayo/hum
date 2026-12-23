@@ -12,12 +12,18 @@ import {
   AccessibilityInfo,
   type HostInstance,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from "react-native";
 import type { Pill } from "../locations/view.ts";
 import { dottedText } from "../primitives.ts";
 import { Icon } from "../shell/icons";
-import { largeTextScale, recordTextMaxScale } from "../shell/layout.ts";
+import {
+  largeTextScale,
+  recordTextMaxScale,
+  screenMargin,
+  wholeWordScale,
+} from "../shell/layout.ts";
 import { toneColors } from "../shell/parts";
 import { HumText, LargeTitle, Press, useShell } from "../shell/ui";
 import { MachineTile, Panel, PanelRow, StatusLine } from "./blocks";
@@ -343,6 +349,7 @@ function FactRow({
   onOpen: (opens: NonNullable<RecordFact["opens"]>) => void;
 }) {
   const { colors, type } = useShell();
+  const { width } = useWindowDimensions();
   const { opens } = fact;
   const ink =
     fact.tone === "late"
@@ -363,6 +370,13 @@ function FactRow({
           text={type.fact}
           tabular
           color={ink ?? colors.textPrimary}
+          maxScale={wholeWordScale(
+            fact.text,
+            type.fact.fontSize,
+            width -
+              (screenMargin + styles.fact.paddingHorizontal) * 2 -
+              (iconSize.large + spacing.md) * 2,
+          )}
         >
           {unbroken(fact.text)}
         </HumText>

@@ -270,6 +270,7 @@ function compiler(
     Children,
     isValidElement: (c: unknown) => typeof c === "object" && c !== null,
     Fragment: "Fragment",
+    TextScaleCap: { Provider: (p: { children: unknown }) => p.children },
     ...pinnedBarSurface,
     ...backStep,
     bar,

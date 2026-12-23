@@ -14,7 +14,7 @@ import { Segments } from "../asset-types/ui";
 import { Note, PrimaryButton } from "../auth/ui";
 import { Icon } from "../shell/icons";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
-import { StepInput } from "../work-orders/step-blocks";
+import { FieldLabel, StepInput } from "../work-orders/step-blocks";
 import { Choice, UrgencyList } from "../work-orders/WorkOrdersScreen";
 import { blockCopy, createCopy, rejectCopy } from "./copy.ts";
 import {
@@ -201,9 +201,7 @@ export function ProposalBlock({
         {triage ? urgencyPart : null}
         {priority ? (
           <View style={styles.field}>
-            <HumText type="body" color={colors.textSecondary}>
-              {createCopy.priority}
-            </HumText>
+            <FieldLabel>{createCopy.priority}</FieldLabel>
             <HumText
               type="body-large"
               mono={urgency !== null}
@@ -592,9 +590,7 @@ function PeopleTicks({
   const { colors } = useShell();
   return (
     <View style={styles.field}>
-      <HumText type="body" color={colors.textSecondary}>
-        {label}
-      </HumText>
+      <FieldLabel>{label}</FieldLabel>
       <View
         style={[
           styles.people,

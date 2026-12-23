@@ -37,6 +37,8 @@ export const fabListBottom = (bottomInset: number, fabHeight: number) =>
   Math.max(bottomInset + spacing.lg + fabHeight + spacing.lg, fabFade);
 
 export const largeTextScale = 1.5;
+/** Past this text scale half a card is too narrow for a count's name. */
+export const countRowScale = 2.4;
 
 /** Android's add button with 16dp above and below it (DESIGN.md, `53-27`). */
 export const fabClearance = fabSize + 2 * spacing.lg;
@@ -105,6 +107,15 @@ export const titleWordFloor = (
   fontScale: number,
   maxScale: number = recordTextMaxScale,
 ) => Math.max(1, Math.min(fontScale, maxScale) * titleWordMinScale);
+/**
+ * The text scale at which a title's longest word still fits on a line, so a
+ * long word makes its title smaller at large text and doesn't split. An
+ * estimate for 600 weight, never below the record title's own 2×.
+ */
+export function wholeWordScale(title: string, size: number, width: number) {
+  const longest = Math.max(1, ...title.split(/\s+/).map((w) => w.length));
+  return Math.max(recordTextMaxScale, width / (longest * size * 0.68));
+}
 /**
  * The tighter of a caller's cap and a type role's own (a Barlow title's
  * `nativeTitleMaxScale`); `undefined` when neither caps the text.
@@ -331,7 +342,19 @@ export function headerLayout(input: {
   pillLabel: string | null;
   /** The bar also holds the Ask Hum button, its icon alone beside a pill. */
   ask?: boolean;
-}): { pill: PillFit } {
+  /** The pill's shorter word, when it has one. */
+  pillWord?: string;
+  /** The bar also ends in the + button. */
+  add?: boolean;
+  /** Whether the bar holds Scan: not for people with a `Scan` tab (#857). */
+  scan?: boolean;
+}): {
+  pill: PillFit;
+  /** The site chip's arrow gives way first when even the short pill doesn't fit. */
+  chevron: boolean;
+  /** Its initials go next; the site code always shows. */
+  initials: boolean;
+} {
   const type = nativeType[input.platform];
   const chipWidth =
     chip.padStart +
@@ -349,11 +372,20 @@ export function headerLayout(input: {
     screenMargin * 2 -
     humMarkTiles.rootBar.tile -
     chipWidth -
-    headerGap * 3 -
-    touchTarget[input.platform].size -
-    (input.ask ? chip.height + headerGap : 0);
+    headerGap * 2 -
+    (input.scan === false ? 0 : touchTarget[input.platform].size + headerGap) -
+    (input.ask ? chip.height + headerGap : 0) -
+    (input.add ? touchTarget[input.platform].size + headerGap : 0);
+  const pill = pillFit(input.platform, input.fontScale, input.pillLabel, room);
+  const shown =
+    pill === "word" ? (input.pillWord ?? input.pillLabel) : input.pillLabel;
+  const short = shown
+    ? syncPillWidth(input.platform, input.fontScale, shown) - room
+    : 0;
   return {
-    pill: pillFit(input.platform, input.fontScale, input.pillLabel, room),
+    pill,
+    chevron: short <= 0,
+    initials: short <= chip.gap + chip.chevron[input.platform],
   };
 }
 

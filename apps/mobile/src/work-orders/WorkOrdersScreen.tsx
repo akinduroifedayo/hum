@@ -84,6 +84,7 @@ import {
 import {
   iconSize,
   nativeFontFamilies,
+  nativeType,
   phoneSizes,
   phoneType,
   radius,
@@ -176,11 +177,13 @@ import { ActivityLink, BarPrimary, PinnedAction } from "../shell/bar-actions";
 import { useBottomInset, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import {
+  barText,
   largeTextScale,
   pinnedAction,
   recordTextMaxScale,
   screenMargin,
   sheetLayout,
+  wholeWordScale,
 } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import {
@@ -349,7 +352,7 @@ import {
   runActionOf,
 } from "./route-run-view.ts";
 import { ReadinessPreview, StatusChip } from "./StatusChip";
-import { StepButton, StepInput } from "./step-blocks";
+import { FieldLabel, StepButton, StepInput } from "./step-blocks";
 import type {
   CrewTime,
   DraftIdentity,
@@ -2032,9 +2035,11 @@ function WorkOrderPage({
             />
           ))
         ) : (
-          <HumText type="body" color={colors.textSecondary}>
-            {words.noFollowUps}
-          </HumText>
+          <View style={styles.none}>
+            <HumText type="body" color={colors.textSecondary}>
+              {words.noFollowUps}
+            </HumText>
+          </View>
         )}
         {mayPlan && order.status !== "cancelled" ? (
           <TextButton
@@ -3269,12 +3274,20 @@ function MoveSheet({
   const { colors, platform, fontScale, reduceMotion } = useShell();
   const topInset = useTopInset();
   const bottomInset = useBottomInset();
-  const { height } = useWindowDimensions();
+  const { height, width } = useWindowDimensions();
   const ios = platform === "ios";
   const fit = sheetLayout(platform, fontScale);
   const tallest = height - topInset - spacing.sm;
   const code = codeOf(order);
   const startNotice = startMoveNotice(order.readiness);
+  const titleScale = (title: string) =>
+    wholeWordScale(
+      title,
+      nativeType[platform]["body-large"].size,
+      width -
+        (screenMargin + 1 + spacing.unit + spacing.md) * 2 -
+        (20 + 16 + spacing.md * 2),
+    );
   const reviewPermit =
     startNotice?.kind === "blocked" ? onReviewPermit : undefined;
   return (
@@ -3367,6 +3380,7 @@ function MoveSheet({
                       <View style={styles.fill}>
                         <HumText
                           type="body-large"
+                          maxScale={titleScale(row.label)}
                           color={
                             row.kind === "cancel"
                               ? colors.redlineText
@@ -3407,6 +3421,9 @@ function MoveSheet({
                     <View style={styles.fill}>
                       <HumText
                         type="body-large"
+                        maxScale={titleScale(
+                          t("mobile.work-orders.WorkOrdersScreen.MoveSheet"),
+                        )}
                         color={colors.textPrimary}
                         style={styles.strong}
                       >
@@ -3845,9 +3862,7 @@ function PlanScreen({
         {words.leadHelp}
       </HumText>
       <View style={styles.field}>
-        <HumText type="body" color={colors.textSecondary}>
-          {words.otherTechnicians}
-        </HumText>
+        <FieldLabel>{words.otherTechnicians}</FieldLabel>
         <View
           style={[
             styles.groupBox,
@@ -3941,9 +3956,7 @@ function PlanScreen({
         <FieldError focusRef={crewErrorRef}>{crewProblem}</FieldError>
       ) : null}
       <View style={styles.field}>
-        <HumText type="body" color={colors.textSecondary}>
-          {words.day}
-        </HumText>
+        <FieldLabel>{words.day}</FieldLabel>
         <View style={styles.chips}>
           {[
             ...(status === "scheduled"
@@ -4031,9 +4044,7 @@ export function UrgencyList({
   const { colors } = useShell();
   return (
     <View style={styles.field}>
-      <HumText type="body" color={colors.textSecondary}>
-        {words.urgency}
-      </HumText>
+      <FieldLabel>{words.urgency}</FieldLabel>
       <View
         accessibilityRole="radiogroup"
         accessibilityLabel={spokenText(words.urgency)}
@@ -4219,6 +4230,8 @@ function WorkOrderForm({
             type="title-section"
             color={colors.textPrimary}
             accessibilityRole="header"
+            // The bar's words grow together, so the title keeps its code whole.
+            maxScale={barText.maxScale[platform]}
             style={[styles.fill, ios && styles.centred]}
           >
             {title}
@@ -4249,9 +4262,7 @@ function WorkOrderForm({
           ) : null}
           {editing || checklistFollowUp ? null : (
             <>
-              <HumText type="body" color={colors.textSecondary}>
-                {words.workIsOn}
-              </HumText>
+              <FieldLabel>{words.workIsOn}</FieldLabel>
               <Segments
                 label={words.workIsOn}
                 value={draft.on}
@@ -4992,9 +5003,7 @@ export function Choice<T extends string | null>({
   const optionId = (option: T) => (option === null ? "" : `v:${option}`);
   return (
     <View style={styles.field}>
-      <HumText type="body" color={colors.textSecondary}>
-        {label}
-      </HumText>
+      <FieldLabel>{label}</FieldLabel>
       <Press
         label={`${label}: ${chosen?.label ?? placeholder ?? ""}`}
         state={{ disabled, expanded: open && !disabled }}
@@ -5119,9 +5128,14 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   assetRow: { paddingHorizontal: spacing.lg },
+  // In line with the text buttons that share its card.
+  none: {
+    minHeight: 48,
+    justifyContent: "center",
+    paddingHorizontal: spacing.sm,
+  },
   orderRow: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    paddingVertical: spacing.lg,
+    padding: spacing.lg,
     gap: 6,
   },
   orderLine: {

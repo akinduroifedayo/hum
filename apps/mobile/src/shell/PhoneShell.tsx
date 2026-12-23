@@ -478,7 +478,10 @@ function HeaderBar({
     windowWidth: width,
     siteCode: site.code,
     pillLabel: sync?.label ?? null,
+    pillWord: sync?.word,
     ask: !!ask,
+    add: !!registerAdd,
+    scan: !!onScan,
   });
   const target = touchTarget[platform];
   const dark = scheme === "dark";
@@ -502,15 +505,18 @@ function HeaderBar({
             backgroundColor: dark ? colors.canvas : colors.surface,
             borderColor: dark ? colors.hairlineStrong : colors.hairline,
           },
+          !layout.initials && styles.chipCodeOnly,
         ]}
       >
-        <View
-          style={[styles.avatar, { backgroundColor: colors.surfaceElevated }]}
-        >
-          <HumText type="meta" color={colors.textPrimary} maxScale={1}>
-            {session.person.initials}
-          </HumText>
-        </View>
+        {layout.initials ? (
+          <View
+            style={[styles.avatar, { backgroundColor: colors.surfaceElevated }]}
+          >
+            <HumText type="meta" color={colors.textPrimary} maxScale={1}>
+              {session.person.initials}
+            </HumText>
+          </View>
+        ) : null}
         <BarText
           label="siteChip"
           color={colors.textPrimary}
@@ -518,11 +524,13 @@ function HeaderBar({
         >
           {site.code}
         </BarText>
-        <Icon
-          name="chevron-down"
-          size={chip.chevron[platform]}
-          color={colors.textSecondary}
-        />
+        {layout.chevron ? (
+          <Icon
+            name="chevron-down"
+            size={chip.chevron[platform]}
+            color={colors.textSecondary}
+          />
+        ) : null}
       </Press>
       <View style={styles.topRowEnd}>
         {sync ? (
@@ -4056,6 +4064,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   chipCode: { fontWeight: "600" },
+  chipCodeOnly: { paddingLeft: chip.padEnd },
   scan: {
     alignItems: "center",
     justifyContent: "center",

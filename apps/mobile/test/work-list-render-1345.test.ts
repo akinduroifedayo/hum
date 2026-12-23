@@ -8,7 +8,12 @@ import {
   type Scheme,
 } from "@hum/tokens";
 import { buttonLook } from "../src/primitives.ts";
-import { recordTextMaxScale, rootTitleMaxScale } from "../src/shell/layout.ts";
+import {
+  recordTextMaxScale,
+  rootTitleMaxScale,
+  screenMargin,
+  wholeWordScale,
+} from "../src/shell/layout.ts";
 import { workOrderCopy } from "../src/work-orders/copy.ts";
 import { formatPhoneDuration } from "../src/work-orders/hold-model.ts";
 import * as list from "../src/work-orders/list.ts";
@@ -64,6 +69,8 @@ function mounted(
         h("HumText", { ...p, style: [p.text, p.style] }),
       recordTextMaxScale,
       rootTitleMaxScale,
+      screenMargin,
+      wholeWordScale,
       ReadinessPreview: box(18),
       // The files' own sizes: the harness reads functions and styles only.
       stateWidth: 100,

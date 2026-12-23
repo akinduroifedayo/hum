@@ -16,6 +16,7 @@ import {
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { FormSheet } from "../asset-types/ui";
@@ -24,7 +25,7 @@ import { flagText, meterDate, meterIcon, readingText } from "../meters/copy.ts";
 import { noneConfirmed } from "../meters/view.ts";
 import { ActivityLink, BarPrimary, PinnedAction } from "../shell/bar-actions";
 import { Icon } from "../shell/icons";
-import { largeTextScale } from "../shell/layout.ts";
+import { largeTextScale, wholeWordScale } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { LoadFailedNote } from "../shell/states";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
@@ -168,16 +169,23 @@ function SegmentBar({
 function AssetName({
   asset,
   muted = false,
+  room,
 }: {
   asset: CheckpointAsset;
   muted?: boolean;
+  /** The width it has, when less than the card's: its longest word stays whole. */
+  room?: number;
 }) {
   const { colors, platform } = useShell();
+  const { rowTitle } = phoneType[platform];
   return (
     <View style={styles.wrap}>
       <HumText
         type="body-large"
-        text={phoneType[platform].rowTitle}
+        text={rowTitle}
+        maxScale={
+          room ? wholeWordScale(asset.name, rowTitle.fontSize, room) : undefined
+        }
         color={muted ? colors.textSecondary : colors.textPrimary}
         style={[styles.strong, styles.shrink]}
       >
@@ -348,7 +356,7 @@ function RequiredLeft({
 }
 
 function StatusLine({ checkpoint }: { checkpoint: RouteCheckpoint }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, fontScale } = useShell();
   const plain = checkpointLine(checkpoint);
   const line = { ...plain, ...checkpointAlert(checkpoint) };
   const ink = {
@@ -359,16 +367,19 @@ function StatusLine({ checkpoint }: { checkpoint: RouteCheckpoint }) {
   }[line.tone];
   // Only what went wrong carries colour in its words, so it is found first.
   const quiet = line.tone === "secondary" || line.tone === "clear";
+  const type = phoneType[platform][quiet ? "rowMeta" : "status"];
   return (
     <View style={[styles.iconLine, styles.top]}>
       {line.icon ? (
-        <View style={styles.lineIcon}>
+        <View
+          style={[styles.lineIcon, { height: type.lineHeight * fontScale }]}
+        >
           <Icon name={line.icon} size={16} color={ink} />
         </View>
       ) : null}
       <HumText
         type="body"
-        text={phoneType[platform][quiet ? "rowMeta" : "status"]}
+        text={type}
         tabular
         color={quiet ? colors.textSecondary : ink}
         style={styles.shrink}
@@ -475,6 +486,12 @@ function CheckpointRow({
   onPress?: () => void;
 }) {
   const { colors, platform, fontScale } = useShell();
+  const { width } = useWindowDimensions();
+  const room =
+    width -
+    (spacing.lg + 1 + phoneSizes.panel.padding) * 2 -
+    (20 * fontScale + spacing.md) -
+    (14 + spacing.md);
   const dropped = checkpoint.shown === "dropped";
   const label = [
     dropped ? null : String(checkpoint.number),
@@ -502,7 +519,7 @@ function CheckpointRow({
         {dropped ? "" : String(checkpoint.number)}
       </HumText>
       <View style={styles.fill}>
-        <AssetName asset={asset} muted={!onPress} />
+        <AssetName asset={asset} muted={!onPress} room={room} />
         <StatusLine checkpoint={checkpoint} />
       </View>
       {onPress ? (
@@ -1071,7 +1088,7 @@ export function SkipCheckpointSheet({
   onSkip: (reason: string) => string | null;
   onClose: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, fontScale } = useShell();
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const problem = checkpointReasonProblem(reason);
@@ -1104,7 +1121,8 @@ export function SkipCheckpointSheet({
           help={words.reasonRequired}
           error={tooLong ?? error ?? undefined}
           multiline
-          autoFocus
+          // At large text the keyboard would cover the field it opens for.
+          autoFocus={fontScale < largeTextScale}
         />
       </FieldGroup>
     </FormSheet>
@@ -1153,7 +1171,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
   },
   top: { alignItems: "flex-start" },
-  lineIcon: { paddingTop: 2 },
+  lineIcon: { justifyContent: "center" },
   chevron: { alignSelf: "center" },
   number: { minWidth: 20, textAlign: "right" },
   bar: { flexDirection: "row", alignItems: "center", gap: spacing.md },
