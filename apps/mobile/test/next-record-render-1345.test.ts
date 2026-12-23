@@ -8,7 +8,7 @@ import {
   nextPhoneSizes,
   nextPhoneType,
 } from "@hum/tokens";
-import { buttonLook, lockedButton } from "../src/primitives.ts";
+import { buttonLook, dotsAtLineEnd, lockedButton } from "../src/primitives.ts";
 import type { SyncState } from "../src/shell/sync.ts";
 import {
   checklistCopy,
@@ -75,6 +75,7 @@ function mounted(
       buttonLook,
       lockedButton,
       buttonWidth: 108,
+      dotsAtLineEnd,
       unbroken: (text: string) => text,
       Children,
       Fragment: "Fragment",

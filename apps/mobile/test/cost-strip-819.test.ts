@@ -163,14 +163,18 @@ describe("strip view (#819)", () => {
       );
     }
   });
+  // Mono today; the new look (#1345) keeps mono for IDs and lines up amounts
+  // with tabular figures.
   it("draws the total and its loading dash in the readout-total role", () => {
     const totals = [
-      ...source.matchAll(/<HumText type="readout-total" mono color=/g),
+      ...source.matchAll(
+        /<HumText\s+type="readout-total"\s+mono=\{!next\}\s+tabular=\{next\}\s+color=/g,
+      ),
     ];
     assert.equal(totals.length, 2);
     assert.match(
       source,
-      /<HumText type="readout-total" mono color=\{colors\.textPrimary\}>\s*\{`\$\{readout\.currency\} \$\{readout\.total\}`\}/,
+      /<HumText\s+type="readout-total"\s+mono=\{!next\}\s+tabular=\{next\}\s+color=\{colors\.textPrimary\}\s*>\s*\{`\$\{readout\.currency\} \$\{readout\.total\}`\}/,
     );
     assert.doesNotMatch(source, /type="large-title"/);
   });

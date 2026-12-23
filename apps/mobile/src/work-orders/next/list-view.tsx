@@ -263,14 +263,26 @@ function Notice({
   title,
   body,
   action,
+  problem = false,
 }: {
   title: string;
   body?: string | null;
   action?: { label: string; onPress: () => void } | null;
+  /** Something went wrong, so it gets a card and its action leads. */
+  problem?: boolean;
 }) {
   const { colors, type } = useNextShell();
   return (
-    <View accessibilityLiveRegion="polite" style={styles.notice}>
+    <View
+      accessibilityLiveRegion="polite"
+      style={[
+        styles.notice,
+        problem && [
+          styles.problem,
+          { backgroundColor: colors.surface, borderColor: colors.hairline },
+        ],
+      ]}
+    >
       <View style={styles.noticeWords}>
         <HumText
           type="body-large"
@@ -287,7 +299,7 @@ function Notice({
       </View>
       {action ? (
         <NextButton
-          tone="secondary"
+          tone={problem ? "primary" : "secondary"}
           size="list"
           label={action.label}
           onPress={action.onPress}
@@ -592,6 +604,7 @@ export function NextWorkList({
           title={t("mobile.next.list.failed")}
           body={failure.body}
           action={{ label: failure.label, onPress: failure.retry }}
+          problem
         />
       ) : offline ? (
         <Notice
@@ -704,6 +717,12 @@ const styles = StyleSheet.create({
   },
   rows: { marginTop: spacing.unit },
   notice: { gap: spacing.lg, marginTop: spacing.xl },
+  problem: {
+    marginTop: spacing.sm,
+    padding: nextPhoneSizes.panel.padding,
+    borderWidth: 1,
+    borderRadius: nextPhoneSizes.card.radius,
+  },
   noticeWords: { gap: spacing.unit },
   noticeAction: { alignSelf: "flex-start", paddingHorizontal: spacing.lg },
   loadingRow: {

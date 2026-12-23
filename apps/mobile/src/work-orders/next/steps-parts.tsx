@@ -123,12 +123,6 @@ function PartCard({
           />
         </View>
       </PartLine>
-      <HumText {...quiet} color={colors.textSecondary}>
-        <HumText {...quiet} mono color={colors.textSecondary}>
-          {row.code}
-        </HumText>
-        {` · ${row.unit} · ${row.cover}`}
-      </HumText>
       {row.allocations.map((a) => (
         <BinLine
           key={a.id}
@@ -136,6 +130,12 @@ function PartCard({
           text={row.allocations.length === 1 ? undefined : a.text}
         />
       ))}
+      <HumText {...quiet} color={colors.textSecondary}>
+        <HumText {...quiet} mono color={colors.textSecondary}>
+          {row.code}
+        </HumText>
+        {` · ${row.unit} · ${row.cover}`}
+      </HumText>
       <View style={styles.counts} accessibilityLiveRegion="polite">
         {row.quantities.map((q) => (
           <View

@@ -231,3 +231,13 @@ export function segmentedLook(
     material: true,
   };
 }
+
+/** Keeps `WO-0041` and `AST-0001` whole on screen: a line wraps at spaces only. */
+export function unbroken(text: string): string {
+  return text.replace(/-/g, "\u2011");
+}
+
+/** Keeps a dot at the end of its line, so a wrapped line never starts with one. */
+export function dotsAtLineEnd(text: string): string {
+  return text.replace(/ · /g, "\u00a0· ");
+}

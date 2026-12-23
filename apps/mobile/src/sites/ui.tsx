@@ -914,7 +914,8 @@ export function Banner({
   stacked?: boolean;
   action?: { label: string; onPress: () => void };
 }) {
-  const { colors, scheme, platform, fontScale } = useShell();
+  const { colors, scheme, platform, fontScale, look } = useShell();
+  const nextCard = look === "next" && inset;
   const below = action !== undefined && fontScale >= largeTextScale;
   const leadText = `${lead} `;
   const text = stacked ? (
@@ -944,9 +945,12 @@ export function Banner({
         inset ? styles.insetBanner : styles.fullBanner,
         {
           backgroundColor:
-            scheme === "dark" ? colors.surface : colors.surfaceSubtle,
+            scheme === "dark" || nextCard
+              ? colors.surface
+              : colors.surfaceSubtle,
           borderColor: colors.hairline,
         },
+        nextCard && styles.nextBanner,
       ]}
     >
       <View
@@ -1159,6 +1163,9 @@ const styles = StyleSheet.create({
   insetBanner: {
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radius.sheet,
+  },
+  nextBanner: {
+    borderRadius: nextPhoneSizes.card.radius,
   },
   snackbar: {
     position: "absolute",

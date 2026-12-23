@@ -360,23 +360,16 @@ export function WorkOrderDocumentsEntry({
             onPress={openList}
           >
             <Lane icon="document-file" />
-            <HumText
-              type="body-large"
-              color={colors.textPrimary}
-              style={styles.entryName}
-            >
-              {copy.entry}
-            </HumText>
-            {detail ? (
-              <HumText
-                type="body"
-                tabular
-                color={colors.textSecondary}
-                style={styles.entryDetail}
-              >
-                {detail}
+            <View style={styles.entryWords}>
+              <HumText type="body-large" color={colors.textPrimary}>
+                {copy.entry}
               </HumText>
-            ) : null}
+              {detail ? (
+                <HumText type="body" tabular color={colors.textSecondary}>
+                  {detail}
+                </HumText>
+              ) : null}
+            </View>
             <Lane icon="chevron-right" size={iconSize.small} />
           </PanelRow>
         </Panel>
@@ -1010,8 +1003,7 @@ function RowScreen({
 }
 
 const styles = StyleSheet.create({
-  entryName: { flexGrow: 1, flexShrink: 1 },
-  entryDetail: { flexShrink: 1 },
+  entryWords: { flexGrow: 1, flexShrink: 1, flexBasis: 0, gap: 2 },
   screen: { flex: 1 },
   skeleton: { height: 50, marginBottom: spacing.unit, borderRadius: radius.md },
   empty: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },

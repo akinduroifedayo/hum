@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { StyleSheet, View } from "react-native";
+import { dotsAtLineEnd } from "../../primitives.ts";
 import { Icon } from "../../shell/icons";
 import { largeTextScale } from "../../shell/layout.ts";
 import { NextButton } from "../../shell/next-button";
@@ -100,7 +101,7 @@ export function ReadinessPanel({
   if (kind === "panel")
     return (
       <View {...target}>
-        <Panel style={{ borderColor: colors.amber }}>
+        <Panel>
           <PanelRow
             key="heading"
             style={[styles.heading, { backgroundColor: colors.amberBg }]}
@@ -239,7 +240,7 @@ function CheckRow({
       <View style={[styles.words, !large && styles.fill]}>
         <Lane
           icon={check.icon}
-          color={check.met ? colors.clearText : colors.amberText}
+          color={check.met ? colors.clearText : colors.textPrimary}
           line={type.checkTitle.lineHeight}
         />
         <View style={styles.fillText}>
@@ -264,7 +265,7 @@ function CheckRow({
                   tabular
                   color={colors.textSecondary}
                 >
-                  {line}
+                  {dotsAtLineEnd(line)}
                 </HumText>
               ) : null,
             )}

@@ -41,7 +41,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { type HumAppearance, useHumAppearance } from "../appearance";
-import { labelWords } from "../primitives.ts";
+import { labelWords, unbroken } from "../primitives.ts";
 import { useSafeWidth } from "./frame";
 import {
   capScale,
@@ -281,7 +281,9 @@ export function HumText({
       accessibilityLabel={spokenLabel(accessibilityLabel, children)}
       numberOfLines={linesAt(lines, fontScale)}
     >
-      {children}
+      {next && mono && typeof children === "string"
+        ? unbroken(children)
+        : children}
     </Text>
   );
 }
@@ -528,14 +530,14 @@ const styles = StyleSheet.create({
 });
 
 export function RecordTag({ code }: { code: string }) {
-  const { colors } = useShell();
+  const { colors, look } = useShell();
   return (
     <HumText
       type="meta"
       mono
       color={colors.textSecondary}
       maxScale={recordTextMaxScale}
-      style={recordTag.code}
+      style={look !== "next" && recordTag.code}
     >
       {code}
     </HumText>

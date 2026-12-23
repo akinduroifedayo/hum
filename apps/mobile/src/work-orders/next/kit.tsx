@@ -25,16 +25,18 @@ export function StatusLine({
   /** `line` under a record's title, `row` inside a list row. */
   size?: "line" | "row";
 }) {
-  const { colors, type } = useNextShell();
+  const { colors, type, fontScale } = useNextShell();
   const line = size === "line";
   const text = line ? type.status : type.rowMeta;
   return (
     <View style={styles.status}>
-      <Icon
-        name={icon}
-        size={line ? nextPhoneSizes.statusIcon : iconSize.compact}
-        color={color}
-      />
+      <View style={[styles.lineIcon, { height: text.lineHeight * fontScale }]}>
+        <Icon
+          name={icon}
+          size={line ? nextPhoneSizes.statusIcon : iconSize.compact}
+          color={color}
+        />
+      </View>
       <HumText type="body" text={text} color={color} style={styles.statusText}>
         <HumText type="body" text={text} color={color} style={styles.strong}>
           {label}
@@ -216,10 +218,12 @@ export function RailCard({
 const styles = StyleSheet.create({
   status: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     gap: spacing.sm - 2,
     flexShrink: 1,
   },
+  /** Beside the first line, also when the words wrap. */
+  lineIcon: { justifyContent: "center" },
   statusText: { flexShrink: 1 },
   strong: { fontWeight: "600" },
   card: {

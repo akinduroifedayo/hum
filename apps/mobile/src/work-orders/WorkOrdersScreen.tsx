@@ -91,6 +91,7 @@ import {
 } from "@hum/session";
 import {
   iconSize,
+  nativeFontFamilies,
   nativeLift,
   nextPhoneSizes,
   nextPhoneType,
@@ -309,6 +310,7 @@ import {
 import { ReadinessPanel } from "./next/readiness";
 import {
   addedLinesOf,
+  checkIcon,
   hasStarted,
   nextChecksOf,
   readinessHeading,
@@ -1490,6 +1492,8 @@ function WorkOrderPage({
   const stepY = useRef(new Map<string, number>());
   const view = useRef({ height: 0, offset: 0, clear: 0, codeBottom: Infinity });
   const [passedCode, setPassedCode] = useState(false);
+  /** Where the record was read to, so Back from Activity returns there. */
+  const [pageOffset, setPageOffset] = useState(0);
   /** Scrolls a message in the attachments section fully clear of the pinned bar. */
   const reveal = (y: number, height: number) => {
     const bottom =
@@ -2076,7 +2080,10 @@ function WorkOrderPage({
       : null;
   const underBar =
     recordBar.primary === "startBlocked" ? recordCopy.startBlocked : startNote;
-  const openActivity = () => setStep({ kind: "activity" });
+  const openActivity = (from?: RouteStep) => {
+    setPageOffset(view.current.offset);
+    setStep({ kind: "activity", from });
+  };
   const continueRoute = (from: string | null) => {
     const next = run && nextCheckpoint(run, from);
     if (next) setStep({ kind: "checkpoint", id: next.id });
@@ -2201,7 +2208,7 @@ function WorkOrderPage({
                 platform === "android" ||
                 Boolean(recordBar.primary && recordBar.secondary)
               }
-              onPress={openActivity}
+              onPress={() => openActivity()}
             />
           ) : null}
           {recordBar.secondary ? (
@@ -2421,7 +2428,7 @@ function WorkOrderPage({
         <ActivityLink
           row
           label={activityTabLabel(activity)}
-          onPress={openActivity}
+          onPress={() => openActivity()}
         />
       ) : null}
     </>
@@ -3124,13 +3131,9 @@ function WorkOrderPage({
             ? {
                 label: activityTabLabel(activity),
                 onPress: () =>
-                  setStep({
-                    kind: "activity",
-                    from:
-                      step.kind === "checkpoint"
-                        ? step
-                        : { kind: "checkpoints" },
-                  }),
+                  openActivity(
+                    step.kind === "checkpoint" ? step : { kind: "checkpoints" },
+                  ),
               }
             : null,
           assetOf: assetOfCheckpoint,
@@ -3250,6 +3253,11 @@ function WorkOrderPage({
             view.current.clear = clearance ?? 0;
             return (
               <ScrollView
+                // Activity starts at its top, not where the record was.
+                key={next && showingActivity ? "activity" : "page"}
+                contentOffset={
+                  next && !showingActivity ? { x: 0, y: pageOffset } : undefined
+                }
                 ref={scroll}
                 style={[
                   styles.fill,
@@ -3283,15 +3291,24 @@ function WorkOrderPage({
                 }}
               >
                 {showingActivity ? (
-                  <ActivityPanel
-                    activity={activity}
-                    access={data.audit}
-                    name={order.title}
-                    code={order.code}
-                    noteOf={(entry) =>
-                      activityNote(entry.action, humGave(order, events))
-                    }
-                  />
+                  <>
+                    {next ? (
+                      <LargeTitle
+                        ref={arrival.title}
+                        text={words.activity}
+                        kind="record"
+                      />
+                    ) : null}
+                    <ActivityPanel
+                      activity={activity}
+                      access={data.audit}
+                      name={order.title}
+                      code={order.code}
+                      noteOf={(entry) =>
+                        activityNote(entry.action, humGave(order, events))
+                      }
+                    />
+                  </>
                 ) : (
                   pageParts
                 )}
@@ -4260,7 +4277,7 @@ function PermitReview({
   order: WorkOrderNode;
   onReview: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, look } = useShell();
   const unmet = order.readiness.filter((check) => !check.met);
   const permit = unmet.find((check) => check.check === "permit_or_lockout");
   if (!permit) return null;
@@ -4273,7 +4290,13 @@ function PermitReview({
         {[permit, ...unmet.filter((check) => check !== permit)].map((check) => (
           <View key={check.check} style={styles.row}>
             <Icon
-              name={check === permit ? "lock" : "warning"}
+              name={
+                look === "next"
+                  ? checkIcon[check.check]
+                  : check === permit
+                    ? "lock"
+                    : "warning"
+              }
               size={20}
               color={colors.amberText}
             />
@@ -4345,7 +4368,11 @@ function MoveSheet({
       animationType={reduceMotion ? "fade" : "slide"}
       onRequestClose={onClose}
     >
-      <Press label={words.cancel} onPress={onClose} style={styles.scrim}>
+      <Press
+        label={words.cancel}
+        onPress={onClose}
+        style={[styles.scrim, look === "next" && styles.nextScrim]}
+      >
         <View />
       </Press>
       <View
@@ -5045,12 +5072,21 @@ function PlanScreen({
                         : colors.hairline,
                   backgroundColor:
                     form.day === d.day
-                      ? colors.surfaceElevated
+                      ? look === "next"
+                        ? colors.focusBg
+                        : colors.surfaceElevated
                       : colors.surface,
                 },
               ]}
             >
-              <HumText type="body" color={colors.textPrimary}>
+              <HumText
+                type="body"
+                color={
+                  look === "next" && form.day === d.day
+                    ? colors.focus
+                    : colors.textPrimary
+                }
+              >
                 {d.label}
               </HumText>
             </Press>
@@ -6283,6 +6319,8 @@ export function Choice<T extends string | null>({
   );
 }
 
+const sheetRadius = 28;
+
 const styles = StyleSheet.create({
   unplanned: {
     alignSelf: "flex-start",
@@ -6363,7 +6401,7 @@ const styles = StyleSheet.create({
     marginLeft: -spacing.unit,
     marginRight: -spacing.unit,
   },
-  nextField: { borderWidth: 1 },
+  nextField: { borderWidth: 1, fontFamily: nativeFontFamilies.sans },
   nextChip: { borderWidth: 1, borderRadius: nextPhoneSizes.check.buttonRadius },
   nextRefused: {
     borderWidth: 1,
@@ -6526,12 +6564,14 @@ const styles = StyleSheet.create({
   footer: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   footerStacked: { flexDirection: "column", alignItems: "stretch" },
   scrim: { flex: 1, backgroundColor: shadows.scrim },
+  // Reaches under the sheet, so its round corners are cut from the dimmed page.
+  nextScrim: { marginBottom: -sheetRadius },
   sheet: {
     gap: spacing.md,
     paddingHorizontal: screenMargin,
     paddingTop: spacing.md,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
+    borderTopLeftRadius: sheetRadius,
+    borderTopRightRadius: sheetRadius,
   },
   sheetBar: { flexDirection: "row", minHeight: 44 },
   sheetRows: { flexGrow: 1, flexShrink: 1 },

@@ -1133,7 +1133,8 @@ export function OptionSheet({
   onPick: (id: string) => void;
   onClose: () => void;
 }) {
-  const { colors, platform, scheme, reduceMotion } = useShell();
+  const { colors, platform, scheme, reduceMotion, look } = useShell();
+  const next = look === "next";
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const [query, setQuery] = useState("");
@@ -1236,7 +1237,8 @@ export function OptionSheet({
                 minHeight: ios ? 52 : 56,
                 backgroundColor:
                   option.id === selected ? colors.focusBg : undefined,
-                borderTopWidth: i > 0 && ios ? StyleSheet.hairlineWidth : 0,
+                borderTopWidth:
+                  i > 0 && ios ? (next ? 1 : StyleSheet.hairlineWidth) : 0,
                 borderTopColor: colors.hairline,
               },
             ]}
@@ -1351,8 +1353,9 @@ export function OptionSheet({
                 marginBottom: bottomInset + spacing.lg,
                 backgroundColor: colors.surface,
                 borderColor:
-                  scheme === "dark" ? colors.hairline : "transparent",
+                  scheme === "dark" || next ? colors.hairline : "transparent",
               },
+              next && styles.nextSheetList,
             ]}
           >
             {list}
@@ -1949,6 +1952,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
   },
+  nextSheetList: { borderRadius: nextPhoneSizes.card.radius, borderWidth: 1 },
   bottomSheet: {
     position: "absolute",
     left: 0,

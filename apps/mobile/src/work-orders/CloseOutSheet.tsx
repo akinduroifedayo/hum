@@ -38,7 +38,13 @@ import {
   type WorkOrderStatus,
   workTypeLabels,
 } from "@hum/session";
-import { nextPhoneSizes, nextPhoneType, radius, spacing } from "@hum/tokens";
+import {
+  nativeFontFamilies,
+  nextPhoneSizes,
+  nextPhoneType,
+  radius,
+  spacing,
+} from "@hum/tokens";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
@@ -2158,6 +2164,7 @@ function SummaryRows({
       style={[
         styles.summaryRows,
         next && styles.nextSummaryRows,
+        next && !divided && styles.nextSummaryTop,
         divided && divider,
       ]}
     >
@@ -2932,6 +2939,7 @@ const styles = StyleSheet.create({
     padding: nextPhoneSizes.panel.padding,
   },
   nextTyped: {
+    fontFamily: nativeFontFamilies.sans,
     minHeight: 48,
     borderWidth: 1,
     borderRadius: nextPhoneSizes.check.buttonRadius,
@@ -2941,7 +2949,9 @@ const styles = StyleSheet.create({
   nextOther: { paddingTop: spacing.lg },
   // Two digits wide, so the buttons beside it hold still.
   quantity: { minWidth: 28, textAlign: "center" },
-  nextSummaryRows: { paddingTop: 0, gap: 0 },
+  // The card's own padding already clears the first and last row.
+  nextSummaryRows: { paddingTop: 0, gap: 0, marginBottom: -spacing.md },
+  nextSummaryTop: { marginTop: -spacing.md },
   nextSummaryRow: { gap: 2, paddingVertical: spacing.md },
   nextOffer: {
     marginHorizontal: -nextPhoneSizes.panel.padding,

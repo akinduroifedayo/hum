@@ -15,7 +15,7 @@ import {
 } from "react-native";
 import type { Pill } from "../../locations/view.ts";
 import { Icon } from "../../shell/icons";
-import { largeTextScale } from "../../shell/layout.ts";
+import { largeTextScale, recordTextMaxScale } from "../../shell/layout.ts";
 import { toneColors } from "../../shell/parts";
 import { HumText, LargeTitle, Press, useNextShell } from "../../shell/ui";
 import {
@@ -119,7 +119,12 @@ export function MachinePanel({
   const large = fontScale >= largeTextScale;
   const name = (
     <View style={large ? styles.text : styles.fillText}>
-      <HumText type="body" text={type.rowTitle} color={colors.textPrimary}>
+      <HumText
+        type="body"
+        text={type.rowTitle}
+        color={colors.textPrimary}
+        maxScale={recordTextMaxScale}
+      >
         {asset.name}
       </HumText>
       {asset.code ? (

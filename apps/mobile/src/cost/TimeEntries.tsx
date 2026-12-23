@@ -134,6 +134,8 @@ export function TimeEntries({
   const state = read?.api === api && read.key === key ? read.state : null;
   const entries = state?.status === "ready" ? state.entries : null;
   const live = draft ? currentEntry(entries, draft.entry) : null;
+  // An empty list would still take a gap on the page.
+  if (next && online && !draft && entries?.length === 0) return null;
 
   const rows = entries?.map((entry) => (
     <EntryRow

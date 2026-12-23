@@ -94,6 +94,9 @@ const textOf = (drawn: Drawn, words: string) => {
   assert.ok(part, `no text "${words}"`);
   return part;
 };
+const noticeLine = (drawn: Drawn) =>
+  styleOf(drawn.parts.find((p) => p.props.accessibilityLiveRegion === "polite"))
+    .borderWidth;
 const pressOf = (drawn: Drawn, label: string) => {
   const part = drawn.parts.find(
     (p) => p.type === "Press" && p.props.label === label,
@@ -533,10 +536,12 @@ describe("the work list in the new look", () => {
     });
     textOf(drawn, "Work orders didn’t load");
     textOf(drawn, "Safe.");
+    assert.equal(noticeLine(drawn), 1); // A card, so it reads as a problem.
     press(pressOf(drawn, "Try again"));
     assert.equal(tried, 1);
     drawn = list.show({ offline: true });
     textOf(drawn, "No work orders on this phone yet");
+    assert.equal(noticeLine(drawn), undefined);
   });
 });
 

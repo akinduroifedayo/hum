@@ -9,10 +9,12 @@ import {
 } from "@hum/tokens";
 import {
   buttonLook,
+  dotsAtLineEnd,
   inputLook,
   phoneButtonStates,
   segmentedLook,
   switchLook,
+  unbroken,
 } from "../src/primitives.ts";
 
 const normal = motionFor(false);
@@ -140,5 +142,17 @@ describe("phone segmented control (first run Units)", () => {
       assert.equal(look.material, true);
       assert.notEqual(look.chosenColor, look.trackColor);
     }
+  });
+});
+
+describe("where a line may wrap", () => {
+  it("keeps a code whole", () => {
+    assert.equal(unbroken("WO-0041").split("-").length, 1);
+    assert.equal(unbroken("WO-0041").length, 7);
+  });
+
+  it("wraps after a dot, never before one", () => {
+    const line = dotsAtLineEnd("Met by Sam Kim, Supervisor · 04:24");
+    assert.deepEqual(line.split(" ").slice(-2), ["Supervisor\u00a0·", "04:24"]);
   });
 });

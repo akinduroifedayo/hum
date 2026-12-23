@@ -116,7 +116,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: spacing.sm,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    // Two lines of the label still fit the bar button's 56.
+    paddingVertical: spacing.unit,
     borderWidth: 1,
   },
   label: { flexShrink: 1, textAlign: "center" },

@@ -163,7 +163,28 @@ describe("the finish day", () => {
     const newYear = "2027-01-01T03:00:00Z";
     assert.equal(finish(newYear), "Thu 31");
     assert.equal(finish(newYear, "Asia/Tokyo"), "Fri 1 Jan");
+    assert.equal(finish("2027-01-06T17:00:00Z"), "Wed 6 Jan");
     assert.equal(finish("2025-12-23T15:00:00Z"), "Tue 23 Dec");
+    // The month turns at the site's midnight, not at UTC's.
+    const now = Date.parse("2027-01-01T03:00:00Z");
+    const at = (timeZone: string) =>
+      finishDayOf(
+        { status: "approved", finish_by: "2027-01-06T17:00:00Z" },
+        timeZone,
+        now,
+      ).text;
+    assert.equal(at(NEW_YORK), "Wed 6 Jan");
+    assert.equal(at("Asia/Tokyo"), "Thu 7");
+  });
+
+  it("is said with its month, this month or not", () => {
+    const spoken = (finish_by: string) => {
+      const w = order({ finish_by });
+      return workRowOf(w, site([w]), { now: NOW, plan: false, large: false })
+        .spoken;
+    };
+    assert.match(spoken("2026-12-23T20:00:00Z"), /Wed 23 Dec/);
+    assert.match(spoken("2027-01-06T17:00:00Z"), /Wed 6 Jan/);
   });
 
   it("is late once its time has passed, unless the work is over", () => {

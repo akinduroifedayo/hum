@@ -29,6 +29,7 @@ import {
 } from "@hum/session";
 import type { DeviceStore, MediaItem } from "@hum/sync/device";
 import {
+  nativeFontFamilies,
   nativeTextStyle,
   nextPhoneSizes,
   nextPhoneType,
@@ -1221,6 +1222,7 @@ const styles = StyleSheet.create({
   photo: { width: 72, height: 72, borderRadius: radius.sm },
   nextWrite: { paddingVertical: spacing.sm },
   nextInput: {
+    fontFamily: nativeFontFamilies.sans,
     borderRadius: nextPhoneSizes.check.buttonRadius,
     padding: spacing.md,
   },

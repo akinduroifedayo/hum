@@ -386,20 +386,24 @@ function StatusLine({ checkpoint }: { checkpoint: RouteCheckpoint }) {
     redline: colors.redlineText,
     secondary: colors.textSecondary,
   }[line.tone];
+  // Only what went wrong carries colour in its words, so it is found first.
+  const quiet = line.tone === "secondary" || line.tone === "clear";
   return (
-    <View style={styles.iconLine}>
-      {line.icon ? <Icon name={line.icon} size={16} color={ink} /> : null}
+    <View style={[styles.iconLine, next && styles.nextIconLine]}>
+      {line.icon ? (
+        <View style={next && styles.nextLineIcon}>
+          <Icon name={line.icon} size={16} color={ink} />
+        </View>
+      ) : null}
       <HumText
         type="body"
         text={
           next
-            ? nextPhoneType[platform][
-                line.tone === "secondary" ? "rowMeta" : "status"
-              ]
+            ? nextPhoneType[platform][quiet ? "rowMeta" : "status"]
             : undefined
         }
         tabular={next}
-        color={ink}
+        color={next && quiet ? colors.textSecondary : ink}
         style={styles.shrink}
       >
         {line.text}
@@ -531,7 +535,10 @@ function CheckpointRow({
         mono={!next}
         tabular={next}
         color={colors.textSecondary}
-        style={[styles.number, next && { minWidth: 24 * fontScale }]}
+        style={[
+          styles.number,
+          next && { minWidth: 20 * fontScale, textAlign: "left" },
+        ]}
       >
         {dropped ? "" : String(checkpoint.number)}
       </HumText>
@@ -540,11 +547,13 @@ function CheckpointRow({
         <StatusLine checkpoint={checkpoint} />
       </View>
       {onPress && (next || platform === "ios") ? (
-        <Icon
-          name="chevron-right"
-          size={14}
-          color={next ? colors.textSecondary : colors.textMuted}
-        />
+        <View style={next && styles.nextChevron}>
+          <Icon
+            name="chevron-right"
+            size={14}
+            color={next ? colors.textSecondary : colors.textMuted}
+          />
+        </View>
       ) : null}
     </>
   );
@@ -1413,6 +1422,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: nextPhoneSizes.panel.padding,
     paddingVertical: spacing.md,
   },
+  nextIconLine: { alignItems: "flex-start" },
+  nextLineIcon: { paddingTop: 2 },
+  nextChevron: { alignSelf: "center" },
   number: { minWidth: 20, textAlign: "right" },
   bar: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   barStacked: { gap: spacing.sm },
