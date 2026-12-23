@@ -11,12 +11,12 @@ import {
   spacing,
 } from "@hum/tokens";
 
-/** Keep the thumb visible against both native tracks in each theme. */
+/** The system's own switch in Hum's colours: blue on, the field outline off. */
 export function switchLook(colors: HumColors) {
   return {
-    trackColor: { true: colors.focus, false: colors.textMuted },
+    trackColor: { true: colors.link, false: colors.controlLine },
     thumbColor: colors.surface,
-    ios_backgroundColor: colors.textMuted,
+    ios_backgroundColor: colors.controlLine,
   };
 }
 

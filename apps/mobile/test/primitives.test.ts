@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
   contrastRatio,
@@ -21,6 +22,31 @@ import {
 const normal = motionFor(false);
 
 describe("native switches", () => {
+  it("is blue when on and the field outline's grey when off", () => {
+    for (const colors of [humTheme.light, humTheme.dark]) {
+      assert.deepEqual(switchLook(colors).trackColor, {
+        true: colors.link,
+        false: colors.controlLine,
+      });
+    }
+  });
+
+  it("gives every switch in the app its colours, never the system's green", () => {
+    const src = new URL("../src/", import.meta.url);
+    const bare = readdirSync(src, { recursive: true, encoding: "utf8" })
+      .filter((file) => file.endsWith(".tsx"))
+      .flatMap((file) =>
+        [
+          ...readFileSync(new URL(file, src), "utf8").matchAll(
+            /<Switch\s[\s\S]*?\/>/g,
+          ),
+        ]
+          .filter(([tag]) => !/switchLook\(|trackColor=/.test(tag))
+          .map(() => file),
+      );
+    assert.deepEqual(bare, []);
+  });
+
   it("uses opaque tracks with a contrasting thumb for both states", () => {
     for (const colors of [humTheme.light, humTheme.dark]) {
       const { trackColor, thumbColor, ios_backgroundColor } =
