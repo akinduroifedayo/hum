@@ -23,7 +23,7 @@ function lastToken(
   )) {
     if (!selectors.split(",").some((s) => s.trim() === selector)) continue;
     found =
-      new RegExp(`(?:^|;)\\s*${property}:[^;]*?var\\(--([\\w-]+)\\)`).exec(
+      new RegExp(`(?:^|;)\\s*${property}:[^;]*var\\(--([\\w-]+)\\)`).exec(
         body,
       )?.[1] ?? found;
   }
@@ -77,14 +77,13 @@ for (const scheme of ["light", "dark"] as const) {
         );
       });
 
-    test(`${scheme}: the focused selected ${row} row's ring stands off its gap`, () => {
+    test(`${scheme}: the focused selected ${row} row's ring stands off its fill`, () => {
       const ring = lastToken(`${base}:focus-visible`, "outline");
-      const gap = lastToken(`${selected}:focus-visible`, "box-shadow");
-      assert.ok(ring && gap, "the focused selected row has a ring and a gap");
-      const ratio = contrastRatio(colors[ring], colors[gap]);
+      assert.ok(ring && fill, "the focused selected row has a ring and a fill");
+      const ratio = contrastRatio(colors[ring], colors[fill]);
       assert.ok(
         ratio >= contrastThreshold["AA-UI"],
-        `--${ring} on --${gap} is ${ratio.toFixed(2)}:1`,
+        `--${ring} on --${fill} is ${ratio.toFixed(2)}:1`,
       );
     });
   }

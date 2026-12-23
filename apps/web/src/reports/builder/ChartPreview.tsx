@@ -16,7 +16,6 @@ import {
 } from "@hum/session";
 import { lazy, Suspense, useId, useMemo, useState } from "react";
 import { ChartLegendContent } from "@/chart.tsx";
-import { lookIsNext } from "../../look.ts";
 import { Icon } from "../../shell/Icon.tsx";
 import { amountText } from "./builder-words.ts";
 import { inOrder } from "./fields.tsx";
@@ -361,12 +360,7 @@ export function ChartPreview({
           </p>
           {calculation?.total.state === "known" && calculation.total.format ? (
             <p className={`rb-tone is-${calculation.total.format.tone}`}>
-              {lookIsNext() ? (
-                <Icon
-                  id={TONE_ICONS[calculation.total.format.tone]}
-                  size={14}
-                />
-              ) : null}
+              <Icon id={TONE_ICONS[calculation.total.format.tone]} size={14} />
               {calculation.total.format.label}
             </p>
           ) : null}

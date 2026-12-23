@@ -15,7 +15,6 @@ import type { AssetTreeRow } from "../assets-model.ts";
 import { isChoiceClick, type LabelSelection } from "../labels/LabelChoice.tsx";
 import { locationsCopy as words } from "../locations-copy.ts";
 import type { NodeId } from "../locations-model.ts";
-import { lookIsNext } from "../look.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { atRow, underMore } from "./menu-point.ts";
 import type { Assets } from "./useAssets.ts";
@@ -23,11 +22,9 @@ import type { Locations } from "./useLocations.ts";
 
 const overscan = 8;
 
-/** The new look gives a finger 44px rows, and look.css draws them. */
+/** A finger gets 44px rows. The end of workflows.css draws them. */
 function rowHeight(): number {
-  return lookIsNext() && window.matchMedia("(pointer: coarse)").matches
-    ? 44
-    : 28;
+  return window.matchMedia("(pointer: coarse)").matches ? 44 : 28;
 }
 
 export function LocationTree({

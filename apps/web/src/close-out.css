@@ -72,9 +72,6 @@
   width: 100%;
 }
 .co-note {
-  height: auto;
-  min-height: 64px;
-  padding-block: var(--space-sm);
   resize: vertical;
 }
 .hum-skeleton.co-skeleton {
@@ -194,7 +191,6 @@
 .co-toggle[aria-pressed="true"] {
   border-color: var(--border-strong);
   color: var(--text-primary);
-  font-weight: 600;
 }
 @container co-section (width < 30rem) {
   .co-part-row {
@@ -476,8 +472,9 @@
   color: var(--text-secondary);
 }
 .co-proposal-row.is-button:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-width));
+  box-shadow: none;
 }
 @media (hover: hover) {
   .co-proposal-row.is-button:hover > .shell-icon {

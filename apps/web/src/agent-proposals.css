@@ -7,6 +7,10 @@
   box-shadow: none;
   color: var(--hum-white);
 }
+.shell-dock .notif-badge.is-alert {
+  background: var(--rail-count-bg);
+  color: var(--rail-count-fg);
+}
 
 .ap-record {
   display: grid;

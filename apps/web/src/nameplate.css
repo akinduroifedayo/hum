@@ -5,7 +5,7 @@
   --plate-ai-border: color-mix(in srgb, var(--signal-focus) 30%, transparent);
   --plate-ai-field-border: color-mix(
     in srgb,
-    var(--signal-focus) 40%,
+    var(--signal-focus) 70%,
     transparent
   );
   --plate-box-width: calc(var(--hairline-width) * 1.5);
@@ -300,12 +300,12 @@
   border-style: dashed;
 }
 .hum-input.is-awaiting {
-  border-color: transparent;
+  border-color: var(--border-control);
   background: var(--border-strong);
   color: transparent;
 }
 .hum-input.is-awaiting:focus {
-  border-color: var(--border-strong);
+  border-color: var(--border-control);
   background: var(--bg-sheet);
   color: var(--text-primary);
 }

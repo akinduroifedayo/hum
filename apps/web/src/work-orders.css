@@ -109,10 +109,6 @@
     display: none;
   }
 }
-.wo-list-tools .wo-search .hum-input {
-  font-size: 13px;
-  height: 36px;
-}
 .wo-list-sheet .wo-views {
   height: 36px;
 }
@@ -187,6 +183,9 @@
   flex: 1 0 230px;
   max-width: 420px;
 }
+.wo-list-tools .wo-search .hum-input {
+  font-size: 13px;
+}
 .wo-list-tools {
   gap: var(--space-sm);
 }
@@ -198,7 +197,7 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 36px;
+  min-height: 32px;
   padding: 0 10px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
@@ -206,13 +205,16 @@
   color: var(--text-primary);
   font: inherit;
   font-size: 13px;
-  font-weight: 550;
+  font-weight: 500;
   cursor: pointer;
+  line-height: 18px;
 }
 .wo-toggle span {
-  font-size: 12px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
+  font-weight: 500;
+  line-height: 18px;
 }
 .wo-toggle[data-pressed] {
   border-color: var(--text-secondary);
@@ -265,9 +267,6 @@
 }
 .wo-order-sort svg {
   opacity: 0.65;
-}
-.wo-table th[aria-sort] {
-  color: var(--text-primary);
 }
 .wo-table th[aria-sort] svg {
   opacity: 1;
@@ -357,10 +356,6 @@
   .wo-list-tools {
     gap: 6px;
   }
-  .wo-list-tools .audit-chip,
-  .wo-list-tools .wo-toggle {
-    min-height: 44px;
-  }
   .wo-narrow-row .wo-unmet {
     grid-column: 1 / -1;
     max-width: none;
@@ -375,7 +370,6 @@
   margin: 0;
   overflow: visible;
   border: 0;
-  border-radius: 0;
 }
 .wo-table {
   font-size: var(--type-body-size);
@@ -385,13 +379,8 @@
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: var(--space-unit) var(--space-md);
-  background: var(--bg-elevated);
-  border-block-end: 1px solid var(--border-hairline);
-  color: var(--text-secondary);
-  font-size: var(--type-meta-size);
-  font-weight: 500;
   text-align: left;
+  padding-inline: var(--space-md);
 }
 .wo-table td {
   box-sizing: border-box;
@@ -436,7 +425,6 @@
   min-width: 7rem;
 }
 .wo-table thead th {
-  font-size: 12px;
   white-space: nowrap;
 }
 .wo-table .wo-listed-status {
@@ -448,10 +436,10 @@
   background: none;
   box-shadow: none;
   font-size: 13px;
-  font-weight: 550;
+  font-weight: 500;
   color: var(--text-primary);
 }
-.wo-listed-status .shell-icon {
+.wo-listed-status:not([data-badge="outline"]) .shell-icon {
   color: var(--text-secondary);
 }
 .wo-table .wo-set-heading {
@@ -755,9 +743,6 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-sm);
-}
-.wo-card-line .hum-tag-id {
-  font-size: 11px;
 }
 .wo-card-title {
   overflow: hidden;
@@ -1974,7 +1959,6 @@
 .wo-record .wo-title {
   text-wrap: balance;
   font-size: clamp(1.625rem, 2.25vw, 2.125rem);
-  line-height: 1.14;
 }
 .wo-readiness h2:focus-visible {
   outline: 2px solid var(--focus-ring);
@@ -3926,7 +3910,6 @@ td.wo-muted {
 }
 .wo-record-sheet .wo-record-left h2 {
   font-size: 16px;
-  letter-spacing: -0.022em;
 }
 @media (max-width: 650px) {
   .wo-job .wo-job-main .wo-status {

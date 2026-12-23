@@ -112,6 +112,8 @@
 .auth-sheet .auth-input,
 .auth-sheet .auth-primary {
   min-height: 40px;
+}
+.auth-sheet .auth-input {
   font-size: 14px;
 }
 .auth-input {
@@ -382,7 +384,6 @@
 }
 /* Read-only, one step lighter than an editable field in both themes. */
 .auth-input.is-locked {
-  border-color: var(--border-hairline);
   background: var(--bg-elevated);
   color: var(--text-secondary);
 }
@@ -432,6 +433,8 @@
   .auth-sheet .auth-input,
   .auth-sheet .auth-primary {
     min-height: 44px;
-    font-size: 16px;
+  }
+  .auth-sheet .auth-input {
+    font-size: 15px;
   }
 }
