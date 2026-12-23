@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
-import { describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 import ts from "typescript";
 import {
   currentDots,
@@ -54,6 +54,30 @@ type Props = Record<string, any>;
 interface Part {
   type: { displayName?: string; name?: string };
   props: Props;
+}
+
+const before = Object.getOwnPropertyDescriptor(globalThis, "document");
+function switchOn() {
+  Object.defineProperty(globalThis, "document", {
+    configurable: true,
+    value: { documentElement: { dataset: { look: "next" } } },
+  });
+}
+afterEach(() => {
+  if (before) Object.defineProperty(globalThis, "document", before);
+  else Reflect.deleteProperty(globalThis, "document");
+});
+
+/** The element a component returns, hooks allowed. */
+function returned(component: (props: Props) => unknown, props: Props): Part {
+  let found: unknown;
+  renderToStaticMarkup(
+    createElement(() => {
+      found = component(props);
+      return null;
+    }),
+  );
+  return found as Part;
 }
 
 /** Every element below one, itself included. */
@@ -250,5 +274,250 @@ describe("PlainTrend", () => {
       /^<rect x="10.75" y="20.75" width="10.5" height="28.5" fill="none" stroke="teal" stroke-width="1.5" stroke-dasharray/,
     );
     assert.equal(draw(1, { height: 0 }), "");
+  });
+});
+
+const { OverviewTrendPlot, OverviewBreakdownPlot } = await import(
+  "../src/reports/overview/OverviewPlots.tsx"
+);
+const { TrendTable } = await import(
+  "../src/reports/overview/ReportsOverview.tsx"
+);
+const { OverviewInspector } = await import(
+  "../src/reports/overview/OverviewInspector.tsx"
+);
+const { sameOverviewSettings } = await import(
+  "../src/reports/overview/overview-model.ts"
+);
+const count = (n: number) => ({ kind: "count", count: n });
+const points = [
+  {
+    ago: 2,
+    current: { day: "2026-07-06", reading: count(9) },
+    previous: { day: "2026-06-15", reading: count(4) },
+  },
+  {
+    ago: 1,
+    current: { day: "2026-07-13", reading: { kind: "unrecorded" } },
+    previous: { day: "2026-06-22", reading: { kind: "unread" } },
+  },
+  {
+    ago: 0,
+    current: { day: "2026-07-20", reading: count(7) },
+    previous: { day: "2026-06-29", reading: count(0) },
+  },
+];
+const settings = {
+  title: "",
+  style: "area",
+  height: "standard",
+  compare: true,
+  limit: true,
+  by: "priority",
+};
+
+describe("the Work trend", () => {
+  const props = { points, settings, limit: 8, selected: 1 };
+  const plot = (over: Props = {}) =>
+    returned(OverviewTrendPlot as never, {
+      ...props,
+      ...over,
+      settings: { ...settings, ...over.settings },
+    });
+
+  it("draws today's area, thick line and rounded bars with the switch off", () => {
+    const parts = all(plot());
+    assert.equal(named(parts, "Area").length, 1);
+    assert.equal(keyed(parts, "previous")?.strokeDasharray, "5 5");
+    assert.equal(named(parts, "Line")[1]?.strokeWidth, 2.5);
+    const bars = named(all(plot({ settings: { style: "bars" } })), "Bar");
+    assert.deepEqual(bars[1]?.radius, [3, 3, 0, 0]);
+  });
+
+  it("hands the plain chart its counts, gaps included, with it on", () => {
+    switchOn();
+    for (const style of ["area", "line"]) {
+      const { type, props: given } = plot({ settings: { style } });
+      assert.equal(type, PlainTrend);
+      assert.equal(given.columns, false);
+      assert.deepEqual(given.current, [9, null, 7]);
+      assert.deepEqual(given.previous, [4, null, 0]);
+      assert.deepEqual(given.limit, { at: 8, name: "Limit 8" });
+      assert.deepEqual(given.last, { text: "7", unfinished: false });
+      assert.equal(given.selected, 1);
+    }
+    assert.equal(plot({ settings: { style: "bars" } }).props.columns, true);
+    const bare = plot({
+      settings: { compare: false },
+      limit: null,
+      selected: null,
+    }).props;
+    assert.equal(bare.previous, undefined);
+    assert.equal(bare.limit, undefined);
+    assert.equal(bare.selected, undefined);
+  });
+
+  it("selects the date that was clicked", () => {
+    switchOn();
+    const chosen: number[] = [];
+    const { props: given } = plot({
+      onSelect: (ago: number) => chosen.push(ago),
+    });
+    given.onSelect(0);
+    given.onSelect(2);
+    assert.deepEqual(chosen, [2, 0]);
+  });
+
+  it("lists every reading newest first, with a button on each past date", () => {
+    const chosen: number[] = [];
+    const table = {
+      points,
+      settings,
+      selected: 1,
+      onSelect: (ago: number) => chosen.push(ago),
+    };
+    const html = markup(createElement(TrendTable, table));
+    assert.deepEqual(
+      [...html.matchAll(/<tr>(.*?)<\/tr>/g)]
+        .slice(1)
+        .map(([, row = ""]) =>
+          row.replace(/<[^>]+>/g, "|").replace(/\|+/g, "|"),
+        ),
+      [
+        "|20 Jul|7|29 Jun| 0|",
+        "|13 Jul|No record|22 Jun| Not loaded|",
+        "|6 Jul|9|15 Jun| 4|",
+      ],
+    );
+    assert.equal(html.match(/<button/g)?.length, 2);
+    assert.equal(html.match(/aria-pressed="true"/g)?.length, 1);
+    const buttons = all(returned(TrendTable as never, table)).filter(
+      ({ type }) => (type as unknown) === "button",
+    );
+    for (const { props: button } of buttons) button.onClick();
+    assert.deepEqual(chosen, [1, 2]);
+  });
+});
+
+describe("the breakdown", () => {
+  const rows = ["P1", "P2"].map((name, at) => ({
+    key: name,
+    name,
+    count: 3 + at,
+    before: 2,
+    dim: at === 0,
+    chosen: at === 1,
+    selectable: at === 1,
+  }));
+  const chosen: string[] = [];
+  const props = {
+    rows,
+    compare: true,
+    onSelect: (key: string) => chosen.push(key),
+  };
+
+  it("fades the other groups with the switch off", () => {
+    const parts = all(returned(OverviewBreakdownPlot as never, props));
+    assert.deepEqual(
+      named(parts, "Cell").map(({ fillOpacity }) => fillOpacity),
+      [0.3, 1],
+    );
+    assert.deepEqual(keyed(parts, "count")?.radius, [4, 4, 0, 0]);
+  });
+
+  it("marks the chosen name instead with it on", () => {
+    switchOn();
+    const { type, props: given } = returned(
+      OverviewBreakdownPlot as never,
+      props,
+    );
+    const parts = all(returned(type as never, given));
+    assert.equal(named(parts, "Cell").length, 0);
+    assert.deepEqual(
+      named(parts, "Bar").map(({ dataKey, fill, radius }) => [
+        dataKey,
+        fill,
+        radius,
+      ]),
+      [
+        ["before", "var(--data-last-period)", 0],
+        ["count", "var(--data-series-1)", 0],
+      ],
+    );
+    assert.equal(named(parts, "LabelList").length, 2);
+    const tick = keyed(parts, "key")?.tick;
+    const name = (value: string) =>
+      all(tick({ x: 40, y: 90, width: 200, payload: { value } }));
+    assert.equal(named(name("P2"), "AxisName")[0]?.strong, true);
+    assert.equal(
+      name("P2").filter(({ type: is }) => is === ("rect" as never)).length,
+      1,
+    );
+    assert.equal(named(name("P1"), "AxisName")[0]?.strong, false);
+    assert.equal(
+      name("P1").filter(({ type: is }) => is === ("rect" as never)).length,
+      0,
+    );
+    const chart = parts.find(({ props: part }) => part.data);
+    chart?.props.onClick({ activeLabel: "P1" });
+    chart?.props.onClick({ activeLabel: "P2" });
+    assert.deepEqual(chosen, ["P2"]);
+  });
+});
+
+describe("the chart type picker", () => {
+  const drafts: Props[] = [];
+  const saved = { ...settings, title: "Work" };
+  const picker = (style: string) => {
+    drafts.length = 0;
+    const inspector = returned(OverviewInspector as never, {
+      draft: { ...saved, style },
+      changed: false,
+      saving: false,
+      problem: null,
+      online: true,
+      siteName: "Example Bottling",
+      limit: 8,
+      heading: { current: null },
+      onDraft: (draft: Props) => drafts.push(draft),
+      onSave: () => {},
+      onCancel: () => {},
+    });
+    const fields = all(inspector).find(
+      (part) => nameOf(part) === "InspectorFields",
+    );
+    assert.ok(fields);
+    const parts = all(returned(fields.type as never, fields.props));
+    const control = parts.find(({ props }) =>
+      props["aria-labelledby"]?.endsWith("-style"),
+    )?.props;
+    return {
+      parts,
+      control,
+      offered: all(control?.children).flatMap(({ props }) => props.id ?? []),
+    };
+  };
+
+  it("offers the area with the switch off", () => {
+    const { control, offered } = picker("area");
+    assert.deepEqual(offered, ["area", "line", "bars"]);
+    assert.deepEqual(control?.selectedKeys, ["area"]);
+  });
+
+  it("shows a saved area as Line and keeps it until a type is picked", () => {
+    switchOn();
+    const { control, offered, parts } = picker("area");
+    assert.deepEqual(offered, ["line", "bars"]);
+    assert.deepEqual(control?.selectedKeys, ["line"]);
+    assert.deepEqual(drafts, []);
+    control?.onSelectionChange(new Set(["line"]));
+    assert.deepEqual(drafts, []);
+    const compare = parts.find(({ props }) => props.isSelected === true);
+    compare?.props.onChange(false);
+    assert.equal(drafts[0]?.style, "area");
+    control?.onSelectionChange(new Set(["bars"]));
+    assert.equal(drafts[1]?.style, "bars");
+    assert.ok(!sameOverviewSettings(saved as never, drafts[1] as never));
+    assert.ok(sameOverviewSettings(saved as never, { ...saved } as never));
   });
 });

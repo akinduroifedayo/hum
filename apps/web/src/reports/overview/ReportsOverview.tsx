@@ -41,6 +41,7 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
+import { lookIsNext } from "../../look.ts";
 import {
   pmComplianceGroupLine,
   pmComplianceOfflineText,
@@ -86,6 +87,7 @@ import {
   type OverviewOpenedLookup,
   type OverviewPmSort,
   type OverviewPoint,
+  type OverviewReading,
   type OverviewRecords,
   type OverviewSort,
   type OverviewSource,
@@ -115,7 +117,7 @@ type OpenOrder = ((id: string) => void) | undefined;
 const TrendPlot = lazy(() =>
   import("./OverviewPlots.tsx")
     .then((plots) => ({ default: plots.OverviewTrendPlot }))
-    .catch(() => ({ default: TrendReadings })),
+    .catch(() => ({ default: TrendFallback })),
 );
 const NoPlot: FC<BreakdownPlotProps> = () => null;
 const BreakdownPlot = lazy<FC<BreakdownPlotProps>>(() =>
@@ -616,8 +618,15 @@ function TrendCard({
   const first = points[0]?.current.day ?? "";
   const last = points.at(-1)?.current.day ?? "";
   const dates = { from: pmDayText(first), to: pmDayText(last) };
+  const next = lookIsNext();
+  const select = (ago: number) =>
+    report.show(chooseOverviewOpenedBy(view, ago));
   return (
-    <section className="rov-card wash-card" aria-labelledby={title}>
+    <section
+      className="rov-card wash-card"
+      aria-labelledby={title}
+      data-mark={next && settings.style === "bars" ? "columns" : undefined}
+    >
       <header className="rov-card-head">
         <div>
           <h2 className="hum-type-title-section" id={title}>
@@ -648,9 +657,11 @@ function TrendCard({
           )}
         </ul>
       </header>
-      <div className="sr-only">
-        <TrendReadings points={points} settings={settings} />
-      </div>
+      {next ? null : (
+        <div className="sr-only">
+          <TrendReadings points={points} settings={settings} />
+        </div>
+      )}
       <div className="rov-plot" data-height={settings.height}>
         <Suspense fallback={null}>
           <TrendPlot
@@ -658,10 +669,18 @@ function TrendCard({
             settings={settings}
             limit={limit}
             selected={view.openedBy}
-            onSelect={(ago) => report.show(chooseOverviewOpenedBy(view, ago))}
+            onSelect={select}
           />
         </Suspense>
       </div>
+      {next ? (
+        <TrendTable
+          points={points}
+          settings={settings}
+          selected={view.openedBy}
+          onSelect={select}
+        />
+      ) : null}
       <HistoryNote source={source} report={report} compare={settings.compare} />
     </section>
   );
@@ -692,6 +711,70 @@ function TrendReadings({
             <td>{overviewReadingText(current.reading)}</td>
             {settings.compare ? (
               <td>{overviewPreviousText(previous)}</td>
+            ) : null}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** The new look has the readings in a table already, so it shows no second. */
+function TrendFallback(props: TrendPlotProps) {
+  return lookIsNext() ? null : <TrendReadings {...props} />;
+}
+
+/** The trend's exact figures, newest first. */
+export function TrendTable({
+  points,
+  settings,
+  selected,
+  onSelect,
+}: Pick<TrendPlotProps, "points" | "settings" | "selected"> & {
+  onSelect: (ago: number) => void;
+}) {
+  const figure = (reading: OverviewReading) =>
+    reading.kind === "count" ? "is-number" : "is-number is-words";
+  return (
+    <table className="chart-figures">
+      <caption className="sr-only">{overviewTrendTitle(settings)}</caption>
+      <thead>
+        <tr>
+          <th scope="col">{t("web.reports-overview.date")}</th>
+          <th scope="col" className="is-number">
+            {t("web.reports-overview.current")}
+          </th>
+          {settings.compare ? (
+            <th scope="col" className="is-number">
+              {t("web.reports-overview.previous", { count: points.length })}
+            </th>
+          ) : null}
+        </tr>
+      </thead>
+      <tbody>
+        {points.toReversed().map(({ ago, current, previous }) => (
+          <tr key={ago}>
+            <th scope="row">
+              {ago > 0 ? (
+                <button
+                  type="button"
+                  aria-pressed={selected === ago}
+                  onClick={() => onSelect(ago)}
+                >
+                  {pmDayText(current.day)}
+                </button>
+              ) : (
+                pmDayText(current.day)
+              )}
+            </th>
+            <td className={figure(current.reading)}>
+              {overviewReadingText(current.reading)}
+            </td>
+            {settings.compare ? (
+              <td className={figure(previous.reading)}>
+                <small>{pmDayText(previous.day)}</small>{" "}
+                {overviewReadingText(previous.reading)}
+              </td>
             ) : null}
           </tr>
         ))}
@@ -770,8 +853,13 @@ function BreakdownCard({
       group.id !== null && (group.orders.length > 0 || group.id === chosen),
   }));
   const choose = (id: string) => show(toggleOverviewFilter(view, by, id));
+  const next = lookIsNext();
   return (
-    <section className="rov-card wash-card" aria-labelledby={title}>
+    <section
+      className="rov-card wash-card"
+      aria-labelledby={title}
+      data-mark={next ? "columns" : undefined}
+    >
       <header className="rov-card-head">
         <div>
           <h2 className="hum-type-title-section" id={title}>
@@ -786,6 +874,18 @@ function BreakdownCard({
               : t("web.reports-overview.openOn", { date })}
           </p>
         </div>
+        {next && compared ? (
+          <ul className="rov-legend">
+            <li>
+              <i className="rov-key is-previous" />
+              {pmDayText(before)}
+            </li>
+            <li>
+              <i className="rov-key" />
+              {date}
+            </li>
+          </ul>
+        ) : null}
       </header>
       <div className="rov-plot is-small">
         <Suspense fallback={null}>
@@ -796,6 +896,7 @@ function BreakdownCard({
               count: group.orders.length,
               before: group.before,
               dim: chosen !== null && chosen !== key,
+              chosen: chosen === key,
               selectable,
             }))}
             compare={compared}

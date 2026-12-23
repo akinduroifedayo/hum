@@ -16,9 +16,12 @@ import {
   ReferenceLine,
   Tooltip,
   XAxis,
+  type XAxisTickContentProps,
   YAxis,
 } from "recharts";
 import { ChartContainer } from "@/chart.tsx";
+import * as plain from "../../charts/plain-chart.tsx";
+import { lookIsNext } from "../../look.ts";
 import { pmDayText } from "../../pms-model.ts";
 import {
   overviewPointLimitText,
@@ -73,6 +76,42 @@ export function OverviewTrendPlot({
       ]),
     ),
   );
+  if (lookIsNext()) {
+    const last = rows.at(-1)?.current ?? null;
+    const place = rows.findIndex(({ ago }) => ago === selected);
+    return (
+      <plain.PlainTrend
+        className="rov-chart"
+        columns={style === "bars"}
+        names={points.map(({ current }) => pmDayText(current.day))}
+        current={rows.map(({ current }) => current)}
+        previous={compare ? rows.map(({ previous }) => previous) : undefined}
+        ticks={ticks.map((at) => ({ at, text: String(at) }))}
+        limit={
+          limit === null
+            ? undefined
+            : {
+                at: limit,
+                name: t("web.reports-overview.limitKey", { limit }),
+              }
+        }
+        last={
+          last === null ? undefined : { text: String(last), unfinished: false }
+        }
+        selected={place < 0 ? undefined : place}
+        onSelect={(at) => {
+          const row = rows[at];
+          if (row) onSelect?.(row.ago);
+        }}
+        tooltip={(at) => {
+          const point = points[at];
+          return point ? (
+            <TrendTooltip point={point} compare={compare} limit={limit} />
+          ) : null;
+        }}
+      />
+    );
+  }
   const days = new Map(points.map(({ ago, current }) => [ago, current.day]));
   const bars = style === "bars";
   return (
@@ -257,6 +296,7 @@ export interface BreakdownPlotProps {
     count: number;
     before: number | null;
     dim: boolean;
+    chosen: boolean;
     selectable: boolean;
   }[];
   compare: boolean;
@@ -268,6 +308,8 @@ export function OverviewBreakdownPlot({
   compare,
   onSelect,
 }: BreakdownPlotProps) {
+  if (lookIsNext())
+    return <PlainBreakdown rows={rows} compare={compare} onSelect={onSelect} />;
   const names = new Map(rows.map(({ key, name }) => [key, name]));
   return (
     <ChartContainer
@@ -324,6 +366,90 @@ export function OverviewBreakdownPlot({
           {rows.map(({ key, dim }) => (
             <Cell key={key} fill={CURRENT} fillOpacity={dim ? 0.3 : 1} />
           ))}
+          <LabelList
+            dataKey="count"
+            position="top"
+            fontSize={13}
+            fontWeight={600}
+            fill="var(--text-primary)"
+          />
+        </Bar>
+      </BarChart>
+    </ChartContainer>
+  );
+}
+
+function PlainBreakdown({ rows, compare, onSelect }: BreakdownPlotProps) {
+  return (
+    <ChartContainer className="rov-chart" config={{}} aria-hidden="true">
+      <BarChart
+        data={rows}
+        margin={{ top: 22, right: 0, bottom: 4, left: 0 }}
+        barGap={4}
+        accessibilityLayer={false}
+        onClick={(state) => {
+          const row = rows.find(({ key }) => key === String(state.activeLabel));
+          if (row?.selectable) onSelect(row.key);
+        }}
+      >
+        <CartesianGrid {...plain.grid} />
+        <ReferenceLine {...plain.baseline} />
+        <YAxis hide domain={[0, "dataMax"]} />
+        <XAxis
+          {...plain.axis}
+          dataKey="key"
+          interval={rows.length > 6 ? "preserveStartEnd" : 0}
+          tickMargin={8}
+          tickFormatter={(key) =>
+            rows.find((row) => row.key === String(key))?.name ?? ""
+          }
+          tick={(tick: XAxisTickContentProps) => {
+            const row = rows.find(
+              ({ key }) => key === String(tick.payload.value),
+            );
+            if (!row) return null;
+            const band = Number(tick.width ?? 0) / rows.length;
+            // About the width of the bold name, which SVG can't tell us here.
+            const rule = Math.min(band, Math.max(16, row.name.length * 7));
+            return (
+              <g>
+                <plain.AxisName tick={tick} strong={row.chosen}>
+                  {row.name}
+                </plain.AxisName>
+                {row.chosen ? (
+                  <rect
+                    x={Number(tick.x) - rule / 2}
+                    y={Number(tick.y) + 15}
+                    width={rule}
+                    height={2}
+                    fill={plain.CURRENT}
+                  />
+                ) : null}
+              </g>
+            );
+          }}
+        />
+        {compare ? (
+          <Bar
+            {...plain.column}
+            dataKey="before"
+            fill={plain.PREVIOUS}
+            maxBarSize={38}
+          >
+            <LabelList
+              dataKey="before"
+              position="top"
+              fontSize={12}
+              fill="var(--text-secondary)"
+            />
+          </Bar>
+        ) : null}
+        <Bar
+          {...plain.column}
+          dataKey="count"
+          fill={plain.CURRENT}
+          maxBarSize={38}
+        >
           <LabelList
             dataKey="count"
             position="top"

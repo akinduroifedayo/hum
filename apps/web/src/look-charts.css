@@ -70,3 +70,26 @@
     min-height: 44px;
   }
 }
+
+/* Reports overview */
+[data-look="next"] .rov-card .rov-key {
+  border-top: 1.75px solid var(--data-series-1);
+}
+[data-look="next"] .rov-card .rov-key.is-previous {
+  border-top: 1.75px dashed var(--data-last-period);
+}
+[data-look="next"] .rov-card .rov-key.is-limit {
+  border-top: 1.5px solid var(--data-limit);
+}
+[data-look="next"] .rov-card[data-mark="columns"] .rov-key:not(.is-limit) {
+  width: 10px;
+  height: 10px;
+  border: 0;
+  background: var(--data-series-1);
+}
+[data-look="next"] .rov-card[data-mark="columns"] .rov-key.is-previous {
+  background: var(--data-last-period);
+}
+[data-look="next"] .rov-card .chart-figures {
+  margin-top: 12px;
+}
