@@ -153,6 +153,30 @@ export const mobile = {
   "mobile.next.list.offline": "No work orders on this phone yet",
   "mobile.next.list.offlineBody":
     "You’re offline. They load when you’re back online.",
+  "mobile.next.record.checksBefore": {
+    one: "{count} check before this can start",
+    other: "{count} checks before this can start",
+  },
+  "mobile.next.record.checksNotMet": {
+    one: "{count} check not met",
+    other: "{count} checks not met",
+  },
+  "mobile.next.record.noChecks": "No checks apply",
+  "mobile.next.record.why.permit": "Must be met before work can start",
+  "mobile.next.record.why.permitStarted": "Nobody has marked it met yet",
+  "mobile.next.record.why.parts": "Hum marks this when the parts are kitted",
+  "mobile.next.record.why.machine":
+    "Nobody has marked the machine available yet",
+  "mobile.next.record.why.tools": "Nobody has marked it booked yet",
+  "mobile.next.record.why.booked": "Hum marks this from the purchase order",
+  "mobile.next.record.seeParts": "See parts",
+  "mobile.next.record.setBack": "Set back",
+  "mobile.next.record.setBackSpoken": "Set back to not met, {check}",
+  "mobile.next.record.markSpoken": "Mark met, {check}",
+  "mobile.next.record.late": "Late, finish by {when}",
+  "mobile.next.record.with": "With {names}",
+  "mobile.next.record.unplanned": "Unplanned",
+  "mobile.next.record.breakIn": "Break-in",
   "mobile.purchase-approval.section": "Purchasing",
   "mobile.purchase-approval.title": "Limits and escalation",
   "mobile.purchase-approval.reload": "Discard and reload",
@@ -6448,4 +6472,6 @@ export const mobile = {
     one: "{count} more isn’t listed. The figures include it.",
     other: "{count} more aren’t listed. The figures include them.",
   },
+  "mobile.next.steps.addAmount": "Add {amount}",
+  "mobile.next.steps.amountRule": "Up to two decimal places.",
 } as const satisfies Catalog;

@@ -17,7 +17,7 @@ import {
   stockDifference,
   stockQuantity,
 } from "@hum/session";
-import { spacing } from "@hum/tokens";
+import { nextPhoneSizes, nextPhoneType, spacing } from "@hum/tokens";
 import { useEffect, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
@@ -33,6 +33,14 @@ import { newDeviceId } from "../auth/device-id.ts";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { ScanScreen } from "../labels/ScanScreen";
 import { HumText, useShell, useShellStatus } from "../shell/ui";
+import { Panel } from "../work-orders/next/kit";
+import {
+  ChoiceCard,
+  ChoiceRow,
+  StepBones,
+  StepButton,
+  StepNote,
+} from "../work-orders/next/steps-kit";
 import type { PartsApi } from "./api.ts";
 import type { PhonePartIssuesApi } from "./part-issue-api.ts";
 import type {
@@ -159,7 +167,8 @@ export function PhonePartIssues({
 }) {
   const { api, siteId, revision } = access;
   const movement = api.movements;
-  const { colors } = useShell();
+  const { colors, look } = useShell();
+  const next = look === "next";
   const status = useShellStatus();
   const [catalogue, setCatalogue] = useState<readonly CatalogueItem[]>([]);
   const [readout, setReadout] = useState<PartIssueList | null>(null);
@@ -267,6 +276,74 @@ export function PhonePartIssues({
     !issue.pending &&
     issue.remaining_quantity > 0 &&
     !pending.some(({ issueId }) => issueId === issue.id);
+  const issueRows = issues.map((issue) => {
+    const item = partFor(issue);
+    return (
+      <View key={issue.id} style={next ? styles.nextIssue : styles.stack}>
+        <View style={styles.usedLine}>
+          <HumText
+            type="row-title"
+            color={colors.textPrimary}
+            style={styles.usedName}
+          >
+            {item?.name ?? t("session.part-issue.unavailable")}
+          </HumText>
+          <HumText
+            type="row-title"
+            color={colors.textPrimary}
+            style={styles.amount}
+          >
+            {movementAmount(issue.remaining_quantity, item?.stock_unit ?? "")}
+          </HumText>
+        </View>
+        <HumText type="meta" color={colors.textSecondary}>
+          {issueDate(issue, timeZone)}
+          {issue.serial_number && ` · ${issue.serial_number}`}
+        </HumText>
+        {showsPartIssueNoCost(issue) && (
+          <HumText type="meta" color={colors.textSecondary}>
+            {t("session.part-issue.noCost")}
+          </HumText>
+        )}
+        {issue.pending && (
+          <HumText type="meta" color={colors.amberText}>
+            {t("session.part-issue.pending")}
+          </HumText>
+        )}
+        {issue.counted_in_id && issue.variance !== undefined && (
+          <HumText type="meta" color={colors.textSecondary}>
+            {t("session.part-issue.countVarianceOffset")} ·{" "}
+            {movementMoney(issue.currency, issue.variance)}
+          </HumText>
+        )}
+        {issue.returned_quantity > 0 && item && (
+          <PhoneReturnHistory
+            key={issue.returned_quantity}
+            movement={movement}
+            site={siteId}
+            issue={issue.id}
+            unit={item.stock_unit}
+            timeZone={timeZone}
+            online={online}
+            local={
+              snapshot?.returns.filter((row) => row.issue_id === issue.id) ?? []
+            }
+          />
+        )}
+        {item && allowedReturn(issue) && (
+          <TextButton
+            align="start"
+            label={t("session.part-issue.return")}
+            onPress={() => setOpen(issue)}
+          />
+        )}
+      </View>
+    );
+  });
+  const offlineLine =
+    choices.length === 0 && local.length === 0 && !part
+      ? t("session.part-issue.offline")
+      : t("session.part-issue.cached");
   return (
     <View style={styles.stack}>
       <HumText
@@ -280,11 +357,16 @@ export function PhonePartIssues({
         room.bins.some(
           (bin) => (movement.onHand(siteId, bin.id) ?? bin.on_hand) < 0,
         ),
-      ) && (
-        <HumText type="body" color={colors.amberText}>
-          {t("session.part-issue.count")}
-        </HumText>
-      )}
+      ) &&
+        (next ? (
+          <StepNote icon="warning" color={colors.amberText}>
+            {t("session.part-issue.count")}
+          </StepNote>
+        ) : (
+          <HumText type="body" color={colors.amberText}>
+            {t("session.part-issue.count")}
+          </HumText>
+        ))}
       {job && (
         <PhonePartCost
           movement={movement}
@@ -294,21 +376,37 @@ export function PhonePartIssues({
           revision={revision}
         />
       )}
-      {mayIssue && (
+      {mayIssue && next ? (
+        <StepButton
+          label={t("session.part-issue.issue")}
+          onPress={() => setOpen("issue")}
+        />
+      ) : null}
+      {mayIssue && !next && (
         <PrimaryButton
           tone="secondary"
           label={t("session.part-issue.issue")}
           onPress={() => setOpen("issue")}
         />
       )}
-      {!online && (
+      {!online && next ? (
+        <StepNote icon="no-connection">{offlineLine}</StepNote>
+      ) : null}
+      {!online && !next && (
         <HumText type="meta" color={colors.textSecondary}>
-          {choices.length === 0 && local.length === 0 && !part
-            ? t("session.part-issue.offline")
-            : t("session.part-issue.cached")}
+          {offlineLine}
         </HumText>
       )}
-      {failed && online ? (
+      {failed && online && next ? (
+        <View style={styles.stack}>
+          <StepNote icon="alert">{t("session.part-issue.loadFailed")}</StepNote>
+          <StepButton
+            label={t("session.part-issue.retry")}
+            onPress={() => setRetry((value) => value + 1)}
+          />
+        </View>
+      ) : null}
+      {failed && online && !next ? (
         <View>
           <HumText type="body" color={colors.textSecondary}>
             {t("session.part-issue.loadFailed")}
@@ -320,7 +418,13 @@ export function PhonePartIssues({
           />
         </View>
       ) : null}
-      {online && !failed && serverIssues === null && issues.length === 0 ? (
+      {online &&
+      !failed &&
+      serverIssues === null &&
+      issues.length === 0 &&
+      next ? (
+        <StepBones label={t("session.part-issue.loading")} rows={2} />
+      ) : online && !failed && serverIssues === null && issues.length === 0 ? (
         <HumText type="body" color={colors.textSecondary}>
           {t("session.part-issue.loading")}
         </HumText>
@@ -329,18 +433,35 @@ export function PhonePartIssues({
           {t("session.part-issue.none")}
         </HumText>
       ) : null}
-      {pending.map((entry) => (
-        <HumText key={entry.id} type="body" color={colors.textSecondary}>
-          {t("session.part-issue.pending")} ·{" "}
-          {t(
-            entry.issueId
-              ? "session.part-issue.return"
-              : "session.part-issue.issue",
-          )}{" "}
-          · {entry.quantity}
-          {entry.serial && ` · ${entry.serial}`}
-        </HumText>
-      ))}
+      {pending.map((entry) =>
+        next ? (
+          <StepNote key={entry.id} icon="clock">
+            {[
+              t("session.part-issue.pending"),
+              t(
+                entry.issueId
+                  ? "session.part-issue.return"
+                  : "session.part-issue.issue",
+              ),
+              entry.quantity,
+              entry.serial,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </StepNote>
+        ) : (
+          <HumText key={entry.id} type="body" color={colors.textSecondary}>
+            {t("session.part-issue.pending")} ·{" "}
+            {t(
+              entry.issueId
+                ? "session.part-issue.return"
+                : "session.part-issue.issue",
+            )}{" "}
+            · {entry.quantity}
+            {entry.serial && ` · ${entry.serial}`}
+          </HumText>
+        ),
+      )}
       {mayReturn &&
         snapshot?.queuedIssues.map((issue) =>
           !issue.serial_number &&
@@ -354,75 +475,7 @@ export function PhonePartIssues({
             />
           ) : null,
         )}
-      {issues.map((issue) => {
-        const item = partFor(issue);
-        return (
-          <View key={issue.id} style={styles.stack}>
-            <View style={styles.usedLine}>
-              <HumText
-                type="row-title"
-                color={colors.textPrimary}
-                style={styles.usedName}
-              >
-                {item?.name ?? t("session.part-issue.unavailable")}
-              </HumText>
-              <HumText
-                type="row-title"
-                color={colors.textPrimary}
-                style={styles.amount}
-              >
-                {movementAmount(
-                  issue.remaining_quantity,
-                  item?.stock_unit ?? "",
-                )}
-              </HumText>
-            </View>
-            <HumText type="meta" color={colors.textSecondary}>
-              {issueDate(issue, timeZone)}
-              {issue.serial_number && ` · ${issue.serial_number}`}
-            </HumText>
-            {showsPartIssueNoCost(issue) && (
-              <HumText type="meta" color={colors.textSecondary}>
-                {t("session.part-issue.noCost")}
-              </HumText>
-            )}
-            {issue.pending && (
-              <HumText type="meta" color={colors.amberText}>
-                {t("session.part-issue.pending")}
-              </HumText>
-            )}
-            {issue.counted_in_id && issue.variance !== undefined && (
-              <HumText type="meta" color={colors.textSecondary}>
-                {t("session.part-issue.countVarianceOffset")} ·{" "}
-                {movementMoney(issue.currency, issue.variance)}
-              </HumText>
-            )}
-            {issue.returned_quantity > 0 && item && (
-              <PhoneReturnHistory
-                key={issue.returned_quantity}
-                movement={movement}
-                site={siteId}
-                issue={issue.id}
-                unit={item.stock_unit}
-                timeZone={timeZone}
-                online={online}
-                local={
-                  snapshot?.returns.filter(
-                    (row) => row.issue_id === issue.id,
-                  ) ?? []
-                }
-              />
-            )}
-            {item && allowedReturn(issue) && (
-              <TextButton
-                align="start"
-                label={t("session.part-issue.return")}
-                onPress={() => setOpen(issue)}
-              />
-            )}
-          </View>
-        );
-      })}
+      {next && issues.length ? <Panel>{issueRows}</Panel> : issueRows}
       {mayReturn &&
         issues.length > 0 &&
         issues.every(({ remaining_quantity }) => remaining_quantity <= 0) && (
@@ -649,7 +702,8 @@ function MovementSheet({
   onClose: () => void;
   onQueued: () => void;
 }) {
-  const { colors, platform, reduceMotion } = useShell();
+  const { colors, platform, reduceMotion, look } = useShell();
+  const next = look === "next";
   const foundPart = useRef<CatalogueItem | null>(null);
   const [item, setItem] = useState(part);
   const [scanning, setScanning] = useState(false);
@@ -832,9 +886,18 @@ function MovementSheet({
   const fieldStyle = [
     styles.field,
     { borderColor: colors.textSecondary, color: colors.textPrimary },
+    look === "next" && [
+      nextPhoneType[platform].fact,
+      styles.nextField,
+      {
+        borderColor: colors.controlLine,
+        backgroundColor: colors.surface,
+        lineHeight: undefined,
+      },
+    ],
   ];
   const value = (text: string) => (
-    <HumText type="body" mono color={colors.textPrimary}>
+    <HumText type="body" mono={!next} tabular={next} color={colors.textPrimary}>
       {text}
     </HumText>
   );
@@ -850,7 +913,12 @@ function MovementSheet({
       presentationStyle="fullScreen"
       onRequestClose={scanning ? () => setScanning(false) : onClose}
     >
-      <SafeAreaView style={[styles.fill, { backgroundColor: colors.surface }]}>
+      <SafeAreaView
+        style={[
+          styles.fill,
+          { backgroundColor: next ? colors.canvas : colors.surface },
+        ]}
+      >
         {scanning ? (
           <ScanScreen
             siteName=""
@@ -896,8 +964,12 @@ function MovementSheet({
             style={styles.fill}
             behavior={platform === "ios" ? "padding" : undefined}
           >
-            <View style={styles.header}>
-              <HumText type="row-title" color={colors.textPrimary}>
+            <View style={[styles.header, next && styles.nextHeader]}>
+              <HumText
+                type="row-title"
+                color={colors.textPrimary}
+                style={next && styles.nextTitle}
+              >
                 {label}
               </HumText>
               <TextButton
@@ -1170,7 +1242,7 @@ function MovementSheet({
                     <View style={styles.stack}>
                       {detail(t("session.part-issue.quantity"))}
                       <View style={styles.quantity}>
-                        <TextButton
+                        <Step
                           label="−"
                           accessibilityLabel={spokenText(
                             t("session.part-issue.less"),
@@ -1189,7 +1261,7 @@ function MovementSheet({
                           value={quantity}
                           onChangeText={setQuantity}
                         />
-                        <TextButton
+                        <Step
                           label="+"
                           accessibilityLabel={spokenText(
                             t("session.part-issue.more"),
@@ -1206,7 +1278,12 @@ function MovementSheet({
                     detail(
                       `${t("session.part-issue.onHand")} · ${projected === null ? onHand : `${onHand} → ${movementAmount(projected, item.stock_unit)}`}`,
                     )}
-                  {projected !== null && projected < 0 && (
+                  {projected !== null && projected < 0 && next ? (
+                    <StepNote icon="warning" color={colors.amberText}>
+                      {t("session.part-issue.count")}
+                    </StepNote>
+                  ) : null}
+                  {projected !== null && projected < 0 && !next && (
                     <HumText type="body" color={colors.amberText}>
                       {t("session.part-issue.count")}
                     </HumText>
@@ -1218,7 +1295,12 @@ function MovementSheet({
                     )}
                 </>
               )}
-              {error && (
+              {error && next ? (
+                <StepNote icon="alert" color={colors.redlineText}>
+                  {error}
+                </StepNote>
+              ) : null}
+              {error && !next && (
                 <HumText
                   accessibilityRole="alert"
                   type="body"
@@ -1229,7 +1311,18 @@ function MovementSheet({
               )}
             </ScrollView>
             {item && (
-              <View style={styles.header}>
+              <View
+                style={[
+                  styles.header,
+                  next && [
+                    styles.nextFooter,
+                    {
+                      backgroundColor: colors.surface,
+                      borderTopColor: colors.hairline,
+                    },
+                  ],
+                ]}
+              >
                 <PrimaryButton
                   label={
                     trackedIssue
@@ -1259,6 +1352,21 @@ function MovementSheet({
   );
 }
 
+/** One less or one more. */
+function Step(props: React.ComponentProps<typeof TextButton>) {
+  const { look } = useShell();
+  return look === "next" ? (
+    <StepButton
+      label={props.label}
+      spoken={props.accessibilityLabel}
+      onPress={props.onPress}
+      style={styles.nextStep}
+    />
+  ) : (
+    <TextButton {...props} />
+  );
+}
+
 function Choices({
   label,
   rows,
@@ -1270,7 +1378,27 @@ function Choices({
   selected: string;
   onSelect: (id: string) => void;
 }) {
-  const { colors } = useShell();
+  const { colors, look } = useShell();
+  if (look === "next")
+    return (
+      <View style={styles.stack}>
+        <HumText type="body" color={colors.textSecondary}>
+          {label}
+        </HumText>
+        {rows.length ? (
+          <ChoiceCard label={label}>
+            {rows.map(({ id, name }) => (
+              <ChoiceRow
+                key={id}
+                label={name}
+                chosen={id === selected}
+                onPress={() => onSelect(id)}
+              />
+            ))}
+          </ChoiceCard>
+        ) : null}
+      </View>
+    );
   return (
     <View style={styles.stack}>
       <HumText type="body" color={colors.textSecondary}>
@@ -1311,5 +1439,18 @@ const styles = StyleSheet.create({
     minHeight: 48,
   },
   quantity: { flexDirection: "row", alignItems: "center", gap: spacing.md },
+  nextIssue: {
+    gap: spacing.unit,
+    paddingHorizontal: nextPhoneSizes.panel.padding,
+    paddingVertical: nextPhoneSizes.row.paddingVertical,
+  },
+  nextField: {
+    borderWidth: 1,
+    borderRadius: nextPhoneSizes.check.buttonRadius,
+  },
+  nextHeader: { flexDirection: "row", alignItems: "center" },
+  nextTitle: { flex: 1 },
+  nextFooter: { borderTopWidth: 1, paddingVertical: spacing.md },
+  nextStep: { minWidth: 56 },
   metrics: { flexDirection: "row", flexWrap: "wrap", gap: spacing.lg },
 });

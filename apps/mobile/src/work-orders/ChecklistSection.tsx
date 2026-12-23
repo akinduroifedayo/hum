@@ -16,7 +16,13 @@ import {
   spokenText,
 } from "@hum/session";
 import type { SyncState } from "@hum/sync/device";
-import { controlHeight, nativeType, radius, spacing } from "@hum/tokens";
+import {
+  controlHeight,
+  type HumColors,
+  nativeType,
+  radius,
+  spacing,
+} from "@hum/tokens";
 import { selectionAsync } from "expo-haptics";
 import { type ReactNode, useState } from "react";
 import { AccessibilityInfo, StyleSheet, TextInput, View } from "react-native";
@@ -43,6 +49,18 @@ import {
 } from "./checklist.ts";
 import { closeOutCopy, checklistCopy as words, workOrderCopy } from "./copy.ts";
 import { refusalWhy, whyText } from "./model.ts";
+import {
+  Answer,
+  AnswerPair,
+  EntryField,
+  Indent,
+  StepBones,
+  StepButton,
+  StepFrame,
+  StepInput,
+  StepNote,
+} from "./next/steps-kit";
+import { activeStepOf, type PickedStep } from "./next/steps-model.ts";
 import { routeRunCopy } from "./route-copy.ts";
 import type { WorkOrderNode } from "./store.ts";
 import type { WorkTarget } from "./WorkIndex";
@@ -105,8 +123,10 @@ export function ChecklistSection({
   onCloseOut?: () => void;
   data: PhoneChecklist;
 }) {
-  const { colors } = useShell();
+  const { colors, look } = useShell();
+  const next = look === "next";
   const [issue, setIssue] = useState<string | null>(null);
+  const [picked, setPicked] = useState<PickedStep | null>(null);
   const { state, pending, refused, late, signoffIssue } = checklist;
   const load = checklistLoadOf({
     known: checklist.known,
@@ -117,6 +137,10 @@ export function ChecklistSection({
   const first = steps.find((row) => row.missing);
   const knownSteps = new Set(steps.map(({ step }) => step.id));
   const signoff = state.signoff;
+  const active =
+    next && canRecord && !signoff
+      ? activeStepOf(stepRowsOf(steps), picked, showMissing)
+      : null;
   const signOff = () => {
     const result = data.signOff(order);
     setIssue(result.ok ? null : words.signOffChanged);
@@ -145,13 +169,16 @@ export function ChecklistSection({
               words.goToStep(first.number),
             ])}
             align="start"
-            onPress={() =>
-              onGoToStep(first.step.id, first.number, state.required_left)
-            }
+            onPress={() => {
+              if (next) setPicked({ id: first.step.id, reopened: false });
+              onGoToStep(first.step.id, first.number, state.required_left);
+            }}
           />
         ) : null}
       </View>
-      {load === "loading" ? (
+      {load === "loading" && next ? (
+        <StepBones label={words.loading} />
+      ) : load === "loading" ? (
         <View
           accessibilityRole="progressbar"
           accessibilityLabel={spokenText(words.loading)}
@@ -222,11 +249,11 @@ export function ChecklistSection({
       {state.sections.map((section) => (
         <View
           key={section.name}
-          style={styles.stack}
+          style={next ? null : styles.stack}
           onLayout={(e) => onGroupLayout(section.name, e.nativeEvent.layout.y)}
         >
           {section.name || (state.sections.length > 1 && section.total > 1) ? (
-            <View style={styles.checkHead}>
+            <View style={[styles.checkHead, next && styles.nextGroupHead]}>
               {section.name ? (
                 <HumText
                   type="body"
@@ -246,6 +273,8 @@ export function ChecklistSection({
           ) : null}
           <ChecklistStepList
             rows={section.steps}
+            active={active}
+            onPick={setPicked}
             sectionName={section.name}
             checklist={checklist}
             order={order}
@@ -345,6 +374,8 @@ export function ChecklistStepList({
   canFollowUp,
   showMissing,
   checkpoint = false,
+  active = null,
+  onPick,
   onStepLayout,
   onFollowUp,
   onOpenOrder,
@@ -366,18 +397,22 @@ export function ChecklistStepList({
   showMissing: boolean;
   /** A checkpoint says what a Fail, a reading outside limits and a missing step mean for Done. */
   checkpoint?: boolean;
+  /** The new look's one step in use, and how a person moves it. */
+  active?: string | null;
+  onPick?: (picked: PickedStep) => void;
   onStepLayout: (id: string, y: number) => void;
   onFollowUp: (followUp: ChecklistFollowUp) => void;
   onOpenOrder: (id: string) => void;
   onOpenInbox: (id: string) => void;
   data: Pick<PhoneChecklist, "record" | "hasInboxItem">;
 }) {
-  const { colors } = useShell();
+  const { colors, look } = useShell();
+  const next = look === "next";
   const followUps = followUpsByStep(orders, order.id);
   const { signoff } = state;
   return (
     <>
-      {rows.map((row) => {
+      {rows.map((row, i) => {
         const linked = followUps.get(row.step.id) ?? [];
         const offer =
           canFollowUp && linked.length === 0
@@ -391,6 +426,9 @@ export function ChecklistStepList({
             refused={refused.get(row.step.id)}
             showMissing={showMissing}
             checkpoint={checkpoint}
+            active={row.step.id === active}
+            first={i === 0 || rows[i - 1]?.step.id === active}
+            onPick={onPick}
             showPads={canRecord && !signoff}
             sectionName={sectionName}
             onStepLayout={
@@ -413,7 +451,11 @@ export function ChecklistStepList({
           >
             {linked.length > 0 || offer ? (
               <View
-                style={[styles.followUp, { borderTopColor: colors.hairline }]}
+                style={
+                  next
+                    ? styles.nextFollowUp
+                    : [styles.followUp, { borderTopColor: colors.hairline }]
+                }
               >
                 {linked.map((other) => (
                   <View key={other.id}>
@@ -455,11 +497,18 @@ export function ChecklistStepList({
                             {routeRunCopy.stepFailed}
                           </HumText>
                         ) : null}
-                        <PrimaryButton
-                          tone="secondary"
-                          label={routeRunCopy.followUp}
-                          onPress={() => onFollowUp(offer)}
-                        />
+                        {next ? (
+                          <StepButton
+                            label={routeRunCopy.followUp}
+                            onPress={() => onFollowUp(offer)}
+                          />
+                        ) : (
+                          <PrimaryButton
+                            tone="secondary"
+                            label={routeRunCopy.followUp}
+                            onPress={() => onFollowUp(offer)}
+                          />
+                        )}
                       </>
                     ) : (
                       <TextButton
@@ -482,6 +531,13 @@ export function ChecklistStepList({
   );
 }
 
+const stepRowsOf = (rows: readonly StepState[]) =>
+  rows.map((row) => ({
+    id: row.step.id,
+    open: row.counted === null,
+    missing: row.missing,
+  }));
+
 function ChecklistRow({
   row,
   pending,
@@ -489,6 +545,9 @@ function ChecklistRow({
   showMissing,
   showPads,
   checkpoint,
+  active,
+  first,
+  onPick,
   sectionName,
   onStepLayout,
   save,
@@ -502,6 +561,9 @@ function ChecklistRow({
   showMissing: boolean;
   showPads: boolean;
   checkpoint: boolean;
+  active: boolean;
+  first: boolean;
+  onPick?: (picked: PickedStep) => void;
   sectionName: string;
   onStepLayout: (id: string, y: number) => void;
   save?: (input: ResultInput) => RecordResult;
@@ -509,7 +571,7 @@ function ChecklistRow({
   hasInboxItem: (id: string) => boolean;
   children: ReactNode;
 }) {
-  const { colors, fontScale, platform } = useShell();
+  const { colors, fontScale, platform, look } = useShell();
   const stackPads = fontScale >= largeTextScale;
   const { step } = row;
   const [input, setInput] = useState("");
@@ -527,7 +589,10 @@ function ChecklistRow({
       ? words.recorded(step.title, description)
       : words.stepChanged;
     setError(result?.ok ? null : message);
-    if (result?.ok) setInput("");
+    if (result?.ok) {
+      setInput("");
+      onPick?.({ id: step.id, reopened: false });
+    }
     AccessibilityInfo.announceForAccessibility(message);
   };
   const showError = (message: string) => {
@@ -558,6 +623,176 @@ function ChecklistRow({
     }
   };
   const showChoice = showPads && step.kind === "pass_fail";
+  if (look === "next") {
+    const pick = () => onPick?.({ id: step.id, reopened: !!row.counted });
+    const open = !!save && (active || input !== "" || !!error);
+    const missing = row.missing && showMissing;
+    const ink = missing
+      ? checkpoint
+        ? colors.amberText
+        : colors.redlineText
+      : line && line.tone !== "secondary"
+        ? toneInk(colors, line.tone)
+        : colors.textSecondary;
+    const asks = [
+      step.required ? words.required : null,
+      open && step.kind === "reading" ? null : limits,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    const result = row.counted ? line?.text : null;
+    const quiet = row.status === "pass" || row.status === "in_limits";
+    const synced = row.results.every((r) => !pendingWords(pending.get(r.id)));
+    const afterSignoff =
+      row.after_signoff &&
+      row.results.some((r) => r.sync_seq !== null) &&
+      !row.late.some((item) => item.late_reason === "signed_off");
+    return (
+      <StepFrame
+        icon={line && !open ? line.icon : stepKindIcon[step.kind]}
+        iconColor={open ? undefined : ink}
+        title={`${row.number}. ${step.title}`}
+        spoken={spokenParts([
+          words.stepA11y(row.number, step.title, step.required),
+          result ?? "",
+          // The limits have their own line while the reading is open.
+          open ? "" : (flagged ?? limits ?? ""),
+        ])}
+        hint={sectionName || undefined}
+        detail={result ? [result, flagged].filter(Boolean).join("\n") : asks}
+        detailColor={quiet && !open ? colors.textSecondary : ink}
+        done={row.counted !== null}
+        active={active}
+        open={open}
+        first={first}
+        onOpen={save && pick}
+        onLayout={(event) => onStepLayout(step.id, event.nativeEvent.layout.y)}
+        control={
+          step.kind === "pass_fail" ? (
+            <AnswerPair>
+              {(["pass", "fail"] as const).map((outcome) => {
+                const pass = outcome === "pass";
+                const selected = row.status === outcome;
+                return (
+                  <Answer
+                    key={outcome}
+                    label={pass ? words.pass : words.fail}
+                    spoken={
+                      pass
+                        ? words.passA11y(step.title)
+                        : words.failA11y(step.title)
+                    }
+                    icon={pass ? "status-complete" : "alert"}
+                    selected={selected}
+                    color={pass ? colors.clearText : colors.redlineText}
+                    edge={pass ? colors.clear : colors.redline}
+                    onPress={() => {
+                      // The same answer again only puts the step away.
+                      if (selected) {
+                        onPick?.({ id: step.id, reopened: false });
+                        return;
+                      }
+                      void selectionAsync().catch(() => {});
+                      commit({ outcome }, pass ? words.pass : words.fail);
+                    }}
+                  />
+                );
+              })}
+            </AnswerPair>
+          ) : (
+            <>
+              {step.kind === "reading" ? (
+                <>
+                  <EntryField
+                    label={words.readingLabel(step.title, step.reading_unit)}
+                    unit={step.reading_unit}
+                    placeholder={words.readingPlaceholder}
+                    value={input}
+                    onChange={(value) => {
+                      setInput(value);
+                      setError(null);
+                    }}
+                    onFocus={active ? undefined : pick}
+                    keyboard={
+                      platform === "ios" ? "numbers-and-punctuation" : "numeric"
+                    }
+                    invalid={!!error}
+                  />
+                  {outside ? (
+                    <StepNote icon="warning" color={colors.amberText}>
+                      {`${words.outsideLimits} · ${outside}`}
+                    </StepNote>
+                  ) : limits ? (
+                    <StepNote>{limits}</StepNote>
+                  ) : null}
+                </>
+              ) : (
+                <StepInput
+                  label={words.noteLabel(step.title)}
+                  value={input}
+                  onChange={(value) => {
+                    setInput(value);
+                    setError(null);
+                  }}
+                  onFocus={active ? undefined : pick}
+                  placeholder={words.notePlaceholder}
+                  invalid={!!error}
+                  multiline
+                />
+              )}
+              <StepButton
+                label={
+                  step.kind === "reading" ? words.saveReading : words.saveNote
+                }
+                disabled={!input.trim() && !step.required}
+                onPress={saveText}
+              />
+            </>
+          )
+        }
+        noted={
+          !!error ||
+          !synced ||
+          !!refused ||
+          afterSignoff ||
+          row.late.length > 0 ||
+          !!children
+        }
+      >
+        {error ? (
+          <StepNote icon="alert" color={colors.redlineText}>
+            {error}
+          </StepNote>
+        ) : null}
+        {row.results.map((r) => (
+          <Pending key={r.id} state={pending.get(r.id)} />
+        ))}
+        {refused ? (
+          <>
+            <StepNote>{resultText(refused.result.value, step)}</StepNote>
+            <RefusedFeedback
+              refusal={refused}
+              onOpen={onOpenInbox}
+              hasInboxItem={hasInboxItem}
+            />
+          </>
+        ) : null}
+        {afterSignoff ? (
+          <StepNote icon="history">{words.recordedAfterSignOff}</StepNote>
+        ) : null}
+        {row.late.map((item) => (
+          <LateFeedback
+            key={item.review_id}
+            item={item}
+            step={step}
+            onOpen={onOpenInbox}
+            hasInboxItem={hasInboxItem}
+          />
+        ))}
+        {children}
+      </StepFrame>
+    );
+  }
   return (
     <View
       style={[styles.step, { borderTopColor: colors.hairline }]}
@@ -860,23 +1095,41 @@ function InboxLink({
   onOpen: (id: string) => void;
   available: (id: string) => boolean;
 }) {
-  return id && available(id) ? (
+  const { look } = useShell();
+  if (!id || !available(id)) return null;
+  const link = (
     <TextButton
       label={words.openInInbox}
       align="start"
       onPress={() => onOpen(id)}
     />
-  ) : null;
+  );
+  return look === "next" ? <Indent>{link}</Indent> : link;
 }
 
+const pendingWords = (state?: SyncState) =>
+  !state || state === "synced" || state === "needs_review"
+    ? null
+    : rowPill[state];
+
 export function Pending({ state }: { state?: SyncState }) {
-  if (!state || state === "synced" || state === "needs_review") return null;
+  const text = pendingWords(state);
+  if (!text) return null;
   return (
     <Signal icon="history" tone="secondary">
-      {rowPill[state]}
+      {text}
     </Signal>
   );
 }
+
+const toneInk = (colors: HumColors, tone: Tone) =>
+  tone === "clear"
+    ? colors.clearText
+    : tone === "redline"
+      ? colors.redlineText
+      : tone === "amber"
+        ? colors.amberText
+        : colors.textSecondary;
 
 export function Signal({
   icon,
@@ -887,15 +1140,14 @@ export function Signal({
   tone: Tone;
   children: ReactNode;
 }) {
-  const { colors } = useShell();
-  const ink =
-    tone === "clear"
-      ? colors.clearText
-      : tone === "redline"
-        ? colors.redlineText
-        : tone === "amber"
-          ? colors.amberText
-          : colors.textSecondary;
+  const { colors, look } = useShell();
+  const ink = toneInk(colors, tone);
+  if (look === "next")
+    return (
+      <StepNote icon={icon} color={ink}>
+        {children}
+      </StepNote>
+    );
   return (
     <View style={styles.iconRow} accessibilityLiveRegion="polite">
       <Icon name={icon} size={20} color={ink} />
@@ -957,5 +1209,8 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     paddingTop: spacing.sm,
   },
+  // Lined up with the step's words, past its icon.
+  nextGroupHead: { paddingBottom: spacing.sm },
+  nextFollowUp: { gap: spacing.sm, paddingLeft: 36 },
   skeleton: { height: controlHeight.native.button, borderRadius: radius.lg },
 });

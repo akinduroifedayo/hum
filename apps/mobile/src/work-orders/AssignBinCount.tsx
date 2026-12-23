@@ -3,10 +3,12 @@ import type { BinCountAssignmentOptions } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { PrimaryButton } from "../auth/ui";
 import type { PartsApi } from "../parts/api.ts";
 import { VendorButton, VendorNote } from "../parts/vendor-controls";
 import { DetentSheet, SheetScrollView } from "../shell/DetentSheet";
 import { HumText, useShell } from "../shell/ui";
+import { ChoiceCard, ChoiceRow, StepButton, StepNote } from "./next/steps-kit";
 
 const title = t("mobile.work-orders.guestBinCount.title");
 const copy = {
@@ -34,7 +36,8 @@ export function AssignBinCount({
   api: PartsApi;
   online: boolean;
 }) {
-  const { colors } = useShell();
+  const { colors, look } = useShell();
+  const next = look === "next";
   const [options, setOptions] = useState<BinCountAssignmentOptions>();
   const [open, setOpen] = useState(false);
   const [guestId, setGuest] = useState("");
@@ -79,33 +82,46 @@ export function AssignBinCount({
       setSaving(false);
     }
   };
+  const act = () => {
+    if (problem) refresh((n) => n + 1);
+    else {
+      setGuest("");
+      setBin("");
+      setOpen(true);
+    }
+  };
+  const action =
+    problem && !open ? copy.failed : assignment ? copy.revoke : copy.assign;
   return (
-    <View style={styles.group}>
+    <View style={next ? styles.nextGroup : styles.group}>
       <HumText type="title-section" color={colors.textPrimary}>
         {title}
       </HumText>
       {assignment ? (
-        <VendorNote>
-          {assignment.guest_name} · {binLabel(assignment)}
-        </VendorNote>
+        next ? (
+          <StepNote icon="person">
+            {`${assignment.guest_name} · ${binLabel(assignment)}`}
+          </StepNote>
+        ) : (
+          <VendorNote>
+            {assignment.guest_name} · {binLabel(assignment)}
+          </VendorNote>
+        )
       ) : null}
-      <VendorButton
-        disabled={!online || (!options && !problem)}
-        onPress={() => {
-          if (problem) refresh((n) => n + 1);
-          else {
-            setGuest("");
-            setBin("");
-            setOpen(true);
-          }
-        }}
-      >
-        {problem && !open
-          ? copy.failed
-          : assignment
-            ? copy.revoke
-            : copy.assign}
-      </VendorButton>
+      {next ? (
+        <StepButton
+          label={action}
+          disabled={!online || (!options && !problem)}
+          onPress={act}
+        />
+      ) : (
+        <VendorButton
+          disabled={!online || (!options && !problem)}
+          onPress={act}
+        >
+          {action}
+        </VendorButton>
+      )}
       {open && options ? (
         <DetentSheet
           background={colors.surface}
@@ -115,7 +131,9 @@ export function AssignBinCount({
             setProblem(false);
           }}
         >
-          <SheetScrollView contentContainerStyle={styles.group}>
+          <SheetScrollView
+            contentContainerStyle={next ? styles.nextSheet : styles.group}
+          >
             <HumText type="title-section" color={colors.textPrimary}>
               {assignment ? copy.revoke : copy.assign}
             </HumText>
@@ -131,6 +149,17 @@ export function AssignBinCount({
                 </HumText>
                 {options.guests.length === 0 ? (
                   <VendorNote>{copy.noGuest}</VendorNote>
+                ) : next ? (
+                  <ChoiceCard label={copy.pickGuest}>
+                    {options.guests.map((row) => (
+                      <ChoiceRow
+                        key={row.id}
+                        label={row.name}
+                        chosen={guestId === row.id}
+                        onPress={saving ? undefined : () => setGuest(row.id)}
+                      />
+                    ))}
+                  </ChoiceCard>
                 ) : (
                   options.guests.map((row) => (
                     <VendorButton
@@ -147,6 +176,18 @@ export function AssignBinCount({
                 </HumText>
                 {options.bins.length === 0 ? (
                   <VendorNote>{copy.noBin}</VendorNote>
+                ) : next ? (
+                  <ChoiceCard label={copy.pickBin}>
+                    {options.bins.map((row) => (
+                      <ChoiceRow
+                        key={row.id}
+                        label={row.part_name}
+                        detail={`${row.storeroom_name} · ${row.bin_name}`}
+                        chosen={binId === row.id}
+                        onPress={saving ? undefined : () => setBin(row.id)}
+                      />
+                    ))}
+                  </ChoiceCard>
                 ) : (
                   options.bins.map((row) => (
                     <VendorButton
@@ -165,13 +206,32 @@ export function AssignBinCount({
                 ) : null}
               </>
             )}
-            {problem ? <VendorNote error>{copy.failed}</VendorNote> : null}
-            <VendorButton
-              disabled={!online || saving || (!assignment && (!guest || !bin))}
-              onPress={() => void submit()}
-            >
-              {assignment ? copy.revoke : copy.confirm}
-            </VendorButton>
+            {problem ? (
+              next ? (
+                <StepNote icon="alert" color={colors.redlineText}>
+                  {copy.failed}
+                </StepNote>
+              ) : (
+                <VendorNote error>{copy.failed}</VendorNote>
+              )
+            ) : null}
+            {next ? (
+              <PrimaryButton
+                label={assignment ? copy.revoke : copy.confirm}
+                loading={saving}
+                disabled={!online || (!assignment && (!guest || !bin))}
+                onPress={() => void submit()}
+              />
+            ) : (
+              <VendorButton
+                disabled={
+                  !online || saving || (!assignment && (!guest || !bin))
+                }
+                onPress={() => void submit()}
+              >
+                {assignment ? copy.revoke : copy.confirm}
+              </VendorButton>
+            )}
           </SheetScrollView>
         </DetentSheet>
       ) : null}
@@ -181,4 +241,6 @@ export function AssignBinCount({
 
 const styles = StyleSheet.create({
   group: { gap: spacing.sm, padding: spacing.md },
+  nextGroup: { gap: spacing.sm },
+  nextSheet: { gap: spacing.md, padding: spacing.lg },
 });

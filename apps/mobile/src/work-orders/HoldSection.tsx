@@ -4,19 +4,21 @@ import {
   holdNoteProblem,
   holdReasonIconOf,
   liveTimeCategories,
+  MAX_TIME_ENTRY_MS,
   NORMAL_CATEGORY,
   spokenText,
   type TimeCategory,
   type WorkOrder,
   workOrderStatusLabels,
 } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
-import { type ReactNode, useEffect, useState } from "react";
+import { nextPhoneSizes, nextPhoneType, radius, spacing } from "@hum/tokens";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
   Platform,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   View,
 } from "react-native";
@@ -30,11 +32,27 @@ import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
 import { SheetHeader } from "../sites/ui";
 import {
+  formatPhoneDuration,
   type PhoneHoldPanelView,
   type PhoneTimeStripView,
   parsePhoneManualTime,
 } from "./hold-model.ts";
 import { codeOf } from "./model.ts";
+import {
+  HoldFields,
+  HoldFooter,
+  NextHoldPanel,
+  NextTimeStrip,
+  TimeTotal,
+} from "./next/steps-hold";
+import {
+  ChoiceCard,
+  ChoiceRow,
+  EntryField,
+  StepInput,
+  StepNote,
+} from "./next/steps-kit";
+import { minutesOf } from "./next/steps-model.ts";
 import { StatusChip, TimerRunningChip } from "./StatusChip";
 import { Input } from "./WorkOrdersScreen";
 
@@ -44,7 +62,17 @@ import { Input } from "./WorkOrdersScreen";
  * reason icon + reason + who/when, optional inset note, and unmet readiness.
  */
 export function PhoneHoldPanel({ panel }: { panel: PhoneHoldPanelView }) {
-  const { colors } = useShell();
+  const { colors, look } = useShell();
+  const label = t(
+    "mobile.work-orders.HoldSection.PhoneHoldPanel.accessibilityLabel",
+    {
+      reason: panel.reason,
+      duration: panel.duration,
+      heldByAt: panel.heldByAt,
+    },
+  );
+  if (look === "next")
+    return <NextHoldPanel panel={panel} label={spokenText(label)} />;
   return (
     <View
       style={[
@@ -55,13 +83,7 @@ export function PhoneHoldPanel({ panel }: { panel: PhoneHoldPanelView }) {
         },
       ]}
       accessibilityRole="summary"
-      accessibilityLabel={spokenText(
-        t("mobile.work-orders.HoldSection.PhoneHoldPanel.accessibilityLabel", {
-          reason: panel.reason,
-          duration: panel.duration,
-          heldByAt: panel.heldByAt,
-        }),
-      )}
+      accessibilityLabel={spokenText(label)}
     >
       <View style={styles.holdHead}>
         <StatusChip status="on_hold" />
@@ -146,7 +168,18 @@ export function PhoneTimeStrip({
   onStopTimer: () => void;
   onAddTime: () => void;
 }) {
-  const { colors, scheme, motion } = useShell();
+  const { colors, scheme, motion, look } = useShell();
+  if (look === "next")
+    return (
+      <NextTimeStrip
+        strip={strip}
+        startGuarded={startGuarded}
+        startInBar={startInBar}
+        onStartTimer={onStartTimer}
+        onStopTimer={onStopTimer}
+        onAddTime={onAddTime}
+      />
+    );
   // One primary per view: the pinned bar holds it, so Start timer, Stop
   // timer and Add time are the standard secondary (DESIGN.md One primary).
   const secondary = buttonLook(colors, scheme, "secondary", "default", motion);
@@ -342,8 +375,10 @@ export function PutOnHoldSheet({
   onSubmit: (reasonKey: string, note: string | null) => void;
   onClose: () => void;
 }) {
-  const { colors, reduceMotion } = useShell();
+  const { colors, reduceMotion, look } = useShell();
+  const next = look === "next";
   const bottomInset = useBottomInset();
+  const scroll = useRef<ScrollViewInstance>(null);
   const [reasonKey, setReasonKey] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [reasonError, setReasonError] = useState<string | null>(null);
@@ -356,6 +391,8 @@ export function PutOnHoldSheet({
       setReasonError(
         t("mobile.work-orders.HoldSection.PutOnHoldSheet.confirm"),
       );
+      // The error is above the reasons, which may have scrolled away.
+      if (next) scroll.current?.scrollTo({ y: 0, animated: !reduceMotion });
       return;
     }
     if (holdNoteProblem(note)) {
@@ -368,6 +405,26 @@ export function PutOnHoldSheet({
     setNoteError(null);
     onSubmit(reasonKey, note.trim() ? note.trim() : null);
   };
+  const intro = t("mobile.work-orders.HoldSection.PutOnHoldSheet.2", {
+    workOrderStatusLabels: workOrderStatusLabels[order.status],
+  });
+  const site = t("mobile.work-orders.HoldSection.PutOnHoldSheet.4", {
+    siteName,
+  });
+  const choose = (key: string) => {
+    setReasonKey(key);
+    setReasonError(null);
+  };
+  const typeNote = (v: string) => {
+    setNote(v);
+    if (noteError) setNoteError(null);
+  };
+  const save = (
+    <PrimaryButton
+      label={t("mobile.work-orders.HoldSection.PutOnHoldSheet.label.4")}
+      onPress={confirm}
+    />
+  );
 
   return (
     <Modal
@@ -387,6 +444,7 @@ export function PutOnHoldSheet({
               backgroundColor: colors.surface,
               paddingBottom: bottomInset + spacing.md,
             },
+            next && styles.nextSheet,
           ]}
         >
           <SheetHeader
@@ -398,137 +456,170 @@ export function PutOnHoldSheet({
           />
 
           <ScrollView
+            ref={scroll}
             style={styles.sheetScroll}
-            contentContainerStyle={styles.sheetContent}
+            contentContainerStyle={[
+              styles.sheetContent,
+              next && styles.nextContent,
+            ]}
             keyboardShouldPersistTaps="handled"
           >
-            <HumText type="body" color={colors.textSecondary}>
-              {t("mobile.work-orders.HoldSection.PutOnHoldSheet.2", {
-                workOrderStatusLabels: workOrderStatusLabels[order.status],
-              })}
-            </HumText>
-
-            {timersWarning ? (
-              <View
-                style={[styles.warningBox, { backgroundColor: colors.amberBg }]}
+            {next ? (
+              <HoldFields
+                intro={intro}
+                reasons={reasons}
+                reasonKey={reasonKey}
+                reasonError={reasonError}
+                site={site}
+                onChoose={choose}
               >
-                <Icon name="timer" size={16} color={colors.amberText} />
-                <HumText
-                  type="body"
-                  color={colors.amberText}
-                  style={styles.flex}
-                >
-                  {timersWarning}
+                <StepInput
+                  label={t("mobile.work-orders.HoldSection.PutOnHoldSheet.5")}
+                  value={note}
+                  onChange={typeNote}
+                  multiline
+                  placeholder={t(
+                    "mobile.work-orders.HoldSection.PutOnHoldSheet.placeholder",
+                  )}
+                  error={noteError}
+                />
+              </HoldFields>
+            ) : (
+              <>
+                <HumText type="body" color={colors.textSecondary}>
+                  {intro}
                 </HumText>
-              </View>
-            ) : null}
 
-            <HumText type="meta" color={colors.textSecondary}>
-              {t("mobile.work-orders.HoldSection.PutOnHoldSheet.3")}
-            </HumText>
-
-            <View style={styles.reasonOptions}>
-              {reasons.map((r) => {
-                const selected = reasonKey === r.key;
-                return (
-                  <Press
-                    key={r.key}
-                    label={r.name}
-                    role="radio"
-                    state={{ selected }}
-                    onPress={() => {
-                      setReasonKey(r.key);
-                      setReasonError(null);
-                    }}
+                {timersWarning ? (
+                  <View
                     style={[
-                      styles.reasonOption,
-                      {
-                        borderColor: selected
-                          ? colors.textPrimary
-                          : colors.controlLine,
-                        backgroundColor: selected
-                          ? colors.surfaceSubtle
-                          : colors.surfaceElevated,
-                      },
+                      styles.warningBox,
+                      { backgroundColor: colors.amberBg },
                     ]}
                   >
-                    <Icon
-                      name={holdReasonIconOf(r)}
-                      size={18}
-                      color={
-                        selected ? colors.textPrimary : colors.textSecondary
-                      }
-                    />
+                    <Icon name="timer" size={16} color={colors.amberText} />
                     <HumText
                       type="body"
-                      color={colors.textPrimary}
+                      color={colors.amberText}
                       style={styles.flex}
                     >
-                      {r.name}
+                      {timersWarning}
                     </HumText>
-                    {selected ? (
-                      <Icon name="check" size={16} color={colors.textPrimary} />
-                    ) : null}
-                  </Press>
-                );
-              })}
-            </View>
-
-            {reasonError ? (
-              <HumText type="meta" color={colors.redlineText}>
-                {reasonError}
-              </HumText>
-            ) : null}
-
-            <HumText type="meta" color={colors.textSecondary}>
-              {t("mobile.work-orders.HoldSection.PutOnHoldSheet.4", {
-                siteName,
-              })}
-            </HumText>
-
-            <Input
-              label={t("mobile.work-orders.HoldSection.PutOnHoldSheet.5")}
-              value={note}
-              onChange={(v) => {
-                setNote(v);
-                if (noteError) setNoteError(null);
-              }}
-              multiline
-              placeholder={t(
-                "mobile.work-orders.HoldSection.PutOnHoldSheet.placeholder",
-              )}
-              error={noteError}
-            />
-
-            {error ? (
-              <View
-                style={[styles.errorBox, { backgroundColor: colors.redlineBg }]}
-              >
-                <HumText
-                  type="body"
-                  color={colors.redlineText}
-                  style={styles.flex}
-                >
-                  {error}
-                </HumText>
-                {reasonKey ? (
-                  <TextButton
-                    label={t(
-                      "mobile.work-orders.HoldSection.PutOnHoldSheet.label.2",
-                    )}
-                    onPress={confirm}
-                  />
+                  </View>
                 ) : null}
-              </View>
-            ) : null}
+
+                <HumText type="meta" color={colors.textSecondary}>
+                  {t("mobile.work-orders.HoldSection.PutOnHoldSheet.3")}
+                </HumText>
+
+                <View style={styles.reasonOptions}>
+                  {reasons.map((r) => {
+                    const selected = reasonKey === r.key;
+                    return (
+                      <Press
+                        key={r.key}
+                        label={r.name}
+                        role="radio"
+                        state={{ selected }}
+                        onPress={() => choose(r.key)}
+                        style={[
+                          styles.reasonOption,
+                          {
+                            borderColor: selected
+                              ? colors.textPrimary
+                              : colors.controlLine,
+                            backgroundColor: selected
+                              ? colors.surfaceSubtle
+                              : colors.surfaceElevated,
+                          },
+                        ]}
+                      >
+                        <Icon
+                          name={holdReasonIconOf(r)}
+                          size={18}
+                          color={
+                            selected ? colors.textPrimary : colors.textSecondary
+                          }
+                        />
+                        <HumText
+                          type="body"
+                          color={colors.textPrimary}
+                          style={styles.flex}
+                        >
+                          {r.name}
+                        </HumText>
+                        {selected ? (
+                          <Icon
+                            name="check"
+                            size={16}
+                            color={colors.textPrimary}
+                          />
+                        ) : null}
+                      </Press>
+                    );
+                  })}
+                </View>
+
+                {reasonError ? (
+                  <HumText type="meta" color={colors.redlineText}>
+                    {reasonError}
+                  </HumText>
+                ) : null}
+
+                <HumText type="meta" color={colors.textSecondary}>
+                  {site}
+                </HumText>
+
+                <Input
+                  label={t("mobile.work-orders.HoldSection.PutOnHoldSheet.5")}
+                  value={note}
+                  onChange={typeNote}
+                  multiline
+                  placeholder={t(
+                    "mobile.work-orders.HoldSection.PutOnHoldSheet.placeholder",
+                  )}
+                  error={noteError}
+                />
+
+                {error ? (
+                  <View
+                    style={[
+                      styles.errorBox,
+                      { backgroundColor: colors.redlineBg },
+                    ]}
+                  >
+                    <HumText
+                      type="body"
+                      color={colors.redlineText}
+                      style={styles.flex}
+                    >
+                      {error}
+                    </HumText>
+                    {reasonKey ? (
+                      <TextButton
+                        label={t(
+                          "mobile.work-orders.HoldSection.PutOnHoldSheet.label.2",
+                        )}
+                        onPress={confirm}
+                      />
+                    ) : null}
+                  </View>
+                ) : null}
+              </>
+            )}
           </ScrollView>
 
-          <View style={styles.sheetFooter}>
-            <PrimaryButton
-              label={t("mobile.work-orders.HoldSection.PutOnHoldSheet.label.4")}
-              onPress={confirm}
-            />
-          </View>
+          {next ? (
+            <HoldFooter
+              timers={timersWarning}
+              error={error}
+              onRetry={reasonKey ? confirm : undefined}
+            >
+              {save}
+            </HoldFooter>
+          ) : (
+            <View style={styles.sheetFooter}>{save}</View>
+          )}
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -552,12 +643,13 @@ export function TimeCategoryField({
   current?: string;
   onChoose: (key: string) => void;
 }) {
-  const { colors, fontScale, platform, scheme } = useShell();
+  const { colors, fontScale, platform, scheme, look } = useShell();
+  const next = look === "next";
   const width = useSafeWidth();
   const [expanded, setExpanded] = useState(false);
   const label = t("mobile.work-orders.time.category");
   const more = t("mobile.work-orders.time.moreCategories");
-  const seg = segmentedLook(colors, scheme, platform);
+  const seg = segmentedLook(colors, scheme, platform, look);
   const stacked = fontScale >= largeTextScale || width < 320;
   const standard = [...standardTimeIcons.keys()].flatMap((key) =>
     categories.filter((category) => category.key === key),
@@ -620,7 +712,19 @@ export function TimeCategoryField({
           size={16}
           color={color}
         />
-        <HumText type="meta" color={color} style={styles.categoryText}>
+        <HumText
+          type="meta"
+          text={
+            next
+              ? nextPhoneType[platform][chosen ? "status" : "rowMeta"]
+              : undefined
+          }
+          color={color}
+          style={[
+            styles.categoryText,
+            next && chosen ? styles.bold : undefined,
+          ]}
+        >
           {isCurrent
             ? t("mobile.cost.time.currentOption", {
                 category: caption(category),
@@ -663,7 +767,7 @@ export function TimeCategoryField({
             label={chosenExtra ? `${more}. ${caption(chosenExtra)}` : more}
             state={{ expanded }}
             onPress={() => setExpanded(!expanded)}
-            style={styles.categoryOption}
+            style={[styles.categoryOption, next && styles.nextMore]}
           >
             {chosenExtra ? (
               <Icon name="clock" size={16} color={colors.textPrimary} />
@@ -673,7 +777,29 @@ export function TimeCategoryField({
             </HumText>
             <Icon name="chevron-down" size={16} color={colors.textSecondary} />
           </Press>
-          {expanded ? (
+          {expanded && next ? (
+            <ChoiceCard label={more}>
+              {extra.map((category) => {
+                const isCurrent = current === category.key;
+                return (
+                  <ChoiceRow
+                    key={category.key}
+                    label={
+                      isCurrent
+                        ? t("mobile.cost.time.currentOption", {
+                            category: caption(category),
+                          })
+                        : caption(category)
+                    }
+                    chosen={selected === category.key}
+                    onPress={
+                      isCurrent ? undefined : () => onChoose(category.key)
+                    }
+                  />
+                );
+              })}
+            </ChoiceCard>
+          ) : expanded ? (
             <View
               accessibilityRole="radiogroup"
               accessibilityLabel={spokenText(more)}
@@ -707,7 +833,8 @@ function TimeEntrySheet({
   manual?: boolean;
   disabled?: boolean;
 }) {
-  const { colors, fontScale, platform, reduceMotion } = useShell();
+  const { colors, fontScale, platform, reduceMotion, look } = useShell();
+  const next = look === "next";
   const [category, setCategory] = useState(NORMAL_CATEGORY);
   const live = liveTimeCategories(categories);
   const selected = live.some(({ key }) => key === category)
@@ -736,6 +863,7 @@ function TimeEntrySheet({
               height:
                 fontScale >= largeTextScale ? "88%" : manual ? "72%" : "52%",
             },
+            next && styles.nextSheet,
           ]}
         >
           <SheetHeader
@@ -744,7 +872,7 @@ function TimeEntrySheet({
             onClose={onClose}
           />
           <PinnedBarScope
-            style={styles.timeSheetBody}
+            style={next ? styles.nextTimeBody : styles.timeSheetBody}
             bar={
               <PinnedActionBar background={colors.surface}>
                 <PrimaryButton
@@ -759,7 +887,7 @@ function TimeEntrySheet({
               <ScrollView
                 contentContainerStyle={[
                   styles.sheetContent,
-                  styles.timeSheetContent,
+                  next ? styles.nextTimeContent : styles.timeSheetContent,
                   clearance === null ? null : { paddingBottom: clearance },
                 ]}
                 keyboardShouldPersistTaps="handled"
@@ -796,7 +924,7 @@ export function ManualTimeSheet({
   ) => void;
   onClose: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, fontScale, look } = useShell();
   const [hours, setHours] = useState("0");
   const [minutes, setMinutes] = useState("30");
   const [error, setError] = useState<string | null>(null);
@@ -814,6 +942,76 @@ export function ManualTimeSheet({
     setError(null);
     onSubmit(parsed.started_at, parsed.ended_at, parsed.duration, category);
   };
+
+  if (look === "next") {
+    const total = minutesOf(hours, minutes);
+    const tooLong = total === null || total * 60_000 > MAX_TIME_ENTRY_MS;
+    const wrong = tooLong || !!error;
+    const amount = total === null ? "–" : formatPhoneDuration(total * 60_000);
+    return (
+      <TimeEntrySheet
+        manual
+        title={t("mobile.work-orders.HoldSection.ManualTimeSheet", {
+          codeOf: codeOf(order),
+        })}
+        saveLabel={
+          tooLong || total === 0
+            ? t("mobile.work-orders.HoldSection.ManualTimeSheet.label.2")
+            : t("mobile.next.steps.addAmount", { amount })
+        }
+        categories={categories}
+        onSubmit={confirm}
+        onClose={onClose}
+      >
+        <TimeTotal total={amount} wrong={wrong} />
+        <View
+          style={[
+            styles.nextManual,
+            fontScale >= largeTextScale && { flexDirection: "column" },
+          ]}
+        >
+          {(
+            [
+              [
+                t("mobile.work-orders.HoldSection.ManualTimeSheet.3"),
+                hours,
+                setHours,
+              ],
+              [
+                t("mobile.work-orders.HoldSection.ManualTimeSheet.4"),
+                minutes,
+                setMinutes,
+              ],
+            ] as const
+          ).map(([label, value, set]) => (
+            <View key={label} style={fontScale < largeTextScale && styles.flex}>
+              <EntryField
+                label={label}
+                unit={label}
+                value={value}
+                onChange={(text) => {
+                  set(text);
+                  setError(null);
+                }}
+                keyboard="number-pad"
+                invalid={wrong}
+              />
+            </View>
+          ))}
+        </View>
+        {/* Said from the start, so a wrong range turns red without a jump. */}
+        <StepNote
+          icon={wrong ? "alert" : "info"}
+          color={wrong ? colors.redlineText : undefined}
+        >
+          {t("mobile.work-orders.HoldSection.ManualTimeSheet.confirm")}
+        </StepNote>
+        <StepNote>
+          {t("mobile.work-orders.HoldSection.ManualTimeSheet.2")}
+        </StepNote>
+      </TimeEntrySheet>
+    );
+  }
 
   return (
     <TimeEntrySheet
@@ -878,7 +1076,7 @@ export function StopTimerSheet({
   onSubmit: (category: string) => void;
   onClose: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, look } = useShell();
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (!canStop) return;
@@ -905,7 +1103,9 @@ export function StopTimerSheet({
       onSubmit={onSubmit}
       onClose={onClose}
     >
-      {canStop ? (
+      {canStop && look === "next" ? (
+        <TimeTotal total={elapsed} wrong={false} />
+      ) : canStop ? (
         <View style={styles.elapsed}>
           <Icon name="timer" size={20} color={colors.textPrimary} />
           <HumText type="title-page" mono color={colors.textPrimary}>
@@ -938,7 +1138,8 @@ export function PhoneHoldUndoBar({
   onUndo: () => void;
   onDismiss: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, look } = useShell();
+  const target = [styles.undoAction, look === "next" && styles.nextUndoAction];
   return (
     <View
       style={[
@@ -953,7 +1154,7 @@ export function PhoneHoldUndoBar({
       <HumText type="body" color={colors.textOnFill} style={styles.flex}>
         {text}
       </HumText>
-      <Press label={undoLabel} onPress={onUndo} style={styles.undoAction}>
+      <Press label={undoLabel} onPress={onUndo} style={target}>
         <HumText type="body" color={colors.textOnFill} style={styles.bold}>
           {t("mobile.work-orders.HoldSection.PhoneHoldUndoBar")}
         </HumText>
@@ -961,7 +1162,7 @@ export function PhoneHoldUndoBar({
       <Press
         label={t("mobile.work-orders.HoldSection.PhoneHoldUndoBar.label.2")}
         onPress={onDismiss}
-        style={styles.undoAction}
+        style={target}
       >
         <Icon name="close" size={16} color={colors.textOnFill} />
       </Press>
@@ -1140,6 +1341,17 @@ const styles = StyleSheet.create({
     gap: spacing.unit,
   },
   categoryText: { flexShrink: 1 },
+  nextSheet: {
+    borderTopLeftRadius: nextPhoneSizes.panel.radius,
+    borderTopRightRadius: nextPhoneSizes.panel.radius,
+    paddingHorizontal: spacing.lg,
+  },
+  nextContent: { gap: spacing.md, paddingBottom: spacing.lg },
+  nextTimeBody: { marginHorizontal: -spacing.lg },
+  nextTimeContent: { paddingHorizontal: spacing.lg, gap: spacing.md },
+  nextManual: { flexDirection: "row", gap: spacing.md },
+  nextMore: { gap: spacing.sm },
+  nextUndoAction: { minHeight: 48, minWidth: 48 },
   elapsed: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   manualRow: {
     flexDirection: "row",
