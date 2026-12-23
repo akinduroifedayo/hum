@@ -320,6 +320,8 @@ function PlacesPlot({ plot, onNumbered }: PlotProps) {
     <div ref={frame}>
       <ChartContainer config={{}} className="rb-chart" aria-hidden="true">
         <ComposedChart
+          // recharts places a column that arrives later on the right.
+          key={columns.map(({ key }) => key).join()}
           data={rows}
           margin={{ top: 22, right, bottom: 0, left: 0 }}
           {...plain.columnGaps}

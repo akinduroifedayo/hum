@@ -192,13 +192,21 @@ describe("where names sit", () => {
     );
     assert.equal(shown[0]?.middle, 28);
   });
+  it("says a name whole in the room its neighbours leave", () => {
+    const drive = (n: number) => `M-30${n} Drive ${n}`;
+    const shown = axisNames([1, 2, 3, 4, 5, 6, 7, 8, 9].map(drive), -1, 560);
+    assert.deepEqual(
+      shown.map((name) => name?.text ?? null),
+      [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (n % 2 === 1 ? drive(n) : null)),
+    );
+  });
   it("never cuts two names to the same words", () => {
     const code = (n: number) => `AST-000${n} Drive Motor M-30${n}`;
     const shown = axisNames([1, 2, 3, 4, 5, 6, 7, 8].map(code), -1, 480);
     const texts = shown.flatMap((name) => (name ? [name.text] : []));
     assert.ok(texts.length > 2);
     assert.equal(new Set(texts).size, texts.length);
-    assert.equal(texts[0], "AST-0001…");
+    assert.equal(texts[0], "AST-0001 Dri…");
     const lines = ["Packaging line 1", "Packaging line 2", "Packaging line 3"];
     assert.deepEqual(
       axisNames(lines, -1, 240).map((name) => name?.text ?? null),

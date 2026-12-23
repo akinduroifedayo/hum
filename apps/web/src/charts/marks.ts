@@ -92,7 +92,8 @@ const BETWEEN = 8;
 /**
  * The names that fit under evenly spaced columns, each at its middle. Long ones
  * are cut, but never so short that two different names read the same. Ones that
- * would touch are null. The chosen name always stays.
+ * would touch are null, and the rest use the room they leave. The chosen name
+ * always stays.
  */
 export function axisNames(
   names: readonly string[],
@@ -104,29 +105,38 @@ export function axisNames(
     names.map((name) =>
       name.length > letters ? `${name.slice(0, letters - 1).trimEnd()}…` : name,
     );
-  const most = Math.floor(width / LETTER);
+  const longest = Math.max(...names.map(({ length }) => length));
+  const most = Math.min(Math.floor(width / LETTER), longest);
   let letters = Math.min(
     most,
     Math.floor(Math.max(SHORTEST, band - BETWEEN) / LETTER),
   );
   while (letters < most && new Set(cut(letters)).size < new Set(names).size)
     letters += 1;
-  const fitted = cut(letters).map((text, at) => {
-    const half = (text.length * LETTER) / 2;
-    const middle = Math.min(Math.max((at + 0.5) * band, half), width - half);
-    return { text, middle, from: middle - half, to: middle + half };
-  });
-  const kept = fitted.filter((_, at) => at === chosen);
-  for (const name of fitted)
-    if (
-      kept.every(
-        ({ from, to }) =>
-          name.to + BETWEEN <= from || name.from >= to + BETWEEN,
-      )
+  const placed = (count: number) =>
+    cut(count).map((text, at) => {
+      const half = (text.length * LETTER) / 2;
+      const middle = Math.min(Math.max((at + 0.5) * band, half), width - half);
+      return { text, middle, from: middle - half, to: middle + half };
+    });
+  type Placed = ReturnType<typeof placed>[number];
+  const apart = (a: Placed, b: Placed) =>
+    a.to + BETWEEN <= b.from || a.from >= b.to + BETWEEN;
+  const first = placed(letters);
+  const kept = first.filter((_, at) => at === chosen);
+  for (const name of first)
+    if (kept.every((other) => apart(name, other))) kept.push(name);
+  const stays = first.map((name) => kept.includes(name));
+  const shown = (count: number) => placed(count).filter((_, at) => stays[at]);
+  while (
+    letters < most &&
+    shown(letters + 1).every(
+      (name, at, all) => at === 0 || apart(name, all[at - 1] ?? name),
     )
-      kept.push(name);
-  return fitted.map((name) =>
-    kept.includes(name) ? { text: name.text, middle: name.middle } : null,
+  )
+    letters += 1;
+  return placed(letters).map(({ text, middle }, at) =>
+    stays[at] ? { text, middle } : null,
   );
 }
 

@@ -305,6 +305,17 @@ describe("the words on an author's plot", () => {
     ]);
   });
 
+  it("says a plain column's amount once, above it", () => {
+    const bars = [
+      series({ mark: "bar", unit: "work_orders", values: [3, 13, 15] }),
+    ];
+    assert.deepEqual(said(draw({ series: bars, values: true })), [
+      "15",
+      "13",
+      "3",
+    ]);
+  });
+
   it("names stacked parts beside the last column once colours repeat", () => {
     const part = (label: string, at: number, value: number) =>
       series({
