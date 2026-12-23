@@ -209,7 +209,7 @@ export function DeliveryLogPage({
             {words.title()}
           </h1>
           {state.status === "loaded" && state.total > 0 ? (
-            <span className="dlog-count is-mono">{countText(state)}</span>
+            <span className="dlog-count">{countText(state)}</span>
           ) : null}
           {view === "empty" ? null : (
             <button
@@ -548,7 +548,7 @@ function Filters({
             {words.clearFilters()}
           </button>
           {matchCount ? (
-            <span className="dlog-match is-mono" role="status">
+            <span className="dlog-match" role="status">
               {matchCount}
             </span>
           ) : null}
@@ -704,7 +704,7 @@ function OutcomeLine({ outcome }: { outcome: OutcomeView }) {
           </span>
         ) : null}
         {outcome.tried ? (
-          <span className="dlog-tried is-mono"> {outcome.tried}</span>
+          <span className="dlog-tried"> {outcome.tried}</span>
         ) : null}
         {outcome.sealed ? (
           <span className="audit-mark dlog-sealed">{words.sealed()}</span>
@@ -834,7 +834,7 @@ function Ledger({
                 data-index={at}
                 tabIndex={-1}
               >
-                <td className="dlog-when is-mono">
+                <td className="dlog-when">
                   <time dateTime={entry.created_at}>
                     {clockText(entry.created_at, timeZone)}
                   </time>

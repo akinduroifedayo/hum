@@ -841,10 +841,6 @@
   display: none;
 }
 @media (min-width: 1200px) {
-  .shell .parts-page:not(.is-counting),
-  .shell .purchase-live .purchase-body {
-    grid-template-columns: var(--list-width, 340px) 0 minmax(0, 1fr);
-  }
   .list-divider {
     display: grid;
     width: 12px;
@@ -875,18 +871,10 @@
   }
 }
 .shell .purchase-facts section {
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sheet);
   overflow: hidden;
   padding: 0;
 }
-.shell .purchase-facts h3 {
-  padding: 15px 18px;
-  background: var(--bg-elevated);
-  font-weight: 600;
-}
 .shell .purchase-facts .purchase-term-row {
-  padding: 14px 18px;
   margin: 0;
 }
 .shell .purchase-facts dd {
@@ -903,16 +891,6 @@
 }
 .parts-totals-grid .parts-metric-value {
   letter-spacing: -0.04em;
-  font-variant-numeric: tabular-nums;
-}
-.shell
-  .parts-list-pane
-  .parts-result-btn[aria-current="true"]
-  .parts-result-name {
-  color: var(--register-key);
-}
-.shell .pm-list-tools {
-  row-gap: 10px;
 }
 .shell .pm-list-tools .pm-fold {
   font-size: 13px;
@@ -940,7 +918,6 @@ hr.list-divider {
   background: transparent;
 }
 
-.asset-register .register-work .register-load,
 .pmc-rate-track {
   display: inline-flex;
   align-items: center;
@@ -952,7 +929,6 @@ hr.list-divider {
   background: var(--border-hairline);
   margin-inline-end: 9px;
 }
-.asset-register .register-work .register-load span,
 .pmc-rate-track span {
   height: 100%;
   background: var(--register-key);
@@ -1037,7 +1013,6 @@ hr.list-divider {
   padding-block: 18px;
 }
 .shell .audit-row td {
-  padding-block: 11px;
   line-height: 1.4;
 }
 .shell .audit-row .audit-row-select {
@@ -1046,22 +1021,10 @@ hr.list-divider {
 }
 .shell .audit-row .audit-when {
   color: var(--text-secondary);
-  font-variant-numeric: tabular-nums;
 }
 .shell .audit-day th {
-  padding-block: 10px;
   background: var(--bg-elevated);
   font-weight: 620;
-}
-.shell .audit-row.is-selected td {
-  background: var(--signal-focus-bg);
-  box-shadow: none;
-}
-.shell .person-row {
-  padding-block: 10px;
-}
-.shell .person-row .person-row-name {
-  font-weight: 590;
 }
 .shell .can-do li {
   line-height: 1.4;
@@ -1071,8 +1034,7 @@ hr.list-divider {
   padding-inline-end: 12px;
 }
 @media (max-width: 1300px) {
-  .pmc-rate-track,
-  .asset-register .register-work .register-load {
+  .pmc-rate-track {
     display: none;
   }
 }

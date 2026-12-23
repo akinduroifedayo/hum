@@ -302,16 +302,13 @@ describe("Empty (whole view) (#659)", () => {
     assert.doesNotMatch(page, /words\.emptyOpenBody/);
   });
 
-  it("People filtered to nothing: the first-use title type, the scope hint as secondary body (#822)", () => {
+  it("People filtered to nothing: one line and Clear filters, no scope hint (#822, #1353)", () => {
     const page = read("people/PeoplePage.tsx");
     assert.match(
       page,
-      /<p className="hum-type-title-section people-empty-title">\s*\{peopleCopy\.noMatches\(filter\.query\.trim\(\)\)\}/,
+      /<p className="hum-type-title-section people-empty-title">\s*\{peopleCopy\.noMatches\(filter\.query\.trim\(\)\)\}\s*<\/p>\s*<button\s+type="button"\s+className="hum-btn hum-btn--secondary"\s+onClick=\{\(\) => onFilter\(NO_FILTER\)\}\s*>\s*\{peopleCopy\.clearFilters\}/,
     );
-    assert.match(
-      page,
-      /<p className="hum-type-body">\s*\{peopleCopy\.searchScope\(siteName\)\}/,
-    );
+    assert.doesNotMatch(page, /peopleCopy\.searchScope/);
     const css = read("people.css");
     assert.match(
       css.slice(css.indexOf(".people-empty {")).split("}")[0] ?? "",

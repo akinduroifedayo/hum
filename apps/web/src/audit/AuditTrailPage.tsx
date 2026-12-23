@@ -53,6 +53,7 @@ import {
   toggleSource,
 } from "../audit-model.ts";
 import type { KeyValueStore } from "../device.ts";
+import { FilterFold, useFolded } from "../shell/FilterFold.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { EmptyView, LoadFailed } from "../shell/States.tsx";
 import type { Layout } from "../shell-model.ts";
@@ -422,6 +423,7 @@ export function AuditTrailPage({
   const focusFrom = useRef<number | null>(null);
   const ledger = useRef<HTMLDivElement | null>(null);
   const phone = usePhoneList();
+  const [filterRow, folded] = useFolded();
   const now = new Date();
 
   const selected = state.entries.find((e) => e.id === selectedId) ?? null;
@@ -505,6 +507,20 @@ export function AuditTrailPage({
   );
 
   const empty = emptyState(applied, site.name, personName);
+  const nothing = state.status === "loaded" && state.entries.length === 0;
+  const noMatch =
+    nothing && empty.kind !== "new" ? (
+      <div className="audit-state">
+        <p className="audit-state-title">{empty.title}</p>
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          onClick={() => set({ ...NO_FILTERS })}
+        >
+          {words.clearFilters}
+        </button>
+      </div>
+    ) : null;
 
   return (
     <>
@@ -642,7 +658,7 @@ export function AuditTrailPage({
               </div>
             </div>
           ) : null}
-          <fieldset className="audit-filters">
+          <fieldset ref={filterRow} className="audit-filters">
             <legend className="sr-only">{words.filters}</legend>
             <label className="audit-search">
               <Icon id="search" size={14} />
@@ -690,150 +706,158 @@ export function AuditTrailPage({
                 </button>
               )}
             </label>
-            <ChipMenu
-              label={
-                filters.date === "any"
-                  ? words.date
-                  : `${words.date}: ${words.dates[filters.date]}`
-              }
-              name={words.date}
-              active={filters.date !== "any"}
-              onClear={() => set({ date: "any" })}
-              choice="single"
+            <FilterFold
+              kind="filter"
+              folded={folded}
+              on={activeFilterCount(filters)}
             >
-              <ChipMenuRows selected={[filters.date]}>
-                {dateRanges.map((range) => (
-                  <MenuOption
-                    key={range}
-                    id={range}
-                    label={words.dates[range]}
-                    onPick={() => set({ date: range })}
-                  />
-                ))}
-              </ChipMenuRows>
-            </ChipMenu>
-            <ChipMenu
-              label={
-                filters.actor
-                  ? `${words.person}: ${personName(filters.actor) ?? words.person}`
-                  : words.person
-              }
-              name={words.person}
-              active={filters.actor !== null}
-              onClear={() => set({ actor: null })}
-              choice="single"
-            >
-              <ChipMenuRows selected={[filters.actor ?? ANY]}>
-                <MenuOption
-                  id={ANY}
-                  label={words.anyone}
-                  onPick={() => set({ actor: null })}
-                />
-                {state.people.map((p) => (
-                  <MenuOption
-                    key={p.id}
-                    id={p.id}
-                    label={p.name}
-                    onPick={() => set({ actor: p.id })}
-                  />
-                ))}
-              </ChipMenuRows>
-            </ChipMenu>
-            <ChipMenu
-              label={
-                filters.record
-                  ? `${words.record}: ${filters.record.label}`
-                  : words.record
-              }
-              name={words.record}
-              active={filters.record !== null}
-              onClear={() => set({ record: null })}
-              choice="single"
-            >
-              <ChipMenuRows selected={[filters.record?.id ?? ANY]}>
-                <MenuOption
-                  id={ANY}
-                  label={words.anyRecord}
-                  onPick={() => set({ record: null })}
-                />
-                {[
-                  ...(filters.record ? [filters.record] : []),
-                  ...recordChoices(state.entries).filter(
-                    (r) => r.id !== filters.record?.id,
-                  ),
-                ].map((r) => (
-                  <MenuOption
-                    key={r.id}
-                    id={r.id}
-                    label={r.label}
-                    onPick={() => set({ record: r })}
-                  />
-                ))}
-              </ChipMenuRows>
-            </ChipMenu>
-            <ChipMenu
-              label={
-                filters.kind
-                  ? `${words.change}: ${auditKindName(filters.kind)}`
-                  : words.change
-              }
-              name={words.change}
-              active={filters.kind !== null}
-              onClear={() => set({ kind: null })}
-              choice="single"
-            >
-              <ChipMenuRows selected={[filters.kind ?? ANY]}>
-                <MenuOption
-                  id={ANY}
-                  label={words.anyChange}
-                  onPick={() => set({ kind: null })}
-                />
-                {auditKinds.map((kind) => (
-                  <MenuOption
-                    key={kind}
-                    id={kind}
-                    label={auditKindName(kind)}
-                    count={state.activityCounts[kind]}
-                    onPick={() => set({ kind })}
-                  />
-                ))}
-              </ChipMenuRows>
-            </ChipMenu>
-            <ChipMenu
-              label={words.sourceChip(filters.sources.map(auditSourceName))}
-              name={words.source}
-              active={filters.sources.length > 0}
-              onClear={() => set({ sources: [] })}
-              choice="multiple"
-            >
-              <ChipMenuRows>
-                <ChipMenuGroup
-                  choice="single"
-                  selected={filters.sources.length === 0 ? [ANY] : []}
-                >
-                  <MenuOption
-                    id={ANY}
-                    label={words.allSources}
-                    onPick={() => set({ sources: [] })}
-                  />
-                </ChipMenuGroup>
-                <MenuSeparator />
-                <ChipMenuGroup choice="multiple" selected={filters.sources}>
-                  {auditSources.map((source) => (
+              <ChipMenu
+                label={
+                  filters.date === "any"
+                    ? words.date
+                    : `${words.date}: ${words.dates[filters.date]}`
+                }
+                name={words.date}
+                active={filters.date !== "any"}
+                onClear={() => set({ date: "any" })}
+                choice="single"
+              >
+                <ChipMenuRows selected={[filters.date]}>
+                  {dateRanges.map((range) => (
                     <MenuOption
-                      key={source}
-                      id={source}
-                      label={auditSourceName(source)}
-                      icon={<SourceGlyph source={source} />}
-                      count={state.activityCounts[source]}
-                      onPick={() =>
-                        set({ sources: toggleSource(filters.sources, source) })
-                      }
+                      key={range}
+                      id={range}
+                      label={words.dates[range]}
+                      onPick={() => set({ date: range })}
                     />
                   ))}
-                </ChipMenuGroup>
-              </ChipMenuRows>
-            </ChipMenu>
+                </ChipMenuRows>
+              </ChipMenu>
+              <ChipMenu
+                label={
+                  filters.actor
+                    ? `${words.person}: ${personName(filters.actor) ?? words.person}`
+                    : words.person
+                }
+                name={words.person}
+                active={filters.actor !== null}
+                onClear={() => set({ actor: null })}
+                choice="single"
+              >
+                <ChipMenuRows selected={[filters.actor ?? ANY]}>
+                  <MenuOption
+                    id={ANY}
+                    label={words.anyone}
+                    onPick={() => set({ actor: null })}
+                  />
+                  {state.people.map((p) => (
+                    <MenuOption
+                      key={p.id}
+                      id={p.id}
+                      label={p.name}
+                      onPick={() => set({ actor: p.id })}
+                    />
+                  ))}
+                </ChipMenuRows>
+              </ChipMenu>
+              <ChipMenu
+                label={
+                  filters.record
+                    ? `${words.record}: ${filters.record.label}`
+                    : words.record
+                }
+                name={words.record}
+                active={filters.record !== null}
+                onClear={() => set({ record: null })}
+                choice="single"
+              >
+                <ChipMenuRows selected={[filters.record?.id ?? ANY]}>
+                  <MenuOption
+                    id={ANY}
+                    label={words.anyRecord}
+                    onPick={() => set({ record: null })}
+                  />
+                  {[
+                    ...(filters.record ? [filters.record] : []),
+                    ...recordChoices(state.entries).filter(
+                      (r) => r.id !== filters.record?.id,
+                    ),
+                  ].map((r) => (
+                    <MenuOption
+                      key={r.id}
+                      id={r.id}
+                      label={r.label}
+                      onPick={() => set({ record: r })}
+                    />
+                  ))}
+                </ChipMenuRows>
+              </ChipMenu>
+              <ChipMenu
+                label={
+                  filters.kind
+                    ? `${words.change}: ${auditKindName(filters.kind)}`
+                    : words.change
+                }
+                name={words.change}
+                active={filters.kind !== null}
+                onClear={() => set({ kind: null })}
+                choice="single"
+              >
+                <ChipMenuRows selected={[filters.kind ?? ANY]}>
+                  <MenuOption
+                    id={ANY}
+                    label={words.anyChange}
+                    onPick={() => set({ kind: null })}
+                  />
+                  {auditKinds.map((kind) => (
+                    <MenuOption
+                      key={kind}
+                      id={kind}
+                      label={auditKindName(kind)}
+                      count={state.activityCounts[kind]}
+                      onPick={() => set({ kind })}
+                    />
+                  ))}
+                </ChipMenuRows>
+              </ChipMenu>
+              <ChipMenu
+                label={words.sourceChip(filters.sources.map(auditSourceName))}
+                name={words.source}
+                active={filters.sources.length > 0}
+                onClear={() => set({ sources: [] })}
+                choice="multiple"
+              >
+                <ChipMenuRows>
+                  <ChipMenuGroup
+                    choice="single"
+                    selected={filters.sources.length === 0 ? [ANY] : []}
+                  >
+                    <MenuOption
+                      id={ANY}
+                      label={words.allSources}
+                      onPick={() => set({ sources: [] })}
+                    />
+                  </ChipMenuGroup>
+                  <MenuSeparator />
+                  <ChipMenuGroup choice="multiple" selected={filters.sources}>
+                    {auditSources.map((source) => (
+                      <MenuOption
+                        key={source}
+                        id={source}
+                        label={auditSourceName(source)}
+                        icon={<SourceGlyph source={source} />}
+                        count={state.activityCounts[source]}
+                        onPick={() =>
+                          set({
+                            sources: toggleSource(filters.sources, source),
+                          })
+                        }
+                      />
+                    ))}
+                  </ChipMenuGroup>
+                </ChipMenuRows>
+              </ChipMenu>
+            </FilterFold>
             {activeFilterCount(filters) > 0 || filters.query !== "" ? (
               <button
                 type="button"
@@ -852,41 +876,14 @@ export function AuditTrailPage({
               offline={!online}
               onRetry={trail.reload}
             />
-          ) : state.status === "loaded" && state.entries.length === 0 ? (
-            empty.kind === "search" ? (
-              // A search with no match is text only (DESIGN.md Empty inside a search).
-              <div className="audit-state">
-                <p className="audit-state-title">{empty.title}</p>
-                <p className="audit-state-body">{empty.body}</p>
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--secondary"
-                  onClick={() => set({ query: "" })}
-                >
-                  {words.clearSearch}
-                </button>
-              </div>
-            ) : (
-              // A new ledger takes the Plate scene in light (#659); filters
-              // that match nothing are text only (#822).
-              <EmptyView
-                art={empty.kind === "new" ? "plate" : undefined}
-                className="audit-state"
-                title={empty.title}
-                body={empty.body}
-                actions={
-                  empty.kind === "new" ? undefined : (
-                    <button
-                      type="button"
-                      className="hum-btn hum-btn--secondary"
-                      onClick={() => set({ ...NO_FILTERS })}
-                    >
-                      {words.clearFilters}
-                    </button>
-                  )
-                }
-              />
-            )
+          ) : noMatch && phone ? (
+            noMatch
+          ) : nothing && !noMatch ? (
+            <EmptyView
+              className="audit-state"
+              title={empty.title}
+              body={empty.body}
+            />
           ) : phone ? (
             <section
               className="audit-phone"
@@ -949,7 +946,7 @@ export function AuditTrailPage({
                                   {auditEntryTitle(entry, true)}
                                 </button>
                                 <time
-                                  className="audit-phone-time is-mono"
+                                  className="audit-phone-time"
                                   dateTime={shownTime(entry)}
                                 >
                                   {clockText(shownTime(entry), timeZone)}
@@ -1044,7 +1041,7 @@ export function AuditTrailPage({
                               setSelectedId(isSelected ? null : entry.id)
                             }
                           >
-                            <td className="audit-when is-mono">
+                            <td className="audit-when">
                               {clockText(shownTime(entry), timeZone)}
                             </td>
                             <td>
@@ -1107,6 +1104,7 @@ export function AuditTrailPage({
               )}
             </table>
           )}
+          {phone ? null : noMatch}
 
           {foot.kind === "none" ? null : (
             <div className="audit-foot">

@@ -146,6 +146,14 @@ const cssPaint = (
   ),
 ];
 
+/** A page on the grey ground (#1352), whose selector heads a grouped rule. */
+const pageGround = (css: string, selector: string): [string, RegExp] => [
+  css,
+  new RegExp(
+    `(?:^|\\n)${escapeRe(selector)}(?:,[^{}]*)?\\s*\\{\\s*background:\\s*var\\(--bg-ground\\)`,
+  ),
+];
+
 const RECORD_PAGE_PAINT = cssPaint(
   "work-orders.css",
   ".shell-sheet.wo-record-sheet",
@@ -209,9 +217,9 @@ const hosts: Record<string, Host[]> = {
           "LivePurchaseAllocations.tsx",
           /parts-detail-pane purchase-detail purchase-stack purchase-allocation/,
         ],
-        cssPaint("parts-catalogue.css", ".parts-detail-pane", "bg-sheet"),
+        pageGround("parts-catalogue.css", ".parts-detail-pane"),
       ],
-      ["bg-sheet"],
+      ["bg-ground", "bg-sheet"],
     ),
   ],
   "ai/AiAcceptance.tsx": [
@@ -358,10 +366,10 @@ const hosts: Record<string, Host[]> = {
     own(
       "Delivery log",
       [
-        cssPaint("delivery-log.css", ".dlog-page", "bg-sheet"),
+        pageGround("delivery-log.css", ".dlog-page"),
         ["delivery-log/DeliveryLogPage.tsx", /dlog-page/],
       ],
-      ["bg-sheet"],
+      ["bg-ground", "bg-sheet"],
     ),
   ],
   "documents/DocumentDialog.tsx": [
