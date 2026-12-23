@@ -29,13 +29,13 @@ import {
   type HomeEditorApi,
 } from "../src/home/home-editor.ts";
 import {
-  ageBar,
   agedBacklog,
-  barAfterKey,
+  ageRows,
   dropOnHome,
   homeDuties,
   homeLift,
   homeSections,
+  listedBacklog,
   type OwnJob,
   ownJobOf,
   pmTiles,
@@ -81,7 +81,9 @@ registerHooks({
 
 const { createElement } = createRequire(import.meta.url)("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { BacklogAges, PmFigure } = await import("../src/home/HomeBacklog.tsx");
+const { AgeRows, BacklogAges, PmFigure } = await import(
+  "../src/home/HomeBacklog.tsx"
+);
 const { HomeDutyGroups } = await import("../src/home/HomeParts.tsx");
 const { CrewSections } = await import("../src/home/HomeWork.tsx");
 const { ReportViews } = await import("../src/reports/ReportViews.tsx");
@@ -458,21 +460,70 @@ describe("backlog ages", () => {
     );
   });
 
-  it("scales each bar to the oldest job and keeps a new one visible", () => {
-    assert.deepEqual(
-      [100, 50, 1, 0].map((days) => ageBar(days, 100)),
-      [1, 0.5, 0.08, 0.08],
-    );
-    assert.equal(ageBar(0, 0), 0.08);
+  /** One job at each day, so every edge between two ages is covered. */
+  const edges = () => {
+    const days = [0, 7, 8, 14, 15, 30, 31, 400];
+    return days.map((each, at) => ({
+      order: order(String(each), at % 2 === 0 ? 1 : 3),
+      days: each,
+    }));
+  };
+
+  it("sorts each age into one of four rows, and keeps an empty one", () => {
+    const listed = (days: number[]) =>
+      ageRows(
+        edges().filter((job) => days.includes(job.days)),
+        "all",
+      ).map(({ age, jobs }) => [age.id, jobs.map((job) => job.days)]);
+    assert.deepEqual(listed([0, 7, 8, 14, 15, 30, 31, 400]), [
+      ["week", [0, 7]],
+      ["fortnight", [8, 14]],
+      ["month", [15, 30]],
+      ["older", [31, 400]],
+    ]);
+    assert.deepEqual(listed([400]), [
+      ["week", []],
+      ["fortnight", []],
+      ["month", []],
+      ["older", [400]],
+    ]);
   });
 
-  it("moves between bars with the keyboard and stops at each end", () => {
-    assert.equal(barAfterKey("ArrowRight", 1, 3), 2);
-    assert.equal(barAfterKey("ArrowRight", 2, 3), 2);
-    assert.equal(barAfterKey("ArrowLeft", 0, 3), 0);
-    assert.equal(barAfterKey("Home", 2, 3), 0);
-    assert.equal(barAfterKey("End", 0, 3), 2);
-    assert.equal(barAfterKey("Enter", 0, 3), null);
+  it("draws every bar to one scale, which a split keeps", () => {
+    const jobs = [
+      { order: order("a", 1), days: 1 },
+      { order: order("b", 2), days: 2 },
+      { order: order("c", 3), days: 3 },
+      { order: order("d", 4), days: 4 },
+      { order: order("e", 1), days: 40 },
+    ];
+    const shares = (split: "all" | "high" | "other") =>
+      ageRows(jobs, split).map((row) => [row.highShare, row.otherShare]);
+    const none = [0, 0];
+    assert.deepEqual(shares("all"), [[0.5, 0.5], none, none, [0.25, 0]]);
+    assert.deepEqual(shares("high"), [[0.5, 0], none, none, [0.25, 0]]);
+    assert.deepEqual(shares("other"), [[0, 0.5], none, none, none]);
+    assert.deepEqual(
+      ageRows([], "all").map((row) => [row.highShare, row.otherShare]),
+      [none, none, none, none],
+    );
+  });
+
+  it("lists exactly the work orders each count stands for", () => {
+    const all = { aged: edges(), unknown: [order("lost", 2)] };
+    const counts = { all: 9, high: 5, other: 4 };
+    for (const split of ["all", "high", "other"] as const) {
+      const rows = ageRows(all.aged, split);
+      for (const { age, jobs } of rows)
+        assert.deepEqual(listedBacklog(all, split, age.id), jobs);
+      const everyJob = listedBacklog(all, split, null);
+      assert.equal(everyJob.length, counts[split]);
+      // The four rows and the unknown ages add up to the whole list.
+      const counted = rows.reduce((sum, { jobs }) => sum + jobs.length, 0);
+      const undated = everyJob.filter(({ days }) => days === null).length;
+      assert.equal(counted + undated, counts[split]);
+      assert.equal(undated, split === "other" ? 0 : 1);
+    }
   });
 
   it("splits priorities 1 and 2 from the rest", () => {
@@ -513,50 +564,88 @@ describe("backlog ages", () => {
     );
   };
 
-  it("draws one named bar for each job, oldest first, with one Tab stop", () => {
+  /** Each age row's name, count, and whether it is the chosen one. */
+  const ages = (html: string) => {
+    const [list = ""] = /<ul class="home-ages"[\s\S]*?<\/ul>/.exec(html) ?? [];
+    return [...list.matchAll(/<button([^>]*)>([\s\S]*?)<\/button>/g)].map(
+      ([, attributes = "", body = ""]) => [
+        /home-age-name">([^<]*)/.exec(body)?.[1],
+        /<strong>([^<]*)/.exec(body)?.[1],
+        attributes.includes("aria-current"),
+      ],
+    );
+  };
+
+  it("gives each age a button with its exact count, and lists the oldest first", () => {
     const html = draw([
       began("1", "2026-12-20T15:00:00.000Z"),
       began("2", "2026-08-01T15:00:00.000Z"),
     ]);
-    const bars = /<fieldset class="home-bars"[\s\S]*?<\/fieldset>/.exec(html);
-    const [drawn = ""] = bars ?? [];
-    assert.deepEqual(
-      [...drawn.matchAll(/<button[^>]*aria-label="([^"]*)"/g)].map(
-        ([, name]) => name,
-      ),
-      [
-        "WO-2, Job 2, priority 3, open 142 days",
-        "WO-1, Job 1, priority 1, open 1 day",
-      ],
-    );
-    assert.equal(drawn.match(/tabindex="0"/gi)?.length, 1);
-    assert.equal(drawn.match(/data-high/g)?.length, 1);
-    assert.match(html, /142 days open[\s\S]*1 day open/);
+    assert.deepEqual(ages(html), [
+      ["0 to 7 days", "1", false],
+      ["8 to 14 days", "0", false],
+      ["15 to 30 days", "0", false],
+      ["Over 30 days", "1", false],
+    ]);
+    assert.match(html, /All 2[\s\S]*High 1[\s\S]*Other 1/);
+    assert.match(html, /Priority 1 and 2[\s\S]*Priority 3 and 4/);
+    assert.match(html, /<h3>Oldest work orders<\/h3>[\s\S]*Job 2[\s\S]*Job 1/);
   });
 
-  it("names a bar for a job still waiting for its code", () => {
+  it("opens an age from its row, and closes it on a second press", () => {
+    const pressed: unknown[] = [];
+    const press = (chosen: "older" | null) => {
+      const list = AgeRows({
+        rows: ageRows(edges(), "all"),
+        chosen,
+        onChoose: (age) => pressed.push(age),
+      }) as unknown as {
+        props: {
+          children: {
+            props: { children: { props: Record<string, unknown> } };
+          }[];
+        };
+      };
+      const buttons = list.props.children.map((row) => row.props.children);
+      for (const { props } of buttons) (props.onClick as () => void)();
+      return buttons.map(({ props }) => props["aria-current"]);
+    };
+    assert.deepEqual(press(null), [undefined, undefined, undefined, undefined]);
+    assert.deepEqual(press("older"), [undefined, undefined, undefined, "true"]);
+    assert.deepEqual(pressed, [
+      "week",
+      "fortnight",
+      "month",
+      "older",
+      "week",
+      "fortnight",
+      "month",
+      null,
+    ]);
+  });
+
+  it("names a listed job still waiting for its code", () => {
     const html = draw(
       [began("1", "2026-12-20T15:00:00.000Z")],
       [{ ...order("1", 1), code: null }],
     );
-    const [, name = ""] = /<button[^>]*aria-label="([^"]*)"/.exec(html) ?? [];
-    assert.equal(
-      name,
-      `${codeOf({ code: null })}, Job 1, priority 1, open 1 day`,
-    );
-    assert.doesNotMatch(name, /null|undefined/);
+    assert.ok(html.includes(codeOf({ code: null })));
+    assert.doesNotMatch(html, /null|undefined/);
   });
 
-  it("draws no bar for a job whose age isn't known", () => {
+  it("counts a job whose age isn't known in no row, and says so", () => {
     const html = draw([began("1", "2026-12-20T15:00:00.000Z")]);
-    assert.doesNotMatch(html, /WO-2, Job 2, priority 3, open/);
+    assert.deepEqual(
+      ages(html).map(([, count]) => count),
+      ["1", "0", "0", "0"],
+    );
     assert.match(html, /1 work order has no known age/);
   });
 
   it("guesses no age while work orders are unread", () => {
     const html = draw(null);
     assert.match(html, /Ages show once work orders load\./);
-    assert.doesNotMatch(html, /home-bars/);
+    assert.deepEqual(ages(html), []);
     assert.match(html, /Job 1/);
   });
 
