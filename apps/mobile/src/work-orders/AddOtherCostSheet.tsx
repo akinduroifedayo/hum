@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  movementMoney,
   type OtherCostCategory,
   type OtherCostInput,
   spokenText,
@@ -25,6 +26,9 @@ import { SheetHeader } from "../sites/ui";
 import { type PhoneMedia, PhotoCamera } from "./Attachments";
 import { workOrderCopy as words } from "./copy.ts";
 import { deleteFile } from "./media-files.ts";
+import { TimeTotal } from "./next/steps-hold";
+import { StepButton, StepInput, StepNote } from "./next/steps-kit";
+import { typedCost } from "./next/steps-model.ts";
 import {
   type AddOtherCost,
   type OtherCostOrder,
@@ -59,7 +63,7 @@ export function AddOtherCostSheet({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const { colors, platform, fontScale, reduceMotion } = useShell();
+  const { colors, platform, fontScale, reduceMotion, look } = useShell();
   const { connection } = useShellStatus();
   const top = useTopInset();
   const narrow = useSafeWidth() < 340 || fontScale >= largeTextScale;
@@ -102,7 +106,7 @@ export function AddOtherCostSheet({
     if (!live.current || !mayAdd || submitting.current) return;
     const input = otherCostDraftInput(
       description,
-      amount,
+      spent ?? amount,
       category,
       cost.categories,
     );
@@ -165,11 +169,31 @@ export function AddOtherCostSheet({
     }
   };
 
+  const openCamera = () => {
+    Keyboard.dismiss();
+    setCamera({ open: true });
+  };
   const receiptAction = receipt
     ? t("mobile.work-orders.otherCost.retake")
     : t("mobile.work-orders.otherCost.takePhoto");
   const add = t("mobile.work-orders.otherCost.add");
   const ios = platform === "ios";
+  const next = look === "next";
+  const spent = next ? typedCost(amount) : null;
+  const wrong = spent === null && amount.trim() !== "";
+  const categoryField = (
+    <Choice
+      label={t("mobile.work-orders.otherCost.category")}
+      placeholder={t("mobile.work-orders.otherCost.choose")}
+      value={category}
+      options={cost.categories.map(({ key, name }) => ({
+        value: key,
+        label: name,
+      }))}
+      onChange={setCategory}
+      disabled={busy}
+    />
+  );
   return (
     <Modal
       animationType={reduceMotion ? "none" : "slide"}
@@ -198,7 +222,13 @@ export function AddOtherCostSheet({
           bar={
             <PinnedActionBar>
               <PrimaryButton
-                label={add}
+                label={
+                  spent === null
+                    ? add
+                    : t("mobile.next.steps.addAmount", {
+                        amount: movementMoney(cost.currency, spent),
+                      })
+                }
                 loading={busy}
                 disabled={!mayAdd}
                 onPress={() => void submit()}
@@ -215,15 +245,13 @@ export function AddOtherCostSheet({
               keyboardDismissMode={ios ? "interactive" : "on-drag"}
               keyboardShouldPersistTaps="handled"
             >
-              <Input
-                label={t("mobile.work-orders.otherCost.description")}
-                value={description}
-                onChange={setDescription}
-                editable={!busy}
-              />
-              <View style={narrow ? styles.stack : styles.columns}>
-                <View style={styles.fill}>
-                  <Input
+              {next ? (
+                <>
+                  <TimeTotal
+                    total={movementMoney(cost.currency, spent ?? 0)}
+                    wrong={wrong}
+                  />
+                  <StepInput
                     label={t("mobile.work-orders.otherCost.amount", {
                       currency: cost.currency,
                     })}
@@ -231,22 +259,43 @@ export function AddOtherCostSheet({
                     keyboard="decimal-pad"
                     onChange={setAmount}
                     editable={!busy}
+                    help={t("mobile.next.steps.amountRule")}
+                    error={
+                      wrong ? t("mobile.next.steps.amountRule") : undefined
+                    }
                   />
-                </View>
-                <View style={styles.fill}>
-                  <Choice
-                    label={t("mobile.work-orders.otherCost.category")}
-                    placeholder={t("mobile.work-orders.otherCost.choose")}
-                    value={category}
-                    options={cost.categories.map(({ key, name }) => ({
-                      value: key,
-                      label: name,
-                    }))}
-                    onChange={setCategory}
-                    disabled={busy}
+                  <StepInput
+                    label={t("mobile.work-orders.otherCost.description")}
+                    value={description}
+                    onChange={setDescription}
+                    editable={!busy}
                   />
-                </View>
-              </View>
+                  {categoryField}
+                </>
+              ) : (
+                <>
+                  <Input
+                    label={t("mobile.work-orders.otherCost.description")}
+                    value={description}
+                    onChange={setDescription}
+                    editable={!busy}
+                  />
+                  <View style={narrow ? styles.stack : styles.columns}>
+                    <View style={styles.fill}>
+                      <Input
+                        label={t("mobile.work-orders.otherCost.amount", {
+                          currency: cost.currency,
+                        })}
+                        value={amount}
+                        keyboard="decimal-pad"
+                        onChange={setAmount}
+                        editable={!busy}
+                      />
+                    </View>
+                    <View style={styles.fill}>{categoryField}</View>
+                  </View>
+                </>
+              )}
               {media || receipt ? (
                 <View style={styles.stack}>
                   <HumText type="body" color={colors.textSecondary}>
@@ -269,7 +318,14 @@ export function AddOtherCostSheet({
                       </HumText>
                     ) : (
                       <>
-                        {media && mayAdd ? (
+                        {media && mayAdd && next ? (
+                          <StepButton
+                            label={receiptAction}
+                            icon="camera"
+                            disabled={busy}
+                            onPress={openCamera}
+                          />
+                        ) : media && mayAdd ? (
                           <PrimaryButton
                             label={receiptAction}
                             leading={
@@ -281,10 +337,7 @@ export function AddOtherCostSheet({
                             }
                             tone="secondary"
                             disabled={busy}
-                            onPress={() => {
-                              Keyboard.dismiss();
-                              setCamera({ open: true });
-                            }}
+                            onPress={openCamera}
                           />
                         ) : null}
                         {receipt && !busy ? (
@@ -298,12 +351,22 @@ export function AddOtherCostSheet({
                   </View>
                 </View>
               ) : null}
-              {connection === "offline" ? (
+              {connection === "offline" && next ? (
+                <StepNote icon="no-connection">
+                  {t("mobile.work-orders.otherCost.offline")}
+                </StepNote>
+              ) : connection === "offline" ? (
                 <HumText type="body" color={colors.textSecondary}>
                   {t("mobile.work-orders.otherCost.offline")}
                 </HumText>
               ) : null}
-              {problem || !mayAdd ? (
+              {next && (problem || !mayAdd) ? (
+                <StepNote icon="alert" color={colors.redlineText}>
+                  {mayAdd
+                    ? problem
+                    : t("mobile.work-orders.otherCost.unavailable")}
+                </StepNote>
+              ) : problem || !mayAdd ? (
                 <View accessibilityLiveRegion="polite">
                   <HumText type="body" color={colors.redlineText}>
                     {mayAdd

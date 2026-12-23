@@ -9,7 +9,7 @@ import {
   humMarkTiles,
   spokenText,
 } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { nextPhoneSizes, radius, spacing } from "@hum/tokens";
 import {
   Fragment,
   type ReactNode,
@@ -45,6 +45,9 @@ import { toneColors } from "../shell/parts";
 import type { Tone } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Banner, ScreenBar } from "../sites/ui";
+import { Panel, StatusLine } from "../work-orders/next/kit";
+import { SyncState, TimelineRow } from "../work-orders/next/steps-activity";
+import { StepBones, StepButton } from "../work-orders/next/steps-kit";
 import type { AuditApi } from "./api.ts";
 import { activity as activityCopy, entry as entryCopy, trail } from "./copy.ts";
 import type { LocalEdit } from "./local.ts";
@@ -136,8 +139,17 @@ const legacyCodeFields = new Set([
 
 /** `Made offline` and `Company-wide`: neutral chips, never signal colours. */
 export function Mark({ label, icon }: { label: string; icon?: IconName }) {
-  const { colors, scheme } = useShell();
+  const { colors, scheme, look } = useShell();
   const dark = scheme === "dark";
+  if (look === "next")
+    return (
+      <StatusLine
+        size="row"
+        icon={icon ?? "building"}
+        label={label}
+        color={colors.textSecondary}
+      />
+    );
   return (
     <View
       style={[
@@ -181,7 +193,7 @@ function Value({
   strong: boolean;
   full: boolean;
 }) {
-  const { colors, platform, fontScale } = useShell();
+  const { colors, platform, fontScale, look } = useShell();
   const [open, setOpen] = useState(false);
   if (value === null)
     return (
@@ -194,12 +206,14 @@ function Value({
       </HumText>
     );
   const long = value.length > LONG_VALUE;
-  const mono = code || /^[\d,.\s]+$/.test(value);
+  const figure = /^[\d,.\s]+$/.test(value);
+  const mono = code || (figure && look !== "next");
   return (
     <View style={styles.fill}>
       <HumText
         type="body"
         mono={mono}
+        tabular={figure && !mono}
         color={strong ? colors.textPrimary : colors.textSecondary}
         lines={open ? undefined : { normal: 3, large: "wrap" }}
         style={
@@ -330,6 +344,13 @@ const activityIcons: Record<string, IconName> = {
   Archive: "archive",
 };
 
+const kindIcon = (entry: AuditEntryView): IconName =>
+  entry.request
+    ? requestIcons[entry.request.state]
+    : entry.created
+      ? "plus"
+      : (activityIcons[entry.activityKind] ?? "history");
+
 function KindTile({
   entry,
   activity = false,
@@ -366,13 +387,7 @@ function KindTile({
     <View style={[styles.kindTile, { backgroundColor: tray }]}>
       <Icon
         name={
-          activity
-            ? entry.request
-              ? requestIcons[entry.request.state]
-              : entry.created
-                ? "plus"
-                : (activityIcons[entry.activityKind] ?? "history")
-            : (recordIcons[entry.table] ?? "history")
+          activity ? kindIcon(entry) : (recordIcons[entry.table] ?? "history")
         }
         size={16}
         color={colors.textSecondary}
@@ -405,7 +420,7 @@ export function EntryRow({
   note?: string | null;
   onPress: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, look } = useShell();
   const meta = entryMeta(entry, now, timeZone);
   const fields = auditDisplayFields(entry);
   const { shown, more } = shownFields(fields);
@@ -440,6 +455,83 @@ export function EntryRow({
   ]
     .filter(Boolean)
     .join(", ");
+  const details = (
+    <>
+      {entry.ai ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {entry.ai.line}
+        </HumText>
+      ) : null}
+      {proposedBy ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {proposedBy}
+        </HumText>
+      ) : null}
+      {underGrant ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {underGrant}
+        </HumText>
+      ) : null}
+      {shown.map((field) => (
+        <WasNow
+          key={field.name}
+          field={field}
+          label={several}
+          clash={entry.clash}
+        />
+      ))}
+      {more ? (
+        <HumText type="meta" color={colors.textSecondary}>
+          {entryCopy.moreFields(more.count, more.first)}
+        </HumText>
+      ) : null}
+      {entry.reason ? (
+        <HumText
+          type="body"
+          color={colors.textSecondary}
+          lines={{ normal: 3, large: "wrap" }}
+        >
+          {quoted}
+        </HumText>
+      ) : null}
+      {note ? (
+        <HumText type="meta" color={colors.textMuted}>
+          {note}
+        </HumText>
+      ) : null}
+    </>
+  );
+  const time = timeText(shownAt(entry), now, timeZone);
+  if (look === "next" && !showRecord)
+    return (
+      <TimelineRow
+        mark={
+          entry.source === "Hum" ? (
+            <HumMark
+              height={humMarkTiles.source.mark}
+              color={colors.textSecondary}
+            />
+          ) : undefined
+        }
+        icon={
+          entry.source === "Person"
+            ? kindIcon(entry)
+            : entry.source === "Hum"
+              ? undefined
+              : sourceIcons[entry.source]
+        }
+        title={auditEntryTitle(entry, showRecord)}
+        time={time}
+        spoken={label}
+        onPress={entry.request ? undefined : onPress}
+      >
+        <HumText type="meta" color={colors.textSecondary}>
+          {entryWho(entry)}
+        </HumText>
+        <Marks entry={entry} />
+        {details}
+      </TimelineRow>
+    );
   const body = (
     <>
       <KindTile entry={entry} activity={!showRecord} />
@@ -485,51 +577,10 @@ export function EntryRow({
             lines={{ normal: 1, large: 1 }}
             style={styles.time}
           >
-            {timeText(shownAt(entry), now, timeZone)}
+            {time}
           </HumText>
         </View>
-        {entry.ai ? (
-          <HumText type="body" color={colors.textSecondary}>
-            {entry.ai.line}
-          </HumText>
-        ) : null}
-        {proposedBy ? (
-          <HumText type="body" color={colors.textSecondary}>
-            {proposedBy}
-          </HumText>
-        ) : null}
-        {underGrant ? (
-          <HumText type="body" color={colors.textSecondary}>
-            {underGrant}
-          </HumText>
-        ) : null}
-        {shown.map((field) => (
-          <WasNow
-            key={field.name}
-            field={field}
-            label={several}
-            clash={entry.clash}
-          />
-        ))}
-        {more ? (
-          <HumText type="meta" color={colors.textSecondary}>
-            {entryCopy.moreFields(more.count, more.first)}
-          </HumText>
-        ) : null}
-        {entry.reason ? (
-          <HumText
-            type="body"
-            color={colors.textSecondary}
-            lines={{ normal: 3, large: "wrap" }}
-          >
-            {quoted}
-          </HumText>
-        ) : null}
-        {note ? (
-          <HumText type="meta" color={colors.textMuted}>
-            {note}
-          </HumText>
-        ) : null}
+        {details}
       </View>
     </>
   );
@@ -607,9 +658,32 @@ export function LocalEditCard({
   timeZone: string;
   now: Date;
 }) {
-  const { colors, scheme } = useShell();
+  const { colors, scheme, look } = useShell();
   const refused = edit.state === "needs_review";
   const time = timeText(edit.madeAt, now, timeZone);
+  const review = () =>
+    Alert.alert(activityCopy.review, activityCopy.reviewLater);
+  const values = edit.fields.map((f) => (
+    <WasNow
+      key={f.label}
+      field={{ name: f.label, before: null, after: f.now }}
+      label={edit.fields.length > 1}
+      showWas={false}
+    />
+  ));
+  if (look === "next")
+    return (
+      <TimelineRow icon="phone" title={edit.title} time={time}>
+        <SyncState {...stateTag(edit.state)} />
+        {values}
+        <HumText type="body" color={colors.textSecondary}>
+          {refused ? edit.refusal : activityCopy.queuedNote}
+        </HumText>
+        {refused ? (
+          <StepButton label={activityCopy.review} onPress={review} />
+        ) : null}
+      </TimelineRow>
+    );
   return (
     <View
       style={[
@@ -634,23 +708,14 @@ export function LocalEditCard({
       <HumText type="body" color={colors.textSecondary}>
         {time}
       </HumText>
-      {edit.fields.map((f) => (
-        <WasNow
-          key={f.label}
-          field={{ name: f.label, before: null, after: f.now }}
-          label={edit.fields.length > 1}
-          showWas={false}
-        />
-      ))}
+      {values}
       <HumText type="body" color={colors.textSecondary}>
         {refused ? edit.refusal : activityCopy.queuedNote}
       </HumText>
       {refused ? (
         <Press
           label={activityCopy.review}
-          onPress={() =>
-            Alert.alert(activityCopy.review, activityCopy.reviewLater)
-          }
+          onPress={review}
           style={[styles.secondary, { borderColor: colors.hairlineStrong }]}
         >
           <HumText type="body" color={colors.textPrimary} style={styles.strong}>
@@ -675,7 +740,9 @@ export function KindFilter({
   value: string | null;
   onChange: (value: string | null) => void;
 }) {
-  const { colors, fontScale } = useShell();
+  const { colors, fontScale, look } = useShell();
+  // The chips scroll to the screen's edges.
+  const bleed = look === "next" && styles.bleed;
   const [picking, setPicking] = useState(false);
   const scroller = useRef<ScrollViewInstance>(null);
   const spots = useRef(new Map<string, number>());
@@ -689,7 +756,7 @@ export function KindFilter({
   if (fontScale >= largeTextScale) {
     const menu = activityCopy.kindMenu(selected.label);
     return (
-      <View style={styles.chipRow}>
+      <View style={[styles.chipRow, bleed]}>
         <Chip
           label={menu.spoken}
           shown={menu.shown}
@@ -720,6 +787,7 @@ export function KindFilter({
   return (
     <ScrollView
       ref={scroller}
+      style={bleed}
       horizontal
       showsHorizontalScrollIndicator={false}
       accessibilityRole="radiogroup"
@@ -783,7 +851,9 @@ export function Chip({
   onClear?: () => void;
   onPress: () => void;
 }) {
-  const { colors, scheme } = useShell();
+  const { colors, scheme, platform, look } = useShell();
+  const next = look === "next";
+  const ink = next && chosen ? colors.focus : colors.textPrimary;
   const nameLead = `${name} `;
   return (
     <View
@@ -798,6 +868,14 @@ export function Chip({
             : colors.surface,
           borderColor: chosen ? colors.textPrimary : colors.hairlineStrong,
         },
+        next && {
+          borderRadius:
+            platform === "ios"
+              ? radius.pill
+              : nextPhoneSizes.check.buttonRadius,
+          backgroundColor: chosen ? colors.focusBg : colors.surface,
+          borderColor: chosen ? colors.focus : colors.controlLine,
+        },
       ]}
     >
       <Press
@@ -806,11 +884,13 @@ export function Chip({
         state={radio ? { checked: chosen } : { selected: chosen }}
         onPress={onPress}
         hitSlop={spacing.sm}
-        style={[styles.chipBody, wrap && styles.shrink]}
+        style={[
+          styles.chipBody,
+          wrap && styles.shrink,
+          next && { minHeight: nextPhoneSizes.target[platform] },
+        ]}
       >
-        {icon ? (
-          <Icon name={icon} size={14} color={colors.textPrimary} />
-        ) : null}
+        {icon ? <Icon name={icon} size={14} color={ink} /> : null}
         {drawing ? (
           <TypeIconSvg
             drawing={drawing}
@@ -821,25 +901,30 @@ export function Chip({
         {name !== undefined && (count !== undefined || detail !== undefined) ? (
           <HumText
             type="body"
-            color={colors.textPrimary}
+            color={ink}
             // Chips never wrap; at large text the kinds become one menu.
             lines={{ normal: 1, large: 1 }}
           >
             <HumText
               type="body"
-              color={colors.textPrimary}
+              color={ink}
               style={chosen ? styles.strong : styles.medium}
             >
               {nameLead}
             </HumText>
-            <HumText type="body" mono color={colors.textSecondary}>
+            <HumText
+              type="body"
+              mono={!next}
+              tabular={next}
+              color={next && chosen ? ink : colors.textSecondary}
+            >
               {count !== undefined ? count.toLocaleString("en-US") : detail}
             </HumText>
           </HumText>
         ) : (
           <HumText
             type="body"
-            color={colors.textPrimary}
+            color={ink}
             // Chips keep one line; at large text the kinds become one menu,
             // whose words wrap.
             lines={{ normal: 1, large: wrap ? "wrap" : 1 }}
@@ -968,7 +1053,9 @@ export function ActivityPanel({
   code?: string | null;
   noteOf?: (entry: AuditEntryView) => string | null;
 }) {
-  const { colors } = useShell();
+  const { colors, look } = useShell();
+  const next = look === "next";
+  const act = next ? colors.link : colors.textPrimary;
   const now = new Date();
   const [open, setOpen] = useState<AuditEntryView | null>(null);
   const { trail: t, load, older, local, kind, thread } = activity;
@@ -1003,6 +1090,38 @@ export function ActivityPanel({
         controls={controls}
       />
     ) : null;
+
+  const edits = local.map((edit) => (
+    <LocalEditCard key={edit.id} edit={edit} timeZone={zone} now={now} />
+  ));
+  const lines = merged.map((line) => {
+    if (line.kind === "comment") return commentRow(line.comment);
+    if (line.kind === "carried")
+      return (
+        <View key={line.comments[0]?.id}>
+          <HumText
+            type="meta"
+            color={colors.textSecondary}
+            style={next && styles.nextCarried}
+          >
+            {line.label}
+          </HumText>
+          {line.comments.map(commentRow)}
+        </View>
+      );
+    const e = line.entry;
+    return (
+      <EntryRow
+        key={e.id}
+        entry={e}
+        timeZone={zone}
+        now={now}
+        showRecord={false}
+        note={noteOf?.(e) ?? null}
+        onPress={() => setOpen(e)}
+      />
+    );
+  });
 
   return (
     <View style={styles.panel}>
@@ -1040,14 +1159,7 @@ export function ActivityPanel({
           >
             {activityCopy.onPhone}
           </HumText>
-          {local.map((edit) => (
-            <LocalEditCard
-              key={edit.id}
-              edit={edit}
-              timeZone={zone}
-              now={now}
-            />
-          ))}
+          {next ? <Panel>{edits}</Panel> : edits}
         </View>
       ) : null}
       {kind !== "Comments" && local.length > 0 && t ? (
@@ -1055,7 +1167,7 @@ export function ActivityPanel({
           type="meta"
           color={colors.textSecondary}
           accessibilityRole="header"
-          style={[styles.strong, styles.inHum]}
+          style={[styles.strong, styles.inHum, next && styles.flush]}
         >
           {activityCopy.inHum(clockText(t.loadedAt, zone))}
         </HumText>
@@ -1063,10 +1175,14 @@ export function ActivityPanel({
       {kind !== "Comments" && t === null && access && !thread ? (
         load === "asking" ? (
           showSkeleton ? (
-            <EntrySkeleton rows={3} />
+            next ? (
+              <StepBones label={trail.loadingOlder} rows={3} />
+            ) : (
+              <EntrySkeleton rows={3} />
+            )
           ) : null
         ) : (
-          <View style={styles.note}>
+          <View style={[styles.note, next && styles.flush]}>
             <HumText type="body" color={colors.textSecondary}>
               {load === "failed" ? trail.errorBody : activityCopy.noCache}
             </HumText>
@@ -1076,11 +1192,7 @@ export function ActivityPanel({
                 onPress={activity.retry}
                 style={styles.inlineAction}
               >
-                <HumText
-                  type="body"
-                  color={colors.textPrimary}
-                  style={styles.strong}
-                >
+                <HumText type="body" color={act} style={styles.strong}>
                   {trail.tryAgain}
                 </HumText>
               </Press>
@@ -1095,30 +1207,7 @@ export function ActivityPanel({
           onShowAll={() => activity.setKind(null)}
         />
       ) : null}
-      {merged.map((line) => {
-        if (line.kind === "comment") return commentRow(line.comment);
-        if (line.kind === "carried")
-          return (
-            <View key={line.comments[0]?.id}>
-              <HumText type="meta" color={colors.textSecondary}>
-                {line.label}
-              </HumText>
-              {line.comments.map(commentRow)}
-            </View>
-          );
-        const e = line.entry;
-        return (
-          <EntryRow
-            key={e.id}
-            entry={e}
-            timeZone={zone}
-            now={now}
-            showRecord={false}
-            note={noteOf?.(e) ?? null}
-            onPress={() => setOpen(e)}
-          />
-        );
-      })}
+      {next && merged.length > 0 ? <Panel>{lines}</Panel> : lines}
       {footer && footer !== "end" ? (
         <TrailFooter
           footer={footer}
@@ -1136,10 +1225,10 @@ export function ActivityPanel({
               label: [code, name].filter(Boolean).join(" "),
             })
           }
-          style={[styles.inlineAction, styles.openTrail]}
+          style={[styles.inlineAction, styles.openTrail, next && styles.flush]}
         >
-          <Icon name="history" size={18} color={colors.textPrimary} />
-          <HumText type="body" color={colors.textPrimary} style={styles.strong}>
+          <Icon name="history" size={18} color={act} />
+          <HumText type="body" color={act} style={styles.strong}>
             {activityCopy.openTrail}
           </HumText>
         </Press>
@@ -1171,7 +1260,7 @@ function EmptyKind({
   name: string;
   onShowAll: () => void;
 }) {
-  const { colors, scheme } = useShell();
+  const { colors, scheme, look } = useShell();
   return (
     <View style={styles.emptyKind}>
       <View
@@ -1196,15 +1285,19 @@ function EmptyKind({
       <HumText type="body" color={colors.textSecondary} style={styles.centre}>
         {activityCopy.noKind(kind, name)}
       </HumText>
-      <Press
-        label={activityCopy.showAll}
-        onPress={onShowAll}
-        style={[styles.secondary, { borderColor: colors.hairlineStrong }]}
-      >
-        <HumText type="body" color={colors.textPrimary} style={styles.strong}>
-          {activityCopy.showAll}
-        </HumText>
-      </Press>
+      {look === "next" ? (
+        <StepButton label={activityCopy.showAll} onPress={onShowAll} />
+      ) : (
+        <Press
+          label={activityCopy.showAll}
+          onPress={onShowAll}
+          style={[styles.secondary, { borderColor: colors.hairlineStrong }]}
+        >
+          <HumText type="body" color={colors.textPrimary} style={styles.strong}>
+            {activityCopy.showAll}
+          </HumText>
+        </Press>
+      )}
     </View>
   );
 }
@@ -1221,12 +1314,21 @@ export function TrailFooter({
   onRetry: () => void;
   onLookFurther?: () => void;
 }) {
-  const { colors } = useShell();
-  if (footer === "loading") return <EntrySkeleton rows={3} />;
+  const { colors, look } = useShell();
+  const act = look === "next" ? colors.link : colors.textPrimary;
+  if (footer === "loading")
+    return look === "next" ? (
+      <StepBones label={trail.loadingOlder} rows={3} />
+    ) : (
+      <EntrySkeleton rows={3} />
+    );
   if (footer === "more") return null;
   if (footer === "failed")
     return (
-      <View style={styles.footerRow} accessibilityLiveRegion="polite">
+      <View
+        style={[styles.footerRow, look === "next" && styles.flush]}
+        accessibilityLiveRegion="polite"
+      >
         <HumText type="body" color={colors.textSecondary} style={styles.fill}>
           {trail.olderFailed}
         </HumText>
@@ -1235,7 +1337,7 @@ export function TrailFooter({
           onPress={onRetry}
           style={styles.inlineAction}
         >
-          <HumText type="body" color={colors.textPrimary} style={styles.strong}>
+          <HumText type="body" color={act} style={styles.strong}>
             {trail.tryAgain}
           </HumText>
         </Press>
@@ -1252,7 +1354,7 @@ export function TrailFooter({
           onPress={onLookFurther}
           style={styles.inlineAction}
         >
-          <HumText type="body" color={colors.textPrimary} style={styles.strong}>
+          <HumText type="body" color={act} style={styles.strong}>
             {trail.lookFurther}
           </HumText>
         </Press>
@@ -1305,13 +1407,20 @@ export function EntryScreen({
   backLabel: string;
   onBack: () => void;
 }) {
-  const { colors, platform, scheme, reduceMotion } = useShell();
+  const { colors, platform, scheme, reduceMotion, look } = useShell();
+  const next = look === "next";
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const role = roleText(entry);
   useBack(onBack);
   const background =
-    ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
+    next || ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
+  const openRecord = onOpen
+    ? () => {
+        onBack();
+        onOpen();
+      }
+    : null;
   const openLabel = entryCopy.open(entry.name);
   const proposedBy = auditProposedBy(entry);
   const underGrant = auditUnderGrant(entry);
@@ -1441,13 +1550,13 @@ export function EntryScreen({
               </HumText>
             </DetailBlock>
           ) : null}
-          {onOpen ? (
+          {openRecord && next ? (
+            <StepButton label={openLabel} onPress={openRecord} />
+          ) : null}
+          {openRecord && !next ? (
             <Press
               label={openLabel}
-              onPress={() => {
-                onBack();
-                onOpen();
-              }}
+              onPress={openRecord}
               style={[
                 styles.secondary,
                 styles.openRecord,
@@ -1465,7 +1574,11 @@ export function EntryScreen({
             </Press>
           ) : null}
           <View
-            style={[styles.lockNote, { borderTopColor: colors.hairline }]}
+            style={[
+              styles.lockNote,
+              { borderTopColor: colors.hairline },
+              next && { borderTopWidth: 1 },
+            ]}
             accessible
             accessibilityLabel={spokenText(entryCopy.lock)}
           >
@@ -1487,6 +1600,13 @@ export function EntryScreen({
 const ROW = Math.max(touchTarget.ios.size, touchTarget.android.size);
 
 const styles = StyleSheet.create({
+  // In the new look the record's page already sets Activity in from its edges.
+  flush: { paddingHorizontal: 0 },
+  bleed: { marginHorizontal: -spacing.lg },
+  nextCarried: {
+    paddingHorizontal: nextPhoneSizes.panel.padding,
+    paddingTop: spacing.md,
+  },
   fill: { flex: 1 },
   shrink: { flexShrink: 1 },
   centre: { textAlign: "center" },

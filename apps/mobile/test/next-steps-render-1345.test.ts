@@ -1,0 +1,798 @@
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { t } from "@hum/i18n/mobile";
+import { t as tSession } from "@hum/i18n/session";
+import * as session from "@hum/session";
+import type { Json, SyncedRow } from "@hum/sync";
+import { DeviceStore, type SyncState } from "@hum/sync/device";
+import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
+import {
+  type NativePlatform,
+  nextPhoneColors,
+  nextPhoneType,
+} from "@hum/tokens";
+import { rowPill } from "../src/locations/copy.ts";
+import { buttonLook, lockedButton } from "../src/primitives.ts";
+import * as checklist from "../src/work-orders/checklist.ts";
+import {
+  checklistCopy,
+  closeOutCopy,
+  workOrderCopy,
+} from "../src/work-orders/copy.ts";
+import * as stepsModel from "../src/work-orders/next/steps-model.ts";
+import { routeRunCopy } from "../src/work-orders/route-copy.ts";
+import type { RouteCheckpoint } from "../src/work-orders/route-run.ts";
+import * as routeRunView from "../src/work-orders/route-run-view.ts";
+import { type Drawn, h, mount } from "./render-bar.ts";
+import { frame } from "./yoga-style.ts";
+
+// Draws the new look's work steps from their shipped source: the checklist
+// over a real device store, the rest from the views their screens build.
+
+const colors = nextPhoneColors("light");
+const platforms = ["ios", "android"] as const;
+
+interface Look {
+  platform?: NativePlatform;
+  fontScale?: number;
+  width?: number;
+}
+
+/** A fragment's children in its place: it has no view of its own. */
+const inline = (children: unknown): unknown => {
+  if (Array.isArray(children)) return children.map(inline);
+  if (!children || typeof children !== "object") return children;
+  const { type, props } = children as {
+    type?: unknown;
+    props?: { children?: unknown };
+  };
+  return type === "Fragment" ? inline(props?.children) : children;
+};
+const host = (type: "View" | "Press") => (p: Record<string, unknown>) =>
+  h(type, { ...p, children: inline(p.children) });
+
+function mounted(
+  file: string,
+  name: string,
+  extra: Record<string, unknown> = {},
+  { platform = "ios", fontScale = 1, width = 358 }: Look = {},
+) {
+  const shell = {
+    look: "next",
+    platform,
+    scheme: "light",
+    fontScale,
+    motion: { pressScale: 0.97 },
+    colors,
+  };
+  // The kits import React's list helpers, which the harness has none of.
+  const Children = {
+    toArray: (c: unknown): unknown[] =>
+      Array.isArray(c) ? c.flatMap(Children.toArray) : c ? [c] : [],
+  };
+  const stand = (as: string) =>
+    ({
+      [as]: (p: Record<string, unknown>) =>
+        h("View", { style: p.style, children: p.children ?? [] }),
+    })[as];
+  return mount(
+    {
+      platform,
+      fontScale,
+      width,
+      sync: { kind: "synced", ago: "just-now" },
+    },
+    file,
+    name,
+    {
+      ...session,
+      ...stepsModel,
+      t,
+      workOrderCopy,
+      buttonLook,
+      lockedButton,
+      buttonWidth: 108,
+      Children,
+      Fragment: "Fragment",
+      isValidElement: (c: unknown) => typeof c === "object" && c !== null,
+      useShell: () => shell,
+      useNextShell: () => ({ ...shell, type: nextPhoneType[platform] }),
+      // Measured at the new look's own size, not the role's.
+      HumText: (p: Record<string, unknown>) =>
+        h("HumText", { ...p, style: [p.text, p.style] }),
+      View: host("View"),
+      Press: host("Press"),
+      TextInput: stand("TextInput"),
+      TextButton: (p: Record<string, unknown>) => h("Press", p),
+      StatusChip: stand("StatusChip"),
+      ...extra,
+    },
+    [
+      "work-orders/next/kit.tsx",
+      "work-orders/next/steps-kit.tsx",
+      "work-orders/next/steps-hold.tsx",
+      "shell/next-button.tsx",
+    ],
+  );
+}
+
+type Part = Drawn["parts"][number];
+const words = (children: unknown): string =>
+  Array.isArray(children)
+    ? children.map(words).join("")
+    : typeof children === "string" || typeof children === "number"
+      ? String(children)
+      : children && typeof children === "object" && "props" in children
+        ? words((children as { props: { children?: unknown } }).props.children)
+        : "";
+const last = (frames: Drawn[]) => frames.at(-1) as Drawn;
+const texts = (drawn: Drawn) => drawn.parts.filter((p) => p.type === "HumText");
+const says = (drawn: Drawn, said: string) =>
+  texts(drawn).some((p) => words(p.props.children) === said);
+const saying = (drawn: Drawn, said: string): Part => {
+  const part = texts(drawn).find((p) => words(p.props.children) === said);
+  assert.ok(
+    part,
+    `no text "${said}" in ${texts(drawn).map((p) => words(p.props.children))}`,
+  );
+  return part;
+};
+const named = (drawn: Drawn, name: string) =>
+  drawn.parts.filter((p) => (p.type as { name?: string }).name === name);
+const button = (drawn: Drawn, label: string): Part => {
+  const part = drawn.parts.find(
+    (p) => p.type === "Press" && p.props.label === label,
+  );
+  assert.ok(part, `no button "${label}"`);
+  return part;
+};
+const press = (part: Part) => (part.props.onPress as () => void)();
+const tenth = (n: number) => Math.round(n * 10) / 10;
+const at = (part: Part) => {
+  const { x, y, width, height } = frame(part.node);
+  return {
+    x: tenth(x),
+    y: tenth(y),
+    right: tenth(x + width),
+    bottom: tenth(y + height),
+    width: tenth(width),
+    height: tenth(height),
+  };
+};
+const styleOf = (part: Part): Record<string, unknown> =>
+  Object.assign({}, ...[part.props.style].flat(5).filter(Boolean));
+const inkOf = (part: Part) => part.props.color;
+
+const site = "00000000-0000-4000-8000-000000000002";
+const order = {
+  id: "00000000-0000-4000-8000-000000001039",
+  site_id: site,
+  asset_id: null,
+  status: "in_progress",
+  code: "WO-1039",
+  work_type: "corrective",
+};
+const me = { id: "00000000-0000-4000-8000-000000000005", name: "Dana Reyes" };
+const when = "2026-12-12T16:42:00.000Z";
+const row = (
+  table: string,
+  data: { id: string } & Record<string, Json>,
+): SyncedRow => ({
+  table,
+  row: {
+    site_id: site,
+    version: 1,
+    field_versions: {},
+    deleted_at: null,
+    ...data,
+  },
+});
+
+describe("the checklist", () => {
+  const seal = "Check the filter seal";
+  const vibration = "Measure vibration";
+  const note = "Leave a note";
+  let store: DeviceStore;
+  beforeEach(() => {
+    const steps: Record<string, Json>[] = [
+      { title: seal, kind: "pass_fail", required: true },
+      {
+        title: vibration,
+        kind: "reading",
+        required: true,
+        reading_min: 2,
+        reading_max: 11,
+        reading_unit: "mm/s",
+      },
+      { title: note, kind: "note", required: false },
+    ];
+    store = DeviceStore.open(nodeSqliteDriver(":memory:"), () => true);
+    store.applyPull({
+      sites: [site],
+      pages: [
+        {
+          site_id: site,
+          cursor: "next",
+          more: false,
+          rows: steps.map((step, i) =>
+            row("checklist_step", {
+              id: `00000000-0000-4000-8000-00000000001${i}`,
+              work_order_id: order.id,
+              position: i + 1,
+              section: "",
+              ...step,
+            }),
+          ),
+        },
+      ],
+    });
+  });
+  afterEach(() => store.close());
+
+  const inks = {
+    clear: colors.clearText,
+    redline: colors.redlineText,
+    amber: colors.amberText,
+    secondary: colors.textSecondary,
+  };
+  /** The section kept on screen: `draw` shows it over what the store holds. */
+  function section(over: Record<string, unknown> = {}, look: Look = {}) {
+    const screen = mounted(
+      "work-orders/ChecklistSection.tsx",
+      "ChecklistSection",
+      {
+        ...checklist,
+        words: checklistCopy,
+        closeOutCopy,
+        selectionAsync: async () => {},
+        AccessibilityInfo: { announceForAccessibility: () => {} },
+        stepRowsOf: (rows: session.StepState[]) =>
+          rows.map((r) => ({
+            id: r.step.id,
+            open: r.counted === null,
+            missing: r.missing,
+          })),
+        pendingWords: (state?: SyncState) =>
+          !state || state === "synced" || state === "needs_review"
+            ? null
+            : rowPill[state],
+        toneInk: (_: unknown, tone: keyof typeof inks) => inks[tone],
+      },
+      look,
+    );
+    return () =>
+      last(
+        screen.show(() => ({
+          checklist: checklist.checklistOf(store, order, me),
+          order,
+          orders: [],
+          assetCode: null,
+          canRecord: true,
+          assigned: true,
+          canFollowUp: false,
+          showMissing: false,
+          connection: "online",
+          timeZone: "America/Chicago",
+          personName: me.name,
+          target: {},
+          onStepLayout: () => {},
+          onGroupLayout: () => {},
+          onGoToStep: () => {},
+          onFollowUp: () => {},
+          onOpenOrder: () => {},
+          onOpenInbox: () => {},
+          data: {
+            record: (
+              o: typeof order,
+              step: session.ChecklistStep,
+              input: Parameters<typeof checklist.recordResult>[3],
+            ) => checklist.recordResult(store, o, step, input, when),
+            signOff: () => ({ ok: true }),
+            syncFailed: false,
+            retry: () => {},
+            hasInboxItem: () => false,
+          },
+          ...over,
+        })),
+      );
+  }
+  const frames = (drawn: Drawn) => named(drawn, "StepFrame");
+  const activeOf = (drawn: Drawn) =>
+    frames(drawn)
+      .filter((f) => f.props.active)
+      .map((f) => f.props.title);
+  const outlined = (drawn: Drawn) =>
+    drawn.parts.filter(
+      (p) => p.type === "View" && styleOf(p).borderColor === colors.focus,
+    );
+  const typeReading = (drawn: Drawn, value: string) => {
+    const field = named(drawn, "TextInput")[0];
+    assert.ok(field, "the reading's field");
+    (field.props.onChangeText as (v: string) => void)(value);
+  };
+
+  it("outlines only the step in use, in blue", () => {
+    const drawn = section()();
+    assert.deepEqual(activeOf(drawn), [`1. ${seal}`]);
+    const cards = outlined(drawn);
+    assert.equal(cards.length, 1);
+    assert.equal(styleOf(cards[0] as Part).borderRadius, 20);
+  });
+
+  it("gives Pass and Fail one size, side by side, then stacked at large text", () => {
+    for (const platform of platforms) {
+      const drawn = section({}, { platform })();
+      const pass = at(button(drawn, checklistCopy.passA11y(seal)));
+      const fail = at(button(drawn, checklistCopy.failA11y(seal)));
+      assert.equal(pass.width, fail.width);
+      assert.equal(pass.y, fail.y);
+      assert.ok(pass.right < fail.x && pass.height >= 56);
+      const large = section({}, { platform, fontScale: 3.1 })();
+      const [over, under] = [
+        at(button(large, checklistCopy.passA11y(seal))),
+        at(button(large, checklistCopy.failA11y(seal))),
+      ];
+      assert.ok(under.y >= over.bottom);
+      assert.equal(over.width, under.width);
+    }
+  });
+
+  it("moves to the next step when a result is saved, leaving the done one in place", () => {
+    const draw = section();
+    const before = draw();
+    const top = at(frames(before)[0] as Part).y;
+    press(button(before, checklistCopy.passA11y(seal)));
+    const after = draw();
+    assert.deepEqual(activeOf(after), [`2. ${vibration}`]);
+    const done = frames(after)[0] as Part;
+    assert.equal(done.props.done, true);
+    assert.ok(Math.abs(at(done).y - top) <= 8, "the done row stays put");
+    assert.equal(inkOf(saying(after, `1. ${seal}`)), colors.textSecondary);
+  });
+
+  it("puts a done step away again once its answer is changed", () => {
+    const draw = section();
+    press(button(draw(), checklistCopy.passA11y(seal)));
+    ((frames(draw())[0] as Part).props.onOpen as () => void)();
+    const again = draw();
+    assert.deepEqual(activeOf(again), [`1. ${seal}`]);
+    press(button(again, checklistCopy.failA11y(seal)));
+    const drawn = draw();
+    assert.deepEqual(activeOf(drawn), [`2. ${vibration}`]);
+    assert.equal(inkOf(saying(drawn, checklistCopy.fail)), colors.redlineText);
+  });
+
+  it("says a reading is over its limit in words, with an icon, before it is saved", () => {
+    const draw = section();
+    press(button(draw(), checklistCopy.passA11y(seal)));
+    typeReading(draw(), "12.4");
+    const drawn = draw();
+    const said = texts(drawn).find((p) =>
+      words(p.props.children).startsWith(`${checklistCopy.outsideLimits} · `),
+    );
+    assert.ok(said, "the reading is said to be outside its limits");
+    assert.match(words(said.props.children), /11/);
+    assert.equal(inkOf(said), colors.amberText);
+    assert.ok(
+      drawn.parts.some((p) => p.type === "Icon" && p.props.name === "warning"),
+    );
+  });
+
+  it("keeps a typed reading open when the person moves to another step", () => {
+    const draw = section();
+    press(button(draw(), checklistCopy.passA11y(seal)));
+    typeReading(draw(), "7");
+    const noteRow = frames(draw())[2] as Part;
+    (noteRow.props.onOpen as () => void)();
+    const drawn = draw();
+    assert.deepEqual(activeOf(drawn), [`3. ${note}`]);
+    const kept = frames(drawn)[1] as Part;
+    assert.equal(kept.props.open, true);
+    assert.equal(outlined(drawn).length, 1, "one blue outline");
+    assert.equal(named(drawn, "TextInput")[0]?.props.value, "7");
+  });
+
+  it("keeps the reading and says why when it can't be saved", () => {
+    const draw = section();
+    press(button(draw(), checklistCopy.passA11y(seal)));
+    typeReading(draw(), "abc");
+    press(button(draw(), checklistCopy.saveReading));
+    const drawn = draw();
+    assert.equal(
+      inkOf(saying(drawn, checklistCopy.readingInvalid)),
+      colors.redlineText,
+    );
+    assert.equal(named(drawn, "TextInput")[0]?.props.value, "abc");
+    assert.deepEqual(activeOf(drawn), [`2. ${vibration}`]);
+  });
+
+  it("offers nothing to record to a person who may not", () => {
+    const drawn = section({ canRecord: false })();
+    assert.deepEqual(activeOf(drawn), []);
+    for (const step of frames(drawn)) {
+      assert.equal(step.props.open, false);
+      assert.equal(step.props.onOpen, undefined);
+    }
+  });
+});
+
+describe("a route's list", () => {
+  const drawnRow = (over: Partial<RouteCheckpoint>) => {
+    const checkpoint = {
+      id: "checkpoint-3",
+      number: 3,
+      asset_id: "pump",
+      shown: "done",
+      failed: 0,
+      outside: 0,
+      skipped: null,
+      ...over,
+    };
+    const opened: string[] = [];
+    const drawn = last(
+      mounted("work-orders/RouteRun.tsx", "CheckpointRow", {
+        ...routeRunView,
+        words: routeRunCopy,
+        RecordTag: () => h("View"),
+      }).show(() => ({
+        checkpoint,
+        asset: { name: "Pump 3", code: "PU-3", place: "Line 3" },
+        first: false,
+        onPress: () => opened.push(checkpoint.id),
+      })),
+    );
+    const line = routeRunView.checkpointLine(checkpoint as RouteCheckpoint);
+    return { drawn, opened, line };
+  };
+
+  it("says a failed checkpoint in words, in red, and opens it", () => {
+    const { drawn, opened, line } = drawnRow({ failed: 1 });
+    assert.equal(inkOf(saying(drawn, line.text)), colors.redlineText);
+    assert.ok(
+      drawn.parts.some((p) => p.type === "Icon" && p.props.name === "alert"),
+    );
+    press(drawn.parts.find((p) => p.type === "Press") as Part);
+    assert.deepEqual(opened, ["checkpoint-3"]);
+  });
+
+  it("shows its number and is a full target", () => {
+    const { drawn } = drawnRow({ failed: 0 });
+    assert.ok(says(drawn, "3"));
+    assert.ok(
+      at(drawn.parts.find((p) => p.type === "Press") as Part).height >= 48,
+    );
+  });
+});
+
+describe("other cost", () => {
+  it("names the amount on its button, and says a wrong one under its field", () => {
+    const sheet = mounted(
+      "work-orders/AddOtherCostSheet.tsx",
+      "AddOtherCostSheet",
+      {
+        ...Object.fromEntries(
+          [
+            "Modal",
+            "KeyboardAvoidingView",
+            "ScrollView",
+            "SheetHeader",
+            "PinnedActionBar",
+            "Choice",
+          ].map((name) => [
+            name,
+            (p: Record<string, unknown>) =>
+              h("View", { children: inline(p.children ?? []) }),
+          ]),
+        ),
+        words: workOrderCopy,
+        PinnedBarScope: (p: {
+          bar: unknown;
+          children: (clearance: number) => unknown;
+        }) => h("View", { children: [p.children(80), p.bar] }),
+        PrimaryButton: (p: Record<string, unknown>) => h("Press", p),
+      },
+    );
+    const draw = () =>
+      last(
+        sheet.show(() => ({
+          order,
+          cost: { currency: "USD", categories: [], add: () => ({ ok: true }) },
+          mayAdd: true,
+          onClose: () => {},
+          onSaved: () => {},
+        })),
+      );
+    const amount = (text: string) => {
+      const field = named(draw(), "TextInput")[0];
+      assert.ok(field);
+      (field.props.onChangeText as (v: string) => void)(text);
+      return draw();
+    };
+    const add = (money: string) =>
+      t("mobile.next.steps.addAmount", { amount: money });
+    button(amount("42.5"), add(session.movementMoney("USD", "42.5")));
+    const rule = t("mobile.next.steps.amountRule");
+    assert.equal(inkOf(saying(draw(), rule)), colors.textSecondary);
+    const wrong = amount("42.555");
+    assert.equal(inkOf(saying(wrong, rule)), colors.redlineText);
+    button(wrong, t("mobile.work-orders.otherCost.add"));
+  });
+});
+
+describe("a hold", () => {
+  const reasons = [
+    { key: "waiting_on_parts", name: "Waiting on parts" },
+    { key: "waiting_on_access", name: "Waiting on access" },
+  ];
+  const fields = (over: Record<string, unknown> = {}, look: Look = {}) =>
+    last(
+      mounted(
+        "work-orders/next/steps-hold.tsx",
+        "HoldFields",
+        { holdReasonIconOf: () => "hold" },
+        look,
+      ).show(() => ({
+        intro: "It is in progress now.",
+        reasons,
+        reasonKey: null,
+        reasonError: null,
+        site: "Reasons at Riverside",
+        onChoose: () => {},
+        children: h("View", { testID: "note" }),
+        ...over,
+      })),
+    );
+
+  it("marks the chosen reason by its ring, its dot and its fill", () => {
+    const drawn = fields({ reasonKey: "waiting_on_access" });
+    const [other, chosen] = ["Waiting on parts", "Waiting on access"].map(
+      (label) => button(drawn, label),
+    ) as [Part, Part];
+    assert.deepEqual(
+      [other, chosen].map(
+        (p) => (p.props.state as { checked: boolean }).checked,
+      ),
+      [false, true],
+    );
+    assert.equal(styleOf(chosen).backgroundColor, colors.focusBg);
+    assert.equal(styleOf(other).backgroundColor, undefined);
+    const dots = drawn.parts.filter(
+      (p) => p.type === "View" && styleOf(p).backgroundColor === colors.focus,
+    );
+    assert.equal(dots.length, 1);
+    for (const row of [other, chosen]) assert.ok(at(row).height >= 48);
+  });
+
+  it("says what is missing by the reasons, moves nothing and keeps the note", () => {
+    const asked = fields();
+    const drawn = fields({ reasonError: "Choose a reason" });
+    assert.equal(inkOf(saying(drawn, "Choose a reason")), colors.redlineText);
+    const note = (d: Drawn) =>
+      d.parts.find((p) => p.props.testID === "note") as Part;
+    assert.ok(note(drawn));
+    // Text is measured shorter here than its line height, the icon isn't.
+    assert.ok(Math.abs(at(note(drawn)).y - at(note(asked)).y) <= 2);
+  });
+
+  it("names the timers it stops and a failed save right above the button", () => {
+    const save = () =>
+      h("Press", { label: "Put on hold", style: { height: 56 } });
+    const retried: string[] = [];
+    const drawn = last(
+      mounted("work-orders/next/steps-hold.tsx", "HoldFooter").show(() => ({
+        timers: "Your timer stops",
+        error: "Not saved",
+        onRetry: () => retried.push("retry"),
+        children: save(),
+      })),
+    );
+    const bar = at(button(drawn, "Put on hold"));
+    for (const line of ["Your timer stops", "Not saved"])
+      assert.ok(at(saying(drawn, line)).bottom <= bar.y);
+    press(
+      button(drawn, t("mobile.work-orders.HoldSection.PutOnHoldSheet.label.2")),
+    );
+    assert.deepEqual(retried, ["retry"]);
+  });
+});
+
+describe("the total a sheet is about", () => {
+  const total = (value: string, wrong = false, look: Look = {}) =>
+    last(
+      mounted("work-orders/next/steps-hold.tsx", "TimeTotal", {}, look).show(
+        () => ({ total: value, wrong }),
+      ),
+    );
+
+  it("sets every figure large and steady, and keeps its height as it changes", () => {
+    const heightOf = (drawn: Drawn) => at(drawn.parts.at(-1) as Part).height;
+    const long = total("1 h 15 min");
+    assert.equal(heightOf(total("0 min")), heightOf(long));
+    assert.ok(texts(long).every((p) => p.props.tabular === true));
+  });
+
+  it("turns red while the amount can't be saved", () => {
+    assert.ok(
+      texts(total("0 min", true)).every((p) => inkOf(p) === colors.redlineText),
+    );
+  });
+
+  it("stays inside a narrow screen at the largest text", () => {
+    const drawn = total("123 h 59 min", false, { fontScale: 3.1, width: 200 });
+    for (const part of texts(drawn)) assert.ok(at(part).right <= 200);
+  });
+});
+
+describe("what still stops Complete", () => {
+  const gap = (props: Record<string, unknown>) =>
+    last(
+      mounted("work-orders/next/steps-close-out.tsx", "BarGap").show(
+        () => props,
+      ),
+    );
+
+  it("is one full row that names it and opens it", () => {
+    let opened = 0;
+    const drawn = gap({
+      title: "2 fields missing",
+      body: "Cause, Remedy",
+      action: "Go to Cause",
+      onPress: () => opened++,
+    });
+    const row = button(drawn, "2 fields missing. Cause, Remedy. Go to Cause");
+    assert.ok(at(row).height >= 44);
+    assert.equal(at(row).width, 358);
+    press(row);
+    assert.equal(opened, 1);
+  });
+
+  it("is words alone when there is nowhere to go", () => {
+    const drawn = gap({ title: "Checklist not downloaded" });
+    assert.ok(says(drawn, "Checklist not downloaded"));
+    assert.ok(!drawn.parts.some((p) => p.type === "Press"));
+  });
+});
+
+describe("a part of the job", () => {
+  const bin = "A-04-2";
+  const part = (values: number[]) => ({
+    id: "part-1",
+    part: "Inlet filter element for a rotary screw compressor",
+    name: "Inlet filter element",
+    code: "PRT-0042",
+    unit: "each",
+    cover: "2 on hand",
+    quantities: ["Needed", "Held", "Picked", "Short"].map((label, i) => ({
+      label,
+      value: values[i],
+      warning: i === 3 && (values[i] ?? 0) > 0,
+    })),
+    allocations: [
+      { id: "a1", place: `Main store · Cage · ${bin}`, text: "", move: null },
+    ],
+  });
+  const card = (values: number[], look: Look = {}) =>
+    last(
+      mounted(
+        "work-orders/next/steps-parts.tsx",
+        "PartCards",
+        { ...session, t: tSession },
+        look,
+      ).show(() => ({
+        rows: [part(values)],
+        menu: null,
+        onMenu: () => {},
+        onMove: () => {},
+      })),
+    );
+
+  it("keeps the four counts in their columns whatever they come to", () => {
+    const spots = (values: number[]) => {
+      const drawn = card(values);
+      return ["Needed", "Held", "Picked", "Short"].map((label, i) => {
+        const count = drawn.parts.find(
+          (p) => p.props.accessibilityLabel === `${label}, ${values[i]}`,
+        );
+        assert.ok(count, label);
+        return at(count).x;
+      });
+    };
+    assert.deepEqual(spots([4, 1, 2, 1]), spots([1200000, 0, 1200000, 0]));
+  });
+
+  it("shows the bin's code whole, in the codes' face, at every text size", () => {
+    for (const look of [{}, { fontScale: 3.1, width: 288 }]) {
+      const drawn = card([4, 4, 0, 0], look);
+      const place = saying(drawn, `Main store · Cage · ${bin}`);
+      assert.equal(place.props.lines, undefined);
+      const code = [place.props.children]
+        .flat()
+        .find((c) => words(c) === bin) as { props: { mono: boolean } };
+      assert.equal(code.props.mono, true);
+    }
+  });
+
+  it("puts the counts two by two at large text", () => {
+    const drawn = card([4, 1, 2, 1], { fontScale: 3.1 });
+    const [needed, held, picked] = ["Needed", "Held", "Picked"].map((label) =>
+      at(saying(drawn, label)),
+    );
+    assert.ok(needed && held && picked);
+    assert.equal(needed.x, picked.x);
+    assert.ok(held.x > needed.x && picked.y > needed.y);
+  });
+});
+
+describe("the activity timeline", () => {
+  const entry = (over: Record<string, unknown> = {}, look: Look = {}) =>
+    last(
+      mounted(
+        "work-orders/next/steps-activity.tsx",
+        "TimelineRow",
+        {},
+        look,
+      ).show(() => ({
+        icon: "pencil",
+        title: "Priority changed",
+        time: "4:42 PM",
+        ...over,
+      })),
+    );
+
+  it("ends the time at the right edge, on the line of the title", () => {
+    const drawn = entry();
+    const time = at(saying(drawn, "4:42 PM"));
+    assert.equal(time.right, 358 - 16);
+    const longer = at(
+      saying(entry({ title: "Dana Reyes", time: "12:05 PM" }), "12:05 PM"),
+    );
+    assert.equal(longer.right, time.right);
+  });
+
+  it("starts the words on one line beside an icon or a person's circle", () => {
+    const icon = at(saying(entry(), "Priority changed"));
+    const person = at(
+      saying(
+        entry({
+          title: "Dana Reyes",
+          mark: h("View", { style: { width: 36, height: 36 } }),
+        }),
+        "Dana Reyes",
+      ),
+    );
+    assert.equal(icon.x, person.x);
+  });
+
+  it("puts the time under a long name at large text", () => {
+    const drawn = entry(
+      { title: "Alexandria Montgomery-Whitfield" },
+      { fontScale: 3.1 },
+    );
+    const name = at(saying(drawn, "Alexandria Montgomery-Whitfield"));
+    const time = at(saying(drawn, "4:42 PM"));
+    assert.ok(time.y >= name.bottom);
+    assert.equal(time.x, name.x);
+  });
+
+  it("says a change is unsent or refused, and opens the reason", () => {
+    const state = (over: Record<string, unknown>) =>
+      last(
+        mounted("work-orders/next/steps-activity.tsx", "SyncState", {
+          toneIcons: { amber: "clock", redline: "alert" },
+        }).show(() => over),
+      );
+    const waiting = state({ label: "Not sent yet", tone: "amber" });
+    assert.ok(says(waiting, "Not sent yet"));
+    assert.ok(waiting.parts.some((p) => p.type === "Icon"));
+    let opened = 0;
+    const refused = state({
+      label: "Not applied",
+      tone: "redline",
+      onPress: () => opened++,
+    });
+    const reason = button(refused, "Not applied");
+    assert.ok(at(reason).height >= 44);
+    press(reason);
+    assert.equal(opened, 1);
+  });
+});

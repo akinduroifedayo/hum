@@ -45,6 +45,80 @@ export const WORK_ORDER_PAGE = [
 
 export type WorkOrderPagePart = (typeof WORK_ORDER_PAGE)[number];
 
+export type NextPagePart =
+  | "title"
+  | "cancelled"
+  | "exceptions"
+  | "machine"
+  | "hold"
+  | "nextStep"
+  | "route"
+  /** The checks panel, while one isn't met. */
+  | "readiness"
+  /** One row in its place once every check is met, or none was chosen. */
+  | "ready"
+  | "facts"
+  | "problem"
+  | "proposals"
+  | "checklist"
+  | "documents"
+  | "closeOut"
+  /** What the pinned bar has no room for at large text. */
+  | "barRest"
+  | "time"
+  /** The checks where today's page keeps them, once the work is over. */
+  | "checks"
+  | "parts"
+  | "cost"
+  | "history"
+  | "rest";
+
+/**
+ * The new look's page, top to bottom (`DESIGN.md`, *Phones*, "Record,
+ * order"). A hold leads whether or not the work had started.
+ */
+export function nextPageOrder({
+  status,
+  unmet,
+}: {
+  status: WorkOrderStatus;
+  /** How many checks aren't met. */
+  unmet: number;
+}): NextPagePart[] {
+  const cancelled = status === "cancelled";
+  const done = status === "complete" || status === "closed";
+  const over = done || cancelled;
+  const checks: NextPagePart = unmet > 0 ? "readiness" : "ready";
+  const lead: NextPagePart[] = over
+    ? ["nextStep", "route"]
+    : status === "on_hold"
+      ? ["hold", "route", checks]
+      : status !== "in_progress" && unmet > 0
+        ? ["readiness", "route"]
+        : ["nextStep", "route", checks];
+  return [
+    "title",
+    ...(cancelled ? (["cancelled"] as const) : []),
+    "exceptions",
+    "machine",
+    ...(done ? (["closeOut", "cost"] as const) : []),
+    ...lead,
+    "facts",
+    "problem",
+    "proposals",
+    "checklist",
+    "documents",
+    ...(done ? [] : (["closeOut"] as const)),
+    "barRest",
+    "time",
+    ...(over ? (["checks"] as const) : []),
+    "parts",
+    ...(done ? [] : (["cost"] as const)),
+    "history",
+    "rest",
+  ];
+}
+
 interface NextChecklistStep {
   number: number;
   total: number;

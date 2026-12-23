@@ -1,8 +1,16 @@
-import { disabledOpacity, iconSize, radius, spacing } from "@hum/tokens";
+import {
+  disabledOpacity,
+  iconSize,
+  nextPhoneSizes,
+  nextPhoneType,
+  radius,
+  spacing,
+} from "@hum/tokens";
 import { StyleSheet } from "react-native";
 import { buttonLook } from "../primitives";
 import { Icon } from "./icons";
 import { pinnedAction } from "./layout.ts";
+import { NextButton } from "./next-button";
 import { HumText, Press, useShell } from "./ui";
 
 // The actions a record's pinned bar holds, on a work order and a route.
@@ -22,24 +30,32 @@ export function ActivityLink({
   iconOnly?: boolean;
   onPress: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, look, platform } = useShell();
+  const next = look === "next";
+  if (next && !row && !iconOnly)
+    return <NextButton label={label} tone="secondary" onPress={onPress} />;
   return (
     <Press
       label={label}
       onPress={onPress}
+      pressedStyle={
+        next && row ? { backgroundColor: colors.surfaceElevated } : undefined
+      }
       style={
         row
           ? [
               styles.activityRow,
               { backgroundColor: colors.surface, borderColor: colors.hairline },
+              next && styles.nextActivity,
             ]
           : iconOnly
             ? [
                 styles.activitySquare,
                 {
                   backgroundColor: colors.surface,
-                  borderColor: colors.hairline,
+                  borderColor: next ? colors.hairlineStrong : colors.hairline,
                 },
+                next && styles.nextActivity,
               ]
             : styles.activityBar
       }
@@ -49,6 +65,7 @@ export function ActivityLink({
       ) : (
         <HumText
           type="body"
+          text={next ? nextPhoneType[platform].rowTitle : undefined}
           color={colors.textPrimary}
           style={[styles.strong, row && styles.shrink]}
         >
@@ -81,7 +98,18 @@ export function PinnedAction({
   dimmed?: boolean;
   onPress: (() => void) | undefined;
 }) {
-  const { colors, platform, scheme, motion } = useShell();
+  const { colors, platform, scheme, motion, look: drawn } = useShell();
+  if (drawn === "next")
+    return (
+      <NextButton
+        label={label}
+        spoken={accessibilityLabel}
+        tone={tone}
+        locked={dimmed}
+        capped
+        onPress={onPress}
+      />
+    );
   const secondary = buttonLook(colors, scheme, "secondary", "default", motion);
   const look =
     tone === "secondary"
@@ -131,7 +159,16 @@ export function BarPrimary({
   dimmed?: boolean;
   onPress: (() => void) | undefined;
 }) {
-  const { colors } = useShell();
+  const { colors, look } = useShell();
+  if (look === "next")
+    return (
+      <NextButton
+        label={label}
+        spoken={spoken}
+        locked={dimmed}
+        onPress={onPress}
+      />
+    );
   const off = dimmed || !onPress;
   return (
     <Press
@@ -170,6 +207,11 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
+  },
+  nextActivity: {
+    minHeight: nextPhoneSizes.barButton.height,
+    borderRadius: nextPhoneSizes.barButton.radius,
+    borderWidth: 1,
   },
   activityBar: { justifyContent: "center", minHeight: 48 },
   activitySquare: {

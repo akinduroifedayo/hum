@@ -209,6 +209,7 @@ describe("every full screen shows the sync pill in its bar (#241, #263)", () => 
     "shell/PhoneShell.tsx": ["HeaderBar", "InboxBar"],
     "locations/AssetsTab.tsx": ["LevelBar"],
     "labels/ScanScreen.tsx": ["ScannerBar"],
+    "work-orders/next/record-bar.tsx": ["RecordBar"],
   };
   /** What SignedIn lays over the shell that isn't a screen. */
   const NOT_SCREENS: Record<string, string> = {

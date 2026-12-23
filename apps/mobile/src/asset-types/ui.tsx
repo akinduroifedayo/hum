@@ -4,6 +4,8 @@ import { spokenText } from "@hum/session";
 import {
   assetPicture,
   disabledOpacity,
+  nextPhoneSizes,
+  nextPhoneType,
   radius,
   shadows,
   spacing,
@@ -13,6 +15,7 @@ import {
   type ComponentProps,
   Fragment,
   isValidElement,
+  type ReactElement,
   type ReactNode,
   useState,
 } from "react";
@@ -42,6 +45,7 @@ import {
 } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { type Lines, largeTextScale, touchTarget } from "../shell/layout.ts";
+import { NextButton } from "../shell/next-button";
 import { HumText, Press, useSegmentStack, useShell } from "../shell/ui";
 import { useDisclosure } from "../shell/useDisclosure";
 import { BackControl, SheetDismiss } from "../sites/ui";
@@ -84,7 +88,20 @@ export function TypeTile({
 
 /** `Crit B` in mono, or the amber `Not scored`. */
 export function CritChip({ level }: { level: CriticalityLevel | null }) {
-  const { colors, scheme } = useShell();
+  const { colors, scheme, look } = useShell();
+  if (look === "next")
+    return level ? (
+      <HumText type="meta" mono color={colors.textPrimary}>
+        {typesScreen.crit(level)}
+      </HumText>
+    ) : (
+      <View style={styles.plainMark}>
+        <Icon name="not-scored" size={14} color={colors.amberText} />
+        <HumText type="meta" color={colors.amberText} style={styles.strong}>
+          {typesScreen.notScored}
+        </HumText>
+      </View>
+    );
   if (!level)
     return (
       <View
@@ -127,7 +144,13 @@ export function CritChip({ level }: { level: CriticalityLevel | null }) {
 }
 
 export function Tag({ label }: { label: string }) {
-  const { colors, scheme } = useShell();
+  const { colors, scheme, look } = useShell();
+  if (look === "next")
+    return (
+      <HumText type="meta" color={colors.textSecondary}>
+        {label}
+      </HumText>
+    );
   return (
     <View
       style={[
@@ -206,6 +229,95 @@ function ReferenceGroup({
   );
 }
 
+/** The new look's `Section`: one grouped card on both platforms. */
+function CardSection({
+  title,
+  count,
+  note,
+  action,
+  foot,
+  rows,
+}: {
+  title?: string;
+  count?: number;
+  note?: string;
+  action?: { label: string; icon?: IconName; onPress: () => void };
+  foot?: string;
+  rows: readonly ReactElement[];
+}) {
+  const { colors, platform, fontScale } = useShell();
+  const stackAction = action && fontScale >= largeTextScale;
+  return (
+    <View
+      style={[styles.section, platform === "android" && styles.insetSection]}
+    >
+      {title || action || note ? (
+        <View
+          style={[
+            styles.cardHead,
+            action && styles.actionHead,
+            stackAction && styles.stackAction,
+          ]}
+        >
+          {title ? (
+            <HumText
+              type="body-large"
+              text={nextPhoneType[platform].rowTitle}
+              color={colors.textPrimary}
+              accessibilityRole="header"
+              tabular
+              style={!stackAction && styles.fill}
+            >
+              {count === undefined
+                ? title
+                : `${title} · ${count.toLocaleString("en-US")}`}
+            </HumText>
+          ) : (
+            <View style={styles.fill} />
+          )}
+          {note ? (
+            <HumText type="meta" color={colors.textSecondary}>
+              {note}
+            </HumText>
+          ) : null}
+          {action ? <TextAction {...action} /> : null}
+        </View>
+      ) : null}
+      {rows.length > 0 ? (
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: colors.surface, borderColor: colors.hairline },
+          ]}
+        >
+          {rows.map((row, i) => (
+            <Fragment key={row.key ?? i}>
+              {i > 0 ? (
+                <View
+                  style={[
+                    styles.cardLine,
+                    { backgroundColor: colors.hairline },
+                  ]}
+                />
+              ) : null}
+              {row}
+            </Fragment>
+          ))}
+        </View>
+      ) : null}
+      {foot ? (
+        <HumText
+          type="body"
+          color={colors.textSecondary}
+          style={styles.cardFoot}
+        >
+          {foot}
+        </HumText>
+      ) : null}
+    </View>
+  );
+}
+
 export function Section({
   foldable = false,
   title,
@@ -229,7 +341,7 @@ export function Section({
   inset?: boolean;
   children?: ReactNode;
 }) {
-  const { colors, platform, scheme, fontScale } = useShell();
+  const { colors, platform, scheme, fontScale, look } = useShell();
   const rows = Children.toArray(children).filter(isValidElement);
   if (foldable && title && !action && !note && rows.length > 0) {
     return (
@@ -240,6 +352,17 @@ export function Section({
       </ReferenceGroup>
     );
   }
+  if (look === "next")
+    return (
+      <CardSection
+        title={title}
+        count={count}
+        note={note}
+        action={action}
+        foot={foot}
+        rows={rows}
+      />
+    );
   const stackAction = action && fontScale >= largeTextScale;
   const counted =
     count === undefined || !title
@@ -407,17 +530,18 @@ export function TextAction({
   icon?: IconName;
   onPress: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, look } = useShell();
+  const fg = look === "next" ? colors.link : colors.textPrimary;
   return (
     <Press
       label={spoken ?? label}
       onPress={onPress}
       style={[styles.textAction, { minHeight: touchTarget[platform].size }]}
     >
-      {icon ? <Icon name={icon} size={18} color={colors.textPrimary} /> : null}
+      {icon ? <Icon name={icon} size={18} color={fg} /> : null}
       <HumText
         type="body"
-        color={colors.textPrimary}
+        color={fg}
         style={[styles.strong, { flexShrink: 1 }]}
       >
         {label}
@@ -441,7 +565,26 @@ export function SecondaryAction({
   onPress: () => void;
   align?: "start" | "center" | "stretch";
 }) {
-  const { colors, platform, scheme, motion } = useShell();
+  const { colors, platform, scheme, motion, look: drawn } = useShell();
+  if (drawn === "next")
+    return (
+      <NextButton
+        label={label}
+        spoken={spoken}
+        tone="secondary"
+        size="list"
+        style={{
+          marginTop: spacing.sm,
+          alignSelf:
+            align === "stretch"
+              ? "stretch"
+              : align === "center"
+                ? "center"
+                : "flex-start",
+        }}
+        onPress={onPress}
+      />
+    );
   const look = buttonLook(colors, scheme, "secondary", "default", motion);
   return (
     <Press
@@ -535,14 +678,20 @@ export function InfoRow({
    */
   plain?: boolean;
 }) {
-  const { colors, platform, fontScale } = useShell();
+  const { colors, platform, fontScale, look } = useShell();
   const ios = platform === "ios";
+  const next = look === "next";
   const large = fontScale >= largeTextScale;
+  const fact = next ? nextPhoneType[platform].fact : undefined;
+  const { minHeight, tappable } = nextPhoneSizes.fact;
+  const acts = onPress ?? onLongPress ?? menu;
+  const height = next ? (acts ? tappable[platform] : minHeight) : ios ? 56 : 66;
   const body = (
     <>
       <View style={styles.fill}>
         <HumText
           type="body-large"
+          text={fact}
           color={colors.textPrimary}
           lines={labelLines}
         >
@@ -560,7 +709,12 @@ export function InfoRow({
         ) : null}
       </View>
       {!large && value ? (
-        <HumText type="body-large" color={colors.textSecondary}>
+        <HumText
+          type="body-large"
+          text={fact}
+          tabular={next}
+          color={colors.textSecondary}
+        >
           {value}
         </HumText>
       ) : null}
@@ -581,7 +735,7 @@ export function InfoRow({
           style={[
             styles.row,
             styles.fill,
-            { minHeight: ios ? 56 : 66, paddingRight: spacing.lg },
+            { minHeight: height, paddingRight: spacing.lg },
           ]}
         >
           {body}
@@ -599,10 +753,13 @@ export function InfoRow({
           styles.row,
           styles.fill,
           {
-            minHeight: ios ? 56 : 66,
+            minHeight: height,
             paddingRight: menu ? 0 : spacing.lg,
           },
         ]}
+        pressedStyle={
+          next ? { backgroundColor: colors.surfaceElevated } : undefined
+        }
       >
         {body}
       </Press>
@@ -629,7 +786,11 @@ export function Tabs<T extends string>({
   value: T;
   onChange: (value: T) => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, look } = useShell();
+  if (look === "next")
+    return (
+      <Segments tablist choices={tabs} value={value} onChange={onChange} />
+    );
   if (platform === "android")
     return (
       <View
@@ -678,19 +839,24 @@ export function Segments<T extends string>({
   onChange,
   label,
   stackLarge = false,
+  tablist = false,
 }: {
-  choices: readonly { value: T; label: string }[];
+  choices: readonly { value: T; label: string; count?: number }[];
   value: T;
   onChange: (value: T) => void;
   label?: string;
   /** At accessibility sizes, one option per full row: no word breaks. */
   stackLarge?: boolean;
+  /** Read as tabs on Android too, where a choice is otherwise a radio. */
+  tablist?: boolean;
 }) {
-  const { colors, platform, scheme, fontScale } = useShell();
-  const seg = segmentedLook(colors, scheme, platform);
-  const ios = platform === "ios";
+  const { colors, platform, scheme, fontScale, look } = useShell();
+  const seg = segmentedLook(colors, scheme, platform, look);
+  const asTabs = tablist || platform === "ios";
   const fit = useSegmentStack({
-    labels: choices.map((choice) => choice.label),
+    labels: choices.map(({ label, count }) =>
+      count === undefined ? label : `${label} ${count.toLocaleString("en-US")}`,
+    ),
     type: "body",
     style: styles.strong,
     stacks: (track, widest) =>
@@ -707,7 +873,7 @@ export function Segments<T extends string>({
   const stacked = (stackLarge && fontScale >= largeTextScale) || fit.stacked;
   return (
     <View
-      accessibilityRole={ios ? "tablist" : "radiogroup"}
+      accessibilityRole={asTabs ? "tablist" : "radiogroup"}
       accessibilityLabel={spokenText(label)}
       onLayout={fit.onTrackLayout}
       style={[
@@ -728,9 +894,13 @@ export function Segments<T extends string>({
         return (
           <Press
             key={choice.value}
-            label={choice.label}
-            role={ios ? "tab" : "radio"}
-            state={ios ? { selected: chosen } : { checked: chosen }}
+            label={
+              choice.count === undefined
+                ? choice.label
+                : `${choice.label}, ${choice.count.toLocaleString("en-US")}`
+            }
+            role={asTabs ? "tab" : "radio"}
+            state={asTabs ? { selected: chosen } : { checked: chosen }}
             onPress={() => onChange(choice.value)}
             style={[
               styles.segment,
@@ -760,6 +930,11 @@ export function Segments<T extends string>({
               ]}
             >
               {choice.label}
+              {choice.count === undefined ? null : (
+                <HumText type="body" tabular color={colors.textSecondary}>
+                  {` ${choice.count.toLocaleString("en-US")}`}
+                </HumText>
+              )}
             </HumText>
           </Press>
         );
@@ -888,10 +1063,25 @@ export function WideButton({
   tone?: "primary" | "text";
   onPress: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, look } = useShell();
   const ios = platform === "ios";
   const primary = tone === "primary";
-  const fg = primary ? colors.ctaPrimaryFg : colors.textPrimary;
+  if (look === "next" && primary)
+    return (
+      <NextButton
+        label={label}
+        icon={icon}
+        disabled={disabled}
+        busy={busy}
+        style={styles.stretch}
+        onPress={onPress}
+      />
+    );
+  const fg = primary
+    ? colors.ctaPrimaryFg
+    : look === "next"
+      ? colors.link
+      : colors.textPrimary;
   return (
     <Press
       label={label}
@@ -1578,6 +1768,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignSelf: "center",
   },
+  plainMark: { flexDirection: "row", alignItems: "center", gap: 6 },
   iconChip: { flexDirection: "row", alignItems: "center", gap: 4 },
   section: { gap: spacing.sm },
   insetSection: { marginHorizontal: spacing.lg, paddingVertical: spacing.sm },
@@ -1600,6 +1791,18 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
   },
+  cardHead: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    gap: spacing.sm,
+  },
+  card: {
+    borderRadius: nextPhoneSizes.card.radius,
+    borderWidth: 1,
+    overflow: "hidden",
+  },
+  cardLine: { height: 1, marginLeft: spacing.lg },
+  cardFoot: { paddingHorizontal: spacing.unit },
   flatSection: { paddingVertical: spacing.sm },
   flatHead: {
     flexDirection: "row",
@@ -1682,6 +1885,7 @@ const styles = StyleSheet.create({
     paddingRight: spacing.xl,
     borderRadius: 16,
   },
+  stretch: { alignSelf: "stretch" },
   wide: {
     flexDirection: "row",
     alignItems: "center",

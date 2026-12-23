@@ -10,8 +10,13 @@ import { StyleSheet, View } from "react-native";
 import { Icon, type IconName } from "../shell/icons";
 import { HumText, useShell } from "../shell/ui";
 import { workOrderCopy } from "./copy.ts";
+import { StatusLine } from "./next/kit";
+import { statusColor } from "./next/status.ts";
 
-/** The status chip's shape: a 14px icon before the word, 6pt radius. */
+/**
+ * The status chip's shape: a 14px icon before the word, 6pt radius. The new
+ * look has no pill and no fill, only the icon and the word.
+ */
 function Chip({
   icon,
   label,
@@ -23,7 +28,9 @@ function Chip({
   color: string;
   amber?: boolean;
 }) {
-  const { colors } = useShell();
+  const { colors, look } = useShell();
+  if (look === "next")
+    return <StatusLine size="row" icon={icon} label={label} color={color} />;
   return (
     <View
       style={[
@@ -43,15 +50,18 @@ function Chip({
 }
 
 export function StatusChip({ status }: { status: WorkOrderStatus }) {
-  const { colors } = useShell();
+  const { colors, look } = useShell();
   const amber = status === "on_hold";
-  const color = amber
-    ? colors.amberText
-    : status === "in_progress"
-      ? colors.textPrimary
-      : status === "cancelled"
-        ? colors.textMuted
-        : colors.textSecondary;
+  const color =
+    look === "next"
+      ? statusColor(colors, status)
+      : amber
+        ? colors.amberText
+        : status === "in_progress"
+          ? colors.textPrimary
+          : status === "cancelled"
+            ? colors.textMuted
+            : colors.textSecondary;
   return (
     <Chip
       icon={workOrderStatusIcon[status]}

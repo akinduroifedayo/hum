@@ -92,6 +92,8 @@ import {
 import {
   iconSize,
   nativeLift,
+  nextPhoneSizes,
+  nextPhoneType,
   radius,
   shadows,
   spacing,
@@ -186,6 +188,7 @@ import { useBottomInset, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import {
   largeTextScale,
+  pinnedAction,
   recordTextMaxScale,
   screenMargin,
   sheetLayout,
@@ -197,6 +200,7 @@ import {
   LargeTitle,
   Press,
   RecordTag,
+  TodayLook,
   useShell,
   useShellStatus,
 } from "../shell/ui";
@@ -302,6 +306,24 @@ import {
   withLead,
   workerChoices,
 } from "./model.ts";
+import { ReadinessPanel } from "./next/readiness";
+import {
+  addedLinesOf,
+  hasStarted,
+  nextChecksOf,
+  readinessHeading,
+} from "./next/readiness-model.ts";
+import {
+  CancelledCard,
+  MachinePanel,
+  NextStepCard,
+  PlaceRow,
+  RecordFacts,
+  RecordTitle,
+  SyncLine,
+} from "./next/record";
+import { RecordBar, useRecordBarFit } from "./next/record-bar";
+import { recordFactsOf, statusNoteOf } from "./next/record-model.ts";
 import { PartsRequired, useLiveReservations } from "./PartsRequired";
 import { PlannerWeekScreen } from "./PlannerWeekScreen";
 import { usePickListArrival } from "./pick-list-arrival.ts";
@@ -328,6 +350,8 @@ import {
   backLabelOf,
   firstUnrecordedStep,
   leadStateOf,
+  type NextPagePart,
+  nextPageOrder,
   nextStepSentence,
   pinnedAt,
   recordBarOf,
@@ -1220,26 +1244,28 @@ export function WorkOrderScreens({
 }) {
   if (open.kind === "week") {
     return (
-      <PlannerWeekScreen
-        data={data}
-        ask={ask}
-        fromToday={open.fromToday}
-        returnLabel={open.returnLabel}
-        recoveryWeek={open.recoveryWeek}
-        onRecoveryStarted={() => {
-          const { recoveryWeek: _, ...week } = open;
-          onOpen(week);
-        }}
-        onClose={onClose}
-        onOpenOrder={(id) =>
-          onOpen(
-            open.fromToday
-              ? { kind: "page", id, fromToday: true }
-              : { kind: "page", id },
-          )
-        }
-        onMessage={onMessage}
-      />
+      <TodayLook>
+        <PlannerWeekScreen
+          data={data}
+          ask={ask}
+          fromToday={open.fromToday}
+          returnLabel={open.returnLabel}
+          recoveryWeek={open.recoveryWeek}
+          onRecoveryStarted={() => {
+            const { recoveryWeek: _, ...week } = open;
+            onOpen(week);
+          }}
+          onClose={onClose}
+          onOpenOrder={(id) =>
+            onOpen(
+              open.fromToday
+                ? { kind: "page", id, fromToday: true }
+                : { kind: "page", id },
+            )
+          }
+          onMessage={onMessage}
+        />
+      </TodayLook>
     );
   }
   if (open.kind === "new") {
@@ -1384,7 +1410,8 @@ function WorkOrderPage({
   onMessage: (text: string) => void;
   onSettle: (itemId: string) => void;
 }) {
-  const { colors, platform, fontScale, reduceMotion } = useShell();
+  const { colors, platform, fontScale, reduceMotion, look } = useShell();
+  const next = look === "next";
   const status = useShellStatus();
   const reportPhotos = data.media?.reportPhotos;
   const photos = useMemo(
@@ -1622,6 +1649,11 @@ function WorkOrderPage({
     order.status === "closed" && mayReopen(order.status, data.may);
   const actions = pageActions(order.status, data.may);
   const code = codeOf(order);
+  const barFit = useRecordBarFit({
+    code: order.code,
+    ask: ask !== null,
+    more: actions.length > 0,
+  });
   const typeLine = workTypeLine(order, data.subTypes);
   const refused = refusedCardOf(
     order,
@@ -2121,10 +2153,27 @@ function WorkOrderPage({
 
   const pinnedOne =
     pinnedLayout.kind === "one" ? pinnedLayout.action : undefined;
+  // Above the buttons, so they stay where they are as it comes and goes.
+  const barWords =
+    recordBar.primary === "resume" && holdPanel
+      ? holdPanel.resumeConsequence
+      : underBar;
+  const barNote = barWords ? (
+    <HumText
+      type="meta"
+      text={nextPhoneType[platform].checkReason}
+      color={colors.textSecondary}
+      maxScale={large ? pinnedAction.maxScale : undefined}
+      style={styles.centred}
+    >
+      {barWords}
+    </HumText>
+  ) : null;
   const bar =
     step.kind === "activity" ||
     pinnedLayout.kind === "none" ? null : pinnedOne ? (
       <PinnedActionBar style={styles.footerStacked}>
+        {next && pinnedOne === "startBlocked" ? barNote : null}
         {pinnedOne === "changeStatus" || pinnedOne === "reopen" ? (
           <PinnedAction tone="secondary" {...secondaryOf(pinnedOne)} />
         ) : (
@@ -2143,6 +2192,7 @@ function WorkOrderPage({
       </PinnedActionBar>
     ) : (
       <PinnedActionBar style={styles.footerStacked}>
+        {next ? barNote : null}
         <View style={styles.footer}>
           {recordBar.activity ? (
             <ActivityLink
@@ -2165,7 +2215,7 @@ function WorkOrderPage({
           {recordBar.primary ? (
             <View style={styles.fill}>
               <BarPrimary {...primaryOf(recordBar.primary)} />
-              {recordBar.primary === "resume" && holdPanel ? (
+              {recordBar.primary === "resume" && holdPanel && !next ? (
                 <HumText
                   type="meta"
                   color={colors.textSecondary}
@@ -2177,7 +2227,7 @@ function WorkOrderPage({
             </View>
           ) : null}
         </View>
-        {underBar ? (
+        {underBar && !next ? (
           <HumText
             type="meta"
             color={colors.textSecondary}
@@ -2188,6 +2238,272 @@ function WorkOrderPage({
         ) : null}
       </PinnedActionBar>
     );
+  const problem = (
+    <>
+      {order.description ? (
+        <View style={styles.problem}>
+          <HumText type="meta" color={colors.textSecondary}>
+            {words.problem}
+          </HumText>
+          <HumText type="body" color={colors.textPrimary}>
+            {order.description}
+          </HumText>
+          <ProvenanceLines lines={agentSet.problem} />
+        </View>
+      ) : null}
+      {photos?.length && data.media ? (
+        <RequestPhotos
+          key={order.id}
+          ids={photos}
+          content={data.media.content}
+          online={status.connection === "online"}
+        />
+      ) : null}
+      {source ? (
+        <TextButton
+          align="start"
+          label={`${words.followUpOf(codeOf(source), source.title)} · ${workOrderStatusLabels[source.status]}`}
+          onPress={() => onOpen({ kind: "page", id: source.id })}
+        />
+      ) : null}
+    </>
+  );
+  const alerts = (
+    <>
+      {refused.card ? (
+        <RefusedCard
+          card={refused.card}
+          onDiscard={() => data.discard(order)}
+          onSettle={onSettle}
+        />
+      ) : null}
+      <ReviewBanner
+        table="work_order"
+        review={refused.banner}
+        late={data.late("work_order", order.id)}
+        onSettle={onSettle}
+        timeZone={data.timeZone}
+      />
+      {undoBanner ? (
+        <PhoneHoldUndoBar
+          text={undoBanner.text}
+          onUndo={handleUndoHold}
+          onDismiss={() => setUndoBanner(null)}
+        />
+      ) : null}
+      {startError ? <FieldError>{startError}</FieldError> : null}
+    </>
+  );
+  const route = (
+    <>
+      {run ? (
+        <>
+          <RouteCard
+            run={run}
+            open={!isLocked(order.status)}
+            lifted={timeStrip.myTimer.running}
+            assetOf={assetOfCheckpoint}
+          />
+          <Section inset>
+            <InfoRow
+              label={routeRunCopy.allCheckpoints}
+              value={String(run.progress.total)}
+              spoken={`${routeRunCopy.allCheckpoints}, ${run.progress.total}`}
+              onPress={() => setStep({ kind: "checkpoints" })}
+            />
+            <InfoRow plain label={routeRunCopy.assigned} value={plan.lead} />
+            {order.pm?.code ? (
+              <InfoRow
+                plain={!openPm}
+                label={routeRunCopy.fromPm}
+                value={routeRunCopy.fromPmValue(order.pm.code)}
+                onPress={openPm && pmId ? () => openPm(pmId) : undefined}
+              />
+            ) : null}
+          </Section>
+        </>
+      ) : null}
+    </>
+  );
+  const proposals = (
+    <>
+      {data.proposals ? (
+        <WorkOrderProposals
+          proposals={data.proposals}
+          state={agentProposals}
+          code={code}
+          timeZone={data.timeZone}
+          lists={{
+            ...data.schedule,
+            subTypes: data.subTypes,
+            today: siteToday(new Date(), data.timeZone),
+          }}
+          reveal={toProposals}
+          onReveal={(y) =>
+            scroll.current?.scrollTo({ y, animated: !reduceMotion })
+          }
+          onOpenWorkOrder={(id) => onOpen({ kind: "page", id })}
+        />
+      ) : null}
+    </>
+  );
+  const documents = (
+    <>
+      {order.version > 0 ? (
+        <View {...stops.documents}>
+          <WorkOrderDocumentsEntry
+            workOrderId={order.id}
+            code={code}
+            status={order.status}
+          />
+        </View>
+      ) : null}
+    </>
+  );
+  const closeOutPart = (
+    <>
+      {data.closeOut && closing ? (
+        <CloseOutBlock
+          closeOut={data.closeOut}
+          order={order}
+          {...closing}
+          events={events}
+          timeZone={data.timeZone}
+          onContinue={() => setStep({ kind: "closeOut" })}
+          draftOpen={closing.view.state.draftOpen}
+          onConfirmFor={(who) => setStep({ kind: "confirmFor", who })}
+        />
+      ) : null}
+      {data.closeOut &&
+      aiDraft &&
+      aiActive &&
+      order.status !== "cancelled" &&
+      order.status !== "closed" &&
+      (order.status === "complete" || draftDecision.kind !== "own") ? (
+        <CloseOutAiProposal
+          key={`${aiDraft.source_digest}:${aiDraft.attempts}`}
+          closeOut={data.closeOut}
+          order={order}
+          draft={aiDraft}
+          values={closing?.shown ?? null}
+          source={draftSource}
+          siteName={data.siteName}
+          timeZone={data.timeZone}
+          online={status.connection === "online"}
+          mayDecide={draftDecision.kind === "own"}
+          onConfirmFor={openDraftStandIn}
+          onDraftChanged={() => onMessage(closeOutCopy.ai.refusalChanged)}
+          mayKeepFollowUp={mayPlan}
+          waitingFor={
+            draftDecision.kind === "standIn" ? draftDecision.who : undefined
+          }
+        />
+      ) : null}
+      {reviewCloseOut ? (
+        <PrimaryButton
+          label={closeOutCopy.ai.review}
+          tone="secondary"
+          onPress={() => setStep({ kind: "closeOut" })}
+        />
+      ) : null}
+      {refusal && closeOutData ? (
+        <DraftRefusedCard
+          reason={refusal.reason}
+          onDiscard={() => closeOutData.discardDraftRefusal(refusal.id)}
+          onInbox={() => onSettle(refusal.id)}
+        />
+      ) : null}
+    </>
+  );
+  const activityRow = (
+    <>
+      {large && showActivity ? (
+        <ActivityLink
+          row
+          label={activityTabLabel(activity)}
+          onPress={openActivity}
+        />
+      ) : null}
+    </>
+  );
+  const time = (
+    <>
+      <View {...stops.time}>
+        <PhoneTimeStrip
+          strip={timeStrip}
+          startGuarded={startGuarded}
+          startInBar={recordBar.primary === "startTimer"}
+          onStartTimer={handleStartTimer}
+          onStopTimer={() => {
+            if (runningSince)
+              setStep({
+                kind: "stopTimer",
+                startedAt: runningSince,
+              });
+          }}
+          onAddTime={() => setStep({ kind: "manualTime" })}
+        />
+      </View>
+      {order.version > 0 ? (
+        <TimeEntries
+          api={data.time ?? null}
+          workOrderId={order.id}
+          refreshKey={JSON.stringify(
+            sheet.people.flatMap(({ intervals }) =>
+              intervals.filter(({ ended_at }) => ended_at !== null),
+            ),
+          )}
+          mayCorrect={data.may("correctTimeCategory")}
+          online={status.connection === "online"}
+          locked={isLocked(order.status)}
+          categories={data.timeCategories}
+          timeZone={data.timeZone}
+          onCorrected={() => setCostRevision((value) => value + 1)}
+        />
+      ) : null}
+      {mayAddCost ? (
+        <TextButton
+          align="start"
+          label={t("mobile.work-orders.otherCost.open")}
+          onPress={() => setStep({ kind: "otherCost" })}
+        />
+      ) : null}
+    </>
+  );
+  const partsPart = (
+    <>
+      {reservations && (
+        <View {...stops.parts}>
+          <PartsRequired
+            key={[
+              order.id,
+              reservations.siteId,
+              reservations.viewerId ?? reservations.revision,
+              data.may("kitPartReservations"),
+              data.may("reserveParts"),
+              data.may("movePartReservations"),
+              data.may("readSiteRecords"),
+            ].join("-")}
+            source={reservations}
+            pickList={pickList.target}
+            renderPurchase={renderPurchase}
+            order={order}
+            may={data.may}
+            online={status.connection === "online"}
+            open={(id) => onOpen({ kind: "page", id })}
+            timeZone={data.timeZone}
+            people={data.schedule.people}
+            kitQueued={data.kitQueued?.(order.id) ?? false}
+            {...(data.queueKit && {
+              queueKit: (command: PartKitCommand) =>
+                data.queueKit?.(order.id, command) ?? false,
+            })}
+          />
+        </View>
+      )}
+      {step.kind !== "closeOut" ? partMovements : null}
+    </>
+  );
   const parts: Record<WorkOrderPagePart, ReactNode> = {
     nameplate: (
       <View {...stops.top} style={styles.titleBlock}>
@@ -2244,32 +2560,7 @@ function WorkOrderPage({
           </HumText>
         </WorkAssetPlate>
         <ProvenanceLines lines={agentSet.nameplate} />
-        {order.description ? (
-          <View style={styles.problem}>
-            <HumText type="meta" color={colors.textSecondary}>
-              {words.problem}
-            </HumText>
-            <HumText type="body" color={colors.textPrimary}>
-              {order.description}
-            </HumText>
-            <ProvenanceLines lines={agentSet.problem} />
-          </View>
-        ) : null}
-        {photos?.length && data.media ? (
-          <RequestPhotos
-            key={order.id}
-            ids={photos}
-            content={data.media.content}
-            online={status.connection === "online"}
-          />
-        ) : null}
-        {source ? (
-          <TextButton
-            align="start"
-            label={`${words.followUpOf(codeOf(source), source.title)} · ${workOrderStatusLabels[source.status]}`}
-            onPress={() => onOpen({ kind: "page", id: source.id })}
-          />
-        ) : null}
+        {problem}
       </View>
     ),
     exceptions: (
@@ -2279,28 +2570,7 @@ function WorkOrderPage({
             {words.noSignal}
           </HumText>
         ) : null}
-        {refused.card ? (
-          <RefusedCard
-            card={refused.card}
-            onDiscard={() => data.discard(order)}
-            onSettle={onSettle}
-          />
-        ) : null}
-        <ReviewBanner
-          table="work_order"
-          review={refused.banner}
-          late={data.late("work_order", order.id)}
-          onSettle={onSettle}
-          timeZone={data.timeZone}
-        />
-        {undoBanner ? (
-          <PhoneHoldUndoBar
-            text={undoBanner.text}
-            onUndo={handleUndoHold}
-            onDismiss={() => setUndoBanner(null)}
-          />
-        ) : null}
-        {startError ? <FieldError>{startError}</FieldError> : null}
+        {alerts}
       </>
     ),
     lead: (
@@ -2328,33 +2598,7 @@ function WorkOrderPage({
             }
           />
         ) : null}
-        {run ? (
-          <>
-            <RouteCard
-              run={run}
-              open={!isLocked(order.status)}
-              lifted={timeStrip.myTimer.running}
-              assetOf={assetOfCheckpoint}
-            />
-            <Section inset>
-              <InfoRow
-                label={routeRunCopy.allCheckpoints}
-                value={String(run.progress.total)}
-                spoken={`${routeRunCopy.allCheckpoints}, ${run.progress.total}`}
-                onPress={() => setStep({ kind: "checkpoints" })}
-              />
-              <InfoRow plain label={routeRunCopy.assigned} value={plan.lead} />
-              {order.pm?.code ? (
-                <InfoRow
-                  plain={!openPm}
-                  label={routeRunCopy.fromPm}
-                  value={routeRunCopy.fromPmValue(order.pm.code)}
-                  onPress={openPm && pmId ? () => openPm(pmId) : undefined}
-                />
-              ) : null}
-            </Section>
-          </>
-        ) : null}
+        {route}
       </>
     ),
     status: (
@@ -2377,24 +2621,7 @@ function WorkOrderPage({
               : null
           }
         />
-        {data.proposals ? (
-          <WorkOrderProposals
-            proposals={data.proposals}
-            state={agentProposals}
-            code={code}
-            timeZone={data.timeZone}
-            lists={{
-              ...data.schedule,
-              subTypes: data.subTypes,
-              today: siteToday(new Date(), data.timeZone),
-            }}
-            reveal={toProposals}
-            onReveal={(y) =>
-              scroll.current?.scrollTo({ y, animated: !reduceMotion })
-            }
-            onOpenWorkOrder={(id) => onOpen({ kind: "page", id })}
-          />
-        ) : null}
+        {proposals}
       </>
     ),
     strip:
@@ -2459,66 +2686,8 @@ function WorkOrderPage({
     ),
     execution: (
       <>
-        {order.version > 0 ? (
-          <View {...stops.documents}>
-            <WorkOrderDocumentsEntry
-              workOrderId={order.id}
-              code={code}
-              status={order.status}
-            />
-          </View>
-        ) : null}
-        {data.closeOut && closing ? (
-          <CloseOutBlock
-            closeOut={data.closeOut}
-            order={order}
-            {...closing}
-            events={events}
-            timeZone={data.timeZone}
-            onContinue={() => setStep({ kind: "closeOut" })}
-            draftOpen={closing.view.state.draftOpen}
-            onConfirmFor={(who) => setStep({ kind: "confirmFor", who })}
-          />
-        ) : null}
-        {data.closeOut &&
-        aiDraft &&
-        aiActive &&
-        order.status !== "cancelled" &&
-        order.status !== "closed" &&
-        (order.status === "complete" || draftDecision.kind !== "own") ? (
-          <CloseOutAiProposal
-            key={`${aiDraft.source_digest}:${aiDraft.attempts}`}
-            closeOut={data.closeOut}
-            order={order}
-            draft={aiDraft}
-            values={closing?.shown ?? null}
-            source={draftSource}
-            siteName={data.siteName}
-            timeZone={data.timeZone}
-            online={status.connection === "online"}
-            mayDecide={draftDecision.kind === "own"}
-            onConfirmFor={openDraftStandIn}
-            onDraftChanged={() => onMessage(closeOutCopy.ai.refusalChanged)}
-            mayKeepFollowUp={mayPlan}
-            waitingFor={
-              draftDecision.kind === "standIn" ? draftDecision.who : undefined
-            }
-          />
-        ) : null}
-        {reviewCloseOut ? (
-          <PrimaryButton
-            label={closeOutCopy.ai.review}
-            tone="secondary"
-            onPress={() => setStep({ kind: "closeOut" })}
-          />
-        ) : null}
-        {refusal && closeOutData ? (
-          <DraftRefusedCard
-            reason={refusal.reason}
-            onDiscard={() => closeOutData.discardDraftRefusal(refusal.id)}
-            onInbox={() => onSettle(refusal.id)}
-          />
-        ) : null}
+        {documents}
+        {closeOutPart}
         {large &&
         pinnedOne !== undefined &&
         (underBar || (recordBar.primary && recordBar.secondary)) ? (
@@ -2533,53 +2702,8 @@ function WorkOrderPage({
             ) : null}
           </View>
         ) : null}
-        {large && showActivity ? (
-          <ActivityLink
-            row
-            label={activityTabLabel(activity)}
-            onPress={openActivity}
-          />
-        ) : null}
-        <View {...stops.time}>
-          <PhoneTimeStrip
-            strip={timeStrip}
-            startGuarded={startGuarded}
-            startInBar={recordBar.primary === "startTimer"}
-            onStartTimer={handleStartTimer}
-            onStopTimer={() => {
-              if (runningSince)
-                setStep({
-                  kind: "stopTimer",
-                  startedAt: runningSince,
-                });
-            }}
-            onAddTime={() => setStep({ kind: "manualTime" })}
-          />
-        </View>
-        {order.version > 0 ? (
-          <TimeEntries
-            api={data.time ?? null}
-            workOrderId={order.id}
-            refreshKey={JSON.stringify(
-              sheet.people.flatMap(({ intervals }) =>
-                intervals.filter(({ ended_at }) => ended_at !== null),
-              ),
-            )}
-            mayCorrect={data.may("correctTimeCategory")}
-            online={status.connection === "online"}
-            locked={isLocked(order.status)}
-            categories={data.timeCategories}
-            timeZone={data.timeZone}
-            onCorrected={() => setCostRevision((value) => value + 1)}
-          />
-        ) : null}
-        {mayAddCost ? (
-          <TextButton
-            align="start"
-            label={t("mobile.work-orders.otherCost.open")}
-            onPress={() => setStep({ kind: "otherCost" })}
-          />
-        ) : null}
+        {activityRow}
+        {time}
         {order.readiness.length > 0 || mayChooseChecksOf(order, data.may) ? (
           <View {...stops.readiness}>
             <ReadinessGroup
@@ -2592,36 +2716,7 @@ function WorkOrderPage({
             />
           </View>
         ) : null}
-        {reservations && (
-          <View {...stops.parts}>
-            <PartsRequired
-              key={[
-                order.id,
-                reservations.siteId,
-                reservations.viewerId ?? reservations.revision,
-                data.may("kitPartReservations"),
-                data.may("reserveParts"),
-                data.may("movePartReservations"),
-                data.may("readSiteRecords"),
-              ].join("-")}
-              source={reservations}
-              pickList={pickList.target}
-              renderPurchase={renderPurchase}
-              order={order}
-              may={data.may}
-              online={status.connection === "online"}
-              open={(id) => onOpen({ kind: "page", id })}
-              timeZone={data.timeZone}
-              people={data.schedule.people}
-              kitQueued={data.kitQueued?.(order.id) ?? false}
-              {...(data.queueKit && {
-                queueKit: (command: PartKitCommand) =>
-                  data.queueKit?.(order.id, command) ?? false,
-              })}
-            />
-          </View>
-        )}
-        {step.kind !== "closeOut" ? partMovements : null}
+        {partsPart}
       </>
     ),
     rest: (
@@ -2805,6 +2900,202 @@ function WorkOrderPage({
       </>
     ),
   };
+  const place = data.places.find(
+    ({ id }) => id === (asset?.location_id ?? order.location_id),
+  );
+  const heldFrom = holdPanel?.fromStatus ?? null;
+  const started = hasStarted(order.status, heldFrom);
+  const checkRows = checkRowsOf(data, order);
+  const checks = nextChecksOf(order, checkRows, {
+    started,
+    startLocked: recordBar.primary === "startBlocked",
+    parts: Boolean(reservations),
+  });
+  const readinessPart = (kind: "panel" | "row" | "section") => (
+    <ReadinessPanel
+      kind={kind}
+      heading={readinessHeading(order.readiness, started)}
+      checks={checks}
+      added={addedLinesOf(order, checkRows)}
+      target={stops.readiness}
+      headingRef={readinessTitle}
+      extra={({ check }) =>
+        check === "tools_or_contractor_booked" ? (
+          <ServiceBookings data={data} order={order} />
+        ) : null
+      }
+      onAct={(check, does) =>
+        does === "mark"
+          ? markMet(check)
+          : does === "setBack"
+            ? setStep({ kind: "setBack", check })
+            : showSection("parts")
+      }
+      onChoose={
+        mayChooseChecksOf(order, data.may)
+          ? () => setStep({ kind: "checks" })
+          : null
+      }
+    />
+  );
+  const pill = workOrderPill(order.sync, order.media);
+  const nextStepPart = nextStep ? (
+    <NextStepCard
+      sentence={nextStep}
+      lifted={timeStrip.myTimer.running}
+      jump={
+        currentStep
+          ? {
+              number: currentStep.number,
+              open: () => goToChecklist(currentStep.step.id),
+            }
+          : null
+      }
+    />
+  ) : null;
+  // A held start says why in the bar, at every text size.
+  const restNote = recordBar.primary === "startBlocked" ? null : underBar;
+  const nextParts = (): Record<NextPagePart, ReactNode> => ({
+    title: (
+      <View {...stops.top}>
+        <RecordTitle
+          code={
+            barFit.id === "title"
+              ? { text: unbroken(code), given: order.code !== null }
+              : null
+          }
+          title={order.title}
+          titleRef={arrival.title}
+          status={order.status}
+          note={statusNoteOf(order, place?.name ?? null)}
+        >
+          <ProvenanceLines lines={agentSet.nameplate} />
+        </RecordTitle>
+      </View>
+    ),
+    cancelled: (
+      <CancelledCard
+        line={statusLine(order, events, data.timeZone)}
+        reason={cancelReasonOf(events)}
+      />
+    ),
+    exceptions: (
+      <>
+        {pill && !refused.card && !refused.banner ? (
+          <SyncLine
+            pill={
+              order.sync === "saved_on_device"
+                ? { ...pill, label: words.noSignal, reason: null }
+                : pill
+            }
+          />
+        ) : null}
+        {alerts}
+      </>
+    ),
+    machine: asset ? (
+      <MachinePanel
+        asset={asset}
+        type={data.assetTypes.find((t) => t.id === asset.asset_type_id) ?? null}
+      />
+    ) : (
+      <PlaceRow
+        text={
+          run
+            ? routeRunCopy.line(
+                place?.path ?? routeCopy.locationUnknown,
+                order.pm?.due_on ? routeDayText(order.pm.due_on) : null,
+              )
+            : (place?.name ?? words.none)
+        }
+      />
+    ),
+    hold: holdPanel ? (
+      <>
+        <PhoneHoldPanel panel={holdPanel} />
+        {large && pinnedOne === "resume" ? (
+          <HumText type="body" color={colors.textSecondary}>
+            {holdPanel.resumeConsequence}
+          </HumText>
+        ) : null}
+      </>
+    ) : (
+      nextStepPart
+    ),
+    nextStep: nextStepPart,
+    route,
+    readiness: readinessPart("panel"),
+    ready: readinessPart("row"),
+    checks: readinessPart("section"),
+    facts: (
+      <RecordFacts
+        facts={recordFactsOf({
+          order,
+          events,
+          timeZone: data.timeZone,
+          now: Date.parse(nowIso),
+          where:
+            run || !place || (!asset && place.path === place.name)
+              ? null
+              : place.path,
+          plan,
+          route: Boolean(run),
+          typeLine,
+          breakIn: data.week?.breakIn?.has(order.id) === true,
+          actions: actions.map(({ id }) => id),
+        })}
+        onOpen={(opens) =>
+          opens === "planSection" ? showSection("plan") : pickAction(opens)
+        }
+      />
+    ),
+    problem:
+      order.description || (photos?.length && data.media) || source ? (
+        <View style={styles.titleBlock}>{problem}</View>
+      ) : null,
+    proposals,
+    checklist: parts.checklist,
+    documents,
+    closeOut: closeOutPart,
+    barRest: (
+      <>
+        {large &&
+        pinnedOne !== undefined &&
+        (restNote || (recordBar.primary && recordBar.secondary)) ? (
+          <View>
+            {restNote ? (
+              <HumText type="body" color={colors.textSecondary}>
+                {restNote}
+              </HumText>
+            ) : null}
+            {recordBar.primary && recordBar.secondary ? (
+              <TextButton align="start" {...secondaryOf(recordBar.secondary)} />
+            ) : null}
+          </View>
+        ) : null}
+        {activityRow}
+      </>
+    ),
+    time,
+    parts: partsPart,
+    cost: parts.strip,
+    history: parts.history,
+    rest: parts.rest,
+  });
+  const drawn = next ? nextParts() : null;
+  const pageParts = drawn
+    ? nextPageOrder({
+        status: order.status,
+        unmet: unmetChecks(order.readiness).length,
+      }).map((part) => (
+        // The checks keep their place in the tree, so an open list stays open.
+        <Fragment key={part === "ready" ? "readiness" : part}>
+          {drawn[part]}
+        </Fragment>
+      ))
+    : WORK_ORDER_PAGE.map((part) => (
+        <Fragment key={part}>{parts[part]}</Fragment>
+      ));
   const showingActivity =
     step.kind === "activity" && (data.audit || activity.thread);
   const openCheckpoint =
@@ -2883,58 +3174,76 @@ function WorkOrderPage({
         pointerEvents={covered ? "none" : "auto"}
         style={[styles.fill, { backgroundColor: colors.canvas }]}
       >
-        <ScreenBar
-          kind="screen"
-          title={
-            passedCode && !showingActivity && order.code
-              ? unbroken(order.code)
-              : null
-          }
-          titleIsLabel
-          back={
-            step.kind === "activity"
-              ? {
-                  label: fromCheckpoint
-                    ? routeRunCopy.position(
-                        fromCheckpoint.number,
-                        run?.progress.total ?? 0,
-                      )
-                    : activityFrom
-                      ? routeRunCopy.allCheckpoints
-                      : unbroken(barCodeOf(order)),
-                  onPress: back,
-                }
-              : {
-                  label: backLabelOf({
-                    fromToday,
-                    fromInbox,
-                    fromPm,
-                    returnLabel,
-                  }),
-                  onPress: onClose,
-                }
-          }
-          trailing={
-            step.kind !== "activity" ? (
-              <View style={styles.barControls}>
-                {ask?.trigger(true)}
-                <Press
-                  label={t("mobile.assetSections.go")}
-                  onPress={() => setStep({ kind: "sections" })}
-                  style={styles.indexButton}
-                >
-                  <Icon name="contents" color={colors.textPrimary} size={22} />
-                </Press>
-                {actions.length > 0 ? (
-                  <MoreControl
-                    label={t("mobile.work-orders.WorkOrdersScreen.more")}
-                    onPress={openMore}
-                  />
-                ) : null}
-              </View>
-            ) : undefined
-          }
-        />
+        {next && step.kind !== "activity" ? (
+          <RecordBar
+            code={unbroken(code)}
+            fit={barFit}
+            back={{
+              label: backLabelOf({ fromToday, fromInbox, fromPm, returnLabel }),
+              onPress: onClose,
+            }}
+            ask={ask?.trigger(true)}
+            onSections={() => setStep({ kind: "sections" })}
+            onMore={actions.length > 0 ? openMore : null}
+          />
+        ) : (
+          <ScreenBar
+            kind="screen"
+            title={
+              passedCode && !showingActivity && order.code
+                ? unbroken(order.code)
+                : null
+            }
+            titleIsLabel
+            back={
+              step.kind === "activity"
+                ? {
+                    label: fromCheckpoint
+                      ? routeRunCopy.position(
+                          fromCheckpoint.number,
+                          run?.progress.total ?? 0,
+                        )
+                      : activityFrom
+                        ? routeRunCopy.allCheckpoints
+                        : unbroken(barCodeOf(order)),
+                    onPress: back,
+                  }
+                : {
+                    label: backLabelOf({
+                      fromToday,
+                      fromInbox,
+                      fromPm,
+                      returnLabel,
+                    }),
+                    onPress: onClose,
+                  }
+            }
+            trailing={
+              step.kind !== "activity" ? (
+                <View style={styles.barControls}>
+                  {ask?.trigger(true)}
+                  <Press
+                    label={t("mobile.assetSections.go")}
+                    onPress={() => setStep({ kind: "sections" })}
+                    style={styles.indexButton}
+                  >
+                    <Icon
+                      name="contents"
+                      color={colors.textPrimary}
+                      size={22}
+                    />
+                  </Press>
+                  {actions.length > 0 ? (
+                    <MoreControl
+                      label={t("mobile.work-orders.WorkOrdersScreen.more")}
+                      onPress={openMore}
+                    />
+                  ) : null}
+                </View>
+              ) : undefined
+            }
+          />
+        )}
         {ask?.strip}
         <PinnedBarScope bar={bar}>
           {(clearance) => {
@@ -2953,6 +3262,12 @@ function WorkOrderPage({
                 keyboardShouldPersistTaps="handled"
                 automaticallyAdjustKeyboardInsets={ios}
                 scrollEventThrottle={64}
+                // What a person is reading stays put when a part above it changes.
+                maintainVisibleContentPosition={
+                  next && !showingActivity
+                    ? { minIndexForVisible: 0 }
+                    : undefined
+                }
                 onTouchStart={pickList.stop}
                 onContentSizeChange={pickList.follow}
                 onLayout={(e) => {
@@ -2960,6 +3275,7 @@ function WorkOrderPage({
                 }}
                 onScroll={(e) => {
                   view.current.offset = e.nativeEvent.contentOffset.y;
+                  if (next) return;
                   const beyond =
                     view.current.offset >=
                     (stops.index.get("top")?.y ?? 0) + view.current.codeBottom;
@@ -2977,9 +3293,7 @@ function WorkOrderPage({
                     }
                   />
                 ) : (
-                  WORK_ORDER_PAGE.map((part) => (
-                    <Fragment key={part}>{parts[part]}</Fragment>
-                  ))
+                  pageParts
                 )}
               </ScrollView>
             );
@@ -3403,12 +3717,19 @@ function RefusedCard({
   onDiscard: () => void;
   onSettle: (itemId: string) => void;
 }) {
-  const { colors } = useShell();
+  const { colors, look } = useShell();
   const { settleId } = card;
   return (
     <View
       accessibilityRole="alert"
-      style={[styles.refused, { backgroundColor: colors.redlineBg }]}
+      style={[
+        styles.refused,
+        { backgroundColor: colors.redlineBg },
+        look === "next" && [
+          styles.nextRefused,
+          { borderColor: colors.redline },
+        ],
+      ]}
     >
       <View style={styles.refusedTitle}>
         <Icon name="alert" size={18} color={colors.redlineText} />
@@ -3595,12 +3916,14 @@ function StatusHistory({
   events: readonly WorkOrderEvent[];
   timeZone: string;
 }) {
-  const { colors } = useShell();
+  const { colors, look } = useShell();
+  const next = look === "next";
   return order.status === "cancelled" ? (
     <View style={styles.historyBox}>
       <HumText
         type="meta"
-        mono
+        mono={!next}
+        tabular={next}
         color={colors.textMuted}
         maxScale={recordTextMaxScale}
       >
@@ -3641,7 +3964,8 @@ function StatusHistory({
               {s.offline ? (
                 <HumText
                   type="meta"
-                  mono
+                  mono={!next}
+                  tabular={next}
                   color={colors.textMuted}
                   maxScale={recordTextMaxScale}
                 >
@@ -3650,7 +3974,8 @@ function StatusHistory({
               ) : null}
               <HumText
                 type="meta"
-                mono
+                mono={!next}
+                tabular={next}
                 color={colors.textSecondary}
                 maxScale={recordTextMaxScale}
               >
@@ -3662,6 +3987,64 @@ function StatusHistory({
       })}
     </View>
   );
+}
+
+function checkRowsOf(data: PhoneWorkOrders, order: WorkOrderNode) {
+  // WO rule 8 (#159): on assigned work a Technician marks Permit or lockout
+  // only when the work is theirs.
+  const marks = mayMarkCheckOn(
+    order,
+    "permit_or_lockout",
+    data.personId,
+    data.schedule.crews,
+    data.roles,
+  );
+  const may = (action: Action) =>
+    data.may(action) && (action !== "markPermitOrLockoutCheck" || marks);
+  return readinessRowsOf(order, may, data.timeZone);
+}
+
+function ServiceBookings({
+  data,
+  order,
+}: {
+  data: PhoneWorkOrders;
+  order: WorkOrderNode;
+}) {
+  const { colors } = useShell();
+  const [bookings, setBookings] = useState<WorkOrderServiceBooking[]>([]);
+  const loadBookings = data.serviceBookings;
+  useEffect(() => {
+    setBookings([]);
+    if (order.purchase_services_booked == null || !loadBookings) return;
+    const controller = new AbortController();
+    void loadBookings(order.id, controller.signal).then((answer) => {
+      if (!controller.signal.aborted && answer.kind === "ok")
+        setBookings(answer.value);
+    });
+    return () => controller.abort();
+  }, [order.id, order.purchase_services_booked, order.version, loadBookings]);
+  return bookings.map((booking) => (
+    <View key={booking.key}>
+      {!booking.dispatched && (
+        <HumText type="meta" color={colors.textSecondary}>
+          {directPurchaseCopy.waitingDispatch}
+        </HumText>
+      )}
+      {!booking.dated && (
+        <HumText type="meta" color={colors.textSecondary}>
+          {directPurchaseCopy.waitingDate}
+        </HumText>
+      )}
+      {booking.order_id && (
+        <PurchaseOrderLink
+          id={booking.order_id}
+          code={booking.order_code}
+          allocated={booking.allocated}
+        />
+      )}
+    </View>
+  ));
 }
 
 /**
@@ -3685,30 +4068,7 @@ function ReadinessGroup({
   onChoose: () => void;
 }) {
   const { colors } = useShell();
-  // WO rule 8 (#159): on assigned work a Technician marks Permit or lockout
-  // only when the work is theirs.
-  const marks = mayMarkCheckOn(
-    order,
-    "permit_or_lockout",
-    data.personId,
-    data.schedule.crews,
-    data.roles,
-  );
-  const may = (action: Action) =>
-    data.may(action) && (action !== "markPermitOrLockoutCheck" || marks);
-  const rows = readinessRowsOf(order, may, data.timeZone);
-  const [bookings, setBookings] = useState<WorkOrderServiceBooking[]>([]);
-  const loadBookings = data.serviceBookings;
-  useEffect(() => {
-    setBookings([]);
-    if (order.purchase_services_booked == null || !loadBookings) return;
-    const controller = new AbortController();
-    void loadBookings(order.id, controller.signal).then((answer) => {
-      if (!controller.signal.aborted && answer.kind === "ok")
-        setBookings(answer.value);
-    });
-    return () => controller.abort();
-  }, [order.id, order.purchase_services_booked, order.version, loadBookings]);
+  const rows = checkRowsOf(data, order);
   const choose = mayChooseChecksOf(order, data.may);
   if (rows.length === 0 && !choose) return null;
   return (
@@ -3743,28 +4103,9 @@ function ReadinessGroup({
             >
               {row.state}
             </HumText>
-            {row.check === "tools_or_contractor_booked" &&
-              bookings.map((booking) => (
-                <View key={booking.key}>
-                  {!booking.dispatched && (
-                    <HumText type="meta" color={colors.textSecondary}>
-                      {directPurchaseCopy.waitingDispatch}
-                    </HumText>
-                  )}
-                  {!booking.dated && (
-                    <HumText type="meta" color={colors.textSecondary}>
-                      {directPurchaseCopy.waitingDate}
-                    </HumText>
-                  )}
-                  {booking.order_id && (
-                    <PurchaseOrderLink
-                      id={booking.order_id}
-                      code={booking.order_code}
-                      allocated={booking.allocated}
-                    />
-                  )}
-                </View>
-              ))}
+            {row.check === "tools_or_contractor_booked" ? (
+              <ServiceBookings data={data} order={order} />
+            ) : null}
             {row.by ? (
               <HumText type="meta" color={colors.textMuted}>
                 {row.by}
@@ -3987,7 +4328,7 @@ function MoveSheet({
   onPutOnHold?: () => void;
   onClose: () => void;
 }) {
-  const { colors, platform, fontScale, reduceMotion } = useShell();
+  const { colors, platform, fontScale, reduceMotion, look } = useShell();
   const topInset = useTopInset();
   const bottomInset = useBottomInset();
   const { height } = useWindowDimensions();
@@ -4049,7 +4390,12 @@ function MoveSheet({
           ) : (
             <>
               {ios ? null : (
-                <HumText type="meta" mono color={colors.textSecondary}>
+                <HumText
+                  type="meta"
+                  mono={look !== "next"}
+                  tabular={look === "next"}
+                  color={colors.textSecondary}
+                >
                   {words.moveMeta(
                     code,
                     order.status,
@@ -4266,7 +4612,7 @@ function ReasonScreen({
   onCancel: () => void;
   onSubmit: (reason: string) => MoveResult;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, look } = useShell();
   const [reason, setReason] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const text = reasonScreenOf(move, code, to, offDay);
@@ -4294,7 +4640,12 @@ function ReasonScreen({
       onSubmit={submit}
     >
       {platform === "ios" ? null : (
-        <HumText type="meta" mono color={colors.textSecondary}>
+        <HumText
+          type="meta"
+          mono={look !== "next"}
+          tabular={look === "next"}
+          color={colors.textSecondary}
+        >
           {meta}
         </HumText>
       )}
@@ -4463,7 +4814,7 @@ function PlanScreen({
   /** False when what came after the save (the move) didn't go through. */
   onSaved: () => boolean;
 }) {
-  const { colors } = useShell();
+  const { colors, look } = useShell();
   const [form, setForm] = useState<PlanForm>(() => planFormOf(order));
   const [problem, setProblem] = useState<string | null>(null);
   const set = (next: PlanForm) => {
@@ -4573,6 +4924,7 @@ function PlanScreen({
           style={[
             styles.groupBox,
             { backgroundColor: colors.surface, borderColor: colors.hairline },
+            look === "next" && styles.nextBox,
           ]}
         >
           {otherWorkers.map((p, i) => {
@@ -4584,6 +4936,7 @@ function PlanScreen({
                     style={[
                       styles.divider,
                       { backgroundColor: colors.hairline },
+                      look === "next" && styles.nextDivider,
                     ]}
                   />
                 ) : null}
@@ -4680,9 +5033,16 @@ function PlanScreen({
               style={[
                 styles.chip,
                 styles.floorChip,
+                look === "next" && styles.nextChip,
                 {
                   borderColor:
-                    form.day === d.day ? colors.textPrimary : colors.hairline,
+                    form.day === d.day
+                      ? look === "next"
+                        ? colors.focus
+                        : colors.textPrimary
+                      : look === "next"
+                        ? colors.controlLine
+                        : colors.hairline,
                   backgroundColor:
                     form.day === d.day
                       ? colors.surfaceElevated
@@ -4748,7 +5108,7 @@ export function UrgencyList({
   error: string | null;
   onChange: (urgency: Urgency) => void;
 }) {
-  const { colors } = useShell();
+  const { colors, look } = useShell();
   return (
     <View style={styles.field}>
       <HumText type="body" color={colors.textSecondary}>
@@ -4763,13 +5123,18 @@ export function UrgencyList({
             backgroundColor: colors.surface,
             borderColor: error ? colors.redline : colors.hairline,
           },
+          look === "next" && styles.nextBox,
         ]}
       >
         {urgencies.map((u, i) => (
           <View key={u}>
             {i > 0 ? (
               <View
-                style={[styles.divider, { backgroundColor: colors.hairline }]}
+                style={[
+                  styles.divider,
+                  { backgroundColor: colors.hairline },
+                  look === "next" && styles.nextDivider,
+                ]}
               />
             ) : null}
             <Press
@@ -5432,7 +5797,7 @@ function Group({
   note?: string | null;
   children: ReactNode;
 }) {
-  const { colors } = useShell();
+  const { colors, look } = useShell();
   const items = Children.toArray(children).filter(isValidElement);
   return (
     <View {...target} style={styles.group}>
@@ -5455,13 +5820,18 @@ function Group({
         style={[
           styles.groupBox,
           { backgroundColor: colors.surface, borderColor: colors.hairline },
+          look === "next" && styles.nextBox,
         ]}
       >
         {items.map((child, i) => (
           <View key={child.key}>
             {i > 0 ? (
               <View
-                style={[styles.divider, { backgroundColor: colors.hairline }]}
+                style={[
+                  styles.divider,
+                  { backgroundColor: colors.hairline },
+                  look === "next" && styles.nextDivider,
+                ]}
               />
             ) : null}
             {child}
@@ -5744,7 +6114,8 @@ export function Input({
   inputRef?: React.Ref<import("react-native").TextInputInstance>;
   preserveCase?: boolean;
 }) {
-  const { colors } = useShell();
+  const { colors, look } = useShell();
+  const next = look === "next";
   const [focused, setFocused] = useState(false);
   return (
     <View style={styles.field}>
@@ -5774,6 +6145,7 @@ export function Input({
         style={[
           styles.input,
           multiline && styles.multiline,
+          next && styles.nextField,
           {
             color: colors.textPrimary,
             backgroundColor:
@@ -5785,6 +6157,10 @@ export function Input({
                   ? colors.focus
                   : colors.hairline,
           },
+          next &&
+            !error &&
+            !invalid &&
+            !focused && { borderColor: colors.controlLine },
         ]}
       />
       {error ? (
@@ -5817,7 +6193,8 @@ export function Choice<T extends string | null>({
   onChange: (value: T) => void;
   disabled?: boolean;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, look } = useShell();
+  const next = look === "next";
   const ios = platform === "ios";
   const [open, setOpen] = useState(false);
   const chosen = options.find((o) => o.value === value);
@@ -5843,13 +6220,16 @@ export function Choice<T extends string | null>({
           styles.input,
           styles.inline,
           !ios && styles.outlined,
+          next && styles.nextField,
           {
             backgroundColor: disabled ? colors.surfaceSubtle : colors.surface,
             borderColor: error
               ? colors.redline
-              : ios
-                ? colors.hairline
-                : colors.hairlineStrong,
+              : next
+                ? colors.controlLine
+                : ios
+                  ? colors.hairline
+                  : colors.hairlineStrong,
           },
         ]}
       >
@@ -5861,7 +6241,12 @@ export function Choice<T extends string | null>({
             {chosen?.label ?? placeholder ?? ""}
           </HumText>
           {chosen?.sub ? (
-            <HumText type="meta" mono color={colors.textSecondary}>
+            <HumText
+              type="meta"
+              mono={!next}
+              tabular={next}
+              color={colors.textSecondary}
+            >
               {chosen.sub}
             </HumText>
           ) : null}
@@ -5967,6 +6352,24 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   divider: { height: StyleSheet.hairlineWidth, marginLeft: spacing.md },
+  // The rows' own padding and this make a card's 16.
+  nextBox: {
+    borderWidth: 1,
+    borderRadius: nextPhoneSizes.card.radius,
+    paddingHorizontal: spacing.unit,
+  },
+  nextDivider: {
+    height: 1,
+    marginLeft: -spacing.unit,
+    marginRight: -spacing.unit,
+  },
+  nextField: { borderWidth: 1 },
+  nextChip: { borderWidth: 1, borderRadius: nextPhoneSizes.check.buttonRadius },
+  nextRefused: {
+    borderWidth: 1,
+    borderRadius: nextPhoneSizes.card.radius,
+    padding: nextPhoneSizes.panel.padding,
+  },
   row: {
     flexDirection: "row",
     alignItems: "center",
