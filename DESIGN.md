@@ -477,7 +477,7 @@ These are arrangements. What each page shows, who sees it and the actions on it 
 
 **Backlog and a report people built.** The measure, its figure and how it is counted come first. Filters are one row of controls that wraps, not a stacked card, with `Clear filters` at its end. Then the bars, then the records with the columns the person chose. The primary action, if there is one, is the only filled button.
 
-**Library.** `Views and reports` stays a dialog. Its `Reports` tab becomes a table: `Name`, `Owner`, `Folder` and `Tags`, then `More`. Views and templates have no folder or tags, so those tabs stay lists, one `40px` row each with `1px` lines between them. The name opens the report, a favourite has its icon beside the name, and shared reports say who owns them. No thumbnails. Its three tabs, search and filters stay. It is up to `880px` wide.
+**Library.** `Views and reports` stays a dialog. Its `Reports` tab becomes a table: `Name`, `Owner`, `Folder` and `Tags`, then `More`. Views and templates have no folder or tags, so those tabs stay lists, one `40px` row each (`44px` below `768px`) with `1px` lines between them. The name opens the report, a favourite has its icon beside the name, and shared reports say who owns them. No thumbnails. Its three tabs, search and filters stay. It is up to `880px` wide.
 
 **Builder.** The canvas keeps its 12 columns, with the settings panel on the right. Changes show on the real chart at its real size.
 
@@ -501,7 +501,7 @@ These are arrangements. What each page shows, who sees it and the actions on it 
 | Missing reading | A gap, and words in the figures |
 | Unfinished period | Dashed, with `so far` on the chart and in the figures |
 | Nothing due | The words for it, never `0%` |
-| No connection | The last figures stay, with when they loaded. On the web, controls that need the server are disabled |
+| No connection | The last figures stay, with when they loaded. Controls that are hidden or disabled without a connection today stay that way |
 | Long names | Wrap in a table, cut on an axis with the full name in the figures |
 
 **Phones.** Reports, PM compliance and Backlog keep today's order and way in. Each section is a grouped card (*Phones*, above) with the chart first and its figures beneath. Filters keep their sheets, and the active ones stay on the page. Large text stacks the figures; it never shrinks them. Saved reports open to read. Building one stays on the web.
@@ -2773,7 +2773,7 @@ A crew, an asset, or a reader’s part of the site never shows a target or a sta
 - **Part of the site.** `PM compliance · assets you can read · last 30 days`, `85%`, `Targets apply to the whole site`, `22 of 26 due cycles were done on time. This covers 6 of the site’s 31 assets. Cycles on the other assets are not counted or listed here.` Not built yet: access always covers a whole site. Build this with the first feature that lets a person read only part of one.
 - **Loading.** A static skeleton in the shape of the report. A change of range keeps the old numbers until the new ones arrive.
 - **Error.** The redline `Load failed` pill, `Couldn’t load PM compliance`, `Nothing was changed. The range stays at Last 30 days.` and `Try again`. A failed sheet says so inside the sheet.
-- **Offline.** `No connection · loaded 12 Dec 2026, 09:12` (two lines on phones). The last numbers, target and state stay, the card is flat because the numbers are not fresh, the `5 more…` sentence is left out, and the range control is hidden on phones and disabled on the web. Cycles not loaded before show the shared offline load state.
+- **Offline.** `No connection · loaded 12 Dec 2026, 09:12` (two lines on phones). The last numbers, target and state stay, the card is flat because the numbers are not fresh, the `5 more…` sentence is left out, and the range control is hidden. Cycles not loaded before show the shared offline load state.
 - **Long text.** Names and reasons wrap; nothing is cut.
 
 **Responsive (web).** Standard text size.
