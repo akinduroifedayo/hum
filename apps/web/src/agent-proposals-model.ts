@@ -70,7 +70,6 @@ export function mayReadProposals(
   return held.some((role) => role !== "Requester");
 }
 
-/** A field as the record shows it, in the record's own words. */
 /** Whether a field holds nothing, so its words say so instead of a value. */
 export function isEmptyValue(value: ProposalValue | null): boolean {
   const v = value?.value ?? null;
@@ -78,6 +77,7 @@ export function isEmptyValue(value: ProposalValue | null): boolean {
   return value?.names.length === 0 && value.parts?.length === 0;
 }
 
+/** A field as the record shows it, in the record's own words. */
 export function valueText(
   field: AgentProposalField,
   value: ProposalValue | null,

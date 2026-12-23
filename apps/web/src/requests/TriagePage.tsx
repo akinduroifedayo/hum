@@ -887,7 +887,6 @@ function RequestSheet({
   assetType: { drawing: string | null } | null;
   place: string;
   readAddress?: (requestId: string) => Promise<TriageResultOf<string | null>>;
-  /** The page keeps Approve, Merge and Reject at its foot. */
   /** Why the open panel's choice wasn't saved. */
   problem: ReactNode;
   placeShort: string;
