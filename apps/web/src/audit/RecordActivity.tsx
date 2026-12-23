@@ -277,7 +277,10 @@ export function useRecordActivity(
       dispatch({ type: "more", key });
       fetchPage(true);
     },
-    retry: () => setReloads((n) => n + 1),
+    retry: () => {
+      setReloads((n) => n + 1);
+      if (lookIsNext() && thread?.failed) thread.reload();
+    },
     onOpenTrail:
       onOpenTrail && table !== "pm"
         ? () => onOpenTrail({ id: recordId, table, label })
@@ -512,7 +515,14 @@ export function RecordActivity({
   const resizeLabel = t(wide ? "web.activity.narrow" : "web.activity.wide");
   const headRef = useRef<HTMLDivElement>(null);
   const thread = activity.thread;
-  const showComments = thread && (kind === null || kind === "Comments");
+  // When both reads fail, one failure shows, with one Try again for both.
+  const bothFailed =
+    lookIsNext() &&
+    state.status === "failed" &&
+    !!thread?.failed &&
+    !thread.rows;
+  const showComments =
+    thread && !bothFailed && (kind === null || kind === "Comments");
   const combined = commentActivity(
     kind === "Comments" ? [] : state.entries,
     showComments ? thread.comments : [],
@@ -734,9 +744,6 @@ export function RecordActivity({
         </div>
       </>
     );
-  // One failure for the panel, with one Try again for both reads.
-  const threadFailed =
-    lookIsNext() && entriesFailed && !!thread?.failed && !thread.rows;
   const entriesFailure = entriesFailed ? (
     <div className="at-rail-failed" role="alert">
       <p>{words.activityFailed}</p>
@@ -744,10 +751,7 @@ export function RecordActivity({
         <button
           type="button"
           className="hum-btn hum-btn--secondary"
-          onClick={() => {
-            activity.retry();
-            if (threadFailed) thread?.reload();
-          }}
+          onClick={activity.retry}
         >
           {words.tryAgain}
         </button>
@@ -786,9 +790,7 @@ export function RecordActivity({
   return (
     <>
       {head}
-      {showComments && !threadFailed ? (
-        <CommentThreadState thread={thread} />
-      ) : null}
+      {showComments ? <CommentThreadState thread={thread} /> : null}
       {/* Beside a thread too, shown or hidden by the Kind (asset Work). */}
       {entriesFailure}
       {controls.withdrawError ? (
