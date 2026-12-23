@@ -672,13 +672,6 @@
   font-weight: 650;
   color: var(--text-secondary);
 }
-.settings-nav .settings-item {
-  font-size: 14px;
-  font-weight: 510;
-}
-.settings-nav .settings-item.is-current {
-  font-weight: 600;
-}
 .pri-table .pri-select {
   font-weight: 560;
   border-color: var(--border-hairline);

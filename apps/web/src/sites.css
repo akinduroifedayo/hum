@@ -301,14 +301,13 @@
   flex: 1;
   display: grid;
   align-content: start;
-  gap: 2px;
-  padding: var(--space-sm) var(--space-sm) var(--space-lg);
+  padding-block: var(--space-sm) var(--space-lg);
   overflow-y: auto;
   grid-auto-rows: max-content;
 }
 .settings-group {
   margin: var(--space-md) 0 var(--space-unit);
-  padding: 0 var(--space-sm);
+  padding: 0 14px;
   color: var(--text-muted);
   font-size: 11px;
   font-weight: 500;
@@ -322,45 +321,22 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 36px;
+  min-height: 42px;
   box-sizing: border-box;
-  padding: var(--space-unit) var(--space-sm) var(--space-unit) 10px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
+  padding: var(--space-unit) 14px;
+  border: 0;
   background: transparent;
   color: var(--text-secondary);
-  font: inherit;
+  font: 500 14px / 20px var(--font-sans);
   text-align: left;
   cursor: pointer;
 }
 .settings-item .shell-icon {
   color: var(--text-muted);
 }
-.settings-item.is-current:has(.settings-item-help) {
-  align-items: flex-start;
-  height: auto;
-  padding-block: 6px;
-}
-.settings-item-text {
-  display: grid;
-  gap: 2px;
-}
-.settings-item:not(.is-current) .settings-item-help {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-.settings-item-help {
-  color: var(--text-muted);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 16px;
-}
 .settings-item:focus-visible {
   outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
+  outline-offset: -2px;
 }
 .settings-item.is-current .shell-icon {
   color: var(--tab-current-fg);
@@ -966,9 +942,6 @@
   margin-block: 0;
   padding-block: 6px;
   line-height: 18px;
-}
-.settings-nav .settings-item {
-  min-height: 42px;
 }
 /* Sites: the currency, then the time zone, move under the name. */
 .sites-body:has(> .sites-table) {

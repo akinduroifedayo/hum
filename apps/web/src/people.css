@@ -84,11 +84,9 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--space-unit) var(--space-sm) var(--space-sm);
 }
 .people-list ul {
   display: grid;
-  gap: calc(var(--space-unit) / 2);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -98,7 +96,7 @@
   display: grid;
   justify-items: start;
   gap: var(--space-sm);
-  margin: var(--space-lg) var(--space-sm);
+  margin: var(--space-lg) 14px;
   color: var(--text-secondary);
   font-size: var(--helper-size);
   overflow-wrap: anywhere;
@@ -122,15 +120,13 @@
   width: 100%;
   min-height: 42px;
   box-sizing: border-box;
-  padding: var(--compact-space) var(--space-sm);
-  border: var(--hairline-width) solid transparent;
-  border-radius: var(--radius-md);
+  padding: var(--space-unit) 14px;
+  border: 0;
   background: transparent;
   color: var(--text-primary);
   font: inherit;
   text-align: left;
   cursor: pointer;
-  padding-block: var(--space-unit);
 }
 .person-row[aria-current="true"] {
   background: var(--signal-focus-bg);
@@ -980,19 +976,26 @@
 }
 
 .people-role-counts {
-  padding: 0 var(--space-md);
+  margin: 0;
+  padding: 0;
   list-style: none;
 }
 
 .people-role-count {
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  padding: var(--space-sm) 0;
+  gap: var(--space-sm);
+  box-sizing: border-box;
+  min-height: 42px;
+  padding: var(--space-unit) 14px;
   border-bottom: 1px solid var(--border-hairline);
+  font: 500 14px / 20px var(--font-sans);
 }
 
 .people-role-count > span {
-  color: var(--text-muted);
+  color: var(--text-secondary);
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1427,21 +1430,36 @@
   min-width: 0;
 }
 .agent-row .agent-row-foot {
-  flex: 1 9999 0;
+  flex: 1 9999 auto;
   flex-wrap: nowrap;
+}
+/* A state is never cut: the name gives way to it. */
+.agent-row .agent-row-foot:not(:has(> .agent-row-writes)) {
   min-width: max-content;
+}
+.agent-row .agent-row-writes {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .agent-row .agent-row-roles {
   flex: 1 1 0;
   width: 0;
 }
-/* In a narrow list a stub of the role would say nothing. */
 .people-list li {
+  border-bottom: 1px solid var(--border-hairline);
   container: people-row / inline-size;
 }
+/* In a narrow list a stub of the role would say nothing, and the key's ending
+   takes the name's width. Both are on the agent's page. */
 @container people-row (width < 420px) {
-  .agent-row .agent-row-roles {
-    visibility: hidden;
+  .agent-row :is(.agent-row-roles, .agent-row-key:not(.agent-row-writes)) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 .person-row .person-row-name {
