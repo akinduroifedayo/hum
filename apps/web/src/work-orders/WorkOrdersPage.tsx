@@ -261,6 +261,7 @@ import {
   UnmetChecks,
 } from "./QueueControls.tsx";
 import { QueuePane } from "./QueuePane.tsx";
+import { GroupedRows } from "./QueueRows.tsx";
 import { byFinishTime, groupsByFinish, queueList } from "./queue-groups.ts";
 import { filtersBeyondTab } from "./queue-tabs.ts";
 import {
@@ -867,7 +868,7 @@ export function WorkOrdersPage({
     new Date(nowIso),
     site.time_zone,
   );
-  const listOrders = listBeside ? queue.orders : register.orders;
+  const listOrders = listBeside || !tabular ? queue.orders : register.orders;
   const narrowed =
     filters.mine ||
     chosen.length > 0 ||
@@ -1486,6 +1487,7 @@ export function WorkOrdersPage({
           timeZone={site.time_zone}
           list={list}
           rows={listed.rows}
+          queue={queue}
           breakIn={breakIn}
           counts={listed}
           shown={shown}
@@ -2654,6 +2656,7 @@ function WorkOrderList({
   timeZone,
   list,
   rows,
+  queue,
   breakIn,
   counts,
   shown,
@@ -2687,6 +2690,8 @@ function WorkOrderList({
   timeZone: string;
   list: ReturnType<typeof useWorkOrders>["list"];
   rows: WorkOrder[];
+  /** The order and groups the narrow list shows. */
+  queue: ReturnType<typeof queueList>;
   breakIn: ReadonlySet<string>;
   counts: ReturnType<typeof queueOf>;
   filters: QueueFilters;
@@ -3044,50 +3049,54 @@ function WorkOrderList({
             />
           ) : (
             <ul className="wo-narrow-rows">
-              {rows.map((w) => {
-                const cells = listPlanCells(w, plan);
-                return (
-                  <li key={w.id}>
-                    <button
-                      type="button"
-                      className="wo-narrow-row"
-                      data-work-id={w.id}
-                      onKeyDown={moveBetweenOrders}
-                      onClick={() => onOpen(w.id)}
-                    >
-                      <span className="wo-narrow-title">{w.title}</span>
-                      <StatusPill status={w.status} className="pill-end" />
-                      <UnmetChecks order={w} compact />
-                      <span className="wo-narrow-line">
-                        <span className="wo-code">{rowCodes(w)}</span>
-                        {w.unplanned ? (
-                          <span className="wo-unplanned">
-                            {t("web.workOrders.unplanned")}
-                          </span>
-                        ) : null}
-                        {isStopped(w) ? <StoppedSignal /> : null}
-                        {breakIn.has(w.id) ? (
-                          <span>{t("web.orderPage.breakIn")}</span>
-                        ) : null}
-                        <span aria-hidden="true">·</span>
-                        {needsDayAndShift(w) ? (
-                          <NeedsSchedule>{NEEDS_DAY_AND_SHIFT}</NeedsSchedule>
-                        ) : (
-                          <span
-                            className={
-                              hasDayAndShift(w) ? undefined : "wo-muted-text"
-                            }
-                          >
-                            {cells.dayAndShift}
-                          </span>
-                        )}
-                      </span>
-                      <span className="wo-narrow-lead">{cells.lead}</span>
-                    </button>
-                    <ReviewBadge table="work_order" id={w.id} />
-                  </li>
-                );
-              })}
+              <GroupedRows
+                {...queue}
+                level={2}
+                row={(w) => {
+                  const cells = listPlanCells(w, plan);
+                  return (
+                    <li key={w.id}>
+                      <button
+                        type="button"
+                        className="wo-narrow-row"
+                        data-work-id={w.id}
+                        onKeyDown={moveBetweenOrders}
+                        onClick={() => onOpen(w.id)}
+                      >
+                        <span className="wo-narrow-title">{w.title}</span>
+                        <StatusPill status={w.status} className="pill-end" />
+                        <UnmetChecks order={w} compact />
+                        <span className="wo-narrow-line">
+                          <span className="wo-code">{rowCodes(w)}</span>
+                          {w.unplanned ? (
+                            <span className="wo-unplanned">
+                              {t("web.workOrders.unplanned")}
+                            </span>
+                          ) : null}
+                          {isStopped(w) ? <StoppedSignal /> : null}
+                          {breakIn.has(w.id) ? (
+                            <span>{t("web.orderPage.breakIn")}</span>
+                          ) : null}
+                          <span aria-hidden="true">·</span>
+                          {needsDayAndShift(w) ? (
+                            <NeedsSchedule>{NEEDS_DAY_AND_SHIFT}</NeedsSchedule>
+                          ) : (
+                            <span
+                              className={
+                                hasDayAndShift(w) ? undefined : "wo-muted-text"
+                              }
+                            >
+                              {cells.dayAndShift}
+                            </span>
+                          )}
+                        </span>
+                        <span className="wo-narrow-lead">{cells.lead}</span>
+                      </button>
+                      <ReviewBadge table="work_order" id={w.id} />
+                    </li>
+                  );
+                }}
+              />
             </ul>
           )}
           <p className="wo-list-foot">
@@ -3102,7 +3111,9 @@ function WorkOrderList({
                       : "web.workQueue.ascending",
                     { column: words.columns[sort.column] },
                   )
-                : undefined,
+                : shown === "open" && !tabular
+                  ? t("web.orderPage.soonestFirst")
+                  : undefined,
             )}
           </p>
         </div>

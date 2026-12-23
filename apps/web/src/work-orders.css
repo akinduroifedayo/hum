@@ -570,7 +570,7 @@
   padding: 0;
   list-style: none;
 }
-.wo-narrow-rows > li {
+.wo-narrow-rows li:has(> .wo-narrow-row) {
   border-bottom: 1px solid var(--border-hairline);
 }
 .wo-narrow-rows .review-chip {

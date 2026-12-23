@@ -9409,6 +9409,7 @@ export const web = {
     one: "{count} work order",
     other: "{count} work orders",
   },
+  "web.orderPage.soonestFirst": "soonest finish first",
   "web.orderPage.justLate": "Just late",
   "web.orderPage.hoursLate": "{hours} h late",
   "web.orderPage.late": "Late",

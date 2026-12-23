@@ -1,6 +1,6 @@
 import { t } from "@hum/i18n/web";
 import type { WorkOrder } from "@hum/session";
-import { type KeyboardEvent, useEffect, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import { TypeIconSvg } from "../asset-types/Drawing.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
@@ -26,6 +26,35 @@ export interface QueueRowsProps {
   onArrow: (id: string) => void;
   onEnter: (id: string) => void;
   onOpen: (id: string) => void;
+}
+
+/** Rows under their finish-time headings, or in one run when a choice orders them. */
+export function GroupedRows({
+  groups,
+  orders,
+  level,
+  row,
+}: Pick<QueueRowsProps, "groups" | "orders"> & {
+  /** Which heading each group gets. */
+  level: 2 | 3;
+  row: (order: WorkOrder) => ReactNode;
+}) {
+  if (!groups) return orders.map(row);
+  const Heading = `h${level}` as const;
+  return groups.map((group) => (
+    <li key={group.key} className="nq-group">
+      <Heading className={`nq-head${group.key === "late" ? " is-late" : ""}`}>
+        {groupWord(group.key)}
+        <span>
+          <span aria-hidden="true">{group.rows.length}</span>
+          <span className="sr-only">
+            {t("web.orderPage.group.count", { count: group.rows.length })}
+          </span>
+        </span>
+      </Heading>
+      <ul>{group.rows.map(row)}</ul>
+    </li>
+  ));
 }
 
 /** The list beside a record. Rows are looked up by ID, so refreshed data never moves focus. */
@@ -82,26 +111,7 @@ export function QueueRows(props: QueueRowsProps) {
 
   return (
     <ul className="wo-queue" aria-label={label}>
-      {groups
-        ? groups.map((group) => (
-            <li key={group.key} className="nq-group">
-              <h3
-                className={`nq-head${group.key === "late" ? " is-late" : ""}`}
-              >
-                {groupWord(group.key)}
-                <span>
-                  <span aria-hidden="true">{group.rows.length}</span>
-                  <span className="sr-only">
-                    {t("web.orderPage.group.count", {
-                      count: group.rows.length,
-                    })}
-                  </span>
-                </span>
-              </h3>
-              <ul>{group.rows.map(row)}</ul>
-            </li>
-          ))
-        : orders.map(row)}
+      <GroupedRows groups={groups} orders={orders} level={3} row={row} />
       {cut ? (
         <li
           className="nq-full"
