@@ -16,6 +16,7 @@ import {
 } from "@hum/session";
 import { lazy, Suspense, useId, useMemo, useState } from "react";
 import { ChartLegendContent } from "@/chart.tsx";
+import { Icon } from "../../shell/Icon.tsx";
 import { amountText } from "./builder-words.ts";
 import { inOrder } from "./fields.tsx";
 import {
@@ -25,6 +26,12 @@ import {
   type Plot,
   pictureOf,
 } from "./plot-model.ts";
+
+const TONE_ICONS = {
+  good: "check-circle",
+  attention: "warning",
+  critical: "alert",
+} as const;
 
 const ChartPlot = lazy(() => import("./ChartPlot.tsx"));
 
@@ -353,6 +360,7 @@ export function ChartPreview({
           </p>
           {calculation?.total.state === "known" && calculation.total.format ? (
             <p className={`rb-tone is-${calculation.total.format.tone}`}>
+              <Icon id={TONE_ICONS[calculation.total.format.tone]} size={14} />
               {calculation.total.format.label}
             </p>
           ) : null}

@@ -51,13 +51,20 @@
 .parts-search-input {
   flex: 1 1 auto;
   min-width: 0;
-  height: 36px;
+  height: 32px;
   padding: 0 var(--space-md);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-sm);
   background: var(--bg-sheet);
   color: var(--text-primary);
   font: inherit;
+}
+@media (min-width: 768px) {
+  .parts-search-input,
+  .parts-field .parts-search-input {
+    font-size: 13px;
+    line-height: 18px;
+  }
 }
 
 .parts-search-input:focus-visible {
@@ -120,30 +127,27 @@
   text-align: left;
   cursor: pointer;
 }
-
 @media (hover: hover) and (pointer: fine) {
   .parts-result-btn:hover {
-    background: var(--nav-hover-bg);
+    background: var(--bg-elevated);
   }
 }
+/* After the hover, which weighs the same: a held mouse is also over the row. */
 .parts-result-btn:active {
   background: var(--nav-press-bg);
 }
-.parts-result-btn {
-  transition: background-color var(--duration-press) var(--ease-out);
-}
 
 .parts-result-btn[aria-current="true"] {
-  background: var(--bg-sheet);
-  box-shadow: inset 0 0 0 1px var(--border-strong);
+  background: var(--signal-focus-bg);
 }
 .parts-result-btn[aria-current="true"] .parts-result-name {
   font-weight: 700;
 }
 
 .parts-result-btn:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -2px;
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-width));
+  box-shadow: none;
 }
 
 .parts-result-main {
@@ -355,8 +359,12 @@
   padding-block: var(--space-sm);
 }
 .parts-detail-pane .stock-transfer > .hum-btn {
-  min-height: var(--height-btn-secondary);
   margin-inline-start: auto;
+}
+@media not all and (pointer: coarse) {
+  .parts-detail-pane .stock-transfer > .hum-btn {
+    min-height: var(--height-btn-secondary);
+  }
 }
 .parts-detail-pane .part-issues {
   grid-template-columns: minmax(0, 1fr) auto;
@@ -486,15 +494,13 @@
   text-align: left;
 }
 
-.parts-bin-table tbody tr:last-child td {
-  border-bottom: 0;
+.parts-bin-table td {
+  box-sizing: border-box;
+  height: var(--web-row-height);
 }
 
-.parts-bin-table th {
-  font-size: var(--type-meta-size);
-  font-weight: 600;
-  color: var(--text-secondary);
-  background: var(--bg-elevated);
+.parts-bin-table tbody tr:last-child td {
+  border-bottom: 0;
 }
 
 .parts-bin-table th.is-num,
@@ -578,7 +584,7 @@
 .parts-field select,
 .parts-field textarea {
   padding: var(--space-sm) var(--space-md);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-sm);
   background: var(--bg-sheet);
   color: var(--text-primary);
@@ -768,12 +774,13 @@
 }
 
 .parts-fit-row-main:hover {
-  background: var(--nav-hover-bg);
+  background: var(--bg-elevated);
 }
 
 .parts-fit-row-main:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-width));
+  box-shadow: none;
 }
 
 .parts-fit-row-top {
@@ -910,18 +917,18 @@
 }
 
 .parts-fit-picker-btn:hover {
-  background: var(--nav-hover-bg);
+  background: var(--bg-elevated);
 }
 
 .parts-fit-picker-btn.is-selected {
-  background: var(--bg-tray);
+  background: var(--signal-focus-bg);
   color: var(--text-primary);
-  box-shadow: inset 0 0 0 1px var(--border-strong);
 }
 
 .parts-fit-picker-btn:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -2px;
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-width));
+  box-shadow: none;
 }
 
 .parts-fit-picker-main {
@@ -964,11 +971,6 @@
 .parts-fit-picker-btn.is-selected .parts-fit-picker-avail {
   border-color: var(--border-strong);
   color: var(--text-secondary);
-}
-
-.parts-result-btn[aria-current="true"]:focus-visible,
-.parts-fit-picker-btn.is-selected:focus-visible {
-  box-shadow: inset 0 0 0 4px var(--focus-ring-gap);
 }
 
 .parts-dialog-foot {
@@ -1056,10 +1058,6 @@
 .count-register th {
   position: sticky;
   top: 0;
-  color: var(--text-secondary);
-  background: var(--bg-tray);
-  font-size: var(--type-meta-size);
-  font-weight: 500;
   z-index: 1;
 }
 .count-register td:has(.hum-btn) {
@@ -1087,7 +1085,7 @@
 }
 @media (hover: hover) {
   .count-register tbody tr:hover td {
-    background: var(--bg-tray);
+    background: var(--bg-elevated);
   }
   .count-link:hover {
     text-decoration: underline;
@@ -1176,9 +1174,8 @@
   color: var(--signal-amber-text);
 }
 .shell .parts-result-btn[aria-current="true"] {
-  background: var(--tab-current-bg);
+  background: var(--signal-focus-bg);
   border-color: transparent;
-  box-shadow: inset 0 0 0 1px var(--border-strong);
 }
 .parts-result-btn[aria-current="true"] .parts-result-name {
   color: var(--tab-current-fg);

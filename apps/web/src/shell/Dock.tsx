@@ -247,7 +247,6 @@ function DockButton({
       <div
         ref={tipRef}
         className={`dock-tip${shortcuts ? " dock-shortcuts" : ""}${tipOpen ? " is-open" : ""}`}
-        data-theme={shortcuts ? undefined : "dark"}
         role={shortcuts ? undefined : "tooltip"}
         inert={!tipOpen}
         id={tipId}
@@ -586,7 +585,7 @@ export function Dock({
     setSwitcherOpen(false);
     if (refocus) badgeRef.current?.focus();
   }, []);
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(false);
   const tipFor = (key: string) => ({
     tipOpen: tip === key,
     onTip: (show: boolean) =>

@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { markMotion } from "@/menu.tsx";
 import { sitesCopy } from "../sites-copy.ts";
 import { filterSites, stepRow, switcherHeading } from "../sites-model.ts";
 import { Icon } from "./Icon.tsx";
@@ -53,6 +54,9 @@ export function SiteSwitcher({
     [],
   );
 
+  useLayoutEffect(() => {
+    if (leaving !== null) markMotion(ref.current);
+  }, [leaving]);
   useEffect(() => {
     if (leaving === null) return;
     const timer = setTimeout(() => onClose(leaving), exitMs);
@@ -63,6 +67,7 @@ export function SiteSwitcher({
     const box = ref.current;
     const at = anchor.current;
     if (!box || !at) return;
+    markMotion(box);
     const place = () => {
       const badge = at.getBoundingClientRect();
       const head = at.closest(".shell-narrow-head")?.getBoundingClientRect();

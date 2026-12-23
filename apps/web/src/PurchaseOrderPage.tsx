@@ -18,6 +18,7 @@ import {
   useCommentControls,
   useCommentThread,
 } from "./comments/Thread.tsx";
+import { PurchaseBadge } from "./PurchaseBadge.tsx";
 import { PurchaseDispatchEntry } from "./PurchaseDispatchEntry.tsx";
 import { PurchaseReceiving } from "./PurchaseReceiving.tsx";
 import { PurchaseRecordTerms } from "./Purchases.tsx";
@@ -155,11 +156,11 @@ export function PurchaseOrderPage({
             </h1>
           </div>
           {order && (
-            <span className="purchase-badge" data-state={order.status}>
+            <PurchaseBadge state={order.status}>
               {order.status === "pending"
                 ? t("web.purchases.needsApproval")
                 : w[order.status]}
-            </span>
+            </PurchaseBadge>
           )}
         </header>
         {order ? (

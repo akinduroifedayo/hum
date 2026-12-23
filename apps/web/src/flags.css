@@ -31,6 +31,8 @@
 }
 .flg-entry:focus-visible {
   outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-width));
+  box-shadow: none;
 }
 .flg-count {
   margin-left: var(--space-sm);
@@ -85,6 +87,9 @@
   height: auto;
   padding-inline: var(--space-sm);
 }
+.flg-chips .flg-chip-select {
+  border-color: var(--border-control);
+}
 .flg-chip-select select {
   appearance: none;
   border: 0;
@@ -112,7 +117,6 @@
 }
 .flg-table th,
 .flg-table td {
-  height: 32px;
   padding: 0 var(--space-sm);
   border-bottom: var(--hairline-width) solid var(--border-hairline);
   overflow: hidden;
@@ -120,10 +124,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.flg-table th {
-  color: var(--text-secondary);
-  font-size: var(--helper-size);
-  font-weight: 600;
+.flg-table td {
+  box-sizing: border-box;
+  height: var(--web-row-height);
 }
 .flg-table th:nth-child(2) {
   width: 200px;

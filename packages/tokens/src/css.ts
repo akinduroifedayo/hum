@@ -1,39 +1,29 @@
 import {
-  nextColorNames,
-  nextDepth,
-  nextNarrowTitle,
-  nextRailTokens,
-  nextReducedFade,
-  nextSizes,
-  nextTokenValue,
-  nextWebType,
-} from "./next.ts";
-import {
   assetPicture,
-  type ColorTokenName,
   colorTokenNames,
-  colorTokens,
   controlHeight,
-  depth,
   disabledOpacity,
   displayTitleCap,
   enamelLayout,
   fontFamilies,
   iconSize,
-  liftShadow,
   motion,
   peopleStyle,
   primitives,
   radius,
+  railTokens,
   type Scheme,
   settle,
   shadows,
   spacing,
   type TokenValue,
   type TypeRole,
+  tokenValue,
   type WebTypeStyle,
-  washGradient,
   webDimensions,
+  webFlat,
+  webNarrowTitle,
+  webRadius,
   webRootFontSize,
   webType,
 } from "./tokens.ts";
@@ -52,39 +42,46 @@ function media(query: string, selector: string, lines: string[]): string {
   return `@media ${query} {\n${block(selector, lines, "  ")}\n}`;
 }
 
-function shadowLines(scheme: "light" | "dark"): string[] {
-  const s = shadows[scheme];
+const colorLine = ([name, value]: [string, TokenValue]) =>
+  `--${name}: ${cssValue(value)};`;
+
+/** What panels, cards and pages lie on (DESIGN.md "Elevation & Depth"). */
+export function depthLines(): string[] {
+  return Object.entries(webFlat).map(([name, value]) => `--${name}: ${value};`);
+}
+
+/**
+ * A scheme's whole set, so a light part in a dark page (or the reverse) and a
+ * panel inside the rail take every colour, and a token that points at another
+ * resolves where it is used.
+ */
+function schemeLines(scheme: Scheme): string[] {
+  const { float, modal, scrim } = shadows[scheme];
   return [
-    `--shadow-sheet: ${s.sheet};`,
-    `--shadow-float: ${s.float};`,
-    `--shadow-modal: ${s.modal};`,
-    `--scrim: ${s.scrim};`,
+    ...colorTokenNames.map((name) =>
+      colorLine([name, tokenValue(scheme, name)]),
+    ),
+    `--shadow-float: ${float};`,
+    `--shadow-modal: ${modal};`,
+    `--scrim: ${scrim};`,
+    ...depthLines(),
+    `color-scheme: ${scheme};`,
   ];
 }
 
-/** The page wash and the lifted card (DESIGN.md "Pass 2 look"). */
-export function depthLines(scheme: "light" | "dark"): string[] {
-  return [
-    `--wash-page: ${washGradient(scheme)};`,
-    `--lift-bg: var(--${depth[scheme].lift.surface});`,
-    `--lift-shadow: ${liftShadow(scheme, "web")};`,
-  ];
-}
-
-function darkLines(): string[] {
-  const lines = (
-    Object.entries(colorTokens.darkOverrides) as [ColorTokenName, TokenValue][]
-  ).map(([name, value]) => `--${name}: ${cssValue(value)};`);
-  lines.push(...shadowLines("dark"));
-  lines.push(...depthLines("dark"));
-  lines.push("color-scheme: dark;");
-  return lines;
+/** The rail is navy in both schemes, so dark states only what differs. */
+function railLines(scheme: Scheme): string[] {
+  const light = Object.entries(railTokens.light).map(colorLine);
+  if (scheme === "light") return light;
+  return Object.entries(railTokens.dark)
+    .map(colorLine)
+    .filter((line) => !light.includes(line));
 }
 
 const typeRoles = Object.keys(webType) as TypeRole[];
 
 /**
- * A role's font size. Barlow titles follow the browser font size in rem up to
+ * A role's font size. The page title follows the browser font size in rem up to
  * `displayTitleCap`; the dense desk scale stays in px.
  */
 export function webTypeSize(s: WebTypeStyle): string {
@@ -116,108 +113,52 @@ function typeLines(role: TypeRole, s: WebTypeStyle): string[] {
   return lines;
 }
 
-const NEXT = '[data-look="next"]';
-const NOT_LIGHT = ':not([data-theme="light"])';
-const DARK = '[data-theme="dark"]';
+const NOT_LIGHT = ':root:not([data-theme="light"])';
+const DARK = ':root[data-theme="dark"]';
+const RAIL = ".shell-dock";
 // A panel opened from the rail with no theme of its own follows the page.
-const RAIL_PANEL = ".shell-dock .dock-tip:not([data-theme])";
-
+const RAIL_PANEL = `${RAIL} .dock-tip:not([data-theme])`;
 // Below this the sign-in page lays its rail out as a header, in page colours.
 const RAIL_WIDTH = "(min-width: 768px)";
+const SYSTEM_DARK = "(prefers-color-scheme: dark)";
 
-/**
- * Every colour, not only the changed ones, so a light part in a dark page (or
- * the reverse) and a panel inside the rail take the whole set, and a token
- * that points at another resolves where it is used.
- */
-function nextColorLines(scheme: Scheme): string[] {
+/** Each dark rule is at least as specific as the light one before it. */
+function colorBlocks(): string[] {
   return [
-    ...nextColorNames.map(
-      (name) => `--${name}: ${cssValue(nextTokenValue(scheme, name))};`,
-    ),
-    ...shadowLines(scheme).filter((l) => !l.startsWith("--shadow-sheet:")),
-    ...Object.entries(nextDepth).map(([name, value]) => `--${name}: ${value};`),
-    `color-scheme: ${scheme};`,
-  ];
-}
-
-const railLine = ([name, value]: [string, TokenValue]) =>
-  `--${name}: ${cssValue(value)};`;
-
-/** The rail is navy in both themes, so dark states only what differs. */
-function nextRailLines(scheme: Scheme): string[] {
-  const light = Object.entries(nextRailTokens.light).map(railLine);
-  if (scheme === "light") return light;
-  return Object.entries(nextRailTokens.dark)
-    .map(railLine)
-    .filter((line) => !light.includes(line));
-}
-
-/**
- * The new look, all of it under `[data-look="next"]`. Each dark rule is at
- * least as specific as the light one before it, so the later rule wins.
- */
-function nextBlocks(): string[] {
-  const title = { ...nextWebType["title-page"], ...nextNarrowTitle };
-  return [
-    block(`:root${NEXT}`, [
-      ...(Object.entries(nextWebType) as [TypeRole, WebTypeStyle][]).flatMap(
-        ([role, style]) => typeLines(role, style),
-      ),
-      ...Object.entries(nextSizes).map(([name, px]) => `--${name}: ${px}px;`),
-    ]),
-    media(`(max-width: ${nextNarrowTitle.maxWidth}px)`, `:root${NEXT}`, [
-      `--type-title-page-size: ${webTypeSize(title)};`,
-      `--type-title-page-line-height: ${title.lineHeight};`,
-    ]),
     block(
-      [
-        `:root${NEXT}`,
-        `${NEXT} [data-theme="light"]`,
-        `${NEXT} ${RAIL_PANEL}`,
-      ].join(",\n"),
-      nextColorLines("light"),
+      [":root", '[data-theme="light"]', RAIL_PANEL].join(",\n"),
+      schemeLines("light"),
     ),
     media(
-      "(prefers-color-scheme: dark)",
-      `:root${NEXT}${NOT_LIGHT},\n  ${NEXT}${NOT_LIGHT} ${RAIL_PANEL}`,
-      nextColorLines("dark"),
+      SYSTEM_DARK,
+      `${NOT_LIGHT},\n  ${NOT_LIGHT} ${RAIL_PANEL}`,
+      schemeLines("dark"),
     ),
     block(
-      [
-        `${NEXT}${DARK}`,
-        `${NEXT} ${DARK}`,
-        `${NEXT}${DARK} ${RAIL_PANEL}`,
-      ].join(",\n"),
-      nextColorLines("dark"),
+      ['[data-theme="dark"]', `${DARK} ${RAIL_PANEL}`].join(",\n"),
+      schemeLines("dark"),
     ),
-    media(RAIL_WIDTH, `${NEXT} .shell-dock`, nextRailLines("light")),
+    media(RAIL_WIDTH, RAIL, railLines("light")),
     media(
-      `${RAIL_WIDTH} and (prefers-color-scheme: dark)`,
-      `${NEXT}${NOT_LIGHT} .shell-dock`,
-      nextRailLines("dark"),
+      `${RAIL_WIDTH} and ${SYSTEM_DARK}`,
+      `${NOT_LIGHT} ${RAIL}`,
+      railLines("dark"),
     ),
-    media(RAIL_WIDTH, `${NEXT}${DARK} .shell-dock`, nextRailLines("dark")),
-    media("(prefers-reduced-motion: reduce)", `:root${NEXT}`, [
-      `--duration-fade: ${nextReducedFade}ms;`,
-    ]),
+    media(RAIL_WIDTH, `${DARK} ${RAIL}`, railLines("dark")),
   ];
 }
 
 /**
- * Generates `tokens.css`: primitives, semantic and component colours for Light
- * Daylight on `:root`; OLED dark when the system prefers dark (unless
- * `data-theme="light"` forces light) or when `data-theme="dark"` forces dark;
- * type, radius, spacing, shadow and motion tokens; the Reduce Motion and
- * Reduce Transparency overrides; and last the new look, behind its switch.
+ * Generates `tokens.css`: primitives, type, radius, spacing and motion on
+ * `:root`; then every colour for Light Daylight; OLED dark when the system
+ * prefers dark (unless `data-theme="light"` forces light) or when
+ * `data-theme="dark"` forces dark; the navy rail in each; and the narrow page
+ * title, People layout and Reduce Motion overrides.
  */
 export function generateCss(): string {
   const root: string[] = [];
   for (const [name, value] of Object.entries(primitives)) {
     root.push(`--hum-${name}: ${value};`);
-  }
-  for (const name of colorTokenNames) {
-    root.push(`--${name}: ${cssValue(colorTokens.light[name])};`);
   }
   for (const [name, value] of Object.entries(fontFamilies)) {
     root.push(`--font-${name}: ${value};`);
@@ -225,7 +166,7 @@ export function generateCss(): string {
   for (const role of typeRoles) {
     root.push(...typeLines(role, webType[role]));
   }
-  for (const [name, value] of Object.entries(radius)) {
+  for (const [name, value] of Object.entries({ ...radius, ...webRadius })) {
     root.push(`--radius-${name}: ${value}px;`);
   }
   for (const [name, value] of Object.entries(spacing)) {
@@ -245,7 +186,6 @@ export function generateCss(): string {
   root.push(`--page-gutter: ${web.pageGutter}px;`);
   root.push(`--plate-gap: ${web.plateGap}px;`);
   root.push(`--opacity-access-ended: ${peopleStyle.endedOpacity};`);
-  root.push(`--opacity-people-submitting: ${peopleStyle.submittingOpacity};`);
   root.push(`--people-empty-top: ${peopleStyle.emptyTop};`);
   root.push(`--icon-compact-size: ${iconSize.compact}px;`);
   root.push("--people-gutter: var(--space-3xl);");
@@ -261,8 +201,6 @@ export function generateCss(): string {
   root.push(`--height-btn-secondary: ${controlHeight.web.buttonSecondary}px;`);
   root.push(`--height-input: ${controlHeight.web.input}px;`);
   root.push(`--opacity-disabled: ${disabledOpacity};`);
-  root.push(...shadowLines("light"));
-  root.push(...depthLines("light"));
   root.push(`--ease-out: ${motion.easeOut};`);
   root.push(`--ease-in-out: ${motion.easeInOut};`);
   root.push(`--ease-drawer: ${motion.easeDrawer};`);
@@ -278,22 +216,22 @@ export function generateCss(): string {
     `--asset-picture-compact-icon: ${assetPicture.native.header.icon}px;`,
   );
   root.push(`--press-scale: ${motion.pressScale};`);
-  root.push("color-scheme: light;");
 
+  const title = { ...webType["title-page"], ...webNarrowTitle };
   const reduced = [
     "--press-scale: 1;",
     ...settleDurations.map(([name]) => `--duration-${name}: 0ms;`),
+    `--duration-fade: ${motion.webReducedFadeDuration}ms;`,
   ];
 
   return `${[
     "/* Generated by @hum/tokens from src/tokens.ts. Do not edit by hand: run `pnpm --filter @hum/tokens generate`. */",
     block(":root", root),
-    media(
-      "(prefers-color-scheme: dark)",
-      ':root:not([data-theme="light"])',
-      darkLines(),
-    ),
-    block('[data-theme="dark"]', darkLines()),
+    ...colorBlocks(),
+    media(`(max-width: ${webNarrowTitle.maxWidth}px)`, ":root", [
+      `--type-title-page-size: ${webTypeSize(title)};`,
+      `--type-title-page-line-height: ${title.lineHeight};`,
+    ]),
     media(`(max-width: ${peopleStyle.web.narrowMax}px)`, ":root", [
       "--people-gutter: var(--space-lg);",
     ]),
@@ -306,6 +244,5 @@ export function generateCss(): string {
       "--people-empty-padding-end: var(--space-lg);",
     ]),
     media("(prefers-reduced-motion: reduce)", ":root", reduced),
-    ...nextBlocks(),
   ].join("\n\n")}\n`;
 }
