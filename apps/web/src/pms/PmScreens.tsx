@@ -58,7 +58,6 @@ import {
 } from "@/segmented-control.tsx";
 import { Row } from "../asset-types/TypeDialogs.tsx";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
-import { lookIsNext } from "../look.ts";
 import {
   pmContentsFailure,
   pmContentsProblemText,
@@ -346,7 +345,7 @@ function PmRegister({ pms, siteName, timeZone, onOpenWorkOrder }: PageProps) {
   // The heading takes focus as the list mounts, so the row asks after it.
   useEffect(() => {
     const id = pms.leftFrom.current;
-    if (!lookIsNext() || !hasRows || !id) return;
+    if (!hasRows || !id) return;
     const row = sheet.current?.querySelector<HTMLElement>(`[data-pm="${id}"]`);
     row?.focus({ preventScroll: true });
   }, [hasRows, pms.leftFrom]);
@@ -368,7 +367,6 @@ function PmRegister({ pms, siteName, timeZone, onOpenWorkOrder }: PageProps) {
     list !== null && routesKnown && list.total + routeViews.length === 0;
   const narrowed = pms.query.trim() !== "" || pms.filter !== "all";
   const shown = (showsAssets ? (list?.shown ?? 0) : 0) + routes.length;
-  const [filterOpen, setFilterOpen] = useState(pms.filter !== "all");
   const [toolsRow, toolsFolded] = useFolded();
   const noMatches =
     list !== null && shown === 0 && !empty && narrowed ? (
@@ -379,18 +377,13 @@ function PmRegister({ pms, siteName, timeZone, onOpenWorkOrder }: PageProps) {
             ? t("web.pms.noMatchesTitle", { query: pms.query.trim() })
             : t("web.pms.noFilterTitle")
         }
-        body={
-          pms.query.trim() && !lookIsNext()
-            ? t("web.routes.noMatchesBody")
-            : undefined
-        }
         actions={
           <button
             type="button"
             className="hum-btn hum-btn--secondary"
             onClick={reset}
           >
-            {lookIsNext() ? t("web.assets.reset") : t("web.pms.resetSearch")}
+            {t("web.assets.reset")}
           </button>
         }
       />
@@ -480,22 +473,7 @@ function PmRegister({ pms, siteName, timeZone, onOpenWorkOrder }: PageProps) {
                 {t("web.routes.kindRoute")}
               </SegmentedControlItem>
             </SegmentedControl>
-            {lookIsNext() ? null : (
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary route-filter-toggle"
-                aria-label={t("web.routes.showFilter")}
-                aria-expanded={filterOpen}
-                onClick={() => setFilterOpen(!filterOpen)}
-              >
-                <Icon id="filter" size={16} />
-              </button>
-            )}
-            <label
-              className={
-                filterOpen || lookIsNext() ? "pm-filter is-open" : "pm-filter"
-              }
-            >
+            <label className="pm-filter">
               <span className="sr-only">{t("web.pms.stateFilter")}</span>
               <select
                 className="hum-input"
@@ -588,8 +566,6 @@ function PmRegister({ pms, siteName, timeZone, onOpenWorkOrder }: PageProps) {
             ) : undefined
           }
         />
-      ) : noMatches && !lookIsNext() ? (
-        noMatches
       ) : (
         <div className="pm-table-wrap wash-card">
           <PmListNotes pms={pms} timeZone={timeZone} />
@@ -775,7 +751,7 @@ function PmRow({
           type="button"
           className="pm-row-open"
           data-pm={pm.id}
-          title={lookIsNext() ? [pm.title, ...notes].join(" · ") : undefined}
+          title={[pm.title, ...notes].join(" · ")}
           onClick={() => onOpen(pm.id)}
         >
           <span className="pm-row-title">{pm.title}</span>
@@ -783,17 +759,13 @@ function PmRow({
           {notes.length ? (
             <span className="pm-row-notes">{notes.join(" · ")}</span>
           ) : null}
-          {lookIsNext() ? (
-            <>
-              <span className="pm-row-interval-line">{pmIntervalText(pm)}</span>
-              <span className="sr-only pm-row-last-said">
-                {t("web.pms.colLast")}{" "}
-                {view.last
-                  ? outcomeText(view.last.outcome)
-                  : t("web.pms.noOutcome")}
-              </span>
-            </>
-          ) : null}
+          <span className="pm-row-interval-line">{pmIntervalText(pm)}</span>
+          <span className="sr-only pm-row-last-said">
+            {t("web.pms.colLast")}{" "}
+            {view.last
+              ? outcomeText(view.last.outcome)
+              : t("web.pms.noOutcome")}
+          </span>
         </button>
       </td>
       <td className="pm-row-interval wo-mono-reading">{pmIntervalText(pm)}</td>
@@ -826,14 +798,7 @@ function PmRow({
         </div>
       </td>
       <td className="pm-row-last">
-        {view.last || lookIsNext() ? (
-          <OutcomeBadge outcome={view.last} />
-        ) : (
-          <span className="pm-muted" title={t("web.pms.noOutcome")}>
-            <span aria-hidden="true">—</span>
-            <span className="sr-only">{t("web.pms.noOutcome")}</span>
-          </span>
-        )}
+        <OutcomeBadge outcome={view.last} />
       </td>
       <td className="pm-chevron-col" aria-hidden="true">
         <Icon id="chevron-right" size={16} />

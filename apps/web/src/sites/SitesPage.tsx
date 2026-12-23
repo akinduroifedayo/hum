@@ -24,7 +24,6 @@ import { ActivityPanel } from "../audit/RecordActivity.tsx";
 import { auditCopy } from "../audit-copy.ts";
 import { closeOutSettingsCopy } from "../close-out-settings-copy.ts";
 import { holdReasonsCopy } from "../hold-reasons-copy.ts";
-import { lookIsNext } from "../look.ts";
 import { MailServiceTrayRow } from "../mail-service/MailServiceTray.tsx";
 import { AgentsTrayRow } from "../people/AgentsTray.tsx";
 import { peopleCopy } from "../people-copy.ts";
@@ -946,10 +945,7 @@ export function SitesPage({
                           </td>
                           <td>
                             <span className="sites-name">
-                              <span
-                                className="site-name"
-                                title={lookIsNext() ? s.name : undefined}
-                              >
+                              <span className="site-name" title={s.name}>
                                 {s.name}
                               </span>
                               {tag === "current" ? (
@@ -962,17 +958,15 @@ export function SitesPage({
                                 </span>
                               ) : null}
                             </span>
-                            {lookIsNext() ? (
-                              <span className="sites-narrow">
-                                <span className="sites-zone-narrow">
-                                  {timeZoneLabel(
-                                    s.time_zone,
-                                    choices().timeZones,
-                                  )}
-                                </span>
-                                <span>{s.currency}</span>
+                            <span className="sites-narrow">
+                              <span className="sites-zone-narrow">
+                                {timeZoneLabel(
+                                  s.time_zone,
+                                  choices().timeZones,
+                                )}
                               </span>
-                            ) : null}
+                              <span>{s.currency}</span>
+                            </span>
                           </td>
                           <td>
                             {timeZoneLabel(s.time_zone, choices().timeZones)}

@@ -43,7 +43,6 @@ import type { Assets } from "../locations/useAssets.ts";
 import type { Locations } from "../locations/useLocations.ts";
 import { locationsCopy as words } from "../locations-copy.ts";
 import type { NodeId, Tree } from "../locations-model.ts";
-import { lookIsNext } from "../look.ts";
 import {
   AssetMeters,
   MeterHeaderActions,
@@ -265,10 +264,8 @@ export function WorkSheet({
       restoring.current = null;
       if (button) {
         button.focus({ preventScroll: true });
-        if (lookIsNext()) {
-          sheet.current?.scrollTo(0, registerScroll.current.sheet);
-          body.current?.scrollTo(0, registerScroll.current.body);
-        } else button.scrollIntoView({ block: "nearest" });
+        sheet.current?.scrollTo(0, registerScroll.current.sheet);
+        body.current?.scrollTo(0, registerScroll.current.body);
       } else
         sheet.current
           ?.querySelector<HTMLButtonElement>(".register-filters button")

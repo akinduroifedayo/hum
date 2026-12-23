@@ -1,6 +1,5 @@
 import { t } from "@hum/i18n/web";
 import { siteClock } from "@hum/session";
-import { lookIsNext } from "../look.ts";
 import { Icon } from "../shell/Icon.tsx";
 import {
   EmptyView,
@@ -59,11 +58,9 @@ export function PmListMissing({ pms }: { pms: Pms }) {
     );
   return (
     <div className="pm-table-wrap wash-card pm-skeleton">
-      {lookIsNext() ? (
-        <table className="pm-table">
-          <PmListHead />
-        </table>
-      ) : null}
+      <table className="pm-table">
+        <PmListHead />
+      </table>
       <SkeletonLines
         rows={6}
         widths={["88%", "72%", "80%", "64%", "76%", "58%"]}

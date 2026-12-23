@@ -30,7 +30,6 @@ import { pageHeading } from "./focus-return.ts";
 import { LiveAllocatedOrder } from "./LiveAllocatedOrder.tsx";
 import { LivePurchaseAllocations } from "./LivePurchaseAllocations.tsx";
 import { LivePurchaseDraft } from "./LivePurchaseDraft.tsx";
-import { lookIsNext } from "./look.ts";
 import { PurchaseBadge } from "./PurchaseBadge.tsx";
 import { PurchaseOrderPage } from "./PurchaseOrderPage.tsx";
 import { PurchaseSummaryTerms } from "./Purchases.tsx";
@@ -73,49 +72,26 @@ export interface PurchaseRowFacts {
 }
 
 export const purchaseRowTitle = (row: PurchaseRowFacts) =>
-  lookIsNext()
-    ? [row.vendor, row.total, row.code, w[row.status], row.item, row.bin]
-        .filter(Boolean)
-        .join(" · ")
-    : undefined;
+  [row.vendor, row.total, row.code, w[row.status], row.item, row.bin]
+    .filter(Boolean)
+    .join(" · ");
 
 export function PurchaseRowLines(row: PurchaseRowFacts) {
   const { code, vendor, total, status, bin, item } = row;
   const state = <PurchaseBadge state={status}>{w[status]}</PurchaseBadge>;
-  if (lookIsNext())
-    return (
-      <>
-        <span className="purchase-line">
-          <span className="parts-result-name">{vendor}</span>
-          <span className="parts-result-avail">{total}</span>
-        </span>
-        <span className="parts-result-meta">
-          {code ? <span className="wo-code">{code}</span> : null}
-          {state}
-          <span className="purchase-item">
-            {[item, bin].filter(Boolean).join(" · ")}
-          </span>
-        </span>
-      </>
-    );
   return (
     <>
       <span className="purchase-line">
-        <span className="parts-result-name">
-          {code && (
-            <>
-              <span className="wo-code">{code}</span> ·{" "}
-            </>
-          )}
-          {vendor}
-        </span>
+        <span className="parts-result-name">{vendor}</span>
         <span className="parts-result-avail">{total}</span>
       </span>
       <span className="parts-result-meta">
+        {code ? <span className="wo-code">{code}</span> : null}
         {state}
-        {bin && <span>{bin}</span>}
+        <span className="purchase-item">
+          {[item, bin].filter(Boolean).join(" · ")}
+        </span>
       </span>
-      {item !== undefined && <span className="parts-result-meta">{item}</span>}
     </>
   );
 }
@@ -724,33 +700,27 @@ export function LivePurchases({
               </p>
               <button
                 type="button"
-                className={
-                  lookIsNext() ? "hum-btn hum-btn--secondary" : "purchase-link"
-                }
+                className="hum-btn hum-btn--secondary"
                 onClick={() => {
                   setFailed(undefined);
                   setReload((n) => n + 1);
                 }}
               >
-                {lookIsNext() ? t("web.comments.retry") : w.retry}
+                {t("web.comments.retry")}
               </button>
             </div>
           ) : !queue ? (
-            lookIsNext() ? (
-              <output
-                aria-busy="true"
-                aria-label={t("web.purchases.loadingOrder")}
-              >
-                {[0, 1, 2, 3].map((row) => (
-                  <div key={row} className="parts-skeleton-row">
-                    <span className="parts-skeleton-bar parts-skeleton-bar--wide" />
-                    <span className="parts-skeleton-bar parts-skeleton-bar--narrow" />
-                  </div>
-                ))}
-              </output>
-            ) : (
-              <p role="status">{t("web.purchases.loadingOrder")}</p>
-            )
+            <output
+              aria-busy="true"
+              aria-label={t("web.purchases.loadingOrder")}
+            >
+              {[0, 1, 2, 3].map((row) => (
+                <div key={row} className="parts-skeleton-row">
+                  <span className="parts-skeleton-bar parts-skeleton-bar--wide" />
+                  <span className="parts-skeleton-bar parts-skeleton-bar--narrow" />
+                </div>
+              ))}
+            </output>
           ) : !matches.length && !matchingAllocations.length ? (
             <div className="parts-empty-state">
               {hasRows ? w.noMatches : w.empty}
@@ -760,7 +730,7 @@ export function LivePurchases({
                   className="purchase-link"
                   onClick={clearFilters}
                 >
-                  {lookIsNext() ? t("web.purchases.reset") : w.clear}
+                  {t("web.purchases.reset")}
                 </button>
               )}
             </div>

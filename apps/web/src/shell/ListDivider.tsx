@@ -1,35 +1,32 @@
 import { t } from "@hum/i18n/web";
 import { useEffect, useRef, useState } from "react";
-import { lookIsNext } from "../look.ts";
 
 const min = 280;
 const max = 480;
 const standard = 340;
 
-/** New look: the start width is the stylesheet's, read as drawn. */
+/** The start width is the stylesheet's, read as drawn. */
 const drawn = (page: Element | null) =>
   (page && Number.parseFloat(getComputedStyle(page).gridTemplateColumns)) ||
   standard;
 
 export function ListDivider() {
-  const next = lookIsNext();
   const handle = useRef<HTMLHRElement>(null);
   const [width, setWidth] = useState(standard);
   const drag = useRef<{ id: number; left: number; width: number } | null>(null);
   useEffect(() => {
     const page = handle.current?.parentElement;
-    if (!next || !page) return;
+    if (!page) return;
     const seen = new ResizeObserver(() => setWidth(Math.round(drawn(page))));
     seen.observe(page);
     return () => seen.disconnect();
-  }, [next]);
+  }, []);
   const resize = (target: HTMLElement, value: number) => {
     const to = Math.round(Math.min(max, Math.max(min, value)));
     target.parentElement?.style.setProperty("--list-width", `${to}px`);
     setWidth(to);
   };
   const restart = (target: HTMLElement) => {
-    if (!next) return resize(target, standard);
     target.parentElement?.style.removeProperty("--list-width");
     setWidth(Math.round(drawn(target.parentElement)));
   };

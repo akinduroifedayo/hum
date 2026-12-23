@@ -1,7 +1,6 @@
 import type { ReactNode, Ref } from "react";
 import { Badge } from "@/badge.tsx";
 import { conflictsCopy as copy } from "../conflicts-copy.ts";
-import { lookIsNext } from "../look.ts";
 import { Icon } from "../shell/Icon.tsx";
 
 /**
@@ -122,12 +121,10 @@ export function RowSecond({
   title: string;
   children: ReactNode;
 }) {
-  return lookIsNext() ? (
+  return (
     <span className="inbox-row-second" title={title}>
       {children}
     </span>
-  ) : (
-    children
   );
 }
 

@@ -53,7 +53,6 @@ import {
   toggleSource,
 } from "../audit-model.ts";
 import type { KeyValueStore } from "../device.ts";
-import { lookIsNext } from "../look.ts";
 import { FilterFold, useFolded } from "../shell/FilterFold.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { EmptyView, LoadFailed } from "../shell/States.tsx";
@@ -510,7 +509,7 @@ export function AuditTrailPage({
   const empty = emptyState(applied, site.name, personName);
   const nothing = state.status === "loaded" && state.entries.length === 0;
   const noMatch =
-    lookIsNext() && nothing && empty.kind !== "new" ? (
+    nothing && empty.kind !== "new" ? (
       <div className="audit-state">
         <p className="audit-state-title">{empty.title}</p>
         <button
@@ -880,40 +879,11 @@ export function AuditTrailPage({
           ) : noMatch && phone ? (
             noMatch
           ) : nothing && !noMatch ? (
-            empty.kind === "search" ? (
-              // A search with no match is text only (DESIGN.md Empty inside a search).
-              <div className="audit-state">
-                <p className="audit-state-title">{empty.title}</p>
-                <p className="audit-state-body">{empty.body}</p>
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--secondary"
-                  onClick={() => set({ query: "" })}
-                >
-                  {words.clearSearch}
-                </button>
-              </div>
-            ) : (
-              // A new ledger takes the Plate scene in light (#659); filters
-              // that match nothing are text only (#822).
-              <EmptyView
-                art={empty.kind === "new" ? "plate" : undefined}
-                className="audit-state"
-                title={empty.title}
-                body={empty.body}
-                actions={
-                  empty.kind === "new" ? undefined : (
-                    <button
-                      type="button"
-                      className="hum-btn hum-btn--secondary"
-                      onClick={() => set({ ...NO_FILTERS })}
-                    >
-                      {words.clearFilters}
-                    </button>
-                  )
-                }
-              />
-            )
+            <EmptyView
+              className="audit-state"
+              title={empty.title}
+              body={empty.body}
+            />
           ) : phone ? (
             <section
               className="audit-phone"

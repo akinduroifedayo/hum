@@ -38,7 +38,6 @@ import {
   SelectAllLabels,
 } from "../labels/LabelChoice.tsx";
 import { locationsCopy } from "../locations-copy.ts";
-import { lookIsNext } from "../look.ts";
 import { copyText } from "../people/CopyLink.tsx";
 import type { RecordLayout } from "../record-page-model.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -315,7 +314,7 @@ export function AssetRowView({
                   {t("web.assets.openCount", { count: row.open_work_count })}
                 </small>
               ) : null}
-              {register && lookIsNext() ? (
+              {register ? (
                 <>
                   {type ? (
                     <small className="sr-only register-type-said">

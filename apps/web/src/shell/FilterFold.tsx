@@ -8,7 +8,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { lookIsNext } from "../look.ts";
 import { Icon } from "./Icon.tsx";
 
 /** The boxes laid out in the row, seeing through `display: contents`. */
@@ -35,8 +34,8 @@ const inUse = (row: HTMLElement) =>
   row.querySelector('[aria-expanded="true"]') !== null;
 
 /**
- * Whether a row of search, filters and sort is too narrow for one line, in
- * the new look only. Give the first value to the row as its `ref`.
+ * Whether a row of search, filters and sort is too narrow for one line. Give
+ * the first value to the row as its `ref`.
  */
 export function useFolded() {
   const [row, setRow] = useState<HTMLElement | null>(null);
@@ -48,10 +47,10 @@ export function useFolded() {
   };
   // Every render, because a longer label or a late control can fill the row.
   useLayoutEffect(() => {
-    if (row && !folded && lookIsNext() && !inUse(row) && wraps(row)) fold(row);
+    if (row && !folded && !inUse(row) && wraps(row)) fold(row);
   });
   useEffect(() => {
-    if (!row || !lookIsNext()) return;
+    if (!row) return;
     let width = row.clientWidth;
     const watch = new ResizeObserver(() => {
       if (row.clientWidth === width) return;

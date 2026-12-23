@@ -60,7 +60,6 @@ import {
   TOP_LEVEL,
   undoChange,
 } from "../conflicts-model.ts";
-import { lookIsNext } from "../look.ts";
 import {
   acceptsAsNote,
   decisionChange,
@@ -387,8 +386,7 @@ export function ConflictInboxPage({
     setCorrecting(false);
   };
 
-  const sayUnsaved = (id: string, text: string) =>
-    lookIsNext() ? setUnsaved({ id, text }) : notify(text);
+  const sayUnsaved = (id: string, text: string) => setUnsaved({ id, text });
 
   const choose = async (clash: Clash, keep: Keep, value?: unknown) => {
     if (busy || !online) return;
@@ -397,9 +395,8 @@ export function ConflictInboxPage({
     const receipt = await send(settleChange(clash, keep, value));
     setBusy(false);
     const open =
-      lookIsNext() &&
-      (!receipt ||
-        (receipt.outcome === "refused" && receipt.reason !== "settled_first"));
+      !receipt ||
+      (receipt.outcome === "refused" && receipt.reason !== "settled_first");
     if (!open) setCorrecting(false);
     if (!receipt)
       return sayUnsaved(
@@ -460,11 +457,7 @@ export function ConflictInboxPage({
     setUnsaved(null);
     const receipt = await send(decisionChange(late, decision));
     setBusy(false);
-    // Today the reject dialog covers the item, so its message is a toast.
-    const say = (text: string) =>
-      decision.kind === "accept" || lookIsNext()
-        ? sayUnsaved(late.entry.id, text)
-        : notify(text);
+    const say = (text: string) => sayUnsaved(late.entry.id, text);
     if (!receipt) {
       say(copy.offline(clock(new Date().toISOString(), timeZone)));
       return false;

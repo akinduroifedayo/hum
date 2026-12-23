@@ -50,7 +50,6 @@ import {
 import { agentsCopy } from "../agents-copy.ts";
 import { conflictsCopy } from "../conflicts-copy.ts";
 import { inboxScreen } from "../conflicts-model.ts";
-import { lookIsNext } from "../look.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { EmptyView, LoadFailed } from "../shell/States.tsx";
 import type { ToastAction } from "../shell/Toast.tsx";
@@ -305,8 +304,7 @@ export function AgentProposalsInbox({
     if (busy || !online) return false;
     setBusy(true);
     setUnsaved(null);
-    const say = (text: string) =>
-      lookIsNext() ? setUnsaved({ id: shown.id, text }) : notify(text);
+    const say = (text: string) => setUnsaved({ id: shown.id, text });
     const result =
       decision.kind === "confirm"
         ? await api.confirm(shown.id, confirmBody(shown, decision.pick))
@@ -451,12 +449,7 @@ export function AgentProposalsInbox({
                   onClick={() => open(r.id)}
                 >
                   <span className="inbox-row-line">
-                    {lookIsNext() ? (
-                      <Icon
-                        id={RECORD_ICONS[proposalTarget(r.kind)]}
-                        size={16}
-                      />
-                    ) : null}
+                    <Icon id={RECORD_ICONS[proposalTarget(r.kind)]} size={16} />
                     {r.record ? (
                       <span className="hum-tag-id is-tray">
                         {r.record.code}
@@ -514,10 +507,9 @@ export function AgentProposalsInbox({
         title={copy.emptyTitle}
         body={copy.emptyBody}
       />
-    ) : lookIsNext() &&
-      compact &&
-      queue.kind === "loaded" &&
-      !row ? null : !row || !detail || detail.kind === "loading" ? (
+    ) : compact && queue.kind === "loaded" && !row ? null : !row ||
+      !detail ||
+      detail.kind === "loading" ? (
       <SheetSkeleton />
     ) : detail.kind === "failed" ? (
       <article className="inbox-sheet-body">

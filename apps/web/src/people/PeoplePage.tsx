@@ -52,7 +52,6 @@ import { SourceTile } from "../audit/AuditEntry.tsx";
 import { ActivityPanel } from "../audit/RecordActivity.tsx";
 import { SheetNote } from "../auth/Field.tsx";
 import { authCopy } from "../auth-copy.ts";
-import { lookIsNext } from "../look.ts";
 import type { PeopleApi, PeopleFailure } from "../people-api.ts";
 import { peopleCopy } from "../people-copy.ts";
 import {
@@ -138,7 +137,7 @@ function PersonListRow({
         type="button"
         className={`person-row is-${row.access}`}
         aria-current={selected ? "true" : undefined}
-        title={lookIsNext() ? `${row.name} · ${rowMeta(row)}` : row.name}
+        title={`${row.name} · ${rowMeta(row)}`}
         onClick={onPick}
       >
         <Avatar initials={row.initials} access={row.access} />
@@ -185,13 +184,9 @@ function AgentListRow({
         type="button"
         className="person-row agent-row"
         aria-current={selected ? "true" : undefined}
-        title={
-          lookIsNext()
-            ? [row.name, agentRowSubLine(row, new Date()), roles]
-                .filter(Boolean)
-                .join(" · ")
-            : row.name
-        }
+        title={[row.name, agentRowSubLine(row, new Date()), roles]
+          .filter(Boolean)
+          .join(" · ")}
         onClick={onPick}
       >
         <SourceTile source="Agent" />
@@ -451,23 +446,12 @@ function PeopleTray({
                     <p className="hum-type-title-section people-empty-title">
                       {peopleCopy.noMatches(filter.query.trim())}
                     </p>
-                    {agentsShown || lookIsNext() ? null : (
-                      <p className="hum-type-body">
-                        {peopleCopy.searchScope(siteName)}
-                      </p>
-                    )}
                     <button
                       type="button"
                       className="hum-btn hum-btn--secondary"
-                      onClick={() =>
-                        onFilter(
-                          lookIsNext() ? NO_FILTER : { ...filter, query: "" },
-                        )
-                      }
+                      onClick={() => onFilter(NO_FILTER)}
                     >
-                      {lookIsNext()
-                        ? peopleCopy.clearFilters
-                        : peopleCopy.resetSearch}
+                      {peopleCopy.clearFilters}
                     </button>
                   </>
                 ) : (
