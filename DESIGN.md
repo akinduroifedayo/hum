@@ -200,6 +200,139 @@ Direction A extends across the product. Use BRAND.md for the new tag, lockup and
 
 The web sidebar expands from 1240 × 660 and can collapse for wider registers. The Work Orders path and site name are scoped separately from equipment breadcrumbs. Use blue on a soft ground for selected navigation, with white on solid blue for the primary action. Mobile keeps familiar tab placement, 34 pt iOS and 26 sp Android root headings at standard scaling, and larger accessible title layouts.
 
+## New look, behind the switch (2026-12-22)
+
+Ife approved this direction on 2026-12-22, including that it replaces four earlier picks: the full-page work order, the filled status pill, the shaded report trend and the tiled PM count. It ships behind a switch that is off by default. **Switch off:** nothing in this section applies and every older section stands. **Switch on:** this section wins wherever it differs from an older one. When the switch is removed, move these values into the token blocks and delete the lines they replace.
+
+The switch is `data-look="next"` on `<html>`. Turned on, the shared values and shared parts below apply to every web page, because a navy rail on one page and a light one on the next reads as a fault. A page's layout changes only in its own slice. Work orders is the first slice ([#1345](https://github.com/akinduroifedayo/hum/issues/1345)). Nothing here adds a feature, a field or a permission.
+
+### Web sizes
+
+| Part | Size |
+|---|---|
+| Rail | `76px`, navy in both themes. Item `68 × 50`, icon `19px`, label `11px` / 500 |
+| Top bar | `52px` |
+| List beside a record | `376px` from 1440, `340px` from 1280, `300px` from 1024 |
+| List tabs, group header | `48px`, `30px` |
+| List row, two lines | `56px`, with a `32px` icon tile. Title `14/20` 500 (600 when selected), second line `12.5/18` |
+| Register row, header | `40px` on one line, `32px` |
+| Panel | Radius `10px`, `1px` line, no shadow. Header `48px`. Rows inside `42px` |
+| Checklist step, readiness check | At least `48px` |
+| Details beside the record | `274px`. Rows `34px`, label column `84px`, no lines between |
+| Button, search | `32px`, radius `8px`, `13/18` 500 |
+| Form field | `36px`, radius `8px`, `14/20` |
+| Page padding, gap between panels | `16px` top and `24px` sides, `16px` |
+| Coarse pointer | Every target at least `44px` |
+
+**Type.** Geist throughout; the new look has no Barlow. Record title `24/32` 600 at `-0.022em`, `22/28` below 768. Section title `14/20` 600. Body `14/20`. Second line `12.5/18`. Codes in JetBrains Mono `12px`. Figures are tabular and align right under their header.
+
+A tighter setting was tried on the work order page at 1440 × 900. It showed two more list rows and one more step, and cut 9 of 14 titles short. This size stays, and there is no density setting.
+
+### Sharp, quiet surfaces
+
+- The record sits on the ground colour. Its parts are white panels. White on white with lines between is the old look.
+- One line weight, `1px`. A header rule uses the darker line, never a thicker one.
+- Shadows only on things that float: menus, dialogs, drawers.
+- A status is its icon and its word in the state's colour. No pill, no fill. The icon and word always appear together.
+- A row has no fill unless it is hovered or selected, and at most one coloured word besides a late date. `Break-in` is quiet text.
+- At most one filled blue button per view. Every other action is outlined or text.
+- No field sits on a selected-row fill; its outline falls below 3:1 there.
+- Icons and drawings are SVG. Never scale a bitmap or resting text.
+
+### Colours
+
+Every value goes into `packages/tokens` before a screen uses it, for the theme choice and for the system's dark setting. No loose hex in screen CSS.
+
+| Role | Token | Light | Dark |
+|---|---|---|---|
+| Ground | `--bg-ground` | `#F4F6FA` | `#10151F` |
+| Panel | `--bg-sheet` | `#FFFFFF` | `#161D2A` |
+| Table header | `--bg-elevated` | `#F8F9FC` | `#1C2433` |
+| Text | `--text-primary` | `#192239` | `#EFF4FF` |
+| Quiet text | `--text-secondary`, `--text-muted` | `#5A667B` | `#ADBBD2` |
+| Line | `--border-hairline` | `#E3E7ED` | `#2D3749` |
+| Header rule | `--header-rule` (new) | `#D0D6E0` | `#3B475C` |
+| Button outline | `--border-strong` | `#C2C9D6` | `#4A566C` |
+| Field outline | `--border-control` | `#838EA3` | `#6A7893` |
+| Selected row | `--signal-focus-bg`, `--tab-current-bg` | `#EAEFFF` | `#20304F` |
+| Link, selected mark | `--link-fg` (new) | `#304FD3` | `#9CB6FF` |
+| Waiting, as text | `--signal-amber-text` | `#8F5000` | `#FEB674` |
+| Done, as text | `--signal-clear-text` | `#057A4F` | `#5ED99E` |
+| Late, as text | `--signal-redline-text` | `#B32322` | `#FEA69C` |
+| Rail | `--rail-bg` (new) | `#192239` | `#0B0F18` |
+| Rail text, unselected | `--nav-fg` inside the rail | `#B9C4DA` | `#B9C4DA` |
+| Rail item, selected | `--tab-current-bg` inside the rail | `#304A94` | `#263A70` |
+
+A tip or menu opened from the rail is a panel, so it takes the panel colours. The rail starts compact. Opening it, its hover labels and its quick access links work as they do today.
+
+### Work order page
+
+**Arrangement.** The list stays beside the open work order. This replaces *Web record page* and the open-record drawer in *Record page anatomy (#819)* for work orders on web.
+
+| Width | What shows |
+|---|---|
+| 1280 and up | Rail, list, record, details beside it |
+| 1024 to 1279 | Rail, `300px` list, record. Details become a panel under Parts |
+| 768 to 1023 | Rail, record, `Back to list` |
+| Below 768 | The phone layout with bottom navigation |
+
+Widths are CSS pixels after zoom, so 200% zoom moves a laptop to a smaller layout.
+
+**List.** Group by finish time in the site's time zone: `Late`, `Today`, `This week`, `Next week`, `Later`. Leave out an empty group. Each work order appears once. A chosen sort, filter or search wins over the grouping. The row shows icon, title, ID, asset code, day and one state word; `Priority 1` appears when it applies. Lead and the other priorities stay in the filter, the sort and the record.
+
+**Record header.** Title, then one line with ID, status, priority and finish time. It sits on the ground with `14px 24px 12px` padding and a permanent hairline beneath, so scrolled content has an edge. Actions sit on the right. `Follow-up work order` is in the `More` menu. Below 768 the bar is one row, and the title wraps to two lines and scrolls away with the page.
+
+**Order of the record.** Problem. Readiness checks when something is unmet, otherwise the next step. Machine. Checklist. Parts. Close-out. Cost. On `Complete` and `Closed`, close-out and cost move to the top, because the work itself is done. A cancelled work order starts with who cancelled it, when and why.
+
+- **Readiness checks** show at the top while any is unmet, each with its reason. They replace the `Not ready` jump. An unmet permit or lockout still blocks starting; other unmet checks keep their warning.
+- **Machine** shows its picture or type icon, name, code and location. Add the last work order only where the person may see it. No empty placeholder.
+- **Checklist step:** number, type icon, instruction, `Required`, and the answer type on the right. A recorded result sits on one line under the instruction with who and when. Controls appear on the step being answered.
+- **Parts** is one table: part, bin, needed, held, issued. The actions column is left out when the person has no action. The storekeeper's pick list uses the same rows with its action at the end. A table laid out with CSS grid keeps its table roles.
+- **Close-out** uses the same panel and rows. Values use Geist, not the mono readout.
+- **Details** shows six facts, then `N more`. `Status history` opens in place under Status. **Activity** shows three entries, then `All activity`.
+
+**Keyboard.** Tab goes rail, top bar, list, record actions, record, details, in the order they are seen. Up and Down move through the list and the record follows. While an arrow is held the last record stays up, and only the one the person stops on loads. `Enter` moves focus into the record. If the record has unsaved text, Up and Down move the focus ring only, and `Enter` asks what to do with the text. The filled row is always the record on screen, and an action always belongs to that record. `Escape` closes a menu and returns focus to its button.
+
+**Motion.** Press feedback `scale(0.97)` over `120ms` for pointer and touch. Menus open from their button in `160ms` and close in `120ms`; from the keyboard they are instant. When the last check is met, the panel becomes one ready row with a `120ms` fade. Starting work cross-fades over `200ms` at the same height. Reduced motion removes the press effect and turns the rest into a `150ms` fade. Records, tabs and rows do not animate. Never animate width or height.
+
+### States
+
+| State | Web |
+|---|---|
+| First load | Still skeleton bars at the final row heights. No shimmer |
+| Next record loading | The old record stays for up to `150ms`, then skeleton bars. The list never blanks |
+| Empty list | One sentence and one action at the top of the list |
+| Empty panel | The panel keeps its header, for example `Parts` and `None yet`, with its add button |
+| Nothing matches | `No work orders match` and `Clear filters` |
+| Panel fails to load | That panel says so with `Try again`. The rest works |
+| Save fails | The field keeps what was typed and the message sits under it |
+| Offline | The web keeps no changes. Actions are disabled with the standard offline note, and nothing says a change is waiting |
+| No permission | The action is absent. If that would confuse, one line says who can do it |
+| Long title | One line in the list, in full on hover and focus. Two lines in the record |
+| Long name or bin | Words are cut, numbers never are |
+| Selected, hovered, focused | Blue fill, grey fill, `2px` blue ring inside the edge |
+
+**Phones.** The approved phone screens keep their layout, sizes and `14px` radius, and phones keep their offline queue. This section changes nothing on them in the first slice.
+
+### Charts, from the second slice
+
+Draw a chart only when its shape tells the reader something the number can't: a trend, a comparison or a limit. This replaces the light fill and the tiled count in *M5 · Reports, Home and Ask Hum* when that slice ships.
+
+- Lines are `1.75px` with no fill beneath. The earlier period is dashed. A dot marks the last point and the one under the pointer; eight readings or fewer all get dots.
+- Columns and bars have square ends. Gridlines are horizontal and `1px`, with a darker baseline.
+- A limit is a line named where it sits: `#B4690E` light, `#FEB674` dark, for marks only. The second series is `#6C86E6` light, `#5B78C4` dark.
+- An unfinished period is dashed and says `so far`. A missing reading is a gap, never zero.
+- The exact figures sit in a table under or beside the chart.
+- No gauges, donuts, dot rows, block grids or segmented pills. Charts do not animate in.
+
+### Done when
+
+- Every action the page has with the switch off is there with it on, under the same permissions.
+- Text reaches 4.5:1. Field outlines and chart marks reach 3:1. Light, dark and the system setting all pass.
+- No sideways scroll at 1440, 1280, 1024, 768 and 390.
+- Focus is always visible, and a screen reader hears each status as words.
+- With the switch off, the page matches `main`.
+
 ## Earlier decisions and interaction specifications
 
 **Decision record.** On 2026-12-06 Ife chose, as relayed by the product lead: **visual direction "Quiet Flow + Hum accents"** (the far-right column of the redraw comparison, with the design lead's dark-theme Porcelain correction) and **web navigation "Quiet Flow's left sidebar"**, not the #303 floating top bar. The product lead added one guard the same day: *Marigold only ever fills a button with an ink label, and never appears next to a status pill as fill. Dark uses Porcelain.*
@@ -1287,14 +1420,16 @@ Hum's web components are built from [BoardUI](https://github.com/BoardUI/boardui
 | `recharts` 3 | Approved for its step (Ife, 2026-12-11) | Added with Reports and Home charts, not before; loaded only with a screen that draws a chart, never in the app's first bundle |
 | Base UI (`@base-ui/react`), `cmdk` | **Withdrawn** (Ife, 2026-12-11). Neither was ever installed | — |
 | Remix Icon, Next | **Refused** (Ife, 2026-12-11) | Copied parts use icons from `brand/icons/` and plain images |
-| Radix, Lucide, Sonner, `@animate-ui/react`, any other package | Not approved | Each needs its own yes |
+| `lucide-react`, `@ui-sdk/core`, `@ui-sdk/react`, `class-variance-authority` | Installed today, listed here for accuracy (2026-12-22) | Existing uses only. No approval for a new use is recorded |
+| `@internationalized/date` 3.12.4 | Approved for its step (Ife, 2026-12-22) | Added with the date fields in the forms slice, not before |
+| Radix, Sonner, `@animate-ui/react`, any other package | Not approved | Each needs its own yes |
 
-Merging this section installs nothing. Each package is added in the PR for the first part that needs it. `motion` may be added with the development-only proof page so proposed uses can be shown; a shipped screen imports it only for a use marked Approved below (two are, since 2026-12-11). Anything a copied part imports beyond this table (for example a direct `@internationalized/date` import in BoardUI's date picker) is a new dependency call.
+Merging this section installs nothing. Each package is added in the PR for the first part that needs it. `motion` may be added with the development-only proof page so proposed uses can be shown; a shipped screen imports it only for a use marked Approved below (two are, since 2026-12-11). Anything a copied part imports beyond this table is a new dependency call.
 
 **Web only.** The phone apps (Expo, React Native, `@expo/ui`, Reanimated) keep their platform sheets, menus and pickers, and phone motion stays on Reanimated (#824). None of these libraries runs there. Phones stay matched through shared tokens and the platform-neutral rules in this file (pill anatomy, one Marigold, title anatomy, the empty idiom).
 
 **How a component gets built.**
-1. Copy the BoardUI source for the part at the pinned commit (`c87984b` until this line is changed), keeping its MIT notice in the file. BoardUI's repo is generated and takes no pull requests, so Hum owns the copy from then on.
+1. Copy the BoardUI source for the part at the pinned commit (`8190cb4318307e7c3ed193e2a6bc6c18fcc73517` until this line is changed), keeping its MIT notice in the file. Parts copied earlier came from `c87984b`; each keeps the commit named in its header until it is copied again. BoardUI's repo is generated and takes no pull requests, so Hum owns the copy from then on.
 2. Remove what Hum does not take: Remix icons (use `brand/icons/`), Next parts, loops and count-ups (see the motion limits), stock copy.
 3. Give it Hum's look through the theme map below. No colour written as a literal in any form (hex, `rgb()`, `oklch()`) and no second palette.
 4. Time it with the Settle tokens through React Aria's state attributes (`data-entering`, `data-exiting`, `data-pressed`, `data-focus-visible`) and CSS transitions, so it stays interruptible.
@@ -4963,7 +5098,7 @@ A phone’s scan action sits beside equipment search. Keep flags, labels, search
 
 ## M5 · Reports, Home and Ask Hum
 
-Ife approved the revised Hum Blue designs on 22 December 2026. Use the existing Hum dock, mark, type scale and operational colours. Adapt the BoardUI dashboard components to Hum. Keep labels quiet, line up numeric values and reserve blue for the current selection, primary action and current series. For these M5 comparisons, the approved blue current series and neutral prior series supersede the default chart palette. Keep established status colours and contrast in both themes. Give chart marks a text equivalent and a keyboard path to the same records.
+Ife approved the revised Hum Blue designs on 22 December 2026. With the switch on, *New look, behind the switch* replaces the light fill and the tiled count below from its second slice. Use the existing Hum dock, mark, type scale and operational colours. Adapt the BoardUI dashboard components to Hum. Keep labels quiet, line up numeric values and reserve blue for the current selection, primary action and current series. For these M5 comparisons, the approved blue current series and neutral prior series supersede the default chart palette. Keep established status colours and contrast in both themes. Give chart marks a text equivalent and a keyboard path to the same records.
 
 ### Read a report
 
