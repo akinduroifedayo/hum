@@ -147,7 +147,6 @@ export function AssetRowView({
   onOpen: () => void;
   register?: {
     counts: boolean;
-    mostOpen: number;
     tabIndex: number;
     onFocus: () => void;
     onDirect: () => void;
@@ -376,13 +375,6 @@ export function AssetRowView({
                 register.onDirect();
               }}
             >
-              <span className="register-load" aria-hidden="true">
-                <span
-                  style={{
-                    width: `${(100 * row.open_work_count) / register.mostOpen}%`,
-                  }}
-                />
-              </span>
               {row.open_work_count.toLocaleString("en-US")}
               <Icon id="chevron-right" size={13} />
             </button>

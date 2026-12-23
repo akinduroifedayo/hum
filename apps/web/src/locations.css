@@ -755,3 +755,23 @@ button.loc-crumb {
 .loc-move-row.is-chosen .shell-icon {
   color: var(--text-primary);
 }
+
+/* The keyboard ring sits inside the row, alone; the fill stays for the selected row. */
+.loc-content-row:has(.loc-open:focus-visible) {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+.loc-content-row .loc-open:focus-visible {
+  outline: none;
+  text-decoration: none;
+}
+/* The frame's own message, level with the title under it. */
+.loc-sheet .loc-body > .state-failed {
+  padding-inline: var(--space-2xl);
+}
+@media (pointer: coarse) {
+  /* Rules above and in the pages' own sheets that outrank look.css's 44px. */
+  .locations-only .loc-open {
+    min-height: 44px;
+  }
+}

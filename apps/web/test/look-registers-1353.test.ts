@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
-import { afterEach, describe, it } from "node:test";
+import { describe, it } from "node:test";
 import ts from "typescript";
 
-// What the new look changes in a row's markup (#1353): a row that cuts long
-// words carries them whole, and a column that leaves stays in the row's name.
-// With the switch off each row stays as it was.
+// A row's markup (#1353): a row that cuts long words carries them whole, and a
+// column that leaves stays in the row's name.
 const src = new URL("../src/", import.meta.url);
 registerHooks({
   resolve(specifier, context, next) {
@@ -152,7 +151,6 @@ const assetRow = () =>
       onOpen: noop,
       register: {
         counts: true,
-        mostOpen: 2,
         tabIndex: 0,
         onFocus: noop,
         onDirect: noop,
@@ -161,36 +159,15 @@ const assetRow = () =>
     } as any),
   );
 
-const lookNext = () =>
-  Object.defineProperty(globalThis, "document", {
-    configurable: true,
-    value: {
-      documentElement: { dataset: { look: "next" } },
-      addEventListener: noop,
-    },
-  });
-
 const openButton = (html: string) =>
   html.match(/<button[^>]*class="pm-row-open"[^>]*>/)?.[0] ?? "";
 
-describe("register rows in the new look", () => {
-  afterEach(() => {
-    Reflect.deleteProperty(globalThis, "document");
-  });
-
-  it("gives a PM row its whole title only with the switch on", () => {
-    const off = openButton(pmList());
-    assert.ok(off);
-    assert.doesNotMatch(off, /title=/);
-    lookNext();
+describe("register rows", () => {
+  it("gives a PM row its whole title", () => {
     assert.match(openButton(pmList()), new RegExp(`title="${pm.title}`));
   });
 
   it("keeps a PM's interval and last outcome in its name when the columns leave", () => {
-    const off = pmList();
-    assert.doesNotMatch(off, /pm-row-interval-line|pm-row-last-said/);
-    assert.match(off, /class="pm-muted" title="No outcome yet"/);
-    lookNext();
     const on = pmList();
     const interval = on.match(/<td class="pm-row-interval[^>]*>([^<]+)</)?.[1];
     assert.ok(interval);
@@ -203,18 +180,11 @@ describe("register rows in the new look", () => {
 
   it("keeps a route's last outcome in its name", () => {
     assert.ok(route);
-    assert.doesNotMatch(pmList([route]), /pm-row-last-said/);
-    lookNext();
     // One for the PM and one for the route.
     assert.equal(pmList([route]).match(/pm-row-last-said/g)?.length, 2);
   });
 
   it("puts a purchase on two lines, with every fact in its title", () => {
-    const off = purchaseRow();
-    assert.equal(purchaseRowTitle(purchase), undefined);
-    assert.equal(off.match(/class="parts-result-meta"/g)?.length, 2);
-    assert.doesNotMatch(off, /purchase-item/);
-    lookNext();
     const on = purchaseRow();
     assert.equal(on.match(/class="parts-result-meta"/g)?.length, 1);
     assert.match(
@@ -227,8 +197,6 @@ describe("register rows in the new look", () => {
   });
 
   it("keeps an asset's type and criticality in its name when the columns leave", () => {
-    assert.doesNotMatch(assetRow(), /register-type-said|register-crit-said/);
-    lookNext();
     const button = assetRow().match(
       /<button[^>]*class="loc-open"[\s\S]*?<\/button>/,
     )?.[0];
@@ -252,10 +220,7 @@ describe("register rows in the new look", () => {
     assert.doesNotMatch(fold(true, 2), /<select/);
   });
 
-  it("drops the PM list's phone filter button only with the switch on", () => {
-    assert.match(pmList(), /route-filter-toggle/);
-    lookNext();
+  it("has no second filter button on a phone's PM list", () => {
     assert.doesNotMatch(pmList(), /route-filter-toggle/);
-    assert.match(pmList(), /pm-filter is-open/);
   });
 });

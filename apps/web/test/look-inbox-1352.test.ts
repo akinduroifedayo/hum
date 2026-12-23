@@ -6,10 +6,9 @@ import type { SiteRequest } from "@hum/session";
 import ts from "typescript";
 import type { ReviewItem } from "../src/review-model.ts";
 
-// What the new look changes in the Inbox's and Requests' markup (#1352): a
-// row's second line carries its words whole, a choice that wasn't saved says so
-// above its buttons, and a request's three choices stay at the foot. With the
-// switch off each stays as it was.
+// The Inbox's and Requests' markup (#1352): a row's second line carries its
+// words whole, a choice that wasn't saved says so above its buttons, and a
+// request's three choices stay at the foot.
 const src = new URL("../src/", import.meta.url);
 const shared = globalThis as { triageRequests?: SiteRequest[] };
 registerHooks({
@@ -197,26 +196,13 @@ const foot = (html: string) => {
   );
 };
 
-const lookNext = () =>
-  Object.defineProperty(globalThis, "document", {
-    configurable: true,
-    value: {
-      documentElement: { dataset: { look: "next" } },
-      addEventListener: noop,
-    },
-  });
-
-describe("the Inbox and requests to decide in the new look", () => {
+describe("the Inbox and requests to decide ", () => {
   afterEach(() => {
-    Reflect.deleteProperty(globalThis, "document");
     delete shared.triageRequests;
   });
 
   it("puts what a row holds on one line that carries its words whole", () => {
-    const off = rows();
-    assert.match(off, /Example Seal/);
-    assert.doesNotMatch(off, /inbox-row-second/);
-    lookNext();
+    assert.match(rows(), /Example Seal/);
     const title = rows().match(
       /<span class="inbox-row-second" title="([^"]+)"/,
     )?.[1];
@@ -232,10 +218,6 @@ describe("the Inbox and requests to decide in the new look", () => {
   });
 
   it("keeps Approve, Merge and Reject at the foot of a wide page", () => {
-    const off = triage();
-    assert.match(off, /triage-header-actions/);
-    assert.deepEqual(foot(off), []);
-    lookNext();
     const on = triage();
     assert.doesNotMatch(on, /triage-header-actions|triage-actions/);
     assert.deepEqual(foot(on), [
@@ -246,7 +228,6 @@ describe("the Inbox and requests to decide in the new look", () => {
   });
 
   it("disables them with no connection and drops them once decided", () => {
-    lookNext();
     assert.deepEqual(
       foot(triage({}, false)).map((button) => button.disabled),
       [true, true, true],

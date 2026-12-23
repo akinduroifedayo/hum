@@ -1,0 +1,189 @@
+import { readFileSync } from "node:fs";
+import { createRequire, registerHooks } from "node:module";
+import ts from "typescript";
+
+// Runs one component's own hooks without a browser, so a test can press a
+// button it drew and read what it draws next. Import this before any .tsx.
+
+const src = new URL("../src/", import.meta.url);
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier.startsWith("@hum/web-jsx/"))
+      return next(
+        new URL(`jsx/${specifier.slice("@hum/web-jsx/".length)}.ts`, src).href,
+        context,
+      );
+    if (specifier.startsWith("@/"))
+      return next(new URL(`ui/${specifier.slice(2)}`, src).href, context);
+    return next(specifier, context);
+  },
+  load(url, context, next) {
+    if (/\.(css|png|svg|jpg|webp)(\?.*)?$/.test(url))
+      return {
+        format: "module",
+        source: "export default '';",
+        shortCircuit: true,
+      };
+    if (!url.endsWith(".tsx")) return next(url, context);
+    const { outputText } = ts.transpileModule(
+      readFileSync(new URL(url), "utf8"),
+      {
+        fileName: url,
+        compilerOptions: {
+          module: ts.ModuleKind.ESNext,
+          target: ts.ScriptTarget.ES2022,
+          jsx: ts.JsxEmit.ReactJSX,
+          jsxImportSource: "@hum/web-jsx",
+        },
+      },
+    );
+    return { format: "module", source: outputText, shortCircuit: true };
+  },
+});
+
+// biome-ignore lint/suspicious/noExplicitAny: a drawn element of any component
+export type Props = Record<string, any>;
+export type Drawn = {
+  type: string | ((props: Props) => unknown);
+  props: Props;
+};
+type Slot = { value?: unknown; deps?: readonly unknown[]; stop?: unknown };
+
+const internals = createRequire(import.meta.url)(
+  "react",
+).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+
+const same = (a?: readonly unknown[], b?: readonly unknown[]) =>
+  !!a && !!b && a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
+
+export interface Mounted {
+  /** What it draws now, with every state change so far applied. */
+  tree: () => unknown;
+  /** The next render gets these props. */
+  update: (props: Props) => void;
+}
+
+const mounted = new Set<Slot[]>();
+/** Runs every effect's cleanup, so no timer outlives its test. */
+export function unmountAll() {
+  for (const slots of mounted)
+    for (const s of slots) if (typeof s.stop === "function") s.stop();
+  mounted.clear();
+}
+
+export function mount(type: Drawn["type"], first: Props): Mounted {
+  let props = first;
+  let stale = true;
+  let drawn: unknown;
+  let at = 0;
+  let pending: (() => void)[] = [];
+  const slots: Slot[] = [];
+  mounted.add(slots);
+  const slot = (make: () => unknown): Slot => {
+    const i = at++;
+    slots[i] ??= { value: make() };
+    return slots[i];
+  };
+  const state = (initial: unknown) => {
+    const s = slot(() => (typeof initial === "function" ? initial() : initial));
+    return [
+      s.value,
+      (next: unknown) => {
+        const value = typeof next === "function" ? next(s.value) : next;
+        if (Object.is(value, s.value)) return;
+        s.value = value;
+        stale = true;
+      },
+    ];
+  };
+  const memo = (make: () => unknown, deps?: readonly unknown[]) => {
+    const s = slot(() => undefined);
+    if (!same(s.deps, deps)) {
+      s.value = make();
+      s.deps = deps;
+    }
+    return s.value;
+  };
+  const effect = (run: () => unknown, deps?: readonly unknown[]) => {
+    const s = slot(() => undefined);
+    if (same(s.deps, deps)) return;
+    s.deps = deps;
+    pending.push(() => {
+      if (typeof s.stop === "function") s.stop();
+      s.stop = run();
+    });
+  };
+  const hooks = {
+    useState: state,
+    useRef: (value: unknown) => slot(() => ({ current: value })).value,
+    useMemo: memo,
+    useCallback: (f: unknown, deps?: readonly unknown[]) => memo(() => f, deps),
+    useEffect: effect,
+    useLayoutEffect: effect,
+    useImperativeHandle: () => {},
+    useId: () => "id",
+    useContext: (context: { _currentValue: unknown }) => context._currentValue,
+    useSyncExternalStore: (_: unknown, get: () => unknown) => get(),
+  };
+  return {
+    tree() {
+      for (let turn = 0; stale; turn++) {
+        if (turn > 50) throw new Error("the component never settles");
+        stale = false;
+        at = 0;
+        pending = [];
+        const was = internals.H;
+        internals.H = hooks;
+        try {
+          drawn = (type as (props: Props) => unknown)(props);
+        } finally {
+          internals.H = was;
+        }
+        for (const run of pending) run();
+      }
+      return drawn;
+    },
+    update(next) {
+      props = next;
+      stale = true;
+    },
+  };
+}
+
+/** Every element drawn, through any prop that holds one, in reading order. */
+export function elements(tree: unknown): Drawn[] {
+  if (Array.isArray(tree)) return tree.flatMap(elements);
+  if (!tree || typeof tree !== "object" || !("props" in tree)) return [];
+  const element = tree as Drawn;
+  return [
+    element,
+    ...Object.values(element.props).flatMap((value) =>
+      Array.isArray(value) || (value && typeof value === "object")
+        ? elements(value)
+        : [],
+    ),
+  ];
+}
+
+export const nameOf = (element: Drawn) =>
+  typeof element.type === "string" ? element.type : element.type.name;
+
+/** The one element of this name, or a failure that says what was drawn. */
+export function one(tree: unknown, name: string): Drawn {
+  const drawn = elements(tree);
+  const [found, more] = drawn.filter((element) => nameOf(element) === name);
+  if (!found || more)
+    throw new Error(
+      `${more ? "more than one" : "no"} ${name} in ${drawn.map(nameOf)}`,
+    );
+  return found;
+}
+
+/** The button that holds exactly this text. */
+export function button(tree: unknown, text: string): Drawn {
+  const found = elements(tree).find(
+    (element) => element.type === "button" && element.props.children === text,
+  );
+  if (!found) throw new Error(`no ${text} button`);
+  return found;
+}

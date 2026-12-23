@@ -24,12 +24,15 @@
 }
 
 .people-filters {
-  display: grid;
+  display: flex;
   gap: var(--space-sm);
   padding: var(--space-sm) var(--filter-gutter) var(--space-md);
+  flex-wrap: wrap;
 }
 .people-filters .record-search {
-  width: 100%;
+  width: auto;
+  flex: 1 1 160px;
+  min-width: 0;
 }
 .people-selects {
   display: grid;
@@ -89,6 +92,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
+  grid-template-columns: minmax(0, 1fr);
 }
 .people-empty {
   display: grid;
@@ -106,13 +110,17 @@
    scope hint as body in text-secondary. */
 .people-empty-title {
   color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 20px;
 }
 .person-row {
   display: flex;
   align-items: center;
   gap: var(--compact-gutter);
   width: 100%;
-  min-height: var(--person-row-height);
+  min-height: 42px;
   box-sizing: border-box;
   padding: var(--compact-space) var(--space-sm);
   border: var(--hairline-width) solid transparent;
@@ -122,12 +130,10 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
+  padding-block: var(--space-unit);
 }
-/* Neutral selection, as every tray row: the sheet lifts it, no signal colour. */
 .person-row[aria-current="true"] {
-  background: var(--bg-sheet);
-  border-color: var(--border-hairline);
-  box-shadow: var(--shadow-sheet);
+  background: var(--signal-focus-bg);
 }
 .person-row:focus-visible {
   outline: var(--focus-width) solid var(--focus-ring);
@@ -175,11 +181,15 @@
 }
 /* An agent's sub-line wraps: it ends with the date the person's access ended. */
 .agent-row .person-row-text > .person-row-meta {
-  white-space: normal;
+  white-space: nowrap;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 .person-row.is-ended .person-row-name {
   color: var(--text-secondary);
-  font-weight: 500;
 }
 .person-row.is-ended .person-row-meta {
   color: var(--text-muted);
@@ -240,9 +250,7 @@
   max-width: var(--people-detail-max);
   padding: var(--space-2xl) var(--people-gutter) 0;
 }
-.people-offline .auth-note {
-  background: var(--people-fill);
-}
+
 .people-body .sites-failed {
   padding: var(--space-2xl) var(--space-3xl);
 }
@@ -1011,8 +1019,6 @@
 .people-role-matrix-scroll {
   overflow: auto;
   scroll-padding-block-start: 4rem;
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-lg);
   isolation: isolate;
 }
 
@@ -1066,11 +1072,6 @@
 @media (hover: hover) and (pointer: fine) {
   .people-role-matrix th[scope="rowgroup"] button:hover {
     color: var(--tab-current-fg);
-  }
-}
-@media (pointer: coarse) {
-  .people-role-matrix th[scope="rowgroup"] button {
-    min-height: 44px;
   }
 }
 @media (hover: hover) {
@@ -1334,4 +1335,152 @@
 }
 .agent-trail-link {
   justify-self: start;
+}
+
+/* The panel */
+.person-page .person-section:not(.permission-lookup *),
+.permission-lookup,
+.people-role-matrix-scroll,
+.add-person > .add-fields {
+  background: var(--bg-sheet);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet);
+}
+/* Boxes that already had an outline. On the ground they turn white. */
+:is(.person-page, .person-added)
+  :is(.link-card, .invite-card, .ended-card, .lock-card),
+.people-offline .auth-note {
+  background: var(--bg-sheet);
+}
+/* An empty or restricted page is its words, with no tile and no scene. */
+.only-you > .only-you-tile {
+  display: none;
+}
+/* People and agents */
+.person-page {
+  row-gap: var(--space-lg);
+}
+.person-page .person-head {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.person-page .person-section,
+.person-page .permission-lookup {
+  padding: 0 var(--space-lg) var(--space-sm);
+}
+.person-page .person-section:not(:has(> .person-section-head)) {
+  padding-top: var(--space-sm);
+}
+.person-page .permission-lookup .person-section {
+  padding: 0;
+}
+.person-page .person-section > .person-section-head {
+  align-items: center;
+  box-sizing: border-box;
+  margin-inline: calc(-1 * var(--space-lg));
+  min-height: 48px;
+  padding: var(--space-sm) var(--space-lg);
+}
+.person-page .person-rows > :last-child {
+  border-bottom: 0;
+}
+.agent-read-only > .agent-grant-row {
+  border-bottom: 0;
+}
+.agent-page .access-row {
+  box-sizing: border-box;
+  min-height: 42px;
+  padding-block: var(--space-sm);
+}
+.agent-role-cell > .agent-grant-count {
+  margin-left: 0;
+}
+.add-person > .add-fields {
+  padding: var(--space-lg);
+}
+.add-person .taken-card {
+  border: 0;
+  padding: 0;
+}
+.add-person .add-foot {
+  border-top: 0;
+  padding-top: 0;
+}
+.person-row:not(.agent-row) .person-row-text {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+}
+.person-row:not(.agent-row) .person-row-meta {
+  flex: 0 9999 auto;
+  min-width: 0;
+}
+/* Agents: the same one line. Who it acts for is on its page, and still read out. */
+.agent-row .person-row-text {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.agent-row .agent-row-name {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.agent-row .agent-row-foot {
+  flex: 1 9999 0;
+  flex-wrap: nowrap;
+  min-width: max-content;
+}
+.agent-row .agent-row-roles {
+  flex: 1 1 0;
+  width: 0;
+}
+/* In a narrow list a stub of the role would say nothing. */
+.people-list li {
+  container: people-row / inline-size;
+}
+@container people-row (width < 420px) {
+  .agent-row .agent-row-roles {
+    visibility: hidden;
+  }
+}
+.person-row .person-row-name {
+  font-weight: 500;
+  line-height: 20px;
+}
+.person-row[aria-current="true"] .person-row-name {
+  font-weight: 600;
+}
+.people-filters .people-selects {
+  display: flex;
+  flex: none;
+}
+@media (pointer: fine) {
+  /* One row of 32px controls */
+  .people-filters .people-select {
+    height: 32px;
+    min-height: 32px;
+    padding-block: 0;
+  }
+}
+@media (min-width: 768px) {
+  /* Role matrix */
+  .people-role-matrix tbody > tr > :is(th[scope="row"], td) {
+    box-sizing: border-box;
+    height: var(--web-row-height);
+    padding-block: var(--space-unit);
+  }
+  .people-role-matrix th[scope="rowgroup"] button {
+    min-height: var(--web-row-height);
+  }
+  .people-role-matrix small {
+    margin-top: 0;
+  }
+}
+@media (pointer: coarse) {
+  /* Rules above and in the pages' own sheets that outrank look.css's 44px. */
+  .person-row,
+  .people-role-matrix th[scope="rowgroup"] button {
+    min-height: 44px;
+  }
 }

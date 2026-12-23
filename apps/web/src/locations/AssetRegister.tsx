@@ -80,10 +80,6 @@ export function AssetRegister({
     0,
     visible.findIndex((row) => row.id === focused),
   );
-  const mostOpen = rows.reduce(
-    (max, row) => Math.max(max, row.open_work_count ?? 0),
-    1,
-  );
   const hasWorkCounts = assets.rows.some(
     (row) => row.open_work_count !== undefined,
   );
@@ -304,7 +300,6 @@ export function AssetRegister({
               register={{
                 onDirect: () => openRow(row, true),
                 counts: hasWorkCounts,
-                mostOpen,
                 tabIndex: index === focusAt ? 0 : -1,
                 onFocus: () => setFocused(row.id),
               }}

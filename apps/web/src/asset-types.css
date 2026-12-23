@@ -71,18 +71,9 @@
   line-height: 16px;
   overflow-wrap: anywhere;
 }
-.at-chip.is-mono {
-  color: var(--text-primary);
-  font-family: var(--font-mono);
-  font-weight: 600;
-}
 .at-chip.is-amber {
   gap: 4px;
   white-space: nowrap;
-  border-color: var(--interlock-blocked-border);
-  background: var(--signal-amber-bg);
-  color: var(--signal-amber-text);
-  font-weight: 600;
 }
 .at-chip-note {
   color: var(--text-muted);
@@ -147,12 +138,17 @@
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .at-field-hit {
   display: block;
   color: var(--text-secondary);
   font-size: var(--type-meta-size);
   font-weight: 400;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 .at-order {
   display: inline-flex;
@@ -181,10 +177,8 @@
 .at-row-count {
   flex-shrink: 0;
   color: var(--text-muted);
-  font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 400;
-  font-variant-numeric: tabular-nums;
 }
 .at-row.is-skeleton {
   cursor: default;
@@ -435,16 +429,11 @@ button.at-crumb {
 }
 .at-col-used {
   width: 106px;
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
 }
 .at-fields :is(th, td).at-col-used {
   text-align: right;
-}
-.at-fields th.at-col-used {
-  font-family: inherit;
 }
 .at-fields .at-col-menu {
   width: 32px;
@@ -493,7 +482,6 @@ button.at-crumb {
   font-size: 12px;
 }
 .at-removed-kept {
-  font-family: var(--font-mono);
   font-size: 12px;
 }
 .at-removed-when {
@@ -775,8 +763,6 @@ button.at-crumb {
 .at-rail-inner.is-inline {
   height: auto;
   margin-top: var(--space-lg);
-  border-top: 1px solid var(--border-hairline);
-  background: var(--bg-tray);
 }
 .is-compact .at-rail-inner .at-rail-rows {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1422,5 +1408,160 @@ button.at-crumb {
   }
   .at-confirm-sheet .at-dialog-note:empty {
     display: none;
+  }
+}
+
+/* Pages on the ground, with the heads and long-wait covers that sit on them */
+.shell-sheet.at-sheet,
+.at-sheet .sheet-head,
+.at-sheet .state-long-wait {
+  background: var(--bg-ground);
+}
+/* The list column is white with one line on its right */
+.is-compact .at-sheet ~ .shell-rail {
+  background: var(--bg-sheet);
+}
+/* The panel */
+.at-page .at-section,
+.at-rail-inner.is-inline {
+  background: var(--bg-sheet);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet);
+}
+/* A named panel's header: 48px, one line under it, edge to edge */
+.at-page .at-section > .at-section-head {
+  align-content: center;
+  border-bottom: 1px solid var(--border-hairline);
+  box-sizing: border-box;
+  margin: calc(-1 * var(--space-lg)) calc(-1 * var(--space-lg)) 0;
+  min-height: 48px;
+  padding: var(--space-sm) var(--space-lg);
+}
+/* Boxes that already had an outline. On the ground they turn white. */
+.at-sheet :is(.at-note, .at-banner:not(.is-redline)),
+.at-sheet .at-archived {
+  background: var(--bg-sheet);
+}
+/* An empty or restricted page is its words, with no tile and no scene. */
+.at-sheet :is(.state-plate, .state-tile),
+.at-empty > :first-child:not(h1) {
+  display: none;
+}
+/* Asset types */
+.at-page .at-nameplate {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.at-page .at-section {
+  margin-top: var(--space-lg);
+  padding: var(--space-lg);
+}
+.at-page .at-removed-rows > li:last-child,
+.at-page .at-fields tbody > tr:last-child > * {
+  border-bottom: 0;
+}
+@media (width > 640px) {
+  .at-page .at-section > .at-section-head {
+    align-items: center;
+  }
+  .at-page .at-section > .at-fields {
+    margin-inline: calc(-1 * var(--space-lg));
+    width: calc(100% + 2 * var(--space-lg));
+  }
+  .at-section > .at-fields :is(th, td):first-child {
+    padding-left: var(--space-lg);
+  }
+  .at-section > .at-fields :is(th, td):last-child {
+    padding-right: var(--space-lg);
+  }
+  .at-section > .at-fields .at-col-menu {
+    width: 48px;
+  }
+}
+/* Default criticality is lines inside its panel, not boxes. */
+.at-page :is(.at-level, .at-unscored) {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+}
+.at-page .at-answers {
+  background: transparent;
+  border-radius: 0;
+  border-width: 1px 0 0;
+  margin: var(--space-lg) calc(-1 * var(--space-lg)) calc(-1 * var(--space-lg));
+}
+/* Three stubs name nothing: with no room, the bar names the open type. */
+.at-sheet .at-crumbs-nav {
+  container: at-crumbs / inline-size;
+}
+@container at-crumbs (width < 280px) {
+  .at-sheet .at-crumbs-nav .at-crumbs li:not(:last-child),
+  .at-sheet .at-crumbs-nav .at-crumbs li:last-child::before {
+    display: none;
+  }
+}
+.at-rail-inner .at-rail-rows > div {
+  align-items: baseline;
+  box-sizing: border-box;
+  column-gap: var(--space-md);
+  grid-template-columns: 84px minmax(0, 1fr);
+  min-height: 42px;
+  padding-block: var(--space-sm);
+}
+.at-rail-inner .at-rail-rows dt {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.at-rail-inner .at-rail-rows > div:last-child {
+  border-bottom: 0;
+}
+@media (width > 640px) {
+  /* Below 1280 the rows run two across, so the last pair ends together. */
+  .is-compact
+    .at-rail-inner
+    .at-rail-rows
+    > div:nth-last-child(2):nth-child(odd) {
+    border-bottom: 0;
+  }
+}
+/* A count, a time or a reading is Geist with level digits. Codes stay mono. */
+.at-row-count,
+.at-col-used,
+.at-removed-kept,
+.at-rail-inner .at-mono {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  word-spacing: normal;
+}
+/* Quiet criticality: a level, or that none is set, is never a warning. */
+.at-chip:is(.is-mono, .is-amber) {
+  min-height: 18px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: 400 13px / 18px var(--font-sans);
+}
+.asset-col-crit .at-chip svg {
+  display: none;
+}
+@media (min-width: 768px) and (not (pointer: coarse)) {
+  /* Asset types */
+  .at-row {
+    min-height: 42px;
+  }
+}
+.at-row:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+@media (min-width: 768px) {
+  :is(.at-removed-rows, .at-later-rows) > li {
+    box-sizing: border-box;
+    min-height: 42px;
+  }
+  .at-removed-rows > li {
+    align-content: center;
   }
 }

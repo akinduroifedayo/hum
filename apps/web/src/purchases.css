@@ -18,7 +18,6 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: var(--bg-sheet);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
@@ -71,7 +70,6 @@
 }
 .purchase-queue {
   position: relative;
-  background: var(--wash-page), var(--bg-ground);
   overflow: auto;
   min-height: 0;
 }
@@ -110,10 +108,6 @@
   flex-wrap: wrap;
   gap: 0 4px;
 }
-.purchase-row .parts-result-meta:has(.purchase-badge) {
-  align-items: center;
-  gap: var(--space-sm);
-}
 .purchase-live .purchase-queue .parts-list-head {
   flex-wrap: wrap;
   gap: var(--space-sm);
@@ -141,6 +135,7 @@
 }
 .purchase-standby > .shell-icon {
   color: var(--text-secondary);
+  display: none;
 }
 .purchase-choice {
   position: relative;
@@ -148,7 +143,7 @@
 .purchase-choice .purchase-pick {
   position: absolute;
   z-index: 1;
-  inset-block-start: 0;
+  inset-block-start: 6px;
   inset-inline-start: 4px;
   display: inline-flex;
   align-items: center;
@@ -233,9 +228,10 @@
 .purchase-facts .purchase-term-row {
   align-items: center;
   gap: var(--space-md);
+  padding: var(--space-sm) var(--space-lg);
 }
 .purchase-facts dd {
-  text-align: end;
+  text-align: start;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
@@ -822,11 +818,12 @@
 }
 
 .purchase-approval-settings {
-  padding: var(--space-lg);
+  padding: var(--space-2xl);
   overflow-wrap: anywhere;
 }
 .purchase-approval-settings form {
   max-width: 36rem;
+  padding: var(--space-lg);
 }
 .purchase-approval-settings :is(fieldset, label) {
   min-inline-size: 0;
@@ -881,7 +878,10 @@
   min-width: 0;
   margin-block: var(--space-sm);
   padding: var(--space-sm);
-  border: 1px solid var(--border-control);
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--border-hairline);
+  padding-inline: 0;
 }
 .purchase-allocation-loading {
   display: grid;
@@ -929,5 +929,195 @@
     justify-self: start;
     text-align: start;
     margin-inline-start: 0;
+  }
+}
+
+/* Pages on the ground, with the heads and long-wait covers that sit on them */
+.purchase,
+.purchase .state-long-wait {
+  background: var(--bg-ground);
+}
+/* The list column is white with one line on its right */
+.purchase-queue,
+.purchase-activity {
+  background: var(--bg-sheet);
+}
+@media (width > 56rem) {
+  .purchase-queue {
+    border-inline-end: 1px solid var(--border-hairline);
+  }
+}
+/* The panel */
+.purchase-approval-settings form,
+.purchase-detail
+  :is(.purchase-section, .purchase-terms-section):not(
+    header,
+    .purchase-section *,
+    .purchase-draft-layout *,
+    .purchase-activity *
+  ),
+.purchase-draft-layout > :is(.purchase-stack, .purchase-summary-side),
+.purchase-facts section {
+  background: var(--bg-sheet);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet);
+}
+/* A named panel's header: 48px, one line under it, edge to edge */
+.purchase-detail
+  :is(.purchase-section, .purchase-terms-section):not(
+    .purchase-section *,
+    .purchase-draft-layout *,
+    .purchase-activity *
+  )
+  > :is(h2, h3):first-child {
+  align-content: center;
+  border-bottom: 1px solid var(--border-hairline);
+  box-sizing: border-box;
+  margin: calc(-1 * var(--space-lg)) calc(-1 * var(--space-lg)) 0;
+  min-height: 48px;
+  padding: var(--space-sm) var(--space-lg);
+}
+.purchase-facts h3,
+.purchase-terms-section > h2 {
+  color: var(--text-primary);
+  font: 600 14px / 20px var(--font-sans);
+  text-transform: none;
+}
+.purchase-approval-settings form > fieldset > div:first-child {
+  border-top: 0;
+  box-sizing: border-box;
+  margin: calc(-1 * var(--space-lg)) calc(-1 * var(--space-lg)) 0;
+  min-height: 48px;
+  padding: 2px var(--space-lg);
+}
+/* As on the other settings pages: where you are in the head, the page's title
+   under it. */
+.shell .sheet-head:has(+ .purchase-approval-settings) > h1 {
+  font: 600 14px / 20px var(--font-sans);
+  letter-spacing: 0;
+}
+/* Purchases */
+.purchase-detail header.purchase-line {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+/* The record's title sits on the ground. */
+.purchase-detail header.purchase-summary {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+}
+.purchase .purchase-bin-identity {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+}
+.purchase-detail
+  :is(.purchase-section, .purchase-terms-section):not(
+    header,
+    .purchase-section *,
+    .purchase-draft-layout *,
+    .purchase-activity *
+  ),
+.purchase-draft-layout > :is(.purchase-stack, .purchase-summary-side) {
+  padding: var(--space-lg);
+}
+.purchase-detail .purchase-facts {
+  gap: var(--space-lg);
+}
+.purchase-detail .purchase-facts section {
+  gap: 0;
+  padding: 0;
+}
+.purchase-facts h3 {
+  align-content: center;
+  background: transparent;
+  border-bottom: 1px solid var(--border-hairline);
+  box-sizing: border-box;
+  min-height: 48px;
+  padding: var(--space-sm) var(--space-lg);
+}
+/* The row's own 16px is part of the label column. */
+:is(.purchase-facts, .purchase-terms:not(.compare))
+  dl:has(> .purchase-term-row) {
+  column-gap: var(--space-lg);
+  display: grid;
+  grid-template-columns:
+    fit-content(calc(200px + var(--space-lg)))
+    minmax(0, 1fr);
+}
+:is(.purchase-facts, .purchase-terms:not(.compare)) .purchase-term-row {
+  column-gap: var(--space-lg);
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  min-height: 42px;
+}
+.purchase-queue > p {
+  padding-inline: var(--space-lg);
+}
+.purchase-draft .purchase-draft-layout {
+  gap: var(--space-lg);
+}
+.purchase-detail .purchase-term-row:last-child {
+  border-bottom: 0;
+}
+.purchase .purchase-actions {
+  background: var(--bg-ground);
+}
+.shell.is-narrow .purchase-approval-settings {
+  padding: var(--space-lg);
+}
+@media (pointer: fine) {
+  .purchase-queue-controls > [role="radiogroup"],
+  .purchase-queue-controls .parts-search-input {
+    min-height: 32px;
+  }
+}
+.parts-list-pane .parts-result-meta > .purchase-item {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Two labels in a 300px list. They fit on one line; a longer one wraps and the
+   track grows with it. */
+.purchase-queue-controls > [role="radiogroup"] {
+  height: auto;
+}
+.purchase-queue-controls > [role="radiogroup"] > button {
+  flex: 1 1 auto;
+  padding-inline: var(--space-xs);
+}
+/* One row that can be ticked sets every row's start, so names line up. */
+.parts-list-pane .parts-results:has(.purchase-pick) .purchase-row {
+  padding-inline-start: 44px;
+}
+@media (min-width: 1024px) {
+  /* Where the list starts. A width the person dragged is --list-width. */
+  .purchase-live .purchase-body {
+    grid-template-columns: 300px minmax(0, 1fr);
+  }
+}
+@media (min-width: 1200px) {
+  .purchase-live .purchase-body {
+    grid-template-columns: var(--list-width, 300px) 0 minmax(0, 1fr);
+  }
+}
+@media (min-width: 1280px) {
+  .purchase-live .purchase-body {
+    grid-template-columns:
+      var(
+        --list-width,
+        clamp(300px, (100vw - var(--dock-width) - 1219px) * 999, 340px)
+      )
+      0 minmax(0, 1fr);
+  }
+  /* 300px where a purchase's 340px activity column would leave under 540px. */
+}
+@media (min-width: 1440px) {
+  .purchase-live .purchase-body {
+    grid-template-columns: var(--list-width, 376px) 0 minmax(0, 1fr);
   }
 }

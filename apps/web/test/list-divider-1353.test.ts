@@ -5,7 +5,7 @@ import { afterEach, describe, it } from "node:test";
 import ts from "typescript";
 
 // Where the list beside a record starts (#1353), and where Enter and a double
-// click put it back: 340px today, the stylesheet's own width in the new look.
+// click put it back: the stylesheet's own width.
 registerHooks({
   load(url, context, next) {
     if (!url.endsWith(".tsx")) return next(url, context);
@@ -26,19 +26,13 @@ registerHooks({
 const { createElement } = createRequire(import.meta.url)("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { ListDivider } = await import("../src/shell/ListDivider.tsx");
-const css = readFileSync(
-  new URL("../src/look-registers.css", import.meta.url),
-  "utf8",
-);
+const sheet = (name: string) =>
+  readFileSync(new URL(`../src/${name}`, import.meta.url), "utf8");
+const parts = sheet("parts-catalogue.css");
+const purchases = sheet("purchases.css");
 
 const world = globalThis as Record<string, unknown>;
-const look = (next: boolean) => {
-  world.document = {
-    documentElement: { dataset: next ? { look: "next" } : {} },
-  };
-};
 afterEach(() => {
-  delete world.document;
   delete world.getComputedStyle;
 });
 
@@ -83,21 +77,7 @@ const divider = (start: number) => {
 };
 
 describe("list divider start width (#1353)", () => {
-  it("goes back to 340px with the switch off, whatever the window", () => {
-    look(false);
-    for (const start of [376, 340, 300]) {
-      const list = divider(start);
-      for (const back of [() => list.press("Enter"), list.doubleClick]) {
-        list.press("End");
-        assert.equal(list.set(), "480px");
-        back();
-        assert.equal(list.set(), "340px");
-      }
-    }
-  });
-
-  it("goes back to the drawn 376, 340 or 300px with the switch on", () => {
-    look(true);
+  it("goes back to the drawn 376, 340 or 300px", () => {
     for (const start of [376, 340, 300]) {
       const list = divider(start);
       assert.equal(list.set(), null, "nothing is set until the person drags");
@@ -111,37 +91,45 @@ describe("list divider start width (#1353)", () => {
     }
   });
 
-  it("keeps dragging, the arrows, Home and End in both states", () => {
-    for (const next of [false, true]) {
-      look(next);
-      const list = divider(340);
-      const after = (key: string, shift = false) => {
-        list.press(key, shift);
-        return list.set();
-      };
-      assert.equal(after("ArrowRight"), "350px");
-      assert.equal(after("ArrowLeft", true), "300px");
-      assert.equal(after("Home"), "280px");
-      assert.equal(after("End"), "480px");
-      list.drag(500, 460);
-      assert.equal(list.set(), "300px");
-    }
+  it("keeps dragging, the arrows, Home and End", () => {
+    const list = divider(340);
+    const after = (key: string, shift = false) => {
+      list.press(key, shift);
+      return list.set();
+    };
+    assert.equal(after("ArrowRight"), "350px");
+    assert.equal(after("ArrowLeft", true), "300px");
+    assert.equal(after("Home"), "280px");
+    assert.equal(after("End"), "480px");
+    list.drag(500, 460);
+    assert.equal(list.set(), "300px");
   });
 
   it("draws the width table, and 300px beside a purchase's activity", () => {
-    const starts = [
-      ...css.matchAll(
-        /@media \(min-width: (\d+)px\) \{\s*\[data-look="next"\]\s*\.shell\s*:is\(\.parts-page[^{]+\{\s*grid-template-columns: (?:var\(--list-width, )?(\d+)px/g,
-      ),
-    ].map(([, at, width]) => [Number(at), Number(width)]);
-    assert.deepEqual(starts, [
+    const starts = (css: string, list: string) =>
+      [
+        ...css.matchAll(/@media \(min-width: (\d+)px\) \{([\s\S]*?\n)\}/g),
+      ].flatMap(([, at, block = ""]) => {
+        const rule = block.split(`${list} {`)[1]?.split("}")[0];
+        const width = rule?.match(
+          /grid-template-columns: (?:var\(--list-width, )?(\d+)px/,
+        )?.[1];
+        return width ? [[Number(at), Number(width)]] : [];
+      });
+    assert.deepEqual(starts(parts, ".parts-page:not(.is-counting)"), [
       [1024, 300],
       [1200, 300],
       [1280, 340],
       [1440, 376],
     ]);
+    // From 1280px the activity column decides between 300px and 340px.
+    assert.deepEqual(starts(purchases, ".purchase-live .purchase-body"), [
+      [1024, 300],
+      [1200, 300],
+      [1440, 376],
+    ]);
     assert.match(
-      css,
+      purchases,
       /clamp\(300px, \(100vw - var\(--dock-width\) - 1219px\) \* 999, 340px\)/,
     );
   });

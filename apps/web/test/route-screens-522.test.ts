@@ -302,7 +302,7 @@ describe("routes in the PM list (#522)", () => {
     const found = list({ ...both, query: "packaging" });
     assert.match(found, /Line 3 weekly walk/);
     const missed = list({ ...both, query: "boiler" });
-    assert.match(missed, /Reset search/);
+    assert.match(missed, /Clear filters/);
     assert.doesNotMatch(missed, /Line 3 weekly walk|Lubricate chain/);
   });
 

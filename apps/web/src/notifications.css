@@ -304,10 +304,6 @@
   color: var(--text-muted);
   font-size: var(--type-meta-size);
 }
-.notif-clock {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-}
 .notif-trail {
   display: grid;
   place-items: center;
@@ -391,7 +387,6 @@
   border-radius: var(--radius-pill);
   background: var(--bg-tray);
   color: var(--text-primary);
-  font-family: var(--font-mono);
   font-size: var(--type-meta-size);
   font-weight: 600;
   text-align: center;
@@ -450,7 +445,6 @@
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
-  background: var(--bg-sheet);
 }
 .shell.is-narrow .notif-page {
   grid-column: 1;
@@ -491,15 +485,13 @@
     display: grid;
     align-items: start;
     grid-template-columns: minmax(268px, 30%) minmax(0, 1fr);
-    gap: var(--space-xl);
-    border-top: 1px solid var(--border-hairline);
+    gap: var(--space-lg);
+    border-top: 0;
     padding-top: var(--space-lg);
   }
   .notif-page .notif-list > .notif-section {
     margin-top: 0;
-    background: var(--bg-ground);
     padding-block: var(--space-sm);
-    border-radius: var(--radius-lg);
   }
   .notif-page .notif-filters {
     margin-top: 0;
@@ -663,9 +655,6 @@
 }
 .notif-settings-matrix tbody td {
   width: 76px;
-}
-.notif-settings-matrix tr:is(:hover, :focus-within) > :is(th[scope="row"], td) {
-  background: var(--bg-tray);
 }
 .notif-settings-matrix .notif-follow {
   display: flex;
@@ -860,4 +849,153 @@
   justify-content: flex-end;
   gap: var(--space-md);
   margin-top: var(--space-xl);
+}
+
+/* Pages on the ground, with the heads and long-wait covers that sit on them */
+.notif-page,
+.notif-page .sheet-head,
+.notif-page .state-long-wait {
+  background: var(--bg-ground);
+}
+/* The panel */
+.notif-page .notif-section,
+.notif-settings :is(.notif-settings-channels, .notif-settings-hours),
+.notif-settings-body > section,
+.notif-settings-side > section {
+  background: var(--bg-sheet);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet);
+}
+/* A named panel's header: 48px, one line under it, edge to edge */
+.notif-settings-hours > h2 {
+  align-content: center;
+  border-bottom: 1px solid var(--border-hairline);
+  box-sizing: border-box;
+  margin: calc(-1 * var(--space-lg)) calc(-1 * var(--space-lg)) 0;
+  min-height: 48px;
+  padding: var(--space-sm) var(--space-lg);
+}
+.notif-settings h2 {
+  color: var(--text-primary);
+  font: 600 14px / 20px var(--font-sans);
+  text-transform: none;
+}
+/* A field never sits on the selected fill. */
+/* Notifications */
+.notif-page .notif-section {
+  margin-inline: var(--space-lg);
+  overflow: clip;
+}
+.notif-page .notif-section:has(> .notif-day) {
+  padding-block: 0;
+}
+.notif-page .notif-day > summary {
+  background: var(--bg-elevated);
+  border-top: 0;
+}
+@container (min-width: 896px) {
+  .notif-page .notif-list:has(.notif-waiting) > .notif-section {
+    margin-inline: 0;
+  }
+}
+.notif-settings :is(.notif-settings-channels, .notif-settings-hours) {
+  min-width: 0;
+  padding: var(--space-lg);
+}
+.notif-settings .notif-settings-editor {
+  gap: var(--space-lg);
+}
+.notif-settings .notif-settings-shift {
+  border: 0;
+  border-bottom: 1px solid var(--border-hairline);
+  border-radius: 0;
+  padding: 0 0 var(--space-md);
+}
+/* The first column and the header stay in view, on solid ground. */
+.notif-settings-matrix :is(thead th:first-child, tbody th[scope="row"]) {
+  background: var(--bg-sheet);
+  inset-inline-start: 0;
+  position: sticky;
+}
+.notif-settings-matrix thead th:first-child {
+  z-index: 2;
+}
+/* The rows run edge to edge. */
+.notif-settings-channels > .notif-settings-matrix {
+  margin-inline: calc(-1 * var(--space-lg));
+  width: calc(100% + 2 * var(--space-lg));
+}
+.notif-settings-matrix tr > :first-child {
+  padding-inline-start: var(--space-lg);
+}
+.notif-settings-matrix tr > :last-child {
+  padding-inline-end: var(--space-lg);
+}
+.notif-settings-channels
+  > .notif-settings-matrix:last-child
+  > tbody
+  > tr:last-child
+  > * {
+  border-bottom: 0;
+}
+.notif-page .notif-settings-actions {
+  background: var(--bg-ground);
+}
+.notif-settings-body > section,
+.notif-settings-side > .notif-push {
+  max-width: none;
+  padding: 0 var(--space-lg);
+}
+.notif-settings-body > :is(section, .notif-settings-side) {
+  margin-block-end: var(--space-lg);
+}
+.notif-settings-body > section > h2,
+.notif-settings-side .notif-push-heading,
+.notif-settings-side > .notif-delivery-log {
+  align-content: center;
+  box-sizing: border-box;
+  min-height: 48px;
+  padding: var(--space-sm) var(--space-lg);
+}
+.notif-settings-body > section > h2,
+.notif-settings-side .notif-push-heading {
+  border-bottom: 1px solid var(--border-hairline);
+  margin: 0 calc(-1 * var(--space-lg));
+}
+.notif-settings-side > .notif-delivery-log {
+  margin-block-start: var(--space-lg);
+}
+.notif-push > div[role="alert"] {
+  padding-bottom: var(--space-lg);
+}
+/* The dot marks the choice, so a row needs no outline of its own. */
+.notif-settings-side .notif-push-cards {
+  gap: 0;
+}
+.notif-settings-side .notif-push-card {
+  border: 0;
+  border-bottom: 1px solid var(--border-hairline);
+  border-radius: 0;
+  padding-inline: 0;
+}
+.notif-settings-side .notif-push-card:last-child {
+  border-bottom: 0;
+}
+.shell.is-narrow .notif-page .notif-section {
+  margin-inline: var(--space-lg);
+}
+/* A count, a time or a reading is Geist with level digits. Codes stay mono. */
+.notif-clock,
+.notif-count {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  word-spacing: normal;
+}
+@media (min-width: 768px) {
+  .notif-settings-matrix tbody :is(th, td) {
+    padding-block: 0;
+  }
+  .notif-settings-matrix tbody th {
+    padding-block: var(--space-unit);
+  }
 }

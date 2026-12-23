@@ -121,3 +121,13 @@
   color: var(--text-secondary);
   font-weight: 400;
 }
+
+@media (min-width: 768px) {
+  .pm-table .pm-due-cell {
+    justify-items: end;
+    gap: 0;
+  }
+  .pm-table .pm-due-cell .pm-due-point {
+    justify-content: flex-end;
+  }
+}

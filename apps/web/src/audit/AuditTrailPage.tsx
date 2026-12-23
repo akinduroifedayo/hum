@@ -946,7 +946,7 @@ export function AuditTrailPage({
                                   {auditEntryTitle(entry, true)}
                                 </button>
                                 <time
-                                  className="audit-phone-time is-mono"
+                                  className="audit-phone-time"
                                   dateTime={shownTime(entry)}
                                 >
                                   {clockText(shownTime(entry), timeZone)}
@@ -1041,7 +1041,7 @@ export function AuditTrailPage({
                               setSelectedId(isSelected ? null : entry.id)
                             }
                           >
-                            <td className="audit-when is-mono">
+                            <td className="audit-when">
                               {clockText(shownTime(entry), timeZone)}
                             </td>
                             <td>

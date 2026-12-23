@@ -27,24 +27,26 @@ function filesUnder(dir: string): string[] {
  * where the ring is drawn instead, or why the element never takes Tab focus.
  */
 const AUDITED: Record<string, number> = {
-  // .audit-search input: the wrapper rings on :focus-within. .audit-phone-title:
-  // the ring moves to ::after.
-  "audit.css": 2,
+  // .audit-search input, twice: the wrapper rings on :focus-within.
+  // .audit-phone-title: the ring moves to ::after. .audit-row-select: the whole
+  // row rings while its button holds focus.
+  "audit.css": 4,
   // Headings focused from code only (tabindex=-1), not controls (#403, #723).
   "close-out.css": 1,
   "delivery-log.css": 1,
   "notifications.css": 2,
   "pm-compliance.css": 1,
   "primitives.css": 2,
-  // .loc-tree: the selected row draws the ring on :focus-visible.
-  "locations.css": 1,
-  // The new look's register rows: the whole row rings while its button does.
-  // .audit-search input: the wrapper rings on :focus-within, as in audit.css.
-  "look-registers.css": 2,
+  // .loc-tree: the selected row draws the ring on :focus-visible. .loc-open: the
+  // whole row rings while its button holds focus.
+  "locations.css": 2,
+  // .pm-row-open: the whole row rings, as in locations.css.
+  "pms.css": 1,
   // .req-photo-remove: the ring moves to ::before.
   "requests.css": 1,
   // Switcher search field: a 2px ring on its own edge so it never clips.
-  "sites.css": 1,
+  // .sites-row-button: the whole row rings, as in locations.css.
+  "sites.css": 2,
   // Each has ui-focus:ui-focus-ring beside it.
   "ui/button.tsx": 1,
   "ui/chip.tsx": 1,

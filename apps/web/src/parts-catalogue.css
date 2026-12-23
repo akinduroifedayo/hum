@@ -23,7 +23,7 @@
   flex-direction: column;
   min-width: 0;
   border-right: 1px solid var(--border-hairline);
-  background: var(--bg-ground);
+  background: var(--bg-sheet);
 }
 
 .parts-list-head {
@@ -252,7 +252,6 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  background: var(--bg-sheet);
 }
 
 .parts-detail-back {
@@ -362,9 +361,6 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-sm);
-  padding-top: var(--space-lg);
-  border-top: 1px solid var(--border-hairline);
-  margin-block: 0;
 }
 .parts-detail-pane .part-issues > :is(h3, p) {
   margin: 0;
@@ -450,12 +446,13 @@
 }
 
 .parts-metric-value {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
+  font-family: var(--font-sans);
   font-size: 22px;
+  font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
   font-weight: 600;
   color: var(--text-primary);
+  word-spacing: normal;
 }
 
 .parts-bins-head {
@@ -1164,24 +1161,11 @@
   gap: 6px;
   font-weight: 550;
 }
-.parts-totals-section .parts-metric-value {
-  font: 650 25px / 1.25 var(--font-sans);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.04em;
-}
 .parts-totals-section .parts-metric:first-child .shell-icon {
   color: var(--tab-current-fg);
 }
 .stock-share + .parts-totals-grid .parts-metric:nth-child(3) .shell-icon {
   color: var(--signal-amber-text);
-}
-.shell .parts-result-btn[aria-current="true"] {
-  background: var(--tab-current-bg);
-  border-color: transparent;
-  box-shadow: inset 0 0 0 1px var(--border-strong);
-}
-.parts-result-btn[aria-current="true"] .parts-result-name {
-  color: var(--tab-current-fg);
 }
 .shell .parts-result-btn {
   padding-block: 13px;
@@ -1189,4 +1173,213 @@
 }
 .shell .parts-result-meta {
   row-gap: 4px;
+}
+
+/* Pages on the ground, with the heads and long-wait covers that sit on them */
+.parts-detail-pane,
+.parts-detail-pane .state-long-wait {
+  background: var(--bg-ground);
+}
+/* The panel */
+.parts-detail-body > section {
+  background: var(--bg-sheet);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet);
+}
+/* A named panel's header: 48px, one line under it, edge to edge */
+.parts-detail-body > section > :is(.stock-location-head, .parts-bins-head, h3),
+.parts-documents-section .doc-section-head {
+  align-content: center;
+  border-bottom: 1px solid var(--border-hairline);
+  box-sizing: border-box;
+  margin: calc(-1 * var(--space-lg)) calc(-1 * var(--space-lg)) 0;
+  min-height: 48px;
+  padding: var(--space-sm) var(--space-lg);
+}
+.parts-detail-body > section :is(h3, .doc-section-head h2) {
+  color: var(--text-primary);
+  font: 600 14px / 20px var(--font-sans);
+  text-transform: none;
+}
+/* Part records */
+.parts-detail-pane .parts-detail-body {
+  gap: var(--space-lg);
+}
+.parts-detail-pane .parts-detail-body > section {
+  margin: 0;
+  padding: var(--space-lg);
+}
+.parts-detail-body > section > :is(.parts-totals-grid, .parts-bin-table-wrap) {
+  border: 0;
+  border-radius: 0;
+}
+.parts-detail-body > section > .parts-bin-table-wrap {
+  margin-inline: calc(-1 * var(--space-lg));
+}
+.parts-detail-body > section > .parts-bin-table-wrap:last-child {
+  margin-bottom: calc(-1 * var(--space-lg));
+}
+.parts-detail-body .parts-bin-table :is(th, td):first-child {
+  padding-left: var(--space-lg);
+}
+.parts-detail-body .parts-bin-table :is(th, td):last-child {
+  padding-right: var(--space-lg);
+}
+.parts-documents-section .doc-section-head + .doc-rows {
+  border-top: 0;
+}
+.parts-documents-section .doc-section {
+  border-top: 0;
+  padding-block: 0;
+}
+.parts-documents-section .doc-rows > :last-child {
+  border-bottom: 0;
+}
+/* Nothing matches, nothing yet: one quiet line and one action. */
+.parts-list-pane .parts-empty-state h2 {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 20px;
+}
+@media (pointer: fine) {
+  .parts-list-pane .parts-availability button {
+    min-height: 26px;
+  }
+}
+/* Parts and Purchases: the name and its figure, then the facts on one line. */
+.parts-list-pane .parts-results .parts-result-btn {
+  position: relative;
+  box-sizing: border-box;
+  min-height: 56px;
+  gap: 0 var(--space-md);
+  padding-block: var(--space-sm);
+}
+.parts-list-pane :is(.parts-result-main, .parts-result-avail) {
+  gap: 0;
+}
+.parts-list-pane .parts-result-btn .parts-result-name {
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.parts-list-pane .parts-result-btn[aria-current="true"] .parts-result-name {
+  font-weight: 600;
+}
+.parts-list-pane .parts-result-btn .parts-result-meta {
+  flex-wrap: nowrap;
+  gap: 0 var(--space-sm);
+  font-size: 12.5px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.parts-list-pane .parts-result-meta > * {
+  flex-shrink: 0;
+}
+.parts-list-pane .parts-result-meta > .parts-result-bin {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.parts-list-pane .parts-scope-badge {
+  padding: 0;
+  border: 0;
+  font-size: inherit;
+  font-weight: 400;
+}
+.parts-list-pane .parts-result-meta :is(.parts-stock-id, .wo-code) {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.parts-list-pane .parts-result-btn .parts-result-avail {
+  max-width: none;
+  font-family: var(--font-sans);
+  line-height: 18px;
+  white-space: nowrap;
+}
+.parts-list-pane .parts-result-main ~ .parts-result-avail {
+  line-height: 20px;
+}
+.parts-list-pane .parts-result-avail > span:last-child {
+  line-height: 18px;
+}
+.parts-result-unit {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+@media (min-width: 1024px) {
+  /* Where the list starts. A width the person dragged is --list-width. */
+  .parts-page:not(.is-counting) {
+    grid-template-columns: 300px minmax(0, 1fr);
+  }
+}
+@media (min-width: 1200px) {
+  .parts-page:not(.is-counting) {
+    grid-template-columns: var(--list-width, 300px) 0 minmax(0, 1fr);
+  }
+}
+@media (min-width: 1280px) {
+  .parts-page:not(.is-counting) {
+    grid-template-columns: var(--list-width, 340px) 0 minmax(0, 1fr);
+  }
+}
+@media (min-width: 1440px) {
+  .parts-page:not(.is-counting) {
+    grid-template-columns: var(--list-width, 376px) 0 minmax(0, 1fr);
+  }
+}
+@media (min-width: 768px) {
+  .parts-skeleton-row {
+    box-sizing: border-box;
+    height: 56px;
+  }
+  .count-register tbody td {
+    box-sizing: border-box;
+    height: 56px;
+    padding-block: var(--space-unit);
+    line-height: 18px;
+  }
+  .count-register .count-link {
+    font-weight: 500;
+    line-height: 20px;
+  }
+  .count-register .count-meta {
+    font-size: 12.5px;
+  }
+  .count-register .count-code {
+    font-size: 12px;
+  }
+  .parts-bin-table > tbody > tr > td:not([colspan="6"]) {
+    padding-block: var(--space-unit);
+  }
+  .parts-bin-table :is(th, td).is-num {
+    font-family: var(--font-sans);
+  }
+  .parts-bin-table td:nth-child(2):not(.is-num) {
+    font-size: 12px;
+  }
+}
+@media (min-width: 768px) and (pointer: fine) {
+  .count-register .count-link {
+    min-height: 20px;
+  }
+}
+@media (max-width: 767px) {
+  /* A bin's code is read whole. */
+  .count-register .count-code {
+    white-space: nowrap;
+  }
+  .count-register :is(th, td):first-child {
+    width: 72px;
+  }
+}
+.count-register .count-room {
+  width: 140px;
+  white-space: nowrap;
 }

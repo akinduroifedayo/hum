@@ -40,6 +40,10 @@
 }
 .ai-settings-grid > div {
   min-width: 0;
+  background: var(--bg-sheet);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet);
+  padding: var(--space-lg) var(--space-lg) 0;
 }
 .ai-settings-grid .ai-switch-row {
   min-height: var(--action-tile);
@@ -61,13 +65,6 @@
     display: grid;
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
     gap: var(--space-3xl);
-  }
-  .ai-settings-grid > div + div {
-    padding-inline-start: var(--space-3xl);
-    border-inline-start: 1px solid var(--border-hairline);
-  }
-  .ai-settings-grid .ai-group {
-    margin-top: 0;
   }
 }
 .ai-group {
@@ -286,11 +283,6 @@
   gap: var(--space-sm);
 }
 
-.shell.is-compact .ai-section,
-.shell.is-compact .ai-body .sites-title {
-  padding-inline: var(--compact-gutter);
-}
-
 @container ai-content (width < 15rem) {
   .ai-switch-row {
     flex-wrap: wrap;
@@ -327,4 +319,77 @@
 }
 .ai-recordings-save {
   margin-top: var(--space-md);
+}
+
+/* A named panel's header: 48px, one line under it, edge to edge */
+.ai-section.ai-modes > legend,
+.ai-settings-grid .ai-group,
+.ai-overview > .ai-group:first-child {
+  align-content: center;
+  border-bottom: 1px solid var(--border-hairline);
+  box-sizing: border-box;
+  margin: calc(-1 * var(--space-lg)) calc(-1 * var(--space-lg)) 0;
+  min-height: 48px;
+  padding: var(--space-sm) var(--space-lg);
+}
+/* A legend sizes to its words. */
+.ai-section.ai-modes > legend {
+  width: calc(100% + 2 * var(--space-lg));
+}
+.ai-section .ai-group,
+.ai-modes > legend {
+  color: var(--text-primary);
+  font: 600 14px / 20px var(--font-sans);
+  text-transform: none;
+}
+/* Boxes that already had an outline. On the ground they turn white. */
+.ai-overview > .ai-banner:not(.is-unavailable) {
+  background: var(--bg-sheet);
+}
+.shell.is-compact:not(.is-narrow) .ai-body .sites-title {
+  padding-inline: var(--space-2xl);
+}
+.sites-sheet
+  .ai-section:is(.ai-actions, :has(> :is(.state-failed, .ai-settings-grid))) {
+  padding: 0;
+}
+.sites-sheet .ai-settings-grid {
+  align-items: start;
+  display: grid;
+  gap: var(--space-lg);
+}
+.ai-settings-grid .ai-features > li:last-child,
+.ai-settings-grid > div > .ai-row:last-child {
+  border-bottom: 0;
+}
+/* Inside a panel these are lines and words, not boxes of their own. */
+.sites-sheet .ai-modes .ai-panel {
+  background: transparent;
+  padding-inline: 0;
+}
+.ai-section:not(.ai-overview) .ai-banner:not(.is-unavailable) {
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+.ai-settings-grid .ai-row > .ai-row-text {
+  flex-basis: 160px;
+}
+/* A legend sits on its fieldset's border unless it floats. */
+.sites-sheet .ai-modes > legend {
+  float: left;
+}
+.sites-sheet .ai-modes > legend + * {
+  clear: both;
+}
+@media (min-width: 768px) {
+  .ai-section .ai-row {
+    box-sizing: border-box;
+    min-height: 42px;
+    padding-block: var(--space-sm);
+  }
+  /* A switch's own reach is taller than its row's words. */
+  .ai-switch-row > .ai-lane {
+    margin-block: calc(-1 * var(--space-sm));
+  }
 }
