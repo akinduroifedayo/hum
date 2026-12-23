@@ -267,8 +267,12 @@ function MyWork({
           facts={[place]}
           state={
             work.kind === "next"
-              ? { icon: "clock", text: t("web.home.myWork.next") }
-              : { icon: "timer", text: t("web.home.myWork.stopped") }
+              ? { icon: "clock", text: t("web.home.myWork.next"), quiet: true }
+              : {
+                  icon: "timer",
+                  text: t("web.home.myWork.stopped"),
+                  quiet: true,
+                }
           }
           action={{ text: t("web.home.open"), filled: false }}
           onOpen={open}

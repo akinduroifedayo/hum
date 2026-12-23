@@ -15,12 +15,14 @@ export interface RowAction {
 export interface RowState {
   text: string;
   icon: IconId;
+  /** How it stands, not a warning: its icon stays the colour of the text. */
+  quiet?: boolean;
 }
 
 /** A state with its icon, inside a row's second line. */
-export function StateNote({ text, icon }: RowState) {
+export function StateNote({ text, icon, quiet }: RowState) {
   return (
-    <span className="home-row-note">
+    <span className={quiet ? "home-inline" : "home-row-note"}>
       <Icon id={icon} size={14} />
       {text}
     </span>
