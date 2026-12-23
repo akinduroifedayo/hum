@@ -514,6 +514,35 @@ describe("menus opened from the keyboard", () => {
       assert.match(read(file), closes);
     });
 
+  it("the rail's tips and shortcuts are instant too, opening and closing", () => {
+    const fading = written.filter(
+      ({ selector, rule }) =>
+        /\.dock-(?:tip|shortcuts)(?![\w-])/.test(subject(selector)) &&
+        !selector.includes("[data-instant]") &&
+        says(rule, "transition", /^(?!none$)/),
+    );
+    assert.ok(
+      fading.some(({ rule }) => rule.within.join().includes("reduce")),
+      "reduced motion has a fade of its own",
+    );
+    for (const { rule } of fading)
+      for (const state of [
+        ".dock-tip",
+        ".dock-tip.is-open",
+        ".dock-tip.dock-shortcuts",
+        ".dock-tip.dock-shortcuts.is-open",
+      ])
+        assert.equal(
+          shown(`${state}[data-instant]`, "transition", rule.within.join()),
+          "none",
+          [state, ...rule.within].join(" in "),
+        );
+    assert.match(
+      read("shell/Dock.tsx"),
+      /useLayoutEffect\(\(\) => markMotion\(tipRef\.current\), \[tipOpen\]\)/,
+    );
+  });
+
   it("includes every panel that pops, a list to choose from too", () => {
     const popping = filesOf("tsx").filter((file) =>
       /<AriaPopover\b/.test(read(file)),

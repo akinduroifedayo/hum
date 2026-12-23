@@ -28,6 +28,7 @@ import {
   MenuSection,
   MenuSeparator,
   MenuTrigger,
+  markMotion,
 } from "@/menu.tsx";
 import { commandKeycap } from "../command-menu-model.ts";
 import { notificationsCopy } from "../notifications-copy.ts";
@@ -161,6 +162,9 @@ function DockButton({
     buttonRef.current?.focus();
     dismiss();
   };
+
+  // As it opens and as it closes: Escape or Tab can shut a tip the mouse opened.
+  useLayoutEffect(() => markMotion(tipRef.current), [tipOpen]);
 
   // Fixed, so the scrolling module group can't clip it, and kept above the status bar.
   useLayoutEffect(() => {
