@@ -197,6 +197,7 @@ import {
   LargeTitle,
   Press,
   RecordTag,
+  TodayLook,
   useShell,
   useShellStatus,
 } from "../shell/ui";
@@ -1220,26 +1221,28 @@ export function WorkOrderScreens({
 }) {
   if (open.kind === "week") {
     return (
-      <PlannerWeekScreen
-        data={data}
-        ask={ask}
-        fromToday={open.fromToday}
-        returnLabel={open.returnLabel}
-        recoveryWeek={open.recoveryWeek}
-        onRecoveryStarted={() => {
-          const { recoveryWeek: _, ...week } = open;
-          onOpen(week);
-        }}
-        onClose={onClose}
-        onOpenOrder={(id) =>
-          onOpen(
-            open.fromToday
-              ? { kind: "page", id, fromToday: true }
-              : { kind: "page", id },
-          )
-        }
-        onMessage={onMessage}
-      />
+      <TodayLook>
+        <PlannerWeekScreen
+          data={data}
+          ask={ask}
+          fromToday={open.fromToday}
+          returnLabel={open.returnLabel}
+          recoveryWeek={open.recoveryWeek}
+          onRecoveryStarted={() => {
+            const { recoveryWeek: _, ...week } = open;
+            onOpen(week);
+          }}
+          onClose={onClose}
+          onOpenOrder={(id) =>
+            onOpen(
+              open.fromToday
+                ? { kind: "page", id, fromToday: true }
+                : { kind: "page", id },
+            )
+          }
+          onMessage={onMessage}
+        />
+      </TodayLook>
     );
   }
   if (open.kind === "new") {

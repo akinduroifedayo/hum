@@ -3,12 +3,18 @@ import {
   type HumColors,
   type NativePlatform,
   type NativeTypeRole,
+  type NextPhoneColors,
+  type NextPhoneTextStyle,
+  type NextPhoneTypeRole,
+  nativeFontFamilies,
   nativeMonoFallback,
   nativeTextStyle,
   nativeTitleMaxScale,
-  radius,
+  nextPhoneColors,
+  nextPhoneType,
   type Scheme,
   spacing,
+  themeForScheme,
 } from "@hum/tokens";
 import {
   createContext,
@@ -49,14 +55,27 @@ import {
   titleWordFloor,
   titleWordMinScale,
 } from "./layout.ts";
+import { nextLookOn } from "./next-look.ts";
 import { spokenLabel } from "./spoken.ts";
 import type { ShellStatus } from "./sync.ts";
 import { TextScaleOverride } from "./textScale.ts";
 
-export interface Shell extends HumAppearance {
+interface ShellBase extends HumAppearance {
   platform: NativePlatform;
   fontScale: number;
 }
+
+export interface TodayShell extends ShellBase {
+  look: "today";
+}
+
+export interface NextShell extends ShellBase {
+  look: "next";
+  colors: NextPhoneColors;
+}
+
+/** Checking `look` for "next" also types `colors` as the wider set. */
+export type Shell = TodayShell | NextShell;
 
 export const ShellContext = createContext<Shell | null>(null);
 
@@ -72,7 +91,12 @@ export function ShellProvider({
   const { fontScale } = useWindowDimensions();
   return (
     <ShellContext.Provider
-      value={{ ...appearance, platform, fontScale: override ?? fontScale }}
+      value={{
+        ...appearance,
+        platform,
+        fontScale: override ?? fontScale,
+        look: "today",
+      }}
     >
       {children}
     </ShellContext.Provider>
@@ -83,6 +107,62 @@ export function useShell(): Shell {
   const shell = useContext(ShellContext);
   if (!shell) throw new Error("useShell outside ShellProvider");
   return shell;
+}
+
+/**
+ * The new look for what is inside it, or no change when this build leaves it
+ * off. Where one place shows both looks in turn, change `on` and keep the
+ * provider: adding or removing it would remount the screen and lose its state.
+ */
+export function NextLook({
+  on = true,
+  children,
+}: {
+  on?: boolean;
+  children: ReactNode;
+}) {
+  const shell = useShell();
+  if (!nextLookOn) return children;
+  return (
+    <ShellContext.Provider
+      value={
+        on
+          ? { ...shell, look: "next", colors: nextPhoneColors(shell.scheme) }
+          : shell
+      }
+    >
+      {children}
+    </ShellContext.Provider>
+  );
+}
+
+/** Today's look again, for a screen opened from inside the new one. */
+export function TodayLook({ children }: { children: ReactNode }) {
+  const shell = useShell();
+  if (!nextLookOn) return children;
+  return (
+    <ShellContext.Provider
+      value={{
+        ...shell,
+        look: "today",
+        colors: themeForScheme(shell.scheme),
+      }}
+    >
+      {children}
+    </ShellContext.Provider>
+  );
+}
+
+/**
+ * The shell for a screen that only the new look draws, with this platform's
+ * text styles as `type`.
+ */
+export function useNextShell(): NextShell & {
+  type: Readonly<Record<NextPhoneTypeRole, NextPhoneTextStyle>>;
+} {
+  const shell = useShell();
+  if (shell.look !== "next") throw new Error("useNextShell outside NextLook");
+  return { ...shell, type: nextPhoneType[shell.platform] };
 }
 
 const ShellStatusContext = createContext<ShellStatus | null>(null);
@@ -146,8 +226,10 @@ export function codeTile(colors: HumColors, scheme: Scheme, inverted: boolean) {
 
 export function HumText({
   type,
+  text,
   color,
   mono = false,
+  tabular = false,
   maxScale,
   lines,
   style,
@@ -155,8 +237,13 @@ export function HumText({
   ...rest
 }: {
   type: NativeTypeRole;
+  /** The new look's size and weight, in place of the role's. */
+  text?: NextPhoneTextStyle;
   color: string;
+  /** The mono face. In the new look only a code or an ID takes it. */
   mono?: boolean;
+  /** Digits of one width, for figures that change in place. */
+  tabular?: boolean;
   maxScale?: number;
   /** Omitted, the text wraps at every size. */
   lines?: Lines;
@@ -167,9 +254,10 @@ export function HumText({
   React.ComponentProps<typeof Text>,
   "style" | "children" | "numberOfLines"
 >) {
-  const { platform, fontScale } = useShell();
+  const { platform, fontScale, look } = useShell();
+  const next = look === "next";
   const override = useContext(TextScaleOverride);
-  const base = nativeTextStyle(platform, type);
+  const base = text ?? nativeTextStyle(platform, type);
   const { accessibilityLabel, ...props } = rest;
   const limit = capScale(maxScale, nativeTitleMaxScale(platform, type));
   const scale = override === null ? 1 : Math.min(override, limit ?? override);
@@ -183,7 +271,10 @@ export function HumText({
           fontFamily: nativeMonoFallback[platform],
           fontVariant: ["tabular-nums"],
         },
+        next && !mono && { fontFamily: nativeFontFamilies.sans },
+        tabular && { fontVariant: ["tabular-nums"] },
         { color, fontSize: base.fontSize * scale },
+        text && { lineHeight: text.lineHeight * scale },
         style,
       ]}
       {...props}
@@ -198,11 +289,13 @@ export function HumText({
 function TitleWord({
   word,
   type,
+  text,
   width,
   maxScale,
 }: {
   word: string;
   type: ReturnType<typeof titleType>;
+  text?: NextPhoneTextStyle;
   width: number;
   maxScale: number;
 }) {
@@ -214,6 +307,7 @@ function TitleWord({
     <View style={styles.titleWord}>
       <HumText
         type={type}
+        text={text}
         color={colors.textPrimary}
         maxScale={floor}
         accessible={false}
@@ -228,6 +322,7 @@ function TitleWord({
       {needsWrap ? (
         <HumText
           type={type}
+          text={text}
           color={colors.textPrimary}
           maxScale={floor}
           style={{ width }}
@@ -237,6 +332,7 @@ function TitleWord({
       ) : (
         <HumText
           type={type}
+          text={text}
           color={colors.textPrimary}
           maxScale={maxScale}
           lines={oneLine}
@@ -274,25 +370,32 @@ export function LargeTitle({
   /** The heading, for TalkBack's arrival focus (useArrivalFocus, #754). */
   ref?: Ref<HostInstance>;
 }) {
-  const { colors, fontScale, platform } = useShell();
+  const { colors, fontScale, platform, look } = useShell();
   const width = useSafeWidth() - margin * 2;
   const type = titleType(kind);
+  const next =
+    look === "next"
+      ? nextPhoneType[platform][kind === "root" ? "listTitle" : "recordTitle"]
+      : undefined;
   if (fontScale < largeTextScale)
     return (
       <HumText
         ref={ref}
         type={type}
+        text={next}
         color={colors.textPrimary}
         accessibilityRole="header"
         textBreakStrategy="balanced"
         lineBreakStrategyIOS="standard"
         maxScale={maxScale}
         style={[
-          kind === "root"
-            ? platform === "ios"
-              ? { fontSize: 34, lineHeight: 42, letterSpacing: -1.1 }
-              : { fontSize: 26, lineHeight: 34, letterSpacing: -0.55 }
-            : { letterSpacing: -0.6 },
+          next
+            ? undefined
+            : kind === "root"
+              ? platform === "ios"
+                ? { fontSize: 34, lineHeight: 42, letterSpacing: -1.1 }
+                : { fontSize: 26, lineHeight: 34, letterSpacing: -0.55 }
+              : { letterSpacing: -0.6 },
           style,
         ]}
       >
@@ -312,6 +415,7 @@ export function LargeTitle({
           key={index}
           word={word}
           type={type}
+          text={next}
           width={width}
           maxScale={maxScale}
         />
@@ -488,7 +592,9 @@ export function Press({
   ref?: Ref<HostInstance>;
   children: ReactNode;
 }) {
-  const { motion, colors, reduceMotion } = useShell();
+  const { motion, colors, reduceMotion, look } = useShell();
+  // In the new look a row tints and a button scales, never both.
+  const scales = !reduceMotion && !(look === "next" && pressedStyle);
   const [focused, setFocused] = useState(false);
   const inert = useContext(InertContext);
   const [pressed, setPressed] = useState(false);
@@ -526,12 +632,12 @@ export function Press({
       onPressIn={() => {
         onPressIn?.();
         if (pressedStyle || reduceMotion) setPressed(true);
-        if (!reduceMotion) to(motion.pressScale);
+        if (scales) to(motion.pressScale);
       }}
       onPressOut={() => {
         onPressOut?.();
         if (pressedStyle || reduceMotion) setPressed(false);
-        if (!reduceMotion) to(1);
+        if (scales) to(1);
       }}
       hitSlop={hitSlop}
       accessibilityShowsLargeContentViewer={largeContentTitle !== undefined}
@@ -548,7 +654,7 @@ export function Press({
           outlineWidth: 2,
           outlineOffset: -2,
         },
-        !reduceMotion && { transform: [{ scale }] },
+        scales && { transform: [{ scale }] },
       ]}
     >
       {children}

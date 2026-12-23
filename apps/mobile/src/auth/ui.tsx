@@ -43,6 +43,7 @@ import { Screen } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale, tipClose, touchTarget } from "../shell/layout.ts";
 import { HumMarkTile } from "../shell/mark";
+import { NextButton } from "../shell/next-button";
 import {
   PinnedActionBar,
   PinnedBarScope,
@@ -120,9 +121,20 @@ export function PrimaryButton({
   tone?: "primary" | "secondary" | "destructive";
   onPress: () => void;
 }) {
-  const { colors, platform, scheme, motion } = useShell();
+  const { colors, platform, scheme, motion, look: drawn } = useShell();
   const ios = platform === "ios";
   const shown = loading && loadingLabel ? loadingLabel : label;
+  if (drawn === "next")
+    return (
+      <NextButton
+        label={shown}
+        leading={leading}
+        tone={tone}
+        disabled={disabled}
+        busy={loading}
+        onPress={onPress}
+      />
+    );
   const destructive = tone === "destructive";
   const secondary = buttonLook(colors, scheme, "secondary", "default", motion);
   const fg =
@@ -186,8 +198,15 @@ export function TextButton({
   /** `neutral` for `Back`, which leaves rather than acts. */
   tone?: "link" | "neutral";
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, look: drawn } = useShell();
   const form = useFormLook();
+  const next = drawn === "next";
+  const fg =
+    tone === "neutral" || (next && disabled)
+      ? colors.textMuted
+      : drawn === "next"
+        ? colors.link
+        : colors.textPrimary;
   return (
     <Press
       label={accessibilityLabel}
@@ -198,7 +217,7 @@ export function TextButton({
         styles.textButton,
         {
           minHeight: touchTarget[platform].size,
-          opacity: disabled ? disabledOpacity : form.opacity,
+          opacity: disabled && !next ? disabledOpacity : form.opacity,
         },
         align === "center"
           ? styles.middle
@@ -209,7 +228,7 @@ export function TextButton({
     >
       <HumText
         type="body"
-        color={tone === "neutral" ? colors.textMuted : colors.textPrimary}
+        color={fg}
         style={tone === "neutral" ? undefined : styles.medium}
       >
         {label}
@@ -589,7 +608,8 @@ export function FieldGroup({
   /** iOS: an action at the end of the messages under the group, as `Use Hum Cloud`. */
   aside?: ReactNode;
 }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors, platform, scheme, look: drawn } = useShell();
+  const next = drawn === "next";
   const wrap = useRef<ViewInstance>(null);
   const rows = Children.toArray(children).filter(isValidElement);
   if (platform === "android")
@@ -611,10 +631,12 @@ export function FieldGroup({
               backgroundColor: colors.surface,
               borderColor: invalid
                 ? colors.redline
-                : scheme === "dark"
-                  ? colors.hairline
-                  : "transparent",
-              borderWidth: invalid ? 1 : StyleSheet.hairlineWidth,
+                : next
+                  ? colors.controlLine
+                  : scheme === "dark"
+                    ? colors.hairline
+                    : "transparent",
+              borderWidth: invalid || next ? 1 : StyleSheet.hairlineWidth,
             },
           ]}
         >
@@ -683,7 +705,9 @@ export function Field({
   editable,
   ...input
 }: FieldProps) {
-  const { colors, platform, fontScale } = useShell();
+  const { colors, platform, fontScale, look: drawn } = useShell();
+  const next = drawn === "next";
+  const outline = next ? colors.controlLine : colors.hairlineStrong;
   const [focused, setFocused] = useState(false);
   const red = Boolean(error) || Boolean(invalid);
   const form = useFormLook();
@@ -733,8 +757,12 @@ export function Field({
           paddingHorizontal: spacing.md,
           minHeight: touchTarget[platform].size,
           borderRadius: radius.md,
-          borderWidth: focused ? 1 : StyleSheet.hairlineWidth,
-          borderColor: focused ? colors.focus : colors.hairline,
+          borderWidth: focused || next ? 1 : StyleSheet.hairlineWidth,
+          borderColor: focused
+            ? colors.focus
+            : next
+              ? colors.controlLine
+              : colors.hairline,
           backgroundColor: colors.surface,
           opacity: form.opacity,
         }}
@@ -858,7 +886,7 @@ export function Field({
     ? colors.redline
     : focused || highlighted
       ? colors.focus
-      : colors.hairlineStrong;
+      : outline;
   return (
     <View ref={row} collapsable={false} style={{ opacity: form.opacity }}>
       {staticLabel ? <StaticFieldLabel label={label} /> : null}
@@ -980,7 +1008,7 @@ export function ChoiceField({
   highlighted?: boolean;
   onPress: () => void;
 }) {
-  const { colors, platform, fontScale } = useShell();
+  const { colors, platform, fontScale, look: drawn } = useShell();
   const form = useFormLook();
   const press = form.pressable ? onPress : undefined;
   if (platform === "ios" && stacked)
@@ -1066,7 +1094,9 @@ export function ChoiceField({
               ? colors.redline
               : highlighted
                 ? colors.focus
-                : colors.hairlineStrong,
+                : drawn === "next"
+                  ? colors.controlLine
+                  : colors.hairlineStrong,
             borderWidth: error || highlighted ? 2 : 1,
             backgroundColor: colors.surface,
           },
@@ -1118,8 +1148,8 @@ export function SegmentedField<T extends string>({
   value: T;
   onChange: (value: T) => void;
 }) {
-  const { colors, platform, scheme } = useShell();
-  const seg = segmentedLook(colors, scheme, platform);
+  const { colors, platform, scheme, look: drawn } = useShell();
+  const seg = segmentedLook(colors, scheme, platform, drawn);
   const ios = platform === "ios";
   const form = useFormLook();
   const fit = useSegmentStack({
