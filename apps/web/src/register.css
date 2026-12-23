@@ -155,6 +155,8 @@
   scrollbar-width: thin;
 }
 .register .register-tabs button {
+  /* The strip scrolls, so a view's name and count are never cut short. */
+  flex: none;
   height: 46px;
   font: 540 14px var(--font-sans);
   color: var(--text-secondary);
@@ -412,7 +414,6 @@
     gap: 3px;
   }
   .register .register-tabs button {
-    flex: none;
     height: 58px;
     letter-spacing: -0.02em;
     font-size: 12px;
@@ -1537,7 +1538,11 @@ button.quick-line:enabled:is(:hover, :focus-visible) {
 /* The chosen row under a held mouse: a row's usual press over its own fill,
    with the quieter words in full ink so they still read at 4.5:1. */
 .shell
-  :is(.parts-result-btn[aria-current="true"], .inbox-row.is-selected):active {
+  :is(
+    .parts-result-btn[aria-current="true"],
+    .inbox-row.is-selected,
+    .wo-tray.is-beside .wo-card.nq-row.is-selected
+  ):active {
   --text-secondary: var(--text-primary);
   --text-muted: var(--text-primary);
   background-image: linear-gradient(var(--nav-press-bg), var(--nav-press-bg));

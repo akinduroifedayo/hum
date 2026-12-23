@@ -833,6 +833,29 @@ describe("a crowded row under a finger", () => {
     );
     assert.equal(shown(".pm-setup-actions", "flex-wrap", phone), "wrap");
   });
+
+  it("wraps the two buttons at the foot of a work order on a phone", () => {
+    assert.equal(shown(".wo-bar-row", "flex-wrap"), "wrap");
+    for (const button of [".hum-btn", ".wo-status-anchor"])
+      assert.equal(
+        shown(`.wo-bar-row > ${button}`, "min-width"),
+        "max-content",
+        button,
+      );
+  });
+
+  it("keeps a button whole beside words that wrap", () => {
+    for (const button of [
+      ".register .register-tabs button",
+      ".wo-note > .hum-btn",
+      ".wo-dialog-error > .hum-btn",
+      ".nq-list-note > .hum-btn",
+      ".nq-tool-count > .nq-link",
+      ".nq-details-head > .nq-link",
+      ".wo-override > .audit-link",
+    ])
+      assert.equal(shown(button, "flex"), "none", button);
+  });
 });
 
 describe("motion", () => {

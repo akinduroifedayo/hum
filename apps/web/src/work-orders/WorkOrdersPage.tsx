@@ -3925,7 +3925,7 @@ function OpenFailed({
           ? words.openOfflineBody(words.thisWorkOrder)
           : words.openFailedBody(words.thisWorkOrder)
       }
-      detail={<p className="wo-mono">{words.lastTried(tried)}</p>}
+      detail={<p className="wo-last-tried">{words.lastTried(tried)}</p>}
       offline={offline}
       onRetry={onRetry}
     />

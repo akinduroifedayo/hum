@@ -835,19 +835,21 @@
 }
 .wo-bar-row {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-sm);
 }
 .wo-bar .hum-btn {
   width: 100%;
   height: 44px;
 }
+/* Shares of one row while both names fit, else a row each. */
 .wo-bar-row > .hum-btn {
   flex: 1 1 0;
-  min-width: 0;
+  min-width: max-content;
 }
 .wo-bar-row > .wo-status-anchor {
   flex: 1.4 1 0;
-  min-width: 0;
+  min-width: max-content;
 }
 .wo-bar-scrim {
   position: fixed;
@@ -1032,6 +1034,12 @@
   flex-shrink: 0;
   margin-top: 1px;
   color: var(--signal-amber);
+}
+/* The words wrap; the button beside them keeps its name on one line. */
+:is(.wo-note, .wo-dialog-error, .nq-list-note) > .hum-btn,
+:is(.nq-tool-count, .nq-details-head) > .nq-link,
+.wo-override > .audit-link {
+  flex: none;
 }
 .wo-note p {
   margin: 0;
@@ -4403,8 +4411,7 @@ li[data-met="true"] .nq-check-state {
 .wo-body > .wo-empty > .state-failed-pill {
   justify-self: start;
 }
-.wo-body > .wo-empty > .wo-mono {
-  font-family: var(--font-sans);
+.wo-body > .wo-empty > .wo-last-tried {
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
