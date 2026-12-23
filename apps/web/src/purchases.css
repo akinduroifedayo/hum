@@ -1088,7 +1088,7 @@
 }
 .purchase-queue-controls > [role="radiogroup"] > button {
   flex: 1 1 auto;
-  padding-inline: var(--space-xs);
+  padding-inline: var(--space-unit);
 }
 /* One row that can be ticked sets every row's start, so names line up. */
 .parts-list-pane .parts-results:has(.purchase-pick) .purchase-row {
