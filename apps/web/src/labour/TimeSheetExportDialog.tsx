@@ -18,6 +18,7 @@ import {
 } from "react";
 import { Badge } from "@/badge.tsx";
 import { Checkbox } from "@/checkbox.tsx";
+import { markOpening } from "@/menu.tsx";
 import { assetTypesCopy } from "../asset-types-copy.ts";
 import { createLabourApi, type SiteLabour } from "../labour-api.ts";
 import {
@@ -607,7 +608,9 @@ export function TimeSheetExportDialog({
   }, [menu]);
   // Search takes focus as the menu opens.
   useLayoutEffect(() => {
-    if (menuOpen) searchRef.current?.focus();
+    if (!menuOpen) return;
+    markOpening(menuRef.current);
+    searchRef.current?.focus();
   }, [menuOpen]);
   useEffect(() => {
     if (!menuOpen) return;
