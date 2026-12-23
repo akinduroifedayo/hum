@@ -196,7 +196,9 @@ export function plotLabels(
     width: area.width + scales.right,
     height: area.y + area.height,
   };
-  const { labels, numbered } = besideColumns(plot, scales, boxAt);
+  const { labels, numbered } = plot.stacked
+    ? besideColumns(plot, scales, boxAt)
+    : { labels: [], numbered: false };
   const say = (
     text: string,
     quiet: boolean,
