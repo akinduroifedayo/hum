@@ -466,8 +466,9 @@ export function RecordDetails({
   const [history, setHistory] = useState(false);
   const [everything, setEverything] = useState(false);
   const [all, setAll] = useState(false);
-  const [typed, setTyped] = useState(false);
-  const [composing, setComposing] = useState(false);
+  const drafts = record?.thread?.drafts;
+  const [typed, setTyped] = useState(() => (drafts?.size ?? 0) > 0);
+  const [composing, setComposing] = useState(() => drafts?.has("new") ?? false);
   const commentLink = useRef<HTMLButtonElement>(null);
   useUnsavedDraft("record", typed);
   const stepsId = useId();
@@ -652,8 +653,8 @@ export function RecordDetails({
               onDraftChange={setTyped}
               composing={composing}
               onComposed={() => {
-                setComposing(false);
-                setTyped(false);
+                setComposing(drafts?.has("new") ?? false);
+                setTyped((drafts?.size ?? 0) > 0);
                 commentLink.current?.focus();
               }}
             />

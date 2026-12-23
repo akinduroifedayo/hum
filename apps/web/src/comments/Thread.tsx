@@ -50,6 +50,20 @@ type ThreadRows = {
   requester?: { email_updates?: EmailUpdates };
 };
 
+/** What someone has typed in a comment box and not sent. */
+interface CommentDraft {
+  id: string;
+  body: string;
+  mentions: CommentView["mentions"];
+  toRequester: boolean;
+  photos: DraftPhoto[];
+  /** The words are in; only photos are left to send. */
+  saved: boolean;
+}
+
+/** Which box a draft belongs to: the comment being edited, or a new one. */
+const draftKey = (edit: { id: string } | null) => edit?.id ?? "new";
+
 const call = createCaller(humFetch, (body) =>
   body &&
   typeof body === "object" &&
@@ -92,6 +106,11 @@ export function useCommentThread(
   const [now, setNow] = useState(Date.now);
   const current = useRef(key);
   current.current = key;
+  // Kept here, not in the box: the record moves its Activity to another column
+  // when the window changes width, and Edit takes the box over.
+  const typed = useRef({ key, drafts: new Map<string, CommentDraft>() });
+  if (typed.current.key !== key)
+    typed.current = { key, drafts: new Map<string, CommentDraft>() };
   useEffect(() => {
     if (!id || !table || !online) return;
     const controller = new AbortController();
@@ -135,6 +154,7 @@ export function useCommentThread(
     ref,
     rows,
     comments,
+    drafts: typed.current.drafts,
     failed: (state?.key === key && state.failed) || !online,
     online,
     reload: () => {
@@ -373,22 +393,45 @@ export function CommentComposer({
   /** Whether words or photos would be lost, for a page that keeps or asks about them. */
   onDraftChange?: (typed: boolean) => void;
 }) {
-  const [body, setBody] = useState(edit?.body ?? "");
-  const [mentions, setMentions] = useState(edit?.mentions ?? []);
-  const [toRequester, setToRequester] = useState(false);
+  const { drafts } = thread;
+  const box = draftKey(edit);
+  const [kept] = useState(() => drafts.get(box));
+  const [body, setBody] = useState(kept?.body ?? edit?.body ?? "");
+  const [mentions, setMentions] = useState(
+    kept?.mentions ?? edit?.mentions ?? [],
+  );
+  const [toRequester, setToRequester] = useState(kept?.toRequester ?? false);
   const [caret, setCaret] = useState(body.length);
-  const [photos, setPhotos] = useState<DraftPhoto[]>([]);
+  const [photos, setPhotos] = useState<DraftPhoto[]>(kept?.photos ?? []);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState(kept?.saved ?? false);
   const typed =
     busy ||
     photos.length > 0 ||
     (edit ? body !== edit.body : body.trim() !== "");
+  const [id] = useState(() => kept?.id ?? crypto.randomUUID());
   useEffect(() => {
-    onDraftChange?.(typed);
-  }, [typed, onDraftChange]);
-  const [id] = useState(() => crypto.randomUUID());
+    if (typed)
+      drafts.set(box, { id, body, mentions, toRequester, photos, saved });
+    else drafts.delete(box);
+    onDraftChange?.(drafts.size > 0);
+  }, [
+    typed,
+    drafts,
+    box,
+    id,
+    body,
+    mentions,
+    toRequester,
+    photos,
+    saved,
+    onDraftChange,
+  ]);
+  const done = () => {
+    drafts.delete(box);
+    closeEdit();
+  };
   const fieldId = useId();
   const text = useRef<HTMLTextAreaElement>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -450,7 +493,7 @@ export function CommentComposer({
       }
       await uploadPhotos(photos);
       thread.reload();
-      closeEdit();
+      done();
     } catch {
       setFailure("upload");
     } finally {
@@ -637,7 +680,7 @@ export function CommentComposer({
           <button
             type="button"
             className="hum-btn hum-btn--secondary"
-            onClick={closeEdit}
+            onClick={done}
             disabled={busy}
           >
             {failure === "comment_edit_window"
@@ -764,10 +807,12 @@ function CommentSkeleton() {
 }
 
 export function useCommentControls(thread: WebThread | null) {
-  const [selection, setEditing] = useState<{
-    key: string;
-    comment: CommentView;
-  } | null>(null);
+  /** An edit someone started and has not sent. */
+  const unsent = () => {
+    const comment = thread?.comments.find(({ id }) => thread.drafts.has(id));
+    return thread && comment ? { key: thread.key, comment } : null;
+  };
+  const [selection, setEditing] = useState(unsent);
   const editing =
     selection?.key === thread?.key ? (selection?.comment ?? null) : null;
   const [revision, setRevision] = useState(0);
@@ -778,7 +823,7 @@ export function useCommentControls(thread: WebThread | null) {
     revision,
     withdrawError,
     clear: () => {
-      setEditing(null);
+      setEditing(unsent());
       setRevision((n) => n + 1);
     },
     edit: (comment: CommentView) =>
@@ -797,7 +842,9 @@ export function useCommentControls(thread: WebThread | null) {
               comment.id,
             );
             setWithdrawError(!result.ok);
-            if (result.ok && editing?.id === comment.id) setEditing(null);
+            if (!result.ok) return;
+            thread.drafts.delete(comment.id);
+            if (editing?.id === comment.id) setEditing(unsent());
           }
         : undefined,
   };

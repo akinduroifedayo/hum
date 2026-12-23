@@ -13,6 +13,7 @@ import {
   type WorkOrderDetail,
 } from "@hum/session";
 import { createElement } from "react";
+import { EMPTY_TRAIL } from "../src/audit-model.ts";
 import { shownDetail } from "../src/work-orders-model.ts";
 import { drawHeld, job, type Use } from "./work-orders-page.ts";
 
@@ -23,6 +24,7 @@ const { CloseOutSummary } = await import(
   "../src/work-orders/CloseOutSection.tsx"
 );
 const { CommentComposer } = await import("../src/comments/Thread.tsx");
+const { RecordDetails } = await import("../src/work-orders/RecordPanels.tsx");
 
 const nothing = () => {};
 const order = job("one", { status: "in_progress" });
@@ -315,6 +317,7 @@ describe("writing a comment", () => {
           ref: { table: "work_order", id: order.id },
           online: true,
           rows: { viewer: { may_comment: true }, mentionable: [] },
+          drafts: new Map(),
         } as never,
         label: "WO-one",
         edit: edit as CommentView | null,
@@ -357,5 +360,106 @@ describe("writing a comment", () => {
     const mine = { body: "Seal is weeping", mentions: [] };
     assert.equal(typed([], mine), false);
     assert.equal(typed([write("Seal is dry")], mine), true);
+  });
+
+  const sent = (id: string, body: string) => ({
+    id,
+    body,
+    record: { table: "work_order", id: order.id },
+    author: { id: DANA, name: "Dana Reyes", role: "technician" },
+    madeAt: "2026-12-22T15:00:00Z",
+    reachedAt: "2026-12-22T15:00:00Z",
+    madeOffline: false,
+    mentions: [],
+    photos: [],
+    withdrawn: null,
+    edited: false,
+    history: null,
+    editLeftMs: 60_000,
+    mayEdit: true,
+    mayWithdraw: true,
+    toRequester: false,
+  });
+  /** One open record. Each draw is its Activity in a new place on the page. */
+  const activity = () => {
+    const record = {
+      thread: {
+        key: "one",
+        ref: { table: "work_order", id: order.id },
+        online: true,
+        rows: { viewer: { may_comment: true }, mentionable: [] },
+        comments: [sent("c-1", "Seal is weeping")],
+        drafts: new Map(),
+      },
+      table: "work_order",
+      recordId: order.id,
+      label: "WO-one",
+      state: { ...EMPTY_TRAIL, status: "loaded" },
+      kind: null,
+      kinds: [],
+      total: 1,
+      timeZone: "Europe/London",
+      online: true,
+      setKind: nothing,
+      loadMore: nothing,
+      retry: nothing,
+      returning: null,
+      onReturned: nothing,
+    };
+    return (inColumn: boolean, uses: Use[] = []) => {
+      const { html, held } = drawHeld(
+        createElement(RecordDetails, {
+          id: "rail",
+          record: record as never,
+          order,
+          detail: null,
+          loading: false,
+          schedule: { needsDayAndShift: false } as never,
+          given: null,
+          subTypes: [],
+          timeZone: "Europe/London",
+          placeText: "Line 3",
+          assetRetired: false,
+          inColumn,
+          onEdit: undefined,
+          offline: false,
+          onActivity: nothing,
+        }),
+        uses,
+      );
+      return { held, box: /<textarea[^>]*>([^<]*)/.exec(html)?.[1] ?? null };
+    };
+  };
+  const comment: Use = {
+    what: "Comment",
+    when: (type, props) => type === "button" && props.children === "Comment",
+    fire: (props) => (props.onClick as () => void)(),
+  };
+  const edit: Use = {
+    what: "Edit on the sent comment",
+    when: (_, props) => typeof props.edit === "function",
+    fire: (props) => (props.edit as () => void)(),
+  };
+  const cancel: Use = {
+    what: "Cancel",
+    when: (type, props) => type === "button" && props.children === "Cancel",
+    fire: (props) => (props.onClick as () => void)(),
+  };
+
+  it("keeps the words when the window changes width", () => {
+    const draw = activity();
+    assert.deepEqual(draw(true), { held: null, box: null });
+    draw(true, [comment, write("Seal is dry")]);
+    assert.deepEqual(draw(false), { held: "record", box: "Seal is dry" });
+    assert.deepEqual(draw(true), { held: "record", box: "Seal is dry" });
+  });
+
+  it("keeps a new comment while a sent one is edited", () => {
+    const draw = activity();
+    draw(true, [comment, write("Seal is dry")]);
+    draw(true, [edit, write("Seal is weeping again")]);
+    assert.equal(draw(false).box, "Seal is weeping again");
+    draw(true, [cancel]);
+    assert.deepEqual(draw(true), { held: "record", box: "Seal is dry" });
   });
 });
