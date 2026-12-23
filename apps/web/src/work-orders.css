@@ -148,8 +148,10 @@
   flex: 1 0 230px;
   max-width: 420px;
 }
-.wo-list-tools .wo-search .hum-input {
-  font-size: 13px;
+@media (min-width: 768px) {
+  .wo-list-tools .wo-search .hum-input {
+    font-size: 13px;
+  }
 }
 .wo-list-tools {
   gap: var(--space-sm);
@@ -1579,7 +1581,7 @@
     }
   }
 }
-/* From the keyboard it is instant, reduced motion or not. */
+/* Opened from the keyboard it is there at once. */
 .wo-status-sheet[data-instant] {
   animation: none;
 }

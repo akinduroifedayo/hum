@@ -937,6 +937,7 @@
     max-width: none;
   }
   .pm-setup-actions {
+    flex-wrap: wrap;
     position: sticky;
     bottom: 0;
     justify-content: stretch;
@@ -945,7 +946,7 @@
     border-top: 1px solid var(--border-hairline);
   }
   .pm-setup-actions > .hum-btn {
-    flex: 1;
+    flex: 1 0 auto;
   }
 }
 

@@ -488,6 +488,19 @@ describe("menus opened from the keyboard", () => {
           [selector, ...rule.within].join(" in "),
         );
     });
+
+  it("includes every panel that pops, a list to choose from too", () => {
+    const popping = filesOf("tsx").filter((file) =>
+      /<AriaPopover\b/.test(read(file)),
+    );
+    assert.ok(popping.includes("ui/select.tsx"));
+    for (const file of popping)
+      assert.match(
+        read(file),
+        /className=\{\(\) =>\s*cx\([^;]*popMotion\(\)/,
+        file,
+      );
+  });
 });
 
 describe("buttons and fields under a finger", () => {
@@ -627,6 +640,50 @@ describe("what a held mouse shows", () => {
     );
     assert.deepEqual(hidden, []);
   });
+
+  it("is the press on the chosen row too", () => {
+    const chosen =
+      /\.is-(selected|active|current|open)\b|\[aria-(current|selected|pressed|expanded|checked)[^\]]*\]/g;
+    const bare = (selector: string) => thing(selector).replace(chosen, "");
+    const states = (selector: string) =>
+      withoutNot(selector).match(chosen) ?? [];
+    const paints = (rule: CssRule) =>
+      rule.declarations.some(([name]) =>
+        /^background(-color|-image)?$/.test(name),
+      );
+    const placed = written
+      .map((each, at) => ({ ...each, at }))
+      .filter(({ rule }) => paints(rule));
+    const presses = placed.filter(({ selector }) => says(selector, "active"));
+    const marks = placed.filter(
+      ({ selector }) =>
+        states(selector).length > 0 &&
+        !says(selector, "active") &&
+        !says(selector, "hover"),
+    );
+    assert.ok(marks.length > 40);
+    const after = (one: (typeof placed)[number], other: typeof one) =>
+      (compareWeight(weight(one.selector), weight(other.selector)) ||
+        one.at - other.at) > 0;
+    const hidden = marks.flatMap((mark) => {
+      const same = presses.filter(
+        (press) =>
+          /[.[]/.test(subject(bare(mark.selector))) &&
+          subject(bare(press.selector)) === subject(bare(mark.selector)) &&
+          // A press that leaves the chosen one out says so.
+          !states(mark.selector).some((state) =>
+            press.selector
+              .match(/:not\([^)]*\)/g)
+              ?.join()
+              .includes(state),
+          ),
+      );
+      return same.length > 0 && !same.some((press) => after(press, mark))
+        ? [mark.selector]
+        : [];
+    });
+    assert.deepEqual(hidden, []);
+  });
 });
 
 describe("a row of Work Orders", () => {
@@ -764,6 +821,20 @@ describe("links under a finger", () => {
   });
 });
 
+describe("a crowded row under a finger", () => {
+  // The 44px floor takes the place of a button's own least width, so a button
+  // that shrinks goes narrower than its name.
+  it("scrolls or wraps, and no name spills out of its button", () => {
+    assert.equal(shown('.asset-panes-list [role="tab"]', "flex-shrink"), "0");
+    const phone = "@media (width < 768px)";
+    assert.equal(
+      shown(".pm-setup-actions .hum-btn", "flex", phone),
+      "1 0 auto",
+    );
+    assert.equal(shown(".pm-setup-actions", "flex-wrap", phone), "wrap");
+  });
+});
+
 describe("motion", () => {
   const sizes =
     /(^|[\s,])(all|(min-|max-)?(width|height|(inline|block)-size)|(margin|padding)[\w-]*|gap|flex[\w-]*|grid[\w-]*|border-width|font-size|line-height)(?=[\s,]|$)/;
@@ -790,5 +861,47 @@ describe("motion", () => {
         .map((rule) => `${file} ${rule.within.join(" ")}`),
     );
     assert.deepEqual(frames, []);
+  });
+});
+
+describe("fields on a narrow page", () => {
+  it("hold text of 16px, so a phone's browser doesn't zoom in", () => {
+    const wideOnly = /min-width: (7[6-9]\d|[89]\d\d|\d{4,})/;
+    const typed = tags.filter(
+      ({ name, type }) =>
+        typedIn.includes(name) && !notTyped.includes(type ?? ""),
+    );
+    const classes = new Set(
+      typed.flatMap((tag) => tag.classes.map((name) => `.${name}`)),
+    );
+    const placed = written.map((each, at) => ({ ...each, at }));
+    const floor = placed.find(
+      ({ selector, rule }) =>
+        selector === ":root textarea" &&
+        rule.within.join() === "@media (max-width: 767px)" &&
+        says(rule, "font-size", "16px"),
+    );
+    assert.ok(floor);
+    // Every part of the floor weighs what its heaviest part does.
+    const least = weight(":root input:not([type])");
+    const small = placed.filter(({ selector, rule, at }) => {
+      const own = subject(withoutNot(selector));
+      const size = rule.declarations
+        .filter(([name]) => name === "font" || name === "font-size")
+        .at(-1)?.[1];
+      return (
+        size !== undefined &&
+        !/\b(1[6-9]|[2-9]\d)px/.test(size) &&
+        !rule.within.some((each) => wideOnly.test(each)) &&
+        !/::/.test(own) &&
+        (typedIn.includes(own.match(/^[a-z]+/)?.[0] ?? "") ||
+          (own.match(/\.[\w-]+/g) ?? []).some((name) => classes.has(name))) &&
+        (compareWeight(weight(selector), least) || at - floor.at) > 0
+      );
+    });
+    assert.deepEqual(
+      small.map(({ selector }) => selector),
+      [],
+    );
   });
 });
