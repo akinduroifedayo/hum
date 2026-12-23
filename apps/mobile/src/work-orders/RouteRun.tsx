@@ -337,7 +337,7 @@ function RequiredLeft({
   number: number;
   onPress: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, fontScale } = useShell();
   return (
     <View style={styles.required}>
       <View style={[styles.iconLine, styles.shrink]}>
@@ -347,7 +347,8 @@ function RequiredLeft({
         </HumText>
       </View>
       <TextButton
-        align="end"
+        // Large words take the row, so the button goes under them.
+        align={fontScale >= largeTextScale ? "start" : "end"}
         label={checklistCopy.goToStep(number)}
         onPress={onPress}
       />

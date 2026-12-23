@@ -1262,10 +1262,12 @@ export function FormSheet({
   footer?: ReactNode;
   children: ReactNode;
 }) {
-  const { colors, platform, scheme, reduceMotion } = useShell();
+  const { colors, platform, scheme, reduceMotion, fontScale } = useShell();
   const topInset = useTopInset();
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
+  // Beside a long confirm, a large title has no room for a whole word.
+  const confirmBelow = fontScale >= largeTextScale;
   const androidBottom = !ios && bottom;
   const bodyInset =
     androidBottom || (!ios && androidSystemInsets) ? 0 : bottomInset;
@@ -1399,6 +1401,32 @@ export function FormSheet({
         </SafeAreaProvider>
       </Modal>
     );
+  const confirmButton = confirm ? (
+    <Press
+      label={confirm.label}
+      state={{
+        disabled: confirm.disabled || confirm.busy,
+        busy: confirm.busy,
+      }}
+      onPress={confirm.disabled || confirm.busy ? undefined : confirm.onPress}
+      style={[
+        styles.androidConfirm,
+        confirmBelow && styles.androidConfirmBelow,
+        {
+          backgroundColor: text ? undefined : colors.ctaPrimaryBg,
+          opacity: confirm.disabled ? disabledOpacity : 1,
+        },
+      ]}
+    >
+      {confirm.busy ? (
+        <ActivityIndicator size="small" color={confirmInk} />
+      ) : (
+        <HumText type="body" color={confirmInk} style={styles.strong}>
+          {confirm.label}
+        </HumText>
+      )}
+    </Press>
+  ) : null;
   const page = (
     <Screen
       accessibilityViewIsModal
@@ -1428,34 +1456,9 @@ export function FormSheet({
         >
           {title}
         </HumText>
-        {confirm ? (
-          <Press
-            label={confirm.label}
-            state={{
-              disabled: confirm.disabled || confirm.busy,
-              busy: confirm.busy,
-            }}
-            onPress={
-              confirm.disabled || confirm.busy ? undefined : confirm.onPress
-            }
-            style={[
-              styles.androidConfirm,
-              {
-                backgroundColor: text ? undefined : colors.ctaPrimaryBg,
-                opacity: confirm.disabled ? disabledOpacity : 1,
-              },
-            ]}
-          >
-            {confirm.busy ? (
-              <ActivityIndicator size="small" color={confirmInk} />
-            ) : (
-              <HumText type="body" color={confirmInk} style={styles.strong}>
-                {confirm.label}
-              </HumText>
-            )}
-          </Press>
-        ) : null}
+        {confirmBelow ? null : confirmButton}
       </View>
+      {confirmBelow ? confirmButton : null}
       {body}
     </Screen>
   );
@@ -1670,6 +1673,12 @@ const styles = StyleSheet.create({
     minHeight: 64,
   },
   androidTitle: { paddingHorizontal: spacing.sm },
+  androidConfirmBelow: {
+    minHeight: phoneSizes.check.buttonHeight,
+    borderRadius: phoneSizes.check.buttonRadius,
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.sm,
+  },
   androidConfirm: {
     minHeight: 40,
     minWidth: 64,
