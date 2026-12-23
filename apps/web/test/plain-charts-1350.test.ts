@@ -645,15 +645,15 @@ describe("the PM comparison", () => {
       previous: { period: previous, rate: rate(previous), recorded: true },
     };
   });
-  const plot = (over: Props = {}) => {
-    const { type, props } = returned(ComparisonPlot as never, {
-      rows,
-      unfinished: false,
-      target: null,
-      ...over,
-    });
-    return all(returned(type as never, props));
-  };
+  const plot = (over: Props = {}) =>
+    all(
+      returned(ComparisonPlot as never, {
+        rows,
+        unfinished: false,
+        target: null,
+        ...over,
+      }),
+    );
   const steps = (today: string) => {
     const table = markup(
       createElement(PmComparison, {
@@ -668,27 +668,7 @@ describe("the PM comparison", () => {
     return table.slice(table.indexOf("<tbody>"));
   };
 
-  it("keeps its two thick lines with the switch off", () => {
-    const parts = all(
-      returned(ComparisonPlot as never, { rows, unfinished: true }),
-    );
-    assert.deepEqual(
-      named(parts, "Line").map(({ dataKey, strokeWidth, strokeDasharray }) => [
-        dataKey,
-        strokeWidth,
-        strokeDasharray,
-      ]),
-      [
-        ["previous", 2, "5 4"],
-        ["current", 2, undefined],
-      ],
-    );
-    assert.equal(named(parts, "PlainTrend").length, 0);
-    assert.doesNotMatch(steps("2026-07-20"), /so ?far/i);
-  });
-
   it("hands the plain chart both periods from 0 to 100%", () => {
-    switchOn();
     const [given] = named(plot(), "PlainTrend");
     assert.deepEqual(given?.names, ["1 Jul", "11 Jul"]);
     assert.deepEqual(given?.current, [100, 50]);
@@ -705,7 +685,6 @@ describe("the PM comparison", () => {
   });
 
   it("marks a last step that ends today as unfinished, unless it is empty", () => {
-    switchOn();
     const [given] = named(plot({ unfinished: true }), "PlainTrend");
     assert.equal(given?.last?.unfinished, true);
     const empty = rows.map((row, at) =>
@@ -716,7 +695,6 @@ describe("the PM comparison", () => {
   });
 
   it("names the target on its line", () => {
-    switchOn();
     const [given] = named(plot({ target: 90 }), "PlainTrend");
     assert.deepEqual(given?.level, {
       kind: "target",
@@ -726,7 +704,6 @@ describe("the PM comparison", () => {
   });
 
   it("takes the whole site's target and none for part of it", () => {
-    switchOn();
     const target = (scope: string, set: number | null) =>
       all(
         returned(PmComparison as never, {
@@ -745,7 +722,6 @@ describe("the PM comparison", () => {
   });
 
   it("says so far beside the reading, in its tooltip and in the table", () => {
-    switchOn();
     const [given] = named(plot({ unfinished: true }), "PlainTrend");
     assert.equal(given?.last?.text, "50% so far");
     assert.match(markup(given?.tooltip(1)), /50% · 3 of 6 on time so far/);
@@ -800,8 +776,7 @@ describe("the PM history", () => {
       unfinished: false,
       ...over,
     };
-    const { type, props } = returned(CyclePlot as never, given);
-    return all(returned(type as never, props));
+    return all(returned(CyclePlot as never, given));
   };
   const timeline = (periods: Props[], today: string, over: Props = {}) => ({
     periods,
@@ -819,26 +794,7 @@ describe("the PM history", () => {
       }),
     );
 
-  it("keeps today's plot, axis and page with the switch off", () => {
-    const parts = all(
-      returned(CyclePlot as never, {
-        rows,
-        ticks: [0, 4],
-        unfinished: false,
-      }),
-    );
-    assert.equal(named(parts, "CartesianGrid").length, 0);
-    assert.deepEqual(
-      named(parts, "Bar").map(({ shape }) => shape),
-      [undefined, undefined],
-    );
-    const html = drawn(fourteen, "2026-07-14");
-    assert.doesNotMatch(html, /<table|so ?far|is-unfinished/i);
-    assert.match(html, /aria-hidden="true"><span>4<\/span><span>0<\/span>/);
-  });
-
   it("draws gridlines, a baseline and square columns", () => {
-    switchOn();
     const parts = plot();
     assert.deepEqual(
       named(parts, "CartesianGrid")[0]?.horizontalValues,
@@ -856,7 +812,6 @@ describe("the PM history", () => {
   });
 
   it("outlines each part of an unfinished period, the missed one hatched", () => {
-    switchOn();
     const at = (originalDataIndex: number) =>
       named(plot({ unfinished: true }), "Bar").map(
         ({ shape, fill }) =>
@@ -881,7 +836,6 @@ describe("the PM history", () => {
   });
 
   it("shows the newest 12 periods and keeps the rest a button away", () => {
-    switchOn();
     const html = drawn(fourteen, "2026-07-20");
     const listed = table(html);
     assert.equal(listed.length, 14);
@@ -898,7 +852,6 @@ describe("the PM history", () => {
   });
 
   it("opens a period's records from its row", () => {
-    switchOn();
     const opened: string[] = [];
     const [given] = named(
       all(
@@ -926,7 +879,6 @@ describe("the PM history", () => {
   });
 
   it("outlines the fallback's last period too, and no empty part", () => {
-    switchOn();
     const periods = [...fourteen.slice(0, 13), { ...fourteen[13], on_time: 4 }];
     const page = all(
       returned(
@@ -946,7 +898,6 @@ describe("the PM history", () => {
   });
 
   it("says so far in the readout, the range, the axis and the row", () => {
-    switchOn();
     const html = drawn(fourteen, "2026-07-14");
     assert.match(html, /<strong>14 Jul so far<\/strong>/);
     assert.match(html, /aria-valuetext="14 Jul so far, 3 of 4 on time"/);
@@ -961,7 +912,6 @@ describe("the PM history", () => {
   });
 
   it("keeps the plain list for four periods, with so far where it applies", () => {
-    switchOn();
     const four = daily([
       [1, 2],
       [2, 2],

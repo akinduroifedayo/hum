@@ -16,7 +16,6 @@ import {
   ItemTitle,
 } from "@/item.tsx";
 import { ChartFigures } from "../charts/chart-figures.tsx";
-import { lookIsNext } from "../look.ts";
 import { pmComplianceRateText } from "../pm-compliance-copy.ts";
 import { pmDayText, pmRangeText } from "../pms-model.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -30,7 +29,7 @@ export type PlotProps = {
   rows: (PmCompliancePeriod & { missed: number })[];
   /** The scale's figures, from zero to the top of the plot. */
   ticks: number[];
-  /** New look: the last period ends today, so more can still fall due in it. */
+  /** The last period ends today, so more can still fall due in it. */
   unfinished: boolean;
 };
 
@@ -113,13 +112,12 @@ export function CycleTimeline({
   const start = rows[0];
   const end = rows.at(-1);
   if (!start || !end) return null;
-  const next = lookIsNext();
-  const unfinished = next && end.to === today;
+  const unfinished = end.to === today;
   const when = (p: PmCompliancePeriod) =>
     unfinished && p.from === end.from
       ? t("web.charts.valueSoFar", { value: dates(p) })
       : dates(p);
-  const ticks = next ? overviewTicks(peak) : [0, peak];
+  const ticks = overviewTicks(peak);
   const plot = { rows, ticks, unfinished };
   if (populated.length <= 4)
     return (
@@ -235,7 +233,7 @@ export function CycleTimeline({
           </span>
         </div>
       </div>
-      {next ? <PeriodTable rows={rows} when={when} open={open} /> : null}
+      <PeriodTable rows={rows} when={when} open={open} />
     </section>
   );
 }
