@@ -1692,7 +1692,7 @@ function PickListScreen({
                     onPress={choose}
                   />
                   {isOther && other ? (
-                    <View style={[styles.otherBox]}>
+                    <View style={styles.otherBox}>
                       <TextInput
                         value={text}
                         onChangeText={(next) => {
@@ -2090,7 +2090,7 @@ function SummaryRows({
           >
             {row.label}
           </HumText>
-          <View style={null}>
+          <View>
             <HumText
               type="body-large"
               text={phoneType[platform].rowTitle}

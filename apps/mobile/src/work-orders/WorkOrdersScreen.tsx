@@ -3297,7 +3297,7 @@ function MoveSheet({
       animationType={reduceMotion ? "fade" : "slide"}
       onRequestClose={onClose}
     >
-      <Press label={words.cancel} onPress={onClose} style={[styles.scrim]}>
+      <Press label={words.cancel} onPress={onClose} style={styles.scrim}>
         <View />
       </Press>
       <View

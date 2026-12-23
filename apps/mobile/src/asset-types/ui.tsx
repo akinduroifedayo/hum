@@ -790,8 +790,7 @@ export function WideButton({
 }) {
   const { colors, platform } = useShell();
   const ios = platform === "ios";
-  const primary = tone === "primary";
-  if (primary)
+  if (tone === "primary")
     return (
       <ActionButton
         label={label}
@@ -802,7 +801,7 @@ export function WideButton({
         onPress={onPress}
       />
     );
-  const fg = primary ? colors.ctaPrimaryFg : colors.link;
+  const fg = colors.link;
   return (
     <Press
       label={label}
@@ -813,7 +812,6 @@ export function WideButton({
         {
           minHeight: ios ? 50 : touchTarget.android.size,
           borderRadius: ios ? radius.lg : radius.pill,
-          backgroundColor: primary ? colors.ctaPrimaryBg : undefined,
           opacity: disabled ? disabledOpacity : 1,
         },
       ]}

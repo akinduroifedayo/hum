@@ -224,7 +224,6 @@ export function ChecklistSection({
       {state.sections.map((section) => (
         <View
           key={section.name}
-          style={null}
           onLayout={(e) => onGroupLayout(section.name, e.nativeEvent.layout.y)}
         >
           {section.name || (state.sections.length > 1 && section.total > 1) ? (
@@ -530,11 +529,6 @@ function ChecklistRow({
   const [error, setError] = useState<string | null>(null);
   const line = stepLineOf(row, showMissing);
   const limits = step.kind === "reading" ? limitsLine(step) : null;
-  // A checkpoint can be done with a reading outside its limits, so it says so.
-  const flagged =
-    checkpoint && showMissing && row.status === "outside_limits"
-      ? [limits, routeRunCopy.savedAndFlagged].filter(Boolean).join(" · ")
-      : null;
   const commit = (value: ResultInput, description: string) => {
     const result = save?.(value);
     const message = result?.ok
@@ -584,14 +578,20 @@ function ChecklistRow({
     : line && line.tone !== "secondary"
       ? toneInk(colors, line.tone)
       : colors.textSecondary;
-  const asks = [
-    step.required ? words.required : null,
-    open && step.kind === "reading" ? null : limits,
-  ]
+  const result = row.counted ? line?.text : null;
+  const range = [
+    // An open reading has its limits and unit by its field; a result has its unit.
+    step.kind === "reading" && !open
+      ? (limits ?? (result ? null : step.reading_unit))
+      : null,
+    // A checkpoint can be done with a reading outside its limits, so it says so.
+    checkpoint && showMissing && row.status === "outside_limits"
+      ? routeRunCopy.savedAndFlagged
+      : null,
+  ].filter(Boolean);
+  const asks = [step.required ? words.required : null, ...range]
     .filter(Boolean)
     .join(" · ");
-  const result = row.counted ? line?.text : null;
-  const quiet = row.status === "pass" || row.status === "in_limits";
   const synced = row.results.every((r) => !pendingWords(pending.get(r.id)));
   const afterSignoff =
     row.after_signoff &&
@@ -605,12 +605,12 @@ function ChecklistRow({
       spoken={spokenParts([
         words.stepA11y(row.number, step.title, step.required),
         result ?? "",
-        // The limits have their own line while the reading is open.
-        open ? "" : (flagged ?? limits ?? ""),
+        range.join(" · "),
       ])}
       hint={sectionName || undefined}
-      detail={result ? [result, flagged].filter(Boolean).join("\n") : asks}
-      detailColor={quiet && !open ? colors.textSecondary : ink}
+      detail={result || asks}
+      detailColor={ink}
+      asks={result ? asks : null}
       done={row.counted !== null}
       active={active}
       open={open}

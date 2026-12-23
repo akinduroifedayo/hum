@@ -844,10 +844,6 @@ export function CheckpointScreen({
                 onLayout={(event) => {
                   listY.current = event.nativeEvent.layout.y;
                 }}
-                style={
-                  // The step in use is the card here, not the list around it.
-                  null
-                }
               >
                 <ChecklistStepList
                   rows={steps}
@@ -1002,10 +998,13 @@ function MeterRow({
       }
       iconColor={missing && !shown ? colors.amberText : undefined}
       title={title}
-      spoken={[title, kept ?? asks].filter(Boolean).join(", ")}
+      spoken={[title, kept, asks].filter(Boolean).join(", ")}
       hint={kept && mayEnter && !shown ? words.changeReading : undefined}
       detail={kept ?? asks}
-      detailColor={missing ? colors.amberText : undefined}
+      detailColor={
+        kept ? colors.textPrimary : missing ? colors.amberText : undefined
+      }
+      asks={kept ? asks : null}
       done={value !== null}
       active={active}
       open={shown}

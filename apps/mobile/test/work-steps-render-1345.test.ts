@@ -192,6 +192,10 @@ describe("the checklist", () => {
   const seal = "Check the filter seal";
   const vibration = "Measure vibration";
   const note = "Leave a note";
+  const hours = "Read the run hours";
+  const count = "Count the spare belts";
+  const finding = "Say what you found";
+  const limits = "Limits 2–11 mm/s";
   let store: DeviceStore;
   beforeEach(() => {
     const steps: Record<string, Json>[] = [
@@ -205,6 +209,9 @@ describe("the checklist", () => {
         reading_unit: "mm/s",
       },
       { title: note, kind: "note", required: false },
+      { title: hours, kind: "reading", required: true, reading_unit: "hr" },
+      { title: count, kind: "reading", required: false },
+      { title: finding, kind: "note", required: true },
     ];
     store = DeviceStore.open(nodeSqliteDriver(":memory:"), () => true);
     store.applyPull({
@@ -235,67 +242,110 @@ describe("the checklist", () => {
     amber: colors.amberText,
     secondary: colors.textSecondary,
   };
+  const kit = {
+    ...checklist,
+    words: checklistCopy,
+    closeOutCopy,
+    routeRunCopy,
+    selectionAsync: async () => {},
+    AccessibilityInfo: { announceForAccessibility: () => {} },
+    stepRowsOf: (rows: session.StepState[]) =>
+      rows.map((r) => ({
+        id: r.step.id,
+        open: r.counted === null,
+        missing: r.missing,
+      })),
+    pendingWords: (state?: SyncState) =>
+      !state || state === "synced" || state === "needs_review"
+        ? null
+        : rowPill[state],
+    toneInk: (_: unknown, tone: keyof typeof inks) => inks[tone],
+  };
+  const list = () => checklist.checklistOf(store, order, me);
+  const shared = () => ({
+    checklist: list(),
+    order,
+    orders: [],
+    assetCode: null,
+    canRecord: true,
+    canFollowUp: false,
+    showMissing: false,
+    onStepLayout: () => {},
+    onFollowUp: () => {},
+    onOpenOrder: () => {},
+    onOpenInbox: () => {},
+    data: {
+      record: (
+        o: typeof order,
+        step: session.ChecklistStep,
+        input: Parameters<typeof checklist.recordResult>[3],
+      ) => checklist.recordResult(store, o, step, input, when),
+      signOff: () => ({ ok: true }),
+      syncFailed: false,
+      retry: () => {},
+      hasInboxItem: () => false,
+    },
+  });
   /** The section kept on screen: `draw` shows it over what the store holds. */
   function section(over: Record<string, unknown> = {}, look: Look = {}) {
     const screen = mounted(
       "work-orders/ChecklistSection.tsx",
       "ChecklistSection",
-      {
-        ...checklist,
-        words: checklistCopy,
-        closeOutCopy,
-        selectionAsync: async () => {},
-        AccessibilityInfo: { announceForAccessibility: () => {} },
-        stepRowsOf: (rows: session.StepState[]) =>
-          rows.map((r) => ({
-            id: r.step.id,
-            open: r.counted === null,
-            missing: r.missing,
-          })),
-        pendingWords: (state?: SyncState) =>
-          !state || state === "synced" || state === "needs_review"
-            ? null
-            : rowPill[state],
-        toneInk: (_: unknown, tone: keyof typeof inks) => inks[tone],
-      },
+      kit,
       look,
     );
     return () =>
       last(
         screen.show(() => ({
-          checklist: checklist.checklistOf(store, order, me),
-          order,
-          orders: [],
-          assetCode: null,
-          canRecord: true,
+          ...shared(),
           assigned: true,
-          canFollowUp: false,
-          showMissing: false,
           connection: "online",
           timeZone: "America/Chicago",
           personName: me.name,
           target: {},
-          onStepLayout: () => {},
           onGroupLayout: () => {},
           onGoToStep: () => {},
-          onFollowUp: () => {},
-          onOpenOrder: () => {},
-          onOpenInbox: () => {},
-          data: {
-            record: (
-              o: typeof order,
-              step: session.ChecklistStep,
-              input: Parameters<typeof checklist.recordResult>[3],
-            ) => checklist.recordResult(store, o, step, input, when),
-            signOff: () => ({ ok: true }),
-            syncFailed: false,
-            retry: () => {},
-            hasInboxItem: () => false,
-          },
           ...over,
         })),
       );
   }
+  /** The same steps at a route's checkpoint, while it is still to do. */
+  const checkpoint = (over: Record<string, unknown> = {}, look: Look = {}) =>
+    last(
+      mounted(
+        "work-orders/ChecklistSection.tsx",
+        "ChecklistStepList",
+        kit,
+        look,
+      ).show(() => ({
+        ...shared(),
+        rows: list().state.sections.flatMap((s) => s.steps),
+        checkpoint: true,
+        showMissing: true,
+        ...over,
+      })),
+    );
+  const record = (
+    title: string,
+    input: Parameters<typeof checklist.recordResult>[3],
+  ) => {
+    const step = list().steps.find((s) => s.title === title);
+    assert.ok(step, title);
+    assert.ok(checklist.recordResult(store, order, step, input, when).ok);
+  };
+  /** The lines under a step's title, top to bottom, each with its colour. */
+  const under = (drawn: Drawn, title: string) => {
+    const step = frames(drawn).find((f) =>
+      String(f.props.title).endsWith(`. ${title}`),
+    );
+    assert.ok(step, `no step "${title}"`);
+    const head = texts(drawn).filter((p) => p.path.startsWith(step.path));
+    assert.equal(words(head[0]?.props.children), step.props.title);
+    return head
+      .slice(1)
+      .map((p) => [words(p.props.children), inkOf(p)] as const)
+      .filter(([said]) => said !== rowPill.saved_on_device);
+  };
   const frames = (drawn: Drawn) => named(drawn, "StepFrame");
   const activeOf = (drawn: Drawn) =>
     frames(drawn)
@@ -404,6 +454,107 @@ describe("the checklist", () => {
     );
     assert.equal(named(drawn, "TextInput")[0]?.props.value, "abc");
     assert.deepEqual(activeOf(drawn), [`2. ${vibration}`]);
+  });
+
+  it("keeps a recorded reading's limits under its result, at a checkpoint too", () => {
+    record(vibration, { reading: 7 });
+    for (const platform of platforms)
+      for (const drawn of [
+        section({}, { platform })(),
+        section({ canRecord: false }, { platform })(),
+        checkpoint({}, { platform }),
+      ])
+        assert.deepEqual(under(drawn, vibration), [
+          ["7 mm/s", colors.clearText],
+          [`${checklistCopy.required} · ${limits}`, colors.textSecondary],
+        ]);
+  });
+
+  it("says a flagged checkpoint reading's limits once", () => {
+    record(vibration, { reading: 12.4 });
+    const said = under(checkpoint(), vibration);
+    assert.deepEqual(said, [
+      [
+        `${checklistCopy.outsideLimits} · 12.4 mm/s · 1.4 over the 11.0 limit`,
+        colors.amberText,
+      ],
+      [
+        `${checklistCopy.required} · ${limits} · ${routeRunCopy.savedAndFlagged}`,
+        colors.textSecondary,
+      ],
+    ]);
+    // Off a route nothing is flagged: the result, then the limits.
+    assert.deepEqual(under(section()(), vibration)[1], [
+      `${checklistCopy.required} · ${limits}`,
+      colors.textSecondary,
+    ]);
+  });
+
+  it("says an open reading's limits once, by its field", () => {
+    const step = list().steps.find((s) => s.title === vibration);
+    for (const drawn of [
+      (() => {
+        record(seal, { outcome: "pass" });
+        return section()();
+      })(),
+      checkpoint({ active: step?.id }),
+    ]) {
+      const said = under(drawn, vibration).map(([line]) => line);
+      assert.equal(said[0], checklistCopy.required);
+      assert.equal(said.filter((line) => line.includes(limits)).length, 1);
+    }
+  });
+
+  it("names the unit of a reading without limits while nothing is recorded", () => {
+    for (const drawn of [section()(), section({ canRecord: false })()]) {
+      assert.deepEqual(under(drawn, hours), [
+        [`${checklistCopy.required} · hr`, colors.textSecondary],
+      ]);
+      assert.deepEqual(under(drawn, count), []);
+    }
+  });
+
+  it("names a recorded reading's unit in its result alone", () => {
+    record(hours, { reading: 14310 });
+    record(count, { reading: 3 });
+    const drawn = section()();
+    assert.deepEqual(under(drawn, hours), [
+      ["14310 hr", colors.clearText],
+      [checklistCopy.required, colors.textSecondary],
+    ]);
+    assert.deepEqual(under(drawn, count), [["3", colors.clearText]]);
+  });
+
+  it("keeps Required on every kind of done step, and off an optional one", () => {
+    record(seal, { outcome: "pass" });
+    record(note, { note: "Belt guard rubs" });
+    record(finding, { note: "Seal was dry" });
+    const required = [checklistCopy.required, colors.textSecondary];
+    for (const drawn of [section()(), checkpoint()]) {
+      assert.deepEqual(under(drawn, seal), [
+        [checklistCopy.pass, colors.clearText],
+        required,
+      ]);
+      assert.deepEqual(under(drawn, finding), [
+        ["Seal was dry", colors.textSecondary],
+        required,
+      ]);
+      assert.deepEqual(under(drawn, note), [
+        ["Belt guard rubs", colors.textSecondary],
+      ]);
+    }
+  });
+
+  it("marks a missing step Required once, in its warning colour", () => {
+    for (const [drawn, ink] of [
+      [section({ canRecord: false, showMissing: true })(), colors.redlineText],
+      [checkpoint({ canRecord: false }), colors.amberText],
+    ] as const) {
+      assert.deepEqual(under(drawn, seal), [[checklistCopy.required, ink]]);
+      assert.deepEqual(under(drawn, vibration), [
+        [`${checklistCopy.required} · ${limits}`, ink],
+      ]);
+    }
   });
 
   it("offers nothing to record to a person who may not", () => {

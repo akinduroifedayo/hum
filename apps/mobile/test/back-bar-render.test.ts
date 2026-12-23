@@ -6,6 +6,7 @@ import { documentCopy } from "../src/documents/model.ts";
 import { workOrderDocumentsCopy } from "../src/documents/work-order-documents.ts";
 import type { SyncState } from "../src/shell/sync.ts";
 import { syncPill } from "../src/shell/sync.ts";
+import { backPillWidth } from "../src/sites/back-step.ts";
 import { bar } from "../src/sites/copy.ts";
 import { type Drawn, h, mount, render, type World } from "./render-bar.ts";
 import { advance, frame } from "./yoga-style.ts";
@@ -236,6 +237,55 @@ describe("the iPhone back pill never steps from a guess (#717 round 4)", () => {
       (p) => p.type === "Press" && p.node === back,
     );
     assert.equal(press?.props.label, bar.backTo("Mechanical Services Area"));
+  });
+});
+
+describe("a bar's title keeps every word it had room for (#1345)", () => {
+  it("draws the iPhone back pill, line and all, as wide as the bars reckon", () => {
+    const natural = (said: string) =>
+      [...said].reduce((sum, g) => sum + advance(g), 0) *
+      nativeType.ios["body-large"].size;
+    for (const frames of [
+      levelBar("Plant"),
+      inboxBar("Plant"),
+      screenBar("Plant", "Alerts"),
+    ]) {
+      const drawn = frames.at(-1) as Drawn;
+      assert.equal(shownBack(drawn), "Plant");
+      const { width, height } = frame(one(drawn, "BackControl").node);
+      assert.ok(
+        Math.abs(width - backPillWidth(natural("Plant"))) < 0.5,
+        `${width} for ${backPillWidth(natural("Plant"))}`,
+      );
+      assert.equal(height, 40);
+    }
+  });
+
+  it("draws an Android screen's title at the app bar's regular weight", () => {
+    const drawn = render(
+      { ...world, platform: "android", width: 360 },
+      "sites/ui.tsx",
+      "ScreenBar",
+      () => ({
+        kind: "screen",
+        title: documentCopy.documents,
+        back: { label: "Work orders", onPress: noop },
+      }),
+    ).at(-1) as Drawn;
+    // The title and the hidden copy the bar measures it by: a bolder title
+    // is wider, so it would be cut where the bar has room for this one.
+    const weights = drawn.parts
+      .filter(
+        (p) =>
+          p.type === "HumText" &&
+          [p.props.children].flat().join("") === documentCopy.documents,
+      )
+      .map(
+        (p) =>
+          Object.assign({}, ...[p.props.style].flat(5).filter(Boolean))
+            .fontWeight,
+      );
+    assert.deepEqual(weights, ["400", "400"]);
   });
 });
 

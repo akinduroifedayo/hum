@@ -70,10 +70,7 @@ export function BarButton({
       style={[
         styles.barButton,
         align === "end" ? styles.toEnd : styles.toStart,
-        {
-          minHeight: touchTarget[platform].size,
-          opacity: 1,
-        },
+        { minHeight: touchTarget[platform].size },
       ]}
     >
       {icon ? <Icon name={icon} size={22} color={fg} /> : null}
@@ -143,8 +140,8 @@ export function BackControl({
       largeContentTitle={label}
       style={[
         face.shown === null ? styles.round : styles.frosted,
-        { borderWidth: 1, borderColor: colors.hairline },
         {
+          borderColor: colors.hairline,
           backgroundColor: colors.surface,
           opacity: disabled ? disabledOpacity : 1,
         },
@@ -444,7 +441,7 @@ export function useTitleFirst({
             key={key}
             type="title-page"
             color={colors.textPrimary}
-            style={[styles.androidTitle]}
+            style={styles.androidTitle}
             onLayout={m.on(key)}
           >
             {title}
@@ -479,10 +476,7 @@ export function MoreControl({
       hitSlop={(frostedBack.hit - frostedBack.height) / 2}
       style={[
         styles.round,
-        { borderWidth: 1, borderColor: colors.hairline },
-        {
-          backgroundColor: colors.surface,
-        },
+        { borderColor: colors.hairline, backgroundColor: colors.surface },
       ]}
     >
       <Icon
@@ -789,7 +783,7 @@ function Bar({
               ? styles.centre
               : sheet
                 ? styles.sheetTitle
-                : [styles.androidTitle],
+                : styles.androidTitle,
           ]}
         >
           {shown}
@@ -1070,11 +1064,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
     marginHorizontal: -spacing.sm,
   },
-  frosted: { ...backBar.pill, borderRadius: radius.pill },
+  // Its line is inside the width `backPillWidth` reckons, not added to it.
+  frosted: {
+    ...backBar.pill,
+    paddingLeft: frostedBack.padStart - 1,
+    paddingRight: frostedBack.padEnd - 1,
+    borderWidth: 1,
+    borderRadius: radius.pill,
+  },
   backLabel: backBar.label,
   round: {
     width: frostedBack.height,
     height: frostedBack.height,
+    borderWidth: 1,
     borderRadius: frostedBack.height / 2,
     alignItems: "center",
     justifyContent: "center",
@@ -1109,7 +1111,7 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.sm,
     minHeight: 64,
   },
-  androidTitle: { paddingHorizontal: spacing.sm, fontWeight: "600" },
+  androidTitle: { paddingHorizontal: spacing.sm, fontWeight: "400" },
   sheetTitle: { paddingHorizontal: spacing.sm },
   sheetHeader: {
     flexDirection: "row",

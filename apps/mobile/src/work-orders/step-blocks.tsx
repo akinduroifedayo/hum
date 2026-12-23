@@ -134,6 +134,7 @@ export function StepFrame({
   hint,
   detail,
   detailColor,
+  asks,
   done,
   active,
   open,
@@ -153,6 +154,8 @@ export function StepFrame({
   /** The result, or what the step asks for. */
   detail?: string | null;
   detailColor?: string;
+  /** What the step asked for, quietly under its result. */
+  asks?: string | null;
   done: boolean;
   active: boolean;
   open: boolean;
@@ -196,6 +199,16 @@ export function StepFrame({
             color={detailColor ?? colors.textSecondary}
           >
             {detail}
+          </HumText>
+        ) : null}
+        {asks ? (
+          <HumText
+            type="body"
+            text={open ? type.status : type.checkReason}
+            tabular
+            color={colors.textSecondary}
+          >
+            {asks}
           </HumText>
         ) : null}
       </View>

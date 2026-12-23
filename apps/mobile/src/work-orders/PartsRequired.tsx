@@ -262,15 +262,6 @@ function ReservationSheet({
               <DetailCard
                 lines={view.details.filter((d) => !wrong || d !== invalid)}
               />
-              {[].map((d, i) => (
-                <HumText
-                  color={colors.textPrimary}
-                  type="body"
-                  key={`${d}-${i}`}
-                >
-                  {d}
-                </HumText>
-              ))}
               {view.warning ? (
                 <StepNote icon="warning" color={colors.amberText}>
                   {t("session.reservations.warning")}

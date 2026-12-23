@@ -397,7 +397,10 @@ describe("one checkpoint", () => {
     press(save);
     assert.equal(stop(2).readings[0]?.value?.value, 14352);
     const after = show();
-    assert.ok(said(after).includes("14,352 hr"));
+    const lines = said(after);
+    const kept = lines.indexOf("14,352 hr");
+    assert.ok(kept >= 0);
+    assert.equal(lines[kept + 1], checklistCopy.required, "still Required");
     assert.equal(named(after, "TextInput").length, 0);
     assert.equal(only(after, "BarPrimary").dimmed, false);
     // The saved row itself opens the reading again.
