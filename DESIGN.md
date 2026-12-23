@@ -122,14 +122,14 @@ components:
     typography: "{typography.row-title}"
     rounded: "{rounded.md}"
     padding: "0 12px"
-    height: "34px"
+    height: "32px"
   button-primary-dark:
     backgroundColor: "{colors.blue-action-dark}"
     textColor: "{colors.action-label}"
     typography: "{typography.row-title}"
     rounded: "{rounded.md}"
     padding: "0 12px"
-    height: "34px"
+    height: "32px"
   button-primary-phone:
     backgroundColor: "{colors.blue-action}"
     textColor: "{colors.action-label}"
@@ -142,14 +142,14 @@ components:
     typography: "{typography.row-title}"
     rounded: "{rounded.md}"
     padding: "0 12px"
-    height: "34px"
+    height: "32px"
   button-secondary-dark:
     backgroundColor: "{colors.dark-elevated}"
     textColor: "{colors.ink-dark-primary}"
     typography: "{typography.row-title}"
     rounded: "{rounded.md}"
     padding: "0 12px"
-    height: "34px"
+    height: "32px"
   status-pill:
     textColor: "{colors.interlock-clear-ink}"
     backgroundColor: "{colors.interlock-clear-tint}"
@@ -174,7 +174,7 @@ components:
     typography: "{typography.body}"
     rounded: "{rounded.md}"
     padding: "0 12px"
-    height: "34px"
+    height: "36px"
   sidebar:
     backgroundColor: "{colors.rail-chrome}"
     textColor: "{colors.sidebar-label}"
@@ -202,11 +202,11 @@ The web sidebar expands from 1240 × 660 and can collapse for wider registers. T
 
 ## Hum's look (2026-12-22)
 
-Ife approved this direction on 2026-12-22, including that it replaces four earlier picks: the full-page work order, the filled status pill, the shaded report trend and the tiled PM count. It is Hum's one look on web, iPhone and Android, and it replaces the old one directly (Ife, 2026-12-23, relayed by the product lead). Where an older section differs, this one wins. These values move into the token blocks as the code does, and the lines they replace go then.
+Ife approved this direction on 2026-12-22, including that it replaces four earlier picks: the full-page work order, the filled status pill, the shaded report trend and the tiled PM count. It is Hum's one look on web, iPhone and Android, and it replaces the old one directly (Ife, 2026-12-23, relayed by the product lead). Where an older section differs, this one wins. The token blocks below hold its values.
 
 The shared values and shared parts below apply to every web page and phone screen. A page's layout changes only once this section sets its rules and the page is built to them. Work orders ([#1345](https://github.com/akinduroifedayo/hum/issues/1345)) and Reports have theirs below, for web, iPhone and Android. So do the pages in *Pages and panels*, *Registers and lists* and *Inbox and requests to decide*, the forms and settings in *Forms and fields* and *Dates and times*, *Home*, the records in *Asset, PM, part, purchase and request records*, *Planner's week*, *Ask Hum*, *Signed-out, report and contractor pages* and *Command menu, labels, scanning, documents and the audit trail*. *Phones*, below, covers the apps. Nothing here adds a feature, a field or a permission.
 
-**While screens are converted.** A screen not converted yet keeps its built layout and picks up shared component changes as they land. A mixed look between screens is accepted until its group is done. No screen carries both looks.
+**While screens are converted.** A screen not converted yet keeps its built layout and picks up shared component changes as they land, on phone screens outside Work orders too. Hum's emails keep their own small set of values and don't change with the screens. A mixed look between screens is accepted until its group is done. No screen carries both looks.
 
 ### Web sizes
 
@@ -635,7 +635,7 @@ What may be decided, by whom, with which words and keys is in *Conflict Inbox (#
 
 These rules cover every form, dialog and settings section outside work orders, whose own forms change when their ticket takes this up. Each form keeps today’s fields, order, defaults, validation rules, words, permissions and what it saves. *Field labels (web)* and *Dialogs (web)* still set order, focus on opening, closing and what is read aloud. The sizes and looks below win. On a coarse pointer every field, button and choice is at least `44px` high, as in *Web sizes*.
 
-**Field.** `36px` high, radius `8px`, `--bg-sheet`, `1px` `--border-control` outline, text `14/20` and `12px` in from the sides. Label `13/18` 600 above it, help and error `12.5/18` beneath, `6px` between them. A placeholder is an example in quiet text, never the label. A field that can’t be changed is plain text with its label, not a greyed box. Hover darkens nothing; focus is the `2px` ring.
+**Field.** `36px` high, radius `8px`, `--bg-sheet`, `1px` `--border-control` outline, text `14/20` and `12px` in from the sides. Label `13/18` 600 above it, help and error `12.5/18` beneath, `6px` between them. A placeholder is an example in quiet text, never the label. A field that can’t be changed is plain text with its label, not a greyed box. Hover darkens nothing; focus is the `2px` ring. A field Hum filled in has a `1px` `--signal-focus` outline at 70% instead, light and dark (*AI field*).
 
 **Layout.** One column, read top to bottom. Short fields that belong together, such as an interval and its lead time, share a row; they stack when either would be under `160px`. `16px` between fields, `24px` between groups, and a group is named by a `14/20` 600 heading. A form on a page is at most `720px` wide, in white panels on the ground. A field is as wide as its answer: numbers, dates and times stay under `240px` on a page, and names and notes take the column.
 
@@ -1165,6 +1165,11 @@ These rules finish the screens without a section of their own. *Command menu*, *
 - Wash: the plain ground colour.
 - Status or readiness pill: an icon and a word.
 - Light web rail: the navy rail in *Colours*.
+- A colour value written for a role on a screen, such as an old grey, amber, graphite step or `#60A5FA`: that role's token, at its value in *Colours*.
+- Ink, Porcelain-gap or `#60A5FA` focus ring: `--focus-ring` with `--focus-ring-gap`. On the rail the ring is white.
+- `34px` web button or field: `32px` for a button, `36px` for a field.
+- Older web type sizes: the sizes in *Web sizes*.
+- Resting shadow on a web panel: a `1px` hairline and no shadow.
 
 **Decision record.** On 2026-12-06 Ife chose, as relayed by the product lead: **visual direction "Quiet Flow + Hum accents"** (the far-right column of the redraw comparison, with the design lead's dark-theme Porcelain correction) and **web navigation "Quiet Flow's left sidebar"**, not the #303 floating top bar. The product lead added one guard the same day: *Marigold only ever fills a button with an ink label, and never appears next to a status pill as fill. Dark uses Porcelain.*
 
@@ -1227,7 +1232,7 @@ Evidence (OpenBot shared folder, not in the repo): `hum/design/pass2-exploration
 
 ### Wash (page background on main tabs)
 
-Replaced by the plain ground colour in *Hum's look*. It remains only on screens not converted yet and goes with the last of them.
+Replaced by the plain ground colour in *Hum's look*. The web has no wash. It remains only on phone screens not converted yet and goes with the last of them.
 
 - **Where:** main tabs and top-level pages only: phone `Home`, `Work`, `Stock`, `Requests`, `Purchases`, `Reports`, `Inbox`, `Assets` and the `More` root; web `Work orders`, `Reports` and other lists or dashboards. Records you open (a work order, an asset, a part, a request) use the plain ground. A location level you drill into under `Assets` (*Location & Asset Trees › Phones*) is a pushed record too: plain ground and the `28pt` iOS / `26sp` Android title; only the `Assets` root keeps the wash and the large title (#821). The `Scan` tab is the camera and gets no wash. The wash says "you are at the top"; its absence says "you are inside one thing".
 - **Light:** `--brand-violet` (`#304FD3`) at `9%` at the very top, `5.4%` at `150px`, gone by `320px`. Never stronger than `9%`.
@@ -1237,7 +1242,7 @@ Replaced by the plain ground colour in *Hum's look*. It remains only on screens 
 
 ### Lift (at most one lifted card per screen)
 
-Replaced by plain panels in *Hum's look*. It remains only on screens not converted yet and goes with the last of them. Which item leads a screen stands.
+Replaced by plain panels in *Hum's look*. On the web a lifted card is a flat panel with a `1px` hairline. It remains only on phone screens not converted yet and goes with the last of them. Which item leads a screen stands.
 
 - **Lift one card only when something is live or needs attention:** a running job, your running time, a reading past warn, a part that is out, a number off target, an approval waiting, the selected record in a table. Never lift "nothing to do". A screen may have no lifted card.
 - Everything else sits in plain groups: the sheet, hairline rows, the normal sheet shadow.
@@ -1305,7 +1310,7 @@ Replaced by plain panels in *Hum's look*. It remains only on screens not convert
 
 ### Web rail and footer (replaces the Obsidian sidebar and status bar)
 
-*Colours*, in *Hum's look*, sets the navy rail. The light values below remain only until the tokens move. The items, order, labels, keyboard rules and footer contents stand.
+*Colours*, in *Hum's look*, sets the navy rail. The rail is navy in both themes, so the rail colours below, light and dark, no longer apply. The items, order, labels, keyboard rules and footer contents stand.
 
 - **Rail:** `#F4F6FA` with a `1px` violet `10%` hairline on its inner edge; same `76px` width, items, order, labels, sizes and keyboard rules as *Layout › Left sidebar*. Unselected icon and label `--text-secondary` (`#4C5059`); selected item a solid `--brand-violet` tile with a white icon and label (`11.11:1`), `600`, `aria-current="page"`. Hover `rgba(48,79,211,0.06)`, press `rgba(48,79,211,0.10)`. Focus uses the light work-surface ring (ink `#17161B` with the Porcelain gap), not `#60A5FA`.
 - **Footer** (the `30px` status bar's place and job): `#F4F6FA` with the same hairline on top. It carries sync when it needs attention (*Sync status placement*), site, people on shift and who is signed in. One link only: the crimson `N need review` pill, kept from the status bar, which opens Conflict Inbox (*Conflict Inbox (#57)*). No other actions in the footer; `⌘K Command menu` stays as a keycap hint.
@@ -3814,7 +3819,7 @@ Paper page `M2 · #154 Asset from Nameplate Photo`, `154-00` (variants, pick, re
 - **Reading (loading, `154-02`):** the photo gets a `rgba(43,48,56,0.93)` scrim with a cobalt scan line, pill `Reading the nameplate…` and `Stop reading`; note `Hum needs a connection to read the plate. Usually a few seconds. Keep filling in the form: nothing you type is replaced.` Geometry skeletons (`--bg-skeleton`) only in fields Hum may fill; `Installed` and `Name` stay editable and empty. Sync shows `Uploading · nameplate photo` (cobalt dot). A chosen photo is read at once; Hum only fills fields that are still empty.
 - **Proposal (`154-03`, `154-05`, `154-12`, `154-18`; AI rules 1, 3, 4):**
   - Banner (`--bg-elevated`, `10px` radius, `1px rgba(31,79,204,0.30)` border): `Hum read 8 fields from the nameplate photo` / `They’re a proposal, marked AI. Check each against the photo and fix any that’s wrong. Nothing is saved until you confirm.` + text button `Clear what Hum read`. After edits or unread fields the title counts what was read and the body counts what is still marked (`Hum read 7 fields…` / `6 are still marked AI.`).
-  - **AI field:** label + `AI · N` chip (`16px` tall web, `18pt` iOS, `22dp` Android; `4px` radius; `#EEF4FF` or white fill; `1px rgba(31,79,204,0.30)` border; JetBrains Mono `10–11/700` `#1F4FCC`). Input fill `#EEF4FF`, `1px rgba(31,79,204,0.40)` border. Dark: fill `rgba(37,99,235,0.16)`, border `rgba(96,165,250,0.40–0.45)`, chip text `#A2C1FE`. iOS tints the whole inset row; Android tints the outlined field with the chip as trailing content.
+  - **AI field:** label + `AI · N` chip (`16px` tall web, `18pt` iOS, `22dp` Android; `4px` radius; `#EEF4FF` or white fill; `1px rgba(31,79,204,0.30)` border; JetBrains Mono `10–11/700` `#1F4FCC`). Input fill `#EEF4FF`, `1px` `--signal-focus` border at 70%, light and dark. Dark: fill `rgba(37,99,235,0.16)`, chip text `#A2C1FE`. iOS tints the whole inset row; Android tints the outlined field, with the same border, and puts the chip as trailing content.
   - **Where it read it:** N matches a numbered box on the photo (`1.5px #1F4FCC` box, `14px` cobalt number badge). Pointing at a field (hover or focus) or tapping a box highlights the pair. Photo panel line: `Each number on the photo matches a field. Point at a field to see where Hum read it.` Zoom pill `− 100% +`, `Retake` / `Remove`, `Taken by <name>, <role> · <when>` (phones drop `Taken by`: `<name>, <role> · <when>`; the role is the one held when the photo was taken, as in Activity), checkbox `Keep this photo on the asset` (on by default).
   - **Edit clears the mark (`154-04`, `154-13`):** the field becomes a normal input, its plate box turns grey (`#6B727D`), helper `Edited by you. Hum read 1785.` Chip fades out over `150ms`.
   - **Field Hum couldn’t read:** neutral chip `Not read · N` (tray fill, `--border-strong`, `#4C5059`; dashed on phones), dashed input with placeholder `Type it from the plate`, helper `Hum couldn’t read the serial number: glare covers it. Type it from the plate, or leave it empty.` Its plate box is dashed grey. Never red: nothing is wrong.
