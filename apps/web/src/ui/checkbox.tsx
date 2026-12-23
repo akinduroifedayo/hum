@@ -31,8 +31,10 @@ const styles = {
 
   // `group/checkbox`: the box reads hover, press and focus from this label.
   // The 18px box matches the 18px body line, so it sits on the first line.
+  // `relative`: the hidden input stays in its own row. Without it, focusing a
+  // box far down a list scrolls the whole page away.
   row: [
-    "group/checkbox inline-flex min-w-0 items-start gap-2 select-none",
+    "group/checkbox relative inline-flex min-w-0 items-start gap-2 select-none",
     "font-sans text-body text-text-primary",
     "cursor-pointer ui-disabled",
   ].join(" "),
