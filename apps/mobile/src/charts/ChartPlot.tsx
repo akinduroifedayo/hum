@@ -1,0 +1,255 @@
+import { spokenText } from "@hum/session";
+import { LINE } from "@hum/session/chart-marks";
+import { spacing } from "@hum/tokens";
+import { type ReactNode, useState } from "react";
+import { StyleSheet, View } from "react-native";
+import { GestureDetector } from "react-native-gesture-handler";
+import Svg, { Path } from "react-native-svg";
+import { ChartStep } from "../shell/ChartStep";
+import { largeTextScale } from "../shell/layout.ts";
+import { HumText, useNextShell } from "../shell/ui";
+import {
+  type AxisName,
+  axisText,
+  figureWidth,
+  heightOf,
+  placeNames,
+  plotHeight,
+  strongAxisText,
+} from "./plot.ts";
+import { useScrub } from "./scrub.ts";
+
+/**
+ * The new look's plot: a scale, gridlines, the marks a chart draws and the
+ * names under them. A drag, a tap or a screen reader picks a place.
+ */
+export function ChartPlot({
+  label,
+  said,
+  ticks,
+  tickText = String,
+  count,
+  columns = false,
+  picked,
+  onPick,
+  names,
+  foot,
+  children,
+}: {
+  label: string;
+  /** The picked place in words. */
+  said: string;
+  /** Highest first, down to zero. */
+  ticks: readonly number[];
+  tickText?: (value: number) => string;
+  count: number;
+  /** Places are columns side by side, not points along a line. */
+  columns?: boolean;
+  picked: number;
+  onPick: (at: number) => void;
+  /** Most important first. */
+  names: (width: number) => AxisName[];
+  /** Under the names, for words the plot is too narrow to hold. */
+  foot?: (width: number) => ReactNode;
+  children: (width: number) => ReactNode;
+}) {
+  const { colors, fontScale } = useNextShell();
+  const [width, setWidth] = useState(0);
+  const pickAt = (at: number) => {
+    if (at >= 0 && at < count) onPick(at);
+  };
+  const gesture = useScrub(count, width, columns, pickAt);
+  const large = fontScale >= largeTextScale;
+  const yOf = heightOf(ticks[0] ?? 1, fontScale);
+  const line = LINE * fontScale;
+  const scale = large ? ticks.filter((_, at) => at !== 1) : ticks;
+  return (
+    <View style={styles.graph}>
+      <View
+        style={{
+          width: Math.max(
+            ...ticks.map((tick) => figureWidth(tickText(tick)) * fontScale),
+          ),
+        }}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        {scale.map((tick) => (
+          <HumText
+            key={tick}
+            type="meta"
+            text={axisText}
+            tabular
+            color={colors.textSecondary}
+            style={[styles.tick, { top: yOf(tick) - line / 2 }]}
+          >
+            {tickText(tick)}
+          </HumText>
+        ))}
+      </View>
+      <View style={styles.fill}>
+        <GestureDetector gesture={gesture}>
+          <View
+            accessible
+            accessibilityRole="adjustable"
+            accessibilityLabel={spokenText(label)}
+            accessibilityValue={{
+              min: 1,
+              max: count,
+              now: picked + 1,
+              text: spokenText(said),
+            }}
+            accessibilityActions={[
+              { name: "increment" },
+              { name: "decrement" },
+            ]}
+            onAccessibilityAction={(e) => {
+              const action = e.nativeEvent.actionName;
+              if (action === "increment") pickAt(picked + 1);
+              if (action === "decrement") pickAt(picked - 1);
+            }}
+            onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+            style={{ height: plotHeight }}
+          >
+            {width > 0 ? (
+              <>
+                <Svg
+                  width={width}
+                  height={plotHeight}
+                  pointerEvents="none"
+                  style={styles.grid}
+                >
+                  {ticks.map((tick) => (
+                    <Path
+                      key={tick}
+                      d={`M0 ${yOf(tick)}L${width} ${yOf(tick)}`}
+                      stroke={
+                        tick === 0 ? colors.hairlineStrong : colors.hairline
+                      }
+                      strokeWidth={1}
+                    />
+                  ))}
+                </Svg>
+                {children(width)}
+              </>
+            ) : null}
+          </View>
+        </GestureDetector>
+        <View
+          style={{ height: line + 2 }}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          {width > 0
+            ? placeNames(names(width), width, fontScale).map(
+                ({ x, left, width: wide, text, weight, align }) => (
+                  <View
+                    key={x}
+                    style={[
+                      styles.name,
+                      { left, width: wide, alignItems: align },
+                    ]}
+                  >
+                    <View
+                      style={
+                        weight === "chosen" && [
+                          styles.chosen,
+                          { borderColor: colors.dataSeries1 },
+                        ]
+                      }
+                    >
+                      <HumText
+                        type="meta"
+                        text={weight === "plain" ? axisText : strongAxisText}
+                        tabular
+                        lines={{ normal: 1, large: 1 }}
+                        color={
+                          weight === "plain"
+                            ? colors.textSecondary
+                            : colors.textPrimary
+                        }
+                      >
+                        {text}
+                      </HumText>
+                    </View>
+                  </View>
+                ),
+              )
+            : null}
+        </View>
+        {width > 0 ? foot?.(width) : null}
+      </View>
+    </View>
+  );
+}
+
+/** What the marks are, in words. A chart of one series has none. */
+export function ChartLegend({
+  items,
+}: {
+  items: readonly { label: string; mark: ReactNode }[];
+}) {
+  const { colors } = useNextShell();
+  return (
+    <View style={styles.legend}>
+      {items.map(({ label, mark }) => (
+        <View key={label} style={styles.key}>
+          {mark}
+          <HumText
+            type="meta"
+            text={axisText}
+            color={colors.textSecondary}
+            style={styles.shrink}
+          >
+            {label}
+          </HumText>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export function LineKey({ color, dash }: { color: string; dash?: string }) {
+  return (
+    <Svg width={20} height={4}>
+      <Path
+        d="M0 2L20 2"
+        stroke={color}
+        strokeWidth={1.75}
+        strokeDasharray={dash}
+      />
+    </Svg>
+  );
+}
+
+/** The picked place in words, and a button to each side of it. */
+export function ChartControls({
+  earlier,
+  later,
+  children,
+}: {
+  earlier: { label: string; onStep: (() => void) | undefined };
+  later: { label: string; onStep: (() => void) | undefined };
+  children: ReactNode;
+}) {
+  return (
+    <View style={styles.controls}>
+      <View style={styles.fill}>{children}</View>
+      <ChartStep delta={-1} {...earlier} />
+      <ChartStep delta={1} {...later} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  graph: { flexDirection: "row", gap: spacing.sm },
+  fill: { flex: 1, minWidth: 0 },
+  shrink: { flexShrink: 1 },
+  tick: { position: "absolute", right: 0 },
+  grid: { position: "absolute", left: 0, top: 0 },
+  name: { position: "absolute", top: 0 },
+  chosen: { borderBottomWidth: 2 },
+  legend: { flexDirection: "row", flexWrap: "wrap", gap: spacing.md },
+  key: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  controls: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+});
