@@ -143,8 +143,8 @@ export const web = {
     "Enter a positive whole quantity that fits the offer.",
   "web.purchases.invalidJobUnits":
     "Enter whole job units within the requested quantity.",
-  "web.purchases.loadFailed": "Purchases didn’t load.",
-  "web.purchases.moreFailed": "More purchases didn’t load.",
+  "web.purchases.loadFailed": "Couldn’t load purchases",
+  "web.purchases.moreFailed": "Couldn’t load more purchases.",
   "web.purchases.recordFailed": "This purchase didn’t load.",
   "web.documents-copy.words.partFile": "Part · {name} · {file}",
   "web.comments.photo": "Comment photo",
@@ -463,6 +463,8 @@ export const web = {
     "Reason · required, {agent} gets this back",
   "web.agent-proposals-copy.proposalsCopy.rejectTooLong":
     "Use 500 characters or fewer.",
+  "web.agent-proposals-copy.proposalsCopy.rejectFailed":
+    "Hum couldn’t reject this proposal. Your reason is still here. Try again.",
   "web.agent-proposals-copy.proposalsCopy.keepProposal": "Keep proposal",
   "web.agent-proposals-copy.proposalsCopy.rejectProposal": "Reject proposal",
   "web.agent-proposals-copy.proposalsCopy.emptyTitle": "Nothing to review",
