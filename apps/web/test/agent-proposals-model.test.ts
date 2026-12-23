@@ -532,8 +532,11 @@ describe("refused decisions", () => {
   });
 
   it("says a rejection wasn't saved, and that its reason is kept", () => {
-    for (const error of ["no_connection", "internal"] as const)
-      assert.deepEqual(refusalOf({ error }, true), {
+    for (const refusal of [
+      { error: "no_connection" },
+      { error: "server_error", status: 500 },
+    ] as const)
+      assert.deepEqual(refusalOf(refusal, true), {
         kind: "toast",
         text: "Hum couldn’t reject this proposal. Your reason is still here. Try again.",
       });
