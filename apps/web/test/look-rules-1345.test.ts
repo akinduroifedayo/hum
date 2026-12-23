@@ -489,6 +489,31 @@ describe("menus opened from the keyboard", () => {
         );
     });
 
+  // Opened by mouse, it can still be shut by Escape.
+  for (const [leaving, file, closes] of [
+    [
+      ".site-switcher.is-leaving",
+      "shell/SiteSwitcher.tsx",
+      /useLayoutEffect\(\(\) => \{\s*if \(leaving !== null\) markMotion\(ref\.current\);\s*\}, \[leaving\]\)/,
+    ],
+    [
+      ".tsp-menu.is-closing",
+      "labour/TimeSheetExportDialog.tsx",
+      /useLayoutEffect\(\(\) => \{\s*if \(menu !== "closed"\) markMotion\(menuRef\.current\);[^}]*\}, \[menu\]\)/,
+    ],
+  ] as const)
+    it(`${leaving} asks again how it is being shut`, () => {
+      assert.ok(
+        written.some(
+          ({ selector, rule }) =>
+            subject(selector) === leaving &&
+            says(rule, "animation", /^(?!none$)/),
+        ),
+        "it has a way out to animate",
+      );
+      assert.match(read(file), closes);
+    });
+
   it("includes every panel that pops, a list to choose from too", () => {
     const popping = filesOf("tsx").filter((file) =>
       /<AriaPopover\b/.test(read(file)),
@@ -870,6 +895,45 @@ describe("motion", () => {
           ({ rule }) =>
             says(rule, "transition", sizes) ||
             says(rule, "transition-property", sizes),
+        )
+        .map(({ selector }) => selector),
+      [],
+    );
+  });
+
+  // As the mouse lets go, the words would take their resting colour at once
+  // over a ground still on its way back from the pressed one.
+  it("never fades a row whose words change colour while it is held", () => {
+    const held = new Set(
+      written
+        .filter(
+          ({ selector, rule }) =>
+            /:active(?![\w-])/.test(subject(selector)) &&
+            rule.declarations.some(([name]) =>
+              /^--(text-|.+-text$)/.test(name),
+            ),
+        )
+        .flatMap(({ selector }) => subject(selector).match(/^\.[\w-]+/) ?? []),
+    );
+    for (const row of [".parts-result-btn", ".inbox-row"])
+      assert.ok(held.has(row), row);
+    // A row can go by a second name, with a fade of its own.
+    const names = new Set(
+      tags
+        .filter(({ classes }) => classes.some((name) => held.has(`.${name}`)))
+        .flatMap(({ classes }) => classes.map((name) => `.${name}`)),
+    );
+    assert.ok(names.has(".purchase-row"));
+    const fades = /(^|[\s,])(all|color|background(-color|-image)?)(?=[\s,]|$)/;
+    assert.deepEqual(
+      written
+        .filter(
+          ({ selector, rule }) =>
+            (subject(selector).match(/\.[\w-]+/g) ?? []).some((name) =>
+              names.has(name),
+            ) &&
+            (says(rule, "transition", fades) ||
+              says(rule, "transition-property", fades)),
         )
         .map(({ selector }) => selector),
       [],

@@ -6,7 +6,7 @@ import {
 } from "@hum/session";
 import { iconSize } from "@hum/tokens";
 import { useEffect, useRef } from "react";
-import { markOpening } from "@/menu.tsx";
+import { markMotion } from "@/menu.tsx";
 import type { AuditEntryView } from "../audit-api.ts";
 import { auditCopy as words } from "../audit-copy.ts";
 import {
@@ -58,7 +58,7 @@ export function EntryRail({
   const target = entry.code ? `${openLabel} · ${entry.name}` : openLabel;
   return (
     <aside
-      ref={markOpening}
+      ref={markMotion}
       className={`shell-rail audit-rail${overlay ? " is-overlay" : " lift"}`}
       aria-label={words.entry}
       onKeyDown={(e) => {
