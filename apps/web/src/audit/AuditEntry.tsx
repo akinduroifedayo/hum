@@ -15,6 +15,7 @@ import type { AuditEntryView, AuditSource } from "../audit-api.ts";
 import { auditCopy as words } from "../audit-copy.ts";
 import {
   auditFieldRows,
+  briefChange,
   changeSummary,
   isLongValue,
   isPerson,
@@ -422,12 +423,13 @@ export function ActivityEntry({
   note?: string | null;
   /** A decided request on its asset (#764): the title opens the request. */
   link?: { name: string; onOpen: () => void } | null;
-  /** Leaves out what each field was and is. */
+  /** Names what changed in one line, in place of what each field was and is. */
   brief?: boolean;
 }) {
   const title = auditEntryTitle(entry);
   const proposedBy = auditProposedBy(entry);
   const underGrant = auditUnderGrant(entry);
+  const change = brief ? briefChange(entry) : null;
   return (
     <li className="audit-activity-entry">
       <span className="audit-activity-icon" aria-hidden="true">
@@ -470,6 +472,7 @@ export function ActivityEntry({
               : null}
           </p>
         ) : null}
+        {change ? <p className="activity-record is-change">{change}</p> : null}
         <Marks entry={entry} />
         <p className="audit-activity-meta">
           <SourceGlyph source={entry.source} size={12} />

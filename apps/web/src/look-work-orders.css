@@ -40,6 +40,9 @@
 [data-look="next"] .nq-list-head > :first-child {
   margin-inline-end: auto;
 }
+[data-look="next"] .nq-list-head > .nq-tabs + .nq-icon-button {
+  margin-inline-start: 8px;
+}
 [data-look="next"] .nq-tabs {
   align-items: stretch;
   gap: 10px;
@@ -435,10 +438,6 @@
   justify-content: center;
   width: 32px;
   padding: 0;
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
-  color: var(--text-secondary);
 }
 [data-look="next"] .wo-head .wo-jump > span {
   position: absolute;
@@ -1435,6 +1434,14 @@
 }
 [data-look="next"] .nq-activity .comment-title {
   justify-content: flex-start;
+}
+[data-look="next"] .nq-activity .activity-record.is-change {
+  display: -webkit-box;
+  overflow: hidden;
+  font-weight: 400;
+  line-height: 19px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 [data-look="next"] .nq-activity :is(.audit-activity-meta, .comment-title time) {
   font-size: 12.5px;

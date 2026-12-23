@@ -1,9 +1,13 @@
 import { t } from "@hum/i18n/web";
 import {
   auditActivityKinds,
+  auditDisplayFields,
+  auditEntryTitle,
   mayHere,
+  readinessCheckLabels,
   roleName,
   type Session,
+  workOrderStatusLabels,
 } from "@hum/session";
 import {
   type AuditEntryView,
@@ -618,6 +622,32 @@ export function changeSummary(entry: AuditEntryView): {
         ? null
         : words.moreFields(rest.length, rest[0].name),
   };
+}
+
+/**
+ * What a work order's short entry leaves unsaid: the check and its state, the
+ * new status, or the step and its answer.
+ */
+export function briefChange(entry: AuditEntryView): string | null {
+  const fields = auditDisplayFields(entry);
+  if (entry.table === "checklist_result")
+    return fields.flatMap(({ after }) => after ?? []).join(" · ") || null;
+  if (entry.table !== "work_order" || entry.created) return null;
+  const checks = Object.values(readinessCheckLabels);
+  const statuses = Object.values(workOrderStatusLabels);
+  const title = auditEntryTitle(entry).toLowerCase();
+  return (
+    fields
+      .flatMap(({ name, after }) => {
+        if (after === null) return [];
+        if (checks.includes(name))
+          return t("web.orderPage.change", { name, value: after });
+        return statuses.includes(after) && !title.includes(after.toLowerCase())
+          ? after
+          : [];
+      })
+      .join(" · ") || null
+  );
 }
 
 const LONG_VALUE = 180;

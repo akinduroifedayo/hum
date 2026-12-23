@@ -9451,6 +9451,7 @@ export const web = {
   "web.orderPage.activity": "Activity",
   "web.orderPage.allActivity": "All activity",
   "web.orderPage.lessActivity": "Show less activity",
+  "web.orderPage.change": "{name}: {value}",
   "web.orderPage.part": "Part",
   "web.orderPage.parts": "Parts",
   "web.orderPage.bin": "Bin",
