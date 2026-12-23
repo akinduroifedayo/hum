@@ -1147,27 +1147,39 @@ export function TypeScreen({
       }
     >
       {nameplate}
-      <View style={ios ? null : styles.tabsEdge}>
-        <Tabs
-          value={tab}
-          onChange={setTab}
-          tabs={[
-            { value: "details", label: typePage.details },
-            {
-              value: "activity",
-              label: trailActivity
-                ? activityTabLabel(activity)
-                : activityCount === undefined
-                  ? typePage.activity
-                  : typePage.activityCount(activityCount),
-            },
-          ]}
-        />
-      </View>
+      <TypePageTabs
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { value: "details", label: typePage.details },
+          {
+            value: "activity",
+            label: trailActivity
+              ? activityTabLabel(activity)
+              : activityCount === undefined
+                ? typePage.activity
+                : typePage.activityCount(activityCount),
+          },
+        ]}
+      />
       {banners}
       {tab === "details" ? details : activityList}
       {overlays}
     </Frame>
+  );
+}
+
+/** `Details / Activity · N`. Android's page has no side margin of its own. */
+function TypePageTabs<T extends string>(props: {
+  tabs: readonly { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  const { platform } = useShell();
+  return (
+    <View style={platform === "ios" ? null : styles.androidTabs}>
+      <Tabs {...props} />
+    </View>
   );
 }
 
@@ -1311,7 +1323,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     columnGap: spacing.sm,
   },
-  tabsEdge: { marginTop: spacing.sm },
+  androidTabs: { marginTop: spacing.sm, paddingHorizontal: screenMargin },
   readOnly: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   addRow: {
     flexDirection: "row",

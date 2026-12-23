@@ -25,14 +25,16 @@ const world = (
   width: number,
 ): World => ({ platform, fontScale, width, sync: { kind: "saved-on-device" } });
 
-function draw(platform: World["platform"], scale: number, width: number) {
-  const frames = mount(
-    world(platform, scale, width),
-    "locations/AssetsTab.tsx",
-    "AssetPageTabs",
-    extra,
-    ["asset-types/ui.tsx"],
-  ).show(() => ({
+function draw(
+  platform: World["platform"],
+  scale: number,
+  width: number,
+  file = "locations/AssetsTab.tsx",
+  name = "AssetPageTabs",
+) {
+  const frames = mount(world(platform, scale, width), file, name, extra, [
+    "asset-types/ui.tsx",
+  ]).show(() => ({
     tabs: [
       { value: "details", label: "Details" },
       { value: "activity", label: "Activity · 12" },
@@ -63,6 +65,28 @@ describe("asset page Details / Activity control fits the page (#505)", () => {
             `right edge at ${right.toFixed(1)} of ${width}`,
           );
         });
+});
+
+describe("the asset type page's Details / Activity control (#1345)", () => {
+  const sides = (platform: World["platform"], scale: number, width: number) => {
+    const { left, right } = draw(
+      platform,
+      scale,
+      width,
+      "asset-types/TypeScreen.tsx",
+      "TypePageTabs",
+    );
+    return { left, right: width - right };
+  };
+  for (const width of widths)
+    for (const scale of scales)
+      it(`keeps the page margin once at ${scale}× in ${width}pt`, () => {
+        // iPhone's page pads itself; Android's doesn't, so the control must.
+        const ios = sides("ios", scale, width);
+        const android = sides("android", scale, width);
+        assert.ok(ios.left < margin && ios.right < margin);
+        assert.ok(android.left >= margin && android.right >= margin - 0.01);
+      });
 });
 
 describe("a titled block beside other cards (#1345)", () => {
