@@ -204,7 +204,7 @@ The web sidebar expands from 1240 × 660 and can collapse for wider registers. T
 
 Ife approved this direction on 2026-12-22, including that it replaces four earlier picks: the full-page work order, the filled status pill, the shaded report trend and the tiled PM count. It ships behind a switch that is off by default. **Switch off:** nothing in this section applies and every older section stands. **Switch on:** this section wins wherever it differs from an older one. When the switch is removed, move these values into the token blocks and delete the lines they replace.
 
-The switch is `data-look="next"` on `<html>`. Turned on, the shared values and shared parts below apply to every web page, because a navy rail on one page and a light one on the next reads as a fault. A page's layout changes only once this section sets its rules and the page is built to them. Work orders ([#1345](https://github.com/akinduroifedayo/hum/issues/1345)) and Reports have theirs below, for web, iPhone and Android. The phone apps have the same switch as an internal build setting, off by default and never shown in the app (*Phones*, below). Nothing here adds a feature, a field or a permission.
+The switch is `data-look="next"` on `<html>`. Turned on, the shared values and shared parts below apply to every web page, because a navy rail on one page and a light one on the next reads as a fault. A page's layout changes only once this section sets its rules and the page is built to them. Work orders ([#1345](https://github.com/akinduroifedayo/hum/issues/1345)) and Reports have theirs below, for web, iPhone and Android. So do the pages in *Pages and panels*, *Registers and lists* and *Inbox and requests to decide*. The phone apps have the same switch as an internal build setting, off by default and never shown in the app (*Phones*, below). Nothing here adds a feature, a field or a permission.
 
 ### Web sizes
 
@@ -324,7 +324,7 @@ Widths are CSS pixels after zoom, so 200% zoom moves a laptop to a smaller layou
 
 ### Phones
 
-The iPhone and Android apps get the new look on the work list, the work order record and the screens opened from it: checklist, readiness checks, parts, hold, add time and cost, change status, the start warning, assign and schedule, new and edit work order, route checkpoints, activity, close-out and sections. Those without a board take the new colours, type, buttons and cards and keep today's arrangement. An asset, part or purchase opened from a work order keeps its current look. Reports on phones follow *Charts* and *Reports pages*, below. With the switch on, a screen that has not been built to its new-look rules, such as Home or the planner's week, keeps its current look, so nothing is half changed. Home reuses the work list's parts; they stay as they are there until Home is built.
+The iPhone and Android apps get the new look on the work list, the work order record and the screens opened from it: checklist, readiness checks, parts, hold, add time and cost, change status, the start warning, assign and schedule, new and edit work order, route checkpoints, activity, close-out and sections. Those without a board take the new colours, type, buttons and cards and keep today's arrangement. An asset, part or purchase opened from a work order keeps its current look until its record has rules. Reports on phones follow *Charts* and *Reports pages*, below. Lists, settings, the Inbox and requests follow the phone paragraphs in *Pages and panels*, *Registers and lists* and *Inbox and requests to decide*. With the switch on, a screen that has not been built to its new-look rules, such as Home or the planner's week, keeps its current look, so nothing is half changed. Home reuses the work list's parts; they stay as they are there until Home is built.
 
 **Which source wins.** The [approved phone boards](https://app.paper.design/file/01MAFTF9FNV9NMFKJJDFFFP6FH) set the arrangement and sizes. *Web sizes* does not apply, and phones do not get denser. Where the boards differ from each other or from this section, this section wins. Colours come from *Colours* above, not from the boards. *Sharp, quiet surfaces* applies, apart from its web radii. The older phone sections still set what each screen does: which action shows in each state, permissions, gestures, sheets, large text and sync. A board that leaves out an action does not remove it.
 
@@ -505,6 +505,121 @@ These are arrangements. What each page shows, who sees it and the actions on it 
 | Long names | Wrap in a table, cut on an axis with the full name in the figures |
 
 **Phones.** Reports, PM compliance and Backlog keep today's order and way in. Each section is a grouped card (*Phones*, above) with the chart first and its figures beneath. Filters keep their sheets, and the active ones stay on the page. Large text stacks the figures; it never shrinks them. Saved reports open to read. Building one stays on the web.
+
+### Pages and panels
+
+These rules cover People, Agents, Asset types, Sites, Notifications, Parts, Purchases, Requests, Settings, the PM pages and the audit trail. They set surfaces and spacing. Each page keeps today’s arrangement, fields, permissions and actions. How a record is rearranged, and how its fields look, waits for that record’s or form’s own rules.
+
+**Three surfaces.** The page is the ground colour. The list column is white, with one `1px` line on its right and no gap around it. Everything read or edited is a white panel on the ground: radius `10px`, a `1px` line, no shadow, `16px` inside and `16px` between panels. A panel never holds another panel. Groups inside one are split by a line or a `14/20` 600 heading, and the last row has no line.
+
+**What sits on the ground.** The title, its status line, the page’s actions and the tabs. A head or foot that stays put while the page scrolls is solid ground with one line on its edge, never see-through. Text on the ground uses the same colours as text in a panel.
+
+**Panel header.** `48px`, with the name on the left, a count beside it in quiet text, and its action on the right. An empty panel keeps its header. A panel with no name, such as a single table, starts with its table header.
+
+**Rows in a panel** are at least `42px` and grow with their text. A label column is `84px` in the details beside a record. In a full-width panel it is as wide as the longest label, up to `200px`. A long value wraps. A grid of settings or permissions keeps its first column and header in view, and a row being edited stays white, so its fields keep their outline.
+
+**Left out of the boards.** Sliders for permissions, dotted machine counts, machine drawings, score pips, the free-hours card on Requests, the paper-like shadow on Purchases and the lock-screen preview on Notifications. The Agents and People tables and the role grid keep today’s columns, in the new surfaces.
+
+| Width | List and page |
+|---|---|
+| 1440 and up | List `376px`, then the page |
+| 1280 to 1439 | List `340px`. It is `300px` where a side column would leave the page under `540px` |
+| 1024 to 1279 | List `300px` where the page shows its list beside the record today. Side columns move under the page or into the drawer they use today |
+| 768 to 1023 | List or page, with Back to the list, unless both fit as they do today |
+| Below 768 | One column, `16px` sides. Panels keep their line and radius |
+
+Parts and Purchases keep today’s divider, which drags and answers to the arrow keys. These widths are where it starts, and `Enter` on it returns there. Where a page folds its list away stays as it is today: the Inbox below 1280, for example. Back restores the filter, the search, the scroll and the focus.
+
+| State | What shows |
+|---|---|
+| Loading | Still skeleton panels at their final size. The list and title are usable first |
+| Record fails to load | The list stays. The record’s place says what didn’t load, such as `M-304 didn’t load`, one sentence and `Try again` |
+| No access to the page | On the ground with no panel, lined up with where the title would be: one line saying so, one sentence on who can help, and one way on, such as `Go to Home` |
+| No access to part of it | That part is absent. One line says who can change it, where the page says so today |
+| Nothing chosen | One quiet line in the record’s place. No drawing |
+| Unsaved changes | The foot with `Save` and `Discard` stays in view above the footer, and never covers the focused field |
+| Nothing added yet, nothing matches | The words and actions in *Quiet and empty states*. No tile and no scene |
+
+**Phones.** These screens use the parts in *Phones*, above: the grouped card, the row, the fact row and the bottom bar. Each keeps today’s order, way in and gestures. `More` keeps today’s rows and order, with the person at the top. Settings use grouped cards with the section name above and any help text below. A person’s page starts with their name and role, then grouped facts. Record not loaded and no access use the words above, under the normal bar. In landscape and on tablets the cards stay in the content width the app uses today; they don’t stretch edge to edge.
+
+### Registers and lists
+
+**Two shapes.** A *register* is a full-width table: Assets, PMs, Sites, labour rates and the audit trail. Its rows are `40px` with one line, its header `32px`. A *list beside a record* has two-line rows of `56px`: Parts, Purchases and the Inbox. So do routes, late PMs and stock counts. A request’s row keeps today’s content and is at least `56px`: place and time, the words on up to two lines, then urgency, a likely duplicate, its photo and `Stopped` as words with icons. Asset types, People, Agents and the settings menu use one-line rows of `42px`. A heading that folds, such as an asset’s name over its PMs, is a `40px` row; other group headings are `30px`. On a coarse pointer every row is at least `44px`. A row grows when a second fact must stay whole, such as a PM due by date or by meter; it never squeezes two lines into `40px`.
+
+**Row.** A picture or type icon, `28px` in a register and a `32px` tile in a two-line row. Then the name, `14/20` 500, and the facts in quiet text. A place sits on the name’s line in quiet text and is the first to be cut. No bars, blocks, dots or drawings in a row, so the bar beside `Open work` goes and the number stays. State is an icon and a word. `Not scored`, `Break-in`, criticality and `Custom` are quiet text with no box. A count of zero is quiet text. The week’s own band and tiles keep their Break-in colour until the week has its rules.
+
+**Numbers.** Quantities, money, dates and intervals align right under a right-aligned header, in Geist with tabular figures. The unit follows the number in quiet text. Codes stay in JetBrains Mono on the left. Money in one column has the same number of decimals. Something missing says so in words, such as `No date`; a dash is only for a value that doesn’t apply.
+
+**Header and edges.** The header stays in view while the rows scroll. It uses the table header colour, with the header rule beneath. The sorted column shows its arrow and is announced. A register fills its panel edge to edge, with text `16px` in from each side. When its columns can’t fit, columns leave in the order below. A table that must keep every column, such as Parts by bin or the role grid, scrolls inside its panel with the first column fixed. The page never scrolls sideways. Table columns can’t be resized for now.
+
+| Table | Always there | As it narrows |
+|---|---|---|
+| Assets | Name, code, state, open work | Type goes first. Open work then moves under the name as words. Criticality goes next. Code moves under the name last |
+| PMs | Title, next due, schedule state | Last outcome goes first, then the interval moves under the title. Below 768 each PM is a stacked row with its due date |
+| Parts | Name, code, available count and unit | Local or Shared goes under the name |
+| Purchases | Vendor, total, status, code | Nothing goes. The vendor’s name is cut first |
+| Requests | Asset or place, the request’s words, time, urgency | Words clamp to two lines, as today |
+| Sites | Code, name, people | Currency, then time zone, move under the name |
+| Labour rates, audit trail | Today’s columns | As they narrow today |
+
+A column that leaves is still on the record and in the row’s spoken name. The state, a sync warning and a low stock warning never leave.
+
+**Choosing and moving.** The selected row is filled in blue with no outline and no stripe, and its name is 600. The keyboard ring is `2px` inside the row’s edge and shows on its own, so selection and focus are never the same mark. Hover is the grey fill.
+
+**Ticked rows.** Ticking rows, to print labels for example, keeps the boxes, actions and words it has today. The box has its own first column, so names never shift when it appears. The bar with the count and actions opens without moving the rows, and its count is never cut.
+
+**Filters and footer.** Search, filters and sort are one row of `32px` controls. When they don’t fit they fold into `Filter` and `Sort`, with the number that are on. Counts on filters are real. The footer is one line, with what is shown on the left and paging on the right; it wraps when it must, and the count is never cut.
+
+**Coming back.** Opening a row and returning restores the filter, sort, page, scroll, ticks and focused row. With several hundred rows, the page size stays as it is today and a new page, sort or filter keeps the old rows up until the new ones arrive. Late rows never move the one being read. Rows don’t animate.
+
+| State | What shows |
+|---|---|
+| First load | The header and still skeleton rows at the final height |
+| Nothing matches | The header stays. One line and `Clear filters` |
+| Nothing yet | The page’s own words and one action |
+| Next page fails | The rows stay, and the footer says so with `Try again` |
+| Below minimum, none left | Where the page knows it, the count in amber or red with a word or icon. Never colour alone |
+| Long name | Cut on one line, in full on hover and focus. Numbers, units and codes never are |
+| Overdue | The date in red with `Late` or the page’s own word |
+
+**Phones.** Assets, places, PMs, routes, Stock, Purchases, Requests and People use the row in *Phones*, inside grouped cards. The first line holds the name and the one figure people look for: the due date, the free count or the total. The second holds the code and place, then one state. A figure is never cut; the name is, except on a request, whose title wraps to two lines. Purchases this person can decide come first, under `Waiting for you`, where the app already knows them. Each shows its total and opens the review. Search stays at the top. A choice between two or three views is a segmented control on iPhone and chips on Android. A place inside another is indented, and its row keeps the counts it has today. A person has initials or a photo at `40`. A machine has its photo or type icon at `40`. At the largest text the figure moves under the name and nothing is cut. Pull to refresh, swipes and offline marks stay as they are today.
+
+### Inbox and requests to decide
+
+What may be decided, by whom, with which words and keys is in *Conflict Inbox (#57)*, *Outside agents* and *Request Triage (#147)*. These rules change how it looks.
+
+**Two values clashed.** The two cards are equal: same width, height, type, line and button. They stack at any width that would leave either under `280px`. Their button words stay as they are today, on web and on phones. Neither is preselected, tinted or marked as recommended, and neither button is filled. The phone’s value always comes first, then the one already in Hum. The boards that show one chosen in blue, or a filled `Keep`, are not followed. The value is `22/28` 600 and wraps in full. Where it came from, who entered it and when sit under it. The parts of a code that differ are marked in both cards alike. `Neither is right?` and `Enter corrected value` follow as a full-width row. Opening it puts the field under the cards with both values still in view, and `Save corrected value` is then the one filled button.
+
+**Why it needs a person** is one sentence under the title, on the ground. `Needs review` is its icon and words in the late colour, with no pill and no dot in the row. `Late entry` is the same in amber. `Settled first by someone else` is quiet text.
+
+**A change that wasn’t applied.** The reason comes first, then what was entered, in a panel. `Correct and resend` is filled when it is allowed, and `Discard` is outlined.
+
+**Late entries.** What it was and what it is now share one panel with aligned rows. `Accept`, in the words for that record, and `Reject` keep their order and their helper line. Rejecting asks for the reason first.
+
+**An agent’s proposal.** `Field`, `Now` and `Proposed` line up as columns, the reason is in full, and the sources are linked rows. `Confirm`, `Edit` and `Reject` stay outlined, and `Nothing saved until you confirm` sits beside them. An urgency is never chosen for the person.
+
+**A request.** The request’s words, photo, asset and who sent it come first. Hum’s suggestion and a likely duplicate follow, marked as Hum’s. The actions stay in view at the foot: `Approve into work order` is the filled one, `Merge…` and `Reject…` are outlined. The work order it would become is shown only where the page shows it today.
+
+**The queue.** Rows are `56px`: kind icon, code and name, then the field and who. Group headings are `30px` with real counts. The number to review stays on the rail, in the footer and on the Inbox tab, and all three agree. In a count badge the figure reaches 4.5:1 on its fill in light and dark. Nothing about sync or review is moved into a menu.
+
+**After a choice.** The row says what was kept, with `Undo` for the time it has today, and focus moves to the next item. If the choice can’t be saved it stays open, with the message above the buttons and anything typed still there.
+
+| Width | What shows |
+|---|---|
+| 1280 and up | Queue, item, and the history or help column where the page has one |
+| 768 to 1279 | Inbox: the queue or the item, with Back and `1 of N`. Requests keep their drawer and side sheet |
+| Below 768 | One column. The cards stack, the phone’s value first, at equal height for short values. The actions stay above the bottom navigation |
+
+| State | What shows |
+|---|---|
+| Nothing to review | The calm line in *Quiet and empty states*. No tick tile and no drawing |
+| Item fails to load | The queue stays, and the item says so with `Try again`. No buttons to decide |
+| No connection, web | What was read stays. The offline note shows, and each page hides or disables its decision buttons as it does today |
+| Someone decided first | What was decided, by whom and when. What this person typed can still be copied |
+| Not allowed to decide | The item reads in full, with one line on who can decide |
+| Long value or code | Wraps in full in both cards. The buttons stay level |
+
+**Phones.** The two cards stack, each with its own outlined button in it, `Keep device` and `Keep server`, at the size in *Conflict Inbox (#57)*. There is no choice to mark first and no single `Keep` at the foot. `Enter corrected value` follows as a row. A proposal shows the agent’s name, what it would change as a grouped card, then its reason and sources; its three buttons stack at full width, outlined. A request keeps its bottom bar with `Approve into work order` filled. The bar is solid with a `1px` line above it. With no signal, each decision that works offline today still does, and says it will send later. At the largest text the cards and buttons grow and the page scrolls; the bar never covers a value.
 
 ### Done when
 
@@ -2128,7 +2243,7 @@ Why: Ife sent the first #158 boards back on 2026-12-06 ("some of these are still
   - **Work order status** (`brand/icons/work-order-status/` unless noted): `Requested` → `request` (`brand/icons/request.svg`), `Approved` → `approved`, `Planned` → `planner-week` (`brand/icons/planner-week.svg`), `Scheduled` → `scheduled`, `In progress` → `in-progress`, `On hold` → `hold`, `Complete` → `complete`, `Closed` → `closed`, `Cancelled` → `lock` (`brand/icons/lock.svg`).
   - **Hold reasons** (`brand/icons/hold-reasons/` unless noted): `Waiting for parts` → `part` (`brand/icons/part.svg`), `Waiting for machine access` → `machine-access`, `Waiting for vendor` → `vendor`, `Waiting for approval` → `approval`, `Waiting for information` → `information`. Each reason in the site list stores an `icon_key`; an admin adding a reason picks from the set, `hold` first. A renamed reason keeps its icon; a reason locked by a policy keeps its icon. **Icon picker (web settings, #480):** a radio group of `44px` squares, `8px` gap, `8px` radius, `20px` glyphs, under the label `Icon`, between the name field and `Add reason` (tab order: name, icon, add). Unselected: `1px` `--border-control` border (not the hairline: a control boundary needs `3:1`), glyph `--text-secondary`, no fill. Selected: `--bg-tray` fill, glyph `--text-primary`, and a `2px` `--text-primary` border drawn inset (box-shadow), so the square never changes size. Hover: glyph `--text-primary`. Keyboard: arrow keys move the selection, and focus uses the standard `--focus-ring` with its `--focus-ring-gap`, the same as every other control. While saving, the whole group is disabled at `50%` opacity. The selected icon's name shows as a muted line under the group (`13px`, `--text-secondary`, e.g. `Vendor`; `aria-hidden`, since each radio already carries its name), and each square has the same name as its tooltip, so the meaning never depends on the glyph alone.
   - **Time:** `timer` (`brand/icons/timer.svg`) marks a running timer and each person's time.
-  - **Week:** `break-in` (`brand/icons/break-in.svg`, an arrow into the week) marks Break-in work in a Locked week, in redline (#175). The week lock uses `lock`, and Schedule changes uses `history`.
+  - **Week:** `break-in` (`brand/icons/break-in.svg`, an arrow into the week) marks Break-in work in a Locked week, in redline (#175; with the new look on, quiet text outside the week). The week lock uses `lock`, and Schedule changes uses `history`.
   - The reason icon is `--signal-amber` only inside the hold panel and the `On hold` row; everywhere else icons are `currentColor` ink or `--text-secondary`.
 - **A category leads with its icon.** Rows of statuses, reasons, documents and checks start with the icon in a fixed `20px` slot so icons form one vertical lane; assets lead with the equipment tile (*Asset-tag ID chip, equipment icon tile, Hum mark*). Free text (notes, names) needs no icon. No recess tiles or plates: the icon sits on the row.
 - **Operational durations use tabular readouts.** In the work order, use JetBrains Mono (the *Tabular Telemetry Rule*'s one mono face) with aligned figures: hold duration in the hold sheet and worked durations in the per-person strip. Keep the labels and meanings separate. Readouts never animate. A running clock ticks once a minute and stays out of live regions.
@@ -2410,7 +2525,7 @@ Assets rules 1 to 5, Foundation rules 3 to 6 and 11, approved role table. Paper 
   5. **`Work, parts and cost`:** five hairline rows (`Open work`, `Work history`, `Spare parts`, `Documents`, `Cost`). Use the fitting list and unique count below (#1104) for Spare parts. Keep Documents separate (#149). Limit any later-version or child-asset note to the remaining rows where applicable.
 - **Right rail `Details`:** `Asset state` (+ `Change`), `Condition` (`—` + `Shown while the asset is in service` when not In service), `Criticality` (+ `Score`; sub-line says where the answers came from), `Asset type`, `Location` (+ `Move`; parent path under it), `Parent asset`, `Added from a flag` (link, when it was), `Added`, QR label card. Inline text actions show only for roles that may use them. `Activity · N` is the tab label only; its content is the audit trail ticket.
 - **Asset state pill:** `22px` (web) / `26pt` (phones), `6px` radius, tray fill + hairline, `13px` icon + word: `In service` (power), `Out of service` (pause circle), `In storage` (box), `Retired` (archive). Always neutral: state is lifecycle, colour stays reserved for condition and sync. Never `On hold`.
-- **Criticality chip:** `Crit A` mono `11/600` tray chip; unscored = amber `Not scored` chip with a 14px outline triangle and question mark (*Hum · #505 Pattern fixes*, board 01). An unscored asset (no type with default answers, or added from a flag) gets an amber note on the page (a named exception to the tinted-panel rule: it carries a status with its icon and word, `--signal-amber-bg` fill and a hairline, no coloured edge): `Criticality not scored` / `Nothing is blocked. Until someone answers the four questions, Hum treats <name> as C when it sets priority.` + `Score criticality`. It never blocks saving, moving or work.
+- **Criticality chip:** `Crit A` mono `11/600` tray chip; unscored = amber `Not scored` chip with a 14px outline triangle and question mark (*Hum · #505 Pattern fixes*, board 01). An unscored asset (no type with default answers, or added from a flag) gets an amber note on the page (a named exception to the tinted-panel rule: it carries a status with its icon and word, `--signal-amber-bg` fill and a hairline, no coloured edge): `Criticality not scored` / `Nothing is blocked. Until someone answers the four questions, Hum treats <name> as C when it sets priority.` + `Score criticality`. It never blocks saving, moving or work. With the new look on, both are quiet text with no chip in lists and registers (*Registers and lists*).
 - **Score criticality** (`560px` dialog web; iOS `formSheet` `Cancel · Criticality · Save`; Android full-screen dialog `× Score criticality Save`):
   - Level readout first: `44–48px` obsidian tile with the letter + `Criticality A` / `Set by the highest answer: Production 5. 5 is A, 4 is B, 3 is C, 1 or 2 is D.` It updates live. **Never a total, sum or average.**
   - Then where the answers came from (info line), then four questions in a fixed order: `Safety` (`If it fails, could someone get hurt?` 1 `No risk` … 5 `Serious injury possible`), `Production` (`If it stops, how much output is lost?` 1 `None` … 5 `The line or plant stops`), `Quality` (`If it runs badly, does product quality suffer?` 1 `No effect` … 5 `Product scrapped or recalled`), `Repair cost` (`How costly is a repair or replacement?` 1 `Minor` … 5 `Major expense`). Anchor wording is signed off by the product lead (2026-12-02).
@@ -3596,7 +3711,7 @@ Every change to a work order, asset, part, PM, role or setting records who, when
 
 ### Conflict Inbox (#57)
 
-Where a person settles what sync could not: two values that clashed on one field (WO rule 19), and changes Hum refused (WO rule 21). Late entries live next door in the Review queue (WO rule 18; an entry that is late and in conflict goes there only). Who sees and does what is Foundation rule 14 in `specs/hum-v1.md`. Paper: `M1 · #57 Conflict Inbox` (`p-G-0`), artboards `57-01` to `57-32`.
+Where a person settles what sync could not: two values that clashed on one field (WO rule 19), and changes Hum refused (WO rule 21). Late entries live next door in the Review queue (WO rule 18; an entry that is late and in conflict goes there only). Who sees and does what is Foundation rule 14 in `specs/hum-v1.md`. Paper: `M1 · #57 Conflict Inbox` (`p-G-0`), artboards `57-01` to `57-32`. With the new look on, *Inbox and requests to decide* sets its sizes, colours and marks; the behaviour here stands.
 
 - **Where it lives:**
   - Web: a dock destination `Conflict Inbox` (queue tray + work sheet + 260px rail, `57-01`). The status bar's crimson `N need review` pill opens it (under Pass 2 it stays as the footer's one link, *Pass 2 look › Web rail and footer*).
@@ -3919,7 +4034,7 @@ Anyone scans a label on an asset or location, says what’s wrong, adds a photo 
 
 ### Request Triage (#147)
 
-The planner's queue of new requests: approve one into a work order, merge it into one already open, or reject it with a reason the requester sees, on the web and on the phone, with Hum's urgency and likely-duplicate suggestions and with AI off. Rules: work order rules 1, 3 and 6, AI rule 4 (every AI change is a proposal a person confirms) and stories 3, 39 and 43 in `specs/hum-v1.md`; Foundation rule 9 (no messages before the notifications work). Paper: `M2 · #147 Request Triage` (`p-L-0`), artboards `147-01` to `147-24`, including the open-question board `147-21` and the competitor boards `147-22` to `147-24` (their cropped screenshots sit in the shared `issue-147-request-triage/competitor-crops/` folder). Sample: Northfield Foods, Dallas Plant 02 (`D02`); planner Priya Nair (`PN`, the person triaging), planner Lena Okafor (the other planner, for conflicts), lead Dana Reyes on WO-1042, requester Rosalind Okafor-Abernathy from #146 (names from **Sample Cast**, PR #193).
+The planner's queue of new requests: approve one into a work order, merge it into one already open, or reject it with a reason the requester sees, on the web and on the phone, with Hum's urgency and likely-duplicate suggestions and with AI off. Rules: work order rules 1, 3 and 6, AI rule 4 (every AI change is a proposal a person confirms) and stories 3, 39 and 43 in `specs/hum-v1.md`; Foundation rule 9 (no messages before the notifications work). Paper: `M2 · #147 Request Triage` (`p-L-0`), artboards `147-01` to `147-24`, including the open-question board `147-21` and the competitor boards `147-22` to `147-24` (their cropped screenshots sit in the shared `issue-147-request-triage/competitor-crops/` folder). Sample: Northfield Foods, Dallas Plant 02 (`D02`); planner Priya Nair (`PN`, the person triaging), planner Lena Okafor (the other planner, for conflicts), lead Dana Reyes on WO-1042, requester Rosalind Okafor-Abernathy from #146 (names from **Sample Cast**, PR #193). With the new look on, *Inbox and requests to decide* sets its sizes, colours and marks; the behaviour here stands.
 
 - **Sample queue (every board uses it):** Thu 3 Dec, 07:46. `23 waiting` = `Before today 9` + `Today 14`, on 21 assets or places; filters `Likely duplicate 6`, `No photo 8`; `Decided today 11` (`Approved 7`, `Merged 3`, `Rejected 1`); 58 open work orders. The open request is Drive Motor M-304 (`AST-0304`, Crit A), 07:38, `Squealing from the drive end since the changeover. Housing is hot to touch.`, 1 photo, from the QR label, no account. Hum suggests `High` (Crit A + High = Priority 1, finish within 4 hours, by 11:46) and a likely duplicate, `WO-1042 Replace drive-end bearing` (Scheduled, Priority 3, lead Dana Reyes), plus the 07:30 request on the same motor. Approving makes `WO-1053`; a new request (Air compressor AC-01, High) arrives at 07:47 (24 waiting).
 - **Pick: A, triage workbench (`147-01`).** The #144 shell: tray `300px` with `Requests 23 | Work orders 58` switch, search with `/`, filters with counts, groups `Before today 9` (collapsed, `oldest 22 h`) and `Today · Thu 3 Dec 14`, sorted by urgency then oldest (footer `By urgency, then oldest · 23 waiting`). Each row: place (Geist 13/600), time (mono), 2-line request text, AI urgency chip, `Likely WO-1042` link chip when Hum found one, photo count or `No photo`, `● Stopped` when the asset's condition is Stopped. The sheet: `Sent` pill + `Waiting for triage · sent 07:38, 8 min ago`, the asset's name as the title, or the place when the request names no asset (the view's display title, *Title anatomy*; product lead's ruling on #821, 2026-12-11, as built), code · place · criticality chip · condition, the request text as body text under the title block, who it updates and that the requester sees the state on their link, the photo, then **Hum's suggestion** (`AI · 2` + `Nothing changes until you decide.`): an urgency segmented control with Hum's choice pre-selected and dashed, its `Why:` line and `Sources:`, and the likely duplicate with `Merge into WO-1042`. Header actions in fixed places: `Reject…` `R`, `Merge…` `M`, primary `Approve into work order` `A`. The rail: the asset, `Open work on this asset`, `Waiting requests on this asset`, `Work history · 90 days`. Not picked: **B, dense table + bulk (`147-02`)**: fastest for many look-alike requests, but loses the photo and history beside each one and invites bulk approval without reading (bulk is a spec question); **C, grouped by asset (`147-03`)**: shows duplicates well, but hides urgency and age across assets, so an Emergency on a quiet asset sits below a busy one.
@@ -4160,7 +4275,7 @@ Build spec for [#175](https://github.com/akinduroifedayo/hum/issues/175), within
 - `16px` as the tile marker;
 - `20px` in the band and in Schedule changes rows.
 
-It uses redline everywhere, and is ink or `--text-secondary` only when the count is zero. `Break-in` is never the dashed neutral `Unplanned` chip (#145). The two are separate facts: a planner tile shows only Break-in, and record and list rows keep `Unplanned` where the work type says so.
+It uses redline everywhere (with the new look on, only in the week’s own band and tiles; *Registers and lists*), and is ink or `--text-secondary` only when the count is zero. `Break-in` is never the dashed neutral `Unplanned` chip (#145). The two are separate facts: a planner tile shows only Break-in, and record and list rows keep `Unplanned` where the work type says so.
 
 **Who sees what.** Only the Planner sees `Draft week`, `Lock week…`, `Unlock week…` and the reason fields. The read-only Manager and the `Viewer` see the Locked pill, the band and `Schedule changes`, with no action buttons (never disabled ones). `Lock week…`, `Unlock week…` and `Draft week` need a connection, so offline they are hidden on every platform. Instead, one muted line reads `Locking and Draft week need a connection` in the week options (phone), or it sits under the web offline footer state.
 
@@ -4209,7 +4324,7 @@ States:
 - Planner tile: after the title, one line with the `16px` icon and `Break-in` in `redlineText`, with no pill and no tint on the tile.
 - A narrow tile that shows only hours keeps the icon alone.
 - The accessible name ends `…, break-in work` (`WO-1093, Clear infeed jam, 3 h, break-in work`).
-- Lists (Schedule changes, the work order meta line, search): the standard redline status pill, the same as `Needs review`: `14px` icon + `Break-in`, `--radius-status`, `redlineBg` fill, `redlineText`.
+- Lists (Schedule changes, the work order meta line, search): the standard redline status pill, the same as `Needs review`: `14px` icon + `Break-in`, `--radius-status`, `redlineBg` fill, `redlineText`. With the new look on, it is quiet text with its icon and no pill (*Registers and lists*).
 
 **Moving work in a locked week.**
 - Drag, `Choose shift` and `Place…` open the normal placement sheet. That sheet gains a required `Reason for the change` text field above its actions, with the helper `The baseline stays as it was.`
@@ -5036,6 +5151,8 @@ There are no new tokens. It covers the web export drawn on board `411-03` only. 
 ### Outside agents: proposals and agent settings (#229, #554)
 
 Approved by Ife on 2026-12-08: layout B + A, with the small calls recorded in [Ife's decisions on #554](https://github.com/akinduroifedayo/hum/issues/554) (2026-12-08, 14:00 UTC). Agents in People: [#552](https://github.com/akinduroifedayo/hum/issues/552) (Ife, 2026-12-08). Last activity: [#553](https://github.com/akinduroifedayo/hum/issues/553) (Ife, 2026-12-08, “Changes + key last used”). Rules: AI rules 2, 3, 5, 6 and 7, Notifications rule 13, and the map decisions in #550 (service-account keys on `/api` plus a first MCP server), #551 (grants) and #557 (keys), all folded into #229’s acceptance checks. Terms: GLOSSARY *Agent*, *Service account*, *Proposal*, *Confirm*. Boards: `Shared/hum/design/554/` (`554-00` variants to `554-08` states, light and dark), drawn as HTML on the #296 kit because Paper Desktop wasn’t running. Where a board and this text differ, the text wins: `554-07` drew #552 and #553 as open options, and this section records the decisions. No new tokens.
+
+With the new look on, *Inbox and requests to decide* sets how a proposal looks; the behaviour here stands.
 
 An outside agent is an AI program that connects through Hum’s API or MCP server with its own key and a role. By default every change it makes is a **proposal** that a person confirms, the same as Hum’s own AI. An Admin can grant it direct writes, make it read-only, or revoke its key.
 
