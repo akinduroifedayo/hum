@@ -477,7 +477,6 @@ input.hum-input[type="search"] {
   box-shadow: 0 0 0 2px var(--focus-ring-gap);
 }
 .hum-input[readonly] {
-  border-color: var(--border-hairline);
   background: var(--bg-elevated);
   color: var(--text-secondary);
 }

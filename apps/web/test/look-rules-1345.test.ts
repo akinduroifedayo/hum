@@ -209,8 +209,6 @@ describe("field outlines", () => {
 
   /** Outlines that are not what shows where to type or pick. */
   const left: Record<string, string> = {
-    ".auth-input.is-locked": "read only",
-    ".hum-input[readonly]": "read only",
     ".guest-row": "a row that opens a page",
     ".notif-push-card": "its radio dot has the outline",
     ".pm-mode": "its radio dot has the outline",
@@ -236,6 +234,18 @@ describe("field outlines", () => {
       reasoned.filter((one) => !low.includes(one)),
       [],
     );
+  });
+
+  it("stay on a field that is read only", () => {
+    for (const field of [
+      ".hum-input[readonly]",
+      ".hum-input.auth-input.is-locked",
+    ])
+      assert.equal(
+        token(shown(field, "border-color")),
+        "border-control",
+        field,
+      );
   });
 
   it("cover the filter that is a list inside a button's box", () => {
