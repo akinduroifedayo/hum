@@ -179,19 +179,6 @@ const homeCard = (name: string, ...proofs: Host["proofs"]) =>
     [HOME_CARD, cssPaint("home/home.css", ".home-card", "bg-sheet"), ...proofs],
     ["bg-sheet"],
   );
-const liftedHomeCard = (name: string, ...proofs: Host["proofs"]) =>
-  own(
-    name,
-    [
-      HOME_CARD,
-      [
-        "home/home.css",
-        /\.home-card\[data-lifted\]\s*\{[^}]*background:\s*var\(--lift-bg\)/,
-      ],
-      ...proofs,
-    ],
-    ["bg-sheet"],
-  );
 const homeGround = (name: string, ...proofs: Host["proofs"]) =>
   own(name, [WASHED_PAINT, HOME_FRAME, ...proofs], ["bg-ground"]);
 
@@ -497,11 +484,11 @@ const hosts: Record<string, Host[]> = {
       "home/HomeRequests.tsx",
       /!state\.loaded \? \([\s\S]*?<SkeletonLines/,
     ]),
-    liftedHomeCard(
+    homeCard(
       "Report a problem, loading places or a form",
       [
         "home/HomeRequests.tsx",
-        /<HomeCard\s+title=\{t\("web.home.requests.report"\)\}\s+span="full"\s+lifted[\s\S]*?<PlaceReport[\s\S]*?places\.kind === "loading" \? \(\s*<SkeletonLines/,
+        /<HomeCard\s+title=\{t\("web.home.requests.report"\)\}\s+span="full"\s+actions=[\s\S]*?<PlaceReport[\s\S]*?places\.kind === "loading" \? \(\s*<SkeletonLines/,
       ],
       [
         "home/HomeRequests.tsx",

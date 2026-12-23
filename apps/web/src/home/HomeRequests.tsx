@@ -15,8 +15,12 @@ import {
 } from "@/segmented-control.tsx";
 import { automaticFetch } from "../api-call.ts";
 import { createMyRequestsApi } from "../my-requests-api.ts";
-import { createMyRequests } from "../my-requests-controller.ts";
+import {
+  createMyRequests,
+  type MyRequestsState,
+} from "../my-requests-controller.ts";
 import { ReportForm } from "../requests/RequestForm.tsx";
+import { STATE_ICON } from "../requests/StatePill.tsx";
 import type { AppLabel, RequestsApi } from "../requests-api.ts";
 import { requestsCopy } from "../requests-copy.ts";
 import { onChoice } from "../segments.ts";
@@ -29,6 +33,7 @@ import {
   Tag,
   WidgetFailed,
 } from "./HomeParts.tsx";
+import { HomeRow, StateNote } from "./HomeRow.tsx";
 import { type HomeVisit, useController, useStore } from "./useHome.ts";
 
 const REFRESH_MS = 60_000;
@@ -134,7 +139,6 @@ function Report({
     <HomeCard
       title={t("web.home.requests.report")}
       span="full"
-      lifted
       actions={
         <button
           type="button"
@@ -167,23 +171,13 @@ function Report({
           ) : (
             <ul className="home-rows">
               {matches.slice(0, MOST_PLACES).map((place) => (
-                <li key={`${place.kind}:${place.id}`}>
-                  <button
-                    type="button"
-                    className="home-row"
-                    onClick={() => setToken(labelToken(place))}
-                  >
-                    <span className="home-row-main">
-                      <strong>{place.name}</strong>
-                      <span className="home-row-facts">
-                        <Tag>{place.code}</Tag>
-                      </span>
-                    </span>
-                    <span className="home-chevron">
-                      <Icon id="chevron-right" size={16} />
-                    </span>
-                  </button>
-                </li>
+                <HomeRow
+                  key={`${place.kind}:${place.id}`}
+                  title={place.name}
+                  onOpen={() => setToken(labelToken(place))}
+                >
+                  <Tag>{place.code}</Tag>
+                </HomeRow>
               ))}
             </ul>
           )}
@@ -283,7 +277,7 @@ export function RequestsHome({
   visit: HomeVisit;
   context: HomeContext;
 }) {
-  const { siteId, timeZone, online } = context;
+  const { siteId } = context;
   const store = useController(() =>
     createMyRequests({
       read: createMyRequestsApi(siteId).read,
@@ -324,6 +318,36 @@ export function RequestsHome({
         }}
       />
     );
+  return (
+    <RequestsView
+      state={state}
+      context={context}
+      onFilter={(filter) => store.setFilter(filter)}
+      onSelect={(id) => void store.select(id)}
+      onRefresh={() => void store.refresh()}
+      onReport={(label) => setReport({ label })}
+    />
+  );
+}
+
+/** The history with its filter in the header, and the chosen request beside it. */
+export function RequestsView({
+  state,
+  context: { timeZone, online },
+  onFilter,
+  onSelect,
+  onRefresh,
+  onReport,
+}: {
+  state: MyRequestsState;
+  context: Pick<HomeContext, "timeZone" | "online">;
+  onFilter: (filter: RequestFilter) => void;
+  onSelect: (id: string | null) => void;
+  onRefresh: () => void;
+  /** Starts a report at a label, or at a place still to choose. */
+  onReport: (label: string | null) => void;
+}) {
+  const name = t("web.home.requests.title");
   const { selected, unread } = state;
   return (
     <>
@@ -331,39 +355,39 @@ export function RequestsHome({
         title={name}
         span={selected ? "half" : "full"}
         actions={
-          state.mayReport ? (
-            <button
-              type="button"
-              className="hum-btn"
-              disabled={!online}
-              onClick={() => setReport({ label: null })}
+          <div className="home-actions">
+            <SegmentedControl
+              aria-label={t("web.home.requests.show")}
+              selectedKeys={[state.place.filter]}
+              onSelectionChange={onChoice(onFilter)}
             >
-              <Icon id="plus" size={14} />
-              {t("web.home.requests.report")}
-            </button>
-          ) : null
+              <SegmentedControlItem id="all" fitLabel>
+                {t("web.home.requests.all")}
+              </SegmentedControlItem>
+              <SegmentedControlItem id="unread" fitLabel>
+                {t("web.home.requests.unread", { count: unread.size })}
+              </SegmentedControlItem>
+            </SegmentedControl>
+            {state.mayReport ? (
+              <button
+                type="button"
+                className="hum-btn"
+                disabled={!online}
+                onClick={() => onReport(null)}
+              >
+                <Icon id="plus" size={14} />
+                {t("web.home.requests.report")}
+              </button>
+            ) : null}
+          </div>
         }
       >
-        <SegmentedControl
-          aria-label={t("web.home.requests.show")}
-          selectedKeys={[state.place.filter]}
-          onSelectionChange={onChoice((filter: RequestFilter) =>
-            store.setFilter(filter),
-          )}
-        >
-          <SegmentedControlItem id="all" fitLabel>
-            {t("web.home.requests.all")}
-          </SegmentedControlItem>
-          <SegmentedControlItem id="unread" fitLabel>
-            {t("web.home.requests.unread", { count: unread.size })}
-          </SegmentedControlItem>
-        </SegmentedControl>
         {!state.loaded ? (
           state.failure ? (
             <WidgetFailed
               online={online}
               busy={state.refreshing}
-              onRetry={() => void store.refresh()}
+              onRetry={onRefresh}
             />
           ) : (
             <SkeletonLines label={t("web.home.loading", { name })} />
@@ -377,33 +401,23 @@ export function RequestsHome({
         ) : (
           <ul className="home-rows">
             {state.requests.map((request) => (
-              <li key={request.id}>
-                <button
-                  type="button"
-                  className="home-row"
-                  aria-current={
-                    request.id === selected?.id ? "true" : undefined
-                  }
-                  onClick={() => store.select(request.id)}
-                >
-                  <span className="home-row-main">
-                    <strong>{request.place.name}</strong>
-                    <span className="home-request-line">
-                      {request.description}
-                    </span>
-                    <span className="home-row-facts">
-                      <span>{requestsCopy.states[request.decision.state]}</span>
-                      <span>{siteDayTime(request.sent_at, timeZone)}</span>
-                      {unread.has(request.id) ? (
-                        <b className="home-new">{t("web.home.requests.new")}</b>
-                      ) : null}
-                    </span>
-                  </span>
-                  <span className="home-chevron">
-                    <Icon id="chevron-right" size={16} />
-                  </span>
-                </button>
-              </li>
+              <HomeRow
+                key={request.id}
+                title={request.description}
+                selected={request.id === selected?.id}
+                onOpen={() => onSelect(request.id)}
+              >
+                <span>{request.place.name}</span>
+                <span>{siteDayTime(request.sent_at, timeZone)}</span>
+                <StateNote
+                  quiet
+                  icon={STATE_ICON[request.decision.state]}
+                  text={requestsCopy.states[request.decision.state]}
+                />
+                {unread.has(request.id) ? (
+                  <b className="home-new">{t("web.home.requests.new")}</b>
+                ) : null}
+              </HomeRow>
             ))}
           </ul>
         )}
@@ -411,7 +425,7 @@ export function RequestsHome({
           <WidgetFailed
             online={online}
             busy={state.refreshing}
-            onRetry={() => void store.refresh()}
+            onRetry={onRefresh}
           />
         ) : null}
       </HomeCard>
@@ -424,7 +438,7 @@ export function RequestsHome({
               type="button"
               className="home-icon"
               aria-label={t("web.home.requests.close")}
-              onClick={() => store.select(null)}
+              onClick={() => onSelect(null)}
             >
               <Icon id="close" size={16} />
             </button>
@@ -435,7 +449,7 @@ export function RequestsHome({
             timeZone={timeZone}
             onAgain={
               state.mayReport && online
-                ? () => setReport({ label: selected.label })
+                ? () => onReport(selected.label)
                 : undefined
             }
           />

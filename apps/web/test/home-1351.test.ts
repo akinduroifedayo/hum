@@ -10,6 +10,7 @@ import {
   DEFAULT_HOLD_REASONS,
   defaultPrioritySetting,
   type MonitorState,
+  type MyRequest,
   type MyWork,
   openingBacklogView,
   type Role,
@@ -20,6 +21,9 @@ import {
   withRole,
 } from "@hum/session";
 import ts from "typescript";
+import { memoryStore, webRequestReadMarks } from "../src/device.ts";
+import { createMyRequests } from "../src/my-requests-controller.ts";
+import { requestsCopy } from "../src/requests-copy.ts";
 import type { DetailState } from "../src/work-orders-model.ts";
 
 const src = new URL("../src/", import.meta.url);
@@ -63,6 +67,7 @@ const { renderToStaticMarkup } = await import("react-dom/server");
 const { CrewSections, GuestWork, ShiftSections } = await import(
   "../src/home/HomeWork.tsx"
 );
+const { RequestsView } = await import("../src/home/HomeRequests.tsx");
 
 const NOW = new Date("2026-12-22T15:00:00.000Z");
 const AT = NOW.toISOString();
@@ -525,5 +530,130 @@ describe("a crew's Home", () => {
       { label: "Upcoming jobs", count: 2, titles: ["Job first", "Job second"] },
       { label: "Blocked jobs", count: 1, titles: ["Job held"] },
     ]);
+  });
+});
+
+describe("my requests", () => {
+  const request = (id: string, over: Partial<MyRequest> = {}): MyRequest => ({
+    id,
+    place: { kind: "asset", name: "Case Packer", code: "AST-0004" },
+    label: "aAAAAAAAAAAAAAAAAAAAAAA",
+    description: `Report ${id}`,
+    sent_at: AT,
+    photos: [],
+    messages: [],
+    decision: { state: "sent" },
+    updates: [],
+    ...over,
+  });
+  const approved = request("approved", {
+    decision: {
+      state: "approved",
+      decided_at: AT,
+      work_order_status: "in_progress",
+    },
+    updates: ["approved"],
+  });
+  const rejected = request("rejected", {
+    decision: { state: "rejected", decided_at: AT, reason: "On a dimmer." },
+    updates: ["rejected"],
+    messages: [{ id: "m1", body: "We looked.", sent_at: AT, edited: false }],
+  });
+  const open = async (
+    requests: MyRequest[],
+    {
+      select,
+      filter = "all",
+      may_report = true,
+      online = true,
+    }: {
+      select?: string;
+      filter?: "all" | "unread";
+      may_report?: boolean;
+      online?: boolean;
+    } = {},
+  ) => {
+    const store = createMyRequests({
+      read: async () => ({
+        kind: "ok",
+        value: { site_id: site.id, may_report, requests },
+      }),
+      marks: webRequestReadMarks(memoryStore(), "https://hum.test", ME),
+    });
+    await store.refresh();
+    store.setFilter(filter);
+    if (select) store.select(select);
+    const state = store.current();
+    store.close();
+    return renderToStaticMarkup(
+      createElement(RequestsView, {
+        state,
+        context: { ...context, online },
+        onFilter: () => {},
+        onSelect: () => {},
+        onRefresh: () => {},
+        onReport: () => {},
+      }),
+    );
+  };
+  const rowsOf = (html: string) =>
+    [
+      ...html.matchAll(/<button type="button" class="home-row".*?<\/button>/g),
+    ].map(([row]) => row);
+
+  it("shows the request's words, then the place, the day and the status in words", async () => {
+    const rows = rowsOf(await open([request("sent"), approved, rejected]));
+    assert.equal(rows.length, 3);
+    for (const [row, state] of [
+      [rows[0], "sent"],
+      [rows[1], "approved"],
+      [rows[2], "rejected"],
+    ] as const) {
+      assert.ok(row);
+      assert.match(
+        row,
+        new RegExp(
+          `<strong>Report ${state}</strong><span class="home-row-facts"><span>Case Packer</span><span>[^<]*22 Dec[^<]*</span><span class="home-inline"><svg.*?</svg>${requestsCopy.states[state]}</span>`,
+        ),
+      );
+    }
+    assert.doesNotMatch(rows[0] ?? "", /New update/);
+    assert.match(rows[1] ?? "", /<b class="home-new">New update<\/b>/);
+  });
+
+  it("keeps All and Unread in the panel's header", async () => {
+    const card = cardOf(await open([approved, request("sent")]), "My requests");
+    const head = card.slice(0, card.indexOf("home-rows"));
+    assert.match(head, /All.*Unread.*Report a problem<\/button><\/div><\/div>/);
+    assert.equal(
+      rowsOf(await open([approved, request("sent")], { filter: "unread" }))
+        .length,
+      1,
+    );
+  });
+
+  it("opens the chosen request beside the list, with all it had", async () => {
+    const html = await open([approved, rejected], { select: "rejected" });
+    assert.equal(html.split('aria-current="true"').length - 1, 1);
+    assert.match(html, /aria-current="true"[^>]*>.*?Report rejected/);
+    assert.match(
+      cardOf(html, "Case Packer"),
+      /AST-0004.*Report rejected.*On a dimmer\..*We looked\..*hum-btn hum-btn--secondary">Still happening/,
+    );
+    assert.equal(darkCards(html), 0);
+  });
+
+  it("offers no report where the site doesn't let them send one", async () => {
+    const html = await open([approved], {
+      select: "approved",
+      may_report: false,
+    });
+    assert.deepEqual(filled(html), []);
+    assert.doesNotMatch(html, /Report a problem|hum-btn--secondary/);
+  });
+
+  it("says so in one line when there are none", async () => {
+    assert.equal((await open([])).split('class="home-quiet"').length - 1, 1);
+    assert.deepEqual(rowsOf(await open([])), []);
   });
 });
