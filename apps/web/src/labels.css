@@ -262,6 +262,11 @@
   .sheet-head:has(.lbl-header-print)
     :is(.sheet-tray-button, .loc-compact-action, .lbl-header-print) {
     justify-content: center;
+  }
+}
+@media (max-width: 420px) and (not (pointer: coarse)) {
+  .sheet-head:has(.lbl-header-print)
+    :is(.sheet-tray-button, .loc-compact-action, .lbl-header-print) {
     min-width: 34px;
   }
 }

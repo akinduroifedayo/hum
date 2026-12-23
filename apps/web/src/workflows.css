@@ -1135,7 +1135,17 @@
     textarea:not(.hum-input)
   ) {
   font-size: 14px;
-  min-height: 38px;
+}
+@media not all and (pointer: coarse) {
+  .parts-dialog
+    .parts-field
+    :is(
+      input:not([type="checkbox"], [type="radio"], .parts-search-input),
+      select,
+      textarea:not(.hum-input)
+    ) {
+    min-height: 38px;
+  }
 }
 .parts-dialog :is(h2, h3) {
   line-height: 1.3;

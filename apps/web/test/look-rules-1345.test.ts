@@ -305,6 +305,75 @@ describe("menus opened from the keyboard", () => {
     });
 });
 
+describe("buttons and fields under a finger", () => {
+  const coarse = "@media (pointer: coarse)";
+  const mouseOnly = /not (all and )?\(pointer: coarse\)|\(pointer: fine\)/;
+  const classesOf = (wanted: (tag: Tag) => boolean) =>
+    new Set(
+      tags
+        .filter(wanted)
+        .flatMap(({ classes }) => classes.map((name) => `.${name}`)),
+    );
+  const pressed = classesOf(({ name }) => /button$|^summary$/i.test(name));
+  const typed = classesOf(
+    ({ name, type }) =>
+      typedIn.includes(name) && !notTyped.includes(type ?? ""),
+  );
+  const kinds = {
+    width: { tag: /^(button|summary)\b/, classes: pressed },
+    height: {
+      tag: /^(button|summary|input|select)\b/,
+      classes: new Set([...pressed, ...typed]),
+    },
+  };
+
+  for (const side of ["width", "height"] as const)
+    it(`keep a ${side} of 44px where a page sets a smaller one`, () => {
+      const names = [
+        `min-${side}`,
+        side === "width" ? "min-inline-size" : "min-block-size",
+      ];
+      const least = (rule: CssRule) => {
+        const value = rule.declarations
+          .filter(([name]) => names.includes(name))
+          .at(-1)?.[1];
+        return value && /^[\d.]+(px)?$/.test(value)
+          ? Number.parseFloat(value)
+          : Number.NaN;
+      };
+      const large = written.flatMap(({ selector, rule }, at) =>
+        rule.within.join() === coarse && least(rule) >= 44
+          ? [{ selector, at }]
+          : [],
+      );
+      const floor = large.find(({ selector }) => selector === ":root button");
+      assert.ok(floor);
+      const { tag, classes } = kinds[side];
+      const small = written.filter(({ selector, rule }, at) => {
+        const own = subject(withoutNot(selector));
+        const loses = (to: { selector: string; at: number }) =>
+          (compareWeight(weight(selector), weight(to.selector)) || at - to.at) <
+          0;
+        return (
+          least(rule) < 44 &&
+          !rule.within.some((each) => mouseOnly.test(each)) &&
+          !/^(span|div)\b/.test(own) &&
+          (tag.test(own) ||
+            (own.match(/\.[\w-]+/g) ?? []).some((name) => classes.has(name))) &&
+          // Every part of the floor weighs what its heaviest part does.
+          !loses({ selector: ":root label:has([type])", at: floor.at }) &&
+          !large.some((each) => covers(each.selector, selector) && loses(each))
+        );
+      });
+      assert.deepEqual(
+        small.map(({ selector, rule }) =>
+          [selector, ...rule.within].join(" in "),
+        ),
+        [],
+      );
+    });
+});
+
 describe("links under a finger", () => {
   const coarse = "@media (pointer: coarse)";
   /** Links with room already, and where it comes from. */

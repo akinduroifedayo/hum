@@ -436,10 +436,10 @@
   background: none;
   box-shadow: none;
   font-size: 13px;
-  font-weight: 550;
+  font-weight: 500;
   color: var(--text-primary);
 }
-.wo-listed-status .shell-icon {
+.wo-listed-status:not([data-badge="outline"]) .shell-icon {
   color: var(--text-secondary);
 }
 .wo-table .wo-set-heading {

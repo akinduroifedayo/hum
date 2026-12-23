@@ -76,7 +76,7 @@
   flex-wrap: wrap;
   gap: var(--space-sm);
 }
-@media (min-width: 768px) {
+@media (min-width: 768px) and (not (pointer: coarse)) {
   .sch-row-head > .sch-actions > .hum-btn {
     min-height: 36px;
   }
