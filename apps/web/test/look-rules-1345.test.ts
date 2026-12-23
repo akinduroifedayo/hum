@@ -303,6 +303,24 @@ describe("field outlines", () => {
       );
   });
 
+  it("stay in every state of the shared fields, which name them as classes", () => {
+    const shared = filesOf("tsx").filter((file) =>
+      /border-border-input\b/.test(read(file)),
+    );
+    for (const file of ["ui/input.tsx", "ui/textarea.tsx"])
+      assert.ok(shared.includes(file), file);
+    assert.deepEqual(
+      shared.flatMap((file) =>
+        [
+          ...read(file).matchAll(
+            /(?<![\w-])(?:[\w-]+:)*border-(?:hairline|strong)\b/g,
+          ),
+        ].map(([name]) => `${file} ${name}`),
+      ),
+      [],
+    );
+  });
+
   it("cover the filter that is a list inside a button's box", () => {
     assert.equal(
       token(shown(".flg-chips .flg-chip-select", "border-color")),
