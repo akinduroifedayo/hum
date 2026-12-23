@@ -31,6 +31,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/table.tsx";
+import { scrollParent } from "../activity-return-dom.ts";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
 import { DocumentsSection } from "../documents/DocumentsSection.tsx";
 import type { DocumentsApi } from "../documents-api.ts";
@@ -50,6 +51,7 @@ import { ListDivider } from "../shell/ListDivider.tsx";
 import { QuickView } from "../shell/QuickView.tsx";
 import { RecordSearch } from "../shell/RecordSearch.tsx";
 import { SectionMenu } from "../shell/SectionMenu.tsx";
+import { useMedia } from "../use-media.ts";
 import { BinCountDialog } from "./BinCountDialog.tsx";
 import { OpeningBalanceActivity } from "./OpeningBalanceActivity.tsx";
 import {
@@ -169,6 +171,25 @@ export function PartsPage({
   }>();
   const [qrRetryPart, setQrRetryPart] = useState<LabelRecord | null>(null);
   const selectedRowRef = useRef<HTMLButtonElement | null>(null);
+  const openedFrom = useRef<{
+    link: HTMLElement;
+    area: Element;
+    scrollTop: number;
+  } | null>(null);
+  const openPart = (link: HTMLElement, partId: string) => {
+    const area = scrollParent(link);
+    openedFrom.current = { link, area, scrollTop: area.scrollTop };
+    dispatch({ type: "select", partId });
+  };
+  const closePart = () => {
+    dispatch({ type: "select", partId: null });
+    requestAnimationFrame(() => {
+      if (!openedFrom.current) return;
+      const { link, area, scrollTop } = openedFrom.current;
+      area.scrollTop = scrollTop;
+      link.focus({ preventScroll: true });
+    });
+  };
   const [openingShipment, setOpeningShipment] = useState<{
     siteId: string;
     partId: string;
@@ -343,6 +364,9 @@ export function PartsPage({
     selectedRowRef.current?.scrollIntoView({ block: "nearest" });
   }, [state.selectedId]);
 
+  // The list and the record take turns here, so no row is the open one
+  // (parts-catalogue.css, the same query).
+  const oneColumn = useMedia("(max-width: 960px)");
   const selected = state.detail;
   const targetRoom =
     targetEdit?.site === siteId && targetEdit.part === selected?.id
@@ -588,8 +612,7 @@ export function PartsPage({
                             type="button"
                             className="count-link"
                             onClick={(event) => {
-                              selectedRowRef.current = event.currentTarget;
-                              dispatch({ type: "select", partId: part.id });
+                              openPart(event.currentTarget, part.id);
                               requestAnimationFrame(() =>
                                 document
                                   .querySelector<HTMLButtonElement>(
@@ -668,14 +691,14 @@ export function PartsPage({
             <h2 className="hum-type-title-section">
               {hasQuery ? words.noMatchesTitle : words.emptyCatalogueTitle}
             </h2>
-            <p>{hasQuery ? words.noMatchesBody : words.emptyCatalogueBody}</p>
+            {hasQuery ? null : <p>{words.emptyCatalogueBody}</p>}
             {hasQuery ? (
               <button
                 type="button"
                 className="hum-btn hum-btn--secondary"
                 onClick={() => dispatch({ type: "query_changed", query: "" })}
               >
-                {words.clearSearch}
+                {t("web.assets.reset")}
               </button>
             ) : perms.mayAddPart ? (
               <button
@@ -720,28 +743,31 @@ export function PartsPage({
             ) : null}
             {stock.rows.map(({ part, totals: partTotals, bin }) => {
               const isCurrent = part.id === state.selectedId;
+              const scope = (
+                <span className="parts-scope-badge">
+                  {part.scope === "shared"
+                    ? words.scopeShared
+                    : words.scopeLocal}
+                </span>
+              );
               return (
                 <li key={part.id} className="parts-result-item">
                   <button
                     ref={isCurrent ? selectedRowRef : undefined}
                     type="button"
                     className="parts-result-btn"
-                    aria-current={isCurrent ? "true" : undefined}
-                    onClick={() =>
-                      dispatch({ type: "select", partId: part.id })
-                    }
+                    aria-current={isCurrent && !oneColumn ? "true" : undefined}
+                    title={part.name}
+                    onClick={(event) => openPart(event.currentTarget, part.id)}
                   >
+                    <Icon id="part" size={16} />
                     <span className="parts-result-main">
                       <span className="parts-result-name">{part.name}</span>
                       <span className="parts-result-meta">
-                        <span className="parts-scope-badge">
-                          {part.scope === "shared"
-                            ? words.scopeShared
-                            : words.scopeLocal}
-                        </span>
                         <span className="parts-stock-id">{part.code}</span>
+                        {scope}
                         {bin ? (
-                          <span>
+                          <span className="parts-result-bin">
                             {words.colBin} {bin}
                           </span>
                         ) : null}
@@ -758,7 +784,10 @@ export function PartsPage({
                         )}
                       </span>
                       <span aria-hidden="true">
-                        {partTotals.available} {part.stock_unit}
+                        {partTotals.available}{" "}
+                        <span className="parts-result-unit">
+                          {part.stock_unit}
+                        </span>
                       </span>
                       <span aria-hidden="true">{words.metricAvailable}</span>
                     </span>
@@ -793,13 +822,7 @@ export function PartsPage({
               <button
                 type="button"
                 className="hum-btn hum-btn--secondary"
-                onClick={() => {
-                  dispatch({ type: "select", partId: null });
-                  if (showCounts)
-                    requestAnimationFrame(() =>
-                      selectedRowRef.current?.focus(),
-                    );
-                }}
+                onClick={closePart}
               >
                 {showCounts ? words.counts : words.backToList}
               </button>
@@ -1346,14 +1369,14 @@ export function PartsPage({
               </div>
             )}
           </>
-        ) : (
+        ) : state.load.kind === "loaded" && state.load.parts.length > 0 ? (
           <div className="parts-empty-state">
             <h2 className="hum-type-title-section">
               {words.selectPromptTitle}
             </h2>
             <p>{words.selectPromptBody}</p>
           </div>
-        )}
+        ) : null}
       </section>
 
       {countTarget && countTarget.siteId === siteId && mayCount && (

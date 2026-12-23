@@ -143,6 +143,9 @@ export const web = {
     "Enter a positive whole quantity that fits the offer.",
   "web.purchases.invalidJobUnits":
     "Enter whole job units within the requested quantity.",
+  "web.purchases.loadFailed": "Couldn’t load purchases",
+  "web.purchases.moreFailed": "Couldn’t load more purchases.",
+  "web.purchases.recordFailed": "This purchase didn’t load.",
   "web.documents-copy.words.partFile": "Part · {name} · {file}",
   "web.comments.photo": "Comment photo",
   "web.comments.uploading": "Uploading",

@@ -153,3 +153,7 @@
     padding-block-end: max(var(--space-lg), env(safe-area-inset-bottom));
   }
 }
+
+.parts-detail-body .serial-spares > h3 + .serial-spare-row {
+  border-top: 0;
+}

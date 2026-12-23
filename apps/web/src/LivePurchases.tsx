@@ -41,7 +41,9 @@ import {
   initStockAlert,
   leaveStockAlert,
   openPurchaseRow,
+  type PurchaseProblem,
   purchaseBodyOpen,
+  purchaseProblem,
   purchaseRowsOf,
   resolvePurchasesPane,
   resolveStockAlert,
@@ -52,10 +54,86 @@ import { Icon } from "./shell/Icon.tsx";
 import { ListDivider } from "./shell/ListDivider.tsx";
 import { RecordSearch } from "./shell/RecordSearch.tsx";
 import { SectionMenu } from "./shell/SectionMenu.tsx";
+import { TryAgain } from "./shell/States.tsx";
+import { useMedia } from "./use-media.ts";
 import type { WorkOrdersApi } from "./work-orders-api.ts";
 
 const call = createCaller(humFetch, () => null);
 const commands = ["reject", "approve", "create", "dispatch"] as const;
+
+export interface PurchaseRowFacts {
+  code: string | undefined;
+  vendor: string;
+  total: string;
+  status:
+    | PurchaseRequestRecord["status"]
+    | NonNullable<PurchaseRequestRecord["order"]>["status"];
+  bin?: string | undefined;
+  item: string | undefined;
+}
+
+export const purchaseRowTitle = (row: PurchaseRowFacts) =>
+  [row.vendor, row.total, row.code, w[row.status], row.item, row.bin]
+    .filter(Boolean)
+    .join(" · ");
+
+export function PurchaseRowLines({
+  kind,
+  ...row
+}: PurchaseRowFacts & { kind: "request" | "order" }) {
+  const { code, vendor, total, status, bin, item } = row;
+  const state = <PurchaseBadge state={status}>{w[status]}</PurchaseBadge>;
+  return (
+    <>
+      <Icon id={kind === "order" ? "receipt" : "doc"} size={16} />
+      <span className="parts-result-main">
+        <span className="purchase-line">
+          <span className="parts-result-name">{vendor}</span>
+          <span className="parts-result-avail">{total}</span>
+        </span>
+        <span className="parts-result-meta">
+          {code ? <span className="wo-code">{code}</span> : null}
+          {state}
+          <span className="purchase-item">
+            {[item, bin].filter(Boolean).join(" · ")}
+          </span>
+        </span>
+      </span>
+    </>
+  );
+}
+
+/** The list's place when it has no rows to show: a load that failed can be
+ * tried again, a list the person may not read says who can help. */
+export function PurchasesNotLoaded({
+  problem,
+  onRetry,
+}: {
+  problem: PurchaseProblem;
+  onRetry: () => void;
+}) {
+  return (
+    <div className="parts-empty-state" role="alert">
+      {problem === "refused" ? (
+        <p>{t("web.report-combined.problem.gone")}</p>
+      ) : (
+        <>
+          <h2 className="hum-type-title-section">
+            {t("web.purchases.loadFailed")}
+          </h2>
+          <p>{t("web.asset-types-copy.checkNetwork")}</p>
+        </>
+      )}
+      <button
+        type="button"
+        className="hum-btn hum-btn--secondary"
+        onClick={onRetry}
+      >
+        {t("web.comments.retry")}
+      </button>
+    </div>
+  );
+}
 
 export function LivePurchases({
   site,
@@ -145,7 +223,10 @@ export function LivePurchases({
   const [selected, setSelected] = useState(initialId);
   const [open, setOpen] = useState(initialId !== undefined);
   const [reload, setReload] = useState(0);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<PurchaseProblem>();
+  const [recordFailed, setRecordFailed] = useState<PurchaseProblem>();
+  const [moreFailed, setMoreFailed] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirmedVersion, setConfirmedVersion] = useState<string>();
   const [notice, setNotice] = useState("");
@@ -200,8 +281,12 @@ export function LivePurchases({
       order.first_part_name,
     ]),
   );
-  const row =
-    matches.find((candidate) => candidate.id === selected) ?? matches[0];
+  // The record this page was opened for. Another row never stands in for it.
+  const missing =
+    recordFailed && open && selected === initialId ? recordFailed : undefined;
+  const row = missing
+    ? undefined
+    : (matches.find((candidate) => candidate.id === selected) ?? matches[0]);
   const legacyId =
     legacyOrder ??
     (orders && open && row?.order?.status === "dispatched"
@@ -238,12 +323,17 @@ export function LivePurchases({
     legacyOrder: legacyId !== undefined,
     record: Boolean(online && row && quote),
   });
-  const openRow = openPurchaseRow({
-    pane,
-    shown: row?.id,
-    legacy: rows.find((item) => item.order?.id === legacyId)?.id,
-    editing: editor && editor !== "new" ? editor.id : undefined,
-  });
+  // The list and the record take turns here, so no row is the open one
+  // (purchases.css, the same query).
+  const oneColumn = useMedia("(max-width: 850px), (max-width: 56rem)");
+  const openRow = oneColumn
+    ? undefined
+    : openPurchaseRow({
+        pane,
+        shown: row?.id,
+        legacy: rows.find((item) => item.order?.id === legacyId)?.id,
+        editing: editor && editor !== "new" ? editor.id : undefined,
+      });
   const alertUnavailable = showsUnavailableAlert(
     pane,
     stockAlertState,
@@ -326,9 +416,11 @@ export function LivePurchases({
       }
       if (abort.signal.aborted) return;
       loadedPages.current = result.ok ? pages : 1;
+      setMoreFailed(false);
       if (!result.ok || !initialId) {
         setQueue(result.ok ? result.value : undefined);
-        setFailed(!result.ok);
+        setFailed(result.ok ? undefined : purchaseProblem(result.error));
+        setRetrying(false);
         return;
       }
       const request = await call(
@@ -337,18 +429,18 @@ export function LivePurchases({
         (body) => parsePurchaseResponse(body, site.id, initialId),
       );
       if (abort.signal.aborted) return;
-      setFailed(!request.ok);
-      setQueue(
-        request.ok
-          ? {
-              rows: [
-                request.value,
-                ...result.value.rows.filter((row) => row.id !== initialId),
-              ],
-              next: result.value.next,
-            }
-          : undefined,
-      );
+      setFailed(undefined);
+      setRecordFailed(request.ok ? undefined : purchaseProblem(request.error));
+      setRetrying(false);
+      const others = result.value.rows.filter((row) => row.id !== initialId);
+      setQueue({
+        rows: request.ok
+          ? [request.value, ...others]
+          : purchaseProblem(request.error) === "refused"
+            ? others
+            : result.value.rows,
+        next: result.value.next,
+      });
       if (request.ok) setOrders(!sourceRequest && request.value.order !== null);
     }
     void load();
@@ -440,10 +532,16 @@ export function LivePurchases({
     write.current = null;
     setBusy(false);
     if (!result.ok) {
+      const problem = purchaseProblem(result.error);
+      if (problem === "failed") {
+        setMoreFailed(true);
+        return;
+      }
       setQueue(undefined);
-      setFailed(true);
+      setFailed(problem);
       return;
     }
+    setMoreFailed(false);
     loadedPages.current++;
     setQueue({
       rows: [
@@ -520,7 +618,7 @@ export function LivePurchases({
         className={`purchase-body${
           purchaseBodyOpen({
             pane,
-            openedRecord: open && quote !== null,
+            openedRecord: open && (quote !== null || missing !== undefined),
             legacyOrder: legacyId !== undefined,
             editor: editor !== null,
             allocation: allocation !== null,
@@ -638,21 +736,25 @@ export function LivePurchases({
           {!online ? (
             <p role="status">{w.live}</p>
           ) : failed ? (
-            <div className="parts-empty-state">
-              <p role="alert">{w.denied}</p>
-              <button
-                type="button"
-                className="purchase-link"
-                onClick={() => {
-                  setFailed(false);
-                  setReload((n) => n + 1);
-                }}
-              >
-                {w.retry}
-              </button>
-            </div>
+            <PurchasesNotLoaded
+              problem={failed}
+              onRetry={() => {
+                setFailed(undefined);
+                setReload((n) => n + 1);
+              }}
+            />
           ) : !queue ? (
-            <p role="status">{t("web.purchases.loadingOrder")}</p>
+            <output
+              aria-busy="true"
+              aria-label={t("web.purchases.loadingOrder")}
+            >
+              {[0, 1, 2, 3].map((row) => (
+                <div key={row} className="parts-skeleton-row">
+                  <span className="parts-skeleton-bar parts-skeleton-bar--wide" />
+                  <span className="parts-skeleton-bar parts-skeleton-bar--narrow" />
+                </div>
+              ))}
+            </output>
           ) : !matches.length && !matchingAllocations.length ? (
             <div className="parts-empty-state">
               {hasRows ? w.noMatches : w.empty}
@@ -662,63 +764,69 @@ export function LivePurchases({
                   className="purchase-link"
                   onClick={clearFilters}
                 >
-                  {w.clear}
+                  {t("web.purchases.reset")}
                 </button>
               )}
             </div>
           ) : (
             <ul className="parts-results">
-              {matchingAllocations.map((order) => (
-                <li key={order.id} className="parts-result-item">
-                  <button
-                    aria-current={order.id === allocated ? "true" : undefined}
-                    data-purchase-row={order.id}
-                    className="parts-result-btn purchase-row"
-                    type="button"
-                    onClick={(event) => {
-                      clearStockAlert();
-                      edit(null);
-                      setAllocation(null);
-                      setLegacyOrder(undefined);
-                      openedFrom(event.currentTarget, order.id);
-                      setOpen(false);
-                      openAllocated(order.id);
-                    }}
-                  >
-                    <span className="purchase-line">
-                      <span className="parts-result-name">
-                        {order.code && (
-                          <>
-                            <span className="wo-code">{order.code}</span> ·{" "}
-                          </>
-                        )}
-                        {order.vendor_name}
-                      </span>
-                      <span className="parts-result-avail">
-                        {order.total_cost} {order.currency}
-                      </span>
-                    </span>
-                    <span className="parts-result-meta">
-                      <PurchaseBadge state={order.status}>
-                        {w[order.status]}
-                      </PurchaseBadge>
-                    </span>
-                    {order.first_part_name && (
-                      <span className="parts-result-meta">
-                        {purchaseQueueDetail({
-                          partName: order.first_part_name,
-                          quantity: order.first_quantity,
-                          unit: order.first_part_unit,
-                          lineCount: order.line_count,
-                        })}
-                      </span>
-                    )}
-                  </button>
-                </li>
-              ))}
+              {matchingAllocations.map((order) => {
+                const facts: PurchaseRowFacts = {
+                  code: order.code,
+                  vendor: order.vendor_name,
+                  total: `${order.total_cost} ${order.currency}`,
+                  status: order.status,
+                  item: order.first_part_name
+                    ? purchaseQueueDetail({
+                        partName: order.first_part_name,
+                        quantity: order.first_quantity,
+                        unit: order.first_part_unit,
+                        lineCount: order.line_count,
+                      })
+                    : undefined,
+                };
+                return (
+                  <li key={order.id} className="parts-result-item">
+                    <button
+                      title={purchaseRowTitle(facts)}
+                      aria-current={
+                        !oneColumn && order.id === allocated
+                          ? "true"
+                          : undefined
+                      }
+                      data-purchase-row={order.id}
+                      className="parts-result-btn purchase-row"
+                      type="button"
+                      onClick={(event) => {
+                        clearStockAlert();
+                        edit(null);
+                        setAllocation(null);
+                        setLegacyOrder(undefined);
+                        openedFrom(event.currentTarget, order.id);
+                        setOpen(false);
+                        openAllocated(order.id);
+                      }}
+                    >
+                      <PurchaseRowLines kind="order" {...facts} />
+                    </button>
+                  </li>
+                );
+              })}
               {matches.map((item) => {
                 const current = orders ? item.order : item;
                 if (!current) return null;
+                const facts: PurchaseRowFacts = {
+                  code: current.code,
+                  vendor: item.vendor_name,
+                  total: `${current.terms.total_cost} ${current.terms.currency}`,
+                  status: current.status,
+                  bin: item.bin_name,
+                  item: purchaseQueueDetail({
+                    partName: item.part_name,
+                    quantity: current.terms.stock_units,
+                    unit: item.part_unit,
+                  }),
+                };
                 return (
                   <li
                     key={item.id}
@@ -744,6 +852,7 @@ export function LivePurchases({
                         </Checkbox>
                       )}
                     <button
+                      title={purchaseRowTitle(facts)}
                       aria-current={item.id === openRow ? "true" : undefined}
                       data-purchase-row={item.id}
                       className="parts-result-btn purchase-row"
@@ -761,37 +870,18 @@ export function LivePurchases({
                         heading.current?.focus();
                       }}
                     >
-                      <span className="purchase-line">
-                        <span className="parts-result-name">
-                          {current.code && (
-                            <>
-                              <span className="wo-code">{current.code}</span> ·{" "}
-                            </>
-                          )}
-                          {item.vendor_name}
-                        </span>
-                        <span className="parts-result-avail">
-                          {current.terms.total_cost} {current.terms.currency}
-                        </span>
-                      </span>
-                      <span className="parts-result-meta">
-                        <PurchaseBadge state={current.status}>
-                          {w[current.status]}
-                        </PurchaseBadge>
-                        {item.bin_name && <span>{item.bin_name}</span>}
-                      </span>
-                      <span className="parts-result-meta">
-                        {purchaseQueueDetail({
-                          partName: item.part_name,
-                          quantity: current.terms.stock_units,
-                          unit: item.part_unit,
-                        })}
-                      </span>
+                      <PurchaseRowLines
+                        kind={orders ? "order" : "request"}
+                        {...facts}
+                      />
                     </button>
                   </li>
                 );
               })}
             </ul>
+          )}
+          {online && queue?.next && moreFailed && (
+            <p role="alert">{t("web.purchases.moreFailed")}</p>
           )}
           {online && queue?.next && (
             <button
@@ -800,51 +890,86 @@ export function LivePurchases({
               disabled={busy}
               onClick={() => void more()}
             >
-              {t("web.cost.showMore")}
+              {moreFailed ? t("web.comments.retry") : t("web.cost.showMore")}
             </button>
           )}
         </section>
         <ListDivider />
-        {pane === "none" && online && queue && !failed && !matches.length && (
-          <div className="purchase-standby">
-            <Icon id={narrowed ? "search" : "receipt"} size={24} />
-            <h2 className="hum-type-title-page">
-              {matchingAllocations.length
-                ? t("web.purchases.chooseOrder")
-                : narrowed
-                  ? w.noMatches
-                  : orders
-                    ? t("web.purchases.noOrders")
-                    : t("web.purchases.noRequests")}
-            </h2>
-            {!matchingAllocations.length &&
-              (narrowed ? (
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--secondary"
-                  onClick={clearFilters}
-                >
-                  {t("web.purchases.reset")}
-                </button>
-              ) : orders ? (
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--secondary"
-                  onClick={() => setOrders(false)}
-                >
-                  {w.requests} <Icon id="chevron-right" size={14} />
-                </button>
-              ) : canCreate ? (
-                <button
-                  type="button"
-                  className="hum-btn"
-                  onClick={(event) => startRequest(event.currentTarget)}
-                >
-                  <Icon id="plus" size={16} /> {w.newRequest}
-                </button>
-              ) : null)}
+        {pane === "none" && online && missing && (
+          <div className="purchase-record">
+            <section className="parts-detail-pane purchase-detail purchase-stack">
+              <button
+                className="purchase-link purchase-back"
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  returnFocus();
+                }}
+              >
+                {t("web.purchases.backToPurchases")}
+              </button>
+              <p role="alert">
+                {missing === "refused"
+                  ? w.denied
+                  : t("web.purchases.recordFailed")}
+              </p>
+              <div>
+                <TryAgain
+                  busy={retrying}
+                  onClick={() => {
+                    setRetrying(true);
+                    setReload((n) => n + 1);
+                  }}
+                />
+              </div>
+            </section>
           </div>
         )}
+        {pane === "none" &&
+          !missing &&
+          online &&
+          queue &&
+          !failed &&
+          !matches.length && (
+            <div className="purchase-standby">
+              <Icon id={narrowed ? "search" : "receipt"} size={24} />
+              <h2 className="hum-type-title-page">
+                {matchingAllocations.length
+                  ? t("web.purchases.chooseOrder")
+                  : narrowed
+                    ? w.noMatches
+                    : orders
+                      ? t("web.purchases.noOrders")
+                      : t("web.purchases.noRequests")}
+              </h2>
+              {!matchingAllocations.length &&
+                (narrowed ? (
+                  <button
+                    type="button"
+                    className="hum-btn hum-btn--secondary"
+                    onClick={clearFilters}
+                  >
+                    {t("web.purchases.reset")}
+                  </button>
+                ) : orders ? (
+                  <button
+                    type="button"
+                    className="hum-btn hum-btn--secondary"
+                    onClick={() => setOrders(false)}
+                  >
+                    {w.requests} <Icon id="chevron-right" size={14} />
+                  </button>
+                ) : canCreate ? (
+                  <button
+                    type="button"
+                    className="hum-btn"
+                    onClick={(event) => startRequest(event.currentTarget)}
+                  >
+                    <Icon id="plus" size={16} /> {w.newRequest}
+                  </button>
+                ) : null)}
+            </div>
+          )}
         {pane === "allocated" && allocated && (
           <LiveAllocatedOrder
             key={allocated}

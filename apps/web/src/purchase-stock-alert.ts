@@ -1,4 +1,5 @@
 import type { ReplenishmentSuggestion } from "@hum/session";
+import type { Failure } from "./api-call.ts";
 
 // A stock alert opened from Inbox (#1121). Purchases leaves it as soon as the
 // reader opens anything else, and an answer for an alert it left is dropped.
@@ -140,4 +141,14 @@ export function shouldResetPurchasesOnNav(
   alertUnavailable: boolean,
 ): boolean {
   return page === "purchases" && next === "purchases" && alertUnavailable;
+}
+
+export type PurchaseProblem = "failed" | "refused";
+
+/** Refused means the reader may no longer see it, so what was loaded goes. */
+export function purchaseProblem(error: Failure<null>): PurchaseProblem {
+  const status = error && "status" in error ? error.status : 0;
+  return status >= 400 && status < 500 && status !== 408 && status !== 429
+    ? "refused"
+    : "failed";
 }
