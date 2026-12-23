@@ -375,6 +375,64 @@
   }
 }
 
+/* Press: pointer and touch only. The scale is 1 under reduced motion. */
+[data-look="next"] .hum-btn:active:not(:disabled, [aria-busy="true"]) {
+  transition-duration: var(--duration-press);
+}
+[data-look="next"] .shell .hum-btn--primary:not(:disabled):active,
+[data-look="next"] .shell .dock-toggle:active,
+[data-look="next"] .record-index .index-trigger:active,
+[data-look="next"] .quick-trigger:active {
+  transform: scale(var(--press-scale));
+}
+/* Enter and Space press a button that shows its focus ring. */
+[data-look="next"]
+  :is(
+    .shell .hum-btn:not(:disabled),
+    .dock-toggle,
+    .index-trigger,
+    .quick-trigger,
+    .button-press-motion,
+    .rb-text-btn,
+    .rb-icon-btn,
+    .home-icon,
+    .ask-frame button
+  ):is(:focus-visible, [data-focus-visible]):is(:active, [data-pressed]) {
+  transform: none;
+}
+
+/* Menus outside the shared parts, timed like them. */
+[data-look="next"] .quick-panel:popover-open {
+  animation: next-pop-in var(--duration-popover) var(--ease-out);
+}
+[data-look="next"] :is(.site-switcher, .tsp-menu, .quick-panel)[data-instant] {
+  animation: none;
+}
+[data-look="next"]
+  :is(.site-switcher.is-leaving, .tsp-menu.is-closing)[data-instant] {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-look="next"] .quick-panel:popover-open {
+    animation: next-fade-in var(--duration-fade) var(--ease-out);
+  }
+  [data-look="next"] .dock-tip {
+    transition-property: opacity, visibility;
+    transition-duration: var(--duration-fade);
+  }
+}
+@keyframes next-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+@keyframes next-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
 /* Every target a finger uses is at least 44px. */
 @media (pointer: coarse) {
   [data-look="next"] .shell:not(.is-narrow) {
