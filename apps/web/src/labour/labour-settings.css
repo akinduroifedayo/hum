@@ -59,12 +59,13 @@
   display: block;
 }
 .labour-rate-table .cost-no-rate {
-  border-radius: var(--radius-pill);
-  background: var(--signal-amber-bg);
-  padding-inline: var(--space-unit);
-}
-.labour-rate-table thead {
-  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 18px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
 }
 
 .labour-defaults {
@@ -342,7 +343,7 @@
   cursor: pointer;
 }
 .tsp-row:hover {
-  background: var(--bg-tray);
+  background: var(--bg-elevated);
 }
 /* A checked row: an ink border and check, never Marigold or Porcelain
    (Rollout kit picker rule, #296). */
@@ -540,12 +541,17 @@
     animation: tsp-fade-in var(--duration-fade) linear;
   }
 }
+
+.tsp-menu[data-instant] {
+  animation: none;
+}
+
+.tsp-menu.is-closing[data-instant] {
+  opacity: 0;
+}
 .labour-body .labour-search {
   margin: 12px 0;
   width: min(100%, 340px);
-}
-.labour-body .labour-rate-table thead {
-  background: var(--bg-tray);
 }
 .labour-body .labour-rate-table tbody tr:hover {
   background: var(--bg-elevated);

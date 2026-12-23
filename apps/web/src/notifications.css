@@ -244,9 +244,10 @@
   .notif-waiting-row:hover,
   .notif-updates:hover,
   .notif-item-open:hover {
-    background: var(--bg-tray);
+    background: var(--bg-elevated);
   }
 }
+/* After the hover, which weighs the same: a held mouse is also over the row. */
 .notif-row-main:active,
 .notif-waiting-row:active,
 .notif-item-open:active {
@@ -651,12 +652,6 @@
   position: sticky;
   top: 0;
   z-index: 1;
-  padding-block: var(--space-sm);
-  font-size: var(--type-meta-size);
-  font-weight: 500;
-  color: var(--text-secondary);
-  background: var(--bg-sheet);
-  box-shadow: 0 1px var(--border-hairline);
 }
 .notif-settings-matrix tbody th {
   font-weight: 500;
@@ -664,8 +659,13 @@
 .notif-settings-matrix tbody td {
   width: 76px;
 }
-.notif-settings-matrix tr:is(:hover, :focus-within) > :is(th[scope="row"], td) {
+.notif-settings-matrix tr:focus-within > :is(th[scope="row"], td) {
   background: var(--bg-tray);
+}
+@media (hover: hover) and (pointer: fine) {
+  .notif-settings-matrix tr:hover > :is(th[scope="row"], td) {
+    background: var(--bg-elevated);
+  }
 }
 .notif-settings-matrix .notif-follow {
   display: flex;

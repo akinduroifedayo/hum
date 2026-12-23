@@ -15,7 +15,7 @@
     --dock-width: clamp(202px, 15.4vw, 234px);
   }
   .shell:has(.dock-toggle[aria-expanded="true"]) .shell-dock {
-    background: var(--bg-elevated);
+    background: var(--rail-bg);
     border-color: var(--border-hairline);
     align-items: stretch;
     padding: 22px 14px 10px;
@@ -30,10 +30,14 @@
     flex-direction: row;
     gap: 12px;
     width: 100%;
-    min-height: 40px;
     text-align: start;
     border-radius: 8px;
     padding: 0 12px;
+  }
+  .shell:has(.dock-toggle[aria-expanded="true"])
+    .shell-dock
+    :is(.dock-brand, span.dock-badge) {
+    min-height: 40px;
   }
   .shell:has(.dock-toggle[aria-expanded="true"]) .dock-label {
     font: 500 14px / 1.25 var(--font-sans);
@@ -200,7 +204,8 @@
   background: var(--bg-sheet);
   border-radius: 8px;
   color: var(--text-primary);
-  font-size: 13px;
+}
+.register .wo-list-tools .audit-chip {
   font-weight: 530;
 }
 .register .wo-list-tools .is-active .audit-chip,
@@ -462,30 +467,17 @@
   }
 }
 .shell .hum-type-title-page,
+.shell .req-card .req-title,
+.shell .req-guard .req-guard-title,
 .shell h1 {
-  letter-spacing: -0.036em;
-  line-height: 1.18;
+  letter-spacing: var(--type-title-page-tracking);
+  line-height: var(--type-title-page-line-height);
 }
-.shell h2,
-.shell h3 {
-  letter-spacing: -0.018em;
+.shell :is(h2, h3) {
+  letter-spacing: var(--type-title-section-tracking);
 }
 .shell .hum-btn {
   border-radius: 8px;
-  font-weight: 550;
-}
-.shell .hum-btn--primary {
-  box-shadow:
-    inset 0 0 0 1px var(--border-hairline),
-    0 1px 2px var(--border-hairline);
-}
-.shell .hum-btn--primary:not(:disabled):active {
-  transform: scale(0.98);
-}
-@media (prefers-reduced-motion: reduce) {
-  .shell .hum-btn--primary:not(:disabled):active {
-    transform: none;
-  }
 }
 .shell .shell-icon {
   flex-shrink: 0;
@@ -493,17 +485,18 @@
 .shell .hum-input {
   border-radius: 8px;
 }
-.shell .wash-card {
-  border-radius: 12px;
-}
 .shell :is(th, .hum-type-meta) {
   font-variant-numeric: tabular-nums;
 }
-.shell .settings-item.is-current,
-.shell .person-row[aria-current="true"] {
+.shell .settings-item.is-current {
   background: var(--tab-current-bg);
   color: var(--tab-current-fg);
   border-color: transparent;
+}
+.shell .person-row[aria-current="true"] {
+  border-color: transparent;
+  background: var(--signal-focus-bg);
+  color: var(--tab-current-fg);
 }
 .shell .settings-item .shell-icon {
   flex: none;
@@ -537,7 +530,7 @@
 }
 @media (hover: hover) and (pointer: fine) {
   .shell :is(.ai-switch-row, .ai-section-link):hover {
-    background: var(--bg-tray);
+    background: var(--bg-elevated);
   }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -555,7 +548,7 @@
     }
   }
   .shell .dock-toggle:active {
-    transform: scale(0.94);
+    transform: scale(var(--press-scale));
   }
   .shell .dock-toggle {
     transition: transform 120ms ease-out;
@@ -566,13 +559,23 @@
 .dock-quick {
   display: none;
 }
+@media (min-width: 1240px) and (min-height: 660px) and (not (pointer: coarse)) {
+  .shell:has(.dock-toggle[aria-expanded="true"])
+    .shell-dock
+    :is(.dock-tile, button.dock-badge) {
+    min-height: 40px;
+  }
+  .shell:has(.dock-toggle[aria-expanded="true"]) .dock-command,
+  .dock-quick button {
+    min-height: 38px;
+  }
+}
 @media (min-width: 1240px) and (min-height: 660px) {
   .shell:has(.dock-toggle[aria-expanded="true"]) .dock-command,
   .dock-quick button {
     display: flex;
     align-items: center;
     gap: 10px;
-    min-height: 38px;
     padding: 7px 12px;
     border: 0;
     border-radius: 8px;
@@ -649,13 +652,13 @@
   padding: 0 10px;
   margin: 4px 12px 0;
   border-radius: 8px;
-  border: 1px solid var(--border-hairline);
+  border: 1px solid var(--border-control);
   background: var(--bg-sheet);
   color: var(--text-secondary);
-  min-height: 36px;
+  min-height: 32px;
 }
 .settings-find input {
-  font: 500 13px var(--font-sans);
+  font: 500 13px / 18px var(--font-sans);
   background: none;
   border: 0;
   color: var(--text-primary);
@@ -694,23 +697,21 @@
 }
 .pri-table .pri-select {
   font-weight: 560;
-  border-color: var(--border-hairline);
+  border-color: var(--border-control);
   border-radius: 7px;
 }
 .pri-table .pri-select[data-priority="1"] {
   color: var(--signal-redline-text);
-  background-color: var(--signal-redline-bg);
 }
 .pri-table .pri-select[data-priority="2"] {
   color: var(--signal-amber-text);
-  background-color: var(--signal-amber-bg);
 }
 .pri-table .pri-select option {
   background: var(--bg-sheet);
   color: var(--text-primary);
 }
 .pri-table .pri-cell:focus-within,
-.pri-table tr:focus-within th {
+.pri-table tbody tr:focus-within th {
   background: var(--register-tint);
 }
 
@@ -788,7 +789,6 @@
 .pw-sheet .pw-title {
   order: -1;
   font-weight: 660;
-  letter-spacing: -0.035em;
 }
 .pw-sheet .pw-head-top {
   gap: 22px;
@@ -819,7 +819,7 @@
   top: 0;
 }
 .pw-grid .pw-tile {
-  box-shadow: 0 1px 2px var(--border-hairline);
+  box-shadow: none;
   border-radius: 8px;
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -876,7 +876,7 @@
 }
 .shell .purchase-facts section {
   border: 1px solid var(--border-hairline);
-  border-radius: 12px;
+  border-radius: var(--radius-sheet);
   overflow: hidden;
   padding: 0;
 }
@@ -904,10 +904,6 @@
 .parts-totals-grid .parts-metric-value {
   letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
-}
-.shell .parts-list-pane .parts-result-btn[aria-current="true"] {
-  background: var(--register-tint);
-  border-color: transparent;
 }
 .shell
   .parts-list-pane
@@ -970,6 +966,9 @@ hr.list-divider {
 .asset-register .register-work .register-open-jobs:is(:hover, :focus-visible) {
   background: var(--register-tint);
 }
+.asset-register .register-work .register-open-jobs:active {
+  background: var(--bg-tray);
+}
 .shell .pmc-table thead .pmc-num button {
   background: none;
   border: none;
@@ -977,10 +976,14 @@ hr.list-divider {
   font: inherit;
   font-weight: 570;
   cursor: pointer;
-  min-height: 32px;
   line-height: 1.3;
   color: var(--text-secondary);
   white-space: normal;
+}
+@media not all and (pointer: coarse) {
+  .shell .pmc-table thead .pmc-num button {
+    min-height: 32px;
+  }
 }
 .shell .pmc-table thead .pmc-num button:is(:hover, :focus-visible),
 .shell .pmc-table thead [aria-sort] button {
@@ -1002,7 +1005,6 @@ hr.list-divider {
 }
 .shell .sites-title h1 {
   font-size: clamp(24px, 2.1vw, 32px);
-  line-height: 1.15;
 }
 .shell .sites-title p {
   max-width: 65ch;
@@ -1012,8 +1014,10 @@ hr.list-divider {
 .shell .ai-settings-grid h2,
 .shell .sites-body .hum-type-title-section {
   line-height: 1.3;
-  letter-spacing: -0.02em;
   font-size: 17px;
+}
+.shell .sites-body .hum-type-title-section {
+  letter-spacing: -0.02em;
 }
 .shell .sch-cell.is-on {
   box-shadow: none;
@@ -1050,7 +1054,7 @@ hr.list-divider {
   font-weight: 620;
 }
 .shell .audit-row.is-selected td {
-  background: var(--register-tint);
+  background: var(--signal-focus-bg);
   box-shadow: none;
 }
 .shell .person-row {
@@ -1138,9 +1142,9 @@ hr.list-divider {
   border-color: var(--border-control);
   color: var(--text-primary);
 }
-@media (min-width: 1024px) and (min-height: 680px) {
+@media (min-width: 768px) and (min-height: 680px) {
   .shell:has(> .shell-status[data-workspace]) {
-    --workspace-bar-height: 48px;
+    --workspace-bar-height: 52px;
     box-sizing: border-box;
     padding-top: var(--workspace-bar-height);
     grid-template-rows: minmax(0, 1fr);
@@ -1156,6 +1160,9 @@ hr.list-divider {
     border-top: none;
     border-bottom: 1px solid var(--border-hairline);
     font-size: 13px;
+    /* 1px over the hairline under it: 32px buttons and 20px text land on whole pixels. */
+    padding-top: 1px;
+    line-height: 20px;
   }
   .shell:has(> .shell-status[data-workspace])
     :is(
@@ -1173,11 +1180,13 @@ hr.list-divider {
     gap: 8px;
     padding: 0 10px;
   }
-  .shell-status .status-key {
-    margin-left: 24px;
-  }
   .shell:has(> .shell-status[data-workspace]) .shell-dock .dock-command {
     display: none;
+  }
+}
+@media (min-width: 1024px) and (min-height: 680px) {
+  .shell-status .status-key {
+    margin-left: 24px;
   }
   .pw-sheet .pw-head {
     padding-block: 10px;
@@ -1221,6 +1230,15 @@ hr.list-divider {
     border: 0;
     padding: 0;
     background: transparent;
+  }
+}
+@media (min-width: 768px) and (max-width: 1023px) and (min-height: 680px) {
+  .shell > .shell-status[data-workspace] {
+    gap: 14px;
+    padding-inline: 24px;
+  }
+  .shell-status .status-hint {
+    padding: 0 10px;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -1442,10 +1460,12 @@ button.quick-line:enabled:is(:hover, :focus-visible) {
   border-radius: 8px;
   flex-shrink: 0;
 }
-@media (min-width: 1024px) and (min-height: 680px) {
+@media (min-width: 768px) and (min-height: 680px) {
   .shell:has(> .work-board-bar):has(> .shell-status[data-workspace]) {
     grid-template-rows: auto minmax(0, 1fr);
   }
+}
+@media (min-width: 1024px) and (min-height: 680px) {
   .pw-sheet .pw-head {
     padding-inline: clamp(16px, 2vw, 32px);
   }
@@ -1505,4 +1525,26 @@ button.quick-line:enabled:is(:hover, :focus-visible) {
   from {
     opacity: 0.7;
   }
+}
+/* A row under a held mouse. The press is the darkest ground a row's words sit
+   on, so a green state there takes a deeper green and still reads at 4.5:1.
+   These rows have no fade: as the mouse lets go, the words would take their
+   resting colour while the ground was still the pressed one. */
+.shell {
+  --clear-text-held: color-mix(
+    in srgb,
+    var(--signal-clear-text) 75%,
+    var(--text-primary)
+  );
+}
+.shell :is(.parts-result-btn, .inbox-row):active {
+  --signal-clear-text: var(--clear-text-held);
+}
+/* The chosen one is pressed over its own fill, darker again: its quieter words
+   take full ink. */
+.shell
+  :is(.parts-result-btn[aria-current="true"], .inbox-row.is-selected):active {
+  --text-secondary: var(--text-primary);
+  --text-muted: var(--text-primary);
+  background-image: linear-gradient(var(--nav-press-bg), var(--nav-press-bg));
 }

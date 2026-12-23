@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/web";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { markMotion } from "@/menu.tsx";
 import { Icon } from "./Icon.tsx";
 export function QuickView({
   label,
@@ -71,6 +72,7 @@ export function QuickView({
           const show = event.newState === "open";
           setOpen(show);
           if (!show || !anchor.current) return;
+          markMotion(event.currentTarget);
           const rect = anchor.current.getBoundingClientRect();
           const above = rect.top > window.innerHeight - rect.bottom;
           const width = Math.min(340, window.innerWidth - 24);

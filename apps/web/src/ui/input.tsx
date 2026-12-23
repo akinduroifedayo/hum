@@ -40,8 +40,8 @@ import { Label } from "./label.tsx";
  * hover, `--text-primary` edge plus Hum's focus ring while focused (any
  * focus: a text field always shows where typing goes, as `.hum-input`
  * does), a `--signal-redline` edge while invalid, the 0.45 disabled fade,
- * and a hairline edge on the elevated fill when read-only. Colour changes
- * are instant (no transitions).
+ * and the same resting edge on the elevated fill when read-only. Colour
+ * changes are instant (no transitions).
  *
  * Field layout follows *Field labels (web)*: label, control, error, help in
  * a 6px stack. Both lines show while invalid (error first; the error does not
@@ -181,8 +181,10 @@ const inputStyles = {
     "data-focus-within:not-data-invalid:border-text-primary data-focus-within:ui-focus-ring",
     "ui-focus:not-data-invalid:border-text-primary ui-focus:ui-focus-ring",
     "data-invalid:border-border-error-default",
-    "data-readonly:border-hairline data-readonly:bg-input-disabled-background data-readonly:text-text-secondary",
+    "data-readonly:bg-input-disabled-background data-readonly:text-text-secondary",
     "ui-disabled",
+    // A read-only field keeps its 3:1 outline while its form saves.
+    "data-readonly:data-disabled:opacity-100",
   ].join(" "),
 
   // 34px tall; 12px to the text (`--space-md`), as `.hum-input`.

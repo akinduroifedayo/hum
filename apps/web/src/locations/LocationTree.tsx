@@ -20,8 +20,12 @@ import { atRow, underMore } from "./menu-point.ts";
 import type { Assets } from "./useAssets.ts";
 import type { Locations } from "./useLocations.ts";
 
-const height = 28;
 const overscan = 8;
+
+/** A finger gets 44px rows. The end of workflows.css draws them. */
+function rowHeight(): number {
+  return window.matchMedia("(pointer: coarse)").matches ? 44 : 28;
+}
 
 export function LocationTree({
   locations,
@@ -44,6 +48,7 @@ export function LocationTree({
 }) {
   const { state, dispatch, editable, openMenu, startRename } = locations;
   const base = useId();
+  const height = rowHeight();
   const rowId = (id: NodeId) => `${base}-${id ?? "site"}`;
   const selected = assets.activeAsset?.id ?? state.selected;
   const selectedAt = rows.findIndex((row) => row.id === selected);
@@ -68,7 +73,7 @@ export function LocationTree({
       el.removeEventListener("scroll", sync);
       resize.disconnect();
     };
-  }, [scrolling]);
+  }, [scrolling, height]);
 
   useEffect(() => {
     const el = scrolling.current;
@@ -77,7 +82,7 @@ export function LocationTree({
     if (y < el.scrollTop) el.scrollTop = y;
     else if (y + height > el.scrollTop + el.clientHeight - 12)
       el.scrollTop = y + height - el.clientHeight + 12;
-  }, [selectedAt, scrolling]);
+  }, [selectedAt, scrolling, height]);
 
   if (assets.replayLoad === "loading") return <TreeSkeleton />;
   if (assets.replayLoad === "failed") return null;
@@ -262,10 +267,7 @@ export function LocationTree({
               }
               title={row.code ? `${row.code} · ${row.name}` : row.name}
               onClick={(event) => {
-                if (label && labelSelection && isChoiceClick(event)) {
-                  labelSelection.toggle(label);
-                  return;
-                }
+                if (isChoiceClick(event)) return;
                 choose(row);
                 onOpened?.();
               }}
@@ -292,17 +294,24 @@ export function LocationTree({
                 <span className="loc-chevron" aria-hidden="true" />
               )}
               {label && labelSelection ? (
-                <CheckboxGlyph
+                // It takes its own click: a finger near the arrow is given to
+                // whichever of the two listens for one.
+                // biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: the row holds the role and the parent keyboard controller ticks it.
+                <span
                   className={
                     labelSelection.active
                       ? "lbl-choice is-visible"
                       : "lbl-choice"
                   }
-                  state={{
-                    isSelected: labelSelection.has(label),
-                    isIndeterminate: false,
-                  }}
-                />
+                  onClick={() => labelSelection.toggle(label)}
+                >
+                  <CheckboxGlyph
+                    state={{
+                      isSelected: labelSelection.has(label),
+                      isIndeterminate: false,
+                    }}
+                  />
+                </span>
               ) : null}
               <Icon
                 id={row.asset ? "cube" : row.id === null ? "building" : "pin"}

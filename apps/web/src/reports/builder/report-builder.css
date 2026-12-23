@@ -168,7 +168,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   border: 1px solid var(--border-hairline);
-  border-radius: 14px;
+  border-radius: var(--radius-sheet);
   background: var(--bg-sheet);
 }
 
@@ -176,7 +176,7 @@
   display: grid;
   gap: var(--space-md);
   min-width: 0;
-  border-radius: 14px;
+  border-radius: var(--radius-sheet);
 }
 .rb-block-group.is-over {
   outline: 2px dashed var(--signal-focus);
@@ -206,7 +206,7 @@
   min-height: calc(var(--rb-rows, 4) * 72px);
   padding: var(--space-md);
   border: 1px solid var(--border-hairline);
-  border-radius: 14px;
+  border-radius: var(--radius-sheet);
   background: var(--bg-sheet);
 }
 .rb-block.is-selected {
@@ -279,9 +279,6 @@
   max-width: 100%;
 }
 :is(.rb-field, .rb-ask) textarea.hum-input {
-  height: auto;
-  min-height: 72px;
-  padding-block: var(--space-sm);
   resize: vertical;
 }
 :is(.rb-group, .rb-part, .rb-formula, .rb-days) {
@@ -382,21 +379,21 @@
 .rb-tone {
   justify-self: start;
   margin: 0;
-  padding: 2px var(--space-sm);
-  border-radius: var(--radius-pill);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 18px;
+  line-height: 18px;
 }
 .rb-tone.is-good {
-  background: var(--signal-clear-bg);
   color: var(--signal-clear-text);
 }
 .rb-tone.is-attention {
-  background: var(--signal-amber-bg);
   color: var(--signal-amber-text);
 }
 .rb-tone.is-critical {
-  background: var(--signal-redline-bg);
   color: var(--signal-redline-text);
 }
 .rb-chart {
@@ -503,7 +500,7 @@
   width: 288px;
   max-height: calc(100dvh - 32px);
   border: 1px solid var(--border-hairline);
-  border-radius: 14px;
+  border-radius: var(--radius-sheet);
   background: var(--bg-sheet);
   color: var(--text-primary);
 }
@@ -558,7 +555,6 @@
   margin: 0;
   padding: 0;
   border-width: 0 0 0 1px;
-  border-radius: 0;
   box-shadow: var(--shadow-modal);
   transition: transform var(--duration-drawer) var(--ease-drawer);
 }

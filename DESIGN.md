@@ -5,26 +5,26 @@ colors:
   rail-chrome: "#F4F6FA"
   alabaster-tray: "#F4F6FA"
   ceramic-sheet: "#FFFFFF"
-  elevated: "#F9FAFC"
+  elevated: "#F8F9FC"
   ios-ground: "#F4F6FA"
   porcelain-hold: "#F4F6FA"
   ink-primary: "#192239"
-  ink-secondary: "#606D83"
-  ink-muted: "#606D83"
+  ink-secondary: "#5A667B"
+  ink-muted: "#5A667B"
   ink-focus: "#304FD3"
-  control-line: "#7C8089"
+  control-line: "#7C879E"
   hairline-light: "#E3E7ED"
-  strong-line-light: "rgba(20, 22, 28, 0.16)"
-  sidebar-label: "#606D83"
+  strong-line-light: "#C2C9D6"
+  sidebar-label: "#5A667B"
   dark-ground: "#10151F"
   dark-sheet: "#161D2A"
-  dark-elevated: "#1B1E24"
+  dark-elevated: "#1C2433"
   ink-dark-primary: "#EFF4FF"
   ink-dark-secondary: "#ADBBD2"
   ink-dark-muted: "#ADBBD2"
-  control-line-dark: "#7C8089"
+  control-line-dark: "#6E7C98"
   hairline-dark: "#2D3749"
-  strong-line-dark: "rgba(255, 255, 255, 0.16)"
+  strong-line-dark: "#4A566C"
   action-label: "#FFFFFF"
   blue-action: "#304FD3"
   blue-action-dark: "#304FD3"
@@ -35,15 +35,15 @@ colors:
   cobalt-signal: "#304FD3"
   cobalt-dark: "#2563EB"
   cobalt-dark-ink: "#9CB6FF"
-  cobalt-tint: "#E9EEFF"
-  cobalt-dark-tint: "#24365F"
+  cobalt-tint: "#EAEFFF"
+  cobalt-dark-tint: "#20304F"
   interlock-clear: "#067D51"
-  interlock-clear-ink: "#03734A"
+  interlock-clear-ink: "#057A4F"
   interlock-clear-dark-ink: "#5ED99E"
   interlock-clear-tint: "#E6F9EE"
   interlock-clear-dark-tint: "#0D2B1C"
-  safety-amber: "#985704"
-  safety-amber-ink: "#985704"
+  safety-amber: "#8F5000"
+  safety-amber-ink: "#8F5000"
   safety-amber-dark-ink: "#FEB674"
   safety-amber-tint: "#FEF3E9"
   safety-amber-dark-tint: "#36210D"
@@ -55,39 +55,39 @@ colors:
 typography:
   title-page:
     fontFamily: "Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
-    fontSize: "26px"
-    fontWeight: 700
-    lineHeight: 1.15
-    letterSpacing: "0em"
+    fontSize: "24px"
+    fontWeight: 600
+    lineHeight: 1.3333
+    letterSpacing: "-0.022em"
   title-section:
     fontFamily: "Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
-    fontSize: "15px"
+    fontSize: "14px"
     fontWeight: 600
-    lineHeight: 1.33
-    letterSpacing: "-0.015em"
+    lineHeight: 1.4286
+    letterSpacing: "-0.006em"
   row-title:
     fontFamily: "Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
-    fontSize: "13px"
-    fontWeight: 600
-    lineHeight: 1.38
+    fontSize: "14px"
+    fontWeight: 500
+    lineHeight: 1.4286
     letterSpacing: "0em"
   body:
     fontFamily: "Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
-    fontSize: "13px"
+    fontSize: "14px"
     fontWeight: 400
-    lineHeight: 1.38
+    lineHeight: 1.4286
     letterSpacing: "0em"
   meta:
     fontFamily: "Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
-    fontSize: "11px"
-    fontWeight: 500
-    lineHeight: 1.36
-    letterSpacing: "0.01em"
+    fontSize: "12.5px"
+    fontWeight: 400
+    lineHeight: 1.44
+    letterSpacing: "0em"
   pill:
     fontFamily: "Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
-    fontSize: "12px"
-    fontWeight: 600
-    lineHeight: 1.33
+    fontSize: "12.5px"
+    fontWeight: 500
+    lineHeight: 1.44
     letterSpacing: "0em"
   telemetry:
     fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace"
@@ -106,6 +106,8 @@ rounded:
   action: "12px"
   sheet: "14px"
   pill: "9999px"
+  web-action: "8px"
+  web-sheet: "10px"
 spacing:
   unit: "4px"
   sm: "8px"
@@ -253,7 +255,7 @@ Every value goes into `packages/tokens` before a screen uses it, for the theme c
 | Line | `--border-hairline` | `#E3E7ED` | `#2D3749` |
 | Header rule | `--header-rule` (new) | `#D0D6E0` | `#3B475C` |
 | Button outline | `--border-strong` | `#C2C9D6` | `#4A566C` |
-| Field outline | `--border-control` | `#838EA3` | `#6A7893` |
+| Field outline | `--border-control` | `#7C879E` | `#6E7C98` |
 | Selected row | `--signal-focus-bg`, `--tab-current-bg` | `#EAEFFF` | `#20304F` |
 | Link, selected mark | `--link-fg` (new) | `#304FD3` | `#9CB6FF` |
 | Waiting, as text | `--signal-amber-text` | `#8F5000` | `#FEB674` |
@@ -1592,67 +1594,69 @@ Ratios are WCAG 2.x, computed from the token values below; `packages/tokens/test
 | --bg-ground w/ ink | light | #192239 | #F4F6FA | `14.60:1` |
 | --bg-ground w/ ink | dark | #EFF4FF | #10151F | `16.58:1` |
 | --bg-dock w/ ink | light | #192239 | #F4F6FA | `14.60:1` |
-| --bg-dock w/ ink | dark | #EFF4FF | #0F1117 | `17.12:1` |
+| --bg-dock w/ ink | dark | #EFF4FF | #0B0F18 | `17.39:1` |
 | --bg-inverse w/ white | light | #FFFFFF | #14161C | `18.08:1` |
 | --bg-inverse w/ white | dark | #FFFFFF | #090B0F | `19.69:1` |
 | --bg-tray w/ ink | light | #192239 | #F4F6FA | `14.60:1` |
 | --bg-tray w/ ink | dark | #EFF4FF | #10151F | `16.58:1` |
 | --bg-sheet w/ ink | light | #192239 | #FFFFFF | `15.80:1` |
 | --bg-sheet w/ ink | dark | #EFF4FF | #161D2A | `15.33:1` |
-| --bg-skeleton on ground | light | #DDDFE5 | #F4F6FA | `1.23:1` |
-| --bg-skeleton on ground | dark | #2B2E35 | #10151F | `1.34:1` |
-| --bg-skeleton on sheet | light | #DDDFE5 | #FFFFFF | `1.33:1` |
-| --bg-skeleton on sheet | dark | #2B2E35 | #161D2A | `1.24:1` |
-| --bg-skeleton on elevated | light | #DDDFE5 | #F9FAFC | `1.28:1` |
-| --bg-skeleton on elevated | dark | #2B2E35 | #1B1E24 | `1.23:1` |
-| --bg-elevated w/ ink | light | #192239 | #F9FAFC | `15.13:1` |
-| --bg-elevated w/ ink | dark | #EFF4FF | #1B1E24 | `15.15:1` |
+| --bg-skeleton on ground | light | #E3E7ED | #F4F6FA | `1.15:1` |
+| --bg-skeleton on ground | dark | #2D3749 | #10151F | `1.53:1` |
+| --bg-skeleton on sheet | light | #E3E7ED | #FFFFFF | `1.24:1` |
+| --bg-skeleton on sheet | dark | #2D3749 | #161D2A | `1.41:1` |
+| --bg-skeleton on elevated | light | #E3E7ED | #F8F9FC | `1.18:1` |
+| --bg-skeleton on elevated | dark | #2D3749 | #1C2433 | `1.30:1` |
+| --bg-elevated w/ ink | light | #192239 | #F8F9FC | `15.01:1` |
+| --bg-elevated w/ ink | dark | #EFF4FF | #1C2433 | `14.12:1` |
 | --hold-panel-bg w/ ink | light | #192239 | #F4F6FA | `14.60:1` |
 | --hold-panel-bg w/ ink | dark | #EFF4FF | #161D2A | `15.33:1` |
-| --text-secondary on sheet | light | #606D83 | #FFFFFF | `5.23:1` |
+| --text-secondary on sheet | light | #5A667B | #FFFFFF | `5.80:1` |
 | --text-secondary on sheet | dark | #ADBBD2 | #161D2A | `8.70:1` |
-| --text-secondary on tray | light | #606D83 | #F4F6FA | `4.84:1` |
+| --text-secondary on tray | light | #5A667B | #F4F6FA | `5.36:1` |
 | --text-secondary on tray | dark | #ADBBD2 | #10151F | `9.41:1` |
-| --text-muted on sheet | light | #606D83 | #FFFFFF | `5.23:1` |
+| --text-muted on sheet | light | #5A667B | #FFFFFF | `5.80:1` |
 | --text-muted on sheet | dark | #ADBBD2 | #161D2A | `8.70:1` |
-| --text-muted on tray | light | #606D83 | #F4F6FA | `4.84:1` |
+| --text-muted on tray | light | #5A667B | #F4F6FA | `5.36:1` |
 | --text-muted on tray | dark | #ADBBD2 | #10151F | `9.41:1` |
-| --text-muted on elevated | light | #606D83 | #F9FAFC | `5.01:1` |
-| --text-muted on elevated | dark | #ADBBD2 | #1B1E24 | `8.60:1` |
-| --border-control on sheet | light | #7C8089 | #FFFFFF | `3.96:1` |
-| --border-control on sheet | dark | #7C8089 | #161D2A | `4.27:1` |
-| --border-control on tray | light | #7C8089 | #F4F6FA | `3.66:1` |
-| --border-control on tray | dark | #7C8089 | #10151F | `4.62:1` |
-| --border-control on elevated | light | #7C8089 | #F9FAFC | `3.79:1` |
-| --border-control on elevated | dark | #7C8089 | #1B1E24 | `4.22:1` |
+| --text-muted on elevated | light | #5A667B | #F8F9FC | `5.51:1` |
+| --text-muted on elevated | dark | #ADBBD2 | #1C2433 | `8.01:1` |
+| --border-control on sheet | light | #7C879E | #FFFFFF | `3.61:1` |
+| --border-control on sheet | dark | #6E7C98 | #161D2A | `4.02:1` |
+| --border-control on tray | light | #7C879E | #F4F6FA | `3.34:1` |
+| --border-control on tray | dark | #6E7C98 | #10151F | `4.35:1` |
+| --border-control on elevated | light | #7C879E | #F8F9FC | `3.43:1` |
+| --border-control on elevated | dark | #6E7C98 | #1C2433 | `3.70:1` |
+| --border-control on focus tint | light | #7C879E | #EAEFFF | `3.14:1` |
+| --border-control on focus tint | dark | #6E7C98 | #20304F | `3.13:1` |
 | --focus-ring on sheet | light | #304FD3 | #FFFFFF | `6.59:1` |
-| --focus-ring on sheet | dark | #60A5FA | #161D2A | `6.64:1` |
-| --focus-ring on its gap | light | #304FD3 | #F4F2ED | `5.89:1` |
+| --focus-ring on sheet | dark | #9CB6FF | #161D2A | `8.48:1` |
+| --focus-ring on its gap | light | #304FD3 | #FFFFFF | `6.59:1` |
 | --focus-ring-on-dock | light | #304FD3 | #F4F6FA | `6.09:1` |
-| --focus-ring-on-dock | dark | #60A5FA | #0F1117 | `7.42:1` |
-| --nav-fg on dock | light | #606D83 | #F4F6FA | `4.84:1` |
-| --nav-fg on dock | dark | #ADBBD2 | #0F1117 | `9.72:1` |
+| --focus-ring-on-dock | dark | #9CB6FF | #0B0F18 | `9.63:1` |
+| --nav-fg on dock | light | #5A667B | #F4F6FA | `5.36:1` |
+| --nav-fg on dock | dark | #ADBBD2 | #0B0F18 | `9.87:1` |
 | --nav-current fg on bg | light | #FFFFFF | #304FD3 | `6.59:1` |
 | --nav-current fg on bg | dark | #FFFFFF | #3658D6 | `5.96:1` |
-| --tab-current fg on bg | light | #304FD3 | #E9EEFF | `5.70:1` |
-| --tab-current fg on bg | dark | #9CB6FF | #24365F | `5.97:1` |
+| --tab-current fg on bg | light | #304FD3 | #EAEFFF | `5.74:1` |
+| --tab-current fg on bg | dark | #9CB6FF | #20304F | `6.60:1` |
 | --signal-focus on sheet | light | #304FD3 | #FFFFFF | `6.59:1` |
 | --signal-focus on sheet | dark | #9CB6FF | #161D2A | `8.48:1` |
-| --signal-focus on focus tint | light | #304FD3 | #E9EEFF | `5.70:1` |
-| --signal-focus on focus tint | dark | #9CB6FF | #24365F | `5.97:1` |
+| --signal-focus on focus tint | light | #304FD3 | #EAEFFF | `5.74:1` |
+| --signal-focus on focus tint | dark | #9CB6FF | #20304F | `6.60:1` |
 | --btn-primary fg on bg | light | #FFFFFF | #304FD3 | `6.59:1` |
 | --btn-primary fg on bg | dark | #FFFFFF | #304FD3 | `6.59:1` |
 | --signal-clear UI on sheet | light | #067D51 | #FFFFFF | `5.17:1` |
-| --signal-clear-text on sheet | light | #03734A | #FFFFFF | `5.91:1` |
+| --signal-clear-text on sheet | light | #057A4F | #FFFFFF | `5.38:1` |
 | --signal-clear-text on sheet | dark | #5ED99E | #161D2A | `9.57:1` |
-| --signal-clear-text on tint | light | #03734A | #E6F9EE | `5.39:1` |
+| --signal-clear-text on tint | light | #057A4F | #E6F9EE | `4.91:1` |
 | --signal-clear-text on tint | dark | #5ED99E | #0D2B1C | `8.62:1` |
-| --signal-amber UI on sheet | light | #985704 | #FFFFFF | `5.68:1` |
-| --signal-amber UI on hold panel | light | #985704 | #F4F6FA | `5.25:1` |
+| --signal-amber UI on sheet | light | #8F5000 | #FFFFFF | `6.33:1` |
+| --signal-amber UI on hold panel | light | #8F5000 | #F4F6FA | `5.85:1` |
 | --signal-amber UI on hold panel | dark | #FEB674 | #161D2A | `9.78:1` |
-| --signal-amber-text on sheet | light | #985704 | #FFFFFF | `5.68:1` |
+| --signal-amber-text on sheet | light | #8F5000 | #FFFFFF | `6.33:1` |
 | --signal-amber-text on sheet | dark | #FEB674 | #161D2A | `9.78:1` |
-| --signal-amber-text on tint | light | #985704 | #FEF3E9 | `5.19:1` |
+| --signal-amber-text on tint | light | #8F5000 | #FEF3E9 | `5.79:1` |
 | --signal-amber-text on tint | dark | #FEB674 | #36210D | `8.81:1` |
 | --signal-redline UI on sheet | light | #D73431 | #FFFFFF | `4.75:1` |
 | --signal-redline-text on sheet | light | #B32322 | #FFFFFF | `6.60:1` |
@@ -1673,51 +1677,41 @@ Ratios are WCAG 2.x, computed from the token values below; `packages/tokens/test
   --hum-violet-700: #304FD3; --hum-violet-600: #3658D6; --hum-violet-300: #9CB6FF; --hum-violet-25: #F4F6FA;
   --hum-white: #FFFFFF;
   /* Hum Blue surfaces, actions and labels */
-  --hum-register-ink: #192239; --hum-register-slate: #606D83; --hum-register-paper: #F4F6FA;
-  --hum-register-line: #E3E7ED; --hum-register-blue: #304FD3; --hum-register-sky: #E9EEFF;
-  --hum-register-night: #10151F; --hum-register-panel: #161D2A; --hum-register-steel: #2D3749;
-  --hum-register-mist: #ADBBD2; --hum-register-ice: #EFF4FF; --hum-register-glow: #9CB6FF; --hum-register-deep: #24365F;
+  --hum-register-ink: #192239; --hum-register-paper: #F4F6FA; --hum-register-line: #E3E7ED;
+  --hum-register-blue: #304FD3; --hum-register-night: #10151F; --hum-register-panel: #161D2A;
+  --hum-register-steel: #2D3749; --hum-register-mist: #ADBBD2; --hum-register-ice: #EFF4FF;
+  --hum-register-glow: #9CB6FF;
   /* Graphite neutrals (OKLCH hue 268) */
-  --hum-graphite-0: #FFFFFF; --hum-graphite-25: #F9FAFC; --hum-graphite-50: #F3F4F8; --hum-graphite-100: #ECEEF2;
-  --hum-graphite-200: #DDDFE5; --hum-graphite-250: #D2D4DA; --hum-graphite-300: #C1C4CB; --hum-graphite-350: #B4B7BF;
-  --hum-graphite-400: #9B9EA6; --hum-graphite-500: #7C8089; --hum-graphite-600: #656972; --hum-graphite-700: #4C5059;
-  --hum-graphite-800: #2B2E35; --hum-graphite-850: #1B1E24; --hum-graphite-900: #14161C; --hum-graphite-925: #0F1117;
-  --hum-graphite-950: #090B0F; --hum-graphite-975: #050609;
-  /* Brand neutrals: the hold panel and the light focus ring */
-  --hum-porcelain-100: #F4F2ED; --hum-ink-900: #17161B;
+  --hum-graphite-50: #F3F4F8; --hum-graphite-900: #14161C; --hum-graphite-950: #090B0F;
+  /* Brand ink */
+  --hum-ink-900: #17161B;
   /* Signals: fill, text and tint per theme */
-  --hum-clear-fill: #067D51; --hum-clear-text: #03734A; --hum-clear-text-dark: #5ED99E; --hum-clear-tint: #E6F9EE;
-  --hum-clear-tint-dark: #0D2B1C; --hum-amber-fill: #FEA247; --hum-amber-text: #985704; --hum-amber-text-dark: #FEB674;
-  --hum-amber-tint: #FEF3E9; --hum-amber-tint-dark: #36210D; --hum-redline-fill: #D73431;
-  --hum-redline-fill-hover: #C52C2A; --hum-redline-text: #B32322; --hum-redline-text-dark: #FEA69C;
-  --hum-redline-tint: #FFEDEB; --hum-redline-tint-dark: #391A17; --hum-focus-fill: #2154D8; --hum-focus-text: #1F4FCC;
-  --hum-focus-text-dark: #A2C1FE; --hum-focus-tint: #EEF4FF; --hum-focus-tint-dark: #152341;
-  /* The dark focus ring and the ring on the dock; the dark scale picker */
+  --hum-clear-fill: #067D51; --hum-clear-text-dark: #5ED99E; --hum-clear-tint: #E6F9EE; --hum-clear-tint-dark: #0D2B1C;
+  --hum-amber-text-dark: #FEB674; --hum-amber-tint: #FEF3E9; --hum-amber-tint-dark: #36210D;
+  --hum-redline-fill: #D73431; --hum-redline-fill-hover: #C52C2A; --hum-redline-text: #B32322;
+  --hum-redline-text-dark: #FEA69C; --hum-redline-tint: #FFEDEB; --hum-redline-tint-dark: #391A17;
+  /* The scale picker */
   --hum-cobalt-600: #2563EB; --hum-cobalt-400: #60A5FA;
   /* Capacity hatching (pattern fills, not state colour) */
   --hum-crimson-950: #3A1518; --hum-crimson-900: #4A1A1D; --hum-crimson-200: #FBD5D0; --hum-crimson-100: #FDECEA;
-  /* Chart data series (chart marks only, never status) */
-  --hum-iris-600: #5B45C2; --hum-iris-300: #9C88F2;
 
   /* Semantic (Light Daylight) */
   --bg-ground: var(--hum-register-paper); --bg-dock: var(--hum-violet-25); --bg-tray: var(--hum-register-paper);
-  --bg-sheet: var(--hum-graphite-0); --bg-elevated: var(--hum-graphite-25); --bg-skeleton: var(--hum-graphite-200);
+  --bg-sheet: var(--hum-white); --bg-elevated: #F8F9FC; --bg-skeleton: var(--hum-register-line);
   --bg-inverse: var(--hum-graphite-900);
-  --text-primary: var(--hum-register-ink); --text-secondary: var(--hum-register-slate);
-  --text-muted: var(--hum-register-slate); --text-on-fill: var(--hum-white);
-  --border-hairline: var(--hum-register-line); --border-strong: rgba(20, 22, 28, 0.16);
-  --border-control: var(--hum-graphite-500);
-  --focus-ring: var(--hum-register-blue); --focus-ring-gap: var(--hum-porcelain-100);
-  --focus-ring-on-dock: var(--focus-ring);
+  --text-primary: var(--hum-register-ink); --text-secondary: #5A667B; --text-muted: var(--text-secondary);
+  --text-on-fill: var(--hum-white);
+  --link-fg: var(--hum-register-blue);
+  --border-hairline: var(--hum-register-line); --border-strong: #C2C9D6; --border-control: #7C879E;
+  --header-rule: #D0D6E0;
+  --focus-ring: var(--hum-register-blue); --focus-ring-gap: var(--hum-white); --focus-ring-on-dock: var(--focus-ring);
   --brand-violet: var(--hum-violet-700);
-  --signal-focus: var(--hum-register-blue); --signal-focus-bg: var(--hum-register-sky);
-  --signal-clear: var(--hum-clear-fill); --signal-clear-text: var(--hum-clear-text);
-  --signal-clear-bg: var(--hum-clear-tint);
-  --signal-amber: var(--hum-amber-text); --signal-amber-text: var(--hum-amber-text);
-  --signal-amber-bg: var(--hum-amber-tint);
+  --signal-focus: var(--hum-register-blue); --signal-focus-bg: #EAEFFF;
+  --signal-clear: var(--hum-clear-fill); --signal-clear-text: #057A4F; --signal-clear-bg: var(--hum-clear-tint);
+  --signal-amber: var(--signal-amber-text); --signal-amber-text: #8F5000; --signal-amber-bg: var(--hum-amber-tint);
   --signal-redline: var(--hum-redline-fill); --signal-redline-text: var(--hum-redline-text);
   --signal-redline-bg: var(--hum-redline-tint);
-  --data-series-1: var(--hum-iris-600); --data-last-period: var(--hum-graphite-500);
+  --data-series-1: var(--hum-register-blue); --data-last-period: #6C86E6; --data-limit: #B4690E;
 
   /* Component */
   --btn-primary-bg: var(--hum-register-blue); --btn-primary-fg: var(--hum-white);
@@ -1725,44 +1719,59 @@ Ratios are WCAG 2.x, computed from the token values below; `packages/tokens/test
   --nav-fg: var(--text-secondary); --nav-current-bg: var(--brand-violet); --nav-current-fg: var(--text-on-fill);
   --nav-hairline: rgba(48, 79, 211, 0.1); --nav-hover-bg: rgba(48, 79, 211, 0.06);
   --nav-press-bg: rgba(48, 79, 211, 0.1);
-  --tab-current-bg: var(--hum-register-sky); --tab-current-fg: var(--hum-violet-700);
+  --rail-bg: var(--hum-register-ink); --rail-count-bg: var(--hum-redline-fill); --rail-count-fg: var(--hum-white);
+  --tab-current-bg: var(--signal-focus-bg); --tab-current-fg: var(--hum-violet-700);
   --hold-panel-bg: var(--hum-register-paper);
   --interlock-blocked-bg: var(--signal-amber-bg); --interlock-blocked-border: rgba(152, 87, 4, 0.35);
   --capacity-over-a: var(--hum-crimson-200); --capacity-over-b: var(--hum-crimson-100);
 
-  /* Wash and lift (Pass 2 look) */
-  --wash-page: linear-gradient(180deg, rgba(48, 79, 211, 0.09) 0px, rgba(48, 79, 211, 0.054) 150px, rgba(48, 79, 211, 0) 320px);
+  /* Flat panels: no wash, no resting shadow */
+  --shadow-sheet: none;
+  --wash-page: none;
   --lift-bg: var(--bg-sheet);
-  --lift-shadow: 0 0 0 1px rgba(48, 79, 211, 0.08), 0 1px 2px rgba(20, 22, 28, 0.05), 0 10px 28px rgba(48, 79, 211, 0.08);
+  --lift-shadow: 0 0 0 1px var(--border-hairline);
 }
 
 [data-theme="dark"] {
-  --bg-ground: var(--hum-register-night); --bg-dock: var(--hum-graphite-925); --bg-tray: var(--hum-register-night);
-  --bg-sheet: var(--hum-register-panel); --bg-elevated: var(--hum-graphite-850); --bg-skeleton: var(--hum-graphite-800);
+  --bg-ground: var(--hum-register-night); --bg-dock: var(--rail-bg); --bg-tray: var(--hum-register-night);
+  --bg-sheet: var(--hum-register-panel); --bg-elevated: #1C2433; --bg-skeleton: var(--hum-register-steel);
   --bg-inverse: var(--hum-graphite-950);
   --text-primary: var(--hum-register-ice); --text-secondary: var(--hum-register-mist);
-  --text-muted: var(--hum-register-mist);
-  --border-hairline: var(--hum-register-steel); --border-strong: rgba(255, 255, 255, 0.16);
-  --focus-ring: var(--hum-cobalt-400); --focus-ring-gap: var(--bg-sheet);
+  --link-fg: var(--hum-register-glow);
+  --border-hairline: var(--hum-register-steel); --border-strong: #4A566C; --border-control: #6E7C98;
+  --header-rule: #3B475C;
+  --focus-ring: var(--hum-register-glow); --focus-ring-gap: var(--bg-sheet);
   --brand-violet: var(--hum-violet-600);
-  --signal-focus: var(--hum-register-glow); --signal-focus-bg: var(--hum-register-deep);
+  --signal-focus: var(--hum-register-glow); --signal-focus-bg: #20304F;
   --signal-clear: var(--hum-clear-text-dark); --signal-clear-text: var(--hum-clear-text-dark);
   --signal-clear-bg: var(--hum-clear-tint-dark);
-  --signal-amber: var(--hum-amber-text-dark); --signal-amber-text: var(--hum-amber-text-dark);
-  --signal-amber-bg: var(--hum-amber-tint-dark);
+  --signal-amber-text: var(--hum-amber-text-dark); --signal-amber-bg: var(--hum-amber-tint-dark);
   --signal-redline: var(--hum-redline-text-dark); --signal-redline-text: var(--hum-redline-text-dark);
   --signal-redline-bg: var(--hum-redline-tint-dark);
-  --btn-primary-bg: var(--hum-register-blue); --btn-primary-hover-overlay: rgba(255, 255, 255, 0.08);
+  --btn-primary-hover-overlay: rgba(255, 255, 255, 0.08);
   --nav-hairline: rgba(156, 182, 255, 0.1); --nav-hover-bg: rgba(255, 255, 255, 0.08);
   --nav-press-bg: rgba(255, 255, 255, 0.12);
-  --tab-current-bg: var(--hum-register-deep); --tab-current-fg: var(--hum-violet-300);
+  --rail-bg: #0B0F18;
+  --tab-current-fg: var(--hum-violet-300);
   --hold-panel-bg: var(--hum-register-panel);
   --interlock-blocked-border: rgba(254, 182, 116, 0.42);
   --capacity-over-a: var(--hum-crimson-900); --capacity-over-b: var(--hum-crimson-950);
-  --data-series-1: var(--hum-iris-300); --data-last-period: var(--hum-graphite-600);
-  --wash-page: linear-gradient(180deg, rgba(54, 88, 214, 0.22) 0px, rgba(54, 88, 214, 0.12) 150px, rgba(54, 88, 214, 0) 340px);
-  --lift-bg: var(--bg-elevated);
-  --lift-shadow: inset 0 1px 0 #9CB6FF, 0 0 0 1px rgba(255, 255, 255, 0.1);
+  --data-series-1: var(--hum-register-glow); --data-last-period: #5B78C4; --data-limit: var(--hum-amber-text-dark);
+}
+
+/* The navy rail and what it holds, from 768px */
+.shell-dock {
+  --nav-fg: #B9C4DA; --nav-hover-bg: rgba(255, 255, 255, 0.08); --nav-press-bg: rgba(255, 255, 255, 0.14);
+  --nav-hairline: rgba(255, 255, 255, 0.12);
+  --text-secondary: var(--nav-fg); --text-muted: var(--nav-fg); --text-primary: var(--hum-white);
+  --tab-current-fg: var(--hum-white); --tab-current-bg: #304A94;
+  --bg-elevated: rgba(255, 255, 255, 0.08); --bg-sheet: rgba(255, 255, 255, 0.08);
+  --border-hairline: rgba(255, 255, 255, 0.12); --border-strong: rgba(255, 255, 255, 0.2);
+  --focus-ring-on-dock: var(--hum-white); --focus-ring-gap: var(--rail-bg);
+}
+
+[data-theme="dark"] .shell-dock {
+  --tab-current-bg: #263A70;
 }
 ```
 
@@ -1770,17 +1779,17 @@ Ratios are WCAG 2.x, computed from the token values below; `packages/tokens/test
 // theme.ts — Expo / React Native 1:1 token map
 export const humTheme = {
   light: {
-    canvas: '#F4F6FA', surface: '#FFFFFF', surfaceSubtle: '#F4F6FA', surfaceElevated: '#F9FAFC', dock: '#F4F6FA',
-    textPrimary: '#192239', textSecondary: '#606D83', textMuted: '#606D83', hairline: '#E3E7ED',
-    ctaPrimaryBg: '#304FD3', ctaPrimaryFg: '#FFFFFF', focus: '#304FD3', focusBg: '#E9EEFF',
-    clear: '#067D51', clearText: '#03734A', clearBg: '#E6F9EE',
-    amber: '#985704', amberText: '#985704', amberBg: '#FEF3E9',
+    canvas: '#F4F6FA', surface: '#FFFFFF', surfaceSubtle: '#F4F6FA', surfaceElevated: '#F8F9FC', dock: '#F4F6FA',
+    textPrimary: '#192239', textSecondary: '#5A667B', textMuted: '#5A667B', hairline: '#E3E7ED',
+    ctaPrimaryBg: '#304FD3', ctaPrimaryFg: '#FFFFFF', focus: '#304FD3', focusBg: '#EAEFFF',
+    clear: '#067D51', clearText: '#057A4F', clearBg: '#E6F9EE',
+    amber: '#8F5000', amberText: '#8F5000', amberBg: '#FEF3E9',
     redline: '#D73431', redlineText: '#B32322', redlineBg: '#FFEDEB',
   },
   dark: {
-    canvas: '#10151F', surface: '#161D2A', surfaceSubtle: '#10151F', surfaceElevated: '#1B1E24', dock: '#0F1117',
+    canvas: '#10151F', surface: '#161D2A', surfaceSubtle: '#10151F', surfaceElevated: '#1C2433', dock: '#0B0F18',
     textPrimary: '#EFF4FF', textSecondary: '#ADBBD2', textMuted: '#ADBBD2', hairline: '#2D3749',
-    ctaPrimaryBg: '#304FD3', ctaPrimaryFg: '#FFFFFF', focus: '#9CB6FF', focusBg: '#24365F',
+    ctaPrimaryBg: '#304FD3', ctaPrimaryFg: '#FFFFFF', focus: '#9CB6FF', focusBg: '#20304F',
     clear: '#5ED99E', clearText: '#5ED99E', clearBg: '#0D2B1C',
     amber: '#FEB674', amberText: '#FEB674', amberBg: '#36210D',
     redline: '#FEA69C', redlineText: '#FEA69C', redlineBg: '#391A17',

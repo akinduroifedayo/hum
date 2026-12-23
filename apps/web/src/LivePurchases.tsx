@@ -30,6 +30,7 @@ import { pageHeading } from "./focus-return.ts";
 import { LiveAllocatedOrder } from "./LiveAllocatedOrder.tsx";
 import { LivePurchaseAllocations } from "./LivePurchaseAllocations.tsx";
 import { LivePurchaseDraft } from "./LivePurchaseDraft.tsx";
+import { PurchaseBadge } from "./PurchaseBadge.tsx";
 import { PurchaseOrderPage } from "./PurchaseOrderPage.tsx";
 import { PurchaseSummaryTerms } from "./Purchases.tsx";
 import type { PartsApi } from "./parts-api.ts";
@@ -698,12 +699,9 @@ export function LivePurchases({
                       </span>
                     </span>
                     <span className="parts-result-meta">
-                      <span
-                        className="purchase-badge"
-                        data-state={order.status}
-                      >
+                      <PurchaseBadge state={order.status}>
                         {w[order.status]}
-                      </span>
+                      </PurchaseBadge>
                     </span>
                     {order.first_part_name && (
                       <span className="parts-result-meta">
@@ -777,12 +775,9 @@ export function LivePurchases({
                         </span>
                       </span>
                       <span className="parts-result-meta">
-                        <span
-                          className="purchase-badge"
-                          data-state={current.status}
-                        >
+                        <PurchaseBadge state={current.status}>
                           {w[current.status]}
-                        </span>
+                        </PurchaseBadge>
                         {item.bin_name && <span>{item.bin_name}</span>}
                       </span>
                       <span className="parts-result-meta">
@@ -1006,9 +1001,9 @@ export function LivePurchases({
                   />
 
                   {quote.code && <span className="wo-code">{quote.code}</span>}
-                  <span className="purchase-badge" data-state={quote.status}>
+                  <PurchaseBadge state={quote.status}>
                     {w[quote.status]}
-                  </span>
+                  </PurchaseBadge>
                   <small>
                     {site.name} · {w.version} {quote.version}
                   </small>

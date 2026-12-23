@@ -87,6 +87,15 @@ export const openedByKeyboard = () => byKeyboard;
 export const popMotion = () => (byKeyboard ? "transition-none!" : undefined);
 
 /**
+ * The same rule for a panel that is not one of these parts. It is marked as it
+ * opens, and again as it closes if it has a way out to animate: a panel opened
+ * by mouse can close by Escape. Its own sheet gives a marked panel no motion.
+ */
+export const markMotion = (panel: Element | null) => {
+  panel?.toggleAttribute("data-instant", byKeyboard);
+};
+
+/**
  * Hum's dialogs are native `<dialog>`s in the top layer, where a panel in
  * `document.body` would sit underneath, inert. A trigger inside one portals
  * its panel into the dialog instead.

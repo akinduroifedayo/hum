@@ -189,25 +189,31 @@ describe("Record header A on the web work order page (#881)", () => {
   });
 });
 
-describe("status pill size and whole labels (#881 C6)", () => {
+describe("status size and whole labels (#881 C6)", () => {
   const badge = read("ui/badge.tsx");
+  const status = badge.match(/status: "([^"]*)"/)?.[1]?.split(" ") ?? [];
 
-  it("draws a status pill's word in Pill type, 12px / 600", () => {
-    assert.match(badge, /status: "[^"]*\btext-pill\b[^"]*"/);
-    assert.doesNotMatch(badge, /status: "[^"]*\btext-meta\b/);
-    assert.match(read("ui/theme.css"), /--text-pill: var\(--type-pill-size\);/);
-    const tokens = readFileSync(
-      new URL("../../../packages/tokens/tokens.css", import.meta.url),
-      "utf8",
-    );
-    assert.match(tokens, /--type-pill-size: 12px;/);
-    assert.match(tokens, /--type-pill-weight: 600;/);
+  it("draws a status's word at 13px / 500 on an 18px line", () => {
+    assert.ok(status.includes("text-[13px]/[18px]"));
+    assert.ok(status.includes("font-medium"));
   });
 
-  it("wraps a long label inside its pill once the pill fills its line", () => {
+  it("is an icon and a word, with no pill, fill or outline", () => {
+    assert.deepEqual(
+      status.filter((name) => /^(bg|rounded|shadow|border|p[xy]?)-/.test(name)),
+      [],
+    );
+    assert.match(badge, /amber: "text-signal-amber-text"/);
+  });
+
+  it("wraps a long label once it fills its line", () => {
     assert.match(badge, /wrap\s*\?\s*"min-w-0 whitespace-normal"/);
-    // 3px above and below: a one-line pill stays 22px, a wrapped one clears its edges.
-    assert.match(badge, /status: "[^"]*\bpy-0\.75\b[^"]*"/);
+    // A least height, not a fixed one, so the second line has room.
+    assert.ok(status.includes("min-h-4.5"));
+    assert.deepEqual(
+      status.filter((name) => /^h-/.test(name)),
+      [],
+    );
   });
 
   it("keeps the planner's Not ready label whole, wrapping when it is long", () => {

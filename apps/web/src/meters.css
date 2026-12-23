@@ -55,7 +55,6 @@
   padding-right: var(--space-unit);
 }
 .meter-table td {
-  height: 34px;
   padding-block: 2px;
 }
 .meter-table .meter-cell-name {
@@ -597,7 +596,6 @@
   .meter-table tbody td {
     border: 0;
     padding: 0;
-    height: auto;
     width: auto;
   }
   .asset-meter-table tbody tr {

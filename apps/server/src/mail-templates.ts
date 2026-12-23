@@ -1,10 +1,10 @@
 import { t } from "@hum/i18n/server";
 import type { LinkKind } from "@hum/session";
 import {
-  type ColorTokenName,
-  fontFamilies,
-  radius,
-  resolveColor,
+  type MailColorName,
+  mailColors,
+  mailFonts,
+  mailRadius,
 } from "@hum/tokens";
 import type { MailMessage } from "./mail-delivery.ts";
 
@@ -34,8 +34,7 @@ export interface NotificationEmail {
 
 const SUBJECT_MAX = 200;
 
-const color = (name: Parameters<typeof resolveColor>[1]) =>
-  resolveColor("light", name);
+const color = (name: MailColorName) => mailColors.light[name];
 
 export function notificationEmail(
   mail: NotificationEmail,
@@ -73,7 +72,7 @@ export function notificationEmail(
     "",
   ].join("\n");
 
-  const sans = fontFamilies.sans;
+  const sans = mailFonts.sans;
   const hairline = color("border-hairline");
   // i18n-ignore: email markup and inline styles; every word comes from the catalog above
   const html = `<!doctype html>
@@ -82,10 +81,10 @@ export function notificationEmail(
 <body style="margin:0;padding:0;background:${color("bg-ground")}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${color("bg-ground")}">
 <tr><td align="center" style="padding:24px 12px">
-<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:${color("bg-sheet")};border:1px solid ${hairline};border-radius:${radius.sheet}px">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:${color("bg-sheet")};border:1px solid ${hairline};border-radius:${mailRadius.sheet}px">
 <tr><td style="padding:20px 28px;border-bottom:1px solid ${hairline};font:600 13px/18px ${sans};color:${color("text-secondary")}">${escapeHtml(place)}</td></tr>
-${heading ? `<tr><td style="padding:28px 28px 0;font:600 22px/28px ${fontFamilies.display};color:${color("text-primary")}">${escapeHtml(heading)}</td></tr>\n` : ""}<tr><td style="padding:8px 28px 0;font:400 15px/22px ${sans};color:${color("text-secondary")}">${escapeHtml(whatLine)}</td></tr>
-<tr><td style="padding:24px 28px 28px"><a href="${escapeHtml(recordUrl)}" style="display:inline-block;padding:12px 20px;border-radius:${radius.action}px;background:${color("btn-primary-bg")};color:${color("btn-primary-fg")};font:600 15px/20px ${sans};text-decoration:none">${escapeHtml(open)}</a></td></tr>
+${heading ? `<tr><td style="padding:28px 28px 0;font:600 22px/28px ${mailFonts.display};color:${color("text-primary")}">${escapeHtml(heading)}</td></tr>\n` : ""}<tr><td style="padding:8px 28px 0;font:400 15px/22px ${sans};color:${color("text-secondary")}">${escapeHtml(whatLine)}</td></tr>
+<tr><td style="padding:24px 28px 28px"><a href="${escapeHtml(recordUrl)}" style="display:inline-block;padding:12px 20px;border-radius:${mailRadius.action}px;background:${color("btn-primary-bg")};color:${color("btn-primary-fg")};font:600 15px/20px ${sans};text-decoration:none">${escapeHtml(open)}</a></td></tr>
 <tr><td style="padding:16px 28px 20px;border-top:1px solid ${hairline};font:400 13px/18px ${sans};color:${color("text-muted")}">
 <p style="margin:0 0 8px">${escapeHtml(signIn)}</p>
 <p style="margin:0">${escapeHtml(why)} <a href="${escapeHtml(settingsUrl)}" style="color:${color("text-primary")}">${escapeHtml(change)}</a></p>
@@ -153,7 +152,7 @@ export function accountEmail(mail: AccountEmail): Required<MailMessage> {
     "",
   ].join("\n");
 
-  const sans = fontFamilies.sans;
+  const sans = mailFonts.sans;
   const hairline = color("border-hairline");
   // i18n-ignore: email markup and inline styles; every word comes from the catalog above
   const html = `<!doctype html>
@@ -162,11 +161,11 @@ export function accountEmail(mail: AccountEmail): Required<MailMessage> {
 <body style="margin:0;padding:0;background:${color("bg-ground")}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${color("bg-ground")}">
 <tr><td align="center" style="padding:24px 12px">
-<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:${color("bg-sheet")};border:1px solid ${hairline};border-radius:${radius.sheet}px">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:${color("bg-sheet")};border:1px solid ${hairline};border-radius:${mailRadius.sheet}px">
 <tr><td style="padding:20px 28px;border-bottom:1px solid ${hairline};font:600 13px/18px ${sans};color:${color("text-secondary")}">${escapeHtml(place)}</td></tr>
-<tr><td style="padding:28px 28px 0;font:600 22px/28px ${fontFamilies.display};color:${color("text-primary")}">${escapeHtml(subject)}</td></tr>
+<tr><td style="padding:28px 28px 0;font:600 22px/28px ${mailFonts.display};color:${color("text-primary")}">${escapeHtml(subject)}</td></tr>
 <tr><td style="padding:8px 28px 0;font:400 15px/22px ${sans};color:${color("text-secondary")}">${escapeHtml(line)}</td></tr>
-<tr><td style="padding:24px 28px 28px"><a href="${escapeHtml(linkUrl)}" style="display:inline-block;padding:12px 20px;border-radius:${radius.action}px;background:${color("btn-primary-bg")};color:${color("btn-primary-fg")};font:600 15px/20px ${sans};text-decoration:none">${escapeHtml(action)}</a></td></tr>
+<tr><td style="padding:24px 28px 28px"><a href="${escapeHtml(linkUrl)}" style="display:inline-block;padding:12px 20px;border-radius:${mailRadius.action}px;background:${color("btn-primary-bg")};color:${color("btn-primary-fg")};font:600 15px/20px ${sans};text-decoration:none">${escapeHtml(action)}</a></td></tr>
 <tr><td style="padding:16px 28px 20px;border-top:1px solid ${hairline};font:400 13px/18px ${sans};color:${color("text-muted")}">
 <p style="margin:0 0 8px">${escapeHtml(lifetime)}</p>
 <p style="margin:0">${escapeHtml(ignore)}</p>
@@ -272,7 +271,7 @@ const STATE_PILL = {
   rejected: ["bg-tray", "text-secondary"],
 } as const satisfies Record<
   RequesterEmailState,
-  readonly [ColorTokenName, ColorTokenName]
+  readonly [MailColorName, MailColorName]
 >;
 
 export function requesterDecisionEmail(
@@ -326,14 +325,14 @@ export function requesterDecisionEmail(
   ].join("\n");
 
   const [pillBg, pillFg] = STATE_PILL[mail.state];
-  const sans = fontFamilies.sans;
-  const mono = fontFamilies.mono;
+  const sans = mailFonts.sans;
+  const mono = mailFonts.mono;
   const card = rejected
-    ? `padding:14px 16px;border-left:3px solid ${color("text-secondary")};border-radius:${radius.md}px;background:${color("bg-tray")}`
-    : `padding:14px 16px;border-radius:${radius.md}px;background:${color("bg-tray")}`;
+    ? `padding:14px 16px;border-left:3px solid ${color("text-secondary")};border-radius:${mailRadius.md}px;background:${color("bg-tray")}`
+    : `padding:14px 16px;border-radius:${mailRadius.md}px;background:${color("bg-tray")}`;
   // i18n-ignore: email markup and inline styles; every word comes from the catalog above
-  const body = `<tr><td style="padding:28px 28px 0"><span class="hum-pill-${mail.state}" style="display:inline-block;padding:2px 10px;border-radius:${radius.pill}px;background:${color(pillBg)};color:${color(pillFg)};font:600 13px/18px ${sans}"><span class="hum-dot-${mail.state}" style="display:inline-block;width:6px;height:6px;margin:0 6px 1px 0;border-radius:3px;background:${color(pillFg)};vertical-align:middle"></span>${escapeHtml(pill)}</span></td></tr>
-<tr><td class="hum-primary" style="padding:12px 28px 0;font:600 22px/28px ${fontFamilies.display};color:${color("text-primary")}">${escapeHtml(headline)}</td></tr>
+  const body = `<tr><td style="padding:28px 28px 0"><span class="hum-pill-${mail.state}" style="display:inline-block;padding:2px 10px;border-radius:${mailRadius.pill}px;background:${color(pillBg)};color:${color(pillFg)};font:600 13px/18px ${sans}"><span class="hum-dot-${mail.state}" style="display:inline-block;width:6px;height:6px;margin:0 6px 1px 0;border-radius:3px;background:${color(pillFg)};vertical-align:middle"></span>${escapeHtml(pill)}</span></td></tr>
+<tr><td class="hum-primary" style="padding:12px 28px 0;font:600 22px/28px ${mailFonts.display};color:${color("text-primary")}">${escapeHtml(headline)}</td></tr>
 <tr><td style="padding:16px 28px 0"><div class="hum-tray${rejected ? " hum-slate" : ""}" style="${card}">
 <p class="${rejected ? "hum-secondary" : "hum-muted"}" style="margin:0 0 6px;font:${rejected ? "400 15px/22px" : "600 13px/18px"} ${sans};color:${color(rejected ? "text-secondary" : "text-muted")}">${escapeHtml(label)}</p>
 ${rejected ? "" : `<p class="hum-primary" style="margin:0 0 6px;font:600 15px/22px ${sans};color:${color("text-primary")}">${escapeHtml(about)}${code ? ` <span class="hum-muted" style="font:500 13px/18px ${mono};color:${color("text-muted")}">${escapeHtml(code)}</span>` : ""}</p>\n`}<p class="hum-primary" style="margin:0;font:400 15px/22px ${sans};color:${color("text-primary")}">${escapeWithBreaks(quote)}</p>
@@ -389,11 +388,11 @@ export function requesterMessageEmail(
     "",
   ].join("\n");
 
-  const sans = fontFamilies.sans;
+  const sans = mailFonts.sans;
   // i18n-ignore: email markup and inline styles; every word comes from the catalog above
-  const body = `<tr><td class="hum-primary" style="padding:28px 28px 0;font:600 22px/28px ${fontFamilies.display};color:${color("text-primary")}">${escapeHtml(heading)}</td></tr>
+  const body = `<tr><td class="hum-primary" style="padding:28px 28px 0;font:600 22px/28px ${mailFonts.display};color:${color("text-primary")}">${escapeHtml(heading)}</td></tr>
 <tr><td class="hum-secondary" style="padding:8px 28px 0;font:400 15px/22px ${sans};color:${color("text-secondary")}">${escapeHtml(wrote)}</td></tr>
-<tr><td style="padding:12px 28px 0"><div class="hum-tray" style="padding:14px 16px;border-radius:${radius.md}px;background:${color("bg-tray")}"><p class="hum-primary" style="margin:0;font:400 15px/22px ${sans};color:${color("text-primary")}">${escapeWithBreaks(mail.body)}</p></div></td></tr>
+<tr><td style="padding:12px 28px 0"><div class="hum-tray" style="padding:14px 16px;border-radius:${mailRadius.md}px;background:${color("bg-tray")}"><p class="hum-primary" style="margin:0;font:400 15px/22px ${sans};color:${color("text-primary")}">${escapeWithBreaks(mail.body)}</p></div></td></tr>
 <tr><td class="hum-secondary" style="padding:16px 28px 0;font:600 15px/22px ${sans};color:${color("text-secondary")}">${escapeHtml(status)}</td></tr>
 <tr><td style="padding:24px 28px 28px">${button(statusUrl, see)}</td></tr>`;
   return {
@@ -414,10 +413,10 @@ function link(url: string, label: string, style = ""): string {
 
 function button(url: string, label: string): string {
   // i18n-ignore: email markup and inline styles
-  return `<a class="hum-button" href="${escapeHtml(url)}" style="display:inline-block;padding:12px 20px;border-radius:${radius.action}px;background:${color("btn-primary-bg")};color:${color("btn-primary-fg")};font:600 15px/20px ${fontFamilies.sans};text-decoration:none">${escapeHtml(label)}</a>`;
+  return `<a class="hum-button" href="${escapeHtml(url)}" style="display:inline-block;padding:12px 20px;border-radius:${mailRadius.action}px;background:${color("btn-primary-bg")};color:${color("btn-primary-fg")};font:600 15px/20px ${mailFonts.sans};text-decoration:none">${escapeHtml(label)}</a>`;
 }
 
-const dark = (name: ColorTokenName) => resolveColor("dark", name);
+const dark = (name: MailColorName) => mailColors.dark[name];
 
 function darkStyle(): string {
   const pills = (Object.keys(STATE_PILL) as RequesterEmailState[])
@@ -439,7 +438,7 @@ function requesterPage(page: {
   stop: string;
   stopUrl: string;
 }): string {
-  const sans = fontFamilies.sans;
+  const sans = mailFonts.sans;
   const hairline = color("border-hairline");
   // i18n-ignore: email markup and inline styles; every word comes from the catalog
   return `<!doctype html>
@@ -448,7 +447,7 @@ function requesterPage(page: {
 <body class="hum-ground" style="margin:0;padding:0;background:${color("bg-ground")}">
 <table class="hum-ground" role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${color("bg-ground")}">
 <tr><td align="center" style="padding:24px 12px">
-<table class="hum-sheet" role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:${color("bg-sheet")};border:1px solid ${hairline};border-radius:${radius.sheet}px">
+<table class="hum-sheet" role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:${color("bg-sheet")};border:1px solid ${hairline};border-radius:${mailRadius.sheet}px">
 <tr><td class="hum-rule hum-primary" style="padding:20px 28px;border-bottom:1px solid ${hairline};font:600 13px/18px ${sans};color:${color("text-primary")}">${escapeHtml(page.place)}</td></tr>
 ${page.body}
 <tr><td class="hum-rule hum-muted" style="padding:16px 28px 20px;border-top:1px solid ${hairline};font:400 13px/18px ${sans};color:${color("text-muted")}">

@@ -76,8 +76,8 @@ button.blg-row {
   color: var(--tab-current-fg);
 }
 @media (hover: hover) and (pointer: fine) {
-  button.blg-row:not([aria-pressed="true"]):hover {
-    background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  .blg-row:hover {
+    background: var(--bg-elevated);
   }
 }
 .blg-ask {
