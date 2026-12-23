@@ -4587,9 +4587,11 @@ li[data-met="true"] .nq-check-state {
     height: 44px;
     min-height: 44px;
   }
+  /* Over the words they reach past, or those would take the tap. */
   .wo-asset-plate-name,
   .nq-fact-status > .nq-link {
-    margin-block: -12px;
+    position: relative;
+    margin-block: -10px;
   }
   .nq-tools .hum-input {
     height: 44px;

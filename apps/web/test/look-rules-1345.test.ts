@@ -868,6 +868,28 @@ describe("links under a finger", () => {
     assert.deepEqual(small, []);
   });
 
+  it("lie over the words they reach past, so the whole of it takes the tap", () => {
+    const reaching = written.filter(
+      ({ rule }) =>
+        rule.within.join() === coarse && says(rule, "margin-block", /^-/),
+    );
+    assert.ok(reaching.length > 1);
+    for (const { selector } of reaching)
+      assert.equal(shown(selector, "position", coarse), "relative", selector);
+  });
+
+  it("stop short of each other in the details of a work order", () => {
+    // Edit is centred in the heading; Status history is in the first row under it.
+    const px = (value = "") => Number.parseFloat(value);
+    const under =
+      (px(shown(".nq-details > .nq-details-head", "min-height")) - 44) / 2;
+    const padding = px(shown(".nq-facts > div", "padding"));
+    const past = px(
+      shown(".nq-fact-status > .nq-link", "margin-block", coarse),
+    );
+    assert.ok(under + padding + past >= 0, `${under} ${padding} ${past}`);
+  });
+
   it("include the picture in a row of assets", () => {
     for (const side of ["min-width", "min-height"])
       assert.equal(
