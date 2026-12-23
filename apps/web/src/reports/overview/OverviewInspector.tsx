@@ -24,6 +24,7 @@ import {
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
 import { Switch } from "@/switch.tsx";
+import { lookIsNext } from "../../look.ts";
 import { WeekSheet } from "../../planner/WeekSheet.tsx";
 import { onChoice } from "../../segments.ts";
 import { Icon } from "../../shell/Icon.tsx";
@@ -188,6 +189,10 @@ function InspectorFields({
   const id = useId();
   const set = (next: Partial<ReportOverviewSettings>) =>
     onDraft({ ...draft, ...next });
+  // The new look draws a saved area as the line it is, and keeps it saved
+  // until someone picks another type.
+  const plain = lookIsNext();
+  const style = plain && draft.style === "area" ? "line" : draft.style;
   return (
     <form
       className="rov-fields"
@@ -222,14 +227,16 @@ function InspectorFields({
         </span>
         <SegmentedControl
           aria-labelledby={`${id}-style`}
-          selectedKeys={[draft.style]}
-          onSelectionChange={onChoice((style: ReportOverviewStyle) =>
-            set({ style }),
-          )}
+          selectedKeys={[style]}
+          onSelectionChange={onChoice((picked: ReportOverviewStyle) => {
+            if (!plain || picked !== style) set({ style: picked });
+          })}
         >
-          <SegmentedControlItem id="area">
-            {t("web.reports-overview.styleArea")}
-          </SegmentedControlItem>
+          {plain ? null : (
+            <SegmentedControlItem id="area">
+              {t("web.reports-overview.styleArea")}
+            </SegmentedControlItem>
+          )}
           <SegmentedControlItem id="line">
             {t("web.reports-overview.styleLine")}
           </SegmentedControlItem>

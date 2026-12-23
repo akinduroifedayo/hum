@@ -15,9 +15,12 @@ import {
   ItemGroup,
   ItemTitle,
 } from "@/item.tsx";
+import { ChartFigures } from "../charts/chart-figures.tsx";
+import { lookIsNext } from "../look.ts";
 import { pmComplianceRateText } from "../pm-compliance-copy.ts";
 import { pmDayText, pmRangeText } from "../pms-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { overviewTicks } from "./overview/overview-model.ts";
 
 const Plot = memo(
   lazy(() => import("./CyclePlot.tsx").catch(() => ({ default: PlainPlot }))),
@@ -25,7 +28,10 @@ const Plot = memo(
 
 export type PlotProps = {
   rows: (PmCompliancePeriod & { missed: number })[];
-  ceiling: number;
+  /** The scale's figures, from zero to the top of the plot. */
+  ticks: number[];
+  /** New look: the last period ends today, so more can still fall due in it. */
+  unfinished: boolean;
 };
 
 function dates(p: PmCompliancePeriod) {
@@ -36,11 +42,12 @@ function dates(p: PmCompliancePeriod) {
 function result(p: PmCompliancePeriod) {
   return t("web.pmHistory.compare", { onTime: p.on_time, due: p.due });
 }
-function label(p: PmCompliancePeriod) {
-  return t("web.pmHistory.open", { date: dates(p), summary: result(p) });
+function label(p: PmCompliancePeriod, date: string) {
+  return t("web.pmHistory.open", { date, summary: result(p) });
 }
 
-function PlainPlot({ rows, ceiling }: PlotProps) {
+function PlainPlot({ rows, ticks, unfinished }: PlotProps) {
+  const ceiling = ticks.at(-1) ?? 1;
   return (
     <>
       <ul className="hum-chart-legend">
@@ -53,19 +60,29 @@ function PlainPlot({ rows, ceiling }: PlotProps) {
           {t("web.pmHistory.missed")}
         </li>
       </ul>
-      <div className="pmc-basic-plot" aria-hidden="true">
-        {rows.map((p) => (
-          <div key={p.from}>
-            <span
-              className="pmc-missed"
-              style={{ height: `${(100 * p.missed) / ceiling}%` }}
-            />
-            <span
-              className="pmc-met"
-              style={{ height: `${(100 * p.on_time) / ceiling}%` }}
-            />
-          </div>
-        ))}
+      <div
+        className="pmc-basic-plot"
+        style={{ "--steps": ticks.length - 1 } as CSSProperties}
+        aria-hidden="true"
+      >
+        {rows.map((p, at) => {
+          // An outline would still show around a part with nothing in it.
+          const open = unfinished && at === rows.length - 1;
+          return (
+            <div key={p.from} className={open ? "is-unfinished" : undefined}>
+              <span
+                className="pmc-missed"
+                hidden={open && p.missed === 0}
+                style={{ height: `${(100 * p.missed) / ceiling}%` }}
+              />
+              <span
+                className="pmc-met"
+                hidden={open && p.on_time === 0}
+                style={{ height: `${(100 * p.on_time) / ceiling}%` }}
+              />
+            </div>
+          );
+        })}
       </div>
     </>
   );
@@ -73,9 +90,11 @@ function PlainPlot({ rows, ceiling }: PlotProps) {
 
 export function CycleTimeline({
   periods,
+  today,
   open,
 }: {
   periods: PmCompliancePeriod[];
+  today: string;
   open: (period: PmCompliancePeriod) => void;
 }) {
   const populated = periods.filter((row) => row.due > 0);
@@ -90,10 +109,18 @@ export function CycleTimeline({
   const index = periods.indexOf(selected);
   const rate = pmComplianceShare(selected.on_time, selected.due);
 
-  const ceiling = Math.max(...rows.map((p) => p.due));
+  const peak = Math.max(...rows.map((p) => p.due));
   const start = rows[0];
   const end = rows.at(-1);
   if (!start || !end) return null;
+  const next = lookIsNext();
+  const unfinished = next && end.to === today;
+  const when = (p: PmCompliancePeriod) =>
+    unfinished && p.from === end.from
+      ? t("web.charts.valueSoFar", { value: dates(p) })
+      : dates(p);
+  const ticks = next ? overviewTicks(peak) : [0, peak];
+  const plot = { rows, ticks, unfinished };
   if (populated.length <= 4)
     return (
       <section className="pmc-history is-sparse">
@@ -105,11 +132,11 @@ export function CycleTimeline({
             <Item key={row.from} size="sm">
               <button
                 type="button"
-                aria-label={label(row)}
+                aria-label={label(row, when(row))}
                 onClick={() => open(row)}
               >
                 <ItemContent>
-                  <ItemTitle>{dates(row)}</ItemTitle>
+                  <ItemTitle>{when(row)}</ItemTitle>
                 </ItemContent>
                 <ItemActions>
                   {result(row)} <Icon id="chevron-right" size={16} />
@@ -129,9 +156,11 @@ export function CycleTimeline({
           className="pmc-history-readout"
           disabled={!selected.due}
           onClick={() => open(selected)}
-          aria-description={selected.due ? label(selected) : undefined}
+          aria-description={
+            selected.due ? label(selected, when(selected)) : undefined
+          }
         >
-          <strong>{dates(selected)}</strong>
+          <strong>{when(selected)}</strong>
           {rate !== null ? (
             <>
               <span>{result(selected)}</span>
@@ -144,12 +173,13 @@ export function CycleTimeline({
         </button>
       </div>
       <div className="pmc-plot">
-        <Suspense fallback={<PlainPlot rows={rows} ceiling={ceiling} />}>
-          <Plot rows={rows} ceiling={ceiling} />
+        <Suspense fallback={<PlainPlot {...plot} />}>
+          <Plot {...plot} />
         </Suspense>
         <div className="pmc-axis" aria-hidden="true">
-          <span>{ceiling}</span>
-          <span>0</span>
+          {ticks.toReversed().map((at) => (
+            <span key={at}>{at}</span>
+          ))}
         </div>
         <div
           className="pmc-plot-actions"
@@ -166,7 +196,7 @@ export function CycleTimeline({
             max={periods.length - 1}
             value={index}
             aria-label={t("web.pmHistory.controls")}
-            aria-valuetext={`${dates(selected)}, ${selected.due ? result(selected) : t("web.pmHistory.noDue")}`}
+            aria-valuetext={`${when(selected)}, ${selected.due ? result(selected) : t("web.pmHistory.noDue")}`}
             onChange={(e) =>
               setDay(periods[e.currentTarget.valueAsNumber]?.from ?? null)
             }
@@ -198,9 +228,76 @@ export function CycleTimeline({
               rows[Math.floor(rows.length / 2)]?.from ?? selected.from,
             )}
           </span>
-          <span>{pmDayText(end.to)}</span>
+          <span>
+            {unfinished
+              ? t("web.charts.valueSoFar", { value: pmDayText(end.to) })
+              : pmDayText(end.to)}
+          </span>
         </div>
       </div>
+      {next ? <PeriodTable rows={rows} when={when} open={open} /> : null}
     </section>
+  );
+}
+
+/** The chart's exact figures, newest first. */
+function PeriodTable({
+  rows,
+  when,
+  open,
+}: {
+  rows: PlotProps["rows"];
+  when: (period: PmCompliancePeriod) => string;
+  open: (period: PmCompliancePeriod) => void;
+}) {
+  const figures = [
+    t("web.pmHistory.onTime"),
+    t("web.pmHistory.missed"),
+    t("web.reports-overview.due"),
+    t("web.charts.rate"),
+  ];
+  return (
+    <ChartFigures
+      caption={t("web.pmHistory.controls")}
+      head={
+        <>
+          <th scope="col">{t("web.reports-overview.period")}</th>
+          {figures.map((name) => (
+            <th key={name} scope="col" className="is-number">
+              {name}
+            </th>
+          ))}
+        </>
+      }
+      rows={rows.toReversed().map((row) => {
+        const rate = pmComplianceShare(row.on_time, row.due);
+        if (rate === null)
+          return (
+            <tr key={row.from}>
+              <th scope="row">{when(row)}</th>
+              <td colSpan={figures.length} className="is-number is-words">
+                {t("web.pmHistory.noDue")}
+              </td>
+            </tr>
+          );
+        return (
+          <tr key={row.from}>
+            <th scope="row">
+              <button
+                type="button"
+                aria-label={label(row, when(row))}
+                onClick={() => open(row)}
+              >
+                {when(row)}
+              </button>
+            </th>
+            <td className="is-number">{row.on_time}</td>
+            <td className="is-number">{row.missed}</td>
+            <td className="is-number">{row.due}</td>
+            <td className="is-number">{pmComplianceRateText(rate)}</td>
+          </tr>
+        );
+      })}
+    />
   );
 }

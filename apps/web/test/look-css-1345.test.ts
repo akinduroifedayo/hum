@@ -55,7 +55,7 @@ const unswitched = (css: string) =>
   );
 
 describe("the new look's stylesheets do nothing with the switch off", () => {
-  for (const file of ["look.css", "look-work-orders.css"])
+  for (const file of ["look.css", "look-work-orders.css", "look-charts.css"])
     it(`${file} puts ${SWITCH} in every selector`, () => {
       const css = readFileSync(
         new URL(`../src/${file}`, import.meta.url),
