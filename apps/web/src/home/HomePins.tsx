@@ -71,11 +71,11 @@ import { PmFigure } from "./HomeBacklog.tsx";
 import {
   HomeCard,
   type HomeContext,
-  JobRow,
   LinkButton,
   Quiet,
   SlotBody,
 } from "./HomeParts.tsx";
+import { WorkRow } from "./HomeRow.tsx";
 import type { HomeEditor } from "./home-editor.ts";
 import {
   dropOnHome,
@@ -265,7 +265,7 @@ function BacklogFigures({
       {size === "small" ? null : (
         <ul className="home-rows">
           {report.orders.slice(0, 4).map((order) => (
-            <JobRow
+            <WorkRow
               key={order.id}
               order={order}
               onOpen={openOrder && (() => openOrder(order.id))}
