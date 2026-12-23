@@ -25,6 +25,7 @@ import {
   quietLine,
   touchTarget,
 } from "./layout.ts";
+import { NextButton } from "./next-button";
 import type { SyncPill, Tone } from "./sync.ts";
 import { HumText, Press, useShell } from "./ui";
 
@@ -248,7 +249,15 @@ export function EmptyState({
       <HumText type="body" color={colors.textSecondary} style={styles.center}>
         {body}
       </HumText>
-      {action && action.look !== "tonal" ? (
+      {action && action.look !== "tonal" && next ? (
+        <NextButton
+          tone="secondary"
+          size="list"
+          label={action.label}
+          icon={action.icon}
+          onPress={action.onPress}
+        />
+      ) : action && action.look !== "tonal" ? (
         <Press
           label={action.label}
           onPress={action.onPress}

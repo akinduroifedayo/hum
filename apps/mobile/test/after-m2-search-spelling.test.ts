@@ -29,6 +29,7 @@ const SEARCH = [
   ["people/PeopleScreen.tsx", "label"],
   ["pms/PmsScreen.tsx", "placeholder"],
   ["work-orders/WorkOrdersScreen.tsx", 't("mobile.workQueue.find")'],
+  ["work-orders/next/list-view.tsx", 't("mobile.workQueue.find")'],
 ];
 
 /** Every text field's props, by name, as written in its JSX. */
