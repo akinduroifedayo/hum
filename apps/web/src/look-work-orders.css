@@ -917,6 +917,10 @@
   flex: 1 1 100%;
   max-width: 480px;
 }
+[data-look="next"] .cl-follow-prompt {
+  border-top: 0;
+  padding-block: 4px 2px;
+}
 [data-look="next"] .cl-step:not(.is-editing) .cl-measure {
   display: flex;
   flex: none;
