@@ -25,6 +25,7 @@ export function Loaded<T>({
   read,
   online,
   title,
+  loading,
   children,
 }: {
   read: {
@@ -35,6 +36,8 @@ export function Loaded<T>({
   };
   online: boolean;
   title: string;
+  /** What holds the place of the first read; three still lines without it. */
+  loading?: ReactNode;
   children: (value: T) => ReactNode;
 }) {
   if (read.saved)
@@ -61,7 +64,7 @@ export function Loaded<T>({
         onRetry={read.reload}
       />
     );
-  return <SkeletonLines label={t("web.report-library.loading")} />;
+  return loading ?? <SkeletonLines label={t("web.report-library.loading")} />;
 }
 
 /** A part of the library that loads only once someone opens it. */

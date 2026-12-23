@@ -7007,7 +7007,12 @@ export const web = {
   "web.report-library.drafts.discarded": "Changes discarded.",
   "web.report-library.reports.failed": "Couldn’t load your reports",
   "web.report-library.reports.none":
-    "No reports yet. Start one from a template.",
+    "Choose a template to start your first report.",
+  "web.report-library.reports.templates": "Open templates",
+  "web.report-library.reports.clear": "Clear filters",
+  "web.report-library.reports.owner": "Owner",
+  "web.report-library.reports.you": "You",
+  "web.report-library.reports.more": "More",
   "web.report-library.reports.noMatch": "No reports match.",
   "web.report-library.reports.found": {
     one: "{count} report found",

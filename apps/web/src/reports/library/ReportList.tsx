@@ -8,7 +8,7 @@ import {
   type SavedReportDraft,
   type SitePerson,
 } from "@hum/session";
-import { useCallback, useId, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -17,13 +17,7 @@ import { usePmRead } from "../../pms/usePms.ts";
 import { createReportBuilderApi } from "../../report-builder-api.ts";
 import { onChoice } from "../../segments.ts";
 import { Icon } from "../../shell/Icon.tsx";
-import {
-  ActionNotice,
-  Choice,
-  Confirm,
-  Disclosure,
-  Loaded,
-} from "./pieces.tsx";
+import { ActionNotice, Confirm, Disclosure, Loaded } from "./pieces.tsx";
 import { ManageFolders } from "./ReportFolders.tsx";
 import { allTags } from "./report-library-model.ts";
 import { useLibraryAction } from "./useLibrary.ts";
@@ -42,6 +36,7 @@ export function ReportList({
   onOpen,
   onDetails,
   onOpenDraft,
+  onTemplates,
 }: {
   siteId: string;
   online: boolean;
@@ -53,6 +48,7 @@ export function ReportList({
   onOpen: (reportId: string) => void;
   onDetails: (reportId: string) => void;
   onOpenDraft: (draft: SavedReportDraft) => void;
+  onTemplates: () => void;
 }) {
   return (
     <div className="rl-stack">
@@ -62,7 +58,12 @@ export function ReportList({
         onSignedOut={onSignedOut}
         onOpenDraft={onOpenDraft}
       />
-      <FindReports library={library} onOpen={onOpen} onDetails={onDetails} />
+      <FindReports
+        library={library}
+        onOpen={onOpen}
+        onDetails={onDetails}
+        onTemplates={onTemplates}
+      />
       <Disclosure title={t("web.report-library.folder.title")}>
         <ManageFolders
           siteId={siteId}
@@ -84,17 +85,19 @@ export function FindReports({
   library: { reports: all, folders },
   onOpen,
   onDetails,
+  onTemplates,
 }: {
   library: ReportLibrary;
   onOpen: (reportId: string) => void;
   onDetails: (reportId: string) => void;
+  onTemplates: () => void;
 }) {
   const [text, setText] = useState("");
   const [whose, setWhose] = useState<Whose>("all");
   const [favorite, setFavorite] = useState(false);
   const [tag, setTag] = useState("");
   const [folder, setFolder] = useState("");
-  const id = useId();
+  const search = useRef<HTMLInputElement>(null);
   const tags = allTags(all);
   const narrowed =
     text.trim() !== "" ||
@@ -110,51 +113,64 @@ export function FindReports({
     ...(folder && { folder_id: folder }),
   });
   const recent = narrowed ? [] : recentReports(all, RECENT);
+  const clear = () => {
+    setText("");
+    setWhose("all");
+    setFavorite(false);
+    setTag("");
+    setFolder("");
+    search.current?.focus();
+  };
   if (all.length === 0)
-    return <p className="rl-empty">{t("web.report-library.reports.none")}</p>;
-  const rows = (list: readonly ReportLibraryItem[]) => (
-    <ul className="rl-list">
-      {list.map((report) => (
-        <ReportRow
-          key={report.report_id}
-          report={report}
-          folders={folders}
-          onOpen={() => onOpen(report.report_id)}
-          onDetails={() => onDetails(report.report_id)}
-        />
-      ))}
-    </ul>
-  );
+    return (
+      <div className="rl-none">
+        <p className="rl-empty">{t("web.report-library.reports.none")}</p>
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          onClick={onTemplates}
+        >
+          {t("web.report-library.reports.templates")}
+        </button>
+      </div>
+    );
+  const rows = (list: readonly ReportLibraryItem[]) =>
+    list.map((report) => (
+      <ReportRow
+        key={report.report_id}
+        report={report}
+        folders={folders}
+        onOpen={() => onOpen(report.report_id)}
+        onDetails={() => onDetails(report.report_id)}
+      />
+    ));
   return (
     <>
-      <div className="rl-field">
-        <label className="hum-label" htmlFor={id}>
-          {t("web.report-library.reports.search")}
-        </label>
+      <div className="rl-filters">
         <input
-          id={id}
+          ref={search}
           type="search"
           className="hum-input"
+          aria-label={t("web.report-library.reports.search")}
+          placeholder={t("web.report-library.reports.search")}
           value={text}
           onChange={(event) => setText(event.target.value)}
         />
-      </div>
-      <SegmentedControl
-        aria-label={t("web.report-library.reports.whose")}
-        selectedKeys={[whose]}
-        onSelectionChange={onChoice<Whose>(setWhose)}
-      >
-        <SegmentedControlItem id="all" fitLabel>
-          {t("web.report-library.reports.all")}
-        </SegmentedControlItem>
-        <SegmentedControlItem id="personal" fitLabel>
-          {t("web.report-library.reports.mine")}
-        </SegmentedControlItem>
-        <SegmentedControlItem id="shared" fitLabel>
-          {t("web.report-library.reports.shared")}
-        </SegmentedControlItem>
-      </SegmentedControl>
-      <div className="rl-inline">
+        <SegmentedControl
+          aria-label={t("web.report-library.reports.whose")}
+          selectedKeys={[whose]}
+          onSelectionChange={onChoice<Whose>(setWhose)}
+        >
+          <SegmentedControlItem id="all" fitLabel>
+            {t("web.report-library.reports.all")}
+          </SegmentedControlItem>
+          <SegmentedControlItem id="personal" fitLabel>
+            {t("web.report-library.reports.mine")}
+          </SegmentedControlItem>
+          <SegmentedControlItem id="shared" fitLabel>
+            {t("web.report-library.reports.shared")}
+          </SegmentedControlItem>
+        </SegmentedControl>
         <button
           type="button"
           className="hum-btn hum-btn--secondary"
@@ -164,10 +180,11 @@ export function FindReports({
           {t("web.report-library.reports.favorites")}
         </button>
         {tags.length > 0 ? (
-          <Choice
-            label={t("web.report-library.reports.tag")}
+          <select
+            className="hum-input"
+            aria-label={t("web.report-library.reports.tag")}
             value={tag}
-            onChange={setTag}
+            onChange={(event) => setTag(event.target.value)}
           >
             <option value="">{t("web.report-library.reports.anyTag")}</option>
             {tags.map((each) => (
@@ -175,13 +192,14 @@ export function FindReports({
                 {each}
               </option>
             ))}
-          </Choice>
+          </select>
         ) : null}
         {folders.length > 0 ? (
-          <Choice
-            label={t("web.report-library.folder.label")}
+          <select
+            className="hum-input"
+            aria-label={t("web.report-library.folder.label")}
             value={folder}
-            onChange={setFolder}
+            onChange={(event) => setFolder(event.target.value)}
           >
             <option value="">
               {t("web.report-library.reports.anyFolder")}
@@ -196,7 +214,16 @@ export function FindReports({
                     })}
               </option>
             ))}
-          </Choice>
+          </select>
+        ) : null}
+        {narrowed ? (
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            onClick={clear}
+          >
+            {t("web.report-library.reports.clear")}
+          </button>
         ) : null}
       </div>
       <p className="sr-only" role="status">
@@ -204,18 +231,90 @@ export function FindReports({
           ? t("web.report-library.reports.found", { count: found.length })
           : null}
       </p>
-      {recent.length > 0 ? (
-        <>
-          <h3>{t("web.report-library.reports.recent")}</h3>
-          {rows(recent)}
-          <h3>{t("web.report-library.reports.every")}</h3>
-        </>
-      ) : null}
-      {found.length === 0 ? (
-        <p className="rl-empty">{t("web.report-library.reports.noMatch")}</p>
-      ) : (
-        rows(found)
-      )}
+      <table className="hum-data-table rl-table">
+        <ReportColumns />
+        {recent.length > 0 ? (
+          <>
+            <tbody>
+              <GroupRow text={t("web.report-library.reports.recent")} />
+              {rows(recent)}
+            </tbody>
+            <tbody>
+              <GroupRow text={t("web.report-library.reports.every")} />
+              {rows(found)}
+            </tbody>
+          </>
+        ) : (
+          <tbody>
+            {found.length === 0 ? (
+              <tr>
+                <td className="rl-wide">
+                  {t("web.report-library.reports.noMatch")}
+                </td>
+              </tr>
+            ) : (
+              rows(found)
+            )}
+          </tbody>
+        )}
+      </table>
+    </>
+  );
+}
+
+function ReportColumns() {
+  return (
+    <thead>
+      <tr>
+        <th scope="col">{t("web.report-library.rename")}</th>
+        <th scope="col" className="rl-col-owner">
+          {t("web.report-library.reports.owner")}
+        </th>
+        <th scope="col" className="rl-col-folder">
+          {t("web.report-library.folder.label")}
+        </th>
+        <th scope="col" className="rl-col-tags">
+          {t("web.report-library.tags.label")}
+        </th>
+        <th scope="col" className="rl-col-more">
+          <span className="sr-only">
+            {t("web.report-library.reports.more")}
+          </span>
+        </th>
+      </tr>
+    </thead>
+  );
+}
+
+function GroupRow({ text }: { text: string }) {
+  return (
+    <tr className="rl-group">
+      <th scope="rowgroup" className="rl-wide">
+        {text}
+      </th>
+    </tr>
+  );
+}
+
+/** The table's header over still rows, at the height the reports take. */
+export function ReportTableLoading() {
+  return (
+    <>
+      <p className="sr-only" role="status" aria-busy="true">
+        {t("web.report-library.loading")}
+      </p>
+      <table className="hum-data-table rl-table" aria-hidden="true">
+        <ReportColumns />
+        <tbody>
+          {["70%", "55%", "80%", "62%", "48%"].map((width) => (
+            <tr key={width}>
+              <td>
+                <span className="hum-skeleton" style={{ width }} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </>
   );
 }
@@ -231,33 +330,53 @@ function ReportRow({
   onOpen: () => void;
   onDetails: () => void;
 }) {
-  const meta = [
-    report.access === "owner"
-      ? t("web.report-library.report.yoursShort")
-      : t("web.report-library.report.from", { name: report.owner.name }),
-    ...(report.favorite ? [t("web.report-library.favorite")] : []),
-    ...folders
-      .filter(({ id }) => report.folder_ids.includes(id))
-      .map(({ name }) => name),
-    ...report.tags,
-  ].join(" · ");
+  const own = report.access === "owner";
+  const inFolders = folders
+    .filter(({ id }) => report.folder_ids.includes(id))
+    .map(({ name }) => name);
+  const tags = report.tags.join(", ");
   return (
-    <li className="rl-row">
-      <button type="button" className="rl-open" onClick={onOpen}>
-        <span className="rl-row-text">
-          <span className="hum-type-row-title">{report.name}</span>
-          <small>{meta}</small>
-        </span>
-      </button>
-      <button
-        type="button"
-        className="rl-icon"
-        aria-label={t("web.report-library.manage", { name: report.name })}
-        onClick={onDetails}
-      >
-        <Icon id="more" size={16} />
-      </button>
-    </li>
+    <tr>
+      <th scope="row">
+        <button type="button" className="rl-name" onClick={onOpen}>
+          <span>{report.name}</span>
+          {report.favorite ? (
+            <span className="rl-favorite">
+              <Icon id="star" size={14} />
+              <span className="sr-only">
+                {t("web.report-library.favorite")}
+              </span>
+            </span>
+          ) : null}
+        </button>
+        <small className="rl-under-owner">
+          {[
+            own
+              ? t("web.report-library.report.yoursShort")
+              : t("web.report-library.report.from", {
+                  name: report.owner.name,
+                }),
+            ...inFolders,
+          ].join(" · ")}
+        </small>
+        {tags ? <small className="rl-under-tags">{tags}</small> : null}
+      </th>
+      <td className="rl-col-owner">
+        {own ? t("web.report-library.reports.you") : report.owner.name}
+      </td>
+      <td className="rl-col-folder">{inFolders.join(", ")}</td>
+      <td className="rl-col-tags">{tags}</td>
+      <td className="rl-col-more">
+        <button
+          type="button"
+          className="rl-icon"
+          aria-label={t("web.report-library.manage", { name: report.name })}
+          onClick={onDetails}
+        >
+          <Icon id="more" size={16} />
+        </button>
+      </td>
+    </tr>
   );
 }
 

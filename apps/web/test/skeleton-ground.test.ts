@@ -705,6 +705,22 @@ const hosts: Record<string, Host[]> = {
       ["bg-sheet"],
     ),
   ],
+  "reports/library/ReportList.tsx": [
+    own(
+      "Reports table loads in the library's dialog",
+      [
+        [
+          "reports/library/report-library.css",
+          /\.rl-dialog\s*\{[^}]*background: var\(--bg-sheet\)/,
+        ],
+        [
+          "reports/library/ReportList.tsx",
+          /<td>\s*<span className="hum-skeleton"/,
+        ],
+      ],
+      ["bg-sheet"],
+    ),
+  ],
   "reports/library/pieces.tsx": [
     own(
       "Report library loads in its dialog",
