@@ -105,6 +105,39 @@
 [data-look="next"] .audit-chip-caret {
   display: grid;
 }
+/* The outline of what someone types or picks in reads at 3:1 on both themes. A
+   chosen card keeps its own outline, and so does a field with an error. */
+[data-look="next"]
+  :is(
+    .audit-search,
+    .settings-find,
+    .people-select,
+    .flg-chip-select,
+    .parts-search-input,
+    .pw-backlog-search,
+    .lst-stepper,
+    .pri-table .pri-select,
+    .hum-input.is-awaiting,
+    .hum-input.is-awaiting:focus,
+    .parts-field
+      :is(input, select, textarea):not(
+        :is(.purchase-draft, .purchase-fields) [aria-invalid="true"]
+      ),
+    .purchase-fixture :is(select, input:not([type="checkbox"])),
+    .purchase-compose textarea,
+    :is(.at-kind-options, .at-scale) label:not(.is-chosen),
+    :is(.asset-choice, .at-drawing, .at-drawing-none):not(.is-chosen),
+    :is(.lst-size, .lst-size-row):not(:has(:checked))
+  ) {
+  border-color: var(--border-control);
+}
+[data-look="next"] .asset-choice.is-chosen {
+  border-color: var(--text-primary);
+  box-shadow: inset 0 0 0 1px var(--text-primary);
+}
+[data-look="next"] .hum-input.is-ai {
+  border-color: color-mix(in srgb, var(--signal-focus) 70%, transparent);
+}
 
 /* Tables. The header rule is a shadow, because a border of a collapsed table
    does not move with a sticky header. */
@@ -477,13 +510,6 @@
 [data-look="next"] .quick-panel:popover-open {
   animation: next-pop-in var(--duration-popover) var(--ease-out);
 }
-[data-look="next"] :is(.site-switcher, .tsp-menu, .quick-panel)[data-instant] {
-  animation: none;
-}
-[data-look="next"]
-  :is(.site-switcher.is-leaving, .tsp-menu.is-closing)[data-instant] {
-  opacity: 0;
-}
 @media (prefers-reduced-motion: reduce) {
   [data-look="next"] .quick-panel:popover-open {
     animation: next-fade-in var(--duration-fade) var(--ease-out);
@@ -491,6 +517,27 @@
   [data-look="next"] .dock-tip {
     transition-property: opacity, visibility;
     transition-duration: var(--duration-fade);
+  }
+}
+/* From the keyboard they are instant. This stays after the reduced motion block,
+   whose fade weighs the same. */
+[data-look="next"] :is(.site-switcher, .tsp-menu, .quick-panel)[data-instant] {
+  animation: none;
+}
+[data-look="next"]
+  :is(.site-switcher.is-leaving, .tsp-menu.is-closing)[data-instant] {
+  opacity: 0;
+}
+/* Only movement and fades animate, never a size. */
+[data-look="next"] :is(.pw-day-load > span, .pw-forecast span) {
+  transition: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-look="next"] .ask-panel.is-sheet {
+    transition: transform var(--duration-drawer) var(--ease-drawer);
+  }
+  [data-look="next"] .ask-panel.is-sheet[data-dragging] {
+    transition: none;
   }
 }
 @keyframes next-pop-in {
@@ -562,6 +609,30 @@
       label:has([type="checkbox"], [type="radio"])
     ) {
     min-width: 44px;
+  }
+  /* Links on their own, and the lists of links to a form's problems. */
+  [data-look="next"]
+    :is(a.wo-link, a.cost-receipt, .at-summary a, .asset-form-problem a) {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  [data-look="next"] a.cost-receipt {
+    justify-content: center;
+  }
+  /* A link in a sentence takes the finger past its words, so the line stays whole. */
+  [data-look="next"] a.req-text-link {
+    position: relative;
+  }
+  [data-look="next"] a.req-text-link::after {
+    position: absolute;
+    inset: min(0px, calc(50% - 22px));
+    content: "";
+  }
+  [data-look="next"] .asset-row-open .asset-picture {
+    min-width: 44px;
+    min-height: 44px;
   }
   /* What holds a grown target grows with it. */
   [data-look="next"] [role="radiogroup"]:has(> button[role="radio"]) {

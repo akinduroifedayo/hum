@@ -1,50 +1,15 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { cssRules, inKeyframes } from "./css-rules.ts";
 
 const SWITCH = '[data-look="next"]';
 
 /** Every selector in a stylesheet, media blocks included, split at its commas. */
-function selectors(css: string): string[] {
-  const text = css.replace(/\/\*[\s\S]*?\*\//g, "");
-  const found: string[] = [];
-  const open: string[] = [];
-  let from = 0;
-  for (let at = 0; at < text.length; at++) {
-    if (text[at] === "{") {
-      const prelude = text.slice(from, at).trim();
-      const inKeyframes = open.some((name) => name.startsWith("@keyframes"));
-      if (!prelude.startsWith("@") && !inKeyframes)
-        found.push(...listOf(prelude));
-      open.push(prelude);
-      from = at + 1;
-    } else if (text[at] === "}") {
-      open.pop();
-      from = at + 1;
-    } else if (text[at] === ";") {
-      const statement = text.slice(from, at).trim();
-      if (open.length === 0) found.push(statement);
-      from = at + 1;
-    }
-  }
-  assert.equal(open.length, 0, "every block closes");
-  return found;
-}
-
-function listOf(prelude: string): string[] {
-  const list: string[] = [];
-  let depth = 0;
-  let from = 0;
-  for (let at = 0; at < prelude.length; at++) {
-    if ("([".includes(prelude[at] ?? "")) depth++;
-    else if (")]".includes(prelude[at] ?? "")) depth--;
-    else if (prelude[at] === "," && depth === 0) {
-      list.push(prelude.slice(from, at).trim());
-      from = at + 1;
-    }
-  }
-  return [...list, prelude.slice(from).trim()];
-}
+const selectors = (css: string) =>
+  cssRules(css)
+    .filter((rule) => !inKeyframes(rule))
+    .flatMap((rule) => rule.selectors);
 
 const unswitched = (css: string) =>
   selectors(css).filter(
