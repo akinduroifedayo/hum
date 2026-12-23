@@ -273,9 +273,17 @@
 
 /* An empty or restricted page is its words, with no tile and no scene. */
 [data-look="next"]
-  :is(.sites-sheet, .at-sheet, .audit-sheet, .pm-sheet, .labour-sheet)
+  :is(
+    .sites-sheet,
+    .at-sheet,
+    .audit-sheet,
+    .pm-sheet,
+    .pm-list-sheet,
+    .labour-sheet
+  )
   :is(.state-plate, .state-tile),
 [data-look="next"] .only-you > .only-you-tile,
+[data-look="next"] .purchase-standby > .shell-icon,
 [data-look="next"] .agents-empty > .audit-source-tile,
 [data-look="next"] .at-empty > :first-child:not(h1),
 [data-look="next"]
@@ -345,6 +353,20 @@
   border-bottom: 0;
 }
 
+[data-look="next"] .agent-read-only > .agent-grant-row {
+  border-bottom: 0;
+}
+
+[data-look="next"] .agent-page .access-row {
+  box-sizing: border-box;
+  min-height: 42px;
+  padding-block: var(--space-sm);
+}
+
+[data-look="next"] .agent-role-cell > .agent-grant-count {
+  margin-left: 0;
+}
+
 [data-look="next"] .add-person > .add-fields {
   padding: var(--space-lg);
 }
@@ -361,6 +383,9 @@
 
 /* Sites and settings */
 [data-look="next"] .sites-sheet .sites-title {
+  padding-inline: var(--space-2xl);
+}
+[data-look="next"] .shell.is-compact:not(.is-narrow) .ai-body .sites-title {
   padding-inline: var(--space-2xl);
 }
 
@@ -491,8 +516,25 @@
   border-bottom: 0;
 }
 
-[data-look="next"] .wo-hold-settings-group > h2 + .wo-hold-settings-list {
+[data-look="next"]
+  .wo-settings-body
+  > :is(.wo-hold-settings-group, .cos-group:has(> .wo-hold-settings-list)) {
+  gap: 0;
+}
+
+[data-look="next"]
+  .wo-settings-body
+  :is(h2, .cos-list-head)
+  + .wo-hold-settings-list {
   border-top: 0;
+}
+
+[data-look="next"]
+  .wo-settings-body
+  .cos-group
+  > .wo-hold-settings-list
+  ~ :not(.wo-hold-settings-list) {
+  margin-block: var(--space-md) 0;
 }
 
 [data-look="next"] .sites-sheet .ai-settings-grid {
@@ -522,6 +564,10 @@
   background: transparent;
   border: 0;
   padding: 0;
+}
+
+[data-look="next"] .ai-settings-grid .ai-row > .ai-row-text {
+  flex-basis: 160px;
 }
 
 /* A legend sits on its fieldset's border unless it floats. */
@@ -580,8 +626,21 @@
   > fieldset
   > div:first-child {
   border-top: 0;
+  box-sizing: border-box;
   margin: calc(-1 * var(--space-lg)) calc(-1 * var(--space-lg)) 0;
-  padding: var(--space-md) var(--space-lg);
+  min-height: 48px;
+  padding: 2px var(--space-lg);
+}
+
+/* As on the other settings pages: where you are in the head, the page's title
+   under it. */
+[data-look="next"] .sheet-head:has(+ .purchase-approval-settings) > h1 {
+  font: 600 14px / 20px var(--font-sans);
+  letter-spacing: 0;
+}
+
+[data-look="next"] .purchase-approval-settings {
+  padding: var(--space-2xl);
 }
 
 [data-look="next"] .labour-body .labour-columns,
@@ -773,6 +832,18 @@
   margin: var(--space-lg) calc(-1 * var(--space-lg)) calc(-1 * var(--space-lg));
 }
 
+/* Three stubs name nothing: with no room, the bar names the open type. */
+[data-look="next"] .at-sheet .at-crumbs-nav {
+  container: at-crumbs / inline-size;
+}
+
+@container at-crumbs (width < 280px) {
+  [data-look="next"] .at-sheet .at-crumbs-nav .at-crumbs li:not(:last-child),
+  [data-look="next"] .at-sheet .at-crumbs-nav .at-crumbs li:last-child::before {
+    display: none;
+  }
+}
+
 [data-look="next"] .at-rail-inner .at-rail-rows > div {
   align-items: baseline;
   box-sizing: border-box;
@@ -811,6 +882,10 @@
 
 [data-look="next"] .rv-photos .wo-photos {
   margin-bottom: 0;
+}
+
+[data-look="next"] .triage-body > .wo-rail-inner > * {
+  padding-inline: var(--space-lg);
 }
 
 /* Notifications */
@@ -871,6 +946,29 @@
 
 [data-look="next"] .notif-settings-matrix thead th:first-child {
   z-index: 2;
+}
+
+/* The rows run edge to edge. */
+[data-look="next"] .notif-settings-channels > .notif-settings-matrix {
+  margin-inline: calc(-1 * var(--space-lg));
+  width: calc(100% + 2 * var(--space-lg));
+}
+
+[data-look="next"] .notif-settings-matrix tr > :first-child {
+  padding-inline-start: var(--space-lg);
+}
+
+[data-look="next"] .notif-settings-matrix tr > :last-child {
+  padding-inline-end: var(--space-lg);
+}
+
+[data-look="next"]
+  .notif-settings-channels
+  > .notif-settings-matrix:last-child
+  > tbody
+  > tr:last-child
+  > * {
+  border-bottom: 0;
 }
 
 [data-look="next"] .notif-page .notif-settings-actions {
@@ -1216,6 +1314,10 @@
   .sites-sheet
   :is(.ai-section, .sites-table, .sites-banner, .site-panel.is-inline) {
   margin-inline: var(--space-lg);
+}
+
+[data-look="next"] .shell.is-narrow .purchase-approval-settings {
+  padding: var(--space-lg);
 }
 
 [data-look="next"] .shell.is-narrow .sites-sheet .sites-table {

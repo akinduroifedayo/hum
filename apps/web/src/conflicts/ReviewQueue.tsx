@@ -624,7 +624,7 @@ export function ReviewSheet({
           ) : null}
         </section>
       ) : null}
-      <SaveProblem text={problem} />
+      <SaveProblem text={rejecting ? null : problem} />
       {online && mayReview ? (
         <div className="review-decisions">
           <section className="inbox-card review-decision">
@@ -680,6 +680,7 @@ export function ReviewSheet({
           intro={[stock && record, stockSummary, unchanged, rejectHelp]
             .filter(Boolean)
             .join(" ")}
+          unsaved={problem}
           onClose={() => setRejecting(false)}
           onReject={onReject}
           stockTargetLabel={stock?.targetLabel}
@@ -699,6 +700,7 @@ function RejectDialog({
   intro,
   movementSite,
   stockTargetLabel,
+  unsaved,
   onClose,
   onReject,
 }: {
@@ -708,12 +710,14 @@ function RejectDialog({
   intro: string;
   movementSite: string | undefined;
   stockTargetLabel?: string;
+  unsaved: string | null | undefined;
   onClose: () => void;
   onReject: (reason: string, recharge?: PartRecharge) => Promise<boolean>;
 }) {
   const [reason, setReason] = useState("");
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [target, setTarget] = useState<"asset" | "centre" | "">("");
   const [targetName, setTargetName] = useState("");
   const [assets, setAssets] = useState<readonly { id: string; name: string }[]>(
@@ -753,9 +757,11 @@ function RejectDialog({
     setTried(true);
     if (problem || (movementSite && !recharge)) return;
     setBusy(true);
+    setFailed(false);
     const done = await onReject(reason, recharge ?? undefined);
     setBusy(false);
     if (done) onClose();
+    else setFailed(true);
   };
   return (
     <Modal
@@ -861,6 +867,7 @@ function RejectDialog({
               ) : null}
             </>
           )}
+          <SaveProblem text={failed ? unsaved : null} />
         </>
       }
       note={null}

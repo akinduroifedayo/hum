@@ -305,11 +305,8 @@ export function AgentProposalsInbox({
     if (busy || !online) return false;
     setBusy(true);
     setUnsaved(null);
-    // The reject dialog covers the proposal, so its message stays a toast.
     const say = (text: string) =>
-      lookIsNext() && decision.kind === "confirm"
-        ? setUnsaved({ id: shown.id, text })
-        : notify(text);
+      lookIsNext() ? setUnsaved({ id: shown.id, text }) : notify(text);
     const result =
       decision.kind === "confirm"
         ? await api.confirm(shown.id, confirmBody(shown, decision.pick))
@@ -517,7 +514,10 @@ export function AgentProposalsInbox({
         title={copy.emptyTitle}
         body={copy.emptyBody}
       />
-    ) : !row || !detail || detail.kind === "loading" ? (
+    ) : lookIsNext() &&
+      compact &&
+      queue.kind === "loaded" &&
+      !row ? null : !row || !detail || detail.kind === "loading" ? (
       <SheetSkeleton />
     ) : detail.kind === "failed" ? (
       <article className="inbox-sheet-body">

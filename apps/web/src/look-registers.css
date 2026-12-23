@@ -1,5 +1,47 @@
 /* New look: list, register and panel row sizes (#1353). See DESIGN.md, New look. */
 
+/* A count, a time or a reading is Geist with level digits. Codes stay mono. */
+[data-look="next"]
+  :is(
+    .tray-foot-count,
+    .settings-count,
+    .chip-menu-count,
+    .at-row-count,
+    .at-col-used,
+    .at-removed-kept,
+    .at-rail-inner .at-mono,
+    .audit-count,
+    .audit-when,
+    .audit-time,
+    .audit-phone-time,
+    .inbox-history-time,
+    .review-reason-count,
+    .dlog-count,
+    .dlog-match,
+    .dlog-when,
+    .dlog-tried,
+    .flg-count,
+    .asset-register .loc-count,
+    .notif-clock,
+    .notif-count,
+    .parts-metric-value,
+    .pm-list-count,
+    .pm-readout-value,
+    .pm-carry-count,
+    .pm-sheet .wo-mono-reading,
+    .req-timeline time,
+    .req-refusal-meta time,
+    .req-code-counts,
+    .route-count,
+    .route-stop-number,
+    .triage-tray .wo-mono,
+    .ap-age
+  ) {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  word-spacing: normal;
+}
+
 /* Quiet criticality: a level, or that none is set, is never a warning. */
 [data-look="next"] .at-chip:is(.is-mono, .is-amber) {
   min-height: 18px;
@@ -62,6 +104,11 @@
   font-weight: 600;
 }
 
+/* A row takes the list's width, whatever its words would need. */
+[data-look="next"] .people-list ul {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 /* People: the role follows the name, and gives way first. */
 [data-look="next"] .shell .person-row {
   min-height: 42px;
@@ -107,6 +154,15 @@
   flex: 1 1 0;
   width: 0;
 }
+/* In a narrow list a stub of the role would say nothing. */
+[data-look="next"] .people-list li {
+  container: people-row / inline-size;
+}
+@container people-row (width < 420px) {
+  [data-look="next"] .agent-row .agent-row-roles {
+    visibility: hidden;
+  }
+}
 [data-look="next"] .shell .person-row .person-row-name {
   font-weight: 500;
   line-height: 20px;
@@ -115,12 +171,104 @@
   font-weight: 600;
 }
 
+/* Filters that don't fit fold into Filter and Sort, open on their own line. */
+[data-look="next"] .filter-fold {
+  flex: none;
+  gap: var(--space-unit);
+  white-space: nowrap;
+}
+[data-look="next"] .filter-fold[aria-expanded="true"] > .shell-icon {
+  transform: rotate(180deg);
+}
+[data-look="next"] .filter-fold-row {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  order: 1;
+}
+/* Both searches keep their width until the row folds, then fill it. */
+[data-look="next"] .audit-filters .audit-search {
+  flex: 0 1 248px;
+  width: auto;
+  min-width: 0;
+}
+[data-look="next"] .audit-filters .audit-search:has(+ .filter-fold) {
+  flex: 1 1 160px;
+}
+[data-look="next"] .pm-list-tools {
+  gap: var(--space-sm);
+}
+[data-look="next"] .pm-list-tools .pm-search:has(+ .filter-fold) {
+  min-width: 120px;
+}
+[data-look="next"] .people-filters {
+  display: flex;
+  flex-wrap: wrap;
+}
+[data-look="next"] .people-filters .record-search {
+  flex: 1 1 160px;
+  width: auto;
+  min-width: 0;
+}
+[data-look="next"] .people-filters .people-selects {
+  display: flex;
+  flex: none;
+}
+
+/* Nothing matches, nothing yet: one quiet line and one action. */
+[data-look="next"]
+  :is(
+    .audit-state-title,
+    .people-empty-title,
+    .parts-list-pane .parts-empty-state h2,
+    .asset-register .hum-empty [data-slot="empty-title"]
+  ) {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 20px;
+}
+
+/* The line sits in the ledger's own panel, under the header it keeps. */
+[data-look="next"] .audit-ledger + .audit-state {
+  justify-items: start;
+  max-width: none;
+  margin: -1px 0 0;
+  padding: var(--space-lg);
+  border: 1px solid var(--border-hairline);
+  border-radius: 0 0 var(--radius-sheet) var(--radius-sheet);
+  background: var(--bg-sheet);
+}
+
+/* The frame's own message, level with the title under it. */
+[data-look="next"] .loc-sheet .loc-body > .state-failed {
+  padding-inline: var(--space-2xl);
+}
+/* A list that didn't load says so where its rows would start. */
+[data-look="next"] .pm-empty.state-failed {
+  margin-inline: 0;
+}
+[data-look="next"] .pm-skeleton:has(> .pm-table) {
+  padding: 0;
+}
+[data-look="next"] .pm-skeleton > .pm-table + .state-skeleton {
+  padding: var(--space-lg);
+}
+
+/* The field around it already draws the ring. */
+[data-look="next"] .audit-filters .audit-search input:focus-visible {
+  outline: 0;
+}
+
 /* One row of 32px controls */
 @media (pointer: fine) {
   [data-look="next"]
     :is(
       .pm-list-tools .hum-btn,
       .pm-filter > select,
+      .filter-fold,
       .people-filters .people-select
     ) {
     height: 32px;
@@ -132,6 +280,7 @@
       .asset-register .register-filters button,
       .register-compact .audit-chip,
       .register-compact .audit-chip-clear,
+      .audit-filters :is(.audit-search, .audit-chip, .audit-chip-clear),
       .purchase-filter .audit-chip,
       .purchase-queue-controls > [role="group"],
       .purchase-queue-controls .parts-search-input
@@ -140,6 +289,9 @@
   }
   [data-look="next"] .parts-list-pane .parts-availability button {
     min-height: 26px;
+  }
+  [data-look="next"] .wo-hold-row-controls button {
+    min-height: 32px;
   }
 }
 
@@ -278,6 +430,11 @@
   color: var(--text-secondary);
   font-weight: 400;
 }
+/* Two words in a 300px list: each takes the width its label needs. */
+[data-look="next"] .purchase-queue-controls > [role="group"] > button {
+  flex: 1 1 auto;
+  white-space: nowrap;
+}
 /* One row that can be ticked sets every row's start, so names line up. */
 [data-look="next"]
   .shell
@@ -310,6 +467,15 @@
     .shell
     :is(.parts-page:not(.is-counting), .purchase-live .purchase-body) {
     grid-template-columns: var(--list-width, 340px) 0 minmax(0, 1fr);
+  }
+  /* 300px where a purchase's 340px activity column would leave under 540px. */
+  [data-look="next"] .shell .purchase-live .purchase-body {
+    grid-template-columns:
+      var(
+        --list-width,
+        clamp(300px, (100vw - var(--dock-width) - 1219px) * 999, 340px)
+      )
+      0 minmax(0, 1fr);
   }
 }
 @media (min-width: 1440px) {
@@ -417,9 +583,72 @@
   }
 }
 
+/* Audit trail: one line a row. The row opens the whole entry. */
+[data-look="next"] .audit-sheet .audit-col-when {
+  width: 72px;
+}
+/* Plain shares: a fixed table ignores a width that mixes them with pixels. */
+[data-look="next"]
+  .audit-sheet
+  .audit-ledger:not(.is-narrow)
+  :is(.audit-col-who, .audit-col-record, .audit-col-diff) {
+  width: 22%;
+}
+[data-look="next"] .audit-sheet :is(.audit-row, .audit-phone-entry) {
+  animation: none;
+}
 /* A day's heading stops under the table's header, not over it. */
 [data-look="next"] .audit-body .audit-day th {
+  box-sizing: border-box;
   top: 32px;
+  height: 30px;
+  padding-block: 0;
+}
+[data-look="next"] .audit-row > td {
+  box-sizing: border-box;
+  height: 40px;
+  padding-block: 0;
+}
+[data-look="next"] .audit-row .audit-change-cell {
+  flex-wrap: nowrap;
+  padding-block: 0;
+  white-space: nowrap;
+}
+[data-look="next"] .audit-row .audit-row-select {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-look="next"] .audit-row .audit-marks {
+  flex: none;
+  flex-wrap: nowrap;
+}
+/* The role, then what else changed, give way before the name and the value. */
+[data-look="next"] .audit-row .audit-who > .audit-muted {
+  flex-shrink: 9999;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+[data-look="next"] .audit-row .audit-inline {
+  flex-direction: row;
+  align-items: baseline;
+  gap: var(--space-sm);
+}
+[data-look="next"] .audit-row .audit-inline-line {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+[data-look="next"] .audit-row .audit-inline-more {
+  flex: 0 9999 auto;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}
+[data-look="next"] .audit-row.is-selected td:is(:first-child, :last-child) {
+  border-radius: 0;
 }
 
 /* Labour rates */
@@ -444,6 +673,30 @@
   }
   [data-look="next"] :is(.at-removed-rows > li, .pm-settings > div) {
     align-content: center;
+  }
+  [data-look="next"]
+    :is(
+      .ai-section .ai-row,
+      .wo-hold-settings-list .wo-hold-settings-row,
+      .mail-group .mail-row,
+      .sch-list > li
+    ) {
+    box-sizing: border-box;
+    min-height: 42px;
+    padding-block: var(--space-sm);
+  }
+  [data-look="next"] .wo-hold-settings-list .wo-hold-settings-row {
+    padding-block: var(--space-unit);
+  }
+  /* A switch's own reach is taller than its row's words. */
+  [data-look="next"] .ai-switch-row > .ai-lane {
+    margin-block: calc(-1 * var(--space-sm));
+  }
+  [data-look="next"] .notif-settings-matrix tbody :is(th, td) {
+    padding-block: 0;
+  }
+  [data-look="next"] .notif-settings-matrix tbody th {
+    padding-block: var(--space-unit);
   }
 
   /* Asset register: name and place share one line. */
@@ -480,32 +733,58 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  [data-look="next"] .asset-register .register-alert {
+  [data-look="next"]
+    .asset-register
+    .asset-col-state
+    > :is(.register-alert, .review-chip) {
+    display: flex;
+    width: fit-content;
     margin-block-start: 0;
+    margin-inline-start: 0;
     line-height: 16px;
+    white-space: nowrap;
+  }
+  @container (width < 890px) {
+    /* The flag sits under the state, so the row grows. */
+    [data-look="next"]
+      .asset-register
+      .loc-content-row:has(
+        .asset-col-state > :is(.register-alert, .review-chip)
+      )
+      td {
+      padding-block: 7px;
+    }
   }
   @container (width >= 585px) {
     [data-look="next"]
       .asset-register
-      .asset-table:has(.register-alert)
+      .asset-table:has(.register-alert, .review-chip)
       .asset-col-state {
       width: 144px;
     }
-    [data-look="next"] .asset-register .register-alert {
-      white-space: nowrap;
+  }
+  @container (width >= 890px) {
+    [data-look="next"]
+      .asset-register
+      .asset-table:has(.register-alert, .review-chip)
+      .asset-col-state {
+      width: 216px;
+    }
+    [data-look="next"]
+      .asset-register
+      .asset-col-state
+      > :is(.register-alert, .review-chip) {
+      display: inline-flex;
+      margin-inline-start: var(--space-sm);
+      vertical-align: middle;
     }
   }
   @container (width >= 1100px) {
     [data-look="next"]
       .asset-register
-      .asset-table:has(.register-alert)
+      .asset-table:has(.register-alert, .review-chip)
       .asset-col-state {
       width: 232px;
-    }
-    [data-look="next"] .asset-register .register-alert {
-      display: inline-flex;
-      margin-inline-start: var(--space-sm);
-      vertical-align: middle;
     }
   }
 
@@ -646,6 +925,7 @@
       display: grid;
       grid-template-columns: minmax(0, max-content) max-content;
       justify-content: start;
+      justify-items: stretch;
     }
     [data-look="next"] .pm-table .pm-row:not(.route-row) > td {
       padding-block: 5px;
@@ -706,6 +986,7 @@
   [data-look="next"] .pm-table .route-row .pm-row-open {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+    justify-items: stretch;
     gap: 0;
   }
   [data-look="next"] .pm-table .route-name-line {
@@ -804,14 +1085,76 @@
       .locations-only .loc-open,
       .people-role-matrix th[scope="rowgroup"] button,
       .pm-row-schedule .pm-order,
-      .pm-table-wrap .pm-asset-row .pm-asset-head
+      .pm-table-wrap .pm-asset-row .pm-asset-head,
+      .audit-filters .audit-search
     ) {
     min-height: 44px;
   }
 }
 @media (min-width: 768px) and (pointer: coarse) {
+  [data-look="next"] .audit-row > td {
+    height: 44px;
+  }
   [data-look="next"] .asset-table .asset-picture {
     width: 44px;
     height: 44px;
   }
+}
+@media (max-width: 767px) {
+  [data-look="next"]
+    .asset-register
+    .asset-col-state
+    > :is(.register-alert, .review-chip) {
+    display: flex;
+    width: fit-content;
+    margin-inline-start: 0;
+    white-space: nowrap;
+  }
+  [data-look="next"]
+    .asset-register
+    .asset-table:has(.register-alert, .review-chip)
+    .asset-col-state {
+    width: 122px;
+  }
+  /* Open work moves under the name before the name has to break. */
+  [data-look="next"] .asset-register .register-work {
+    display: none;
+  }
+  [data-look="next"] .asset-register .register-work-narrow {
+    display: block;
+    font-size: 12px;
+  }
+  [data-look="next"] .asset-register .asset-row-open {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0;
+  }
+  [data-look="next"] .asset-register .asset-row-open > .asset-picture {
+    grid-row: 1 / span 2;
+    margin-inline-end: var(--space-sm);
+  }
+  [data-look="next"] .asset-register .asset-row-open > :not(.asset-picture) {
+    grid-column: 2;
+  }
+  /* A bin's code is read whole. */
+  [data-look="next"] .count-register .count-code {
+    white-space: nowrap;
+  }
+  [data-look="next"] .count-register :is(th, td):first-child {
+    width: 72px;
+  }
+}
+/* Folded, the page's own buttons and the count take the second line. */
+@media (min-width: 768px) and (max-width: 1023px) {
+  [data-look="next"] .pm-list-tools .pm-search:has(+ .filter-fold) {
+    flex-basis: calc(100% - 200px);
+    max-width: none;
+  }
+  [data-look="next"] .pm-list-tools .pm-list-count {
+    order: 2;
+  }
+}
+[data-look="next"] .count-register .count-room {
+  width: 140px;
+  white-space: nowrap;
 }

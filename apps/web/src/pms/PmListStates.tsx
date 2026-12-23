@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/web";
 import { siteClock } from "@hum/session";
+import { lookIsNext } from "../look.ts";
 import { Icon } from "../shell/Icon.tsx";
 import {
   EmptyView,
@@ -9,6 +10,23 @@ import {
   TryAgain,
 } from "../shell/States.tsx";
 import type { Pms } from "./usePms.ts";
+
+export function PmListHead() {
+  return (
+    <thead>
+      <tr>
+        <th scope="col">{t("web.pms.colPm")}</th>
+        <th scope="col">{t("web.pms.colInterval")}</th>
+        <th scope="col">{t("web.pms.colNextDue")}</th>
+        <th scope="col">{t("web.routes.colSchedule")}</th>
+        <th scope="col">{t("web.pms.colLast")}</th>
+        <th scope="col" className="pm-chevron-col">
+          <span className="sr-only">{t("web.pms.crumbRecord")}</span>
+        </th>
+      </tr>
+    </thead>
+  );
+}
 
 export function PmListMissing({ pms }: { pms: Pms }) {
   if (pms.list.failed === "role_refused" || pms.list.failed === "not_found")
@@ -41,6 +59,11 @@ export function PmListMissing({ pms }: { pms: Pms }) {
     );
   return (
     <div className="pm-table-wrap wash-card pm-skeleton">
+      {lookIsNext() ? (
+        <table className="pm-table">
+          <PmListHead />
+        </table>
+      ) : null}
       <SkeletonLines
         rows={6}
         widths={["88%", "72%", "80%", "64%", "76%", "58%"]}

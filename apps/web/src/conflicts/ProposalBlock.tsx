@@ -480,7 +480,7 @@ export function ProposalBlock({
         )}
       </div>
 
-      <SaveProblem text={problem} />
+      <SaveProblem text={rejecting ? null : problem} />
       {mode.kind === "decide" ? (
         <footer className="ap-foot">
           {drafts ? (
@@ -549,6 +549,7 @@ export function ProposalBlock({
       {rejecting ? (
         <RejectProposalDialog
           agent={view.agent.name}
+          unsaved={problem}
           onClose={() => setRejecting(false)}
           onReject={onReject}
         />
@@ -733,24 +734,29 @@ function FieldControl({
 /** `Reject Plant Copilot’s proposal?`: a reason is required; the agent gets it back. */
 function RejectProposalDialog({
   agent,
+  unsaved,
   onClose,
   onReject,
 }: {
   agent: string;
+  unsaved: string | null | undefined;
   onClose: () => void;
   onReject: (reason: string) => Promise<boolean>;
 }) {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   const count = [...reason.trim()].length;
   const tooLong = count > MAX_PROPOSAL_REASON_LENGTH;
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (count === 0 || tooLong) return;
     setBusy(true);
+    setFailed(false);
     const done = await onReject(reason.trim());
     setBusy(false);
     if (done) onClose();
+    else setFailed(true);
   };
   return (
     <Modal
@@ -761,30 +767,33 @@ function RejectProposalDialog({
       onClose={onClose}
       onSubmit={(e) => void onSubmit(e)}
       body={
-        <Row
-          label={copy.rejectReason(agent)}
-          error={tooLong ? copy.rejectTooLong : null}
-        >
-          {(control) => (
-            <>
-              <textarea
-                {...control}
-                className="hum-input at-input asset-reason ap-text"
-                // biome-ignore lint/a11y/noAutofocus: Reject opens a native modal for this required field.
-                autoFocus
-                maxLength={MAX_PROPOSAL_REASON_LENGTH * 2}
-                value={reason}
-                disabled={busy}
-                onChange={(e) => setReason(e.target.value)}
-              />
-              {count >= MAX_PROPOSAL_REASON_LENGTH - 50 ? (
-                <p className="review-reason-count">
-                  {copy.reasonCount(count, MAX_PROPOSAL_REASON_LENGTH)}
-                </p>
-              ) : null}
-            </>
-          )}
-        </Row>
+        <>
+          <Row
+            label={copy.rejectReason(agent)}
+            error={tooLong ? copy.rejectTooLong : null}
+          >
+            {(control) => (
+              <>
+                <textarea
+                  {...control}
+                  className="hum-input at-input asset-reason ap-text"
+                  // biome-ignore lint/a11y/noAutofocus: Reject opens a native modal for this required field.
+                  autoFocus
+                  maxLength={MAX_PROPOSAL_REASON_LENGTH * 2}
+                  value={reason}
+                  disabled={busy}
+                  onChange={(e) => setReason(e.target.value)}
+                />
+                {count >= MAX_PROPOSAL_REASON_LENGTH - 50 ? (
+                  <p className="review-reason-count">
+                    {copy.reasonCount(count, MAX_PROPOSAL_REASON_LENGTH)}
+                  </p>
+                ) : null}
+              </>
+            )}
+          </Row>
+          <SaveProblem text={failed ? unsaved : null} />
+        </>
       }
       note={null}
       actions={

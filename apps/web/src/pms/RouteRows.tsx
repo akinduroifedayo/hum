@@ -139,6 +139,7 @@ function RouteListRow({
         <button
           type="button"
           className="pm-row-open"
+          data-pm={pm.id}
           title={lookIsNext() ? pm.title : undefined}
           onClick={() => onOpen(pm.id)}
         >

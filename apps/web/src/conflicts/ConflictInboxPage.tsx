@@ -462,9 +462,9 @@ export function ConflictInboxPage({
     setUnsaved(null);
     const receipt = await send(decisionChange(late, decision));
     setBusy(false);
-    // The reject dialog covers the item, so its message stays a toast.
+    // Today the reject dialog covers the item, so its message is a toast.
     const say = (text: string) =>
-      decision.kind === "accept"
+      decision.kind === "accept" || lookIsNext()
         ? sayUnsaved(late.entry.id, text)
         : notify(text);
     if (!receipt) {

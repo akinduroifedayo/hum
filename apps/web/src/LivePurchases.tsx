@@ -704,17 +704,33 @@ export function LivePurchases({
               <p role="alert">{w.denied}</p>
               <button
                 type="button"
-                className="purchase-link"
+                className={
+                  lookIsNext() ? "hum-btn hum-btn--secondary" : "purchase-link"
+                }
                 onClick={() => {
                   setFailed(false);
                   setReload((n) => n + 1);
                 }}
               >
-                {w.retry}
+                {lookIsNext() ? t("web.comments.retry") : w.retry}
               </button>
             </div>
           ) : !queue ? (
-            <p role="status">{t("web.purchases.loadingOrder")}</p>
+            lookIsNext() ? (
+              <output
+                aria-busy="true"
+                aria-label={t("web.purchases.loadingOrder")}
+              >
+                {[0, 1, 2, 3].map((row) => (
+                  <div key={row} className="parts-skeleton-row">
+                    <span className="parts-skeleton-bar parts-skeleton-bar--wide" />
+                    <span className="parts-skeleton-bar parts-skeleton-bar--narrow" />
+                  </div>
+                ))}
+              </output>
+            ) : (
+              <p role="status">{t("web.purchases.loadingOrder")}</p>
+            )
           ) : !matches.length && !matchingAllocations.length ? (
             <div className="parts-empty-state">
               {hasRows ? w.noMatches : w.empty}
@@ -724,7 +740,7 @@ export function LivePurchases({
                   className="purchase-link"
                   onClick={clearFilters}
                 >
-                  {w.clear}
+                  {lookIsNext() ? t("web.purchases.reset") : w.clear}
                 </button>
               )}
             </div>

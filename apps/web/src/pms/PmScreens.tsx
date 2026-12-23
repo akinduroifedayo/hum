@@ -112,6 +112,7 @@ import {
   stateChips,
 } from "../pms-model.ts";
 import { LeaveDialog } from "../priority/PrioritySettingsPage.tsx";
+import { FilterFold, useFolded } from "../shell/FilterFold.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { QuickView } from "../shell/QuickView.tsx";
 import { SectionMenu } from "../shell/SectionMenu.tsx";
@@ -127,7 +128,7 @@ import { PmAfterSave } from "./PmAfterSave.tsx";
 import { PmContents } from "./PmContents.tsx";
 import { SkipDialog } from "./PmDialogs.tsx";
 import { PmIntervalProposal } from "./PmIntervalProposal.tsx";
-import { PmListMissing, PmListNotes } from "./PmListStates.tsx";
+import { PmListHead, PmListMissing, PmListNotes } from "./PmListStates.tsx";
 import {
   PmDueCell,
   PmMeterNoteView,
@@ -342,6 +343,13 @@ function PmRegister({ pms, siteName, timeZone, onOpenWorkOrder }: PageProps) {
     restored.current = true;
     sheet.current.scrollTop = pms.listScroll.current;
   }, [hasRows, pms.listScroll]);
+  // The heading takes focus as the list mounts, so the row asks after it.
+  useEffect(() => {
+    const id = pms.leftFrom.current;
+    if (!lookIsNext() || !hasRows || !id) return;
+    const row = sheet.current?.querySelector<HTMLElement>(`[data-pm="${id}"]`);
+    row?.focus({ preventScroll: true });
+  }, [hasRows, pms.leftFrom]);
 
   const reset = () => {
     pms.setQuery("");
@@ -361,6 +369,7 @@ function PmRegister({ pms, siteName, timeZone, onOpenWorkOrder }: PageProps) {
   const narrowed = pms.query.trim() !== "" || pms.filter !== "all";
   const shown = (showsAssets ? (list?.shown ?? 0) : 0) + routes.length;
   const [filterOpen, setFilterOpen] = useState(pms.filter !== "all");
+  const [toolsRow, toolsFolded] = useFolded();
   // The new look says it under the table's header, which stays.
   const noMatches =
     list !== null && shown === 0 && !empty && narrowed ? (
@@ -371,14 +380,18 @@ function PmRegister({ pms, siteName, timeZone, onOpenWorkOrder }: PageProps) {
             ? t("web.pms.noMatchesTitle", { query: pms.query.trim() })
             : t("web.pms.noFilterTitle")
         }
-        body={pms.query.trim() ? t("web.routes.noMatchesBody") : undefined}
+        body={
+          pms.query.trim() && !lookIsNext()
+            ? t("web.routes.noMatchesBody")
+            : undefined
+        }
         actions={
           <button
             type="button"
             className="hum-btn hum-btn--secondary"
             onClick={reset}
           >
-            {t("web.pms.resetSearch")}
+            {lookIsNext() ? t("web.assets.reset") : t("web.pms.resetSearch")}
           </button>
         }
       />
@@ -430,7 +443,7 @@ function PmRegister({ pms, siteName, timeZone, onOpenWorkOrder }: PageProps) {
         ) : null}
       </header>
       {noPms ? null : (
-        <div className="pm-list-tools wash-ground">
+        <div ref={toolsRow} className="pm-list-tools wash-ground">
           <label className="tray-filter pm-search">
             <Icon id="search" size={14} />
             <span className="sr-only">{t("web.routes.search")}</span>
@@ -445,57 +458,75 @@ function PmRegister({ pms, siteName, timeZone, onOpenWorkOrder }: PageProps) {
               }}
             />
           </label>
-          <SegmentedControl
-            aria-label={t("web.routes.kind")}
-            selectedKeys={[pms.kind]}
-            onSelectionChange={(keys) => {
-              const [kind] = keys;
-              if (kind) pms.setKind(kind as PmKindFilter);
-            }}
+          <FilterFold
+            kind="filter"
+            folded={toolsFolded}
+            on={Number(pms.kind !== "all") + Number(pms.filter !== "all")}
           >
-            <SegmentedControlItem id="all">
-              {t("web.routes.kindAll")}
-            </SegmentedControlItem>
-            <SegmentedControlItem id="asset">
-              {t("web.routes.kindAsset")}
-            </SegmentedControlItem>
-            <SegmentedControlItem id="route">
-              {t("web.routes.kindRoute")}
-            </SegmentedControlItem>
-          </SegmentedControl>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary route-filter-toggle"
-            aria-label={t("web.routes.showFilter")}
-            aria-expanded={filterOpen}
-            onClick={() => setFilterOpen(!filterOpen)}
-          >
-            <Icon id="filter" size={16} />
-          </button>
-          <label className={filterOpen ? "pm-filter is-open" : "pm-filter"}>
-            <span className="sr-only">{t("web.pms.stateFilter")}</span>
-            <select
-              className="hum-input"
-              value={pms.filter}
-              onChange={(e) => pms.setFilter(e.target.value as PmStateFilter)}
+            <SegmentedControl
+              aria-label={t("web.routes.kind")}
+              selectedKeys={[pms.kind]}
+              onSelectionChange={(keys) => {
+                const [kind] = keys;
+                if (kind) pms.setKind(kind as PmKindFilter);
+              }}
             >
-              {pmStateFilters.map((f) => (
-                <option key={f} value={f}>
-                  {filterText(f)}
-                </option>
-              ))}
-            </select>
-          </label>
+              <SegmentedControlItem id="all">
+                {t("web.routes.kindAll")}
+              </SegmentedControlItem>
+              <SegmentedControlItem id="asset">
+                {t("web.routes.kindAsset")}
+              </SegmentedControlItem>
+              <SegmentedControlItem id="route">
+                {t("web.routes.kindRoute")}
+              </SegmentedControlItem>
+            </SegmentedControl>
+            {lookIsNext() ? null : (
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary route-filter-toggle"
+                aria-label={t("web.routes.showFilter")}
+                aria-expanded={filterOpen}
+                onClick={() => setFilterOpen(!filterOpen)}
+              >
+                <Icon id="filter" size={16} />
+              </button>
+            )}
+            <label
+              className={
+                filterOpen || lookIsNext() ? "pm-filter is-open" : "pm-filter"
+              }
+            >
+              <span className="sr-only">{t("web.pms.stateFilter")}</span>
+              <select
+                className="hum-input"
+                value={pms.filter}
+                onChange={(e) => pms.setFilter(e.target.value as PmStateFilter)}
+              >
+                {pmStateFilters.map((f) => (
+                  <option key={f} value={f}>
+                    {filterText(f)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </FilterFold>
           {showsAssets && (
-            <Toggle
-              className="wo-toggle"
-              aria-description={t("web.pms.dueFirstLabel")}
-              pressed={pms.dueFirst}
-              onPressedChange={pms.setDueFirst}
+            <FilterFold
+              kind="sort"
+              folded={toolsFolded}
+              on={Number(pms.dueFirst)}
             >
-              <Icon id="arrow-down" size={14} />
-              {t("web.pms.dueFirst")}
-            </Toggle>
+              <Toggle
+                className="wo-toggle"
+                aria-description={t("web.pms.dueFirstLabel")}
+                pressed={pms.dueFirst}
+                onPressedChange={pms.setDueFirst}
+              >
+                <Icon id="arrow-down" size={14} />
+                {t("web.pms.dueFirst")}
+              </Toggle>
+            </FilterFold>
           )}
           {groups.length > 1 && (
             <button
@@ -571,18 +602,7 @@ function PmRegister({ pms, siteName, timeZone, onOpenWorkOrder }: PageProps) {
             </div>
           ) : null}
           <table className="pm-table">
-            <thead>
-              <tr>
-                <th scope="col">{t("web.pms.colPm")}</th>
-                <th scope="col">{t("web.pms.colInterval")}</th>
-                <th scope="col">{t("web.pms.colNextDue")}</th>
-                <th scope="col">{t("web.routes.colSchedule")}</th>
-                <th scope="col">{t("web.pms.colLast")}</th>
-                <th scope="col" className="pm-chevron-col">
-                  <span className="sr-only">{t("web.pms.crumbRecord")}</span>
-                </th>
-              </tr>
-            </thead>
+            <PmListHead />
             {routes.length || empty ? (
               <RouteGroup
                 routes={routes}
@@ -755,6 +775,7 @@ function PmRow({
         <button
           type="button"
           className="pm-row-open"
+          data-pm={pm.id}
           title={lookIsNext() ? [pm.title, ...notes].join(" · ") : undefined}
           onClick={() => onOpen(pm.id)}
         >

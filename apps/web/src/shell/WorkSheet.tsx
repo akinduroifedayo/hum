@@ -43,6 +43,7 @@ import type { Assets } from "../locations/useAssets.ts";
 import type { Locations } from "../locations/useLocations.ts";
 import { locationsCopy as words } from "../locations-copy.ts";
 import type { NodeId, Tree } from "../locations-model.ts";
+import { lookIsNext } from "../look.ts";
 import {
   AssetMeters,
   MeterHeaderActions,
@@ -249,6 +250,7 @@ export function WorkSheet({
   const body = useRef<HTMLDivElement>(null);
   const register = assets.register;
   const restoring = useRef<string | null>(null);
+  const registerScroll = useRef({ sheet: 0, body: 0 });
   const recordId = meter
     ? `meter:${meter.id}`
     : asset
@@ -263,7 +265,10 @@ export function WorkSheet({
       restoring.current = null;
       if (button) {
         button.focus({ preventScroll: true });
-        button.scrollIntoView({ block: "nearest" });
+        if (lookIsNext()) {
+          sheet.current?.scrollTo(0, registerScroll.current.sheet);
+          body.current?.scrollTo(0, registerScroll.current.body);
+        } else button.scrollIntoView({ block: "nearest" });
       } else
         sheet.current
           ?.querySelector<HTMLButtonElement>(".register-filters button")
@@ -287,6 +292,11 @@ export function WorkSheet({
   const openAsset = (row: AssetRow, place?: RegisterPlace) => {
     setReportFor(null);
     meters.closeMeter();
+    if (place)
+      registerScroll.current = {
+        sheet: sheet.current?.scrollTop ?? 0,
+        body: body.current?.scrollTop ?? 0,
+      };
     assets.openAsset(row, place);
     body.current?.scrollTo(0, 0);
   };

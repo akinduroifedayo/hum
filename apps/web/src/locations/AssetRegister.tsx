@@ -1,4 +1,5 @@
 import { t } from "@hum/i18n/web";
+import { t as part } from "@hum/i18n/web-ui";
 import { type AssetRow, assetStateLabels, assetStates } from "@hum/session";
 import { useMemo, useState } from "react";
 import { Empty, EmptyContent, EmptyTitle } from "@/empty.tsx";
@@ -28,6 +29,7 @@ import {
   SelectAllLabels,
 } from "../labels/LabelChoice.tsx";
 import type { NodeId } from "../locations-model.ts";
+import { lookIsNext } from "../look.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { AssetRowView, TablePager, tablePageSize } from "./AssetPage.tsx";
 import type { Assets } from "./useAssets.ts";
@@ -165,6 +167,25 @@ export function AssetRegister({
     );
   };
   const title = t("web.assets.register");
+  const noMatches = (
+    <Empty>
+      <EmptyTitle>{t("web.assets.empty")}</EmptyTitle>
+      <EmptyContent>
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          onClick={() => {
+            setFilter("all");
+            setPage(0);
+            onClear();
+          }}
+        >
+          {t("web.assets.reset")}
+        </button>
+      </EmptyContent>
+    </Empty>
+  );
+
   return (
     <section className="asset-register" aria-label={title}>
       <div className="register-head">
@@ -186,7 +207,11 @@ export function AssetRegister({
         <div className="register-compact">
           <ChipMenu
             name={t("web.assets.filter")}
-            label={`${selected} · ${counts[filter]}`}
+            label={
+              lookIsNext()
+                ? `${t("web.activity.filter")}${filter === "all" ? "" : " · 1"}`
+                : `${selected} · ${counts[filter]}`
+            }
             active={filter !== "all"}
             onClear={() => apply("all")}
             choice="single"
@@ -205,7 +230,11 @@ export function AssetRegister({
           </ChipMenu>
           <ChipMenu
             name={t("web.assets.sort")}
-            label={columns[sort.column]}
+            label={
+              lookIsNext()
+                ? part("web-ui.gallery.overlays.sort")
+                : columns[sort.column]
+            }
             active={false}
             onClear={() => sortBy("code")}
             choice="single"
@@ -240,7 +269,7 @@ export function AssetRegister({
       <span role="status" className="sr-only">
         {words.count(rows.length)}
       </span>
-      {rows.length ? (
+      {rows.length || lookIsNext() ? (
         <Table className="loc-table asset-table" aria-label={title}>
           <TableHeader>
             <TableRow>
@@ -298,23 +327,9 @@ export function AssetRegister({
           </TableBody>
         </Table>
       ) : (
-        <Empty>
-          <EmptyTitle>{t("web.assets.empty")}</EmptyTitle>
-          <EmptyContent>
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              onClick={() => {
-                setFilter("all");
-                setPage(0);
-                onClear();
-              }}
-            >
-              {t("web.assets.reset")}
-            </button>
-          </EmptyContent>
-        </Empty>
+        noMatches
       )}
+      {rows.length === 0 && lookIsNext() ? noMatches : null}
       <TablePager page={current} count={rows.length} onPage={setPage} />
     </section>
   );

@@ -212,6 +212,8 @@ export function usePms({
   const [kind, setKind] = useState<PmKindFilter>("all");
   /** The list's scroll, put back when the person comes back to it. */
   const listScroll = useRef(0);
+  /** The row it was left from, focused again on the way back. */
+  const leftFrom = useRef<string | null>(null);
   /** Where the setup returns: the PM it edits, or the list. */
   const [setupFrom, setSetupFrom] = useState<PmScreen>({ kind: "list" });
   const [skipping, setSkipping] = useState(false);
@@ -233,10 +235,12 @@ export function usePms({
     setKind("all");
     setSkipping(false);
     listScroll.current = 0;
+    leftFrom.current = null;
   }, [siteId]);
 
   // Leaving the destination discards an open setup; the PM page stays.
   useEffect(() => {
+    if (!active) leftFrom.current = null;
     if (!active && (screen.kind === "setup" || screen.kind === "new_route")) {
       setScreen(setupFrom);
       setSkipping(false);
@@ -356,6 +360,7 @@ export function usePms({
   }, []);
   const openPm = useCallback((id: string, from?: "pm-compliance") => {
     setSkipping(false);
+    leftFrom.current = id;
     setScreen({ kind: "page", id, ...(from ? { from } : {}) });
   }, []);
   const openSetup = useCallback(
@@ -427,6 +432,7 @@ export function usePms({
     kind,
     setKind,
     listScroll,
+    leftFrom,
     list: { ...pmRows, reload: reloadList },
     routes,
     /** The opened PM, when it is an asset's; `route` holds it when it is a route. */

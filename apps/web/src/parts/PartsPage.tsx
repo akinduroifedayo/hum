@@ -669,14 +669,16 @@ export function PartsPage({
             <h2 className="hum-type-title-section">
               {hasQuery ? words.noMatchesTitle : words.emptyCatalogueTitle}
             </h2>
-            <p>{hasQuery ? words.noMatchesBody : words.emptyCatalogueBody}</p>
+            {hasQuery && lookIsNext() ? null : (
+              <p>{hasQuery ? words.noMatchesBody : words.emptyCatalogueBody}</p>
+            )}
             {hasQuery ? (
               <button
                 type="button"
                 className="hum-btn hum-btn--secondary"
                 onClick={() => dispatch({ type: "query_changed", query: "" })}
               >
-                {words.clearSearch}
+                {lookIsNext() ? t("web.assets.reset") : words.clearSearch}
               </button>
             ) : perms.mayAddPart ? (
               <button

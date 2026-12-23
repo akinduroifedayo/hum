@@ -58,6 +58,7 @@ const { createPmsApi } = await import("../src/pms-api.ts");
 const { PurchaseRowLines, purchaseRowTitle } = await import(
   "../src/LivePurchases.tsx"
 );
+const { FilterFold } = await import("../src/shell/FilterFold.tsx");
 const { AssetRowView } = await import("../src/locations/AssetPage.tsx");
 const { readRouteRow } = await import("@hum/session");
 const { SITE, pmRow, timeZone } = await import("./pm-meter-519-samples.ts");
@@ -232,5 +233,28 @@ describe("register rows in the new look", () => {
     )?.[0];
     assert.match(button ?? "", /register-type-said">Packer</);
     assert.match(button ?? "", /register-crit-said">Not scored</);
+  });
+
+  it("folds filters behind one button that counts them", () => {
+    const fold = (folded: boolean, on: number) =>
+      renderToStaticMarkup(
+        createElement(FilterFold, {
+          kind: "filter",
+          folded,
+          on,
+          children: createElement("select", { key: "state" }),
+        }),
+      );
+    assert.equal(fold(false, 2), "<select></select>");
+    assert.match(fold(true, 2), /aria-expanded="false".*Filter · 2</);
+    assert.match(fold(true, 0), />Filter(<|$)/);
+    assert.doesNotMatch(fold(true, 2), /<select/);
+  });
+
+  it("drops the PM list's phone filter button only with the switch on", () => {
+    assert.match(pmList(), /route-filter-toggle/);
+    lookNext();
+    assert.doesNotMatch(pmList(), /route-filter-toggle/);
+    assert.match(pmList(), /pm-filter is-open/);
   });
 });
