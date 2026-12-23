@@ -166,7 +166,11 @@ import type { Layout } from "../shell-model.ts";
 import { statesCopy } from "../states-copy.ts";
 import { loadFailureBody } from "../states-model.ts";
 import type { TriageApi } from "../triage-api.ts";
-import { draftLeaveIntro, unsavedDraft } from "../unsaved-draft.ts";
+import {
+  draftLeaveIntro,
+  typedInWindow,
+  unsavedDraft,
+} from "../unsaved-draft.ts";
 import { holdCopy } from "../work-order-hold-copy.ts";
 import {
   HOLD_GUARD_MS,
@@ -916,7 +920,7 @@ export function WorkOrdersPage({
   // Closing or reloading the tab takes it away too.
   useEffect(() => {
     const ask = (event: BeforeUnloadEvent) => {
-      if (unsavedDraft()) event.preventDefault();
+      if (unsavedDraft() || typedInWindow()) event.preventDefault();
     };
     window.addEventListener("beforeunload", ask);
     return () => window.removeEventListener("beforeunload", ask);

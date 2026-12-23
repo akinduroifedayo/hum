@@ -383,7 +383,7 @@ export function CommentComposer({
   thread,
   label,
   edit,
-  closeEdit,
+  closeEdit: close,
   onDraftChange,
 }: {
   thread: WebThread;
@@ -428,9 +428,9 @@ export function CommentComposer({
     saved,
     onDraftChange,
   ]);
-  const done = () => {
+  const closeEdit = () => {
     drafts.delete(box);
-    closeEdit();
+    close();
   };
   const fieldId = useId();
   const text = useRef<HTMLTextAreaElement>(null);
@@ -493,7 +493,7 @@ export function CommentComposer({
       }
       await uploadPhotos(photos);
       thread.reload();
-      done();
+      closeEdit();
     } catch {
       setFailure("upload");
     } finally {
@@ -680,7 +680,7 @@ export function CommentComposer({
           <button
             type="button"
             className="hum-btn hum-btn--secondary"
-            onClick={done}
+            onClick={closeEdit}
             disabled={busy}
           >
             {failure === "comment_edit_window"

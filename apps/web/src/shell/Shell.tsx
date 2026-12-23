@@ -274,7 +274,11 @@ import {
 import { SitesPage, type SitesPageProps } from "../sites/SitesPage.tsx";
 import { managesSites } from "../sites-model.ts";
 import type { TriageApi } from "../triage-api.ts";
-import { draftLeaveIntro, unsavedDraft } from "../unsaved-draft.ts";
+import {
+  draftLeaveIntro,
+  typedInWindow,
+  unsavedDraft,
+} from "../unsaved-draft.ts";
 import { AssetWork, type AssetWorkOrigin } from "../work-orders/AssetWork.tsx";
 import {
   type WorkOrderChoices,
@@ -860,6 +864,11 @@ export function Shell({
     () => (page === "work-orders" ? unsavedDraft() : null),
     [page],
   );
+  /** Typing in a window over the job. Only a browser move leaves from there. */
+  const orderWindow = useCallback(
+    () => (page === "work-orders" && typedInWindow() ? "record" : null),
+    [page],
+  );
   /**
    * A settings page with unsaved edits asks before anything leaves it (#669),
    * and so does a job with unsaved typing (#1345). Returns what calls off a
@@ -873,7 +882,7 @@ export function Shell({
           // The control that had focus may have gone with the report.
           setLanding(document.body);
         }, stay);
-      const draft = orderDraft();
+      const draft = orderDraft() ?? (stay ? orderWindow() : null);
       if (draft) {
         setDraftLeaving({ intro: draftLeaveIntro(draft), go, stay });
         return () => setDraftLeaving(null);
@@ -883,7 +892,7 @@ export function Shell({
         setLeaving(() => go);
       } else go();
     },
-    [page, dirtyPages, orderDraft],
+    [page, dirtyPages, orderDraft, orderWindow],
   );
   // Request links (#167) are an Admin's, like AI settings.
   const requestLinksApi = useMemo(() => createRequestLinksApi(), []);
@@ -1604,6 +1613,7 @@ export function Shell({
     guarded: () =>
       asksBeforeLeaving(page, dirtyPages) ||
       orderDraft() !== null ||
+      orderWindow() !== null ||
       requestLinksLeaveGuard.current !== null ||
       reportLeaveGuard.current !== null,
     ask: (go, stay) => {

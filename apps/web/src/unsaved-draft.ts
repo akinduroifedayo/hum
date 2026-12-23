@@ -26,6 +26,32 @@ export function useUnsavedDraft(draft: UnsavedDraft, dirty: boolean): void {
   useEffect(() => (dirty ? holdDraft(draft) : undefined), [draft, dirty]);
 }
 
+const windows = new Set<symbol>();
+
+/**
+ * Notices typing in the form of a window open over the page, until the
+ * returned release runs. A search box in a window has no form.
+ */
+export function holdWindow(dialog: EventTarget | null): () => void {
+  const key = Symbol("window");
+  const typed = ({ target }: Event) => {
+    if ((target as Element).closest("form")) windows.add(key);
+  };
+  dialog?.addEventListener("input", typed);
+  return () => {
+    dialog?.removeEventListener("input", typed);
+    windows.delete(key);
+  };
+}
+
+/**
+ * Whether a window over the page holds typing. The page behind it is out of
+ * reach, so only the browser's own Back, Forward or reload can drop it.
+ */
+export function typedInWindow(): boolean {
+  return windows.size > 0;
+}
+
 /** Whether a problem report holds anything the person added and hasn't sent. */
 export function isReportDirty(form: FormState): boolean {
   if (form.kind === "sent") return false;
