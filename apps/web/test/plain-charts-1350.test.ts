@@ -521,3 +521,119 @@ describe("the chart type picker", () => {
     assert.ok(sameOverviewSettings(saved as never, { ...saved } as never));
   });
 });
+
+const { default: ComparisonPlot } = await import(
+  "../src/reports/TrendPlot.tsx"
+);
+const { PmComparison } = await import("../src/reports/PmComparison.tsx");
+const step = (
+  from: string,
+  to: string,
+  onTime: number,
+  due: number,
+): Props => ({ from, to, on_time: onTime, due });
+const comparison = {
+  previous: { ...step("2026-06-11", "2026-06-30", 4, 8), left_out: 0 },
+  recorded_from: "2026-01-05",
+  trend: {
+    previous: [
+      step("2026-06-11", "2026-06-20", 1, 4),
+      step("2026-06-21", "2026-06-30", 0, 0),
+    ],
+    current: [
+      step("2026-07-01", "2026-07-10", 4, 4),
+      step("2026-07-11", "2026-07-20", 3, 6),
+    ],
+  },
+};
+
+describe("the PM comparison", () => {
+  const rows = comparison.trend.current.map((current, at) => {
+    const previous = comparison.trend.previous[at] as Props;
+    const rate = ({ on_time, due }: Props) =>
+      due ? (100 * on_time) / due : null;
+    return {
+      current: { period: current, rate: rate(current), recorded: true },
+      previous: { period: previous, rate: rate(previous), recorded: true },
+    };
+  });
+  const plot = (over: Props = {}) => {
+    const { type, props } = returned(ComparisonPlot as never, {
+      rows,
+      unfinished: false,
+      ...over,
+    });
+    return all(returned(type as never, props));
+  };
+  const steps = (today: string) => {
+    const table = markup(
+      createElement(PmComparison, {
+        value: {
+          range: { from: "2026-07-01", to: "2026-07-20", today },
+          site: { due: 10, counts: { on_time: 7 }, left_out: 0, rate: 70 },
+        },
+        comparison,
+        open: () => {},
+      }),
+    );
+    return table.slice(table.indexOf("<tbody>"));
+  };
+
+  it("keeps its two thick lines with the switch off", () => {
+    const parts = all(
+      returned(ComparisonPlot as never, { rows, unfinished: true }),
+    );
+    assert.deepEqual(
+      named(parts, "Line").map(({ dataKey, strokeWidth, strokeDasharray }) => [
+        dataKey,
+        strokeWidth,
+        strokeDasharray,
+      ]),
+      [
+        ["previous", 2, "5 4"],
+        ["current", 2, undefined],
+      ],
+    );
+    assert.equal(named(parts, "PlainTrend").length, 0);
+    assert.doesNotMatch(steps("2026-07-20"), /so ?far/i);
+  });
+
+  it("hands the plain chart both periods from 0 to 100%", () => {
+    switchOn();
+    const [given] = named(plot(), "PlainTrend");
+    assert.deepEqual(given?.names, ["1 Jul", "11 Jul"]);
+    assert.deepEqual(given?.current, [100, 50]);
+    assert.deepEqual(given?.previous, [25, null]);
+    assert.deepEqual(
+      given?.ticks.map(({ text }: Props) => text),
+      ["0%", "25%", "50%", "75%", "100%"],
+    );
+    assert.equal(given?.last, undefined);
+    const tip = markup(given?.tooltip(1));
+    assert.match(tip, /11 Jul.*20 Jul.*50%.*21 Jun.*30 Jun.*No cycles due/);
+    assert.doesNotMatch(steps("2026-07-28"), /so ?far/i);
+  });
+
+  it("marks a last step that ends today as unfinished, unless it is empty", () => {
+    switchOn();
+    const [given] = named(plot({ unfinished: true }), "PlainTrend");
+    assert.equal(given?.last?.unfinished, true);
+    const empty = rows.map((row, at) =>
+      at === 1 ? { ...row, current: { ...row.current, rate: null } } : row,
+    );
+    const [none] = named(plot({ rows: empty, unfinished: true }), "PlainTrend");
+    assert.equal(none?.last, undefined);
+  });
+
+  it("says so far beside the reading, in its tooltip and in the table", () => {
+    switchOn();
+    const [given] = named(plot({ unfinished: true }), "PlainTrend");
+    assert.equal(given?.last?.text, "50% so far");
+    assert.match(markup(given?.tooltip(1)), /50% · 3 of 6 on time so far/);
+    assert.doesNotMatch(markup(given?.tooltip(0)), /so far/);
+    const table = steps("2026-07-20");
+    assert.equal(table.match(/>50% · 3 of 6 on time so far</g)?.length, 1);
+    assert.match(table, /aria-label="[^"]*3 of 6 on time so far"/);
+    assert.doesNotMatch(table, /4 of 4 on time so far/);
+  });
+});

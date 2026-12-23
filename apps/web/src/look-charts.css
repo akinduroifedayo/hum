@@ -93,3 +93,55 @@
 [data-look="next"] .rov-card .chart-figures {
   margin-top: 12px;
 }
+
+/* PM comparison */
+[data-look="next"] .pmcmp-trend {
+  display: grid;
+  grid-template-rows: auto 200px;
+  gap: var(--space-sm);
+  min-height: 228px;
+  padding: 0 var(--space-2xl) var(--space-lg);
+}
+[data-look="next"] .pmcmp-trend .hum-chart {
+  height: 200px;
+}
+[data-look="next"] .pmcmp-trend .pmcmp-key {
+  flex: none;
+  width: 18px;
+  height: 0;
+  border-radius: 0;
+  border-top: 1.75px solid var(--data-series-1);
+}
+[data-look="next"] .pmcmp-trend .pmcmp-key.is-previous {
+  border-top: 1.75px dashed var(--data-last-period);
+}
+[data-look="next"] .plain-chart-tip {
+  max-width: 300px;
+  padding: 10px 12px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-float);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+[data-look="next"] .plain-chart-tip p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 7px;
+  margin: 0;
+}
+[data-look="next"] .plain-chart-tip p + p {
+  margin-top: 5px;
+}
+[data-look="next"] .plain-chart-tip b {
+  margin-inline-start: auto;
+  color: var(--text-primary);
+  font-weight: 600;
+}
+@media (max-width: 767px) {
+  [data-look="next"] .pmcmp-trend {
+    padding-inline: var(--space-lg);
+  }
+}
