@@ -1,12 +1,19 @@
 import { t } from "@hum/i18n/web";
 import { useRef, useState } from "react";
+import { lookIsNext } from "../look.ts";
 
 const min = 280;
 const max = 480;
-const standard = 340;
+
+/** The width a list starts at, the same one its stylesheet draws. */
+const startWidth = () => {
+  if (!lookIsNext()) return 340;
+  if (innerWidth >= 1440) return 376;
+  return innerWidth >= 1280 ? 340 : 300;
+};
 
 export function ListDivider() {
-  const [width, setWidth] = useState(standard);
+  const [width, setWidth] = useState(startWidth);
   const drag = useRef<{ id: number; left: number; width: number } | null>(null);
   const resize = (handle: HTMLElement, value: number) => {
     const next = Math.round(Math.min(max, Math.max(min, value)));
@@ -30,11 +37,11 @@ export function ListDivider() {
           ArrowLeft: width - step,
           Home: min,
           End: max,
-          Enter: standard,
+          Enter: startWidth(),
         };
         if (Object.hasOwn(keys, e.key)) {
           e.preventDefault();
-          resize(e.currentTarget, keys[e.key] ?? standard);
+          resize(e.currentTarget, keys[e.key] ?? startWidth());
         }
       }}
       onPointerDown={(e) => {
@@ -50,7 +57,7 @@ export function ListDivider() {
       onLostPointerCapture={() => {
         drag.current = null;
       }}
-      onDoubleClick={(e) => resize(e.currentTarget, standard)}
+      onDoubleClick={(e) => resize(e.currentTarget, startWidth())}
     />
   );
 }

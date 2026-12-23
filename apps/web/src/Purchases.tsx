@@ -25,6 +25,7 @@ import {
 } from "@/segmented-control.tsx";
 import { ActivityKindSelect } from "./audit/RecordActivity.tsx";
 import { auditCopy } from "./audit-copy.ts";
+import { lookIsNext } from "./look.ts";
 import { PurchaseBadge } from "./PurchaseBadge.tsx";
 import { Dock } from "./shell/Dock.tsx";
 import { Icon } from "./shell/Icon.tsx";
@@ -1046,6 +1047,16 @@ export function Purchases({
                         type="button"
                         aria-current={r.id === row?.id ? "true" : undefined}
                         className="parts-result-btn purchase-row"
+                        title={
+                          lookIsNext()
+                            ? [
+                                r.quote.vendor,
+                                price(r.quote.terms.total_cost),
+                                code(r),
+                                stateLabel(r.status),
+                              ].join(" · ")
+                            : undefined
+                        }
                         onClick={() => show(r)}
                       >
                         <span className="purchase-line">

@@ -52,6 +52,7 @@ import { SourceTile } from "../audit/AuditEntry.tsx";
 import { ActivityPanel } from "../audit/RecordActivity.tsx";
 import { SheetNote } from "../auth/Field.tsx";
 import { authCopy } from "../auth-copy.ts";
+import { lookIsNext } from "../look.ts";
 import type { PeopleApi, PeopleFailure } from "../people-api.ts";
 import { peopleCopy } from "../people-copy.ts";
 import {
@@ -136,7 +137,7 @@ function PersonListRow({
         type="button"
         className={`person-row is-${row.access}`}
         aria-current={selected ? "true" : undefined}
-        title={row.name}
+        title={lookIsNext() ? `${row.name} · ${rowMeta(row)}` : row.name}
         onClick={onPick}
       >
         <Avatar initials={row.initials} access={row.access} />
@@ -183,7 +184,13 @@ function AgentListRow({
         type="button"
         className="person-row agent-row"
         aria-current={selected ? "true" : undefined}
-        title={row.name}
+        title={
+          lookIsNext()
+            ? [row.name, agentRowSubLine(row, new Date()), roles]
+                .filter(Boolean)
+                .join(" · ")
+            : row.name
+        }
         onClick={onPick}
       >
         <SourceTile source="Agent" />

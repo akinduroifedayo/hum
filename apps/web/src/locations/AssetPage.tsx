@@ -38,6 +38,7 @@ import {
   SelectAllLabels,
 } from "../labels/LabelChoice.tsx";
 import { locationsCopy } from "../locations-copy.ts";
+import { lookIsNext } from "../look.ts";
 import { copyText } from "../people/CopyLink.tsx";
 import type { RecordLayout } from "../record-page-model.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -313,6 +314,18 @@ export function AssetRowView({
                 <small className="register-work-narrow">
                   {t("web.assets.openCount", { count: row.open_work_count })}
                 </small>
+              ) : null}
+              {register && lookIsNext() ? (
+                <>
+                  {type ? (
+                    <small className="sr-only register-type-said">
+                      {type.name}
+                    </small>
+                  ) : null}
+                  <small className="sr-only register-crit-said">
+                    {critChip(row.criticality).label}
+                  </small>
+                </>
               ) : null}
             </span>
           </button>

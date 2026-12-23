@@ -1,0 +1,817 @@
+/* New look: list, register and panel row sizes (#1353). See DESIGN.md, New look. */
+
+/* Quiet criticality: a level, or that none is set, is never a warning. */
+[data-look="next"] .at-chip:is(.is-mono, .is-amber) {
+  min-height: 18px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: 400 13px / 18px var(--font-sans);
+}
+
+[data-look="next"] .asset-col-crit .at-chip svg {
+  display: none;
+}
+
+/* The keyboard ring sits inside the row, alone; the fill stays for the selected row. */
+[data-look="next"]
+  :is(
+    .loc-content-row:has(.loc-open:focus-visible),
+    .pm-row:has(.pm-row-open:focus-visible),
+    .sites-table tr:has(.sites-row-button:focus-visible),
+    .audit-row:has(.audit-row-select:focus-visible)
+  ) {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+[data-look="next"]
+  :is(
+    .loc-content-row .loc-open,
+    .pm-row .pm-row-open,
+    .sites-table .sites-row-button,
+    .audit-row .audit-row-select
+  ):focus-visible {
+  outline: none;
+  text-decoration: none;
+}
+[data-look="next"] .asset-register .loc-content-row:focus-within:not(:hover) td,
+[data-look="next"] .audit-row:not(.is-selected, :hover):focus-within td,
+[data-look="next"] .pm-row:focus-within:not(:hover),
+[data-look="next"] .labour-rate-table tr:focus-within:not(:hover) {
+  background: transparent;
+}
+[data-look="next"] .sites-table tbody tr.is-selected:not(.is-skeleton) td {
+  background: var(--signal-focus-bg);
+}
+
+/* Settings list: a row's minimum height would otherwise let the grid shrink it. */
+[data-look="next"] .settings-nav {
+  grid-auto-rows: max-content;
+}
+[data-look="next"] .settings-nav .settings-group {
+  margin-block: 0;
+  padding-block: 6px;
+  line-height: 18px;
+}
+[data-look="next"] .settings-nav .settings-item {
+  min-height: 42px;
+}
+[data-look="next"] .settings-nav .settings-item.is-current {
+  background: var(--signal-focus-bg);
+  font-weight: 600;
+}
+
+/* People: the role follows the name, and gives way first. */
+[data-look="next"] .shell .person-row {
+  min-height: 42px;
+  padding-block: var(--space-unit);
+}
+[data-look="next"] .shell .person-row[aria-current="true"] {
+  color: var(--text-primary);
+}
+[data-look="next"] .person-row:not(.agent-row) .person-row-text {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+}
+[data-look="next"] .person-row:not(.agent-row) .person-row-meta {
+  flex: 0 9999 auto;
+  min-width: 0;
+}
+/* Agents: the same one line. Who it acts for is on its page, and still read out. */
+[data-look="next"] .agent-row .person-row-text {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+[data-look="next"] .agent-row .person-row-text > .person-row-meta {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+[data-look="next"] .agent-row .agent-row-name {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+[data-look="next"] .agent-row .agent-row-foot {
+  flex: 1 9999 0;
+  flex-wrap: nowrap;
+  min-width: max-content;
+}
+[data-look="next"] .agent-row .agent-row-roles {
+  flex: 1 1 0;
+  width: 0;
+}
+[data-look="next"] .shell .person-row .person-row-name {
+  font-weight: 500;
+  line-height: 20px;
+}
+[data-look="next"] .shell .person-row[aria-current="true"] .person-row-name {
+  font-weight: 600;
+}
+
+/* One row of 32px controls */
+@media (pointer: fine) {
+  [data-look="next"]
+    :is(
+      .pm-list-tools .hum-btn,
+      .pm-filter > select,
+      .people-filters .people-select
+    ) {
+    height: 32px;
+    min-height: 32px;
+    padding-block: 0;
+  }
+  [data-look="next"]
+    :is(
+      .asset-register .register-filters button,
+      .register-compact .audit-chip,
+      .register-compact .audit-chip-clear,
+      .purchase-filter .audit-chip,
+      .purchase-queue-controls > [role="group"],
+      .purchase-queue-controls .parts-search-input
+    ) {
+    min-height: 32px;
+  }
+  [data-look="next"] .parts-list-pane .parts-availability button {
+    min-height: 26px;
+  }
+}
+
+/* Footers: what is shown on the left, paging on the right. */
+[data-look="next"] .asset-pager {
+  padding-inline: var(--space-lg);
+}
+[data-look="next"] .asset-pager > [role="status"] {
+  margin-inline-end: auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Asset types */
+@media (min-width: 768px) and (not (pointer: coarse)) {
+  [data-look="next"] .at-row {
+    min-height: 42px;
+  }
+  [data-look="next"] .asset-table .asset-picture {
+    width: 28px;
+    height: 28px;
+  }
+  [data-look="next"] .asset-table .asset-picture-tile > svg {
+    width: 18px;
+    height: 18px;
+  }
+}
+[data-look="next"] .at-row:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+[data-look="next"] .at-row-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-look="next"] .at-field-hit {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+[data-look="next"] .shell-tray .tray-foot {
+  flex-wrap: wrap;
+  gap: 0 var(--space-md);
+  height: auto;
+  min-height: 36px;
+  padding-block: var(--space-sm);
+}
+[data-look="next"] .shell-tray .tray-foot > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+[data-look="next"] .shell-tray .tray-foot > .tray-foot-count {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
+/* Parts and Purchases: the name and its figure, then the facts on one line. */
+[data-look="next"] .shell .parts-list-pane .parts-results .parts-result-btn {
+  position: relative;
+  box-sizing: border-box;
+  min-height: 56px;
+  gap: 0 var(--space-md);
+  padding-block: var(--space-sm);
+}
+[data-look="next"]
+  .parts-list-pane
+  :is(.parts-result-main, .parts-result-avail) {
+  gap: 0;
+}
+[data-look="next"]
+  .shell
+  .parts-list-pane
+  .parts-result-btn
+  .parts-result-name {
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-look="next"]
+  .shell
+  .parts-list-pane
+  .parts-result-btn[aria-current="true"]
+  .parts-result-name {
+  font-weight: 600;
+}
+[data-look="next"] .parts-list-pane .parts-result-btn .parts-result-meta {
+  flex-wrap: nowrap;
+  gap: 0 var(--space-sm);
+  font-size: 12.5px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+[data-look="next"] .parts-list-pane .parts-result-meta > * {
+  flex-shrink: 0;
+}
+[data-look="next"]
+  .parts-list-pane
+  .parts-result-meta
+  > :is(.parts-result-bin, .purchase-item) {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+[data-look="next"] .parts-list-pane .parts-scope-badge {
+  padding: 0;
+  border: 0;
+  font-size: inherit;
+  font-weight: 400;
+}
+[data-look="next"]
+  .parts-list-pane
+  .parts-result-meta
+  :is(.parts-stock-id, .wo-code, .part-vendors-number) {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+[data-look="next"] .parts-list-pane .parts-result-btn .parts-result-avail {
+  max-width: none;
+  font-family: var(--font-sans);
+  line-height: 18px;
+  white-space: nowrap;
+}
+[data-look="next"] .parts-list-pane .parts-result-main ~ .parts-result-avail {
+  line-height: 20px;
+}
+[data-look="next"] .parts-list-pane .parts-result-avail > span:last-child {
+  line-height: 18px;
+}
+[data-look="next"] .parts-result-unit {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+/* One row that can be ticked sets every row's start, so names line up. */
+[data-look="next"]
+  .shell
+  .parts-list-pane
+  .parts-results:has(.purchase-pick)
+  .purchase-row {
+  padding-inline-start: 44px;
+}
+[data-look="next"] .purchase-choice .purchase-pick {
+  inset-block-start: 6px;
+}
+
+/* Where the list starts. A width the person dragged is --list-width. */
+@media (min-width: 1024px) {
+  [data-look="next"]
+    .shell
+    :is(.parts-page:not(.is-counting), .purchase-live .purchase-body) {
+    grid-template-columns: 300px minmax(0, 1fr);
+  }
+}
+@media (min-width: 1200px) {
+  [data-look="next"]
+    .shell
+    :is(.parts-page:not(.is-counting), .purchase-live .purchase-body) {
+    grid-template-columns: var(--list-width, 300px) 0 minmax(0, 1fr);
+  }
+}
+@media (min-width: 1280px) {
+  [data-look="next"]
+    .shell
+    :is(.parts-page:not(.is-counting), .purchase-live .purchase-body) {
+    grid-template-columns: var(--list-width, 340px) 0 minmax(0, 1fr);
+  }
+}
+@media (min-width: 1440px) {
+  [data-look="next"]
+    .shell
+    :is(.parts-page:not(.is-counting), .purchase-live .purchase-body) {
+    grid-template-columns: var(--list-width, 376px) 0 minmax(0, 1fr);
+  }
+}
+
+/* Holds the spoken-only words of a column that has left. */
+[data-look="next"] :is(.asset-register .loc-open, .pm-table .pm-row-open) {
+  position: relative;
+}
+
+/* Asset register: a count is a number, with no bar beside it. */
+[data-look="next"] .asset-register .register-load {
+  display: none;
+}
+[data-look="next"] .asset-register .register-work-narrow {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+[data-look="next"]
+  .asset-register
+  .loc-content-row:is(:hover, :focus-within)
+  .loc-open {
+  color: var(--text-primary);
+}
+@container (width >= 890px) {
+  [data-look="next"] .asset-register .register-type-said {
+    display: none;
+  }
+}
+@container (width >= 585px) {
+  [data-look="next"] .asset-register .register-crit-said {
+    display: none;
+  }
+}
+
+/* PMs: a column that has left is a line under the title, or only spoken. */
+[data-look="next"] .pm-row-interval-line {
+  display: none;
+}
+[data-look="next"]
+  .pm-table
+  :is(.pm-row-interval, .pm-row-due, .pm-row-due .wo-mono-reading) {
+  font-family: var(--font-sans);
+  word-spacing: normal;
+}
+@media (max-width: 1199px) {
+  [data-look="next"]
+    .pm-table
+    :is(thead th:nth-child(5), .pm-row > .pm-row-last) {
+    display: none;
+  }
+}
+@media (min-width: 1200px) {
+  [data-look="next"] .pm-row-last-said {
+    display: none;
+  }
+}
+
+/* Sites: the currency, then the time zone, move under the name. */
+[data-look="next"] .sites-body:has(> .sites-table) {
+  container: sites-list / inline-size;
+}
+[data-look="next"] .sites-narrow {
+  display: none;
+  flex-wrap: wrap;
+  gap: 0 var(--space-sm);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+[data-look="next"] .sites-zone-narrow {
+  display: none;
+}
+[data-look="next"] .sites-table .is-mono.is-number {
+  font-family: var(--font-sans);
+  font-size: 13px;
+}
+[data-look="next"] :is(.sites-table, .audit-ledger) thead tr > :first-child {
+  border-start-start-radius: calc(var(--radius-sheet) - 1px);
+}
+[data-look="next"] :is(.sites-table, .audit-ledger) thead tr > :last-child {
+  border-start-end-radius: calc(var(--radius-sheet) - 1px);
+}
+@container sites-list (width < 720px) {
+  [data-look="next"] .sites-table :is(th, td):nth-child(4) {
+    display: none;
+  }
+  [data-look="next"] .sites-narrow {
+    display: flex;
+  }
+}
+@container sites-list (width < 640px) {
+  [data-look="next"] .sites-body > .sites-table > tbody > tr > td:nth-child(2) {
+    width: 100%;
+  }
+  [data-look="next"] .sites-table :is(th, td):nth-child(3) {
+    display: none;
+  }
+  [data-look="next"] .sites-zone-narrow {
+    display: block;
+  }
+}
+
+/* A day's heading stops under the table's header, not over it. */
+[data-look="next"] .audit-body .audit-day th {
+  top: 32px;
+}
+
+/* Labour rates */
+[data-look="next"]
+  .labour-rate-table
+  :is(th, td):is(:nth-child(3), :nth-child(4), :nth-child(5)) {
+  text-align: end;
+}
+
+@media (min-width: 768px) {
+  /* Panel rows */
+  [data-look="next"] .panel-rows > div,
+  [data-look="next"] .profile-dialog .profile-fields > div {
+    box-sizing: border-box;
+    min-height: 42px;
+    padding-block: var(--space-sm);
+  }
+  [data-look="next"] :is(.at-removed-rows, .at-later-rows) > li,
+  [data-look="next"] .pm-settings > div {
+    box-sizing: border-box;
+    min-height: 42px;
+  }
+  [data-look="next"] :is(.at-removed-rows > li, .pm-settings > div) {
+    align-content: center;
+  }
+
+  /* Asset register: name and place share one line. */
+  [data-look="next"] .asset-register .loc-content-row td {
+    padding-block: 0;
+  }
+  [data-look="next"] .asset-register .asset-row-open {
+    display: flex;
+    gap: var(--space-sm);
+  }
+  [data-look="next"] .asset-register .loc-open {
+    font-weight: 500;
+    line-height: 18px;
+  }
+  [data-look="next"] .asset-register .loc-open > span {
+    overflow-wrap: normal;
+    white-space: nowrap;
+  }
+  [data-look="next"] .asset-register .register-path {
+    display: inline;
+    margin: 0 0 0 var(--space-sm);
+    font-weight: 400;
+  }
+  [data-look="next"]
+    .asset-register
+    :is(.register-id-narrow, .register-work-narrow) {
+    margin-top: 0;
+    line-height: 16px;
+  }
+  [data-look="next"] .asset-register .asset-child-meta {
+    flex: 0 9999 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  [data-look="next"] .asset-register .register-alert {
+    margin-block-start: 0;
+    line-height: 16px;
+  }
+  @container (width >= 585px) {
+    [data-look="next"]
+      .asset-register
+      .asset-table:has(.register-alert)
+      .asset-col-state {
+      width: 144px;
+    }
+    [data-look="next"] .asset-register .register-alert {
+      white-space: nowrap;
+    }
+  }
+  @container (width >= 1100px) {
+    [data-look="next"]
+      .asset-register
+      .asset-table:has(.register-alert)
+      .asset-col-state {
+      width: 232px;
+    }
+    [data-look="next"] .asset-register .register-alert {
+      display: inline-flex;
+      margin-inline-start: var(--space-sm);
+      vertical-align: middle;
+    }
+  }
+
+  @container (width < 695px) {
+    /* The open work line makes a second line, so the row grows. */
+    [data-look="next"]
+      .asset-register
+      .loc-content-row:has(.register-work-narrow)
+      td {
+      padding-block: 7px;
+    }
+  }
+
+  /* Sites, flags and labour rates */
+  [data-look="next"]
+    :is(.sites-table, .flg-table, .labour-rate-table)
+    tbody
+    > tr
+    > td {
+    padding-block: var(--space-unit);
+  }
+  [data-look="next"] .labour-rate-table tbody > tr > td {
+    height: var(--web-row-height);
+  }
+  /* Its own scroller would keep the header from staying in view. */
+  [data-look="next"] .labour-rate-table {
+    overflow: visible;
+  }
+  [data-look="next"] .sites-table > tbody > tr > td:nth-child(2) {
+    /* A set share, so a long name is cut instead of widening the table. */
+    width: 40%;
+    max-width: 0;
+  }
+  [data-look="next"] .sites-table .sites-name {
+    flex-wrap: nowrap;
+  }
+
+  /* Role matrix */
+  [data-look="next"] .people-role-matrix tbody > tr > :is(th[scope="row"], td) {
+    box-sizing: border-box;
+    height: var(--web-row-height);
+    padding-block: var(--space-unit);
+  }
+  [data-look="next"] .people-role-matrix th[scope="rowgroup"] button {
+    min-height: var(--web-row-height);
+  }
+  [data-look="next"] .people-role-matrix small {
+    margin-top: 0;
+  }
+
+  /* PM list */
+  [data-look="next"] .pm-table .pm-row > td {
+    height: var(--web-row-height);
+    padding-block: 1px;
+    line-height: 18px;
+  }
+  [data-look="next"] .pm-list-sheet .pm-table thead th {
+    white-space: nowrap;
+  }
+  [data-look="next"]
+    .pm-list-sheet
+    .pm-table
+    :is(thead th:first-child, .pm-row-main) {
+    /* The title's share; the cell takes it, so a long title cannot widen the table. */
+    width: 44%;
+    max-width: 0;
+  }
+  [data-look="next"] .pm-table .pm-row-open {
+    display: flex;
+    align-items: center;
+    gap: 0 var(--space-sm);
+    width: 100%;
+  }
+  [data-look="next"] .pm-table .pm-row-open > .hum-tag-id {
+    flex-shrink: 0;
+    min-height: 18px;
+  }
+  [data-look="next"] .pm-table .pm-row-open > .pm-row-notes {
+    flex-shrink: 9999;
+  }
+  [data-look="next"] .pm-row-open .pm-row-title {
+    font-weight: 500;
+    line-height: 20px;
+  }
+  [data-look="next"] .pm-row-open .pm-row-notes {
+    line-height: 18px;
+  }
+  [data-look="next"]
+    .pm-table
+    .pm-row:not(.route-row)
+    :is(.pm-row-title, .pm-row-notes),
+  [data-look="next"] .pm-table .route-name,
+  [data-look="next"] .pm-stale-main .pm-row-title,
+  [data-look="next"] .sites-table .site-name {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  [data-look="next"] .pm-table thead th:is(:nth-child(2), :nth-child(3)),
+  [data-look="next"] .pm-table .pm-row > :is(.pm-row-interval, .pm-row-due) {
+    text-align: right;
+  }
+  [data-look="next"] .pm-table .pm-row > .pm-row-due {
+    overflow-wrap: break-word;
+  }
+  [data-look="next"] .pm-table .pm-row > .pm-row-due.wo-mono-reading {
+    white-space: nowrap;
+  }
+  [data-look="next"] .pm-table .pm-due-cell {
+    justify-items: end;
+    gap: 0;
+  }
+  [data-look="next"] .pm-table .pm-due-cell .pm-due-point {
+    justify-content: flex-end;
+  }
+  [data-look="next"] .pm-table .pm-row-schedule {
+    row-gap: 0;
+  }
+  [data-look="next"] .pm-table-wrap .pm-asset-row .pm-asset-head {
+    box-sizing: border-box;
+    min-height: calc(var(--web-row-height) - 1px);
+    padding-block: 5px;
+  }
+  [data-look="next"] .pm-skeleton .state-skeleton {
+    gap: calc(var(--web-row-height) - 12px);
+  }
+
+  /* The interval has moved under the title, and long notes under that. */
+  @media (max-width: 999px) {
+    [data-look="next"]
+      .pm-table
+      :is(thead th:nth-child(2), .pm-row > .pm-row-interval) {
+      display: none;
+    }
+    [data-look="next"] .pm-table .pm-row:not(.route-row) .pm-row-open {
+      display: grid;
+      grid-template-columns: minmax(0, max-content) max-content;
+      justify-content: start;
+    }
+    [data-look="next"] .pm-table .pm-row:not(.route-row) > td {
+      padding-block: 5px;
+    }
+    [data-look="next"]
+      .pm-table
+      .pm-row-open
+      > :is(.pm-row-interval-line, .pm-row-notes) {
+      grid-column: 1 / -1;
+      /* Takes the columns' width without widening them. */
+      width: 0;
+      min-width: 100%;
+    }
+    [data-look="next"] .pm-table .pm-row-interval-line {
+      display: block;
+      order: 1;
+      overflow: hidden;
+      color: var(--text-secondary);
+      font-size: 12.5px;
+      line-height: 18px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    [data-look="next"] .pm-table .pm-row-notes {
+      order: 2;
+    }
+    [data-look="next"] .pm-table .route-second > .route-narrow {
+      display: inline;
+    }
+  }
+  @media (min-width: 1000px) {
+    [data-look="next"] .pm-table .pm-row:not(.route-row) .pm-row-schedule {
+      flex-wrap: nowrap;
+    }
+  }
+
+  /* The page's tools scroll away, so the header can hold the top edge. */
+  [data-look="next"] .pm-list-sheet .pm-list-tools {
+    position: static;
+  }
+  [data-look="next"] .pm-list-sheet .pm-table-wrap {
+    overflow: clip;
+  }
+  [data-look="next"]
+    :is(.pm-table, .sites-table, .labour-rate-table)
+    thead
+    :is(th, td) {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+
+  /* Two-line rows */
+  [data-look="next"] .pm-table .route-row > td {
+    height: 56px;
+    padding-block: var(--space-unit);
+  }
+  [data-look="next"] .pm-table .route-row .pm-row-open {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  [data-look="next"] .pm-table .route-name-line {
+    flex-wrap: nowrap;
+  }
+  [data-look="next"]
+    :is(.route-name-line, .pm-stale-main .pm-row-open)
+    > .hum-tag-id {
+    flex-shrink: 0;
+  }
+  [data-look="next"]
+    .pm-table
+    .route-row
+    :is(.route-second, .pm-row-notes, .route-outcome > *) {
+    font-size: 12.5px;
+    line-height: 18px;
+  }
+  [data-look="next"] .pm-table .route-row :is(.pm-row-due > p, .route-outcome) {
+    gap: 0;
+    margin: 0;
+  }
+  [data-look="next"] .pm-stale-row {
+    box-sizing: border-box;
+    padding-block: var(--space-sm);
+  }
+  [data-look="next"] .pm-stale-main {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  [data-look="next"] .pm-stale-main .pm-row-open {
+    display: flex;
+    align-items: center;
+    gap: 0 var(--space-sm);
+  }
+  [data-look="next"] .pm-stale-main .hum-tag-id {
+    min-height: 18px;
+  }
+  [data-look="next"] .pm-stale-facts {
+    row-gap: 0;
+    font-size: 12.5px;
+    line-height: 18px;
+  }
+
+  [data-look="next"] .parts-skeleton-row {
+    box-sizing: border-box;
+    height: 56px;
+  }
+  [data-look="next"] .count-register tbody td {
+    box-sizing: border-box;
+    height: 56px;
+    padding-block: var(--space-unit);
+    line-height: 18px;
+  }
+  [data-look="next"] .count-register .count-link {
+    font-weight: 500;
+    line-height: 20px;
+  }
+  [data-look="next"] .count-register .count-meta {
+    font-size: 12.5px;
+  }
+  [data-look="next"] .count-register .count-code {
+    font-size: 12px;
+  }
+  [data-look="next"] .parts-bin-table > tbody > tr > td:not([colspan="6"]) {
+    padding-block: var(--space-unit);
+  }
+  [data-look="next"] .parts-bin-table :is(th, td).is-num {
+    font-family: var(--font-sans);
+  }
+  [data-look="next"] .parts-bin-table td:nth-child(2):not(.is-num) {
+    font-size: 12px;
+  }
+  [data-look="next"] .part-vendors-row .part-vendors-number {
+    font-family: var(--font-sans);
+  }
+  @container (width >= 48rem) {
+    [data-look="next"] .part-vendors-row > :is(th, td):not(:first-child) {
+      text-align: right;
+    }
+  }
+}
+@media (min-width: 768px) and (pointer: fine) {
+  [data-look="next"] .count-register .count-link {
+    min-height: 20px;
+  }
+}
+
+/* Rules above and in the pages' own sheets that outrank look.css's 44px. */
+@media (pointer: coarse) {
+  [data-look="next"]
+    :is(
+      .panel-rows > div,
+      .settings-nav .settings-item,
+      .shell .person-row,
+      .asset-register th button,
+      .locations-only .loc-open,
+      .people-role-matrix th[scope="rowgroup"] button,
+      .pm-row-schedule .pm-order,
+      .pm-table-wrap .pm-asset-row .pm-asset-head
+    ) {
+    min-height: 44px;
+  }
+}
+@media (min-width: 768px) and (pointer: coarse) {
+  [data-look="next"] .asset-table .asset-picture {
+    width: 44px;
+    height: 44px;
+  }
+}

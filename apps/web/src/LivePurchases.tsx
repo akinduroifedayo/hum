@@ -30,6 +30,7 @@ import { pageHeading } from "./focus-return.ts";
 import { LiveAllocatedOrder } from "./LiveAllocatedOrder.tsx";
 import { LivePurchaseAllocations } from "./LivePurchaseAllocations.tsx";
 import { LivePurchaseDraft } from "./LivePurchaseDraft.tsx";
+import { lookIsNext } from "./look.ts";
 import { PurchaseBadge } from "./PurchaseBadge.tsx";
 import { PurchaseOrderPage } from "./PurchaseOrderPage.tsx";
 import { PurchaseSummaryTerms } from "./Purchases.tsx";
@@ -56,6 +57,67 @@ import type { WorkOrdersApi } from "./work-orders-api.ts";
 
 const call = createCaller(humFetch, () => null);
 const commands = ["reject", "approve", "create", "dispatch"] as const;
+
+export interface PurchaseRowFacts {
+  code: string | undefined;
+  vendor: string;
+  total: string;
+  status:
+    | PurchaseRequestRecord["status"]
+    | NonNullable<PurchaseRequestRecord["order"]>["status"];
+  bin?: string | undefined;
+  item: string | undefined;
+}
+
+/** The new look cuts a row's long words, so the row carries them whole. */
+export const purchaseRowTitle = (row: PurchaseRowFacts) =>
+  lookIsNext()
+    ? [row.vendor, row.total, row.code, w[row.status], row.item, row.bin]
+        .filter(Boolean)
+        .join(" · ")
+    : undefined;
+
+/** A request's or an order's facts in the queue. */
+export function PurchaseRowLines(row: PurchaseRowFacts) {
+  const { code, vendor, total, status, bin, item } = row;
+  const state = <PurchaseBadge state={status}>{w[status]}</PurchaseBadge>;
+  if (lookIsNext())
+    return (
+      <>
+        <span className="purchase-line">
+          <span className="parts-result-name">{vendor}</span>
+          <span className="parts-result-avail">{total}</span>
+        </span>
+        <span className="parts-result-meta">
+          {code ? <span className="wo-code">{code}</span> : null}
+          {state}
+          <span className="purchase-item">
+            {[item, bin].filter(Boolean).join(" · ")}
+          </span>
+        </span>
+      </>
+    );
+  return (
+    <>
+      <span className="purchase-line">
+        <span className="parts-result-name">
+          {code && (
+            <>
+              <span className="wo-code">{code}</span> ·{" "}
+            </>
+          )}
+          {vendor}
+        </span>
+        <span className="parts-result-avail">{total}</span>
+      </span>
+      <span className="parts-result-meta">
+        {state}
+        {bin && <span>{bin}</span>}
+      </span>
+      {item !== undefined && <span className="parts-result-meta">{item}</span>}
+    </>
+  );
+}
 
 export function LivePurchases({
   site,
@@ -668,57 +730,59 @@ export function LivePurchases({
             </div>
           ) : (
             <ul className="parts-results">
-              {matchingAllocations.map((order) => (
-                <li key={order.id} className="parts-result-item">
-                  <button
-                    aria-current={order.id === allocated ? "true" : undefined}
-                    data-purchase-row={order.id}
-                    className="parts-result-btn purchase-row"
-                    type="button"
-                    onClick={(event) => {
-                      clearStockAlert();
-                      edit(null);
-                      setAllocation(null);
-                      setLegacyOrder(undefined);
-                      openedFrom(event.currentTarget, order.id);
-                      setOpen(false);
-                      openAllocated(order.id);
-                    }}
-                  >
-                    <span className="purchase-line">
-                      <span className="parts-result-name">
-                        {order.code && (
-                          <>
-                            <span className="wo-code">{order.code}</span> ·{" "}
-                          </>
-                        )}
-                        {order.vendor_name}
-                      </span>
-                      <span className="parts-result-avail">
-                        {order.total_cost} {order.currency}
-                      </span>
-                    </span>
-                    <span className="parts-result-meta">
-                      <PurchaseBadge state={order.status}>
-                        {w[order.status]}
-                      </PurchaseBadge>
-                    </span>
-                    {order.first_part_name && (
-                      <span className="parts-result-meta">
-                        {purchaseQueueDetail({
-                          partName: order.first_part_name,
-                          quantity: order.first_quantity,
-                          unit: order.first_part_unit,
-                          lineCount: order.line_count,
-                        })}
-                      </span>
-                    )}
-                  </button>
-                </li>
-              ))}
+              {matchingAllocations.map((order) => {
+                const facts: PurchaseRowFacts = {
+                  code: order.code,
+                  vendor: order.vendor_name,
+                  total: `${order.total_cost} ${order.currency}`,
+                  status: order.status,
+                  item: order.first_part_name
+                    ? purchaseQueueDetail({
+                        partName: order.first_part_name,
+                        quantity: order.first_quantity,
+                        unit: order.first_part_unit,
+                        lineCount: order.line_count,
+                      })
+                    : undefined,
+                };
+                return (
+                  <li key={order.id} className="parts-result-item">
+                    <button
+                      title={purchaseRowTitle(facts)}
+                      aria-current={order.id === allocated ? "true" : undefined}
+                      data-purchase-row={order.id}
+                      className="parts-result-btn purchase-row"
+                      type="button"
+                      onClick={(event) => {
+                        clearStockAlert();
+                        edit(null);
+                        setAllocation(null);
+                        setLegacyOrder(undefined);
+                        openedFrom(event.currentTarget, order.id);
+                        setOpen(false);
+                        openAllocated(order.id);
+                      }}
+                    >
+                      <PurchaseRowLines {...facts} />
+                    </button>
+                  </li>
+                );
+              })}
               {matches.map((item) => {
                 const current = orders ? item.order : item;
                 if (!current) return null;
+                const facts: PurchaseRowFacts = {
+                  code: current.code,
+                  vendor: item.vendor_name,
+                  total: `${current.terms.total_cost} ${current.terms.currency}`,
+                  status: current.status,
+                  bin: item.bin_name,
+                  item: purchaseQueueDetail({
+                    partName: item.part_name,
+                    quantity: current.terms.stock_units,
+                    unit: item.part_unit,
+                  }),
+                };
                 return (
                   <li
                     key={item.id}
@@ -744,6 +808,7 @@ export function LivePurchases({
                         </Checkbox>
                       )}
                     <button
+                      title={purchaseRowTitle(facts)}
                       aria-current={item.id === openRow ? "true" : undefined}
                       data-purchase-row={item.id}
                       className="parts-result-btn purchase-row"
@@ -761,32 +826,7 @@ export function LivePurchases({
                         heading.current?.focus();
                       }}
                     >
-                      <span className="purchase-line">
-                        <span className="parts-result-name">
-                          {current.code && (
-                            <>
-                              <span className="wo-code">{current.code}</span> ·{" "}
-                            </>
-                          )}
-                          {item.vendor_name}
-                        </span>
-                        <span className="parts-result-avail">
-                          {current.terms.total_cost} {current.terms.currency}
-                        </span>
-                      </span>
-                      <span className="parts-result-meta">
-                        <PurchaseBadge state={current.status}>
-                          {w[current.status]}
-                        </PurchaseBadge>
-                        {item.bin_name && <span>{item.bin_name}</span>}
-                      </span>
-                      <span className="parts-result-meta">
-                        {purchaseQueueDetail({
-                          partName: item.part_name,
-                          quantity: current.terms.stock_units,
-                          unit: item.part_unit,
-                        })}
-                      </span>
+                      <PurchaseRowLines {...facts} />
                     </button>
                   </li>
                 );

@@ -9,6 +9,7 @@ import {
 } from "@hum/session";
 import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/badge.tsx";
+import { lookIsNext } from "../look.ts";
 import { pmRowOf } from "../pm-state-model.ts";
 import { isRouteDetail, type PmAnswer, type PmDetail } from "../pms-api.ts";
 import { stateText } from "../pms-copy.ts";
@@ -39,6 +40,7 @@ function StaleRow({
         <button
           type="button"
           className="pm-row-open"
+          title={lookIsNext() ? pm.title : undefined}
           onClick={() => onOpenPm(pm.id)}
         >
           <span className="pm-row-title">{pm.title}</span>

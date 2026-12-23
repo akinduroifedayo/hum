@@ -44,6 +44,7 @@ import { Row } from "../asset-types/TypeDialogs.tsx";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
 import { RequestMark } from "../conflicts/AgentMark.tsx";
 import { AssetPicture } from "../locations/AssetPicture.tsx";
+import { lookIsNext } from "../look.ts";
 import { requestViewCopy as viewWords } from "../request-view-copy.ts";
 import {
   emailLine,
@@ -518,7 +519,17 @@ export function TriagePage({
     setProblem(null);
   };
   const pending = current?.state === "sent" && !first;
+  // The new look keeps the three choices in view at the foot at every width.
+  const footActions = compact || lookIsNext();
   const showingRequest = list.kind !== "loading" && current !== null && !first;
+  const problemNote = problem ? (
+    <div className="wo-note is-redline" role="alert">
+      <Icon id="alert" size={16} />
+      <p>{problem}</p>
+    </div>
+  ) : null;
+  // The new look says it above the buttons that failed.
+  const problemInPanel = lookIsNext() && showingRequest && panel !== null;
   const rejectAction = (
     <button
       type="button"
@@ -601,7 +612,7 @@ export function TriagePage({
           ) : (
             <h1 className="hum-type-title-page">{words.requests}</h1>
           )}
-          {!compact && pending ? (
+          {!footActions && pending ? (
             <div className="sheet-actions triage-header-actions">
               {rejectAction}
               {mergeAction}
@@ -658,12 +669,7 @@ export function TriagePage({
               ) : null}
             </div>
           ) : null}
-          {problem ? (
-            <div className="wo-note is-redline" role="alert">
-              <Icon id="alert" size={16} />
-              <p>{problem}</p>
-            </div>
-          ) : null}
+          {problemInPanel ? null : problemNote}
           {list.kind === "loading" ? (
             <TriageLoading />
           ) : showingRequest ? (
@@ -687,7 +693,8 @@ export function TriagePage({
               }
               place={locationLine(current.location_id, placeById)}
               readAddress={readAddress}
-              compact={compact}
+              footActions={footActions}
+              problem={problemInPanel ? problemNote : null}
               placeShort={placeName(current, assetById, placeById)}
               proposals={proposals?.(
                 current,
@@ -712,7 +719,7 @@ export function TriagePage({
           )}
           {compact ? rail : null}
         </div>
-        {compact && pending && panel === null ? (
+        {footActions && pending && panel === null ? (
           <div className="wo-bar triage-bar">
             <button
               type="button"
@@ -829,6 +836,7 @@ function RequestCard({
         <span className="triage-proposal-labels">
           {suggestion?.urgency ? (
             <span className="triage-ai">
+              {lookIsNext() ? <Icon id="flag" size={14} /> : null}
               {t("web.requests.TriagePage.RequestCard", {
                 urgencyLabels: urgencyLabels[suggestion.urgency.value],
               })}
@@ -836,6 +844,7 @@ function RequestCard({
           ) : null}
           {duplicate ? (
             <span className="triage-ai">
+              {lookIsNext() ? <Icon id="link" size={14} /> : null}
               {words.likelyDuplicate(duplicate)}
             </span>
           ) : null}
@@ -848,6 +857,9 @@ function RequestCard({
             {proposalsCopy.proposalWaiting}
             {" · "}
           </span>
+        ) : null}
+        {lookIsNext() && request.photos.length > 0 ? (
+          <Icon id="image" size={14} />
         ) : null}
         {[
           words.photos(request.photos.length),
@@ -868,7 +880,8 @@ function RequestSheet({
   assetType,
   place,
   readAddress,
-  compact,
+  footActions,
+  problem,
   placeShort,
   proposals,
   orders,
@@ -889,7 +902,10 @@ function RequestSheet({
   assetType: { drawing: string | null } | null;
   place: string;
   readAddress?: (requestId: string) => Promise<TriageResultOf<string | null>>;
-  compact: boolean;
+  /** The page keeps Approve, Merge and Reject at its foot. */
+  footActions: boolean;
+  /** Why the open panel's choice wasn't saved. */
+  problem: ReactNode;
   placeShort: string;
   proposals?: ReactNode;
   orders: readonly WorkOrder[];
@@ -1138,7 +1154,7 @@ function RequestSheet({
       ) : null}
 
       {decided ? null : panel === null ? (
-        compact ? null : (
+        footActions ? null : (
           <div className="sheet-actions triage-actions">
             <button
               type="button"
@@ -1265,6 +1281,7 @@ function RequestSheet({
             </div>
           ) : null}
           <p className="at-help">{words.startsApproved}</p>
+          {problem}
           <div className="sheet-actions">
             {cancel}
             <button
@@ -1363,6 +1380,7 @@ function RequestSheet({
               {words.mergeRelated(siteDayTime(related.created_at, timeZone))}
             </Checkbox>
           ) : null}
+          {problem}
           <div className="sheet-actions">
             {cancel}
             <button
@@ -1417,6 +1435,7 @@ function RequestSheet({
               <p>{reason.trim()}</p>
             </section>
           ) : null}
+          {problem}
           <div className="sheet-actions">
             {cancel}
             <button

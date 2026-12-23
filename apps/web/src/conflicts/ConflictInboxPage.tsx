@@ -60,6 +60,7 @@ import {
   TOP_LEVEL,
   undoChange,
 } from "../conflicts-model.ts";
+import { lookIsNext } from "../look.ts";
 import {
   acceptsAsNote,
   decisionChange,
@@ -83,6 +84,8 @@ import { ReviewRows, ReviewSheet, ReviewTimeline } from "./ReviewQueue.tsx";
 import {
   NeedsReviewPill,
   NoCode,
+  RowSecond,
+  SaveProblem,
   SheetHead,
   SheetTitle,
 } from "./SheetParts.tsx";
@@ -170,6 +173,9 @@ export function ConflictInboxPage({
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now());
   const [correcting, setCorrecting] = useState(false);
+  const [unsaved, setUnsaved] = useState<{ id: string; text: string } | null>(
+    null,
+  );
   const show = useCallback((v: unknown) => shown(v, nameOf), [nameOf]);
   const queue = useMemo(
     () => (view ? queueOf(view, personId, scope) : null),
@@ -365,6 +371,7 @@ export function ConflictInboxPage({
   const decided = undoable ? null : decisionUndo.decided;
 
   const move = (step: number) => {
+    setUnsaved(null);
     if (reviewing) {
       const list = review.items;
       if (list.length === 0) return;
@@ -380,17 +387,30 @@ export function ConflictInboxPage({
     setCorrecting(false);
   };
 
+  /** Says why a choice wasn't saved: on its item in the new look, else in a toast. */
+  const sayUnsaved = (id: string, text: string) =>
+    lookIsNext() ? setUnsaved({ id, text }) : notify(text);
+
   const choose = async (clash: Clash, keep: Keep, value?: unknown) => {
     if (busy || !online) return;
     setBusy(true);
+    setUnsaved(null);
     const receipt = await send(settleChange(clash, keep, value));
     setBusy(false);
-    setCorrecting(false);
+    // In the new look a value that wasn't saved stays open to try again.
+    const open =
+      lookIsNext() &&
+      (!receipt ||
+        (receipt.outcome === "refused" && receipt.reason !== "settled_first"));
+    if (!open) setCorrecting(false);
     if (!receipt)
-      return notify(copy.offline(clock(new Date().toISOString(), timeZone)));
+      return sayUnsaved(
+        clash.id,
+        copy.offline(clock(new Date().toISOString(), timeZone)),
+      );
     if (receipt.outcome === "refused") {
       if (receipt.reason === "settled_first") setSelected(receipt.change_id);
-      else notify(refusalText(receipt.reason, receipt.detail));
+      else sayUnsaved(clash.id, refusalText(receipt.reason, receipt.detail));
       return;
     }
     const kept =
@@ -439,14 +459,23 @@ export function ConflictInboxPage({
   ): Promise<boolean> => {
     if (busy || !online) return false;
     setBusy(true);
+    setUnsaved(null);
     const receipt = await send(decisionChange(late, decision));
     setBusy(false);
+    // The reject dialog covers the item, so its message stays a toast.
+    const say = (text: string) =>
+      decision.kind === "accept"
+        ? sayUnsaved(late.entry.id, text)
+        : notify(text);
     if (!receipt) {
-      notify(copy.offline(clock(new Date().toISOString(), timeZone)));
+      say(copy.offline(clock(new Date().toISOString(), timeZone)));
       return false;
     }
     if (receipt.outcome === "refused") {
-      notify(decisionRefusalText(late, receipt.reason, receipt.detail));
+      const text = decisionRefusalText(late, receipt.reason, receipt.detail);
+      // Someone decided first: the entry leaves the queue, so a toast says so.
+      if (receipt.reason === "settled_first") notify(text);
+      else say(text);
       return receipt.reason === "settled_first";
     }
     const author = late.entry.client_name ?? copy.someone;
@@ -487,7 +516,7 @@ export function ConflictInboxPage({
     }
   };
 
-  const actOnRefusal = async (change: InboxChange) => {
+  const actOnRefusal = async (id: string, change: InboxChange) => {
     if (busy || !online) return;
     // A Viewer's last Discard ends their minimal Inbox (#259, #304): say so.
     const lastForViewer =
@@ -495,11 +524,12 @@ export function ConflictInboxPage({
       view?.may_settle_own === false &&
       (view?.refused.length ?? 0) <= 1;
     setBusy(true);
+    setUnsaved(null);
     const receipt = await send(change);
     setBusy(false);
     if (!receipt)
-      notify(copy.offline(clock(new Date().toISOString(), timeZone)));
-    else if (receipt.outcome === "refused") notify(copy.failed);
+      sayUnsaved(id, copy.offline(clock(new Date().toISOString(), timeZone)));
+    else if (receipt.outcome === "refused") sayUnsaved(id, copy.failed);
     else if (lastForViewer) notify(copy.discardedKept);
   };
 
@@ -674,6 +704,7 @@ export function ConflictInboxPage({
             }}
             onSelect={(id) => {
               setReviewSelected(id);
+              setUnsaved(null);
               push();
             }}
           />
@@ -688,6 +719,7 @@ export function ConflictInboxPage({
           onSelect={(id) => {
             setSelected(id);
             setCorrecting(false);
+            setUnsaved(null);
             push();
           }}
           onUndo={undo}
@@ -731,6 +763,7 @@ export function ConflictInboxPage({
           path={reviewPath}
           online={online && !busy}
           headless={compact}
+          problem={unsaved?.id === reviewItem.entry.id ? unsaved.text : null}
           show={show}
           onMove={move}
           {...(mayReview && {
@@ -769,7 +802,11 @@ export function ConflictInboxPage({
         online={online && !busy}
         headless={compact}
         correcting={correcting}
-        setCorrecting={setCorrecting}
+        setCorrecting={(on) => {
+          setCorrecting(on);
+          setUnsaved(null);
+        }}
+        unsaved={unsaved?.id === item.id ? unsaved.text : null}
         show={show}
         onMove={move}
         onChoose={(keep, value) => void choose(item, keep, value)}
@@ -785,7 +822,8 @@ export function ConflictInboxPage({
         online={online && !busy}
         headless={compact}
         show={show}
-        onAction={(change) => void actOnRefusal(change)}
+        problem={unsaved?.id === item.id ? unsaved.text : null}
+        onAction={(change) => void actOnRefusal(item.id, change)}
         onOpenRecord={onOpenRecord}
       />
     ) : item?.kind === "settled_first" ? (
@@ -1016,8 +1054,16 @@ function InboxRows({
         : i.kind === "settled_first"
           ? copy.settledFirstPill
           : refusalReason(i.refusal);
-    const when =
-      i.kind === "not_applied" ? clock(i.refusal.received_at, timeZone) : null;
+    const who =
+      i.kind === "clash"
+        ? t("web.conflicts.ConflictInboxPage.InboxRows.row", {
+            value: i.conflict.client_name ?? copy.someone,
+            value2: i.conflict.server_steps.at(-1)?.name ?? copy.alreadyInHum,
+            clock: clock(i.conflict.created_at, timeZone),
+          })
+        : i.kind === "not_applied"
+          ? copy.reachedHum(clock(i.refusal.received_at, timeZone))
+          : null;
     return (
       <li key={i.id}>
         <button
@@ -1041,19 +1087,10 @@ function InboxRows({
           </span>
           <span className="inbox-row-text">
             <span className="inbox-name">{name}</span>
-            <span className="inbox-what">{description}</span>
-            {i.kind === "clash" ? (
-              <span className="inbox-who">
-                {t("web.conflicts.ConflictInboxPage.InboxRows.row", {
-                  value: i.conflict.client_name ?? copy.someone,
-                  value2:
-                    i.conflict.server_steps.at(-1)?.name ?? copy.alreadyInHum,
-                  clock: clock(i.conflict.created_at, timeZone),
-                })}
-              </span>
-            ) : when ? (
-              <span className="inbox-who">{copy.reachedHum(when)}</span>
-            ) : null}
+            <RowSecond title={[description, who].filter(Boolean).join(" · ")}>
+              <span className="inbox-what">{description}</span>
+              {who ? <span className="inbox-who">{who}</span> : null}
+            </RowSecond>
           </span>
         </button>
       </li>
@@ -1117,6 +1154,7 @@ function ClashSheet({
   headless,
   correcting,
   setCorrecting,
+  unsaved,
   show,
   onMove,
   onChoose,
@@ -1133,6 +1171,8 @@ function ClashSheet({
   headless: boolean;
   correcting: boolean;
   setCorrecting: (on: boolean) => void;
+  /** Why the last choice here wasn't saved. */
+  unsaved: string | null;
   show: (v: unknown) => string;
   onMove: (step: number) => void;
   onChoose: (keep: Keep, value?: unknown) => void;
@@ -1210,6 +1250,7 @@ function ClashSheet({
         {copy.changedInTwo(field)}
       </SheetTitle>
       <p className="inbox-who-line">{copy.nothingChanges}</p>
+      {online && correcting ? null : <SaveProblem text={unsaved} />}
       <div className="inbox-cards inbox-comparison">
         <section className="inbox-card">
           <p className="inbox-card-head">
@@ -1323,6 +1364,7 @@ function ClashSheet({
               <p className="inbox-problem">{copy.correctedProblem}</p>
             ) : null}
             <p className="inbox-meta">{copy.correctedHelp}</p>
+            <SaveProblem text={unsaved} />
             <div className="inbox-actions">
               <button
                 type="button"

@@ -9,6 +9,7 @@ import {
   routeDayText,
   routeOutcomeLines,
 } from "@hum/session";
+import { lookIsNext } from "../look.ts";
 import { pmRowNotes } from "../pm-state-model.ts";
 import { intervalText } from "../pms-copy.ts";
 import { routeNextText, routePlaceText } from "../routes-copy.ts";
@@ -138,6 +139,7 @@ function RouteListRow({
         <button
           type="button"
           className="pm-row-open"
+          title={lookIsNext() ? pm.title : undefined}
           onClick={() => onOpen(pm.id)}
         >
           <span className="route-name-line">
@@ -150,6 +152,14 @@ function RouteListRow({
           </span>
           {notes.length ? (
             <span className="pm-row-notes">{notes.join(" · ")}</span>
+          ) : null}
+          {lookIsNext() ? (
+            <span className="sr-only pm-row-last-said">
+              {t("web.pms.colLast")}{" "}
+              {pm.last_outcome
+                ? routeOutcomeLines(pm.last_outcome, pm.stops).title
+                : t("web.routes.noOutcome")}
+            </span>
           ) : null}
         </button>
       </td>

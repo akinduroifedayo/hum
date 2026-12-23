@@ -67,6 +67,7 @@ import {
   planPeople,
   shiftChoices,
 } from "../work-orders-model.ts";
+import { SaveProblem } from "./SheetParts.tsx";
 
 /** What the C and E keys reach on the block that shows. */
 export interface BlockKeys {
@@ -93,6 +94,7 @@ export function ProposalBlock({
   offlineSince,
   timeZone,
   busy,
+  problem,
   options,
   orders,
   keys,
@@ -108,6 +110,8 @@ export function ProposalBlock({
   offlineSince: string;
   timeZone: string;
   busy: boolean;
+  /** Why the last confirm wasn't saved. */
+  problem?: string | null;
   /** The site's sub-types, shifts, crews and people, for Edit. */
   options: WorkOrdersView | null;
   /** The site's work orders, when the screen has them: a merge target's priority. */
@@ -476,6 +480,7 @@ export function ProposalBlock({
         )}
       </div>
 
+      <SaveProblem text={problem} />
       {mode.kind === "decide" ? (
         <footer className="ap-foot">
           {drafts ? (

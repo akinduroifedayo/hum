@@ -16,7 +16,12 @@ import {
   TOP_LEVEL,
 } from "../conflicts-model.ts";
 import { Icon } from "../shell/Icon.tsx";
-import { NeedsReviewPill, SheetHead, SheetTitle } from "./SheetParts.tsx";
+import {
+  NeedsReviewPill,
+  SaveProblem,
+  SheetHead,
+  SheetTitle,
+} from "./SheetParts.tsx";
 
 export function RefusalSheet({
   refusal,
@@ -25,6 +30,7 @@ export function RefusalSheet({
   siteName,
   online,
   headless = false,
+  problem: unsaved,
   show,
   onAction,
   onOpenRecord,
@@ -37,6 +43,8 @@ export function RefusalSheet({
   online: boolean;
   /** A compact pushed detail: the page draws the `‹ Inbox` header instead. */
   headless?: boolean;
+  /** Why the last resend or discard wasn't saved. */
+  problem?: string | null;
   show: (value: unknown) => string;
   onAction: (change: InboxChange) => void;
   onOpenRecord: (table: string, id: string) => void;
@@ -225,6 +233,7 @@ export function RefusalSheet({
                 : copy.correctedProblem}
             </p>
           ) : null}
+          <SaveProblem text={unsaved} />
           <div className="inbox-actions">
             <button
               type="button"
@@ -239,6 +248,7 @@ export function RefusalSheet({
           </div>
         </form>
       ) : null}
+      {online && edit ? null : <SaveProblem text={unsaved} />}
       {online && !edit ? (
         <div className="inbox-inline-actions">
           {mayCorrect ? (

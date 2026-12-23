@@ -24,6 +24,7 @@ import { ActivityPanel } from "../audit/RecordActivity.tsx";
 import { auditCopy } from "../audit-copy.ts";
 import { closeOutSettingsCopy } from "../close-out-settings-copy.ts";
 import { holdReasonsCopy } from "../hold-reasons-copy.ts";
+import { lookIsNext } from "../look.ts";
 import { MailServiceTrayRow } from "../mail-service/MailServiceTray.tsx";
 import { AgentsTrayRow } from "../people/AgentsTray.tsx";
 import { peopleCopy } from "../people-copy.ts";
@@ -945,7 +946,12 @@ export function SitesPage({
                           </td>
                           <td>
                             <span className="sites-name">
-                              <span className="site-name">{s.name}</span>
+                              <span
+                                className="site-name"
+                                title={lookIsNext() ? s.name : undefined}
+                              >
+                                {s.name}
+                              </span>
                               {tag === "current" ? (
                                 <span className="sites-tag is-current">
                                   {sitesCopy.current}
@@ -956,6 +962,17 @@ export function SitesPage({
                                 </span>
                               ) : null}
                             </span>
+                            {lookIsNext() ? (
+                              <span className="sites-narrow">
+                                <span className="sites-zone-narrow">
+                                  {timeZoneLabel(
+                                    s.time_zone,
+                                    choices().timeZones,
+                                  )}
+                                </span>
+                                <span>{s.currency}</span>
+                              </span>
+                            ) : null}
                           </td>
                           <td>
                             {timeZoneLabel(s.time_zone, choices().timeZones)}

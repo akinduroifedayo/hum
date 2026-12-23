@@ -38,6 +38,8 @@ const AUDITED: Record<string, number> = {
   "primitives.css": 2,
   // .loc-tree: the selected row draws the ring on :focus-visible.
   "locations.css": 1,
+  // The new look's register rows: the whole row rings while its button does.
+  "look-registers.css": 1,
   // .req-photo-remove: the ring moves to ::before.
   "requests.css": 1,
   // Switcher search field: a 2px ring on its own edge so it never clips.

@@ -58,6 +58,7 @@ import {
 } from "@/segmented-control.tsx";
 import { Row } from "../asset-types/TypeDialogs.tsx";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
+import { lookIsNext } from "../look.ts";
 import {
   pmContentsFailure,
   pmContentsProblemText,
@@ -360,6 +361,28 @@ function PmRegister({ pms, siteName, timeZone, onOpenWorkOrder }: PageProps) {
   const narrowed = pms.query.trim() !== "" || pms.filter !== "all";
   const shown = (showsAssets ? (list?.shown ?? 0) : 0) + routes.length;
   const [filterOpen, setFilterOpen] = useState(pms.filter !== "all");
+  // The new look says it under the table's header, which stays.
+  const noMatches =
+    list !== null && shown === 0 && !empty && narrowed ? (
+      <EmptyView
+        className="pm-empty"
+        title={
+          pms.query.trim()
+            ? t("web.pms.noMatchesTitle", { query: pms.query.trim() })
+            : t("web.pms.noFilterTitle")
+        }
+        body={pms.query.trim() ? t("web.routes.noMatchesBody") : undefined}
+        actions={
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            onClick={reset}
+          >
+            {t("web.pms.resetSearch")}
+          </button>
+        }
+      />
+    ) : null;
 
   return (
     <main
@@ -535,25 +558,8 @@ function PmRegister({ pms, siteName, timeZone, onOpenWorkOrder }: PageProps) {
             ) : undefined
           }
         />
-      ) : shown === 0 && !empty && narrowed ? (
-        <EmptyView
-          className="pm-empty"
-          title={
-            pms.query.trim()
-              ? t("web.pms.noMatchesTitle", { query: pms.query.trim() })
-              : t("web.pms.noFilterTitle")
-          }
-          body={pms.query.trim() ? t("web.routes.noMatchesBody") : undefined}
-          actions={
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              onClick={reset}
-            >
-              {t("web.pms.resetSearch")}
-            </button>
-          }
-        />
+      ) : noMatches && !lookIsNext() ? (
+        noMatches
       ) : (
         <div className="pm-table-wrap wash-card">
           <PmListNotes pms={pms} timeZone={timeZone} />
@@ -711,6 +717,7 @@ function PmRegister({ pms, siteName, timeZone, onOpenWorkOrder }: PageProps) {
               </tbody>
             ))}
           </table>
+          {noMatches}
         </div>
       )}
     </main>
@@ -748,12 +755,24 @@ function PmRow({
         <button
           type="button"
           className="pm-row-open"
+          title={lookIsNext() ? [pm.title, ...notes].join(" · ") : undefined}
           onClick={() => onOpen(pm.id)}
         >
           <span className="pm-row-title">{pm.title}</span>
           {pm.code ? <span className="hum-tag-id">{pm.code}</span> : null}
           {notes.length ? (
             <span className="pm-row-notes">{notes.join(" · ")}</span>
+          ) : null}
+          {lookIsNext() ? (
+            <>
+              <span className="pm-row-interval-line">{pmIntervalText(pm)}</span>
+              <span className="sr-only pm-row-last-said">
+                {t("web.pms.colLast")}{" "}
+                {view.last
+                  ? outcomeText(view.last.outcome)
+                  : t("web.pms.noOutcome")}
+              </span>
+            </>
           ) : null}
         </button>
       </td>
@@ -787,7 +806,7 @@ function PmRow({
         </div>
       </td>
       <td className="pm-row-last">
-        {view.last ? (
+        {view.last || lookIsNext() ? (
           <OutcomeBadge outcome={view.last} />
         ) : (
           <span className="pm-muted" title={t("web.pms.noOutcome")}>

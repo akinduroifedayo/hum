@@ -36,6 +36,7 @@ import { DocumentsSection } from "../documents/DocumentsSection.tsx";
 import type { DocumentsApi } from "../documents-api.ts";
 import { words as documentsCopy } from "../documents-copy.ts";
 import { ownerDocumentsList } from "../documents-model.ts";
+import { lookIsNext } from "../look.ts";
 import type { PartsApi } from "../parts-api.ts";
 import { partsCopy as words } from "../parts-copy.ts";
 import {
@@ -720,6 +721,13 @@ export function PartsPage({
             ) : null}
             {stock.rows.map(({ part, totals: partTotals, bin }) => {
               const isCurrent = part.id === state.selectedId;
+              const scope = (
+                <span className="parts-scope-badge">
+                  {part.scope === "shared"
+                    ? words.scopeShared
+                    : words.scopeLocal}
+                </span>
+              );
               return (
                 <li key={part.id} className="parts-result-item">
                   <button
@@ -727,6 +735,7 @@ export function PartsPage({
                     type="button"
                     className="parts-result-btn"
                     aria-current={isCurrent ? "true" : undefined}
+                    title={lookIsNext() ? part.name : undefined}
                     onClick={() =>
                       dispatch({ type: "select", partId: part.id })
                     }
@@ -734,14 +743,15 @@ export function PartsPage({
                     <span className="parts-result-main">
                       <span className="parts-result-name">{part.name}</span>
                       <span className="parts-result-meta">
-                        <span className="parts-scope-badge">
-                          {part.scope === "shared"
-                            ? words.scopeShared
-                            : words.scopeLocal}
-                        </span>
+                        {lookIsNext() ? null : scope}
                         <span className="parts-stock-id">{part.code}</span>
+                        {lookIsNext() ? scope : null}
                         {bin ? (
-                          <span>
+                          <span
+                            className={
+                              lookIsNext() ? "parts-result-bin" : undefined
+                            }
+                          >
                             {words.colBin} {bin}
                           </span>
                         ) : null}
@@ -758,7 +768,14 @@ export function PartsPage({
                         )}
                       </span>
                       <span aria-hidden="true">
-                        {partTotals.available} {part.stock_unit}
+                        {partTotals.available}{" "}
+                        {lookIsNext() ? (
+                          <span className="parts-result-unit">
+                            {part.stock_unit}
+                          </span>
+                        ) : (
+                          part.stock_unit
+                        )}
                       </span>
                       <span aria-hidden="true">{words.metricAvailable}</span>
                     </span>

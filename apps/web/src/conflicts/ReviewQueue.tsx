@@ -44,7 +44,14 @@ import {
 } from "../review-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { IconId } from "../shell-model.ts";
-import { LateChip, NoCode, SheetHead, SheetTitle } from "./SheetParts.tsx";
+import {
+  LateChip,
+  NoCode,
+  RowSecond,
+  SaveProblem,
+  SheetHead,
+  SheetTitle,
+} from "./SheetParts.tsx";
 
 function recordIcon(table: string): IconId {
   if (table === "document_note") return "doc";
@@ -206,18 +213,17 @@ export function ReviewRows({
                     </span>
                     <span className="inbox-row-text">
                       <span className="inbox-name">{recordName(item)}</span>
-                      <span className="inbox-meta">
-                        {item.entry.table_name === "part_movement"
-                          ? lockedName(item)
-                          : edited(item)}
-                      </span>
-                      <LateChip label={lateLabel(item.entry)} />
-                      <span className="inbox-who">
-                        {copy.rowWhy(
-                          whyLate(item.entry.late_reason),
-                          item.entry.client_name ?? copy.someone,
-                        )}
-                      </span>
+                      <RowSecond
+                        title={[
+                          rowWhat(item),
+                          lateLabel(item.entry),
+                          rowWho(item),
+                        ].join(" · ")}
+                      >
+                        <span className="inbox-meta">{rowWhat(item)}</span>
+                        <LateChip label={lateLabel(item.entry)} />
+                        <span className="inbox-who">{rowWho(item)}</span>
+                      </RowSecond>
                     </span>
                   </button>
                 </li>
@@ -232,6 +238,12 @@ export function ReviewRows({
 
 const lateLabel = (entry: ReviewItem["entry"]) =>
   isApprovalHold(entry) ? copy.awaitingApproval : copy.lateEntry;
+
+const rowWhat = (item: ReviewItem) =>
+  item.entry.table_name === "part_movement" ? lockedName(item) : edited(item);
+
+const rowWho = ({ entry }: ReviewItem) =>
+  copy.rowWhy(whyLate(entry.late_reason), entry.client_name ?? copy.someone);
 
 function edited(item: ReviewItem): string {
   const rows = wasNowOf(item.entry);
@@ -354,6 +366,7 @@ export function ReviewSheet({
   path,
   online,
   headless = false,
+  problem,
   show,
   onMove,
   onAccept,
@@ -367,6 +380,8 @@ export function ReviewSheet({
   online: boolean;
   /** A compact pushed detail: the page draws the `‹ Inbox` header instead. */
   headless?: boolean;
+  /** Why the last decision wasn't saved. */
+  problem?: string | null;
   show: (value: unknown) => string;
   onMove: (step: number) => void;
   onAccept?: () => void;
@@ -609,6 +624,7 @@ export function ReviewSheet({
           ) : null}
         </section>
       ) : null}
+      <SaveProblem text={problem} />
       {online && mayReview ? (
         <div className="review-decisions">
           <section className="inbox-card review-decision">
