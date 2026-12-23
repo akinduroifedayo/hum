@@ -169,6 +169,8 @@ export interface TimeStripView {
     running: boolean;
     canStart: boolean;
     canStop: boolean;
+    /** The time since the viewer started their running timer. */
+    runningFor: string | null;
     stoppedByHoldLine: string | null;
   };
   lateEntries: LateTimeRow[];
@@ -244,7 +246,8 @@ export function timeStripOf(
   const mine = sheet.people.find((p) => p.person_id === viewer.id);
   const mineRow = rows.find((r) => r.isViewer);
   const canLog = mayLogTimeOnOrder(order, viewer, crews);
-  const running = mine?.running !== null && mine?.running !== undefined;
+  const startedAt = mine?.running ?? null;
+  const running = startedAt !== null;
   const isHeld = order.status === "on_hold";
 
   return {
@@ -258,6 +261,9 @@ export function timeStripOf(
       running,
       canStart: canLog && !isHeld && !running,
       canStop: canLog && running,
+      runningFor: startedAt
+        ? formatDuration(Date.parse(nowIso) - Date.parse(startedAt))
+        : null,
       stoppedByHoldLine: mineRow?.stoppedByHoldLine ?? null,
     },
     lateEntries: detail.late_time.map((l) => ({

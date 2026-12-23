@@ -158,11 +158,11 @@ import {
   crumbOf,
   focusAfterResume,
   headerOf,
-  type LeadButton,
   lastOrderOn,
   lateSettled,
   leadBlockOf,
   leadStateOf,
+  leadTimerOf,
   type OpenedFrom,
   overflowActions,
   pagerOf,
@@ -299,6 +299,7 @@ import {
   NextStepBlock,
   RecordPager,
   RecordWatch,
+  type RowButton,
   useRecordWidth,
 } from "./RecordPage.tsx";
 import {
@@ -1244,6 +1245,8 @@ export function WorkOrdersPage({
     if (result.ok) {
       setNowIso(new Date().toISOString());
       setAnnouncement(holdCopy.timerStartedAnnouncement);
+      // Start timer became Stop timer in the same row.
+      if (next && !pinned) setResumeFocusFor(order.id);
       return;
     }
     setMoveProblem(holdFailureMessage(result.error));
@@ -1922,16 +1925,21 @@ export function WorkOrdersPage({
           closing: closing || panelOpen,
         });
   const startOption = options.find((option) => option.kind === "start");
-  const leadAction = (button: LeadButton, describedBy?: string) => (
+  const leadAction = (button: RowButton, describedBy?: string) => (
     <LeadAction
       button={button}
       buttonRef={leadButtonRef}
       disabled={header.buttonDisabled}
-      busy={button === "startTimer" ? startTimerBusy : moving}
+      busy={
+        button === "startTimer" || button === "stopTimer"
+          ? startTimerBusy
+          : moving
+      }
       guarded={startGuarded}
       describedBy={describedBy}
       onStart={() => startOption && void pick(startOption)}
       onStartTimer={() => void startTimer()}
+      onStopTimer={() => openTimeEntry("stop")}
     />
   );
   function reviewChecks() {
@@ -1952,20 +1960,21 @@ export function WorkOrdersPage({
           blockedReason: block?.blockedReason ?? null,
         }
       : null;
+  const leadTimer =
+    next && !startOnChecks ? leadTimerOf(shownBlock, myTimer) : null;
   const leadSlot = startOnChecks ? null : header.lead === "skeleton" ? (
     <span className="hum-skeleton wo-skel-lead" aria-hidden="true" />
   ) : shownBlock ? (
     <NextStepBlock
       block={shownBlock}
+      timer={leadTimer}
       checks={
         lead.kind === "notStarted" && lead.readiness.kind !== "ready"
           ? lead.readiness.unmet
           : []
       }
       onReview={reviewChecks}
-      action={(describedBy) =>
-        shownBlock.button ? leadAction(shownBlock.button, describedBy) : null
-      }
+      action={leadAction}
     />
   ) : null;
   const pinnedButton =
@@ -1973,6 +1982,7 @@ export function WorkOrdersPage({
   const pinnedReason =
     pinnedButton === "startBlocked" ? blockedReasonOf(lead) : null;
   const resumeTarget =
+    leadTimer?.canStop ||
     focusAfterResume(
       pinned && block ? pinnedButton : (shownBlock?.button ?? null),
     ) === "leadButton"
@@ -2596,6 +2606,7 @@ export function WorkOrdersPage({
                   timeStrip={timeStrip}
                   timeBusy={startTimerBusy}
                   startGuarded={startGuarded}
+                  stopTimerInLead={leadTimer !== null}
                   startTimerInLead={
                     shownBlock?.button === "startTimer" ||
                     barPrimary === "startTimer"
@@ -3647,6 +3658,7 @@ function WorkOrderSheet({
   timeBusy,
   startGuarded,
   startTimerInLead,
+  stopTimerInLead,
   onStartTimer,
   onStopTimer,
   onAddTime,
@@ -3715,6 +3727,7 @@ function WorkOrderSheet({
   timeBusy: boolean;
   startGuarded: boolean;
   startTimerInLead: boolean;
+  stopTimerInLead: boolean;
   onStartTimer: () => void;
   onStopTimer: () => void;
   onAddTime: () => void;
@@ -4006,6 +4019,7 @@ function WorkOrderSheet({
       busy={timeBusy}
       startGuarded={startGuarded}
       startTimerInLead={startTimerInLead}
+      stopTimerInLead={stopTimerInLead}
       onStartTimer={onStartTimer}
       onStopTimer={onStopTimer}
       onAddTime={onAddTime}

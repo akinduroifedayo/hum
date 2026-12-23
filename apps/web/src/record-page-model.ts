@@ -235,6 +235,16 @@ export function leadBlockOf(
   };
 }
 
+/** What the new look's `Next step` row shows of the person's running timer. */
+export function leadTimerOf(
+  row: LeadBlock | null,
+  timer: { runningFor: string | null; canStop: boolean } | null,
+): { runningFor: string; canStop: boolean } | null {
+  return row && timer?.runningFor
+    ? { runningFor: timer.runningFor, canStop: timer.canStop }
+    : null;
+}
+
 export function blockedReasonOf(lead: LeadState): string | null {
   if (lead.kind !== "notStarted" || lead.readiness.kind !== "blocked")
     return null;
@@ -421,10 +431,15 @@ export function recordSectionsOf({
     ];
   const last = [...rest, "closeOut", "cost", ...end] as const;
   if (status === "cancelled") return ["problem", ...work, "checks", ...last];
-  if (status === "in_progress" || status === "on_hold")
+  if (status === "in_progress" || status === "on_hold") {
+    const lead =
+      status === "on_hold"
+        ? (["problem"] as const)
+        : (["problem", "nextStep"] as const);
     return unmet > 0
-      ? ["problem", "checks", "nextStep", ...work, ...last]
-      : ["problem", "nextStep", ...work, "checks", ...last];
+      ? [...lead, "checks", ...work, ...last]
+      : [...lead, ...work, "checks", ...last];
+  }
   return checks > 0
     ? ["problem", "checks", ...work, ...last]
     : ["problem", "nextStep", "checks", ...work, ...last];

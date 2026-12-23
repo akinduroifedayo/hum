@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { t } from "@hum/i18n/web";
 import { partsPulled, unmetReason } from "../src/readiness-model.ts";
 import {
   firstToMark,
   lastOrderOn,
+  leadBlockOf,
+  leadStateOf,
+  leadTimerOf,
   type RecordSection,
   recordSectionsOf,
   stepToAnswer,
@@ -66,15 +70,66 @@ describe("The new record's order", () => {
     ]);
   });
 
-  it("keeps an unmet check at the top once work has started", () => {
-    assert.deepEqual(order("in_progress", 1).slice(0, 3), [
+  it("leads with the next step once work has started, then the unmet checks", () => {
+    assert.deepEqual(order("in_progress", 1).slice(0, 4), [
+      "problem",
+      "nextStep",
+      "checks",
+      "machine",
+    ]);
+  });
+
+  it("moves the checks below the parts once all are met", () => {
+    const met = order("in_progress");
+    assert.deepEqual(met.slice(0, 3), ["problem", "nextStep", "machine"]);
+    assert.ok(met.indexOf("checks") > met.indexOf("parts"));
+  });
+
+  it("gives work on hold no next step, and its unmet checks after the problem", () => {
+    assert.ok(!order("on_hold").includes("nextStep"));
+    assert.deepEqual(order("on_hold", 1).slice(0, 3), [
       "problem",
       "checks",
-      "nextStep",
+      "machine",
     ]);
-    const met = order("in_progress");
-    assert.equal(met[1], "nextStep");
+    const met = order("on_hold");
     assert.ok(met.indexOf("checks") > met.indexOf("parts"));
+  });
+
+  it("keeps the checks below the parts on finished and cancelled work", () => {
+    for (const status of ["complete", "closed", "cancelled"] as const)
+      for (const unmet of [0, 2]) {
+        const sections = order(status, unmet);
+        assert.ok(sections.indexOf("checks") > sections.indexOf("parts"));
+      }
+  });
+
+  it("puts the hold and who cancelled the work above every panel", () => {
+    const job = page.slice(page.indexOf("const sections = recordSectionsOf("));
+    const at = ["<HoldPanel", "<CancelledBlock", "sections.map("].map((mark) =>
+      job.indexOf(mark),
+    );
+    assert.ok(at.every((place) => place > 0));
+    assert.deepEqual(
+      at,
+      at.toSorted((a, b) => a - b),
+    );
+  });
+
+  it("heads unmet checks by their count once started or on hold", () => {
+    assert.match(
+      panels,
+      /waiting && \(order\.status === "in_progress" \|\| order\.status === "on_hold"\)/,
+    );
+    assert.equal(
+      t("web.orderPage.checksNotMet", { count: 1 }),
+      "1 check not met",
+    );
+    assert.equal(
+      t("web.orderPage.checksNotMet", { count: 2 }),
+      "2 checks not met",
+    );
+    assert.equal(t("web.orderPage.beforeStart"), "Before this can start");
   });
 
   it("puts the close-out and its cost first on finished work", () => {
@@ -123,6 +178,71 @@ describe("The new record's order", () => {
     assert.equal(closing[0], "closeOut");
     assert.ok(closing.includes("checklist"));
     assert.ok(!closing.includes("problem"));
+  });
+});
+
+describe("The person's running timer", () => {
+  const running = {
+    canStart: false,
+    running: true,
+    canStop: true,
+    runningFor: "42 min",
+  };
+  const row = (
+    status: "in_progress" | "on_hold",
+    timer: { canStart: boolean; running: boolean },
+  ) =>
+    leadBlockOf(
+      leadStateOf({
+        status,
+        readiness: [],
+        moves: [],
+        canHold: false,
+        myTimer: timer,
+        checklist: null,
+      }),
+      { myTimer: timer, closing: false, width: "wide" },
+    );
+
+  it("sits in the next step row, with Stop timer", () => {
+    assert.deepEqual(leadTimerOf(row("in_progress", running), running), {
+      runningFor: "42 min",
+      canStop: true,
+    });
+    assert.equal(
+      t("web.orderPage.timerRunning", { time: "1 h 20 min" }),
+      "Timer running, 1 h 20 min",
+    );
+  });
+
+  it("offers no stop there when the person can't stop it", () => {
+    const stuck = { ...running, canStop: false };
+    assert.equal(leadTimerOf(row("in_progress", stuck), stuck)?.canStop, false);
+  });
+
+  it("stays with Time when no next step shows", () => {
+    assert.equal(row("on_hold", running), null);
+    assert.equal(leadTimerOf(row("on_hold", running), running), null);
+    assert.match(page, /stopTimerInLead=\{leadTimer !== null\}/);
+    assert.match(
+      read("work-orders/HoldPanel.tsx"),
+      /strip\.myTimer\.canStop && !stopTimerInLead \?/,
+    );
+  });
+
+  it("shows nothing while the timer is stopped", () => {
+    const stopped = {
+      canStart: true,
+      running: false,
+      canStop: false,
+      runningFor: null,
+    };
+    assert.equal(leadTimerOf(row("in_progress", stopped), stopped), null);
+  });
+
+  it("belongs to the new look and opens today's stop step", () => {
+    assert.match(page, /next && !startOnChecks \? leadTimerOf\(/);
+    assert.match(page, /onStopTimer=\{\(\) => openTimeEntry\("stop"\)\}/);
   });
 });
 

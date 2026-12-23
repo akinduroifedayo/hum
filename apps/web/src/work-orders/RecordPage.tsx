@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/web";
 import { type ReadinessCheckName, readinessCheckLabels } from "@hum/session";
 import {
+  Fragment,
   type ReactNode,
   type RefObject,
   useEffect,
@@ -14,10 +15,12 @@ import { recordPageCopy as words } from "../record-page-copy.ts";
 import {
   type LeadBlock,
   type LeadButton,
+  type leadTimerOf,
   type RecordWidth,
   recordWidthOf,
 } from "../record-page-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { holdCopy } from "../work-order-hold-copy.ts";
 
 const TIER_QUERIES = [600, 768, 1024, 1280].map((px) => `(width >= ${px}px)`);
 
@@ -67,6 +70,8 @@ export function RecordPager({
   );
 }
 
+export type RowButton = LeadButton | "stopTimer";
+
 export function LeadAction({
   button,
   buttonRef,
@@ -76,8 +81,9 @@ export function LeadAction({
   describedBy,
   onStart,
   onStartTimer,
+  onStopTimer,
 }: {
-  button: LeadButton;
+  button: RowButton;
   buttonRef: RefObject<HTMLButtonElement | null>;
   disabled: boolean;
   busy: boolean;
@@ -85,7 +91,20 @@ export function LeadAction({
   describedBy?: string;
   onStart: () => void;
   onStartTimer: () => void;
+  onStopTimer: () => void;
 }) {
+  if (button === "stopTimer")
+    return (
+      <button
+        ref={buttonRef}
+        type="button"
+        className="hum-btn hum-btn--secondary"
+        disabled={disabled || busy}
+        onClick={onStopTimer}
+      >
+        {holdCopy.stopTimer}
+      </button>
+    );
   if (button === "startTimer")
     return (
       <button
@@ -122,17 +141,25 @@ export function LeadAction({
 
 export function NextStepBlock({
   block,
+  timer = null,
   action,
   checks,
   onReview,
 }: {
   block: LeadBlock;
+  /** The new look's running timer. */
+  timer?: ReturnType<typeof leadTimerOf>;
   checks: readonly ReadinessCheckName[];
   onReview: () => void;
-  action: (describedBy: string | undefined) => ReactNode;
+  action: (button: RowButton, describedBy?: string) => ReactNode;
 }) {
   const headingId = useId();
   const reasonId = useId();
+  // Start timer and Stop timer are one button, so focus stays on it.
+  const buttons: RowButton[] = [
+    ...(block.button ? [block.button] : []),
+    ...(timer?.canStop ? (["stopTimer"] as const) : []),
+  ];
   return (
     <section
       className={`wo-lead${block.lifted ? " lift" : ""}`}
@@ -172,9 +199,22 @@ export function NextStepBlock({
       ) : (
         <p className="wo-lead-sentence">{block.sentence}</p>
       )}
-      {block.button ? (
-        <div className="wo-lead-action">
-          {action(block.blockedReason ? reasonId : undefined)}
+      {block.button || timer ? (
+        <div className={`wo-lead-action${timer ? " is-timing" : ""}`}>
+          {timer ? (
+            <p className="nq-running">
+              <Icon id="timer" size={16} />
+              <span aria-hidden="true">{timer.runningFor}</span>
+              <span className="sr-only">
+                {t("web.orderPage.timerRunning", { time: timer.runningFor })}
+              </span>
+            </p>
+          ) : null}
+          {buttons.map((button, index) => (
+            <Fragment key={index}>
+              {action(button, block.blockedReason ? reasonId : undefined)}
+            </Fragment>
+          ))}
           {block.blockedReason ? (
             <p id={reasonId} className="sr-only">
               {block.blockedReason}

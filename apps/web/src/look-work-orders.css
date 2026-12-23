@@ -753,6 +753,24 @@
   flex: none;
   margin: 0 0 0 auto;
 }
+[data-look="next"] .nq-running {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 4px 0 0;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+}
+@media (width < 768px) {
+  [data-look="next"] .wo-lead > .wo-lead-action.is-timing {
+    flex: 1 1 100%;
+    justify-content: space-between;
+    margin: 4px 0 0;
+  }
+}
 
 /* The machine */
 [data-look="next"] .wo-record-left > .nq-machine {

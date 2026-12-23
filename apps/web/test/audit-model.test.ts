@@ -766,6 +766,32 @@ describe("What a work order's short entry names", () => {
     );
   });
 
+  it("names a marked check alone when the title gives its state", () => {
+    for (const [action, after] of [
+      ["Readiness check marked met", "Met"],
+      ["Readiness check set back to not met", "Not met"],
+    ] as const)
+      assert.equal(
+        change({ action, fields: [field("Parts kitted", null, after)] }),
+        "Parts kitted",
+      );
+  });
+
+  it("names two changes, then how many more", () => {
+    assert.equal(
+      change({
+        action: "Readiness checks changed",
+        fields: [
+          field("Permit or lockout", "Not met", "Met"),
+          field("Parts kitted", "Not met", "Met"),
+          field("Machine available", "Not met", "Met"),
+          field("Tools or contractor booked", "Not met", "Met"),
+        ],
+      }),
+      "Permit or lockout: Met · Parts kitted: Met · 2 more",
+    );
+  });
+
   it("names the step and its answer", () => {
     assert.equal(
       change({
@@ -776,6 +802,7 @@ describe("What a work order's short entry names", () => {
           field("Result", null, "Pass"),
           field("Recorded", null, "Sun 6 Dec, 20:04"),
           field("Step", null, "Check guard"),
+          field("Note", null, "Wiped the lens"),
         ],
       }),
       "Check guard · Pass",

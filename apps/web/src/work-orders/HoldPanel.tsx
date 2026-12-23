@@ -104,6 +104,7 @@ export function TimeWorkedStrip({
   onAddTime,
   entries,
   startTimerInLead = false,
+  stopTimerInLead = false,
 }: {
   strip: TimeStripView;
   online: boolean;
@@ -116,6 +117,7 @@ export function TimeWorkedStrip({
   /** Each entry's category and its correction (#416, rule 8). */
   entries?: ReactNode;
   startTimerInLead?: boolean;
+  stopTimerInLead?: boolean;
 }) {
   const headingId = useId();
   return (
@@ -153,7 +155,7 @@ export function TimeWorkedStrip({
                   {words.startTimer}
                 </button>
               )
-            ) : strip.myTimer.canStop ? (
+            ) : strip.myTimer.canStop && !stopTimerInLead ? (
               <button
                 type="button"
                 className="hum-btn hum-btn--secondary"

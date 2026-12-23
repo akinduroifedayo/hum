@@ -217,6 +217,8 @@ export function ChecksPanel({
   if (rows.length === 0 && !choose) return null;
   const waiting = rows.length > 0 && unmet > 0;
   const met = rows.length > 0 && unmet === 0;
+  const counted =
+    waiting && (order.status === "in_progress" || order.status === "on_hold");
   const headingId = `wo-readiness-${order.id}`;
   const first = firstToMark(
     rows.filter(
@@ -245,12 +247,14 @@ export function ChecksPanel({
             </>
           ) : waiting && readinessChoiceOpen(order.status) ? (
             t("web.orderPage.beforeStart")
+          ) : counted ? (
+            t("web.orderPage.checksNotMet", { count: unmet })
           ) : (
             readinessCopy.heading
           )}
         </h2>
         {rows.length > 0 ? (
-          <p className="nq-count" aria-live="polite">
+          <p className={counted ? "sr-only" : "nq-count"} aria-live="polite">
             {t("web.orderPage.checksMet", {
               met: rows.length - unmet,
               total: rows.length,
