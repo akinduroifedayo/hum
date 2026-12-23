@@ -24,7 +24,6 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
-import { useMedia } from "@/sheet-drag.tsx";
 import { createCaller, humFetch } from "./api-call.ts";
 import { ChipMenu, ChipMenuRows, MenuOption } from "./audit/AuditTrailPage.tsx";
 import { pageHeading } from "./focus-return.ts";
@@ -56,6 +55,7 @@ import { ListDivider } from "./shell/ListDivider.tsx";
 import { RecordSearch } from "./shell/RecordSearch.tsx";
 import { SectionMenu } from "./shell/SectionMenu.tsx";
 import { TryAgain } from "./shell/States.tsx";
+import { useMedia } from "./use-media.ts";
 import type { WorkOrdersApi } from "./work-orders-api.ts";
 
 const call = createCaller(humFetch, () => null);

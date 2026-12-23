@@ -23,7 +23,6 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
-import { useMedia } from "@/sheet-drag.tsx";
 import {
   Table,
   TableBody,
@@ -51,6 +50,7 @@ import { ListDivider } from "../shell/ListDivider.tsx";
 import { QuickView } from "../shell/QuickView.tsx";
 import { RecordSearch } from "../shell/RecordSearch.tsx";
 import { SectionMenu } from "../shell/SectionMenu.tsx";
+import { useMedia } from "../use-media.ts";
 import { BinCountDialog } from "./BinCountDialog.tsx";
 import { OpeningBalanceActivity } from "./OpeningBalanceActivity.tsx";
 import {
