@@ -4,7 +4,9 @@ import { createRequire, registerHooks } from "node:module";
 import { afterEach, describe, it } from "node:test";
 import ts from "typescript";
 import {
+  axisNames,
   currentDots,
+  nameSpot,
   previousDots,
   splitLine,
   wordsGoUnder,
@@ -172,10 +174,51 @@ describe("the unfinished end of a line", () => {
     assert.deepEqual(splitLine([3], true), { firm: [null], tail: [3] });
   });
   it("keeps the words off a line that falls, when there is room", () => {
-    assert.equal(wordsGoUnder([9, 5], 10), true);
-    assert.equal(wordsGoUnder([9, 1], 10), false);
-    assert.equal(wordsGoUnder([5, 9], 10), false);
-    assert.equal(wordsGoUnder([null, 5], 10), false);
+    assert.equal(wordsGoUnder([9, 5], [], 10), true);
+    assert.equal(wordsGoUnder([9, 1], [], 10), false);
+    assert.equal(wordsGoUnder([5, 9], [], 10), false);
+    assert.equal(wordsGoUnder([null, 5], [], 10), false);
+  });
+  it("keeps the words off the earlier line and the limit", () => {
+    assert.equal(wordsGoUnder([5, 5], [[6, 6]], 10), true);
+    assert.equal(wordsGoUnder([5, 5], [[4, 4]], 10), false);
+  });
+});
+
+describe("where names sit", () => {
+  it("names a level line where no mark crosses the name", () => {
+    const spot = (readings: number[]) => nameSpot(5, [readings], 10, false);
+    assert.equal(spot([1, 1, 1]), "insideBottomLeft");
+    assert.equal(spot([5.5, 5.5, 1]), "insideTopLeft");
+    assert.equal(spot([5.5, 4.5, 4.5, 4.5, 1, 1]), "insideBottomRight");
+  });
+  it("puts the name over short columns, away from tall ones", () => {
+    assert.equal(nameSpot(5, [[4, 9]], 10, true), "insideBottomLeft");
+    assert.equal(nameSpot(5, [[9, 1]], 10, true), "insideBottomRight");
+  });
+  it("shows every name that fits, at its column's middle", () => {
+    assert.deepEqual(axisNames(["P1", "P2"], -1, 200), [
+      { text: "P1", middle: 50 },
+      { text: "P2", middle: 150 },
+    ]);
+  });
+  it("cuts long names inside the plot and drops ones that would touch", () => {
+    const shown = axisNames(Array(8).fill("Refrigeration"), -1, 320);
+    assert.deepEqual(
+      shown.map((name) => name?.text ?? null),
+      ["Refrige…", null, "Refrige…", null, "Refrige…", null, "Refrige…", null],
+    );
+    assert.equal(shown[0]?.middle, 28);
+  });
+  it("always keeps the chosen name", () => {
+    const names = Array(12).fill("Packaging");
+    for (const chosen of names.keys()) {
+      const shown = axisNames(names, chosen, 300);
+      assert.ok(shown[chosen]);
+      const middles = shown.flatMap((name) => (name ? [name.middle] : []));
+      const gaps = middles.slice(1).map((at, i) => at - (middles[i] ?? 0));
+      assert.ok(Math.min(...gaps) >= 56);
+    }
   });
 });
 
@@ -224,6 +267,17 @@ describe("PlainTrend", () => {
       null,
     );
   });
+  it("labels the last reading there is, at a gap or on its own", () => {
+    const words = (current: unknown[], index: number) =>
+      markup(
+        keyed(
+          trend({ current, last: { text: "2 open", unfinished: false } }),
+          "firm",
+        )?.dot({ cx: 9, cy: 20, index }),
+      );
+    assert.match(words([1, 2, 3, null], 2), /text-anchor="end".*2 open/);
+    assert.match(words([2, null, null], 0), /text-anchor="start".*2 open/);
+  });
   it("puts earlier columns left of current ones, all square", () => {
     const parts = trend({ columns: true, current: [1, 0], previous: [2, 3] });
     assert.deepEqual(
@@ -243,7 +297,7 @@ describe("PlainTrend", () => {
     const chosen: number[] = [];
     const parts = trend({
       current: [1, 2],
-      limit: { at: 6, name: "Limit 6" },
+      level: { kind: "limit", at: 6, name: "Limit 6" },
       selected: 1,
       onSelect: (at: number) => chosen.push(at),
     });
@@ -262,6 +316,18 @@ describe("PlainTrend", () => {
     chart?.props.onClick({ activeLabel: "0" });
     chart?.props.onClick({});
     assert.deepEqual(chosen, [0]);
+  });
+  it("draws a target thinner than a limit and in the text colour", () => {
+    const [, target] = named(
+      trend({
+        current: [1, 2],
+        level: { kind: "target", at: 9, name: "Target 9" },
+      }),
+      "ReferenceLine",
+    );
+    assert.equal(target?.stroke, "var(--text-primary)");
+    assert.equal(target?.strokeWidth, 1);
+    assert.equal(target?.label.fill, "var(--text-primary)");
   });
   it("outlines an unfinished column inside its own edges", () => {
     const shape = columnShape("teal", 1);
@@ -342,7 +408,11 @@ describe("the Work trend", () => {
       assert.equal(given.columns, false);
       assert.deepEqual(given.current, [9, null, 7]);
       assert.deepEqual(given.previous, [4, null, 0]);
-      assert.deepEqual(given.limit, { at: 8, name: "Limit 8" });
+      assert.deepEqual(given.level, {
+        kind: "limit",
+        at: 8,
+        name: "Limit 8",
+      });
       assert.deepEqual(given.last, { text: "7", unfinished: false });
       assert.equal(given.selected, 1);
     }
@@ -353,7 +423,7 @@ describe("the Work trend", () => {
       selected: null,
     }).props;
     assert.equal(bare.previous, undefined);
-    assert.equal(bare.limit, undefined);
+    assert.equal(bare.level, undefined);
     assert.equal(bare.selected, undefined);
   });
 
@@ -446,8 +516,10 @@ describe("the breakdown", () => {
     );
     assert.equal(named(parts, "LabelList").length, 2);
     const tick = keyed(parts, "key")?.tick;
-    const name = (value: string) =>
-      all(tick({ x: 40, y: 90, width: 200, payload: { value } }));
+    const name = (value: string) => {
+      const drawn = tick({ x: 40, y: 90, width: 200, payload: { value } });
+      return [drawn, ...all(drawn)] as Part[];
+    };
     assert.equal(named(name("P2"), "AxisName")[0]?.strong, true);
     assert.equal(
       name("P2").filter(({ type: is }) => is === ("rect" as never)).length,
@@ -561,6 +633,7 @@ describe("the PM comparison", () => {
     const { type, props } = returned(ComparisonPlot as never, {
       rows,
       unfinished: false,
+      target: null,
       ...over,
     });
     return all(returned(type as never, props));
@@ -608,7 +681,8 @@ describe("the PM comparison", () => {
       given?.ticks.map(({ text }: Props) => text),
       ["0%", "25%", "50%", "75%", "100%"],
     );
-    assert.equal(given?.last, undefined);
+    assert.deepEqual(given?.last, { text: "50%", unfinished: false });
+    assert.equal(given?.level, undefined);
     const tip = markup(given?.tooltip(1));
     assert.match(tip, /11 Jul.*20 Jul.*50%.*21 Jun.*30 Jun.*No cycles due/);
     assert.doesNotMatch(steps("2026-07-28"), /so ?far/i);
@@ -622,7 +696,36 @@ describe("the PM comparison", () => {
       at === 1 ? { ...row, current: { ...row.current, rate: null } } : row,
     );
     const [none] = named(plot({ rows: empty, unfinished: true }), "PlainTrend");
-    assert.equal(none?.last, undefined);
+    assert.deepEqual(none?.last, { text: "100%", unfinished: false });
+  });
+
+  it("names the target on its line", () => {
+    switchOn();
+    const [given] = named(plot({ target: 90 }), "PlainTrend");
+    assert.deepEqual(given?.level, {
+      kind: "target",
+      at: 90,
+      name: "Target 90%",
+    });
+  });
+
+  it("takes the whole site's target and none for part of it", () => {
+    switchOn();
+    const target = (scope: string, set: number | null) =>
+      all(
+        returned(PmComparison as never, {
+          value: {
+            scope,
+            range: { from: "2026-07-01", to: "2026-07-20", today: "" },
+            site: { due: 10, counts: { on_time: 7 }, rate: 70, target: set },
+          },
+          comparison,
+          open: () => {},
+        }),
+      ).find(({ props }) => "target" in props)?.props.target;
+    assert.equal(target("site", 90), 90);
+    assert.equal(target("subset", 90), null);
+    assert.equal(target("site", null), null);
   });
 
   it("says so far beside the reading, in its tooltip and in the table", () => {
@@ -631,10 +734,27 @@ describe("the PM comparison", () => {
     assert.equal(given?.last?.text, "50% so far");
     assert.match(markup(given?.tooltip(1)), /50% · 3 of 6 on time so far/);
     assert.doesNotMatch(markup(given?.tooltip(0)), /so far/);
-    const table = steps("2026-07-20");
-    assert.equal(table.match(/>50% · 3 of 6 on time so far</g)?.length, 1);
-    assert.match(table, /aria-label="[^"]*3 of 6 on time so far"/);
-    assert.doesNotMatch(table, /4 of 4 on time so far/);
+    const rows = steps("2026-07-20").match(/<tr>.*?<\/tr>/g) ?? [];
+    assert.deepEqual(
+      rows.map((row) =>
+        row
+          .replace(/<span class="sr-only.*?<\/span>/g, "")
+          .replace(/<[^>]+>/g, "|")
+          .replace(/\|+/g, "|"),
+      ),
+      [
+        "|11 Jul to 20 Jul 2026 so far|50% · 3 of 6 on time|21 Jun to 30 Jun 2026| No cycles due|",
+        "|1 Jul to 10 Jul 2026|100% · 4 of 4 on time|11 Jun to 20 Jun 2026|25% · 1 of 4 on time|".replace(
+          "2026|25",
+          "2026| |25",
+        ),
+      ],
+    );
+    assert.match(
+      rows[0] ?? "",
+      /aria-label="Open 11 Jul to 20 Jul 2026 so far, [^"]*3 of 6 on time"/,
+    );
+    assert.equal(rows[1]?.match(/<button/g)?.length, 2);
   });
 });
 
@@ -660,8 +780,7 @@ describe("the PM history", () => {
   const plot = (over: Props = {}) => {
     const given = {
       rows,
-      ceiling: 4,
-      halved: true,
+      ticks: [0, 2, 4, 6],
       unfinished: false,
       ...over,
     };
@@ -677,22 +796,18 @@ describe("the PM history", () => {
   const drawn = (periods: Props[], today: string) =>
     markup(createElement(CycleTimeline, timeline(periods, today)));
   const table = (html: string) =>
-    [
-      ...html
-        .slice(html.indexOf("<tbody>"))
-        .matchAll(/<tr( class="is-older")?>(.*?)<\/tr>/g),
-    ].map(([, older, row = ""]) => ({
-      older: Boolean(older),
-      button: row.includes("<button"),
-      text: row.replace(/<[^>]+>/g, "|").replace(/\|+/g, "|"),
-    }));
+    [...html.slice(html.indexOf("<tbody>")).matchAll(/<tr>(.*?)<\/tr>/g)].map(
+      ([, row = ""]) => ({
+        button: row.includes("<button"),
+        text: row.replace(/<[^>]+>/g, "|").replace(/\|+/g, "|"),
+      }),
+    );
 
   it("keeps today's plot, axis and page with the switch off", () => {
     const parts = all(
       returned(CyclePlot as never, {
         rows,
-        ceiling: 4,
-        halved: false,
+        ticks: [0, 4],
         unfinished: false,
       }),
     );
@@ -702,7 +817,7 @@ describe("the PM history", () => {
       [undefined, undefined],
     );
     const html = drawn(fourteen, "2026-07-14");
-    assert.doesNotMatch(html, /<table|so ?far|is-unfinished|data-halved/i);
+    assert.doesNotMatch(html, /<table|so ?far|is-unfinished/i);
     assert.match(html, /aria-hidden="true"><span>4<\/span><span>0<\/span>/);
   });
 
@@ -711,12 +826,11 @@ describe("the PM history", () => {
     const parts = plot();
     assert.deepEqual(
       named(parts, "CartesianGrid")[0]?.horizontalValues,
-      [2, 4],
+      [2, 4, 6],
     );
-    assert.deepEqual(
-      named(plot({ ceiling: 5, halved: false }), "CartesianGrid")[0]
-        ?.horizontalValues,
-      [5],
+    assert.match(
+      drawn(fourteen, "2026-07-20"),
+      /<span>6<\/span><span>4<\/span><span>2<\/span><span>0<\/span>/,
     );
     assert.equal(named(parts, "ReferenceLine")[0]?.y, 0);
     assert.deepEqual(
@@ -747,12 +861,8 @@ describe("the PM history", () => {
     const html = drawn(fourteen, "2026-07-20");
     const listed = table(html);
     assert.equal(listed.length, 14);
-    assert.deepEqual(
-      listed.map(({ older }) => older),
-      Array.from({ length: 14 }, (_, at) => at >= 12),
-    );
     assert.match(listed[0]?.text ?? "", /^\|14 Jul\|3\|1\|4\|75%\|$/);
-    assert.equal(listed[1]?.text, "|13 Jul|0|0|0|No cycles due|");
+    assert.equal(listed[1]?.text, "|13 Jul|No cycles due|");
     assert.equal(listed[1]?.button, false);
     assert.equal(listed.filter(({ button }) => button).length, 13);
     assert.match(html, /aria-expanded="false">Show all 14<\/button>/);
@@ -777,14 +887,15 @@ describe("the PM history", () => {
       ),
       "PeriodTable",
     );
-    const buttons = all(
-      returned(
-        all(
-          returned(CycleTimeline as never, timeline(fourteen, "2026-07-20")),
-        ).find((part) => nameOf(part) === "PeriodTable")?.type as never,
-        given as Props,
-      ),
-    ).filter(({ type }) => (type as unknown) === "button");
+    const figures = returned(
+      all(
+        returned(CycleTimeline as never, timeline(fourteen, "2026-07-20")),
+      ).find((part) => nameOf(part) === "PeriodTable")?.type as never,
+      given as Props,
+    );
+    const buttons = all(figures.props.rows).filter(
+      ({ type }) => (type as unknown) === "button",
+    );
     buttons[0]?.props.onClick();
     buttons[1]?.props.onClick();
     assert.deepEqual(opened, ["2026-07-14", "2026-07-12"]);
@@ -802,7 +913,7 @@ describe("the PM history", () => {
     const html = markup(
       page.find(({ props }) => props.fallback)?.props.fallback,
     );
-    assert.match(html, /data-halved="true"/);
+    assert.match(html, /style="--steps:3"/);
     assert.equal(html.match(/is-unfinished/g)?.length, 1);
     assert.match(
       html,
@@ -822,7 +933,7 @@ describe("the PM history", () => {
       [...fourteen.slice(0, 13), { ...fourteen[13], due: 0, on_time: 0 }],
       "2026-07-14",
     );
-    assert.equal(table(empty)[0]?.text, "|14 Jul so far|0|0|0|No cycles due|");
+    assert.equal(table(empty)[0]?.text, "|14 Jul so far|No cycles due|");
   });
 
   it("keeps the plain list for four periods, with so far where it applies", () => {

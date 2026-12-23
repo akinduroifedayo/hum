@@ -20,6 +20,7 @@ import {
   YAxis,
 } from "recharts";
 import { ChartContainer } from "@/chart.tsx";
+import { axisNames } from "../../charts/marks.ts";
 import * as plain from "../../charts/plain-chart.tsx";
 import { lookIsNext } from "../../look.ts";
 import { pmDayText } from "../../pms-model.ts";
@@ -77,7 +78,7 @@ export function OverviewTrendPlot({
     ),
   );
   if (lookIsNext()) {
-    const last = rows.at(-1)?.current ?? null;
+    const last = rows.findLast(({ current }) => current !== null)?.current;
     const place = rows.findIndex(({ ago }) => ago === selected);
     return (
       <plain.PlainTrend
@@ -87,16 +88,17 @@ export function OverviewTrendPlot({
         current={rows.map(({ current }) => current)}
         previous={compare ? rows.map(({ previous }) => previous) : undefined}
         ticks={ticks.map((at) => ({ at, text: String(at) }))}
-        limit={
+        level={
           limit === null
             ? undefined
             : {
+                kind: "limit",
                 at: limit,
                 name: t("web.reports-overview.limitKey", { limit }),
               }
         }
         last={
-          last === null ? undefined : { text: String(last), unfinished: false }
+          last == null ? undefined : { text: String(last), unfinished: false }
         }
         selected={place < 0 ? undefined : place}
         onSelect={(at) => {
@@ -379,13 +381,30 @@ export function OverviewBreakdownPlot({
   );
 }
 
+/** Draws the line under the chosen name exactly as wide as the name. */
+function underline(group: SVGGElement | null) {
+  const name = group?.querySelector("text")?.getBBox();
+  const line = group?.querySelector("rect");
+  line?.setAttribute("x", String(name?.x ?? 0));
+  line?.setAttribute("width", String(name?.width ?? 0));
+}
+
 function PlainBreakdown({ rows, compare, onSelect }: BreakdownPlotProps) {
+  const names = rows.map(({ name }) => name);
+  const chosen = rows.findIndex((row) => row.chosen);
+  const ticks = overviewTicks(
+    Math.max(
+      ...rows.map(({ count, before }) =>
+        Math.max(count, compare ? (before ?? 0) : 0),
+      ),
+    ),
+  );
   return (
     <ChartContainer className="rov-chart" config={{}} aria-hidden="true">
       <BarChart
         data={rows}
         margin={{ top: 22, right: 0, bottom: 4, left: 0 }}
-        barGap={4}
+        barGap={2}
         accessibilityLayer={false}
         onClick={(state) => {
           const row = rows.find(({ key }) => key === String(state.activeLabel));
@@ -394,33 +413,29 @@ function PlainBreakdown({ rows, compare, onSelect }: BreakdownPlotProps) {
       >
         <CartesianGrid {...plain.grid} />
         <ReferenceLine {...plain.baseline} />
-        <YAxis hide domain={[0, "dataMax"]} />
+        <YAxis hide domain={[0, ticks.at(-1) ?? 1]} ticks={ticks} />
         <XAxis
           {...plain.axis}
           dataKey="key"
-          interval={rows.length > 6 ? "preserveStartEnd" : 0}
+          interval={0}
           tickMargin={8}
-          tickFormatter={(key) =>
-            rows.find((row) => row.key === String(key))?.name ?? ""
-          }
           tick={(tick: XAxisTickContentProps) => {
-            const row = rows.find(
+            const at = rows.findIndex(
               ({ key }) => key === String(tick.payload.value),
             );
-            if (!row) return null;
-            const band = Number(tick.width ?? 0) / rows.length;
-            // About the width of the bold name, which SVG can't tell us here.
-            const rule = Math.min(band, Math.max(16, row.name.length * 7));
+            const width = Number(tick.width ?? 0);
+            const name = axisNames(names, chosen, width)[at];
+            if (!name) return null;
+            const x =
+              Number(tick.x) + name.middle - ((at + 0.5) * width) / rows.length;
             return (
-              <g>
-                <plain.AxisName tick={tick} strong={row.chosen}>
-                  {row.name}
+              <g ref={(group) => underline(group)}>
+                <plain.AxisName tick={{ ...tick, x }} strong={at === chosen}>
+                  {name.text}
                 </plain.AxisName>
-                {row.chosen ? (
+                {at === chosen ? (
                   <rect
-                    x={Number(tick.x) - rule / 2}
                     y={Number(tick.y) + 15}
-                    width={rule}
                     height={2}
                     fill={plain.CURRENT}
                   />
@@ -430,12 +445,7 @@ function PlainBreakdown({ rows, compare, onSelect }: BreakdownPlotProps) {
           }}
         />
         {compare ? (
-          <Bar
-            {...plain.column}
-            dataKey="before"
-            fill={plain.PREVIOUS}
-            maxBarSize={38}
-          >
+          <Bar {...plain.column} dataKey="before" fill={plain.PREVIOUS}>
             <LabelList
               dataKey="before"
               position="top"
@@ -444,12 +454,7 @@ function PlainBreakdown({ rows, compare, onSelect }: BreakdownPlotProps) {
             />
           </Bar>
         ) : null}
-        <Bar
-          {...plain.column}
-          dataKey="count"
-          fill={plain.CURRENT}
-          maxBarSize={38}
-        >
+        <Bar {...plain.column} dataKey="count" fill={plain.CURRENT}>
           <LabelList
             dataKey="count"
             position="top"

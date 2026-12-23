@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/web";
 import {
+  judgePmCompliance,
   type PmComplianceAnswer,
   type PmComplianceComparison,
   type PmCompliancePeriod,
@@ -11,6 +12,7 @@ import {
   pmComplianceTrendDraws,
 } from "@hum/session";
 import { type ComponentType, lazy, Suspense, useMemo } from "react";
+import { ChartFigures } from "../charts/chart-figures.tsx";
 import { lookIsNext } from "../look.ts";
 import {
   pmComparisonChangeText,
@@ -27,6 +29,8 @@ export type TrendPlotProps = {
   rows: PmComplianceTrendRow[];
   /** The last current step ends today, so more can still fall due in it. */
   unfinished: boolean;
+  /** The site's target. Null when it has none, or for part of the site. */
+  target: number | null;
 };
 
 const TrendPlot = lazy<ComponentType<TrendPlotProps>>(() =>
@@ -40,7 +44,7 @@ export function PmComparison({
   comparison,
   open,
 }: {
-  value: Pick<PmComplianceAnswer, "range" | "site">;
+  value: Pick<PmComplianceAnswer, "range" | "scope" | "site">;
   comparison: PmComplianceComparison;
   open: Open;
 }) {
@@ -78,30 +82,34 @@ export function PmComparison({
             <Suspense
               fallback={<div className={next ? "pmcmp-trend" : "pmcmp-plot"} />}
             >
-              <TrendPlot rows={rows} unfinished={unfinished} />
+              <TrendPlot
+                rows={rows}
+                unfinished={unfinished}
+                target={judgePmCompliance(value)?.target ?? null}
+              />
             </Suspense>
           ) : null}
-          <table className="pmc-table pmcmp-steps">
-            <caption className="sr-only">{t("web.pmCompare.trend")}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{t("web.pmCompare.current")}</th>
-                <th scope="col">{t("web.pmCompare.previous")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row, at) => (
-                <tr key={row.current.period.from}>
-                  <Step
-                    point={row.current}
-                    open={open}
-                    unfinished={next && unfinished && at === rows.length - 1}
-                  />
-                  <Step point={row.previous} open={open} />
+          {next ? (
+            <StepFigures rows={rows} unfinished={unfinished} open={open} />
+          ) : (
+            <table className="pmc-table pmcmp-steps">
+              <caption className="sr-only">{t("web.pmCompare.trend")}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">{t("web.pmCompare.current")}</th>
+                  <th scope="col">{t("web.pmCompare.previous")}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={row.current.period.from}>
+                    <Step point={row.current} open={open} />
+                    <Step point={row.previous} open={open} />
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </>
       ) : null}
       <footer className="pmc-plate-foot">
@@ -111,14 +119,64 @@ export function PmComparison({
   );
 }
 
-function openName(
-  point: PmComplianceTrendPoint,
-  summary = pmComparisonPointText(point),
-) {
-  return t("web.pmHistory.open", {
-    date: pmComplianceDatesText(point.period.from, point.period.to),
-    summary,
-  });
+const datesOf = ({ period }: PmComplianceTrendPoint) =>
+  pmComplianceDatesText(period.from, period.to);
+
+const openName = (point: PmComplianceTrendPoint, date = datesOf(point)) =>
+  t("web.pmHistory.open", { date, summary: pmComparisonPointText(point) });
+
+/** The chart's exact figures, newest first. */
+function StepFigures({
+  rows,
+  unfinished,
+  open,
+}: Pick<TrendPlotProps, "rows" | "unfinished"> & { open: Open }) {
+  const figure = (point: PmComplianceTrendPoint, dates: string) =>
+    point.rate === null ? (
+      pmComparisonPointText(point)
+    ) : (
+      <button
+        type="button"
+        aria-label={openName(point, dates)}
+        onClick={() => open(point.period)}
+      >
+        {pmComparisonPointText(point)}
+      </button>
+    );
+  const kind = ({ rate }: PmComplianceTrendPoint) =>
+    rate === null ? "is-number is-words" : "is-number";
+  return (
+    <ChartFigures
+      caption={t("web.pmCompare.trend")}
+      head={
+        <>
+          <th scope="col">{t("web.reports-overview.period")}</th>
+          <th scope="col" className="is-number">
+            {t("web.pmCompare.current")}
+          </th>
+          <th scope="col" className="is-number">
+            {t("web.pmCompare.previous")}
+          </th>
+        </>
+      }
+      rows={rows.toReversed().map(({ current, previous }, at) => {
+        const dates =
+          unfinished && at === 0
+            ? t("web.charts.valueSoFar", { value: datesOf(current) })
+            : datesOf(current);
+        return (
+          <tr key={current.period.from}>
+            <th scope="row">{dates}</th>
+            <td className={kind(current)}>{figure(current, dates)}</td>
+            <td className={kind(previous)}>
+              <small>{datesOf(previous)}</small>{" "}
+              {figure(previous, datesOf(previous))}
+            </td>
+          </tr>
+        );
+      })}
+    />
+  );
 }
 
 function WholePeriod({
@@ -164,35 +222,24 @@ function WholePeriod({
   );
 }
 
-function Step({
-  point,
-  open,
-  unfinished = false,
-}: {
-  point: PmComplianceTrendPoint;
-  open: Open;
-  unfinished?: boolean;
-}) {
+function Step({ point, open }: { point: PmComplianceTrendPoint; open: Open }) {
   const { period, rate } = point;
   const summary = pmComparisonPointText(point);
-  const words = unfinished
-    ? t("web.charts.valueSoFar", { value: summary })
-    : summary;
   return (
     <td>
       <span className="pmc-meta">
         {pmComplianceDatesText(period.from, period.to)}
       </span>
       {rate === null ? (
-        <span className="pmcmp-none">{words}</span>
+        <span className="pmcmp-none">{summary}</span>
       ) : (
         <button
           type="button"
           className="pmc-cell-link"
-          aria-label={openName(point, words)}
+          aria-label={openName(point)}
           onClick={() => open(period)}
         >
-          {words}
+          {summary}
         </button>
       )}
     </td>

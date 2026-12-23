@@ -10,7 +10,7 @@
 }
 [data-look="next"] .chart-figures :is(th, td) {
   height: 32px;
-  padding: 6px 8px;
+  padding: 4px 8px;
   border-bottom: 1px solid var(--border-hairline);
   font-weight: 400;
   text-align: start;
@@ -71,7 +71,63 @@
   }
 }
 
+[data-look="next"] .chart-figures-all {
+  min-height: 32px;
+  margin-top: 4px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--link-fg);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+[data-look="next"] .chart-figures-all:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  [data-look="next"] .chart-figures-all:hover {
+    background: var(--bg-elevated);
+  }
+}
+@media (pointer: coarse) {
+  [data-look="next"] .chart-figures-all {
+    min-height: 44px;
+  }
+}
+@media screen {
+  [data-look="next"]
+    .chart-figures-box:not(.is-all)
+    tbody
+    tr:nth-child(n + 13) {
+    display: none;
+  }
+}
+@media print {
+  [data-look="next"] .chart-figures-all {
+    display: none;
+  }
+}
+
 /* Reports overview */
+[data-look="next"] .rov-card .rov-plot {
+  flex: none;
+  height: 240px;
+  min-height: 0;
+}
+[data-look="next"] .rov-card .rov-plot[data-height="tall"] {
+  height: 360px;
+}
+@container rov (max-width: 560px) {
+  [data-look="next"] .rov-card .rov-plot {
+    height: 220px;
+  }
+  [data-look="next"] .rov-card .rov-plot[data-height="tall"] {
+    height: 320px;
+  }
+}
 [data-look="next"] .rov-card .rov-key {
   border-top: 1.75px solid var(--data-series-1);
 }
@@ -95,6 +151,9 @@
 }
 
 /* PM comparison */
+[data-look="next"] .pmcmp .chart-figures-box {
+  padding: 0 calc(var(--space-2xl) - 8px) var(--space-lg);
+}
 [data-look="next"] .pmcmp-trend {
   display: grid;
   grid-template-rows: auto 200px;
@@ -144,9 +203,27 @@
   [data-look="next"] .pmcmp-trend {
     padding-inline: var(--space-lg);
   }
+  [data-look="next"] .pmcmp .chart-figures-box {
+    padding-inline: calc(var(--space-lg) - 8px);
+  }
 }
 
 /* PM history */
+[data-look="next"] .pmc-history {
+  container: pmc-history / inline-size;
+}
+[data-look="next"] .pmc-plot {
+  --plot-height: 240px;
+}
+@container pmc-history (max-width: 560px) {
+  [data-look="next"] .pmc-plot {
+    --plot-height: 220px;
+  }
+}
+/* Each figure's middle sits on its gridline. */
+[data-look="next"] .pmc-axis {
+  margin-block: -6px;
+}
 [data-look="next"] .pmc-plot .hum-chart {
   box-shadow: none;
 }
@@ -162,10 +239,11 @@
   color: var(--text-primary);
   font-weight: 600;
 }
-[data-look="next"] .pmc-basic-plot[data-halved] {
-  background:
-    linear-gradient(var(--border-hairline), var(--border-hairline)) 0 50% / 100%
-    1px no-repeat;
+[data-look="next"] .pmc-basic-plot {
+  background: repeating-linear-gradient(
+    var(--border-hairline) 0 1px,
+    transparent 1px calc(100% / var(--steps))
+  );
 }
 [data-look="next"] .pmc-basic-plot .is-unfinished span {
   outline: 1.5px dashed var(--pmc-series-met);
@@ -179,40 +257,4 @@
     var(--pmc-series-missed) 0 1.4px,
     transparent 1.4px 4.25px
   );
-}
-[data-look="next"] .pmc-periods-all {
-  min-height: 32px;
-  margin-top: 4px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--radius-md);
-  background: none;
-  color: var(--link-fg);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-[data-look="next"] .pmc-periods-all:focus-visible {
-  outline: var(--focus-width) solid var(--focus-ring);
-  outline-offset: 2px;
-}
-@media (hover: hover) and (pointer: fine) {
-  [data-look="next"] .pmc-periods-all:hover {
-    background: var(--bg-elevated);
-  }
-}
-@media (pointer: coarse) {
-  [data-look="next"] .pmc-periods-all {
-    min-height: 44px;
-  }
-}
-@media screen {
-  [data-look="next"] .pmc-periods:not(.is-all) .is-older {
-    display: none;
-  }
-}
-@media print {
-  [data-look="next"] .pmc-periods-all {
-    display: none;
-  }
 }

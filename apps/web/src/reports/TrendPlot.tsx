@@ -11,8 +11,9 @@ import {
 import { pmDayText } from "../pms-model.ts";
 import type { TrendPlotProps } from "./PmComparison.tsx";
 
-export default function TrendPlot({ rows, unfinished }: TrendPlotProps) {
-  if (lookIsNext()) return <PlainPlot rows={rows} unfinished={unfinished} />;
+export default function TrendPlot(props: TrendPlotProps) {
+  if (lookIsNext()) return <PlainPlot {...props} />;
+  const { rows } = props;
   const config = {
     current: {
       label: t("web.pmCompare.current"),
@@ -77,8 +78,10 @@ export default function TrendPlot({ rows, unfinished }: TrendPlotProps) {
   );
 }
 
-function PlainPlot({ rows, unfinished }: TrendPlotProps) {
-  const last = rows.at(-1)?.current.rate ?? null;
+function PlainPlot({ rows, unfinished, target }: TrendPlotProps) {
+  const last = rows.findLast(({ current }) => current.rate !== null);
+  const rate = pmComplianceRateText(last?.current.rate ?? 0);
+  const open = unfinished && last === rows.at(-1);
   return (
     <div className="pmcmp-trend" aria-hidden="true">
       <ul className="hum-chart-legend">
@@ -99,15 +102,22 @@ function PlainPlot({ rows, unfinished }: TrendPlotProps) {
           at,
           text: pmComplianceRateText(at),
         }))}
-        last={
-          unfinished && last !== null
-            ? {
-                text: t("web.charts.valueSoFar", {
-                  value: pmComplianceRateText(last),
+        level={
+          target === null
+            ? undefined
+            : {
+                kind: "target",
+                at: target,
+                name: t("web.charts.target", {
+                  value: pmComplianceRateText(target),
                 }),
-                unfinished,
               }
-            : undefined
+        }
+        last={
+          last && {
+            text: open ? t("web.charts.valueSoFar", { value: rate }) : rate,
+            unfinished: open,
+          }
         }
         tooltip={(at) => {
           const row = rows[at];

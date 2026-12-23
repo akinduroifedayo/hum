@@ -14,7 +14,7 @@ import { lookIsNext } from "../look.ts";
 import type { PlotProps } from "./CycleTimeline.tsx";
 
 export default function CyclePlot(props: PlotProps) {
-  const { rows, ceiling } = props;
+  const { rows, ticks } = props;
   const missed = useId();
   if (lookIsNext()) return <PlainCycles {...props} hatch={missed} />;
   const config = {
@@ -54,7 +54,7 @@ export default function CyclePlot(props: PlotProps) {
             </pattern>
           </defs>
           <XAxis dataKey="from" hide />
-          <YAxis domain={[0, ceiling]} allowDecimals={false} hide />
+          <YAxis domain={[0, ticks.at(-1) ?? 1]} allowDecimals={false} hide />
           <Bar
             stackId="due"
             dataKey="on_time"
@@ -81,8 +81,7 @@ const STROKES = "M-1 1L1 -1 M0 6L6 0 M5 7L7 5";
 
 function PlainCycles({
   rows,
-  ceiling,
-  halved,
+  ticks,
   unfinished,
   hatch,
 }: PlotProps & { hatch: string }) {
@@ -117,20 +116,16 @@ function PlainCycles({
               <path d={STROKES} stroke={MISSED} strokeWidth={1.4} />
             </pattern>
           </defs>
-          <CartesianGrid
-            {...plain.grid}
-            horizontalValues={halved ? [ceiling / 2, ceiling] : [ceiling]}
-          />
+          <CartesianGrid {...plain.grid} horizontalValues={ticks.slice(1)} />
           <ReferenceLine {...plain.baseline} />
           <XAxis dataKey="from" hide />
-          <YAxis domain={[0, ceiling]} allowDecimals={false} hide />
+          <YAxis domain={[0, ticks.at(-1) ?? 1]} allowDecimals={false} hide />
           <Bar
             {...plain.column}
             stackId="due"
             dataKey="on_time"
             fill={MET}
             shape={plain.columnShape(MET, last)}
-            maxBarSize={36}
           />
           <Bar
             {...plain.column}
@@ -138,7 +133,6 @@ function PlainCycles({
             dataKey="missed"
             fill={`url(#${hatch})`}
             shape={plain.columnShape(MISSED, last, `url(#${hatch}-open)`)}
-            maxBarSize={36}
           />
         </BarChart>
       </ChartContainer>

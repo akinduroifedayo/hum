@@ -15,10 +15,12 @@ import {
   ItemGroup,
   ItemTitle,
 } from "@/item.tsx";
+import { ChartFigures } from "../charts/chart-figures.tsx";
 import { lookIsNext } from "../look.ts";
 import { pmComplianceRateText } from "../pm-compliance-copy.ts";
 import { pmDayText, pmRangeText } from "../pms-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { overviewTicks } from "./overview/overview-model.ts";
 
 const Plot = memo(
   lazy(() => import("./CyclePlot.tsx").catch(() => ({ default: PlainPlot }))),
@@ -26,9 +28,8 @@ const Plot = memo(
 
 export type PlotProps = {
   rows: (PmCompliancePeriod & { missed: number })[];
-  ceiling: number;
-  /** New look: whether half the ceiling is a whole number worth a gridline. */
-  halved: boolean;
+  /** The scale's figures, from zero to the top of the plot. */
+  ticks: number[];
   /** New look: the last period ends today, so more can still fall due in it. */
   unfinished: boolean;
 };
@@ -45,7 +46,8 @@ function label(p: PmCompliancePeriod, date: string) {
   return t("web.pmHistory.open", { date, summary: result(p) });
 }
 
-function PlainPlot({ rows, ceiling, halved, unfinished }: PlotProps) {
+function PlainPlot({ rows, ticks, unfinished }: PlotProps) {
+  const ceiling = ticks.at(-1) ?? 1;
   return (
     <>
       <ul className="hum-chart-legend">
@@ -60,7 +62,7 @@ function PlainPlot({ rows, ceiling, halved, unfinished }: PlotProps) {
       </ul>
       <div
         className="pmc-basic-plot"
-        data-halved={halved || undefined}
+        style={{ "--steps": ticks.length - 1 } as CSSProperties}
         aria-hidden="true"
       >
         {rows.map((p, at) => {
@@ -107,7 +109,7 @@ export function CycleTimeline({
   const index = periods.indexOf(selected);
   const rate = pmComplianceShare(selected.on_time, selected.due);
 
-  const ceiling = Math.max(...rows.map((p) => p.due));
+  const peak = Math.max(...rows.map((p) => p.due));
   const start = rows[0];
   const end = rows.at(-1);
   if (!start || !end) return null;
@@ -117,8 +119,8 @@ export function CycleTimeline({
     unfinished && p.from === end.from
       ? t("web.charts.valueSoFar", { value: dates(p) })
       : dates(p);
-  const halved = next && ceiling % 2 === 0;
-  const plot = { rows, ceiling, halved, unfinished };
+  const ticks = next ? overviewTicks(peak) : [0, peak];
+  const plot = { rows, ticks, unfinished };
   if (populated.length <= 4)
     return (
       <section className="pmc-history is-sparse">
@@ -175,9 +177,9 @@ export function CycleTimeline({
           <Plot {...plot} />
         </Suspense>
         <div className="pmc-axis" aria-hidden="true">
-          <span>{ceiling}</span>
-          {halved ? <span>{ceiling / 2}</span> : null}
-          <span>0</span>
+          {ticks.toReversed().map((at) => (
+            <span key={at}>{at}</span>
+          ))}
         </div>
         <div
           className="pmc-plot-actions"
@@ -238,8 +240,6 @@ export function CycleTimeline({
   );
 }
 
-const NEWEST = 12;
-
 /** The chart's exact figures, newest first. */
 function PeriodTable({
   rows,
@@ -250,76 +250,54 @@ function PeriodTable({
   when: (period: PmCompliancePeriod) => string;
   open: (period: PmCompliancePeriod) => void;
 }) {
-  const [all, setAll] = useState(false);
+  const figures = [
+    t("web.pmHistory.onTime"),
+    t("web.pmHistory.missed"),
+    t("web.reports-overview.due"),
+    t("web.charts.rate"),
+  ];
   return (
-    <div className={all ? "pmc-periods is-all" : "pmc-periods"}>
-      <table className="chart-figures">
-        <caption className="sr-only">{t("web.pmHistory.controls")}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{t("web.reports-overview.period")}</th>
-            <th scope="col" className="is-number">
-              {t("web.pmHistory.onTime")}
+    <ChartFigures
+      caption={t("web.pmHistory.controls")}
+      head={
+        <>
+          <th scope="col">{t("web.reports-overview.period")}</th>
+          {figures.map((name) => (
+            <th key={name} scope="col" className="is-number">
+              {name}
             </th>
-            <th scope="col" className="is-number">
-              {t("web.pmHistory.missed")}
-            </th>
-            <th scope="col" className="is-number">
-              {t("web.reports-overview.due")}
-            </th>
-            <th scope="col" className="is-number">
-              {t("web.charts.rate")}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.toReversed().map((row, at) => {
-            const rate = pmComplianceShare(row.on_time, row.due);
-            return (
-              <tr
-                key={row.from}
-                className={at < NEWEST ? undefined : "is-older"}
+          ))}
+        </>
+      }
+      rows={rows.toReversed().map((row) => {
+        const rate = pmComplianceShare(row.on_time, row.due);
+        if (rate === null)
+          return (
+            <tr key={row.from}>
+              <th scope="row">{when(row)}</th>
+              <td colSpan={figures.length} className="is-number is-words">
+                {t("web.pmHistory.noDue")}
+              </td>
+            </tr>
+          );
+        return (
+          <tr key={row.from}>
+            <th scope="row">
+              <button
+                type="button"
+                aria-label={label(row, when(row))}
+                onClick={() => open(row)}
               >
-                <th scope="row">
-                  {row.due > 0 ? (
-                    <button
-                      type="button"
-                      aria-label={label(row, when(row))}
-                      onClick={() => open(row)}
-                    >
-                      {when(row)}
-                    </button>
-                  ) : (
-                    when(row)
-                  )}
-                </th>
-                <td className="is-number">{row.on_time}</td>
-                <td className="is-number">{row.missed}</td>
-                <td className="is-number">{row.due}</td>
-                <td
-                  className={rate === null ? "is-number is-words" : "is-number"}
-                >
-                  {rate === null
-                    ? t("web.pmHistory.noDue")
-                    : pmComplianceRateText(rate)}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      {rows.length > NEWEST ? (
-        <button
-          type="button"
-          className="pmc-periods-all"
-          aria-expanded={all}
-          onClick={() => setAll(!all)}
-        >
-          {all
-            ? t("web.home.showFewer")
-            : t("web.home.showAll", { count: rows.length })}
-        </button>
-      ) : null}
-    </div>
+                {when(row)}
+              </button>
+            </th>
+            <td className="is-number">{row.on_time}</td>
+            <td className="is-number">{row.missed}</td>
+            <td className="is-number">{row.due}</td>
+            <td className="is-number">{pmComplianceRateText(rate)}</td>
+          </tr>
+        );
+      })}
+    />
   );
 }

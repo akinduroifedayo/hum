@@ -29,6 +29,7 @@ import {
 import { Bookmark, Layers, SlidersHorizontal } from "lucide-react";
 import {
   type FC,
+  type KeyboardEvent,
   lazy,
   type ReactNode,
   type Ref,
@@ -904,7 +905,10 @@ function BreakdownCard({
           />
         </Suspense>
       </div>
-      <ul className="rov-groups">
+      <ul
+        className="rov-groups"
+        onKeyDown={next ? moveBetweenGroups : undefined}
+      >
         {rows.map(({ key, group, name, selectable }) => {
           const body = (
             <>
@@ -941,6 +945,22 @@ function BreakdownCard({
       ) : null}
     </section>
   );
+}
+
+const STEPS = new Map([
+  ["ArrowRight", 1],
+  ["ArrowDown", 1],
+  ["ArrowLeft", -1],
+  ["ArrowUp", -1],
+]);
+
+function moveBetweenGroups(event: KeyboardEvent<HTMLUListElement>) {
+  const step = STEPS.get(event.key);
+  if (!step) return;
+  const groups = [...event.currentTarget.querySelectorAll("button")];
+  const at = groups.findIndex((group) => group === document.activeElement);
+  event.preventDefault();
+  groups[at + step]?.focus();
 }
 
 function Ledger({

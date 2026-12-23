@@ -17,10 +17,12 @@ import {
 import { ChartContainer } from "@/chart.tsx";
 import {
   currentDots,
+  nameSpot,
   previousDots,
   type Reading,
   splitLine,
   wordsGoUnder,
+  wordsRunLeft,
 } from "./marks.ts";
 
 export const CURRENT = "var(--data-series-1)";
@@ -51,10 +53,26 @@ export const axis = {
 } as const;
 
 /** Props for a square column. */
-export const column = { radius: 0, isAnimationActive: false } as const;
+export const column = {
+  radius: 0,
+  maxBarSize: 38,
+  isAnimationActive: false,
+} as const;
 
 const HALO = { stroke: "var(--bg-sheet)", strokeWidth: 4 };
 const OUTLINE = 1.5;
+const LEVEL = {
+  limit: {
+    stroke: "var(--data-limit)",
+    strokeWidth: 1.5,
+    words: "var(--signal-amber-text)",
+  },
+  target: {
+    stroke: "var(--text-primary)",
+    strokeWidth: 1,
+    words: "var(--text-primary)",
+  },
+} as const;
 
 /** A name under the plot, bold when it is the one that matters. */
 export function AxisName({
@@ -117,8 +135,9 @@ export interface PlainTrendProps {
   previous?: Reading[] | undefined;
   /** From zero to the top of the plot. */
   ticks: { at: number; text: string }[];
-  limit?: { at: number; name: string } | undefined;
-  /** Words by the last place's reading. Unfinished also dashes its mark. */
+  /** A named line across the plot. */
+  level?: { kind: "limit" | "target"; at: number; name: string } | undefined;
+  /** Words by the last reading. Unfinished also dashes the last place's mark. */
   last?: { text: string; unfinished: boolean } | undefined;
   /** The place the vertical marker is on. */
   selected?: number | undefined;
@@ -133,7 +152,7 @@ export function PlainTrend({
   current,
   previous,
   ticks,
-  limit,
+  level,
   last,
   selected,
   onSelect,
@@ -143,14 +162,18 @@ export function PlainTrend({
   const top = ticks.at(-1)?.at ?? 1;
   const unfinished = last?.unfinished ?? false;
   const { firm, tail } = splitLine(current, unfinished);
-  const under = wordsGoUnder(current, top);
+  const labelled = current.findLastIndex((reading) => reading !== null);
+  const series = previous ? [current, previous] : [current];
+  const levelled = level ? [names.map(() => level.at)] : [];
+  const under = wordsGoUnder(current, [...series.slice(1), ...levelled], top);
+  const runLeft = wordsRunLeft(current);
   const rows = names.map((_, at) => ({
     at,
     current: current[at] ?? null,
     previous: previous?.[at] ?? null,
     firm: firm[at] ?? null,
     tail: tail?.[at] ?? null,
-    words: at === end && current[at] != null ? last?.text : undefined,
+    words: at === labelled ? last?.text : undefined,
   }));
   const tickText = new Map(ticks.map(({ at, text }) => [at, text]));
   const line = {
@@ -172,11 +195,11 @@ export function PlainTrend({
       return (
         <g>
           <circle cx={cx} cy={cy} r={3} fill={fill} />
-          {words && index === end ? (
+          {words && index === labelled ? (
             <Text
-              x={Number(cx) + 4}
+              x={Number(cx) + (runLeft ? 4 : -4)}
               y={Number(cy) + (under ? 9 : -9)}
-              textAnchor="end"
+              textAnchor={runLeft ? "end" : "start"}
               verticalAnchor={under ? "start" : "end"}
               fontSize={12}
               fontWeight={600}
@@ -281,18 +304,18 @@ export function PlainTrend({
         {tail && !columns ? (
           <Line {...currentLine} dataKey="tail" strokeDasharray="2 3" />
         ) : null}
-        {limit ? (
+        {level ? (
           <ReferenceLine
-            y={limit.at}
-            stroke="var(--data-limit)"
-            strokeWidth={1.5}
+            y={level.at}
+            stroke={LEVEL[level.kind].stroke}
+            strokeWidth={LEVEL[level.kind].strokeWidth}
             label={{
-              value: limit.name,
-              position: "insideBottomLeft",
+              value: level.name,
+              position: nameSpot(level.at, series, top, columns),
               offset: 4,
               fontSize: 12,
               fontWeight: 600,
-              fill: "var(--signal-amber-text)",
+              fill: LEVEL[level.kind].words,
               halo: HALO,
             }}
           />
