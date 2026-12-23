@@ -487,6 +487,16 @@ input.hum-input[type="search"] {
   opacity: var(--opacity-disabled);
   cursor: not-allowed;
 }
+/* A read-only field already looks locked. It keeps its 3:1 outline while its form saves. */
+.hum-input[readonly]:disabled {
+  opacity: 1;
+}
+/* While a form is sent its controls are locked, not faded: outlines stay 3:1 and words 4.5:1. */
+:is(.auth-fields, .add-fields, .at-dialog-body).is-busy
+  :is(:disabled, [data-disabled]) {
+  opacity: 1;
+  cursor: progress;
+}
 /* Field error under its control (DESIGN.md › Field labels (web)). */
 .hum-field-error {
   color: var(--signal-redline);

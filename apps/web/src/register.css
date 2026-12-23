@@ -966,6 +966,9 @@ hr.list-divider {
 .asset-register .register-work .register-open-jobs:is(:hover, :focus-visible) {
   background: var(--register-tint);
 }
+.asset-register .register-work .register-open-jobs:active {
+  background: var(--bg-tray);
+}
 .shell .pmc-table thead .pmc-num button {
   background: none;
   border: none;

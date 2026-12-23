@@ -84,14 +84,6 @@
 .auth-fields {
   display: grid;
   gap: var(--space-lg);
-  transition: opacity var(--duration-fade) linear;
-}
-.auth-fields.is-busy {
-  opacity: 0.6;
-}
-.auth-fields.is-busy .hum-input:disabled {
-  opacity: 1;
-  cursor: progress;
 }
 .auth-field-group {
   display: grid;
@@ -325,6 +317,11 @@
   justify-self: center;
   color: var(--text-secondary);
   text-decoration: none;
+}
+/* It is only off while the form is sent, and its words stay 4.5:1 then. */
+.auth-back:disabled {
+  opacity: 1;
+  cursor: progress;
 }
 @media (hover: hover) and (pointer: fine) {
   .auth-back:hover:not(:disabled) {

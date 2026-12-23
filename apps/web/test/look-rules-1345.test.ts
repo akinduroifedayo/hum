@@ -245,7 +245,8 @@ describe("field outlines", () => {
   it("read at 3:1 in a row that is selected, picked, open, in use or under the mouse", () => {
     const state =
       /\.is-(selected|current|chosen|picked|active|open|on)\b|\[aria-(selected|current|pressed|expanded)|\[data-selected|:checked|:hover|:active|:focus/;
-    /** Fills of a button, a link, a chip or an avatar, which hold no field. */
+    /** Fills of a button, a link, a chip or an avatar, which hold no typed field.
+     * A rating's label holds its own radio, which reads at 3:1 on the sheet. */
     const noField = [
       "btn-primary-bg",
       "text-primary",
@@ -302,6 +303,59 @@ describe("field outlines", () => {
         "border-control",
         field,
       );
+  });
+
+  it("keep their strength on a read-only field while its form saves", () => {
+    assert.equal(
+      shown(".hum-input:disabled", "opacity"),
+      "var(--opacity-disabled)",
+    );
+    assert.equal(shown(".hum-input[readonly]:disabled", "opacity"), "1");
+    for (const file of ["ui/input.tsx", "ui/textarea.tsx"])
+      assert.match(
+        read(file),
+        /"data-readonly:data-disabled:opacity-100"/,
+        file,
+      );
+  });
+
+  it("keep their strength, and so do the words, while a form is sent", () => {
+    const forms = [".auth-fields", ".add-fields", ".at-dialog-body"];
+    assert.ok(tags.some(({ classes }) => classes.includes("is-busy")));
+    for (const form of forms) {
+      assert.equal(shown(`${form}.is-busy`, "opacity") ?? "1", "1", form);
+      for (const control of [
+        ".hum-input",
+        ".hum-input:disabled",
+        ".hum-btn:disabled",
+        "[data-disabled]",
+        ".at-scale",
+        ".at-drawings",
+      ])
+        assert.equal(
+          shown(`${form}.is-busy ${control}`, "opacity") ?? "1",
+          "1",
+          `${form} ${control}`,
+        );
+      for (const locked of [".hum-input:disabled", "[data-disabled]"])
+        assert.equal(
+          shown(`${form}.is-busy ${locked}`, "cursor"),
+          "progress",
+          `${form} ${locked}`,
+        );
+    }
+    assert.equal(shown(".auth-link.auth-back:disabled", "opacity"), "1");
+    // A form that marks itself as sending is one of these three.
+    assert.deepEqual(
+      tags
+        .filter(({ classes }) => classes.includes("is-busy"))
+        .filter(
+          ({ classes }) =>
+            !forms.some((form) => classes.includes(form.slice(1))),
+        )
+        .map(({ file, classes }) => `${file} ${classes.join(" ")}`),
+      [],
+    );
   });
 
   it("stay in every state of the shared fields, which name them as classes", () => {
@@ -479,6 +533,97 @@ describe("buttons and fields under a finger", () => {
         [],
       );
     });
+});
+
+describe("what a held mouse shows", () => {
+  const says = (selector: string, state: string) =>
+    new RegExp(`:${state}\\b`).test(withoutNot(selector));
+  /** A selector without its states, so a press and a hover of one thing match. */
+  const thing = (selector: string) =>
+    withoutNot(selector)
+      .replace(/:(hover|active|enabled|focus-visible)\b/g, "")
+      .replace(/^:root |\.shell /g, "")
+      .trim();
+  const wide = ({ within }: CssRule) =>
+    !within.some((each) => each.includes("max-width"));
+
+  it("is the press, never the hover under it", () => {
+    const placed = written.map((each, at) => ({ ...each, at }));
+    const presses = placed.filter(({ selector }) => says(selector, "active"));
+    const hovers = placed.filter(
+      ({ selector }) =>
+        says(selector, "hover") &&
+        !says(selector, "active") &&
+        !/:not\([^)]*:active/.test(selector),
+    );
+    assert.ok(presses.length > 40 && hovers.length > 100);
+    const hidden = presses.flatMap((press) =>
+      hovers
+        .filter((hover) => {
+          const [mine, its] = [thing(press.selector), thing(hover.selector)];
+          return (
+            (mine === its || subject(mine) === its || subject(its) === mine) &&
+            wide(press.rule) === wide(hover.rule) &&
+            (compareWeight(weight(hover.selector), weight(press.selector)) ||
+              hover.at - press.at) > 0 &&
+            press.rule.declarations.some(([name, value]) =>
+              hover.rule.declarations.some(
+                ([other, is]) => other === name && is !== value,
+              ),
+            ) &&
+            // Unless a heavier press answers for the same place.
+            !presses.some(
+              (other) =>
+                thing(other.selector) === its &&
+                (compareWeight(
+                  weight(other.selector),
+                  weight(hover.selector),
+                ) || other.at - hover.at) > 0,
+            )
+          );
+        })
+        .map((hover) => `${press.selector} under ${hover.selector}`),
+    );
+    assert.deepEqual(hidden, []);
+  });
+});
+
+describe("the label box in the tree of places", () => {
+  /** How far a tap reaches past the drawing: top, right, bottom, left. */
+  const reach = (within = "") => {
+    const inset = shown(".loc-row .lbl-choice::after", "inset", within) ?? "";
+    const [top = 0, right = top, bottom = top, left = right] = inset
+      .split(" ")
+      .map((side) => -Number.parseFloat(side));
+    return { top, right, bottom, left };
+  };
+  const box = 18;
+  const gap = 5;
+
+  it("is 44px under a finger and ends before the name", () => {
+    assert.equal(shown(".loc-row", "gap"), `${gap}px`);
+    const { top, right, bottom, left } = reach("@media (pointer: coarse)");
+    assert.equal(left + box + right, 44);
+    assert.equal(top + box + bottom, 44);
+    // The arrow is one gap to its left. A 14px picture is between it and the name.
+    assert.ok(left <= gap && right <= gap + 14 + gap);
+  });
+
+  it("is as high as the row under a mouse", () => {
+    const { top, right, bottom, left } = reach();
+    assert.equal(`${top + box + bottom}px`, shown(".loc-row", "height"));
+    assert.ok(left <= gap && right <= gap);
+  });
+});
+
+describe("a tick box in a table row that opens its record", () => {
+  it("is ticked from anywhere in its cell", () => {
+    const label = "td.lbl-choice-cell .lbl-choice label";
+    assert.equal(shown("td.lbl-choice-cell", "position"), "relative");
+    assert.equal(shown(label, "position"), "static");
+    assert.equal(shown(`${label}::after`, "position"), "absolute");
+    assert.equal(shown(`${label}::after`, "inset"), "0");
+  });
 });
 
 describe("a tick box in a table under a finger", () => {

@@ -527,7 +527,6 @@ export const webDimensions = {
 
 export const peopleStyle = {
   endedOpacity: 0.6,
-  submittingOpacity: 0.6,
   emptyTop: "20vh",
   web: {
     narrowMax: 599,

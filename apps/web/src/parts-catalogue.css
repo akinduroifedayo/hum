@@ -127,14 +127,14 @@
   text-align: left;
   cursor: pointer;
 }
-.parts-result-btn:active {
-  background: var(--nav-press-bg);
-}
-
 @media (hover: hover) and (pointer: fine) {
   .parts-result-btn:hover {
     background: var(--bg-elevated);
   }
+}
+/* After the hover, which weighs the same: a held mouse is also over the row. */
+.parts-result-btn:active {
+  background: var(--nav-press-bg);
 }
 .parts-result-btn {
   transition: background-color var(--duration-press) var(--ease-out);
