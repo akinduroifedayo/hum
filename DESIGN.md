@@ -204,7 +204,7 @@ The web sidebar expands from 1240 × 660 and can collapse for wider registers. T
 
 Ife approved this direction on 2026-12-22, including that it replaces four earlier picks: the full-page work order, the filled status pill, the shaded report trend and the tiled PM count. It ships behind a switch that is off by default. **Switch off:** nothing in this section applies and every older section stands. **Switch on:** this section wins wherever it differs from an older one. When the switch is removed, move these values into the token blocks and delete the lines they replace.
 
-The switch is `data-look="next"` on `<html>`. Turned on, the shared values and shared parts below apply to every web page, because a navy rail on one page and a light one on the next reads as a fault. A page's layout changes only once this section sets its rules and the page is built to them. Work orders ([#1345](https://github.com/akinduroifedayo/hum/issues/1345)) and Reports have theirs below, for web, iPhone and Android. So do the pages in *Pages and panels*, *Registers and lists* and *Inbox and requests to decide*, the forms and settings in *Forms and fields* and *Dates and times*, and *Home*. The phone apps have the same switch as an internal build setting, off by default and never shown in the app (*Phones*, below). Nothing here adds a feature, a field or a permission.
+The switch is `data-look="next"` on `<html>`. Turned on, the shared values and shared parts below apply to every web page, because a navy rail on one page and a light one on the next reads as a fault. A page's layout changes only once this section sets its rules and the page is built to them. Work orders ([#1345](https://github.com/akinduroifedayo/hum/issues/1345)) and Reports have theirs below, for web, iPhone and Android. So do the pages in *Pages and panels*, *Registers and lists* and *Inbox and requests to decide*, the forms and settings in *Forms and fields* and *Dates and times*, *Home*, and the records in *Asset, PM, part, purchase and request records*. The phone apps have the same switch as an internal build setting, off by default and never shown in the app (*Phones*, below). Nothing here adds a feature, a field or a permission.
 
 ### Web sizes
 
@@ -295,11 +295,11 @@ Widths are CSS pixels after zoom, so 200% zoom moves a laptop to a smaller layou
 
 - **Problem** is left out while it has nothing to show. The lead is then the first panel.
 - **The lead before work starts** is the readiness checks whenever any apply. The panel also holds the start action, for a person who has one, so there is no separate `Next step`. While any check is unmet they are listed. Once all are met the panel is one `Ready to start` row in the same place, still holding the start action, and `Show checks` opens the list. Where no checks apply, the lead is `Next step`.
-- **The lead after work starts** is `Next step`. Checks that are still unmet come straight after it. For someone who has no `Next step`, they take its place. Once all are met, the checks go after `Parts`. Once the work is complete, closed or cancelled, the checks stay where they are today.
+- **The lead after work starts** is `Next step`. Checks that are still unmet come straight after it. For someone who has no `Next step`, they take its place. Once all are met, the checks go after `Parts`, and after `Details` where the details are a panel under `Parts`. Once the work is complete, closed or cancelled, the checks stay where they are today.
 - **On hold**, whether or not work has started, the Hold panel leads. It sits above `Problem`, as today, and there is no `Next step`. Unmet checks come after `Problem`.
 - **Your running timer** sits in the `Next step` row: the timer icon, the time since you started it, and an outlined `Stop timer`. The time uses the `Time` group's format (`42 min`, `1 h 20 min`) in fixed-width digits and updates each minute. Its spoken label is `Timer running, 42 min`. `Stop timer` opens today's stop-timer step and is unavailable whenever it is today. On a narrow page the time and button go under the sentence, and the bottom bar stays as today.
 - **Time** keeps its totals, its people and `Add time`. It doesn't repeat `Stop timer` while the `Next step` row has it. If your timer runs and no `Next step` row shows, `Stop timer` stays in `Time`.
-- **Readiness checks** each show their reason. Before work starts the panel keeps today's heading. After work starts, and on hold, the heading is `1 check not met` or `2 checks not met`. The panel replaces the `Not ready` jump. An unmet permit or lockout still blocks starting; other unmet checks keep their warning.
+- **Readiness checks** each show their reason. Before work starts, while any is unmet, the heading is `Before this can start`. After work starts, and on hold, the heading is `1 check not met` or `2 checks not met`. The panel replaces the `Not ready` jump. An unmet permit or lockout still blocks starting; other unmet checks keep their warning.
 - **Machine** shows its picture or type icon, name, code and location. Add the last work order only where the person may see it. No empty placeholder.
 - **Checklist step:** number, type icon, instruction, `Required`, and the answer type on the right. A recorded result sits on one line under the instruction with who and when. Controls appear on the step being answered.
 - **Parts** is one table: part, bin, then `Required`, `Held`, `Picked` and `Short`. The actions column is left out when the person has no action. The storekeeper's pick list uses the same rows with its action at the end. A table laid out with CSS grid keeps its table roles.
@@ -330,7 +330,7 @@ Widths are CSS pixels after zoom, so 200% zoom moves a laptop to a smaller layou
 
 ### Phones
 
-The iPhone and Android apps get the new look on the work list, the work order record and the screens opened from it: checklist, readiness checks, parts, hold, add time and cost, change status, the start warning, assign and schedule, new and edit work order, route checkpoints, activity, close-out and sections. Those without a board take the new colours, type, buttons and cards and keep today's arrangement. An asset, part or purchase opened from a work order keeps its current look until its record has rules. Reports on phones follow *Charts* and *Reports pages*, below. Lists, settings, the Inbox and requests follow the phone paragraphs in *Pages and panels*, *Registers and lists* and *Inbox and requests to decide*. Forms outside work orders follow those in *Forms and fields* and *Dates and times*. Home follows *Home*. With the switch on, a screen that has not been built to its new-look rules, such as the planner's week, keeps its current look, so nothing is half changed. Home reuses the work list's parts; they stay as they are there until Home is built.
+The iPhone and Android apps get the new look on the work list, the work order record and the screens opened from it: checklist, readiness checks, parts, hold, add time and cost, change status, the start warning, assign and schedule, new and edit work order, route checkpoints, activity, close-out and sections. Those without a board take the new colours, type, buttons and cards and keep today's arrangement. An asset, PM, part, purchase or request record follows *Asset, PM, part, purchase and request records*. Reports on phones follow *Charts* and *Reports pages*, below. Lists, settings, the Inbox and requests follow the phone paragraphs in *Pages and panels*, *Registers and lists* and *Inbox and requests to decide*. Forms outside work orders follow those in *Forms and fields* and *Dates and times*. Home follows *Home*. With the switch on, a screen that has not been built to its new-look rules, such as the planner's week, keeps its current look, so nothing is half changed. Home reuses the work list's parts; they stay as they are there until Home is built.
 
 **Which source wins.** The [approved phone boards](https://app.paper.design/file/01MAFTF9FNV9NMFKJJDFFFP6FH) set the arrangement and sizes. *Web sizes* does not apply, and phones do not get denser. Where the boards differ from each other or from this section, this section wins. Colours come from *Colours* above, not from the boards. *Sharp, quiet surfaces* applies, apart from its web radii. The older phone sections still set what each screen does: which action shows in each state, permissions, gestures, sheets, large text and sync. A board that leaves out an action does not remove it.
 
@@ -514,7 +514,7 @@ These are arrangements. What each page shows, who sees it and the actions on it 
 
 ### Pages and panels
 
-These rules cover People, Agents, Asset types, Sites, Notifications, Parts, Purchases, Requests, Settings, the PM pages and the audit trail. They set surfaces and spacing. Each page keeps today’s arrangement, fields, permissions and actions. How a record is rearranged waits for that record’s own rules. Fields follow *Forms and fields* and *Dates and times*, below.
+These rules cover People, Agents, Asset types, Sites, Notifications, Parts, Purchases, Requests, Settings, the PM pages and the audit trail. They set surfaces and spacing. Each page keeps today’s arrangement, fields, permissions and actions. How an asset, PM, part, purchase or request record looks is in *Asset, PM, part, purchase and request records*. Fields follow *Forms and fields* and *Dates and times*, below.
 
 **Three surfaces.** The page is the ground colour. The list column is white, with one `1px` line on its right and no gap around it. Everything read or edited is a white panel on the ground: radius `10px`, a `1px` line, no shadow, `16px` inside and `16px` between panels. A panel never holds another panel. Groups inside one are split by a line or a `14/20` 600 heading, and the last row has no line.
 
@@ -822,6 +822,118 @@ Home opens on the work this person can act on, then the figures behind it. Who s
 **Motion.** Figures, counts, the timer and the order change at once. Nothing animates when Home opens.
 
 **Left out of the boards.** Machine drawings, segmented progress, the filled blocks for PMs due and for the week, kit tiles, stock pills, four-part request bars, the bars that rank sites or machines, the greeting and `Since yesterday`. They repeat a figure, need data Home doesn’t have or compare places a person may not see.
+
+### Asset, PM, part, purchase and request records
+
+These rules cover one asset, meter, flag, PM, route, part, purchase or request, open on web or on a phone. Each keeps everything it has today: its contents, order, tabs, words, actions, conditions, permissions, dialogs and what works offline, apart from what is named here. The older section for each record still says what it does. These rules set how it looks. The same facts stand in the same places on every record. With the switch on they replace the two-part header, the readout strip and the asset lead slot of *Web record page* under *Record page anatomy (#819)*, and the mono readings, ink bars and dashed average of *Meters and readings (#517)*.
+
+**Where the record sits.** An asset, a PM and a route open as a page of their own, with Back to the list they came from, as today. The asset tree stays in its drawer. Parts and Purchases keep their list beside the record. A request being decided keeps its list, the request and its side column. Widths follow *Pages and panels*.
+
+**Record head.** It sits on the ground like a work order's: the title in the record title size, one line under it, a permanent `1px` line beneath, `14px 24px 12px` padding, and the actions on the right. The line holds the code, the state as an icon and a word, then today's other facts in quiet text. An asset also has its picture on the left, `56px` with radius `10px`; a missing one shows the type icon. When the actions don't fit they wrap to a row of their own under the line. They keep today's order, and those already in a menu stay there.
+
+**The one filled button.**
+
+| Record | Filled on web |
+|---|---|
+| Asset | `Report a problem`, in the same row as the other actions, for whoever has it today |
+| Meter | `Record reading` |
+| Flag | `Add asset from this flag` |
+| PM, route | None |
+| AI draft | `Approve and save PM`, only when nothing is still marked as AI, nothing required is missing and every part is chosen, as today. Until then it is outlined and works as it does today |
+| Part | None. `Add part` over the list stays filled |
+| Purchase | The first of these the person has: `Approve`, `Create order`, `Record dispatch`, `Split across vendors`, `Receive delivery`, `Amend order`. The rest are outlined, and so are each line's own `Amend order` on a split order and `New request` over the list while the record has a filled one |
+| Request | `Approve into work order` |
+
+A dialog or form keeps its own one filled button.
+
+**Tabs.** Tabs a record has today are underline tabs, `48px` high, on the ground: the name in `14/20`, the count in quiet text, and a `2px` blue line under the chosen one in 600. No box, no fill. When they don't fit they scroll sideways in their own row, and the chosen one is always in view.
+
+**Figures.** Two or more figures that belong together share one panel, split by `1px` lines: the name in `12.5/18` quiet text, the figure in `24/32` 600 with its unit in quiet text, then one line of explanation if it has one today. Where any of them is words, a date or a link, every value in that panel is `14/20` 600 instead, so they line up. They go two across, then one, before a figure is cut. No tile, tint, icon or bar for each. A figure that filters something today still does: it is a button, and the chosen one is filled in blue.
+
+**Facts.** Facts beside a record use the details sizes in *Web sizes*, in one white panel, with a `14/20` 600 heading over each group and a `1px` line between groups. Facts across the full width put the label over the value in two columns, or one below `600px` of panel width. Nothing is boxed or tinted one by one.
+
+**Tables.** Rows, headers, numbers and missing values follow *Registers and lists*. A table inside a record uses `40px` rows.
+
+**A warning on a record**, such as a reading to check, or a paused plan, is an icon and today's words in the warning's colour, on the ground or in its panel. No tinted box and no coloured edge.
+
+#### Asset and meters
+
+- **Tabs** stay `Maintenance`, `Meters`, `Spare parts`, `Documents` and `Cost`. In `Maintenance`, open work, work history, PMs and child assets are a panel each, in today's order. Their rows are `56px`: the title, then the code and facts, with the state or due date on the right.
+- **Side column.** `Details` and `Activity` stay a pair of underline tabs over one panel. The asset's own fields follow as their own panel. Make, model and serial number wrap and are never cut.
+- **Criticality** is quiet text with its word. `Not scored` is quiet text too. The amber title and the amber box around a reading go.
+- **Stopped** is its icon and word in the late colour on the head's line. The downtime panel keeps its line, its link and its two outlined actions. A month by month table of downtime and stops appears only where the record already has those figures. Today it doesn't, so nothing is drawn.
+- **Cost.** The kinds of cost are one figures panel and still filter the ledger under them. The scope chips become outlined buttons at the same size, the chosen one filled in blue. The ledger is a table with money on the right.
+- **Meter.** `Last confirmed`, `Forecast` and `Flag at` are one figures panel, each with today's line under it.
+- **Use per day** follows *Charts*, at `160px`: square columns in `--data-series-1`, the average as a `1px` solid `--border-control` line with its name and figure on it, and today's three dates under it. The average judges nothing, so it is never a limit or dashed. A reading being checked is a column with a `1.5px` solid outline in `--data-limit`, no fill and no hatching. The words under the chart read `The flagged reading. Not counted until someone checks it.`, without `Hatched:`, on web and phones. A column cut at the top keeps its break mark and its real figure in words. A day with no reading to work from is a gap with no label, because its column is too narrow for words and the readings table has the dates. The line for the chosen column, the previous and next buttons, the arrow keys and `Show reading` stay. The readings table under it is the exact table, so no second one is added.
+- **Readings** keep their three views, their columns and their menu. A reading to check has its icon and word, not a filled row.
+- **Flags.** The person's words come first, then the photo, the place and who flagged it. `Attach to an asset already added` and `Dismiss` are outlined.
+
+#### PM, route and AI draft
+
+- **Columns.** The page keeps its wide column and its side column from 1280 and becomes one column below, in today's order.
+- **Due.** `Next due`, `Open work order` and `Last outcome` are one figures panel. `Every 30 days` or the reading interval, and how much of it is used, are words under it. A PM due by date or by meter has one line for each, with the same columns, and `Likely first` in quiet text. There is no bar. Overdue is the date in red with today's word.
+- **No forecast** says so in today's words. It is never a date, a zero or a dash.
+- **Checklist and planned parts** sit in one panel under today's `PM contents` heading, each with its own heading and a `1px` line between them. A step has its number, type icon, instruction, `Required` and answer type, as on a work order, and no answer controls.
+- **Cycle history** is a table with today's columns and its outcome as an icon and a word. No tiles, blocks or dots. There is no count of PMs due by week on this page today, and none is added.
+- **Route.** The checkpoints are numbered rows of `56px`: the asset, its code and its place. A left out checkpoint keeps its row and says why in quiet text. Progress is words, `3 of 8 checkpoints done`.
+- **AI draft.** The draft stays beside its source from 1280, with the source in a side sheet from 768 and full screen below. Every section and field of the draft stays on the page at once. A value still marked as AI has the AI icon and today's word, with no coloured plate. The foot is solid with a `1px` line. `Reject draft` comes first, outlined, then `Approve and save PM`.
+
+#### Part
+
+- **Stock** is one figures panel: `Available`, `On hand`, `Reserved` and `On order`, in that order, in those words and with the part's unit. The share bar goes. Zero is `0`. A figure Hum doesn't have says so in words.
+- **Storerooms and bins** is a table that keeps every column, with the figures on the right, a heading row for each storeroom and its subtotal in 600. When it can't fit it scrolls inside its panel with the bin in view. A bin's label is never cut.
+- **Stock targets.** The minimum and maximum are facts with `Edit` beside them, in a row under their storeroom as today. `Available` at zero or less stays amber as today. The page has no other low stock warning, and none is added.
+- **Serialised spares, parts used, documents and vendors** are a panel each, in today's order. `Pending` and `No cost` are quiet text.
+- **Movements** in `Activity` have the quantity on the right with its sign, and the work order it belongs to as a link where it has one today.
+
+#### Purchase
+
+- **Head.** The code, the status as an icon and a word, the site and the version. The title is the part, or the vendor on an order. Where the record shows a total today, it is the figure in the head and appears again only beside the actions in the foot.
+- **Lines** are a table: the part, the quantity, the price for each and the amount, wherever the record has those today. Money lines up on the right with the same decimals. Where the page shows an order total today, the table closes with it under a darker line, in 600. A split order shows each line's amount and no total, as today.
+- **Quantities stay apart.** Ordered, accepted, still due and held outside stock are separate columns or facts, never added together or shown as a share of a bar. Damaged is its number with the warning icon.
+- **Terms that changed** put `Approved` and `Proposed` in two columns with aligned rows. A changed row has its new value in 600. Nothing is tinted or struck through.
+- **After it arrives.** `On order`, `Projected availability` and the line that explains it are facts, shown only where the page has them today.
+- **The foot** stays in view, solid with a `1px` line. It holds the actions in today's order, with the reason one can't be used above them, in words. An approval limit is a sentence, shown to whoever sees it today.
+- **Receiving** keeps today's two steps. The review lists `Accepted units`, `Damaged units`, `Held outside stock` and `Still due` as facts with aligned numbers.
+
+#### Request
+
+- **Deciding** follows *Inbox and requests to decide*. The request's own words are the first thing on the page, in `16/24`, at most `640px` wide. The photo follows at its real shape.
+- **Times** are body text, not the code type. The switch over the list between `Requests` and `Work orders`, with `Week` where it shows, is underline tabs with the counts it has today. The filters stay as they are.
+- **The side column** keeps its groups in today's order, each with a heading in one panel. An empty group keeps today's words.
+- **Decision and work are two facts.** What was decided, by whom and when is one line. The state of the work order it became is another, with its code as a link. They are never joined into one state.
+- **For the person who asked.** On the public status page, the page opens with where the request stands, in a sentence, then their words, the photo and any message. `What's happened` is dated rows with the newest in 600. The dots, the joining line and the coloured pill go. A rejection shows its reason in full under the state.
+
+#### States and widths
+
+| State | What shows |
+|---|---|
+| Loading, not loaded, no access | As in *Pages and panels*, with each record's own words today |
+| A panel fails | That panel says what didn't load, with `Try again` where it has one today. The rest works |
+| Retired asset, switched off PM, closed or rejected record | One line under the head with today's words. The record reads in full, and actions that don't apply are absent as they are today |
+| Offline, web | What was read stays. Actions are disabled as they are today, with the page's own note |
+| Long name or code | The title wraps to three lines. Codes, figures and units are never cut |
+| Nothing recorded | The panel's own words in quiet text, with its add button where the person has one |
+
+From 1280 the side column is beside the record. Below 1280 it moves under it or into the drawer it uses today. Below 768 everything is one column with `16px` sides; the actions keep the place they have today, and a foot that stays in view sits above the bottom navigation. At 200% zoom the page takes the layout of the width it then has.
+
+#### Phones
+
+Sizes, the top bar, cards, rows and the bottom bar follow *Phones*. The older phone sections still set the order, gestures, sheets and what can be done offline.
+
+- **Head.** The code sits in the top bar where a work order's does. The title and the state follow on the ground.
+- **An asset** has the machine panel with its photo or type icon and its place; the name is the title above it. `Report a problem` is the one filled button and stays where it is today. Then come its groups in today's order, a grouped card each. Their folding stays.
+- **A meter** has its figures as fact rows and its readings as rows with the newest first. The chart appears where it does today and follows *Charts › Phones*.
+- **A PM** has `Next due`, `Open work order` and `Last outcome` as fact rows in one card. A date and a meter have a row each. Its actions stay outlined. **A route** keeps its bar, with `Open work order` filled when there is one.
+- **A part** has its four figures in one card, two across, or one across at the largest text sizes. Each bin is a card with its label first and its figures as fact rows. The tinted box and the small bar in the list go. An available figure of zero or less keeps its warning colour and gains the warning icon.
+- **A purchase** has its lines in one card with the amounts on the right, and the total last, in 600, where the phone shows one today. The decision buttons are in a solid bottom bar, with one filled by the same order as on web, `Reject` outlined, for whoever may decide.
+- **A request** follows *Inbox and requests to decide*. For the person who asked it says where the request stands in words, then keeps today's parts in today's order. The phone shows no dated history today, and none is added.
+- **States** use the same words as today, inside the card they belong to. Something saved on the phone and not yet sent keeps its icon and words.
+- **Largest text.** Figures go under their names, buttons stack and nothing is cut.
+
+**Motion.** As in *Work order page*. Tabs, figures and rows change at once.
+
+**Left out of the boards.** Machine drawings, the bin map, `on the shelf after` bars, stock steppers, progress bars on a PM or draft, tiles for cycles and walks, dot timelines, four-part request bars, `Open the job now`, `Start it early` and the crew's free hours. They repeat a figure or need something Hum doesn't have.
 
 ### Done when
 
@@ -1133,6 +1245,8 @@ The strip is the *Labour and other cost (#411)* readout redrawn, not a new modul
 **Width.** One column at every phone width from `360dp` / `375pt` up, portrait and landscape; the strip's cells and the bar never scroll sideways. Nothing here changes the Navigation Rail at `≥600dp`.
 
 **Web record page**
+
+With the new look on, a work order follows *Work order page* and an asset follows *Asset, PM, part, purchase and request records*.
 
 Drawn on the two web boards. What the boards show in an older colour treatment (the dark band, tinted panels) is read through *Pass 2 look*; their structure stands. The boards' sample content is not the rule: the work order states come from the *Work order lead slot* table above, so web and phones say the same thing about the same record.
 
@@ -2773,6 +2887,8 @@ Assets rules 1 to 5, Foundation rules 3 to 6 and 11, approved role table. Paper 
 - **Motion:** dialogs and sheets use the shared entrances (`scale(0.95)` + opacity `150ms` web; native sheet on phones); score cells change instantly with `selectionAsync()` on phones; the level tile cross-fades its letter in `120ms`; no motion on the read-only page. Reduced motion: opacity only.
 
 ### Meters and readings (#517)
+
+With the new look on, *Asset, PM, part, purchase and request records* sets how meters and readings look. What they do stays as below.
 
 PM rule 10, WO rule 18, slice #517 (its acceptance checks, screens included, are the source; the screen ticket #530 was merged into it). Ife approved the boards on 2026-12-08 ([#540 approval](https://github.com/akinduroifedayo/hum/pull/540#issuecomment-7517157485)), subject to the [#517 corrections](https://github.com/akinduroifedayo/hum/issues/517#issuecomment-7516943986) for void permissions, connection-only actions and one name for `Flag at`. HTML prototype boards `530-01` to `530-08` (light and dark) in the shared design folder `hum/design/530/`, built on the Quiet Flow kit. Paper was not running, so there is no Paper page yet. Sample: Air Compressor AC-2 with `Run hours`, `Load cycles` and `Motor starts`.
 
