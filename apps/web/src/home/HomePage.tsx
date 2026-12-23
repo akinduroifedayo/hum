@@ -53,7 +53,6 @@ import {
   PlannerSections,
   ShortageSections,
   SiteSections,
-  SiteWork,
 } from "./HomeDuties.tsx";
 import { HomeInsight, HomeWarnings } from "./HomeInsight.tsx";
 import {
@@ -73,6 +72,7 @@ import {
   type HomeWorks,
   recordsOf,
   ShiftSections,
+  SiteWork,
 } from "./HomeWork.tsx";
 import { HomeAccessContext, useLostAccess } from "./home-access.ts";
 import { defaultSourceOf } from "./home-default-author.ts";
@@ -577,7 +577,12 @@ function Workspace({
               onApproval={onApproval}
             />
             {has("site_work") ? (
-              <SiteWork monitor={from} state={read} context={context} />
+              <SiteWork
+                monitor={from}
+                state={read}
+                visit={visit}
+                context={context}
+              />
             ) : null}
           </>
         );
