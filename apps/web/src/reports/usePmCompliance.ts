@@ -1,10 +1,12 @@
 import {
   openingPmComplianceView,
   type PmComplianceAnswer,
+  type PmComplianceBreakdownKind,
   type PmComplianceCyclesAnswer,
   type PmComplianceFilterField,
   type PmCompliancePresentation,
   type PmComplianceViewSettings,
+  type PmCycleOutcome,
   pmComplianceFiltersQuery,
 } from "@hum/session";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -29,11 +31,39 @@ import {
   pmComplianceSheetNext,
 } from "../pm-compliance-model.ts";
 import { usePmRead } from "../pms/usePms.ts";
+import type { RecordPlace } from "./record-place.ts";
 
 interface Shown extends PmComplianceAsk {
   site: string;
   value: PmComplianceAnswer;
   at: string;
+}
+
+export type PmTableSort = {
+  metric: "due" | "rate" | PmCycleOutcome;
+  descending: boolean;
+};
+
+/** One of the page's tables, as a person set it. */
+export interface PmTable {
+  sort: PmTableSort | null;
+  all: boolean;
+  query: string;
+}
+
+export type PmTables = Partial<
+  Record<"crew" | PmComplianceBreakdownKind, PmTable>
+>;
+
+/** How the page was left, for the return from a record. */
+export interface PmCompliancePlace {
+  /** The range and filters the tables were set for. */
+  ask: string;
+  tables: PmTables;
+  /** How far down the page was when a record opened from it. */
+  top: number | null;
+  /** The cycle a record opened from. */
+  cycle: RecordPlace | null;
 }
 
 /**
@@ -104,6 +134,12 @@ export function usePmCompliance({
   );
 
   const lastAnnounced = useRef<string | null>(null);
+  const place = useRef<PmCompliancePlace>({
+    ask: "",
+    tables: {},
+    top: null,
+    cycle: null,
+  });
   const saved = summary.saved;
   useEffect(() => {
     if (!saved) return;
@@ -238,6 +274,7 @@ export function usePmCompliance({
   );
 
   return {
+    place,
     may: may && !refused,
     online,
     /** The range asked for; while it loads, `report` still shows the last one. */

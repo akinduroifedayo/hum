@@ -19,14 +19,9 @@ export const recordPlace = (
   top: rowOf(page, record)?.getBoundingClientRect().top ?? 0,
 });
 
-/** Puts the opened row back where it was, with focus on it. */
-function returnToRecord(
-  page: HTMLElement | null,
-  place: RecordPlace | null,
-): boolean {
-  const row = place && rowOf(page, place.record);
-  if (!place || !row) return false;
-  let area = row.parentElement;
+/** What scrolls a part of the page. */
+function areaOf(part: Element | null): Element | null {
+  let area = part;
   while (
     area &&
     !(
@@ -35,7 +30,24 @@ function returnToRecord(
     )
   )
     area = area.parentElement;
-  (area ?? document.scrollingElement)?.scrollBy({
+  return area ?? document.scrollingElement;
+}
+
+/** How far down a page is. */
+export const pageTop = (page: HTMLElement | null): number =>
+  areaOf(page)?.scrollTop ?? 0;
+
+export const toPageTop = (page: HTMLElement | null, top: number): void =>
+  areaOf(page)?.scrollTo({ top, behavior: "instant" });
+
+/** Puts the opened row back where it was, with focus on it. */
+export function returnToRecord(
+  page: HTMLElement | null,
+  place: RecordPlace | null,
+): boolean {
+  const row = place && rowOf(page, place.record);
+  if (!place || !row) return false;
+  areaOf(row.parentElement)?.scrollBy({
     top: row.getBoundingClientRect().top - place.top,
     behavior: "instant",
   });

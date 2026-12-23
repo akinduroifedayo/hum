@@ -48,6 +48,8 @@ import {
   ItemTitle,
 } from "../ui/item.tsx";
 import { CountedRows } from "./CountedRows.tsx";
+import { recordPlace, returnToRecord } from "./record-place.ts";
+import type { PmCompliance } from "./usePmCompliance.ts";
 
 interface SheetCycles {
   scope: PmComplianceScope;
@@ -73,6 +75,7 @@ export function CyclesSheet({
   onClose,
   onOpenOrder,
   onOpenPm,
+  place,
 }: {
   sheet: { list: PmComplianceGroup | null; cycles: SheetCycles | null } | null;
   value: PmComplianceAnswer;
@@ -83,6 +86,7 @@ export function CyclesSheet({
   onClose: () => void;
   onOpenOrder?: ((id: string) => void) | undefined;
   onOpenPm: (id: string) => void;
+  place: PmCompliance["place"];
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
@@ -108,7 +112,11 @@ export function CyclesSheet({
         sheet ? online : last.online,
         sheet ? timeZone : last.timeZone,
         onOpenPm,
-        onOpenOrder,
+        onOpenOrder &&
+          ((id, cycle) => {
+            place.current.cycle = recordPlace(ref.current, cycle);
+            onOpenOrder(id);
+          }),
       )
     : list
       ? listStep(list, sheet ? value : last.value, onCycles)
@@ -126,6 +134,12 @@ export function CyclesSheet({
       opener.current = null;
     }
   }, [active, step]);
+  const ready = active && !!cycles?.saved;
+  useEffect(() => {
+    if (!ready) return;
+    returnToRecord(ref.current, place.current.cycle);
+    place.current.cycle = null;
+  }, [ready, place]);
   useEffect(
     () => () => {
       if (opener.current)
@@ -260,7 +274,7 @@ function cyclesStep(
   online: boolean,
   timeZone: string,
   onOpenPm: (id: string) => void,
-  onOpenOrder: ((id: string) => void) | undefined,
+  onOpenOrder: OpenOrder | undefined,
 ): Step {
   const { number, group } = loaded.scope;
   const cycles = loaded.saved
@@ -286,7 +300,7 @@ function cyclesStep(
         <ItemGroup className="pmc-cycle-rows">
           {cycles.map((c) => (
             <CycleRow
-              key={`${c.pm.id}/${c.asset.id}/${c.cycle}`}
+              key={cycleKey(c)}
               cycle={c}
               timeZone={timeZone}
               onOpen={() => onOpenPm(c.pm.id)}
@@ -313,13 +327,18 @@ function cyclesStep(
   };
 }
 
+type OpenOrder = (id: string, cycle: string) => void;
+
+const cycleKey = (c: PmComplianceCycle) =>
+  `${c.pm.id}/${c.asset.id}/${c.cycle}`;
+
 function CycleRow({
   cycle,
   timeZone,
   onOpen,
   onOpenOrder,
 }: {
-  onOpenOrder: ((id: string) => void) | undefined;
+  onOpenOrder: OpenOrder | undefined;
   cycle: PmComplianceCycle;
   timeZone: string;
   onOpen: () => void;
@@ -328,7 +347,7 @@ function CycleRow({
   const status = line.status;
   const reason = status.kind === "act" ? status.reason : null;
   return (
-    <Item className="pmc-cycle-record">
+    <Item className="pmc-cycle-record" data-record={cycleKey(cycle)}>
       <button type="button" className="pmc-cycle" onClick={onOpen}>
         <ItemContent>
           <span className="pmc-off-title">
@@ -366,7 +385,10 @@ function CycleRow({
             aria-label={t("web.pm-compliance.sheet.openOrder", {
               code: cycle.work_order.number,
             })}
-            onClick={() => cycle.work_order && onOpenOrder(cycle.work_order.id)}
+            onClick={() =>
+              cycle.work_order &&
+              onOpenOrder(cycle.work_order.id, cycleKey(cycle))
+            }
           >
             <Icon id="work-order" size={15} /> {cycle.work_order.number}
           </button>

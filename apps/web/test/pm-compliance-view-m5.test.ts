@@ -233,6 +233,9 @@ describe("the PM compliance report", () => {
     return renderToStaticMarkup(
       createElement(PmComplianceReport, {
         pmc: {
+          place: {
+            current: { ask: "", tables: {}, top: null, cycle: null },
+          },
           may: true,
           online: true,
           range: shown.range,
