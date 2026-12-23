@@ -240,7 +240,7 @@ A tighter setting was tried on the work order page at 1440 × 900. It showed two
 - A status is its icon and its word in the state's colour. No pill, no fill. The icon and word always appear together.
 - A row has no fill unless it is hovered or selected, and at most one coloured word besides a late date. `Break-in` is quiet text.
 - At most one filled blue button per view. Every other action is outlined or text.
-- No field sits on a selected-row fill; its outline falls below 3:1 there.
+- A field on a selected-row fill keeps its `--border-control` outline, which holds 3:1 there in light and dark.
 - Icons and drawings are SVG. Never scale a bitmap or resting text.
 
 ### Colours
