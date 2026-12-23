@@ -1619,6 +1619,9 @@
   [data-look="next"] .wo-head > .nq-back {
     margin-inline-end: auto;
   }
+  [data-look="next"] .wo-head > .wo-actions {
+    flex-basis: auto;
+  }
   [data-look="next"] .shell-sheet.wo-record-sheet > .wo-body {
     padding: 16px;
   }
