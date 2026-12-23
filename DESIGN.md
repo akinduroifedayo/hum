@@ -204,7 +204,7 @@ The web sidebar expands from 1240 × 660 and can collapse for wider registers. T
 
 Ife approved this direction on 2026-12-22, including that it replaces four earlier picks: the full-page work order, the filled status pill, the shaded report trend and the tiled PM count. It ships behind a switch that is off by default. **Switch off:** nothing in this section applies and every older section stands. **Switch on:** this section wins wherever it differs from an older one. When the switch is removed, move these values into the token blocks and delete the lines they replace.
 
-The switch is `data-look="next"` on `<html>`. Turned on, the shared values and shared parts below apply to every web page, because a navy rail on one page and a light one on the next reads as a fault. A page's layout changes only once this section sets its rules and the page is built to them. Work orders ([#1345](https://github.com/akinduroifedayo/hum/issues/1345)) and Reports have theirs below, for web, iPhone and Android. So do the pages in *Pages and panels*, *Registers and lists* and *Inbox and requests to decide*, the forms and settings in *Forms and fields* and *Dates and times*, *Home*, and the records in *Asset, PM, part, purchase and request records*. The phone apps have the same switch as an internal build setting, off by default and never shown in the app (*Phones*, below). Nothing here adds a feature, a field or a permission.
+The switch is `data-look="next"` on `<html>`. Turned on, the shared values and shared parts below apply to every web page, because a navy rail on one page and a light one on the next reads as a fault. A page's layout changes only once this section sets its rules and the page is built to them. Work orders ([#1345](https://github.com/akinduroifedayo/hum/issues/1345)) and Reports have theirs below, for web, iPhone and Android. So do the pages in *Pages and panels*, *Registers and lists* and *Inbox and requests to decide*, the forms and settings in *Forms and fields* and *Dates and times*, *Home*, the records in *Asset, PM, part, purchase and request records*, and *Planner's week*. The phone apps have the same switch as an internal build setting, off by default and never shown in the app (*Phones*, below). Nothing here adds a feature, a field or a permission.
 
 ### Web sizes
 
@@ -330,7 +330,7 @@ Widths are CSS pixels after zoom, so 200% zoom moves a laptop to a smaller layou
 
 ### Phones
 
-The iPhone and Android apps get the new look on the work list, the work order record and the screens opened from it: checklist, readiness checks, parts, hold, add time and cost, change status, the start warning, assign and schedule, new and edit work order, route checkpoints, activity, close-out and sections. Those without a board take the new colours, type, buttons and cards and keep today's arrangement. An asset, PM, part, purchase or request record follows *Asset, PM, part, purchase and request records*. Reports on phones follow *Charts* and *Reports pages*, below. Lists, settings, the Inbox and requests follow the phone paragraphs in *Pages and panels*, *Registers and lists* and *Inbox and requests to decide*. Forms outside work orders follow those in *Forms and fields* and *Dates and times*. Home follows *Home*. With the switch on, a screen that has not been built to its new-look rules, such as the planner's week, keeps its current look, so nothing is half changed. Home reuses the work list's parts; they stay as they are there until Home is built.
+The iPhone and Android apps get the new look on the work list, the work order record and the screens opened from it: checklist, readiness checks, parts, hold, add time and cost, change status, the start warning, assign and schedule, new and edit work order, route checkpoints, activity, close-out and sections. Those without a board take the new colours, type, buttons and cards and keep today's arrangement. An asset, PM, part, purchase or request record follows *Asset, PM, part, purchase and request records*. Reports on phones follow *Charts* and *Reports pages*, below. Lists, settings, the Inbox and requests follow the phone paragraphs in *Pages and panels*, *Registers and lists* and *Inbox and requests to decide*. Forms outside work orders follow those in *Forms and fields* and *Dates and times*. Home follows *Home*, and the week follows *Planner's week*. With the switch on, a screen that has not been built to its new-look rules keeps its current look, so nothing is half changed. Home reuses the work list's parts; they stay as they are there until Home is built.
 
 **Which source wins.** The [approved phone boards](https://app.paper.design/file/01MAFTF9FNV9NMFKJJDFFFP6FH) set the arrangement and sizes. *Web sizes* does not apply, and phones do not get denser. Where the boards differ from each other or from this section, this section wins. Colours come from *Colours* above, not from the boards. *Sharp, quiet surfaces* applies, apart from its web radii. The older phone sections still set what each screen does: which action shows in each state, permissions, gestures, sheets, large text and sync. A board that leaves out an action does not remove it.
 
@@ -927,13 +927,85 @@ Sizes, the top bar, cards, rows and the bottom bar follow *Phones*. The older ph
 - **A PM** has `Next due`, `Open work order` and `Last outcome` as fact rows in one card. A date and a meter have a row each. Its actions stay outlined. **A route** keeps its bar, with `Open work order` filled when there is one.
 - **A part** has its four figures in one card, two across, or one across at the largest text sizes. Each bin is a card with its label first and its figures as fact rows. The tinted box and the small bar in the list go. An available figure of zero or less keeps its warning colour and gains the warning icon.
 - **A purchase** has its lines in one card with the amounts on the right, and the total last, in 600, where the phone shows one today. The decision buttons are in a solid bottom bar, with one filled by the same order as on web, `Reject` outlined, for whoever may decide.
-- **A request** follows *Inbox and requests to decide*. For the person who asked it says where the request stands in words, then keeps today's parts in today's order. The phone shows no dated history today, and none is added.
+- **A request** follows *Inbox and requests to decide*. For the person who asked it keeps today's parts in today's order, with where the request stands as an icon and a word where the pill is today. The phone shows no dated history today, and none is added.
 - **States** use the same words as today, inside the card they belong to. Something saved on the phone and not yet sent keeps its icon and words.
 - **Largest text.** Figures go under their names, buttons stack and nothing is cut.
 
 **Motion.** As in *Work order page*. Tabs, figures and rows change at once.
 
 **Left out of the boards.** Machine drawings, the bin map, `on the shelf after` bars, stock steppers, progress bars on a PM or draft, tiles for cycles and walks, dot timelines, four-part request bars, `Open the job now`, `Start it early` and the crew's free hours. They repeat a figure or need something Hum doesn't have.
+
+### Planner's week
+
+These rules cover the week on web and on a phone, with its backlog, PMs, lock and schedule changes. *Planner’s Week, Crews & Shifts (#150)*, *Draft week and locked week: build spec (#175)*, *PMs in the planner’s week (#533)* and *Shift inspection and field navigation* still say what it does: its contents, order, words, views, filters, actions, permissions, drops, dialogs and what works offline. These rules set how it looks. With the switch on they replace the tile's `8px` radius, the mono figures, the `200px` crew column, the first job's name alone in a shift, the `Break-in` tile marker's size, redline on hours over capacity, the crimson fill of a shift that is over, and names never being cut, which now holds for the full tile and not for the compact block.
+
+**Head.** The title and its line sit on the ground, with today's controls on the right in today's order for each lock state. Every one is outlined at `32px`; none is filled, because the dialogs hold the filled button. `Locked` is its icon and the word in quiet text, with no pill or fill. From 768 the view switch, `Wide columns` and the crew and shift filters stay in their row. Below 1280, `Week options` holds what it holds today.
+
+**Summary and locked band.** Both sit on the ground, split by `1px` lines, with no panel and no fill. They are one row where they are one row today, and wrap where they wrap today. Labels are quiet text and figures are `14/20` 600 in Geist, tabular. While something is dragged, today's before and after take the total's place. The worst day over capacity is the warning icon and its words in amber, with no pill. The locked band keeps its place, in the quick view or under the head.
+
+**Grid.** One white panel with a `10px` radius holds the table.
+
+- **Day head.** Weekday in quiet text, the date in `14/20` 600, planned over available hours, then a `4px` bar. Today's date is `--link-fg` in 600, with a `2px` line in the same colour along the top of its head. No filled block. The head stays the button that opens the day.
+- **Crew column.** The crew in `14/20` 500, wrapping; the shift and its hours in quiet text; planned over available, then its bar. It stays put when the days scroll.
+- **Bars** are square, in `--data-series-1`, on a `--border-hairline` track that stands for the hours available. When hours pass what is available, the bar is full and in `--data-limit`, and today's words for how far over sit beside the figures in `--signal-amber-text` with the warning icon. The day head has room for the icon only and reads the hours over aloud, as today. A crew's own total has no such words, so it gains the icon and amber figures. Over capacity is a warning, so it is amber everywhere in the week. A shift or day that is over has no fill of its own; the bar, the icon and the words carry it. These bars are too short for the capacity mark in *Charts*, so they have none. Where nothing is available there is no bar.
+- **Lines.** `1px` between rows and between days. No shading on alternate rows.
+- **Off shift** keeps its hatch, drawn in `--border-hairline` on `--bg-elevated`, its words and its key under the grid. Work already on an off shift is drawn over the hatch like any other.
+
+**A shift in the week view.** The cell stays one button that opens today's quick view. Inside it, in place of the first job's name, the work is drawn as compact blocks:
+
+- The first line is planned over available hours, and the number of work orders.
+- Up to three blocks follow, in the order the quick view lists them. When there are more, today's `and 2 more` follows in quiet text. It counts blocks. The number on the first line counts work orders, so a PM group adds each of its own.
+- Then today's lines, when they apply: over capacity, how many aren't ready and how many have no estimate.
+- Blocks are part of the cell. They aren't buttons, take no focus and don't drag. The button is read out as its text, as today, so each block's name and mark is heard in the order shown.
+- An empty working shift shows its hours and nothing else.
+
+**Compact block.** Its height comes from its words, never from its hours, so a `0.5 h` job is as easy to read as an `8 h` one. Work that shares a time sits one above the other. Nothing is drawn to a time scale, because a start time is optional.
+
+- `--bg-sheet`, a `1px` `--border-hairline` outline, radius `6px`, padding `6px 8px`, `4px` between blocks.
+- The name comes first and has the full width, `12.5/16` 500. It wraps to two lines, or three when the day column is narrower than `120px`. Past that it is cut, and the quick view has it whole.
+- Under it, one line: hours in tabular figures, then at most one mark. The first that applies wins: break-in, not ready, a PM that is late where it sits, then PM. Break-in is its `14px` icon and word in redline. Not ready is the amber warning icon, the words `Not ready` and the first missing check, permit or lockout before the rest, with `+1` for the others as today. A late PM is its icon and `Late here` in amber. PM is its icon and today's kind, in quiet text. If hours and mark don't fit on one line, the mark goes under the hours and can wrap. Neither is cut.
+- Ready work has no mark, colour or fill. An outline never carries a state.
+
+**Full tile.** `Wide columns`, the day view and the quick view keep the full tile with everything it says today: kind or work type, hours, name, ID, break-in, the missing checks and the PM reading. The checks show as today: every one, or the first with `+1` for the others where the tile is narrower than `14rem`. It takes the block's surface and radius with `8px` padding. Its name is `14/20` 500 and wraps in full, also in narrow tiles, where it stops at three lines today. Its break-in marker is the same `14px` icon and word as the block's. The phone's rows are under *Phones* below. It stays one button and drags where it does today.
+
+**PM group.** One block or tile with a `--border-control` outline, so several work orders in one read as one thing. Its first line is today's count and kind, such as `2 PMs`, then the asset's name, then the hours of all of them. The full tile lists its members as it does today. The compact block doesn't. Its mark is not ready or `Late here`, from the group's own reading today. A group has no break-in mark today, and none is added. It doesn't drag, as today.
+
+**Backlog.** Beside the grid from 1280 and a drawer from 768 to 1279, both at today's widths: beside the grid that is `268px`, and `278px` to `330px` from 1380. It is a white panel: a `48px` header with the title and its count and hours, then `All`, `Ready` and `Not ready`, search, and the cards as rows with `1px` lines between, not a stack of boxes. A row keeps its grip, kind, whole name, hours, ID, PM facts, status, every missing check and its action, in today's order. Status is an icon and a word. The action is text in `--link-fg`. A PM group is one row with its members inside it, as today.
+
+**Dragging and dropping.** What drags, where it may land and the sheet that follows are as today.
+
+- The row or tile left behind goes to half strength. The shift under the pointer takes today's `2px` `--focus-ring` outline inside its edges, and nothing moves to make room.
+- An off shift keeps its hatch and takes the same outline in `--signal-redline-text`. After a drop there, today's notice opens with its reason and the shifts to choose from.
+- `Escape` or letting go outside the grid puts everything back.
+- `Choose shift` does the same job without dragging, by keyboard and by touch.
+
+**Placement sheet.** It keeps its fields, checks and one filled button. Its bar has the hours planned now in `--data-last-period`, the hours this work adds in `--data-series-1`, and is full and in `--data-limit` when the shift goes over. The words beside it say the same.
+
+**Capacity view.** Planned over available hours in `14/20` 600, its bar, the number of work orders, then the same warnings in amber. No blocks.
+
+**Lock, unlock, Draft week and Schedule changes.** The dialogs and sheets keep their contents and take the new panels, fields and buttons. Baselines and changes are rows with `1px` lines between. `Break-in` there is quiet text with its icon, as in *Registers and lists*. A proposal's placements are rows with the day and shift, hours and any warning in words. The grid draws no proposed blocks today, and none are added.
+
+**States.** Loading holds the grid's shape with still bars, and no drawn hatch. An empty week, no crews, no match for the filters, failed and offline keep today's words and actions, on the panel. Offline keeps the week readable and hides what it hides today.
+
+| Width | Week |
+|---|---|
+| From 1280 | Seven days fit the panel, also with the Backlog beside them. The crew column is `152px` to `200px` |
+| 1024 to 1279 | Seven days fit beside a `152px` crew column, with blocks at three-line names. The Backlog is a drawer over the grid |
+| 768 to 1023 | A day is never narrower than `96px`. The days scroll sideways inside the panel and the crew column stays put |
+| Below 768 | Today's day agenda: seven day buttons, the day's hours, a panel for each crew on shift, the off-shift line, then `Backlog` as an outlined button |
+
+`Wide columns` keeps its own width and scrolls inside the panel at every size. The page itself never scrolls sideways.
+
+**Phones.** Keep today's order: the title with `Today` when another day is chosen, the site and the lock, the draft's row when there is one, the week's dates between their two arrows, the reports row once the week has been locked, the day strip, the day's hours, a card for each crew on shift, the off-shift line and the pinned `Backlog` bar.
+
+- **Day strip.** Seven buttons, at least `44` wide and `62` high, with the weekday, the date and a `4` bar. The chosen day has the selected-row fill, its date in 600 and a `2` line under it in the link colour. Today, when it isn't chosen, has its date in the link colour. A day over capacity has its bar in the limit colour, and its spoken label says so.
+- **Crew card.** The crew, its shift and its hours in the card's first row, then a row for each work order with what it says today, with lines inset to the text. The name wraps in full. A PM group is one row that opens its sheet, as today.
+- **Backlog bar** stays one pinned row with today's words, solid, with a `1` line above it and no blue fill. The filled button is in the placement sheet.
+- At the largest text sizes the day strip scrolls, hours go under names, and nothing is cut.
+
+**Motion.** Quick views, drawers and sheets move as they do today. Changing the day, the week or the view is instant. A block or a bar doesn't grow, count up or slide to its new place. After a placement the work is simply there, and today's message says so. With reduced motion, nothing travels.
+
+**Left out of the boards.** The dark block for a running job, dashed blocks and `No crew yet` rows with `Assign`, crew initials, `2 h free`, the phone's hour-by-hour ladder with its `+` slots, tall day bars and the blue fill for ready work. They need something the week doesn't have, or colour work that has nothing wrong with it.
 
 ### Done when
 
@@ -4558,11 +4630,15 @@ Review source: [Paper · M2 #149 Documents & Work Instructions](https://app.pape
 
 ### Hum Blue · Shift inspection and field navigation
 
+**New look:** with the switch on, *Planner's week* under *New look, behind the switch* sets how this looks and wins where it differs.
+
 The fitted week is a seven-day index. Read crew load, the first job, total jobs and exceptions together. Select a shift for the full list and its existing job actions in an anchored, non-modal popover. Its day action focuses that crew in the expanded day. Wide columns keep direct tile dragging. The week range opens a jump control using site dates. Escape and light dismissal close a popover. The phone keeps the day agenda, touch-sized date strip and the pinned backlog. Moving to a date never moves work.
 
 Use the popover token for anchored reveals and the morph token for local disclosures. No travel on reduced motion or keyboard traversal. Photographs take precedence over equipment symbols. Line drawings represent equipment families only, never condition. Keep record identity separate from operational, readiness and sync signals.
 
 ### Planner’s Week, Crews & Shifts (#150)
+
+**New look:** with the switch on, *Planner's week* under *New look, behind the switch* sets how this looks and wins where it differs.
 
 Round 1 review source. Made in Paper with the Design System and Mobbin Best Practices and Search skills. [Paper · M2 #150 Planner’s Week, Crews & Shifts](https://app.paper.design/file/01M8YCV2701YR9Y7ZPFX6JSF1G/p-1-0). Uses the existing Quiet Flow tokens, SIG-01 Readiness, SIG-03 Proposal, SIG-04 Crew Capacity and SIG-05 Sync. Fixtures are invented. Sources: [#150](https://github.com/akinduroifedayo/hum/issues/150), [Work order rules 2, 7–8, 14, 16–17 and 24](specs/hum-v1.md#work-order-rules), PM rule 6, Sites rule 10, stories 9, 43 and 44, [Q8](https://github.com/akinduroifedayo/hum/pull/203) and [status moves](https://github.com/akinduroifedayo/hum/pull/206).
 
@@ -4587,6 +4663,8 @@ Round 1 review source. Made in Paper with the Design System and Mobbin Best Prac
 **Product reference captures (150-68).** MaintainX Workload supplies the crew/date capacity reading order and explicit non-working slots. UpKeep Schedule Risks shows how to name conflicts before a change. Limble Scheduling Suggestions shows asset grouping and the value of opening a proposal independently. Hum keeps its own shift-based schedule, status steps and explicit confirmation. [MaintainX Workload](https://help.getmaintainx.com/schedule-work-in-the-workload-view) · [UpKeep Scheduler](https://help.onupkeep.com/en/articles/11612702-how-to-use-the-scheduler-in-upkeep) · [Limble Resource Planning](https://help.limblecmms.com/en/articles/12082843-how-to-use-resource-planning).
 
 ### Draft week and locked week: build spec (#175)
+
+**New look:** with the switch on, *Planner's week* under *New look, behind the switch* sets how this looks and wins where it differs.
 
 Build spec for [#175](https://github.com/akinduroifedayo/hum/issues/175), within *Draft week*, *Locked week* and the product lead decisions above. Boards: [Paper · Hum — M2 Enamel plate › #175 · Draft week + lock](https://app.paper.design/file/01M95ZMQ5YTRF2PPV2RE42ADH1/p-8-0), exports in `Shared/hum/design/m2-enamel/175-draft-week-lock/` (D1–D6, L1, L2, L4, L5, icon proposal). The boards are web `1440` light and show **content only**. Take the shell from the built app (the boards' sidebar is a placeholder). Where a board and this text differ, this text wins. It differs from the boards in three places:
 - Break-in carries its icon everywhere (the boards show the word only, drawn before the icon was approved).
@@ -4731,6 +4809,8 @@ States:
 **Done when.** On web `1440` and `390`, iPhone and Pixel, light and dark, these states show as specified: unlocked, the lock dialog (including an empty baseline), locked with the band, a locked move with a reason, a Break-in tile and pill, Schedule changes with two baselines, the unlock reason, the Draft week preparing / Proposal / edit / invalid rows / toast / failure / AI off, the Manager and Viewer read-only, offline, and `200%`. These are checked at the M2 milestone review.
 
 ### PMs in the planner’s week (#533)
+
+**New look:** with the switch on, *Planner's week* under *New look, behind the switch* sets how this looks and wins where it differs.
 
 Build spec for [#533](https://github.com/akinduroifedayo/hum/issues/533): how PM work orders show in the week of *Planner’s Week, Crews & Shifts (#150)* and in the Draft week of *Draft week and locked week: build spec (#175)*. Both sections stay in force; this one adds the PM parts and changes no existing rule. Ife approved it on 2026-12-13 with the on-time reading on each job tile ([decision on #533](https://github.com/akinduroifedayo/hum/issues/533#issuecomment-7668061176)). Sources: [PM rules 6, 7 and 10](specs/hum-v1.md#preventive-maintenance-rules), [WO rule 16](specs/hum-v1.md#work-order-rules), [AI rule 1](specs/hum-v1.md#ai-rules) and `Tolerance window` in `GLOSSARY.md`. Boards: Paper · [Hum — M3 PMs in the planner’s week](https://app.paper.design/file/01M9PYDHNV9R0WE9JJ81RSM24S) (light) and [its dark copy](https://app.paper.design/file/01M9Q1FTR3B9SJZ8NAZF0HAW2T), exports in `Shared/hum/design/m3-pm/533-planners-week/`: web `1440` (`week-grouped-a-window-on-tile`, `pm-group-opened`, `draft-week-due-pms`, `ai-off-manual-week`, `states`), web `390` (`day-agenda`) and iPhone (`week-planner`, `week-read-only-manager`, `grouped-pm-sheet`), each in light and dark. Fixtures are invented. Where a board and this text differ, this text wins. It differs from the boards in four places:
 - Tile and card icons are `14px` at the icon rule’s `1.75` stroke (the boards draw `12px` at a heavier stroke). `14px` is on purpose: a tile or card line is as dense as a pill, so it takes the icon rule’s pill size. Rows in the sheets and in the phone agenda keep the rule’s `16px`.
