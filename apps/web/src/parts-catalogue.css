@@ -1028,10 +1028,9 @@
 
 .parts-page.is-counting {
   grid-template-columns: minmax(0, 1fr);
-  background: var(--bg-sheet);
 }
 .is-counting .parts-list-pane {
-  background: var(--bg-sheet);
+  background: transparent;
   border: 0;
 }
 .is-counting.has-selected .parts-list-pane,
@@ -1065,7 +1064,14 @@
 .count-register {
   overflow: auto;
   min-height: 0;
-  flex: 1;
+  flex: 0 1 auto;
+  margin: 0 var(--space-lg) var(--space-lg);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet);
+  background: var(--bg-sheet);
+}
+.count-register tbody tr:last-child td {
+  border-bottom: 0;
 }
 .count-register table {
   border-spacing: 0;
@@ -1156,6 +1162,12 @@
   }
   .count-register :is(th, td) {
     padding: var(--space-md) var(--space-sm);
+  }
+  .count-register :is(th, td):first-child {
+    padding-left: var(--space-lg);
+  }
+  .count-register :is(th, td):last-child {
+    padding-right: var(--space-lg);
   }
   .count-link {
     min-height: 44px;
