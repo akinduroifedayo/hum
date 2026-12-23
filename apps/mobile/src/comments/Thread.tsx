@@ -46,20 +46,19 @@ import {
   SheetScrollView,
 } from "../shell/DetentSheet";
 import { sheetDrafts } from "../shell/detent-sheet.ts";
-import { Icon } from "../shell/icons";
-import { HumText, Press, useShell } from "../shell/ui";
+import { HumText, useShell } from "../shell/ui";
 import { Attachments, PhotoCamera } from "../work-orders/Attachments";
+import { Panel, PanelRow } from "../work-orders/blocks";
 import { workOrderCopy } from "../work-orders/copy.ts";
 import type { AttachResult } from "../work-orders/media.ts";
-import { Panel, PanelRow } from "../work-orders/next/kit";
-import { SyncState, TimelineRow } from "../work-orders/next/steps-activity";
 import {
   ChoiceCard,
   ChoiceRow,
   PersonMark,
   StepButton,
   StepNote,
-} from "../work-orders/next/steps-kit";
+} from "../work-orders/step-blocks";
+import { SyncState, TimelineRow } from "../work-orders/Timeline";
 
 export interface PhoneCommentAccess {
   store: DeviceStore;
@@ -364,8 +363,8 @@ export function PhoneCommentRow({
   controls: Controls;
   focused?: boolean;
 }) {
-  const { colors, look, platform } = useShell();
-  const text = look === "next" ? phoneType[platform].fact : undefined;
+  const { colors, platform } = useShell();
+  const text = phoneType[platform].fact;
   const own = comment.author.id === thread.viewer.id && thread.mayWrite;
   const mayEdit =
     own && comment.mayEdit && (!comment.toRequester || thread.mayMessage);
@@ -400,8 +399,7 @@ export function PhoneCommentRow({
     : comment.reachedAt
       ? t("mobile.comments.guest")
       : null;
-  const label = [comment.author.name, role].filter(Boolean).join(" · ");
-  const align = look === "next" ? "start" : undefined;
+  const align = "start";
   const words = (
     <HumText type="body" text={text} color={colors.textPrimary}>
       {mentionSegments(comment.body ?? "", comment.mentions).map((segment) =>
@@ -563,107 +561,43 @@ export function PhoneCommentRow({
             </View>
           ))
       : null;
-  if (look === "next") {
-    const waiting =
-      status ??
-      (comment.uploading && !comment.withdrawn
-        ? t("mobile.comments.uploading")
-        : null);
-    const about = [
-      !thread.requestOnly && comment.toRequester
-        ? t("mobile.comments.toRequester")
-        : null,
-      comment.edited ? t("mobile.comments.edited") : null,
-      mayEdit && comment.editLeftMs
-        ? t("mobile.comments.editLeft", {
-            count: Math.ceil(comment.editLeftMs / 60_000),
-          })
-        : null,
-    ]
-      .filter(Boolean)
-      .join(" · ");
-    return (
-      <View
-        accessibilityState={{ selected: focused }}
-        style={focused && { backgroundColor: colors.focusBg }}
-      >
-        <TimelineRow
-          mark={
-            thread.requestOnly ? undefined : (
-              <PersonMark name={comment.author.name} />
-            )
-          }
-          title={
-            thread.requestOnly
-              ? t("mobile.comments.message")
-              : comment.author.name
-          }
-          quiet={thread.requestOnly ? null : role}
-          time={stamp(comment.madeAt)}
-        >
-          {comment.withdrawn ? (
-            <HumText type="body" color={colors.textSecondary}>
-              {t("mobile.comments.withdrawn", {
-                name: comment.withdrawn.name,
-                time: stamp(comment.withdrawn.at),
-              })}
-            </HumText>
-          ) : (
-            <>
-              {comment.body ? words : null}
-              {media}
-            </>
-          )}
-          {waiting ? (
-            <SyncState
-              label={waiting}
-              tone={
-                waiting === t("mobile.comments.needsReview")
-                  ? "redline"
-                  : "amber"
-              }
-            />
-          ) : null}
-          {about ? (
-            <HumText type="meta" tabular color={colors.textSecondary}>
-              {about}
-            </HumText>
-          ) : null}
-          {versions}
-          {actions}
-          {refusals}
-        </TimelineRow>
-      </View>
-    );
-  }
+  const waiting =
+    status ??
+    (comment.uploading && !comment.withdrawn
+      ? t("mobile.comments.uploading")
+      : null);
+  const about = [
+    !thread.requestOnly && comment.toRequester
+      ? t("mobile.comments.toRequester")
+      : null,
+    comment.edited ? t("mobile.comments.edited") : null,
+    mayEdit && comment.editLeftMs
+      ? t("mobile.comments.editLeft", {
+          count: Math.ceil(comment.editLeftMs / 60_000),
+        })
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <View
       accessibilityState={{ selected: focused }}
-      style={[
-        styles.row,
-        { borderColor: focused ? colors.textPrimary : colors.hairline },
-      ]}
+      style={focused && { backgroundColor: colors.focusBg }}
     >
-      {thread.requestOnly ? null : (
-        <View style={[styles.avatar, { backgroundColor: colors.canvas }]}>
-          <HumText type="meta" color={colors.textPrimary}>
-            {comment.author.name
-              .split(/\s+/)
-              .slice(0, 2)
-              .map((s) => s[0])
-              .join("")}
-          </HumText>
-        </View>
-      )}
-      <View style={styles.body}>
-        <HumText type="body" color={colors.textPrimary}>
-          {thread.requestOnly ? t("mobile.comments.message") : label}
-        </HumText>
-        {!thread.requestOnly && comment.toRequester ? (
-          <HumText type="meta" color={colors.textSecondary}>
-            {t("mobile.comments.toRequester")}
-          </HumText>
-        ) : null}
+      <TimelineRow
+        mark={
+          thread.requestOnly ? undefined : (
+            <PersonMark name={comment.author.name} />
+          )
+        }
+        title={
+          thread.requestOnly
+            ? t("mobile.comments.message")
+            : comment.author.name
+        }
+        quiet={thread.requestOnly ? null : role}
+        time={stamp(comment.madeAt)}
+      >
         {comment.withdrawn ? (
           <HumText type="body" color={colors.textSecondary}>
             {t("mobile.comments.withdrawn", {
@@ -673,31 +607,27 @@ export function PhoneCommentRow({
           </HumText>
         ) : (
           <>
-            {words}
+            {comment.body ? words : null}
             {media}
           </>
         )}
-        <HumText type="meta" mono color={colors.textSecondary}>
-          {[
-            stamp(comment.madeAt),
-            status ??
-              (comment.uploading && !comment.withdrawn
-                ? t("mobile.comments.uploading")
-                : null),
-            comment.edited ? t("mobile.comments.edited") : null,
-            mayEdit && comment.editLeftMs
-              ? t("mobile.comments.editLeft", {
-                  count: Math.ceil(comment.editLeftMs / 60_000),
-                })
-              : null,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-        </HumText>
+        {waiting ? (
+          <SyncState
+            label={waiting}
+            tone={
+              waiting === t("mobile.comments.needsReview") ? "redline" : "amber"
+            }
+          />
+        ) : null}
+        {about ? (
+          <HumText type="meta" tabular color={colors.textSecondary}>
+            {about}
+          </HumText>
+        ) : null}
         {versions}
         {actions}
         {refusals}
-      </View>
+      </TimelineRow>
     </View>
   );
 }
@@ -711,46 +641,21 @@ export function PhoneCommentComposer({
   controls: Controls;
   label: string;
 }) {
-  const { colors, platform, look } = useShell();
+  const { platform } = useShell();
   if (!thread.mayWrite) return null;
   return (
     <>
-      {look === "next" ? (
-        <View style={styles.nextWrite}>
-          <StepButton
-            icon="comment"
-            label={t(
-              platform === "android"
-                ? "mobile.comments.comment"
-                : "mobile.comments.write",
-            )}
-            onPress={controls.start}
-          />
-        </View>
-      ) : platform === "android" ? (
-        <Press
-          label={t("mobile.comments.comment")}
-          onPress={controls.start}
-          style={[
-            styles.fab,
-            {
-              backgroundColor: colors.surfaceElevated,
-              borderColor: colors.hairline,
-            },
-          ]}
-        >
-          <Icon name="comment" size={18} color={colors.textPrimary} />
-          <HumText type="body" color={colors.textPrimary}>
-            {t("mobile.comments.comment")}
-          </HumText>
-        </Press>
-      ) : (
-        <TextButton
-          align="start"
-          label={t("mobile.comments.write")}
+      <View style={styles.write}>
+        <StepButton
+          icon="comment"
+          label={t(
+            platform === "android"
+              ? "mobile.comments.comment"
+              : "mobile.comments.write",
+          )}
           onPress={controls.start}
         />
-      )}
+      </View>
       {controls.editing ? (
         <ComposerSheet
           key={controls.editing.comment?.id ?? "new"}
@@ -781,8 +686,7 @@ function ComposerSheet({
   close: () => void;
   label: string;
 }) {
-  const { colors, platform, look } = useShell();
-  const next = look === "next";
+  const { colors, platform } = useShell();
   const edit = active.comment;
   const draftKey = `${thread.ref.table} ${thread.ref.id} ${edit?.id ?? "new"}`;
   const [kept] = useState(() => commentDrafts.get(draftKey));
@@ -942,7 +846,7 @@ function ComposerSheet({
               label={t("mobile.comments.cancel")}
               onPress={leave}
             />
-            {thread.mayMessage && !edit && !saved && next ? (
+            {thread.mayMessage && !edit && !saved ? (
               <ChoiceCard label={t("mobile.comments.comment")}>
                 <ChoiceRow
                   label={t("mobile.comments.internal")}
@@ -956,18 +860,7 @@ function ComposerSheet({
                 />
               </ChoiceCard>
             ) : null}
-            {thread.mayMessage && !edit && !saved && !next ? (
-              <View style={styles.photos}>
-                <TextButton
-                  label={t("mobile.comments.internal")}
-                  onPress={() => setMessage(false)}
-                />
-                <TextButton
-                  label={t("mobile.comments.toRequester")}
-                  onPress={() => setMessage(true)}
-                />
-              </View>
-            ) : null}
+
             {message ? (
               <HumText type="meta" color={colors.textSecondary}>
                 {t("mobile.comments.reach")}
@@ -996,13 +889,10 @@ function ComposerSheet({
                   color: colors.textPrimary,
                   borderColor: message ? colors.textPrimary : colors.hairline,
                 },
-                look === "next" && [
-                  styles.nextInput,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: message ? colors.focus : colors.controlLine,
-                  },
-                ],
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: message ? colors.focus : colors.controlLine,
+                },
               ]}
             />
             {query && picks.length ? (
@@ -1030,13 +920,13 @@ function ComposerSheet({
                     setCaret(query.start + word.length);
                     setBody(text);
                   };
-                  return next ? (
-                    <Panel key={pick.id} style={styles.nextPick}>
+                  return (
+                    <Panel key={pick.id} style={styles.pick}>
                       <PanelRow label={label} onPress={choose}>
                         <HumText
                           type="body-large"
                           color={colors.textPrimary}
-                          style={styles.nextName}
+                          style={styles.name}
                         >
                           {pick.name}
                         </HumText>
@@ -1045,8 +935,6 @@ function ComposerSheet({
                         </HumText>
                       </PanelRow>
                     </Panel>
-                  ) : (
-                    <TextButton key={pick.id} label={label} onPress={choose} />
                   );
                 })}
               </View>
@@ -1089,61 +977,35 @@ function ComposerSheet({
                 />
               </View>
             ))}
-            {problem && next ? (
+            {problem ? (
               <StepNote icon="alert" color={colors.redlineText}>
                 {problem}
               </StepNote>
             ) : null}
-            {problem && !next ? (
-              <HumText type="body" color={colors.textSecondary}>
-                {problem}
-              </HumText>
-            ) : null}
-            {next ? (
-              <>
-                {mayAttach || !edit ? (
-                  <View style={styles.photos}>
-                    {mayAttach ? (
-                      <StepButton
-                        icon="camera"
-                        label={t("mobile.comments.attachPhoto")}
-                        onPress={() => setCamera(true)}
-                      />
-                    ) : null}
-                    {!edit ? (
-                      <StepButton
-                        icon="at"
-                        label={t("mobile.comments.mention")}
-                        onPress={mention}
-                      />
-                    ) : null}
-                  </View>
-                ) : null}
-                <PrimaryButton
-                  label={sendLabel}
-                  disabled={!(valid || saved) || busy || recordingBusy}
-                  onPress={() => void send()}
-                />
-              </>
-            ) : (
+
+            {mayAttach || !edit ? (
               <View style={styles.photos}>
                 {mayAttach ? (
-                  <TextButton
+                  <StepButton
+                    icon="camera"
                     label={t("mobile.comments.attachPhoto")}
                     onPress={() => setCamera(true)}
                   />
                 ) : null}
                 {!edit ? (
-                  <TextButton
+                  <StepButton
+                    icon="at"
                     label={t("mobile.comments.mention")}
                     onPress={mention}
                   />
                 ) : null}
-                {(valid || saved) && !busy && !recordingBusy ? (
-                  <TextButton label={sendLabel} onPress={() => void send()} />
-                ) : null}
               </View>
-            )}
+            ) : null}
+            <PrimaryButton
+              label={sendLabel}
+              disabled={!(valid || saved) || busy || recordingBusy}
+              onPress={() => void send()}
+            />
           </SheetScrollView>
         </View>
       )}
@@ -1188,29 +1050,6 @@ export function PhoneRequesterMessages({
 }
 
 const styles = StyleSheet.create({
-  fab: {
-    alignSelf: "flex-end",
-    flexDirection: "row",
-    alignItems: "center",
-    minHeight: 48,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.lg,
-    paddingHorizontal: spacing.md,
-    gap: spacing.sm,
-  },
-  row: {
-    flexDirection: "row",
-    gap: spacing.sm,
-    paddingVertical: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  avatar: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   body: { flex: 1, gap: spacing.sm },
   mention: { fontWeight: "700", textDecorationLine: "underline" },
   photos: {
@@ -1220,14 +1059,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   photo: { width: 72, height: 72, borderRadius: radius.sm },
-  nextWrite: { paddingVertical: spacing.sm },
-  nextInput: {
-    fontFamily: nativeFontFamilies.sans,
-    borderRadius: phoneSizes.check.buttonRadius,
-    padding: spacing.md,
-  },
-  nextPick: { marginTop: spacing.sm },
-  nextName: { flex: 1 },
+  write: { paddingVertical: spacing.sm },
+  pick: { marginTop: spacing.sm },
+  name: { flex: 1 },
   modal: { flex: 1, justifyContent: "flex-end" },
   sheet: {
     padding: spacing.lg,
@@ -1240,8 +1074,9 @@ const styles = StyleSheet.create({
   input: {
     minHeight: 96,
     borderWidth: 1,
-    borderRadius: radius.sm,
-    padding: spacing.sm,
     textAlignVertical: "top",
+    fontFamily: nativeFontFamilies.sans,
+    borderRadius: phoneSizes.check.buttonRadius,
+    padding: spacing.md,
   },
 });

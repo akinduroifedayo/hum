@@ -1,13 +1,13 @@
 import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import { Children, Fragment, isValidElement, type ReactNode } from "react";
 import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
-import { Segments } from "../../asset-types/ui";
-import { AssetPicture } from "../../assets/picture";
-import { Icon, type IconName } from "../../shell/icons";
-import { HumText, Press, useNextShell } from "../../shell/ui";
+import { Segments } from "../asset-types/ui";
+import { AssetPicture } from "../assets/picture";
+import { dottedText } from "../primitives.ts";
+import { Icon, type IconName } from "../shell/icons";
+import { HumText, Press, useShell } from "../shell/ui";
 
-// The new look's pieces for the work list, the record and its steps. Use them
-// only inside NextLook.
+// The pieces the work list, the record and its steps share.
 
 /** An icon and a word in the state's colour: no pill, no fill. */
 export function StatusLine({
@@ -25,7 +25,7 @@ export function StatusLine({
   /** `line` under a record's title, `row` inside a list row. */
   size?: "line" | "row";
 }) {
-  const { colors, type, fontScale } = useNextShell();
+  const { colors, type, fontScale } = useShell();
   const line = size === "line";
   const text = line ? type.status : type.rowMeta;
   return (
@@ -43,7 +43,7 @@ export function StatusLine({
         </HumText>
         {note ? (
           <HumText type="body" text={text} color={colors.textSecondary}>
-            {` ${note}`}
+            {` ${dottedText(note)}`}
           </HumText>
         ) : null}
       </HumText>
@@ -68,7 +68,7 @@ export function Panel({
   style?: StyleProp<ViewStyle>;
   children: ReactNode;
 }) {
-  const { colors } = useNextShell();
+  const { colors } = useShell();
   const lead = kind === "lead";
   const rows = Children.toArray(children).filter(isValidElement);
   return (
@@ -113,7 +113,7 @@ export function PanelRow({
   style?: StyleProp<ViewStyle>;
   children: ReactNode;
 }) {
-  const { colors, platform } = useNextShell();
+  const { colors, platform } = useShell();
   const { minHeight, tappable } = phoneSizes.fact;
   if (!onPress || label === undefined)
     return <View style={[styles.row, { minHeight }, style]}>{children}</View>;
@@ -197,7 +197,7 @@ export function RailCard({
   style?: StyleProp<ViewStyle>;
   children: ReactNode;
 }) {
-  const { colors, scheme } = useNextShell();
+  const { colors, scheme } = useShell();
   const look = [
     styles.rail,
     {

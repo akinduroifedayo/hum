@@ -211,9 +211,9 @@ import {
   noWorkOrdersOf,
   placeOf,
 } from "../work-orders/model.ts";
-import { NextWorkList, WorkListTitle } from "../work-orders/next/list-view";
 import { assetWorkOf } from "../work-orders/store.ts";
 import { TodayScreen } from "../work-orders/TodayScreen";
+import { WorkListTitle, WorkOrderList } from "../work-orders/WorkOrderList";
 import {
   AssetWorkSection,
   NoWorkOrders,
@@ -221,7 +221,6 @@ import {
   type PhoneWorkOrders,
   type WorkOrderOpen,
   WorkOrderScreens,
-  WorkOrdersList,
 } from "../work-orders/WorkOrdersScreen";
 import { useBack } from "./back-handler.ts";
 import { addSheet, header, syncError, tabLabels, toast } from "./copy.ts";
@@ -250,7 +249,6 @@ import {
   touchTarget,
 } from "./layout.ts";
 import { HumMarkTile } from "./mark";
-import { nextLookOn } from "./next-look.ts";
 import { BarPill, BarText } from "./parts";
 import { useKeyboardShown } from "./pinned-bar";
 import {
@@ -284,10 +282,8 @@ import {
 import {
   HumText,
   LargeTitle,
-  NextLook,
   Press,
   ShellProvider,
-  TodayLook,
   useShell,
   useShellStatus,
 } from "./ui";
@@ -1787,9 +1783,6 @@ function Frame({
   const rail = !ios && width >= railFrom && layout.bar.length > 0;
   /** Room the bottom bar takes: none with no bar, or with the rail. */
   const barHeight = ios || (layout.bar.length > 0 && !rail) ? measuredBar : 0;
-  const pageColor = ios || dark ? colors.canvas : colors.surfaceElevated;
-  const workNext = nextLookOn && tab === "work";
-  const ground = workNext ? humTheme[scheme].canvas : pageColor;
 
   const laterBody =
     status.connection === "offline" ? (later?.offlineBody ?? null) : null;
@@ -2414,30 +2407,28 @@ function Frame({
         ),
         strip: <AskHumRestore ask={ask} />,
         panel: (
-          <TodayLook>
-            <AskHumPanel
-              ask={ask}
-              here={askHere}
-              note={
-                complianceOpen && askHere.source === "reports"
-                  ? askPmNote(complianceFilters)
-                  : null
-              }
-              chartNote={chartNote}
-              timeZone={site.time_zone}
-              hasOrder={(id) =>
-                workOrders?.orders.some((order) => order.id === id) ?? false
-              }
-              onFetchOrder={onRetrySync}
-              onOpenOrder={openCited}
-              onReviewDraft={(review) =>
-                setWorkOrderOpen({
-                  kind: "new",
-                  fromAsk: { review, back: orderPage },
-                })
-              }
-            />
-          </TodayLook>
+          <AskHumPanel
+            ask={ask}
+            here={askHere}
+            note={
+              complianceOpen && askHere.source === "reports"
+                ? askPmNote(complianceFilters)
+                : null
+            }
+            chartNote={chartNote}
+            timeZone={site.time_zone}
+            hasOrder={(id) =>
+              workOrders?.orders.some((order) => order.id === id) ?? false
+            }
+            onFetchOrder={onRetrySync}
+            onOpenOrder={openCited}
+            onReviewDraft={(review) =>
+              setWorkOrderOpen({
+                kind: "new",
+                fromAsk: { review, back: orderPage },
+              })
+            }
+          />
         ),
       }
     : null;
@@ -2544,50 +2535,6 @@ function Frame({
         };
       })()
     : null;
-  const workList = workOrders ? (
-    <WorkOrdersList
-      data={workOrders}
-      onOpen={(id) => setWorkOrderOpen({ kind: "page", id })}
-      onOpenWeek={() => setWorkOrderOpen({ kind: "week" })}
-    />
-  ) : null;
-  // Before the first load the list says so itself, in place of the card below.
-  const workLoaded = syncedAt !== null || (workOrders?.orders.length ?? 0) > 0;
-  const workFailed = workNext && workOrders && !workLoaded ? error : null;
-  const nextWorkList = !workNext ? null : workOrders ? (
-    <NextWorkList
-      data={workOrders}
-      loaded={workLoaded}
-      offline={status.connection === "offline"}
-      failure={
-        workFailed && {
-          body: syncError.body(workFailed.queued),
-          label: syncError.action,
-          retry: () => {
-            setDismissedError(workFailed.failureId);
-            onRetrySync();
-          },
-        }
-      }
-      add={
-        ready["work-order"] && addActions(who).includes("work-order")
-          ? {
-              label: plans
-                ? workOrderCopy.newWorkOrder
-                : addSheet["work-order"],
-              onPress: () => runAdd("work-order"),
-            }
-          : null
-      }
-      onOpen={(id) => setWorkOrderOpen({ kind: "page", id })}
-      onOpenWeek={() => setWorkOrderOpen({ kind: "week" })}
-    />
-  ) : (
-    <>
-      <WorkListTitle />
-      {noRead ? <NoWorkOrders icon="work-order" {...noRead} /> : null}
-    </>
-  );
   // Today by role (#861): each duty's groups, from what the phone holds.
   const homeNow = new Date();
   const roleInput: RoleTodayInput | null =
@@ -2656,6 +2603,52 @@ function Frame({
   const roleFrame = roleToday?.frame === "role" ? roleToday : null;
   const existingSections =
     roleToday?.frame === "existing" ? roleToday.sections : [];
+  // Before the first load the list says so itself, in place of the card below.
+  const workLoaded = syncedAt !== null || (workOrders?.orders.length ?? 0) > 0;
+  const listShown =
+    tab === "work" ||
+    (tab === "home" &&
+      !todaySource &&
+      (!roleFrame ||
+        roleFrame.sections.some(({ kind }) => kind === "existing")));
+  const workFailed = listShown && workOrders && !workLoaded ? error : null;
+  const workList = !listShown ? null : workOrders ? (
+    <WorkOrderList
+      titled={tab === "work"}
+      data={workOrders}
+      loaded={workLoaded}
+      offline={status.connection === "offline"}
+      failure={
+        workFailed && {
+          body: syncError.body(workFailed.queued),
+          label: syncError.action,
+          retry: () => {
+            setDismissedError(workFailed.failureId);
+            onRetrySync();
+          },
+        }
+      }
+      add={
+        ready["work-order"] && addActions(who).includes("work-order")
+          ? {
+              label: plans
+                ? workOrderCopy.newWorkOrder
+                : addSheet["work-order"],
+              onPress: () => runAdd("work-order"),
+            }
+          : null
+      }
+      onOpen={(id) => setWorkOrderOpen({ kind: "page", id })}
+      onOpenWeek={() => setWorkOrderOpen({ kind: "week" })}
+    />
+  ) : tab === "work" ? (
+    <>
+      <WorkListTitle />
+      {noRead ? <NoWorkOrders icon="work-order" {...noRead} /> : null}
+    </>
+  ) : noRead && !ownRequests ? (
+    <NoWorkOrders icon="today" {...noRead} />
+  ) : null;
   // Hum can list a job before its record reaches this phone.
   const openHeldOrder = (open: WorkOrderPageOpen) => jobWait.ask(open, tab);
   const openHomeOrder = (id: string) =>
@@ -3012,9 +3005,8 @@ function Frame({
       style={[
         styles.fill,
         {
-          backgroundColor: pageColor,
+          backgroundColor: colors.canvas,
         },
-        workNext && { backgroundColor: ground },
       ]}
     >
       <View
@@ -3277,7 +3269,7 @@ function Frame({
             }}
           />
         ) : (
-          <NextLook on={workNext}>
+          <>
             <View style={{ paddingTop: topInset + spacing.sm }}>
               {inboxPushed ? (
                 <>
@@ -3290,7 +3282,7 @@ function Frame({
                         ? queueCopy.title
                         : undefined
                     }
-                    background={pageColor}
+                    background={colors.canvas}
                     onBack={inboxPop}
                     pill={fetchingPill}
                     ask={askParts}
@@ -3345,7 +3337,10 @@ function Frame({
                 },
               ]}
             >
-              {inboxPushed || todaySource || roleFrame || workNext ? null : (
+              {inboxPushed ||
+              todaySource ||
+              roleFrame ||
+              tab === "work" ? null : (
                 <View
                   style={
                     tab === "reports"
@@ -3353,23 +3348,7 @@ function Frame({
                       : styles.scrolledTitle
                   }
                 >
-                  {register ? (
-                    <HumText
-                      accessibilityRole="header"
-                      type="body-large"
-                      color={colors.textPrimary}
-                      style={{
-                        fontSize: ios ? 34 : 26,
-                        lineHeight: ios ? 42 : 34,
-                        letterSpacing: ios ? -1.1 : -0.55,
-                        fontWeight: "700",
-                      }}
-                    >
-                      {workOrderCopy.workOrders}
-                    </HumText>
-                  ) : (
-                    <HeaderTitle {...headerProps} />
-                  )}
+                  <HeaderTitle {...headerProps} />
                 </View>
               )}
               {/* Home draws its own title, and this under it (#821). */}
@@ -3397,76 +3376,55 @@ function Frame({
                   edit={editHome(false)}
                   panels={homePanels(roleFrame.sections)}
                   insight={homeInsight}
-                  existing={
-                    workOrders ? (
-                      workList
-                    ) : noRead && !ownRequests ? (
-                      <NoWorkOrders icon="today" {...noRead} />
-                    ) : null
-                  }
+                  existing={workList}
                   {...roleActions}
                 />
-              ) : tab === "home" ? (
-                workOrders ? (
-                  todaySource ? (
-                    <TodayScreen
-                      underTitle={myRequests}
-                      underPlate={(plateInProgress) => {
-                        const under = roleInput
-                          ? roleTodayOf({ ...roleInput, plateInProgress })
-                          : null;
-                        return under &&
-                          (under.sections.length > 0 || phoneHome) ? (
-                          <RoleSections
-                            key={under.key}
-                            sections={under.sections}
-                            timeZone={site.time_zone}
-                            existing={null}
-                            plate
-                            panels={homePanels(
-                              under.sections,
-                              editHome(true),
-                              true,
-                            )}
-                            insight={homeInsight}
-                            {...roleActions}
-                          />
-                        ) : null;
-                      }}
-                      contractIdle={
-                        roleInput !== null && contractsIdlePlate(roleInput)
-                      }
-                      data={workOrders}
-                      source={todaySource}
-                      starting={startingAtSite === site.id}
-                      onStartOnSpot={() => setStartingAtSite(site.id)}
-                      onCloseOnSpot={() => setStartingAtSite(null)}
-                      showOnSpotLink={plans}
-                      onOpen={(id, action) =>
-                        setWorkOrderOpen({
-                          kind: "page",
-                          id,
-                          fromToday: true,
-                          ...(action ? { action } : {}),
-                        })
-                      }
-                      onRetrySync={refreshToday}
-                      refreshCount={todayRefreshCount}
-                    />
-                  ) : (
-                    workList
-                  )
-                ) : noRead && !ownRequests ? (
-                  <NoWorkOrders icon="today" {...noRead} />
-                ) : null
-              ) : workNext ? (
-                nextWorkList
-              ) : tab === "work" ? (
-                workOrders ? (
-                  workList
-                ) : noRead ? (
-                  <NoWorkOrders icon="work-order" {...noRead} />
-                ) : null
+              ) : tab === "home" && workOrders && todaySource ? (
+                <TodayScreen
+                  underTitle={myRequests}
+                  underPlate={(plateInProgress) => {
+                    const under = roleInput
+                      ? roleTodayOf({ ...roleInput, plateInProgress })
+                      : null;
+                    return under && (under.sections.length > 0 || phoneHome) ? (
+                      <RoleSections
+                        key={under.key}
+                        sections={under.sections}
+                        timeZone={site.time_zone}
+                        existing={null}
+                        plate
+                        panels={homePanels(
+                          under.sections,
+                          editHome(true),
+                          true,
+                        )}
+                        insight={homeInsight}
+                        {...roleActions}
+                      />
+                    ) : null;
+                  }}
+                  contractIdle={
+                    roleInput !== null && contractsIdlePlate(roleInput)
+                  }
+                  data={workOrders}
+                  source={todaySource}
+                  starting={startingAtSite === site.id}
+                  onStartOnSpot={() => setStartingAtSite(site.id)}
+                  onCloseOnSpot={() => setStartingAtSite(null)}
+                  showOnSpotLink={plans}
+                  onOpen={(id, action) =>
+                    setWorkOrderOpen({
+                      kind: "page",
+                      id,
+                      fromToday: true,
+                      ...(action ? { action } : {}),
+                    })
+                  }
+                  onRetrySync={refreshToday}
+                  refreshCount={todayRefreshCount}
+                />
+              ) : tab === "home" || tab === "work" ? (
+                workList
               ) : tab === "more" ? (
                 guest ? (
                   <GuestAccount
@@ -3553,7 +3511,7 @@ function Frame({
                 />
               )}
             </ScrollView>
-          </NextLook>
+          </>
         )}
 
         {bottomFade ? (
@@ -3579,10 +3537,10 @@ function Frame({
                   x2="0%"
                   y2="100%"
                 >
-                  <Stop offset="0%" stopColor={ground} stopOpacity="0" />
+                  <Stop offset="0%" stopColor={colors.canvas} stopOpacity="0" />
                   <Stop
                     offset={ios ? "45%" : "55%"}
-                    stopColor={ground}
+                    stopColor={colors.canvas}
                     stopOpacity="1"
                   />
                 </LinearGradient>
@@ -3908,52 +3866,42 @@ function Frame({
           ))
         : null}
       {workData && workOrderOpen ? (
-        <NextLook>
-          <WorkOrderScreens
-            key={`work:${site.id}`}
-            data={workData}
-            open={workOrderOpen}
-            ask={askParts}
-            renderPurchase={
-              parts && purchaseOrder
-                ? (shortage, close) => (
-                    <TodayLook>
-                      <ShortagePurchaseScreen
-                        session={session}
-                        siteId={site.id}
-                        siteName={site.name}
-                        timeZone={site.time_zone}
-                        parts={parts.api}
-                        api={purchaseOrder}
-                        shortage={shortage}
-                        online={status.connection === "online"}
-                        close={close}
-                        signedOut={onSignOut}
-                        saved={(message) => setLater({ text: message })}
-                      />
-                    </TodayLook>
-                  )
-                : undefined
-            }
-            pmVersion={
-              pms
-                ? (version) => (
-                    <TodayLook>
-                      <VersionPage data={pms} {...version} />
-                    </TodayLook>
-                  )
-                : null
-            }
-            onOpen={setWorkOrderOpen}
-            onClose={() => setWorkOrderOpen(null)}
-            onMessage={(text) => setLater({ text })}
-            onSettle={(itemId) => {
-              setWorkOrderOpen(null);
-              setInboxDetail(itemId);
-              selectTab("inbox");
-            }}
-          />
-        </NextLook>
+        <WorkOrderScreens
+          key={`work:${site.id}`}
+          data={workData}
+          open={workOrderOpen}
+          ask={askParts}
+          renderPurchase={
+            parts && purchaseOrder
+              ? (shortage, close) => (
+                  <ShortagePurchaseScreen
+                    session={session}
+                    siteId={site.id}
+                    siteName={site.name}
+                    timeZone={site.time_zone}
+                    parts={parts.api}
+                    api={purchaseOrder}
+                    shortage={shortage}
+                    online={status.connection === "online"}
+                    close={close}
+                    signedOut={onSignOut}
+                    saved={(message) => setLater({ text: message })}
+                  />
+                )
+              : undefined
+          }
+          pmVersion={
+            pms ? (version) => <VersionPage data={pms} {...version} /> : null
+          }
+          onOpen={setWorkOrderOpen}
+          onClose={() => setWorkOrderOpen(null)}
+          onMessage={(text) => setLater({ text })}
+          onSettle={(itemId) => {
+            setWorkOrderOpen(null);
+            setInboxDetail(itemId);
+            selectTab("inbox");
+          }}
+        />
       ) : null}
       <View
         style={[
@@ -3962,15 +3910,13 @@ function Frame({
         ]}
       >
         {error && !workFailed ? (
-          <NextLook on={workNext}>
-            <MessageCard
-              message={{ kind: "sync-error", queued: error.queued }}
-              onAction={() => {
-                setDismissedError(error.failureId);
-                onRetrySync();
-              }}
-            />
-          </NextLook>
+          <MessageCard
+            message={{ kind: "sync-error", queued: error.queued }}
+            onAction={() => {
+              setDismissedError(error.failureId);
+              onRetrySync();
+            }}
+          />
         ) : null}
         {later ? (
           <MessageCard

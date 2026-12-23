@@ -9,21 +9,18 @@ import {
 } from "@hum/tokens";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
-import { Icon, type IconName } from "../../shell/icons";
+import { ActionButton } from "../shell/action-button";
+import { Icon, type IconName } from "../shell/icons";
 import {
   chip,
   largeTextScale,
   recordTextMaxScale,
   rootTitleMaxScale,
-} from "../../shell/layout.ts";
-import { NextButton } from "../../shell/next-button";
-import { HumText, LargeTitle, Press, useNextShell } from "../../shell/ui";
-import { workOrderCopy } from "../copy.ts";
-import { formatPhoneDuration } from "../hold-model.ts";
-import { unbroken } from "../model.ts";
-import { firstUnrecordedStep } from "../record-page.ts";
-import type { PhoneWorkOrders } from "../WorkOrdersScreen";
-import { RailCard, Tabs } from "./kit";
+} from "../shell/layout.ts";
+import { HumText, LargeTitle, Press, useShell } from "../shell/ui";
+import { RailCard, Tabs } from "./blocks";
+import { workOrderCopy } from "./copy.ts";
+import { formatPhoneDuration } from "./hold-model.ts";
 import {
   activeFilters,
   clockText,
@@ -33,8 +30,11 @@ import {
   workListOf,
   workRowOf,
 } from "./list.ts";
-import { WorkFilterSheet } from "./list-filter";
-import { NextWorkRow } from "./list-row";
+import { unbroken } from "./model.ts";
+import { firstUnrecordedStep } from "./record-page.ts";
+import { WorkFilterSheet } from "./WorkFilterSheet";
+import { WorkOrderRow } from "./WorkOrderRow";
+import type { PhoneWorkOrders } from "./WorkOrdersScreen";
 
 /** A control's icon. Its target reaches past it on every side. */
 const toolIcon = 22;
@@ -61,7 +61,7 @@ function Tool({
   expanded?: boolean;
   onPress: () => void;
 }) {
-  const { colors, platform } = useNextShell();
+  const { colors, platform } = useShell();
   const size = phoneSizes.target[platform];
   return (
     <Press
@@ -98,7 +98,7 @@ function Search({
   onChange: (query: string) => void;
   onClose: () => void;
 }) {
-  const { colors, platform } = useNextShell();
+  const { colors, platform } = useShell();
   const [focused, setFocused] = useState(false);
   const size = phoneSizes.target[platform];
   return (
@@ -138,7 +138,7 @@ function Search({
         label={
           query
             ? t("mobile.work-orders.WorkOrdersScreen.clearSearch")
-            : t("mobile.next.list.searchClose")
+            : t("mobile.work-orders.list.searchClose")
         }
         onPress={() => {
           if (!query) return onClose();
@@ -159,7 +159,7 @@ function Search({
 
 /** Ticks by itself, so a second passing redraws only these digits. */
 function RunningClock({ since }: { since: string }) {
-  const { colors } = useNextShell();
+  const { colors } = useShell();
   const now = useClock(1000);
   return (
     <HumText
@@ -188,12 +188,12 @@ function RunningJob({
   now: number;
   onPress: () => void;
 }) {
-  const { colors, type, fontScale } = useNextShell();
+  const { colors, type, fontScale } = useShell();
   const large = fontScale >= largeTextScale;
   return (
     <RailCard
       label={[
-        t("mobile.next.list.running"),
+        t("mobile.work-orders.list.running"),
         title,
         step,
         formatPhoneDuration(Math.max(0, now - Date.parse(since))),
@@ -242,10 +242,10 @@ function FilterChip({
   label: string;
   onRemove: () => void;
 }) {
-  const { colors, type, platform } = useNextShell();
+  const { colors, type, platform } = useShell();
   return (
     <Press
-      label={t("mobile.next.list.remove", { filter: label })}
+      label={t("mobile.work-orders.list.remove", { filter: label })}
       onPress={onRemove}
       hitSlop={(phoneSizes.target[platform] - chip.height) / 2}
       style={[styles.chip, { backgroundColor: colors.focusBg }]}
@@ -276,7 +276,7 @@ function Notice({
   /** Something went wrong, so it gets a card and its action leads. */
   problem?: boolean;
 }) {
-  const { colors, type } = useNextShell();
+  const { colors, type } = useShell();
   return (
     <View
       accessibilityLiveRegion="polite"
@@ -303,7 +303,7 @@ function Notice({
         ) : null}
       </View>
       {action ? (
-        <NextButton
+        <ActionButton
           tone={problem ? "primary" : "secondary"}
           size="list"
           label={action.label}
@@ -317,13 +317,13 @@ function Notice({
 
 /** The tabs and rows to come, at the sizes they will have. */
 function LoadingRows() {
-  const { colors, type, platform, fontScale } = useNextShell();
+  const { colors, type, platform, fontScale } = useShell();
   const bone = { backgroundColor: colors.skeleton };
   return (
     <View
       accessible
       accessibilityRole="progressbar"
-      accessibilityLabel={spokenText(t("mobile.next.list.loading"))}
+      accessibilityLabel={spokenText(t("mobile.work-orders.list.loading"))}
       accessibilityState={{ busy: true }}
     >
       <View
@@ -366,20 +366,30 @@ function LoadingRows() {
 }
 
 /** The title and its controls. A page with no list shows the title alone. */
-export function WorkListTitle({ children }: { children?: ReactNode }) {
+export function WorkListTitle({
+  shown = true,
+  children,
+}: {
+  /** Off where the page around the list has its own title: just the controls. */
+  shown?: boolean;
+  children?: ReactNode;
+}) {
   return (
     <View style={styles.top}>
-      <LargeTitle
-        text={t("mobile.next.list.title")}
-        kind="root"
-        maxScale={rootTitleMaxScale}
-      />
+      {shown ? (
+        <LargeTitle
+          text={t("mobile.work-orders.list.title")}
+          kind="root"
+          maxScale={rootTitleMaxScale}
+        />
+      ) : null}
       {children}
     </View>
   );
 }
 
-export function NextWorkList({
+export function WorkOrderList({
+  titled,
   data,
   loaded,
   offline,
@@ -388,6 +398,8 @@ export function NextWorkList({
   onOpen,
   onOpenWeek,
 }: {
+  /** The Work tab's own title. Home has one of its own above the list. */
+  titled: boolean;
   data: PhoneWorkOrders;
   /** This phone has had the site's work orders at least once. */
   loaded: boolean;
@@ -399,7 +411,7 @@ export function NextWorkList({
   onOpen: (id: string) => void;
   onOpenWeek?: () => void;
 }) {
-  const { colors, type, platform, fontScale } = useNextShell();
+  const { colors, type, platform, fontScale } = useShell();
   const large = fontScale >= largeTextScale;
   const [choice, setChoice] = useState<ListChoice>(startingChoice);
   const [searching, setSearching] = useState(false);
@@ -422,7 +434,7 @@ export function NextWorkList({
 
   const clearSearch = () => setChoice({ ...choice, query: "" });
   const showOpen = {
-    label: t("mobile.next.list.showOpen"),
+    label: t("mobile.work-orders.list.showOpen"),
     onPress: () => setChoice({ ...choice, tab: "open" }),
   };
   const empty = narrowed ? (
@@ -445,7 +457,7 @@ export function NextWorkList({
       }}
     />
   ) : choice.tab === "waiting" ? (
-    <Notice title={t("mobile.next.list.noneReady")} action={showOpen} />
+    <Notice title={t("mobile.work-orders.list.noneReady")} action={showOpen} />
   ) : choice.tab === "closed" ? (
     <Notice
       title={workOrderCopy.noClosedTitle}
@@ -458,7 +470,7 @@ export function NextWorkList({
 
   return (
     <View>
-      <WorkListTitle>
+      <WorkListTitle shown={titled}>
         <View
           style={[
             styles.tools,
@@ -494,7 +506,7 @@ export function NextWorkList({
           ) : null}
           <Tool
             icon="search"
-            label={t("mobile.next.list.search")}
+            label={t("mobile.work-orders.list.search")}
             expanded={searching}
             onPress={() => {
               if (searching) field.current?.focus();
@@ -505,8 +517,8 @@ export function NextWorkList({
             icon="sliders"
             label={
               on.length > 0
-                ? t("mobile.next.list.filterOn", { count: on.length })
-                : t("mobile.next.list.filter")
+                ? t("mobile.work-orders.list.filterOn", { count: on.length })
+                : t("mobile.work-orders.list.filter")
             }
             marked={on.length > 0}
             onPress={() => setFiltering(true)}
@@ -528,17 +540,17 @@ export function NextWorkList({
             tabs={[
               {
                 value: "open",
-                label: t("mobile.next.list.open"),
+                label: t("mobile.work-orders.list.open"),
                 count: list.counts.open,
               },
               {
                 value: "waiting",
-                label: t("mobile.next.list.notReady"),
+                label: t("mobile.work-orders.list.notReady"),
                 count: list.counts.waiting,
               },
               {
                 value: "closed",
-                label: t("mobile.next.list.history"),
+                label: t("mobile.work-orders.list.history"),
                 count: list.counts.closed,
               },
             ]}
@@ -589,7 +601,7 @@ export function NextWorkList({
           {list.rows.length > 0 ? (
             <View style={styles.rows}>
               {list.rows.map((order) => (
-                <NextWorkRow
+                <WorkOrderRow
                   key={order.id}
                   row={workRowOf(order, data, {
                     now,
@@ -606,15 +618,15 @@ export function NextWorkList({
         </>
       ) : failure ? (
         <Notice
-          title={t("mobile.next.list.failed")}
+          title={t("mobile.work-orders.list.failed")}
           body={failure.body}
           action={{ label: failure.label, onPress: failure.retry }}
           problem
         />
       ) : offline ? (
         <Notice
-          title={t("mobile.next.list.offline")}
-          body={t("mobile.next.list.offlineBody")}
+          title={t("mobile.work-orders.list.offline")}
+          body={t("mobile.work-orders.list.offlineBody")}
         />
       ) : (
         <LoadingRows />

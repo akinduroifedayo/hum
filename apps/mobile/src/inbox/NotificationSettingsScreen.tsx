@@ -442,7 +442,6 @@ export function NotificationSettingsScreen({
                 {panel === "events" ? (
                   <>
                     <Section
-                      bare
                       foot={!editor.view.mail ? words.noMail : undefined}
                     >
                       {matches.length === 0 ? (

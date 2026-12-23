@@ -33,14 +33,14 @@ import { newDeviceId } from "../auth/device-id.ts";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { ScanScreen } from "../labels/ScanScreen";
 import { HumText, useShell, useShellStatus } from "../shell/ui";
-import { Panel } from "../work-orders/next/kit";
+import { Panel } from "../work-orders/blocks";
 import {
   ChoiceCard,
   ChoiceRow,
   StepBones,
   StepButton,
   StepNote,
-} from "../work-orders/next/steps-kit";
+} from "../work-orders/step-blocks";
 import type { PartsApi } from "./api.ts";
 import type { PhonePartIssuesApi } from "./part-issue-api.ts";
 import type {
@@ -167,8 +167,7 @@ export function PhonePartIssues({
 }) {
   const { api, siteId, revision } = access;
   const movement = api.movements;
-  const { colors, look } = useShell();
-  const next = look === "next";
+  const { colors } = useShell();
   const status = useShellStatus();
   const [catalogue, setCatalogue] = useState<readonly CatalogueItem[]>([]);
   const [readout, setReadout] = useState<PartIssueList | null>(null);
@@ -279,7 +278,7 @@ export function PhonePartIssues({
   const issueRows = issues.map((issue) => {
     const item = partFor(issue);
     return (
-      <View key={issue.id} style={next ? styles.nextIssue : styles.stack}>
+      <View key={issue.id} style={styles.issue}>
         <View style={styles.usedLine}>
           <HumText
             type="row-title"
@@ -357,16 +356,11 @@ export function PhonePartIssues({
         room.bins.some(
           (bin) => (movement.onHand(siteId, bin.id) ?? bin.on_hand) < 0,
         ),
-      ) &&
-        (next ? (
-          <StepNote icon="warning" color={colors.amberText}>
-            {t("session.part-issue.count")}
-          </StepNote>
-        ) : (
-          <HumText type="body" color={colors.amberText}>
-            {t("session.part-issue.count")}
-          </HumText>
-        ))}
+      ) && (
+        <StepNote icon="warning" color={colors.amberText}>
+          {t("session.part-issue.count")}
+        </StepNote>
+      )}
       {job && (
         <PhonePartCost
           movement={movement}
@@ -376,28 +370,16 @@ export function PhonePartIssues({
           revision={revision}
         />
       )}
-      {mayIssue && next ? (
+      {mayIssue ? (
         <StepButton
           label={t("session.part-issue.issue")}
           onPress={() => setOpen("issue")}
         />
       ) : null}
-      {mayIssue && !next && (
-        <PrimaryButton
-          tone="secondary"
-          label={t("session.part-issue.issue")}
-          onPress={() => setOpen("issue")}
-        />
-      )}
-      {!online && next ? (
-        <StepNote icon="no-connection">{offlineLine}</StepNote>
-      ) : null}
-      {!online && !next && (
-        <HumText type="meta" color={colors.textSecondary}>
-          {offlineLine}
-        </HumText>
-      )}
-      {failed && online && next ? (
+
+      {!online ? <StepNote icon="no-connection">{offlineLine}</StepNote> : null}
+
+      {failed && online ? (
         <View style={styles.stack}>
           <StepNote icon="alert">{t("session.part-issue.loadFailed")}</StepNote>
           <StepButton
@@ -406,62 +388,30 @@ export function PhonePartIssues({
           />
         </View>
       ) : null}
-      {failed && online && !next ? (
-        <View>
-          <HumText type="body" color={colors.textSecondary}>
-            {t("session.part-issue.loadFailed")}
-          </HumText>
-          <TextButton
-            align="start"
-            label={t("session.part-issue.retry")}
-            onPress={() => setRetry((value) => value + 1)}
-          />
-        </View>
-      ) : null}
-      {online &&
-      !failed &&
-      serverIssues === null &&
-      issues.length === 0 &&
-      next ? (
+
+      {online && !failed && serverIssues === null && issues.length === 0 ? (
         <StepBones label={t("session.part-issue.loading")} rows={2} />
-      ) : online && !failed && serverIssues === null && issues.length === 0 ? (
-        <HumText type="body" color={colors.textSecondary}>
-          {t("session.part-issue.loading")}
-        </HumText>
       ) : issues.length === 0 && pending.length === 0 ? (
         <HumText type="body" color={colors.textSecondary}>
           {t("session.part-issue.none")}
         </HumText>
       ) : null}
-      {pending.map((entry) =>
-        next ? (
-          <StepNote key={entry.id} icon="clock">
-            {[
-              t("session.part-issue.pending"),
-              t(
-                entry.issueId
-                  ? "session.part-issue.return"
-                  : "session.part-issue.issue",
-              ),
-              entry.quantity,
-              entry.serial,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </StepNote>
-        ) : (
-          <HumText key={entry.id} type="body" color={colors.textSecondary}>
-            {t("session.part-issue.pending")} ·{" "}
-            {t(
+      {pending.map((entry) => (
+        <StepNote key={entry.id} icon="clock">
+          {[
+            t("session.part-issue.pending"),
+            t(
               entry.issueId
                 ? "session.part-issue.return"
                 : "session.part-issue.issue",
-            )}{" "}
-            · {entry.quantity}
-            {entry.serial && ` · ${entry.serial}`}
-          </HumText>
-        ),
-      )}
+            ),
+            entry.quantity,
+            entry.serial,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </StepNote>
+      ))}
       {mayReturn &&
         snapshot?.queuedIssues.map((issue) =>
           !issue.serial_number &&
@@ -475,7 +425,7 @@ export function PhonePartIssues({
             />
           ) : null,
         )}
-      {next && issues.length ? <Panel>{issueRows}</Panel> : issueRows}
+      {issues.length ? <Panel>{issueRows}</Panel> : issueRows}
       {mayReturn &&
         issues.length > 0 &&
         issues.every(({ remaining_quantity }) => remaining_quantity <= 0) && (
@@ -702,8 +652,7 @@ function MovementSheet({
   onClose: () => void;
   onQueued: () => void;
 }) {
-  const { colors, platform, reduceMotion, look } = useShell();
-  const next = look === "next";
+  const { colors, platform, reduceMotion } = useShell();
   const foundPart = useRef<CatalogueItem | null>(null);
   const [item, setItem] = useState(part);
   const [scanning, setScanning] = useState(false);
@@ -885,19 +834,16 @@ function MovementSheet({
   );
   const fieldStyle = [
     styles.field,
-    { borderColor: colors.textSecondary, color: colors.textPrimary },
-    look === "next" && [
-      phoneType[platform].fact,
-      styles.nextField,
-      {
-        borderColor: colors.controlLine,
-        backgroundColor: colors.surface,
-        lineHeight: undefined,
-      },
-    ],
+    phoneType[platform].fact,
+    {
+      color: colors.textPrimary,
+      borderColor: colors.controlLine,
+      backgroundColor: colors.surface,
+      lineHeight: undefined,
+    },
   ];
   const value = (text: string) => (
-    <HumText type="body" mono={!next} tabular={next} color={colors.textPrimary}>
+    <HumText type="body" tabular color={colors.textPrimary}>
       {text}
     </HumText>
   );
@@ -913,12 +859,7 @@ function MovementSheet({
       presentationStyle="fullScreen"
       onRequestClose={scanning ? () => setScanning(false) : onClose}
     >
-      <SafeAreaView
-        style={[
-          styles.fill,
-          { backgroundColor: next ? colors.canvas : colors.surface },
-        ]}
-      >
+      <SafeAreaView style={[styles.fill, { backgroundColor: colors.canvas }]}>
         {scanning ? (
           <ScanScreen
             siteName=""
@@ -964,11 +905,11 @@ function MovementSheet({
             style={styles.fill}
             behavior={platform === "ios" ? "padding" : undefined}
           >
-            <View style={[styles.header, next && styles.nextHeader]}>
+            <View style={styles.header}>
               <HumText
                 type="row-title"
                 color={colors.textPrimary}
-                style={next && styles.nextTitle}
+                style={styles.title}
               >
                 {label}
               </HumText>
@@ -1278,16 +1219,12 @@ function MovementSheet({
                     detail(
                       `${t("session.part-issue.onHand")} · ${projected === null ? onHand : `${onHand} → ${movementAmount(projected, item.stock_unit)}`}`,
                     )}
-                  {projected !== null && projected < 0 && next ? (
+                  {projected !== null && projected < 0 ? (
                     <StepNote icon="warning" color={colors.amberText}>
                       {t("session.part-issue.count")}
                     </StepNote>
                   ) : null}
-                  {projected !== null && projected < 0 && !next && (
-                    <HumText type="body" color={colors.amberText}>
-                      {t("session.part-issue.count")}
-                    </HumText>
-                  )}
+
                   {original &&
                     left !== null &&
                     detail(
@@ -1295,32 +1232,20 @@ function MovementSheet({
                     )}
                 </>
               )}
-              {error && next ? (
+              {error ? (
                 <StepNote icon="alert" color={colors.redlineText}>
                   {error}
                 </StepNote>
               ) : null}
-              {error && !next && (
-                <HumText
-                  accessibilityRole="alert"
-                  type="body"
-                  color={colors.redlineText}
-                >
-                  {error}
-                </HumText>
-              )}
             </ScrollView>
             {item && (
               <View
                 style={[
-                  styles.header,
-                  next && [
-                    styles.nextFooter,
-                    {
-                      backgroundColor: colors.surface,
-                      borderTopColor: colors.hairline,
-                    },
-                  ],
+                  styles.footer,
+                  {
+                    backgroundColor: colors.surface,
+                    borderTopColor: colors.hairline,
+                  },
                 ]}
               >
                 <PrimaryButton
@@ -1354,16 +1279,13 @@ function MovementSheet({
 
 /** One less or one more. */
 function Step(props: React.ComponentProps<typeof TextButton>) {
-  const { look } = useShell();
-  return look === "next" ? (
+  return (
     <StepButton
       label={props.label}
       spoken={props.accessibilityLabel}
       onPress={props.onPress}
-      style={styles.nextStep}
+      style={styles.step}
     />
-  ) : (
-    <TextButton {...props} />
   );
 }
 
@@ -1378,40 +1300,24 @@ function Choices({
   selected: string;
   onSelect: (id: string) => void;
 }) {
-  const { colors, look } = useShell();
-  if (look === "next")
-    return (
-      <View style={styles.stack}>
-        <HumText type="body" color={colors.textSecondary}>
-          {label}
-        </HumText>
-        {rows.length ? (
-          <ChoiceCard label={label}>
-            {rows.map(({ id, name }) => (
-              <ChoiceRow
-                key={id}
-                label={name}
-                chosen={id === selected}
-                onPress={() => onSelect(id)}
-              />
-            ))}
-          </ChoiceCard>
-        ) : null}
-      </View>
-    );
+  const { colors } = useShell();
   return (
     <View style={styles.stack}>
       <HumText type="body" color={colors.textSecondary}>
         {label}
       </HumText>
-      {rows.map(({ id, name }) => (
-        <PrimaryButton
-          key={id}
-          tone={id === selected ? "primary" : "secondary"}
-          label={name}
-          onPress={() => onSelect(id)}
-        />
-      ))}
+      {rows.length ? (
+        <ChoiceCard label={label}>
+          {rows.map(({ id, name }) => (
+            <ChoiceRow
+              key={id}
+              label={name}
+              chosen={id === selected}
+              onPress={() => onSelect(id)}
+            />
+          ))}
+        </ChoiceCard>
+      ) : null}
     </View>
   );
 }
@@ -1429,28 +1335,31 @@ const styles = StyleSheet.create({
   amount: { fontVariant: ["tabular-nums"] },
   body: { padding: spacing.lg, gap: spacing.lg },
   header: {
+    flexDirection: "row",
+    alignItems: "center",
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
     gap: spacing.sm,
   },
   field: {
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
+    borderRadius: phoneSizes.check.buttonRadius,
     padding: spacing.md,
     minHeight: 48,
   },
   quantity: { flexDirection: "row", alignItems: "center", gap: spacing.md },
-  nextIssue: {
+  issue: {
     gap: spacing.unit,
     paddingHorizontal: phoneSizes.panel.padding,
     paddingVertical: phoneSizes.row.paddingVertical,
   },
-  nextField: {
-    borderWidth: 1,
-    borderRadius: phoneSizes.check.buttonRadius,
+  title: { flex: 1 },
+  footer: {
+    borderTopWidth: 1,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    gap: spacing.sm,
   },
-  nextHeader: { flexDirection: "row", alignItems: "center" },
-  nextTitle: { flex: 1 },
-  nextFooter: { borderTopWidth: 1, paddingVertical: spacing.md },
-  nextStep: { minWidth: 56 },
+  step: { minWidth: 56 },
   metrics: { flexDirection: "row", flexWrap: "wrap", gap: spacing.lg },
 });

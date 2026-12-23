@@ -124,8 +124,8 @@ import {
 } from "./close-out-model.ts";
 import { checklistCopy, closeOutCopy as words } from "./copy.ts";
 import { codeOf } from "./model.ts";
-import { ChoiceRow } from "./next/steps-kit";
 import { CompleteBar } from "./SlideToComplete";
+import { ChoiceRow } from "./step-blocks";
 import type {
   CloseOutResult,
   CompleteResult,
@@ -277,9 +277,8 @@ export function CloseOutSheet({
   onCompleted: () => void;
   onClose: () => void;
 }) {
-  const { colors, platform, fontScale, reduceMotion, look } = useShell();
-  const next = look === "next";
-  const nextField = useNextField();
+  const { colors, platform, fontScale, reduceMotion } = useShell();
+  const fieldStyle = useFieldStyle();
   const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
   const [base, setBase] = useState(shown);
@@ -398,11 +397,11 @@ export function CloseOutSheet({
       field === "problem" || field === "cause" || field === "remedy";
     if (picks && lists === "lists") setPicking(field);
   };
-  /** The bar already says it in the new look, so the page stays or moves to the field. */
+  /** The bar already says it, so the page stays or moves to the field. */
   const showGaps = (summary: ReturnType<typeof gapSummaryOf>) => {
     if (!summary) return;
     const text = `${summary.title}. ${summary.body}`;
-    if (next && order.status !== "complete") {
+    if (order.status !== "complete") {
       goTo(summary.first);
       AccessibilityInfo.announceForAccessibility(text);
     } else toTop(text);
@@ -638,7 +637,7 @@ export function CloseOutSheet({
                 <View style={styles.titleRow}>
                   <HumText
                     type="title-page"
-                    text={next ? phoneType[platform].recordTitle : undefined}
+                    text={phoneType[platform].recordTitle}
                     color={colors.textPrimary}
                     accessibilityRole="header"
                   >
@@ -656,7 +655,7 @@ export function CloseOutSheet({
               </View>
 
               {tried &&
-              (!next || order.status === "complete") &&
+              order.status === "complete" &&
               (requiredSteps > 0 || checklistUnknown || noChecklist) ? (
                 <View
                   style={[
@@ -688,7 +687,7 @@ export function CloseOutSheet({
                   ) : null}
                 </View>
               ) : null}
-              {summary && (!next || order.status === "complete") ? (
+              {summary && order.status === "complete" ? (
                 <View
                   accessibilityLiveRegion="polite"
                   style={[
@@ -969,7 +968,7 @@ export function CloseOutSheet({
                         backgroundColor: colors.surface,
                         borderColor: colors.hairlineStrong,
                       },
-                      nextField,
+                      fieldStyle,
                     ]}
                   />
                   {saveError?.field === "note" ? (
@@ -1051,24 +1050,22 @@ export function CloseOutSheet({
 }
 
 /** A new-look text field's type, corners and an outline that reads at 3:1. */
-function useNextField() {
-  const { colors, platform, look } = useShell();
-  return look === "next"
-    ? {
-        ...phoneType[platform].fact,
-        lineHeight: undefined,
-        backgroundColor: colors.surface,
-        borderColor: colors.controlLine,
-        borderRadius: phoneSizes.check.buttonRadius,
-      }
-    : null;
+function useFieldStyle() {
+  const { colors, platform } = useShell();
+  return {
+    ...phoneType[platform].fact,
+    lineHeight: undefined,
+    backgroundColor: colors.surface,
+    borderColor: colors.controlLine,
+    borderRadius: phoneSizes.check.buttonRadius,
+  };
 }
 
 /** The line between two rows of a `Box`. */
 function useDivider() {
-  const { colors, look } = useShell();
+  const { colors } = useShell();
   return {
-    borderTopWidth: look === "next" ? 1 : StyleSheet.hairlineWidth,
+    borderTopWidth: 1,
     borderTopColor: colors.hairline,
   };
 }
@@ -1123,13 +1120,12 @@ function SectionHead({
 }
 
 function Box({ children }: { children: ReactNode }) {
-  const { colors, look } = useShell();
+  const { colors } = useShell();
   return (
     <View
       style={[
         styles.box,
         { backgroundColor: colors.surface, borderColor: colors.hairline },
-        look === "next" && styles.nextBox,
       ]}
     >
       {children}
@@ -1151,7 +1147,7 @@ function FieldError({ text }: { text: string }) {
 
 /** P6: static field skeletons, never animated, on the first online open only. */
 function Skeleton() {
-  const { colors, look } = useShell();
+  const { colors } = useShell();
   return (
     <View
       accessible={false}
@@ -1159,7 +1155,6 @@ function Skeleton() {
       style={[
         styles.box,
         { backgroundColor: colors.surface, borderColor: colors.hairline },
-        look === "next" && styles.nextBox,
       ]}
     >
       {[120, 100, 132].map((w, i) => (
@@ -1213,8 +1208,7 @@ function PickRow({
   onOpen: () => void;
   onType: (text: string) => void;
 }) {
-  const { colors, look, platform } = useShell();
-  const next = look === "next";
+  const { colors, platform } = useShell();
   const line = useDivider();
   const row = pickRowOf(field, pick, { required, typed });
   const wrong = gap !== null || refusal !== null;
@@ -1249,7 +1243,7 @@ function PickRow({
           value={pick?.text ?? ""}
           onChangeText={onType}
           placeholder={row.placeholder}
-          placeholderTextColor={next ? colors.textSecondary : colors.textMuted}
+          placeholderTextColor={colors.textSecondary}
           accessibilityLabel={spokenText(
             row.label.map((s) => s.text).join(", "),
           )}
@@ -1257,7 +1251,7 @@ function PickRow({
           style={[
             styles.typed,
             { color: colors.textPrimary },
-            next && [styles.nextTyped, { borderColor: colors.controlLine }],
+            { borderColor: colors.controlLine },
           ]}
         />
         {message ? <FieldError text={message} /> : null}
@@ -1268,9 +1262,7 @@ function PickRow({
       label={`${row.label.map((s) => s.text).join(", ")}: ${row.value ?? row.placeholder}`}
       hint={message ?? undefined}
       onPress={onOpen}
-      pressedStyle={
-        next ? { backgroundColor: colors.surfaceElevated } : undefined
-      }
+      pressedStyle={{ backgroundColor: colors.surfaceElevated }}
       style={[styles.pickRow, divider]}
     >
       <View style={styles.pickLine}>
@@ -1278,27 +1270,13 @@ function PickRow({
           {label}
           <HumText
             type="body-large"
-            text={
-              next
-                ? phoneType[platform][row.value ? "rowTitle" : "fact"]
-                : undefined
-            }
-            color={
-              row.value
-                ? colors.textPrimary
-                : next
-                  ? colors.textSecondary
-                  : colors.textMuted
-            }
+            text={phoneType[platform][row.value ? "rowTitle" : "fact"]}
+            color={row.value ? colors.textPrimary : colors.textSecondary}
           >
             {row.value ?? row.placeholder}
           </HumText>
         </View>
-        <Icon
-          name="chevron-right"
-          size={18}
-          color={next ? colors.textSecondary : colors.textMuted}
-        />
+        <Icon name="chevron-right" size={18} color={colors.textSecondary} />
       </View>
       {message ? <FieldError text={message} /> : null}
     </Press>
@@ -1324,8 +1302,7 @@ function PartsSection({
   large: boolean;
   onChange: (draft: CloseOutDraft) => void;
 }) {
-  const { colors, look } = useShell();
-  const next = look === "next";
+  const { colors } = useShell();
   const [adding, setAdding] = useState(false);
   const [text, setText] = useState("");
   const parts = draft.parts ?? [];
@@ -1398,9 +1375,7 @@ function PartsSection({
               style={[
                 styles.stepper,
                 {
-                  borderColor: next
-                    ? colors.controlLine
-                    : colors.hairlineStrong,
+                  borderColor: colors.controlLine,
                 },
               ]}
             >
@@ -1419,10 +1394,9 @@ function PartsSection({
               </Press>
               <HumText
                 type="body-large"
-                mono={!next}
-                tabular={next}
+                tabular
                 color={colors.textPrimary}
-                style={next ? styles.quantity : undefined}
+                style={styles.quantity}
               >
                 {part.quantity}
               </HumText>
@@ -1453,10 +1427,7 @@ function PartsSection({
                   styles.typed,
                   styles.fill,
                   { color: colors.textPrimary },
-                  next && [
-                    styles.nextTyped,
-                    { borderColor: colors.controlLine },
-                  ],
+                  { borderColor: colors.controlLine },
                 ]}
               />
               <Press
@@ -1530,32 +1501,16 @@ function PartsSection({
 }
 
 function Radio({ on }: { on: boolean }) {
-  const { colors, look } = useShell();
-  if (look === "next")
-    return (
-      <View
-        style={[
-          styles.radio,
-          { borderColor: on ? colors.focus : colors.controlLine },
-        ]}
-      >
-        {on ? (
-          <View style={[styles.radioDot, { backgroundColor: colors.focus }]} />
-        ) : null}
-      </View>
-    );
+  const { colors } = useShell();
   return (
     <View
       style={[
         styles.radio,
-        {
-          borderColor: on ? colors.textPrimary : colors.textSecondary,
-          backgroundColor: on ? colors.textPrimary : "transparent",
-        },
+        { borderColor: on ? colors.focus : colors.controlLine },
       ]}
     >
       {on ? (
-        <View style={[styles.radioDot, { backgroundColor: colors.surface }]} />
+        <View style={[styles.radioDot, { backgroundColor: colors.focus }]} />
       ) : null}
     </View>
   );
@@ -1576,8 +1531,7 @@ function TimeRow({
   large: boolean;
   first?: boolean;
 }) {
-  const { colors, look } = useShell();
-  const next = look === "next";
+  const { colors } = useShell();
   const divider = useDivider();
   return (
     <View
@@ -1597,8 +1551,7 @@ function TimeRow({
       </View>
       <HumText
         type="body-large"
-        mono={value !== null && !next}
-        tabular={next}
+        tabular
         color={value ? colors.textPrimary : colors.textSecondary}
         style={large ? styles.timeValueStacked : undefined}
       >
@@ -1676,9 +1629,8 @@ function PickListScreen({
   onLeaveOut?: () => void;
   onBack: () => void;
 }) {
-  const { colors, look, platform } = useShell();
-  const next = look === "next";
-  const nextField = useNextField();
+  const { colors, platform } = useShell();
+  const fieldStyle = useFieldStyle();
   const divider = useDivider();
   const bottomInset = useBottomInset();
   const [other, setOther] = useState(value?.key === OTHER_KEY);
@@ -1711,7 +1663,7 @@ function PickListScreen({
           <View style={styles.header}>
             <HumText
               type="title-page"
-              text={next ? phoneType[platform].recordTitle : undefined}
+              text={phoneType[platform].recordTitle}
               color={colors.textPrimary}
               accessibilityRole="header"
             >
@@ -1731,40 +1683,14 @@ function PickListScreen({
               const on = isOther ? other : !other && value?.key === option.key;
               return (
                 <View key={option.key} style={i > 0 && divider}>
-                  {next ? (
-                    <ChoiceRow
-                      label={option.name}
-                      detail={option.hint}
-                      chosen={on}
-                      onPress={choose}
-                    />
-                  ) : (
-                    <Press
-                      label={
-                        option.hint
-                          ? `${option.name}. ${option.hint}`
-                          : option.name
-                      }
-                      role="radio"
-                      state={{ checked: on }}
-                      onPress={choose}
-                      style={styles.row}
-                    >
-                      <Radio on={on} />
-                      <View style={styles.fill}>
-                        <HumText type="body-large" color={colors.textPrimary}>
-                          {option.name}
-                        </HumText>
-                        {option.hint ? (
-                          <HumText type="meta" color={colors.textSecondary}>
-                            {option.hint}
-                          </HumText>
-                        ) : null}
-                      </View>
-                    </Press>
-                  )}
+                  <ChoiceRow
+                    label={option.name}
+                    detail={option.hint}
+                    chosen={on}
+                    onPress={choose}
+                  />
                   {isOther && other ? (
-                    <View style={[styles.otherBox, next && styles.nextOther]}>
+                    <View style={[styles.otherBox]}>
                       <TextInput
                         value={text}
                         onChangeText={(next) => {
@@ -1785,7 +1711,7 @@ function PickListScreen({
                             backgroundColor: colors.surface,
                             borderColor: colors.hairlineStrong,
                           },
-                          nextField,
+                          fieldStyle,
                         ]}
                       />
                       {blank ? <FieldError text={words.otherBlank} /> : null}
@@ -1831,9 +1757,8 @@ export function ConfirmForScreen({
   over?: "page" | "sheet";
   onCancel: () => void;
 }) {
-  const { colors, look, platform } = useShell();
-  const next = look === "next";
-  const nextField = useNextField();
+  const { colors, platform } = useShell();
+  const fieldStyle = useFieldStyle();
   const divider = useDivider();
   const [reason, setReason] = useState<ConfirmReason | null>(null);
   const [note, setNote] = useState("");
@@ -1888,7 +1813,7 @@ export function ConfirmForScreen({
               <View style={styles.header}>
                 <HumText
                   type="title-page"
-                  text={next ? phoneType[platform].recordTitle : undefined}
+                  text={phoneType[platform].recordTitle}
                   color={colors.textPrimary}
                   accessibilityRole="header"
                 >
@@ -1906,7 +1831,7 @@ export function ConfirmForScreen({
                       setReason(r);
                       setError(null);
                     };
-                    return next ? (
+                    return (
                       <View key={r} style={i > 0 && divider}>
                         <ChoiceRow
                           label={confirmReasonLabels[r]}
@@ -1914,24 +1839,6 @@ export function ConfirmForScreen({
                           onPress={choose}
                         />
                       </View>
-                    ) : (
-                      <Press
-                        key={r}
-                        label={confirmReasonLabels[r]}
-                        role="radio"
-                        state={{ checked: reason === r }}
-                        onPress={choose}
-                        style={[styles.row, i > 0 && divider]}
-                      >
-                        <Radio on={reason === r} />
-                        <HumText
-                          type="body-large"
-                          color={colors.textPrimary}
-                          style={styles.fill}
-                        >
-                          {confirmReasonLabels[r]}
-                        </HumText>
-                      </Press>
                     );
                   })}
                 </Box>
@@ -1958,7 +1865,7 @@ export function ConfirmForScreen({
                       backgroundColor: colors.surface,
                       borderColor: colors.hairlineStrong,
                     },
-                    nextField,
+                    fieldStyle,
                   ]}
                 />
                 <HumText type="meta" color={colors.textSecondary}>
@@ -2001,7 +1908,7 @@ export function CloseOutBlock({
   onConfirmFor: (who: WaitingFor) => void;
   draftOpen: boolean;
 }) {
-  const { colors, look } = useShell();
+  const { colors } = useShell();
   const completedAt =
     [...events].reverse().find((e) => e.to_status === "complete")?.made_at ??
     order.status_since;
@@ -2022,7 +1929,6 @@ export function CloseOutBlock({
       style={[
         styles.block,
         { backgroundColor: colors.surface, borderColor: colors.hairline },
-        look === "next" && styles.nextBlock,
       ]}
     >
       {panel.kind === "summary" ? (
@@ -2151,18 +2057,14 @@ function SummaryRows({
   rows: readonly SummaryRow[];
   divided: boolean;
 }) {
-  const { colors, fontScale, look, platform } = useShell();
-  const next = look === "next";
+  const { colors, platform } = useShell();
   const divider = useDivider();
-  // The words sit over their value in the new look, so a long value has the row.
-  const large = next || fontScale >= largeTextScale;
   if (rows.length === 0) return null;
   return (
     <View
       style={[
         styles.summaryRows,
-        next && styles.nextSummaryRows,
-        next && !divided && styles.nextSummaryTop,
+        !divided && styles.summaryTop,
         divided && divider,
       ]}
     >
@@ -2175,22 +2077,21 @@ function SummaryRows({
           )}
           style={[
             styles.summaryRow,
-            large && styles.summaryRowStacked,
-            next && [styles.nextSummaryRow, i > 0 && divider],
+            styles.summaryRowStacked,
+            i > 0 && divider,
           ]}
         >
           <HumText
             type="body"
-            text={next ? phoneType[platform].rowMeta : undefined}
+            text={phoneType[platform].rowMeta}
             color={colors.textSecondary}
-            style={large ? undefined : styles.summaryLabel}
           >
             {row.label}
           </HumText>
-          <View style={next ? null : styles.fill}>
+          <View style={null}>
             <HumText
               type="body-large"
-              text={next ? phoneType[platform].rowTitle : undefined}
+              text={phoneType[platform].rowTitle}
               color={colors.textPrimary}
             >
               {row.value}
@@ -2216,13 +2117,12 @@ export function DraftRefusedCard({
   onDiscard: () => void;
   onInbox: () => void;
 }) {
-  const { colors, look } = useShell();
+  const { colors } = useShell();
   return (
     <View
       style={[
         styles.block,
         { backgroundColor: colors.surface, borderColor: colors.hairline },
-        look === "next" && styles.nextBlock,
       ]}
     >
       <HumText type="body-large" color={colors.textPrimary}>
@@ -2271,8 +2171,7 @@ export function CloseOutAiProposal({
   waitingFor?: WaitingFor;
   mayKeepFollowUp: boolean;
 }) {
-  const { colors, fontScale, look, platform } = useShell();
-  const next = look === "next";
+  const { colors, fontScale, platform } = useShell();
   const divider = useDivider();
   const [original, showOriginal] = useState(false);
   const [edits, setEdits] = useState<DraftEdits>({});
@@ -2337,7 +2236,7 @@ export function CloseOutAiProposal({
           backgroundColor: colors.surfaceElevated,
           borderColor: colors.hairline,
         },
-        next && [styles.nextBlock, { backgroundColor: colors.surface }],
+        { backgroundColor: colors.surface },
       ]}
     >
       {waitingLine && proposal.kind === "ready" ? (
@@ -2358,7 +2257,7 @@ export function CloseOutAiProposal({
               key={field}
               style={[
                 [styles.aiSkeleton, { backgroundColor: colors.hairline }],
-                next && { backgroundColor: colors.skeleton },
+                { backgroundColor: colors.skeleton },
               ]}
             />
           ))}
@@ -2440,7 +2339,7 @@ export function CloseOutAiProposal({
                   </HumText>
                   <HumText
                     type="body-large"
-                    text={next ? phoneType[platform].rowTitle : undefined}
+                    text={phoneType[platform].rowTitle}
                     color={colors.textPrimary}
                   >
                     {value}
@@ -2462,15 +2361,13 @@ export function CloseOutAiProposal({
                 ) : null}
               </>
             );
-            const style = [styles.row, divider, next && styles.nextOffer];
+            const style = [styles.row, divider, styles.offer];
             return mayDecide ? (
               <Press
                 key={field}
                 label={`${label}. ${value}. ${edited ? ai.edited : t("mobile.work-orders.CloseOutSheet.CloseOutAiProposal.label")}`}
                 onPress={() => setEditing(field)}
-                pressedStyle={
-                  next ? { backgroundColor: colors.surfaceElevated } : undefined
-                }
+                pressedStyle={{ backgroundColor: colors.surfaceElevated }}
                 style={style}
               >
                 {row}
@@ -2494,14 +2391,12 @@ export function CloseOutAiProposal({
           {mayDecide ? (
             <>
               <PrimaryButton
-                gloved
                 label={ai.confirm}
-                // The bar below holds the new look's one filled button.
-                tone={next ? "secondary" : "primary"}
+                // The bar below holds the page's one filled button.
+                tone={"secondary"}
                 onPress={() => decide(true)}
               />
               <PrimaryButton
-                gloved
                 label={ai.dismiss}
                 tone="secondary"
                 onPress={() => decide(false)}
@@ -2521,7 +2416,6 @@ export function CloseOutAiProposal({
                 {words.confirmForLine(waitingFor.first)}
               </HumText>
               <PrimaryButton
-                gloved
                 disabled={needsOmission}
                 label={words.confirmFor(waitingFor.first)}
                 tone="secondary"
@@ -2658,7 +2552,7 @@ function ProposalTextEditor({
   onCancel: () => void;
 }) {
   const { colors, platform } = useShell();
-  const nextField = useNextField();
+  const fieldStyle = useFieldStyle();
   const keyboardInset = useFormSheetKeyboardInset(platform === "ios");
   const [parts, setParts] = useState<CloseOutDraft>(() => ({
     ...draftOf(null),
@@ -2752,7 +2646,7 @@ function ProposalTextEditor({
                         color: colors.textPrimary,
                         borderColor: colors.hairlineStrong,
                       },
-                      nextField,
+                      fieldStyle,
                     ]}
                     value={title}
                     onChangeText={setTitle}
@@ -2822,9 +2716,9 @@ const styles = StyleSheet.create({
   },
   sectionHeadStacked: { flexDirection: "column", alignItems: "flex-start" },
   box: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.sheet,
     overflow: "hidden",
+    borderWidth: 1,
+    borderRadius: phoneSizes.card.radius,
   },
   row: {
     minHeight: 56,
@@ -2841,7 +2735,15 @@ const styles = StyleSheet.create({
     gap: spacing.unit,
   },
   pickLine: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  typed: { fontSize: 17, minHeight: 28, paddingVertical: 0 },
+  typed: {
+    fontSize: 17,
+    fontFamily: nativeFontFamilies.sans,
+    minHeight: 48,
+    borderWidth: 1,
+    borderRadius: phoneSizes.check.buttonRadius,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
   fieldError: {
     flexDirection: "row",
     alignItems: "flex-start",
@@ -2917,41 +2819,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.lg,
     gap: spacing.sm,
+    paddingTop: spacing.lg,
   },
   footer: { gap: spacing.unit },
   block: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.sheet,
-    padding: spacing.lg,
     gap: spacing.md,
-  },
-  savedLine: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  summaryRows: { paddingTop: spacing.sm, gap: spacing.md },
-  summaryRow: { flexDirection: "row", gap: spacing.md },
-  summaryRowStacked: { flexDirection: "column", gap: spacing.unit },
-  summaryLabel: { width: 96 },
-  nextBox: { borderWidth: 1, borderRadius: phoneSizes.card.radius },
-  nextBlock: {
     borderWidth: 1,
     borderRadius: phoneSizes.panel.radius,
     padding: phoneSizes.panel.padding,
   },
-  nextTyped: {
-    fontFamily: nativeFontFamilies.sans,
-    minHeight: 48,
-    borderWidth: 1,
-    borderRadius: phoneSizes.check.buttonRadius,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+  savedLine: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  summaryRows: { paddingTop: 0, gap: 0, marginBottom: -spacing.md },
+  summaryRow: { flexDirection: "row", gap: spacing.md },
+  summaryRowStacked: {
+    flexDirection: "column",
+    gap: 2,
+    paddingVertical: spacing.md,
   },
-  nextOther: { paddingTop: spacing.lg },
   // Two digits wide, so the buttons beside it hold still.
   quantity: { minWidth: 28, textAlign: "center" },
-  // The card's own padding already clears the first and last row.
-  nextSummaryRows: { paddingTop: 0, gap: 0, marginBottom: -spacing.md },
-  nextSummaryTop: { marginTop: -spacing.md },
-  nextSummaryRow: { gap: 2, paddingVertical: spacing.md },
-  nextOffer: {
+  summaryTop: { marginTop: -spacing.md },
+  offer: {
     marginHorizontal: -phoneSizes.panel.padding,
     paddingHorizontal: phoneSizes.panel.padding,
   },

@@ -1,26 +1,26 @@
 import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import { Animated, StyleSheet, View } from "react-native";
-import { Icon } from "../../shell/icons";
+import { Icon } from "../shell/icons";
 import {
   largeTextScale,
   rootTitleMaxScale,
   screenMargin,
-} from "../../shell/layout.ts";
-import { toneColors } from "../../shell/parts";
-import { HumText, Press, useNextShell } from "../../shell/ui";
-import { useDisclosure } from "../../shell/useDisclosure";
-import { ReadinessPreview } from "../StatusChip";
-import { StatusLine } from "./kit";
+} from "../shell/layout.ts";
+import { toneColors } from "../shell/parts";
+import { HumText, Press, useShell } from "../shell/ui";
+import { useDisclosure } from "../shell/useDisclosure";
+import { StatusLine } from "./blocks";
 import type { ThirdItem, WorkRow } from "./list.ts";
+import { ReadinessPreview } from "./StatusChip";
 
-// One work order in a list, in the new look. It takes what it draws and knows
+// One work order in a list. It takes what it draws and knows
 // nothing of the list around it, so any screen can show one.
 
 /** Wide enough for most states, so their icons share one left edge. */
 const stateWidth = 100;
 
 function useToneColor() {
-  const { colors } = useNextShell();
+  const { colors } = useShell();
   return (tone: ThirdItem["tone"]): string =>
     tone === "strong"
       ? colors.textPrimary
@@ -30,7 +30,7 @@ function useToneColor() {
 }
 
 function PriorityBars({ priority }: { priority: WorkRow["priority"] }) {
-  const { colors, type, fontScale } = useNextShell();
+  const { colors, type, fontScale } = useShell();
   // The title's first line, so a row is as high with bars as without.
   const height = type.rowTitle.lineHeight * fontScale;
   if (priority === null) return <View style={[styles.lane, { height }]} />;
@@ -69,7 +69,7 @@ function PriorityBars({ priority }: { priority: WorkRow["priority"] }) {
 }
 
 function Lead({ initials }: { initials: string | null }) {
-  const { colors, type, fontScale } = useNextShell();
+  const { colors, type, fontScale } = useShell();
   const size = spacing["2xl"] * Math.min(fontScale, rootTitleMaxScale);
   return (
     <View
@@ -100,14 +100,14 @@ function Lead({ initials }: { initials: string | null }) {
   );
 }
 
-export function NextWorkRow({
+export function WorkOrderRow({
   row,
   onPress,
 }: {
   row: WorkRow;
   onPress: () => void;
 }) {
-  const { colors, type, fontScale } = useNextShell();
+  const { colors, type, fontScale } = useShell();
   const large = fontScale >= largeTextScale;
   const toneColor = useToneColor();
   const planFade = useDisclosure(row.plan !== null);

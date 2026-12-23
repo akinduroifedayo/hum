@@ -89,7 +89,7 @@ export function AuditTrailScreen({
   onAway: (away: AwayExport) => void;
   onClose: () => void;
 }) {
-  const { colors, platform, scheme, fontScale } = useShell();
+  const { colors, platform, fontScale } = useShell();
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
@@ -160,8 +160,7 @@ export function AuditTrailScreen({
     ...picked.sources,
   ].filter((name): name is string => Boolean(name));
 
-  const background =
-    ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
+  const background = colors.canvas;
 
   let empty: React.ReactNode = null;
   if (trail === null) {

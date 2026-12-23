@@ -30,22 +30,7 @@ export function backLabelOf({
   return fromInbox ? tabLabels.inbox : workOrderCopy.back;
 }
 
-/** The page maps over this table, so it is the screen's order. */
-export const WORK_ORDER_PAGE = [
-  "nameplate",
-  "exceptions",
-  "status",
-  "lead",
-  "checklist",
-  "execution",
-  "strip",
-  "history",
-  "rest",
-] as const;
-
-export type WorkOrderPagePart = (typeof WORK_ORDER_PAGE)[number];
-
-export type NextPagePart =
+export type PagePart =
   | "title"
   | "cancelled"
   | "exceptions"
@@ -74,23 +59,23 @@ export type NextPagePart =
   | "rest";
 
 /**
- * The new look's page, top to bottom (`DESIGN.md`, *Phones*, "Record,
+ * The record's page, top to bottom (`DESIGN.md`, *Phones*, "Record,
  * order"). A hold leads whether or not the work had started.
  */
-export function nextPageOrder({
+export function pageOrder({
   status,
   unmet,
 }: {
   status: WorkOrderStatus;
   /** How many checks aren't met. */
   unmet: number;
-}): NextPagePart[] {
+}): PagePart[] {
   const cancelled = status === "cancelled";
   const done = status === "complete" || status === "closed";
   const over = done || cancelled;
-  const checks: NextPagePart = unmet > 0 ? "readiness" : "ready";
+  const checks: PagePart = unmet > 0 ? "readiness" : "ready";
   const complete = status === "complete";
-  const lead: NextPagePart[] = over
+  const lead: PagePart[] = over
     ? ["nextStep", "route"]
     : status === "on_hold"
       ? ["hold", "route", checks]

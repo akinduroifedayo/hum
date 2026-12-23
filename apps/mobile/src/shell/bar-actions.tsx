@@ -1,16 +1,7 @@
-import {
-  disabledOpacity,
-  iconSize,
-  phoneSizes,
-  phoneType,
-  radius,
-  spacing,
-} from "@hum/tokens";
+import { iconSize, phoneSizes, phoneType, radius, spacing } from "@hum/tokens";
 import { StyleSheet } from "react-native";
-import { buttonLook } from "../primitives";
+import { ActionButton } from "./action-button";
 import { Icon } from "./icons";
-import { pinnedAction } from "./layout.ts";
-import { NextButton } from "./next-button";
 import { HumText, Press, useShell } from "./ui";
 
 // The actions a record's pinned bar holds, on a work order and a route.
@@ -30,32 +21,31 @@ export function ActivityLink({
   iconOnly?: boolean;
   onPress: () => void;
 }) {
-  const { colors, look, platform } = useShell();
-  const next = look === "next";
-  if (next && !row && !iconOnly)
-    return <NextButton label={label} tone="secondary" onPress={onPress} />;
+  const { colors, platform } = useShell();
+  if (!row && !iconOnly)
+    return <ActionButton label={label} tone="secondary" onPress={onPress} />;
   return (
     <Press
       label={label}
       onPress={onPress}
       pressedStyle={
-        next && row ? { backgroundColor: colors.surfaceElevated } : undefined
+        row ? { backgroundColor: colors.surfaceElevated } : undefined
       }
       style={
         row
           ? [
               styles.activityRow,
               { backgroundColor: colors.surface, borderColor: colors.hairline },
-              next && styles.nextActivity,
+              styles.activity,
             ]
           : iconOnly
             ? [
                 styles.activitySquare,
                 {
                   backgroundColor: colors.surface,
-                  borderColor: next ? colors.hairlineStrong : colors.hairline,
+                  borderColor: colors.hairlineStrong,
                 },
-                next && styles.nextActivity,
+                styles.activity,
               ]
             : styles.activityBar
       }
@@ -65,7 +55,7 @@ export function ActivityLink({
       ) : (
         <HumText
           type="body"
-          text={next ? phoneType[platform].rowTitle : undefined}
+          text={phoneType[platform].rowTitle}
           color={colors.textPrimary}
           style={[styles.strong, row && styles.shrink]}
         >
@@ -98,53 +88,15 @@ export function PinnedAction({
   dimmed?: boolean;
   onPress: (() => void) | undefined;
 }) {
-  const { colors, platform, scheme, motion, look: drawn } = useShell();
-  if (drawn === "next")
-    return (
-      <NextButton
-        label={label}
-        spoken={accessibilityLabel}
-        tone={tone}
-        locked={dimmed}
-        capped
-        onPress={onPress}
-      />
-    );
-  const secondary = buttonLook(colors, scheme, "secondary", "default", motion);
-  const look =
-    tone === "secondary"
-      ? {
-          backgroundColor: secondary.backgroundColor,
-          borderColor: secondary.borderColor,
-          borderWidth: secondary.borderWidth,
-        }
-      : { backgroundColor: colors.ctaPrimaryBg };
   return (
-    <Press
-      label={accessibilityLabel ?? label}
-      largeContentTitle={label}
-      state={dimmed || !onPress ? { disabled: true } : undefined}
+    <ActionButton
+      label={label}
+      spoken={accessibilityLabel}
+      tone={tone}
+      locked={dimmed}
+      capped
       onPress={onPress}
-      style={[
-        styles.pinnedAction,
-        look,
-        {
-          borderRadius: platform === "ios" ? radius.lg : radius.pill,
-          opacity: dimmed || !onPress ? disabledOpacity : 1,
-        },
-      ]}
-    >
-      {/* A bar action keeps one line at its 1.6× cap; a long press shows it whole. */}
-      <HumText
-        type="body-large"
-        color={tone === "secondary" ? secondary.color : colors.ctaPrimaryFg}
-        maxScale={pinnedAction.maxScale}
-        lines={{ normal: 1, large: 1 }}
-        style={styles.pinnedLabel}
-      >
-        {label}
-      </HumText>
-    </Press>
+    />
   );
 }
 
@@ -159,38 +111,13 @@ export function BarPrimary({
   dimmed?: boolean;
   onPress: (() => void) | undefined;
 }) {
-  const { colors, look } = useShell();
-  if (look === "next")
-    return (
-      <NextButton
-        label={label}
-        spoken={spoken}
-        locked={dimmed}
-        onPress={onPress}
-      />
-    );
-  const off = dimmed || !onPress;
   return (
-    <Press
-      label={spoken}
-      state={off ? { disabled: true } : undefined}
+    <ActionButton
+      label={label}
+      spoken={spoken}
+      locked={dimmed}
       onPress={onPress}
-      style={[
-        styles.barPrimary,
-        {
-          backgroundColor: colors.ctaPrimaryBg,
-          opacity: off ? disabledOpacity : 1,
-        },
-      ]}
-    >
-      <HumText
-        type="body-large"
-        color={colors.ctaPrimaryFg}
-        style={styles.strong}
-      >
-        {label}
-      </HumText>
-    </Press>
+    />
   );
 }
 
@@ -208,7 +135,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  nextActivity: {
+  activity: {
     minHeight: phoneSizes.barButton.height,
     borderRadius: phoneSizes.barButton.radius,
     borderWidth: 1,
@@ -221,19 +148,5 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
-  },
-  pinnedAction: {
-    minHeight: pinnedAction.height,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: spacing.md,
-  },
-  pinnedLabel: { fontWeight: "600", textAlign: "center" },
-  barPrimary: {
-    minHeight: pinnedAction.height,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: spacing.md,
   },
 });

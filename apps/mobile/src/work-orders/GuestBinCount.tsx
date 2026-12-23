@@ -6,11 +6,10 @@ import { StyleSheet, View } from "react-native";
 import type { PartsApi } from "../parts/api.ts";
 import { BinCountSheet } from "../parts/BinCountSheet";
 import { stockCopy } from "../parts/copy.ts";
-import { VendorButton } from "../parts/vendor-controls";
 import { HumText, useShell } from "../shell/ui";
-import { Panel } from "./next/kit";
-import { StepButton, StepNote } from "./next/steps-kit";
-import { BinLine, PartLine } from "./next/steps-parts";
+import { Panel } from "./blocks";
+import { BinLine, PartLine } from "./PartCards";
+import { StepButton, StepNote } from "./step-blocks";
 
 const title = t("mobile.work-orders.guestBinCount.title");
 const countState = {
@@ -35,8 +34,7 @@ export function GuestBinCount({
   online: boolean;
   syncedAt?: number | null;
 }) {
-  const { colors, look } = useShell();
-  const next = look === "next";
+  const { colors } = useShell();
   const [confirmed, setConfirmed] = useState<AssignedBinCount | null>(null);
   const [, setReadRevision] = useState(0);
   const [form, setForm] = useState<AssignedBinCount | null>(null);
@@ -82,50 +80,34 @@ export function GuestBinCount({
     setOpening(false);
   };
   return (
-    <View style={next ? styles.nextGroup : styles.group}>
+    <View style={styles.group}>
       <HumText type="title-section" color={colors.textPrimary}>
         {title}
       </HumText>
-      {next ? (
-        <Panel kind="lead">
-          <PartLine name={count.part_name} />
-          <BinLine place={`${count.storeroom_name} · ${count.bin_name}`} />
-          <StepNote
-            icon={
-              pending
-                ? "clock"
-                : count.state === "recorded"
-                  ? "check"
-                  : count.state === "ready"
-                    ? "checklist"
-                    : "alert"
-            }
-          >
-            {state}
-          </StepNote>
-          {count.state === "ready" && !pending ? (
-            <StepButton
-              label={stockCopy.binCount.action}
-              disabled={opening}
-              onPress={() => void open()}
-            />
-          ) : null}
-        </Panel>
-      ) : (
-        <>
-          <HumText type="body" color={colors.textPrimary}>
-            {count.part_name} · {count.storeroom_name} · {count.bin_name}
-          </HumText>
-          <HumText type="body" color={colors.textSecondary}>
-            {state}
-          </HumText>
-          {count.state === "ready" && !pending ? (
-            <VendorButton disabled={opening} onPress={() => void open()}>
-              {stockCopy.binCount.action}
-            </VendorButton>
-          ) : null}
-        </>
-      )}
+      <Panel kind="lead">
+        <PartLine name={count.part_name} />
+        <BinLine place={`${count.storeroom_name} · ${count.bin_name}`} />
+        <StepNote
+          icon={
+            pending
+              ? "clock"
+              : count.state === "recorded"
+                ? "check"
+                : count.state === "ready"
+                  ? "checklist"
+                  : "alert"
+          }
+        >
+          {state}
+        </StepNote>
+        {count.state === "ready" && !pending ? (
+          <StepButton
+            label={stockCopy.binCount.action}
+            disabled={opening}
+            onPress={() => void open()}
+          />
+        ) : null}
+      </Panel>
       {form?.id === count.id ? (
         <BinCountSheet
           siteId={site}
@@ -164,6 +146,5 @@ export function GuestBinCount({
 }
 
 const styles = StyleSheet.create({
-  group: { padding: spacing.md, gap: spacing.sm },
-  nextGroup: { gap: spacing.sm },
+  group: { gap: spacing.sm },
 });

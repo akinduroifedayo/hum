@@ -245,8 +245,7 @@ export function PeopleScreen({
   const rows = list ? filterPeople(list.view.people, query) : [];
   const agentRows = list ? filterAgents(list.view.agents, agentQuery) : [];
   const showAgents = tab === "agents";
-  const background =
-    ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
+  const background = colors.canvas;
   const sites = manageableSites(view);
   const mayAdd = tab === "people" && live && sites.length > 0;
   const top = layers.at(-1);
@@ -287,7 +286,6 @@ export function PeopleScreen({
               <PinnedPrimary
                 label={peopleScreen.addPerson}
                 icon="plus"
-                background={background}
                 onPress={() => push({ kind: "add" })}
               />
             ) : null

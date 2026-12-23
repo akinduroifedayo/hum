@@ -1008,11 +1008,7 @@ export function PurchaseFixtureScreen({
         <PinnedBarScope
           style={{ marginBottom: detailBottom }}
           bar={
-            footerInline ? null : (
-              <PinnedActionBar background={colors.surface}>
-                {controls}
-              </PinnedActionBar>
-            )
+            footerInline ? null : <PinnedActionBar>{controls}</PinnedActionBar>
           }
         >
           {(clearance) => (

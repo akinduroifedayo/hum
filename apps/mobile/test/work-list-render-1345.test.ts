@@ -11,11 +11,11 @@ import { buttonLook } from "../src/primitives.ts";
 import { recordTextMaxScale, rootTitleMaxScale } from "../src/shell/layout.ts";
 import { workOrderCopy } from "../src/work-orders/copy.ts";
 import { formatPhoneDuration } from "../src/work-orders/hold-model.ts";
-import * as list from "../src/work-orders/next/list.ts";
+import * as list from "../src/work-orders/list.ts";
 import { type Drawn, h, mount } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
-// Draws the new look's work list, its row and its filter sheet from their
+// Draws the work list, its row and its filter sheet from their
 // shipped source, at a small phone's width.
 
 const schemes = ["light", "dark"] as const;
@@ -41,7 +41,6 @@ function mounted(
   extra: Record<string, unknown> = {},
 ) {
   const shell = {
-    look: "next",
     platform,
     scheme,
     fontScale,
@@ -58,10 +57,9 @@ function mounted(
       workOrderCopy,
       formatPhoneDuration,
       unbroken: (text: string) => text,
-      useShell: () => shell,
-      useNextShell: () => ({ ...shell, type: phoneType[platform] }),
+      useShell: () => ({ ...shell, type: phoneType[platform] }),
       Animated: { View: "View" },
-      // Measured at the new look's own size, not the role's.
+      // Measured at the size it asks for, not the role's.
       HumText: (p: Record<string, unknown>) =>
         h("HumText", { ...p, style: [p.text, p.style] }),
       recordTextMaxScale,
@@ -72,7 +70,7 @@ function mounted(
       toolIcon: 22,
       ...extra,
     },
-    ["work-orders/next/kit.tsx"],
+    ["work-orders/blocks.tsx"],
   );
 }
 
@@ -125,11 +123,11 @@ const plain: list.WorkRow = {
   spoken: "WO-1, Replace the drive belt",
 };
 const row = (over: Partial<list.WorkRow> = {}, look: Look = {}) =>
-  mounted("work-orders/next/list-row.tsx", "NextWorkRow", look)
+  mounted("work-orders/WorkOrderRow.tsx", "WorkOrderRow", look)
     .show(() => ({ row: { ...plain, ...over }, onPress: () => {} }))
     .at(-1) as Drawn;
 
-describe("a row in the new look", () => {
+describe("a row", () => {
   it("is 12, 22, 2, 24, 12 high and a 1px line, whatever it lacks", () => {
     for (const platform of platforms) {
       const height = (over: Partial<list.WorkRow>) =>
@@ -291,7 +289,7 @@ function page(
   look: Look = {},
   focused: string[] = [],
 ) {
-  const m = mounted("work-orders/next/list-view.tsx", "NextWorkList", look, {
+  const m = mounted("work-orders/WorkOrderList.tsx", "WorkOrderList", look, {
     LargeTitle: ({ text, maxScale }: { text: string; maxScale: number }) =>
       h("HumText", {
         type: "body-large",
@@ -307,9 +305,9 @@ function page(
       return h("View", { ...p, ref: undefined, testID: "field" });
     },
     Tabs: box(44),
-    NextButton: ({ label, onPress }: Record<string, unknown>) =>
+    ActionButton: ({ label, onPress }: Record<string, unknown>) =>
       h("Press", { label, onPress, style: { height: 48 } }),
-    NextWorkRow: box(73),
+    WorkOrderRow: box(73),
     WorkFilterSheet: box(0),
     firstUnrecordedStep: () => ({ number: 4 }),
     workRowOf: (o: { id: string }) => ({ id: o.id }),
@@ -347,7 +345,7 @@ const rowIds = (drawn: Drawn) =>
     .filter((p) => p.props.row)
     .map((p) => (p.props.row as { id: string }).id);
 
-describe("the work list in the new look", () => {
+describe("the work list", () => {
   // The list's clock ticks: a real one would keep this file running.
   beforeEach(() =>
     mock.timers.enable({
@@ -574,7 +572,7 @@ describe("the filter sheet", () => {
     const through = ({ children }: { children: unknown }) =>
       h("View", { children });
     const drawn = mounted(
-      "work-orders/next/list-filter.tsx",
+      "work-orders/WorkFilterSheet.tsx",
       "WorkFilterSheet",
       look,
       {
@@ -590,7 +588,7 @@ describe("the filter sheet", () => {
           bar: unknown;
           children: (bottom: number) => unknown;
         }) => h("View", { children: [children(0), bar] }),
-        NextButton: ({ label, onPress }: Record<string, unknown>) =>
+        ActionButton: ({ label, onPress }: Record<string, unknown>) =>
           h("Press", { label, onPress, style: { height: 56 } }),
       },
     )
@@ -663,21 +661,7 @@ describe("the filter sheet", () => {
 });
 
 describe("the shared parts an empty list and an asset row draw", () => {
-  const part = (
-    file: string,
-    name: string,
-    props: Record<string, unknown>,
-    look: "next" | null,
-    scheme: Scheme = "light",
-  ) => {
-    const shell = {
-      look,
-      platform: "ios",
-      scheme,
-      fontScale: 1,
-      motion: { pressScale: 0.97 },
-      colors: humTheme[scheme],
-    };
+  const part = (file: string, name: string, props: Record<string, unknown>) => {
     return mount(
       {
         platform: "ios",
@@ -688,7 +672,6 @@ describe("the shared parts an empty list and an asset row draw", () => {
       file,
       name,
       {
-        useShell: () => shell,
         typesScreen: {
           crit: (l: string) => `Crit ${l}`,
           notScored: "Not scored",
@@ -697,7 +680,7 @@ describe("the shared parts an empty list and an asset row draw", () => {
         critColors: () => ({}),
         buttonLook,
         secondaryFill: () => ({}),
-        NextButton: ({ label, tone, onPress }: Record<string, unknown>) =>
+        ActionButton: ({ label, tone, onPress }: Record<string, unknown>) =>
           h("Press", { label, tone, onPress, style: { height: 48 } }),
       },
     )
@@ -710,37 +693,27 @@ describe("the shared parts an empty list and an asset row draw", () => {
     ).length;
 
   it("draws an asset's marks as plain words, with no fill or border", () => {
-    for (const scheme of schemes)
-      for (const [name, props, words] of [
-        ["CritChip", { level: "B" }, "Crit B"],
-        ["CritChip", { level: null }, "Not scored"],
-        ["Tag", { label: "Line 2" }, "Line 2"],
-      ] as const) {
-        const drawn = part("asset-types/ui.tsx", name, props, "next", scheme);
-        textOf(drawn, words);
-        assert.equal(filled(drawn), 0, `${name} ${words}`);
-      }
+    for (const [name, props, words] of [
+      ["CritChip", { level: "B" }, "Crit B"],
+      ["CritChip", { level: null }, "Not scored"],
+      ["Tag", { label: "Line 2" }, "Line 2"],
+    ] as const) {
+      const drawn = part("asset-types/ui.tsx", name, props);
+      textOf(drawn, words);
+      assert.equal(filled(drawn), 0, `${name} ${words}`);
+    }
   });
 
-  it("keeps today's filled marks with the switch off", () => {
-    const drawn = part("asset-types/ui.tsx", "Tag", { label: "Line 2" }, null);
-    assert.ok(filled(drawn) > 0);
-  });
-
-  it("gives an empty state the new look's quiet button, today's when off", () => {
+  it("gives an empty state one quiet button", () => {
     let added = 0;
-    const props = {
+    const drawn = part("shell/parts.tsx", "EmptyState", {
       title: "No work orders",
       body: "None yet.",
       action: { label: "New work order", onPress: () => added++ },
-    };
-    const next = part("shell/parts.tsx", "EmptyState", props, "next");
-    const button = pressOf(next, "New work order");
+    });
+    const button = pressOf(drawn, "New work order");
     assert.equal(button.props.tone, "secondary");
     press(button);
-    const today = part("shell/parts.tsx", "EmptyState", props, null);
-    assert.equal(pressOf(today, "New work order").props.tone, undefined);
-    press(pressOf(today, "New work order"));
-    assert.equal(added, 2);
+    assert.equal(added, 1);
   });
 });

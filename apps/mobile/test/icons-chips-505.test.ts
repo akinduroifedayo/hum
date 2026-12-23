@@ -19,41 +19,34 @@ function fn(source: string, name: string): string {
 }
 
 describe("one primary on the work order: Start timer (#638)", () => {
-  const strip = fn(
-    read("../src/work-orders/HoldSection.tsx"),
-    "PhoneTimeStrip",
-  );
+  const strip = fn(read("../src/work-orders/HoldPanel.tsx"), "TimeStrip");
 
-  it("keeps the Marigold primary out of the Time worked strip", () => {
-    assert.doesNotMatch(strip, /ctaPrimaryBg|ctaPrimaryFg/);
+  it("keeps the blue primary out of the Time worked strip", () => {
+    assert.doesNotMatch(strip, /ctaPrimaryBg|ctaPrimaryFg|<PrimaryButton/);
+    assert.doesNotMatch(strip, /<ActionButton/);
   });
 
   it("draws the strip's buttons with the secondary button look", () => {
-    assert.match(strip, /buttonLook\(\s*colors,\s*scheme,\s*"secondary"/);
     const start = strip.indexOf('PhoneTimeStrip.label")');
     assert.ok(start > 0);
-    const press = strip.slice(strip.lastIndexOf("<Press", start), start + 400);
-    assert.match(press, /secondary\.backgroundColor/);
-    assert.match(press, /secondary\.borderColor/);
+    const open = strip.lastIndexOf("<StepButton", start);
+    assert.ok(open > 0);
+    assert.doesNotMatch(strip.slice(open, start + 400), /tone=/);
+    assert.match(
+      fn(read("../src/work-orders/step-blocks.tsx"), "StepButton"),
+      /<ActionButton[^>]*tone="secondary"/,
+    );
   });
 });
 
 describe("a running timer shows the timer icon (#645)", () => {
-  const strip = fn(
-    read("../src/work-orders/HoldSection.tsx"),
-    "PhoneTimeStrip",
-  );
-  const chip = read("../src/work-orders/StatusChip.tsx");
+  const strip = fn(read("../src/work-orders/HoldPanel.tsx"), "TimeStrip");
 
-  it("defines a running-timer chip on the status chip primitive", () => {
-    const running = fn(chip, "TimerRunningChip");
-    assert.match(running, /icon="timer"/);
-    assert.match(running, /<Chip\b/);
-    assert.match(fn(chip, "StatusChip"), /<Chip\b/);
-  });
-
-  it("uses that chip for Running instead of cobalt text", () => {
-    assert.match(strip, /<TimerRunningChip \/>/);
+  it("says Running with the timer icon, not cobalt text", () => {
+    assert.match(
+      strip,
+      /<StatusLine\s+icon=\{person\.running \? "timer" : "pause"\}/,
+    );
     assert.doesNotMatch(strip, /colors\.focus/);
   });
 });

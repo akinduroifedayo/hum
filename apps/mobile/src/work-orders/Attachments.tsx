@@ -33,7 +33,6 @@ import {
 } from "react-native";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { pictureSizeFor } from "../flags/photo.ts";
-import { RowPill } from "../locations/LocationRow";
 import { FullScreenTask, useBottomInset, useTopInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
@@ -49,10 +48,10 @@ import {
   playbackText,
   stoppedText,
 } from "./media.ts";
-import { SyncState } from "./next/steps-activity";
-import { StepNote } from "./next/steps-kit";
 import { phoneLang, phoneRecognizer } from "./speech.ts";
+import { StepNote } from "./step-blocks";
 import type { WorkOrderNode } from "./store.ts";
+import { SyncState } from "./Timeline";
 import {
   logRecorderStartFailure,
   type VoiceEvent,
@@ -126,8 +125,7 @@ export function Attachments({
   /** For the live transcript: without an offline speech model it needs a connection (#408). */
   online?: boolean;
 }) {
-  const { colors, reduceMotion, fontScale, look } = useShell();
-  const next = look === "next";
+  const { colors, reduceMotion, fontScale } = useShell();
   const media = "media" in record ? record.media : null;
   const view =
     "media" in record
@@ -403,16 +401,16 @@ export function Attachments({
     row.pill.reason
       ? () => Alert.alert(row.pill.label, row.pill.reason ?? "")
       : undefined;
-  const tileLook = next && [
-    styles.nextTile,
-    { borderColor: colors.hairlineStrong },
+  const tileLook = [
+    styles.tile,
+    { backgroundColor: colors.surface, borderColor: colors.hairlineStrong },
   ];
   return (
     <View style={styles.group}>
       {heading ? (
         <HumText
-          type={next ? "title-section" : "body"}
-          color={next ? colors.textPrimary : colors.textSecondary}
+          type={"title-section"}
+          color={colors.textPrimary}
           accessibilityRole="header"
         >
           {words.photosAndRecordings}
@@ -437,15 +435,7 @@ export function Attachments({
                       setCamera(true);
                     }
               }
-              style={[
-                styles.tile,
-                {
-                  minHeight: voice ? 80 : 50,
-                  backgroundColor: colors.surface,
-                  borderColor: colors.hairlineStrong,
-                },
-                tileLook,
-              ]}
+              style={tileLook}
             >
               <Icon name="camera" size={22} color={colors.textPrimary} />
               <HumText type="body-large" color={colors.textPrimary}>
@@ -467,18 +457,12 @@ export function Attachments({
             onPressIn={() => voiceEvent("press_in")}
             onPressOut={() => voiceEvent("press_out")}
             style={[
-              styles.tile,
+              tileLook,
               voice && [
                 styles.voiceTile,
                 fontScale >= largeTextScale && styles.voiceTileStacked,
               ],
-              {
-                minHeight: voice ? 56 : 50,
-                backgroundColor: colors.surface,
-                borderColor: recording ? colors.redline : colors.hairlineStrong,
-              },
-              tileLook,
-              next && recording && { borderColor: colors.redline },
+              recording && { borderColor: colors.redline },
             ]}
           >
             {recording ? (
@@ -492,12 +476,7 @@ export function Attachments({
                   {mic.title}
                 </HumText>
                 {mic.detail ? (
-                  <HumText
-                    type="meta"
-                    mono={recording && !next}
-                    tabular={next}
-                    color={colors.textSecondary}
-                  >
+                  <HumText type="meta" tabular color={colors.textSecondary}>
                     {recording ? timer : mic.detail}
                   </HumText>
                 ) : null}
@@ -517,12 +496,7 @@ export function Attachments({
                 ) : null}
               </View>
             ) : (
-              <HumText
-                type="body-large"
-                mono={recording && !next}
-                tabular={next}
-                color={colors.textPrimary}
-              >
+              <HumText type="body-large" tabular color={colors.textPrimary}>
                 {recording ? timer : words.voiceNote}
               </HumText>
             )}
@@ -567,15 +541,9 @@ export function Attachments({
             onReveal?.(e.nativeEvent.layout.y, e.nativeEvent.layout.height)
           }
         >
-          {next ? (
-            <StepNote icon="alert" color={colors.redlineText} polite={false}>
-              {problem}
-            </StepNote>
-          ) : (
-            <HumText type="body" color={colors.redlineText}>
-              {problem}
-            </HumText>
-          )}
+          <StepNote icon="alert" color={colors.redlineText} polite={false}>
+            {problem}
+          </StepNote>
         </View>
       ) : null}
       {media && photos.length > 0 ? (
@@ -625,17 +593,9 @@ export function Attachments({
                     <Icon name="camera" size={22} color={colors.textMuted} />
                   </View>
                 )}
-                {next ? (
-                  <View style={styles.nextState}>
-                    <SyncState {...row.pill} onPress={showReason(row)} />
-                  </View>
-                ) : (
-                  <RowPill
-                    pill={row.pill}
-                    icon={row.pill.tone === "slate" ? "image-off" : undefined}
-                    onPress={showReason(row)}
-                  />
-                )}
+                <View style={styles.state}>
+                  <SyncState {...row.pill} onPress={showReason(row)} />
+                </View>
                 <MissingLines row={row} style={styles.missingUnderThumb} />
               </View>
             );
@@ -647,7 +607,6 @@ export function Attachments({
           style={[
             styles.box,
             { backgroundColor: colors.surface, borderColor: colors.hairline },
-            next && styles.nextBox,
           ]}
         >
           {recordings.map((row, i) => {
@@ -724,8 +683,7 @@ function RecordingRow({
   onSeek: (ms: number) => void;
   showReason?: () => void;
 }) {
-  const { colors, fontScale, look } = useShell();
-  const next = look === "next";
+  const { colors, fontScale } = useShell();
   const [fromHum, setFromHum] = useState<number[] | null>(null);
   const [scrubMs, setScrubMs] = useState<number | null>(null);
   const wantsHum = row.mayPlay && row.verified && row.peaks === null;
@@ -776,18 +734,11 @@ function RecordingRow({
   // the label and pill under it, the pill wrapping under the label when
   // both don't fit.
   const banded = wave !== null && large;
-  const pill = next ? (
+  const pill = (
     <SyncState
       {...row.pill}
       icon={row.pill.tone === "slate" ? "mic-off" : undefined}
       onPress={showReason}
-    />
-  ) : (
-    <RowPill
-      pill={row.pill}
-      icon={row.pill.tone === "slate" ? "mic-off" : undefined}
-      onPress={showReason}
-      fit={large}
     />
   );
   const labelText = (
@@ -798,12 +749,7 @@ function RecordingRow({
           : words.voiceNote}
       </HumText>
       {row.playRestricted || wave ? null : (
-        <HumText
-          type="meta"
-          mono={!next}
-          tabular={next}
-          color={colors.textSecondary}
-        >
+        <HumText type="meta" tabular color={colors.textSecondary}>
           {time}
         </HumText>
       )}
@@ -814,7 +760,7 @@ function RecordingRow({
       style={[
         styles.recording,
         !first && {
-          borderTopWidth: next ? 1 : StyleSheet.hairlineWidth,
+          borderTopWidth: 1,
           borderTopColor: colors.hairline,
         },
       ]}
@@ -849,8 +795,7 @@ function RecordingRow({
           // taking the rest of it and wrapping between words, never past the card.
           <HumText
             type="meta"
-            mono={!next}
-            tabular={next}
+            tabular
             color={colors.textSecondary}
             style={styles.timeBeside}
             importantForAccessibility="no"
@@ -881,8 +826,7 @@ function RecordingRow({
                 {wave}
                 <HumText
                   type="meta"
-                  mono={!next}
-                  tabular={next}
+                  tabular
                   color={colors.textSecondary}
                   importantForAccessibility="no"
                   accessibilityElementsHidden
@@ -1098,16 +1042,11 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: spacing.sm,
     paddingHorizontal: spacing.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.md,
-  },
-  nextTile: {
     minHeight: phoneSizes.barButton.height,
     borderWidth: 1,
     borderRadius: phoneSizes.check.buttonRadius,
   },
-  nextState: { maxWidth: 120 },
-  nextBox: { borderWidth: 1, borderRadius: phoneSizes.card.radius },
+  state: { maxWidth: 120 },
   dot: { width: 10, height: 10, borderRadius: radius.pill },
   thumbs: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   thumbSlot: { gap: spacing.unit, alignItems: "flex-start" },
@@ -1120,9 +1059,9 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   box: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.md,
     overflow: "hidden",
+    borderWidth: 1,
+    borderRadius: phoneSizes.card.radius,
   },
   row: {
     flexDirection: "row",

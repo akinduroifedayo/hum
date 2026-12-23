@@ -156,8 +156,7 @@ function LineRow({
   line: CostLine;
   onCorrect?: (line: CostLine) => void;
 }) {
-  const { colors, fontScale, look } = useShell();
-  const next = look === "next";
+  const { colors, fontScale } = useShell();
   const detail =
     line.kind === "labour"
       ? [
@@ -241,8 +240,7 @@ function LineRow({
       ) : (
         <HumText
           type="body"
-          mono={!next}
-          tabular={next}
+          tabular
           color={colors.textPrimary}
           style={{
             fontVariant: ["tabular-nums"],
@@ -391,8 +389,7 @@ function StripGroup({
   columns: 1 | 2;
   cells: readonly ReactNode[];
 }) {
-  const { colors, look } = useShell();
-  const next = look === "next";
+  const { colors } = useShell();
   const rows: ReactNode[][] = [];
   for (let i = 0; i < cells.length; i += columns)
     rows.push(cells.slice(i, i + columns));
@@ -401,23 +398,16 @@ function StripGroup({
     <View
       style={[
         styles.group,
-        next && styles.nextGroup,
         { backgroundColor: colors.surface, borderColor: colors.hairline },
       ]}
     >
       {rows.map((row, r) => (
         <Fragment key={r}>
-          {r > 0 ? (
-            <View style={[styles.rowLine, next && styles.nextRowLine, line]} />
-          ) : null}
+          {r > 0 ? <View style={[styles.rowLine, line]} /> : null}
           <View style={styles.row}>
             {row.map((cell, c) => (
               <Fragment key={c}>
-                {c > 0 ? (
-                  <View
-                    style={[styles.cellLine, next && styles.nextCellLine, line]}
-                  />
-                ) : null}
+                {c > 0 ? <View style={[styles.cellLine, line]} /> : null}
                 {cell}
               </Fragment>
             ))}
@@ -444,8 +434,7 @@ export function CostReadout({
   /** Set only when this reader may correct other lines, online (rule 5). */
   onCorrect?: (line: CostLine) => void;
 }) {
-  const { colors, fontScale, platform, look } = useShell();
-  const next = look === "next";
+  const { colors, fontScale, platform } = useShell();
   const { width: windowWidth } = useWindowDimensions();
   const [selected, setSelected] = useState<CostKindName | null>(null);
   const key = state?.key;
@@ -483,12 +472,7 @@ export function CostReadout({
           accessibilityState={{ busy: true }}
           style={{ gap: 12 }}
         >
-          <HumText
-            type="readout-total"
-            mono={!next}
-            tabular={next}
-            color={colors.textSecondary}
-          >
+          <HumText type="readout-total" tabular color={colors.textSecondary}>
             —
           </HumText>
           <View
@@ -555,12 +539,7 @@ export function CostReadout({
     <View style={{ gap: 12, paddingVertical: 12 }}>
       <CostTitle />
       <View>
-        <HumText
-          type="readout-total"
-          mono={!next}
-          tabular={next}
-          color={colors.textPrimary}
-        >
+        <HumText type="readout-total" tabular color={colors.textPrimary}>
           {`${readout.currency} ${readout.total}`}
         </HumText>
         {readout.excludes_labour ? (
@@ -624,8 +603,7 @@ export function CostReadout({
               </View>
               <HumText
                 type="body-large"
-                mono={!next}
-                tabular={next}
+                tabular
                 color={cell.zero ? colors.textSecondary : colors.textPrimary}
               >
                 {amount}
@@ -682,16 +660,13 @@ const styles = StyleSheet.create({
   },
   // Matches the inset group of Section in asset-types/ui.
   group: {
-    borderRadius: radius.sheet,
-    borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
+    borderRadius: phoneSizes.card.radius,
+    borderWidth: 1,
   },
-  nextGroup: { borderRadius: phoneSizes.card.radius, borderWidth: 1 },
   row: { flexDirection: "row" },
-  rowLine: { height: StyleSheet.hairlineWidth },
-  nextRowLine: { height: 1 },
-  cellLine: { width: StyleSheet.hairlineWidth },
-  nextCellLine: { width: 1 },
+  rowLine: { height: 1 },
+  cellLine: { width: 1 },
   cell: {
     flex: 1,
     minHeight: 48,

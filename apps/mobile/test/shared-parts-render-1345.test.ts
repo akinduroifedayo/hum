@@ -5,19 +5,17 @@ import {
   type NativePlatform,
   phoneType,
   type Scheme,
-  themeForScheme,
 } from "@hum/tokens";
 import { buttonLook, lockedButton } from "../src/primitives.ts";
 import { type Drawn, h, mount } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
-// Draws the new look's shared pieces from their shipped source.
+// Draws the shared pieces from their shipped source.
 
 const schemes = ["light", "dark"] as const;
 const platforms = ["ios", "android"] as const;
 
-const nextShell = (platform: NativePlatform, scheme: Scheme) => ({
-  look: "next",
+const shellOf = (platform: NativePlatform, scheme: Scheme) => ({
   platform,
   scheme,
   fontScale: 1,
@@ -39,7 +37,7 @@ function draw(
     extra?: Record<string, unknown>;
   } = {},
 ): Drawn {
-  const shell = nextShell(platform, scheme);
+  const shell = shellOf(platform, scheme);
   return mount(
     {
       platform,
@@ -50,8 +48,7 @@ function draw(
     file,
     name,
     {
-      useShell: () => shell,
-      useNextShell: () => ({ ...shell, type: phoneType[platform] }),
+      useShell: () => ({ ...shell, type: phoneType[platform] }),
       ...extra,
     },
   )
@@ -62,64 +59,7 @@ function draw(
 const styleOf = (part: Drawn["parts"][number] | undefined) =>
   Object.assign({}, ...[part?.props.style].flat(9).filter(Boolean));
 
-describe("the look providers", () => {
-  function provided(
-    name: "NextLook" | "TodayLook",
-    around: "today" | "next",
-    { built, on }: { built: boolean; on?: boolean },
-  ) {
-    const values: { look: string; colors: unknown }[] = [];
-    const drawn = draw(
-      "shell/ui.tsx",
-      name,
-      { on, children: h("View", { testID: "inside" }) },
-      {
-        extra: {
-          nextLookOn: built,
-          useShell: () =>
-            around === "next"
-              ? nextShell("ios", "light")
-              : {
-                  ...nextShell("ios", "light"),
-                  look: "today",
-                  colors: humTheme.light,
-                },
-          ShellContext: {
-            Provider: (props: {
-              value: { look: string; colors: unknown };
-              children: unknown;
-            }) => {
-              values.push(props.value);
-              return h("View", { children: props.children });
-            },
-          },
-        },
-      },
-    );
-    assert.ok(drawn.parts.some((p) => p.props.testID === "inside"));
-    return values.at(-1);
-  }
-
-  it("changes nothing in a build that leaves the look off", () => {
-    assert.equal(provided("NextLook", "today", { built: false }), undefined);
-    assert.equal(provided("TodayLook", "today", { built: false }), undefined);
-  });
-
-  it("gives the new look, today's while it is not on, and today's again inside", () => {
-    const next = provided("NextLook", "today", { built: true });
-    assert.equal(next?.look, "next");
-    assert.deepEqual(next?.colors, humTheme.light);
-    // Home shares the Work tab's provider, with `on` false.
-    const home = provided("NextLook", "today", { built: true, on: false });
-    assert.equal(home?.look, "today");
-    assert.deepEqual(home?.colors, humTheme.light);
-    const inside = provided("TodayLook", "next", { built: true });
-    assert.equal(inside?.look, "today");
-    assert.deepEqual(inside?.colors, themeForScheme("light"));
-  });
-});
-
-describe("the new look's pinned bar", () => {
+describe("the pinned bar", () => {
   it("is the solid sheet colour with a 1px line, and no blur or fade", () => {
     for (const platform of platforms)
       for (const scheme of schemes) {
@@ -127,7 +67,6 @@ describe("the new look's pinned bar", () => {
           "shell/pinned-bar.tsx",
           "PinnedActionBar",
           {
-            background: "#123456",
             children: h("View", { style: { height: 56 } }),
           },
           {
@@ -137,12 +76,6 @@ describe("the new look's pinned bar", () => {
               useBottomInset: () => 34,
               BarScope: {},
               useContext: () => ({ keyboard: false }),
-              AccessibilityInfo: {
-                isReduceTransparencyEnabled: () => new Promise(() => {}),
-                addEventListener: () => ({ remove() {} }),
-              },
-              BlurView: () => assert.fail("no blur"),
-              Svg: () => assert.fail("no fade"),
             },
           },
         );
@@ -155,14 +88,14 @@ describe("the new look's pinned bar", () => {
   });
 });
 
-describe("the new look's button", () => {
+describe("the action button", () => {
   const button = (
     props: Record<string, unknown>,
     options?: Parameters<typeof draw>[3],
   ) => {
     const drawn = draw(
-      "shell/next-button.tsx",
-      "NextButton",
+      "shell/action-button.tsx",
+      "ActionButton",
       { label: "Start work", onPress: () => {}, ...props },
       {
         ...options,
@@ -208,8 +141,8 @@ describe("the new look's button", () => {
   });
 });
 
-describe("the new look's kit", () => {
-  const kit = "work-orders/next/kit.tsx";
+describe("the work screens' blocks", () => {
+  const kit = "work-orders/blocks.tsx";
 
   it("writes a status as an icon and a word, with no fill", () => {
     const drawn = draw(kit, "StatusLine", {

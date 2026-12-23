@@ -30,10 +30,10 @@ import { Section } from "../asset-types/ui";
 import { switchLook } from "../primitives.ts";
 import { Icon } from "../shell/icons";
 import { SkeletonBars } from "../shell/states";
-import { HumText, Press, RecordTag, TodayLook, useShell } from "../shell/ui";
+import { HumText, Press, RecordTag, useShell } from "../shell/ui";
 import { Banner, PageTitle, useArrivalFocus } from "../sites/ui";
-import { Panel, PanelRow } from "../work-orders/next/kit";
-import { Lane } from "../work-orders/next/steps-kit";
+import { Panel, PanelRow } from "../work-orders/blocks";
+import { Lane } from "../work-orders/step-blocks";
 import type { DocumentsApi } from "./api.ts";
 import { UploadDocumentForm } from "./DocumentForms";
 import { DocumentsBar, useDocumentsAccess } from "./DocumentsEntry";
@@ -117,7 +117,7 @@ export function WorkOrderDocumentsEntry({
   status: string;
 }) {
   const access = useDocumentsAccess();
-  const { colors, reduceMotion, look } = useShell();
+  const { colors, reduceMotion } = useShell();
   const saved = useSavedDocuments(workOrderId);
   const [answer, setAnswer] = useState<WorkOrderDocuments | null>(null);
   const [failed, setFailed] = useState(false);
@@ -353,34 +353,25 @@ export function WorkOrderDocumentsEntry({
 
   return (
     <>
-      {look === "next" ? (
-        <Panel>
-          <PanelRow
-            label={[copy.entry, detail].filter(Boolean).join(", ")}
-            onPress={openList}
-          >
-            <Lane icon="document-file" />
-            <View style={styles.entryWords}>
-              <HumText type="body-large" color={colors.textPrimary}>
-                {copy.entry}
-              </HumText>
-              {detail ? (
-                <HumText type="body" tabular color={colors.textSecondary}>
-                  {detail}
-                </HumText>
-              ) : null}
-            </View>
-            <Lane icon="chevron-right" size={iconSize.small} />
-          </PanelRow>
-        </Panel>
-      ) : (
-        <DocumentRow
-          icon="file"
-          title={copy.entry}
-          detail={detail}
+      <Panel>
+        <PanelRow
+          label={[copy.entry, detail].filter(Boolean).join(", ")}
           onPress={openList}
-        />
-      )}
+        >
+          <Lane icon="document-file" />
+          <View style={styles.entryWords}>
+            <HumText type="body-large" color={colors.textPrimary}>
+              {copy.entry}
+            </HumText>
+            {detail ? (
+              <HumText type="body" tabular color={colors.textSecondary}>
+                {detail}
+              </HumText>
+            ) : null}
+          </View>
+          <Lane icon="chevron-right" size={iconSize.small} />
+        </PanelRow>
+      </Panel>
       {route ? (
         <Modal
           visible
@@ -388,38 +379,36 @@ export function WorkOrderDocumentsEntry({
           onRequestClose={back}
           presentationStyle="fullScreen"
         >
-          <TodayLook>
-            <DocumentsPage>
-              {/* The pushed-screen standard (#672 #673): back to the screen
+          <DocumentsPage>
+            {/* The pushed-screen standard (#672 #673): back to the screen
                   underneath. The title stays in the content on both
                   platforms; the bar holds Back and the sync pill (#717). */}
-              <DocumentsBar
-                back={{
-                  label: routes.length > 1 ? title(routes.at(-2)) : code,
-                  disabled: busy,
-                  onPress: back,
-                }}
-              />
-              <ScrollView
-                key={`${route.kind}:${"id" in route ? route.id : ""}`}
-                contentContainerStyle={documentStyles.content}
-                keyboardShouldPersistTaps="handled"
-                refreshControl={
-                  route.kind === "list" && online ? (
-                    <RefreshControl
-                      refreshing={loading && answer !== null}
-                      onRefresh={() => refresh()}
-                    />
-                  ) : undefined
-                }
-              >
-                <PageTitle maxScale={2} ref={arrival.title}>
-                  {title()}
-                </PageTitle>
-                {content()}
-              </ScrollView>
-            </DocumentsPage>
-          </TodayLook>
+            <DocumentsBar
+              back={{
+                label: routes.length > 1 ? title(routes.at(-2)) : code,
+                disabled: busy,
+                onPress: back,
+              }}
+            />
+            <ScrollView
+              key={`${route.kind}:${"id" in route ? route.id : ""}`}
+              contentContainerStyle={documentStyles.content}
+              keyboardShouldPersistTaps="handled"
+              refreshControl={
+                route.kind === "list" && online ? (
+                  <RefreshControl
+                    refreshing={loading && answer !== null}
+                    onRefresh={() => refresh()}
+                  />
+                ) : undefined
+              }
+            >
+              <PageTitle maxScale={2} ref={arrival.title}>
+                {title()}
+              </PageTitle>
+              {content()}
+            </ScrollView>
+          </DocumentsPage>
         </Modal>
       ) : null}
     </>

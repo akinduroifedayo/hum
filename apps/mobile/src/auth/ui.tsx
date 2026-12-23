@@ -1,8 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import { humMarkTiles, spokenText } from "@hum/session";
 import {
-  controlHeight,
-  disabledOpacity,
   iconSize,
   nativeMonoFallback,
   nativeTextStyle,
@@ -20,12 +18,10 @@ import {
   type RefObject,
   useCallback,
   useContext,
-  useEffect,
   useRef,
   useState,
 } from "react";
 import {
-  ActivityIndicator,
   type HostInstance,
   KeyboardAvoidingView,
   ScrollView,
@@ -37,13 +33,13 @@ import {
   View,
   type ViewInstance,
 } from "react-native";
-import { buttonLook, segmentedLook, segmentsStack } from "../primitives.ts";
+import { segmentedLook, segmentsStack } from "../primitives.ts";
+import { ActionButton } from "../shell/action-button";
 import { header as shellCopy } from "../shell/copy.ts";
 import { Screen } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale, tipClose, touchTarget } from "../shell/layout.ts";
 import { HumMarkTile } from "../shell/mark";
-import { NextButton } from "../shell/next-button";
 import {
   PinnedActionBar,
   PinnedBarScope,
@@ -78,11 +74,9 @@ const GroupView = createContext<RefObject<ViewInstance | null> | null>(null);
 /** Below the status bar: room for a native navigation bar above the mark tile. */
 const markTop = spacing["3xl"] + spacing.xl;
 
-/** The auth screens' background: iOS grouped canvas, Android elevated surface (dark: canvas). */
+/** The ground every page sits on, on both phones. */
 export function useBackground(): string {
-  const { colors, platform, scheme } = useShell();
-  if (scheme === "dark" || platform === "ios") return colors.canvas;
-  return colors.surfaceElevated;
+  return useShell().colors.canvas;
 }
 
 export function Mark() {
@@ -104,7 +98,6 @@ export function PrimaryButton({
   loadingLabel,
   loading = false,
   disabled = false,
-  gloved = false,
   tone = "primary",
   onPress,
 }: {
@@ -113,7 +106,6 @@ export function PrimaryButton({
   loadingLabel?: string;
   loading?: boolean;
   disabled?: boolean;
-  gloved?: boolean;
   /**
    * `destructive` is the redline fill for an action that ends something;
    * `secondary` is the standard secondary, which AI confirms use.
@@ -121,62 +113,16 @@ export function PrimaryButton({
   tone?: "primary" | "secondary" | "destructive";
   onPress: () => void;
 }) {
-  const { colors, platform, scheme, motion, look: drawn } = useShell();
-  const ios = platform === "ios";
   const shown = loading && loadingLabel ? loadingLabel : label;
-  if (drawn === "next")
-    return (
-      <NextButton
-        label={shown}
-        leading={leading}
-        tone={tone}
-        disabled={disabled}
-        busy={loading}
-        onPress={onPress}
-      />
-    );
-  const destructive = tone === "destructive";
-  const secondary = buttonLook(colors, scheme, "secondary", "default", motion);
-  const fg =
-    tone === "secondary"
-      ? secondary.color
-      : !destructive
-        ? colors.ctaPrimaryFg
-        : scheme === "dark"
-          ? colors.inverseBg
-          : colors.textOnFill;
   return (
-    <Press
+    <ActionButton
       label={shown}
-      state={{ disabled: disabled || loading, busy: loading }}
-      onPress={disabled || loading ? undefined : onPress}
-      style={[
-        styles.primary,
-        {
-          minHeight: gloved
-            ? controlHeight.native.button
-            : look[platform].primary,
-          borderRadius: ios ? radius.lg : radius.pill,
-          backgroundColor: destructive
-            ? colors.redline
-            : tone === "secondary"
-              ? secondary.backgroundColor
-              : colors.ctaPrimaryBg,
-          opacity: disabled ? disabledOpacity : 1,
-        },
-        tone === "secondary"
-          ? {
-              borderColor: secondary.borderColor,
-              borderWidth: secondary.borderWidth,
-            }
-          : null,
-      ]}
-    >
-      {loading ? <ActivityIndicator size="small" color={fg} /> : leading}
-      <HumText type="body-large" color={fg} style={styles.strong}>
-        {shown}
-      </HumText>
-    </Press>
+      leading={leading}
+      tone={tone}
+      disabled={disabled}
+      busy={loading}
+      onPress={onPress}
+    />
   );
 }
 
@@ -198,15 +144,9 @@ export function TextButton({
   /** `neutral` for `Back`, which leaves rather than acts. */
   tone?: "link" | "neutral";
 }) {
-  const { colors, platform, look: drawn } = useShell();
+  const { colors, platform } = useShell();
   const form = useFormLook();
-  const next = drawn === "next";
-  const fg =
-    tone === "neutral" || (next && disabled)
-      ? colors.textMuted
-      : drawn === "next"
-        ? colors.link
-        : colors.textPrimary;
+  const fg = tone === "neutral" || disabled ? colors.textMuted : colors.link;
   return (
     <Press
       label={accessibilityLabel}
@@ -217,7 +157,7 @@ export function TextButton({
         styles.textButton,
         {
           minHeight: touchTarget[platform].size,
-          opacity: disabled && !next ? disabledOpacity : form.opacity,
+          opacity: form.opacity,
         },
         align === "center"
           ? styles.middle
@@ -320,7 +260,6 @@ export function AuthFrame({
             <PinnedBarScope
               bar={
                 <PinnedActionBar
-                  background={background}
                   style={[
                     styles.bar,
                     {
@@ -608,8 +547,7 @@ export function FieldGroup({
   /** iOS: an action at the end of the messages under the group, as `Use Hum Cloud`. */
   aside?: ReactNode;
 }) {
-  const { colors, platform, scheme, look: drawn } = useShell();
-  const next = drawn === "next";
+  const { colors, platform } = useShell();
   const wrap = useRef<ViewInstance>(null);
   const rows = Children.toArray(children).filter(isValidElement);
   if (platform === "android")
@@ -629,14 +567,8 @@ export function FieldGroup({
             styles.group,
             {
               backgroundColor: colors.surface,
-              borderColor: invalid
-                ? colors.redline
-                : next
-                  ? colors.controlLine
-                  : scheme === "dark"
-                    ? colors.hairline
-                    : "transparent",
-              borderWidth: invalid || next ? 1 : StyleSheet.hairlineWidth,
+              borderColor: invalid ? colors.redline : colors.controlLine,
+              borderWidth: 1,
             },
           ]}
         >
@@ -705,9 +637,8 @@ export function Field({
   editable,
   ...input
 }: FieldProps) {
-  const { colors, platform, fontScale, look: drawn } = useShell();
-  const next = drawn === "next";
-  const outline = next ? colors.controlLine : colors.hairlineStrong;
+  const { colors, platform, fontScale } = useShell();
+  const outline = colors.controlLine;
   const [focused, setFocused] = useState(false);
   const red = Boolean(error) || Boolean(invalid);
   const form = useFormLook();
@@ -757,12 +688,8 @@ export function Field({
           paddingHorizontal: spacing.md,
           minHeight: touchTarget[platform].size,
           borderRadius: radius.md,
-          borderWidth: focused || next ? 1 : StyleSheet.hairlineWidth,
-          borderColor: focused
-            ? colors.focus
-            : next
-              ? colors.controlLine
-              : colors.hairline,
+          borderWidth: 1,
+          borderColor: focused ? colors.focus : colors.controlLine,
           backgroundColor: colors.surface,
           opacity: form.opacity,
         }}
@@ -1008,7 +935,7 @@ export function ChoiceField({
   highlighted?: boolean;
   onPress: () => void;
 }) {
-  const { colors, platform, fontScale, look: drawn } = useShell();
+  const { colors, platform, fontScale } = useShell();
   const form = useFormLook();
   const press = form.pressable ? onPress : undefined;
   if (platform === "ios" && stacked)
@@ -1094,9 +1021,7 @@ export function ChoiceField({
               ? colors.redline
               : highlighted
                 ? colors.focus
-                : drawn === "next"
-                  ? colors.controlLine
-                  : colors.hairlineStrong,
+                : colors.controlLine,
             borderWidth: error || highlighted ? 2 : 1,
             backgroundColor: colors.surface,
           },
@@ -1148,8 +1073,8 @@ export function SegmentedField<T extends string>({
   value: T;
   onChange: (value: T) => void;
 }) {
-  const { colors, platform, scheme, look: drawn } = useShell();
-  const seg = segmentedLook(colors, scheme, platform, drawn);
+  const { colors, platform, scheme } = useShell();
+  const seg = segmentedLook(colors, scheme, platform);
   const ios = platform === "ios";
   const form = useFormLook();
   const fit = useSegmentStack({
@@ -1163,7 +1088,6 @@ export function SegmentedField<T extends string>({
         count: choices.length,
         look: seg,
         padX: spacing.md,
-        mark: 18 + spacing.sm,
       }),
   });
   // #803: a word that can't fit its segment stacks the list, never splits.
@@ -1187,15 +1111,12 @@ export function SegmentedField<T extends string>({
           {
             minHeight: seg.minHeight,
             padding: seg.padding,
-            borderRadius:
-              stacked && seg.material ? radius.md : seg.borderRadius,
-            borderWidth: seg.borderWidth,
-            borderColor: seg.borderColor,
+            borderRadius: seg.borderRadius,
             backgroundColor: seg.trackColor,
           },
         ]}
       >
-        {choices.map((choice, i) => {
+        {choices.map((choice) => {
           const chosen = choice.value === value;
           return (
             <Press
@@ -1215,18 +1136,9 @@ export function SegmentedField<T extends string>({
                 {
                   borderRadius: seg.segmentRadius,
                   backgroundColor: chosen ? seg.chosenColor : undefined,
-                  boxShadow: chosen ? seg.chosenShadow : undefined,
                 },
-                seg.material && i > 0
-                  ? stacked
-                    ? { borderTopWidth: 1, borderTopColor: seg.borderColor }
-                    : { borderLeftWidth: 1, borderLeftColor: seg.borderColor }
-                  : null,
               ]}
             >
-              {seg.material && chosen ? (
-                <Icon name="check" size={18} color={colors.textPrimary} />
-              ) : null}
               <HumText
                 type="body-large"
                 color={chosen ? colors.textPrimary : colors.textSecondary}
@@ -1355,13 +1267,6 @@ const styles = StyleSheet.create({
   scroll: { paddingBottom: spacing["2xl"], gap: spacing.md },
   titleBlock: { gap: spacing.sm },
   bar: { gap: spacing.md },
-  primary: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-  },
   textButton: {
     justifyContent: "center",
     paddingHorizontal: spacing.sm,

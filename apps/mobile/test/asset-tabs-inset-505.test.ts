@@ -6,7 +6,8 @@ import { frame } from "./yoga-style.ts";
 
 // #505 (Ink, after #810): the asset page's `Details / Activity · N` control
 // keeps the 16pt page margin on both sides at every text size on iOS, as the
-// rest of the page does. Android's Material tabs stay edge to edge.
+// rest of the page does. Since #1345 Android draws the same tray, so it keeps
+// the margin too.
 
 const scales = [1, 1.5, 2, 2.4, 3.12];
 const widths = [393, 320];
@@ -51,20 +52,15 @@ function draw(platform: World["platform"], scale: number, width: number) {
 }
 
 describe("asset page Details / Activity control fits the page (#505)", () => {
-  for (const width of widths)
-    for (const scale of scales)
-      it(`iOS keeps the 16pt margins at ${scale}× in ${width}pt`, () => {
-        const { left, right } = draw("ios", scale, width);
-        assert.ok(left >= margin - 0.01, `left edge at ${left.toFixed(1)}`);
-        assert.ok(
-          right <= width - margin + 0.01,
-          `right edge at ${right.toFixed(1)} of ${width}`,
-        );
-      });
-
-  it("Android tabs run edge to edge", () => {
-    const { left, right } = draw("android", 1, 393);
-    assert.ok(left < 0.01, `left edge at ${left.toFixed(1)}`);
-    assert.ok(right > 393 - 0.01, `right edge at ${right.toFixed(1)}`);
-  });
+  for (const platform of ["ios", "android"] as const)
+    for (const width of widths)
+      for (const scale of scales)
+        it(`${platform} keeps the 16pt margins at ${scale}× in ${width}pt`, () => {
+          const { left, right } = draw(platform, scale, width);
+          assert.ok(left >= margin - 0.01, `left edge at ${left.toFixed(1)}`);
+          assert.ok(
+            right <= width - margin + 0.01,
+            `right edge at ${right.toFixed(1)} of ${width}`,
+          );
+        });
 });

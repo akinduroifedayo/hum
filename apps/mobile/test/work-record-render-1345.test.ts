@@ -1,14 +1,19 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { t } from "@hum/i18n/mobile";
-import { workOrderStatusLabels } from "@hum/session";
+import { spokenText, workOrderStatusLabels } from "@hum/session";
 import {
   humTheme,
   type NativePlatform,
   phoneSizes,
   phoneType,
 } from "@hum/tokens";
-import { buttonLook, dotsAtLineEnd, lockedButton } from "../src/primitives.ts";
+import {
+  buttonLook,
+  dotsAtLineEnd,
+  dottedText,
+  lockedButton,
+} from "../src/primitives.ts";
 import type { SyncState } from "../src/shell/sync.ts";
 import {
   checklistCopy,
@@ -16,19 +21,19 @@ import {
   workOrderCopy,
 } from "../src/work-orders/copy.ts";
 import {
-  type NextCheck,
+  type CheckLine,
   steadyOrder,
-} from "../src/work-orders/next/readiness-model.ts";
+} from "../src/work-orders/readiness-lines.ts";
 import {
   type RecordFact,
   recordBarControls,
   recordBarFit,
-} from "../src/work-orders/next/record-model.ts";
-import { statusColor } from "../src/work-orders/next/status.ts";
+} from "../src/work-orders/record-view.ts";
+import { statusColor } from "../src/work-orders/status-color.ts";
 import { type Drawn, h, mount } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
-// Draws the new look's record pieces from their shipped source.
+// Draws the record's pieces from their shipped source.
 
 const platforms = ["ios", "android"] as const;
 const synced: SyncState = { kind: "synced", ago: "just-now" };
@@ -46,7 +51,6 @@ function mounted(
   { platform = "ios", fontScale = 1, width = 358, sync = synced }: Look = {},
 ) {
   const shell = {
-    look: "next",
     platform,
     scheme: "light",
     fontScale,
@@ -76,13 +80,14 @@ function mounted(
       lockedButton,
       buttonWidth: 108,
       dotsAtLineEnd,
+      dottedText,
+      spokenText,
       unbroken: (text: string) => text,
       Children,
       Fragment: "Fragment",
       isValidElement: (c: unknown) => typeof c === "object" && c !== null,
-      useShell: () => shell,
-      useNextShell: () => ({ ...shell, type: phoneType[platform] }),
-      // Measured at the new look's own size, not the role's.
+      useShell: () => ({ ...shell, type: phoneType[platform] }),
+      // Measured at the size it asks for, not the role's.
       HumText: (p: Record<string, unknown>) =>
         h("HumText", { ...p, style: [p.text, p.style] }),
       LargeTitle: (p: Record<string, unknown>) =>
@@ -106,10 +111,10 @@ function mounted(
         }),
     },
     [
-      "work-orders/next/kit.tsx",
-      "work-orders/next/steps-kit.tsx",
-      "work-orders/next/record-bar.tsx",
-      "shell/next-button.tsx",
+      "work-orders/blocks.tsx",
+      "work-orders/step-blocks.tsx",
+      "work-orders/RecordBar.tsx",
+      "shell/action-button.tsx",
     ],
   );
 }
@@ -139,10 +144,10 @@ const at = (part: Part) => {
 };
 
 const check = (
-  name: NextCheck["check"],
+  name: CheckLine["check"],
   label: string,
-  over: Partial<NextCheck> = {},
-): NextCheck => ({
+  over: Partial<CheckLine> = {},
+): CheckLine => ({
   check: name,
   label,
   met: false,
@@ -182,7 +187,7 @@ const panel = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 const readiness = (look?: Look) =>
-  mounted("work-orders/next/readiness.tsx", "ReadinessPanel", look);
+  mounted("work-orders/ReadinessPanel.tsx", "ReadinessPanel", look);
 
 describe("the readiness panel", () => {
   it("gives every check 64 or more, and its buttons one width and right edge", () => {
@@ -278,7 +283,7 @@ describe("the record's top bar", () => {
       ask: false,
       more: true,
     });
-    const drawn = mounted("work-orders/next/record-bar.tsx", "RecordBar", {
+    const drawn = mounted("work-orders/RecordBar.tsx", "RecordBar", {
       ...look,
       width,
     })
@@ -325,7 +330,7 @@ describe("the record's top bar", () => {
 
 describe("the record's top", () => {
   const title = (code: { text: string; given: boolean } | null) =>
-    mounted("work-orders/next/record.tsx", "RecordTitle")
+    mounted("work-orders/RecordTop.tsx", "RecordTitle")
       .show(() => ({
         code,
         title: "Replace the drive belt",
@@ -349,7 +354,7 @@ describe("the record's top", () => {
     type: { drawing: null } | null,
     look?: Look,
   ) =>
-    mounted("work-orders/next/record.tsx", "MachinePanel", look)
+    mounted("work-orders/RecordTop.tsx", "MachinePanel", look)
       .show(() => ({
         asset: {
           id: "a-1",
@@ -375,6 +380,20 @@ describe("the record's top", () => {
     saying(plain, "C-14");
   });
 
+  it("shortens a route's due day on screen and says the whole date", () => {
+    const row = mounted("work-orders/RecordTop.tsx", "PlaceRow")
+      .show(() => ({
+        text: "Route · Boiler house · Due Wed 23",
+        spoken: "Route · Boiler house · Due Wed 23 Dec",
+      }))
+      .at(-1) as Drawn;
+    const line = saying(row, "Route\u00a0· Boiler house\u00a0· Due Wed 23");
+    assert.equal(
+      line.props.accessibilityLabel,
+      spokenText("Route · Boiler house · Due Wed 23 Dec"),
+    );
+  });
+
   it("puts the machine's name under its picture at large text", () => {
     const drawn = machine({}, { drawing: null }, { fontScale: 2, width: 328 });
     const picture = pictured(drawn);
@@ -396,7 +415,7 @@ describe("the record's top", () => {
       ...over,
     });
     for (const platform of platforms) {
-      const drawn = mounted("work-orders/next/record.tsx", "RecordFacts", {
+      const drawn = mounted("work-orders/RecordTop.tsx", "RecordFacts", {
         platform,
       })
         .show(() => ({
@@ -440,7 +459,7 @@ describe("Next step while your timer runs", () => {
   const taps: string[] = [];
   const card = (over: Record<string, unknown> = {}, look: Look = {}) => {
     taps.length = 0;
-    return mounted("work-orders/next/record.tsx", "NextStepCard", look)
+    return mounted("work-orders/RecordTop.tsx", "NextStepCard", look)
       .show(() => ({
         sentence,
         lifted: true,

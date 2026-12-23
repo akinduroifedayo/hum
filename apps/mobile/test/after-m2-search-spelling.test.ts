@@ -28,8 +28,7 @@ const SEARCH = [
   ],
   ["people/PeopleScreen.tsx", "label"],
   ["pms/PmsScreen.tsx", "placeholder"],
-  ["work-orders/WorkOrdersScreen.tsx", 't("mobile.workQueue.find")'],
-  ["work-orders/next/list-view.tsx", 't("mobile.workQueue.find")'],
+  ["work-orders/WorkOrderList.tsx", 't("mobile.workQueue.find")'],
 ];
 
 /** Every text field's props, by name, as written in its JSX. */
@@ -45,7 +44,7 @@ function fields(file: string) {
   const visit = (n: ts.Node) => {
     if (
       ts.isJsxSelfClosingElement(n) &&
-      /^(TextInput|Field|Input)$/.test(n.tagName.getText())
+      /^(TextInput|Field|StepInput)$/.test(n.tagName.getText())
     ) {
       const props: Record<string, string> = {};
       for (const p of n.attributes.properties)
@@ -78,8 +77,10 @@ describe("spelling in search fields (A4)", () => {
 
   it("is off in a flag's asset search, and not in the flag's own fields", () => {
     const all = fields("flags/FlagsScreen.tsx");
-    const drawn = all.find((f) => named(f) === "label");
-    assert.equal(drawn?.autoCorrect, "search ? false : undefined");
+    const drawn = fields("work-orders/step-blocks.tsx").find(
+      (f) => named(f) === "label" && "spellCheck" in f,
+    );
+    assert.equal(drawn?.autoCorrect, "plain || search ? false : undefined");
     assert.equal(drawn?.spellCheck, "search ? false : undefined");
     assert.deepEqual(all.filter((f) => f.search).map(named), [
       "words.attachSearch(data.siteName)",

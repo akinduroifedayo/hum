@@ -58,9 +58,8 @@ export function BarButton({
   align?: "start" | "end";
   onPress: () => void;
 }) {
-  const { colors, platform, fontScale, look } = useShell();
-  const next = look === "next";
-  const fg = next && disabled ? colors.textMuted : colors.textPrimary;
+  const { colors, platform, fontScale } = useShell();
+  const fg = disabled ? colors.textMuted : colors.textPrimary;
   const back = icon === "chevron-left" && chevronOnly(platform, fontScale);
   return (
     <Press
@@ -72,7 +71,7 @@ export function BarButton({
         align === "end" ? styles.toEnd : styles.toStart,
         {
           minHeight: touchTarget[platform].size,
-          opacity: disabled && !next ? disabledOpacity : 1,
+          opacity: 1,
         },
       ]}
     >
@@ -97,7 +96,7 @@ export function BarButton({
  * of room it steps to `Back`, then the chevron alone (`step`, from
  * `useBackStep`); from AX1 it is always the chevron alone. Every step is read
  * as Back to the parent, and a long press shows the parent's name. Android:
- * the Material 3 top app bar's back arrow. The new look outlines it.
+ * the Material 3 top app bar's back arrow. Both are outlined.
  */
 export function BackControl({
   label,
@@ -113,7 +112,7 @@ export function BackControl({
   disabled?: boolean;
   onPress: () => void;
 }) {
-  const { colors, platform, fontScale, scheme, look } = useShell();
+  const { colors, platform, fontScale } = useShell();
   if (platform !== "ios")
     return showLabelOnAndroid ? (
       <BarButton
@@ -143,12 +142,9 @@ export function BackControl({
       largeContentTitle={label}
       style={[
         face.shown === null ? styles.round : styles.frosted,
-        look === "next" && { borderWidth: 1, borderColor: colors.hairline },
+        { borderWidth: 1, borderColor: colors.hairline },
         {
-          backgroundColor:
-            scheme === "dark" && look === "today"
-              ? colors.surfaceElevated
-              : colors.surface,
+          backgroundColor: colors.surface,
           opacity: disabled ? disabledOpacity : 1,
         },
       ]}
@@ -409,7 +405,7 @@ export function useTitleFirst({
   lead: React.ReactNode;
   trailing: React.ReactNode;
 }) {
-  const { colors, platform, fontScale, look } = useShell();
+  const { colors, platform, fontScale } = useShell();
   const m = useMeasured();
   if (platform !== "android" || sync === null)
     return {
@@ -447,10 +443,7 @@ export function useTitleFirst({
             key={key}
             type="title-page"
             color={colors.textPrimary}
-            style={[
-              styles.androidTitle,
-              look === "next" && styles.nextAndroidTitle,
-            ]}
+            style={[styles.androidTitle]}
             onLayout={m.on(key)}
           >
             {title}
@@ -475,7 +468,7 @@ export function MoreControl({
   label: string;
   onPress: () => void;
 }) {
-  const { colors, platform, scheme, look } = useShell();
+  const { colors, platform } = useShell();
   if (platform !== "ios")
     return <BarIcon label={label} icon="more-vertical" onPress={onPress} />;
   return (
@@ -485,12 +478,9 @@ export function MoreControl({
       hitSlop={(frostedBack.hit - frostedBack.height) / 2}
       style={[
         styles.round,
-        look === "next" && { borderWidth: 1, borderColor: colors.hairline },
+        { borderWidth: 1, borderColor: colors.hairline },
         {
-          backgroundColor:
-            scheme === "dark" && look === "today"
-              ? colors.surfaceElevated
-              : colors.surface,
+          backgroundColor: colors.surface,
         },
       ]}
     >
@@ -537,21 +527,17 @@ export function BarIcon({
   disabled?: boolean;
   onPress: () => void;
 }) {
-  const { colors, look } = useShell();
-  const next = look === "next";
+  const { colors } = useShell();
   return (
     <Press
       label={label}
       state={{ disabled }}
       onPress={disabled ? undefined : onPress}
-      style={[
-        styles.barIcon,
-        disabled && !next && { opacity: disabledOpacity },
-      ]}
+      style={styles.barIcon}
     >
       <Icon
         name={icon}
-        color={next && disabled ? colors.textMuted : colors.textPrimary}
+        color={disabled ? colors.textMuted : colors.textPrimary}
       />
     </Press>
   );
@@ -572,12 +558,12 @@ export function PageTitle({
   maxScale?: number;
   ref?: Ref<HostInstance>;
 }) {
-  const { colors, look, platform } = useShell();
+  const { colors, platform } = useShell();
   return (
     <HumText
       ref={ref}
       type="title-page"
-      text={look === "next" ? phoneType[platform].recordTitle : undefined}
+      text={phoneType[platform].recordTitle}
       color={colors.textPrimary}
       maxScale={maxScale}
       accessibilityRole="header"
@@ -735,8 +721,7 @@ function Bar({
   /** The screen's pill, as `layout` was fitted for it; null for none. */
   pill: ReturnType<typeof shellSyncPill>;
 }) {
-  const { colors, platform, look } = useShell();
-  const next = look === "next";
+  const { colors, platform } = useShell();
   const topInset = useTopInset();
   const ios = platform === "ios";
   const shown = title && (!layout || layout.title) ? title : null;
@@ -780,13 +765,11 @@ function Bar({
     <View
       style={[
         ios ? styles.iosBar : styles.androidBar,
-        next
-          ? {
-              paddingTop: topInset + (ios ? 0 : spacing.unit),
-              paddingBottom: ios ? 0 : spacing.unit,
-              minHeight: topInset + phoneSizes.recordBar[platform],
-            }
-          : { paddingTop: topInset + (ios ? 0 : spacing.sm) },
+        {
+          paddingTop: topInset + (ios ? 0 : spacing.unit),
+          paddingBottom: ios ? 0 : spacing.unit,
+          minHeight: topInset + phoneSizes.recordBar[platform],
+        },
       ]}
       onLayout={fit.row.onLayout ?? android.row.onLayout}
     >
@@ -805,7 +788,7 @@ function Bar({
               ? styles.centre
               : sheet
                 ? styles.sheetTitle
-                : [styles.androidTitle, next && styles.nextAndroidTitle],
+                : [styles.androidTitle],
           ]}
         >
           {shown}
@@ -914,8 +897,7 @@ export function Banner({
   stacked?: boolean;
   action?: { label: string; onPress: () => void };
 }) {
-  const { colors, scheme, platform, fontScale, look } = useShell();
-  const nextCard = look === "next" && inset;
+  const { colors, scheme, platform, fontScale } = useShell();
   const below = action !== undefined && fontScale >= largeTextScale;
   const leadText = `${lead} `;
   const text = stacked ? (
@@ -945,12 +927,9 @@ export function Banner({
         inset ? styles.insetBanner : styles.fullBanner,
         {
           backgroundColor:
-            scheme === "dark" || nextCard
-              ? colors.surface
-              : colors.surfaceSubtle,
+            scheme === "dark" || inset ? colors.surface : colors.surfaceSubtle,
           borderColor: colors.hairline,
         },
-        nextCard && styles.nextBanner,
       ]}
     >
       <View
@@ -1128,8 +1107,7 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.sm,
     minHeight: 64,
   },
-  androidTitle: { paddingHorizontal: spacing.sm, fontWeight: "400" },
-  nextAndroidTitle: { fontWeight: "600" },
+  androidTitle: { paddingHorizontal: spacing.sm, fontWeight: "600" },
   sheetTitle: { paddingHorizontal: spacing.sm },
   sheetHeader: {
     flexDirection: "row",
@@ -1162,9 +1140,6 @@ const styles = StyleSheet.create({
   fullBanner: { borderBottomWidth: StyleSheet.hairlineWidth },
   insetBanner: {
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.sheet,
-  },
-  nextBanner: {
     borderRadius: phoneSizes.card.radius,
   },
   snackbar: {

@@ -7,14 +7,12 @@ import {
   urgencyLines,
   workTypeLabels,
 } from "@hum/session";
+import { phoneType } from "@hum/tokens";
 import ts from "typescript";
 import { Edge, type Node } from "yoga-layout";
 import { look, revealOffset } from "../src/auth/look.ts";
 import * as primitives from "../src/primitives.ts";
-import {
-  pinnedBar,
-  pinnedBarSurface,
-} from "../src/shell/pinned-bar-surface.ts";
+import { pinnedBar } from "../src/shell/pinned-bar-surface.ts";
 import {
   followSheetKeyboardTop,
   formSheetKeyboardInset,
@@ -27,7 +25,7 @@ import { type Frame, flat, frame, type Style } from "./yoga-style.ts";
 // render-bar.ts: the sheet, its header, Segments, Choice, Input, the buttons
 // and the pinned bar (PinnedBarScope, PinnedActionBar, useKeyboardShown) are
 // the files' own code. React Native's Modal, KeyboardAvoidingView,
-// ScrollView, Switch, TextInput, Keyboard and the blur views are stand-ins,
+// ScrollView, Switch, TextInput and Keyboard are stand-ins,
 // each said below. Frames come back in window coordinates.
 
 export type Platform = "ios" | "android";
@@ -295,7 +293,6 @@ export function sheetScene({
     // The focused field's reveal (#930), as shipped.
     revealOffset,
     pinnedBar,
-    pinnedBarSurface,
     t,
     titleProblem,
     urgencies,
@@ -307,6 +304,7 @@ export function sheetScene({
     useShell: () => ({
       colors: new Proxy({}, { get: () => "#000" }),
       platform,
+      type: phoneType[platform],
       fontScale,
       scheme: "dark",
       motion: { pressScale: 1 },
@@ -317,7 +315,6 @@ export function sheetScene({
     useWindowDimensions: () => ({ width: phone.width, height: phone.height }),
     Keyboard: keyboard,
     AccessibilityInfo: {
-      // Reduce Transparency off, as the bar starts: the bar blurs.
       isReduceTransparencyEnabled: () => new Promise<boolean>(() => {}),
       addEventListener: () => ({ remove: () => {} }),
       setAccessibilityFocus: () => {},
@@ -333,14 +330,7 @@ export function sheetScene({
       },
     },
     useContext: () => barScope,
-    BlurTargetView: function BlurTargetView(props: {
-      style: unknown;
-      children: unknown;
-    }) {
-      return h("View", { style: props.style, children: props.children });
-    },
     // Paint only: drawn absolutely or inside the bar's absolute fade.
-    BlurView: () => h("View", { style: { position: "absolute" } }),
     Svg: () => h("View"),
     Defs: () => h("View"),
     LinearGradient: () => h("View"),

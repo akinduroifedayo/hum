@@ -9,27 +9,18 @@ import {
   previewPoint,
   spokenText,
 } from "@hum/session";
-import {
-  controlHeight,
-  nativeLift,
-  phoneSizes,
-  phoneType,
-  radius,
-  spacing,
-} from "@hum/tokens";
+import { phoneSizes, phoneType, radius, spacing } from "@hum/tokens";
 import { useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
-  TextInput,
   View,
 } from "react-native";
 import { FormSheet } from "../asset-types/ui";
 import { Field, FieldGroup, PrimaryButton, TextButton } from "../auth/ui";
 import { flagText, meterDate, meterIcon, readingText } from "../meters/copy.ts";
-import { Unit } from "../meters/MeterSheets";
 import { noneConfirmed } from "../meters/view.ts";
 import { ActivityLink, BarPrimary, PinnedAction } from "../shell/bar-actions";
 import { Icon } from "../shell/icons";
@@ -38,6 +29,7 @@ import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { LoadFailedNote } from "../shell/states";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
 import { BarButton, NoConnectionBanner, ScreenBar } from "../sites/ui";
+import { Panel } from "./blocks";
 import {
   ChecklistStepList,
   Pending,
@@ -47,20 +39,6 @@ import {
 } from "./ChecklistSection";
 import { type ChecklistOnPhone, checklistLoadOf } from "./checklist.ts";
 import { checklistCopy } from "./copy.ts";
-import { Panel } from "./next/kit";
-import {
-  EntryField,
-  Indent,
-  StepBones,
-  StepButton,
-  StepFrame,
-  StepNote,
-} from "./next/steps-kit";
-import {
-  activeStepOf,
-  checkpointAlert,
-  type PickedStep,
-} from "./next/steps-model.ts";
 import { routeRunCopy as words } from "./route-copy.ts";
 import {
   checkpointLeft,
@@ -87,6 +65,19 @@ import {
   stepsIn,
   workText,
 } from "./route-run-view.ts";
+import {
+  EntryField,
+  Indent,
+  StepBones,
+  StepButton,
+  StepFrame,
+  StepNote,
+} from "./step-blocks";
+import {
+  activeStepOf,
+  checkpointAlert,
+  type PickedStep,
+} from "./step-model.ts";
 import type { WorkOrderNode } from "./store.ts";
 
 // Running a route on a phone (#522, DESIGN.md "Running a route"): the lifted
@@ -141,13 +132,12 @@ function SegmentBar({
   run: RouteRun;
   current: string | null;
 }) {
-  const { colors, look: drawn } = useShell();
-  const next = drawn === "next";
+  const { colors } = useShell();
   const segments = segmentsOf(run, current);
   const fill: Record<SegmentLook, string> = {
     done: colors.clear,
-    current: next ? colors.focus : colors.brandViolet,
-    to_do: next ? colors.hairlineStrong : colors.hairline,
+    current: colors.focus,
+    to_do: colors.hairlineStrong,
     skipped: colors.amber,
     left_out: "transparent",
   };
@@ -182,12 +172,12 @@ function AssetName({
   asset: CheckpointAsset;
   muted?: boolean;
 }) {
-  const { colors, look, platform } = useShell();
+  const { colors, platform } = useShell();
   return (
     <View style={styles.wrap}>
       <HumText
         type="body-large"
-        text={look === "next" ? phoneType[platform].rowTitle : undefined}
+        text={phoneType[platform].rowTitle}
         color={muted ? colors.textSecondary : colors.textPrimary}
         style={[styles.strong, styles.shrink]}
       >
@@ -202,16 +192,14 @@ function AssetName({
 export function RouteCard({
   run,
   open,
-  lifted,
   assetOf,
 }: {
   run: RouteRun;
   /** Its checkpoints can still change. */
   open: boolean;
-  lifted: boolean;
   assetOf: (id: string) => CheckpointAsset;
 }) {
-  const { colors, platform, scheme, look } = useShell();
+  const { colors, platform } = useShell();
   const next = open ? nextCheckpoint(run) : null;
   const progress = progressText(run.progress);
   const said = useRef(progress);
@@ -249,23 +237,7 @@ export function RouteCard({
       </HumText>
     </>
   );
-  if (look === "next") return <Panel kind="lead">{body}</Panel>;
-  return (
-    <View
-      style={[
-        styles.card,
-        lifted
-          ? nativeLift(platform, scheme)
-          : {
-              backgroundColor: colors.surface,
-              borderColor: colors.hairline,
-              borderWidth: StyleSheet.hairlineWidth,
-            },
-      ]}
-    >
-      {body}
-    </View>
-  );
+  return <Panel kind="lead">{body}</Panel>;
 }
 
 /** Both run screens' pinned bar: Activity, then the one filled action. */
@@ -376,10 +348,9 @@ function RequiredLeft({
 }
 
 function StatusLine({ checkpoint }: { checkpoint: RouteCheckpoint }) {
-  const { colors, look, platform } = useShell();
-  const next = look === "next";
+  const { colors, platform } = useShell();
   const plain = checkpointLine(checkpoint);
-  const line = next ? { ...plain, ...checkpointAlert(checkpoint) } : plain;
+  const line = { ...plain, ...checkpointAlert(checkpoint) };
   const ink = {
     clear: colors.clearText,
     amber: colors.amberText,
@@ -389,19 +360,17 @@ function StatusLine({ checkpoint }: { checkpoint: RouteCheckpoint }) {
   // Only what went wrong carries colour in its words, so it is found first.
   const quiet = line.tone === "secondary" || line.tone === "clear";
   return (
-    <View style={[styles.iconLine, next && styles.nextIconLine]}>
+    <View style={[styles.iconLine, styles.top]}>
       {line.icon ? (
-        <View style={next && styles.nextLineIcon}>
+        <View style={styles.lineIcon}>
           <Icon name={line.icon} size={16} color={ink} />
         </View>
       ) : null}
       <HumText
         type="body"
-        text={
-          next ? phoneType[platform][quiet ? "rowMeta" : "status"] : undefined
-        }
-        tabular={next}
-        color={next && quiet ? colors.textSecondary : ink}
+        text={phoneType[platform][quiet ? "rowMeta" : "status"]}
+        tabular
+        color={quiet ? colors.textSecondary : ink}
         style={styles.shrink}
       >
         {line.text}
@@ -422,8 +391,7 @@ export function CheckpointsScreen({
   onBack: () => void;
   onOpen: (id: string) => void;
 }) {
-  const { colors, platform, fontScale, look } = useShell();
-  const next = look === "next";
+  const { colors, platform, fontScale } = useShell();
   const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
   const { run, assetOf } = screen;
@@ -445,7 +413,7 @@ export function CheckpointsScreen({
           >
             <HumText
               type="title-page"
-              text={next ? phoneType[platform].recordTitle : undefined}
+              text={phoneType[platform].recordTitle}
               color={colors.textPrimary}
               accessibilityRole="header"
             >
@@ -469,7 +437,6 @@ export function CheckpointsScreen({
                   backgroundColor: colors.surface,
                   borderColor: colors.hairline,
                 },
-                next && styles.nextList,
               ]}
             >
               {rows.map((checkpoint, index) => (
@@ -507,8 +474,7 @@ function CheckpointRow({
   first: boolean;
   onPress?: () => void;
 }) {
-  const { colors, platform, fontScale, look: drawn } = useShell();
-  const next = drawn === "next";
+  const { colors, platform, fontScale } = useShell();
   const dropped = checkpoint.shown === "dropped";
   const label = [
     dropped ? null : String(checkpoint.number),
@@ -520,23 +486,18 @@ function CheckpointRow({
   const look = [
     styles.row,
     !first && {
-      borderTopWidth: next ? 1 : StyleSheet.hairlineWidth,
+      borderTopWidth: 1,
       borderTopColor: colors.hairline,
     },
-    next && styles.nextRow,
   ];
   const body = (
     <>
       <HumText
         type="body"
-        text={next ? phoneType[platform].fact : undefined}
-        mono={!next}
-        tabular={next}
+        text={phoneType[platform].fact}
+        tabular
         color={colors.textSecondary}
-        style={[
-          styles.number,
-          next && { minWidth: 20 * fontScale, textAlign: "left" },
-        ]}
+        style={[styles.number, { minWidth: 20 * fontScale, textAlign: "left" }]}
       >
         {dropped ? "" : String(checkpoint.number)}
       </HumText>
@@ -544,13 +505,9 @@ function CheckpointRow({
         <AssetName asset={asset} muted={!onPress} />
         <StatusLine checkpoint={checkpoint} />
       </View>
-      {onPress && (next || platform === "ios") ? (
-        <View style={next && styles.nextChevron}>
-          <Icon
-            name="chevron-right"
-            size={14}
-            color={next ? colors.textSecondary : colors.textMuted}
-          />
+      {onPress ? (
+        <View style={styles.chevron}>
+          <Icon name="chevron-right" size={14} color={colors.textSecondary} />
         </View>
       ) : null}
     </>
@@ -559,9 +516,7 @@ function CheckpointRow({
     <Press
       label={spokenText(label)}
       onPress={onPress}
-      pressedStyle={
-        next ? { backgroundColor: colors.surfaceElevated } : undefined
-      }
+      pressedStyle={{ backgroundColor: colors.surfaceElevated }}
       style={look}
     >
       {body}
@@ -582,7 +537,7 @@ function QueuedNote({
   /** The open checkpoint, which shows its own state. */
   except: string | null;
 }) {
-  const { colors, look } = useShell();
+  const { colors } = useShell();
   const waiting = except ? queuedCheckpoints(screen.run, except) : [];
   return (
     <View style={styles.stack}>
@@ -592,7 +547,6 @@ function QueuedNote({
           style={[
             styles.list,
             { backgroundColor: colors.surface, borderColor: colors.hairline },
-            look === "next" && styles.nextList,
           ]}
         >
           {waiting.map((checkpoint, index) => (
@@ -613,93 +567,44 @@ function QueuedNote({
 }
 
 function LateCardView({ card }: { card: LateCard }) {
-  const { colors, look, platform } = useShell();
-  if (look === "next") {
-    const type = phoneType[platform];
-    return (
-      <Panel kind="lead">
-        <Signal
-          icon={card.tone === "amber" ? "clock" : "alert"}
-          tone={card.tone}
-        >
-          {card.heading}
-        </Signal>
-        <Indent>
-          {[card.title, card.quote].map((text) =>
-            text ? (
-              <HumText
-                key={text}
-                type="body-large"
-                text={text === card.title ? type.rowTitle : type.fact}
-                color={colors.textPrimary}
-              >
-                {text}
-              </HumText>
-            ) : null,
-          )}
-          {card.who ? (
-            <HumText
-              type="meta"
-              text={type.rowMeta}
-              color={colors.textSecondary}
-            >
-              {card.who}
-            </HumText>
-          ) : null}
-          <HumText type="body" text={type.fact} color={colors.textPrimary}>
-            {card.body}
-          </HumText>
-          <HumText
-            type="meta"
-            text={type.rowMeta}
-            tabular
-            color={colors.textSecondary}
-          >
-            {card.times}
-          </HumText>
-        </Indent>
-      </Panel>
-    );
-  }
+  const { colors, platform } = useShell();
+  const type = phoneType[platform];
   return (
-    <View
-      style={[
-        styles.card,
-        {
-          backgroundColor:
-            card.tone === "amber" ? colors.amberBg : colors.redlineBg,
-        },
-      ]}
-    >
+    <Panel kind="lead">
       <Signal icon={card.tone === "amber" ? "clock" : "alert"} tone={card.tone}>
         {card.heading}
       </Signal>
-      {card.title ? (
+      <Indent>
+        {[card.title, card.quote].map((text) =>
+          text ? (
+            <HumText
+              key={text}
+              type="body-large"
+              text={text === card.title ? type.rowTitle : type.fact}
+              color={colors.textPrimary}
+            >
+              {text}
+            </HumText>
+          ) : null,
+        )}
+        {card.who ? (
+          <HumText type="meta" text={type.rowMeta} color={colors.textSecondary}>
+            {card.who}
+          </HumText>
+        ) : null}
+        <HumText type="body" text={type.fact} color={colors.textPrimary}>
+          {card.body}
+        </HumText>
         <HumText
-          type="body-large"
-          color={colors.textPrimary}
-          style={styles.strong}
+          type="meta"
+          text={type.rowMeta}
+          tabular
+          color={colors.textSecondary}
         >
-          {card.title}
+          {card.times}
         </HumText>
-      ) : null}
-      {card.quote ? (
-        <HumText type="body-large" color={colors.textPrimary}>
-          {card.quote}
-        </HumText>
-      ) : null}
-      {card.who ? (
-        <HumText type="meta" color={colors.textSecondary}>
-          {card.who}
-        </HumText>
-      ) : null}
-      <HumText type="body" color={colors.textPrimary}>
-        {card.body}
-      </HumText>
-      <HumText type="meta" color={colors.textSecondary}>
-        {card.times}
-      </HumText>
-    </View>
+      </Indent>
+    </Panel>
   );
 }
 
@@ -735,8 +640,7 @@ export function CheckpointScreen({
   onOpenOrder: (id: string) => void;
   onOpenInbox: (id: string) => void;
 }) {
-  const { colors, platform, fontScale, reduceMotion, look } = useShell();
-  const next = look === "next";
+  const { colors, platform, fontScale, reduceMotion } = useShell();
   const [picked, setPicked] = useState<PickedStep | null>(null);
   const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
@@ -753,30 +657,29 @@ export function CheckpointScreen({
   });
   const left = checkpointLeft(checkpoint);
   const steps = stepsIn(checkpoint);
-  const active =
-    next && open
-      ? activeStepOf(
-          [
-            ...steps.map((row) => ({
-              id: row.step.id,
-              open: row.counted === null,
-              missing: row.missing,
-            })),
-            ...checkpoint.readings.map((reading) => ({
-              id: reading.meter_id,
-              open: reading.value === null && reading.meter !== null,
-              missing: reading.missing,
-            })),
-          ],
-          picked,
-          true,
-        )
-      : null;
+  const active = open
+    ? activeStepOf(
+        [
+          ...steps.map((row) => ({
+            id: row.step.id,
+            open: row.counted === null,
+            missing: row.missing,
+          })),
+          ...checkpoint.readings.map((reading) => ({
+            id: reading.meter_id,
+            open: reading.value === null && reading.meter !== null,
+            missing: reading.missing,
+          })),
+        ],
+        picked,
+        true,
+      )
+    : null;
   const onLayout = (id: string, y: number) => {
     stepY.current.set(id, y);
   };
   const goTo = (id: string) => {
-    if (next) setPicked({ id, reopened: false });
+    setPicked({ id, reopened: false });
     scroll.current?.scrollTo({
       y: Math.max(0, listY.current + (stepY.current.get(id) ?? 0) - spacing.lg),
       animated: !reduceMotion,
@@ -843,7 +746,7 @@ export function CheckpointScreen({
               <View style={styles.wrap}>
                 <HumText
                   type="title-page"
-                  text={next ? phoneType[platform].recordTitle : undefined}
+                  text={phoneType[platform].recordTitle}
                   color={colors.textPrimary}
                   accessibilityRole="header"
                   style={styles.shrink}
@@ -879,7 +782,6 @@ export function CheckpointScreen({
                     backgroundColor: colors.surface,
                     borderColor: colors.hairline,
                   },
-                  next && styles.nextLead,
                 ]}
               >
                 <Signal icon="ban" tone="amber">
@@ -905,24 +807,8 @@ export function CheckpointScreen({
                 onPress={() => left.first && goTo(left.first.id)}
               />
             ) : null}
-            {load === "loading" && next ? (
+            {load === "loading" ? (
               <StepBones label={words.loading} />
-            ) : load === "loading" ? (
-              <View
-                accessibilityRole="progressbar"
-                accessibilityLabel={spokenText(words.loading)}
-                style={styles.stack}
-              >
-                {[0, 1, 2].map((row) => (
-                  <View
-                    key={row}
-                    style={[
-                      styles.skeleton,
-                      { backgroundColor: colors.hairline },
-                    ]}
-                  />
-                ))}
-              </View>
             ) : load === "error" ? (
               <LoadFailedNote
                 title={words.errorTitle}
@@ -942,16 +828,7 @@ export function CheckpointScreen({
                 }}
                 style={
                   // The step in use is the card here, not the list around it.
-                  next
-                    ? null
-                    : [
-                        styles.list,
-                        styles.steps,
-                        {
-                          backgroundColor: colors.surface,
-                          borderColor: colors.hairline,
-                        },
-                      ]
+                  null
                 }
               >
                 <ChecklistStepList
@@ -1040,7 +917,7 @@ function MeterRow({
   onOpenInbox: (id: string) => void;
   onLayout: (y: number) => void;
 }) {
-  const { colors, look } = useShell();
+  const { colors } = useShell();
   const [typed, setTyped] = useState("");
   const [changing, setChanging] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1064,7 +941,7 @@ function MeterRow({
       setError(problemText(result));
       return;
     }
-    if (look === "next") onPick({ id: reading.meter_id, reopened: false });
+    onPick({ id: reading.meter_id, reopened: false });
     setTyped("");
     setChanging(false);
     setError(null);
@@ -1083,239 +960,104 @@ function MeterRow({
           at,
         )
       : null;
-  if (look === "next") {
-    const missing = reading.missing && showMissing;
-    const kept =
-      view && value ? readingText(value.value, view.meter.unit) : null;
-    const pending = value && isPending(value.sync) ? value.sync : null;
-    const pick = () => {
-      if (value) setChanging(true);
-      onPick({ id: reading.meter_id, reopened: value !== null });
-    };
-    const mayEnter = save && view && (!value || value.editable);
-    const title = `${reading.number}. ${name}`;
-    const asks = reading.required ? checklistCopy.required : null;
-    const shown = !!entering && (active || typed !== "" || !!error);
-    return (
-      <StepFrame
-        icon={
-          value && !shown
-            ? "status-complete"
-            : missing && !shown
-              ? "warning"
-              : view
-                ? meterIcon(view.meter.kind)
-                : "reading"
-        }
-        iconColor={missing && !shown ? colors.amberText : undefined}
-        title={title}
-        spoken={[title, kept ?? asks].filter(Boolean).join(", ")}
-        detail={kept ?? asks}
-        detailColor={missing ? colors.amberText : undefined}
-        done={value !== null}
-        active={active}
-        open={shown}
-        first={first}
-        onOpen={mayEnter ? pick : undefined}
-        onLayout={(event) => onLayout(event.nativeEvent.layout.y)}
-        control={
-          view ? (
-            <>
-              <EntryField
-                label={checklistCopy.readingLabel(name, view.meter.unit)}
-                unit={view.meter.unit}
-                placeholder={checklistCopy.readingPlaceholder}
-                value={typed}
-                onChange={(text) => {
-                  setTyped(text);
-                  setError(null);
-                }}
-                onFocus={active ? undefined : pick}
-                keyboard="decimal-pad"
-                invalid={!!error}
-              />
-              <StepNote>
-                {last
-                  ? words.lastConfirmed(
-                      readingText(last.value, view.meter.unit),
-                      meterDate(last.at, timeZone, false),
-                    )
-                  : noneConfirmed(view.history.readings)}
-              </StepNote>
-              {warning ? (
-                <StepNote icon="warning" color={colors.amberText}>
-                  {[
-                    warning,
-                    flag === "lower" && view.meter.kind === "counter"
-                      ? t("mobile.meters.counterNext")
-                      : null,
-                    t("mobile.meters.flagStillSaves"),
-                  ]
-                    .filter(Boolean)
-                    .join("\n")}
-                </StepNote>
-              ) : null}
-              <StepButton label={checklistCopy.saveReading} onPress={commit} />
-            </>
-          ) : null
-        }
-        noted={!!error || !!pending || !!reading.refused}
-      >
-        {pending ? <Pending state={pending} /> : null}
-        {error ? (
-          <Signal icon="alert" tone="redline">
-            {error}
-          </Signal>
-        ) : null}
-        {reading.refused ? (
-          <>
-            <StepNote>
-              {view
-                ? readingText(reading.refused.value, view.meter.unit)
-                : String(reading.refused.value)}
-            </StepNote>
-            <RefusedFeedback
-              refusal={reading.refused}
-              onOpen={onOpenInbox}
-              hasInboxItem={hasInboxItem}
-            />
-          </>
-        ) : null}
-      </StepFrame>
-    );
-  }
+  const missing = reading.missing && showMissing;
+  const kept = view && value ? readingText(value.value, view.meter.unit) : null;
+  const pending = value && isPending(value.sync) ? value.sync : null;
+  const pick = () => {
+    if (value) setChanging(true);
+    onPick({ id: reading.meter_id, reopened: value !== null });
+  };
+  const mayEnter = save && view && (!value || value.editable);
+  const title = `${reading.number}. ${name}`;
+  const asks = reading.required ? checklistCopy.required : null;
+  const shown = !!entering && (active || typed !== "" || !!error);
   return (
-    <View
+    <StepFrame
+      icon={
+        value && !shown
+          ? "status-complete"
+          : missing && !shown
+            ? "warning"
+            : view
+              ? meterIcon(view.meter.kind)
+              : "reading"
+      }
+      iconColor={missing && !shown ? colors.amberText : undefined}
+      title={title}
+      spoken={[title, kept ?? asks].filter(Boolean).join(", ")}
+      hint={kept && mayEnter && !shown ? words.changeReading : undefined}
+      detail={kept ?? asks}
+      detailColor={missing ? colors.amberText : undefined}
+      done={value !== null}
+      active={active}
+      open={shown}
+      first={first}
+      onOpen={mayEnter ? pick : undefined}
       onLayout={(event) => onLayout(event.nativeEvent.layout.y)}
-      style={[
-        styles.reading,
-        {
-          borderTopColor: colors.hairline,
-          borderTopWidth: first ? 0 : StyleSheet.hairlineWidth,
-        },
-      ]}
-    >
-      <View style={styles.meterHead}>
-        <Icon
-          name={view ? meterIcon(view.meter.kind) : "reading"}
-          size={20}
-          color={colors.textSecondary}
-        />
-        <View style={styles.fill}>
-          <HumText
-            type="body-large"
-            color={colors.textPrimary}
-            style={styles.strong}
-          >
-            {reading.number}. {name}
-          </HumText>
-          {reading.required && !(reading.missing && showMissing) ? (
-            <HumText type="meta" color={colors.textSecondary}>
-              {checklistCopy.required}
-            </HumText>
-          ) : null}
-        </View>
-      </View>
-      {reading.missing && showMissing ? (
-        <Signal icon="warning" tone="amber">
-          {checklistCopy.required}
-        </Signal>
-      ) : null}
-      {view && value ? (
-        <HumText type="body-large" mono color={colors.textPrimary}>
-          {readingText(value.value, view.meter.unit)}
-        </HumText>
-      ) : null}
-      {value && isPending(value.sync) ? <Pending state={value.sync} /> : null}
-      {entering && view ? (
-        <>
-          <View
-            style={[
-              styles.input,
-              {
-                borderColor: error ? colors.redline : colors.hairline,
-                backgroundColor: colors.surface,
-              },
-            ]}
-          >
-            <TextInput
-              accessibilityLabel={spokenText(
-                checklistCopy.readingLabel(name, view.meter.unit),
-              )}
-              keyboardType="decimal-pad"
+      control={
+        view ? (
+          <>
+            <EntryField
+              label={checklistCopy.readingLabel(name, view.meter.unit)}
+              unit={view.meter.unit}
+              placeholder={checklistCopy.readingPlaceholder}
               value={typed}
-              onChangeText={(next) => {
-                setTyped(next);
+              onChange={(text) => {
+                setTyped(text);
                 setError(null);
               }}
-              placeholder={checklistCopy.readingPlaceholder}
-              placeholderTextColor={colors.textMuted}
-              selectionColor={colors.focus}
-              style={[
-                styles.fill,
-                styles.inputText,
-                { color: colors.textPrimary },
-              ]}
+              onFocus={active ? undefined : pick}
+              keyboard="decimal-pad"
+              invalid={!!error}
             />
-            <Unit unit={view.meter.unit} />
-          </View>
-          <HumText type="meta" color={colors.textSecondary}>
-            {last
-              ? words.lastConfirmed(
-                  readingText(last.value, view.meter.unit),
-                  meterDate(last.at, timeZone, false),
-                )
-              : noneConfirmed(view.history.readings)}
-          </HumText>
-          {warning ? (
-            <View style={styles.tight}>
-              <Signal icon="warning" tone="amber">
-                {warning}
-              </Signal>
-              {flag === "lower" && view.meter.kind === "counter" ? (
-                <HumText type="body" color={colors.textSecondary}>
-                  {t("mobile.meters.counterNext")}
-                </HumText>
-              ) : null}
-              <HumText type="body" color={colors.textSecondary}>
-                {t("mobile.meters.flagStillSaves")}
-              </HumText>
-            </View>
-          ) : null}
-          <TextButton
-            align="start"
-            label={checklistCopy.saveReading}
-            onPress={commit}
-          />
-        </>
-      ) : null}
+            <StepNote>
+              {last
+                ? words.lastConfirmed(
+                    readingText(last.value, view.meter.unit),
+                    meterDate(last.at, timeZone, false),
+                  )
+                : noneConfirmed(view.history.readings)}
+            </StepNote>
+            {warning ? (
+              <StepNote icon="warning" color={colors.amberText}>
+                {[
+                  warning,
+                  flag === "lower" && view.meter.kind === "counter"
+                    ? t("mobile.meters.counterNext")
+                    : null,
+                  t("mobile.meters.flagStillSaves"),
+                ]
+                  .filter(Boolean)
+                  .join("\n")}
+              </StepNote>
+            ) : null}
+            <StepButton label={checklistCopy.saveReading} onPress={commit} />
+          </>
+        ) : null
+      }
+      noted={!!error || !!pending || !!reading.refused}
+    >
+      {pending ? <Pending state={pending} /> : null}
       {error ? (
         <Signal icon="alert" tone="redline">
           {error}
         </Signal>
       ) : null}
-      {save && view && value?.editable && !changing ? (
-        <TextButton
-          align="start"
-          label={words.changeReading}
-          onPress={() => setChanging(true)}
-        />
-      ) : null}
       {reading.refused ? (
-        <View style={styles.tight}>
-          <HumText type="body" color={colors.textPrimary}>
+        <>
+          <StepNote>
             {view
               ? readingText(reading.refused.value, view.meter.unit)
               : String(reading.refused.value)}
-          </HumText>
+          </StepNote>
           <RefusedFeedback
             refusal={reading.refused}
             onOpen={onOpenInbox}
             hasInboxItem={hasInboxItem}
           />
-        </View>
+        </>
       ) : null}
-    </View>
+    </StepFrame>
   );
 }
 
@@ -1379,13 +1121,19 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1 },
   strong: { fontWeight: "600" },
   stack: { gap: spacing.sm },
-  tight: { gap: spacing.unit },
   body: { padding: spacing.lg, gap: spacing.lg },
   titleBlock: { gap: spacing.unit },
   card: { gap: spacing.sm, padding: spacing.md, borderRadius: radius.md },
-  outlined: { borderWidth: StyleSheet.hairlineWidth },
-  list: { borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth },
-  steps: { paddingHorizontal: spacing.md },
+  outlined: {
+    borderRadius: phoneSizes.panel.radius,
+    borderWidth: 1,
+    padding: phoneSizes.panel.padding,
+  },
+  list: {
+    borderRadius: phoneSizes.card.radius,
+    borderWidth: 1,
+    overflow: "hidden",
+  },
   wrap: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -1398,31 +1146,15 @@ const styles = StyleSheet.create({
   leftOut: { borderWidth: 1, borderStyle: "dashed" },
   row: {
     flexDirection: "row",
-    alignItems: "center",
     gap: spacing.md,
-    minHeight: 60,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  nextList: {
-    borderRadius: phoneSizes.card.radius,
-    borderWidth: 1,
-    overflow: "hidden",
-  },
-  nextLead: {
-    borderRadius: phoneSizes.panel.radius,
-    borderWidth: 1,
-    padding: phoneSizes.panel.padding,
-  },
-  nextRow: {
     minHeight: 64,
     alignItems: "flex-start",
     paddingHorizontal: phoneSizes.panel.padding,
     paddingVertical: spacing.md,
   },
-  nextIconLine: { alignItems: "flex-start" },
-  nextLineIcon: { paddingTop: 2 },
-  nextChevron: { alignSelf: "center" },
+  top: { alignItems: "flex-start" },
+  lineIcon: { paddingTop: 2 },
+  chevron: { alignSelf: "center" },
   number: { minWidth: 20, textAlign: "right" },
   bar: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   barStacked: { gap: spacing.sm },
@@ -1433,25 +1165,4 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: spacing.sm,
   },
-  reading: { gap: spacing.sm, paddingVertical: spacing.md },
-  meterHead: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: spacing.md,
-  },
-  input: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    minHeight: controlHeight.native.button,
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: spacing.md,
-  },
-  inputText: {
-    minHeight: controlHeight.native.button,
-    fontSize: 17,
-    fontVariant: ["tabular-nums"],
-  },
-  skeleton: { height: controlHeight.native.button, borderRadius: radius.lg },
 });

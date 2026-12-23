@@ -1,7 +1,6 @@
 import { spokenText } from "@hum/session";
 import {
   type HumColors,
-  humTheme,
   type NativePlatform,
   type NativeTypeRole,
   nativeFontFamilies,
@@ -13,7 +12,6 @@ import {
   phoneType,
   type Scheme,
   spacing,
-  themeForScheme,
 } from "@hum/tokens";
 import {
   createContext,
@@ -54,27 +52,16 @@ import {
   titleWordFloor,
   titleWordMinScale,
 } from "./layout.ts";
-import { nextLookOn } from "./next-look.ts";
 import { spokenLabel } from "./spoken.ts";
 import type { ShellStatus } from "./sync.ts";
 import { TextScaleOverride } from "./textScale.ts";
 
-interface ShellBase extends HumAppearance {
+export interface Shell extends HumAppearance {
   platform: NativePlatform;
   fontScale: number;
+  /** This platform's text styles (DESIGN.md *Phones*). */
+  type: Readonly<Record<PhoneTypeRole, PhoneTextStyle>>;
 }
-
-export interface TodayShell extends ShellBase {
-  look: "today";
-}
-
-export interface NextShell extends ShellBase {
-  look: "next";
-  colors: HumColors;
-}
-
-/** Checking `look` for "next" also types `colors` as the wider set. */
-export type Shell = TodayShell | NextShell;
 
 export const ShellContext = createContext<Shell | null>(null);
 
@@ -94,7 +81,7 @@ export function ShellProvider({
         ...appearance,
         platform,
         fontScale: override ?? fontScale,
-        look: "today",
+        type: phoneType[platform],
       }}
     >
       {children}
@@ -106,60 +93,6 @@ export function useShell(): Shell {
   const shell = useContext(ShellContext);
   if (!shell) throw new Error("useShell outside ShellProvider");
   return shell;
-}
-
-/**
- * The new look for what is inside it, or no change when this build leaves it
- * off. Where one place shows both looks in turn, change `on` and keep the
- * provider: adding or removing it would remount the screen and lose its state.
- */
-export function NextLook({
-  on = true,
-  children,
-}: {
-  on?: boolean;
-  children: ReactNode;
-}) {
-  const shell = useShell();
-  if (!nextLookOn) return children;
-  return (
-    <ShellContext.Provider
-      value={
-        on ? { ...shell, look: "next", colors: humTheme[shell.scheme] } : shell
-      }
-    >
-      {children}
-    </ShellContext.Provider>
-  );
-}
-
-/** Today's look again, for a screen opened from inside the new one. */
-export function TodayLook({ children }: { children: ReactNode }) {
-  const shell = useShell();
-  if (!nextLookOn) return children;
-  return (
-    <ShellContext.Provider
-      value={{
-        ...shell,
-        look: "today",
-        colors: themeForScheme(shell.scheme),
-      }}
-    >
-      {children}
-    </ShellContext.Provider>
-  );
-}
-
-/**
- * The shell for a screen that only the new look draws, with this platform's
- * text styles as `type`.
- */
-export function useNextShell(): NextShell & {
-  type: Readonly<Record<PhoneTypeRole, PhoneTextStyle>>;
-} {
-  const shell = useShell();
-  if (shell.look !== "next") throw new Error("useNextShell outside NextLook");
-  return { ...shell, type: phoneType[shell.platform] };
 }
 
 const ShellStatusContext = createContext<ShellStatus | null>(null);
@@ -234,10 +167,10 @@ export function HumText({
   ...rest
 }: {
   type: NativeTypeRole;
-  /** The new look's size and weight, in place of the role's. */
+  /** A phone text style, in place of the role's size and weight. */
   text?: PhoneTextStyle;
   color: string;
-  /** The mono face. In the new look only a code or an ID takes it. */
+  /** The mono face, for a code or an ID only. */
   mono?: boolean;
   /** Digits of one width, for figures that change in place. */
   tabular?: boolean;
@@ -251,8 +184,7 @@ export function HumText({
   React.ComponentProps<typeof Text>,
   "style" | "children" | "numberOfLines"
 >) {
-  const { platform, fontScale, look } = useShell();
-  const next = look === "next";
+  const { platform, fontScale } = useShell();
   const override = useContext(TextScaleOverride);
   const base = text ?? nativeTextStyle(platform, type);
   const { accessibilityLabel, ...props } = rest;
@@ -264,11 +196,12 @@ export function HumText({
       maxFontSizeMultiplier={limit}
       style={[
         base,
-        mono && {
-          fontFamily: nativeMonoFallback[platform],
-          fontVariant: ["tabular-nums"],
-        },
-        next && !mono && { fontFamily: nativeFontFamilies.sans },
+        mono
+          ? {
+              fontFamily: nativeMonoFallback[platform],
+              fontVariant: ["tabular-nums"],
+            }
+          : { fontFamily: nativeFontFamilies.sans },
         tabular && { fontVariant: ["tabular-nums"] },
         { color, fontSize: base.fontSize * scale },
         text && { lineHeight: text.lineHeight * scale },
@@ -278,9 +211,7 @@ export function HumText({
       accessibilityLabel={spokenLabel(accessibilityLabel, children)}
       numberOfLines={linesAt(lines, fontScale)}
     >
-      {next && mono && typeof children === "string"
-        ? unbroken(children)
-        : children}
+      {mono && typeof children === "string" ? unbroken(children) : children}
     </Text>
   );
 }
@@ -347,7 +278,7 @@ function TitleWord({
 
 /**
  * A page's display title (#676, #821): its one header. `kind` sets its size:
- * `root` on a main tab's root over the wash, `record` on a pushed page or
+ * `root` on a main tab's root, `record` on a pushed page or
  * record. Below `largeTextScale` it is one header text; from it each word is
  * its own unit that shrinks to fit (to `titleWordMinScale`) and wraps
  * mid-word only when even that overflows. `margin` is the title's inset from
@@ -369,34 +300,22 @@ export function LargeTitle({
   /** The heading, for TalkBack's arrival focus (useArrivalFocus, #754). */
   ref?: Ref<HostInstance>;
 }) {
-  const { colors, fontScale, platform, look } = useShell();
+  const { colors, fontScale, type: roles } = useShell();
   const width = useSafeWidth() - margin * 2;
   const type = titleType(kind);
-  const next =
-    look === "next"
-      ? phoneType[platform][kind === "root" ? "listTitle" : "recordTitle"]
-      : undefined;
+  const title = roles[kind === "root" ? "listTitle" : "recordTitle"];
   if (fontScale < largeTextScale)
     return (
       <HumText
         ref={ref}
         type={type}
-        text={next}
+        text={title}
         color={colors.textPrimary}
         accessibilityRole="header"
         textBreakStrategy="balanced"
         lineBreakStrategyIOS="standard"
         maxScale={maxScale}
-        style={[
-          next
-            ? undefined
-            : kind === "root"
-              ? platform === "ios"
-                ? { fontSize: 34, lineHeight: 42, letterSpacing: -1.1 }
-                : { fontSize: 26, lineHeight: 34, letterSpacing: -0.55 }
-              : { letterSpacing: -0.6 },
-          style,
-        ]}
+        style={style}
       >
         {text}
       </HumText>
@@ -414,7 +333,7 @@ export function LargeTitle({
           key={index}
           word={word}
           type={type}
-          text={next}
+          text={title}
           width={width}
           maxScale={maxScale}
         />
@@ -527,20 +446,18 @@ const styles = StyleSheet.create({
 });
 
 export function RecordTag({ code }: { code: string }) {
-  const { colors, look } = useShell();
+  const { colors } = useShell();
   return (
     <HumText
       type="meta"
       mono
       color={colors.textSecondary}
       maxScale={recordTextMaxScale}
-      style={look !== "next" && recordTag.code}
     >
       {code}
     </HumText>
   );
 }
-const recordTag = StyleSheet.create({ code: { fontWeight: "600" } });
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 const InertContext = createContext(false);
@@ -591,9 +508,9 @@ export function Press({
   ref?: Ref<HostInstance>;
   children: ReactNode;
 }) {
-  const { motion, colors, reduceMotion, look } = useShell();
-  // In the new look a row tints and a button scales, never both.
-  const scales = !reduceMotion && !(look === "next" && pressedStyle);
+  const { motion, colors, reduceMotion } = useShell();
+  // A row tints and a button scales, never both.
+  const scales = !reduceMotion && !pressedStyle;
   const [focused, setFocused] = useState(false);
   const inert = useContext(InertContext);
   const [pressed, setPressed] = useState(false);

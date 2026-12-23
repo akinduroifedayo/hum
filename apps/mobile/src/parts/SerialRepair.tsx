@@ -5,15 +5,15 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Modal, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { newDeviceId } from "../auth/device-id.ts";
-import { PrimaryButton, TextButton } from "../auth/ui";
+import { PrimaryButton } from "../auth/ui";
 import { HumText, useShell, useShellStatus } from "../shell/ui";
-import { Panel } from "../work-orders/next/kit";
+import { Panel } from "../work-orders/blocks";
 import {
   ChoiceCard,
   ChoiceRow,
   StepButton,
   StepNote,
-} from "../work-orders/next/steps-kit";
+} from "../work-orders/step-blocks";
 import type { PartsApi } from "./api.ts";
 
 type Selection =
@@ -61,153 +61,86 @@ export function PhoneSerialRepair({
     return () => read.abort();
   }, [api, site, order, online, revision, attempt, device, removalRevision]);
   const refresh = () => setAttempt((value) => value + 1);
-  const { colors, look } = useShell();
-  if (look === "next") {
-    const sheet =
-      view && selection ? (
-        <RepairSheet
-          {...{ api, site, order, code, online, view, selection, refresh }}
-          close={() => {
-            setSelection(null);
-            setQueued((value) => value + 1);
-          }}
-        />
-      ) : null;
-    return (
-      <>
-        {online && view === null ? (
-          <StepButton label={t("session.part-issue.retry")} onPress={refresh} />
-        ) : null}
-        {view && view.installed.length + view.removed.length > 0 ? (
-          <Panel>
-            {view.installed.map((row) => {
-              const sync = device?.removalStatus(site, order, row.id);
-              return (
-                <SerialRow key={row.id} part={row.part} serial={row.serial}>
-                  {sync ? (
-                    <StepNote
-                      icon={sync === "needs_review" ? "alert" : "clock"}
-                      color={
-                        sync === "needs_review" ? colors.amberText : undefined
-                      }
-                    >
-                      {t(
-                        sync === "needs_review"
-                          ? "session.serial-spare.unavailable"
-                          : "session.part-issue.pending",
-                      )}
-                    </StepNote>
-                  ) : (
-                    <StepButton
-                      label={t("session.serial-spare.removal")}
-                      disabled={!online && !device?.canQueue()}
-                      onPress={() =>
-                        setSelection({
-                          kind: "removal",
-                          row,
-                          id: newDeviceId(),
-                        })
-                      }
-                    />
-                  )}
-                </SerialRow>
-              );
-            })}
-            {view.removed.map((row) => (
-              <SerialRow
-                key={`removed-${row.id}`}
-                part={row.part}
-                serial={row.serial}
-              >
-                <StepNote icon="archive">
-                  {[
-                    t("session.serial-spare.removed"),
-                    row.expense &&
-                      `${t("session.serial-spare.linkedCost")} · ${row.expense}`,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </StepNote>
-                {row.can_link ? (
-                  <StepButton
-                    label={t("session.serial-spare.linkCost")}
-                    disabled={!online}
-                    onPress={() =>
-                      setSelection({ kind: "cost", row, id: row.id })
-                    }
-                  />
-                ) : null}
-              </SerialRow>
-            ))}
-          </Panel>
-        ) : null}
-        {sheet}
-      </>
-    );
-  }
-
+  const { colors } = useShell();
+  const sheet =
+    view && selection ? (
+      <RepairSheet
+        {...{ api, site, order, code, online, view, selection, refresh }}
+        close={() => {
+          setSelection(null);
+          setQueued((value) => value + 1);
+        }}
+      />
+    ) : null;
   return (
     <>
-      {online && view === null && (
-        <TextButton label={t("session.part-issue.retry")} onPress={refresh} />
-      )}
-      {view?.installed.map((row) => {
-        const sync = device?.removalStatus(site, order, row.id);
-        return (
-          <View style={styles.stack} key={row.id}>
-            <HumText type="body" color={colors.textPrimary}>
-              {row.part} · {row.serial}
-            </HumText>
-            {sync ? (
-              <HumText type="body" color={colors.textSecondary}>
-                {t(
-                  sync === "needs_review"
-                    ? "session.serial-spare.unavailable"
-                    : "session.part-issue.pending",
+      {online && view === null ? (
+        <StepButton label={t("session.part-issue.retry")} onPress={refresh} />
+      ) : null}
+      {view && view.installed.length + view.removed.length > 0 ? (
+        <Panel>
+          {view.installed.map((row) => {
+            const sync = device?.removalStatus(site, order, row.id);
+            return (
+              <SerialRow key={row.id} part={row.part} serial={row.serial}>
+                {sync ? (
+                  <StepNote
+                    icon={sync === "needs_review" ? "alert" : "clock"}
+                    color={
+                      sync === "needs_review" ? colors.amberText : undefined
+                    }
+                  >
+                    {t(
+                      sync === "needs_review"
+                        ? "session.serial-spare.unavailable"
+                        : "session.part-issue.pending",
+                    )}
+                  </StepNote>
+                ) : (
+                  <StepButton
+                    label={t("session.serial-spare.removal")}
+                    disabled={!online && !device?.canQueue()}
+                    onPress={() =>
+                      setSelection({
+                        kind: "removal",
+                        row,
+                        id: newDeviceId(),
+                      })
+                    }
+                  />
                 )}
-              </HumText>
-            ) : (
-              <PrimaryButton
-                tone="secondary"
-                label={t("session.serial-spare.removal")}
-                disabled={!online && !device?.canQueue()}
-                onPress={() =>
-                  setSelection({ kind: "removal", row, id: newDeviceId() })
-                }
-              />
-            )}
-          </View>
-        );
-      })}
-      {view?.removed.map((row) => (
-        <View style={styles.stack} key={row.id}>
-          <HumText type="body" color={colors.textPrimary}>
-            {t("session.serial-spare.removed")} · {row.part} · {row.serial}
-          </HumText>
-          {row.expense && (
-            <HumText type="body" color={colors.textSecondary}>
-              {t("session.serial-spare.linkedCost")} · {row.expense}
-            </HumText>
-          )}
-          {row.can_link && (
-            <PrimaryButton
-              tone="secondary"
-              label={t("session.serial-spare.linkCost")}
-              disabled={!online}
-              onPress={() => setSelection({ kind: "cost", row, id: row.id })}
-            />
-          )}
-        </View>
-      ))}
-      {view && selection && (
-        <RepairSheet
-          {...{ api, site, order, code, online, view, selection, refresh }}
-          close={() => {
-            setSelection(null);
-            setQueued((value) => value + 1);
-          }}
-        />
-      )}
+              </SerialRow>
+            );
+          })}
+          {view.removed.map((row) => (
+            <SerialRow
+              key={`removed-${row.id}`}
+              part={row.part}
+              serial={row.serial}
+            >
+              <StepNote icon="archive">
+                {[
+                  t("session.serial-spare.removed"),
+                  row.expense &&
+                    `${t("session.serial-spare.linkedCost")} · ${row.expense}`,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </StepNote>
+              {row.can_link ? (
+                <StepButton
+                  label={t("session.serial-spare.linkCost")}
+                  disabled={!online}
+                  onPress={() =>
+                    setSelection({ kind: "cost", row, id: row.id })
+                  }
+                />
+              ) : null}
+            </SerialRow>
+          ))}
+        </Panel>
+      ) : null}
+      {sheet}
     </>
   );
 }
@@ -224,7 +157,7 @@ function SerialRow({
 }) {
   const { colors } = useShell();
   return (
-    <View style={styles.nextRow}>
+    <View style={styles.row}>
       <HumText type="row-title" color={colors.textPrimary}>
         {part}
       </HumText>
@@ -257,8 +190,7 @@ function RepairSheet({
   refresh: () => void;
   close: () => void;
 }) {
-  const { colors, reduceMotion, look } = useShell();
-  const next = look === "next";
+  const { colors, reduceMotion } = useShell();
   const [expense, setExpense] = useState("");
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -314,12 +246,7 @@ function RepairSheet({
         if (!busy) close();
       }}
     >
-      <SafeAreaView
-        style={[
-          styles.fill,
-          { backgroundColor: next ? colors.canvas : colors.surface },
-        ]}
-      >
+      <SafeAreaView style={[styles.fill, { backgroundColor: colors.canvas }]}>
         <ScrollView
           contentContainerStyle={styles.body}
           keyboardShouldPersistTaps="handled"
@@ -333,7 +260,7 @@ function RepairSheet({
           <HumText type="body" color={colors.textSecondary}>
             {view.asset} · {t("session.part-issue.jobCharge", { code })}
           </HumText>
-          {!removing && next && view.expenses.length > 0 ? (
+          {!removing && view.expenses.length > 0 ? (
             <ChoiceCard label={label}>
               {view.expenses.map((row) => (
                 <ChoiceRow
@@ -345,51 +272,28 @@ function RepairSheet({
               ))}
             </ChoiceCard>
           ) : null}
-          {!removing &&
-            !next &&
-            view.expenses.map((row) => (
-              <PrimaryButton
-                key={row.id}
-                label={row.description}
-                disabled={busy}
-                tone={expense === row.id ? "primary" : "secondary"}
-                onPress={() => setExpense(row.id)}
-              />
-            ))}
+
           {!removing && !view.expenses.length && (
             <HumText type="body" color={colors.textSecondary}>
               {t("session.serial-spare.noCosts")}
             </HumText>
           )}
-          {!online && !canQueue && next ? (
+          {!online && !canQueue ? (
             <StepNote icon="no-connection">
               {t("session.part-issue.offline")}
             </StepNote>
           ) : null}
-          {!online && !canQueue && !next && (
-            <HumText type="body" color={colors.textSecondary}>
-              {t("session.part-issue.offline")}
-            </HumText>
-          )}
-          {error && next ? (
+
+          {error ? (
             <StepNote icon="alert" color={colors.redlineText}>
               {t("session.part-issue.failed")}
             </StepNote>
           ) : null}
-          {error && !next && (
-            <HumText
-              accessibilityRole="alert"
-              type="body"
-              color={colors.redlineText}
-            >
-              {t("session.part-issue.failed")}
-            </HumText>
-          )}
         </ScrollView>
         <View
           style={[
             styles.body,
-            next && {
+            {
               borderTopWidth: 1,
               borderTopColor: colors.hairline,
               backgroundColor: colors.surface,
@@ -415,8 +319,7 @@ function RepairSheet({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  stack: { gap: spacing.sm },
-  nextRow: {
+  row: {
     gap: spacing.sm,
     paddingHorizontal: phoneSizes.panel.padding,
     paddingVertical: phoneSizes.row.paddingVertical,

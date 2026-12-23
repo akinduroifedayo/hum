@@ -13,21 +13,21 @@ import {
   type TextInputInstance,
   View,
 } from "react-native";
-import { buttonLook, lockedButton } from "../../primitives";
-import { Icon, type IconName } from "../../shell/icons";
-import { largeTextScale } from "../../shell/layout.ts";
-import { NextButton } from "../../shell/next-button";
-import { HumText, Press, useNextShell } from "../../shell/ui";
-import { Panel } from "./kit";
-import { initialsOf } from "./steps-model.ts";
+import { buttonLook, lockedButton } from "../primitives";
+import { ActionButton } from "../shell/action-button";
+import { Icon, type IconName } from "../shell/icons";
+import { largeTextScale } from "../shell/layout.ts";
+import { HumText, Press, useShell } from "../shell/ui";
+import { Panel } from "./blocks";
+import { initialsOf } from "./step-model.ts";
 
-// The pieces the work step screens share in the new look. Use them only
-// inside NextLook. Every row, note and card keeps its icon in one column and
-// its words in the next, so the words line up down the whole screen.
+// The pieces the work step screens share. Every row, note and card keeps its
+// icon in one column and its words in the next, so the words line up down the
+// whole screen.
 
 /** Sizes DESIGN.md's phone list has no role for, on its body face. */
 export function useStepType() {
-  const { type } = useNextShell();
+  const { type } = useShell();
   const size = (
     fontSize: number,
     lineHeight: number,
@@ -60,7 +60,7 @@ export function Lane({
   line?: number;
   children?: ReactNode;
 }) {
-  const { colors, fontScale } = useNextShell();
+  const { colors, fontScale } = useShell();
   return (
     <View style={[styles.lane, { height: line * fontScale }]}>
       {icon ? (
@@ -85,7 +85,7 @@ export function StepNote({
   polite?: boolean;
   children: ReactNode;
 }) {
-  const { colors, type } = useNextShell();
+  const { colors, type } = useShell();
   const ink = color ?? colors.textSecondary;
   return (
     <View
@@ -162,7 +162,7 @@ export function StepFrame({
   /** Sync, refusals, late results and follow-up work: always shown. */
   children?: ReactNode;
 }) {
-  const { colors, type } = useNextShell();
+  const { colors, type } = useShell();
   const { stepTitle } = useStepType();
   const text = open ? stepTitle : done ? type.fact : type.rowTitle;
   const head = (
@@ -247,7 +247,7 @@ export function StepFrame({
 
 /** Two answers of equal size, side by side, stacked at large text sizes. */
 export function AnswerPair({ children }: { children: ReactNode }) {
-  const { fontScale } = useNextShell();
+  const { fontScale } = useShell();
   return (
     <View
       style={[
@@ -278,7 +278,7 @@ export function Answer({
   edge: string;
   onPress?: () => void;
 }) {
-  const { colors, type, fontScale } = useNextShell();
+  const { colors, type, fontScale } = useShell();
   const ink = selected ? color : colors.textPrimary;
   return (
     <Press
@@ -331,7 +331,7 @@ export function EntryField({
   keyboard: React.ComponentProps<typeof TextInput>["keyboardType"];
   invalid?: boolean;
 }) {
-  const { colors } = useNextShell();
+  const { colors } = useShell();
   const { entry, fact } = useStepType();
   return (
     <View
@@ -369,8 +369,8 @@ export function EntryField({
 }
 
 /**
- * The record's field in the new look: the same props as `Input`, with an
- * outline that reads at 3:1 and the error right under it.
+ * A text field, its label over it, with an outline that reads at 3:1 and the
+ * error right under it.
  */
 export function StepInput({
   label,
@@ -386,6 +386,8 @@ export function StepInput({
   placeholder,
   inputRef,
   preserveCase = false,
+  highlighted = false,
+  search = false,
 }: {
   label: string;
   help?: string;
@@ -400,8 +402,12 @@ export function StepInput({
   editable?: boolean;
   placeholder?: string;
   preserveCase?: boolean;
+  /** The field a numbered mark on a photo points at. */
+  highlighted?: boolean;
+  /** A search box: names and codes aren't corrected. */
+  search?: boolean;
 }) {
-  const { colors, type } = useNextShell();
+  const { colors, type } = useShell();
   const [focused, setFocused] = useState(false);
   const plain = preserveCase || keyboard === "email-address";
   return (
@@ -424,7 +430,8 @@ export function StepInput({
         multiline={multiline}
         keyboardType={keyboard}
         autoCapitalize={plain ? "none" : undefined}
-        autoCorrect={plain ? false : undefined}
+        autoCorrect={plain || search ? false : undefined}
+        spellCheck={search ? false : undefined}
         placeholder={placeholder}
         placeholderTextColor={colors.textSecondary}
         selectionColor={colors.focus}
@@ -442,7 +449,9 @@ export function StepInput({
                 ? colors.redline
                 : focused
                   ? colors.focus
-                  : colors.controlLine,
+                  : highlighted
+                    ? colors.textPrimary
+                    : colors.controlLine,
           },
         ]}
       />
@@ -471,7 +480,7 @@ export function ChoiceCard({
   invalid?: boolean;
   children: ReactNode;
 }) {
-  const { colors } = useNextShell();
+  const { colors } = useShell();
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={spokenText(label)}>
       <Panel style={invalid ? { borderColor: colors.redline } : null}>
@@ -495,7 +504,7 @@ export function ChoiceRow({
   chosen: boolean;
   onPress?: () => void;
 }) {
-  const { colors, type } = useNextShell();
+  const { colors, type } = useShell();
   return (
     <Press
       label={[label, detail].filter(Boolean).join(", ")}
@@ -551,7 +560,7 @@ export function ChoiceRow({
 
 /** A name's circle beside what the person did. */
 export function PersonMark({ name }: { name: string }) {
-  const { colors, type } = useNextShell();
+  const { colors, type } = useShell();
   return (
     <View
       style={[
@@ -575,9 +584,9 @@ export function PersonMark({ name }: { name: string }) {
 
 /** A button inside a screen's content. The bar keeps the one filled button. */
 export function StepButton(
-  props: Omit<React.ComponentProps<typeof NextButton>, "size" | "tone">,
+  props: Omit<React.ComponentProps<typeof ActionButton>, "size" | "tone">,
 ) {
-  return <NextButton {...props} tone="secondary" size="list" />;
+  return <ActionButton {...props} tone="secondary" size="list" />;
 }
 
 /** `StepButton` for a caller that sends the screen reader back to it. */
@@ -594,10 +603,10 @@ export function StepRefButton({
   ref: Ref<HostInstance>;
   onPress: () => void;
 }) {
-  const { colors, scheme, motion, type } = useNextShell();
+  const { colors, scheme, motion, type } = useShell();
   const paint = disabled
     ? lockedButton(colors)
-    : buttonLook(colors, scheme, "secondary", "default", motion, "next");
+    : buttonLook(colors, scheme, "secondary", "default", motion);
   return (
     <Press
       ref={ref}
@@ -632,7 +641,7 @@ export function StepBones({
   label: string;
   rows?: number;
 }) {
-  const { colors } = useNextShell();
+  const { colors } = useShell();
   const bone = { backgroundColor: colors.skeleton };
   return (
     <View

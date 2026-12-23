@@ -3,13 +3,13 @@ import { spokenText } from "@hum/session";
 import { phoneSizes, phoneType, spacing } from "@hum/tokens";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import { useSafeWidth, useTopInset } from "../../shell/frame";
-import { Icon } from "../../shell/icons";
-import { BarPill } from "../../shell/parts";
-import { shellSyncPill } from "../../shell/sync.ts";
-import { HumText, Press, useShell, useShellStatus } from "../../shell/ui";
-import { BackControl, MoreControl } from "../../sites/ui";
-import { recordBarControls, recordBarFit } from "./record-model.ts";
+import { useSafeWidth, useTopInset } from "../shell/frame";
+import { Icon } from "../shell/icons";
+import { BarPill } from "../shell/parts";
+import { shellSyncPill } from "../shell/sync.ts";
+import { HumText, Press, useShell, useShellStatus } from "../shell/ui";
+import { BackControl, MoreControl } from "../sites/ui";
+import { recordBarControls, recordBarFit } from "./record-view.ts";
 
 /** Where this record's ID goes, and how much of the sync pill shows. */
 export function useRecordBarFit({

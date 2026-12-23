@@ -17,7 +17,7 @@ import {
   withSort,
   workListOf,
   workRowOf,
-} from "../src/work-orders/next/list.ts";
+} from "../src/work-orders/list.ts";
 import type { WorkOrderNode } from "../src/work-orders/store.ts";
 
 const NOW = Date.parse("2026-12-23T15:00:00Z");

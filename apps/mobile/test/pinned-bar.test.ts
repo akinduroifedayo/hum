@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { pinnedBarSurface } from "../src/shell/pinned-bar-surface.ts";
 
 const src = new URL("../src/", import.meta.url);
 
@@ -100,21 +99,6 @@ const NOT_A_PINNED_BAR: Record<string, { count: number; why: string }> = {
 };
 
 describe("pinned action bar (#382)", () => {
-  it("blurs on iOS unless Reduced Transparency is on, never on Android", () => {
-    const cases = [
-      ["ios", false, "blur"],
-      ["ios", true, "opaque"],
-      ["android", false, "opaque"],
-      ["android", true, "opaque"],
-    ] as const;
-    for (const [platform, reduceTransparency, want] of cases)
-      assert.equal(
-        pinnedBarSurface({ platform, reduceTransparency }),
-        want,
-        `${platform}, reduce transparency ${reduceTransparency}`,
-      );
-  });
-
   it("finds a bar padded by the inset, and not a scroll view's end", () => {
     const bar = `const bottomInset = useBottomInset();
       <View style={[styles.footer, { paddingBottom: bottomInset + spacing.md }]}>`;
@@ -146,10 +130,12 @@ describe("pinned action bar (#382)", () => {
     );
   });
 
-  it("keeps expo-blur in the pinned bar module", () => {
+  it("draws no blur anywhere: the bar is solid", () => {
     const users = sources().filter((path) =>
-      /from "expo-blur"/.test(readFileSync(new URL(path, src), "utf8")),
+      /BlurView|from "expo-blur"/.test(
+        readFileSync(new URL(path, src), "utf8"),
+      ),
     );
-    assert.deepEqual(users, ["shell/pinned-bar.tsx"]);
+    assert.deepEqual(users, []);
   });
 });

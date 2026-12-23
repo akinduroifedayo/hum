@@ -46,7 +46,6 @@ import {
   ScrollView,
   StyleSheet,
   Switch,
-  TextInput,
   View,
 } from "react-native";
 import { assetCopy } from "../assets/copy.ts";
@@ -71,6 +70,7 @@ import { QuietLine } from "../shell/parts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
 import { ScreenBar } from "../sites/ui";
+import { StepInput } from "../work-orders/step-blocks";
 import { flagProblemText, flagCopy as words } from "./copy.ts";
 import { pictureSizeFor, usablePhoto } from "./photo.ts";
 import { locationFromScan, locationMatches } from "./scan.ts";
@@ -890,73 +890,6 @@ function Fact({
   );
 }
 
-function Input({
-  label,
-  help,
-  error,
-  value,
-  onChange,
-  onFocus,
-  highlighted,
-  multiline,
-  placeholder,
-  search,
-}: {
-  label: string;
-  help?: string;
-  error?: string | null;
-  value: string;
-  onChange: (text: string) => void;
-  onFocus?: () => void;
-  highlighted?: boolean;
-  multiline?: boolean;
-  placeholder?: string;
-  search?: boolean;
-}) {
-  const { colors } = useShell();
-  return (
-    <View style={styles.field}>
-      <HumText type="body" color={colors.textSecondary}>
-        {label}
-      </HumText>
-      <TextInput
-        accessibilityLabel={spokenText(label)}
-        value={value}
-        onChangeText={onChange}
-        onFocus={onFocus}
-        multiline={multiline}
-        autoCorrect={search ? false : undefined}
-        spellCheck={search ? false : undefined}
-        placeholder={placeholder}
-        placeholderTextColor={colors.textMuted}
-        selectionColor={colors.focus}
-        style={[
-          styles.input,
-          multiline && styles.multiline,
-          {
-            color: colors.textPrimary,
-            backgroundColor: colors.surface,
-            borderColor: error
-              ? colors.redline
-              : highlighted
-                ? colors.textPrimary
-                : colors.hairline,
-          },
-        ]}
-      />
-      {error ? (
-        <HumText type="body" color={colors.redlineText}>
-          {error}
-        </HumText>
-      ) : help ? (
-        <HumText type="body" color={colors.textSecondary}>
-          {help}
-        </HumText>
-      ) : null}
-    </View>
-  );
-}
-
 function Choice<T extends string | null>({
   label,
   help,
@@ -1219,7 +1152,7 @@ function FlagForm({
       <HumText type="body" color={colors.textSecondary}>
         {editing ? words.editIntro : words.formIntro(data.siteName)}
       </HumText>
-      <Input
+      <StepInput
         label={words.name}
         help={words.nameHelp}
         error={
@@ -1328,7 +1261,7 @@ function FlagForm({
           />
         )}
       </View>
-      <Input label={words.note} value={note} onChange={setNote} multiline />
+      <StepInput label={words.note} value={note} onChange={setNote} multiline />
       {problem ? (
         <HumText type="body" color={colors.redlineText}>
           {problem}
@@ -1413,7 +1346,7 @@ function FlagForm({
         />
         <PinnedBarScope
           bar={
-            <PinnedActionBar background={ground}>
+            <PinnedActionBar>
               <PrimaryButton
                 label={editing ? words.saveChanges : words.submit}
                 onPress={save}
@@ -1510,7 +1443,7 @@ function FlagLocationPicker({
         />
         <PinnedBarScope
           bar={
-            <PinnedActionBar background={ground}>
+            <PinnedActionBar>
               <PrimaryButton
                 label={words.useLocation(picked?.name)}
                 disabled={!picked}
@@ -1739,7 +1672,7 @@ function AddForm({
           when(flag.raised_at, data.timeZone),
         )}
       </HumText>
-      <Input label={words.name} value={name} onChange={setName} />
+      <StepInput label={words.name} value={name} onChange={setName} />
       <View style={styles.field}>
         <HumText type="body" color={colors.textSecondary}>
           {assetCopy.code}
@@ -1800,7 +1733,7 @@ function AddForm({
           ? nameplateFieldReview(plate, key, label, value, (text) => text)
           : { label };
         return (
-          <Input
+          <StepInput
             key={field}
             label={marker.label}
             help={marker.help}
@@ -1872,7 +1805,7 @@ function AddForm({
             onChange={update}
           />
         ) : (
-          <Input
+          <StepInput
             key={field.id}
             label={marker.label}
             help={marker.help}
@@ -2039,7 +1972,7 @@ function AttachForm({
   };
   return (
     <View style={styles.stack}>
-      <Input
+      <StepInput
         label={words.attachSearch(data.siteName)}
         value={query}
         onChange={setQuery}
@@ -2114,7 +2047,7 @@ function DismissForm({
       <HumText type="body" color={colors.textSecondary}>
         {words.dismissBody(flag.raised_by_name)}
       </HumText>
-      <Input
+      <StepInput
         label={words.reason}
         value={reason}
         onChange={setReason}
@@ -2213,6 +2146,5 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     fontSize: 17,
   },
-  multiline: { minHeight: 88, textAlignVertical: "top" },
   pickerList: { paddingHorizontal: screenMargin, paddingVertical: spacing.sm },
 });

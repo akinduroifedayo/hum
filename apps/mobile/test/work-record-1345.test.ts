@@ -5,20 +5,20 @@ import type {
   ReadinessCheckName,
   WorkOrderStatus,
 } from "@hum/session";
+import { readinessRowsOf } from "../src/work-orders/readiness.ts";
 import {
   addedLinesOf,
+  checkLinesOf,
   hasStarted,
-  nextChecksOf,
   readinessHeading,
   steadyOrder,
-} from "../src/work-orders/next/readiness-model.ts";
+} from "../src/work-orders/readiness-lines.ts";
+import { pageOrder } from "../src/work-orders/record-page.ts";
 import {
   recordBarFit,
   recordFactsOf,
   statusNoteOf,
-} from "../src/work-orders/next/record-model.ts";
-import { readinessRowsOf } from "../src/work-orders/readiness.ts";
-import { nextPageOrder } from "../src/work-orders/record-page.ts";
+} from "../src/work-orders/record-view.ts";
 
 const tz = "America/Chicago";
 
@@ -50,7 +50,7 @@ const marked = (name: ReadinessCheckName, met: boolean) =>
     marked_at: "2026-12-05T14:00:00Z",
   });
 
-describe("the record's order in the new look", () => {
+describe("the record's order", () => {
   const after = "facts problem proposals checklist documents";
   const tail = "barRest time parts cost history rest";
   const cases: [string, WorkOrderStatus, number, string][] = [
@@ -122,16 +122,15 @@ describe("the record's order in the new look", () => {
     ]);
 
   for (const [name, status, unmet, order] of cases)
-    it(name, () =>
-      assert.equal(nextPageOrder({ status, unmet }).join(" "), order),
-    );
+    it(name, () => assert.equal(pageOrder({ status, unmet }).join(" "), order));
 
   it("a hold keeps one order whether or not the work had started", () => {
     // The status is all it reads, so there is nothing for a start to change.
-    assert.deepEqual(
-      nextPageOrder({ status: "on_hold", unmet: 1 }).slice(3, 6),
-      ["hold", "route", "readiness"],
-    );
+    assert.deepEqual(pageOrder({ status: "on_hold", unmet: 1 }).slice(3, 6), [
+      "hold",
+      "route",
+      "readiness",
+    ]);
   });
 
   it("never drops or repeats a section, whatever the state", () => {
@@ -140,7 +139,7 @@ describe("the record's order in the new look", () => {
         " ",
       );
     for (const [name, status, unmet] of cases) {
-      const order: string[] = nextPageOrder({ status, unmet });
+      const order: string[] = pageOrder({ status, unmet });
       assert.equal(new Set(order).size, order.length, name);
       for (const part of always) assert.ok(order.includes(part), part);
       assert.equal(
@@ -240,9 +239,9 @@ describe("the checks", () => {
   const draw = (
     order: typeof all & { purchase_services_booked?: boolean },
     may: boolean,
-    more: Partial<Parameters<typeof nextChecksOf>[2]> = {},
+    more: Partial<Parameters<typeof checkLinesOf>[2]> = {},
   ) =>
-    nextChecksOf(
+    checkLinesOf(
       order,
       readinessRowsOf(order, () => may, tz),
       {

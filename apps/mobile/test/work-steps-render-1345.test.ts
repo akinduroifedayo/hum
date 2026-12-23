@@ -15,14 +15,14 @@ import {
   closeOutCopy,
   workOrderCopy,
 } from "../src/work-orders/copy.ts";
-import * as stepsModel from "../src/work-orders/next/steps-model.ts";
 import { routeRunCopy } from "../src/work-orders/route-copy.ts";
 import type { RouteCheckpoint } from "../src/work-orders/route-run.ts";
 import * as routeRunView from "../src/work-orders/route-run-view.ts";
+import * as stepsModel from "../src/work-orders/step-model.ts";
 import { type Drawn, h, mount } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
-// Draws the new look's work steps from their shipped source: the checklist
+// Draws the work steps from their shipped source: the checklist
 // over a real device store, the rest from the views their screens build.
 
 const colors = humTheme.light;
@@ -54,7 +54,6 @@ function mounted(
   { platform = "ios", fontScale = 1, width = 358 }: Look = {},
 ) {
   const shell = {
-    look: "next",
     platform,
     scheme: "light",
     fontScale,
@@ -91,9 +90,8 @@ function mounted(
       Children,
       Fragment: "Fragment",
       isValidElement: (c: unknown) => typeof c === "object" && c !== null,
-      useShell: () => shell,
-      useNextShell: () => ({ ...shell, type: phoneType[platform] }),
-      // Measured at the new look's own size, not the role's.
+      useShell: () => ({ ...shell, type: phoneType[platform] }),
+      // Measured at the size it asks for, not the role's.
       HumText: (p: Record<string, unknown>) =>
         h("HumText", { ...p, style: [p.text, p.style] }),
       View: host("View"),
@@ -104,10 +102,10 @@ function mounted(
       ...extra,
     },
     [
-      "work-orders/next/kit.tsx",
-      "work-orders/next/steps-kit.tsx",
-      "work-orders/next/steps-hold.tsx",
-      "shell/next-button.tsx",
+      "work-orders/blocks.tsx",
+      "work-orders/step-blocks.tsx",
+      "work-orders/HoldPanel.tsx",
+      "shell/action-button.tsx",
     ],
   );
 }
@@ -505,9 +503,9 @@ describe("other cost", () => {
       return draw();
     };
     const add = (money: string) =>
-      t("mobile.next.steps.addAmount", { amount: money });
+      t("mobile.work-orders.steps.addAmount", { amount: money });
     button(amount("42.5"), add(session.movementMoney("USD", "42.5")));
-    const rule = t("mobile.next.steps.amountRule");
+    const rule = t("mobile.work-orders.steps.amountRule");
     assert.equal(inkOf(saying(draw(), rule)), colors.textSecondary);
     const wrong = amount("42.555");
     assert.equal(inkOf(saying(wrong, rule)), colors.redlineText);
@@ -523,7 +521,7 @@ describe("a hold", () => {
   const fields = (over: Record<string, unknown> = {}, look: Look = {}) =>
     last(
       mounted(
-        "work-orders/next/steps-hold.tsx",
+        "work-orders/HoldPanel.tsx",
         "HoldFields",
         { holdReasonIconOf: () => "hold" },
         look,
@@ -575,7 +573,7 @@ describe("a hold", () => {
       h("Press", { label: "Put on hold", style: { height: 56 } });
     const retried: string[] = [];
     const drawn = last(
-      mounted("work-orders/next/steps-hold.tsx", "HoldFooter").show(() => ({
+      mounted("work-orders/HoldPanel.tsx", "HoldFooter").show(() => ({
         timers: "Your timer stops",
         error: "Not saved",
         onRetry: () => retried.push("retry"),
@@ -595,7 +593,7 @@ describe("a hold", () => {
 describe("Time worked while your timer runs", () => {
   const strip = (stopInNextStep: boolean) =>
     last(
-      mounted("work-orders/next/steps-hold.tsx", "NextTimeStrip").show(() => ({
+      mounted("work-orders/HoldPanel.tsx", "TimeStrip").show(() => ({
         strip: {
           workedText: "1 h 20 min",
           heldText: null,
@@ -646,9 +644,10 @@ describe("Time worked while your timer runs", () => {
 describe("the total a sheet is about", () => {
   const total = (value: string, wrong = false, look: Look = {}) =>
     last(
-      mounted("work-orders/next/steps-hold.tsx", "TimeTotal", {}, look).show(
-        () => ({ total: value, wrong }),
-      ),
+      mounted("work-orders/HoldPanel.tsx", "TimeTotal", {}, look).show(() => ({
+        total: value,
+        wrong,
+      })),
     );
 
   it("sets every figure large and steady, and keeps its height as it changes", () => {
@@ -672,11 +671,7 @@ describe("the total a sheet is about", () => {
 
 describe("what still stops Complete", () => {
   const gap = (props: Record<string, unknown>) =>
-    last(
-      mounted("work-orders/next/steps-close-out.tsx", "BarGap").show(
-        () => props,
-      ),
-    );
+    last(mounted("work-orders/BarGap.tsx", "BarGap").show(() => props));
 
   it("is one full row that names it and opens it", () => {
     let opened = 0;
@@ -721,7 +716,7 @@ describe("a part of the job", () => {
   const card = (values: number[], look: Look = {}) =>
     last(
       mounted(
-        "work-orders/next/steps-parts.tsx",
+        "work-orders/PartCards.tsx",
         "PartCards",
         { ...session, t: tSession },
         look,
@@ -773,12 +768,7 @@ describe("a part of the job", () => {
 describe("the activity timeline", () => {
   const entry = (over: Record<string, unknown> = {}, look: Look = {}) =>
     last(
-      mounted(
-        "work-orders/next/steps-activity.tsx",
-        "TimelineRow",
-        {},
-        look,
-      ).show(() => ({
+      mounted("work-orders/Timeline.tsx", "TimelineRow", {}, look).show(() => ({
         icon: "pencil",
         title: "Priority changed",
         time: "4:42 PM",
@@ -824,7 +814,7 @@ describe("the activity timeline", () => {
   it("says a change is unsent or refused, and opens the reason", () => {
     const state = (over: Record<string, unknown>) =>
       last(
-        mounted("work-orders/next/steps-activity.tsx", "SyncState", {
+        mounted("work-orders/Timeline.tsx", "SyncState", {
           toneIcons: { amber: "clock", redline: "alert" },
         }).show(() => over),
       );

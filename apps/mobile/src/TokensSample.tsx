@@ -147,7 +147,6 @@ function SampleButton({
                 borderRadius: look.borderRadius,
                 minHeight: look.minHeight,
                 paddingHorizontal: look.paddingHorizontal,
-                opacity: look.opacity,
                 transform: [{ scale }],
               },
             ]}
@@ -202,7 +201,6 @@ function SampleInput({ a, state }: { a: HumAppearance; state: InputState }) {
               minHeight: look.minHeight,
               backgroundColor: look.backgroundColor,
               color: look.color,
-              opacity: look.opacity,
             },
           ]}
         />

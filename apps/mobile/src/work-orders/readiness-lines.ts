@@ -5,9 +5,9 @@ import {
   type WorkOrder,
   type WorkOrderStatus,
 } from "@hum/session";
-import type { IconName } from "../../shell/icons";
-import { workOrderCopy as words } from "../copy.ts";
-import type { ReadinessRow } from "../readiness.ts";
+import type { IconName } from "../shell/icons";
+import { workOrderCopy as words } from "./copy.ts";
+import type { ReadinessRow } from "./readiness.ts";
 
 /** Whether work has begun, looking through a hold to what it was before. */
 export function hasStarted(
@@ -29,11 +29,11 @@ export function readinessHeading(
   const count = unmet.length;
   if (count === 0) return null;
   return !started && unmet.includes("permit_or_lockout")
-    ? t("mobile.next.record.checksBefore", { count })
-    : t("mobile.next.record.checksNotMet", { count });
+    ? t("mobile.work-orders.record.checksBefore", { count })
+    : t("mobile.work-orders.record.checksNotMet", { count });
 }
 
-export interface NextCheck {
+export interface CheckLine {
   check: ReadinessCheckName;
   label: string;
   met: boolean;
@@ -66,16 +66,16 @@ function whyNot(
   switch (check) {
     case "permit_or_lockout":
       return started
-        ? t("mobile.next.record.why.permitStarted")
-        : t("mobile.next.record.why.permit");
+        ? t("mobile.work-orders.record.why.permitStarted")
+        : t("mobile.work-orders.record.why.permit");
     case "parts_kitted":
-      return t("mobile.next.record.why.parts");
+      return t("mobile.work-orders.record.why.parts");
     case "machine_available":
-      return t("mobile.next.record.why.machine");
+      return t("mobile.work-orders.record.why.machine");
     case "tools_or_contractor_booked":
       return booked
-        ? t("mobile.next.record.why.booked")
-        : t("mobile.next.record.why.tools");
+        ? t("mobile.work-orders.record.why.booked")
+        : t("mobile.work-orders.record.why.tools");
   }
 }
 
@@ -83,7 +83,7 @@ function whyNot(
  * The checks as the panel draws them, unmet first and permit or lockout
  * before the rest.
  */
-export function nextChecksOf(
+export function checkLinesOf(
   order: Pick<WorkOrder, "readiness" | "purchase_services_booked">,
   rows: readonly ReadinessRow[],
   {
@@ -97,10 +97,10 @@ export function nextChecksOf(
     /** The page has a parts section to go to. */
     parts: boolean;
   },
-): NextCheck[] {
+): CheckLine[] {
   // A purchase order answers for the booking, so nobody marks it by hand.
   const booked = order.purchase_services_booked !== undefined;
-  const checks = rows.map((row): NextCheck => {
+  const checks = rows.map((row): CheckLine => {
     const marked = order.readiness.some(
       (c) => c.check === row.check && c.marked_at !== null,
     );
@@ -123,7 +123,7 @@ export function nextChecksOf(
       button: buttonOf(row, { booked, startLocked, parts }),
     };
   });
-  const rank = (c: NextCheck) =>
+  const rank = (c: CheckLine) =>
     (c.met ? 2 : 0) + (c.check === "permit_or_lockout" ? 0 : 1);
   return checks.sort((a, b) => rank(a) - rank(b));
 }
@@ -135,14 +135,14 @@ function buttonOf(
     startLocked,
     parts,
   }: { booked: boolean; startLocked: boolean; parts: boolean },
-): NextCheck["button"] {
+): CheckLine["button"] {
   const check = row.label;
   if (row.check === "parts_kitted")
     return parts && !row.met
       ? {
           does: "seeParts",
-          label: t("mobile.next.record.seeParts"),
-          spoken: t("mobile.next.record.seeParts"),
+          label: t("mobile.work-orders.record.seeParts"),
+          spoken: t("mobile.work-orders.record.seeParts"),
           filled: false,
         }
       : null;
@@ -152,13 +152,13 @@ function buttonOf(
     ? {
         does: "mark",
         label: words.markMet,
-        spoken: t("mobile.next.record.markSpoken", { check }),
+        spoken: t("mobile.work-orders.record.markSpoken", { check }),
         filled: startLocked && row.check === "permit_or_lockout",
       }
     : {
         does: "setBack",
-        label: t("mobile.next.record.setBack"),
-        spoken: t("mobile.next.record.setBackSpoken", { check }),
+        label: t("mobile.work-orders.record.setBack"),
+        spoken: t("mobile.work-orders.record.setBackSpoken", { check }),
         filled: false,
       };
 }
@@ -168,8 +168,8 @@ function buttonOf(
  * one never slides another under the finger that just pressed. A check that
  * stops being met puts what is missing first again.
  */
-export function steadyOrder<C extends Pick<NextCheck, "check" | "met">>(
-  was: readonly Pick<NextCheck, "check" | "met">[] | null,
+export function steadyOrder<C extends Pick<CheckLine, "check" | "met">>(
+  was: readonly Pick<CheckLine, "check" | "met">[] | null,
   now: readonly C[],
 ): readonly C[] {
   if (was?.length !== now.length) return now;

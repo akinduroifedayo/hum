@@ -11,6 +11,7 @@ import {
   buttonLook,
   dotsAtLineEnd,
   inputLook,
+  lockedButton,
   phoneButtonStates,
   segmentedLook,
   switchLook,
@@ -61,7 +62,7 @@ describe("phone core buttons", () => {
       "default",
       normal,
     );
-    assert.equal(sec.backgroundColor, "#1C2433");
+    assert.equal(sec.backgroundColor, "#161D2A");
     assert.equal(sec.borderColor, "#4A566C");
   });
 
@@ -74,7 +75,7 @@ describe("phone core buttons", () => {
     }
   });
 
-  it("is 50pt tall in a list, dims to 45% when disabled and rings focus in cobalt (light) or blue (dark)", () => {
+  it("is 50pt tall in a list, greys when disabled and rings focus in cobalt (light) or blue (dark)", () => {
     const d = buttonLook(
       humTheme.light,
       "light",
@@ -83,7 +84,9 @@ describe("phone core buttons", () => {
       normal,
     );
     assert.equal(d.minHeight, 50);
-    assert.equal(d.opacity, 0.45);
+    const locked = lockedButton(humTheme.light);
+    assert.equal(d.backgroundColor, locked.backgroundColor);
+    assert.equal(d.color, locked.color);
     assert.equal(
       buttonLook(humTheme.light, "light", "primary", "focus-visible", normal)
         .focusRing,
@@ -121,26 +124,23 @@ describe("phone inputs", () => {
 });
 
 describe("phone segmented control (first run Units)", () => {
-  it("is a 44pt iOS control with the chosen segment raised, light and dark", () => {
-    const light = segmentedLook(humTheme.light, "light", "ios");
-    assert.equal(light.minHeight, 44);
-    assert.equal(light.material, false);
-    assert.equal(light.chosenColor, humTheme.light.surface);
-    assert.notEqual(light.chosenColor, light.trackColor);
-    assert.ok(light.chosenShadow);
-    const dark = segmentedLook(humTheme.dark, "dark", "ios");
-    assert.equal(dark.chosenShadow, undefined);
-    assert.notEqual(dark.chosenColor, dark.trackColor);
-  });
-
-  it("is a 48dp Material pill on Android: outlined, the choice filled and checked", () => {
+  it("is one tray with the chosen segment raised, 44pt on iOS and 48dp on Android", () => {
     for (const scheme of ["light", "dark"] as const) {
-      const look = segmentedLook(humTheme[scheme], scheme, "android");
-      assert.equal(look.minHeight, 48);
-      assert.equal(look.borderRadius, 9999);
-      assert.equal(look.borderWidth, 1);
-      assert.equal(look.material, true);
-      assert.notEqual(look.chosenColor, look.trackColor);
+      const colors = humTheme[scheme];
+      for (const [platform, height] of [
+        ["ios", 44],
+        ["android", 48],
+      ] as const) {
+        const look = segmentedLook(colors, scheme, platform);
+        assert.equal(look.minHeight, height);
+        assert.equal(look.borderRadius, 12);
+        assert.equal(look.segmentRadius, 12 - look.padding);
+        assert.equal(
+          look.chosenColor,
+          scheme === "dark" ? colors.hairlineStrong : colors.surface,
+        );
+        assert.notEqual(look.chosenColor, look.trackColor);
+      }
     }
   });
 });

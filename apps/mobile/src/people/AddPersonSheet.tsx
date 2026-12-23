@@ -193,13 +193,11 @@ export function AddPersonSheet({
         helper={addPerson.taken.restoreHelp(firstName(taken.name))}
         label={addPerson.taken.restore(firstName(taken.name))}
         busy={status.kind === "restoring"}
-        background={background}
         onPress={() => change({ type: "restore" })}
       />
     ) : (
       <PinnedPrimary
         label={addPerson.taken.open(firstName(taken.name))}
-        background={background}
         onPress={() => onOpenPerson(taken.id)}
       />
     )
@@ -208,7 +206,6 @@ export function AddPersonSheet({
       helper={addPerson.helper(first, mailOn)}
       label={addPerson.title}
       busy={status.kind === "saving"}
-      background={background}
       onPress={() => change({ type: "save" })}
     />
   );

@@ -12,8 +12,8 @@ import {
   phoneType,
   spacing,
 } from "@hum/tokens";
-import { askTriggerSize } from "../../ask/session.ts";
-import type { IconName } from "../../shell/icons";
+import { askTriggerSize } from "../ask/session.ts";
+import type { IconName } from "../shell/icons";
 import {
   androidScreenBar,
   androidTopBar,
@@ -21,11 +21,11 @@ import {
   largeTextScale,
   type PillFit,
   syncPillWidth,
-} from "../../shell/layout.ts";
-import { workOrderCopy as words } from "../copy.ts";
-import { type planViewOf, statusLine, unbroken } from "../model.ts";
-import type { WorkOrderNode } from "../store.ts";
+} from "../shell/layout.ts";
+import { workOrderCopy as words } from "./copy.ts";
 import { isLate } from "./list.ts";
+import { type planViewOf, statusLine, unbroken } from "./model.ts";
+import type { WorkOrderNode } from "./store.ts";
 
 /** Space kept between the ID and whatever is beside it. */
 const idGap = spacing.sm;
@@ -163,17 +163,17 @@ export function recordFactsOf({
   const when = siteDayTime(order.finish_by, timeZone);
   const late = isLate(order, now);
   const finish = late
-    ? t("mobile.next.record.late", { when })
+    ? t("mobile.work-orders.record.late", { when })
     : words.finishBy(when);
   const opensPlan = actions.includes("plan") ? "plan" : "planSection";
   const together = order.assignee_ids.length > 0 || order.crew_id !== null;
   const withThem = together
-    ? t("mobile.next.record.with", { names: plan.with })
+    ? t("mobile.work-orders.record.with", { names: plan.with })
     : null;
   const type = [
     typeLine,
-    order.unplanned ? t("mobile.next.record.unplanned") : null,
-    breakIn ? t("mobile.next.record.breakIn") : null,
+    order.unplanned ? t("mobile.work-orders.record.unplanned") : null,
+    breakIn ? t("mobile.work-orders.record.breakIn") : null,
   ]
     .filter(Boolean)
     .join(" · ");

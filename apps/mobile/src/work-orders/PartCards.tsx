@@ -8,14 +8,14 @@ import {
 import { phoneSizes, spacing } from "@hum/tokens";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import { TextButton } from "../../auth/ui";
-import { Icon } from "../../shell/icons";
-import { largeTextScale } from "../../shell/layout.ts";
-import { HumText, useNextShell } from "../../shell/ui";
-import { Panel, PanelRow, StatusLine } from "./kit";
-import { partStateOf, placeParts } from "./steps-model.ts";
+import { TextButton } from "../auth/ui";
+import { Icon } from "../shell/icons";
+import { largeTextScale } from "../shell/layout.ts";
+import { HumText, useShell } from "../shell/ui";
+import { Panel, PanelRow, StatusLine } from "./blocks";
+import { partStateOf, placeParts } from "./step-model.ts";
 
-// The parts of a job in the new look. PartsRequired.tsx, PartKit.tsx and
+// The parts of a job. PartsRequired.tsx, PartKit.tsx and
 // PartIssues.tsx keep the reads, the rules and what each action does.
 
 type PartRow = NonNullable<ReturnType<typeof reservationRows>>[number];
@@ -29,7 +29,7 @@ export function PartLine({
   /** The amount or the state. */
   children?: ReactNode;
 }) {
-  const { colors, type } = useNextShell();
+  const { colors, type } = useShell();
   return (
     <View style={styles.split}>
       <HumText
@@ -47,7 +47,7 @@ export function PartLine({
 
 /** A room, then its bin's code in the codes' face, whole at every text size. */
 export function BinLine({ place, text }: { place: string; text?: string }) {
-  const { colors, type } = useNextShell();
+  const { colors, type } = useShell();
   const { room, bin, rest } = placeParts(place, text);
   const quiet = { type: "body" as const, text: type.rowMeta };
   return (
@@ -87,7 +87,7 @@ function PartCard({
   onMove: (allocation: string) => void;
   onPurchase?: () => void;
 }) {
-  const { colors, type, fontScale } = useNextShell();
+  const { colors, type, fontScale } = useShell();
   const state = partStateOf(row.quantities.map(({ value }) => value));
   const short = row.quantities.find(({ warning }) => warning);
   const quiet = { type: "body" as const, text: type.rowMeta };
@@ -242,7 +242,7 @@ export function PickBin({
   /** The button that confirms this pick, where this person may. */
   pick: (id: string) => ReactNode;
 }) {
-  const { colors, type } = useNextShell();
+  const { colors, type } = useShell();
   return (
     <Panel>
       <PanelRow>
@@ -295,7 +295,7 @@ export function PickBin({
 
 /** What a choice or a figure comes to, one line each. */
 export function DetailCard({ lines }: { lines: readonly string[] }) {
-  const { colors, type } = useNextShell();
+  const { colors, type } = useShell();
   return lines.length ? (
     <Panel>
       {lines.map((line, i) => (

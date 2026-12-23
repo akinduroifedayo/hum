@@ -92,7 +92,7 @@ export function AiSettingsScreen({
   onLost: (error: "signed_out" | "session_ended") => void;
   onClose: () => void;
 }) {
-  const { colors, platform, scheme, fontScale } = useShell();
+  const { colors, platform, fontScale } = useShell();
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
@@ -327,8 +327,7 @@ export function AiSettingsScreen({
     else if (answer.kind !== "ok") failed(answer, "recordings");
   };
 
-  const background =
-    ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
+  const background = colors.canvas;
   const summary = view ? aiSummary(view) : null;
   const busy = !status.editable || pending !== null;
   const retryOffline = view
@@ -535,7 +534,6 @@ export function AiSettingsScreen({
                 loadingLabel={aiCopy.saving}
                 loading={saving}
                 disabled={!recordingsEditable || !dirty}
-                gloved
                 onPress={save}
               />
             </View>

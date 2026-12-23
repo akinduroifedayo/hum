@@ -535,7 +535,6 @@ export function TypeScreen({
           : typePage.extraFieldsShort
       }
       count={type.fields.length}
-      bare
       action={
         !ios && editable
           ? {
@@ -661,7 +660,6 @@ export function TypeScreen({
   ) : (
     <Section
       title={typePage.criticalityGroup}
-      bare
       action={
         editable
           ? {
@@ -768,7 +766,7 @@ export function TypeScreen({
       <>
         {critSection}
         {crit && type.defaults ? (
-          <Section bare>
+          <Section>
             {criticalityQuestions.map((q) => {
               const score = type.defaults?.[q];
               if (score === undefined) return null;
@@ -836,12 +834,12 @@ export function TypeScreen({
           ios ? (
             <Section title={typePage.drawingGroup}>{drawingRow}</Section>
           ) : (
-            <Section bare>{drawingRow}</Section>
+            <Section>{drawingRow}</Section>
           )
         ) : null}
         {aboutSection}
         {archived ? null : (
-          <Section bare>
+          <Section>
             <DocumentsEntry
               owner={{ kind: "asset_type", id, name: type.name }}
             />
@@ -885,7 +883,7 @@ export function TypeScreen({
         {typePage.noActivity}
       </HumText>
     ) : (
-      <Section bare>
+      <Section>
         {detail.activity.map((entry) => {
           const changes = activityChanges(entry);
           const meta = activityCopy.meta(
@@ -1196,11 +1194,10 @@ function Frame({
   bottomPad?: number;
   children: React.ReactNode;
 }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors, platform } = useShell();
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
-  const background =
-    ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
+  const background = colors.canvas;
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
       <ScreenBar

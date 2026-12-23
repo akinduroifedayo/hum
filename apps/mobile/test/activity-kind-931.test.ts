@@ -189,10 +189,12 @@ describe("the large-text kind menu chip fits its row (#931)", () => {
             const chip = frame(outline.node);
             assert.ok(within(box, chip), "words outside the chip");
             assert.ok(within(frame(chevron.node), chip), "chevron outside");
-            const row = frame(drawn.root);
+            // The row runs to the screen's edges (#1345) and the chip keeps to
+            // the margins either side, which is all of Activity's own width.
+            assert.ok(chip.x >= -0.01, `chip starts at ${chip.x}`);
             assert.ok(
-              chip.x + chip.width <= row.width - tokens.spacing.lg + 0.01,
-              `chip ends at ${chip.x + chip.width} in ${row.width}`,
+              chip.x + chip.width <= width + 0.01,
+              `chip ends at ${chip.x + chip.width} in ${width}`,
             );
           });
 

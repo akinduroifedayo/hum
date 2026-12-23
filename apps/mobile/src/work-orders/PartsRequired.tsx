@@ -9,10 +9,8 @@ import {
   reservationResultLink,
   reservationRows,
   type ShortagePurchase,
-  shortagePurchaseWords,
-  spokenText,
 } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { spacing } from "@hum/tokens";
 import { type ReactNode, useEffect, useReducer, useState } from "react";
 import {
   KeyboardAvoidingView,
@@ -23,16 +21,15 @@ import {
 } from "react-native";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { useTopInset } from "../shell/frame";
-import { Icon } from "../shell/icons";
 import { screenMargin } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell } from "../shell/ui";
 import { SheetHeader } from "../sites/ui";
-import { StepBones, StepInput, StepNote } from "./next/steps-kit";
-import { DetailCard, PartCards } from "./next/steps-parts";
+import { DetailCard, PartCards } from "./PartCards";
 import { PartKit } from "./PartKit";
 import type { PickListTarget } from "./pick-list-arrival.ts";
-import { Choice, Input } from "./WorkOrdersScreen";
+import { StepBones, StepInput, StepNote } from "./step-blocks";
+import { Choice } from "./WorkOrdersScreen";
 
 export function PartsRequired(
   host: ReservationHost & {
@@ -49,8 +46,7 @@ export function PartsRequired(
       workOrderId: host.order.id,
       job: host.order.code ?? host.order.title,
     });
-  const { colors, look } = useShell();
-  const next = look === "next";
+  const { colors } = useShell();
   const [draft, setEditor] = useState<ReservationEditor | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [menu, setMenu] = useState<string | null>(null);
@@ -61,26 +57,14 @@ export function PartsRequired(
   const editor = recovered ?? draft;
   if (recovered) setEditor(recovered);
   const failure = host.source.failed ? (
-    next ? (
-      <View>
-        <StepNote icon="alert">{t("session.reservations.failed")}</StepNote>
-        <TextButton
-          align="start"
-          label={t("session.reservations.refresh")}
-          onPress={host.source.refresh}
-        />
-      </View>
-    ) : (
-      <View>
-        <HumText type="body" color={colors.textSecondary}>
-          {t("session.reservations.failed")}
-        </HumText>
-        <TextButton
-          label={t("session.reservations.refresh")}
-          onPress={host.source.refresh}
-        />
-      </View>
-    )
+    <View>
+      <StepNote icon="alert">{t("session.reservations.failed")}</StepNote>
+      <TextButton
+        align="start"
+        label={t("session.reservations.refresh")}
+        onPress={host.source.refresh}
+      />
+    </View>
   ) : null;
   const rows = reservationRows(access);
   const link = reservationResultLink(host, saved);
@@ -93,39 +77,23 @@ export function PartsRequired(
       >
         {t("session.reservations.title")}
       </HumText>
-      {!host.online &&
-        (next ? (
-          <StepNote icon="no-connection">
-            {t("session.reservations.offline")}
-          </StepNote>
-        ) : (
-          <HumText color={colors.textPrimary} type="body">
-            {t("session.reservations.offline")}
-          </HumText>
-        ))}
+      {!host.online && (
+        <StepNote icon="no-connection">
+          {t("session.reservations.offline")}
+        </StepNote>
+      )}
       {failure ??
         (!rows && !host.online ? (
           <HumText type="body" color={colors.textSecondary}>
             {t("session.part-kit.noOfflineCopy")}
           </HumText>
-        ) : !rows && next ? (
-          <StepBones label={t("session.reservations.loading")} />
         ) : !rows ? (
-          <View
-            accessible
-            accessibilityLabel={spokenText(t("session.reservations.loading"))}
-            style={{
-              height: 20,
-              width: "72%",
-              backgroundColor: colors.textSecondary,
-              opacity: 0.15,
-            }}
-          />
+          <StepBones label={t("session.reservations.loading")} />
         ) : rows.length === 0 ? (
           <HumText color={colors.textPrimary} type="body">
             {t("session.reservations.empty")}
           </HumText>
-        ) : next ? (
+        ) : (
           <PartCards
             rows={rows}
             menu={menu}
@@ -133,106 +101,6 @@ export function PartsRequired(
             onMove={(id) => setEditor(new ReservationEditor(host, id))}
             onPurchase={host.renderPurchase ? openPurchase : undefined}
           />
-        ) : (
-          rows.map((row) => (
-            <View
-              key={row.id}
-              style={[
-                styles.part,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.hairline,
-                },
-              ]}
-            >
-              <HumText type="row-title" color={colors.textPrimary}>
-                {row.part}
-              </HumText>
-              <HumText type="meta" color={colors.textSecondary}>
-                {row.code} · {row.unit} · {row.cover}
-              </HumText>
-              <View
-                style={[styles.quantities, { borderColor: colors.hairline }]}
-                accessibilityLiveRegion="polite"
-              >
-                {row.quantities.map((q) => (
-                  <View
-                    key={q.label}
-                    style={styles.figure}
-                    accessible
-                    accessibilityLabel={spokenText(`${q.label}, ${q.value}`)}
-                  >
-                    <HumText
-                      type="meta"
-                      color={
-                        q.warning ? colors.amberText : colors.textSecondary
-                      }
-                    >
-                      {q.label}
-                    </HumText>
-                    <View style={styles.amount}>
-                      {q.warning && (
-                        <Icon
-                          name="warning"
-                          size={15}
-                          color={colors.amberText}
-                        />
-                      )}
-                      <HumText
-                        type="title-section"
-                        color={
-                          q.warning ? colors.amberText : colors.textPrimary
-                        }
-                        style={styles.number}
-                      >
-                        {q.value}
-                      </HumText>
-                    </View>
-                  </View>
-                ))}
-              </View>
-              {row.allocations.map((a) => (
-                <View style={styles.place} key={a.id}>
-                  <Icon name="pin" size={16} color={colors.textSecondary} />
-                  <HumText
-                    type="meta"
-                    color={colors.textSecondary}
-                    style={styles.name}
-                  >
-                    {row.allocations.length === 1 ? a.place : a.text}
-                  </HumText>
-                </View>
-              ))}
-              {row.purchase && host.renderPurchase && (
-                <TextButton
-                  align="start"
-                  label={shortagePurchaseWords.open()}
-                  onPress={() => row.purchase && openPurchase(row.purchase)}
-                />
-              )}
-              {row.allocations.some((a) => a.move) && (
-                <TextButton
-                  align="start"
-                  label={t("session.reservations.actions", { part: row.name })}
-                  onPress={() => setMenu(menu === row.id ? null : row.id)}
-                />
-              )}
-              {menu === row.id &&
-                row.allocations.map(
-                  (a) =>
-                    a.move && (
-                      <TextButton
-                        align="start"
-                        key={a.id}
-                        label={a.move}
-                        onPress={() =>
-                          setEditor(new ReservationEditor(host, a.id))
-                        }
-                      />
-                    ),
-                )}
-            </View>
-          ))
         ))}
       {host.source.kit && <PartKit host={host} pickList={host.pickList} />}
       {access.reserve && (
@@ -284,8 +152,7 @@ function ReservationSheet({
   close: () => void;
   saved: (id: string) => void;
 }) {
-  const { colors, platform, reduceMotion, look } = useShell();
-  const next = look === "next";
+  const { colors, platform, reduceMotion } = useShell();
   const top = useTopInset();
   const [, render] = useReducer((n) => n + 1, 0);
   const view = editor.view;
@@ -296,8 +163,8 @@ function ReservationSheet({
     render();
   };
   const invalid = t("session.reservations.invalid");
-  // The new look says it under the field, once something is typed.
-  const wrong = next && !!view.unit && view.details.includes(invalid);
+  // Said under the field, once something is typed.
+  const wrong = !!view.unit && view.details.includes(invalid);
   const cancel = () => {
     if (!locked) close();
   };
@@ -380,7 +247,7 @@ function ReservationSheet({
                   }}
                 />
               )}
-              {view.unit && next ? (
+              {view.unit ? (
                 <StepInput
                   label={t("session.reservations.qty", { unit: view.unit })}
                   help={wrong ? invalid : undefined}
@@ -391,21 +258,11 @@ function ReservationSheet({
                   onChange={setQuantity}
                 />
               ) : null}
-              {view.unit && !next && (
-                <Input
-                  label={t("session.reservations.qty", { unit: view.unit })}
-                  value={editor.quantity}
-                  keyboard="decimal-pad"
-                  editable={!locked}
-                  onChange={setQuantity}
-                />
-              )}
-              {next ? (
-                <DetailCard
-                  lines={view.details.filter((d) => !wrong || d !== invalid)}
-                />
-              ) : null}
-              {(next ? [] : view.details).map((d, i) => (
+
+              <DetailCard
+                lines={view.details.filter((d) => !wrong || d !== invalid)}
+              />
+              {[].map((d, i) => (
                 <HumText
                   color={colors.textPrimary}
                   type="body"
@@ -414,16 +271,12 @@ function ReservationSheet({
                   {d}
                 </HumText>
               ))}
-              {view.warning && next ? (
+              {view.warning ? (
                 <StepNote icon="warning" color={colors.amberText}>
                   {t("session.reservations.warning")}
                 </StepNote>
               ) : null}
-              {view.warning && !next && (
-                <HumText type="body" color={colors.amberText}>
-                  {t("session.reservations.warning")}
-                </HumText>
-              )}
+
               {(editor.stale || editor.refreshed) && (
                 <HumText
                   accessibilityLiveRegion="polite"
@@ -584,24 +437,5 @@ export function useLiveReservations(
 }
 
 const styles = StyleSheet.create({
-  part: {
-    padding: spacing.md,
-    gap: spacing.unit,
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  quantities: {
-    gap: spacing.sm,
-    flexDirection: "row",
-    flexWrap: "wrap",
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingVertical: spacing.sm,
-    marginTop: spacing.sm,
-  },
-  figure: { flexGrow: 1, minWidth: 52, flexShrink: 1, gap: spacing.unit },
-  amount: { flexDirection: "row", alignItems: "center", gap: spacing.unit },
-  number: { fontVariant: ["tabular-nums"], flexShrink: 1 },
-  place: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  name: { flex: 1 },
   sheetHead: { paddingHorizontal: screenMargin },
 });

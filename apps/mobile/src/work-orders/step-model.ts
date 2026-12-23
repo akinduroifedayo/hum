@@ -1,6 +1,6 @@
 import { parseOtherCostInput } from "@hum/session";
 
-// What the work step screens decide in the new look, apart from drawing it.
+// What the work step screens decide, apart from drawing it.
 
 export interface StepRow {
   id: string;

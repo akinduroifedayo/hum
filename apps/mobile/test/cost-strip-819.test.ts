@@ -148,7 +148,7 @@ describe("strip view (#819)", () => {
     new URL("../src/cost/CostReadout.tsx", import.meta.url),
     "utf8",
   );
-  it("sizes the total 30pt iOS / 30sp Android, mono and capped at 40", () => {
+  it("sizes the total 30pt iOS / 30sp Android, capped at 40", () => {
     for (const platform of ["ios", "android"] as const) {
       assert.equal(nativeType[platform]["readout-total"].size, 30, platform);
       assert.equal(
@@ -163,18 +163,15 @@ describe("strip view (#819)", () => {
       );
     }
   });
-  // Mono today; the new look (#1345) keeps mono for IDs and lines up amounts
-  // with tabular figures.
+  // Mono is for IDs (#1345): amounts line up with tabular figures.
   it("draws the total and its loading dash in the readout-total role", () => {
     const totals = [
-      ...source.matchAll(
-        /<HumText\s+type="readout-total"\s+mono=\{!next\}\s+tabular=\{next\}\s+color=/g,
-      ),
+      ...source.matchAll(/<HumText\s+type="readout-total"\s+tabular\s+color=/g),
     ];
     assert.equal(totals.length, 2);
     assert.match(
       source,
-      /<HumText\s+type="readout-total"\s+mono=\{!next\}\s+tabular=\{next\}\s+color=\{colors\.textPrimary\}\s*>\s*\{`\$\{readout\.currency\} \$\{readout\.total\}`\}/,
+      /<HumText\s+type="readout-total"\s+tabular\s+color=\{colors\.textPrimary\}\s*>\s*\{`\$\{readout\.currency\} \$\{readout\.total\}`\}/,
     );
     assert.doesNotMatch(source, /type="large-title"/);
   });
@@ -182,7 +179,7 @@ describe("strip view (#819)", () => {
     assert.match(source, /<StripGroup\b/);
     assert.doesNotMatch(source, /width: "48%"/);
     assert.doesNotMatch(source, /borderWidth: on \? 2 : 1/);
-    assert.match(source, /borderWidth: StyleSheet\.hairlineWidth/);
+    assert.match(source, /group: \{[^}]*borderWidth: 1,/);
   });
   it("keeps the filter toggle with its selected state and a 48 target", () => {
     assert.match(source, /state=\{\{ selected: on \}\}/);

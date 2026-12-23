@@ -49,7 +49,7 @@ function scene(
 
 const fill = (s: Scene) => {
   s.call("Choice", copy.asset, "onChange", asset.id);
-  s.call("Input", copy.problem, "onChange", "Belt slipping on the drive");
+  s.call("StepInput", copy.problem, "onChange", "Belt slipping on the drive");
   return s.call("Choice", copy.urgency, "onChange", "high");
 };
 

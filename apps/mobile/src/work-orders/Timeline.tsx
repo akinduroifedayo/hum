@@ -1,14 +1,13 @@
 import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import { Icon, type IconName } from "../../shell/icons";
-import { largeTextScale } from "../../shell/layout.ts";
-import type { Tone } from "../../shell/sync.ts";
-import { HumText, Press, useNextShell } from "../../shell/ui";
-import { StatusLine } from "./kit";
+import { Icon, type IconName } from "../shell/icons";
+import { largeTextScale } from "../shell/layout.ts";
+import type { Tone } from "../shell/sync.ts";
+import { HumText, Press, useShell } from "../shell/ui";
+import { StatusLine } from "./blocks";
 
-// The activity timeline and the file states in the new look. Use them only
-// inside NextLook.
+// The activity timeline and the file states.
 
 /**
  * One thing that happened. A change's icon and a person's circle share a
@@ -37,7 +36,7 @@ export function TimelineRow({
   onPress?: () => void;
   children?: ReactNode;
 }) {
-  const { colors, type, fontScale } = useNextShell();
+  const { colors, type, fontScale } = useShell();
   const large = fontScale >= largeTextScale;
   const content = (
     <>
@@ -125,7 +124,7 @@ export function SyncState({
   icon?: IconName;
   onPress?: () => void;
 }) {
-  const { colors, platform } = useNextShell();
+  const { colors, platform } = useShell();
   const line = (
     <StatusLine
       size="row"

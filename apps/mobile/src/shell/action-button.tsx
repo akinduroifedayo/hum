@@ -13,10 +13,10 @@ import { pinnedAction } from "./layout.ts";
 import { HumText, Press, useShell } from "./ui";
 
 /**
- * The new look's button. The shared buttons draw it when the look is on, so a
+ * The phone button (DESIGN.md *Phones*). The shared buttons draw it, so a
  * screen can keep the button it has.
  */
-export function NextButton({
+export function ActionButton({
   label,
   spoken = label,
   tone = "primary",
@@ -50,23 +50,9 @@ export function NextButton({
 }) {
   const { colors, platform, scheme, motion } = useShell();
   const off = locked || disabled || (!onPress && !busy);
-  const look = buttonLook(
-    colors,
-    scheme,
-    tone === "primary" ? "primary" : "secondary",
-    "default",
-    motion,
-    "next",
-  );
   const paint = off
     ? lockedButton(colors)
-    : tone === "destructive"
-      ? {
-          backgroundColor: colors.redline,
-          borderColor: colors.redline,
-          color: scheme === "dark" ? colors.inverseBg : colors.textOnFill,
-        }
-      : look;
+    : buttonLook(colors, scheme, tone, "default", motion);
   const bar = size === "bar";
   const { barButton, check } = phoneSizes;
   const mark = locked ? "lock" : icon;

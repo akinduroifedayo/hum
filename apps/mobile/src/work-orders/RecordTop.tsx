@@ -14,26 +14,26 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import type { Pill } from "../../locations/view.ts";
-import { Icon } from "../../shell/icons";
-import { largeTextScale, recordTextMaxScale } from "../../shell/layout.ts";
-import { toneColors } from "../../shell/parts";
-import { HumText, LargeTitle, Press, useNextShell } from "../../shell/ui";
+import type { Pill } from "../locations/view.ts";
+import { dottedText } from "../primitives.ts";
+import { Icon } from "../shell/icons";
+import { largeTextScale, recordTextMaxScale } from "../shell/layout.ts";
+import { toneColors } from "../shell/parts";
+import { HumText, LargeTitle, Press, useShell } from "../shell/ui";
+import { MachineTile, Panel, PanelRow, StatusLine } from "./blocks";
 import {
   checklistCopy,
   recordPageCopy as recordCopy,
   workOrderCopy as words,
-} from "../copy.ts";
-import { unbroken } from "../model.ts";
-import type { WorkAssetRef } from "../WorkOrdersScreen";
-import { MachineTile, Panel, PanelRow, StatusLine } from "./kit";
-import { RecordCode } from "./record-bar";
-import type { RecordFact } from "./record-model.ts";
-import { statusColor } from "./status.ts";
-import { Lane, StepButton, StepNote } from "./steps-kit";
+} from "./copy.ts";
+import { unbroken } from "./model.ts";
+import { RecordCode } from "./RecordBar";
+import type { RecordFact } from "./record-view.ts";
+import { statusColor } from "./status-color.ts";
+import { Lane, StepButton, StepNote } from "./step-blocks";
+import type { WorkAssetRef } from "./WorkOrdersScreen";
 
-// The record's top in the new look: what it is, on which machine, and what is
-// next. Use these only inside NextLook.
+// The record's top: what it is, on which machine, and what is next.
 
 export function RecordTitle({
   code,
@@ -51,7 +51,7 @@ export function RecordTitle({
   note: string;
   children?: ReactNode;
 }) {
-  const { colors } = useNextShell();
+  const { colors } = useShell();
   return (
     <View style={styles.title}>
       {code ? <RecordCode code={code.text} given={code.given} /> : null}
@@ -75,7 +75,7 @@ export function CancelledCard({
   line: string;
   reason: string | null;
 }) {
-  const { colors, type } = useNextShell();
+  const { colors, type } = useShell();
   return (
     <Panel kind="lead">
       <View style={styles.text}>
@@ -97,7 +97,7 @@ export function CancelledCard({
 
 /** What has not reached Hum yet, or was refused, in words. */
 export function SyncLine({ pill }: { pill: Pill }) {
-  const { colors } = useNextShell();
+  const { colors } = useShell();
   return (
     <StepNote
       icon={pill.tone === "redline" ? "alert" : "clock"}
@@ -116,7 +116,7 @@ export function MachinePanel({
   asset: WorkAssetRef;
   type: { drawing: string | null } | null;
 }) {
-  const { colors, type, fontScale } = useNextShell();
+  const { colors, type, fontScale } = useShell();
   const large = fontScale >= largeTextScale;
   const name = (
     <View style={large ? styles.text : styles.fillText}>
@@ -165,8 +165,15 @@ export function MachinePanel({
 }
 
 /** Work at a place, or a route, has no machine to picture. */
-export function PlaceRow({ text }: { text: string }) {
-  const { colors, type } = useNextShell();
+export function PlaceRow({
+  text,
+  spoken,
+}: {
+  text: string;
+  /** The line with its whole date, where `text` shortens it. */
+  spoken?: string;
+}) {
+  const { colors, type } = useShell();
   return (
     <Panel>
       <PanelRow style={styles.top}>
@@ -175,9 +182,10 @@ export function PlaceRow({ text }: { text: string }) {
           type="body"
           text={type.rowTitle}
           color={colors.textPrimary}
+          accessibilityLabel={spokenText(spoken)}
           style={styles.fill}
         >
-          {unbroken(text)}
+          {dottedText(text)}
         </HumText>
       </PanelRow>
     </Panel>
@@ -197,7 +205,7 @@ export function NextStepCard({
   /** That timer, when this person may stop it here. */
   timer: { elapsed: string; onStop: () => void } | null;
 }) {
-  const { colors, platform, type } = useNextShell();
+  const { colors, platform, type } = useShell();
   const said = useRef(sentence);
   useEffect(() => {
     if (said.current === sentence) return;
@@ -276,7 +284,7 @@ function RunningTimer({
   elapsed: string;
   onStop: () => void;
 }) {
-  const { colors, type, fontScale } = useNextShell();
+  const { colors, type, fontScale } = useShell();
   return (
     <View
       style={[styles.timer, fontScale >= largeTextScale && styles.timerTall]}
@@ -284,7 +292,7 @@ function RunningTimer({
       <View
         accessible
         accessibilityLabel={spokenText(
-          t("mobile.next.record.timerRunning", { elapsed }),
+          t("mobile.work-orders.record.timerRunning", { elapsed }),
         )}
         style={styles.elapsed}
       >
@@ -334,7 +342,7 @@ function FactRow({
   fact: RecordFact;
   onOpen: (opens: NonNullable<RecordFact["opens"]>) => void;
 }) {
-  const { colors, type } = useNextShell();
+  const { colors, type } = useShell();
   const { opens } = fact;
   const ink =
     fact.tone === "late"
@@ -385,7 +393,7 @@ function FactBox({
   onPress: (() => void) | undefined;
   children: ReactNode;
 }) {
-  const { colors, platform } = useNextShell();
+  const { colors, platform } = useShell();
   const { minHeight, tappable } = phoneSizes.fact;
   return onPress ? (
     <Press

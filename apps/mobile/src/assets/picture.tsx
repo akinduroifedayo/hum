@@ -1,7 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import {
   assetTypeIconShapes,
-  equipmentPlate,
   type MainPhoto,
   mainPhotoPath,
   pictureRenditionPath,
@@ -160,10 +159,9 @@ export function AssetPicture({
   openable?: boolean;
   style?: ViewStyle;
 }) {
-  const { colors, look } = useShell();
-  const next = look === "next";
+  const { colors } = useShell();
   const { size, radius, icon } = assetPicture.native[slot];
-  const plate = next ? null : equipmentPlate(type?.drawing ?? null, size);
+  const plate = null;
   const { square: source, original } = usePhotoSources(
     assetId,
     mainPhoto ?? null,
@@ -205,9 +203,9 @@ export function AssetPicture({
             styles.tile,
             box,
             {
-              // The new look's machine panel is already `focusBg`.
-              backgroundColor: next ? colors.surface : colors.focusBg,
-              borderColor: next ? colors.hairline : colors.focusBg,
+              // The machine panel behind it is already `focusBg`.
+              backgroundColor: colors.surface,
+              borderColor: colors.hairline,
             },
           ]}
         >

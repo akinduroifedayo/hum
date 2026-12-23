@@ -8,72 +8,24 @@ import {
 } from "@hum/tokens";
 import {
   buttonLook,
+  filledFieldLook,
   inputLook,
   lockedButton,
   segmentedLook,
 } from "../src/primitives.ts";
-import { nextLookFrom, nextLookOn } from "../src/shell/next-look.ts";
-import {
-  pinnedBarClearance,
-  pinnedBarSurface,
-} from "../src/shell/pinned-bar-surface.ts";
-import { statusColor } from "../src/work-orders/next/status.ts";
+import { pinnedBarClearance } from "../src/shell/pinned-bar-surface.ts";
+import { statusColor } from "../src/work-orders/status-color.ts";
 
 const schemes = ["light", "dark"] as const;
-const platforms = ["ios", "android"] as const;
 const motion = motionFor(false);
 
-describe("the new look's build setting", () => {
-  it("is off when nobody set it", () => {
-    assert.equal(nextLookFrom(undefined), false);
-    assert.equal(
-      nextLookOn,
-      nextLookFrom(process.env.EXPO_PUBLIC_HUM_NEXT_LOOK),
-    );
-  });
-
-  it('turns on for "1" and nothing else', () => {
-    assert.equal(nextLookFrom("1"), true);
-    for (const setting of ["", "0", "true", "TRUE", "yes", "on", " 1", "11"])
-      assert.equal(nextLookFrom(setting), false, JSON.stringify(setting));
-  });
-});
-
-describe("shared parts by look", () => {
-  it("leaves out the look for today's values", () => {
-    for (const scheme of schemes) {
-      const colors = humTheme[scheme];
-      for (const state of ["default", "disabled"] as const) {
-        assert.deepEqual(
-          buttonLook(colors, scheme, "secondary", state, motion),
-          buttonLook(colors, scheme, "secondary", state, motion, "today"),
-        );
-        assert.deepEqual(
-          inputLook(colors, state),
-          inputLook(colors, state, "today"),
-        );
-      }
-      for (const platform of platforms)
-        assert.deepEqual(
-          segmentedLook(colors, scheme, platform),
-          segmentedLook(colors, scheme, platform, "today"),
-        );
-    }
-  });
-
+describe("the shared controls", () => {
   it("greys a locked button with words that still read", () => {
     for (const scheme of schemes) {
       const colors = humTheme[scheme];
       const locked = lockedButton(colors);
-      const look = buttonLook(
-        colors,
-        scheme,
-        "primary",
-        "disabled",
-        motion,
-        "next",
-      );
-      assert.equal(look.opacity, 1);
+      const look = buttonLook(colors, scheme, "primary", "disabled", motion);
+      assert.equal("opacity" in look, false);
       assert.equal(look.backgroundColor, locked.backgroundColor);
       assert.equal(look.color, locked.color);
       assert.notEqual(look.backgroundColor, colors.ctaPrimaryBg);
@@ -85,11 +37,42 @@ describe("shared parts by look", () => {
     }
   });
 
+  it("outlines a field Hum filled in at 3:1, against its card and its own tint", () => {
+    const channels = (hex: string) =>
+      [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+    for (const scheme of schemes) {
+      const colors = humTheme[scheme];
+      const look = filledFieldLook(colors);
+      assert.equal(look.backgroundColor, colors.focusBg);
+      const [r, g, b, alpha] = (look.borderColor.match(/[\d.]+/g) ?? []).map(
+        Number,
+      ) as [number, number, number, number];
+      // The tint runs under the outline, so that is what shows through it.
+      const under = channels(colors.focusBg);
+      const line = `#${[r, g, b]
+        .map((c, i) =>
+          Math.round(c * alpha + (under[i] as number) * (1 - alpha))
+            .toString(16)
+            .padStart(2, "0"),
+        )
+        .join("")}`;
+      for (const ground of [
+        colors.surface,
+        colors.surfaceElevated,
+        colors.focusBg,
+      ])
+        assert.ok(
+          contrastRatio(line, ground) >= 3,
+          `${scheme}: ${line} on ${ground} is ${contrastRatio(line, ground)}`,
+        );
+    }
+  });
+
   it("keeps a disabled field readable instead of fading it", () => {
     for (const scheme of schemes) {
       const colors = humTheme[scheme];
-      const look = inputLook(colors, "disabled", "next");
-      assert.equal(look.opacity, 1);
+      const look = inputLook(colors, "disabled");
+      assert.equal("opacity" in look, false);
       assert.ok(
         contrastRatio(look.color, look.backgroundColor) >= contrastThreshold.AA,
         scheme,
@@ -104,10 +87,9 @@ describe("shared parts by look", () => {
         ["android", 48],
       ] as const) {
         const colors = humTheme[scheme];
-        const look = segmentedLook(colors, scheme, platform, "next");
+        const look = segmentedLook(colors, scheme, platform);
         assert.equal(look.minHeight, height);
         assert.equal(look.borderRadius, 12);
-        assert.equal(look.material, false);
         assert.notEqual(look.chosenColor, look.trackColor);
         for (const [words, ground] of [
           [colors.textPrimary, look.chosenColor],
@@ -121,27 +103,13 @@ describe("shared parts by look", () => {
   });
 });
 
-describe("the pinned bar by look", () => {
-  it("is always solid in the new look", () => {
-    for (const platform of platforms)
-      for (const reduceTransparency of [true, false])
-        assert.equal(
-          pinnedBarSurface({ platform, reduceTransparency, look: "next" }),
-          "opaque",
-        );
-    assert.equal(
-      pinnedBarSurface({ platform: "ios", reduceTransparency: false }),
-      "blur",
-    );
-  });
-
-  it("clears the bar and today's fade, or the bar and a gap", () => {
-    assert.equal(pinnedBarClearance(90, "today"), 126);
-    assert.equal(pinnedBarClearance(90, "next"), 106);
+describe("the pinned bar", () => {
+  it("keeps the last row 16 above its line", () => {
+    assert.equal(pinnedBarClearance(90), 106);
   });
 });
 
-describe("status colours in the new look", () => {
+describe("status colours", () => {
   it("reads at 4.5:1 on a card and on the page", () => {
     for (const scheme of schemes) {
       const colors = humTheme[scheme];

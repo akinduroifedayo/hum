@@ -3,12 +3,12 @@ import { type HoldReason, holdReasonIconOf, spokenText } from "@hum/session";
 import { phoneSizes, spacing } from "@hum/tokens";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import { TextButton } from "../../auth/ui";
-import { largeTextScale } from "../../shell/layout.ts";
-import { HumText, useNextShell } from "../../shell/ui";
-import type { PhoneHoldPanelView, PhoneTimeStripView } from "../hold-model.ts";
-import { StatusChip } from "../StatusChip";
-import { Panel, PanelRow, StatusLine } from "./kit";
+import { TextButton } from "../auth/ui";
+import { largeTextScale } from "../shell/layout.ts";
+import { HumText, useShell } from "../shell/ui";
+import { Panel, PanelRow, StatusLine } from "./blocks";
+import type { PhoneHoldPanelView, PhoneTimeStripView } from "./hold-model.ts";
+import { StatusChip } from "./StatusChip";
 import {
   ChoiceCard,
   ChoiceRow,
@@ -16,15 +16,15 @@ import {
   StepButton,
   StepNote,
   useStepType,
-} from "./steps-kit";
-import { totalParts } from "./steps-model.ts";
+} from "./step-blocks";
+import { totalParts } from "./step-model.ts";
 
-// Hold and time on a work order, in the new look. HoldSection.tsx keeps the
+// Hold and time on a work order. HoldSection.tsx keeps the
 // state, the rules and what each action does.
 
 /** The one figure a sheet is about, at the same height whatever it says. */
 export function TimeTotal({ total, wrong }: { total: string; wrong: boolean }) {
-  const { colors } = useNextShell();
+  const { colors } = useShell();
   const type = useStepType();
   const ink = wrong ? colors.redlineText : colors.textPrimary;
   return (
@@ -52,14 +52,14 @@ export function TimeTotal({ total, wrong }: { total: string; wrong: boolean }) {
 }
 
 /** `panel.unmetSummary` is left out: the checks' own panel follows this one. */
-export function NextHoldPanel({
+export function HoldPanel({
   panel,
   label,
 }: {
   panel: PhoneHoldPanelView;
   label: string;
 }) {
-  const { colors, type } = useNextShell();
+  const { colors, type } = useShell();
   return (
     <View accessibilityRole="summary" accessibilityLabel={spokenText(label)}>
       <Panel kind="lead">
@@ -120,24 +120,27 @@ export function NextHoldPanel({
   );
 }
 
-export function NextTimeStrip({
+/** Time worked, a row to each person, with time on hold apart from it. */
+export function TimeStrip({
   strip,
   startGuarded,
-  startInBar,
-  stopInNextStep,
+  startInBar = false,
+  stopInNextStep = false,
   onStartTimer,
   onStopTimer,
   onAddTime,
 }: {
   strip: PhoneTimeStripView;
   startGuarded: boolean;
-  startInBar: boolean;
-  stopInNextStep: boolean;
+  /** `Start timer` is the pinned bar's primary, so the strip doesn't repeat it. */
+  startInBar?: boolean;
+  /** The `Next step` card has `Stop timer`. */
+  stopInNextStep?: boolean;
   onStartTimer: () => void;
   onStopTimer: () => void;
   onAddTime: () => void;
 }) {
-  const { colors, type, fontScale } = useNextShell();
+  const { colors, type, fontScale } = useShell();
   const { stepTitle } = useStepType();
   const { myTimer } = strip;
   const quiet = { type: "body" as const, text: type.rowMeta };
@@ -285,7 +288,7 @@ export function HoldFields({
   /** The note. */
   children: ReactNode;
 }) {
-  const { colors, type } = useNextShell();
+  const { colors, type } = useShell();
   const ask = t("mobile.work-orders.HoldSection.PutOnHoldSheet.3");
   return (
     <>
@@ -332,7 +335,7 @@ export function HoldFooter({
   onRetry?: () => void;
   children: ReactNode;
 }) {
-  const { colors } = useNextShell();
+  const { colors } = useShell();
   return (
     <View style={[styles.footer, { borderTopColor: colors.hairline }]}>
       {timers ? (

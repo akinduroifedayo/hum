@@ -9,22 +9,22 @@ import {
   useState,
 } from "react";
 import { StyleSheet, View } from "react-native";
-import { dotsAtLineEnd } from "../../primitives.ts";
-import { Icon } from "../../shell/icons";
-import { largeTextScale } from "../../shell/layout.ts";
-import { NextButton } from "../../shell/next-button";
-import { HumText, Press, useNextShell } from "../../shell/ui";
-import { workOrderCopy as words } from "../copy.ts";
-import type { WorkTarget } from "../WorkIndex";
-import { Panel, PanelRow } from "./kit";
-import { type NextCheck, steadyOrder } from "./readiness-model.ts";
-import { Lane } from "./steps-kit";
+import { dotsAtLineEnd } from "../primitives.ts";
+import { ActionButton } from "../shell/action-button";
+import { Icon } from "../shell/icons";
+import { largeTextScale } from "../shell/layout.ts";
+import { HumText, Press, useShell } from "../shell/ui";
+import { Panel, PanelRow } from "./blocks";
+import { workOrderCopy as words } from "./copy.ts";
+import { type CheckLine, steadyOrder } from "./readiness-lines.ts";
+import { Lane } from "./step-blocks";
+import type { WorkTarget } from "./WorkIndex";
 
 /** Wide enough for each check button's words, so they share a width. */
 const buttonWidth = 108;
 
 /**
- * The checks in the new look. `panel` leads while one isn't met, `row` is the
+ * The readiness checks. `panel` leads while one isn't met, `row` is the
  * one line once all are or none apply, and `section` is the list where a
  * finished record keeps it. One component, so a list opened from the row
  * stays open and its rows stay in place as checks are met.
@@ -43,23 +43,23 @@ export function ReadinessPanel({
   kind: "panel" | "row" | "section";
   /** What the panel counts. */
   heading: string | null;
-  checks: readonly NextCheck[];
+  checks: readonly CheckLine[];
   /** Who chose the checks, and when. */
   added: readonly string[];
   target: WorkTarget;
   headingRef: RefObject<ComponentRef<typeof HumText> | null>;
   /** More about a check under its reason, such as its bookings. */
-  extra: (check: NextCheck) => ReactNode;
+  extra: (check: CheckLine) => ReactNode;
   onAct: (
-    check: NextCheck["check"],
-    does: NonNullable<NextCheck["button"]>["does"],
+    check: CheckLine["check"],
+    does: NonNullable<CheckLine["button"]>["does"],
   ) => void;
   /** Null when this person may not choose which checks apply. */
   onChoose: (() => void) | null;
 }) {
-  const { colors, type } = useNextShell();
+  const { colors, type } = useShell();
   const [open, setOpen] = useState(false);
-  const shown = useRef<readonly NextCheck[] | null>(null);
+  const shown = useRef<readonly CheckLine[] | null>(null);
   shown.current = steadyOrder(shown.current, checks);
   const rows = shown.current.map((check) => (
     <CheckRow key={check.check} check={check} onAct={onAct}>
@@ -203,7 +203,7 @@ function NoChecks({
 }: {
   headingRef?: RefObject<ComponentRef<typeof HumText> | null>;
 }) {
-  const { colors, type } = useNextShell();
+  const { colors, type } = useShell();
   return (
     <PanelRow>
       <Lane icon="shield-check" line={type.fact.lineHeight} />
@@ -214,7 +214,7 @@ function NoChecks({
         color={colors.textSecondary}
         style={styles.fill}
       >
-        {t("mobile.next.record.noChecks")}
+        {t("mobile.work-orders.record.noChecks")}
       </HumText>
     </PanelRow>
   );
@@ -225,14 +225,14 @@ function CheckRow({
   onAct,
   children,
 }: {
-  check: NextCheck;
+  check: CheckLine;
   onAct: (
-    check: NextCheck["check"],
-    does: NonNullable<NextCheck["button"]>["does"],
+    check: CheckLine["check"],
+    does: NonNullable<CheckLine["button"]>["does"],
   ) => void;
   children?: ReactNode;
 }) {
-  const { colors, type, fontScale } = useNextShell();
+  const { colors, type, fontScale } = useShell();
   const large = fontScale >= largeTextScale;
   const { button } = check;
   return (
@@ -283,7 +283,7 @@ function CheckRow({
         </View>
       </View>
       {button ? (
-        <NextButton
+        <ActionButton
           label={button.label}
           spoken={button.spoken}
           tone={button.filled ? "primary" : "secondary"}

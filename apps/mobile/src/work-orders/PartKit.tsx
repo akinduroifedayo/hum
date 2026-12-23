@@ -11,7 +11,6 @@ import {
   type ReservationHost,
   readyDraft,
   recoverKitEditor,
-  spokenText,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { type ReactNode, useReducer, useRef, useState } from "react";
@@ -27,15 +26,14 @@ import {
 } from "react-native";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { useTopInset } from "../shell/frame";
-import { Icon, type IconName } from "../shell/icons";
+import type { IconName } from "../shell/icons";
 import { screenMargin } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell } from "../shell/ui";
 import { SheetHeader } from "../sites/ui";
-import { StepInput, StepNote, StepRefButton } from "./next/steps-kit";
-import { PickBin } from "./next/steps-parts";
+import { PickBin } from "./PartCards";
 import type { PickListTarget } from "./pick-list-arrival.ts";
-import { Input } from "./WorkOrdersScreen";
+import { StepInput, StepNote, StepRefButton } from "./step-blocks";
 
 export function PartKit({
   host,
@@ -51,8 +49,7 @@ export function PartKit({
   const ownHeading = useRef<HostInstance>(null);
   const heading = pickList?.ref ?? ownHeading;
   const opener = useRef<HostInstance | null>(null);
-  const { colors, look } = useShell();
-  const next = look === "next";
+  const { colors } = useShell();
   const service = host.source.kit;
   if (!service) return null;
   if ("error" in service.result)
@@ -139,19 +136,12 @@ export function PartKit({
           </HumText>
         </View>
       )}
-      {verified && next ? (
+      {verified ? (
         <StepNote icon="check" color={colors.clearText}>
           {verified}
         </StepNote>
       ) : null}
-      {verified && !next && (
-        <View style={styles.confirmed}>
-          <Icon name="check" size={17} color={colors.clearText} />
-          <HumText type="meta" color={colors.clearText} style={{ flex: 1 }}>
-            {verified}
-          </HumText>
-        </View>
-      )}
+
       {compact && (
         <TextButton
           align="start"
@@ -160,7 +150,6 @@ export function PartKit({
         />
       )}
       {(!compact || expanded) &&
-        next &&
         view.placements.map((placement) => (
           <PickBin
             key={placement.id}
@@ -172,45 +161,7 @@ export function PartKit({
             }}
           />
         ))}
-      {(!compact || expanded) &&
-        !next &&
-        view.placements.map((placement) => (
-          <View key={placement.id} style={{ gap: spacing.unit }}>
-            <HumText
-              type="body"
-              accessibilityRole="header"
-              color={colors.textSecondary}
-            >
-              {placement.name}
-            </HumText>
-            {placement.rows.map((row) => (
-              <View key={row.id} style={{ gap: spacing.unit }}>
-                <Line>{row.name}</Line>
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "flex-start",
-                    gap: spacing.unit,
-                  }}
-                >
-                  {row.shortage > 0 && (
-                    <Icon name="warning" size={16} color={colors.amberText} />
-                  )}
-                  <View style={{ flex: 1 }}>
-                    <Line live>
-                      {kitWords.progress(row.held, row.picked, row.shortage)}
-                    </Line>
-                  </View>
-                </View>
-                {canWrite && row.held > 0 ? (
-                  pickButton(row)
-                ) : row.held === 0 && row.shortage === 0 && row.picked > 0 ? (
-                  <Line>{kitWords.picked}</Line>
-                ) : null}
-              </View>
-            ))}
-          </View>
-        ))}
+
       {view.split && (
         <View>
           <Line>{kitWords.split}</Line>
@@ -297,23 +248,11 @@ function KitButton({
   open: (target: HostInstance | null) => void;
 }) {
   const ref = useRef<HostInstance>(null);
-  const { look } = useShell();
-  if (look === "next")
-    return (
-      <StepRefButton
-        ref={ref}
-        label={label}
-        spoken={spokenName}
-        disabled={disabled}
-        onPress={() => open(ref.current)}
-      />
-    );
   return (
-    <TextButton
+    <StepRefButton
       ref={ref}
-      align="start"
       label={label}
-      accessibilityLabel={spokenText(spokenName)}
+      spoken={spokenName}
       disabled={disabled}
       onPress={() => open(ref.current)}
     />
@@ -329,28 +268,18 @@ function Line({
   children: ReactNode;
   live?: boolean;
   warning?: boolean;
-  /** The new look's mark. */
+  /** The mark in front of the words. */
   icon?: IconName;
 }) {
-  const { colors, look } = useShell();
-  if (look === "next")
-    return (
-      <StepNote
-        icon={icon}
-        polite={!!live}
-        color={warning ? colors.amberText : undefined}
-      >
-        {children}
-      </StepNote>
-    );
+  const { colors } = useShell();
   return (
-    <HumText
-      type="body"
-      accessibilityLiveRegion={live ? "polite" : undefined}
-      color={warning ? colors.amberText : colors.textPrimary}
+    <StepNote
+      icon={icon}
+      polite={!!live}
+      color={warning ? colors.amberText : undefined}
     >
       {children}
-    </HumText>
+    </StepNote>
   );
 }
 
@@ -371,8 +300,8 @@ function KitSheet({
   returnFocus: () => void;
   blockWrites: () => void;
 }) {
-  const { colors, platform, reduceMotion, look } = useShell();
-  const Field = look === "next" ? StepInput : Input;
+  const { colors, platform, reduceMotion } = useShell();
+  const Field = StepInput;
   const top = useTopInset();
   const [, render] = useReducer((n) => n + 1, 0);
   const title = useRef<HostInstance>(null);
@@ -514,6 +443,5 @@ function KitSheet({
 }
 
 const styles = StyleSheet.create({
-  confirmed: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   sheetHead: { paddingHorizontal: screenMargin },
 });

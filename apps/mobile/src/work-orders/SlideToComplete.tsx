@@ -28,6 +28,7 @@ import { largeTextScale } from "../shell/layout.ts";
 import { PinnedActionBar } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
 import { useTapGuard } from "../shell/use-tap-guard.ts";
+import { BarGap } from "./BarGap";
 import {
   type SlideState,
   slideOnThumb,
@@ -37,7 +38,6 @@ import {
   slideStateOf,
 } from "./close-out-model.ts";
 import { closeOutCopy as words } from "./copy.ts";
-import { BarGap } from "./next/steps-close-out";
 
 /**
  * The close-out sheet's pinned bar: slide to complete with `Complete with a
@@ -59,14 +59,13 @@ export function CompleteBar({
   code: string;
   disabled: boolean;
   missing: string | null;
-  /** The new look names what's missing here, with the way to it. */
+  /** What's missing, named here with the way to it. */
   gap?: React.ComponentProps<typeof BarGap> | null;
   onComplete: () => boolean;
   onMissing: () => void;
   onButton: () => void;
 }) {
-  const { colors, look, platform } = useShell();
-  const next = look === "next";
+  const { colors, platform } = useShell();
   const keyboardUp = useKeyboardUp();
   const state = slideStateOf({
     busy: disabled,
@@ -77,7 +76,7 @@ export function CompleteBar({
   const guarded = useTapGuard(state);
   return (
     <PinnedActionBar style={styles.bar}>
-      {next && gap ? <BarGap {...gap} /> : null}
+      {gap ? <BarGap {...gap} /> : null}
       <SlideTrack
         code={code}
         state={state}
@@ -93,15 +92,14 @@ export function CompleteBar({
         state={{ disabled }}
         style={[
           styles.button,
-          next && { minHeight: phoneSizes.target[platform] },
+          { minHeight: phoneSizes.target[platform] },
           disabled && styles.disabled,
         ]}
       >
         <HumText
           type="body"
-          text={next ? phoneType[platform].status : undefined}
-          color={next ? colors.link : colors.textPrimary}
-          style={next ? undefined : styles.underline}
+          text={phoneType[platform].status}
+          color={colors.link}
         >
           {words.completeButton}
         </HumText>
@@ -146,8 +144,7 @@ function SlideTrack({
   onComplete: () => boolean;
   onMissing: () => void;
 }) {
-  const { colors, fontScale, reduceMotion, look } = useShell();
-  const next = look === "next";
+  const { colors, fontScale, reduceMotion } = useShell();
   const size = slideSizeOf(fontScale >= largeTextScale);
   const [width, setWidth] = useState(0);
   const travel = Math.max(0, width - size.thumbWidth - 2 * size.inset);
@@ -249,7 +246,7 @@ function SlideTrack({
             backgroundColor: colors.surfaceElevated,
             borderColor: colors.hairlineStrong,
           },
-          next && {
+          {
             borderColor: colors.controlLine,
             borderRadius: phoneSizes.barButton.radius,
           },
@@ -265,9 +262,7 @@ function SlideTrack({
           <HumText
             type="body-large"
             color={
-              next && state === "ready"
-                ? colors.textPrimary
-                : colors.textSecondary
+              state === "ready" ? colors.textPrimary : colors.textSecondary
             }
             style={styles.strong}
           >
@@ -336,7 +331,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  underline: { textDecorationLine: "underline", fontWeight: "500" },
   strong: { fontWeight: "600", textAlign: "center" },
   disabled: { opacity: disabledOpacity },
 });

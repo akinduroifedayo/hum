@@ -35,7 +35,8 @@ import { stateTag } from "../locations/view.ts";
 import { Icon } from "../shell/icons";
 import { screenMargin } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { Choice, Input, UrgencyList } from "../work-orders/WorkOrdersScreen";
+import { StepInput } from "../work-orders/step-blocks";
+import { Choice, UrgencyList } from "../work-orders/WorkOrdersScreen";
 import { AiMark } from "./AiMark";
 import { requestsCopy as words } from "./copy.ts";
 import {
@@ -442,7 +443,7 @@ export function RequestSheet({
         </View>
       ) : panel === "approve" ? (
         <View style={styles.stack}>
-          <Input
+          <StepInput
             label={words.title}
             help={words.titleHelp}
             error={titleError}
@@ -590,7 +591,7 @@ export function RequestSheet({
         </View>
       ) : (
         <View style={styles.stack}>
-          <Input
+          <StepInput
             label={words.reasonLabel}
             error={reasonError}
             value={reason}

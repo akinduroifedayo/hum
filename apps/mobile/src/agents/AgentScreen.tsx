@@ -97,7 +97,7 @@ export function AgentScreen({
   /** Opens the audit trail filtered to this agent; null without the trail. */
   onOpenTrail?: ((agent: { id: string; name: string }) => void) | null;
 }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors, platform } = useShell();
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const [detail, setDetail] = useState<AgentDetail | null>(
@@ -221,8 +221,7 @@ export function AgentScreen({
   };
 
   const shown = detail ?? row;
-  const background =
-    ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
+  const background = colors.canvas;
 
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>

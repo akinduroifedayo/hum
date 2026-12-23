@@ -22,10 +22,10 @@ import {
   workOrderStatusLabels,
 } from "@hum/session";
 import { workOrderStatusIcon } from "@hum/tokens";
-import type { Pill } from "../../locations/view.ts";
-import type { IconName } from "../../shell/icons";
-import { workOrderCopy } from "../copy.ts";
-import { workOrderPill } from "../media.ts";
+import type { Pill } from "../locations/view.ts";
+import type { IconName } from "../shell/icons";
+import { workOrderCopy } from "./copy.ts";
+import { workOrderPill } from "./media.ts";
 import {
   codeOf,
   metaLine,
@@ -33,10 +33,10 @@ import {
   placeParts,
   planMeta,
   unbroken,
-} from "../model.ts";
-import { readinessLineOf } from "../readiness.ts";
-import type { WorkOrderNode } from "../store.ts";
-import { checkIcon } from "./readiness-model.ts";
+} from "./model.ts";
+import { readinessLineOf } from "./readiness.ts";
+import { checkIcon } from "./readiness-lines.ts";
+import type { WorkOrderNode } from "./store.ts";
 
 export type ListTab = "open" | "waiting" | "closed";
 export const listSorts = ["finish", "priority", "title", "code"] as const;
@@ -80,7 +80,7 @@ export interface ListSite {
 }
 
 export const sortNames = (): Record<ListSort, string> => ({
-  finish: t("mobile.next.list.byFinish"),
+  finish: t("mobile.work-orders.list.byFinish"),
   priority: t("mobile.register.byPriority"),
   title: t("mobile.register.byTitle"),
   code: t("mobile.register.byCode"),
@@ -113,18 +113,31 @@ export function byFinish(now: number) {
 }
 
 /** `Wed 23`, with its month only when that isn't the site's month now. */
-export function finishDayOf(
-  order: { status: WorkOrderStatus; finish_by: string },
+export function siteDayText(
+  day: string,
   timeZone: string,
   now: number,
-): { text: string; full: string; late: boolean } {
-  const day = siteToday(new Date(order.finish_by), timeZone);
+): { text: string; full: string } {
   const full = dayLabel(day);
   const thisMonth =
     day.slice(0, 7) === siteToday(new Date(now), timeZone).slice(0, 7);
   return {
     text: thisMonth ? full.slice(0, full.lastIndexOf(" ")) : full,
     full,
+  };
+}
+
+export function finishDayOf(
+  order: { status: WorkOrderStatus; finish_by: string },
+  timeZone: string,
+  now: number,
+): { text: string; full: string; late: boolean } {
+  return {
+    ...siteDayText(
+      siteToday(new Date(order.finish_by), timeZone),
+      timeZone,
+      now,
+    ),
     late: isLate(order, now),
   };
 }
@@ -208,19 +221,19 @@ export function activeFilters(
   if (choice.mine)
     on.push({
       key: "mine",
-      label: t("mobile.next.list.mine"),
+      label: t("mobile.work-orders.list.mine"),
       without: { ...choice, mine: false },
     });
   if (choice.unplanned)
     on.push({
       key: "unplanned",
-      label: t("mobile.next.list.unplanned"),
+      label: t("mobile.work-orders.list.unplanned"),
       without: { ...choice, unplanned: false },
     });
   if (choice.sort !== null && choice.sort !== defaultSort(choice.tab))
     on.push({
       key: "sort",
-      label: t("mobile.next.list.sortedBy", {
+      label: t("mobile.work-orders.list.sortedBy", {
         sort: sortNames()[choice.sort],
       }),
       without: { ...choice, sort: null },
@@ -228,7 +241,7 @@ export function activeFilters(
   if (choice.plan)
     on.push({
       key: "plan",
-      label: t("mobile.next.list.plan"),
+      label: t("mobile.work-orders.list.plan"),
       without: { ...choice, plan: false },
     });
   return on;
@@ -335,12 +348,12 @@ export function thirdLineOf(
     },
     flags.breakIn && {
       key: "breakIn",
-      label: t("mobile.next.list.breakIn"),
+      label: t("mobile.work-orders.list.breakIn"),
       tone: "quiet",
     },
     Boolean(order.unplanned) && {
       key: "unplanned",
-      label: t("mobile.next.list.unplanned"),
+      label: t("mobile.work-orders.list.unplanned"),
       tone: "quiet",
     },
     !first && sync,
@@ -407,11 +420,11 @@ export function workRowOf(
       codeOf(order),
       order.title,
       day.late
-        ? t("mobile.next.list.late", { day: day.full })
-        : t("mobile.next.list.finish", { day: day.full }),
+        ? t("mobile.work-orders.list.late", { day: day.full })
+        : t("mobile.work-orders.list.finish", { day: day.full }),
       workOrderStatusLabels[order.status],
       hold &&
-        t("mobile.next.list.heldFor", {
+        t("mobile.work-orders.list.heldFor", {
           reason: hold.reason,
           time: siteDayTime(hold.started_at, site.timeZone),
         }),
@@ -420,7 +433,7 @@ export function workRowOf(
       needsDayAndShift ? NEEDS_DAY_AND_SHIFT : null,
       plan?.text,
       start ? readinessLineOf(order) : null,
-      order.unplanned ? t("mobile.next.list.unplanned") : null,
+      order.unplanned ? t("mobile.work-orders.list.unplanned") : null,
       workOrderPill(order.sync, order.media)?.label,
       stopped
         ? t("mobile.work-orders.WorkOrdersScreen.WorkOrdersList.label.2")

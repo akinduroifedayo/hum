@@ -194,6 +194,7 @@ function apply(node: Node, style: Style) {
       else if (key === "minHeight") node.setMinHeight(n);
       else if (key === "flex") node.setFlex(n);
       else if (key === "flexGrow") node.setFlexGrow(n);
+      else if (key === "flexBasis") node.setFlexBasis(n);
       else if (key === "flexShrink") node.setFlexShrink(n);
       else if (key === "left") node.setPosition(Edge.Left, n);
       else if (key === "top") node.setPosition(Edge.Top, n);

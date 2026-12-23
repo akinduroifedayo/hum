@@ -1,8 +1,8 @@
 import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import { StyleSheet, View } from "react-native";
-import { Icon } from "../../shell/icons";
-import { HumText, Press, useNextShell } from "../../shell/ui";
-import { Lane } from "./steps-kit";
+import { Icon } from "../shell/icons";
+import { HumText, Press, useShell } from "../shell/ui";
+import { Lane } from "./step-blocks";
 
 /** What still stops Complete, named in the bar. The whole row opens it. */
 export function BarGap({
@@ -17,7 +17,7 @@ export function BarGap({
   action?: string | null;
   onPress?: () => void;
 }) {
-  const { colors, type, platform } = useNextShell();
+  const { colors, type, platform } = useShell();
   const row = [styles.gap, { minHeight: phoneSizes.target[platform] }];
   const words = (
     <>

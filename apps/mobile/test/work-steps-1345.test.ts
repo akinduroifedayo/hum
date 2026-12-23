@@ -9,7 +9,7 @@ import {
   placeParts,
   totalParts,
   typedCost,
-} from "../src/work-orders/next/steps-model.ts";
+} from "../src/work-orders/step-model.ts";
 
 const row = (id: string, open = true, missing = false) => ({
   id,
