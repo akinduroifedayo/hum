@@ -728,7 +728,7 @@ Home opens on the work this person can act on, then the figures behind it. Who s
 
 **Page head.** `Home`, with the site and day under it, on the ground. Layouts, `Full screen`, `Add widget` and `Customize` sit on the right, outlined or quiet. Site warnings follow in one panel, a row each: icon, sentence, link. No tinted box.
 
-**The one filled button** is the first `Review` in `Needs your review`. On a Requester’s Home it is `Report a problem`. Any other `Review` or `Open` is outlined, and a Home with neither has no filled button. Rows that open as a whole keep their chevron. While Home is being customized, only `Save` is filled.
+**The one filled button** is the first `Review` in `Needs your review`. On the Home of someone whose only duty is sending requests, it is `Report a problem`. With any other duty beside that one, `Report a problem` is outlined and the first `Review` keeps the fill. Any other `Review` or `Open` is outlined. A Home with neither, such as a Viewer’s, has no filled button. Rows that open as a whole keep their chevron. While Home is being customized, only `Save` is filled.
 
 **Your own running work order** is the one dark card: `--rail-bg`, white text, a `1px` line in dark, no shadow. It holds the timer icon, the title in `16/22` 600, the machine or place, `Timer running` with the time in `24/32` 600, and `Open`, outlined in white. No drawing and no progress blocks. A work order that is up next, or started with its timer stopped, is a row in a white panel. This replaces the lift on Home; nothing on it has a shadow.
 
@@ -743,7 +743,7 @@ Home opens on the work this person can act on, then the figures behind it. Who s
 | Stock shortages | What is out comes first, then low, then short for planned work. Each says what is available and the minimum in words and figures, and when the next delivery is due. No pills and no tiles |
 | Kits and deliveries | Two panels of dated rows, with the count to pick in words. `Pick` and `Receive` are outlined |
 | My requests | Two-line rows: its photo, or the icon of its place, then the request’s words, the place and the day. The status is an icon and a word. An unread one says `New update` in 600. The chosen request opens beside the list with its dates in order. No four-part bar |
-| Site summary | Its figures in one panel, split by lines, as below |
+| Site summary | Its figures in one panel, split by lines, as below. A Viewer sees it with the open work, and can open records but change nothing |
 
 **Site performance.** All six figures share one panel as a grid of three across and two down, split by `1px` lines. It is two across below `610px` of panel width and one below `380px`. Each has its name in `12.5/18` quiet text, the figure in `24/32` 600, its target, then the change since the period before.
 
@@ -763,7 +763,7 @@ Home opens on the work this person can act on, then the figures behind it. Who s
 - When the seven days don’t fit, the columns and the table scroll sideways together inside the panel, and the first column stays put.
 - `Needs attention` sits beside it: planned work that can’t start yet, grouped by day, each row with its reason in amber.
 
-**PM compliance.** The rate in `24/32` 600, then `18 of 21 on time`, then the target in words. Under them, a column for each period as in *PM compliance history*, `160px` high, on time and not on time. The columns are counts, so the target stays in words. A short list repeats them exactly: the period, `4 of 5`, `80%`. With four periods or fewer that had a PM due, or when the periods aren’t there to read, there are no columns and the figures stand alone. The tiled count and its `Each tile is 5%` key go.
+**PM compliance.** The rate in `24/32` 600, then `18 of 21 on time`, then the target in words. Under them, a column for each period as in *PM compliance history*, `160px` high, on time and not on time. The columns are counts, so the target stays in words. Under the columns, a list repeats each period exactly: the period, `4 of 5`, `80%`. With four periods or fewer that had a PM due, leave out the columns and keep that list. When the periods aren’t there to read, leave out both and show the figures alone. The tiled count and its `Each tile is 5%` key go.
 
 **Backlog.** The total, the change since the last reading, then a bar for each age band with its exact count beside it. Bars are square and thin, share one scale and have no track. High priority is `--data-series-1` and the rest is `--data-last-period`, with both named in words. `All`, `High` and `Other` keep their counts. Choosing a band lists its work orders, and the oldest show until one is chosen. A limit is said in words.
 
@@ -800,10 +800,10 @@ Home opens on the work this person can act on, then the figures behind it. Who s
 - **Leading work order.** With your timer running, the card is `--rail-bg` with white text, radius `20`, padding `16`. Otherwise it is a white card of the same shape. It holds the ID, start time and state, the title in `20/26` 600, the place, your time in `28/34` 600 while it runs, then steps, priority and estimate as words in one line that wraps. Its buttons are `48` high, radius `12`, and the same as today: `Start work` or `Start my timer` is filled, and `Put on hold…` is outlined. It opens on a tap anywhere else. No ring, progress blocks or drawing, and no new `Step done` button.
 - **Later today** uses the work list row, with the start time where that list has the finish day, or the planned time when there is no start. The title wraps to two lines. A held row says why, who held it and since when on its third line. `Done today` follows as a card of quiet rows with their sync state.
 - **Manager.** The six figures share one card, two across and split by lines, or one across when a figure has less than `150`. The figure furthest off target comes first at full width with its target and its link, and isn’t repeated. Figures are `24/30` 600. Purchases waiting follow, each with its total.
-- **Planner.** The seven columns count work orders, as today, in a chart about `184` high with the count over each column and zero shown as `0`. Days that aren’t ready are named in words, then listed by day. At the largest text sizes the chart becomes seven rows.
+- **Planner.** The seven columns count work orders, as today, because phone Home reads no available hours. They sit in a chart about `184` high with the count over each column and zero shown as `0`. Days that aren’t ready are named in words, then listed by day. At the largest text sizes the chart becomes seven rows.
 - **Supervisor.** The leading work order when there is one, the crew, then `Needs your review`. When the leading card has no filled button, the first `Review` is filled.
 - **Storekeeper.** What is out of stock comes first, then low stock, kits to pick, deliveries due and parts on order, each with its figures in words.
-- **Requester.** `Last 3 days` and `Earlier`, each a card of rows: photo or type icon at `40`, the request’s words, the status with its icon, and the day. `Work order status` is its own line. Nothing names the technician. The board’s `Something wrong?` card is left out, because Home already has one way to send a request.
+- **Requester.** `Last 3 days` and `Earlier`, each a card of rows: photo or type icon at `40`, the request’s words, the status with its icon, and the day. `Work order status` is its own line. Nothing names the technician. The board’s `Something wrong?` card is left out, because the app already has its one `Request` action.
 - **PM compliance and Backlog** follow *Charts › Phones*. Where the periods aren’t there to read, PM compliance is its figures in words.
 - **What a person adds** stays in one column. Arranging uses today’s buttons, `44` on iPhone and `48` on Android, and `Save` is in the bottom bar.
 - **Largest text.** Buttons stack, figures go one to a line, the time moves above the title, and nothing is cut.
