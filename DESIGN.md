@@ -420,7 +420,7 @@ Hum's own charts are lines, columns and bars, with no gauges, donuts, dot rows, 
 
 **Over capacity.** Where a column can pass its own capacity, such as hours planned in a day, each column has a short `--text-primary` mark at its capacity. The part above it is in `--data-limit`, with a `2px` gap. The figures give `Planned`, `Available` and `Left`, and say `6 over` in `--signal-amber-text`. A plan is not a reading, so today's column is not `so far`.
 
-**Choosing a group.** The chosen group's name goes bold with a `2px` `--data-series-1` line under it, and its row carries the selected state. The others never fade. A whole column's width takes the pointer, not only the mark. Arrow keys move between groups and `Enter` opens the records.
+**Choosing a group.** The chosen group's name goes bold with a `2px` `--data-series-1` line under it, and its row carries the selected state. The others never fade. The chosen group's name always stays on the axis. When the names don't all fit, its neighbours drop, never the chosen one, and names never overlap. A chosen name too long for the space is cut, with the full name in its row. The line is as wide as the name as shown. A whole column's width takes the pointer, not only the mark. Arrow keys move between groups and `Enter` opens the records.
 
 **Exact figures.** They sit in a table under the chart, always visible, `13/18` with `32px` rows and numbers aligned right in equal-width digits. The table has no scroll box of its own.
 
@@ -429,7 +429,7 @@ Hum's own charts are lines, columns and bars, with no gauges, donuts, dot rows, 
 - `so far` is on the unfinished row. Nothing due and missing readings are in words, never `0`.
 - Bars that print their exact count need no second table.
 
-**PM compliance history.** On time is `--signal-clear-text`. Missed is `--signal-amber-text` with a hatch, in the column and in the legend, and it keeps the hatch strokes when the period is unfinished. Nothing else is hatched. These colours are the status the chart is about. They, a limit, and an over capacity part with its figure do not count towards *One amber emphasis per view*. The table's columns are `Period`, `On time`, `Missed`, `Due` and `Rate`. With four periods or fewer that had a cycle due, keep the plain dated list and draw no chart.
+**PM compliance history.** On time is `--signal-clear-text`. Not on time is `--signal-amber-text` with a hatch, in the column and in the legend, and it keeps the hatch strokes when the period is unfinished. Nothing else is hatched. These colours are the status the chart is about. They, a limit, and an over capacity part with its figure do not count towards *One amber emphasis per view*. The table's columns are `Period`, `On time`, `Not on time`, `Due` and `Rate`. `Not on time` is due minus on time, so it includes work done early or late. With four periods or fewer that had a cycle due, keep the plain dated list and draw no chart.
 
 **Sizes.** The plot is `240px` high, `360px` when set to tall and `160px` beside a record. The PM compliance comparison is `200px`. In a panel under `560px` wide a standard plot is `220px` and a tall one `320px`.
 
@@ -438,7 +438,7 @@ Hum's own charts are lines, columns and bars, with no gauges, donuts, dot rows, 
 - A chart is the full width of its card and about `184` high. Dates are the first, the middle and the last, with top, middle and zero on the scale. At the largest text sizes, show only the first and last dates, and only the top and zero.
 - `Earlier` and `Later` buttons move through the readings, so nobody has to hit a thin mark. They are `44` on iPhone and `48` on Android.
 - Exact figures are rows under the chart, with the date on the left and the figures on the right. At the largest text sizes the figures go under the date.
-- PM compliance keeps its two charts. The history is the one above: on time and hatched missed in one column for every period in the range, and four periods or fewer stay a list. The comparison with the period before is two lines, and only it draws the target line, for the whole site. The rows give on time, missed, due and rate.
+- PM compliance keeps its two charts. The history is the one above: `On time` and the hatched `Not on time` in one column for every period in the range, and four periods or fewer stay a list. The comparison with the period before is two lines, and only it draws the target line, for the whole site. The rows give `On time`, `Not on time`, `Due` and `Rate`.
 - Open work by age is thin square bars with the count beside each.
 - Types an author chose keep today's phone form: lines `160` high, and rows with a name, a figure and a bar.
 
