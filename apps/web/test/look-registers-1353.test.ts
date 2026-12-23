@@ -130,8 +130,8 @@ const purchase = {
   bin: "A-04",
   item: "Conveyor bearing · 2 each",
 };
-const purchaseRow = () =>
-  renderToStaticMarkup(createElement(PurchaseRowLines, purchase));
+const purchaseRow = (kind = "request") =>
+  renderToStaticMarkup(createElement(PurchaseRowLines, { kind, ...purchase }));
 
 const assetRow = () =>
   renderToStaticMarkup(
@@ -194,6 +194,14 @@ describe("register rows", () => {
     assert.match(on, /purchase-item">.*Conveyor bearing · 2 each · A-04</);
     for (const fact of ["PO-0012", "84.00 USD", purchase.item, "A-04"])
       assert.ok(purchaseRowTitle(purchase)?.includes(fact), fact);
+  });
+
+  it("starts a purchase with its type icon, hidden from its name", () => {
+    const icon = (kind: string) =>
+      purchaseRow(kind).match(/^<svg[^>]*aria-hidden="true".*?<\/svg>/)?.[0];
+    assert.ok(icon("request"));
+    assert.ok(icon("order"));
+    assert.notEqual(icon("request"), icon("order"));
   });
 
   it("keeps an asset's type and criticality in its name when the columns leave", () => {

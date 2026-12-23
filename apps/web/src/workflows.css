@@ -263,13 +263,6 @@
 .site-profile .panel-head {
   align-items: center;
 }
-.settings-nav .settings-item {
-  line-height: 1.35;
-}
-.settings-nav .settings-item .settings-item-help {
-  color: var(--text-secondary);
-  line-height: 1.45;
-}
 .sites-table td,
 .flg-table td,
 .labour-rate-table td {
@@ -287,17 +280,6 @@
 .purchase-summary .purchase-price strong {
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.035em;
-}
-.purchase-live .purchase-queue .purchase-row {
-  padding-block: 14px;
-  padding-inline-end: 12px;
-  gap: 6px;
-}
-.purchase-row .parts-result-name,
-.parts-result-btn .parts-result-name {
-  font-weight: 600;
-  line-height: 1.35;
-  letter-spacing: -0.01em;
 }
 .purchase-filter .audit-chip {
   border-radius: 8px;
@@ -569,9 +551,6 @@
     position: sticky;
     z-index: 1;
     background: var(--bg-tray);
-  }
-  .settings-nav .settings-item {
-    padding-block: 8px;
   }
   .labour-columns {
     column-gap: 36px;

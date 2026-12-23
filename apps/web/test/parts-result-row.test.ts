@@ -77,10 +77,11 @@ for (const scheme of ["light", "dark"] as const) {
         );
       });
 
-    test(`${scheme}: the focused selected ${row} row's ring stands off its gap`, () => {
+    // A Parts row has no gap: its ring sits on the selected fill.
+    test(`${scheme}: the focused selected ${row} row's ring stands off what is under it`, () => {
       const ring = lastToken(`${base}:focus-visible`, "outline");
-      const gap = lastToken(`${selected}:focus-visible`, "box-shadow");
-      assert.ok(ring && gap, "the focused selected row has a ring and a gap");
+      const gap = lastToken(`${selected}:focus-visible`, "box-shadow") ?? fill;
+      assert.ok(ring && gap, "the focused selected row has a ring");
       const ratio = contrastRatio(colors[ring], colors[gap]);
       assert.ok(
         ratio >= contrastThreshold["AA-UI"],

@@ -24,6 +24,7 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
+import { useMedia } from "@/sheet-drag.tsx";
 import { createCaller, humFetch } from "./api-call.ts";
 import { ChipMenu, ChipMenuRows, MenuOption } from "./audit/AuditTrailPage.tsx";
 import { pageHeading } from "./focus-return.ts";
@@ -76,20 +77,26 @@ export const purchaseRowTitle = (row: PurchaseRowFacts) =>
     .filter(Boolean)
     .join(" · ");
 
-export function PurchaseRowLines(row: PurchaseRowFacts) {
+export function PurchaseRowLines({
+  kind,
+  ...row
+}: PurchaseRowFacts & { kind: "request" | "order" }) {
   const { code, vendor, total, status, bin, item } = row;
   const state = <PurchaseBadge state={status}>{w[status]}</PurchaseBadge>;
   return (
     <>
-      <span className="purchase-line">
-        <span className="parts-result-name">{vendor}</span>
-        <span className="parts-result-avail">{total}</span>
-      </span>
-      <span className="parts-result-meta">
-        {code ? <span className="wo-code">{code}</span> : null}
-        {state}
-        <span className="purchase-item">
-          {[item, bin].filter(Boolean).join(" · ")}
+      <Icon id={kind === "order" ? "receipt" : "doc"} size={16} />
+      <span className="parts-result-main">
+        <span className="purchase-line">
+          <span className="parts-result-name">{vendor}</span>
+          <span className="parts-result-avail">{total}</span>
+        </span>
+        <span className="parts-result-meta">
+          {code ? <span className="wo-code">{code}</span> : null}
+          {state}
+          <span className="purchase-item">
+            {[item, bin].filter(Boolean).join(" · ")}
+          </span>
         </span>
       </span>
     </>
@@ -284,12 +291,17 @@ export function LivePurchases({
     legacyOrder: legacyId !== undefined,
     record: Boolean(online && row && quote),
   });
-  const openRow = openPurchaseRow({
-    pane,
-    shown: row?.id,
-    legacy: rows.find((item) => item.order?.id === legacyId)?.id,
-    editing: editor && editor !== "new" ? editor.id : undefined,
-  });
+  // The list and the record take turns here, so no row is the open one
+  // (purchases.css, the same query).
+  const oneColumn = useMedia("(max-width: 850px), (max-width: 56rem)");
+  const openRow = oneColumn
+    ? undefined
+    : openPurchaseRow({
+        pane,
+        shown: row?.id,
+        legacy: rows.find((item) => item.order?.id === legacyId)?.id,
+        editing: editor && editor !== "new" ? editor.id : undefined,
+      });
   const alertUnavailable = showsUnavailableAlert(
     pane,
     stockAlertState,
@@ -755,7 +767,11 @@ export function LivePurchases({
                   <li key={order.id} className="parts-result-item">
                     <button
                       title={purchaseRowTitle(facts)}
-                      aria-current={order.id === allocated ? "true" : undefined}
+                      aria-current={
+                        !oneColumn && order.id === allocated
+                          ? "true"
+                          : undefined
+                      }
                       data-purchase-row={order.id}
                       className="parts-result-btn purchase-row"
                       type="button"
@@ -769,7 +785,7 @@ export function LivePurchases({
                         openAllocated(order.id);
                       }}
                     >
-                      <PurchaseRowLines {...facts} />
+                      <PurchaseRowLines kind="order" {...facts} />
                     </button>
                   </li>
                 );
@@ -832,7 +848,10 @@ export function LivePurchases({
                         heading.current?.focus();
                       }}
                     >
-                      <PurchaseRowLines {...facts} />
+                      <PurchaseRowLines
+                        kind={orders ? "order" : "request"}
+                        {...facts}
+                      />
                     </button>
                   </li>
                 );

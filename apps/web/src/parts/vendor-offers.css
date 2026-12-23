@@ -120,10 +120,6 @@
   }
 }
 
-.parts-list-pane .parts-result-meta .part-vendors-number {
-  font-family: var(--font-mono);
-  font-size: 12px;
-}
 @media (min-width: 768px) {
   .part-vendors-row .part-vendors-number {
     font-family: var(--font-sans);

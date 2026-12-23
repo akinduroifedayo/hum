@@ -63,7 +63,7 @@ export const sheetDragStyles = {
   area: "touch-none select-none",
 } as const;
 
-function useMedia(query: string | undefined): boolean {
+export function useMedia(query: string | undefined): boolean {
   return useSyncExternalStore(
     (change) => {
       if (!query) return () => {};

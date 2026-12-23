@@ -102,43 +102,38 @@
 
 .parts-result-item {
   position: relative;
-  margin: var(--space-unit) var(--space-sm);
+  border-bottom: 1px solid var(--border-hairline);
 }
 
+/* Parts and Purchases, 56px: a type icon, the name and its figure, then the
+   facts on one line. The selected fill runs edge to edge. */
 .parts-result-btn {
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-md);
+  box-sizing: border-box;
   width: 100%;
-  min-height: 60px;
-  padding: var(--space-md);
-  border-radius: var(--radius-md);
+  min-height: 56px;
+  padding: var(--space-sm) var(--space-lg);
   border: 0;
   background: transparent;
   color: var(--text-primary);
   text-align: left;
   cursor: pointer;
+  transition: background-color var(--duration-press) var(--ease-out);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .parts-result-btn:hover {
-    background: var(--nav-hover-bg);
+  .parts-result-btn:hover:not([aria-current="true"]) {
+    background: var(--bg-elevated);
   }
 }
 .parts-result-btn:active {
   background: var(--nav-press-bg);
 }
-.parts-result-btn {
-  transition: background-color var(--duration-press) var(--ease-out);
-}
-
 .parts-result-btn[aria-current="true"] {
-  background: var(--bg-sheet);
-  box-shadow: inset 0 0 0 1px var(--border-strong);
-}
-.parts-result-btn[aria-current="true"] .parts-result-name {
-  font-weight: 700;
+  background: var(--signal-focus-bg);
 }
 
 .parts-result-btn:focus-visible {
@@ -146,25 +141,61 @@
   outline-offset: -2px;
 }
 
+.parts-result-btn > .shell-icon {
+  flex: none;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  padding: var(--space-sm);
+  border-radius: var(--radius-md);
+  background: var(--bg-ground);
+  color: var(--text-secondary);
+}
+.parts-result-btn[aria-current="true"] > .shell-icon {
+  background: var(--bg-sheet);
+}
+
 .parts-result-main {
+  flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
 }
 
 .parts-result-name {
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.parts-result-btn[aria-current="true"] .parts-result-name {
   font-weight: 600;
-  overflow-wrap: anywhere;
 }
 
 .parts-result-meta {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-sm);
-  font-size: var(--type-meta-size);
   color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.parts-result-meta > * {
+  flex-shrink: 0;
+}
+.parts-result-meta > :is(.parts-result-bin, .purchase-item) {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.parts-result-meta :is(.parts-stock-id, .wo-code, .part-vendors-number) {
+  font-family: var(--font-mono);
+  font-size: 12px;
 }
 
 .parts-scope-badge {
@@ -183,23 +214,21 @@
 }
 .parts-result-avail {
   display: grid;
-  gap: 2px;
-  max-width: 42%;
-  overflow-wrap: anywhere;
   flex-shrink: 0;
-  text-align: right;
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 13px;
-  font-weight: 600;
   color: var(--text-primary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 20px;
+  text-align: right;
+  white-space: nowrap;
 }
 
-.parts-result-avail > span:last-child {
-  font-family: var(--font-sans);
+.parts-result-main ~ .parts-result-avail > span:last-child {
+  color: var(--text-secondary);
   font-size: var(--type-meta-size);
   font-weight: 400;
-  color: var(--text-secondary);
+  line-height: 18px;
 }
 .parts-result-avail[data-empty],
 .parts-metric[data-empty] .parts-metric-value {
@@ -207,7 +236,8 @@
 }
 
 .parts-skeleton-row {
-  height: 60px;
+  box-sizing: border-box;
+  height: 56px;
   padding: var(--space-md) var(--space-lg);
   border-bottom: 1px solid var(--border-hairline);
   display: flex;
@@ -963,7 +993,6 @@
   color: var(--text-secondary);
 }
 
-.parts-result-btn[aria-current="true"]:focus-visible,
 .parts-fit-picker-btn.is-selected:focus-visible {
   box-shadow: inset 0 0 0 4px var(--focus-ring-gap);
 }
@@ -1167,13 +1196,6 @@
 .stock-share + .parts-totals-grid .parts-metric:nth-child(3) .shell-icon {
   color: var(--signal-amber-text);
 }
-.shell .parts-result-btn {
-  padding-block: 13px;
-  border-radius: 9px;
-}
-.shell .parts-result-meta {
-  row-gap: 4px;
-}
 
 /* Pages on the ground, with the heads and long-wait covers that sit on them */
 .parts-detail-pane,
@@ -1247,67 +1269,11 @@
     min-height: 26px;
   }
 }
-/* Parts and Purchases: the name and its figure, then the facts on one line. */
-.parts-list-pane .parts-results .parts-result-btn {
-  position: relative;
-  box-sizing: border-box;
-  min-height: 56px;
-  gap: 0 var(--space-md);
-  padding-block: var(--space-sm);
-}
-.parts-list-pane :is(.parts-result-main, .parts-result-avail) {
-  gap: 0;
-}
-.parts-list-pane .parts-result-btn .parts-result-name {
-  overflow: hidden;
-  color: var(--text-primary);
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 20px;
-  letter-spacing: 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.parts-list-pane .parts-result-btn[aria-current="true"] .parts-result-name {
-  font-weight: 600;
-}
-.parts-list-pane .parts-result-btn .parts-result-meta {
-  flex-wrap: nowrap;
-  gap: 0 var(--space-sm);
-  font-size: 12.5px;
-  line-height: 18px;
-  white-space: nowrap;
-}
-.parts-list-pane .parts-result-meta > * {
-  flex-shrink: 0;
-}
-.parts-list-pane .parts-result-meta > .parts-result-bin {
-  flex-shrink: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 .parts-list-pane .parts-scope-badge {
   padding: 0;
   border: 0;
   font-size: inherit;
   font-weight: 400;
-}
-.parts-list-pane .parts-result-meta :is(.parts-stock-id, .wo-code) {
-  font-family: var(--font-mono);
-  font-size: 12px;
-}
-.parts-list-pane .parts-result-btn .parts-result-avail {
-  max-width: none;
-  font-family: var(--font-sans);
-  line-height: 18px;
-  white-space: nowrap;
-}
-.parts-list-pane .parts-result-main ~ .parts-result-avail {
-  line-height: 20px;
-}
-.parts-list-pane .parts-result-avail > span:last-child {
-  line-height: 18px;
 }
 .parts-result-unit {
   color: var(--text-secondary);
@@ -1335,10 +1301,6 @@
   }
 }
 @media (min-width: 768px) {
-  .parts-skeleton-row {
-    box-sizing: border-box;
-    height: 56px;
-  }
   .count-register tbody td {
     box-sizing: border-box;
     height: 56px;

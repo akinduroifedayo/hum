@@ -23,6 +23,7 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
+import { useMedia } from "@/sheet-drag.tsx";
 import {
   Table,
   TableBody,
@@ -343,6 +344,9 @@ export function PartsPage({
     selectedRowRef.current?.scrollIntoView({ block: "nearest" });
   }, [state.selectedId]);
 
+  // The list and the record take turns here, so no row is the open one
+  // (parts-catalogue.css, the same query).
+  const oneColumn = useMedia("(max-width: 960px)");
   const selected = state.detail;
   const targetRoom =
     targetEdit?.site === siteId && targetEdit.part === selected?.id
@@ -733,12 +737,13 @@ export function PartsPage({
                     ref={isCurrent ? selectedRowRef : undefined}
                     type="button"
                     className="parts-result-btn"
-                    aria-current={isCurrent ? "true" : undefined}
+                    aria-current={isCurrent && !oneColumn ? "true" : undefined}
                     title={part.name}
                     onClick={() =>
                       dispatch({ type: "select", partId: part.id })
                     }
                   >
+                    <Icon id="part" size={16} />
                     <span className="parts-result-main">
                       <span className="parts-result-name">{part.name}</span>
                       <span className="parts-result-meta">

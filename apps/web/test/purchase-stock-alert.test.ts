@@ -330,7 +330,10 @@ describe("stock alert wiring (#1121)", () => {
   });
 
   it("each list highlights only its open order", () => {
-    assert.match(live, /aria-current=\{order\.id === allocated \?/);
+    assert.match(
+      live,
+      /aria-current=\{\s*!oneColumn && order\.id === allocated\s*\?/,
+    );
     assert.match(live, /aria-current=\{item\.id === openRow \?/);
   });
 
