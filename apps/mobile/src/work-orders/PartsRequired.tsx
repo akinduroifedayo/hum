@@ -28,6 +28,8 @@ import { screenMargin } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell } from "../shell/ui";
 import { SheetHeader } from "../sites/ui";
+import { StepBones, StepInput, StepNote } from "./next/steps-kit";
+import { DetailCard, PartCards } from "./next/steps-parts";
 import { PartKit } from "./PartKit";
 import type { PickListTarget } from "./pick-list-arrival.ts";
 import { Choice, Input } from "./WorkOrdersScreen";
@@ -47,7 +49,8 @@ export function PartsRequired(
       workOrderId: host.order.id,
       job: host.order.code ?? host.order.title,
     });
-  const { colors } = useShell();
+  const { colors, look } = useShell();
+  const next = look === "next";
   const [draft, setEditor] = useState<ReservationEditor | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [menu, setMenu] = useState<string | null>(null);
@@ -58,15 +61,26 @@ export function PartsRequired(
   const editor = recovered ?? draft;
   if (recovered) setEditor(recovered);
   const failure = host.source.failed ? (
-    <View>
-      <HumText type="body" color={colors.textSecondary}>
-        {t("session.reservations.failed")}
-      </HumText>
-      <TextButton
-        label={t("session.reservations.refresh")}
-        onPress={host.source.refresh}
-      />
-    </View>
+    next ? (
+      <View>
+        <StepNote icon="alert">{t("session.reservations.failed")}</StepNote>
+        <TextButton
+          align="start"
+          label={t("session.reservations.refresh")}
+          onPress={host.source.refresh}
+        />
+      </View>
+    ) : (
+      <View>
+        <HumText type="body" color={colors.textSecondary}>
+          {t("session.reservations.failed")}
+        </HumText>
+        <TextButton
+          label={t("session.reservations.refresh")}
+          onPress={host.source.refresh}
+        />
+      </View>
+    )
   ) : null;
   const rows = reservationRows(access);
   const link = reservationResultLink(host, saved);
@@ -79,16 +93,23 @@ export function PartsRequired(
       >
         {t("session.reservations.title")}
       </HumText>
-      {!host.online && (
-        <HumText color={colors.textPrimary} type="body">
-          {t("session.reservations.offline")}
-        </HumText>
-      )}
+      {!host.online &&
+        (next ? (
+          <StepNote icon="no-connection">
+            {t("session.reservations.offline")}
+          </StepNote>
+        ) : (
+          <HumText color={colors.textPrimary} type="body">
+            {t("session.reservations.offline")}
+          </HumText>
+        ))}
       {failure ??
         (!rows && !host.online ? (
           <HumText type="body" color={colors.textSecondary}>
             {t("session.part-kit.noOfflineCopy")}
           </HumText>
+        ) : !rows && next ? (
+          <StepBones label={t("session.reservations.loading")} />
         ) : !rows ? (
           <View
             accessible
@@ -104,6 +125,14 @@ export function PartsRequired(
           <HumText color={colors.textPrimary} type="body">
             {t("session.reservations.empty")}
           </HumText>
+        ) : next ? (
+          <PartCards
+            rows={rows}
+            menu={menu}
+            onMenu={setMenu}
+            onMove={(id) => setEditor(new ReservationEditor(host, id))}
+            onPurchase={host.renderPurchase ? openPurchase : undefined}
+          />
         ) : (
           rows.map((row) => (
             <View
@@ -255,12 +284,20 @@ function ReservationSheet({
   close: () => void;
   saved: (id: string) => void;
 }) {
-  const { colors, platform, reduceMotion } = useShell();
+  const { colors, platform, reduceMotion, look } = useShell();
+  const next = look === "next";
   const top = useTopInset();
   const [, render] = useReducer((n) => n + 1, 0);
   const view = editor.view;
   if (!view) return null;
   const locked = editor.busy || editor.uncertain;
+  const setQuantity = (value: string) => {
+    editor.quantity = value;
+    render();
+  };
+  const invalid = t("session.reservations.invalid");
+  // The new look says it under the field, once something is typed.
+  const wrong = next && !!view.unit && view.details.includes(invalid);
   const cancel = () => {
     if (!locked) close();
   };
@@ -343,19 +380,32 @@ function ReservationSheet({
                   }}
                 />
               )}
-              {view.unit && (
+              {view.unit && next ? (
+                <StepInput
+                  label={t("session.reservations.qty", { unit: view.unit })}
+                  help={wrong ? invalid : undefined}
+                  error={wrong && editor.quantity.trim() ? invalid : undefined}
+                  value={editor.quantity}
+                  keyboard="decimal-pad"
+                  editable={!locked}
+                  onChange={setQuantity}
+                />
+              ) : null}
+              {view.unit && !next && (
                 <Input
                   label={t("session.reservations.qty", { unit: view.unit })}
                   value={editor.quantity}
                   keyboard="decimal-pad"
                   editable={!locked}
-                  onChange={(v) => {
-                    editor.quantity = v;
-                    render();
-                  }}
+                  onChange={setQuantity}
                 />
               )}
-              {view.details.map((d, i) => (
+              {next ? (
+                <DetailCard
+                  lines={view.details.filter((d) => !wrong || d !== invalid)}
+                />
+              ) : null}
+              {(next ? [] : view.details).map((d, i) => (
                 <HumText
                   color={colors.textPrimary}
                   type="body"
@@ -364,7 +414,12 @@ function ReservationSheet({
                   {d}
                 </HumText>
               ))}
-              {view.warning && (
+              {view.warning && next ? (
+                <StepNote icon="warning" color={colors.amberText}>
+                  {t("session.reservations.warning")}
+                </StepNote>
+              ) : null}
+              {view.warning && !next && (
                 <HumText type="body" color={colors.amberText}>
                   {t("session.reservations.warning")}
                 </HumText>
