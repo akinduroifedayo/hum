@@ -1526,3 +1526,11 @@ button.quick-line:enabled:is(:hover, :focus-visible) {
     opacity: 0.7;
   }
 }
+/* The chosen row under a held mouse: a row's usual press over its own fill,
+   with the quieter words in full ink so they still read at 4.5:1. */
+.shell
+  :is(.parts-result-btn[aria-current="true"], .inbox-row.is-selected):active {
+  --text-secondary: var(--text-primary);
+  --text-muted: var(--text-primary);
+  background-image: linear-gradient(var(--nav-press-bg), var(--nav-press-bg));
+}

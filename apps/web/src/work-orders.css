@@ -183,8 +183,10 @@
   flex: 1 0 230px;
   max-width: 420px;
 }
-.wo-list-tools .wo-search .hum-input {
-  font-size: 13px;
+@media (min-width: 768px) {
+  .wo-list-tools .wo-search .hum-input {
+    font-size: 13px;
+  }
 }
 .wo-list-tools {
   gap: var(--space-sm);
@@ -1949,6 +1951,10 @@
       opacity: 0;
     }
   }
+}
+/* Opened from the keyboard it is there at once. */
+.wo-status-sheet[data-instant] {
+  animation: none;
 }
 .wo-status-row {
   min-height: 30px;

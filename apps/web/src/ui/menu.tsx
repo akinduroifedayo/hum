@@ -90,8 +90,9 @@ export const popMotion = () => (byKeyboard ? "transition-none!" : undefined);
  * The same rule for a panel that is not one of these parts. It is marked once,
  * as it opens, and its own sheet gives a marked panel no motion.
  */
-export const markOpening = (panel: Element | null) =>
+export const markOpening = (panel: Element | null) => {
   panel?.toggleAttribute("data-instant", byKeyboard);
+};
 
 /**
  * Hum's dialogs are native `<dialog>`s in the top layer, where a panel in

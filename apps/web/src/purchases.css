@@ -300,7 +300,7 @@
   display: grid;
   gap: var(--space-unit);
 }
-.purchase-fixture :is(select, input:not([type="checkbox"])),
+.purchase-fixture :is(select, input:where(:not([type="checkbox"]))),
 .purchase-compose textarea {
   padding: var(--space-sm);
   border: 1px solid var(--border-control);

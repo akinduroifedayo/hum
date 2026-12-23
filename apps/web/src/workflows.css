@@ -65,7 +65,7 @@
   min-height: 42px;
 }
 .req-card :is(input:not([type="checkbox"], [type="radio"]), textarea) {
-  font-size: 15px;
+  font-size: 16px;
 }
 .auth-sheet .auth-field-group,
 .req-card .req-section {
@@ -919,11 +919,6 @@
   .req-actions .hum-btn {
     min-height: 42px;
   }
-  .auth-canvas .auth-input,
-  .req-card input,
-  .at-dialog .hum-input {
-    font-size: 16px;
-  }
 }
 @media (hover: hover) and (pointer: fine) {
   :is(
@@ -1127,14 +1122,16 @@
   ) {
   border-radius: 8px;
 }
-.parts-dialog
-  .parts-field
-  :is(
-    input:not([type="checkbox"], [type="radio"], .parts-search-input),
-    select,
-    textarea:not(.hum-input)
-  ) {
-  font-size: 14px;
+@media (min-width: 768px) {
+  .parts-dialog
+    .parts-field
+    :is(
+      input:not([type="checkbox"], [type="radio"], .parts-search-input),
+      select,
+      textarea:not(.hum-input)
+    ) {
+    font-size: 14px;
+  }
 }
 @media not all and (pointer: coarse) {
   .parts-dialog

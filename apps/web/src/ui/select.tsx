@@ -24,6 +24,7 @@ import {
   useFieldHelp,
 } from "./input.tsx";
 import { Label } from "./label.tsx";
+import { popMotion } from "./menu.tsx";
 import {
   MENU_ITEM,
   MENU_ITEM_INTERACTIVE,
@@ -200,11 +201,14 @@ export function Select<T extends object>({
             isNonModal
             offset={4}
             dir={direction}
-            className={cx(
-              selectPanelClassName,
-              MENU_POPOVER_WIDTH,
-              popoverClassName,
-            )}
+            className={() =>
+              cx(
+                selectPanelClassName,
+                MENU_POPOVER_WIDTH,
+                popMotion(),
+                popoverClassName,
+              )
+            }
           >
             <SelectList items={items}>{children}</SelectList>
           </AriaPopover>
