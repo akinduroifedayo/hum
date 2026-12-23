@@ -186,6 +186,7 @@ function CardSection({
   note,
   action,
   foot,
+  flush,
   rows,
 }: {
   title?: string;
@@ -193,13 +194,17 @@ function CardSection({
   note?: string;
   action?: { label: string; icon?: IconName; onPress: () => void };
   foot?: string;
+  flush: boolean;
   rows: readonly ReactElement[];
 }) {
   const { colors, platform, fontScale } = useShell();
   const stackAction = action && fontScale >= largeTextScale;
   return (
     <View
-      style={[styles.section, platform === "android" && styles.insetSection]}
+      style={[
+        styles.section,
+        platform === "android" && !flush && styles.insetSection,
+      ]}
     >
       {title || action || note ? (
         <View
@@ -275,7 +280,7 @@ export function Section({
   note,
   action,
   foot,
-  inset = false,
+  flush = false,
   children,
 }: {
   foldable?: boolean;
@@ -287,14 +292,15 @@ export function Section({
   foot?: string;
   /** Draws nothing different now; Reports still passes it (#1350). */
   bare?: boolean;
-  inset?: boolean;
+  /** Android: the page around it already keeps the side margins. */
+  flush?: boolean;
   children?: ReactNode;
 }) {
   const rows = Children.toArray(children).filter(isValidElement);
   if (foldable && title && !action && !note && rows.length > 0) {
     return (
       <ReferenceGroup key={title} title={title} count={count}>
-        <Section inset={inset} foot={foot}>
+        <Section flush={flush} foot={foot}>
           {children}
         </Section>
       </ReferenceGroup>
@@ -307,6 +313,7 @@ export function Section({
       note={note}
       action={action}
       foot={foot}
+      flush={flush}
       rows={rows}
     />
   );

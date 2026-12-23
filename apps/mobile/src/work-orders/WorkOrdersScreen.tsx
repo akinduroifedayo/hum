@@ -1752,7 +1752,7 @@ function WorkOrderPage({
             open={!isLocked(order.status)}
             assetOf={assetOfCheckpoint}
           />
-          <Section inset>
+          <Section flush>
             <InfoRow
               label={routeRunCopy.allCheckpoints}
               value={String(run.progress.total)}
@@ -2539,6 +2539,7 @@ function WorkOrderPage({
                       kind="record"
                     />
                     <ActivityPanel
+                      flush
                       activity={activity}
                       access={data.audit}
                       name={order.title}

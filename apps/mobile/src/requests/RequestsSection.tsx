@@ -310,6 +310,7 @@ export function RequestSheet({
           onPress={() => setShowActivity(false)}
         />
         <ActivityPanel
+          flush
           activity={activity}
           access={requests.audit ?? null}
           name={requests.placeOf(request)}

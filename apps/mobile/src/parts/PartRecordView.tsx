@@ -143,6 +143,7 @@ export function PartRecordView({
         />
       ) : null}
       <ActivityPanel
+        flush
         activity={activity}
         access={auditAccess}
         name={part.name}

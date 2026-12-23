@@ -64,3 +64,24 @@ describe("asset page Details / Activity control fits the page (#505)", () => {
           );
         });
 });
+
+describe("a titled block beside other cards (#1345)", () => {
+  const left = (platform: World["platform"], flush: boolean) => {
+    const drawn = mount(
+      world(platform, 1, 393),
+      "asset-types/ui.tsx",
+      "Section",
+      extra,
+    )
+      .show(() => ({ flush, children: h("Press") }))
+      .at(-1) as Drawn;
+    const row = drawn.parts.find((p) => p.type === "Press");
+    assert.ok(row);
+    return frame(row.node).x;
+  };
+
+  it("adds no side margin on a page that keeps its own", () => {
+    assert.equal(left("android", true), left("ios", false));
+    assert.equal(left("android", false) - left("android", true), margin);
+  });
+});

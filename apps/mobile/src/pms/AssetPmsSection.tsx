@@ -137,7 +137,7 @@ export function AssetPmsSection({
   return (
     <View style={styles.section}>
       <View style={card}>
-        <Section title={pmCopy.title} count={section.rows.length} inset />
+        <Section title={pmCopy.title} count={section.rows.length} />
       </View>
       {copiedFrom && source ? (
         <View style={[styles.margin, styles.gap]}>
@@ -179,7 +179,7 @@ export function AssetPmsSection({
       ) : null}
       {look === "list" ? (
         <View style={card}>
-          <Section inset>
+          <Section>
             {section.rows.map((entry) => {
               const pm = entry.node.pm;
               const pill = statePill(entry.view);

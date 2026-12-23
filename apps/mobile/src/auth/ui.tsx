@@ -909,9 +909,8 @@ function Notch() {
   const { colors } = useShell();
   const background = useBackground();
   return (
-    <View style={StyleSheet.absoluteFill}>
-      <View style={[styles.fill, { backgroundColor: background }]} />
-      <View style={[styles.fill, { backgroundColor: colors.surface }]} />
+    <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
+      <View style={[styles.notchField, { backgroundColor: colors.surface }]} />
     </View>
   );
 }
@@ -1351,6 +1350,14 @@ const styles = StyleSheet.create({
   androidInput: { flex: 1, minWidth: 0, paddingVertical: spacing.md },
   largeFieldPadding: { paddingVertical: spacing.lg },
   staticFieldLabel: { marginBottom: spacing.unit },
+  // Lies on the ground: side by side, the outline showed through the seam.
+  notchField: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: "50%",
+  },
   floatLabel: { position: "absolute", left: spacing.md - 2 },
   floatLabelUp: { top: -9, paddingHorizontal: spacing.unit },
   floatLabelIn: { top: 0, bottom: 0, justifyContent: "center", paddingLeft: 2 },

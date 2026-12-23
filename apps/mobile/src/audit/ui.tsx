@@ -657,7 +657,7 @@ export function KindFilter({
   onChange: (value: string | null) => void;
 }) {
   const { colors, fontScale } = useShell();
-  // The chips scroll to the screen's edges.
+  // The chips scroll to the screen's edges, past the page's side margins.
   const bleed = styles.bleed;
   const [picking, setPicking] = useState(false);
   const scroller = useRef<ScrollViewInstance>(null);
@@ -956,6 +956,7 @@ export function ActivityPanel({
   access,
   name,
   code,
+  flush = false,
   noteOf,
 }: {
   activity: RecordActivity;
@@ -963,6 +964,8 @@ export function ActivityPanel({
   /** The record's name, for the empty kind sentence and the trail link. */
   name: string;
   code?: string | null;
+  /** The page around it already keeps the side margins. */
+  flush?: boolean;
   noteOf?: (entry: AuditEntryView) => string | null;
 }) {
   const { colors } = useShell();
@@ -1035,7 +1038,7 @@ export function ActivityPanel({
   });
 
   return (
-    <View style={styles.panel}>
+    <View style={[styles.panel, flush ? null : styles.inset]}>
       {chips.length > 1 && (t || thread) ? (
         <KindFilter chips={chips} value={kind} onChange={activity.setKind} />
       ) : null}
@@ -1053,6 +1056,7 @@ export function ActivityPanel({
             load === "unreachable" ? trail.offlineLead : trail.refreshFailed
           }
           body={trail.showingLoaded(clockText(t.loadedAt, zone))}
+          inset
           action={
             online
               ? { label: trail.tryAgain, onPress: activity.retry }
@@ -1469,7 +1473,7 @@ export function EntryScreen({
 const ROW = Math.max(touchTarget.ios.size, touchTarget.android.size);
 
 const styles = StyleSheet.create({
-  // The record's page already sets Activity in from its edges.
+  // Lines inside Activity start where its cards do.
   flush: { paddingHorizontal: 0 },
   bleed: { marginHorizontal: -spacing.lg },
   carried: {
@@ -1484,6 +1488,7 @@ const styles = StyleSheet.create({
   medium: { fontWeight: "500" },
   italic: { fontStyle: "italic" },
   panel: { paddingBottom: spacing.lg },
+  inset: { paddingHorizontal: spacing.lg },
   marks: { flexDirection: "row", flexWrap: "wrap", gap: spacing.unit },
   wasNow: { gap: 2 },
   wasRow: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm },
