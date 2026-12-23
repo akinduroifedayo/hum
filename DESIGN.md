@@ -346,7 +346,7 @@ Sizes are `pt` on iPhone and `dp` on Android, at the standard text size.
 | Fact row | At least `40` high, `16/22`. One that can be tapped is at least `44` iPhone, `48` Android |
 | Bottom bar button | `56` high, radius `14`, `17/22` 600 |
 
-**Work list, top.** The pinned row with the site chip, sync pill, Ask Hum and `Scan` stays where it is, under today's rules for who sees each. Below it come the title with `Week`, search and filter, then `Open`, `Not ready` and `History` with real counts, the running job, and the rows. Sort, `Plan`, `Assigned to me` and `Unplanned` move into the filter sheet. The filter icon shows when any of them is on. The running job card uses `--rail-bg` with white text and a `1px` line in dark.
+**Work list, top.** The pinned row with the site chip, sync pill, Ask Hum and `Scan` stays where it is, under today's rules for who sees each. Below it come the title with `Week`, search and filter, then `Open`, `Not ready` and `History` with real counts, the running job, and the rows. Sort, `Plan`, `Mine` and `Unplanned` move into the filter sheet. The filter icon shows when any of them is on. The running job card uses `--rail-bg` with white text and a `1px` line in dark.
 
 **Work list, order.** `Open` and `Not ready` start in the web's order: finish time in the site's time zone, late first. Phones show it as one flat list with no group headings, because every row carries its day. A chosen sort, filter or search wins, and the sorts people have today stay. `History` keeps today's order.
 
@@ -357,7 +357,7 @@ Sizes are `pt` on iPhone and `dp` on Android, at the standard text size.
 3. The first unmet check in amber, permit or lockout before the rest, with `+N` for others.
 4. Any other status in quiet text. A cancelled title is quiet text too.
 
-A third line appears only when there is something to say: `Machine stopped`, the day and shift warning, `Break-in`, `Unplanned`, and any sync state that is not `Synced`. `Needs review` and a failed change come first there and never get cut. `Break-in` and `Unplanned` are quiet text. `Plan` adds its lines below, as today. The spoken label still reads everything.
+A third line appears only when there is something to say: `Asset stopped`, the day and shift warning, `Break-in`, `Unplanned`, and any sync state that is not `Synced`. `Needs review` and a failed change come first there and never get cut. `Break-in` and `Unplanned` are quiet text. `Plan` adds its lines below, as today. The spoken label still reads everything.
 
 **Record, top.** The ID is centred in the iPhone top bar and sits beside Back on Android, in place of the older *No ID and no title in the bar*. It is not repeated below. When the sync pill needs that room, the ID moves to the line above the title. The sync pill, Ask Hum, sections and `More` keep their places and rules. `Activity` stays in the bottom bar, so the comment button on the boards is left out. The status is an icon and a word under the title.
 
