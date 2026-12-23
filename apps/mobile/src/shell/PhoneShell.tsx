@@ -23,6 +23,7 @@ import {
   humTheme,
   motion as motionTokens,
   type NativePlatform,
+  nextPhoneColors,
   radius,
   shadows,
   spacing,
@@ -249,6 +250,7 @@ import {
   touchTarget,
 } from "./layout.ts";
 import { HumMarkTile } from "./mark";
+import { nextLookOn } from "./next-look.ts";
 import { BarPill, BarText } from "./parts";
 import { useKeyboardShown } from "./pinned-bar";
 import {
@@ -282,8 +284,10 @@ import {
 import {
   HumText,
   LargeTitle,
+  NextLook,
   Press,
   ShellProvider,
+  TodayLook,
   useShell,
   useShellStatus,
 } from "./ui";
@@ -1784,6 +1788,8 @@ function Frame({
   /** Room the bottom bar takes: none with no bar, or with the rail. */
   const barHeight = ios || (layout.bar.length > 0 && !rail) ? measuredBar : 0;
   const pageColor = ios || dark ? colors.canvas : colors.surfaceElevated;
+  const workNext = nextLookOn && tab === "work";
+  const ground = workNext ? nextPhoneColors(scheme).canvas : pageColor;
 
   const laterBody =
     status.connection === "offline" ? (later?.offlineBody ?? null) : null;
@@ -2408,28 +2414,30 @@ function Frame({
         ),
         strip: <AskHumRestore ask={ask} />,
         panel: (
-          <AskHumPanel
-            ask={ask}
-            here={askHere}
-            note={
-              complianceOpen && askHere.source === "reports"
-                ? askPmNote(complianceFilters)
-                : null
-            }
-            chartNote={chartNote}
-            timeZone={site.time_zone}
-            hasOrder={(id) =>
-              workOrders?.orders.some((order) => order.id === id) ?? false
-            }
-            onFetchOrder={onRetrySync}
-            onOpenOrder={openCited}
-            onReviewDraft={(review) =>
-              setWorkOrderOpen({
-                kind: "new",
-                fromAsk: { review, back: orderPage },
-              })
-            }
-          />
+          <TodayLook>
+            <AskHumPanel
+              ask={ask}
+              here={askHere}
+              note={
+                complianceOpen && askHere.source === "reports"
+                  ? askPmNote(complianceFilters)
+                  : null
+              }
+              chartNote={chartNote}
+              timeZone={site.time_zone}
+              hasOrder={(id) =>
+                workOrders?.orders.some((order) => order.id === id) ?? false
+              }
+              onFetchOrder={onRetrySync}
+              onOpenOrder={openCited}
+              onReviewDraft={(review) =>
+                setWorkOrderOpen({
+                  kind: "new",
+                  fromAsk: { review, back: orderPage },
+                })
+              }
+            />
+          </TodayLook>
         ),
       }
     : null;
@@ -2969,6 +2977,7 @@ function Frame({
         {
           backgroundColor: pageColor,
         },
+        workNext && { backgroundColor: ground },
       ]}
     >
       <View
@@ -3231,7 +3240,7 @@ function Frame({
             }}
           />
         ) : (
-          <>
+          <NextLook on={workNext}>
             <View style={{ paddingTop: topInset + spacing.sm }}>
               {inboxPushed ? (
                 <>
@@ -3307,7 +3316,13 @@ function Frame({
                       : styles.scrolledTitle
                   }
                 >
-                  {register ? (
+                  {register && workNext ? (
+                    <LargeTitle
+                      text={workOrderCopy.workOrders}
+                      kind="root"
+                      maxScale={rootTitleMaxScale}
+                    />
+                  ) : register ? (
                     <HumText
                       accessibilityRole="header"
                       type="body-large"
@@ -3505,7 +3520,7 @@ function Frame({
                 />
               )}
             </ScrollView>
-          </>
+          </NextLook>
         )}
 
         {bottomFade ? (
@@ -3531,10 +3546,10 @@ function Frame({
                   x2="0%"
                   y2="100%"
                 >
-                  <Stop offset="0%" stopColor={pageColor} stopOpacity="0" />
+                  <Stop offset="0%" stopColor={ground} stopOpacity="0" />
                   <Stop
                     offset={ios ? "45%" : "55%"}
-                    stopColor={pageColor}
+                    stopColor={ground}
                     stopOpacity="1"
                   />
                 </LinearGradient>
@@ -3860,42 +3875,52 @@ function Frame({
           ))
         : null}
       {workData && workOrderOpen ? (
-        <WorkOrderScreens
-          key={`work:${site.id}`}
-          data={workData}
-          open={workOrderOpen}
-          ask={askParts}
-          renderPurchase={
-            parts && purchaseOrder
-              ? (shortage, close) => (
-                  <ShortagePurchaseScreen
-                    session={session}
-                    siteId={site.id}
-                    siteName={site.name}
-                    timeZone={site.time_zone}
-                    parts={parts.api}
-                    api={purchaseOrder}
-                    shortage={shortage}
-                    online={status.connection === "online"}
-                    close={close}
-                    signedOut={onSignOut}
-                    saved={(message) => setLater({ text: message })}
-                  />
-                )
-              : undefined
-          }
-          pmVersion={
-            pms ? (version) => <VersionPage data={pms} {...version} /> : null
-          }
-          onOpen={setWorkOrderOpen}
-          onClose={() => setWorkOrderOpen(null)}
-          onMessage={(text) => setLater({ text })}
-          onSettle={(itemId) => {
-            setWorkOrderOpen(null);
-            setInboxDetail(itemId);
-            selectTab("inbox");
-          }}
-        />
+        <NextLook>
+          <WorkOrderScreens
+            key={`work:${site.id}`}
+            data={workData}
+            open={workOrderOpen}
+            ask={askParts}
+            renderPurchase={
+              parts && purchaseOrder
+                ? (shortage, close) => (
+                    <TodayLook>
+                      <ShortagePurchaseScreen
+                        session={session}
+                        siteId={site.id}
+                        siteName={site.name}
+                        timeZone={site.time_zone}
+                        parts={parts.api}
+                        api={purchaseOrder}
+                        shortage={shortage}
+                        online={status.connection === "online"}
+                        close={close}
+                        signedOut={onSignOut}
+                        saved={(message) => setLater({ text: message })}
+                      />
+                    </TodayLook>
+                  )
+                : undefined
+            }
+            pmVersion={
+              pms
+                ? (version) => (
+                    <TodayLook>
+                      <VersionPage data={pms} {...version} />
+                    </TodayLook>
+                  )
+                : null
+            }
+            onOpen={setWorkOrderOpen}
+            onClose={() => setWorkOrderOpen(null)}
+            onMessage={(text) => setLater({ text })}
+            onSettle={(itemId) => {
+              setWorkOrderOpen(null);
+              setInboxDetail(itemId);
+              selectTab("inbox");
+            }}
+          />
+        </NextLook>
       ) : null}
       <View
         style={[

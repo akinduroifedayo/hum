@@ -4,6 +4,8 @@ import * as tokens from "@hum/tokens";
 import ts from "typescript";
 import type { Node } from "yoga-layout";
 import * as layout from "../src/shell/layout.ts";
+import * as nextLook from "../src/shell/next-look.ts";
+import * as pinnedBarSurface from "../src/shell/pinned-bar-surface.ts";
 import {
   type SyncPill,
   type SyncState,
@@ -245,6 +247,8 @@ function compiler(
   const fakes: Record<string, unknown> = {
     ...tokens,
     ...layout,
+    ...nextLook,
+    ...pinnedBarSurface,
     ...backStep,
     bar,
     syncPill: (state: SyncState) => world.pill ?? syncPill(state),

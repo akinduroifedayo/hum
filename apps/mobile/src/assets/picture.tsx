@@ -160,9 +160,10 @@ export function AssetPicture({
   openable?: boolean;
   style?: ViewStyle;
 }) {
-  const { colors } = useShell();
+  const { colors, look } = useShell();
+  const next = look === "next";
   const { size, radius, icon } = assetPicture.native[slot];
-  const plate = equipmentPlate(type?.drawing ?? null, size);
+  const plate = next ? null : equipmentPlate(type?.drawing ?? null, size);
   const { square: source, original } = usePhotoSources(
     assetId,
     mainPhoto ?? null,
@@ -204,8 +205,9 @@ export function AssetPicture({
             styles.tile,
             box,
             {
-              backgroundColor: colors.focusBg,
-              borderColor: colors.focusBg,
+              // The new look's machine panel is already `focusBg`.
+              backgroundColor: next ? colors.surface : colors.focusBg,
+              borderColor: next ? colors.hairline : colors.focusBg,
             },
           ]}
         >

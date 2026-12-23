@@ -6,12 +6,14 @@ import {
   type HumColors,
   type MotionSettings,
   type NativePlatform,
+  nextPhoneSizes,
   radius,
   type Scheme,
   shadows,
   spacing,
 } from "@hum/tokens";
 import { touchTarget } from "./shell/layout.ts";
+import type { Look } from "./shell/next-look.ts";
 
 /** Keep the thumb visible against both native tracks in each theme. */
 export function switchLook(colors: HumColors) {
@@ -44,6 +46,18 @@ export interface ButtonLook {
 }
 
 /**
+ * A button that can't be used in the new look: grey, with words that still
+ * read. Today's look fades the whole button instead.
+ */
+export function lockedButton(colors: HumColors) {
+  return {
+    backgroundColor: colors.skeleton,
+    borderColor: colors.skeleton,
+    color: colors.textSecondary,
+  };
+}
+
+/**
  * Colours, size and state treatment for a core button, all from tokens:
  * Primary `ctaPrimaryBg`, Secondary `surface` (`surfaceElevated` in dark) with
  * a 1px strong border. AI confirms use Secondary. `50` tall in a list; the
@@ -55,11 +69,13 @@ export function buttonLook(
   variant: ButtonVariant,
   state: PhoneButtonState,
   motion: MotionSettings,
+  look: Look = "today",
 ): ButtonLook {
+  const next = look === "next";
   const fill =
     variant === "primary"
       ? colors.ctaPrimaryBg
-      : scheme === "dark"
+      : scheme === "dark" && !next
         ? colors.surfaceElevated
         : colors.surface;
   return {
@@ -70,9 +86,10 @@ export function buttonLook(
     borderRadius: radius.action,
     minHeight: controlHeight.native.button,
     paddingHorizontal: spacing.lg,
-    opacity: state === "disabled" ? disabledOpacity : 1,
+    opacity: state === "disabled" && !next ? disabledOpacity : 1,
     pressedScale: motion.pressScale,
     focusRing: state === "focus-visible" ? colors.focusRing : null,
+    ...(state === "disabled" && next ? lockedButton(colors) : {}),
   };
 }
 
@@ -92,15 +109,18 @@ export interface InputLook {
 export function inputLook(
   colors: HumColors,
   state: (typeof controlStates.input)[number],
+  look: Look = "today",
 ): InputLook {
+  const off = state === "disabled";
+  const next = look === "next";
   return {
     borderColor: state === "error" ? colors.redline : colors.controlLine,
     borderWidth: 1,
     borderRadius: radius.lg,
     minHeight: controlHeight.native.input,
-    backgroundColor: colors.surface,
-    color: colors.textPrimary,
-    opacity: state === "disabled" ? disabledOpacity : 1,
+    backgroundColor: off && next ? colors.surfaceSubtle : colors.surface,
+    color: off && next ? colors.textSecondary : colors.textPrimary,
+    opacity: off && !next ? disabledOpacity : 1,
     focusRing: state === "focus-visible" ? colors.focusRing : null,
     errorColor: state === "error" ? colors.redline : null,
   };
@@ -160,14 +180,31 @@ export function segmentsStack({
  * A segmented control (DESIGN.md first run step 1). iOS: a filled track with
  * the chosen segment raised, as the native control draws it. Android: a
  * Material 3 segmented button, an outlined pill with the choice filled and
- * checked.
+ * checked. The new look draws one tray with a raised choice on both.
  */
 export function segmentedLook(
   colors: HumColors,
   scheme: Scheme,
   platform: NativePlatform,
+  look: Look = "today",
 ): SegmentedLook {
   const dark = scheme === "dark";
+  if (look === "next") {
+    const { height, radius: corner } = nextPhoneSizes.tabs;
+    const padding = 3;
+    return {
+      minHeight: height[platform],
+      padding,
+      borderRadius: corner,
+      segmentRadius: corner - padding,
+      borderWidth: 0,
+      borderColor: colors.hairline,
+      trackColor: dark ? colors.surfaceElevated : colors.hairline,
+      chosenColor: dark ? colors.hairlineStrong : colors.surface,
+      chosenShadow: undefined,
+      material: false,
+    };
+  }
   if (platform === "ios")
     return {
       minHeight: touchTarget.ios.size,
