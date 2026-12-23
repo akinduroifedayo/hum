@@ -393,8 +393,8 @@
   text-align: center;
 }
 .notif-count.is-redline {
-  background: var(--signal-redline);
-  color: var(--text-on-fill);
+  background: var(--rail-count-bg);
+  color: var(--rail-count-fg);
 }
 
 /* States (board 409-04). */
