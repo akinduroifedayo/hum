@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { untranslatedWords } from "@hum/i18n";
 import { forReader } from "@hum/i18n/server";
-import { resolveColor } from "@hum/tokens";
+import { type MailColorName, mailColors } from "@hum/tokens";
 import {
+  accountEmail,
   type NotificationEmail,
   notificationEmail,
   type RequesterEmailPlace,
@@ -163,7 +165,7 @@ test("a requester's decision email names the place, says the state and links to 
     `href="${place.stopUrl}"`,
     'name="color-scheme" content="light dark"',
     "prefers-color-scheme: dark",
-    `border-left:3px solid ${resolveColor("light", "text-secondary")}`,
+    `border-left:3px solid ${mailColors.light["text-secondary"]}`,
     "A planner rejected your request, with this reason:",
     "“Guard rubbing, not the motor.”",
   ])
@@ -194,8 +196,7 @@ test("an Approved or Merged email matches 146-35: a dotted pill, then the asset 
     ),
     mail.text,
   );
-  const light = (name: Parameters<typeof resolveColor>[1]) =>
-    resolveColor("light", name);
+  const light = (name: MailColorName) => mailColors.light[name];
   const html = mail.html;
   assert.match(
     html,
@@ -225,7 +226,7 @@ test("an Approved or Merged email matches 146-35: a dotted pill, then the asset 
     );
   assert.ok(
     html.includes(
-      `.hum-link{color:${resolveColor("dark", "signal-focus")}!important}`,
+      `.hum-link{color:${mailColors.dark["signal-focus"]}!important}`,
     ),
   );
   const merged = requesterDecisionEmail({
@@ -313,4 +314,50 @@ test("every word Hum writes in a requester's email comes from the catalog", asyn
     );
     assert.deepEqual(untranslatedWords(words), []);
   }
+});
+
+test("each email renders exactly its pinned page, so a change to the app's colours never reaches an email", () => {
+  const decision = {
+    ...place,
+    code: "LOC-0003",
+    quote: "Guard rubbing, not the motor.",
+  };
+  const rendered = {
+    staff: notificationEmail(sample),
+    invite: accountEmail({
+      kind: "invite",
+      organisationName: "Northfield Foods",
+      siteName: "Dallas Plant 02",
+      actorName: "Priya Nair",
+      linkUrl: "https://hum.example.test/invite/7Kq2",
+    }),
+    "requester-approved": requesterDecisionEmail({
+      ...decision,
+      state: "approved",
+    }),
+    "requester-merged": requesterDecisionEmail({
+      ...decision,
+      state: "merged",
+    }),
+    "requester-rejected": requesterDecisionEmail({
+      ...decision,
+      state: "rejected",
+    }),
+    "message-sent": requesterMessageEmail({
+      ...place,
+      state: "sent",
+      authorName: "Priya Nair",
+      authorRole: "Planner",
+      body: "Line one\nLine two",
+    }),
+  };
+  for (const [name, { html }] of Object.entries(rendered))
+    assert.equal(
+      html,
+      readFileSync(
+        new URL(`fixtures/mail/${name}.html`, import.meta.url),
+        "utf8",
+      ),
+      name,
+    );
 });

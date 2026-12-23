@@ -1,36 +1,37 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  type ColorTokenName,
   type ContrastLevel,
   contrastRatio,
   contrastThreshold,
   humTheme,
-  type NextColorName,
   type NextPhoneColors,
   nextPhoneColors,
   nextPhoneSizes,
   nextPhoneType,
-  nextResolvedColors,
+  resolvedColors,
   themeKeyToCssToken,
 } from "../src/index.ts";
 
 type Key = keyof NextPhoneColors;
 const schemes = ["light", "dark"] as const;
 
-// Where the keys that today's theme doesn't have come from in `next.ts`.
-const added: Partial<Record<Key, readonly ["page" | "rail", NextColorName]>> = {
-  link: ["page", "link-fg"],
-  headerRule: ["page", "header-rule"],
-  buttonOutline: ["page", "border-strong"],
-  dataLimit: ["page", "data-limit"],
-  railBg: ["page", "rail-bg"],
-  railText: ["rail", "text-primary"],
-  railTextQuiet: ["rail", "nav-fg"],
-  railSelectedBg: ["rail", "tab-current-bg"],
-  railSelectedText: ["rail", "tab-current-fg"],
-  railLine: ["rail", "border-hairline"],
-  railOutline: ["rail", "border-strong"],
-};
+// Where the keys that today's theme doesn't have come from in `tokens.ts`.
+const added: Partial<Record<Key, readonly ["page" | "rail", ColorTokenName]>> =
+  {
+    link: ["page", "link-fg"],
+    headerRule: ["page", "header-rule"],
+    buttonOutline: ["page", "border-strong"],
+    dataLimit: ["page", "data-limit"],
+    railBg: ["page", "rail-bg"],
+    railText: ["rail", "text-primary"],
+    railTextQuiet: ["rail", "nav-fg"],
+    railSelectedBg: ["rail", "tab-current-bg"],
+    railSelectedText: ["rail", "tab-current-fg"],
+    railLine: ["rail", "border-hairline"],
+    railOutline: ["rail", "border-strong"],
+  };
 
 const contrast: { colours: Key[]; on: Key[]; level: ContrastLevel }[] = [
   {
@@ -64,17 +65,17 @@ describe("new look on phones", () => {
   for (const scheme of schemes) {
     const colors = nextPhoneColors(scheme);
 
-    it(`takes every colour from next.ts in ${scheme}`, () => {
+    it(`takes every colour from tokens.ts in ${scheme}`, () => {
       for (const [key, token] of Object.entries(themeKeyToCssToken))
         assert.equal(
           colors[key as Key],
-          nextResolvedColors(scheme, "page")[token],
+          resolvedColors(scheme, "page")[token],
           key,
         );
       for (const [key, [area, token]] of Object.entries(added))
         assert.equal(
           colors[key as Key],
-          nextResolvedColors(scheme, area)[token],
+          resolvedColors(scheme, area)[token],
           key,
         );
     });

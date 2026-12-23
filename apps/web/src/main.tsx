@@ -32,6 +32,8 @@ import "./states.css";
 import "./parts.css";
 import "./register.css";
 import "./workflows.css";
+import "./look.css";
+import "./look-work-orders.css";
 import { t } from "@hum/i18n/web";
 import { can, type Role, sampleSession, withRole } from "@hum/session";
 import { StrictMode, useMemo, useState, useSyncExternalStore } from "react";
@@ -44,6 +46,7 @@ import { AuthApp } from "./auth/AuthApp.tsx";
 import { memoryStore } from "./device.ts";
 import { createPreviewLocationsApi } from "./locations/preview-api.ts";
 import { createPreviewAssetsApi } from "./locations/preview-assets-api.ts";
+import { applyLook } from "./look.ts";
 import { createPeopleApi } from "./people-api.ts";
 import { mayManagePeople } from "./people-model.ts";
 import { PublicApp } from "./requests/PublicApp.tsx";
@@ -57,6 +60,8 @@ import { pageForPath } from "./tokens-sample.ts";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root element missing from index.html");
+
+applyLook(document.documentElement, import.meta.env.VITE_HUM_LOOK);
 
 // Development builds preview any role with the sample session, signed in or not.
 const previewRole = roleFromSearch(window.location.search, import.meta.env.DEV);

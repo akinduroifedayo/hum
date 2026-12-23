@@ -15,13 +15,20 @@ import type { AssetTreeRow } from "../assets-model.ts";
 import { isChoiceClick, type LabelSelection } from "../labels/LabelChoice.tsx";
 import { locationsCopy as words } from "../locations-copy.ts";
 import type { NodeId } from "../locations-model.ts";
+import { lookIsNext } from "../look.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { atRow, underMore } from "./menu-point.ts";
 import type { Assets } from "./useAssets.ts";
 import type { Locations } from "./useLocations.ts";
 
-const height = 28;
 const overscan = 8;
+
+/** The new look gives a finger 44px rows, and look.css draws them. */
+function rowHeight(): number {
+  return lookIsNext() && window.matchMedia("(pointer: coarse)").matches
+    ? 44
+    : 28;
+}
 
 export function LocationTree({
   locations,
@@ -44,6 +51,7 @@ export function LocationTree({
 }) {
   const { state, dispatch, editable, openMenu, startRename } = locations;
   const base = useId();
+  const height = rowHeight();
   const rowId = (id: NodeId) => `${base}-${id ?? "site"}`;
   const selected = assets.activeAsset?.id ?? state.selected;
   const selectedAt = rows.findIndex((row) => row.id === selected);
@@ -68,7 +76,7 @@ export function LocationTree({
       el.removeEventListener("scroll", sync);
       resize.disconnect();
     };
-  }, [scrolling]);
+  }, [scrolling, height]);
 
   useEffect(() => {
     const el = scrolling.current;
@@ -77,7 +85,7 @@ export function LocationTree({
     if (y < el.scrollTop) el.scrollTop = y;
     else if (y + height > el.scrollTop + el.clientHeight - 12)
       el.scrollTop = y + height - el.clientHeight + 12;
-  }, [selectedAt, scrolling]);
+  }, [selectedAt, scrolling, height]);
 
   if (assets.replayLoad === "loading") return <TreeSkeleton />;
   if (assets.replayLoad === "failed") return null;

@@ -17,19 +17,27 @@ function fenced(lang: string, marker: string): string {
 
 export type Declarations = Map<string, string>;
 
-/** Custom property declarations inside the first `selector { ... }` of `css`. */
+/** Custom property declarations of every rule in `css` that names `selector`, later rules winning. */
 export function declarations(css: string, selector: string): Declarations {
-  const start = css.indexOf(`${selector} {`);
-  if (start < 0) throw new Error(`No ${selector} block`);
-  const open = css.indexOf("{", start);
-  const close = css.indexOf("}", open);
-  const body = css.slice(open + 1, close).replace(/\/\*[\s\S]*?\*\//g, "");
   const out: Declarations = new Map();
-  for (const m of body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
-    out.set(m[1] as string, (m[2] as string).trim().replace(/\s+/g, " "));
+  let found = false;
+  for (const [, selectors, body] of css
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .matchAll(/([^{};]+)\{([^{}]*)\}/g)) {
+    const names = (selectors as string).split(",").map((s) => s.trim());
+    if (!names.includes(selector)) continue;
+    found = true;
+    for (const m of (body as string).matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
+      out.set(m[1] as string, (m[2] as string).trim().replace(/\s+/g, " "));
+    }
   }
+  if (!found) throw new Error(`No ${selector} block`);
   return out;
 }
+
+/** `css` without its media blocks: what holds at every width and setting. */
+export const withoutMedia = (css: string) =>
+  css.replace(/^@media [^{]+\{[\s\S]*?^\}\n?/gm, "");
 
 /** Follows `var(--x)` references through a merged declaration map. */
 export function resolveVar(decls: Declarations, name: string): string {
@@ -103,4 +111,19 @@ export function frontMatterSection(
 
 function unquote(v: string): string {
   return v.trim().replace(/^"(.*)"$/, "$1");
+}
+
+/**
+ * The section that holds Hum's look: from the nearest `## ` heading above
+ * `### Work order page`, whatever that heading says, down to that line.
+ */
+export function lookSection(md: string): string {
+  const end = md.search(/^### Work order page$/m);
+  if (end < 0) throw new Error("DESIGN.md has no `### Work order page`");
+  const start = [...md.slice(0, end).matchAll(/^## .+$/gm)].at(-1)?.index;
+  if (start === undefined)
+    throw new Error(
+      "DESIGN.md has no `## ` heading above `### Work order page`",
+    );
+  return md.slice(start, end);
 }

@@ -11,7 +11,12 @@ import {
   webRootFontSize,
   webType,
 } from "../src/index.ts";
-import { declarations, designMd, resolveVar } from "./design-md.ts";
+import {
+  declarations,
+  designMd,
+  resolveVar,
+  withoutMedia,
+} from "./design-md.ts";
 
 const file = readFileSync(new URL("../tokens.css", import.meta.url), "utf8");
 
@@ -24,8 +29,8 @@ describe("tokens.css", () => {
     const css = generateCss();
     assert.match(css, /@media \(prefers-color-scheme: dark\)/);
     assert.match(css, /:root:not\(\[data-theme="light"\]\)/);
-    assert.match(css, /\[data-theme="dark"\] \{/);
-    const root = declarations(css, ":root");
+    assert.match(css, /^\[data-theme="dark"\],/m);
+    const root = declarations(withoutMedia(css), ":root");
     const dark = new Map([
       ...root,
       ...declarations(css, '[data-theme="dark"]'),
@@ -38,25 +43,26 @@ describe("tokens.css", () => {
     assert.equal(resolveVar(dark, "--btn-primary-bg"), "#304FD3");
   });
 
-  it("honours Reduce Motion: no press scale or movement, fades stay", () => {
+  it("honours Reduce Motion: no press scale or movement, fades stay, shorter", () => {
     const css = generateCss();
     const reduced = declarations(
       css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)")),
       ":root",
     );
     assert.equal(reduced.get("--press-scale"), "1");
-    const moving = [...declarations(css, ":root").keys()].filter(
+    const still = declarations(withoutMedia(css), ":root");
+    const moving = [...still.keys()].filter(
       (name) => name.startsWith("--duration-") && name !== "--duration-fade",
     );
     assert.equal(moving.length, 7);
     for (const name of moving) assert.equal(reduced.get(name), "0ms", name);
-    assert.equal(reduced.has("--duration-fade"), false);
-    assert.equal(declarations(css, ":root").get("--duration-fade"), "200ms");
+    assert.equal(reduced.get("--duration-fade"), "150ms");
+    assert.equal(still.get("--duration-fade"), "200ms");
   });
 });
 
 describe("Display Title Cap on the web (DESIGN.md, #817)", () => {
-  const root = declarations(generateCss(), ":root");
+  const root = declarations(withoutMedia(generateCss()), ":root");
   /** The title's px size at a browser root font size of `rootPx`. */
   function titleAt(rootPx: number): number {
     const value = root.get("--type-title-page-size") ?? "";
@@ -70,20 +76,20 @@ describe("Display Title Cap on the web (DESIGN.md, #817)", () => {
   });
 
   it("grows the title with a larger browser font size only to the cap", () => {
-    assert.equal(titleAt(20), 32.5);
+    assert.equal(titleAt(20), 30);
     assert.equal(titleAt(32), displayTitleCap);
     assert.equal(titleAt(48), displayTitleCap);
   });
 
-  it("keeps every role but the Barlow title in px", () => {
+  it("keeps every role but the page title in px", () => {
     for (const [role, style] of Object.entries(webType))
       if (style.family !== "display")
-        assert.match(root.get(`--type-${role}-size`) ?? "", /^\d+px$/, role);
+        assert.match(root.get(`--type-${role}-size`) ?? "", /^[\d.]+px$/, role);
   });
 });
 
 describe("Settle motion tokens (DESIGN.md, #818)", () => {
-  const root = declarations(generateCss(), ":root");
+  const root = declarations(withoutMedia(generateCss()), ":root");
   // | `--duration-popover` | `160ms` | `120ms` | ... (exit `—` for press)
   const docRows = [
     ...designMd.matchAll(

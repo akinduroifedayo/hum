@@ -1,6 +1,5 @@
 // The new look's phone values (DESIGN.md "New look, behind the switch",
 // "Phones"). The phone app reads them only when its build setting is on.
-import { nextResolvedColors } from "./next.ts";
 import {
   type HumColors,
   type NativePlatform,
@@ -8,7 +7,7 @@ import {
   type ThemeKey,
   themeKeyToCssToken,
 } from "./theme.ts";
-import { nativeFontFamilies, type Scheme } from "./tokens.ts";
+import { nativeFontFamilies, resolvedColors, type Scheme } from "./tokens.ts";
 
 /** Every key today's theme has, plus what only the new look draws. */
 export interface NextPhoneColors extends HumColors {
@@ -28,8 +27,8 @@ export interface NextPhoneColors extends HumColors {
 }
 
 function build(scheme: Scheme): NextPhoneColors {
-  const page = nextResolvedColors(scheme, "page");
-  const rail = nextResolvedColors(scheme, "rail");
+  const page = resolvedColors(scheme, "page");
+  const rail = resolvedColors(scheme, "rail");
   const shared = Object.fromEntries(
     Object.entries(themeKeyToCssToken).map(([key, token]) => [
       key,
