@@ -35,7 +35,6 @@ import {
   type ReactNode,
   type Ref,
   Suspense,
-  useEffect,
   useId,
   useRef,
 } from "react";
@@ -60,6 +59,7 @@ import {
   TryAgain,
 } from "../../shell/States.tsx";
 import { codeOf } from "../../work-orders-model.ts";
+import { recordPlace, useRecordReturn } from "../record-place.ts";
 import type { BreakdownPlotProps, TrendPlotProps } from "./OverviewPlots.tsx";
 import {
   overviewAgeText,
@@ -163,14 +163,7 @@ export function ReportsOverview({
   const page = useRef<HTMLElement>(null);
   const { backlog, layout, online, place, view } = report;
 
-  useEffect(() => {
-    if (!returnToRecord(page.current, place.current))
-      heading.current?.focus({ preventScroll: true });
-    const done = setTimeout(() => {
-      place.current = null;
-    });
-    return () => clearTimeout(done);
-  }, [place]);
+  useRecordReturn(page, heading, place);
 
   if (!report.may)
     return (
@@ -200,8 +193,7 @@ export function ReportsOverview({
   const rows =
     source && !layout.waiting ? exportRows(source, report, today) : null;
   const openFrom = (record: string, id: string) => {
-    const row = rowOf(page.current, record);
-    place.current = { record, top: row?.getBoundingClientRect().top ?? 0 };
+    place.current = recordPlace(page.current, record);
     onOpenOrder?.(id);
   };
 
@@ -1534,32 +1526,4 @@ function exportRows(
         day,
       }
     : null;
-}
-
-const rowOf = (page: HTMLElement | null, record: string) =>
-  page?.querySelector<HTMLElement>(`[data-record="${CSS.escape(record)}"]`) ??
-  null;
-
-/** Puts the opened row back where it was, with focus on it. */
-function returnToRecord(
-  page: HTMLElement | null,
-  place: { record: string; top: number } | null,
-): boolean {
-  const row = place && rowOf(page, place.record);
-  if (!place || !row) return false;
-  let area = row.parentElement;
-  while (
-    area &&
-    !(
-      area.scrollHeight > area.clientHeight &&
-      /auto|scroll/.test(getComputedStyle(area).overflowY)
-    )
-  )
-    area = area.parentElement;
-  (area ?? document.scrollingElement)?.scrollBy({
-    top: row.getBoundingClientRect().top - place.top,
-    behavior: "instant",
-  });
-  row.querySelector("button")?.focus({ preventScroll: true });
-  return true;
 }

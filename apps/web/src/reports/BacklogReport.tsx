@@ -35,7 +35,6 @@ import {
   type ReactNode,
   type RefObject,
   Suspense,
-  useEffect,
   useRef,
   useState,
 } from "react";
@@ -56,6 +55,7 @@ import {
 import { codeOf } from "../work-orders-model.ts";
 import { BacklogSummary } from "./BacklogSummary.tsx";
 import { LoadingPiece } from "./PmComplianceLoading.tsx";
+import { recordPlace, useRecordReturn } from "./record-place.ts";
 import type { BacklogRead } from "./useBacklog.ts";
 import "../pm-compliance.css";
 import "../backlog-report.css";
@@ -92,10 +92,15 @@ export function BacklogReport({
   onOpenOrder: OpenOrder;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    heading.current?.focus({ preventScroll: true });
-  }, []);
-  const { backlog, online } = report;
+  const page = useRef<HTMLElement>(null);
+  const { backlog, online, place } = report;
+  useRecordReturn(page, heading, place);
+  const openFrom = onOpenOrder
+    ? (id: string) => {
+        place.current = recordPlace(page.current, id);
+        onOpenOrder(id);
+      }
+    : undefined;
 
   if (!report.may)
     return (
@@ -112,6 +117,7 @@ export function BacklogReport({
     <main
       className="shell-sheet pmc-sheet is-washed"
       aria-busy={report.loading}
+      ref={page}
     >
       <header className="pmc-head">
         <div className="pmc-head-titles">
@@ -152,7 +158,7 @@ export function BacklogReport({
               timeZone={timeZone}
               pageHeading={heading}
               change={change}
-              onOpenOrder={onOpenOrder}
+              onOpenOrder={openFrom}
               onAsk={onAsk}
             />
           </>
@@ -347,7 +353,7 @@ function Population({
                 ) : (
                   <ul className="pmc-rows">
                     {evidence.orders.map((order) => (
-                      <li key={order.id}>
+                      <li key={order.id} data-record={order.id}>
                         <BacklogRow order={order} onOpen={onOpenOrder} />
                       </li>
                     ))}
@@ -489,7 +495,7 @@ function BacklogTable({
               </>
             );
             return (
-              <tr key={order.id}>
+              <tr key={order.id} data-record={order.id}>
                 <th scope="row" className="pmc-name">
                   {onOpen ? (
                     <button

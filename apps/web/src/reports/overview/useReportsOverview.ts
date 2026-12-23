@@ -7,6 +7,7 @@ import {
   pmComplianceRefused,
 } from "../../pm-compliance-model.ts";
 import { usePmRead } from "../../pms/usePms.ts";
+import type { RecordPlace } from "../record-place.ts";
 import {
   createOverviewHistoryApi,
   keepOverviewHistory,
@@ -27,12 +28,6 @@ import { useOverviewLayout } from "./useOverviewLayout.ts";
 
 const SIGNED_OUT = ["signed_out", "session_ended", "access_ended"];
 const DUE: PmComplianceScope = { number: "due", group: { kind: "site" } };
-
-export interface OverviewPlace {
-  /** The record's own row, `data-record`. */
-  record: string;
-  top: number;
-}
 
 interface Reading {
   siteId: string;
@@ -154,7 +149,7 @@ export function useReportsOverview({
     reading && online && view.records === "pm",
   );
 
-  const place = useRef<OverviewPlace | null>(null);
+  const place = useRef<RecordPlace | null>(null);
   const reloadCurrent = current.reload;
   const reloadHistory = history.reload;
   const reloadPm = pm.reload;

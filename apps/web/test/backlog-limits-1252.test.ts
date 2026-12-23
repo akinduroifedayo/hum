@@ -93,6 +93,7 @@ const draw = (value: Backlog, over: Record<string, unknown> = {}): string =>
         loading: false,
         failed: null,
         retry: () => {},
+        place: { current: null },
         view: openingBacklogView,
         show: () => {},
         ...over,
