@@ -576,6 +576,7 @@ export function sheetScene({
     // UISwitch's 51×31pt; Material's 52×32dp.
     Switch: () =>
       h("View", {
+        testID: "switch",
         style: ios ? { width: 51, height: 31 } : { width: 52, height: 32 },
       }),
     // One line of 17pt text that scales with the text size, in the field's

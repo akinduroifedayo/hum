@@ -30,7 +30,7 @@ import { switchLook } from "../primitives.ts";
 import { useBack } from "../shell/back-handler.ts";
 import { useTopInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
-import { largeTextScale } from "../shell/layout.ts";
+import { largeTextScale, recordTextMaxScale } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
 import {
@@ -176,6 +176,7 @@ export function OnTheSpotSheet({
               accessibilityRole="header"
               type="title-section"
               color={colors.textPrimary}
+              maxScale={recordTextMaxScale}
             >
               {type === "breakdown"
                 ? t("mobile.onTheSpot.titleBreakdown")
@@ -291,7 +292,11 @@ export function OnTheSpotSheet({
               <View
                 style={[styles.toggle, { backgroundColor: colors.surface }]}
               >
-                <HumText type="body-large" color={colors.textPrimary}>
+                <HumText
+                  style={styles.fill}
+                  type="body-large"
+                  color={colors.textPrimary}
+                >
                   {t("mobile.onTheSpot.stopped")}
                 </HumText>
                 <Switch
@@ -437,7 +442,7 @@ const styles = StyleSheet.create({
   toggle: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    gap: spacing.md,
     padding: spacing.md,
     borderRadius: radius.sm,
   },
