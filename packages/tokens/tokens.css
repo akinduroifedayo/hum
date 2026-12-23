@@ -385,3 +385,286 @@
     --duration-drawer-exit: 0ms;
   }
 }
+
+:root[data-look="next"] {
+  --type-title-page-family: var(--font-display);
+  --type-title-page-size: min(1.5rem, 40px);
+  --type-title-page-weight: 600;
+  --type-title-page-line-height: 1.3333;
+  --type-title-page-tracking: -0.022em;
+  --type-title-section-family: var(--font-sans);
+  --type-title-section-size: 14px;
+  --type-title-section-weight: 600;
+  --type-title-section-line-height: 1.4286;
+  --type-title-section-tracking: -0.006em;
+  --type-row-title-family: var(--font-sans);
+  --type-row-title-size: 14px;
+  --type-row-title-weight: 500;
+  --type-row-title-line-height: 1.4286;
+  --type-row-title-tracking: 0em;
+  --type-body-family: var(--font-sans);
+  --type-body-size: 14px;
+  --type-body-weight: 400;
+  --type-body-line-height: 1.4286;
+  --type-body-tracking: 0em;
+  --type-meta-family: var(--font-sans);
+  --type-meta-size: 12.5px;
+  --type-meta-weight: 400;
+  --type-meta-line-height: 1.44;
+  --type-meta-tracking: 0em;
+  --type-pill-family: var(--font-sans);
+  --type-pill-size: 12.5px;
+  --type-pill-weight: 500;
+  --type-pill-line-height: 1.44;
+  --type-pill-tracking: 0em;
+  --radius-action: 8px;
+  --radius-sheet: 10px;
+  --height-btn-primary: 32px;
+  --height-btn-secondary: 32px;
+  --height-input: 36px;
+  --web-row-height: 40px;
+}
+
+@media (max-width: 767px) {
+  :root[data-look="next"] {
+    --type-title-page-size: min(1.375rem, 40px);
+    --type-title-page-line-height: 1.2727;
+  }
+}
+
+:root[data-look="next"],
+[data-look="next"] [data-theme="light"],
+[data-look="next"] .shell-dock .dock-tip:not([data-theme]) {
+  --bg-ground: var(--hum-register-paper);
+  --bg-dock: var(--hum-violet-25);
+  --bg-tray: var(--hum-register-paper);
+  --bg-sheet: var(--hum-white);
+  --bg-elevated: #F8F9FC;
+  --bg-skeleton: var(--hum-register-line);
+  --bg-inverse: var(--hum-graphite-900);
+  --text-primary: var(--hum-register-ink);
+  --text-secondary: #5A667B;
+  --text-muted: var(--text-secondary);
+  --text-on-fill: var(--hum-white);
+  --border-hairline: var(--hum-register-line);
+  --border-strong: #C2C9D6;
+  --border-control: #838EA3;
+  --focus-ring: var(--hum-register-blue);
+  --focus-ring-gap: var(--hum-white);
+  --focus-ring-on-dock: var(--focus-ring);
+  --brand-violet: var(--hum-violet-700);
+  --signal-focus: var(--hum-register-blue);
+  --signal-focus-bg: #EAEFFF;
+  --signal-clear: var(--hum-clear-fill);
+  --signal-clear-text: #057A4F;
+  --signal-clear-bg: var(--hum-clear-tint);
+  --signal-amber: var(--signal-amber-text);
+  --signal-amber-text: #8F5000;
+  --signal-amber-bg: var(--hum-amber-tint);
+  --signal-redline: var(--hum-redline-fill);
+  --signal-redline-text: var(--hum-redline-text);
+  --signal-redline-bg: var(--hum-redline-tint);
+  --btn-primary-bg: var(--hum-register-blue);
+  --btn-primary-fg: var(--hum-white);
+  --btn-primary-hover-overlay: rgba(16, 21, 31, 0.06);
+  --nav-fg: var(--text-secondary);
+  --nav-current-bg: var(--brand-violet);
+  --nav-current-fg: var(--text-on-fill);
+  --nav-hairline: rgba(48, 79, 211, 0.1);
+  --nav-hover-bg: rgba(48, 79, 211, 0.06);
+  --nav-press-bg: rgba(48, 79, 211, 0.1);
+  --tab-current-bg: var(--signal-focus-bg);
+  --tab-current-fg: var(--hum-violet-700);
+  --hold-panel-bg: var(--hum-register-paper);
+  --interlock-blocked-bg: var(--signal-amber-bg);
+  --interlock-blocked-border: rgba(152, 87, 4, 0.35);
+  --capacity-over-a: var(--hum-crimson-200);
+  --capacity-over-b: var(--hum-crimson-100);
+  --data-series-1: var(--hum-register-blue);
+  --data-last-period: #6C86E6;
+  --header-rule: #D0D6E0;
+  --link-fg: var(--hum-register-blue);
+  --rail-bg: var(--hum-register-ink);
+  --rail-count-bg: var(--hum-redline-fill);
+  --rail-count-fg: var(--hum-white);
+  --data-limit: #B4690E;
+  --shadow-float: 0 8px 24px rgba(20, 22, 28, 0.12), 0 1px 3px rgba(20, 22, 28, 0.08);
+  --shadow-modal: 0 20px 48px rgba(20, 22, 28, 0.22);
+  --scrim: rgba(20, 22, 28, 0.36);
+  --shadow-sheet: none;
+  --wash-page: none;
+  --lift-bg: var(--bg-sheet);
+  --lift-shadow: 0 0 0 1px var(--border-hairline);
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-look="next"]:not([data-theme="light"]),
+  [data-look="next"]:not([data-theme="light"]) .shell-dock .dock-tip:not([data-theme]) {
+    --bg-ground: var(--hum-register-night);
+    --bg-dock: var(--rail-bg);
+    --bg-tray: var(--hum-register-night);
+    --bg-sheet: var(--hum-register-panel);
+    --bg-elevated: #1C2433;
+    --bg-skeleton: var(--hum-register-steel);
+    --bg-inverse: var(--hum-graphite-950);
+    --text-primary: var(--hum-register-ice);
+    --text-secondary: var(--hum-register-mist);
+    --text-muted: var(--text-secondary);
+    --text-on-fill: var(--hum-white);
+    --border-hairline: var(--hum-register-steel);
+    --border-strong: #4A566C;
+    --border-control: #6A7893;
+    --focus-ring: var(--hum-register-glow);
+    --focus-ring-gap: var(--bg-sheet);
+    --focus-ring-on-dock: var(--focus-ring);
+    --brand-violet: var(--hum-violet-600);
+    --signal-focus: var(--hum-register-glow);
+    --signal-focus-bg: #20304F;
+    --signal-clear: var(--hum-clear-text-dark);
+    --signal-clear-text: var(--hum-clear-text-dark);
+    --signal-clear-bg: var(--hum-clear-tint-dark);
+    --signal-amber: var(--hum-amber-text-dark);
+    --signal-amber-text: var(--hum-amber-text-dark);
+    --signal-amber-bg: var(--hum-amber-tint-dark);
+    --signal-redline: var(--hum-redline-text-dark);
+    --signal-redline-text: var(--hum-redline-text-dark);
+    --signal-redline-bg: var(--hum-redline-tint-dark);
+    --btn-primary-bg: var(--hum-register-blue);
+    --btn-primary-fg: var(--hum-white);
+    --btn-primary-hover-overlay: rgba(255, 255, 255, 0.08);
+    --nav-fg: var(--text-secondary);
+    --nav-current-bg: var(--brand-violet);
+    --nav-current-fg: var(--text-on-fill);
+    --nav-hairline: rgba(156, 182, 255, 0.1);
+    --nav-hover-bg: rgba(255, 255, 255, 0.08);
+    --nav-press-bg: rgba(255, 255, 255, 0.12);
+    --tab-current-bg: var(--signal-focus-bg);
+    --tab-current-fg: var(--hum-violet-300);
+    --hold-panel-bg: var(--hum-register-panel);
+    --interlock-blocked-bg: var(--signal-amber-bg);
+    --interlock-blocked-border: rgba(254, 182, 116, 0.42);
+    --capacity-over-a: var(--hum-crimson-900);
+    --capacity-over-b: var(--hum-crimson-950);
+    --data-series-1: var(--hum-register-glow);
+    --data-last-period: #5B78C4;
+    --header-rule: #3B475C;
+    --link-fg: var(--hum-register-glow);
+    --rail-bg: #0B0F18;
+    --rail-count-bg: var(--hum-redline-fill);
+    --rail-count-fg: var(--hum-white);
+    --data-limit: var(--hum-amber-text-dark);
+    --shadow-float: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 8px 24px rgba(0, 0, 0, 0.5);
+    --shadow-modal: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 20px 48px rgba(0, 0, 0, 0.56);
+    --scrim: rgba(0, 0, 0, 0.56);
+    --shadow-sheet: none;
+    --wash-page: none;
+    --lift-bg: var(--bg-sheet);
+    --lift-shadow: 0 0 0 1px var(--border-hairline);
+    color-scheme: dark;
+  }
+}
+
+[data-look="next"][data-theme="dark"],
+[data-look="next"] [data-theme="dark"],
+[data-look="next"][data-theme="dark"] .shell-dock .dock-tip:not([data-theme]) {
+  --bg-ground: var(--hum-register-night);
+  --bg-dock: var(--rail-bg);
+  --bg-tray: var(--hum-register-night);
+  --bg-sheet: var(--hum-register-panel);
+  --bg-elevated: #1C2433;
+  --bg-skeleton: var(--hum-register-steel);
+  --bg-inverse: var(--hum-graphite-950);
+  --text-primary: var(--hum-register-ice);
+  --text-secondary: var(--hum-register-mist);
+  --text-muted: var(--text-secondary);
+  --text-on-fill: var(--hum-white);
+  --border-hairline: var(--hum-register-steel);
+  --border-strong: #4A566C;
+  --border-control: #6A7893;
+  --focus-ring: var(--hum-register-glow);
+  --focus-ring-gap: var(--bg-sheet);
+  --focus-ring-on-dock: var(--focus-ring);
+  --brand-violet: var(--hum-violet-600);
+  --signal-focus: var(--hum-register-glow);
+  --signal-focus-bg: #20304F;
+  --signal-clear: var(--hum-clear-text-dark);
+  --signal-clear-text: var(--hum-clear-text-dark);
+  --signal-clear-bg: var(--hum-clear-tint-dark);
+  --signal-amber: var(--hum-amber-text-dark);
+  --signal-amber-text: var(--hum-amber-text-dark);
+  --signal-amber-bg: var(--hum-amber-tint-dark);
+  --signal-redline: var(--hum-redline-text-dark);
+  --signal-redline-text: var(--hum-redline-text-dark);
+  --signal-redline-bg: var(--hum-redline-tint-dark);
+  --btn-primary-bg: var(--hum-register-blue);
+  --btn-primary-fg: var(--hum-white);
+  --btn-primary-hover-overlay: rgba(255, 255, 255, 0.08);
+  --nav-fg: var(--text-secondary);
+  --nav-current-bg: var(--brand-violet);
+  --nav-current-fg: var(--text-on-fill);
+  --nav-hairline: rgba(156, 182, 255, 0.1);
+  --nav-hover-bg: rgba(255, 255, 255, 0.08);
+  --nav-press-bg: rgba(255, 255, 255, 0.12);
+  --tab-current-bg: var(--signal-focus-bg);
+  --tab-current-fg: var(--hum-violet-300);
+  --hold-panel-bg: var(--hum-register-panel);
+  --interlock-blocked-bg: var(--signal-amber-bg);
+  --interlock-blocked-border: rgba(254, 182, 116, 0.42);
+  --capacity-over-a: var(--hum-crimson-900);
+  --capacity-over-b: var(--hum-crimson-950);
+  --data-series-1: var(--hum-register-glow);
+  --data-last-period: #5B78C4;
+  --header-rule: #3B475C;
+  --link-fg: var(--hum-register-glow);
+  --rail-bg: #0B0F18;
+  --rail-count-bg: var(--hum-redline-fill);
+  --rail-count-fg: var(--hum-white);
+  --data-limit: var(--hum-amber-text-dark);
+  --shadow-float: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 8px 24px rgba(0, 0, 0, 0.5);
+  --shadow-modal: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 20px 48px rgba(0, 0, 0, 0.56);
+  --scrim: rgba(0, 0, 0, 0.56);
+  --shadow-sheet: none;
+  --wash-page: none;
+  --lift-bg: var(--bg-sheet);
+  --lift-shadow: 0 0 0 1px var(--border-hairline);
+  color-scheme: dark;
+}
+
+@media (min-width: 768px) {
+  [data-look="next"] .shell-dock {
+    --nav-fg: #B9C4DA;
+    --text-secondary: var(--nav-fg);
+    --text-muted: var(--nav-fg);
+    --text-primary: var(--hum-white);
+    --tab-current-fg: var(--hum-white);
+    --nav-hover-bg: rgba(255, 255, 255, 0.08);
+    --nav-press-bg: rgba(255, 255, 255, 0.14);
+    --bg-elevated: rgba(255, 255, 255, 0.08);
+    --bg-sheet: rgba(255, 255, 255, 0.08);
+    --nav-hairline: rgba(255, 255, 255, 0.12);
+    --border-hairline: rgba(255, 255, 255, 0.12);
+    --border-strong: rgba(255, 255, 255, 0.2);
+    --focus-ring-on-dock: var(--hum-white);
+    --focus-ring-gap: var(--rail-bg);
+    --tab-current-bg: #304A94;
+  }
+}
+
+@media (min-width: 768px) and (prefers-color-scheme: dark) {
+  [data-look="next"]:not([data-theme="light"]) .shell-dock {
+    --tab-current-bg: #263A70;
+  }
+}
+
+@media (min-width: 768px) {
+  [data-look="next"][data-theme="dark"] .shell-dock {
+    --tab-current-bg: #263A70;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-look="next"] {
+    --duration-fade: 150ms;
+  }
+}

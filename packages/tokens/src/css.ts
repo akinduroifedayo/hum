@@ -1,4 +1,14 @@
 import {
+  nextColorNames,
+  nextDepth,
+  nextNarrowTitle,
+  nextRailTokens,
+  nextReducedFade,
+  nextSizes,
+  nextTokenValue,
+  nextWebType,
+} from "./next.ts";
+import {
   assetPicture,
   type ColorTokenName,
   colorTokenNames,
@@ -15,6 +25,7 @@ import {
   peopleStyle,
   primitives,
   radius,
+  type Scheme,
   settle,
   shadows,
   spacing,
@@ -93,12 +104,112 @@ const settleDurations: [name: string, ms: number][] = Object.entries(
     : [[name, move.enter]],
 );
 
+function typeLines(role: TypeRole, s: WebTypeStyle): string[] {
+  const lines = [
+    `--type-${role}-family: var(--font-${s.family});`,
+    `--type-${role}-size: ${webTypeSize(s)};`,
+    `--type-${role}-weight: ${s.weight};`,
+    `--type-${role}-line-height: ${s.lineHeight};`,
+    `--type-${role}-tracking: ${s.letterSpacing}em;`,
+  ];
+  if (s.fontFeature) lines.push(`--type-${role}-features: ${s.fontFeature};`);
+  return lines;
+}
+
+const NEXT = '[data-look="next"]';
+const NOT_LIGHT = ':not([data-theme="light"])';
+const DARK = '[data-theme="dark"]';
+// A panel opened from the rail with no theme of its own follows the page.
+const RAIL_PANEL = ".shell-dock .dock-tip:not([data-theme])";
+
+// Below this the sign-in page lays its rail out as a header, in page colours.
+const RAIL_WIDTH = "(min-width: 768px)";
+
+/**
+ * Every colour, not only the changed ones, so a light part in a dark page (or
+ * the reverse) and a panel inside the rail take the whole set, and a token
+ * that points at another resolves where it is used.
+ */
+function nextColorLines(scheme: Scheme): string[] {
+  return [
+    ...nextColorNames.map(
+      (name) => `--${name}: ${cssValue(nextTokenValue(scheme, name))};`,
+    ),
+    ...shadowLines(scheme).filter((l) => !l.startsWith("--shadow-sheet:")),
+    ...Object.entries(nextDepth).map(([name, value]) => `--${name}: ${value};`),
+    `color-scheme: ${scheme};`,
+  ];
+}
+
+const railLine = ([name, value]: [string, TokenValue]) =>
+  `--${name}: ${cssValue(value)};`;
+
+/** The rail is navy in both themes, so dark states only what differs. */
+function nextRailLines(scheme: Scheme): string[] {
+  const light = Object.entries(nextRailTokens.light).map(railLine);
+  if (scheme === "light") return light;
+  return Object.entries(nextRailTokens.dark)
+    .map(railLine)
+    .filter((line) => !light.includes(line));
+}
+
+/**
+ * The new look, all of it under `[data-look="next"]`. Each dark rule is at
+ * least as specific as the light one before it, so the later rule wins.
+ */
+function nextBlocks(): string[] {
+  const title = { ...nextWebType["title-page"], ...nextNarrowTitle };
+  return [
+    block(`:root${NEXT}`, [
+      ...(Object.entries(nextWebType) as [TypeRole, WebTypeStyle][]).flatMap(
+        ([role, style]) => typeLines(role, style),
+      ),
+      ...Object.entries(nextSizes).map(([name, px]) => `--${name}: ${px}px;`),
+    ]),
+    media(`(max-width: ${nextNarrowTitle.maxWidth}px)`, `:root${NEXT}`, [
+      `--type-title-page-size: ${webTypeSize(title)};`,
+      `--type-title-page-line-height: ${title.lineHeight};`,
+    ]),
+    block(
+      [
+        `:root${NEXT}`,
+        `${NEXT} [data-theme="light"]`,
+        `${NEXT} ${RAIL_PANEL}`,
+      ].join(",\n"),
+      nextColorLines("light"),
+    ),
+    media(
+      "(prefers-color-scheme: dark)",
+      `:root${NEXT}${NOT_LIGHT},\n  ${NEXT}${NOT_LIGHT} ${RAIL_PANEL}`,
+      nextColorLines("dark"),
+    ),
+    block(
+      [
+        `${NEXT}${DARK}`,
+        `${NEXT} ${DARK}`,
+        `${NEXT}${DARK} ${RAIL_PANEL}`,
+      ].join(",\n"),
+      nextColorLines("dark"),
+    ),
+    media(RAIL_WIDTH, `${NEXT} .shell-dock`, nextRailLines("light")),
+    media(
+      `${RAIL_WIDTH} and (prefers-color-scheme: dark)`,
+      `${NEXT}${NOT_LIGHT} .shell-dock`,
+      nextRailLines("dark"),
+    ),
+    media(RAIL_WIDTH, `${NEXT}${DARK} .shell-dock`, nextRailLines("dark")),
+    media("(prefers-reduced-motion: reduce)", `:root${NEXT}`, [
+      `--duration-fade: ${nextReducedFade}ms;`,
+    ]),
+  ];
+}
+
 /**
  * Generates `tokens.css`: primitives, semantic and component colours for Light
  * Daylight on `:root`; OLED dark when the system prefers dark (unless
  * `data-theme="light"` forces light) or when `data-theme="dark"` forces dark;
- * type, radius, spacing, shadow and motion tokens; and the Reduce Motion and
- * Reduce Transparency overrides.
+ * type, radius, spacing, shadow and motion tokens; the Reduce Motion and
+ * Reduce Transparency overrides; and last the new look, behind its switch.
  */
 export function generateCss(): string {
   const root: string[] = [];
@@ -112,13 +223,7 @@ export function generateCss(): string {
     root.push(`--font-${name}: ${value};`);
   }
   for (const role of typeRoles) {
-    const s = webType[role];
-    root.push(`--type-${role}-family: var(--font-${s.family});`);
-    root.push(`--type-${role}-size: ${webTypeSize(s)};`);
-    root.push(`--type-${role}-weight: ${s.weight};`);
-    root.push(`--type-${role}-line-height: ${s.lineHeight};`);
-    root.push(`--type-${role}-tracking: ${s.letterSpacing}em;`);
-    if (s.fontFeature) root.push(`--type-${role}-features: ${s.fontFeature};`);
+    root.push(...typeLines(role, webType[role]));
   }
   for (const [name, value] of Object.entries(radius)) {
     root.push(`--radius-${name}: ${value}px;`);
@@ -201,5 +306,6 @@ export function generateCss(): string {
       "--people-empty-padding-end: var(--space-lg);",
     ]),
     media("(prefers-reduced-motion: reduce)", ":root", reduced),
+    ...nextBlocks(),
   ].join("\n\n")}\n`;
 }
