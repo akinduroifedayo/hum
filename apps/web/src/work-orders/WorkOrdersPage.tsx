@@ -1074,6 +1074,9 @@ export function WorkOrdersPage({
         ),
         true,
       );
+      // The checks panel held Start work; the Next step row takes over from it.
+      if (option.kind === "start" && startOnChecks && !popover && !pinned)
+        setResumeFocusFor(order.id);
       return;
     }
     setMoveProblem(
