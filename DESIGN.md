@@ -379,7 +379,7 @@ A third line appears only when there is something to say: the first unmet check 
 
 ### Charts
 
-Draw a chart only when its shape tells the reader something the number can't: a trend, a comparison or a limit. With the switch on, this section sets how every chart looks. It replaces the light fill and the tiled count in *M5 · Reports, Home and Ask Hum*, and the data palette and the dashed grey earlier period in *Reports and chart colour*. What a number means, who sees a target and when a state shows stay as the older sections say.
+Draw a chart only when its shape tells the reader something the number can't: a trend, a comparison or a limit. With the switch on, this section sets how every chart looks. Web Home's charts take these marks from the parts they share with Reports; the rest of Home is set with Home, and phone Home keeps its current look until it is built. It replaces the light fill and the tiled count in *M5 · Reports, Home and Ask Hum*, and the data palette and the dashed grey earlier period in *Reports and chart colour*. What a number means, who sees a target and when a state shows stay as the older sections say.
 
 Hum's own charts are lines, columns and bars, with no gauges, donuts, dot rows, block grids or segmented pills. A report author keeps every chart type the builder has (*Chart types an author chooses*, below).
 
@@ -392,7 +392,7 @@ Hum's own charts are lines, columns and bars, with no gauges, donuts, dot rows, 
 - Words are always in a text colour, never the colour of the mark beside them. Names on or beside a mark sit clear of it and of each other.
 - Charts do not animate in.
 
-**Colour.** The current series is `--data-series-1`. A quieter column or segment is `--data-last-period`, which reaches 3:1 on the panel, the ground and a table header in both themes. It is for the earlier period, or for the quieter part of a two-part stack. In a chart of one series every finished period keeps `--data-series-1`; the latest one is not set apart by colour. A chart with two series or more has a legend.
+**Colour.** The current series is `--data-series-1`. A quieter column or segment is `--data-last-period`, which reaches 3:1 on the panel, the ground and a table header in both themes. It is for the earlier period, or for the quieter part of a two-part stack. In a chart of one series every finished period keeps `--data-series-1`; the latest one is not set apart by colour. A chart with two series or more has a legend in words, and that legend is its text label.
 
 **Two periods**
 
@@ -422,13 +422,14 @@ Hum's own charts are lines, columns and bars, with no gauges, donuts, dot rows, 
 
 **Choosing a group.** The chosen group's name goes bold with a `2px` `--data-series-1` line under it, and its row carries the selected state. The others never fade. A whole column's width takes the pointer, not only the mark. Arrow keys move between groups and `Enter` opens the records.
 
-**Exact figures.** They sit in a table under the chart, always visible, newest first, `13/18` with `32px` rows and numbers aligned right in equal-width digits. The table has no scroll box of its own.
+**Exact figures.** They sit in a table under the chart, always visible, `13/18` with `32px` rows and numbers aligned right in equal-width digits. The table has no scroll box of its own.
 
-- Over 12 rows, show the newest 12 and `Show all N`, which opens the rest in place.
+- Dates are newest first. Groups keep the chart's order.
+- Over 12 rows, show the first 12 and `Show all N`, which opens the rest in place.
 - `so far` is on the unfinished row. Nothing due and missing readings are in words, never `0`.
 - Bars that print their exact count need no second table.
 
-**PM compliance history.** On time is `--signal-clear-text`. Missed is `--signal-amber-text` with a hatch, in the column and in the legend, and it keeps the hatch strokes when the period is unfinished. Nothing else is hatched. These colours are the status the chart is about, so with the limit they do not count towards *One amber emphasis per view*. The table's columns are `Period`, `On time`, `Missed`, `Due` and `Rate`. With four periods or fewer that had a cycle due, keep the plain dated list and draw no chart.
+**PM compliance history.** On time is `--signal-clear-text`. Missed is `--signal-amber-text` with a hatch, in the column and in the legend, and it keeps the hatch strokes when the period is unfinished. Nothing else is hatched. These colours are the status the chart is about. They, a limit, and an over capacity part with its figure do not count towards *One amber emphasis per view*. The table's columns are `Period`, `On time`, `Missed`, `Due` and `Rate`. With four periods or fewer that had a cycle due, keep the plain dated list and draw no chart.
 
 **Sizes.** The plot is `240px` high, `360px` when set to tall and `160px` beside a record. The PM compliance comparison is `200px`. In a panel under `560px` wide a standard plot is `220px` and a tall one `320px`.
 
@@ -437,7 +438,7 @@ Hum's own charts are lines, columns and bars, with no gauges, donuts, dot rows, 
 - A chart is the full width of its card and about `184` high. Dates are the first, the middle and the last, with top, middle and zero on the scale. At the largest text sizes, show only the first and last dates, and only the top and zero.
 - `Earlier` and `Later` buttons move through the readings, so nobody has to hit a thin mark. They are `44` on iPhone and `48` on Android.
 - Exact figures are rows under the chart, with the date on the left and the figures on the right. At the largest text sizes the figures go under the date.
-- PM compliance shows six periods at a time, opening on the newest, as `--data-series-1` columns of the rate. The target line shows for the whole site only. Each row gives on time, missed and due. Four periods or fewer stay a list.
+- PM compliance keeps its two charts. The history is the one above: on time and hatched missed in one column for every period in the range, and four periods or fewer stay a list. The comparison with the period before is two lines, and only it draws the target line, for the whole site. The rows give on time, missed, due and rate.
 - Open work by age is thin square bars with the count beside each.
 - Types an author chose keep today's phone form: lines `160` high, and rows with a name, a figure and a bar.
 
@@ -476,7 +477,7 @@ These are arrangements. What each page shows, who sees it and the actions on it 
 
 **Backlog and a report people built.** The measure, its figure and how it is counted come first. Filters are one row of controls that wraps, not a stacked card, with `Clear filters` at its end. Then the bars, then the records with the columns the person chose. The primary action, if there is one, is the only filled button.
 
-**Library.** `Views and reports` stays a dialog and becomes a table: `Name`, `Owner`, `Folder` and `Tags`, then `More`. The name opens the report, a favourite has its icon beside the name, and shared reports say who owns them. No thumbnails. Its three tabs, search and filters stay. It is up to `880px` wide.
+**Library.** `Views and reports` stays a dialog. Its `Reports` tab becomes a table: `Name`, `Owner`, `Folder` and `Tags`, then `More`. Views and templates have no folder or tags, so those tabs stay lists, one `40px` row each with `1px` lines between them. The name opens the report, a favourite has its icon beside the name, and shared reports say who owns them. No thumbnails. Its three tabs, search and filters stay. It is up to `880px` wide.
 
 **Builder.** The canvas keeps its 12 columns, with the settings panel on the right. Changes show on the real chart at its real size.
 
@@ -500,7 +501,7 @@ These are arrangements. What each page shows, who sees it and the actions on it 
 | Missing reading | A gap, and words in the figures |
 | Unfinished period | Dashed, with `so far` on the chart and in the figures |
 | Nothing due | The words for it, never `0%` |
-| No connection | The last figures stay, with when they loaded. Controls that need the server are disabled |
+| No connection | The last figures stay, with when they loaded. On the web, controls that need the server are disabled |
 | Long names | Wrap in a table, cut on an axis with the full name in the figures |
 
 **Phones.** Reports, PM compliance and Backlog keep today's order and way in. Each section is a grouped card (*Phones*, above) with the chart first and its figures beneath. Filters keep their sheets, and the active ones stay on the page. Large text stacks the figures; it never shrinks them. Saved reports open to read. Building one stays on the web.
@@ -631,7 +632,7 @@ Evidence (OpenBot shared folder, not in the repo): `hum/design/pass2-exploration
 
 ### Reports and chart colour
 
-With the switch on, *Charts* in *New look, behind the switch* replaces the data palette and rule 5 below. The current series is blue, the earlier period is a quieter blue, and teal and rose have new steps. The other rules stand.
+With the switch on, *Charts* in *New look, behind the switch* replaces the data palette and rule 5 below. The current series is blue, the earlier period is a quieter blue, and teal and rose have new steps. In the rules below, rule 1's "off cobalt" no longer covers the current series, a legend in words meets rule 2, and rule 4's lift is gone while its amber or red number, word and icon stay. Rules 3, 6 and 7 stand.
 
 **Decision.** Option A, data colour only inside charts (Ife, 2026-12-10, relayed by the product lead, [#859 comment 7609458449](https://github.com/akinduroifedayo/hum/pull/859#issuecomment-7609458449)). He asked for more colour on Reports and dashboards ("Reports and dashboard cannot be flat") and turned down option B, metric-family colour on cards, for "the ai looking box corners". Option C (violet KPI band) is not used. Exploration: `Shared/hum/design/pass2-exploration/round5b/language/colour/`.
 
@@ -2772,7 +2773,7 @@ A crew, an asset, or a reader’s part of the site never shows a target or a sta
 - **Part of the site.** `PM compliance · assets you can read · last 30 days`, `85%`, `Targets apply to the whole site`, `22 of 26 due cycles were done on time. This covers 6 of the site’s 31 assets. Cycles on the other assets are not counted or listed here.` Not built yet: access always covers a whole site. Build this with the first feature that lets a person read only part of one.
 - **Loading.** A static skeleton in the shape of the report. A change of range keeps the old numbers until the new ones arrive.
 - **Error.** The redline `Load failed` pill, `Couldn’t load PM compliance`, `Nothing was changed. The range stays at Last 30 days.` and `Try again`. A failed sheet says so inside the sheet.
-- **Offline.** `No connection · loaded 12 Dec 2026, 09:12` (two lines on phones). The last numbers, target and state stay, the card is flat because the numbers are not fresh, the `5 more…` sentence is left out, and the range control is hidden. Cycles not loaded before show the shared offline load state.
+- **Offline.** `No connection · loaded 12 Dec 2026, 09:12` (two lines on phones). The last numbers, target and state stay, the card is flat because the numbers are not fresh, the `5 more…` sentence is left out, and the range control is hidden on phones and disabled on the web. Cycles not loaded before show the shared offline load state.
 - **Long text.** Names and reasons wrap; nothing is cut.
 
 **Responsive (web).** Standard text size.
