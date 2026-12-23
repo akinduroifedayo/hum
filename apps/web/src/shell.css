@@ -346,9 +346,6 @@
   display: grid;
   gap: 2px;
 }
-.dock-item:has(:focus-visible) .dock-tip {
-  transition: none;
-}
 .dock-shortcuts button {
   display: flex;
   align-items: center;
@@ -381,6 +378,10 @@
       visibility var(--duration-fade);
     transform: none;
   }
+}
+/* By key it is instant. This stays after the reduced motion block, which has a fade of its own. */
+.dock-tip[data-instant] {
+  transition: none;
 }
 .dock-tip-head {
   display: flex;
