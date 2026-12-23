@@ -25,6 +25,8 @@ const added = {
     "rail-bg": p("register-ink"),
     "rail-count-bg": p("redline-fill"),
     "rail-count-fg": p("white"),
+    "data-series-2": "#1A93A3",
+    "data-series-3": "#AE3577",
     "data-limit": "#B4690E",
   },
   dark: {
@@ -33,6 +35,8 @@ const added = {
     "rail-bg": "#0B0F18",
     "rail-count-bg": p("redline-fill"),
     "rail-count-fg": p("white"),
+    "data-series-2": "#178695",
+    "data-series-3": "#EE82B8",
     "data-limit": p("amber-text-dark"),
   },
 } as const satisfies Record<Scheme, Record<string, TokenValue>>;
