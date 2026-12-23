@@ -968,8 +968,7 @@
   .choose-row,
   .doc-row,
   .notif-row-main,
-  .ai-section-link,
-  .purchase-row {
+  .ai-section-link {
     transition:
       background-color var(--duration-press) var(--ease-out),
       color var(--duration-press) var(--ease-out);

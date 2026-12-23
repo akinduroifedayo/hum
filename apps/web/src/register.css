@@ -1526,8 +1526,22 @@ button.quick-line:enabled:is(:hover, :focus-visible) {
     opacity: 0.7;
   }
 }
-/* The chosen row under a held mouse: a row's usual press over its own fill,
-   with the quieter words in full ink so they still read at 4.5:1. */
+/* A row under a held mouse. The press is the darkest ground a row's words sit
+   on, so a green state there takes a deeper green and still reads at 4.5:1.
+   These rows have no fade: as the mouse lets go, the words would take their
+   resting colour while the ground was still the pressed one. */
+.shell {
+  --clear-text-held: color-mix(
+    in srgb,
+    var(--signal-clear-text) 75%,
+    var(--text-primary)
+  );
+}
+.shell :is(.parts-result-btn, .inbox-row):active {
+  --signal-clear-text: var(--clear-text-held);
+}
+/* The chosen one is pressed over its own fill, darker again: its quieter words
+   take full ink. */
 .shell
   :is(.parts-result-btn[aria-current="true"], .inbox-row.is-selected):active {
   --text-secondary: var(--text-primary);
