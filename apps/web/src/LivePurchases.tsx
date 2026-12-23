@@ -69,7 +69,6 @@ export interface PurchaseRowFacts {
   item: string | undefined;
 }
 
-/** The new look cuts a row's long words, so the row carries them whole. */
 export const purchaseRowTitle = (row: PurchaseRowFacts) =>
   lookIsNext()
     ? [row.vendor, row.total, row.code, w[row.status], row.item, row.bin]
@@ -77,7 +76,6 @@ export const purchaseRowTitle = (row: PurchaseRowFacts) =>
         .join(" · ")
     : undefined;
 
-/** A request's or an order's facts in the queue. */
 export function PurchaseRowLines(row: PurchaseRowFacts) {
   const { code, vendor, total, status, bin, item } = row;
   const state = <PurchaseBadge state={status}>{w[status]}</PurchaseBadge>;

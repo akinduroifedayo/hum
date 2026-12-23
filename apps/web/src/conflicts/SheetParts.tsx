@@ -115,10 +115,6 @@ export function LateChip({
   );
 }
 
-/**
- * What follows a row's name. The new look keeps it on one line, which may be
- * cut, so it carries its words whole.
- */
 export function RowSecond({
   title,
   children,
@@ -135,7 +131,6 @@ export function RowSecond({
   );
 }
 
-/** Why a choice wasn't saved, above its buttons. */
 export function SaveProblem({ text }: { text: string | null | undefined }) {
   return text ? (
     <p className="inbox-problem" role="alert">

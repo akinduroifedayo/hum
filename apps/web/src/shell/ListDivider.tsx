@@ -4,7 +4,6 @@ import { lookIsNext } from "../look.ts";
 
 const min = 280;
 const max = 480;
-
 const standard = 340;
 
 /** New look: the start width is the stylesheet's, read as drawn. */

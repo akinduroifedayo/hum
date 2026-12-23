@@ -370,7 +370,6 @@ function PmRegister({ pms, siteName, timeZone, onOpenWorkOrder }: PageProps) {
   const shown = (showsAssets ? (list?.shown ?? 0) : 0) + routes.length;
   const [filterOpen, setFilterOpen] = useState(pms.filter !== "all");
   const [toolsRow, toolsFolded] = useFolded();
-  // The new look says it under the table's header, which stays.
   const noMatches =
     list !== null && shown === 0 && !empty && narrowed ? (
       <EmptyView

@@ -181,6 +181,7 @@ function page({
     query: "",
     filter: "all",
     listScroll: { current: 0 },
+    leftFrom: { current: null },
     kind: "all",
     setKind: none,
     openNewRoute: none,

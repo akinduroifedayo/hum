@@ -509,7 +509,6 @@ export function AuditTrailPage({
 
   const empty = emptyState(applied, site.name, personName);
   const nothing = state.status === "loaded" && state.entries.length === 0;
-  // In the new look the ledger keeps its header over one line and its way out.
   const noMatch =
     lookIsNext() && nothing && empty.kind !== "new" ? (
       <div className="audit-state">

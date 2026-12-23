@@ -186,6 +186,7 @@ function html(
     kind: at.kind ?? "all",
     setKind: none,
     listScroll: { current: 0 },
+    leftFrom: { current: null },
     list: read(at.pms ?? []),
     routes: read(
       at.routes === undefined ? [] : at.routes,

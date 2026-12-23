@@ -282,7 +282,7 @@
       .register-compact .audit-chip-clear,
       .audit-filters :is(.audit-search, .audit-chip, .audit-chip-clear),
       .purchase-filter .audit-chip,
-      .purchase-queue-controls > [role="group"],
+      .purchase-queue-controls > [role="radiogroup"],
       .purchase-queue-controls .parts-search-input
     ) {
     min-height: 32px;
@@ -430,10 +430,14 @@
   color: var(--text-secondary);
   font-weight: 400;
 }
-/* Two words in a 300px list: each takes the width its label needs. */
-[data-look="next"] .purchase-queue-controls > [role="group"] > button {
+/* Two labels in a 300px list. They fit on one line; a longer one wraps and the
+   track grows with it. */
+[data-look="next"] .purchase-queue-controls > [role="radiogroup"] {
+  height: auto;
+}
+[data-look="next"] .purchase-queue-controls > [role="radiogroup"] > button {
   flex: 1 1 auto;
-  white-space: nowrap;
+  padding-inline: var(--space-xs);
 }
 /* One row that can be ticked sets every row's start, so names line up. */
 [data-look="next"]

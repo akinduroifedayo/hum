@@ -91,6 +91,7 @@ const pmList = (routes: unknown[] = []) =>
         filter: "all",
         setFilter: noop,
         listScroll: { current: 0 },
+        leftFrom: { current: null },
         kind: "all",
         setKind: noop,
         openNewRoute: noop,

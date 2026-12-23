@@ -387,7 +387,6 @@ export function ConflictInboxPage({
     setCorrecting(false);
   };
 
-  /** Says why a choice wasn't saved: on its item in the new look, else in a toast. */
   const sayUnsaved = (id: string, text: string) =>
     lookIsNext() ? setUnsaved({ id, text }) : notify(text);
 
@@ -397,7 +396,6 @@ export function ConflictInboxPage({
     setUnsaved(null);
     const receipt = await send(settleChange(clash, keep, value));
     setBusy(false);
-    // In the new look a value that wasn't saved stays open to try again.
     const open =
       lookIsNext() &&
       (!receipt ||

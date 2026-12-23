@@ -519,7 +519,6 @@ export function TriagePage({
     setProblem(null);
   };
   const pending = current?.state === "sent" && !first;
-  // The new look keeps the three choices in view at the foot at every width.
   const footActions = compact || lookIsNext();
   const showingRequest = list.kind !== "loading" && current !== null && !first;
   const problemNote = problem ? (
@@ -528,7 +527,6 @@ export function TriagePage({
       <p>{problem}</p>
     </div>
   ) : null;
-  // The new look says it above the buttons that failed.
   const problemInPanel = lookIsNext() && showingRequest && panel !== null;
   const rejectAction = (
     <button
