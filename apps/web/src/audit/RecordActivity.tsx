@@ -481,8 +481,11 @@ export function RecordActivity({
   landing = null,
   onDraftChange,
   requestSource,
+  limit,
 }: {
   activity: RecordActivityState;
+  /** Shows only this many of the latest lines, until a Kind is chosen. */
+  limit?: number | undefined;
   /** The request view's crumb word for this record: its code or its name (#764). */
   requestSource?: string;
   /** A muted line the record adds under an entry, such as `Hum gave Priority 2`. */
@@ -508,7 +511,10 @@ export function RecordActivity({
     showComments ? thread.comments : [],
     shownTime,
   );
-  const days = groupBySiteDay(combined, activity.timeZone, now, (line) =>
+  const short =
+    limit !== undefined && kind === null && activity.returning === null;
+  const listed = short ? combined.slice(0, limit) : combined;
+  const days = groupBySiteDay(listed, activity.timeZone, now, (line) =>
     line.kind === "entry"
       ? shownTime(line.entry)
       : line.kind === "comment"
@@ -516,7 +522,11 @@ export function RecordActivity({
         : (line.comments[0]?.madeAt ?? ""),
   );
   const head = (
-    <div ref={headRef} className="audit-activity-head">
+    <div
+      ref={headRef}
+      className="audit-activity-head"
+      data-short={short || undefined}
+    >
       <KindMenu
         activity={activity}
         onChange={(next) => {
@@ -813,7 +823,7 @@ export function RecordActivity({
           </ol>
         </section>
       ))}
-      {kind !== "Comments" && state.nextCursor !== null ? (
+      {!short && kind !== "Comments" && state.nextCursor !== null ? (
         state.more === "failed" ? (
           <div className="audit-activity-more" role="alert">
             <p>{words.olderFailed}</p>

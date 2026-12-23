@@ -13,6 +13,7 @@ import {
   recoverKitEditor,
 } from "@hum/session";
 import { useEffect, useReducer, useRef, useState } from "react";
+import { lookIsNext } from "../look.ts";
 import { useModalDialog } from "../modal-dialog.ts";
 import { Icon } from "../shell/Icon.tsx";
 
@@ -160,7 +161,7 @@ export function PartKit({
       {canWrite && !kit.kit_marked_ready && (
         <button
           type="button"
-          className="hum-btn hum-btn--primary"
+          className={`hum-btn hum-btn--${lookIsNext() ? "secondary" : "primary"}`}
           disabled={view.blockers.length > 0}
           onClick={() => show(new PartKitEditor(readyDraft(kit)))}
         >

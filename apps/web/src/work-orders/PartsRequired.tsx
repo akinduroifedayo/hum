@@ -1,4 +1,5 @@
 import { t } from "@hum/i18n/session";
+import { t as words } from "@hum/i18n/web";
 import {
   pendingReservations,
   type ReservationClient,
@@ -19,7 +20,17 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/table.tsx";
 import { writeSignal } from "../api-call.ts";
+import { lookIsNext } from "../look.ts";
 import { useModalDialog } from "../modal-dialog.ts";
 import { Icon } from "../shell/Icon.tsx";
 
@@ -100,7 +111,17 @@ export function PartsRequired(
             />
           </div>
         ) : rows.length === 0 ? (
-          <p>{t("session.reservations.empty")}</p>
+          <p>
+            {lookIsNext()
+              ? words("web.orderPage.noneYet")
+              : t("session.reservations.empty")}
+          </p>
+        ) : lookIsNext() ? (
+          <PartsTable
+            rows={rows}
+            onOrder={host.renderPurchase ? openPurchase : undefined}
+            onMove={(id) => setEditor(new ReservationEditor(host, id))}
+          />
         ) : (
           rows.map((row) => (
             <div key={row.id} className="wo-required-part">
@@ -196,6 +217,118 @@ export function PartsRequired(
         host.may("preparePurchases") &&
         host.renderPurchase?.(purchase, () => setPurchase(null))}
     </section>
+  );
+}
+
+/** The new look's table: one line per part, so the figures read down the column. */
+function PartsTable({
+  rows,
+  onOrder,
+  onMove,
+}: {
+  rows: NonNullable<ReturnType<typeof reservationRows>>;
+  onOrder: ((part: { partId: string; units: number }) => void) | undefined;
+  onMove: (allocationId: string) => void;
+}) {
+  const actions = rows.some(
+    (row) => (row.purchase && onOrder) || row.allocations.some((a) => a.move),
+  );
+  return (
+    <Table role="table" className="nq-parts" aria-live="polite">
+      <TableHeader role="rowgroup">
+        <TableRow role="row">
+          <TableHead role="columnheader">
+            {words("web.orderPage.part")}
+          </TableHead>
+          <TableHead role="columnheader">
+            {words("web.orderPage.bin")}
+          </TableHead>
+          {rows[0]?.quantities.map((q) => (
+            <TableHead role="columnheader" className="is-number" key={q.label}>
+              {q.label}
+            </TableHead>
+          ))}
+          {actions ? (
+            <TableHead role="columnheader">
+              <span className="sr-only">{words("web.orderPage.actions")}</span>
+            </TableHead>
+          ) : null}
+        </TableRow>
+      </TableHeader>
+      <TableBody role="rowgroup">
+        {rows.map((row) => {
+          const moves = row.allocations.filter((a) => a.move);
+          return (
+            <TableRow role="row" key={row.id}>
+              <TableHead role="rowheader" scope="row">
+                <span className="nq-part-name">{row.part}</span>
+                <span className="nq-part-meta">
+                  <span className="nq-code">{row.code}</span> · {row.unit}
+                </span>
+              </TableHead>
+              <TableCell role="cell" className="nq-bin">
+                {row.allocations.length === 0
+                  ? "—"
+                  : row.allocations.map((a) => (
+                      <span key={a.id}>
+                        {row.allocations.length === 1 ? a.place : a.text}
+                      </span>
+                    ))}
+              </TableCell>
+              {row.quantities.map((q) => (
+                <TableCell
+                  role="cell"
+                  key={q.label}
+                  data-label={q.label}
+                  className={`is-number${q.warning ? " is-short" : ""}`}
+                >
+                  {q.warning ? <Icon id="warning" size={14} /> : null}
+                  {q.value}
+                </TableCell>
+              ))}
+              {actions ? (
+                <TableCell role="cell" className="nq-part-actions">
+                  {row.purchase && onOrder ? (
+                    <button
+                      type="button"
+                      className="hum-btn hum-btn--secondary"
+                      onClick={() => row.purchase && onOrder(row.purchase)}
+                    >
+                      {shortagePurchaseWords.open()}
+                    </button>
+                  ) : null}
+                  {moves.length > 0 ? (
+                    <MenuTrigger>
+                      <button
+                        type="button"
+                        className="nq-icon-button"
+                        aria-label={words("web.orderPage.partActions", {
+                          part: row.name,
+                        })}
+                      >
+                        <Icon id="more" size={18} />
+                      </button>
+                      <Menu
+                        aria-label={words("web.orderPage.partActions", {
+                          part: row.name,
+                        })}
+                        placement="bottom end"
+                      >
+                        {moves.map((a) => (
+                          <MenuItem key={a.id} onAction={() => onMove(a.id)}>
+                            {a.move}
+                          </MenuItem>
+                        ))}
+                      </Menu>
+                    </MenuTrigger>
+                  ) : null}
+                </TableCell>
+              ) : null}
+            </TableRow>
+          );
+        })}
+      </TableBody>
+    </Table>
   );
 }
 

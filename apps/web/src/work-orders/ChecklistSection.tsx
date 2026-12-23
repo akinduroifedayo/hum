@@ -25,6 +25,7 @@ import {
   useState,
 } from "react";
 import { Checkbox } from "@/checkbox.tsx";
+import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
 import { RadioChoice, RadioDot, RadioGroup } from "@/radio.tsx";
 import { checklistCopy as words } from "../checklist-copy.ts";
 import {
@@ -51,6 +52,7 @@ import {
   stepAnchor,
   stepChanges,
 } from "../checklist-model.ts";
+import { lookIsNext } from "../look.ts";
 import type { Weight } from "../record-page-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { SectionLoadFailed, TryAgain } from "../shell/States.tsx";
@@ -384,7 +386,35 @@ export function ChecklistSection({
         ) : null}
         {(canManage || (canSaveTemplate && state.total > 0)) &&
         !editorOpen &&
-        panel === null ? (
+        panel === null &&
+        lookIsNext() ? (
+          <MenuTrigger>
+            <button
+              type="button"
+              className="nq-icon-button"
+              aria-label={t("web.orderPage.checklistActions")}
+            >
+              <Icon id="more" size={18} />
+            </button>
+            <Menu
+              aria-label={t("web.orderPage.checklistActions")}
+              placement="bottom end"
+            >
+              {canManage ? (
+                <MenuItem onAction={() => setPanel("use")}>
+                  {words.useTemplate}
+                </MenuItem>
+              ) : null}
+              {canSaveTemplate && state.total > 0 ? (
+                <MenuItem onAction={() => setPanel("save")}>
+                  {words.saveTemplate}
+                </MenuItem>
+              ) : null}
+            </Menu>
+          </MenuTrigger>
+        ) : (canManage || (canSaveTemplate && state.total > 0)) &&
+          !editorOpen &&
+          panel === null ? (
           <div className="cl-head-actions">
             {canManage ? (
               <button
@@ -629,7 +659,18 @@ function StepRowView({
   children: ReactNode;
 }) {
   return (
-    <li id={stepAnchor(row.id)} className="cl-step" tabIndex={-1}>
+    <li
+      id={stepAnchor(row.id)}
+      className="cl-step"
+      tabIndex={-1}
+      data-state={
+        !lookIsNext()
+          ? undefined
+          : row.missing
+            ? "missing"
+            : (row.result?.tone ?? "open")
+      }
+    >
       <span className="cl-num wo-mono" aria-hidden="true">
         {row.number}
       </span>
@@ -681,7 +722,40 @@ function StepRowView({
         </div>
         {children}
       </div>
-      {actions ? (
+      {actions && lookIsNext() ? (
+        <div className="cl-row-actions">
+          <MenuTrigger>
+            <button
+              type="button"
+              className="nq-icon-button"
+              aria-label={t("web.orderPage.stepActions", { step: row.number })}
+            >
+              <Icon id="more" size={18} />
+            </button>
+            <Menu
+              aria-label={t("web.orderPage.stepActions", { step: row.number })}
+              placement="bottom end"
+            >
+              {onMoveEarlier ? (
+                <MenuItem onAction={onMoveEarlier}>
+                  {t("web.orderPage.moveUp")}
+                </MenuItem>
+              ) : null}
+              {onMoveLater ? (
+                <MenuItem onAction={onMoveLater}>
+                  {t("web.orderPage.moveDown")}
+                </MenuItem>
+              ) : null}
+              <MenuItem onAction={onEdit}>
+                {words.editStep(row.number)}
+              </MenuItem>
+              <MenuItem onAction={onRemove}>
+                {words.removeStep(row.number)}
+              </MenuItem>
+            </Menu>
+          </MenuTrigger>
+        </div>
+      ) : actions ? (
         <div className="cl-row-actions">
           {onMoveEarlier ? (
             <button

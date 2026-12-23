@@ -8,6 +8,7 @@ import {
   useRef,
   useSyncExternalStore,
 } from "react";
+import { lookIsNext } from "../look.ts";
 import { readinessCopy } from "../readiness-copy.ts";
 import { recordPageCopy as words } from "../record-page-copy.ts";
 import {
@@ -102,16 +103,18 @@ export function LeadAction({
         {words.startTimer}
       </button>
     );
+  const waits = button === "startBlocked" && lookIsNext();
   return (
     <button
       ref={buttonRef}
       type="button"
-      className="hum-btn hum-btn--primary"
+      className={`hum-btn hum-btn--${waits ? "secondary" : "primary"}`}
       disabled={disabled || busy || button === "startBlocked"}
       aria-busy={busy ? true : undefined}
       aria-describedby={describedBy}
       onClick={onStart}
     >
+      {waits ? <Icon id="lock" size={14} /> : null}
       {words.startWork}
     </button>
   );
