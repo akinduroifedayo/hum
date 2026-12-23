@@ -5,6 +5,10 @@ import type { IconId } from "../shell-model.ts";
 import { codeOf } from "../work-orders-model.ts";
 import { Tag } from "./HomeParts.tsx";
 
+/** A button is filled only where it is the page's one filled button. */
+export const buttonClass = (filled: boolean) =>
+  filled ? "hum-btn" : "hum-btn hum-btn--secondary";
+
 /** What a row's button says, drawn filled only where it is the page's one filled button. */
 export interface RowAction {
   text: string;
@@ -52,11 +56,7 @@ export function HomeRow({
         <span className="home-row-facts">{children}</span>
       </span>
       {!onOpen ? null : action ? (
-        <span
-          className={action.filled ? "hum-btn" : "hum-btn hum-btn--secondary"}
-        >
-          {action.text}
-        </span>
+        <span className={buttonClass(action.filled)}>{action.text}</span>
       ) : (
         <span className="home-chevron">
           <Icon id="chevron-right" size={16} />

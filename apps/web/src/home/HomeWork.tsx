@@ -43,7 +43,7 @@ import {
   Tag,
   WidgetFailed,
 } from "./HomeParts.tsx";
-import { RowGroup, type RowState, WorkRow } from "./HomeRow.tsx";
+import { buttonClass, RowGroup, type RowState, WorkRow } from "./HomeRow.tsx";
 import { useLostAccess } from "./home-access.ts";
 import { type CrewPart, splitAttention } from "./home-model.ts";
 import type { HomeVisit } from "./useHome.ts";
@@ -287,11 +287,14 @@ function Reviews({
   rows,
   works,
   span,
+  filled,
   context,
 }: {
   rows: readonly CrewRow[];
   works: HomeWorks | null;
   span: CardSpan;
+  /** Whether the first `Review` is the page's one filled button. */
+  filled: boolean;
   context: HomeContext;
 }) {
   const records = new Map(
@@ -324,7 +327,10 @@ function Reviews({
                     ? null
                     : hoursText(record.estimated_hours),
                 ]}
-                action={{ text: t("web.home.review.open"), filled: row === 0 }}
+                action={{
+                  text: t("web.home.review.open"),
+                  filled: filled && row === 0,
+                }}
                 onOpen={
                   context.openOrder && (() => context.openOrder?.(order.id))
                 }
@@ -345,6 +351,7 @@ export function CrewSections({
   state,
   works,
   beside,
+  filled,
   context,
 }: {
   show: readonly CrewPart[];
@@ -354,6 +361,8 @@ export function CrewSections({
   works: HomeWorks | null;
   /** The card that sits next to the reviews. */
   beside: ReactNode;
+  /** Whether the first `Review` is the page's one filled button. */
+  filled: boolean;
   context: HomeContext;
 }) {
   const view = crewHomeView({
@@ -414,6 +423,7 @@ export function CrewSections({
             rows={reviews}
             works={works}
             span={beside ? "wide" : "full"}
+            filled={filled}
             context={context}
           />
         ) : null}
@@ -502,6 +512,7 @@ function JobDetail({
   detail,
   online,
   categories,
+  filled,
   onPress,
   onRetry,
   onOpen,
@@ -510,6 +521,7 @@ function JobDetail({
   detail: HomeJobDetail;
   online: boolean;
   categories: readonly TimeCategory[];
+  filled: boolean;
   onPress: (press: TimerPress) => Promise<boolean>;
   onRetry: () => void;
   onOpen: (() => void) | undefined;
@@ -550,7 +562,7 @@ function JobDetail({
             {detail.time.myTimer.canStart ? (
               <button
                 type="button"
-                className="hum-btn"
+                className={buttonClass(filled)}
                 disabled={!online || busy}
                 aria-busy={busy || undefined}
                 onClick={() => void press({ kind: "start" })}
@@ -579,7 +591,7 @@ function JobDetail({
                 ) : null}
                 <button
                   type="button"
-                  className="hum-btn"
+                  className={buttonClass(filled)}
                   disabled={!online || busy}
                   aria-busy={busy || undefined}
                   onClick={() => void press({ kind: "stop", category: chosen })}
@@ -610,6 +622,7 @@ export function ShiftSections({
   holdReasons,
   categories,
   visit,
+  filled,
   context,
 }: {
   session: Session;
@@ -618,6 +631,8 @@ export function ShiftSections({
   holdReasons: readonly HoldReason[];
   categories: readonly TimeCategory[];
   visit: HomeVisit;
+  /** Whether the timer is the page's one filled button. */
+  filled: boolean;
   context: HomeContext;
 }) {
   const [chosen, setChosen] = useState(visit.job);
@@ -725,6 +740,7 @@ export function ShiftSections({
             detail={selected.detail}
             online={context.online}
             categories={categories}
+            filled={filled}
             onPress={async (press) =>
               (await timer.current(selected.order.id, press)).ok
             }

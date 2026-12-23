@@ -72,6 +72,20 @@ export function homeSections(session: Session): HomeSectionId[] {
   return duties;
 }
 
+/** Home's one filled button, if the page has it. Every other button is outlined. */
+export type FilledButton = "timer" | "review" | "report";
+
+/** The first the page can have; while it is customized only `Save` is filled. */
+export function filledButton(
+  sections: readonly HomeSectionId[],
+  customizing: boolean,
+): FilledButton | null {
+  if (customizing) return null;
+  if (sections.includes("my_shift")) return "timer";
+  if (sections.includes("crew")) return "review";
+  return sections[0] === "requests" ? "report" : null;
+}
+
 export interface AgedOrder {
   order: BacklogOrder;
   days: number;

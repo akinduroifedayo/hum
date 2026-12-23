@@ -14,6 +14,7 @@ import {
   type MyWork,
   openingBacklogView,
   type Role,
+  roles,
   type Session,
   sampleSession,
   type WorkOrder,
@@ -66,6 +67,9 @@ const { createElement } = createRequire(import.meta.url)("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { CrewSections, GuestWork, ShiftSections } = await import(
   "../src/home/HomeWork.tsx"
+);
+const { filledButton, homeSections } = await import(
+  "../src/home/home-model.ts"
 );
 const { RequestsView } = await import("../src/home/HomeRequests.tsx");
 
@@ -200,28 +204,169 @@ const groupsOf = (html: string) =>
     ),
   }));
 
-describe("My shift", () => {
-  const shift = (
-    works: ReturnType<typeof worksOf>,
-    {
-      job = null,
-      online = true,
-    }: { job?: string | null; online?: boolean } = {},
-  ) =>
-    renderToStaticMarkup(
-      createElement(ShiftSections, {
-        session: withRole(sampleSession, "Technician"),
-        personId: ME,
-        works,
-        holdReasons: DEFAULT_HOLD_REASONS,
-        categories: [
-          { key: "labour", name: "Labour" },
-          { key: "travel", name: "Travel" },
-        ],
-        visit: { job },
-        context: { ...context, online },
+const shift = (
+  works: ReturnType<typeof worksOf>,
+  {
+    job = null,
+    online = true,
+    session = withRole(sampleSession, "Technician"),
+    isFilled = true,
+  }: {
+    job?: string | null;
+    online?: boolean;
+    session?: Session;
+    isFilled?: boolean;
+  } = {},
+) =>
+  renderToStaticMarkup(
+    createElement(ShiftSections, {
+      session,
+      personId: ME,
+      works,
+      holdReasons: DEFAULT_HOLD_REASONS,
+      categories: [
+        { key: "labour", name: "Labour" },
+        { key: "travel", name: "Travel" },
+      ],
+      visit: { job },
+      filled: isFilled,
+      context: { ...context, online },
+    }),
+  );
+
+const crewJob = (id: string, over: Partial<CrewOrder> = {}): CrewOrder => ({
+  id,
+  code: `WO-${id}`,
+  title: `Job ${id}`,
+  status: "scheduled",
+  priority: 3,
+  finish_by: AT,
+  scheduled_day: "2026-12-22",
+  scheduled_start_time: null,
+  asset: "Sample filler",
+  location: "Sample line",
+  hold: null,
+  unmet: [],
+  ...over,
+});
+const holding = (...held: Role[]): Session => ({
+  ...sampleSession,
+  rolesAt: {
+    ...sampleSession.rolesAt,
+    [sampleSession.currentSiteCode]: held,
+  },
+});
+const crew = (
+  session: Session,
+  mine: MyWork | null,
+  over: Partial<CrewHomeData> = {},
+  works: ReturnType<typeof worksOf> | null = null,
+  isFilled = true,
+) => {
+  const { filters } = openingBacklogView;
+  const noRead = async () => ({ kind: "failed", reason: "failed" }) as const;
+  const monitor = createMonitor({
+    reads: { widget: noRead, pin: noRead },
+    filters,
+  });
+  const initial = monitor.current();
+  monitor.close();
+  const data: CrewHomeData = {
+    today: "2026-12-22",
+    mine,
+    led: [],
+    attention: [],
+    supervised: [],
+    orders: [
+      crewJob("active", { status: "in_progress" }),
+      crewJob("first", { status: "complete" }),
+      crewJob("second", { status: "complete" }),
+      crewJob("held", {
+        status: "on_hold",
+        hold: { reason: "Waiting for a fitting", since: AT },
       }),
-    );
+    ],
+    ...over,
+  };
+  const state: MonitorState = {
+    ...initial,
+    widgets: {
+      ...initial.widgets,
+      crew: {
+        ...initial.widgets.crew,
+        value: { site_id: site.id, as_of: AT, filters, data },
+      },
+    },
+  };
+  return renderToStaticMarkup(
+    createElement(CrewSections, {
+      show: ["my_work", "reviews", "crew"],
+      session,
+      monitor,
+      state,
+      works,
+      beside: null,
+      filled: isFilled,
+      context,
+    }),
+  );
+};
+
+const request = (id: string, over: Partial<MyRequest> = {}): MyRequest => ({
+  id,
+  place: { kind: "asset", name: "Case Packer", code: "AST-0004" },
+  label: "aAAAAAAAAAAAAAAAAAAAAAA",
+  description: `Report ${id}`,
+  sent_at: AT,
+  photos: [],
+  messages: [],
+  decision: { state: "sent" },
+  updates: [],
+  ...over,
+});
+
+const requests = async (
+  history: MyRequest[],
+  {
+    select,
+    filter = "all",
+    may_report = true,
+    online = true,
+    isFilled = true,
+  }: {
+    select?: string;
+    filter?: "all" | "unread";
+    may_report?: boolean;
+    online?: boolean;
+    isFilled?: boolean;
+  } = {},
+) => {
+  const store = createMyRequests({
+    read: async () => ({
+      kind: "ok",
+      value: { site_id: site.id, may_report, requests: history },
+    }),
+    marks: webRequestReadMarks(memoryStore(), "https://hum.test", ME),
+  });
+  await store.refresh();
+  store.setFilter(filter);
+  if (select) store.select(select);
+  const state = store.current();
+  store.close();
+  return renderToStaticMarkup(
+    createElement(RequestsView, {
+      state,
+      filled: isFilled,
+      context: { ...context, online },
+      onFilter: () => {},
+      onSelect: () => {},
+      onRefresh: () => {},
+      onReport: () => {},
+    }),
+  );
+};
+
+describe("My shift", () => {
   const working = order("working", { status: "in_progress" });
 
   it("groups the rows, and each heading counts the rows under it", () => {
@@ -357,81 +502,6 @@ describe("a guest's assigned work", () => {
 });
 
 describe("a crew's Home", () => {
-  const job = (id: string, over: Partial<CrewOrder> = {}): CrewOrder => ({
-    id,
-    code: `WO-${id}`,
-    title: `Job ${id}`,
-    status: "scheduled",
-    priority: 3,
-    finish_by: AT,
-    scheduled_day: "2026-12-22",
-    scheduled_start_time: null,
-    asset: "Sample filler",
-    location: "Sample line",
-    hold: null,
-    unmet: [],
-    ...over,
-  });
-  const holding = (...held: Role[]): Session => ({
-    ...sampleSession,
-    rolesAt: {
-      ...sampleSession.rolesAt,
-      [sampleSession.currentSiteCode]: held,
-    },
-  });
-  const crew = (
-    session: Session,
-    mine: MyWork | null,
-    over: Partial<CrewHomeData> = {},
-    works: ReturnType<typeof worksOf> | null = null,
-  ) => {
-    const { filters } = openingBacklogView;
-    const noRead = async () => ({ kind: "failed", reason: "failed" }) as const;
-    const monitor = createMonitor({
-      reads: { widget: noRead, pin: noRead },
-      filters,
-    });
-    const initial = monitor.current();
-    monitor.close();
-    const data: CrewHomeData = {
-      today: "2026-12-22",
-      mine,
-      led: [],
-      attention: [],
-      supervised: [],
-      orders: [
-        job("active", { status: "in_progress" }),
-        job("first", { status: "complete" }),
-        job("second", { status: "complete" }),
-        job("held", {
-          status: "on_hold",
-          hold: { reason: "Waiting for a fitting", since: AT },
-        }),
-      ],
-      ...over,
-    };
-    const state: MonitorState = {
-      ...initial,
-      widgets: {
-        ...initial.widgets,
-        crew: {
-          ...initial.widgets.crew,
-          value: { site_id: site.id, as_of: AT, filters, data },
-        },
-      },
-    };
-    return renderToStaticMarkup(
-      createElement(CrewSections, {
-        show: ["my_work", "reviews", "crew"],
-        session,
-        monitor,
-        state,
-        works,
-        beside: null,
-        context,
-      }),
-    );
-  };
   const lead = holding("Technician", "Supervisor");
 
   it("shows the dark card only while the person's own timer runs", () => {
@@ -534,18 +604,6 @@ describe("a crew's Home", () => {
 });
 
 describe("my requests", () => {
-  const request = (id: string, over: Partial<MyRequest> = {}): MyRequest => ({
-    id,
-    place: { kind: "asset", name: "Case Packer", code: "AST-0004" },
-    label: "aAAAAAAAAAAAAAAAAAAAAAA",
-    description: `Report ${id}`,
-    sent_at: AT,
-    photos: [],
-    messages: [],
-    decision: { state: "sent" },
-    updates: [],
-    ...over,
-  });
   const approved = request("approved", {
     decision: {
       state: "approved",
@@ -559,50 +617,13 @@ describe("my requests", () => {
     updates: ["rejected"],
     messages: [{ id: "m1", body: "We looked.", sent_at: AT, edited: false }],
   });
-  const open = async (
-    requests: MyRequest[],
-    {
-      select,
-      filter = "all",
-      may_report = true,
-      online = true,
-    }: {
-      select?: string;
-      filter?: "all" | "unread";
-      may_report?: boolean;
-      online?: boolean;
-    } = {},
-  ) => {
-    const store = createMyRequests({
-      read: async () => ({
-        kind: "ok",
-        value: { site_id: site.id, may_report, requests },
-      }),
-      marks: webRequestReadMarks(memoryStore(), "https://hum.test", ME),
-    });
-    await store.refresh();
-    store.setFilter(filter);
-    if (select) store.select(select);
-    const state = store.current();
-    store.close();
-    return renderToStaticMarkup(
-      createElement(RequestsView, {
-        state,
-        context: { ...context, online },
-        onFilter: () => {},
-        onSelect: () => {},
-        onRefresh: () => {},
-        onReport: () => {},
-      }),
-    );
-  };
   const rowsOf = (html: string) =>
     [
       ...html.matchAll(/<button type="button" class="home-row".*?<\/button>/g),
     ].map(([row]) => row);
 
   it("shows the request's words, then the place, the day and the status in words", async () => {
-    const rows = rowsOf(await open([request("sent"), approved, rejected]));
+    const rows = rowsOf(await requests([request("sent"), approved, rejected]));
     assert.equal(rows.length, 3);
     for (const [row, state] of [
       [rows[0], "sent"],
@@ -622,18 +643,21 @@ describe("my requests", () => {
   });
 
   it("keeps All and Unread in the panel's header", async () => {
-    const card = cardOf(await open([approved, request("sent")]), "My requests");
+    const card = cardOf(
+      await requests([approved, request("sent")]),
+      "My requests",
+    );
     const head = card.slice(0, card.indexOf("home-rows"));
     assert.match(head, /All.*Unread.*Report a problem<\/button><\/div><\/div>/);
     assert.equal(
-      rowsOf(await open([approved, request("sent")], { filter: "unread" }))
+      rowsOf(await requests([approved, request("sent")], { filter: "unread" }))
         .length,
       1,
     );
   });
 
   it("opens the chosen request beside the list, with all it had", async () => {
-    const html = await open([approved, rejected], { select: "rejected" });
+    const html = await requests([approved, rejected], { select: "rejected" });
     assert.equal(html.split('aria-current="true"').length - 1, 1);
     assert.match(html, /aria-current="true"[^>]*>.*?Report rejected/);
     assert.match(
@@ -644,7 +668,7 @@ describe("my requests", () => {
   });
 
   it("offers no report where the site doesn't let them send one", async () => {
-    const html = await open([approved], {
+    const html = await requests([approved], {
       select: "approved",
       may_report: false,
     });
@@ -653,7 +677,129 @@ describe("my requests", () => {
   });
 
   it("says so in one line when there are none", async () => {
-    assert.equal((await open([])).split('class="home-quiet"').length - 1, 1);
-    assert.deepEqual(rowsOf(await open([])), []);
+    assert.equal(
+      (await requests([])).split('class="home-quiet"').length - 1,
+      1,
+    );
+    assert.deepEqual(rowsOf(await requests([])), []);
+  });
+});
+
+describe("the one filled button", () => {
+  const working = order("working", { status: "in_progress" });
+  const timed = worksOf([working], {
+    working: loaded(working, [timing("working", ME)]),
+  });
+  const mine: MyWork = {
+    kind: "active",
+    order_id: "active",
+    since: "2026-12-22T14:15:00.000Z",
+  };
+  /** Every filled button on this person's Home, with something waiting in every section. */
+  const filledFor = async (session: Session, customizing = false) => {
+    const sections = homeSections(session);
+    const which = filledButton(sections, customizing);
+    const parts = [
+      sections.includes("guest")
+        ? renderToStaticMarkup(
+            createElement(GuestWork, {
+              personId: ME,
+              works: timed,
+              visit: { job: null },
+              context,
+            }),
+          )
+        : "",
+      sections.includes("my_shift")
+        ? shift(timed, { session, isFilled: which === "timer" })
+        : "",
+      sections.includes("crew")
+        ? crew(
+            session,
+            mine,
+            { attention: ["held", "first", "second"] },
+            null,
+            which === "review",
+          )
+        : "",
+      sections.includes("requests")
+        ? await requests([request("sent")], {
+            select: "sent",
+            isFilled: which === "report",
+          })
+        : "",
+    ];
+    return filled(parts.join(""));
+  };
+
+  const homes: [Role[], string[]][] = [
+    [["Requester"], ["Report a problem"]],
+    [["Technician"], ["Stop timer"]],
+    [["Team lead"], []],
+    [["Supervisor"], ["Review"]],
+    [["Planner"], []],
+    [["Storekeeper"], []],
+    [["Manager"], []],
+    [["Viewer"], []],
+    [["Admin"], []],
+    [["Viewer", "Requester"], []],
+    [["Manager", "Requester"], []],
+    [["Technician", "Requester"], ["Stop timer"]],
+    [["Technician", "Manager"], ["Stop timer"]],
+    [["Technician", "Storekeeper", "Requester"], ["Stop timer"]],
+    [["Technician", "Supervisor"], ["Review"]],
+    [["Supervisor", "Planner", "Requester"], ["Review"]],
+    [
+      ["Manager", "Supervisor", "Technician", "Planner", "Storekeeper"],
+      ["Review"],
+    ],
+  ];
+  for (const [held, expected] of homes)
+    it(`${held.join(" and ")}: ${expected.join() || "none"}`, async () => {
+      assert.deepEqual(await filledFor(holding(...held)), expected);
+      assert.deepEqual(await filledFor(holding(...held), true), []);
+    });
+
+  it("a guest has none", async () => {
+    assert.deepEqual(
+      await filledFor({
+        ...holding("Technician"),
+        guest: { ends_on: "2026-12-31" },
+      }),
+      [],
+    );
+  });
+
+  it("covers every role that ships", () => {
+    const alone = homes.flatMap(([held]) => (held.length === 1 ? held : []));
+    assert.deepEqual([...alone].sort(), [...roles].sort());
+  });
+
+  it("leaves Save as the page's only other one, while customizing", () => {
+    const literal = (file: string) =>
+      [
+        ...readFileSync(new URL(`home/${file}`, src), "utf8").matchAll(
+          /className="hum-btn"[\s\S]*?<\/button>/g,
+        ),
+      ].map(([button]) => button);
+    const [save, ...more] = literal("HomePage.tsx");
+    assert.match(save ?? "", /web\.home\.edit\.save/);
+    assert.deepEqual(more, []);
+    for (const file of [
+      "HomeBacklog.tsx",
+      "HomeBar.tsx",
+      "HomeDuties.tsx",
+      "HomeInsight.tsx",
+      "HomeParts.tsx",
+      "HomePins.tsx",
+      "HomeRequests.tsx",
+      "HomeRow.tsx",
+      "HomeWork.tsx",
+    ])
+      assert.deepEqual(literal(file), [], file);
+    const page = readFileSync(new URL("home/HomePage.tsx", src), "utf8");
+    assert.match(page, /filledButton\(sections, isEditing\)/);
+    for (const which of ["timer", "review", "report"])
+      assert.match(page, new RegExp(`filled=\\{filled === "${which}"\\}`));
   });
 });

@@ -33,7 +33,7 @@ import {
   Tag,
   WidgetFailed,
 } from "./HomeParts.tsx";
-import { HomeRow, StateNote } from "./HomeRow.tsx";
+import { buttonClass, HomeRow, StateNote } from "./HomeRow.tsx";
 import { type HomeVisit, useController, useStore } from "./useHome.ts";
 
 const REFRESH_MS = 60_000;
@@ -270,11 +270,14 @@ export function RequestsHome({
   api,
   marks,
   visit,
+  filled,
   context,
 }: {
   api: RequestsApi;
   marks: RequestReadMarks;
   visit: HomeVisit;
+  /** Whether `Report a problem` is the page's one filled button. */
+  filled: boolean;
   context: HomeContext;
 }) {
   const { siteId } = context;
@@ -321,6 +324,7 @@ export function RequestsHome({
   return (
     <RequestsView
       state={state}
+      filled={filled}
       context={context}
       onFilter={(filter) => store.setFilter(filter)}
       onSelect={(id) => void store.select(id)}
@@ -333,6 +337,7 @@ export function RequestsHome({
 /** The history with its filter in the header, and the chosen request beside it. */
 export function RequestsView({
   state,
+  filled,
   context: { timeZone, online },
   onFilter,
   onSelect,
@@ -340,6 +345,7 @@ export function RequestsView({
   onReport,
 }: {
   state: MyRequestsState;
+  filled: boolean;
   context: Pick<HomeContext, "timeZone" | "online">;
   onFilter: (filter: RequestFilter) => void;
   onSelect: (id: string | null) => void;
@@ -371,7 +377,7 @@ export function RequestsView({
             {state.mayReport ? (
               <button
                 type="button"
-                className="hum-btn"
+                className={buttonClass(filled)}
                 disabled={!online}
                 onClick={() => onReport(null)}
               >
