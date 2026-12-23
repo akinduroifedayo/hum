@@ -121,6 +121,9 @@ export interface OverviewFilterChip {
   without: OverviewView;
 }
 
+// i18n-ignore: filter fields, not words
+const CHIP_FIELDS = ["assignee", "asset", "location"] as const;
+
 /** The filters that have no control of their own in the row. */
 export function overviewFilterChips(
   view: OverviewView,
@@ -128,25 +131,24 @@ export function overviewFilterChips(
 ): OverviewFilterChip[] {
   const { filters } = view.backlog;
   const choices = backlogChoices(orders, filters);
-  const chips = (["assignee", "asset", "location"] as const).flatMap(
-    (field) => {
-      const chosen = choices[field].find(({ id }) => id === filters[field]);
-      return chosen
-        ? {
-            key: field,
-            text: chosen.name,
-            without: {
-              ...view,
-              backlog: filterBacklog(view.backlog, field, null),
-            },
-          }
-        : [];
-    },
-  );
+  const chips = CHIP_FIELDS.flatMap((field) => {
+    const chosen = choices[field].find(({ id }) => id === filters[field]);
+    return chosen
+      ? {
+          key: field,
+          text: chosen.name,
+          without: {
+            ...view,
+            backlog: filterBacklog(view.backlog, field, null),
+          },
+        }
+      : [];
+  });
   return view.age === null
     ? chips
     : [
         {
+          // i18n-ignore: a key, not words
           key: "age",
           text: overviewAgeText(view.age),
           without: { ...view, age: null },

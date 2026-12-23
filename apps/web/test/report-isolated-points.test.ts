@@ -167,7 +167,7 @@ describe("readings with a gap on both sides", () => {
 
 it("steps in whole work orders and cycles, and lets rates and hours split", () => {
   const steps = (...given: PlotSeries[]) => drawn(plotOf(...given)).decimals;
-  const bar = { mark: "bar", values: [1, 2] } as const;
+  const bar: Partial<PlotSeries> = { mark: "bar", values: [1, 2] };
   assert.deepEqual(steps(series({ ...bar, unit: "work_orders" })), [
     ["main", false],
   ]);
