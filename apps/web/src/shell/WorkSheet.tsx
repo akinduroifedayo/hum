@@ -235,7 +235,8 @@ export function WorkSheet({
     !asset &&
     assets.rows.length > 0;
   const [showLocations, setShowLocations] = useState(false);
-  const expanded = !atSite || edit.kind !== "none" || showLocations;
+  const expanded =
+    !atSite || edit.kind !== "none" || (showLocations && !drawer);
   const locationCount = load.kind === "loaded" ? load.rows.length : 0;
   const [savingTarget, setSavingTarget] = useState(form);
   const [aiMarks, setAiMarks] = useState<{
@@ -478,13 +479,21 @@ export function WorkSheet({
             ref={drawer.triggerRef}
             type="button"
             className="hum-btn hum-btn--secondary sheet-tray-button"
-            aria-label={words.openTree}
+            aria-label={atSite ? undefined : words.openTree}
+            title={words.openTree}
             aria-expanded={drawer.open}
             aria-controls={drawer.controls}
             onClick={drawer.onOpen}
           >
             <Icon id="tree" size={14} />
-            <span>{words.tree}</span>
+            {atSite ? (
+              <>
+                <span>{t("web.assets.directory")}</span>
+                <span className="loc-total">{locationCount}</span>
+              </>
+            ) : (
+              <span>{words.tree}</span>
+            )}
           </button>
         ) : null}
         {assetRecord &&
@@ -515,7 +524,9 @@ export function WorkSheet({
                 {siteName} · <span className="loc-code">{siteCode}</span>
               </p>
             </div>
-            {edit.kind === "none" ? (
+            {/* Where the tree is a drawer, its button is the one way in: every
+                location, its menu and its tick box are in the tree. */}
+            {edit.kind === "none" && !drawer ? (
               <button
                 type="button"
                 className="hum-btn hum-btn--secondary"

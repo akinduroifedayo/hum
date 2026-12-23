@@ -955,6 +955,15 @@
   gap: var(--space-lg);
   flex-wrap: wrap;
 }
+/* The locations button stands before the name, so the name needs only its own
+   width and the actions stay on its row. */
+.sheet-head > .sheet-tray-button + .register-site {
+  min-inline-size: 170px;
+}
+.sheet-tray-button .loc-total {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
 .sheet-head:has(.register-site) .loc-actions {
   margin-inline-start: auto;
 }
@@ -971,7 +980,8 @@
   margin-block-start: var(--space-lg);
 }
 @media (max-width: 767px) {
-  .sheet-head > .register-site {
+  .sheet-head > .register-site,
+  .sheet-head > .sheet-tray-button + .register-site {
     order: 3;
     flex-basis: 100%;
     min-inline-size: 0;
@@ -1082,9 +1092,21 @@
   scroll-margin-top: 54px;
   position: relative;
 }
+/* The other columns take what their words need, so the name gets the rest. */
+@container (width < 1100px) {
+  .asset-register .asset-col-crit {
+    width: 106px;
+  }
+  .asset-register .register-work {
+    width: 122px;
+  }
+}
 @container (width < 890px) {
   .asset-register .asset-col-type {
     display: none;
+  }
+  .asset-register .asset-col-state {
+    width: 130px;
   }
 }
 @container (width < 695px) {
@@ -1109,12 +1131,6 @@
   }
   .register-site h1 {
     font-size: 23px;
-  }
-  .register-site .hum-btn {
-    padding-inline: var(--space-sm);
-  }
-  .register-site .hum-btn span {
-    display: none;
   }
 }
 .asset-register tr:focus-within td {

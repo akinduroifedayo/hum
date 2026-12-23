@@ -1219,14 +1219,14 @@ kbd {
     .asset-register
       .asset-table:has(.register-alert, .review-chip)
       .asset-col-state {
-      width: 144px;
+      width: 130px;
     }
   }
   @container (width >= 890px) {
     .asset-register
       .asset-table:has(.register-alert, .review-chip)
       .asset-col-state {
-      width: 216px;
+      width: 210px;
     }
     .asset-register .asset-col-state > .review-chip {
       display: inline-flex;
