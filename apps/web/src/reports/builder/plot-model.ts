@@ -24,8 +24,10 @@ import {
   reportMeasureLabel,
   reportReferenceText,
   sitePhotoTime,
+  siteToday,
   workOrderStatusLabels,
 } from "@hum/session";
+import { sharesOf } from "../../charts/parts.ts";
 import { outcomeText } from "../../pms-copy.ts";
 import { amountText, columnText, fieldText } from "./builder-words.ts";
 
@@ -41,6 +43,8 @@ export interface PlotSeries {
 }
 
 export interface PlotReference {
+  /** What the author called it. */
+  name: string;
   label: string;
   value: number;
 }
@@ -51,6 +55,23 @@ export interface PlotAxes {
   bars: string | null;
   min: number | null;
   max: number | null;
+}
+
+/** What the new look says about a plot. */
+export interface PlotDetail {
+  /** Names the column of places, or of parts when they are the rows. */
+  head: string;
+  /** Names the column of amounts when the parts are the rows. */
+  amount: string;
+  dated: boolean;
+  /** The last place's dates include today. */
+  unfinished: boolean;
+  /** An amount in words. Nothing due and missing are never a number. */
+  figure: (series: PlotSeries, place: number) => string;
+  /** A part's share of its place. Null when the plot has no parts. */
+  share: ((series: PlotSeries, place: number) => string) | null;
+  /** What the parts of a pie add up to. */
+  total: string | null;
 }
 
 /** What the plot draws, and the same figures as words for its table. */
@@ -65,6 +86,7 @@ export interface Plot {
   legend: "none" | "top" | "right" | "bottom";
   values: boolean;
   text: (series: PlotSeries, place: number) => string;
+  detail?: PlotDetail;
 }
 
 export type ChartPicture =
@@ -152,18 +174,140 @@ function previousSeries(result: ReportResult, places: number): PlotSeries[] {
       mark: "line",
       unit: only.unit,
       color: null,
-      values: Array.from(
-        { length: places },
-        (_, at) => only.marks[at]?.shown ?? null,
-      ),
+      values: only.marks.slice(0, places).map(({ shown }) => shown),
       trend: null,
     },
   ];
 }
 
+const asOf = (result: ReportResult): string | null => {
+  switch (result.source) {
+    case "backlog":
+      return result.backlog.as_of;
+    case "asset_stops":
+      return result.reliability.as_of;
+    case "pm_compliance":
+      return result.as_of;
+    default:
+      return null;
+  }
+};
+
+const nothingDue = () => t("web.charts.noneDue");
+const noData = () => t("web.charts.noData");
+
+/** A plot of finished places whose parts are not shares of anything. */
+export const plainDetail = (
+  head: string,
+  figure: PlotDetail["figure"],
+): PlotDetail => ({
+  head,
+  amount: "",
+  dated: false,
+  unfinished: false,
+  figure,
+  share: null,
+  total: null,
+});
+
+function drawnDetail(
+  { places, series }: Extract<ReportDrawing, { state: "drawn" }>,
+  result: ReportResult,
+  timeZone: string,
+): PlotDetail {
+  const { chart } = result;
+  const compliance = result.source === "pm_compliance";
+  const parts =
+    chart.options && "amounts" in chart.options ? chart.options : null;
+  const official = REPORT_MEASURES[chart.measure].unit;
+  const unit = parts && compliance ? "cycles" : official;
+  const { total, groups } = projectReportChart(result);
+  const dated = places.some(({ period }) => period !== null);
+  const now = asOf(result);
+  const until = places.at(-1)?.period?.to;
+  const words = (value: number, of: ReportChartUnit) =>
+    amountText(value, of, { currency: null });
+  const indexOf = ({ key }: PlotSeries) => Number(key.slice(1));
+
+  /** A rate of zero is a result. Zero due is nothing due. */
+  const isEmpty = (place: number) =>
+    compliance &&
+    series.every(({ unit: own, marks }) => {
+      const value = marks[place]?.value ?? null;
+      return value === null || (value === 0 && own !== "percent");
+    });
+  const whole = (place: number) =>
+    chart.group === null || parts?.view !== "stacked_bar"
+      ? total.value
+      : (groups.find(({ key }) => key === places[place]?.key)?.value ?? null);
+  /** Saved as shares, hours are only known where the place's own total is. */
+  const hoursText = (share: number, place: number) => {
+    const hours = places[place]?.period ? null : whole(place);
+    return hours === null
+      ? ""
+      : words(Math.round((hours * share) / 10) / 10, "hours");
+  };
+  const shares = places.map((_, place) => {
+    const marks = series.map((each) => each.marks[place]);
+    return parts?.amounts === "share" && parts.precision !== null
+      ? marks.map((mark) => mark?.shown ?? null)
+      : sharesOf(marks.map((mark) => mark?.value ?? null));
+  });
+
+  return {
+    head: dated
+      ? t("web.report-builder.period.label")
+      : compliance && parts?.view !== "stacked_bar"
+        ? t("web.report-builder.column.outcome")
+        : chart.group === null
+          ? ""
+          : fieldText(chart.group),
+    amount: compliance
+      ? t("web.report-builder.series.due")
+      : reportMeasureLabel(chart.measure),
+    dated,
+    unfinished:
+      now !== null &&
+      until !== undefined &&
+      until >= siteToday(new Date(now), timeZone),
+    figure: (of, place) => {
+      if (of.color === null) {
+        const value = of.values[place] ?? null;
+        return value === null
+          ? compliance && place < of.values.length
+            ? nothingDue()
+            : noData()
+          : words(value, of.unit);
+      }
+      const mark = series[indexOf(of)]?.marks[place];
+      if (isEmpty(place)) return nothingDue();
+      if (!mark || mark.shown === null || mark.value === null) return noData();
+      if (parts?.amounts !== "share") return words(mark.shown, of.unit);
+      return unit === "hours"
+        ? hoursText(mark.value, place)
+        : words(mark.counted ?? 0, unit);
+    },
+    share:
+      parts &&
+      ((of, place) => {
+        const share = shares[place]?.[indexOf(of)] ?? null;
+        return share === null || isEmpty(place) ? "" : words(share, "share");
+      }),
+    total: compliance
+      ? words(
+          series.reduce((sum, { marks }) => sum + (marks[0]?.counted ?? 0), 0),
+          "cycles",
+        )
+      : total.value === null
+        ? null
+        : words(total.value, unit),
+  };
+}
+
 function drawnPlot(
   drawing: Extract<ReportDrawing, { state: "drawn" }>,
   result: ReportResult,
+  timeZone: string,
 ): Plot {
   const { options } = result.chart;
   const axes = options && "axes" in options ? options.axes : null;
@@ -197,6 +341,7 @@ function drawnPlot(
     references:
       options && "references" in options
         ? options.references.map((each) => ({
+            name: each.label,
             label: reportReferenceText(each),
             value: each.value,
           }))
@@ -220,6 +365,7 @@ function drawnPlot(
       amountText(each.values[place] ?? null, each.unit, {
         currency: currencyOf(result),
       }),
+    detail: drawnDetail(drawing, result, timeZone),
   };
 }
 
@@ -228,6 +374,12 @@ function groupPlot(result: ReportResult): Plot {
   const previous = previousReportResult(result);
   const before = previous && projectReportChart(previous).groups;
   const label = reportMeasureLabel(result.chart.measure);
+  const { group } = result.chart;
+  const text: Plot["text"] = ({ values }, place) =>
+    amountText(values[place] ?? null, unit, {
+      currency: currencyOf(result),
+      stock: groups[place]?.stock_unit ?? null,
+    });
   const one: PlotSeries = {
     key: "s0",
     label,
@@ -261,11 +413,13 @@ function groupPlot(result: ReportResult): Plot {
     donut: false,
     legend: "none",
     values: true,
-    text: ({ values }, place) =>
-      amountText(values[place] ?? null, unit, {
-        currency: currencyOf(result),
-        stock: groups[place]?.stock_unit ?? null,
-      }),
+    text,
+    detail: plainDetail(group === null ? "" : fieldText(group), (of, place) => {
+      if ((of.values[place] ?? null) !== null) return text(of, place);
+      const known = before?.some(({ key }) => key === groups[place]?.key);
+      if (of.color === null && !known) return noData();
+      return result.source === "pm_compliance" ? nothingDue() : text(of, place);
+    }),
   };
 }
 
@@ -274,6 +428,8 @@ function paretoPlot(
   result: ReportResult,
 ): Plot {
   const [first, second] = result.chart.options?.colors ?? [];
+  const text: Plot["text"] = (each, place) =>
+    amountText(each.values[place] ?? null, each.unit, { currency: null });
   return {
     kind: "plot",
     places: bars.map(({ label }) => named(label)),
@@ -303,8 +459,8 @@ function paretoPlot(
     donut: false,
     legend: result.chart.options?.legend ?? "none",
     values: result.chart.options?.labels === "values",
-    text: (each, place) =>
-      amountText(each.values[place] ?? null, each.unit, { currency: null }),
+    text,
+    detail: plainDetail(fieldText("cause"), text),
   };
 }
 
@@ -470,7 +626,7 @@ export function pictureOf(
   if (drawing)
     switch (drawing.state) {
       case "drawn":
-        return drawnPlot(drawing, result);
+        return drawnPlot(drawing, result, timeZone);
       case "heatmap":
         return { kind: "heatmap", heatmap: drawing };
       case "pareto":

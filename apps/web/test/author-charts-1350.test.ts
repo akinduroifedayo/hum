@@ -1,0 +1,464 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire, registerHooks } from "node:module";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import {
+  groupReportChart,
+  newReportChart,
+  newReportChartOptions,
+  type PmComplianceCyclesAnswer,
+  type ReportChart,
+  type ReportChartOptions,
+  type ReportChartView,
+  type ReportHeatmap,
+  reportComplianceResult,
+} from "@hum/session";
+import { clearSpot } from "@hum/session/chart-marks";
+import ts from "typescript";
+import { dateNames } from "../src/charts/marks.ts";
+import {
+  partWords,
+  roundParts,
+  shadeOf,
+  shadeStep,
+  sharesOf,
+} from "../src/charts/parts.ts";
+import { withDetail } from "../src/reports/builder/author-words.ts";
+import {
+  type PlotScales,
+  plotLabels,
+} from "../src/reports/builder/plot-labels.ts";
+import {
+  type Plot,
+  type PlotSeries,
+  pictureOf,
+  plainDetail,
+} from "../src/reports/builder/plot-model.ts";
+
+const src = new URL("../src/", import.meta.url);
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier.startsWith("@hum/web-jsx/"))
+      return next(
+        new URL(`jsx/${specifier.slice("@hum/web-jsx/".length)}.ts`, src).href,
+        context,
+      );
+    if (specifier.startsWith("@/"))
+      return next(new URL(`ui/${specifier.slice(2)}`, src).href, context);
+    return next(specifier, context);
+  },
+  load(url, context, next) {
+    if (/\.(css|svg|png|webp)$/.test(url))
+      return { format: "module", source: "", shortCircuit: true };
+    if (!url.endsWith(".tsx")) return next(url, context);
+    const { outputText } = ts.transpileModule(
+      readFileSync(new URL(url), "utf8"),
+      {
+        fileName: url,
+        compilerOptions: {
+          module: ts.ModuleKind.ESNext,
+          target: ts.ScriptTarget.ES2022,
+          jsx: ts.JsxEmit.ReactJSX,
+          jsxImportSource: "@hum/web-jsx",
+        },
+      },
+    );
+    return { format: "module", source: outputText, shortCircuit: true };
+  },
+});
+
+const require = createRequire(import.meta.url);
+const { createElement } = require("react");
+const { renderToStaticMarkup } = require("react-dom/server");
+const { ChartPreview } = await import(
+  "../src/reports/builder/ChartPreview.tsx"
+);
+const { AuthorHeatmap } = await import(
+  "../src/reports/builder/AuthorChart.tsx"
+);
+
+const before = Object.getOwnPropertyDescriptor(globalThis, "document");
+const switchOn = () =>
+  Object.defineProperty(globalThis, "document", {
+    configurable: true,
+    value: { documentElement: { dataset: { look: "next" } } },
+  });
+const switchOff = () => {
+  if (before) Object.defineProperty(globalThis, "document", before);
+  else Reflect.deleteProperty(globalThis, "document");
+};
+afterEach(switchOff);
+
+const ZONE = "America/Chicago";
+const NOW = "2026-12-22T18:00:00.000Z";
+const id = (n: number) =>
+  `60000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+
+/** One letter per cycle due that day: on time, late or missed. */
+function results(
+  days: Record<string, string>,
+  view: ReportChartView,
+  over: Partial<ReportChartOptions> = {},
+  group: "crew" | null = null,
+) {
+  const outcomes = { o: "on_time", l: "late", m: "overdue" } as const;
+  const cycles = Object.entries(days).flatMap(([on, letters]) =>
+    [...letters].map((letter, at) => ({
+      pm: { id: id(5), number: "PM-20", name: "Belt check", kind: "asset" },
+      asset: { id: id(3), name: "Filler", code: "M-300", location: null },
+      crew: at % 2 ? { id: id(41), name: "Electrical" } : null,
+      cycle: at,
+      due_on: on,
+      on,
+      outcome: outcomes[letter as keyof typeof outcomes],
+    })),
+  );
+  const dates = Object.keys(days);
+  const plain = groupReportChart(newReportChart(id(1), "pm_compliance"), group);
+  const options = { ...newReportChartOptions(plain, view), ...over };
+  const chart = {
+    ...plain,
+    dates: { kind: "fixed", from: dates[0], to: dates.at(-1) },
+    options,
+  } as ReportChart & { measure: "pm_compliance" };
+  return reportComplianceResult(
+    chart as Parameters<typeof reportComplianceResult>[0],
+    NOW,
+    {
+      range: { from: dates[0], to: dates.at(-1), today: "2026-12-22" },
+      target: null,
+      cycles,
+      definition: { metric: "On time.", target: null, route: "" },
+    } as unknown as PmComplianceCyclesAnswer,
+  );
+}
+const drawnOf = (...given: Parameters<typeof results>): Plot => {
+  const picture = pictureOf(results(...given), ZONE);
+  assert.ok(picture.kind === "plot", JSON.stringify(picture));
+  return picture;
+};
+const seen = (html: string) =>
+  html
+    .replace(/<span class="sr-only sr-spoken">.*?<\/span>/g, "")
+    .replace(/<\/(td|th|li|p|strong|small)>/g, " ")
+    .replace(/<[^>]+>/g, "")
+    .replace(/\s+/g, " ");
+const preview = (...given: Parameters<typeof results>): string =>
+  renderToStaticMarkup(
+    createElement(ChartPreview, {
+      result: results(...given),
+      name: "PMs on time",
+      timeZone: ZONE,
+    }),
+  );
+const cells = (html: string) =>
+  (/<tbody>(.*?)<\/tbody>/s.exec(html)?.[1] ?? "")
+    .split("</tr>")
+    .filter(Boolean)
+    .map((row) => seen(row).trim());
+
+const WEEK = {
+  "2026-12-18": "oo",
+  "2026-12-19": "",
+  "2026-12-20": "ol",
+  "2026-12-21": "mm",
+  "2026-12-22": "ooom",
+};
+
+describe("shares of a whole", () => {
+  it("keeps whole percents that add up, else gives one decimal", () => {
+    assert.deepEqual(sharesOf([1, 1, 2]), [25, 25, 50]);
+    assert.deepEqual(sharesOf([1, 1, 1]), [33.3, 33.3, 33.3]);
+    assert.deepEqual(sharesOf([1, null]), [100, null]);
+    assert.deepEqual(sharesOf([0, 0]), [null, null]);
+  });
+});
+
+describe("the shades of a heat map", () => {
+  it("reaches the highest figure in four even, round steps", () => {
+    for (const [most, step] of [
+      [1, 0.25],
+      [3.6, 1],
+      [4, 1],
+      [4.1, 1.25],
+      [17, 5],
+      [100, 25],
+    ] as const)
+      assert.equal(shadeStep(most), step, `${most}`);
+  });
+
+  it("puts a step's top in that step, whatever the arithmetic leaves", () => {
+    assert.deepEqual(
+      [0, 0.1, 0.3, 0.31, 0.9, 1.2].map((value) => shadeOf(value, 0.3)),
+      [null, 0, 0, 1, 2, 3],
+    );
+  });
+});
+
+describe("words on a chart", () => {
+  const plot = { x: 0, y: 0, width: 200, height: 100 };
+
+  it("never leaves the plot or covers other words, and avoids marks", () => {
+    const box = (x: number, y: number) => ({ x, y, width: 40, height: 16 });
+    const spots = [box(-10, 0), box(20, 20), box(100, 20), box(100, 60)];
+    assert.deepEqual(clearSpot(spots, plot, [], []), spots[1]);
+    assert.deepEqual(clearSpot(spots, plot, [box(0, 20)], []), spots[2]);
+    assert.deepEqual(
+      clearSpot(spots, plot, [box(0, 20)], [box(110, 20)]),
+      spots[3],
+    );
+    assert.equal(clearSpot(spots.slice(0, 1), plot, [], []), null);
+  });
+
+  it("numbers every part once one name doesn't fit", () => {
+    const at = (name: string, y: number) => ({ name, x: 10, y });
+    assert.deepEqual(partWords([at("Oven", 20), null, at("Mixer", 60)], plot), {
+      numbered: false,
+      words: [at("Oven", 20), null, at("Mixer", 60)],
+    });
+    assert.deepEqual(
+      partWords([at("Oven", 20), null, at("Mixer", 30), at("Hall", 60)], plot),
+      { numbered: true, words: [at("1", 20), null, null, at("4", 60)] },
+    );
+  });
+
+  it("names round parts outside, turned to the side they are on", () => {
+    const { radius, parts } = roundParts(
+      [
+        { name: "High", value: 3 },
+        { name: "Low", value: 1 },
+        { name: "None", value: 0 },
+      ],
+      300,
+      200,
+    );
+    assert.equal(radius, 74);
+    assert.deepEqual(
+      parts.map(({ from, to, words }) => [from, to, words && !!words.end]),
+      [
+        [0, 270, false],
+        [270, 360, true],
+        [360, 360, null],
+      ],
+    );
+  });
+
+  it("thins dates evenly back from the last, which always shows", () => {
+    const names = ["1 Dec", "2 Dec", "3 Dec", "4 Dec", "5 Dec"];
+    const middles = [10, 40, 70, 100, 130];
+    assert.deepEqual(
+      dateNames(names, middles, 0, 140).map((name) => name?.text ?? null),
+      ["1 Dec", null, "3 Dec", null, "5 Dec"],
+    );
+    const last = dateNames(names, middles, 0, 140).at(-1);
+    assert.equal(last?.middle, 122.5);
+  });
+});
+
+describe("the words on an author's plot", () => {
+  const scales = (places: number): PlotScales => ({
+    area: { x: 0, y: 20, width: 600, height: 200 },
+    right: 16,
+    middle: (place) => (600 / places) * (place + 0.5),
+    up: (_, value) => 220 - value * 2,
+  });
+  const series = (over: Partial<PlotSeries>): PlotSeries => ({
+    key: "s0",
+    label: "On time",
+    mark: "line",
+    unit: "percent",
+    color: "iris",
+    values: [],
+    trend: null,
+    ...over,
+  });
+  const text = () => "";
+  const draw = (over: Partial<Plot>) =>
+    withDetail({
+      kind: "plot",
+      places: ["A", "B", "C"],
+      series: [],
+      references: [],
+      axes: { x: null, y: null, bars: null, min: null, max: null },
+      stacked: false,
+      donut: false,
+      legend: "none",
+      values: false,
+      text,
+      detail: { ...plainDetail("", text), dated: true },
+      ...over,
+    });
+  const said = (plot: ReturnType<typeof draw>) =>
+    plotLabels(plot, scales(plot.places.length)).labels.map(({ text }) => text);
+
+  it("names the author's own lines with their values", () => {
+    const plot = draw({
+      series: [series({ values: [50, 60, 70] })],
+      references: [{ name: "Our goal", label: "", value: 90 }],
+    });
+    assert.deepEqual(said(plot), ["Our goal 90%"]);
+  });
+
+  it("gives a lone reading its value, and the others only when asked", () => {
+    const one = series({ values: [null, 60, null] });
+    assert.deepEqual(said(draw({ series: [one] })), ["60%"]);
+    const three = [series({ values: [50, 60, 70] })];
+    assert.deepEqual(said(draw({ series: three })), []);
+    assert.deepEqual(said(draw({ series: three, values: true })), [
+      "70%",
+      "60%",
+      "50%",
+    ]);
+  });
+
+  it("names stacked parts beside the last column once colours repeat", () => {
+    const part = (label: string, at: number, value: number) =>
+      series({
+        key: `s${at}`,
+        label,
+        mark: "bar",
+        unit: "cycles",
+        values: [value, value, null],
+      });
+    const stack = (value: number) =>
+      draw({
+        stacked: true,
+        series: ["High", "Medium", "Low", "None"].map((label, at) =>
+          part(label, at, value),
+        ),
+      });
+    const roomy = plotLabels(stack(20), scales(3));
+    assert.equal(roomy.numbered, false);
+    assert.deepEqual(
+      roomy.labels.map(({ text }) => text),
+      ["High", "Medium", "Low", "None"],
+    );
+    const tight = plotLabels(stack(5), scales(3));
+    assert.equal(tight.numbered, true);
+    assert.ok(tight.labels.every(({ text }) => /^\d$/.test(text)));
+  });
+});
+
+describe("what a plot says about its figures", () => {
+  it("tells nothing due from a rate of zero", () => {
+    const { series, detail, places } = drawnOf(WEEK, "line", {
+      interval: "day",
+    } as never);
+    const [rate] = series;
+    assert.ok(rate && detail);
+    assert.equal(detail.unfinished, true);
+    assert.deepEqual(
+      places.map((_, at) => detail.figure(rate, at)),
+      ["100%", "None due", "50%", "0%", "75%"],
+    );
+  });
+
+  it("is finished once its last day has passed", () => {
+    const { "2026-12-22": _, ...past } = WEEK;
+    const { detail } = drawnOf(past, "line", { interval: "day" } as never);
+    assert.equal(detail?.unfinished, false);
+  });
+
+  it("gives a stack's parts their count and share of the place", () => {
+    const { series, detail } = drawnOf(WEEK, "stacked_bar", {
+      interval: "day",
+    } as never);
+    assert.ok(detail?.share);
+    const { figure, share } = detail;
+    assert.deepEqual(
+      series.map((part) => [part.label, figure(part, 4), share(part, 4)]),
+      [
+        ["On time", "3 records", "75%"],
+        ["Late", "0 records", "0%"],
+        ["Overdue", "1 record", "25%"],
+      ],
+    );
+  });
+});
+
+describe("an author's chart in the new look", () => {
+  beforeEach(switchOn);
+
+  it("lists dates newest first, the unfinished one marked", () => {
+    const html = preview(WEEK, "line", { interval: "day" } as never);
+    assert.match(html, /class="author-chart"/);
+    const rows = cells(html);
+    assert.equal(rows.length, 5);
+    assert.match(rows[0] ?? "", /so far.* 75%$/);
+    assert.match(rows[3] ?? "", /None due$/);
+  });
+
+  it("keeps the saved legend and trend line", () => {
+    const html = preview(WEEK, "line", {
+      interval: "day",
+      legend: "right",
+      trendline: true,
+    } as never);
+    assert.match(html, /rb-plot is-legend-right/);
+    assert.match(html, /author-key is-trend/);
+  });
+
+  it("lists a pie's parts with their amount and share", () => {
+    const html = preview(WEEK, "pie");
+    assert.deepEqual(cells(html), [
+      "On time 6 records 60%",
+      "Late 1 record 10%",
+      "Overdue 3 records 30%",
+    ]);
+  });
+
+  it("writes a gauge's figure, ends and author's lines", () => {
+    const html = preview(WEEK, "gauge", {
+      references: [{ label: "Our goal", value: 90 }],
+    } as never);
+    assert.match(html, /<section class="author-gauge"/);
+    assert.match(seen(html), /60% 0%\s*100% Our goal 90%/);
+  });
+
+  it("leaves today's chart as it was with the switch off", () => {
+    switchOff();
+    for (const view of ["line", "area", "combo", "stacked_bar", "pie"] as const)
+      assert.doesNotMatch(preview(WEEK, view), /author-/);
+  });
+});
+
+describe("a heat map in the new look", () => {
+  const cell = (day: number, key: string, shown: number | null) => ({
+    day,
+    shift: key,
+    state: shown === null ? "ahead" : "measured",
+    figure: shown === null ? null : { shown },
+  });
+  const html = (): string =>
+    renderToStaticMarkup(
+      createElement(AuthorHeatmap, {
+        caption: "When equipment stops",
+        heatmap: {
+          days: [1],
+          shifts: ["a", "b", "c", "d"].map((key) => ({ key, label: key })),
+          cells: [
+            cell(1, "a", 0),
+            cell(1, "b", 1),
+            cell(1, "c", 4),
+            cell(1, "d", null),
+          ],
+        } as unknown as ReportHeatmap,
+      }),
+    );
+
+  it("shades each figure by its step, and zero not at all", () => {
+    const shades = [...html().matchAll(/<td([^>]*)>/g)].map(
+      ([, own]) => /(\d+)%/.exec(own ?? "")?.[1] ?? null,
+    );
+    assert.deepEqual(shades, [null, "10", "40", null]);
+  });
+
+  it("says what each shade covers", () => {
+    const key = [...html().matchAll(/<li>(.*?)<\/li>/g)].map(([, words]) =>
+      seen(words ?? "").trim(),
+    );
+    assert.equal(key.length, 4);
+    assert.match(key[0] ?? "", /1/);
+    assert.match(key[3] ?? "", /3.*4/);
+  });
+});
