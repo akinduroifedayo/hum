@@ -1469,11 +1469,13 @@ describe("figures on the phone", () => {
       kind: "plot",
       line: true,
       places: ["Mon", "Tue", "Wed"],
+      unfinished: false,
       series: [
         {
           key: "s0",
           label: "Hours",
           before: false,
+          color: "iris",
           unit: "hours",
           values: [0, null, 10],
           texts: ["0 h", "No data", "10 h"],

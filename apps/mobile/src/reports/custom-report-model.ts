@@ -25,6 +25,7 @@ import {
   projectReportChart,
   REPORT_MEASURES,
   type ReportChart,
+  type ReportChartColor,
   type ReportChartPlace,
   type ReportChartUnit,
   type ReportDefinition,
@@ -45,6 +46,7 @@ import {
   reportMeasureLabel,
   reportReferenceText,
   sitePhotoTime,
+  siteToday,
   workOrderStatusLabels,
 } from "@hum/session";
 import { outcomeText } from "../pm-compliance/copy.ts";
@@ -119,6 +121,7 @@ export interface PlotSeries {
   label: string;
   /** The period before is the quiet line. */
   before: boolean;
+  color: ReportChartColor;
   unit: ReportChartUnit;
   values: (number | null)[];
   texts: string[];
@@ -138,6 +141,8 @@ export type Picture =
       /** Drawn as lines over its dates, not as bars. */
       line: boolean;
       places: string[];
+      /** The last place's dates include the day the figures were read. */
+      unfinished: boolean;
       series: PlotSeries[];
       notes: string[];
     }
@@ -155,18 +160,32 @@ const placeText = ({ label, period }: ReportChartPlace): string =>
         })
     : groupText(label);
 
+const asOf = (result: ReportResult): string | null => {
+  switch (result.source) {
+    case "backlog":
+      return result.backlog.as_of;
+    case "asset_stops":
+      return result.reliability.as_of;
+    case "pm_compliance":
+      return result.as_of;
+    default:
+      return null;
+  }
+};
+
 function drawnPlot(
   result: ReportResult,
   drawing: Extract<
     NonNullable<ReturnType<typeof reportChartDetails>["drawing"]>,
     { state: "drawn" }
   >,
+  timeZone: string,
 ): Picture {
   const { options, measure } = result.chart;
   const currency = currencyOf(result);
   const line = options?.view === "line" || options?.view === "area";
   const seriesOf = (
-    { of, marks, unit }: (typeof drawing.series)[number],
+    { of, marks, unit, color }: (typeof drawing.series)[number],
     key: string,
     before: boolean,
   ): PlotSeries => {
@@ -183,6 +202,7 @@ function drawnPlot(
               ? outcomeText(of.outcome)
               : groupText(of.label),
       before,
+      color,
       unit,
       values,
       texts: values.map((value) => amountText(value, unit, { currency })),
@@ -197,10 +217,16 @@ function drawnPlot(
     then && then.state === "drawn" && then.series.length === 1
       ? then.series
       : [];
+  const now = asOf(result);
+  const until = drawing.places.at(-1)?.period?.to;
   return {
     kind: "plot",
     line,
     places: drawing.places.map(placeText),
+    unfinished:
+      now !== null &&
+      until !== undefined &&
+      until >= siteToday(new Date(now), timeZone),
     series: only ? [...series, seriesOf(only, "previous", true)] : series,
     notes:
       options && "references" in options
@@ -229,6 +255,7 @@ function groupPlot(result: ReportResult): Picture {
     key,
     label,
     before,
+    color: "iris",
     unit,
     values,
     texts: values.map((value, at) =>
@@ -242,6 +269,7 @@ function groupPlot(result: ReportResult): Picture {
     kind: "plot",
     line: false,
     places: groups.map(({ label }) => groupText(label)),
+    unfinished: false,
     series: [
       seriesOf(
         "s0",
@@ -439,7 +467,7 @@ export function pictureOf(result: ReportResult, timeZone: string): Picture {
   const { drawing, pivot } = reportChartDetails(result);
   switch (drawing?.state) {
     case "drawn":
-      return drawnPlot(result, drawing);
+      return drawnPlot(result, drawing, timeZone);
     case "heatmap":
       return { kind: "rows", rows: heatmapRows(drawing), notes: [] };
     case "pareto":
@@ -447,11 +475,13 @@ export function pictureOf(result: ReportResult, timeZone: string): Picture {
         kind: "plot",
         line: false,
         places: drawing.bars.map(({ label }) => groupText(label)),
+        unfinished: false,
         series: [
           {
             key: "s0",
             label: reportMeasureLabel(chart.measure),
             before: false,
+            color: "iris",
             unit: "hours",
             values: drawing.bars.map(({ figure }) => figure.shown),
             texts: drawing.bars.map(({ figure, cumulative }) =>
@@ -502,17 +532,24 @@ export type PlotPicture = Extract<Picture, { kind: "plot" }>;
 export interface PlotRow {
   key: string;
   label: string;
+  unfinished: boolean;
   marks: {
     key: string;
     text: string;
     before: boolean;
+    color: ReportChartColor;
     /** Its share of the longest bar in the same unit; null draws none. */
     width: number | null;
   }[];
 }
 
 /** Each place's figures in words, with the length of each bar. */
-export function plotRows({ line, places, series }: PlotPicture): PlotRow[] {
+export function plotRows({
+  line,
+  places,
+  unfinished,
+  series,
+}: PlotPicture): PlotRow[] {
   const most = (unit: ReportChartUnit) =>
     Math.max(
       ...series
@@ -523,17 +560,21 @@ export function plotRows({ line, places, series }: PlotPicture): PlotRow[] {
   const rows = places.map((label, at) => ({
     key: `${at}/${label}`,
     label,
-    marks: series.map(({ key, label: name, before, unit, values, texts }) => {
-      const value = values[at] ?? null;
-      const top = longest.get(unit) ?? 0;
-      const text = texts[at] ?? "";
-      return {
-        key,
-        text: series.length > 1 ? factText(name, text) : text,
-        before,
-        width: line || !value || top === 0 ? null : Math.abs(value) / top,
-      };
-    }),
+    unfinished: unfinished && at === places.length - 1,
+    marks: series.map(
+      ({ key, label: name, before, color, unit, values, texts }) => {
+        const value = values[at] ?? null;
+        const top = longest.get(unit) ?? 0;
+        const text = texts[at] ?? "";
+        return {
+          key,
+          text: series.length > 1 ? factText(name, text) : text,
+          before,
+          color,
+          width: line || !value || top === 0 ? null : Math.abs(value) / top,
+        };
+      },
+    ),
   }));
   return line ? rows.reverse() : rows;
 }
@@ -543,9 +584,10 @@ export function lineRates({ series }: PlotPicture): {
   key: string;
   label: string;
   before: boolean;
+  color: ReportChartColor;
   rates: (number | null)[];
 }[] {
-  return series.map(({ key, label, before, unit, values }) => {
+  return series.map(({ key, label, before, color, unit, values }) => {
     const all = series
       .filter((each) => each.unit === unit)
       .flatMap((each) => each.values.filter((value) => value !== null));
@@ -555,6 +597,7 @@ export function lineRates({ series }: PlotPicture): {
       key,
       label,
       before,
+      color,
       rates: values.map((value) =>
         value === null ? null : (100 * (value - low)) / range,
       ),
