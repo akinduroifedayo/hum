@@ -64,10 +64,16 @@ const page: Check[] = [
     level: "AA-UI",
   },
   {
-    colours: ["data-series-1", "data-last-period", "data-limit"],
-    on: ["bg-sheet"],
+    colours: [
+      "data-series-1",
+      "data-series-2",
+      "data-series-3",
+      "data-last-period",
+    ],
+    on: ["bg-ground", "bg-sheet", "bg-elevated"],
     level: "AA-UI",
   },
+  { colours: ["data-limit"], on: ["bg-sheet"], level: "AA-UI" },
 ];
 
 const rail: Check[] = [
