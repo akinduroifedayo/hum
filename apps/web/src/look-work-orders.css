@@ -629,7 +629,7 @@
   line-height: 20px;
 }
 
-[data-look="next"] .wo-record-left > section > .wo-plan-head + .nq-synced {
+[data-look="next"] .wo-record-left > section > .wo-plan-head + p.nq-synced {
   margin: 0;
 }
 [data-look="next"] .wo-record-left > section > .nq-synced + .nq-none {
