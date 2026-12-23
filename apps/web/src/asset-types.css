@@ -1533,9 +1533,6 @@ button.at-crumb {
   font-variant-numeric: tabular-nums;
   word-spacing: normal;
 }
-.asset-col-crit .at-chip svg {
-  display: none;
-}
 @media (pointer: coarse) {
   .at-row {
     min-height: 44px;

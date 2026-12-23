@@ -592,12 +592,7 @@
   .ai-overview > .ai-group:first-child,
   .wo-hold-settings-group > h2,
   .at-page .at-section > .at-section-head,
-  .notif-settings-hours > h2,
-  .purchase-detail .purchase-section:not(.purchase-stack) > :is(h2, h3),
-  .parts-detail-body
-    > section:not(.part-issues)
-    > :is(.stock-location-head, .parts-bins-head, h3),
-  .parts-documents-section .doc-section-head
+  .notif-settings-hours > h2
 ):not(
   :has(
     + :is(
@@ -607,10 +602,7 @@
         .ai-features,
         .wo-hold-settings-list,
         .at-fields,
-        .dpm-rows,
-        .parts-bin-table-wrap,
-        .serial-spare-row,
-        .doc-rows
+        .dpm-rows
       )
   )
 ) {

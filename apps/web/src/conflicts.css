@@ -1169,66 +1169,6 @@ kbd {
   border-bottom: 0;
   padding-bottom: 0;
 }
-@media (min-width: 768px) {
-  .asset-register .asset-col-state > .review-chip {
-    display: flex;
-    width: fit-content;
-    margin-block-start: 0;
-    margin-inline-start: 0;
-    line-height: 16px;
-    white-space: nowrap;
-  }
-  @container (width < 890px) {
-    /* The flag sits under the state, so the row grows. */
-    .asset-register
-      .loc-content-row:has(
-        .asset-col-state > :is(.register-alert, .review-chip)
-      )
-      td {
-      padding-block: 7px;
-    }
-  }
-  @container (width >= 585px) {
-    .asset-register
-      .asset-table:has(.register-alert, .review-chip)
-      .asset-col-state {
-      width: 130px;
-    }
-  }
-  @container (width >= 890px) {
-    .asset-register
-      .asset-table:has(.register-alert, .review-chip)
-      .asset-col-state {
-      width: 210px;
-    }
-    .asset-register .asset-col-state > .review-chip {
-      display: inline-flex;
-      margin-inline-start: var(--space-sm);
-      vertical-align: middle;
-    }
-  }
-  @container (width >= 1100px) {
-    .asset-register
-      .asset-table:has(.register-alert, .review-chip)
-      .asset-col-state {
-      width: 232px;
-    }
-  }
-}
-@media (max-width: 767px) {
-  .asset-register .asset-col-state > .review-chip {
-    display: flex;
-    width: fit-content;
-    margin-inline-start: 0;
-    white-space: nowrap;
-  }
-  .asset-register
-    .asset-table:has(.register-alert, .review-chip)
-    .asset-col-state {
-    width: 122px;
-  }
-}
-
 .inbox-row:focus-visible {
   outline: var(--focus-width) solid var(--focus-ring);
   outline-offset: calc(-1 * var(--focus-width));
