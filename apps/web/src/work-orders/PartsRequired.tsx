@@ -30,7 +30,6 @@ import {
   TableRow,
 } from "@/table.tsx";
 import { writeSignal } from "../api-call.ts";
-import { lookIsNext } from "../look.ts";
 import { useModalDialog } from "../modal-dialog.ts";
 import { partsPulled } from "../readiness-model.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -62,21 +61,10 @@ export function PartsRequired(
   const recovered = draft?.recover(host);
   const editor = recovered ?? draft;
   if (recovered) setEditor(recovered);
-  const failure = !host.source.failed ? null : lookIsNext() ? (
+  const failure = !host.source.failed ? null : (
     <div className="nq-panel-failed" role="alert">
       <p>{t("session.reservations.failed")}</p>
       {host.online ? <TryAgain onClick={host.source.refresh} /> : null}
-    </div>
-  ) : (
-    <div role="alert">
-      {t("session.reservations.failed")}
-      <button
-        type="button"
-        className="hum-btn hum-btn--secondary"
-        onClick={host.source.refresh}
-      >
-        {t("session.reservations.refresh")}
-      </button>
     </div>
   );
   const rows = reservationRows(access);
@@ -90,11 +78,9 @@ export function PartsRequired(
           ref={heading}
           tabIndex={-1}
         >
-          {lookIsNext()
-            ? words("web.orderPage.parts")
-            : t("session.reservations.title")}
+          {words("web.orderPage.parts")}
         </h2>
-        {lookIsNext() && access.rows?.length ? (
+        {access.rows?.length ? (
           <span className="nq-count">{partsPulled(access.rows)}</span>
         ) : null}
         {access.reserve && (
@@ -103,15 +89,13 @@ export function PartsRequired(
             type="button"
             onClick={() => setEditor(new ReservationEditor(host, null))}
           >
-            {lookIsNext() ? <Icon id="plus" size={16} /> : null}
+            <Icon id="plus" size={16} />
             {t("session.reservations.reserve")}
           </button>
         )}
       </div>
-      {!host.online && !(lookIsNext() && !rows) && (
-        <p className={lookIsNext() ? "nq-synced" : undefined}>
-          {t("session.reservations.offline")}
-        </p>
+      {!host.online && !!rows && (
+        <p className="nq-synced">{t("session.reservations.offline")}</p>
       )}
       {failure ??
         (!rows && !host.online ? (
@@ -128,80 +112,13 @@ export function PartsRequired(
             />
           </div>
         ) : rows.length === 0 ? (
-          lookIsNext() ? (
-            <p className="nq-none">{words("web.orderPage.noneYet")}</p>
-          ) : (
-            <p>{t("session.reservations.empty")}</p>
-          )
-        ) : lookIsNext() ? (
+          <p className="nq-none">{words("web.orderPage.noneYet")}</p>
+        ) : (
           <PartsTable
             rows={rows}
             onOrder={host.renderPurchase ? openPurchase : undefined}
             onMove={(id) => setEditor(new ReservationEditor(host, id))}
           />
-        ) : (
-          rows.map((row) => (
-            <div key={row.id} className="wo-required-part">
-              <div className="wo-required-identity">
-                <strong>{row.part}</strong>
-                <span>
-                  <span className="wo-code">{row.code}</span> · {row.unit} ·{" "}
-                  {row.cover}
-                </span>
-                {row.allocations.map((a) => (
-                  <span className="wo-required-place" key={a.id}>
-                    <Icon id="pin" size={14} />
-                    {row.allocations.length === 1 ? a.place : a.text}
-                  </span>
-                ))}
-              </div>
-              <dl className="wo-stock-figures" aria-live="polite">
-                {row.quantities.map((q) => (
-                  <div
-                    key={q.label}
-                    className={q.warning ? "is-low" : undefined}
-                  >
-                    <dt>{q.label}</dt>
-                    <dd>
-                      {q.warning && <Icon id="warning" size={15} />}
-                      {q.value}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-              {row.purchase && host.renderPurchase && (
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--secondary"
-                  onClick={() => row.purchase && openPurchase(row.purchase)}
-                >
-                  {shortagePurchaseWords.open()}
-                </button>
-              )}
-              {row.allocations.some((a) => a.move) && (
-                <details>
-                  <summary style={{ minHeight: 44 }}>
-                    {t("session.reservations.actions", { part: row.name })}
-                  </summary>
-                  {row.allocations.map(
-                    (a) =>
-                      a.move && (
-                        <button
-                          type="button"
-                          className="hum-btn hum-btn--secondary"
-                          key={a.id}
-                          onClick={() =>
-                            setEditor(new ReservationEditor(host, a.id))
-                          }
-                        >
-                          {a.move}
-                        </button>
-                      ),
-                  )}
-                </details>
-              )}
-            </div>
-          ))
         ))}
       {host.source.kit && (
         <PartKit host={host} focusParts={() => heading.current?.focus()} />
@@ -237,7 +154,7 @@ export function PartsRequired(
   );
 }
 
-/** The new look's table: one line per part, so the figures read down the column. */
+/** The parts table: one line per part, so the figures read down the column. */
 function PartsTable({
   rows,
   onOrder,

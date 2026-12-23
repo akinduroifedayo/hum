@@ -6,7 +6,6 @@ import {
   type ChecklistStep,
   type ChecklistStepFields,
   type ChecklistTemplate,
-  checklistProgress,
   checklistStepKindLabels,
   checklistStepKinds,
   followUpFor,
@@ -52,7 +51,6 @@ import {
   stepAnchor,
   stepChanges,
 } from "../checklist-model.ts";
-import { lookIsNext } from "../look.ts";
 import { stepToAnswer, type Weight } from "../record-page-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { SectionLoadFailed, TryAgain } from "../shell/States.tsx";
@@ -207,8 +205,6 @@ export function ChecklistSection({
     canRun && state.total > 1 && state.first_missing_step_id
       ? stepStates.get(state.first_missing_step_id)
       : null;
-
-  const next = lookIsNext();
   const answered = stepToAnswer(
     sections.flatMap((section) => section.steps),
     answering,
@@ -336,7 +332,7 @@ export function ChecklistSection({
         }
         onMoveLater={later ? () => void reorder(row.id, later.id) : undefined}
         onOpenOrder={onOpenOrder}
-        onFocus={next && canRun ? () => setAnswering(row.id) : undefined}
+        onFocus={canRun ? () => setAnswering(row.id) : undefined}
       >
         {canRun && step && !row.result ? (
           <ResultEntry
@@ -345,7 +341,7 @@ export function ChecklistSection({
             number={row.number}
             disabled={!canWrite || pending}
             onOpen={
-              next && row.id !== answered
+              row.id !== answered
                 ? () => {
                     setAnswering(row.id);
                     requestAnimationFrame(() =>
@@ -410,8 +406,7 @@ export function ChecklistSection({
         ) : null}
         {(canManage || (canSaveTemplate && state.total > 0)) &&
         !editorOpen &&
-        panel === null &&
-        lookIsNext() ? (
+        panel === null ? (
           <MenuTrigger>
             {canManage ? (
               <button
@@ -452,41 +447,9 @@ export function ChecklistSection({
               ) : null}
             </Menu>
           </MenuTrigger>
-        ) : (canManage || (canSaveTemplate && state.total > 0)) &&
-          !editorOpen &&
-          panel === null ? (
-          <div className="cl-head-actions">
-            {canManage ? (
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary"
-                onClick={() => setPanel("use")}
-              >
-                {words.useTemplate}
-              </button>
-            ) : null}
-            {canSaveTemplate && state.total > 0 ? (
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary"
-                onClick={() => setPanel("save")}
-              >
-                {words.saveTemplate}
-              </button>
-            ) : null}
-          </div>
         ) : null}
       </div>
 
-      {state.total > 1 ? (
-        <div className="cl-progress" aria-hidden="true">
-          {checklistProgress(state).map(({ id, fraction }) => (
-            <span key={id}>
-              <span style={{ transform: `scaleX(${fraction})` }} />
-            </span>
-          ))}
-        </div>
-      ) : null}
       {load.kind === "failed" ? (
         <div className="wo-note" role="status">
           <Icon id="alert" size={16} />
@@ -618,23 +581,6 @@ export function ChecklistSection({
         <p className="cl-meta">{CHECKLIST_FROZEN_LINE}</p>
       ) : null}
 
-      {canManage && !editorOpen && panel === null && !lookIsNext() ? (
-        <div className="cl-add">
-          <button
-            ref={addRef}
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            onClick={() => {
-              setPanel(null);
-              setEditing({ kind: "new" });
-            }}
-          >
-            <Icon id="plus" size={14} />
-            {words.addStep}
-          </button>
-        </div>
-      ) : null}
-
       {canRun && record.may.sign ? (
         <div className="cl-signoff">
           <button
@@ -712,13 +658,7 @@ function StepRowView({
           if (event.target === event.currentTarget) onFocus();
         })
       }
-      data-state={
-        !lookIsNext()
-          ? undefined
-          : row.missing
-            ? "missing"
-            : (row.result?.tone ?? "open")
-      }
+      data-state={row.missing ? "missing" : (row.result?.tone ?? "open")}
     >
       <span className="cl-num wo-mono" aria-hidden="true">
         {row.number}
@@ -771,7 +711,7 @@ function StepRowView({
         </div>
         {children}
       </div>
-      {actions && lookIsNext() ? (
+      {actions ? (
         <div className="cl-row-actions">
           <MenuTrigger>
             <button
@@ -804,51 +744,6 @@ function StepRowView({
             </Menu>
           </MenuTrigger>
         </div>
-      ) : actions ? (
-        <div className="cl-row-actions">
-          {onMoveEarlier ? (
-            <button
-              type="button"
-              className="co-icon-button"
-              aria-label={t(
-                "web.work-orders.ChecklistSection.StepRowView.aria-label",
-                { number: row.number },
-              )}
-              onClick={onMoveEarlier}
-            >
-              <Icon id="arrow-up" size={16} />
-            </button>
-          ) : null}
-          {onMoveLater ? (
-            <button
-              type="button"
-              className="co-icon-button"
-              aria-label={t(
-                "web.work-orders.ChecklistSection.StepRowView.aria-label.2",
-                { number: row.number },
-              )}
-              onClick={onMoveLater}
-            >
-              <Icon id="arrow-down" size={16} />
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className="co-icon-button"
-            aria-label={words.editStep(row.number)}
-            onClick={onEdit}
-          >
-            <Icon id="pencil" size={16} />
-          </button>
-          <button
-            type="button"
-            className="co-icon-button"
-            aria-label={words.removeStep(row.number)}
-            onClick={onRemove}
-          >
-            <Icon id="close" size={16} />
-          </button>
-        </div>
       ) : null}
     </li>
   );
@@ -870,7 +765,7 @@ function ResultEntry({
 }) {
   const inputId = useId();
   const [draft, setDraft] = useState("");
-  useUnsavedDraft("record", lookIsNext() && draft !== "");
+  useUnsavedDraft("record", draft !== "");
   const [problem, setProblem] = useState<string | null>(null);
   const retry = useRef<{ value: string; id: string } | null>(null);
   const send = (input: ChecklistResultInput) => {
@@ -1033,7 +928,7 @@ export function StepEditor({
     draftOfStep(step, section),
   );
   const titleTyped = draft.title !== draftOfStep(step, section).title;
-  useUnsavedDraft("record", lookIsNext() && !nested && titleTyped);
+  useUnsavedDraft("record", !nested && titleTyped);
   const [shown, setShown] = useState(false);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<{

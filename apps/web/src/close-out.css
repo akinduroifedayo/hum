@@ -5,16 +5,7 @@
 .co-section {
   display: grid;
   gap: var(--space-lg);
-  padding-top: var(--space-lg);
-  border-top: 1px solid var(--border-hairline);
   container: co-section / inline-size;
-}
-.co-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-sm) var(--space-lg);
 }
 .co-head h2 {
   margin: 0;
@@ -27,8 +18,7 @@
 .co-needs,
 .co-count,
 .co-muted,
-.co-help,
-.co-help-inline {
+.co-help {
   margin: 0;
   color: var(--text-secondary);
   font-size: var(--helper-size);
@@ -41,14 +31,9 @@
 }
 .co-picks {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-md) var(--space-lg);
   align-items: start;
-}
-@container co-section (width < 40rem) {
-  .co-picks {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 .co-field {
   display: grid;
@@ -72,9 +57,6 @@
   width: 100%;
 }
 .co-note {
-  height: auto;
-  min-height: 64px;
-  padding-block: var(--space-sm);
   resize: vertical;
 }
 .hum-skeleton.co-skeleton {
@@ -194,7 +176,6 @@
 .co-toggle[aria-pressed="true"] {
   border-color: var(--border-strong);
   color: var(--text-primary);
-  font-weight: 600;
 }
 @container co-section (width < 30rem) {
   .co-part-row {
@@ -203,10 +184,6 @@
   .co-part-name {
     grid-column: 1 / -1;
   }
-}
-
-.co-time {
-  border-top: 1px solid var(--border-hairline);
 }
 .co-time:focus-visible {
   outline: 2px solid var(--focus-ring);
@@ -222,8 +199,10 @@
   grid-template-columns: 16px minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-md);
-  min-height: 48px;
+  min-height: 42px;
   border-bottom: 1px solid var(--border-hairline);
+  box-sizing: border-box;
+  padding-block: 8px;
 }
 .co-time-row > .shell-icon {
   color: var(--text-secondary);
@@ -233,13 +212,14 @@
   overflow-wrap: anywhere;
 }
 .co-time-value {
-  font-size: 15px;
+  font-size: 13px;
   text-align: right;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
 }
 @container co-section (width < 30rem) {
   .co-time-row {
     grid-template-columns: 16px minmax(0, 1fr);
-    padding-block: var(--space-sm);
   }
   .co-time-value {
     grid-column: 2;
@@ -476,8 +456,9 @@
   color: var(--text-secondary);
 }
 .co-proposal-row.is-button:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-width));
+  box-shadow: none;
 }
 @media (hover: hover) {
   .co-proposal-row.is-button:hover > .shell-icon {
@@ -518,4 +499,27 @@
 }
 .co-read dd.co-provenance {
   font-size: var(--helper-size);
+}
+/* Close-out: rows with one line between, values in Geist */
+.wo-record-left > .co-section > .co-head:first-child {
+  margin-bottom: -4px;
+}
+.wo-record-left > .co-section > .co-head:last-child {
+  margin-bottom: calc(-1 * var(--nq-pad));
+  border-bottom: 0;
+}
+/* Problem, cause and remedy read across, as they are answered. */
+@container co-section (width >= 34rem) {
+  :is(.co-picks, .co-read) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .co-read > :nth-child(5):last-child {
+    grid-column: span 2;
+  }
+}
+.co-section .co-time-list > .co-time-row:last-child {
+  border-bottom: 0;
+}
+.co-section > .co-time-row + :is(.co-time-row, .co-time) {
+  margin-top: calc(-1 * var(--space-lg));
 }

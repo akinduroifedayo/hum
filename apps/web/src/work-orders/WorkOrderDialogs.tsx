@@ -54,6 +54,7 @@ import {
   MenuSection,
   MenuSeparator,
   MenuTrigger,
+  markOpening,
 } from "@/menu.tsx";
 import { Radio, RadioGroup } from "@/radio.tsx";
 import {
@@ -62,7 +63,6 @@ import {
 } from "@/segmented-control.tsx";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
 import { critChip } from "../criticality-model.ts";
-import { lookIsNext } from "../look.ts";
 import { mediaCopy } from "../media-copy.ts";
 import { markProblem, markReasonError } from "../media-model.ts";
 import { readinessCopy } from "../readiness-copy.ts";
@@ -2017,7 +2017,7 @@ export function StatusPopover({
         </button>
         <Menu
           // i18n-ignore: Menu placements.
-          placement={lookIsNext() ? "bottom end" : "bottom start"}
+          placement="bottom end"
           popoverClassName="wo-status-menu"
           aria-label={head}
         >
@@ -2046,7 +2046,7 @@ export function StatusPopover({
         {label}
       </button>
       {isOpen ? (
-        <div className="wo-status-sheet">
+        <div ref={markOpening} className="wo-status-sheet">
           {/* A row hands focus back to the status button before it runs. */}
           <MenuReturnContext.Provider value={() => anchor.current}>
             <MenuList

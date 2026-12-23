@@ -59,8 +59,8 @@ describe("phone core buttons", () => {
       "default",
       normal,
     );
-    assert.equal(sec.backgroundColor, "#1B1E24");
-    assert.equal(sec.borderColor, "rgba(255, 255, 255, 0.16)");
+    assert.equal(sec.backgroundColor, "#1C2433");
+    assert.equal(sec.borderColor, "#4A566C");
   });
 
   it("labels Primary in white and Secondary in ink, both schemes", () => {
@@ -90,7 +90,7 @@ describe("phone core buttons", () => {
     assert.equal(
       buttonLook(humTheme.dark, "dark", "primary", "focus-visible", normal)
         .focusRing,
-      "#60A5FA",
+      "#9CB6FF",
     );
   });
 
@@ -114,7 +114,7 @@ describe("phone inputs", () => {
     assert.equal(inputLook(humTheme.light, "error").errorColor, "#D73431");
     assert.equal(inputLook(humTheme.dark, "error").borderColor, "#FEA69C");
     assert.equal(inputLook(humTheme.light, "default").minHeight, 44);
-    assert.equal(inputLook(humTheme.light, "default").borderColor, "#7C8089");
+    assert.equal(inputLook(humTheme.light, "default").borderColor, "#838EA3");
   });
 });
 

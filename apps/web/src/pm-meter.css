@@ -117,7 +117,7 @@
   text-align: left;
   vertical-align: top;
 }
-.pm-preview-table th {
+.pm-preview-table tbody th {
   color: var(--text-secondary);
   font-weight: 400;
 }

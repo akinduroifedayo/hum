@@ -44,7 +44,7 @@
   height: var(--select-chip-height);
   box-sizing: border-box;
   padding: 0 var(--select-inset) 0 var(--compact-gutter);
-  border: var(--hairline-width) solid var(--border-strong);
+  border: var(--hairline-width) solid var(--border-control);
   border-radius: var(--radius-md);
   background: var(--bg-sheet);
   color: var(--text-secondary);
@@ -125,9 +125,8 @@
 }
 /* Neutral selection, as every tray row: the sheet lifts it, no signal colour. */
 .person-row[aria-current="true"] {
-  background: var(--bg-sheet);
-  border-color: var(--border-hairline);
-  box-shadow: var(--shadow-sheet);
+  background: var(--signal-focus-bg);
+  border-color: transparent;
 }
 .person-row:focus-visible {
   outline: var(--focus-width) solid var(--focus-ring);
@@ -1027,13 +1026,14 @@
   position: sticky;
   top: 0;
   z-index: 2;
-  background: var(--bg-sheet);
 }
 .people-role-matrix :is(th[scope="row"], th[scope="col"]:first-child) {
   position: sticky;
   inset-inline-start: 0;
-  background: var(--bg-sheet);
   border-inline-end: 1px solid var(--border-hairline);
+}
+.people-role-matrix th[scope="row"] {
+  background: var(--bg-sheet);
 }
 .people-role-matrix th[scope="col"]:first-child {
   z-index: 3;
@@ -1075,7 +1075,7 @@
 }
 @media (hover: hover) {
   .people-role-matrix tbody tr:hover > :is(th[scope="row"], td) {
-    background: var(--tab-current-bg);
+    background: var(--bg-elevated);
   }
 }
 

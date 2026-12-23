@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
   type Action,
@@ -28,7 +29,6 @@ import { workOrdersCopy } from "../src/work-orders-copy.ts";
 import {
   activityNote,
   backIntroOf,
-  cardDayAndShift,
   createInput,
   defaultOrderDisplay,
   detailAfter,
@@ -255,11 +255,24 @@ describe("a role that can't read work orders", () => {
   it("shows a Requester a plain note naming the site, not a load error", () => {
     const as = (role: Role) => ({ ...sampleSession, rolesAt: { D02: [role] } });
     assert.deepEqual(noReadOf(as("Requester")), {
-      title: "No work orders to show",
-      body: "Your role at Dallas Plant 02 doesn’t include work orders.",
+      title: "Your role at Dallas Plant 02 doesn’t include work orders.",
+      body: "Ask an Admin for a role that reads site records.",
     });
     for (const role of ["Viewer", "Technician", "Planner"] as const)
       assert.equal(noReadOf(as(role)), null, role);
+  });
+
+  it("gives them one line, who can help and the way to Home (#1345)", () => {
+    const read = (file: string) =>
+      readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
+    assert.match(
+      read("work-orders/WorkOrdersPage.tsx"),
+      /<main className="shell-sheet is-washed wo-no-access">\s*<h1 [^>]*>\{noRead\.title\}<\/h1>\s*<p [^>]*>\{noRead\.body\}<\/p>\s*<button\s+type="button"\s+className="hum-btn hum-btn--primary"\s+onClick=\{onHome\}\s*>\s*\{t\("web\.orderPage\.goHome"\)\}\s*<\/button>\s*<\/main>/,
+    );
+    assert.match(
+      read("shell/Shell.tsx"),
+      /<WorkOrdersPage\s[\s\S]{0,400}?onHome=\{returnHome\}/,
+    );
   });
 });
 
@@ -1232,8 +1245,6 @@ describe("assignment and scheduling (#157; WO rules 7 and 8, #144 Plan block)", 
         listPlanCells(legacy, view).dayAndShift,
         "Needs a day and shift",
       );
-      assert.equal(cardDayAndShift(legacy, shifts), "Needs a day and shift");
-      assert.equal(cardDayAndShift(order({ status: "planned" }), shifts), null);
       const scheduled = day({ status: "scheduled" });
       assert.deepEqual(
         planErrors(

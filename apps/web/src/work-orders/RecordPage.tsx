@@ -9,7 +9,6 @@ import {
   useRef,
   useSyncExternalStore,
 } from "react";
-import { lookIsNext } from "../look.ts";
 import { readinessCopy } from "../readiness-copy.ts";
 import { recordPageCopy as words } from "../record-page-copy.ts";
 import {
@@ -122,7 +121,7 @@ export function LeadAction({
         {words.startTimer}
       </button>
     );
-  const waits = button === "startBlocked" && lookIsNext();
+  const waits = button === "startBlocked";
   return (
     <button
       ref={buttonRef}
@@ -147,7 +146,7 @@ export function NextStepBlock({
   onReview,
 }: {
   block: LeadBlock;
-  /** The new look's running timer. */
+  /** The running timer. */
   timer?: ReturnType<typeof leadTimerOf>;
   checks: readonly ReadinessCheckName[];
   onReview: () => void;
@@ -161,11 +160,8 @@ export function NextStepBlock({
     ...(timer?.canStop ? (["stopTimer"] as const) : []),
   ];
   return (
-    <section
-      className={`wo-lead${block.lifted ? " lift" : ""}`}
-      aria-labelledby={headingId}
-    >
-      <h2 id={headingId} className="hum-type-meta wo-lead-eyebrow">
+    <section className="wo-lead" aria-labelledby={headingId}>
+      <h2 id={headingId} className="hum-type-meta">
         {words.nextStep}
       </h2>
       {checks.length ? (

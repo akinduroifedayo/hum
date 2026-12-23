@@ -64,7 +64,6 @@ import {
   useCommentThread,
   type WebThread,
 } from "../comments/Thread.tsx";
-import { lookIsNext } from "../look.ts";
 import {
   type RequestWayIn,
   type WayInLink,
@@ -279,7 +278,7 @@ export function useRecordActivity(
     },
     retry: () => {
       setReloads((n) => n + 1);
-      if (lookIsNext() && thread?.failed) thread.reload();
+      if (thread?.failed) thread.reload();
     },
     onOpenTrail:
       onOpenTrail && table !== "pm"
@@ -517,10 +516,7 @@ export function RecordActivity({
   const thread = activity.thread;
   // When both reads fail, one failure shows, with one Try again for both.
   const bothFailed =
-    lookIsNext() &&
-    state.status === "failed" &&
-    !!thread?.failed &&
-    !thread.rows;
+    state.status === "failed" && !!thread?.failed && !thread.rows;
   const showComments =
     thread && !bothFailed && (kind === null || kind === "Comments");
   const combined = commentActivity(

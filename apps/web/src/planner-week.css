@@ -231,14 +231,15 @@
 
 .pw-backlog-search {
   width: 100%;
-  height: 34px;
+  height: 32px;
   padding: 0 var(--space-sm) 0 32px;
-  border: 1px solid var(--border-hairline);
+  border: 1px solid var(--border-control);
   font-family: var(--font-sans);
   border-radius: var(--radius-md);
   background: var(--bg-sheet);
   color: var(--text-primary);
   font-size: 13px;
+  line-height: 18px;
 }
 
 .pw-backlog-list {
@@ -1323,22 +1324,33 @@
   .pw-body > .pw-backlog {
     animation: pw-slide var(--duration-morph) var(--ease-out);
   }
-  .pw-day-load > span {
-    transition: width var(--duration-morph) var(--ease-out);
-  }
   .quick-trigger {
     transition:
       background-color var(--duration-press) var(--ease-out),
       transform var(--duration-press) var(--ease-out);
   }
   .quick-trigger:active {
-    transform: scale(0.98);
+    transform: scale(var(--press-scale));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quick-panel:popover-open {
+    animation: pw-fade-in var(--duration-fade) var(--ease-out);
+  }
+}
+/* From the keyboard it is instant. This stays after the reduced motion block, whose fade weighs the same. */
+.quick-panel[data-instant] {
+  animation: none;
+}
+@keyframes pw-fade-in {
+  from {
+    opacity: 0;
   }
 }
 @keyframes pw-appear {
   from {
     opacity: 0;
-    transform: scale(0.975);
+    transform: scale(0.95);
   }
 }
 @keyframes pw-slide {
@@ -1397,11 +1409,6 @@
 .pw-forecast[data-over] span:first-child {
   background: var(--signal-redline-text);
 }
-@media (prefers-reduced-motion: no-preference) {
-  .pw-forecast span {
-    transition: width var(--duration-morph) var(--ease-out);
-  }
-}
 
 .pw-week-label {
   display: flex;
@@ -1413,7 +1420,6 @@
 .pw-week-label .pw-week-stepper {
   gap: 0;
   border-color: var(--border-hairline);
-  box-shadow: 0 1px 2px var(--border-hairline);
   background: var(--bg-sheet);
 }
 .pw-week-stepper .quick-trigger {
@@ -1465,8 +1471,10 @@
   font-weight: 550;
 }
 .pw-head-controls > .hum-btn[aria-expanded="true"] {
-  box-shadow: none;
   border-color: transparent;
+}
+.pw-head-controls > .hum-btn[aria-expanded="true"]:where(:not(:focus-visible)) {
+  box-shadow: none;
 }
 .pw-week-label + .hum-badge {
   margin-left: 0;
@@ -1475,7 +1483,6 @@
   max-width: 190px;
 }
 .pw-filters .audit-chip {
-  min-height: 34px;
   border-radius: 8px;
 }
 .pw-summary-total .pw-ratio-hero {
@@ -1604,8 +1611,7 @@
 .pw-body > .pw-backlog .pw-backlog-card {
   padding: 13px;
   gap: 6px;
-  border-radius: 11px;
-  box-shadow: 0 1px 2px var(--border-hairline);
+  border-radius: var(--radius-sheet);
 }
 .pw-backlog-card .pw-card-title {
   font: 600 14px / 1.35 var(--font-sans);

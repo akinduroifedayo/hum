@@ -23,7 +23,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/table.tsx";
-import { lookIsNext } from "../look.ts";
 import { useModalDialog } from "../modal-dialog.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { TryAgain } from "../shell/States.tsx";
@@ -42,29 +41,14 @@ export function PartKit({
   const service = host.source.kit;
   if (!service) return null;
   if ("error" in service.result) {
-    if (lookIsNext() && service.result.error === "failed")
+    if (service.result.error === "failed")
       return host.source.failed ? null : (
         <div className="nq-panel-failed" role="alert">
           <p>{kitWords.failed}</p>
           {host.online ? <TryAgain onClick={host.source.refresh} /> : null}
         </div>
       );
-    return (
-      <p role="status">
-        {service.result.error === "unavailable"
-          ? kitWords.unavailable
-          : kitWords.failed}{" "}
-        {service.result.error === "failed" && host.online && (
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            onClick={host.source.refresh}
-          >
-            {kitWords.refresh}
-          </button>
-        )}
-      </p>
-    );
+    return <p role="status">{kitWords.unavailable}</p>;
   }
 
   const kit = service.result.kit;
@@ -119,58 +103,22 @@ export function PartKit({
         </div>
       )}
       {verified && (
-        <p className="wo-check-state is-met">
+        <p className="wo-check-state">
           <Icon id="check-circle" size={16} />
           {verified}
         </p>
       )}
-      {(!compact || expanded) &&
-        (lookIsNext() ? (
-          <PickTable
-            kit={kit}
-            catalog={host.source.catalog}
-            onPick={
-              canWrite
-                ? (id) => show(new PartKitEditor(pickDraft(kit, id)))
-                : undefined
-            }
-          />
-        ) : (
-          view.placements.map((placement) => (
-            <div className="wo-kit-bin" key={placement.id}>
-              <h4>{placement.name}</h4>
-              {placement.rows.map((row) => (
-                <div className="wo-kit-row" key={row.id}>
-                  <div>
-                    <strong>{row.name}</strong>
-                    <p aria-live="polite">
-                      {row.shortage > 0 && (
-                        <span className="wo-needs-schedule">
-                          <Icon id="warning" size={14} />{" "}
-                        </span>
-                      )}
-                      {kitWords.progress(row.held, row.picked, row.shortage)}
-                    </p>
-                  </div>
-                  {canWrite && row.held > 0 ? (
-                    <button
-                      type="button"
-                      className="hum-btn hum-btn--secondary"
-                      aria-label={kitWords.openPick(row.name, row.bin)}
-                      onClick={() =>
-                        show(new PartKitEditor(pickDraft(kit, row.id)))
-                      }
-                    >
-                      {kitWords.pick}
-                    </button>
-                  ) : row.held === 0 && row.shortage === 0 && row.picked > 0 ? (
-                    <span>{kitWords.picked}</span>
-                  ) : null}
-                </div>
-              ))}
-            </div>
-          ))
-        ))}
+      {(!compact || expanded) && (
+        <PickTable
+          kit={kit}
+          catalog={host.source.catalog}
+          onPick={
+            canWrite
+              ? (id) => show(new PartKitEditor(pickDraft(kit, id)))
+              : undefined
+          }
+        />
+      )}
       {view.split && (
         <div>
           <strong>{kitWords.split}</strong>
@@ -192,7 +140,7 @@ export function PartKit({
       {canWrite && !kit.kit_marked_ready && (
         <button
           type="button"
-          className={`hum-btn hum-btn--${lookIsNext() ? "secondary" : "primary"}`}
+          className="hum-btn hum-btn--secondary"
           disabled={view.blockers.length > 0}
           onClick={() => show(new PartKitEditor(readyDraft(kit)))}
         >
@@ -227,7 +175,7 @@ export function PartKit({
   );
 }
 
-/** The new look's pick list: the parts table's rows in bin order, each with its pick at the end. */
+/** The pick list: the parts table's rows in bin order, each with its pick at the end. */
 function PickTable({
   kit,
   catalog,

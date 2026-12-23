@@ -112,6 +112,8 @@
 .auth-sheet .auth-input,
 .auth-sheet .auth-primary {
   min-height: 40px;
+}
+.auth-sheet .auth-input {
   font-size: 14px;
 }
 .auth-input {
@@ -432,6 +434,8 @@
   .auth-sheet .auth-input,
   .auth-sheet .auth-primary {
     min-height: 44px;
-    font-size: 16px;
+  }
+  .auth-sheet .auth-input {
+    font-size: 15px;
   }
 }

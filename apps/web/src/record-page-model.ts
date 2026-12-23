@@ -196,7 +196,6 @@ export interface LeadBlock {
   sentence: string;
   button: LeadButton | null;
   blockedReason: string | null;
-  lifted: boolean;
 }
 
 function leadButtonOf(
@@ -231,11 +230,10 @@ export function leadBlockOf(
     sentence,
     button,
     blockedReason: button === "startBlocked" ? blockedReasonOf(lead) : null,
-    lifted: lead.kind === "inProgress" && myTimer?.running === true,
   };
 }
 
-/** What the new look's `Next step` row shows of the person's running timer. */
+/** What the `Next step` row shows of the person's running timer. */
 export function leadTimerOf(
   row: LeadBlock | null,
   timer: { runningFor: string | null; canStop: boolean } | null,
@@ -341,25 +339,6 @@ export function stripColumnsOf({
 
 export type OpenedFrom = "list" | "elsewhere";
 
-export function crumbOf({
-  from,
-  view,
-  counts,
-  status,
-}: {
-  from: OpenedFrom;
-  view: WorkOrderView;
-  counts: Record<WorkOrderView, number>;
-  status: WorkOrderStatus;
-}): { view: WorkOrderView; label: string } {
-  const shown: WorkOrderView =
-    from === "list" ? view : isLocked(status) ? "closed" : "open";
-  return {
-    view: shown,
-    label: words.crumbView(words.views[shown], counts[shown]),
-  };
-}
-
 /**
  * Whether Hum settled a late entry on the open work order since the last look.
  * An accept can reopen it after its page was read, so the page reads it again.
@@ -401,7 +380,7 @@ export type RecordSection =
   | "documents"
   | "media";
 
-/** The new look's order of a work order's panels, by what the job needs next. */
+/** The order of a work order's panels, by what the job needs next. */
 export function recordSectionsOf({
   status,
   closing,

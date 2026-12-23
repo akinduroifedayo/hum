@@ -27,7 +27,7 @@ const checklist = read("work-orders/ChecklistSection.tsx");
 const parts = read("work-orders/PartsRequired.tsx");
 const kit = read("work-orders/PartKit.tsx");
 const skeleton = read("work-orders/RecordSkeleton.tsx");
-const css = read("look-work-orders.css");
+const css = read("work-orders.css");
 
 const all: readonly RecordSection[] = [
   "bin",
@@ -50,7 +50,7 @@ const order = (
   checks = 3,
 ) => recordSectionsOf({ status, closing: false, checks, unmet });
 
-describe("The new record's order", () => {
+describe("The record's order", () => {
   it("starts a job that isn't started with the problem and its checks", () => {
     for (const status of ["approved", "planned", "scheduled"] as const)
       assert.deepEqual(order(status, 2).slice(0, 5), [
@@ -240,8 +240,8 @@ describe("The person's running timer", () => {
     assert.equal(leadTimerOf(row("in_progress", stopped), stopped), null);
   });
 
-  it("belongs to the new look and opens today's stop step", () => {
-    assert.match(page, /next && !startOnChecks \? leadTimerOf\(/);
+  it("isn't drawn on checks to start, and opens the stop step", () => {
+    assert.match(page, /const leadTimer = !startOnChecks \? leadTimerOf\(/);
     assert.match(page, /onStopTimer=\{\(\) => openTimeEntry\("stop"\)\}/);
   });
 });
@@ -341,9 +341,8 @@ describe("The step being answered", () => {
     assert.equal(stepToAnswer([], "gone"), null);
   });
 
-  it("folds the other steps only in the new look, never over typed text", () => {
+  it("folds the other steps, never over typed text", () => {
     assert.match(checklist, /if \(onOpen && draft === ""\)/);
-    assert.match(checklist, /const next = lookIsNext\(\)/);
   });
 });
 
@@ -356,28 +355,29 @@ describe("Typing on a record that isn't saved", () => {
     assert.equal(unsavedDraft(), null);
   });
 
-  it("is held for a comment and a checklist answer behind the switch", () => {
+  it("is held for a comment, a checklist answer and a step title", () => {
     assert.match(panels, /useUnsavedDraft\("record", typed\)/);
     assert.match(panels, /onDraftChange=\{setTyped\}/);
-    const held = checklist.match(/useUnsavedDraft\("record",[^;]*/g) ?? [];
-    assert.equal(held.length, 2);
-    for (const hold of held) assert.match(hold, /lookIsNext\(\) &&/);
+    // What each hold does is tested in checklist-guards-1345.
+    assert.deepEqual(checklist.match(/useUnsavedDraft\([^;]*;/g), [
+      'useUnsavedDraft("record", draft !== "");',
+      'useUnsavedDraft("record", !nested && titleTyped);',
+    ]);
   });
 });
 
-describe("The new record page", () => {
-  it("keeps the breadcrumb for the shipped look", () => {
+describe("The record page", () => {
+  it("goes back to the list or to the page it was opened from", () => {
+    assert.match(page, /onClick=\{cameFrom \? cameFrom\.onBack : backToList\}/);
     assert.match(
       page,
-      /backToList"\)\}\s*<\/button>\s*\)\s*\) : \(\s*<nav aria-label=\{words\.breadcrumb\}/,
+      /\{cameFrom \? cameFrom\.label : t\("web\.orderPage\.backToList"\)\}/,
     );
   });
 
   it("puts Raise follow-up in More", () => {
-    assert.match(
-      page,
-      /next \|\| inMenu\.includes\("followUp"\) \? raiseFollowUp/,
-    );
+    const more = page.slice(page.indexOf("const moreMenu ="));
+    assert.match(more.slice(0, 900), /onFollowUp=\{raiseFollowUp\}/);
   });
 
   it("keeps adding a step and templates in one menu", () => {
@@ -386,10 +386,7 @@ describe("The new record page", () => {
       checklist.indexOf("</Menu>"),
     );
     assert.match(menu, /newStep[\s\S]*useTemplate/);
-    assert.match(
-      checklist,
-      /panel === null && !lookIsNext\(\) \? \(\s*<div className="cl-add"/,
-    );
+    assert.doesNotMatch(checklist, /className="cl-(add|head-actions)"/);
   });
 
   it("opens the comment field from its link and gives focus back after", () => {
@@ -400,7 +397,7 @@ describe("The new record page", () => {
   it("puts Catalogue parts used below the close-out form", () => {
     assert.match(
       page,
-      /next \? \(\s*<>\s*\{closeOut\}\s*\{partsUsed\}\s*<\/>\s*\) : \(\s*<>\s*\{partsUsed\}\s*\{closeOut\}/,
+      /closeOut=\{\s*<>\s*\{closeOut\}\s*\{partsUsed\}\s*<\/>\s*\}/,
     );
   });
 
@@ -432,24 +429,21 @@ describe("The new record page", () => {
       order,
       order.toSorted((a, b) => a - b),
     );
-    assert.match(kit, /lookIsNext\(\) \? \(\s*<PickTable/);
+    assert.match(kit, /\(!compact \|\| expanded\) && \(\s*<PickTable/);
   });
 
   it("shows bars, not empty panels, while the next record loads", () => {
-    assert.match(
-      page,
-      /detail && order && !\(next && \(loading \|\| failed\)\) \? \(/,
-    );
-    assert.match(skeleton, /lookIsNext\(\) \? \(\s*<PanelSkeleton/);
-    assert.match(css, /\.hum-skeleton \{[^}]*animation: none/);
+    assert.match(page, /detail && order && !\(loading \|\| failed\) \? \(/);
+    assert.match(skeleton, /<PanelSkeleton columns=/);
+    // Bars stand still: no sheet gives a skeleton an animation (#796 rule).
+    assert.doesNotMatch(css, /skeleton[^{]*\{[^}]*animation: (?!none)/);
   });
 
   it("says a record or part didn't load, and offers no action on it", () => {
     assert.match(
       page,
-      /\{order && !\(next && failed\) \? \(\s*<div className="wo-actions"/,
+      /\{order && !failed \? \(\s*<div className="wo-actions"/,
     );
-    assert.match(page, /onBack=\{next \? null : backToList\}/);
     for (const part of [parts, kit])
       assert.match(part, /className="nq-panel-failed" role="alert"/);
   });
@@ -462,11 +456,11 @@ describe("The new record page", () => {
     assert.match(page, /justStarted \? " is-starting" : ""/);
     assert.match(
       css,
-      /\.is-starting \.wo-lead \{\s*animation: next-fade-in 200ms/,
+      /\.is-starting \.wo-lead \{\s*animation: shell-fade-in 200ms/,
     );
     assert.match(
       css,
-      /\.is-folding > \.wo-plan-head \{\s*animation: next-fade-in 120ms/,
+      /\.is-folding > \.wo-plan-head \{\s*animation: shell-fade-in 120ms/,
     );
     assert.match(css, /prefers-reduced-motion: reduce[\s\S]*150ms/);
   });

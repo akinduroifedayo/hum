@@ -1,7 +1,6 @@
 import { t } from "@hum/i18n/web";
 import { readinessCopy } from "./readiness-copy.ts";
 import { holdCopy } from "./work-order-hold-copy.ts";
-import { workOrdersCopy } from "./work-orders-copy.ts";
 
 export const recordPageCopy = {
   nextStep: t("web.record-page.nextStep"),
@@ -16,12 +15,6 @@ export const recordPageCopy = {
   startWork: t("web.record-page.startWork"),
   startTimer: holdCopy.startTimer,
   startHeld: readinessCopy.startHeld,
-  views: {
-    open: workOrdersCopy.open,
-    closed: workOrdersCopy.closedAndCancelled,
-  },
-  crumbView: (view: string, n: number) =>
-    t("web.record-page.crumbView", { view, n }),
   previous: t("web.record-page.previous"),
   next: t("web.record-page.next"),
 } as const;

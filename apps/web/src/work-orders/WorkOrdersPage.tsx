@@ -6,7 +6,6 @@ import type {
 } from "@hum/session";
 import {
   type Action,
-  checkList,
   closeOutMay,
   closeOutRole,
   confirmForCandidates,
@@ -40,7 +39,6 @@ import {
   priorities,
   type ReadinessCheckName,
   readinessCheckLabels,
-  readinessCount,
   reservationAccess,
   routeProgress,
   type Session,
@@ -49,10 +47,8 @@ import {
   siteDayTime,
   siteStepTime,
   siteToday,
-  stepperOf,
   type TimeEntryInput,
   unmetChecks,
-  urgencyLabels,
   type WorkOrder,
   type WorkOrderDetail,
   type WorkSubType,
@@ -75,14 +71,6 @@ import {
   useState,
 } from "react";
 import { Badge } from "@/badge.tsx";
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemGroup,
-  ItemTitle,
-} from "@/item.tsx";
 import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
 import {
   type KeptChoices,
@@ -96,11 +84,7 @@ import {
   ChipMenuRows,
   MenuOption,
 } from "../audit/AuditTrailPage.tsx";
-import {
-  RecordActivity,
-  type RecordActivityState,
-  useRecordActivity,
-} from "../audit/RecordActivity.tsx";
+import { useRecordActivity } from "../audit/RecordActivity.tsx";
 import {
   checklistBlock,
   stateOf as checklistStateOf,
@@ -110,7 +94,7 @@ import {
 } from "../checklist-model.ts";
 import { draftConfirmation, draftOpen } from "../close-out-draft-model.ts";
 import { closeOutTimeRows } from "../close-out-model.ts";
-import { FieldMark, OpenClashes } from "../conflicts/FieldReview.tsx";
+import { FieldMark } from "../conflicts/FieldReview.tsx";
 import { RecordProposals } from "../conflicts/RecordProposals.tsx";
 import {
   ReviewBadge,
@@ -121,7 +105,6 @@ import {
   type CostParts,
   CostSection,
   CostStack,
-  CostStrip,
 } from "../cost/CostSection.tsx";
 import { createCostApi } from "../cost-api.ts";
 import { WorkOrderDocuments } from "../documents/WorkOrderDocuments.tsx";
@@ -130,7 +113,6 @@ import { createGuestsApi } from "../guest-api.ts";
 import { ShortagePurchaseDialog } from "../LivePurchaseDraft.tsx";
 import { AssetPicture } from "../locations/AssetPicture.tsx";
 import { AssetStatePill } from "../locations/AssetStatePill.tsx";
-import { lookIsNext } from "../look.ts";
 import { mediaCopy } from "../media-copy.ts";
 import {
   closeWaits,
@@ -142,20 +124,14 @@ import {
 import { PartIssues } from "../parts/PartIssues.tsx";
 import type { PartsApi } from "../parts-api.ts";
 import { copyText } from "../people/CopyLink.tsx";
-import { BreakInPill } from "../planner/BreakIn.tsx";
 import { PlannerWeekPage } from "../planner/PlannerWeekPage.tsx";
 import { provenancePoints } from "../pm-meter-copy.ts";
 import { LeaveDialog } from "../priority/PrioritySettingsPage.tsx";
 import { readinessCopy } from "../readiness-copy.ts";
-import {
-  mayChooseChecks,
-  readinessRows,
-  startPrompt,
-} from "../readiness-model.ts";
+import { startPrompt } from "../readiness-model.ts";
 import {
   barPrimaryOf,
   blockedReasonOf,
-  crumbOf,
   focusAfterResume,
   headerOf,
   lastOrderOn,
@@ -170,7 +146,6 @@ import {
   type RecordSection,
   recordLayoutOf,
   recordSectionsOf,
-  templateWeight,
 } from "../record-page-model.ts";
 import { seesRequesterAddress } from "../request-view-model.ts";
 import {
@@ -187,7 +162,7 @@ import {
   TryAgain,
 } from "../shell/States.tsx";
 import type { ToastAction } from "../shell/Toast.tsx";
-import { isFilterShortcut, type Layout } from "../shell-model.ts";
+import { type Layout } from "../shell-model.ts";
 import { statesCopy } from "../states-copy.ts";
 import { loadFailureBody } from "../states-model.ts";
 import type { TriageApi } from "../triage-api.ts";
@@ -208,8 +183,6 @@ import {
 import { mediaContentPath, type WorkOrdersApi } from "../work-orders-api.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
 import {
-  activityNote,
-  cardDayAndShift,
   clockTime,
   codeOf,
   costRefreshKey,
@@ -229,7 +202,6 @@ import {
   type OrderDisplay,
   planBlock,
   priorityChipText,
-  priorityHeader,
   type QueueFilters,
   queueOf,
   refusalReloads,
@@ -269,9 +241,6 @@ import {
   type WorkPlace,
 } from "./WorkOrderDialogs.tsx";
 
-const focusable =
-  'button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
-
 /** How often a drafting close-out is read again (#165). */
 const DRAFT_POLL_MS = 4000;
 
@@ -303,11 +272,9 @@ import {
   useRecordWidth,
 } from "./RecordPage.tsx";
 import {
-  BookingLines,
   ChecksPanel,
   MachinePanel,
   NeedsSchedule,
-  RailValue,
   RecordDetails,
   RecordTitle,
   type StartHere,
@@ -326,8 +293,6 @@ export interface WorkOrderChoices {
   filters: QueueFilters;
   dense: boolean;
   display: OrderDisplay;
-  wideQueue: boolean;
-  railTab: "details" | "activity";
   /** Activity's Kind. */
   kind: string | null;
   scroll: { list: number; queue: number };
@@ -377,6 +342,8 @@ export interface WorkOrdersPageProps {
   onRequestsOpened?: () => void;
   workOrdersOpening?: WorkOrdersOpening;
   onWorkOrdersOpened?: () => void;
+  /** The way on for a role that can't read work orders. */
+  onHome: () => void;
   onOpenAsset: (id: string) => void;
   /** Opens the PM a work order was made from (#518). */
   onOpenPm?: (id: string) => void;
@@ -429,6 +396,7 @@ export function WorkOrdersPage({
   onRequestsOpened,
   workOrdersOpening = false,
   onWorkOrdersOpened,
+  onHome,
   onOpenAsset,
   onOpenPm,
   sourceBack,
@@ -444,12 +412,11 @@ export function WorkOrdersPage({
   const site = currentSite(session);
   const compact = layout === "compact";
   const recordWidth = useRecordWidth();
-  const next = lookIsNext();
   const recordLayout = recordLayoutOf(
-    next && recordWidth === "mid" ? "single" : recordWidth,
+    recordWidth === "mid" ? "single" : recordWidth,
   );
   const pinned = recordLayout.leadButton === "bar";
-  const listBeside = next && (recordWidth === "wide" || recordWidth === "mid");
+  const listBeside = recordWidth === "wide" || recordWidth === "mid";
   const noRead = noReadOf(session);
   const reads = noRead === null;
   const [restored] = useState(() =>
@@ -547,7 +514,6 @@ export function WorkOrdersPage({
     revealGroups();
     setQuery(value);
   };
-  const [wideQueue, setWideQueue] = useState(restored?.wideQueue ?? false);
   const [resumeFocusFor, setResumeFocusFor] = useState<string | null>(null);
   const showFromList = useCallback((id: string) => {
     setOpenedFrom("list");
@@ -573,9 +539,6 @@ export function WorkOrdersPage({
   const [more, setMore] = useState(false);
   const [moving, setMoving] = useState(false);
   const [moveProblem, setMoveProblem] = useState<string | null>(null);
-  const [railTab, setRailTab] = useState<"details" | "activity">(
-    restored?.railTab ?? "details",
-  );
   const [nowIso, setNowIso] = useState(() => new Date().toISOString());
   const [holdReasons, setHoldReasons] = useState<readonly HoldReason[]>(
     defaultHoldReasons.reasons,
@@ -606,10 +569,8 @@ export function WorkOrdersPage({
   const guardTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const statusRef = useRef<HTMLButtonElement>(null);
   const returnTo = useRef<HTMLElement | null>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
   const recordBody = useRef<HTMLDivElement>(null);
-  const drawerRef = useRef<HTMLElement>(null);
-  const drawerId = useId();
+  const listRef = useRef<HTMLElement>(null);
   const railId = useId();
   const barReasonId = useId();
   const pinActionBar = useCallback((bar: HTMLDivElement | null) => {
@@ -823,8 +784,6 @@ export function WorkOrdersPage({
         filters,
         dense,
         display,
-        wideQueue,
-        railTab,
         kind: record?.kind ?? null,
         scroll: scrolled.current,
       },
@@ -920,44 +879,19 @@ export function WorkOrdersPage({
     setChosen([]);
     setFilters({ ...initialQueue, sort: filters.sort });
   };
-  const queueOpen = next ? listBeside : compact ? drawer.open : wideQueue;
-  const beside = next ? listBeside : !compact && wideQueue;
   useLayoutEffect(() => {
-    if (!selected) return;
-    const queue = drawerRef.current;
-    if (beside && queue) {
-      queue
-        .querySelector<HTMLElement>('[aria-current="true"].wo-card')
-        ?.scrollIntoView({ block: "nearest" });
-    }
-  }, [beside, selected]);
-  const wideRecord =
-    !next &&
-    !compact &&
-    reads &&
-    selected !== null &&
-    board !== "week" &&
-    !(triages && board === "requests");
-  useEffect(() => {
-    if (!wideRecord) return;
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey) return;
-      const target = e.target instanceof HTMLElement ? e.target : null;
-      if (!isFilterShortcut(e.key, target)) return;
-      setWideQueue(true);
-      requestAnimationFrame(() => filterRef.current?.focus());
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [wideRecord, filterRef]);
+    if (!selected || !listBeside) return;
+    listRef.current
+      ?.querySelector<HTMLElement>('[aria-current="true"].wo-card')
+      ?.scrollIntoView({ block: "nearest" });
+  }, [listBeside, selected]);
   const open = (id: string, from: OpenedFrom = "elsewhere") => {
-    if (next && selected !== null && from === "list") {
+    if (selected !== null && from === "list") {
       arrows.open(id);
       return;
     }
     setOpenedFrom(from);
     setSelected(id);
-    if (queueOpen && !beside) closeQueue();
   };
   const openFromList = (id: string) => open(id, "list");
   const returnOrderId = useRef<string | null>(null);
@@ -1249,7 +1183,7 @@ export function WorkOrdersPage({
       setNowIso(new Date().toISOString());
       setAnnouncement(holdCopy.timerStartedAnnouncement);
       // Start timer became Stop timer in the same row.
-      if (next && !pinned) setResumeFocusFor(order.id);
+      if (!pinned) setResumeFocusFor(order.id);
       return;
     }
     setMoveProblem(holdFailureMessage(result.error));
@@ -1289,40 +1223,6 @@ export function WorkOrdersPage({
     return result;
   };
 
-  const openQueue = () => {
-    if (compact) {
-      drawer.onOpen();
-      return;
-    }
-    setWideQueue(true);
-    requestAnimationFrame(() => filterRef.current?.focus());
-  };
-  const closeQueue = () => {
-    if (compact) drawer.onClose();
-    else setWideQueue(false);
-    triggerRef.current?.focus();
-  };
-  const onDrawerKey = (e: KeyboardEvent<HTMLElement>) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      closeQueue();
-      return;
-    }
-    if (beside || e.key !== "Tab" || !drawerRef.current) return;
-    const items = [
-      ...drawerRef.current.querySelectorAll<HTMLElement>(focusable),
-    ];
-    const first = items[0];
-    const last = items.at(-1);
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault();
-      last?.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first?.focus();
-    }
-  };
-
   const mayCreate = may("planWorkOrders");
   const reviewing = dialog === null && mayCreate ? review : undefined;
   const dialogs = (
@@ -1356,15 +1256,16 @@ export function WorkOrdersPage({
 
   if (noRead)
     return (
-      <main className="shell-sheet wo-list-sheet is-washed">
-        <header className="wo-list-head">
-          <h1 className="hum-type-title-page">{words.workOrders}</h1>
-        </header>
-        <div className="wo-empty">
-          <Icon id="doc" size={24} />
-          <h2 className="hum-type-title-section">{noRead.title}</h2>
-          <p className="hum-type-body">{noRead.body}</p>
-        </div>
+      <main className="shell-sheet is-washed wo-no-access">
+        <h1 className="hum-type-title-page">{noRead.title}</h1>
+        <p className="hum-type-body">{noRead.body}</p>
+        <button
+          type="button"
+          className="hum-btn hum-btn--primary"
+          onClick={onHome}
+        >
+          {t("web.orderPage.goHome")}
+        </button>
       </main>
     );
 
@@ -1540,7 +1441,6 @@ export function WorkOrdersPage({
                     <MenuItem
                       id="split"
                       onAction={() => {
-                        setWideQueue(true);
                         openFromList(w.id);
                       }}
                     >
@@ -1577,7 +1477,6 @@ export function WorkOrdersPage({
                   : () => {
                       const first = register.orders[0];
                       if (!first) return;
-                      setWideQueue(true);
                       openFromList(first.id);
                     }
               }
@@ -1619,7 +1518,7 @@ export function WorkOrdersPage({
       </>
     );
 
-  const tray = next ? (
+  const tray = (
     <QueuePane
       list={list}
       rows={{
@@ -1660,27 +1559,6 @@ export function WorkOrdersPage({
       onNew={mayCreate ? () => openDialog({ kind: "new" }) : undefined}
       onTable={backToList}
       onRetry={reload}
-    />
-  ) : (
-    <Queue
-      boardSwitch={boardSwitch(null)}
-      siteName={site.name}
-      rows={register.orders}
-      narrowed={narrowed}
-      clear={clearQueue}
-      breakIn={breakIn}
-      counts={listed}
-      shown={shown}
-      query={query}
-      selected={selected}
-      filterRef={filterRef}
-      placeCode={placeCode}
-      isStopped={isStopped}
-      plan={plan}
-      onShow={setShown}
-      onQuery={searchQueue}
-      onOpen={openFromList}
-      onClose={closeQueue}
     />
   );
   // Start, Complete and confirm-for count every role the person holds,
@@ -1868,21 +1746,12 @@ export function WorkOrdersPage({
       ? () => openDialog({ kind: "edit", id: order.id })
       : undefined;
   const showActivity = () => {
-    setRailTab("activity");
     requestAnimationFrame(() => {
-      const activity = next
-        ? document.getElementById(`${railId}-activity`)
-        : null;
-      if (activity) {
-        activity.scrollIntoView({ block: "start" });
-        activity.focus({ preventScroll: true });
-        return;
-      }
-      const railBox = document.getElementById(railId);
-      railBox?.scrollIntoView({ block: "start" });
-      railBox
-        ?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')
-        ?.focus({ preventScroll: true });
+      const activity =
+        document.getElementById(`${railId}-activity`) ??
+        document.getElementById(railId);
+      activity?.scrollIntoView({ block: "start" });
+      activity?.focus({ preventScroll: true });
     });
   };
   const panelOpen = order !== null && confirmingFor === order.id;
@@ -1916,7 +1785,7 @@ export function WorkOrdersPage({
       reopenable ||
       holdPanel?.canResume === true,
     online,
-    loading: loading || (next && failed),
+    loading: loading || failed,
   });
   const shownBlock = header.lead === "shown" ? block : null;
   const barPrimary =
@@ -1950,9 +1819,9 @@ export function WorkOrdersPage({
     heading?.focus({ preventScroll: true });
     heading?.scrollIntoView({ block: "start" });
   }
-  // The new look puts Start on the checks it waits for.
+  // Start sits on the checks it waits for.
   const startOnChecks =
-    next && lead.kind === "notStarted" && order !== null
+    lead.kind === "notStarted" && order !== null
       ? order.readiness.length > 0
       : false;
   const startButton = header.lead === "none" ? null : (block?.button ?? null);
@@ -1963,8 +1832,7 @@ export function WorkOrdersPage({
           blockedReason: block?.blockedReason ?? null,
         }
       : null;
-  const leadTimer =
-    next && !startOnChecks ? leadTimerOf(shownBlock, myTimer) : null;
+  const leadTimer = !startOnChecks ? leadTimerOf(shownBlock, myTimer) : null;
   const leadSlot = startOnChecks ? null : header.lead === "skeleton" ? (
     <span className="hum-skeleton wo-skel-lead" aria-hidden="true" />
   ) : shownBlock ? (
@@ -2046,7 +1914,7 @@ export function WorkOrdersPage({
         />
       </div>
     ) : null;
-  const rail = !order ? null : next ? (
+  const rail = !order ? null : (
     <RecordDetails
       id={railId}
       record={record}
@@ -2064,66 +1932,40 @@ export function WorkOrdersPage({
       offline={!online}
       onActivity={showActivity}
     />
-  ) : (
-    <WorkOrderRail
-      id={railId}
-      record={record}
-      order={order}
-      schedule={closing ? null : planBlock(order, plan)}
-      given={detail ? humPriority(detail) : null}
-      subTypes={subTypes}
-      tab={railTab}
-      timeZone={site.time_zone}
-      placeText={placeText(order)}
-      assetRetired={selectedAsset?.state === "retired"}
-      onTab={setRailTab}
-      inColumn={recordLayout.tabs === "column"}
-    />
   );
-  const title =
-    next && order ? (
-      <RecordTitle
-        order={order}
-        detail={detail}
-        breakIn={breakIn.has(order.id)}
-        timeZone={site.time_zone}
-        onActivity={showActivity}
-      />
-    ) : next && loading ? (
-      <TitleSkeleton />
-    ) : null;
+  const title = order ? (
+    <RecordTitle
+      order={order}
+      detail={detail}
+      breakIn={breakIn.has(order.id)}
+      timeZone={site.time_zone}
+      onActivity={showActivity}
+    />
+  ) : loading ? (
+    <TitleSkeleton />
+  ) : null;
   const titleInHeader = recordLayout.actionsRow === "crumbs";
   const offlineNote =
     !online && order !== null && !isLocked(order.status) && !closing;
 
-  const crumb = order
-    ? crumbOf({
-        from: openedFrom,
-        view: shown,
-        counts: { open: listed.open, closed: listed.closed },
-        status: order.status,
-      })
-    : null;
   const pager =
     order && recordLayout.pager
       ? pagerOf(listOrders, order.id, listBeside ? "list" : openedFrom)
       : null;
   const menuEdit = inMenu.includes("edit") ? editOrder : undefined;
-  const menuFollowUp =
-    next || inMenu.includes("followUp") ? raiseFollowUp : undefined;
   const moreMenu =
     order &&
     (mayChangePriority(order, may) ||
       planning ||
       menuEdit ||
-      menuFollowUp ||
+      raiseFollowUp ||
       onAsk) ? (
       <MoreMenu
         isOpen={more}
         onOpenChange={setMore}
         onEdit={menuEdit}
         editDisabled={!online}
-        onFollowUp={menuFollowUp}
+        onFollowUp={raiseFollowUp}
         onAssign={
           planning
             ? () => openDialog({ kind: "plan", id: order.id })
@@ -2141,118 +1983,34 @@ export function WorkOrdersPage({
 
   return (
     <>
-      {next ? null : (
-        <div
-          className={`tray-scrim${queueOpen && !beside ? " is-open" : ""}`}
-          aria-hidden="true"
-          onClick={closeQueue}
-        />
-      )}
-      {next && !listBeside ? null : (
+      {listBeside ? (
         <aside
-          ref={drawerRef}
-          id={drawerId}
-          className={
-            beside
-              ? "shell-tray wo-tray is-beside"
-              : `shell-tray wo-tray is-drawer${queueOpen ? " is-open" : ""}`
-          }
-          {...(beside ? {} : { role: "dialog", "aria-modal": true })}
+          ref={listRef}
+          className="shell-tray wo-tray is-beside"
           aria-label={words.queueLabel(site.name)}
-          inert={!queueOpen}
-          onKeyDown={next ? undefined : onDrawerKey}
         >
           {tray}
         </aside>
-      )}
+      ) : null}
       <main className="shell-sheet wo-sheet wo-record-sheet">
         <header className="sheet-head wo-head">
-          {next ? null : (
+          {listBeside && !cameFrom ? null : (
             <button
-              ref={triggerRef}
               type="button"
-              className="hum-btn hum-btn--secondary sheet-tray-button"
-              aria-description={beside ? words.closeQueue : words.openQueue}
-              aria-expanded={queueOpen}
-              aria-controls={drawerId}
-              onClick={beside ? closeQueue : openQueue}
+              className="nq-link nq-back"
+              onClick={cameFrom ? cameFrom.onBack : backToList}
             >
-              <Icon id="doc" size={14} />
-              {words.queueButton(register.orders.length)}
+              <Icon id="chevron-right" size={16} />
+              {cameFrom ? cameFrom.label : t("web.orderPage.backToList")}
             </button>
           )}
-          {next ? (
-            listBeside && !cameFrom ? null : (
-              <button
-                type="button"
-                className="nq-link nq-back"
-                onClick={cameFrom ? cameFrom.onBack : backToList}
-              >
-                <Icon id="chevron-right" size={16} />
-                {cameFrom ? cameFrom.label : t("web.orderPage.backToList")}
-              </button>
-            )
-          ) : (
-            <nav aria-label={words.breadcrumb} className="at-crumbs-nav">
-              <ol className="sheet-crumbs is-chevron at-crumbs wo-crumbs">
-                <li>
-                  <button
-                    type="button"
-                    className="at-crumb wo-crumb-link"
-                    onClick={
-                      sourceBack?.orderId === selected
-                        ? sourceBack.onBack
-                        : backToList
-                    }
-                  >
-                    {sourceBack?.orderId === selected
-                      ? sourceBack.label
-                      : words.workOrders}
-                  </button>
-                </li>
-                {order && crumb ? (
-                  <>
-                    {sourceBack?.orderId === selected ? null : (
-                      <li className="wo-crumb-view">
-                        <button
-                          type="button"
-                          className="at-crumb wo-crumb-link"
-                          title={crumb.label}
-                          onClick={() => {
-                            setShown(crumb.view);
-                            backToList();
-                          }}
-                        >
-                          {crumb.label}
-                        </button>
-                      </li>
-                    )}
-                    <li aria-current="page">
-                      <span className="at-crumb wo-crumb-id">
-                        {codeOf(order)}
-                      </span>
-                    </li>
-                  </>
-                ) : null}
-              </ol>
-            </nav>
-          )}
           {titleInHeader ? title : null}
-          {order && detail && !(next && failed) ? (
+          {order && detail && !failed ? (
             <RecordSections key={order.id} body={recordBody} />
           ) : null}
           {pager ? <RecordPager pager={pager} onOpen={openFromList} /> : null}
-          {order && !(next && failed) ? (
+          {order && !failed ? (
             <div className="wo-actions" inert={arrows.waiting}>
-              {raiseFollowUp && !menuFollowUp ? (
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--secondary"
-                  onClick={raiseFollowUp}
-                >
-                  {words.followUpAction}
-                </button>
-              ) : null}
               {editOrder && !menuEdit ? (
                 <button
                   type="button"
@@ -2264,10 +2022,10 @@ export function WorkOrdersPage({
                   {words.edit}
                 </button>
               ) : null}
-              {next ? null : moreMenu}
+
               {pinned ? null : resumeAction}
               {pinned ? null : statusAction}
-              {next ? moreMenu : null}
+              {moreMenu}
             </div>
           ) : null}
         </header>
@@ -2283,7 +2041,7 @@ export function WorkOrdersPage({
               <p>{words.noConnectionBanner}</p>
             </div>
           ) : null}
-          {state?.kind === "stale" && order && !(next && offlineNote) ? (
+          {state?.kind === "stale" && order && !offlineNote ? (
             <div className="wo-note" role="status">
               <Icon id="alert" size={16} />
               <div>
@@ -2303,7 +2061,7 @@ export function WorkOrdersPage({
               <p>{moveProblem}</p>
             </div>
           ) : null}
-          {detail && order && !(next && (loading || failed)) ? (
+          {detail && order && !(loading || failed) ? (
             <CostSection
               onOpenOrder={onOpenPurchaseOrder}
               key={`cost-${order.id}`}
@@ -2323,14 +2081,6 @@ export function WorkOrdersPage({
                   : undefined
               }
               onReceiptSaved={() => loadDetail(order.id)}
-              detailFailed={
-                state?.kind === "failed"
-                  ? {
-                      attempt: state,
-                      retry: () => loadDetail(order.id),
-                    }
-                  : null
-              }
               stripMax={recordLayout.stripMax}
             >
               {(cost) => (
@@ -2358,11 +2108,8 @@ export function WorkOrdersPage({
                   title={titleInHeader ? null : title}
                   startable={lead.kind === "notStarted"}
                   start={start}
-                  filled={
-                    loading ||
-                    (barPrimary !== null && barPrimary !== "startBlocked")
-                  }
-                  lastOrder={next ? lastOrderOn(orders, order) : null}
+                  filled={barPrimary !== null && barPrimary !== "startBlocked"}
+                  lastOrder={lastOrderOn(orders, order)}
                   lead={leadSlot}
                   cost={cost}
                   rail={rail}
@@ -2395,11 +2142,7 @@ export function WorkOrdersPage({
                           ))
                       }
                       onOpenOrder={open}
-                      templateWeight={
-                        next
-                          ? "secondary"
-                          : templateWeight(shownBlock, barPrimary)
-                      }
+                      templateWeight="secondary"
                       onFollowUp={(stepFollowUp) =>
                         openDialog({ kind: "new", source: order, stepFollowUp })
                       }
@@ -2443,7 +2186,6 @@ export function WorkOrdersPage({
                       />
                     ) : null
                   }
-                  breakIn={breakIn.has(order.id)}
                   source={orders.find(
                     (other) => other.id === order.follow_up_of,
                   )}
@@ -2479,22 +2221,13 @@ export function WorkOrdersPage({
                       />
                     ) : null
                   }
-                  loading={loading}
                   closing={closing}
                   closeOut={
-                    next ? (
-                      <>
-                        {closeOut}
-                        {partsUsed}
-                      </>
-                    ) : (
-                      <>
-                        {partsUsed}
-                        {closeOut}
-                      </>
-                    )
+                    <>
+                      {closeOut}
+                      {partsUsed}
+                    </>
                   }
-                  subTypes={subTypes}
                   timeZone={site.time_zone}
                   placeText={placeText(order)}
                   assetState={
@@ -2513,8 +2246,9 @@ export function WorkOrdersPage({
                           }
                           name={asset.name}
                           type={
-                            assetTypes.get(asset.asset_type_id ?? "") ??
-                            (next ? { drawing: null } : null)
+                            assetTypes.get(asset.asset_type_id ?? "") ?? {
+                              drawing: null,
+                            }
                           }
                           slot="work"
                         />
@@ -2601,9 +2335,7 @@ export function WorkOrdersPage({
                   }
                   {...(onOpenPm ? { onOpenPm } : {})}
                   {...(onOpenPmVersion ? { onOpenPmVersion } : {})}
-                  onActivity={
-                    next ? showActivity : () => setRailTab("activity")
-                  }
+                  onActivity={showActivity}
                   onCrews={onCrews}
                   holdPanel={holdPanel}
                   timeStrip={timeStrip}
@@ -2637,24 +2369,23 @@ export function WorkOrdersPage({
                 />
               )}
             </CostSection>
-          ) : state?.kind === "failed" ? (
+          ) : failed ? (
             <>
-              {next && !titleInHeader ? title : null}
+              {!titleInHeader ? title : null}
               <OpenFailed
                 notHere={state.failure.error === "not_found"}
                 tried={clockTime(state.tried, site.time_zone, true)}
                 offline={!online}
-                onBack={next ? null : backToList}
                 onRetry={() => selected !== null && loadDetail(selected)}
               />
             </>
           ) : (
             <>
-              {next && !titleInHeader ? title : null}
+              {!titleInHeader ? title : null}
               <RecordSkeleton
                 layout={recordLayout}
                 label={words.loading}
-                atOnce={next && order !== null}
+                atOnce={order !== null}
               />
             </>
           )}
@@ -2790,7 +2521,7 @@ function RecordSections({ body }: { body: RefObject<HTMLDivElement | null> }) {
   function collect() {
     if (!body.current) return;
     const headings = body.current.querySelectorAll<HTMLElement>(
-      ".wo-title, .wo-record h2, .wo-record-left > .wo-rail-in-sheet, .wo-record-left > .cost-ledger-part .cost-ledger-head h3",
+      ".wo-title, .wo-record h2, .wo-record-left > .cost-ledger-part .cost-ledger-head h3",
     );
     setLinks(
       Array.from(headings)
@@ -2803,9 +2534,7 @@ function RecordSections({ body }: { body: RefObject<HTMLDivElement | null> }) {
           heading,
           label: heading.matches(".wo-title")
             ? words.overview
-            : heading.matches(".wo-rail-in-sheet")
-              ? words.railTabs
-              : heading.innerText.trim(),
+            : heading.innerText.trim(),
         }))
         .filter(({ label }) => label.length > 0),
     );
@@ -2854,34 +2583,6 @@ function RecordSections({ body }: { body: RefObject<HTMLDivElement | null> }) {
         ))}
       </Menu>
     </MenuTrigger>
-  );
-}
-
-function Views({
-  counts,
-  shown,
-  onShow,
-}: {
-  counts: { open: number; closed: number };
-  shown: WorkOrderView;
-  onShow: (view: WorkOrderView) => void;
-}) {
-  return (
-    <SegmentedControl
-      className="wo-views"
-      aria-label={words.views}
-      selectedKeys={[shown]}
-      onSelectionChange={onChoice<WorkOrderView>(onShow)}
-    >
-      {(["open", "closed"] as const).map((v) => (
-        <SegmentedControlItem key={v} id={v}>
-          {v === "open" ? words.open : words.closedAndCancelled}
-          <span className="wo-view-count">
-            {v === "open" ? counts.open : counts.closed}
-          </span>
-        </SegmentedControlItem>
-      ))}
-    </SegmentedControl>
   );
 }
 
@@ -3268,7 +2969,9 @@ function WorkOrderList({
                             </span>
                           ) : null}
                           {isStopped(w) ? <StoppedSignal /> : null}
-                          {breakIn.has(w.id) ? <BreakInPill /> : null}
+                          {breakIn.has(w.id) ? (
+                            <span>{t("web.orderPage.breakIn")}</span>
+                          ) : null}
                         </span>
                       </button>
                       <ReviewBadge table="work_order" id={w.id} />
@@ -3363,7 +3066,9 @@ function WorkOrderList({
                           </span>
                         ) : null}
                         {isStopped(w) ? <StoppedSignal /> : null}
-                        {breakIn.has(w.id) ? <BreakInPill /> : null}
+                        {breakIn.has(w.id) ? (
+                          <span>{t("web.orderPage.breakIn")}</span>
+                        ) : null}
                         <span aria-hidden="true">·</span>
                         {needsDayAndShift(w) ? (
                           <NeedsSchedule>{NEEDS_DAY_AND_SHIFT}</NeedsSchedule>
@@ -3464,154 +3169,6 @@ function moveBetweenOrders(
   }
 }
 
-function Queue({
-  boardSwitch,
-  siteName,
-  rows,
-  breakIn,
-  counts,
-  shown,
-  query,
-  selected,
-  narrowed,
-  clear,
-  filterRef,
-  placeCode,
-  isStopped,
-  plan,
-  onShow,
-  onQuery,
-  onOpen,
-  onClose,
-}: {
-  plan: PlanContext;
-  siteName: string;
-  rows: readonly WorkOrder[];
-  breakIn: ReadonlySet<string>;
-  counts: { total: number; open: number; closed: number };
-  shown: WorkOrderView;
-  query: string;
-  selected: string;
-  narrowed: boolean;
-  clear: () => void;
-  filterRef: RefObject<HTMLInputElement | null>;
-  placeCode: (w: WorkOrder) => string;
-  isStopped: (w: WorkOrder) => boolean;
-  onShow: (view: WorkOrderView) => void;
-  onQuery: (q: string) => void;
-  onOpen: (id: string) => void;
-  onClose?: () => void;
-  boardSwitch: ReactNode;
-}) {
-  return (
-    <>
-      <div className="tray-head">
-        <h2 className="tray-title">
-          <span className="hum-type-title-section">
-            {words.workOrders}
-            <span className="tray-count">{rows.length}</span>
-          </span>
-          {onClose ? (
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary tray-close"
-              aria-label={words.closeQueue}
-              onClick={onClose}
-            >
-              <Icon id="close" size={16} />
-            </button>
-          ) : null}
-        </h2>
-        {boardSwitch}
-        <Search query={query} filterRef={filterRef} onQuery={onQuery} />
-        <Views counts={counts} shown={shown} onShow={onShow} />
-        {narrowed ? (
-          <button
-            type="button"
-            className="audit-link"
-            onClick={() => {
-              clear();
-              filterRef.current?.focus();
-            }}
-          >
-            {words.clearFilters}
-          </button>
-        ) : null}
-      </div>
-      <ul className="wo-queue" aria-label={words.queueLabel(siteName)}>
-        {rows.map((w) => (
-          <li key={w.id}>
-            <button
-              type="button"
-              className={`wo-card${w.id === selected ? " is-selected" : ""}`}
-              aria-current={w.id === selected ? "true" : undefined}
-              onClick={() => onOpen(w.id)}
-              onKeyDown={moveBetweenOrders}
-            >
-              <span className="wo-card-line">
-                <span className="hum-tag-id">{codeOf(w)}</span>
-                {isStopped(w) ? <StoppedSignal /> : null}
-                <StatusPill status={w.status} />
-              </span>
-              <span className="wo-card-title">{w.title}</span>
-              <UnmetChecks order={w} compact />
-              {breakIn.has(w.id) ? <BreakInPill /> : null}
-              <span className="wo-card-meta">
-                {w.unplanned ? (
-                  <span className="wo-unplanned">
-                    {t("web.workOrders.unplanned")}
-                  </span>
-                ) : null}
-                {[
-                  placeCode(w),
-                  words.priority(w.priority),
-                  needsDayAndShift(w) ? null : cardDayAndShift(w, plan.shifts),
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-                {needsDayAndShift(w) ? (
-                  <>
-                    {" · "}
-                    <NeedsSchedule>{NEEDS_DAY_AND_SHIFT}</NeedsSchedule>
-                  </>
-                ) : null}
-              </span>
-            </button>
-          </li>
-        ))}
-        {rows.length === 0 ? (
-          narrowed ? (
-            <li className="tray-empty-hint">{words.noFilterMatches}</li>
-          ) : query.trim() ? (
-            <li className="tray-empty" role="status">
-              <p className="tray-empty-title">
-                {words.noResults(query.trim())}
-              </p>
-              <p className="hum-type-body tray-empty-hint">
-                {words.searchScope(shown, siteName)}
-              </p>
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary"
-                onClick={() => onQuery("")}
-              >
-                {words.clearSearch}
-              </button>
-            </li>
-          ) : (
-            <li className="tray-empty-hint">
-              {shown === "open" ? words.emptyOpenTitle : words.emptyClosedTitle}
-            </li>
-          )
-        ) : null}
-      </ul>
-      <p className="wo-queue-foot">
-        {words.filteredCount(rows.length, counts.total)}
-      </p>
-    </>
-  );
-}
-
 function WorkOrderSheet({
   onOpenPurchaseOrder,
   renderPurchase,
@@ -3629,13 +3186,10 @@ function WorkOrderSheet({
   checklist,
   documents,
   proposals,
-  breakIn,
   source,
   followUps,
   downtime,
   onOpenOrder,
-  loading,
-  subTypes,
   timeZone,
   placeText,
   assetState,
@@ -3674,11 +3228,11 @@ function WorkOrderSheet({
     | undefined;
   reservations?: ReservationSource;
   layout: RecordLayout;
-  /** The new look's title, where the page header has no room for it. */
+  /** The title, where the page header has no room for it. */
   title: ReactNode;
   startable: boolean;
   start: StartHere | null;
-  /** The new look's one filled button is taken. */
+  /** The page's one filled button is taken. */
   filled: boolean;
   lastOrder: WorkOrder | null;
   lead: ReactNode;
@@ -3697,13 +3251,10 @@ function WorkOrderSheet({
   onAssign?: () => void;
   detail: WorkOrderDetail;
   onOpenPurchaseOrder?: ((id: string, allocated: boolean) => void) | undefined;
-  breakIn: boolean;
   source?: WorkOrder;
   followUps: readonly WorkOrder[];
   downtime: ReactNode;
   onOpenOrder: (id: string) => void;
-  loading: boolean;
-  subTypes: readonly WorkSubType[];
   timeZone: string;
   placeText: string;
   assetState: string | undefined;
@@ -3739,7 +3290,6 @@ function WorkOrderSheet({
   const order = detail.work_order;
   const justStarted = useJustStarted(order);
   const madeFrom = pmOrderSource(order);
-  const header = priorityHeader(order, timeZone);
   const creator =
     order.unplanned &&
     detail.events.find((e) => e.kind === "created")?.actor_name;
@@ -3767,23 +3317,6 @@ function WorkOrderSheet({
       </span>
     ) : null;
   };
-  const preparing =
-    order.status === "approved" ||
-    order.status === "planned" ||
-    order.status === "scheduled";
-  const checks = closing ? null : (
-    <Readiness
-      order={order}
-      bookings={detail.service_bookings}
-      onOpenPurchaseOrder={onOpenPurchaseOrder}
-      may={mayForOrder(order, may, viewer, plan.crews)}
-      online={online}
-      timeZone={timeZone}
-      onMarkMet={onMarkMet}
-      onSetBack={onSetBack}
-      onChooseChecks={onChooseChecks}
-    />
-  );
   const sourceLink = source ? (
     <div className="wo-follow-up-source">
       <button
@@ -3993,16 +3526,6 @@ function WorkOrderSheet({
             </dd>
           </div>
         ) : null}
-        {!order.description && !lookIsNext() ? (
-          <div className="wo-plan-wide">
-            <dt>{words.problem}</dt>
-            <dd>
-              {words.none}
-              {mark("description")}
-              {proposedBy(["description"])}
-            </dd>
-          </div>
-        ) : null}
       </dl>
     </section>
   );
@@ -4041,187 +3564,105 @@ function WorkOrderSheet({
     </>
   );
   const two = layout.columns === 2;
-  if (lookIsNext()) {
-    const startedBy = creator ? (
-      <p className="wo-row-meta">
-        {t("web.workOrders.startedBy", { name: creator })}
-      </p>
-    ) : null;
-    const said = [
-      proposedBy(["priority"]),
-      proposedBy(["title"]),
-      proposedBy(["work_type", "sub_type_id"]),
-    ].filter((line) => line !== null);
-    const problemId = `wo-problem-${order.id}`;
-    const problemProposal = proposedBy(["description"]);
-    const hasProblem =
-      order.description ||
-      problemProposal ||
-      startedBy ||
-      said.length > 0 ||
-      sourceLink ||
-      detail.request_photo_ids?.length;
-    const panels: Record<RecordSection, ReactNode> = {
-      problem: hasProblem ? (
-        <section className="wo-plan nq-problem" aria-labelledby={problemId}>
-          <div className="wo-plan-head">
-            <h2 id={problemId} className="hum-type-title-section">
-              {words.problem}
-            </h2>
-          </div>
-          <div className="nq-problem-body">
-            <div className="wo-problem-text">
-              {order.description || t("web.orderPage.noneYet")}
-              {mark("description")}
-              {problemProposal}
-            </div>
-            {startedBy}
-            {said.map((line, index) => (
-              <Fragment key={index}>{line}</Fragment>
-            ))}
-            {sourceLink}
-            {detail.request_photo_ids?.length ? (
-              <ReportPhotos key={order.id} ids={detail.request_photo_ids} />
-            ) : null}
-          </div>
-        </section>
-      ) : null,
-      checks: (
-        <ChecksPanel
-          order={order}
-          startable={startable}
-          start={start}
-          filled={filled}
-          bookings={detail.service_bookings}
-          onOpenPurchaseOrder={onOpenPurchaseOrder}
-          may={mayForOrder(order, may, viewer, plan.crews)}
-          online={online}
-          timeZone={timeZone}
-          onMarkMet={onMarkMet}
-          onSetBack={onSetBack}
-          onChooseChecks={onChooseChecks}
-          waitsOn={{ parts: partsAccess?.rows ?? undefined, assetState }}
-          onOpenParts={
-            partsAccess
-              ? () => {
-                  const parts = document.getElementById("required-parts");
-                  parts?.closest("section")?.scrollIntoView();
-                  parts?.focus({ preventScroll: true });
-                }
-              : undefined
-          }
-        />
-      ),
-      nextStep: lead,
-      machine: assetPlate ? (
-        <MachinePanel last={lastOrder} timeZone={timeZone} onOpen={onOpenOrder}>
-          {assetPlate}
-        </MachinePanel>
-      ) : null,
-      checklist,
-      parts: partsSection,
-      details: two ? null : rail,
-      plan: planSection,
-      bin: binCount,
-      time: timeSection,
-      closeOut,
-      cost: <CostStack parts={cost} className="cost-section" />,
-      documents,
-      media,
-    };
-    const sections = recordSectionsOf({
-      status: order.status,
-      closing,
-      checks: order.readiness.length,
-      unmet: unmetChecks(order.readiness).length,
-    });
-    return (
-      <article
-        className={`wo-record wo-job${two ? " is-two" : ""}${justStarted ? " is-starting" : ""}`}
-      >
-        {title}
-        <div className="wo-job-main">
-          <ReviewBanner table="work_order" id={order.id} />
-          {closing ? null : (
-            <>
-              {holdPanel ? <HoldPanel panel={holdPanel} pill={false} /> : null}
-              {order.status === "cancelled" ? (
-                <CancelledBlock detail={detail} timeZone={timeZone} />
-              ) : null}
-              {proposals}
-            </>
-          )}
-          <div className="wo-record-body">
-            <div className="wo-record-left">
-              {sections.map((section) => (
-                <Fragment key={section}>{panels[section]}</Fragment>
-              ))}
-            </div>
-          </div>
+
+  const startedBy = creator ? (
+    <p className="wo-row-meta">
+      {t("web.workOrders.startedBy", { name: creator })}
+    </p>
+  ) : null;
+  const said = [
+    proposedBy(["priority"]),
+    proposedBy(["title"]),
+    proposedBy(["work_type", "sub_type_id"]),
+  ].filter((line) => line !== null);
+  const problemId = `wo-problem-${order.id}`;
+  const problemProposal = proposedBy(["description"]);
+  const hasProblem =
+    order.description ||
+    problemProposal ||
+    startedBy ||
+    said.length > 0 ||
+    sourceLink ||
+    detail.request_photo_ids?.length;
+  const panels: Record<RecordSection, ReactNode> = {
+    problem: hasProblem ? (
+      <section className="wo-plan nq-problem" aria-labelledby={problemId}>
+        <div className="wo-plan-head">
+          <h2 id={problemId} className="hum-type-title-section">
+            {words.problem}
+          </h2>
         </div>
-        {two ? <div className="wo-record-right">{rail}</div> : null}
-      </article>
-    );
-  }
-  return (
-    <article className={`wo-record wo-job${two ? " is-two" : ""}`}>
-      <div className="wo-record-head is-full">
-        <div className="wo-intro">
-          <div className="wo-title-block">
-            <p className="wo-meta">
-              <span className="hum-tag-id">{codeOf(order)}</span>
-              <StatusPill status={order.status} />
-              {order.unplanned ? (
-                <span className="wo-unplanned">
-                  {t("web.workOrders.unplanned")}
-                </span>
-              ) : null}
-              {breakIn ? <BreakInPill /> : null}
-              <span className="wo-priority-chip">{header.chip}</span>
-            </p>
-            {proposedBy(["priority"])}
-            <h1 className="wo-title">{order.title}</h1>
-            {proposedBy(["title"])}
-            <p className="hum-type-meta wo-meta">
-              <span>{workTypeLine(order, subTypes)}</span>
-              {mark("work_type")}
-              {mark("sub_type_id")}
-              <span>{header.finish}</span>
-            </p>
-            {proposedBy(["work_type", "sub_type_id"])}
-            {creator ? (
-              <p className="wo-row-meta">
-                {t("web.workOrders.startedBy", {
-                  name: creator,
-                })}
-              </p>
-            ) : null}
-            {mark("title")}
-            {assetPlate}
-            {!closing && order.description ? (
-              <div className="wo-brief">
-                <span className="hum-type-meta">{words.problem}</span>
-                <div className="wo-problem-text">
-                  {order.description}
-                  {mark("description")}
-                  {proposedBy(["description"])}
-                </div>
-              </div>
-            ) : null}
-            {sourceLink}
+        <div className="nq-problem-body">
+          <div className="wo-problem-text">
+            {order.description || t("web.orderPage.noneYet")}
+            {mark("description")}
+            {problemProposal}
           </div>
-          {!closing && detail.request_photo_ids?.length ? (
+          {startedBy}
+          {said.map((line, index) => (
+            <Fragment key={index}>{line}</Fragment>
+          ))}
+          {sourceLink}
+          {detail.request_photo_ids?.length ? (
             <ReportPhotos key={order.id} ids={detail.request_photo_ids} />
           ) : null}
         </div>
-        {two ? null : lead}
-      </div>
-      {two ? (
-        <div className="wo-record-right">
-          {lead}
-          {rail}
-        </div>
-      ) : null}
+      </section>
+    ) : null,
+    checks: (
+      <ChecksPanel
+        order={order}
+        startable={startable}
+        start={start}
+        filled={filled}
+        bookings={detail.service_bookings}
+        onOpenPurchaseOrder={onOpenPurchaseOrder}
+        may={mayForOrder(order, may, viewer, plan.crews)}
+        online={online}
+        timeZone={timeZone}
+        onMarkMet={onMarkMet}
+        onSetBack={onSetBack}
+        onChooseChecks={onChooseChecks}
+        waitsOn={{ parts: partsAccess?.rows ?? undefined, assetState }}
+        onOpenParts={
+          partsAccess
+            ? () => {
+                const parts = document.getElementById("required-parts");
+                parts?.closest("section")?.scrollIntoView();
+                parts?.focus({ preventScroll: true });
+              }
+            : undefined
+        }
+      />
+    ),
+    nextStep: lead,
+    machine: assetPlate ? (
+      <MachinePanel last={lastOrder} timeZone={timeZone} onOpen={onOpenOrder}>
+        {assetPlate}
+      </MachinePanel>
+    ) : null,
+    checklist,
+    parts: partsSection,
+    details: two ? null : rail,
+    plan: planSection,
+    bin: binCount,
+    time: timeSection,
+    closeOut,
+    cost: <CostStack parts={cost} className="cost-section" />,
+    documents,
+    media,
+  };
+  const sections = recordSectionsOf({
+    status: order.status,
+    closing,
+    checks: order.readiness.length,
+    unmet: unmetChecks(order.readiness).length,
+  });
+  return (
+    <article
+      className={`wo-record wo-job${two ? " is-two" : ""}${justStarted ? " is-starting" : ""}`}
+    >
+      {title}
       <div className="wo-job-main">
         <ReviewBanner table="work_order" id={order.id} />
         {closing ? null : (
@@ -4229,52 +3670,19 @@ function WorkOrderSheet({
             {holdPanel ? <HoldPanel panel={holdPanel} pill={false} /> : null}
             {order.status === "cancelled" ? (
               <CancelledBlock detail={detail} timeZone={timeZone} />
-            ) : (
-              <StatusBlock
-                compact={layout.tabs === "underline"}
-                detail={detail}
-                loading={loading}
-                timeZone={timeZone}
-              />
-            )}
-            {proposals}
-            {isLocked(order.status) || order.status === "complete" ? (
-              <CostStrip
-                parts={cost}
-                className="cost-section wo-record-strip"
-              />
             ) : null}
+            {proposals}
           </>
         )}
         <div className="wo-record-body">
           <div className="wo-record-left">
-            {closing ? closeOut : null}
-            {preparing ? checks : null}
-            {checklist}
-            {two ? null : rail}
-            {!preparing ? checks : null}
-            {closing ? null : (
-              <>
-                {partsSection}
-                {planSection}
-                {binCount}
-                {timeSection}
-                {isLocked(order.status) || order.status === "complete" ? (
-                  cost.ledger
-                ) : (
-                  <CostStack
-                    parts={cost}
-                    className="cost-section wo-record-strip"
-                  />
-                )}
-                {closeOut}
-                {documents}
-                {media}
-              </>
-            )}
+            {sections.map((section) => (
+              <Fragment key={section}>{panels[section]}</Fragment>
+            ))}
           </div>
         </div>
       </div>
+      {two ? <div className="wo-record-right">{rail}</div> : null}
     </article>
   );
 }
@@ -4449,225 +3857,6 @@ function Recording({
   );
 }
 
-function StatusBlock({
-  compact,
-  detail,
-  loading,
-  timeZone,
-}: {
-  detail: WorkOrderDetail;
-  compact: boolean;
-  loading: boolean;
-  timeZone: string;
-}) {
-  const [history, setHistory] = useState(false);
-  const order = detail.work_order;
-  const steps = stepperOf(order.status, detail.events);
-  const checked = order.status !== "complete" && !isLocked(order.status);
-  const unmet = unmetChecks(order.readiness);
-  const ready = unmet.length === 0;
-  const count = readinessCount(unmet.length, order.readiness.length);
-  return (
-    <section className="wo-status" aria-label={words.status}>
-      <div className="wo-status-row">
-        <span className="wo-status-label">{words.status}</span>
-        <span className="wo-since">
-          {words.since(siteDayTime(order.status_since, timeZone))}
-          {order.status === "closed" ? ` · ${words.locked}` : null}
-        </span>
-        <div className="wo-readiness-summary" aria-live="polite">
-          <span className="wo-status-label">{readinessCopy.heading}</span>
-          {checked && order.readiness.length > 0 ? (
-            <span className="job-checks" aria-hidden="true">
-              {order.readiness.map((_, i) => (
-                <span
-                  key={i}
-                  data-met={i < order.readiness.length - unmet.length}
-                />
-              ))}
-            </span>
-          ) : null}
-          {checked ? (
-            <>
-              {ready ? (
-                <span className="wo-since">{readinessCopy.ready}</span>
-              ) : (
-                <button
-                  type="button"
-                  className="wo-check-link"
-                  title={checkList(unmet)}
-                  onClick={() => {
-                    document
-                      .getElementById(`wo-readiness-${order.id}`)
-                      ?.focus();
-                  }}
-                >
-                  <Badge color="amber">{readinessCopy.notReady}</Badge>
-                  <Icon id="arrow-down" size={14} />
-                </button>
-              )}
-              {count ? <span className="wo-since">{count}</span> : null}
-            </>
-          ) : (
-            <span className="wo-since">— · {readinessCopy.notChecked}</span>
-          )}
-        </div>
-      </div>
-      {compact ? (
-        <button
-          className="wo-history-toggle"
-          type="button"
-          aria-expanded={history}
-          onClick={() => setHistory((v) => !v)}
-        >
-          <Icon id="history" size={16} />
-          {t("web.job.history")}
-          <Icon id={history ? "chevron-down" : "chevron-right"} size={16} />
-        </button>
-      ) : null}
-      {(!compact || history) && (
-        <ol className="wo-stepper" aria-label={words.stepper}>
-          {steps.map((step) => (
-            <li
-              key={step.status}
-              className={`wo-step is-${step.state}`}
-              aria-current={step.state === "current" ? "step" : undefined}
-            >
-              <span className="wo-step-dot" aria-hidden="true" />
-              <span className="wo-step-name">
-                {workOrderStatusLabels[step.status]}
-              </span>
-              <span className="wo-step-at">
-                {loading && step.state !== "future"
-                  ? ""
-                  : step.at
-                    ? siteStepTime(step.at, timeZone)
-                    : words.notReached}
-              </span>
-            </li>
-          ))}
-        </ol>
-      )}
-    </section>
-  );
-}
-
-/**
- * The checks that apply, each Met or Not met with who and when, the note
- * and, for a role that may, Mark met or Set back to not met (#159). A
- * Planner or Supervisor also chooses which checks apply before work starts.
- */
-function Readiness({
-  order,
-  bookings,
-  onOpenPurchaseOrder,
-  may,
-  online,
-  timeZone,
-  onMarkMet,
-  onSetBack,
-  onChooseChecks,
-}: {
-  order: WorkOrder;
-  bookings: WorkOrderDetail["service_bookings"];
-  onOpenPurchaseOrder: ((id: string, allocated: boolean) => void) | undefined;
-  may: (action: Action) => boolean;
-  online: boolean;
-  timeZone: string;
-  onMarkMet: (check: ReadinessCheckName) => void;
-  onSetBack: (check: ReadinessCheckName) => void;
-  onChooseChecks: () => void;
-}) {
-  const rows = readinessRows(order, may, timeZone);
-  const choose = mayChooseChecks(order, may);
-  if (rows.length === 0 && !choose) return null;
-  const headingId = `wo-readiness-${order.id}`;
-  return (
-    <section className="wo-plan wo-readiness" aria-labelledby={headingId}>
-      <div className="wo-check-heading">
-        <h2 id={headingId} tabIndex={-1} className="hum-type-title-section">
-          {readinessCopy.heading}
-        </h2>
-        {choose && online ? (
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            onClick={onChooseChecks}
-          >
-            {readinessCopy.choose}
-          </button>
-        ) : null}
-      </div>
-      {rows.length === 0 ? (
-        <p className="wo-media-line">{readinessCopy.none}</p>
-      ) : (
-        <dl className="wo-check-ledger">
-          {rows.map((row) => (
-            <div key={row.check}>
-              <dt>{row.label}</dt>
-              <dd>
-                <div className="wo-check-info">
-                  <span
-                    className={
-                      row.met ? "wo-check-state is-met" : "wo-check-state"
-                    }
-                  >
-                    <Icon
-                      id={
-                        row.met
-                          ? "check-circle"
-                          : row.check === "permit_or_lockout"
-                            ? "lock"
-                            : "warning"
-                      }
-                      size={15}
-                    />
-                    {row.state}
-                  </span>
-                  {row.check === "tools_or_contractor_booked" && (
-                    <BookingLines
-                      bookings={bookings}
-                      online={online}
-                      onOpenPurchaseOrder={onOpenPurchaseOrder}
-                    />
-                  )}
-                  {row.by ? (
-                    <span className="wo-media-line">{row.by}</span>
-                  ) : null}
-                  {row.note ? (
-                    <span className="wo-media-note">{row.note}</span>
-                  ) : null}
-                </div>
-                {row.action &&
-                online &&
-                !(
-                  row.check === "tools_or_contractor_booked" &&
-                  order.purchase_services_booked !== undefined
-                ) ? (
-                  <button
-                    type="button"
-                    className="hum-btn hum-btn--secondary"
-                    aria-label={`${row.action === "mark" ? readinessCopy.markMet : readinessCopy.setBack} · ${row.label}`}
-                    onClick={() =>
-                      row.action === "mark"
-                        ? onMarkMet(row.check)
-                        : onSetBack(row.check)
-                    }
-                  >
-                    {row.action === "mark"
-                      ? readinessCopy.markMet
-                      : readinessCopy.setBack}
-                  </button>
-                ) : null}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      )}
-    </section>
-  );
-}
-
 function CancelledBlock({
   detail,
   timeZone,
@@ -4682,7 +3871,7 @@ function CancelledBlock({
     : "";
   return (
     <section className="wo-cancelled" aria-label={words.status}>
-      {lookIsNext() ? <h2>{workOrderStatusLabels.cancelled}</h2> : null}
+      <h2>{workOrderStatusLabels.cancelled}</h2>
       <div className="wo-status-row">
         {cancel ? (
           <span className="wo-since">
@@ -4710,185 +3899,21 @@ function CancelledBlock({
   );
 }
 
-function WorkOrderRail({
-  id,
-  schedule,
-  record,
-  order,
-  given,
-  subTypes,
-  tab,
-  timeZone,
-  placeText,
-  assetRetired,
-  inColumn,
-  onTab,
-}: {
-  id: string;
-  record: RecordActivityState | null;
-  schedule: ReturnType<typeof planBlock> | null;
-  order: WorkOrder;
-  given: Priority | null;
-  subTypes: readonly WorkSubType[];
-  tab: "details" | "activity";
-  timeZone: string;
-  placeText: string;
-  assetRetired: boolean;
-  inColumn: boolean;
-  onTab: (tab: "details" | "activity") => void;
-}) {
-  const sub = subTypes.find((s) => s.id === order.sub_type_id);
-  const body: ReactNode =
-    tab === "activity" ? (
-      <>
-        <OpenClashes table="work_order" id={order.id} />
-        {record ? (
-          <RecordActivity
-            activity={record}
-            noteOf={(entry) => activityNote(entry.action, given)}
-            requestSource={codeOf(order)}
-          />
-        ) : null}
-      </>
-    ) : (
-      <>
-        {schedule && (
-          <ItemGroup className="wo-assignment">
-            <Item>
-              <button
-                type="button"
-                onClick={() => {
-                  const section = document.getElementById(
-                    `wo-plan-${order.id}`,
-                  );
-                  section?.focus({ preventScroll: true });
-                  section?.scrollIntoView({ block: "start" });
-                }}
-              >
-                <ItemContent>
-                  <ItemTitle>{words.plan}</ItemTitle>
-                  <span className="wo-task-line">
-                    <Icon id="calendar" size={16} />
-                    {schedule.needsDayAndShift ? (
-                      <NeedsSchedule>{NEEDS_DAY_AND_SHIFT}</NeedsSchedule>
-                    ) : (
-                      schedule.dayAndShift
-                    )}
-                  </span>
-                  <span className="wo-task-line">
-                    <Icon id="person" size={16} />
-                    <span>
-                      <span className="sr-only">{words.lead} </span>
-                      {schedule.lead}
-                    </span>
-                  </span>
-                  {order.crew_id || order.assignee_ids.length ? (
-                    <ItemDescription>{schedule.with}</ItemDescription>
-                  ) : null}
-                  {order.estimated_hours !== null && (
-                    <span className="wo-task-line">
-                      <Icon id="clock" size={16} />
-                      <span>
-                        {words.estimatedDuration} · {schedule.hours}
-                      </span>
-                    </span>
-                  )}
-                </ItemContent>
-                <ItemActions>
-                  {t("web.job.viewPlan")}
-                  <Icon id="arrow-down" size={14} />
-                </ItemActions>
-              </button>
-            </Item>
-          </ItemGroup>
-        )}
-        <dl className="asset-rail-items wo-job-facts">
-          <RailValue label={words.workType}>
-            {workTypeLine(
-              { work_type: order.work_type, sub_type_id: null },
-              [],
-            )}
-          </RailValue>
-          {sub ? <RailValue label={words.subType}>{sub.name}</RailValue> : null}
-          <RailValue label={words.urgency}>
-            {urgencyLabels[order.urgency]}
-          </RailValue>
-          <RailValue label={order.asset_id ? words.asset : words.location}>
-            <span className="wo-asset-plate-label">
-              {placeText}
-              {assetRetired ? <AssetStatePill state="retired" /> : null}
-            </span>
-          </RailValue>
-          {!schedule ? (
-            <RailValue label={words.estimatedDuration}>
-              {order.estimated_hours === null
-                ? words.none
-                : hoursText(order.estimated_hours)}
-            </RailValue>
-          ) : null}
-          <RailValue label={words.created}>
-            {siteDayTime(order.created_at, timeZone)}
-          </RailValue>
-        </dl>
-      </>
-    );
-  return (
-    <section
-      id={id}
-      className={inColumn ? "wo-rail-in-page" : "wo-rail-in-sheet"}
-      aria-label={words.railLabel(codeOf(order))}
-    >
-      <div className="rail-head">
-        <SegmentedControl
-          className="rail-tabs"
-          aria-label={words.railTabs}
-          selectedKeys={[tab]}
-          onSelectionChange={onChoice<typeof tab>(onTab)}
-        >
-          {(["details", "activity"] as const).map((t) => (
-            <SegmentedControlItem key={t} id={t}>
-              {t === "details"
-                ? words.details
-                : words.activityCount(record ? record.total : null)}
-            </SegmentedControlItem>
-          ))}
-        </SegmentedControl>
-      </div>
-      <div key={tab} className="rail-body">
-        {body}
-      </div>
-    </section>
-  );
-}
-
 function OpenFailed({
   notHere,
   tried,
   offline,
-  onBack,
   onRetry,
 }: {
   notHere: boolean;
   tried: string;
   offline: boolean;
-  /** Null where the record already shows the way back. */
-  onBack: (() => void) | null;
   onRetry: () => void;
 }) {
-  const back = onBack && (
-    <button
-      type="button"
-      className="hum-btn hum-btn--secondary"
-      onClick={onBack}
-    >
-      {words.backToList}
-    </button>
-  );
   if (notHere)
     return (
       <div className="wo-empty" role="alert">
         <h2 className="hum-type-title-section">{words.gone}</h2>
-        {back ? <div className="sheet-actions">{back}</div> : null}
       </div>
     );
   return (
@@ -4901,7 +3926,6 @@ function OpenFailed({
           : words.openFailedBody(words.thisWorkOrder)
       }
       detail={<p className="wo-mono">{words.lastTried(tried)}</p>}
-      actions={back}
       offline={offline}
       onRetry={onRetry}
     />

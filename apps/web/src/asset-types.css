@@ -2,7 +2,7 @@
    `at-`-scoped; colours, type, radius, spacing and motion come from tokens. */
 
 :root {
-  --at-row-tint: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  --at-row-tint: var(--bg-elevated);
 }
 
 .at-tile {
@@ -79,10 +79,15 @@
 .at-chip.is-amber {
   gap: 4px;
   white-space: nowrap;
-  border-color: var(--interlock-blocked-border);
-  background: var(--signal-amber-bg);
+  background: transparent;
   color: var(--signal-amber-text);
-  font-weight: 600;
+  font-weight: 500;
+  min-height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  font-size: 13px;
+  line-height: 18px;
 }
 .at-chip-note {
   color: var(--text-muted);
@@ -133,9 +138,8 @@
   cursor: pointer;
 }
 .at-row.is-selected {
-  background: var(--bg-sheet);
-  border-color: var(--text-primary);
-  box-shadow: var(--shadow-sheet);
+  background: var(--signal-focus-bg);
+  border-color: transparent;
   font-weight: 600;
 }
 @media (hover: hover) and (pointer: fine) {
@@ -220,7 +224,6 @@
 }
 .at-tray-empty-actions .hum-btn {
   height: 30px;
-  font-size: 12px;
 }
 
 /* Sheet header */
@@ -397,10 +400,9 @@ button.at-crumb {
   text-align: left;
   vertical-align: middle;
 }
-.at-fields thead th {
-  color: var(--text-muted);
-  font-size: 12px;
-  font-weight: 500;
+.at-fields td {
+  box-sizing: border-box;
+  height: var(--web-row-height);
 }
 .at-fields tbody th {
   font-weight: 500;
@@ -643,8 +645,8 @@ button.at-crumb {
   grid-template-columns: minmax(0, 1fr) 94px 62px 86px 106px;
   align-items: center;
   gap: var(--space-sm);
-  height: 30px;
   border-bottom: 1px solid var(--border-hairline);
+  min-height: var(--web-row-height);
 }
 .hum-skeleton.at-skeleton-block {
   height: 64px;
@@ -888,9 +890,6 @@ button.at-crumb {
   max-width: 200px;
 }
 .at-textarea {
-  height: auto;
-  min-height: 72px;
-  padding-block: var(--space-sm);
   resize: vertical;
 }
 .at-error,
@@ -984,7 +983,7 @@ button.at-crumb {
   height: var(--height-btn-primary);
   box-sizing: border-box;
   padding: 0 var(--space-md);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-md);
   background: var(--bg-sheet);
   color: var(--text-primary);
@@ -1085,7 +1084,7 @@ button.at-crumb {
   align-items: center;
   gap: var(--space-md);
   padding: 10px var(--space-md);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-lg);
   cursor: pointer;
 }
@@ -1117,7 +1116,7 @@ button.at-crumb {
   justify-items: center;
   gap: 6px;
   padding: var(--space-sm) var(--space-unit);
-  border: 1px solid var(--border-hairline);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-md);
   cursor: pointer;
 }

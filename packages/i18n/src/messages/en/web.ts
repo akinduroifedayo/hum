@@ -38,7 +38,6 @@ export const web = {
   "web.sidebar.toggle": "Toggle sidebar",
   "web.register.workspace": "Workspace",
   "web.register.maintenance": "Maintenance",
-  "web.job.viewPlan": "View plan",
   "web.job.history": "Status history",
   "web.job.asset": "Open {name}",
   "web.pmHistory.chart": "Due cycles",
@@ -3632,11 +3631,7 @@ export const web = {
   "web.priority-copy.priorityCopy.leave": "Discard",
   "web.priority.PrioritySettingsPage.TablePage.cell": "Priority {p}",
   "web.readiness-copy.readinessCopy.heading": "Readiness",
-  "web.readiness-copy.readinessCopy.ready": "Ready",
   "web.readiness-copy.readinessCopy.notReady": "Not ready",
-  "web.readiness-copy.readinessCopy.notChecked":
-    "Not checked once work is Complete",
-  "web.readiness-copy.readinessCopy.none": "No readiness checks apply.",
   "web.readiness-copy.readinessCopy.met": "Met",
   "web.readiness-copy.readinessCopy.notMet": "Not met",
   "web.readiness-copy.readinessCopy.metBy": "Met by {name}, {role} · {time}",
@@ -4649,8 +4644,6 @@ export const web = {
     "Your timer isn’t running on this work order.",
   "web.work-order-hold-model.formatDuration": "{safe} min",
   "web.work-order-hold-model.formatDuration.2": "{hours} h {mins} min",
-  "web.work-order-hold-model.holdPanelOf.unmetSummary":
-    "{length} of {length2} checks not met · {checkList}",
   "web.work-order-hold-model.personName": "Team member",
   "web.work-order-hold-model.lateDetail": "{formatDuration} added offline",
   "web.work-order-hold-model.lateDetail.2": "Timer start at {siteDayTime}",
@@ -4713,7 +4706,6 @@ export const web = {
   "web.work-orders-copy.workOrdersCopy.emptyClosedBody":
     "Closed and cancelled work orders are kept here for good.",
   "web.work-orders-copy.workOrdersCopy.loading": "Loading work orders",
-  "web.work-orders-copy.workOrdersCopy.noReadTitle": "No work orders to show",
   "web.work-orders-copy.workOrdersCopy.noReadBody":
     "Your role at {site} doesn’t include work orders.",
   "web.work-orders-copy.workOrdersCopy.loadFailedTitle":
@@ -4842,8 +4834,6 @@ export const web = {
   "web.work-orders-copy.workOrdersCopy.asset": "Asset",
   "web.work-orders-copy.workOrdersCopy.location": "Location",
   "web.work-orders-copy.workOrdersCopy.details": "Details",
-  "web.work-orders-copy.workOrdersCopy.railTabs":
-    "Work order details and activity",
   "web.work-orders-copy.workOrdersCopy.activity": "Activity",
   "web.work-orders-copy.workOrdersCopy.activityCount": "Activity",
   "web.work-orders-copy.workOrdersCopy.activityCount.2":
@@ -6220,7 +6210,6 @@ export const web = {
     "Complete the work order when the job is done.",
   "web.record-page.checkCloseOut": "Check the close-out, then close it.",
   "web.record-page.startWork": "Start work",
-  "web.record-page.crumbView": "{view} · {n}",
   "web.record-page.previous": "Previous work order",
   "web.record-page.next": "Next work order",
   "web.pms.backToProposal": "Back to PM proposal",
@@ -9430,6 +9419,7 @@ export const web = {
   "web.orderPage.filters": "Filters",
   "web.orderPage.noMatch": "No work orders match",
   "web.orderPage.backToList": "Back to list",
+  "web.orderPage.goHome": "Go to Home",
   "web.orderPage.beforeStart": "Before this can start",
   "web.orderPage.checksMet": "{met} of {total} met",
   "web.orderPage.checksNotMet": {

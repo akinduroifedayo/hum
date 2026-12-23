@@ -95,7 +95,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .doc-row-main:hover {
-    background: var(--bg-tray);
+    background: var(--bg-elevated);
   }
 }
 
@@ -105,7 +105,7 @@
 }
 
 .doc-row-main[aria-current="true"] {
-  background: var(--bg-tray);
+  background: var(--signal-focus-bg);
 }
 
 .doc-icon {
@@ -634,11 +634,9 @@
 }
 
 .doc-textarea {
-  height: auto;
-  min-height: 88px;
-  padding: var(--space-sm) var(--space-md);
   resize: vertical;
   font-family: inherit;
+  padding-inline: var(--space-md);
 }
 
 .doc-text-action {

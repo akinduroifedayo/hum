@@ -53,8 +53,9 @@
   cursor: pointer;
 }
 .dpm-row-open:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-width));
+  box-shadow: none;
 }
 .dpm-row-title {
   display: -webkit-box;
@@ -283,10 +284,14 @@
   font: inherit;
   cursor: pointer;
 }
-.dpm-sub-row:focus-visible,
 .dpm-back:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
+}
+.dpm-sub-row:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-width));
+  box-shadow: none;
 }
 .dpm-back > .shell-icon {
   transform: scaleX(-1);

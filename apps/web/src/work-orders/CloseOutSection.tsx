@@ -71,7 +71,6 @@ import {
   waitingForConfirmation,
   workedMsOf,
 } from "../close-out-model.ts";
-import { lookIsNext } from "../look.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { reconnectWatch } from "../shell/reconnect.ts";
 import { OfflineNote, TryAgain } from "../shell/States.tsx";
@@ -588,8 +587,7 @@ export function CloseOutEditor({
 
       {layout.failure ? (
         <>
-          {layout.pickCount &&
-          !(lookIsNext() && showErrors && check?.summary) ? (
+          {layout.pickCount && !(showErrors && check?.summary) ? (
             <p className="co-count">{layout.pickCount}</p>
           ) : null}
           <div className="co-picks">{pickLists.map(pickField)}</div>

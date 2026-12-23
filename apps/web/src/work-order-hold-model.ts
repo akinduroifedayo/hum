@@ -1,7 +1,6 @@
 import { t } from "@hum/i18n/web";
 import {
   type Action,
-  checkList,
   type HoldReason,
   type HoldReasonIcon,
   holdReasonIconFor,
@@ -20,7 +19,6 @@ import {
   siteDayTime,
   type TimeEntryInput,
   timeSheet,
-  unmetChecks,
   type WorkOrder,
   type WorkOrderDetail,
   type WorkOrderHold,
@@ -93,7 +91,6 @@ export interface HoldPanelView {
   fromStatus: WorkOrderStatus;
   canResume: boolean;
   resumeConsequence: string;
-  unmetSummary: string | null;
 }
 
 export function holdPanelOf(
@@ -111,15 +108,6 @@ export function holdPanelOf(
   if (order.status !== "on_hold" || !hold) return null;
   const holdMs = Math.max(0, Date.parse(nowIso) - Date.parse(hold.started_at));
   const sheet = timeSheet(detail.time, detail.holds, nowIso);
-  const unmet = unmetChecks(order.readiness);
-  const unmetSummary =
-    unmet.length > 0
-      ? t("web.work-order-hold-model.holdPanelOf.unmetSummary", {
-          length: unmet.length,
-          length2: order.readiness.length,
-          checkList: checkList(unmet),
-        })
-      : null;
   return {
     holdId: hold.id,
     reasonKey: hold.reason_key,
@@ -137,7 +125,6 @@ export function holdPanelOf(
       hold.from_status,
       sheet.people.length,
     ),
-    unmetSummary,
   };
 }
 

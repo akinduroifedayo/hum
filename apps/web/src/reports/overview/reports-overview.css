@@ -6,7 +6,7 @@
     var(--data-last-period) 45%,
     var(--bg-sheet)
   );
-  --rov-hover: color-mix(in srgb, var(--text-primary) 4%, transparent);
+  --rov-hover: var(--bg-elevated);
   font-variant-numeric: tabular-nums;
 }
 .rov-head {
@@ -380,23 +380,24 @@ button.rov-group {
   border-collapse: collapse;
 }
 .rov-table thead th {
-  height: 34px;
-  padding: 0 12px;
-  border-block: 1px solid var(--border-hairline);
-  background: var(--bg-ground);
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 500;
   text-align: start;
   white-space: nowrap;
+  padding-inline: 12px;
+  border-block-start: 1px solid var(--border-hairline);
 }
 .rov-table tbody :is(th, td) {
-  height: 52px;
   padding: 8px 12px;
   border-bottom: 1px solid var(--border-hairline);
   font-weight: 400;
   text-align: start;
   vertical-align: middle;
+}
+.rov-table tbody th {
+  height: 52px;
+}
+.rov-table tbody td {
+  box-sizing: border-box;
+  height: var(--web-row-height);
 }
 .rov-table tbody td.is-strong {
   font-weight: 600;

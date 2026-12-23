@@ -1,5 +1,5 @@
 :root {
-  --sites-row-tint: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  --sites-row-tint: var(--bg-elevated);
   --sites-tile-bg: var(--bg-tray);
   --sites-popover-bg: var(--bg-sheet);
 }
@@ -117,6 +117,12 @@
     animation-name: switcher-fade-out;
     animation-duration: 100ms;
   }
+}
+.site-switcher[data-instant] {
+  animation: none;
+}
+.site-switcher.is-leaving[data-instant] {
+  opacity: 0;
 }
 .switcher-search {
   position: relative;
@@ -358,8 +364,9 @@
   line-height: 16px;
 }
 .settings-item:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-width));
+  box-shadow: none;
 }
 .settings-item.is-current .shell-icon {
   color: var(--tab-current-fg);
@@ -392,7 +399,7 @@
 }
 .sites-new {
   margin-left: auto;
-  height: 34px;
+  height: 32px;
   font-weight: 500;
 }
 .sites-tray-button {
@@ -421,22 +428,18 @@
   font-size: 13px;
 }
 .sites-table :is(th, thead td) {
-  height: 30px;
-  padding: 0 var(--space-lg);
-  background: var(--bg-elevated);
-  border-block: 1px solid var(--border-hairline);
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 500;
   text-align: left;
   white-space: nowrap;
+  padding-inline: var(--space-lg);
+  border-block-start: 1px solid var(--border-hairline);
 }
 .sites-table td {
-  height: 20px;
+  height: var(--web-row-height);
   padding: 6px var(--space-lg);
   border-bottom: 1px solid var(--border-hairline);
   color: var(--text-secondary);
   vertical-align: middle;
+  box-sizing: border-box;
 }
 .sites-table :is(th, td):first-child {
   padding-left: var(--space-3xl);
@@ -451,6 +454,8 @@
   width: 16px;
   padding-left: 0;
   color: var(--text-muted);
+}
+.sites-table tbody .sites-chevron {
   line-height: 0;
 }
 .sites-table .is-mono {
@@ -637,7 +642,7 @@
 }
 .panel-edit {
   margin-top: 14px;
-  height: 34px;
+  height: 32px;
   font-weight: 500;
 }
 .panel-edit .shell-icon {
@@ -756,8 +761,9 @@
   }
 }
 .auth-sheet .choose-row:focus-visible {
-  outline-offset: 2px;
-  box-shadow: 0 0 0 2px var(--focus-ring-gap);
+  outline-offset: calc(-1 * var(--focus-width));
+  box-shadow: none;
+  outline: var(--focus-width) solid var(--focus-ring);
 }
 .choose-row .choose-text .site-name {
   font-weight: 600;

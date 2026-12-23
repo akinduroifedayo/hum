@@ -3158,6 +3158,7 @@ export function Shell({
               session={session}
               personId={assetTypes.identity.personId}
               api={workOrders.api}
+              onHome={returnHome}
               reservationClient={partsApi?.reservations}
               purchaseParts={partsApi}
               onOpenPurchaseOrder={

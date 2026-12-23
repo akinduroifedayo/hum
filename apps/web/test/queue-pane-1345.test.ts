@@ -13,9 +13,9 @@ const read = (file: string) =>
 const page = read("work-orders/WorkOrdersPage.tsx");
 const pane = read("work-orders/QueuePane.tsx");
 const rows = read("work-orders/QueueRows.tsx");
-const css = read("look-work-orders.css");
+const css = read("work-orders.css");
 
-describe("The new list's tabs", () => {
+describe("The list's tabs", () => {
   it("reads back the tab it was asked for", () => {
     for (const tab of ["open", "waiting", "progress"] as const)
       assert.equal(queueTab("open", tabFilters(tab, initialQueue)), tab);
@@ -46,11 +46,11 @@ describe("The new list's tabs", () => {
   });
 });
 
-describe("The new list beside the record", () => {
-  it("replaces the drawer, its scrim and its open button only behind the switch", () => {
-    assert.match(page, /const tray = next \? \(\s*<QueuePane/);
-    assert.match(page, /\{next \? null : \(\s*<div\s+className=\{`tray-scrim/);
-    assert.match(page, /\{next && !listBeside \? null : \(\s*<aside/);
+describe("The list beside the record", () => {
+  it("is the queue pane, drawn only where there is room for it", () => {
+    assert.match(page, /const tray = \(\s*<QueuePane/);
+    assert.match(page, /\{listBeside \? \(\s*<aside/);
+    assert.doesNotMatch(page, /tray-scrim/);
   });
 
   it("keeps the boards, search, filters and New work order in reach", () => {
@@ -82,22 +82,5 @@ describe("The new list beside the record", () => {
   it("shows the list at 376, 340 and 300 CSS px", () => {
     for (const width of ["376px", "340px", "300px"])
       assert.ok(css.includes(`--nq-list: ${width}`), width);
-  });
-});
-
-describe("The new look's styles", () => {
-  it("sit under the switch, every rule", () => {
-    const selectors = css
-      .replace(/\/\*[\s\S]*?\*\//g, "")
-      .match(/[^{};]+(?=\{)/g);
-    const outside = selectors
-      ?.map((selector) => selector.trim())
-      .filter(
-        (selector) =>
-          !selector.startsWith("@") &&
-          !/^(from|to|\d+%)$/.test(selector) &&
-          !selector.includes('[data-look="next"]'),
-      );
-    assert.deepEqual(outside, []);
   });
 });

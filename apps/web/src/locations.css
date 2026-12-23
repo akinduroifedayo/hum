@@ -1,16 +1,8 @@
 :root {
-  --tree-selected-bg: var(--bg-tray);
-  --tree-ring: var(--border-strong);
+  --tree-selected-bg: var(--signal-focus-bg);
+  --tree-ring: transparent;
   --tree-guide-hot: var(--border-hairline);
-  --tree-hover: color-mix(in srgb, var(--text-primary) 5%, transparent);
-}
-[data-theme="dark"] {
-  --tree-selected-bg: var(--bg-elevated);
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --tree-selected-bg: var(--bg-elevated);
-  }
+  --tree-hover: var(--bg-elevated);
 }
 
 .shell.is-wide.is-railless {
@@ -321,6 +313,11 @@ button.loc-crumb {
   font-size: 12px;
   font-feature-settings: var(--type-telemetry-features);
 }
+@media (min-width: 768px) {
+  .hum-input.loc-code {
+    font-size: var(--type-body-size);
+  }
+}
 .loc-name {
   margin: 0;
   overflow-wrap: anywhere;
@@ -343,18 +340,12 @@ button.loc-crumb {
   font-size: 13px;
 }
 .loc-table th {
-  height: 30px;
-  padding: 0 var(--space-md);
-  border-block: 1px solid var(--border-hairline);
-  color: var(--text-muted);
-  font-size: var(--type-meta-size);
-  font-weight: 600;
-  letter-spacing: 0.04em;
   text-align: left;
-  text-transform: uppercase;
+  padding-inline: var(--space-md);
+  border-block-start: 1px solid var(--border-hairline);
 }
 .loc-table td {
-  height: 32px;
+  height: var(--web-row-height);
   box-sizing: border-box;
   padding: 0 var(--space-md);
   border-bottom: 1px solid var(--border-hairline);
@@ -410,12 +401,8 @@ button.loc-crumb {
 .loc-nothing {
   color: var(--text-muted);
 }
-.loc-table .loc-nothing {
-  height: 48px;
-}
 
 .loc-draft-row td {
-  height: auto;
   padding-block: 10px;
   background: var(--bg-elevated);
   border-block: 1px solid var(--tree-ring);
@@ -628,8 +615,7 @@ button.loc-crumb {
   white-space: nowrap;
 }
 .loc-move-row.is-chosen {
-  background: var(--bg-elevated);
-  box-shadow: inset 0 0 0 1px var(--tree-ring);
+  background: var(--signal-focus-bg);
   font-weight: 600;
 }
 .loc-move-row.is-blocked {

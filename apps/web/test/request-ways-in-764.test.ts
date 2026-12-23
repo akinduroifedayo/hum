@@ -155,7 +155,7 @@ describe("the links", () => {
 
   it("the work order names itself by code, the asset by name", () => {
     assert.match(
-      read("work-orders/WorkOrdersPage.tsx"),
+      read("work-orders/RecordPanels.tsx"),
       /requestSource=\{codeOf\(order\)\}/,
     );
     assert.match(

@@ -47,6 +47,7 @@
   --color-hairline: var(--border-hairline);
   --color-strong: var(--border-strong);
   --color-control: var(--border-control);
+  --color-link: var(--link-fg);
   --color-focus-ring: var(--focus-ring);
   --color-focus-ring-gap: var(--focus-ring-gap);
   --color-btn-primary: var(--btn-primary-bg);

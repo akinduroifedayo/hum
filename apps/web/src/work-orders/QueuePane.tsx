@@ -54,7 +54,7 @@ const sortColumns: readonly OrderColumn[] = [
 
 type Tab = readonly [id: QueueTab, label: string, count: number];
 
-/** The new look's work order list, beside the record from 1024px. */
+/** The work order list, beside the record from 1024px. */
 export function QueuePane({
   list,
   rows,

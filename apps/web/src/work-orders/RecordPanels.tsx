@@ -44,7 +44,7 @@ import { finishMark, isLate } from "./queue-groups.ts";
 import { finishWords } from "./row-words.ts";
 import { StatusPill } from "./WorkOrderStatusPill.tsx";
 
-/** The new look's page title: the name, then code, status, priority and finish. */
+/** The page title: the name, then code, status, priority and finish. */
 export function RecordTitle({
   order,
   detail,
@@ -94,7 +94,7 @@ export function RecordTitle({
 }
 
 /** What a booked service still waits for, and the purchase order behind it. */
-export function BookingLines({
+function BookingLines({
   bookings,
   online,
   onOpenPurchaseOrder,
@@ -412,7 +412,7 @@ export function NeedsSchedule({ children }: { children: ReactNode }) {
   );
 }
 
-export function RailValue({
+function RailValue({
   label,
   children,
 }: {

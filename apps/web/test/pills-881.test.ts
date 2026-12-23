@@ -106,22 +106,25 @@ describe("status pills are the Badge part (#881)", () => {
   });
 });
 
-describe("Record header A on the web work order page (#881)", () => {
-  const page = read("work-orders/WorkOrdersPage.tsx");
-  const idLine = (() => {
-    const at = page.indexOf('<div className="wo-title-block">');
-    assert.ok(at >= 0, "the title block");
-    return page.slice(at, page.indexOf("</p>", at));
-  })();
+describe("the status shows once on the web work order page (#881, #1345)", () => {
+  const css = read("work-orders.css");
+  const rule = (selector: string) => {
+    const at = css.indexOf(`\n${selector} {`);
+    assert.ok(at >= 0, selector);
+    return css.slice(at, css.indexOf("}", at));
+  };
 
-  it("puts the status pill on the ID line, straight after the ID", () => {
+  it("puts the status on the ID line, straight after the ID", () => {
+    const title = body("work-orders/RecordPanels.tsx", "RecordTitle");
     const order = [
-      "hum-tag-id",
+      '<p className="nq-record-meta">',
+      "{codeOf(order)}",
       "<StatusPill status={order.status} />",
-      "wo-unplanned",
-      "<BreakInPill />",
-      "wo-priority-chip",
-    ].map((part) => idLine.indexOf(part));
+      "{header.chip}",
+      "web.workOrders.unplanned",
+      "web.orderPage.breakIn",
+      "</p>",
+    ].map((part) => title.indexOf(part));
     assert.ok(
       order.every((at) => at >= 0),
       String(order),
@@ -132,10 +135,10 @@ describe("Record header A on the web work order page (#881)", () => {
     );
   });
 
-  it("takes the status pill out of the status block and the cancelled block", () => {
+  it("draws no second pill in the details or the cancelled block", () => {
     assert.doesNotMatch(
-      body("work-orders/WorkOrdersPage.tsx", "StatusBlock"),
-      /StatusPill/,
+      body("work-orders/RecordPanels.tsx", "RecordDetails"),
+      /<Badge|StatusPill/,
     );
     assert.doesNotMatch(
       body("work-orders/WorkOrdersPage.tsx", "CancelledBlock"),
@@ -143,71 +146,80 @@ describe("Record header A on the web work order page (#881)", () => {
     );
   });
 
-  it("drops the rail's read-only Status row: the ID line already shows it", () => {
-    const rail = body("work-orders/WorkOrdersPage.tsx", "WorkOrderRail");
-    assert.doesNotMatch(rail, /StatusPill/);
-    assert.doesNotMatch(rail, /label=\{words\.status\}/);
-  });
-
-  it("keeps the readiness pill in the status block", () => {
+  it("says how many checks aren't met in their own panel, once", () => {
     assert.match(
-      body("work-orders/WorkOrdersPage.tsx", "StatusBlock"),
-      /<Badge color="amber">\{readinessCopy\.notReady\}<\/Badge>/,
+      body("work-orders/RecordPanels.tsx", "ChecksPanel"),
+      /web\.orderPage\.checksNotMet/,
+    );
+    assert.doesNotMatch(
+      body("work-orders/HoldPanel.tsx", "HoldPanel"),
+      /unmet|readiness/i,
     );
   });
 
-  it("is a wrapping row of centred items, 8px apart, in a block with 6px lines", () => {
-    const css = read("work-orders.css");
-    const rule = (selector: string) => {
-      const at = css.indexOf(`${selector} {`);
-      assert.ok(at >= 0, selector);
-      return css.slice(at, css.indexOf("}", at));
-    };
-    const meta = rule(".wo-meta");
-    assert.match(meta, /display: flex;/);
-    assert.match(meta, /align-items: center;/);
-    assert.match(meta, /flex-wrap: wrap;/);
-    assert.match(meta, /gap: var\(--space-sm\);/);
+  it("is a wrapping row of centred items", () => {
+    for (const [selector, gap] of [
+      [".nq-record-meta", "gap: 2px 14px;"],
+      [".wo-meta", "gap: var(--space-sm);"],
+    ] as const) {
+      const meta = rule(selector);
+      for (const part of [
+        "display: flex;",
+        "align-items: center;",
+        "flex-wrap: wrap;",
+        gap,
+      ])
+        assert.ok(meta.includes(part), `${selector} ${part}`);
+    }
     assert.match(rule(".wo-title-block"), /gap: 6px;/);
   });
 
-  it("loads as a 64x12 ID bar and an 88x22 pill bar on the same line", () => {
-    const skeleton = read("work-orders/RecordSkeleton.tsx");
+  it("loads as a title bar over one bar for the line under it", () => {
     assert.match(
-      skeleton,
-      /<span className="wo-meta">\s*<span className="hum-skeleton wo-skel-id" \/>\s*<span className="hum-skeleton wo-skel-pill" \/>\s*<\/span>\s*<span className="hum-skeleton wo-skel-title" \/>/,
-    );
-    const css = read("work-orders.css");
-    assert.match(
-      css,
-      /\.hum-skeleton\.wo-skel-id \{\s*width: 64px;\s*height: 12px;/,
-    );
-    assert.match(
-      css,
-      /\.hum-skeleton\.wo-skel-pill \{\s*width: 88px;\s*height: 22px;/,
+      body("work-orders/RecordSkeleton.tsx", "TitleSkeleton"),
+      /className="nq-record-title nq-skeleton-title" aria-hidden="true">\s*<span className="hum-skeleton" \/>\s*<span className="hum-skeleton" \/>\s*<\/div>/,
     );
   });
 });
 
-describe("status pill size and whole labels (#881 C6)", () => {
-  const badge = read("ui/badge.tsx");
-
-  it("draws a status pill's word in Pill type, 12px / 600", () => {
-    assert.match(badge, /status: "[^"]*\btext-pill\b[^"]*"/);
-    assert.doesNotMatch(badge, /status: "[^"]*\btext-meta\b/);
-    assert.match(read("ui/theme.css"), /--text-pill: var\(--type-pill-size\);/);
-    const tokens = readFileSync(
-      new URL("../../../packages/tokens/tokens.css", import.meta.url),
-      "utf8",
+describe("Break-in is quiet text on Work Orders (#1345)", () => {
+  it("draws no pill for it in the list or on the record", () => {
+    for (const file of filesUnder(join(src, "work-orders")))
+      assert.doesNotMatch(readFileSync(file, "utf8"), /BreakInPill/, file);
+    assert.equal(
+      read("work-orders/WorkOrdersPage.tsx").match(
+        /breakIn\.has\(w\.id\) \? \(\s*<span>\{t\("web\.orderPage\.breakIn"\)\}<\/span>/g,
+      )?.length,
+      2,
     );
-    assert.match(tokens, /--type-pill-size: 12px;/);
-    assert.match(tokens, /--type-pill-weight: 600;/);
+  });
+});
+
+describe("status size and whole labels (#881 C6)", () => {
+  const badge = read("ui/badge.tsx");
+  const status = badge.match(/status: "([^"]*)"/)?.[1]?.split(" ") ?? [];
+
+  it("draws a status's word at 13px / 500 on an 18px line", () => {
+    assert.ok(status.includes("text-[13px]/[18px]"));
+    assert.ok(status.includes("font-medium"));
   });
 
-  it("wraps a long label inside its pill once the pill fills its line", () => {
+  it("is an icon and a word, with no pill, fill or outline", () => {
+    assert.deepEqual(
+      status.filter((name) => /^(bg|rounded|shadow|border|p[xy]?)-/.test(name)),
+      [],
+    );
+    assert.match(badge, /amber: "text-signal-amber-text"/);
+  });
+
+  it("wraps a long label once it fills its line", () => {
     assert.match(badge, /wrap\s*\?\s*"min-w-0 whitespace-normal"/);
-    // 3px above and below: a one-line pill stays 22px, a wrapped one clears its edges.
-    assert.match(badge, /status: "[^"]*\bpy-0\.75\b[^"]*"/);
+    // A least height, not a fixed one, so the second line has room.
+    assert.ok(status.includes("min-h-4.5"));
+    assert.deepEqual(
+      status.filter((name) => /^h-/.test(name)),
+      [],
+    );
   });
 
   it("keeps the planner's Not ready label whole, wrapping when it is long", () => {

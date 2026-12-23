@@ -28,7 +28,7 @@ export interface QueueRowsProps {
   onOpen: (id: string) => void;
 }
 
-/** The new look's list. Rows are looked up by ID, so refreshed data never moves focus. */
+/** The list beside a record. Rows are looked up by ID, so refreshed data never moves focus. */
 export function QueueRows(props: QueueRowsProps) {
   const { groups, orders, label } = props;
   const listed = orders.some((order) => order.id === props.tabRow);

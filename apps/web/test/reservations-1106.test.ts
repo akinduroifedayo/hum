@@ -62,10 +62,10 @@ describe("Parts required", () => {
       renderToStaticMarkup(createElement(PartsRequired, host));
     assert.match(
       render(),
-      /Filter.*Covered 2 of 2.*Held.*1.*Picked.*1.*North.*B1.*Move reservation/,
+      /Reserve part.*Filter.*AF-220.*North · B1.*Required"[^>]*>2<.*Held"[^>]*>1<.*Picked"[^>]*>1<.*Short"[^>]*>0<.*Actions for Filter, AF-220/,
     );
     host.online = false;
-    assert.doesNotMatch(render(), /Reserve part|Move reservation/);
+    assert.doesNotMatch(render(), /Reserve part|Actions for Filter/);
     host.may = () => false;
     assert.equal(render(), "");
   });
@@ -79,7 +79,7 @@ describe("Parts required", () => {
     h.source.lines = [];
     assert.match(
       renderToStaticMarkup(createElement(PartsRequired, h)),
-      /No parts required/,
+      /None yet/,
     );
   });
 });
@@ -98,12 +98,12 @@ it("puts kit progress and separate actions inside Parts required", () => {
   const render = () => renderToStaticMarkup(createElement(PartsRequired, host));
   assert.match(
     render(),
-    /Parts required.*Pick list.*WO-1.*North · B1.*1 held · 1 picked · 0 short.*Confirm pick.*Mark kit ready/,
+    /id="required-parts"[^>]*>Parts<.*Pick list.*WO-1.*North · B1.*Held">1<.*Picked">1<.*Short">0<.*Confirm pick.*Mark kit ready/,
   );
   host.source.kit.result = { kit: pickedKit() };
   assert.match(
     render(),
-    /0 held · 2 picked · 0 short.*Picked.*Multiple staging spots.*Bay A.*bay A.*All parts picked.*Mark kit ready/,
+    /id="wo-pick-list".*Held">0<.*Picked">2<.*Short">0<.*Multiple staging spots.*Bay A.*bay A.*All parts picked.*Mark kit ready/,
   );
   host.may = (action) => action === "readSiteRecords";
   assert.doesNotMatch(render(), /Confirm pick|Mark kit ready/);

@@ -6,7 +6,6 @@
   color: var(--text-secondary);
   border: 1px solid var(--border-hairline);
   background: var(--bg-sheet);
-  font: 550 13px / 1.3 var(--font-sans);
   border-radius: 8px;
   gap: 7px;
   padding: 6px 9px;
@@ -41,11 +40,9 @@
 }
 .auth-canvas .auth-sheet,
 .req-card {
-  box-shadow:
-    0 1px 2px color-mix(in srgb, var(--text-primary) 6%, transparent),
-    0 12px 36px -18px color-mix(in srgb, var(--text-primary) 22%, transparent);
   border: 1px solid var(--border-hairline);
-  border-radius: 16px;
+  border-radius: var(--radius-sheet);
+  box-shadow: none;
 }
 .auth-canvas .auth-head h1,
 .req-card .req-title,
@@ -66,6 +63,8 @@
 .req-card :is(input:not([type="checkbox"], [type="radio"]), textarea) {
   border-radius: 9px;
   min-height: 42px;
+}
+.req-card :is(input:not([type="checkbox"], [type="radio"]), textarea) {
   font-size: 15px;
 }
 .auth-sheet .auth-field-group,
@@ -153,7 +152,6 @@
   flex-wrap: wrap;
   row-gap: 8px;
 }
-.inbox-sheet-body .inbox-card,
 .inbox-sheet-body .review-wasnow-field {
   border-radius: 10px;
 }
@@ -182,7 +180,6 @@
 }
 .triage-title-text .wo-title {
   font-weight: 650;
-  letter-spacing: -0.03em;
 }
 .triage-body .triage-panel,
 .co-panel .co-section {
@@ -216,15 +213,12 @@
   flex: 1;
 }
 .person-head .person-name {
-  line-height: 1.18;
-  letter-spacing: -0.032em;
   overflow-wrap: anywhere;
 }
 .person-section .person-section-head {
   flex-wrap: wrap;
   gap: 10px;
 }
-.person-page .person-section-title,
 .agent-key-actions,
 .panel-title-row {
   letter-spacing: -0.015em;
@@ -248,7 +242,7 @@
   color: var(--text-secondary);
 }
 .person-page :is(.invite-card, .lock-card, .link-card, .ended-card) {
-  border-radius: 12px;
+  border-radius: var(--radius-sheet);
 }
 .profile-dialog .profile-identity {
   padding-block: 12px;
@@ -308,7 +302,6 @@
 }
 .purchase-filter .audit-chip {
   border-radius: 8px;
-  min-height: 34px;
 }
 .purchase-filter [role="status"] {
   font-variant-numeric: tabular-nums;
@@ -319,7 +312,6 @@
 .doc-section-head h2,
 .cost-ledger-head h2 {
   font: 620 16px / 1.35 var(--font-sans);
-  letter-spacing: -0.022em;
   color: var(--text-primary);
 }
 .purchase-detail .purchase-facts section {
@@ -335,8 +327,7 @@
 .purchase-term-row,
 .cost-row,
 .co-time-row,
-.lst-copies-row,
-.wo-kit-row {
+.lst-copies-row {
   font-variant-numeric: tabular-nums;
 }
 .purchase-facts dd {
@@ -392,7 +383,6 @@
 }
 .purchase-approval-settings h2 {
   font: 650 25px / 1.2 var(--font-sans);
-  letter-spacing: -0.035em;
   margin: 0;
 }
 .purchase-approval-settings > p {
@@ -470,9 +460,12 @@
 .labour-columns h2,
 .sch-section-head h2 {
   font: 620 16px / 1.3 var(--font-sans);
-  letter-spacing: -0.02em;
   text-transform: none;
   color: var(--text-primary);
+}
+.ai-settings-grid p.ai-group,
+.mail-form .mail-group-title {
+  letter-spacing: -0.02em;
 }
 .ai-settings-grid .ai-section-link,
 .sch-list .sch-row,
@@ -556,8 +549,11 @@
 .labour-settings h3,
 .tsp-view-head,
 .dlog-title {
-  letter-spacing: -0.015em;
   line-height: 1.35;
+}
+.tsp-view-head,
+.dlog-title {
+  letter-spacing: -0.015em;
 }
 .audit-body .audit-filters,
 .dlog-body .audit-filters {
@@ -617,9 +613,7 @@
 .wo-title-block .wo-title,
 .meter-title-row h1,
 .pmc-head-titles h1 {
-  letter-spacing: -0.028em;
   text-wrap: balance;
-  line-height: 1.24;
   overflow-wrap: anywhere;
 }
 .pm-actions,
@@ -653,9 +647,11 @@
 .co-section h2,
 .pm-contents-head h2,
 .doc-page-title {
-  letter-spacing: -0.02em;
   font-weight: 620;
   line-height: 1.4;
+}
+.doc-page-title {
+  letter-spacing: -0.02em;
 }
 .pm-row-open .pm-row-title,
 .dpm-row-title,
@@ -681,7 +677,6 @@
   border-radius: 10px;
 }
 .pm-section .cl-group,
-.wo-record-left .wo-plan,
 .asset-form .asset-form-section,
 .doc-trail,
 .cost-section .cost-ledger-head {
@@ -695,13 +690,14 @@
 }
 .doc-group .doc-row,
 .cost-row,
-.wo-kit-row,
-.co-time-row,
 .co-part-row,
 .lst-copies-row,
 .dpm-row,
 .at-row-field {
   padding-block: 12px;
+}
+.at-dialog-body .at-row-field {
+  padding: 0;
 }
 .doc-row .doc-meta,
 .doc-trail,
@@ -737,8 +733,12 @@
 .lst-rail h2,
 .doc-page-head .doc-page-title,
 .at-dialog .at-dialog-title {
-  letter-spacing: -0.02em;
   line-height: 1.3;
+}
+.lbl-card-head,
+.plate-card .plate-card-title,
+.doc-page-head .doc-page-title {
+  letter-spacing: -0.02em;
 }
 .lst-modal-body .lst-size-row,
 .lst-group,
@@ -764,7 +764,42 @@
   )
   :is(.hum-input, textarea, select:not(.pri-select)) {
   border-radius: 8px;
+}
+:is(
+    .parts-field,
+    .site-form,
+    .asset-form,
+    .at-dialog-body,
+    .doc-dialog,
+    .labour-field,
+    .mail-form,
+    .sch-form,
+    .lst-modal-body,
+    .triage-panel
+  )
+  :is(
+    .hum-input:not(textarea),
+    textarea:not(.hum-input),
+    select:not(.pri-select)
+  ) {
   min-height: 36px;
+}
+@media not all and (pointer: coarse) {
+  :is(
+      .parts-field,
+      .site-form,
+      .asset-form,
+      .at-dialog-body,
+      .doc-dialog,
+      .labour-field,
+      .mail-form,
+      .sch-form,
+      .lst-modal-body,
+      .triage-panel
+    )
+    input.hum-input[type="search"] {
+    min-height: 32px;
+  }
 }
 :is(
     .at-dialog,
@@ -821,7 +856,6 @@
 }
 @media (max-width: 900px) {
   .record-index .index-trigger {
-    font-size: 0;
     gap: 0;
     padding-inline: 8px;
     min-height: 36px;
@@ -848,10 +882,6 @@
   }
 }
 @media (max-width: 600px) {
-  .req-card,
-  .auth-canvas .auth-sheet {
-    border-radius: 12px;
-  }
   .at-dialog .at-dialog-body {
     padding: 16px;
   }
@@ -898,7 +928,9 @@
       .notif-settings-matrix,
       .sites-table,
       .flg-table,
-      .pri-table
+      .pri-table,
+      .rc-table,
+      .rov-table
     )
     tbody
     tr:not(:has([aria-selected="true"])):hover,
@@ -913,11 +945,7 @@
     .purchase-term-row:not(:has(.purchase-changed)),
     .choose-row
   ):hover {
-    background-color: color-mix(
-      in srgb,
-      var(--tab-current-bg) 52%,
-      transparent
-    );
+    background-color: var(--bg-elevated);
   }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -948,7 +976,7 @@
       color var(--duration-press) var(--ease-out);
   }
   .record-index .index-trigger:active {
-    transform: scale(0.98);
+    transform: scale(var(--press-scale));
   }
 }
 @keyframes hum-reveal-rows {
@@ -989,8 +1017,7 @@
   border-spacing: 0;
   font-variant-numeric: tabular-nums;
 }
-.people-role-matrix tbody tr:focus-within,
-.people-role-matrix tbody tr:hover {
+.people-role-matrix tbody tr:focus-within {
   background: var(--bg-tray);
 }
 .people-role-matrix th,
@@ -1036,7 +1063,6 @@
 .pm-readout-cell .pm-readout-value,
 .pm-carry-count,
 .pm-meta,
-.wo-readiness .wo-status-label,
 .co-time-list {
   font-variant-numeric: tabular-nums;
 }
@@ -1071,9 +1097,6 @@
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
-.wo-status .wo-readiness-summary {
-  row-gap: 8px;
-}
 .triage-body .wo-problem-text {
   font-size: 16px;
   line-height: 1.55;
@@ -1089,14 +1112,35 @@
 }
 .parts-dialog
   .parts-field
-  :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
-  font-size: 14px;
-  min-height: 38px;
+  :is(
+    input:not([type="checkbox"], [type="radio"]),
+    select,
+    textarea:not(.hum-input)
+  ) {
   border-radius: 8px;
+}
+.parts-dialog
+  .parts-field
+  :is(
+    input:not([type="checkbox"], [type="radio"], .parts-search-input),
+    select,
+    textarea:not(.hum-input)
+  ) {
+  font-size: 14px;
+}
+@media not all and (pointer: coarse) {
+  .parts-dialog
+    .parts-field
+    :is(
+      input:not([type="checkbox"], [type="radio"], .parts-search-input),
+      select,
+      textarea:not(.hum-input)
+    ) {
+    min-height: 38px;
+  }
 }
 .parts-dialog :is(h2, h3) {
   line-height: 1.3;
-  letter-spacing: -0.018em;
 }
 .parts-dialog .parts-dialog-actions {
   border-top: 1px solid var(--border-hairline);
@@ -1161,9 +1205,7 @@
 }
 .wk-reason .wk-textarea,
 .wo-hold-note textarea {
-  min-height: 6em;
   resize: vertical;
-  line-height: 1.5;
 }
 .wo-hold-panel .wo-hold-duration {
   font-variant-numeric: tabular-nums;
@@ -1196,9 +1238,6 @@
 .dpm-read-facts,
 .meter-dialog .meter-mono {
   font-variant-numeric: tabular-nums;
-}
-.dpm-steps .dpm-step-input {
-  line-height: 1.45;
 }
 .dpm-steps li:focus-within,
 .route-picks li:focus-within,
@@ -1278,7 +1317,7 @@
   vertical-align: top;
   text-align: start;
 }
-.pm-interval-comparison tr > :last-child {
+.pm-interval-comparison tbody tr > :last-child {
   background: var(--tab-current-bg);
   color: var(--tab-current-fg);
 }
@@ -1488,5 +1527,90 @@
   }
   .asset-move-preview {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Enter and Space press a button that shows its focus ring. */
+:root
+  :is(
+    .shell .hum-btn:not(:disabled),
+    .dock-toggle,
+    .index-trigger,
+    .quick-trigger,
+    .button-press-motion,
+    .rb-text-btn,
+    .rb-icon-btn,
+    .home-icon,
+    .ask-frame button
+  ):is(:focus-visible, [data-focus-visible]):is(:active, [data-pressed]) {
+  transform: none;
+}
+/* Every target a finger uses is at least 44px. */
+@media (pointer: coarse) {
+  :root .shell:not(.is-narrow) {
+    --status-height: 44px;
+  }
+  :root
+    :is(
+      button,
+      summary,
+      select,
+      a.hum-btn,
+      input:not(
+        [type="checkbox"],
+        [type="radio"],
+        [type="range"],
+        [type="file"],
+        [type="hidden"]
+      ),
+      [role="tab"],
+      [role="option"],
+      [role^="menuitem"],
+      label:has([type="checkbox"], [type="radio"])
+    ) {
+    min-height: 44px;
+  }
+  :root
+    :is(
+      button,
+      summary,
+      a.hum-btn,
+      [role="tab"],
+      label:has([type="checkbox"], [type="radio"])
+    ) {
+    min-width: 44px;
+  }
+  /* Links on their own, and the lists of links to a form's problems. */
+  :root :is(a.wo-link, a.cost-receipt, .at-summary a, .asset-form-problem a) {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  :root a.cost-receipt {
+    justify-content: center;
+  }
+  /* A link in a sentence takes the finger past its words, so the line stays whole. */
+  :root a.req-text-link {
+    position: relative;
+  }
+  :root a.req-text-link::after {
+    position: absolute;
+    inset: min(0px, calc(50% - 22px));
+    content: "";
+  }
+  :root .asset-row-open .asset-picture {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  /* What holds a grown target grows with it. */
+  :root [role="radiogroup"]:has(> button[role="radio"]) {
+    height: auto;
+  }
+  :root :is(th, td) label:has([type="checkbox"], [type="radio"]) {
+    align-items: center;
+    justify-content: center;
+  }
+  :root .loc-row {
+    height: 44px;
   }
 }

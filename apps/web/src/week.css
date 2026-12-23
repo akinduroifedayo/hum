@@ -235,10 +235,8 @@
   margin-top: var(--space-lg);
 }
 .wk-textarea {
-  height: auto;
-  min-height: 80px;
-  padding: var(--space-sm) var(--space-md);
   resize: vertical;
+  padding-inline: var(--space-md);
 }
 
 /* L5 and D2: a 440px right side sheet. */
@@ -256,7 +254,7 @@
   border-left: 1px solid var(--border-hairline);
   background: var(--bg-sheet);
   color: var(--text-primary);
-  box-shadow: var(--shadow-sheet);
+  box-shadow: var(--shadow-float);
   overflow-wrap: anywhere;
 }
 .wk-sheet[open] {
