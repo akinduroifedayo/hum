@@ -743,6 +743,15 @@ describe("a row of Work Orders", () => {
     assert.equal(shown(".wo-row-open::after", "z-index"), undefined);
     assert.ok(layer(".wo-table thead th") > layer(tools));
   });
+
+  it("keeps a press just before the first tool off its own button", () => {
+    // The cell starts at the preview arrow, so its edge reaches back a little.
+    const edge = '.register .wo-table td[data-column="actions"]::before';
+    assert.equal(shown(edge, "position"), "absolute");
+    assert.equal(shown(edge, "inset-block"), "0");
+    assert.equal(shown(edge, "inset-inline-end"), "100%");
+    assert.equal(shown(edge, "width"), "8px");
+  });
 });
 
 describe("the label box in the tree of places", () => {

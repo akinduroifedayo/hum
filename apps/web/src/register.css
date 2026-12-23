@@ -723,6 +723,13 @@
   z-index: 1;
   width: 72px;
 }
+.register .wo-table td[data-column="actions"]::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 100%;
+  width: 8px;
+}
 .wo-row-tools {
   display: flex;
   align-items: center;
