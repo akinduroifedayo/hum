@@ -674,3 +674,18 @@
     transition: none;
   }
 }
+
+/* A panel of rows: the rows run edge to edge and drop their own box. */
+.pm-sheet
+  .pm-section:not(.pmd-saved):has(
+    > :is(.pm-section-empty, .pm-history, .pm-carries, .pm-settings)
+  ) {
+  gap: 0;
+  padding-bottom: 0;
+}
+.pmd-saved-procedures > li:last-child {
+  border-bottom: 0;
+}
+.pm-sheet .pmd-foot {
+  background: var(--bg-ground);
+}

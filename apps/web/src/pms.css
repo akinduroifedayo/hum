@@ -29,6 +29,11 @@
   .sheet-crumbs.at-crumbs.pm-crumbs li:last-child::before {
     display: inline;
   }
+  /* Three crumbs: the PM's name gives way, not the way back or this page. */
+  .pm-crumbs:has(> li:nth-child(3)) > li:is(:first-child, :last-child) {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
 }
 
 .pm-list-sheet {
@@ -55,7 +60,7 @@
   z-index: 1;
   display: flex;
   align-items: center;
-  gap: var(--space-md);
+  gap: var(--space-sm);
   flex-wrap: wrap;
   padding: 0 var(--space-2xl) var(--space-md);
 }
@@ -71,7 +76,6 @@
 .pm-list-count {
   margin: 0 0 0 auto;
   color: var(--text-secondary);
-  font-family: var(--font-mono);
   font-size: 12px;
 }
 .pm-table-wrap {
@@ -162,8 +166,7 @@
   font-size: var(--type-meta-size);
   white-space: nowrap;
 }
-.pm-row:hover,
-.pm-row:focus-within {
+.pm-row:hover {
   background: var(--bg-elevated);
 }
 .pm-row-open {
@@ -201,7 +204,7 @@
     padding-inline: var(--space-lg);
   }
   .pm-table-wrap {
-    margin: 0 var(--space-md) var(--space-2xl);
+    margin: 0 var(--space-lg) var(--space-2xl);
   }
   .pm-table thead {
     display: none;
@@ -341,7 +344,6 @@
 }
 .pm-readout-value {
   margin: 0;
-  font-family: var(--font-mono);
   font-size: var(--type-title-section-size);
   font-feature-settings: var(--type-telemetry-features);
 }
@@ -1103,7 +1105,6 @@
 }
 .pm-carry-count {
   flex: 1;
-  font-family: var(--font-mono);
   color: var(--text-secondary);
 }
 .pm-carry-head button:focus-visible,
@@ -1326,9 +1327,6 @@ button.pm-asset-head:hover .pm-asset-name {
   font-variant-numeric: tabular-nums;
 }
 @media (min-width: 980px) {
-  .pm-list-sheet .pm-table thead th:first-child {
-    width: 29%;
-  }
   .pm-list-sheet .pm-table td:first-child {
     padding-inline-start: 36px;
   }
@@ -1349,7 +1347,295 @@ button.pm-asset-head:hover .pm-asset-name {
   .pm-list-sheet .pm-table :is(th, td) {
     padding-inline: 10px;
   }
-  .pm-list-sheet .pm-table .pm-row-main {
-    width: 26%;
+}
+
+.shell-sheet.pm-sheet,
+.pm-sheet .sheet-head,
+.pm-sheet .state-long-wait {
+  background: var(--bg-ground);
+}
+.pm-sheet :is(.pm-section, .pm-side) {
+  background: var(--bg-sheet);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet);
+  overflow: clip;
+  padding: 0 var(--space-lg) var(--space-lg);
+}
+.pm-setup .pm-card > :is(legend, h2) {
+  align-content: center;
+  border-bottom: 1px solid var(--border-hairline);
+  box-sizing: border-box;
+  margin: calc(-1 * var(--space-lg)) calc(-1 * var(--space-lg)) 0;
+  min-height: 48px;
+  padding: var(--space-sm) var(--space-lg);
+}
+.pm-setup .pm-card > legend {
+  width: calc(100% + 2 * var(--space-lg));
+}
+/* An empty or restricted page is its words, with no tile and no scene. */
+:is(.pm-sheet, .pm-list-sheet) :is(.state-plate, .state-tile) {
+  display: none;
+}
+.pm-sheet
+  :is(
+    .pm-readout,
+    .pm-form-note:not(.pm-card *),
+    .pm-interval.is-plain,
+    .pm-order-card,
+    .pm-version-list,
+    .pm-preview
+  ) {
+  background: var(--bg-sheet);
+  border-color: var(--border-hairline);
+  border-radius: var(--radius-sheet);
+}
+.pm-sheet :is(.pm-columns, .pm-main, .pm-versions) {
+  gap: var(--space-lg);
+}
+.pm-sheet .pm-columns {
+  margin-top: var(--space-lg);
+}
+.pm-sheet :is(.pm-section, .pm-side) > h2 {
+  align-content: center;
+  border-bottom: 1px solid var(--border-hairline);
+  box-sizing: border-box;
+  margin-inline: calc(-1 * var(--space-lg));
+  min-height: 48px;
+  padding: var(--space-sm) var(--space-lg);
+}
+/* A panel of rows: the rows run edge to edge and drop their own box. */
+.pm-sheet .pm-side {
+  gap: 0;
+  padding-bottom: 0;
+}
+.pm-sheet
+  :is(.pm-section, .pm-side)
+  > :is(.pm-section-empty, .pm-history, .pm-carries, .pm-version-row) {
+  border: 0;
+  border-radius: 0;
+  margin-inline: calc(-1 * var(--space-lg));
+}
+.pm-sheet .pm-side > .pm-version-row {
+  border-bottom: 1px solid var(--border-hairline);
+  outline-offset: calc(-1 * var(--focus-width));
+  width: calc(100% + 2 * var(--space-lg));
+}
+.pm-side > .pm-version-row:not(:hover) {
+  background: transparent;
+}
+.pm-section :is(.pm-carries, .pm-carry-group) {
+  gap: 0;
+}
+.pm-section .pm-carries > * + * {
+  border-top: 1px solid var(--border-hairline);
+}
+.pm-section .pm-carries > .pm-carry-head {
+  min-height: 42px;
+}
+.pm-section .pm-carries > .pm-carry-head:not(:has(button)) {
+  padding-inline: var(--space-lg);
+}
+.pm-section .pm-carries .pm-carry-head button {
+  border-radius: 0;
+  padding-inline: var(--space-lg);
+}
+.pm-section .pm-carry-group > :not(.pm-carry-list) {
+  padding: var(--space-sm) var(--space-lg) 0;
+}
+.pm-section .pm-carry-list {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+.pm-sheet :is(.pm-side, .pm-card) .pm-settings > div {
+  grid-template-columns: 84px minmax(0, 1fr);
+}
+.pm-sheet .pm-settings dt {
+  overflow-wrap: anywhere;
+}
+.pm-sheet .pm-section .pm-settings {
+  column-gap: var(--space-lg);
+  grid-template-columns: fit-content(200px) minmax(0, 1fr);
+}
+.pm-sheet .pm-section .pm-settings > div {
+  column-gap: var(--space-lg);
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+.pm-sheet .pm-settings > div:last-child {
+  border-bottom: 0;
+}
+.pm-contents > legend + .pm-contents-rows {
+  border-top: 0;
+  margin-top: calc(-1 * var(--space-md));
+}
+.pm-contents > .pm-contents-rows {
+  border-inline: 0;
+  border-radius: 0;
+  margin-inline: calc(-1 * var(--space-lg));
+}
+.pm-setup > .pm-setup-head,
+.pm-sheet .pm-setup-actions {
+  background: var(--bg-ground);
+}
+/* A count, a time or a reading is Geist with level digits. Codes stay mono. */
+.pm-list-count,
+.pm-readout-value,
+.pm-carry-count,
+.pm-sheet .wo-mono-reading {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  word-spacing: normal;
+}
+/* The keyboard ring sits inside the row, alone; the fill stays for the selected row. */
+.pm-row:has(.pm-row-open:focus-visible) {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+.pm-row .pm-row-open:focus-visible {
+  outline: none;
+  text-decoration: none;
+}
+/* A list that didn't load says so where its rows would start. */
+.pm-empty.state-failed {
+  margin-inline: 0;
+}
+.pm-skeleton:has(> .pm-table) {
+  padding: 0;
+}
+.pm-skeleton > .pm-table + .state-skeleton {
+  padding: var(--space-lg);
+}
+@media (pointer: fine) {
+  /* One row of 32px controls */
+  .pm-list-tools .hum-btn,
+  .pm-filter > select {
+    height: 32px;
+    min-height: 32px;
+    padding-block: 0;
+  }
+}
+/* Holds the spoken-only words of a column that has left. */
+.pm-table .pm-row-open {
+  position: relative;
+}
+/* PMs: a column that has left is a line under the title, or only spoken. */
+.pm-row-interval-line {
+  display: none;
+}
+.pm-table :is(.pm-row-interval, .pm-row-due, .pm-row-due .wo-mono-reading) {
+  font-family: var(--font-sans);
+  word-spacing: normal;
+}
+@media (max-width: 1199px) {
+  .pm-table :is(thead th:nth-child(5), .pm-row > .pm-row-last) {
+    display: none;
+  }
+}
+@media (min-width: 1200px) {
+  .pm-row-last-said {
+    display: none;
+  }
+}
+@media (min-width: 768px) {
+  .pm-settings > div {
+    box-sizing: border-box;
+    min-height: 42px;
+    align-content: center;
+  }
+  .pm-table .pm-row > td {
+    height: var(--web-row-height);
+    padding-block: 1px;
+    line-height: 18px;
+  }
+  .pm-list-sheet .pm-table thead th {
+    white-space: nowrap;
+  }
+  .pm-list-sheet .pm-table :is(thead th:first-child, .pm-row-main) {
+    /* The title's share; the cell takes it, so a long title cannot widen the table. */
+    width: 44%;
+    max-width: 0;
+  }
+  .pm-table .pm-row-open {
+    display: flex;
+    align-items: center;
+    gap: 0 var(--space-sm);
+    width: 100%;
+  }
+  .pm-table .pm-row-open > span.hum-tag-id {
+    flex-shrink: 0;
+    min-height: 18px;
+  }
+  .pm-table .pm-row-open > .pm-row-notes {
+    flex-shrink: 9999;
+  }
+  .pm-row-open .pm-row-title {
+    font-weight: 500;
+    line-height: 20px;
+  }
+  .pm-row-open .pm-row-notes {
+    line-height: 18px;
+  }
+  .pm-table thead th:is(:nth-child(2), :nth-child(3)),
+  .pm-table .pm-row > :is(.pm-row-interval, .pm-row-due) {
+    text-align: right;
+  }
+  .pm-table .pm-row > .pm-row-due {
+    overflow-wrap: break-word;
+  }
+  .pm-table .pm-row > .pm-row-due.wo-mono-reading {
+    white-space: nowrap;
+  }
+  .pm-table .pm-row-schedule {
+    row-gap: 0;
+  }
+  .pm-table-wrap .pm-asset-row .pm-asset-head {
+    box-sizing: border-box;
+    min-height: calc(var(--web-row-height) - 1px);
+    padding-block: 5px;
+  }
+  .pm-skeleton .state-skeleton {
+    gap: calc(var(--web-row-height) - 12px);
+  }
+  @media (max-width: 999px) {
+    /* The interval has moved under the title, and long notes under that. */
+    .pm-table :is(thead th:nth-child(2), .pm-row > .pm-row-interval) {
+      display: none;
+    }
+    .pm-table .pm-row-interval-line {
+      display: block;
+      order: 1;
+      overflow: hidden;
+      color: var(--text-secondary);
+      font-size: 12.5px;
+      line-height: 18px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .pm-table .pm-row-notes {
+      order: 2;
+    }
+  }
+  /* The page's tools scroll away, so the header can hold the top edge. */
+  .pm-list-sheet .pm-list-tools {
+    position: static;
+  }
+  .pm-list-sheet .pm-table-wrap {
+    overflow: clip;
+  }
+  .pm-table thead :is(th, td) {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+}
+@media (pointer: coarse) {
+  .pm-table-wrap .pm-asset-row .pm-asset-head {
+    min-height: 44px;
+  }
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  .pm-list-tools .pm-list-count {
+    order: 2;
   }
 }

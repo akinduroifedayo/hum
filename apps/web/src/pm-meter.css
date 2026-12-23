@@ -100,8 +100,13 @@
   gap: 2px;
 }
 
+@media (max-width: 1023px) {
+  .pm-trigger-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 767px) {
-  .pm-trigger-options,
   .pm-trigger-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -120,4 +125,14 @@
 .pm-preview-table tbody th {
   color: var(--text-secondary);
   font-weight: 400;
+}
+
+@media (min-width: 768px) {
+  .pm-table .pm-due-cell {
+    justify-items: end;
+    gap: 0;
+  }
+  .pm-table .pm-due-cell .pm-due-point {
+    justify-content: flex-end;
+  }
 }
