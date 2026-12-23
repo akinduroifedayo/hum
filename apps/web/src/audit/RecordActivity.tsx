@@ -826,8 +826,10 @@ export function RecordActivity({
                   timeZone={activity.timeZone}
                   now={now}
                   related={
-                    entry.table !== activity.table ||
-                    entry.recordId !== activity.recordId
+                    short && entry.code === requestSource
+                      ? false
+                      : entry.table !== activity.table ||
+                        entry.recordId !== activity.recordId
                   }
                   note={noteOf?.(entry) ?? null}
                   link={

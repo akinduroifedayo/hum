@@ -312,7 +312,9 @@ export function ChecksPanel({
                     {permit && !row.met && startable
                       ? t("web.record-page.confirmFirst")
                       : row.met
-                        ? row.state
+                        ? marked && row.by
+                          ? row.by
+                          : row.state
                         : unmetReason(row.check, waitsOn)}
                   </span>
                   {row.check === "tools_or_contractor_booked" ? (
@@ -322,7 +324,7 @@ export function ChecksPanel({
                       onOpenPurchaseOrder={onOpenPurchaseOrder}
                     />
                   ) : null}
-                  {marked && row.by ? <span>{row.by}</span> : null}
+                  {marked && row.by && !row.met ? <span>{row.by}</span> : null}
                   {row.note ? <span>{row.note}</span> : null}
                 </div>
                 {row.action && !booked ? (

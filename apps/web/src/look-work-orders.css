@@ -99,7 +99,7 @@
   color: var(--text-secondary);
   cursor: pointer;
 }
-[data-look="next"] .nq-list-head .nq-icon-button:last-child {
+[data-look="next"] .nq-list-head .nq-icon-button + .nq-icon-button {
   color: var(--link-fg);
 }
 [data-look="next"] .nq-icon-button[aria-expanded="true"] {
@@ -824,7 +824,7 @@
 [data-look="next"] .cl-group > .cl-steps > .cl-step:first-child {
   border-top: 0;
 }
-[data-look="next"] .cl-step:focus-visible {
+[data-look="next"] .cl-step:focus {
   outline-offset: -2px;
 }
 [data-look="next"] .cl-icon {
@@ -1078,6 +1078,7 @@
   grid-row: 1;
   grid-column: 2;
   align-self: center;
+  margin-bottom: 4px;
 }
 
 /* The plan */
@@ -1104,8 +1105,15 @@
   border-top: 0;
 }
 [data-look="next"] .co-section .co-time-row {
+  box-sizing: border-box;
   min-height: 42px;
   padding-block: 8px;
+}
+[data-look="next"] .wo-time-categories > legend {
+  padding-inline: 0;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
 }
 [data-look="next"] .co-section .co-time-list > .co-time-row:last-child {
   border-bottom: 0;
