@@ -347,6 +347,11 @@
   padding: 0;
   border: 0;
 }
+@media (max-width: 767px) {
+  .cos-checks {
+    grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  }
+}
 .cos-check {
   justify-content: center;
   min-height: 36px;

@@ -670,7 +670,7 @@
   max-width: 120px;
   font-variant-numeric: tabular-nums;
 }
-@container ai-content (width >= 21rem) {
+@container ai-content (width >= 20rem) {
   .req-limit .auth-field {
     grid-template-columns: minmax(0, 1fr) 96px;
     gap: var(--space-unit) var(--space-lg);
