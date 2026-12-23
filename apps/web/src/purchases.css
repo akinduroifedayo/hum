@@ -902,12 +902,10 @@
   }
 }
 
-/* Pages on the ground, with the heads and long-wait covers that sit on them */
 .purchase,
 .purchase .state-long-wait {
   background: var(--bg-ground);
 }
-/* The list column is white with one line on its right */
 .purchase-queue,
 .purchase-activity {
   background: var(--bg-sheet);
@@ -917,7 +915,6 @@
     border-inline-end: 1px solid var(--border-hairline);
   }
 }
-/* The panel */
 .purchase-approval-settings form,
 .purchase-detail
   :is(.purchase-section, .purchase-terms-section):not(
@@ -932,7 +929,6 @@
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-sheet);
 }
-/* A named panel's header: 48px, one line under it, edge to edge */
 .purchase-detail
   :is(.purchase-section, .purchase-terms-section):not(
     .purchase-section *,
@@ -966,7 +962,6 @@
   font: 600 14px / 20px var(--font-sans);
   letter-spacing: 0;
 }
-/* Purchases */
 .purchase-detail header.purchase-line {
   border-bottom: 0;
   padding-bottom: 0;

@@ -1211,18 +1211,15 @@
   color: var(--signal-amber-text);
 }
 
-/* Pages on the ground, with the heads and long-wait covers that sit on them */
 .parts-detail-pane,
 .parts-detail-pane .state-long-wait {
   background: var(--bg-ground);
 }
-/* The panel */
 .parts-detail-body > section {
   background: var(--bg-sheet);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-sheet);
 }
-/* A named panel's header: 48px, one line under it, edge to edge */
 .parts-detail-body > section > :is(.stock-location-head, .parts-bins-head, h3),
 .parts-documents-section .doc-section-head {
   align-content: center;
@@ -1237,7 +1234,6 @@
   font: 600 14px / 20px var(--font-sans);
   text-transform: none;
 }
-/* Part records */
 .parts-detail-pane .parts-detail-body {
   gap: var(--space-lg);
 }

@@ -1416,24 +1416,20 @@ button.at-crumb {
   }
 }
 
-/* Pages on the ground, with the heads and long-wait covers that sit on them */
 .shell-sheet.at-sheet,
 .at-sheet .sheet-head,
 .at-sheet .state-long-wait {
   background: var(--bg-ground);
 }
-/* The list column is white with one line on its right */
 .is-compact .at-sheet ~ .shell-rail {
   background: var(--bg-sheet);
 }
-/* The panel */
 .at-page .at-section,
 .at-rail-inner.is-inline {
   background: var(--bg-sheet);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-sheet);
 }
-/* A named panel's header: 48px, one line under it, edge to edge */
 .at-page .at-section > .at-section-head {
   align-content: center;
   border-bottom: 1px solid var(--border-hairline);
@@ -1442,7 +1438,6 @@ button.at-crumb {
   min-height: 48px;
   padding: var(--space-sm) var(--space-lg);
 }
-/* Boxes that already had an outline. On the ground they turn white. */
 .at-sheet :is(.at-note, .at-banner:not(.is-redline)),
 .at-sheet .at-archived {
   background: var(--bg-sheet);
@@ -1452,7 +1447,6 @@ button.at-crumb {
 .at-empty > :first-child:not(h1) {
   display: none;
 }
-/* Asset types */
 .at-page .at-nameplate {
   border-bottom: 0;
   padding-bottom: 0;

@@ -1442,20 +1442,17 @@ button.audit-activity-more {
   }
 }
 
-/* Pages on the ground, with the heads and long-wait covers that sit on them */
 .shell-sheet.audit-sheet,
 .audit-sheet .sheet-head,
 .audit-sheet .state-long-wait {
   background: var(--bg-ground);
 }
-/* The panel */
 .audit-sheet .audit-ledger,
 .audit-sheet .audit-phone-list {
   background: var(--bg-sheet);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-sheet);
 }
-/* Boxes that already had an outline. On the ground they turn white. */
 .audit-sheet :is(.audit-strip, .audit-preparing) {
   background: var(--bg-sheet);
 }

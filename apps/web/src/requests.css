@@ -784,7 +784,6 @@
     --tray-width: 376px;
   }
 }
-/* Requests to decide: the queue */
 .triage-tray .triage-group {
   align-items: center;
   box-sizing: border-box;
@@ -864,7 +863,6 @@
   margin-inline-end: var(--space-unit);
   vertical-align: -2px;
 }
-/* The request */
 .triage-request > .triage-panel {
   margin-top: 0;
 }
@@ -908,28 +906,23 @@
 .rv-refused .req-guard-tile {
   display: none;
 }
-/* Pages on the ground, with the heads and long-wait covers that sit on them */
 .wo-sheet:has(> .triage-body),
 .wo-sheet:has(> .triage-body) .sheet-head,
 .wo-sheet:has(> .triage-body) .state-long-wait {
   background: var(--bg-ground);
 }
-/* The list column is white with one line on its right */
 .is-compact .wo-sheet:has(> .triage-body) ~ .shell-rail {
   background: var(--bg-sheet);
 }
-/* The panel */
 .triage-request > :is(.wo-plan, .triage-panel),
 .triage-body > .wo-rail-inner {
   background: var(--bg-sheet);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-sheet);
 }
-/* Boxes that already had an outline. On the ground they turn white. */
 .triage-body > .wo-note:not(.is-redline) {
   background: var(--bg-sheet);
 }
-/* Requests */
 .triage-request > :is(.wo-plan, .triage-panel) {
   padding: var(--space-lg);
 }

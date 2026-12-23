@@ -1349,13 +1349,11 @@ button.pm-asset-head:hover .pm-asset-name {
   }
 }
 
-/* Pages on the ground, with the heads and long-wait covers that sit on them */
 .shell-sheet.pm-sheet,
 .pm-sheet .sheet-head,
 .pm-sheet .state-long-wait {
   background: var(--bg-ground);
 }
-/* The panel */
 .pm-sheet :is(.pm-section, .pm-side) {
   background: var(--bg-sheet);
   border: 1px solid var(--border-hairline);
@@ -1363,7 +1361,6 @@ button.pm-asset-head:hover .pm-asset-name {
   overflow: clip;
   padding: 0 var(--space-lg) var(--space-lg);
 }
-/* A named panel's header: 48px, one line under it, edge to edge */
 .pm-setup .pm-card > :is(legend, h2) {
   align-content: center;
   border-bottom: 1px solid var(--border-hairline);
@@ -1372,7 +1369,6 @@ button.pm-asset-head:hover .pm-asset-name {
   min-height: 48px;
   padding: var(--space-sm) var(--space-lg);
 }
-/* A legend sizes to its words. */
 .pm-setup .pm-card > legend {
   width: calc(100% + 2 * var(--space-lg));
 }
@@ -1393,7 +1389,6 @@ button.pm-asset-head:hover .pm-asset-name {
   border-color: var(--border-hairline);
   border-radius: var(--radius-sheet);
 }
-/* PM records and routes */
 .pm-sheet :is(.pm-columns, .pm-main, .pm-versions) {
   gap: var(--space-lg);
 }
@@ -1548,7 +1543,6 @@ button.pm-asset-head:hover .pm-asset-name {
     min-height: 42px;
     align-content: center;
   }
-  /* PM list */
   .pm-table .pm-row > td {
     height: var(--web-row-height);
     padding-block: 1px;

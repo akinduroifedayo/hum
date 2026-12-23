@@ -323,7 +323,6 @@
   margin-top: var(--space-md);
 }
 
-/* A named panel's header: 48px, one line under it, edge to edge */
 .ai-section.ai-modes > legend,
 .ai-settings-grid .ai-group,
 .ai-overview > .ai-group:first-child {
@@ -334,7 +333,6 @@
   min-height: 48px;
   padding: var(--space-sm) var(--space-lg);
 }
-/* A legend sizes to its words. */
 .ai-section.ai-modes > legend {
   width: calc(100% + 2 * var(--space-lg));
 }
@@ -344,7 +342,6 @@
   font: 600 14px / 20px var(--font-sans);
   text-transform: none;
 }
-/* Boxes that already had an outline. On the ground they turn white. */
 .ai-overview > .ai-banner:not(.is-unavailable) {
   background: var(--bg-sheet);
 }

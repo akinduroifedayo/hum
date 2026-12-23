@@ -200,14 +200,12 @@
   }
 }
 
-/* The panel */
 .mail-form .mail-group {
   background: var(--bg-sheet);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-sheet);
   padding: var(--space-lg);
 }
-/* A named panel's header: 48px, one line under it, edge to edge */
 .mail-group > .mail-group-title {
   align-content: center;
   border-bottom: 1px solid var(--border-hairline);
@@ -217,7 +215,6 @@
   padding: var(--space-sm) var(--space-lg);
   width: calc(100% + 2 * var(--space-lg));
 }
-/* A legend sizes to its words. */
 .mail-form .mail-group-title {
   color: var(--text-primary);
   font: 600 14px / 20px var(--font-sans);

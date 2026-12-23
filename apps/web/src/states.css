@@ -206,7 +206,6 @@
   margin-top: var(--space-lg);
 }
 
-/* Pages on the ground, with the heads and long-wait covers that sit on them */
 .wo-list-sheet.is-washed:not(.register),
 .wo-list-sheet.is-washed:not(.register) .wash-ground {
   background: var(--bg-ground);

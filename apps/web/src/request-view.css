@@ -291,13 +291,11 @@
   min-height: var(--action-tile);
 }
 
-/* Pages on the ground, with the heads and long-wait covers that sit on them */
 .rv-page,
 .rv-page .sheet-head,
 .rv-page .state-long-wait {
   background: var(--bg-ground);
 }
-/* The panel */
 .rv-page :is(.rv-card, .rv-activity),
 .rv-request > :is(.rv-asset, .rv-photos) {
   background: var(--bg-sheet);
@@ -305,7 +303,6 @@
   border-radius: var(--radius-sheet);
   padding: var(--space-lg);
 }
-/* Requests */
 .rv-photos .wo-photos {
   margin-bottom: 0;
 }

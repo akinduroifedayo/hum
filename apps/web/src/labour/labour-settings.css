@@ -562,13 +562,11 @@
   background: var(--bg-elevated);
 }
 
-/* Pages on the ground, with the heads and long-wait covers that sit on them */
 .shell-sheet.labour-sheet,
 .labour-sheet .sheet-head,
 .labour-sheet .state-long-wait {
   background: var(--bg-ground);
 }
-/* The panel */
 .labour-columns > section,
 .labour-settings > section {
   background: var(--bg-sheet);
@@ -577,7 +575,6 @@
   min-width: 0;
   padding: var(--space-lg);
 }
-/* A named panel's header: 48px, one line under it, edge to edge */
 :is(.labour-columns, .labour-settings) > section > h2 {
   align-content: center;
   border-bottom: 1px solid var(--border-hairline);
@@ -624,7 +621,6 @@
   font: 600 14px / 20px var(--font-sans);
   text-transform: none;
 }
-/* Boxes that already had an outline. On the ground they turn white. */
 .labour-sheet .audit-strip {
   background: var(--bg-sheet);
 }
@@ -658,12 +654,10 @@
 .labour-settings .labour-list:last-child > li:last-child {
   border-bottom: 0;
 }
-/* Labour rates */
 .labour-rate-table :is(th, td):is(:nth-child(3), :nth-child(4), :nth-child(5)) {
   text-align: end;
 }
 @media (min-width: 768px) {
-  /* Sites, flags and labour rates */
   .labour-rate-table tbody > tr > td {
     padding-block: var(--space-unit);
     height: var(--web-row-height);

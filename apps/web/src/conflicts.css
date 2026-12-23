@@ -1022,7 +1022,6 @@ kbd {
     padding-inline: var(--space-lg);
   }
 }
-/* Queue */
 .inbox-rows-wrap .inbox-group {
   align-items: center;
   border-bottom: 1px solid var(--border-hairline);

@@ -517,7 +517,6 @@
   font-size: var(--helper-size);
 }
 
-/* The panel */
 .sites-sheet
   .ai-section:not(
     .ai-actions,
@@ -535,7 +534,6 @@
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-sheet);
 }
-/* A named panel's header: 48px, one line under it, edge to edge */
 .cos-group > .cos-list-head,
 .wo-hold-settings-group > h2 {
   align-content: center;

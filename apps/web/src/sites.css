@@ -810,13 +810,11 @@
   padding-left: 32px;
 }
 
-/* Pages on the ground, with the heads and long-wait covers that sit on them */
 .shell-sheet.sites-sheet,
 .sites-sheet .sheet-head,
 .sites-sheet .state-long-wait {
   background: var(--bg-ground);
 }
-/* The list column is white with one line on its right */
 .is-compact .sites-sheet ~ .shell-rail {
   background: var(--bg-sheet);
 }
@@ -847,14 +845,12 @@
     );
   }
 }
-/* The panel */
 .site-profile :is(.panel-rows, .pm-site-tolerance),
 .sites-sheet .sites-table {
   background: var(--bg-sheet);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-sheet);
 }
-/* A named panel's header: 48px, one line under it, edge to edge */
 .site-profile .pm-site-tolerance > .hum-label {
   align-content: center;
   border-bottom: 1px solid var(--border-hairline);
@@ -866,7 +862,6 @@
   font: 600 14px / 20px var(--font-sans);
   text-transform: none;
 }
-/* Boxes that already had an outline. On the ground they turn white. */
 .sites-sheet .sites-banner {
   background: var(--bg-sheet);
   margin-inline: var(--space-2xl);
@@ -875,7 +870,6 @@
 .sites-sheet :is(.state-plate, .state-tile) {
   display: none;
 }
-/* Sites and settings */
 .sites-sheet .sites-title {
   padding-inline: var(--space-2xl);
 }
@@ -996,14 +990,12 @@
   }
 }
 @media (min-width: 768px) {
-  /* Panel rows */
   .panel-rows > div,
   .profile-dialog .profile-fields > div {
     box-sizing: border-box;
     min-height: 42px;
     padding-block: var(--space-sm);
   }
-  /* Sites, flags and labour rates */
   .sites-table tbody > tr > td {
     padding-block: var(--space-unit);
   }

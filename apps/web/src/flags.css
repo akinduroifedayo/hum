@@ -437,7 +437,6 @@
 }
 
 @media (min-width: 768px) {
-  /* Sites, flags and labour rates */
   .flg-table tbody > tr > td {
     padding-block: var(--space-unit);
   }

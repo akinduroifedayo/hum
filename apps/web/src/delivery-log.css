@@ -409,12 +409,10 @@
   }
 }
 
-/* Pages on the ground, with the heads and long-wait covers that sit on them */
 .dlog-page,
 .dlog-page .state-long-wait {
   background: var(--bg-ground);
 }
-/* The panel */
 .dlog-page .audit-ledger {
   background: var(--bg-sheet);
   border: 1px solid var(--border-hairline);

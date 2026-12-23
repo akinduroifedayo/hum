@@ -1248,7 +1248,6 @@ button.sync-pill {
   user-select: none;
 }
 
-/* The list column is white with one line on its right */
 .shell-tray:not(.inbox-tray-plane) {
   background: var(--bg-sheet);
 }

@@ -1339,7 +1339,6 @@
   justify-self: start;
 }
 
-/* The panel */
 .person-page .person-section:not(.permission-lookup *),
 .permission-lookup,
 .people-role-matrix-scroll,
@@ -1348,7 +1347,6 @@
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-sheet);
 }
-/* Boxes that already had an outline. On the ground they turn white. */
 :is(.person-page, .person-added)
   :is(.link-card, .invite-card, .ended-card, .lock-card),
 .people-offline .auth-note {
@@ -1358,7 +1356,6 @@
 .only-you > .only-you-tile {
   display: none;
 }
-/* People and agents */
 .person-page {
   row-gap: var(--space-lg);
 }
@@ -1481,7 +1478,6 @@
   }
 }
 @media (min-width: 768px) {
-  /* Role matrix */
   .people-role-matrix tbody > tr > :is(th[scope="row"], td) {
     box-sizing: border-box;
     height: var(--web-row-height);
