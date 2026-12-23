@@ -199,7 +199,9 @@ export function PmComplianceReport({
         {pmc.announced}
       </p>
       <div className="pmc-body">
-        {shown || pmc.filtered ? <PmComplianceControls pmc={pmc} /> : null}
+        {shown || pmc.filtered || (pmc.online && !pmc.failed) ? (
+          <PmComplianceControls pmc={pmc} />
+        ) : null}
         {state.failure && shown ? (
           <div className="pmc-range-failed wash-card" role="alert">
             <LoadFailedPill />
@@ -403,7 +405,7 @@ function Report({
   range: PmComplianceRange;
   /** Set when offline. */
   loadedAt: string | null;
-  /** False offline and after a failed refresh: the card is flat. */
+  /** False offline and after a failed refresh: no count of cycles still needed. */
   fresh: boolean;
   timeZone: string;
   layout: Layout;
@@ -601,9 +603,7 @@ function Card({
     );
   const state = judgement.state;
   return (
-    <section
-      className={`pmc-card${value.periods?.length ? "" : " wash-card"}${look.lifted && !value.periods?.length ? " lift is-lifted" : ""}`}
-    >
+    <section className={`pmc-card${value.periods?.length ? "" : " wash-card"}`}>
       {offline}
       {value.periods?.length ? (
         <p className="pmc-eyebrow">{t("web.pmHistory.onTime")}</p>

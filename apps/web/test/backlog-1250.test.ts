@@ -103,7 +103,6 @@ const draw = (over: Record<string, unknown> = {}) =>
       },
       siteName: "Example Bottling",
       timeZone: "America/Chicago",
-      narrow: false,
       views: null,
       onOpenOrder: () => {},
     }),
@@ -346,9 +345,48 @@ describe("the Backlog report's filters and presentations", () => {
       "Assigned to",
     ])
       assert.match(html, new RegExp(`<th scope="col"[^>]*>${column}</th>`));
-    assert.match(html, /<td>3 h<\/td>/);
-    assert.match(html, /<td>Dana Reyes<\/td>/);
-    assert.match(html, /<td>No one assigned<\/td>/);
+    // On a phone the row carries each column's name beside its value.
+    assert.match(html, /<td data-name="Labour hours">3 h<\/td>/);
+    assert.match(html, /<td data-name="Assigned to">Dana Reyes<\/td>/);
+    assert.match(html, /<td data-name="Assigned to">No one assigned<\/td>/);
+  });
+
+  it("holds the measure, its figure and how it is counted in one panel", () => {
+    const [, overview = ""] =
+      /<div class="blg-overview wash-card">([\s\S]*?)<\/details><\/div>/.exec(
+        draw({ backlog: mixed }),
+      ) ?? [];
+    assert.match(overview, /role="radiogroup"[\s\S]*pmc-number[\s\S]*<details/);
+    assert.match(overview, /How this is counted/);
+    assert.doesNotMatch(overview, /wash-card/);
+  });
+
+  it("keeps the filters in one row with one clear at its end", () => {
+    const row = (html: string) =>
+      /<section class="pmc-filters">([\s\S]*?)<\/section>/.exec(html)?.[1] ??
+      "";
+    const view = filterBacklog(openingBacklogView, "priority", "1");
+    const filtered = row(draw({ backlog: mixed, view }));
+    assert.match(filtered, /Priority bars[\s\S]*Clear filters<\/button>$/);
+    assert.doesNotMatch(row(draw({ backlog: mixed })), /Clear filters/);
+  });
+
+  it("shows its title, controls and a waiting Refresh before the first answer", () => {
+    const view = filterBacklog(openingBacklogView, "asset", "as-1");
+    const html = draw({ loading: true, view });
+    assert.match(html, /<h1[^>]*>Backlog<\/h1>/);
+    assert.match(html, /<button[^>]*disabled=""[^>]*>[\s\S]*?Refresh/);
+    assert.match(
+      html,
+      /Filter Backlog[\s\S]*Priority bars[\s\S]*Clear filters/,
+    );
+    assert.match(html, /role="status" aria-busy="true"/);
+    assert.doesNotMatch(
+      html,
+      /pmc-number|Backlog is clear|No work orders match|Not in Backlog now/,
+    );
+    const failed = draw({ failed: "server_error" });
+    assert.doesNotMatch(failed, /Filter Backlog|pmc-number|hum-skeleton/);
   });
 
   it("hides the controls for an unfiltered Backlog that is clear", () => {

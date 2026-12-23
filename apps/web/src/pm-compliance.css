@@ -47,13 +47,13 @@
 }
 .pmc-body {
   display: grid;
-  gap: var(--space-xl);
+  gap: var(--space-lg);
   padding: 0 var(--space-2xl) var(--space-3xl);
 }
 
 .pmc-grid {
   display: grid;
-  gap: var(--space-xl);
+  gap: var(--space-lg);
   align-items: start;
 }
 .pmc-grid.is-wide {
@@ -67,10 +67,7 @@
 .pmc-card {
   display: grid;
   gap: var(--space-sm);
-  padding: var(--space-xl) var(--space-2xl);
-}
-.pmc-card.is-lifted {
-  box-shadow: var(--lift-shadow);
+  padding: var(--space-lg);
 }
 .pmc-eyebrow {
   margin: 0;
@@ -81,14 +78,14 @@
 .pmc-card-main {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-sm) var(--space-lg);
+  align-items: baseline;
+  gap: var(--space-unit) var(--space-lg);
 }
 .pmc-number {
-  font-family: var(--font-display);
-  font-size: 64px;
-  font-weight: 700;
-  line-height: 1;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 32px;
+  letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
 }
 .pmc-judgement {
@@ -98,12 +95,10 @@
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-unit) var(--space-lg);
-  padding-bottom: var(--space-sm);
 }
 .pmc-target {
   margin: 0;
   font-weight: 600;
-  font-size: 15px;
 }
 .pmc-state {
   display: inline-flex;
@@ -227,7 +222,7 @@
   display: grid;
   align-content: start;
   gap: var(--space-sm);
-  padding: var(--space-xl) var(--space-2xl);
+  padding: var(--space-lg);
 }
 .pmc-how h2,
 .pmc-how p {
@@ -251,9 +246,12 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
+  align-content: center;
   justify-content: space-between;
   gap: var(--space-unit) var(--space-lg);
-  padding: var(--space-lg) var(--space-2xl);
+  box-sizing: border-box;
+  min-height: 48px;
+  padding: var(--space-sm) var(--space-lg);
   border-bottom: 1px solid var(--border-hairline);
 }
 .pmc-plate-head.is-stacked {
@@ -273,7 +271,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-sm) var(--space-lg);
-  padding: var(--space-md) var(--space-2xl);
+  padding: var(--space-md) var(--space-lg);
   border-top: 1px solid var(--border-hairline);
   color: var(--text-secondary);
 }
@@ -284,7 +282,7 @@
 .pmc-change {
   display: grid;
   gap: var(--space-md);
-  padding: var(--space-lg) var(--space-2xl);
+  padding: var(--space-lg);
 }
 .pmc-change + .pmc-change {
   border-top: 1px solid var(--border-hairline);
@@ -311,7 +309,7 @@
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-lg);
-  padding: var(--space-sm) var(--space-2xl);
+  padding: var(--space-sm) var(--space-lg);
   background: var(--bg-ground);
   border-bottom: 1px solid var(--border-hairline);
 }
@@ -360,9 +358,9 @@
   align-items: center;
   gap: var(--space-md);
   width: 100%;
-  min-height: 52px;
+  min-height: 42px;
   box-sizing: border-box;
-  padding: var(--space-sm) var(--space-2xl);
+  padding: var(--space-sm) var(--space-lg);
   border: 0;
   background: none;
   color: inherit;
@@ -425,7 +423,7 @@ button.pmc-group-row,
 .pmc-off-row {
   display: grid;
   gap: var(--space-unit);
-  padding: var(--space-md) var(--space-2xl);
+  padding: var(--space-md) var(--space-lg);
 }
 .pmc-off-row + .pmc-off-row {
   border-top: 1px solid var(--border-hairline);
@@ -485,7 +483,7 @@ button.pmc-group-row,
 }
 .pmc-table th,
 .pmc-table td {
-  height: 52px;
+  height: 42px;
   padding: 0 var(--space-md);
   border-bottom: 1px solid var(--border-hairline);
   white-space: nowrap;
@@ -495,7 +493,7 @@ button.pmc-group-row,
   left: 0;
   z-index: 1;
   min-width: 10rem;
-  padding-left: var(--space-2xl);
+  padding-left: var(--space-lg);
   text-align: start;
   white-space: normal;
 }
@@ -509,7 +507,7 @@ button.pmc-group-row,
   text-align: end;
 }
 .pmc-table .pmc-num:last-child {
-  padding-right: var(--space-2xl);
+  padding-right: var(--space-lg);
 }
 .pmc-table td.pmc-num {
   font-family: var(--font-mono);
@@ -524,6 +522,14 @@ button.pmc-group-row,
 }
 .pmc-table tbody tr:last-child > * {
   border-bottom: 0;
+}
+@media (pointer: coarse) {
+  .pmc-table :is(th, td) {
+    height: 44px;
+  }
+  .pmc-row {
+    min-height: 44px;
+  }
 }
 /* The figure, not the padding, meets the header's right edge. */
 .pmc-cell-link {
@@ -553,7 +559,7 @@ button.pmc-group-row,
   width: 100%;
   min-height: 56px;
   box-sizing: border-box;
-  padding: var(--space-sm) var(--space-2xl);
+  padding: var(--space-sm) var(--space-lg);
   border: 0;
   background: none;
   color: inherit;
@@ -583,22 +589,23 @@ button.pmc-group-row,
   display: grid;
   justify-items: start;
   gap: var(--space-sm);
-  padding: var(--space-lg) var(--space-2xl);
+  padding: var(--space-lg);
 }
 .pmc-range-failed p {
   margin: 0;
 }
 .pmc-failed,
 .pmc-skeleton {
-  padding: var(--space-xl) var(--space-2xl);
+  padding: var(--space-lg);
 }
 .pmc-skeleton {
   display: grid;
   gap: var(--space-md);
 }
 .pmc-skeleton.is-card .hum-skeleton:nth-child(2) {
-  height: 48px;
+  height: 32px;
 }
+.pmc-skeleton.is-rows .hum-skeleton:not(:first-child),
 .pmc-skeleton.is-list .hum-skeleton:not(:first-child, :nth-child(7)) {
   height: 28px;
 }
@@ -891,16 +898,6 @@ details.pmc-cycles-note {
   .pmc-body {
     padding: 0 var(--space-lg) var(--space-2xl);
   }
-  .pmc-card,
-  .pmc-plate-head,
-  .pmc-plate-foot,
-  .pmc-change,
-  .pmc-off-row {
-    padding-inline: var(--space-lg);
-  }
-  .pmc-number {
-    font-size: 56px;
-  }
   .pmc-judgement {
     display: grid;
     justify-content: start;
@@ -920,15 +917,10 @@ details.pmc-cycles-note {
   }
   .pmc-band {
     align-items: center;
-    padding-inline: var(--space-lg);
   }
   .pmc-row {
     grid-template-columns: 20px minmax(0, 1fr) 3.5rem 3rem 14px;
     min-height: 56px;
-    padding-inline: var(--space-lg);
-  }
-  .pmc-group-row {
-    padding-inline: var(--space-lg);
   }
   .pmc-dates-fields {
     grid-template-columns: 1fr;
@@ -971,10 +963,6 @@ details.pmc-cycles-note {
   justify-content: flex-start;
   padding: 0;
 }
-.pmc-brief .pmc-number {
-  font-size: clamp(54px, 5vw, 76px);
-  letter-spacing: -0.025em;
-}
 .pmc-brief .pmc-target {
   font-size: 14px;
   font-weight: 500;
@@ -992,7 +980,7 @@ details.pmc-cycles-note {
   display: grid;
   min-width: 0;
   align-content: center;
-  padding: var(--space-lg) var(--space-2xl);
+  padding: var(--space-lg);
   border-inline-start: 1px solid var(--border-hairline);
   gap: var(--space-lg);
 }
@@ -1186,7 +1174,6 @@ details.pmc-cycles-note {
   }
   .pmc-brief .pmc-card-main {
     display: flex;
-    align-items: center;
   }
   .pmc-brief .pmc-card-foot {
     display: flex;
@@ -1197,9 +1184,6 @@ details.pmc-cycles-note {
   }
 }
 @media (max-width: 767px) {
-  .pmc-history {
-    padding-inline: var(--space-lg);
-  }
   .pmc-history-top {
     align-items: stretch;
     flex-direction: column;
@@ -1221,12 +1205,71 @@ details.pmc-how summary {
 details.pmc-how[open] summary {
   margin-bottom: 10px;
 }
-.pmc-brief .pmc-number {
-  letter-spacing: -0.055em;
-}
 .pmc-sheet .pmc-history-readout {
   border-radius: 8px;
 }
 .pmc-sheet .pmc-brief {
   border-radius: var(--radius-sheet);
+}
+
+/* One row of controls on the ground, shared by PM compliance, Backlog and the
+   reports people build. Each field's name sits beside it and the row wraps. */
+.pmc-filters {
+  --height-input: 32px;
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-lg);
+  min-width: 0;
+}
+.pmc-filters > h2:focus {
+  outline: none;
+}
+.pmc-filters :is(.record-picker, .rb-field) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 168px);
+  align-items: center;
+  gap: var(--space-unit) var(--space-sm);
+  width: auto;
+}
+.pmc-filters :is(.record-picker, .rb-field) > * {
+  grid-column: 2;
+}
+.pmc-filters :is(.record-picker, .rb-field) > label {
+  grid-column: 1;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+.pmc-filters .rb-days > .hum-field-error {
+  flex-basis: 100%;
+}
+.pmc-filters :is(.rb-record, .rb-days) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+.pmc-filters > .pmc-note {
+  flex-basis: 100%;
+}
+@media (pointer: coarse) {
+  .pmc-filters {
+    --height-input: 44px;
+    --height-btn-secondary: 44px;
+  }
+}
+@media (max-width: 767px) {
+  .pmc-filters {
+    --height-input: 44px;
+    --height-btn-secondary: 44px;
+  }
+  .pmc-filters > :is(.record-picker, .rb-field, .rb-record, .rb-days),
+  .pmc-filters :is(.rb-record, .rb-days) > :is(.record-picker, .rb-field) {
+    flex: 1 1 100%;
+  }
+  .pmc-filters :is(.record-picker, .rb-field) {
+    grid-template-columns: 84px minmax(0, 1fr);
+  }
 }

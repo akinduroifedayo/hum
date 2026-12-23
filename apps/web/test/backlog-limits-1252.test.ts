@@ -99,7 +99,6 @@ const draw = (value: Backlog, over: Record<string, unknown> = {}): string =>
       },
       siteName: "Example Bottling",
       timeZone: "America/Chicago",
-      narrow: false,
       views: null,
       onOpenOrder: () => {},
     }),
@@ -114,7 +113,8 @@ const targets = (html: string) => {
       .filter(Boolean),
   );
 };
-const lifted = (html: string) => /pmc-card wash-card lift is-lifted/.test(html);
+/** A missed target is said in words and amber; no panel rises above another. */
+const lifted = (html: string) => /class="[^"]*\blift\b/.test(html);
 
 describe("both Backlog limits on the web report", () => {
   const over = backlog([30, 1], { count: 1, hours: 10 });
@@ -129,7 +129,8 @@ describe("both Backlog limits on the web report", () => {
         view: measureBacklogBy(openingBacklogView, measure),
       });
       assert.deepEqual(targets(html), both, measure);
-      assert.ok(lifted(html), measure);
+      assert.equal(html.match(/pmc-state is-amber/g)?.length, 2, measure);
+      assert.equal(lifted(html), false, measure);
     }
   });
 
@@ -150,7 +151,7 @@ describe("both Backlog limits on the web report", () => {
     }
   });
 
-  it("measures filtered orders without a target, state, lift or defined limit", () => {
+  it("measures filtered orders without a target, state or defined limit", () => {
     const mixed: Backlog = {
       ...over,
       orders: [
@@ -266,7 +267,7 @@ describe("both Backlog limits on the web report", () => {
     );
   });
 
-  it("keeps old targets and states but lifts nothing on an old copy", () => {
+  it("keeps old targets and states on an old copy", () => {
     for (const old of [{ online: false }, { failed: "server_error" }]) {
       const html = draw(over, old);
       assert.deepEqual(targets(html), both);

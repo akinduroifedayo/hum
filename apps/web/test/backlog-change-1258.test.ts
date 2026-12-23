@@ -141,7 +141,6 @@ describe("the Backlog change beside filtered work orders", () => {
         },
         siteName: "Example Bottling",
         timeZone: "America/Chicago",
-        narrow: false,
         views: null,
         change: panel(over),
         onOpenOrder: () => {},

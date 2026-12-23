@@ -91,25 +91,21 @@ it("keeps ranges and scopes apart by key", () => {
   assert.equal(keys.size, 5);
 });
 
-it("lifts the card and says how many more only below target with fresh numbers", () => {
+it("says how many more only below target with fresh numbers", () => {
   assert.deepEqual(pmComplianceLook("below_target", true), {
-    lifted: true,
     showMore: true,
     tone: "amber",
   });
   assert.deepEqual(pmComplianceLook("below_target", false), {
-    lifted: false,
     showMore: false,
     tone: "amber",
   });
   assert.deepEqual(pmComplianceLook("on_target", true), {
-    lifted: false,
     showMore: false,
     tone: "clear",
   });
   for (const state of ["no_target_set", "no_data"] as const)
     assert.deepEqual(pmComplianceLook(state, true), {
-      lifted: false,
       showMore: false,
       tone: null,
     });
@@ -306,7 +302,6 @@ it("treats numbers kept after a failed refresh as not fresh, under Load failed",
   );
   const kept = pmComplianceShown({ ...base, refreshFailed: true });
   assert.deepEqual(pmComplianceLook("below_target", kept.fresh), {
-    lifted: false,
     showMore: false,
     tone: "amber",
   });

@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/web";
 import {
   type Backlog,
+  type BacklogFilterField,
   type BacklogGroup,
   type BacklogMeasure,
   type BacklogOrder,
@@ -50,11 +51,11 @@ import {
   LoadFailed,
   LoadFailedPill,
   QuietLine,
-  SkeletonLines,
   TryAgain,
 } from "../shell/States.tsx";
 import { codeOf } from "../work-orders-model.ts";
 import { BacklogSummary } from "./BacklogSummary.tsx";
+import { LoadingPiece } from "./PmComplianceLoading.tsx";
 import type { BacklogRead } from "./useBacklog.ts";
 import "../pm-compliance.css";
 import "../backlog-report.css";
@@ -74,7 +75,6 @@ export function BacklogReport({
   report,
   siteName,
   timeZone,
-  narrow,
   views,
   exportAction,
   change,
@@ -86,7 +86,6 @@ export function BacklogReport({
   report: BacklogRead;
   siteName: string;
   timeZone: string;
-  narrow: boolean;
   views: ReactNode;
   exportAction?: ReactNode;
   change?: ReactNode;
@@ -122,17 +121,20 @@ export function BacklogReport({
           <p className="pmc-facts">{siteName}</p>
           {views}
         </div>
-        {exportAction}
-        {backlog && online && !report.failed ? (
-          <TryAgain
-            label={backlogCopy.refresh}
-            onClick={report.retry}
-            busy={report.loading}
-          />
-        ) : null}
+        <div className="blg-actions">
+          {exportAction}
+          {online && !report.failed ? (
+            <TryAgain
+              label={backlogCopy.refresh}
+              disabled={!backlog}
+              onClick={report.retry}
+              busy={report.loading}
+            />
+          ) : null}
+        </div>
       </header>
       <div className="pmc-body">
-        {backlog ? (
+        {backlog || (online && !report.failed) ? (
           <>
             {online && report.failed ? (
               <div className="pmc-range-failed wash-card" role="alert">
@@ -147,16 +149,14 @@ export function BacklogReport({
               view={report.view}
               show={report.show}
               online={online}
-              fresh={online && !report.failed}
               timeZone={timeZone}
-              narrow={narrow}
               pageHeading={heading}
               change={change}
               onOpenOrder={onOpenOrder}
               onAsk={onAsk}
             />
           </>
-        ) : report.failed || !online ? (
+        ) : (
           <LoadFailed
             className="wash-card pmc-failed"
             title={backlogCopy.loadFailed}
@@ -165,10 +165,6 @@ export function BacklogReport({
             onRetry={report.retry}
             busy={report.loading}
           />
-        ) : (
-          <div className="pmc-card wash-card">
-            <SkeletonLines rows={4} label={backlogCopy.loading} />
-          </div>
         )}
       </div>
     </main>
@@ -180,22 +176,19 @@ function Population({
   view,
   show,
   online,
-  fresh,
   timeZone,
-  narrow,
   pageHeading,
   change,
   onOpenOrder,
   onAsk,
 }: {
   onAsk: (() => void) | undefined;
-  backlog: Backlog;
+  /** Null until the first answer: the controls are there, the panels are still. */
+  backlog: Backlog | null;
   view: BacklogView;
   show: (view: BacklogView) => void;
   online: boolean;
-  fresh: boolean;
   timeZone: string;
-  narrow: boolean;
   pageHeading: RefObject<HTMLHeadingElement | null>;
   change: ReactNode;
   onOpenOrder: OpenOrder;
@@ -203,16 +196,25 @@ function Population({
   const controls = useRef<HTMLHeadingElement>(null);
   const list = useRef<HTMLHeadingElement>(null);
   const [cleared, setCleared] = useState(0);
-  const shown = backlogReport(backlog.orders, view);
+  const orders = backlog?.orders ?? [];
+  const shown = backlogReport(orders, view);
   const { open, evidence } = shown;
   const { title, action } = backlogListHead(view, shown);
-  const choices = backlogChoices(backlog.orders, view.filters);
+  const choices = backlogChoices(orders, view.filters);
+  /** Before the first answer a chosen filter has an id and no name yet. */
+  const listed = (field: BacklogFilterField) =>
+    backlog
+      ? choices[field]
+      : choices[field].map((choice) => ({
+          ...choice,
+          name: backlogCopy.loading,
+        }));
   const measureBy = (measure: BacklogMeasure) =>
     show(measureBacklogBy(view, measure));
   const present = (as: BacklogPresentation) => show(showBacklogAs(view, as));
   const refilter = (next: BacklogView) => {
     show(next);
-    if (isBacklogClear(backlogReport(backlog.orders, next)))
+    if (backlog && isBacklogClear(backlogReport(orders, next)))
       pageHeading.current?.focus({ preventScroll: true });
   };
   const clear = () => {
@@ -231,63 +233,70 @@ function Population({
   );
   return (
     <div className="pmc-grid">
-      <BacklogSummary
-        backlog={backlog}
-        shown={shown}
-        measure={view.measure}
-        onMeasure={measureBy}
-        online={online}
-        fresh={fresh}
-        timeZone={timeZone}
-      />
-      <details className={`pmc-how${narrow ? "" : " wash-card"}`}>
-        <summary
-          className={narrow ? "pmc-how-label" : "hum-type-title-section"}
-        >
-          {backlogCopy.howCounted}
-        </summary>
-        <p>{backlogSelectionDefinition(backlog, shown.scope)}</p>
-      </details>
+      {backlog ? (
+        <div className="blg-overview wash-card">
+          <BacklogSummary
+            backlog={backlog}
+            shown={shown}
+            measure={view.measure}
+            onMeasure={measureBy}
+            online={online}
+            timeZone={timeZone}
+          />
+          <details className="pmc-how">
+            <summary className="pmc-how-label">
+              {backlogCopy.howCounted}
+            </summary>
+            <p>{backlogSelectionDefinition(backlog, shown.scope)}</p>
+          </details>
+        </div>
+      ) : (
+        <div role="status" aria-busy="true">
+          <span className="sr-only">{backlogCopy.loading}</span>
+          <LoadingPiece kind="is-card" bars={["28%", "16%", "40%", "56%"]} />
+        </div>
+      )}
       {change}
-      {isBacklogClear(shown) ? (
+      {backlog && isBacklogClear(shown) ? (
         <QuietLine text={backlogCopy.clear} />
       ) : (
         <>
-          <section className="blg-controls wash-card">
-            <h2 className="hum-type-title-section" tabIndex={-1} ref={controls}>
+          <section className="pmc-filters">
+            <h2 className="sr-only" tabIndex={-1} ref={controls}>
               {backlogReportCopy.filters}
             </h2>
-            <div className="blg-filters">
-              {backlogFilterFields.map((field) => (
-                <RecordPicker
-                  key={`${field}:${cleared}`}
-                  label={backlogReportCopy.fields[field]}
-                  placeholder={backlogReportCopy.all[field]}
-                  disabled={false}
-                  options={choices[field]}
-                  value={view.filters[field]}
-                  onChange={(id) => refilter(filterBacklog(view, field, id))}
-                />
+            {backlogFilterFields.map((field) => (
+              <RecordPicker
+                key={`${field}:${cleared}`}
+                label={backlogReportCopy.fields[field]}
+                placeholder={backlogReportCopy.all[field]}
+                disabled={!backlog && choices[field].length === 0}
+                options={listed(field)}
+                value={view.filters[field]}
+                onChange={(id) => refilter(filterBacklog(view, field, id))}
+              />
+            ))}
+            <SegmentedControl
+              aria-label={backlogReportCopy.showAs}
+              selectedKeys={[view.presentation]}
+              onSelectionChange={onChoice(present)}
+            >
+              {backlogPresentations.map((as) => (
+                <SegmentedControlItem key={as} id={as} fitLabel>
+                  {backlogReportCopy.presentations[as]}
+                </SegmentedControlItem>
               ))}
-            </div>
-            <div className="blg-controls-foot">
-              <SegmentedControl
-                aria-label={backlogReportCopy.showAs}
-                selectedKeys={[view.presentation]}
-                onSelectionChange={onChoice(present)}
-              >
-                {backlogPresentations.map((as) => (
-                  <SegmentedControlItem key={as} id={as} fitLabel>
-                    {backlogReportCopy.presentations[as]}
-                  </SegmentedControlItem>
-                ))}
-              </SegmentedControl>
-              {shown.scope === "subset" && shown.orders.length > 0
-                ? clearButton
-                : null}
-            </div>
+            </SegmentedControl>
+            {shown.scope === "subset" && (!backlog || shown.orders.length > 0)
+              ? clearButton
+              : null}
           </section>
-          {shown.orders.length === 0 ? (
+          {!backlog ? (
+            <LoadingPiece
+              kind="is-rows"
+              bars={["24%", "100%", "100%", "100%", "100%", "100%"]}
+            />
+          ) : shown.orders.length === 0 ? (
             <section className="pmc-card wash-card">
               <EmptyView
                 title={backlogReportCopy.noMatches}
@@ -495,7 +504,9 @@ function BacklogTable({
                   )}
                 </th>
                 {backlogOrderCells(order, columns).map(({ column, text }) => (
-                  <td key={column}>{text}</td>
+                  <td key={column} data-name={backlogColumnText(column)}>
+                    {text}
+                  </td>
                 ))}
               </tr>
             );

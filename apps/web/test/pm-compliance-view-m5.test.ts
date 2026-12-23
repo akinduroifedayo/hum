@@ -317,6 +317,28 @@ describe("the PM compliance report", () => {
     assert.ok(at(compared, "pmcmp") < at(compared, "pmc-overview"));
   });
 
+  it("keeps the filters in one row, usable while the first numbers load", () => {
+    const row = (html: string) =>
+      /<section class="pmc-filters">([\s\S]*?)<\/section>/.exec(html)?.[1] ??
+      "";
+    assert.match(
+      row(draw(part, { filters: forDays })),
+      /Show first[\s\S]*Clear filters<\/button>(<p class="pmc-note">[^<]*<\/p>)?$/,
+    );
+    const loading = draw(whole, {}, { report: null, loading: true });
+    assert.match(loading, /hum-skeleton/);
+    assert.match(row(loading), /Show first/);
+    assert.doesNotMatch(loading, /90%|Below target/);
+    const failed = draw(whole, {}, { report: null, failed: "server_error" });
+    assert.equal(row(failed), "");
+  });
+
+  it("marks a missed target in amber and lifts no panel", () => {
+    const html = draw(whole);
+    assert.match(html, /is-amber/);
+    assert.doesNotMatch(html, /class="[^"]*\blift\b/);
+  });
+
   it("says a failed filter changed nothing and keeps the numbers", () => {
     const html = draw(
       whole,

@@ -661,16 +661,6 @@ const hosts: Record<string, Host[]> = {
       ["bg-sheet"],
     ),
   ],
-  "reports/BacklogReport.tsx": [
-    own(
-      "Backlog report, in its card on the wash",
-      [
-        paint(".wash-card", "bg-sheet"),
-        ["reports/BacklogReport.tsx", /pmc-card wash-card">\s*<SkeletonLines/],
-      ],
-      ["bg-sheet"],
-    ),
-  ],
   "reports/CyclesSheet.tsx": [
     own(
       "PM compliance cycles sheet",
@@ -680,7 +670,7 @@ const hosts: Record<string, Host[]> = {
   ],
   "reports/PmComplianceLoading.tsx": [
     own(
-      "PM compliance report, in its card on the wash",
+      "PM compliance and Backlog reports, in their panels on the ground",
       [
         paint(".wash-card", "bg-sheet"),
         ["reports/PmComplianceLoading.tsx", /pmc-skeleton wash-card/],

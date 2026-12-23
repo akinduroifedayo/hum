@@ -45,12 +45,11 @@ export function pmComplianceRangeKey(range: PmComplianceRange): string {
 }
 
 /**
- * How the whole-site number looks. Amber and the lift only below target and
- * only with fresh numbers; green only on target.
+ * How the whole-site number looks: amber below target, green on target. How
+ * many more were needed shows only with fresh numbers.
  */
 export function pmComplianceLook(state: PmComplianceState, fresh: boolean) {
   return {
-    lifted: state === "below_target" && fresh,
     showMore: state === "below_target" && fresh,
     tone:
       state === "below_target"

@@ -3495,7 +3495,6 @@ export function Shell({
               }}
               siteName={site.name}
               timeZone={site.time_zone}
-              narrow={nav === "bar"}
               views={reportViews}
               exportAction={reportExport}
               change={
