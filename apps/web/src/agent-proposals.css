@@ -67,8 +67,7 @@
   font-size: 12px;
   line-height: 16px;
 }
-.is-mono,
-.ap-age {
+.is-mono {
   font-family: var(--font-mono);
   font-feature-settings: var(--type-telemetry-features);
 }
@@ -94,6 +93,7 @@
   display: grid;
   min-width: 0;
   font-size: 13px;
+  font-variant-numeric: tabular-nums;
   line-height: 18px;
 }
 .ap-tr {
@@ -299,9 +299,7 @@ button.ap-source:focus-visible {
   flex: none;
   color: var(--text-muted);
   font-size: 11px;
-  font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
-  word-spacing: normal;
 }
 .ap-record-head .inbox-record-name {
   display: flex;

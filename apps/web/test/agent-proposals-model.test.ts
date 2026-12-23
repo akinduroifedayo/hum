@@ -17,6 +17,7 @@ import {
   earlierWord,
   editsOf,
   inboxBadge,
+  isEmptyValue,
   keepOpen,
   keyOffNote,
   latestStaleRow,
@@ -401,6 +402,15 @@ describe("values in the record's own words", () => {
       "Nobody else yet",
     );
     assert.equal(valueText("scheduled_day", null), "Not scheduled");
+    for (const empty of [
+      null,
+      { value: null, names: [] },
+      { value: [], names: [] },
+      { value: "{}", names: [], parts: [] },
+    ])
+      assert.equal(isEmptyValue(empty), true);
+    assert.equal(isEmptyValue({ value: 0, names: [] }), false);
+    assert.equal(isEmptyValue(shift.proposed), false);
   });
 });
 

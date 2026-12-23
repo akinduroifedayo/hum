@@ -44,7 +44,7 @@ import {
   decisionText,
   draftsOf,
   editsOf,
-  isMonoField,
+  isEmptyValue,
   keyOffNote,
   latestStaleRow,
   mergeNote,
@@ -194,9 +194,7 @@ export function ProposalBlock({
     );
     if (typed === undefined) {
       const value = (
-        <span
-          className={`ap-proposed${isMonoField(row.field) ? " is-mono" : ""}`}
-        >
+        <span className="ap-proposed">
           {shown(row, row.saved ?? row.proposed)}
         </span>
       );
@@ -348,15 +346,13 @@ export function ProposalBlock({
           <div key={row.field} className="ap-tr-group">
             <div className={`ap-tr${row.changed_since ? " is-changed" : ""}`}>
               <span className="ap-field">{label(row.field)}</span>
-              {kind === "stale" ? (
-                <span className={mono(row.field)}>{shown(row, row.base)}</span>
-              ) : null}
+              {kind === "stale" ? <span>{shown(row, row.base)}</span> : null}
               {kind === "create" ? null : (
                 <span className="ap-now-cell">
                   {kind === "stale" ? (
                     <>
                       <span
-                        className={`${mono(row.field)}${row.changed_since ? " ap-changed" : ""}`}
+                        className={row.changed_since ? "ap-changed" : undefined}
                       >
                         {shown(row, row.now)}
                       </span>
@@ -370,9 +366,10 @@ export function ProposalBlock({
                       )}
                     </>
                   ) : (
-                    <s className={`ap-was ${mono(row.field)}`}>
-                      {shown(row, row.now)}
-                    </s>
+                    <NowValue
+                      text={shown(row, row.now)}
+                      empty={isEmptyValue(row.now)}
+                    />
                   )}
                 </span>
               )}
@@ -576,8 +573,13 @@ const MONO_INPUTS: readonly AgentProposalField[] = [
   "serial_number",
 ];
 
-function mono(field: AgentProposalField): string {
-  return isMonoField(field) ? "is-mono" : "";
+/** What a field holds now: struck, or plain words when it holds nothing. */
+function NowValue({ text, empty }: { text: string; empty: boolean }) {
+  return empty ? (
+    <span className="ap-was">{text}</span>
+  ) : (
+    <s className="ap-was">{text}</s>
+  );
 }
 
 /** A proposed value as the field's own control, while editing in place. */
