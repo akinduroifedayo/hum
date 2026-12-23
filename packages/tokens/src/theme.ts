@@ -56,6 +56,10 @@ export const themeKeyToCssToken = {
   navHairline: "nav-hairline",
   dataSeries1: "data-series-1",
   dataLastPeriod: "data-last-period",
+  dataLimit: "data-limit",
+  link: "link-fg",
+  headerRule: "header-rule",
+  railBg: "rail-bg",
 } as const satisfies Record<string, ColorTokenName>;
 
 export type ThemeKey = keyof typeof themeKeyToCssToken;
@@ -92,7 +96,7 @@ export interface NativeWash {
   readonly stops: readonly { readonly at: number; readonly alpha: number }[];
 }
 
-/** The wash on a main tab root, from the same registry as `--wash-page`. */
+/** The wash on a main tab root. */
 export function nativeWash(scheme: Scheme): NativeWash {
   const { color, stops } = depth[scheme].wash;
   return {
@@ -109,9 +113,8 @@ export interface NativeLift {
 }
 
 /**
- * The style for the one lifted card on a phone screen, from the same registry
- * as `--lift-bg` and `--lift-shadow`. Android adds its `16dp` radius; iOS keeps
- * the card's own.
+ * The style for the one lifted card on a phone screen. Android adds its `16dp`
+ * radius; iOS keeps the card's own.
  */
 export function nativeLift(
   platform: NativePlatform,

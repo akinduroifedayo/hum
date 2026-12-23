@@ -5,7 +5,6 @@ import { describe, it } from "node:test";
 import { contrastRatio } from "../../../packages/tokens/src/contrast.ts";
 import {
   type ColorTokenName,
-  depth,
   resolveColor,
   type Scheme,
 } from "../../../packages/tokens/src/tokens.ts";
@@ -199,7 +198,7 @@ const liftedHomeCard = (name: string, ...proofs: Host["proofs"]) =>
       ],
       ...proofs,
     ],
-    (scheme) => [depth[scheme].lift.surface],
+    ["bg-sheet"],
   );
 const homeGround = (name: string, ...proofs: Host["proofs"]) =>
   own(name, [WASHED_PAINT, HOME_FRAME, ...proofs], ["bg-ground"]);

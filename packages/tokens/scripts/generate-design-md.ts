@@ -1,20 +1,27 @@
-// Rewrites DESIGN.md's front matter colours and its ```css tokens.css and
-// ```ts humTheme blocks from src/tokens.ts. `test/design-md.test.ts` fails if
-// the blocks drift.
+// Rewrites DESIGN.md's front matter (colours, type and corners), its contrast
+// matrix and its ```css tokens.css and ```ts humTheme blocks from src/tokens.ts.
+// `test/design-md.test.ts` and `test/contrast.test.ts` fail if they drift.
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { contrastRatio } from "../src/contrast.ts";
 import { depthLines } from "../src/css.ts";
 import { humTheme } from "../src/theme.ts";
 import {
   type ColorTokenName,
   colorTokenNames,
   colorTokens,
+  fontFamilies,
   type PrimitiveName,
   primitives,
+  radius,
+  railTokens,
   resolvedColors,
   type Scheme,
   type TokenValue,
+  webRadius,
+  webType,
 } from "../src/tokens.ts";
+import { pairs } from "./contrast-pairs.ts";
 
 const target = fileURLToPath(new URL("../../../DESIGN.md", import.meta.url));
 
@@ -27,17 +34,10 @@ const families: readonly [comment: string, test: RegExp][] = [
   ["Blue navigation colours under legacy names", /^(violet-|white$)/],
   ["Hum Blue surfaces, actions and labels", /^register-/],
   ["Graphite neutrals (OKLCH hue 268)", /^graphite-/],
-  [
-    "Brand neutrals: the hold panel and the light focus ring",
-    /^(porcelain-100|ink-900)$/,
-  ],
-  ["Signals: fill, text and tint per theme", /^(clear|amber|redline|focus)-/],
-  [
-    "The dark focus ring and the ring on the dock; the dark scale picker",
-    /^cobalt-/,
-  ],
+  ["Brand ink", /^ink-900$/],
+  ["Signals: fill, text and tint per theme", /^(clear|amber|redline)-/],
+  ["The scale picker", /^cobalt-/],
   ["Capacity hatching (pattern fills, not state colour)", /^crimson-/],
-  ["Chart data series (chart marks only, never status)", /^iris-/],
 ];
 
 function cssValue(value: TokenValue): string {
@@ -78,7 +78,7 @@ function tokenLines(entries: [ColorTokenName, TokenValue][]): string[] {
   return [...groups.values()].flatMap((decls) => wrap(decls, "  "));
 }
 
-const component = /^(btn|nav|tab|hold|interlock|capacity)-/;
+const component = /^(btn|nav|rail|tab|hold|interlock|capacity)-/;
 
 function cssBlock(): string {
   const names = Object.keys(primitives) as PrimitiveName[];
@@ -108,8 +108,8 @@ function cssBlock(): string {
   lines.push(...tokenLines(light.filter(([n]) => !component.test(n))));
   lines.push("", "  /* Component */");
   lines.push(...tokenLines(light.filter(([n]) => component.test(n))));
-  lines.push("", "  /* Wash and lift (Pass 2 look) */");
-  lines.push(...depthLines("light").map((l) => `  ${l}`));
+  lines.push("", "  /* Flat panels: no wash, no resting shadow */");
+  lines.push(...depthLines().map((l) => `  ${l}`));
   lines.push("}", "", '[data-theme="dark"] {');
   lines.push(
     ...tokenLines(
@@ -119,7 +119,19 @@ function cssBlock(): string {
       ][],
     ),
   );
-  lines.push(...depthLines("dark").map((l) => `  ${l}`));
+  lines.push("}", "", "/* The navy rail and what it holds, from 768px */");
+  const rail = (scheme: Scheme) =>
+    Object.entries(railTokens[scheme]) as [ColorTokenName, TokenValue][];
+  lines.push(".shell-dock {", ...tokenLines(rail("light")), "}", "");
+  lines.push('[data-theme="dark"] .shell-dock {');
+  lines.push(
+    ...tokenLines(
+      rail("dark").filter(
+        ([name, value]) =>
+          cssValue(railTokens.light[name] ?? "") !== cssValue(value),
+      ),
+    ),
+  );
   lines.push("}");
   return lines.join("\n");
 }
@@ -219,19 +231,66 @@ function frontMatterBlock(): string {
   return ["colors:", ...lines].join("\n");
 }
 
+function typographyBlock(): string {
+  const lines = Object.entries(webType).flatMap(([role, s]) => [
+    `  ${role}:`,
+    `    fontFamily: "${fontFamilies[s.family]}"`,
+    `    fontSize: "${s.size}px"`,
+    `    fontWeight: ${s.weight}`,
+    `    lineHeight: ${s.lineHeight}`,
+    `    letterSpacing: "${s.letterSpacing}em"`,
+    ...(s.fontFeature ? [`    fontFeature: "${s.fontFeature}"`] : []),
+  ]);
+  return ["typography:", ...lines].join("\n");
+}
+
+/** `web-` names the corners the web draws tighter than the phones. */
+function roundedBlock(): string {
+  const lines = [
+    ...Object.entries(radius),
+    ...Object.entries(webRadius).map(([k, v]) => [`web-${k}`, v] as const),
+  ].map(([name, px]) => `  ${name}: "${px}px"`);
+  return ["rounded:", ...lines].join("\n");
+}
+
+function contrastTable(): string {
+  return [
+    "| Pair | Theme | Ink | Surface | WCAG |",
+    "|---|---|---|---|---|",
+    ...pairs.map(
+      ({ row, scheme, fg, bg }) =>
+        `| ${row} | ${scheme} | ${fg} | ${bg} | \`${contrastRatio(fg, bg).toFixed(2)}:1\` |`,
+    ),
+  ].join("\n");
+}
+
 function replaceFence(doc: string, lang: string, marker: string, body: string) {
   const re = new RegExp(`\`\`\`${lang}\\n[^\`]*?${marker}[\\s\\S]*?\`\`\``);
   if (!re.test(doc)) throw new Error(`No \`\`\`${lang} ${marker} block`);
   return doc.replace(re, `\`\`\`${lang}\n${body}\n\`\`\``);
 }
 
-let doc = readFileSync(target, "utf8");
-if (!/^colors:\n(?: {2}.+\n)+(?=typography:)/m.test(doc)) {
-  throw new Error("No front matter colors: block before typography:");
+function replaceOnce(doc: string, re: RegExp, body: string): string {
+  if (!re.test(doc)) throw new Error(`No match for ${re} in DESIGN.md`);
+  return doc.replace(re, () => body);
 }
-doc = doc.replace(
-  /^colors:\n(?: {2}.+\n)+(?=typography:)/m,
-  `${frontMatterBlock()}\n`,
+
+let doc = readFileSync(target, "utf8");
+for (const [section, body] of [
+  ["colors", frontMatterBlock()],
+  ["typography", typographyBlock()],
+  ["rounded", roundedBlock()],
+] as const) {
+  doc = replaceOnce(
+    doc,
+    new RegExp(`^${section}:\\n(?: {2,}.+\\n)+(?=\\w+:)`, "m"),
+    `${body}\n`,
+  );
+}
+doc = replaceOnce(
+  doc,
+  /^\| Pair \| Theme \| Ink \|.+\n(?:\|.+\n)+/m,
+  `${contrastTable()}\n`,
 );
 doc = replaceFence(doc, "css", "tokens\\.css", cssBlock());
 doc = replaceFence(doc, "ts", "humTheme", themeBlock());

@@ -95,15 +95,16 @@
   width: 100%;
 }
 .purchase-queue-controls .parts-search-input {
-  min-height: 44px;
   width: 100%;
 }
 .purchase-live .purchase-queue .parts-list-head {
   flex-wrap: wrap;
   gap: var(--space-sm);
 }
-.purchase-live .purchase-queue .parts-list-head .hum-btn {
-  min-height: var(--height-btn-primary);
+@media not all and (pointer: coarse) {
+  .purchase-live .purchase-queue .parts-list-head .hum-btn {
+    min-height: var(--height-btn-primary);
+  }
 }
 .purchase-filter {
   color: var(--text-secondary);
@@ -277,10 +278,10 @@
   display: grid;
   gap: var(--space-unit);
 }
-.purchase-fixture :is(select, input:not([type="checkbox"])),
+.purchase-fixture :is(select, input:where(:not([type="checkbox"]))),
 .purchase-compose textarea {
   padding: var(--space-sm);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-sm);
   font: inherit;
   color: var(--text-primary);
@@ -496,7 +497,7 @@
 }
 @media (hover: hover) and (pointer: fine) {
   .purchase-bin-list button:hover {
-    background: var(--bg-tray);
+    background: var(--bg-elevated);
   }
 }
 @container (width < 26rem) {
@@ -540,22 +541,9 @@
 .purchase-detail .parts-totals-grid {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 5rem), 1fr));
 }
-.purchase-badge {
-  border-radius: var(--radius-sm);
-  padding: var(--space-unit) var(--space-sm);
-  font-weight: 600;
-  font-size: var(--type-meta-size);
-  background: var(--signal-clear-bg);
-  color: var(--signal-clear-text);
-}
-.purchase-badge[data-state="pending"],
 .purchase-warn {
   background: var(--signal-amber-bg);
   color: var(--signal-amber-text);
-}
-.purchase-badge[data-state="rejected"] {
-  background: var(--signal-redline-bg);
-  color: var(--signal-redline-text);
 }
 .purchase-warn {
   padding: var(--space-sm);
@@ -881,7 +869,7 @@
 .purchase-detail .purchase-summary {
   padding: 18px;
   border: 1px solid var(--border-hairline);
-  border-radius: 12px;
+  border-radius: var(--radius-sheet);
   background: var(--bg-tray);
 }
 .purchase-summary .purchase-price strong {

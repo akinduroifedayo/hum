@@ -148,13 +148,25 @@
   align-items: center;
   gap: var(--space-sm);
   width: 248px;
-  height: 30px;
+  height: 32px;
   box-sizing: border-box;
   padding: 0 var(--space-sm) 0 10px;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-md);
   background: var(--bg-sheet);
   color: var(--text-muted);
+}
+@media (min-width: 768px) {
+  .audit-search {
+    font-size: 13px;
+    line-height: 18px;
+  }
+}
+@media (pointer: coarse) {
+  .audit-search {
+    height: auto;
+    min-height: 44px;
+  }
 }
 .is-compact .audit-search {
   width: 100%;
@@ -209,16 +221,17 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-unit);
-  height: 36px;
+  height: 32px;
   box-sizing: border-box;
   padding: 0 var(--space-sm) 0 10px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   background: var(--bg-sheet);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   cursor: pointer;
+  line-height: 18px;
 }
 .audit-chip-text {
   max-width: 220px;
@@ -232,6 +245,10 @@
   background: var(--text-primary);
   box-shadow: none;
   color: var(--bg-sheet);
+}
+
+.audit-chip-caret {
+  display: grid;
 }
 
 .audit-chip-wrap.is-active .audit-chip-caret {
@@ -334,15 +351,8 @@
   position: sticky;
   top: 0;
   z-index: 1;
-  background-color: var(--bg-sheet);
-  box-shadow: none;
-  height: 34px;
-  padding: 0 var(--space-sm);
-  border-bottom: 1px solid var(--border-hairline);
-  color: var(--text-muted);
-  font-size: 11px;
-  font-weight: 600;
   text-align: left;
+  padding-inline: var(--space-sm);
 }
 .audit-col-when {
   width: 56px;
@@ -371,7 +381,6 @@
   text-align: left;
 }
 .audit-row {
-  height: 34px;
   border-top: 1px solid var(--border-hairline);
   cursor: pointer;
   animation: audit-fade var(--duration-fade) var(--ease-out);
@@ -381,14 +390,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  box-sizing: border-box;
+  height: var(--web-row-height);
 }
 @media (hover: hover) and (pointer: fine) {
   .audit-row:hover:not(.is-selected, .is-skeleton) td {
     background-color: var(--bg-elevated);
   }
-}
-.audit-row:focus-within td {
-  background-color: var(--tab-current-bg);
 }
 .audit-row-select:focus-visible {
   outline: 2px solid var(--focus-ring);
@@ -616,6 +624,7 @@ dl.audit-dismissal > div {
 }
 .audit-phone-entry.is-selected {
   background: var(--signal-focus-bg);
+  border-color: transparent;
 }
 .audit-phone-entry.is-skeleton {
   gap: var(--space-sm);
@@ -760,7 +769,7 @@ dl.audit-dismissal > div {
   width: 340px;
   max-width: 100vw;
   border-left: 1px solid var(--border-hairline);
-  box-shadow: var(--shadow-sheet);
+  box-shadow: var(--shadow-float);
   animation: audit-overlay var(--duration-popover) var(--ease-out);
 }
 @keyframes audit-overlay {
@@ -995,12 +1004,16 @@ dl.audit-export-summary > div {
   background: transparent;
   border-radius: 7px;
   height: 32px;
-  font: 550 12px / 1.3 var(--font-sans);
   color: var(--text-secondary);
   cursor: pointer;
   transition:
     background-color 120ms ease-out,
     color 120ms ease-out;
+}
+.activity-shortcut,
+.activity-resize,
+.activity-jump {
+  font: 550 12px / 1.3 var(--font-sans);
 }
 .activity-shortcut span {
   font-weight: 450;
@@ -1517,9 +1530,6 @@ button.audit-activity-more {
   outline: none;
   text-decoration: none;
 }
-.audit-row:not(.is-selected, :hover):focus-within td {
-  background: transparent;
-}
 /* Both searches keep their width until the row folds, then fill it. */
 .audit-filters .audit-search {
   flex: 0 1 248px;
@@ -1547,12 +1557,6 @@ button.audit-activity-more {
   .purchase-filter .audit-chip {
     min-height: 32px;
   }
-}
-.audit-ledger thead tr > :first-child {
-  border-start-start-radius: calc(var(--radius-sheet) - 1px);
-}
-.audit-ledger thead tr > :last-child {
-  border-start-end-radius: calc(var(--radius-sheet) - 1px);
 }
 /* Audit trail: one line a row. The row opens the whole entry. */
 .audit-sheet .audit-col-when {
@@ -1616,12 +1620,6 @@ button.audit-activity-more {
   min-width: 0;
   color: var(--text-secondary);
   font-size: 12.5px;
-}
-@media (pointer: coarse) {
-  /* Rules above and in the pages' own sheets that outrank look.css's 44px. */
-  .audit-filters .audit-search {
-    min-height: 44px;
-  }
 }
 @media (min-width: 768px) and (pointer: coarse) {
   .audit-row > td {

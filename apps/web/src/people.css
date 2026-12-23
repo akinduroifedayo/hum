@@ -47,7 +47,7 @@
   height: var(--select-chip-height);
   box-sizing: border-box;
   padding: 0 var(--select-inset) 0 var(--compact-gutter);
-  border: var(--hairline-width) solid var(--border-strong);
+  border: var(--hairline-width) solid var(--border-control);
   border-radius: var(--radius-md);
   background: var(--bg-sheet);
   color: var(--text-secondary);
@@ -670,10 +670,6 @@
 .add-fields {
   display: grid;
   gap: var(--space-xl);
-  transition: opacity var(--duration-fade) linear;
-}
-.add-fields.is-busy {
-  opacity: var(--opacity-people-submitting);
 }
 .add-pair {
   display: grid;
@@ -1037,13 +1033,14 @@
   position: sticky;
   top: 0;
   z-index: 2;
-  background: var(--bg-sheet);
 }
 .people-role-matrix :is(th[scope="row"], th[scope="col"]:first-child) {
   position: sticky;
   inset-inline-start: 0;
-  background: var(--bg-sheet);
   border-inline-end: 1px solid var(--border-hairline);
+}
+.people-role-matrix th[scope="row"] {
+  background: var(--bg-sheet);
 }
 .people-role-matrix th[scope="col"]:first-child {
   z-index: 3;
@@ -1080,7 +1077,7 @@
 }
 @media (hover: hover) {
   .people-role-matrix tbody tr:hover > :is(th[scope="row"], td) {
-    background: var(--tab-current-bg);
+    background: var(--bg-elevated);
   }
 }
 
@@ -1498,8 +1495,6 @@
   }
 }
 @media (pointer: coarse) {
-  /* Rules above and in the pages' own sheets that outrank look.css's 44px. */
-  .person-row,
   .people-role-matrix th[scope="rowgroup"] button {
     min-height: 44px;
   }

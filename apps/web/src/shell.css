@@ -75,6 +75,19 @@
   border-right: 1px solid var(--border-strong);
   color: var(--nav-fg);
 }
+
+/* The navy rail. Below 768 the same class is the sign-in page's header, which
+   keeps the page's colours. */
+
+@media (min-width: 768px) {
+  .shell-dock {
+    --shell-chrome-bg: var(--rail-bg);
+    --shell-brand-tile: var(--btn-primary-bg);
+    --register-key: var(--tab-current-fg);
+    --register-tint: var(--tab-current-bg);
+    border-right-color: var(--nav-hairline);
+  }
+}
 .dock-brand {
   display: grid;
   place-items: center;
@@ -130,23 +143,25 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-unit);
-  width: 64px;
-  min-height: 56px;
-  padding: var(--space-sm) 2px;
+  width: 68px;
+  padding: 0 1px;
   box-sizing: border-box;
   border: 0;
-  border-radius: var(--radius-lg);
+  border-radius: 8px;
   background: transparent;
   color: var(--nav-fg);
   text-align: center;
   cursor: pointer;
   transition: background-color 150ms var(--ease-out);
 }
+:root .shell-dock .dock-tile {
+  min-height: 50px;
+}
 .dock-label {
-  font-size: var(--type-meta-size);
+  font-size: 11px;
   font-weight: 500;
   line-height: 1.15;
-  letter-spacing: 0;
+  letter-spacing: -0.01em;
 }
 .dock-tile.is-active {
   background: var(--tab-current-bg);
@@ -154,12 +169,12 @@
 }
 .dock-tile .shell-icon {
   flex-shrink: 0;
+  width: 19px;
+  height: 19px;
+  stroke-width: 1.6;
 }
 .dock-badge:hover {
   background: var(--nav-hover-bg);
-}
-.dock-tile.is-active .dock-label {
-  font-weight: 600;
 }
 .dock-tile:active:not(.is-active) {
   background: var(--nav-press-bg);
@@ -281,7 +296,7 @@
   box-sizing: border-box;
   padding: var(--space-md) 14px;
   border-radius: var(--radius-lg);
-  background: var(--bg-inverse);
+  background: var(--bg-sheet);
   border: 1px solid var(--border-hairline);
   box-shadow: var(--shadow-float);
   color: var(--text-primary);
@@ -361,7 +376,9 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .dock-tip {
-    transition: none;
+    transition:
+      opacity var(--duration-fade),
+      visibility var(--duration-fade);
     transform: none;
   }
 }
@@ -494,7 +511,6 @@
 }
 .tray-empty .hum-btn {
   height: 30px;
-  font-size: 12px;
 }
 .tray-foot {
   display: flex;
@@ -596,8 +612,6 @@
 .sheet-tray-button {
   height: 30px;
   padding: 0 var(--space-md) 0 10px;
-  font-size: 12px;
-  font-weight: 600;
 }
 .sheet-crumbs {
   display: flex;
@@ -839,7 +853,6 @@
   .narrow-status .sync-pill:has(.status-pill-count) {
     justify-content: center;
     height: 24px;
-    padding-inline: var(--space-unit);
   }
   .narrow-status
     .sync-pill:has(.status-pill-count)
@@ -884,7 +897,6 @@
     height: auto;
     max-width: 100%;
     min-height: 20px;
-    font-family: inherit;
     line-height: 1.2;
   }
 }
@@ -939,42 +951,33 @@
    hold 4.5:1 on the light footer as well as the dark one. */
 .sync-pill {
   --tone: var(--signal-clear);
-  --tone-bg: var(--signal-clear-bg);
   --tone-text: var(--signal-clear-text);
   display: inline-flex;
   align-items: center;
   gap: 6px;
   height: 20px;
-  padding: 0 var(--space-sm);
+  padding: 0;
   box-sizing: border-box;
-  border-radius: var(--radius-pill);
-  border: 1px solid color-mix(in srgb, var(--tone) 40%, transparent);
-  background: var(--tone-bg);
+  border: 1px solid transparent;
+  background: transparent;
   color: var(--tone-text);
-  font-family: var(--font-mono);
   font-size: var(--type-meta-size);
   font-weight: 500;
 }
 .sync-pill.tone-clear {
-  padding: 0;
-  border-color: transparent;
-  background: transparent;
   color: var(--text-secondary);
   font-weight: 400;
 }
 .sync-pill.tone-amber {
   --tone: var(--signal-amber);
-  --tone-bg: var(--signal-amber-bg);
   --tone-text: var(--signal-amber-text);
 }
 .sync-pill.tone-focus {
   --tone: var(--signal-focus);
-  --tone-bg: var(--signal-focus-bg);
   --tone-text: var(--signal-focus);
 }
 .sync-pill.tone-redline {
   --tone: var(--signal-redline);
-  --tone-bg: var(--signal-redline-bg);
   --tone-text: var(--signal-redline-text);
 }
 button.sync-pill {

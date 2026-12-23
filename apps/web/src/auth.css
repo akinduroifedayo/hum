@@ -84,14 +84,6 @@
 .auth-fields {
   display: grid;
   gap: var(--space-lg);
-  transition: opacity var(--duration-fade) linear;
-}
-.auth-fields.is-busy {
-  opacity: 0.6;
-}
-.auth-fields.is-busy .hum-input:disabled {
-  opacity: 1;
-  cursor: progress;
 }
 .auth-field-group {
   display: grid;
@@ -112,6 +104,8 @@
 .auth-sheet .auth-input,
 .auth-sheet .auth-primary {
   min-height: 40px;
+}
+.auth-sheet .auth-input {
   font-size: 14px;
 }
 .auth-input {
@@ -324,6 +318,11 @@
   color: var(--text-secondary);
   text-decoration: none;
 }
+/* It is only off while the form is sent, and its words stay 4.5:1 then. */
+.auth-back:disabled {
+  opacity: 1;
+  cursor: progress;
+}
 @media (hover: hover) and (pointer: fine) {
   .auth-back:hover:not(:disabled) {
     text-decoration: underline;
@@ -382,7 +381,6 @@
 }
 /* Read-only, one step lighter than an editable field in both themes. */
 .auth-input.is-locked {
-  border-color: var(--border-hairline);
   background: var(--bg-elevated);
   color: var(--text-secondary);
 }
@@ -432,6 +430,5 @@
   .auth-sheet .auth-input,
   .auth-sheet .auth-primary {
     min-height: 44px;
-    font-size: 16px;
   }
 }

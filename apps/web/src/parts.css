@@ -6,10 +6,6 @@
  * parts and what they import use, so a part no screen ships adds nothing
  * here. Keep this list beside SHIPPED_PARTS in
  * test/ui-boundary-881.test.ts.
- *
- * The new look (DESIGN.md, "New look, behind the switch") uses these same
- * parts and adds none. Tokens recolour them all. Badge also marks itself with
- * `data-badge`, so look.css can show a status as its icon and word.
  */
 @import "./ui/theme.css";
 @source not "./ui/**";

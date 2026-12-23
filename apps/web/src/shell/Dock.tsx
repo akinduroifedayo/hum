@@ -30,7 +30,6 @@ import {
   MenuTrigger,
 } from "@/menu.tsx";
 import { commandKeycap } from "../command-menu-model.ts";
-import { lookIsNext } from "../look.ts";
 import { notificationsCopy } from "../notifications-copy.ts";
 import {
   barModules,
@@ -248,7 +247,6 @@ function DockButton({
       <div
         ref={tipRef}
         className={`dock-tip${shortcuts ? " dock-shortcuts" : ""}${tipOpen ? " is-open" : ""}`}
-        data-theme={shortcuts || lookIsNext() ? undefined : "dark"}
         role={shortcuts ? undefined : "tooltip"}
         inert={!tipOpen}
         id={tipId}
@@ -587,7 +585,7 @@ export function Dock({
     setSwitcherOpen(false);
     if (refocus) badgeRef.current?.focus();
   }, []);
-  const [expanded, setExpanded] = useState(() => !lookIsNext());
+  const [expanded, setExpanded] = useState(false);
   const tipFor = (key: string) => ({
     tipOpen: tip === key,
     onTip: (show: boolean) =>

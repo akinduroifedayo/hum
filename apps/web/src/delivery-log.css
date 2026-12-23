@@ -199,6 +199,8 @@
   padding: var(--space-sm);
   vertical-align: top;
   line-height: 18px;
+  box-sizing: border-box;
+  height: var(--web-row-height);
 }
 .dlog-when {
   color: var(--text-secondary);
@@ -385,11 +387,15 @@
 /* Focus and the offline 45% come last so nothing above overrides them. */
 .dlog-crumb:focus-visible,
 .dlog-back:focus-visible,
-.dlog-record.is-link:focus-visible,
-.dlog-row:focus-visible,
-.dlog-entry:focus-visible {
+.dlog-record.is-link:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
+}
+.dlog-row:focus-visible,
+.dlog-entry:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-width));
+  box-shadow: none;
 }
 /* A chip sits in its menu's trigger box, which has no box of its own. */
 .dlog-filters.is-offline > *,

@@ -97,7 +97,11 @@ describe("tick boxes are the copied Checkbox part (#881)", () => {
       tree,
       /aria-checked=\{label \? labelSelection\?\.has\(label\)/,
     );
-    assert.match(tree, /labelSelection\.toggle\(label\)/);
+    // The box listens itself, or a finger's tap on it goes to the arrow.
+    assert.match(
+      tree,
+      /<span\s[^<]*"lbl-choice"[^<]*onClick=\{\(\) => labelSelection\.toggle\(label\)\}/,
+    );
     assert.match(choice, /isIndeterminate=/);
   });
 

@@ -6,7 +6,7 @@
   --plate-ai-border: color-mix(in srgb, var(--signal-focus) 30%, transparent);
   --plate-ai-field-border: color-mix(
     in srgb,
-    var(--signal-focus) 40%,
+    var(--signal-focus) 70%,
     transparent
   );
 }
@@ -345,7 +345,8 @@
   border-bottom: 0;
 }
 .pmd-row.is-selected {
-  background: var(--bg-tray);
+  background: var(--signal-focus-bg);
+  border-color: transparent;
 }
 .pmd-row-label {
   display: flex;

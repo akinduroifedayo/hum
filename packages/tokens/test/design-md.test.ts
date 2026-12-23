@@ -10,6 +10,7 @@ import {
   resolvedColors,
   spacing,
   themeKeyToCssToken,
+  webRadius,
   webType,
 } from "../src/index.ts";
 import {
@@ -18,6 +19,7 @@ import {
   designTheme,
   frontMatterSection,
   resolveVar,
+  withoutMedia,
 } from "./design-md.ts";
 
 const generated = readFileSync(
@@ -25,7 +27,7 @@ const generated = readFileSync(
   "utf8",
 );
 const ours = {
-  root: declarations(generated, ":root"),
+  root: declarations(withoutMedia(generated), ":root"),
   dark: declarations(generated, '[data-theme="dark"]'),
 };
 
@@ -75,7 +77,7 @@ describe("tokens match DESIGN.md three-layer CSS", () => {
     assert.deepEqual([...system], [...ours.dark]);
     assert.match(
       generated,
-      /@media \(prefers-color-scheme: dark\) \{\n {2}:root:not\(\[data-theme="light"\]\)/,
+      /@media \(prefers-color-scheme: dark\) \{\n {2}:root:not\(\[data-theme="light"\]\),/,
     );
   });
 });
@@ -148,7 +150,10 @@ describe("type, shape and spacing match DESIGN.md front matter", () => {
     const fm = frontMatterSection("rounded");
     assert.deepEqual(
       Object.fromEntries(fm),
-      Object.fromEntries(Object.entries(radius).map(([k, v]) => [k, `${v}px`])),
+      Object.fromEntries([
+        ...Object.entries(radius).map(([k, v]) => [k, `${v}px`]),
+        ...Object.entries(webRadius).map(([k, v]) => [`web-${k}`, `${v}px`]),
+      ]),
     );
   });
 

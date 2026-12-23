@@ -57,12 +57,11 @@ describe("The criticality chip is quiet everywhere (#1353)", () => {
     [
       ...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g),
     ].map(([, selector, body]) => ({
-      selector: (selector ?? "").trim(),
+      selector: (selector ?? "").trim().replace(/\s+/g, " "),
       body: body ?? "",
     }));
   const sheets = readdirSync(new URL("../src/", import.meta.url))
-    // look.css still holds the switch; #1371 removes it.
-    .filter((file) => file.endsWith(".css") && !file.startsWith("look"))
+    .filter((file) => file.endsWith(".css"))
     .map((file) => ({ file, rules: rules(read(`../src/${file}`)) }));
 
   it("draws the register and the asset page with the same chip", () => {
@@ -81,7 +80,7 @@ describe("The criticality chip is quiet everywhere (#1353)", () => {
 
   it("gives a level and Not scored plain secondary text with no box", () => {
     const quiet = rules(read("../src/asset-types.css")).filter(
-      (r) => r.selector === ".at-chip:is(.is-mono, .is-amber)",
+      (r) => r.selector === ".at-chip.is-mono, .at-chip.is-amber",
     );
     assert.equal(quiet.length, 1);
     const body = quiet[0]?.body ?? "";
@@ -106,7 +105,7 @@ describe("The criticality chip is quiet everywhere (#1353)", () => {
     );
     assert.deepEqual(coloured, [
       "asset-types.css .at-chip",
-      "asset-types.css .at-chip:is(.is-mono, .is-amber)",
+      "asset-types.css .at-chip.is-mono, .at-chip.is-amber",
     ]);
   });
 

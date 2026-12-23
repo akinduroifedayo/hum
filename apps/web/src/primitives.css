@@ -80,6 +80,10 @@ body {
 :is(td, th) {
   font-variant-numeric: tabular-nums;
 }
+:where(*) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
 .hum-type-telemetry {
   font:
     var(--type-telemetry-weight) var(--type-telemetry-size) /
@@ -135,6 +139,31 @@ body {
   border-spacing: 0;
   text-align: start;
 }
+/* The rule under a header is a shadow, because a border of a collapsed table
+   does not move with a sticky header. */
+table:not(.pw-grid, .home-week, .rb-heatmap) thead > tr > :is(th, td) {
+  box-sizing: border-box;
+  height: 32px;
+  padding-block: 6px;
+  border-bottom: 0;
+  background: var(--bg-elevated);
+  box-shadow: inset 0 -1px var(--header-rule);
+  color: var(--text-secondary);
+  font-size: var(--type-meta-size);
+  font-weight: 500;
+  line-height: 18px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+table:not(.pw-grid, .home-week, .rb-heatmap)
+  thead
+  > tr
+  > :is(th, td):has(button, input) {
+  padding-block: 0;
+}
+thead :is(th, td) button {
+  vertical-align: top;
+}
 .hum-data-table :is(th, td) {
   font-variant-numeric: tabular-nums;
 }
@@ -143,7 +172,7 @@ body {
   align-items: center;
   min-height: 22px;
   color: var(--text-secondary);
-  font: 500 var(--type-meta-size) / 1.35 var(--font-mono);
+  font: 500 12px / 1.35 var(--font-mono);
   font-feature-settings: var(--type-telemetry-features);
   white-space: nowrap;
 }
@@ -182,11 +211,12 @@ button.hum-tag-id:focus-visible {
   background-color: var(--btn-bg);
   color: var(--btn-fg);
   font: inherit;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
   white-space: nowrap;
   cursor: pointer;
   letter-spacing: -0.01em;
-  box-shadow: 0 1px 2px var(--border-hairline);
   transition:
     transform var(--duration-press) var(--ease-out),
     box-shadow var(--duration-press) var(--ease-out),
@@ -214,7 +244,6 @@ button.hum-tag-id:focus-visible {
   background-color: var(--bg-tray);
   border-color: var(--border-hairline);
   color: var(--text-secondary);
-  box-shadow: none;
 }
 .hum-btn[aria-busy="true"] {
   cursor: progress;
@@ -231,13 +260,16 @@ button.hum-tag-id:focus-visible {
 .hum-btn.is-focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
-  box-shadow: 0 0 0 2px var(--focus-ring-gap);
 }
 .hum-btn:active:not(:disabled, [aria-busy="true"]),
 .hum-btn.is-active {
   transform: scale(var(--press-scale));
   box-shadow: none;
-  transition-duration: 60ms;
+  transition-duration: var(--duration-press);
+}
+/* The gap inside the ring is a shadow too, so it comes after the hover and press ones. */
+.hum-btn:is(:focus-visible, .is-focus-visible):not(:disabled) {
+  box-shadow: 0 0 0 2px var(--focus-ring-gap);
 }
 
 /* Destructive fill: #D73431 with a white label in light and dark; hover
@@ -333,6 +365,12 @@ button.hum-tag-id:focus-visible {
 .record-search {
   width: min(100%, 15rem);
 }
+@media not all and (pointer: coarse) {
+  .record-search {
+    height: 32px;
+    min-height: 32px;
+  }
+}
 .record-search > .hum-input::-webkit-search-cancel-button {
   appearance: none;
 }
@@ -349,7 +387,7 @@ button.hum-tag-id:focus-visible {
   outline: none;
 }
 .record-option-code {
-  font: var(--type-meta-size) var(--font-mono);
+  font: 12px var(--font-mono);
   color: var(--text-secondary);
   flex-shrink: 0;
   max-width: 32%;
@@ -387,11 +425,65 @@ button.hum-tag-id:focus-visible {
   color: var(--text-primary);
   font: inherit;
 }
+/* A list to choose from shows our arrow, not the browser's. The mid grey reads
+   at 3:1 or better on both themes. */
+select.hum-input:not(.pri-select, .has-trailing) {
+  padding-right: 32px;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='gray' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  background-position: right 10px center;
+  background-repeat: no-repeat;
+}
+/* A field for sentences shows three lines, never one cut in half. */
+textarea.hum-input:not(.req-text) {
+  height: auto;
+  min-height: 78px;
+  padding-block: 8px;
+  line-height: 20px;
+}
+@media (min-width: 768px) {
+  .hum-input {
+    font-size: var(--type-body-size);
+    line-height: var(--type-body-line-height);
+  }
+}
+input.hum-input[type="search"] {
+  height: 32px;
+}
+@media not all and (pointer: coarse) {
+  input.hum-input[type="search"] {
+    min-height: 32px;
+  }
+}
+@media (min-width: 768px) {
+  input.hum-input[type="search"] {
+    font-size: 13px;
+    line-height: 18px;
+  }
+}
+/* On a narrow page what a person types in is at least 16px, or a phone's
+   browser zooms the page to it. */
+@media (max-width: 767px) {
+  :root
+    :is(
+      input:not(
+        [type="checkbox"],
+        [type="radio"],
+        [type="range"],
+        [type="file"],
+        [type="hidden"]
+      ),
+      select,
+      textarea
+    ) {
+    font-size: 16px;
+  }
+}
 .hum-input::placeholder {
   color: var(--text-muted);
 }
 @media (hover: hover) and (pointer: fine) {
-  .hum-input:hover:not(:disabled, [readonly], [aria-invalid="true"]) {
+  .hum-input:hover:not(:disabled, [readonly], [aria-invalid="true"], .is-ai) {
     border-color: var(--text-secondary);
   }
 }
@@ -403,7 +495,6 @@ button.hum-tag-id:focus-visible {
   box-shadow: 0 0 0 2px var(--focus-ring-gap);
 }
 .hum-input[readonly] {
-  border-color: var(--border-hairline);
   background: var(--bg-elevated);
   color: var(--text-secondary);
 }
@@ -413,6 +504,16 @@ button.hum-tag-id:focus-visible {
 .hum-input:disabled {
   opacity: var(--opacity-disabled);
   cursor: not-allowed;
+}
+/* A read-only field already looks locked. It keeps its 3:1 outline while its form saves. */
+.hum-input[readonly]:disabled {
+  opacity: 1;
+}
+/* While a form is sent its controls are locked, not faded: outlines stay 3:1 and words 4.5:1. */
+:is(.auth-fields, .add-fields, .at-dialog-body).is-busy
+  :is(:disabled, [data-disabled]) {
+  opacity: 1;
+  cursor: progress;
 }
 /* Field error under its control (DESIGN.md › Field labels (web)). */
 .hum-field-error {

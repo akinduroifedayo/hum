@@ -490,21 +490,17 @@ button.pmc-group-row,
   border-bottom: 1px solid var(--border-hairline);
   white-space: nowrap;
 }
-.pmc-table thead th {
-  height: 40px;
-  color: var(--text-secondary);
-  font-size: var(--type-meta-size);
-  font-weight: 500;
-}
 .pmc-table .pmc-name {
   position: sticky;
   left: 0;
   z-index: 1;
   min-width: 10rem;
   padding-left: var(--space-2xl);
-  background: var(--bg-sheet);
   text-align: start;
   white-space: normal;
+}
+.pmc-table tbody .pmc-name {
+  background: var(--bg-sheet);
 }
 .pmc-table tbody .pmc-name {
   font-weight: 600;
@@ -853,14 +849,16 @@ details.pmc-cycles-note {
 
 @media (hover: hover) and (pointer: fine) {
   .pmc-table tbody tr:not(.is-total):hover > * {
-    background: color-mix(in srgb, var(--text-primary) 4%, var(--bg-sheet));
+    background: var(--bg-elevated);
   }
   .pmc-outcome-labels > button:hover,
-  button.pmc-row:hover,
-  button.pmc-group-row:hover,
-  .pmc-cycle:hover,
   .pmc-cell-link:hover {
     background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  }
+  .pmc-row:hover,
+  .pmc-group-row:hover,
+  .pmc-cycle:hover {
+    background: var(--bg-elevated);
   }
 }
 .pmc-outcome-labels button:active {
@@ -1201,5 +1199,5 @@ details.pmc-how[open] summary {
   border-radius: 8px;
 }
 .pmc-sheet .pmc-brief {
-  border-radius: 14px;
+  border-radius: var(--radius-sheet);
 }

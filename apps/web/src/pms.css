@@ -98,12 +98,8 @@
   font-size: var(--type-body-size);
 }
 .pm-table thead th {
-  padding: var(--space-sm) var(--space-lg);
-  border-bottom: 1px solid var(--border-hairline);
-  color: var(--text-muted);
-  font-size: var(--type-meta-size);
-  font-weight: 500;
   text-align: left;
+  padding-inline: var(--space-lg);
 }
 .pm-table td {
   box-sizing: border-box;
@@ -170,8 +166,7 @@
   font-size: var(--type-meta-size);
   white-space: nowrap;
 }
-.pm-row:hover,
-.pm-row:focus-within {
+.pm-row:hover {
   background: var(--bg-elevated);
 }
 .pm-row-open {
@@ -422,18 +417,15 @@
   border-collapse: collapse;
 }
 .pm-history-table th {
-  padding: var(--space-sm) var(--space-lg);
-  border-bottom: 1px solid var(--border-hairline);
-  background: var(--bg-elevated);
-  color: var(--text-secondary);
-  font-size: var(--type-meta-size);
-  font-weight: 600;
   text-align: left;
+  padding-inline: var(--space-lg);
 }
 .pm-history-table td {
   padding: var(--space-md) var(--space-lg);
   border-bottom: 1px solid var(--border-hairline);
   vertical-align: middle;
+  box-sizing: border-box;
+  height: var(--web-row-height);
 }
 .pm-history-table tr:last-child td {
   border-bottom: 0;
@@ -947,6 +939,7 @@
     max-width: none;
   }
   .pm-setup-actions {
+    flex-wrap: wrap;
     position: sticky;
     bottom: 0;
     justify-content: stretch;
@@ -955,7 +948,7 @@
     border-top: 1px solid var(--border-hairline);
   }
   .pm-setup-actions > .hum-btn {
-    flex: 1;
+    flex: 1 0 auto;
   }
 }
 
@@ -1303,11 +1296,6 @@
 .pm-list-sheet .pm-table-wrap {
   border-radius: 10px;
 }
-.pm-list-sheet .pm-table thead th {
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 550;
-}
 .pm-table .pm-asset-row th {
   background: var(--bg-tray);
   padding-block: 0;
@@ -1513,9 +1501,6 @@ button.pm-asset-head:hover .pm-asset-name {
   outline: none;
   text-decoration: none;
 }
-.pm-row:focus-within:not(:hover) {
-  background: transparent;
-}
 /* A list that didn't load says so where its rows would start. */
 .pm-empty.state-failed {
   margin-inline: 0;
@@ -1583,7 +1568,7 @@ button.pm-asset-head:hover .pm-asset-name {
     gap: 0 var(--space-sm);
     width: 100%;
   }
-  .pm-table .pm-row-open > .hum-tag-id {
+  .pm-table .pm-row-open > span.hum-tag-id {
     flex-shrink: 0;
     min-height: 18px;
   }
@@ -1651,8 +1636,6 @@ button.pm-asset-head:hover .pm-asset-name {
   }
 }
 @media (pointer: coarse) {
-  /* Rules above and in the pages' own sheets that outrank look.css's 44px. */
-  .pm-row-schedule .pm-order,
   .pm-table-wrap .pm-asset-row .pm-asset-head {
     min-height: 44px;
   }
