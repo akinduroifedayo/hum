@@ -12,15 +12,19 @@ import {
   judgePmCompliance,
   openingPmComplianceView,
   type PmComplianceAnswer,
+  type PmCompliancePeriod,
+  pmComplianceShare,
   siteDayTime,
   type WorkOrder,
 } from "@hum/session";
-import { type CSSProperties, useState } from "react";
+import { type CSSProperties, lazy, Suspense, useState } from "react";
 import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
 import { writeSignal } from "../api-call.ts";
+import { ChartFigures } from "../charts/chart-figures.tsx";
+import { pmDayText, pmRangeText } from "../pms-model.ts";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import {
@@ -39,13 +43,20 @@ import {
   type HomeAge,
   isHighPriority,
   listedBacklog,
-  pmTiles,
   splitBacklog,
 } from "./home-model.ts";
 import { createHomeRead, createPmReads } from "./home-read.ts";
 import { useController, useStore } from "./useHome.ts";
 
 const FIRST_JOBS = 4;
+/** With this many periods or fewer that had a PM due, the list says it all. */
+const MAX_LISTED_ALONE = 4;
+const COLUMNS_ROOM = { minHeight: 160 };
+
+/** Without its file there are no columns, and the list still has every figure. */
+const PmColumns = lazy(() =>
+  import("./PmColumns.tsx").catch(() => ({ default: () => null })),
+);
 
 const daysText = (days: number) => t("web.home.age.days", { count: days });
 const ageText = ({ from, to }: AgeRow["age"]) =>
@@ -304,6 +315,73 @@ function PmTarget({ answer }: { answer: PmComplianceAnswer }) {
   );
 }
 
+/** Each period's columns, then its exact figures. Few periods need only the figures. */
+function PmPeriods({
+  periods,
+  today,
+}: {
+  periods: readonly PmCompliancePeriod[];
+  today: string;
+}) {
+  const withDue = periods.filter(({ due }) => due > 0);
+  if (withDue.length === 0) return null;
+  const drawn = withDue.length > MAX_LISTED_ALONE;
+  const unfinished = periods.at(-1)?.to === today;
+  const dates = ({ from, to }: PmCompliancePeriod) => {
+    const value =
+      from === to
+        ? pmDayText(from)
+        : pmRangeText(from, to, from.slice(0, 4) !== to.slice(0, 4));
+    return to === today ? t("web.charts.valueSoFar", { value }) : value;
+  };
+  return (
+    <>
+      {drawn ? (
+        <Suspense fallback={<div style={COLUMNS_ROOM} />}>
+          <PmColumns periods={periods} unfinished={unfinished} />
+        </Suspense>
+      ) : null}
+      <ChartFigures
+        caption={t("web.pmHistory.controls")}
+        head={
+          <>
+            <th scope="col">{t("web.reports-overview.period")}</th>
+            <th scope="col" className="is-number">
+              {t("web.pmHistory.onTime")}
+            </th>
+            <th scope="col" className="is-number">
+              {t("web.charts.rate")}
+            </th>
+          </>
+        }
+        rows={(drawn ? periods : withDue).toReversed().map((period) => {
+          const { from, on_time: onTime, due } = period;
+          const rate = pmComplianceShare(onTime, due);
+          return (
+            <tr key={from}>
+              <th scope="row">{dates(period)}</th>
+              {rate === null ? (
+                <td colSpan={2} className="is-number is-words">
+                  {t("web.charts.noneDue")}
+                </td>
+              ) : (
+                <>
+                  <td className="is-number">
+                    {t("web.pmHistory.compare", { onTime, due })}
+                  </td>
+                  <td className="is-number">
+                    {t("web.home.percent", { value: rate })}
+                  </td>
+                </>
+              )}
+            </tr>
+          );
+        })}
+      />
+    </>
+  );
+}
+
 export function PmFigure({ answer }: { answer: PmComplianceAnswer }) {
   const { site } = answer;
   const leftOut =
@@ -320,27 +398,21 @@ export function PmFigure({ answer }: { answer: PmComplianceAnswer }) {
         {leftOut}
       </>
     );
-  const onTime = site.counts.on_time;
-  const { on, off, each } = pmTiles(onTime, site.due);
   return (
     <>
-      <p className="home-figure">
+      <p className="home-figure home-pm-rate">
         <strong>{t("web.home.percent", { value: site.rate })}</strong>
-        <span>{t("web.home.pm.count", { onTime, count: site.due })}</span>
+        <span>
+          {t("web.pmHistory.compare", {
+            onTime: site.counts.on_time,
+            due: site.due,
+          })}
+        </span>
       </p>
       <PmTarget answer={answer} />
-      <div className="home-tiles" aria-hidden="true">
-        {Array.from({ length: on + off }, (_, tile) => (
-          <i key={tile} data-missed={tile >= on || undefined} />
-        ))}
-      </div>
-      <p className="home-key">
-        <span data-mark="on">{t("web.home.pm.onTime", { count: onTime })}</span>
-        <span data-mark="off">
-          {t("web.home.pm.notOnTime", { count: site.due - onTime })}
-        </span>
-        {each === "share" ? <span>{t("web.home.pm.shareTile")}</span> : null}
-      </p>
+      {answer.periods ? (
+        <PmPeriods periods={answer.periods} today={answer.range.today} />
+      ) : null}
       {leftOut}
     </>
   );
