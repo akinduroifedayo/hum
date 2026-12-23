@@ -466,3 +466,16 @@ export function firstToMark<T extends { action: "mark" | "unmark" | null }>(
     ? null
     : (rows.find((row) => row.action === "mark") ?? null);
 }
+
+/** The step whose answer is open: the one chosen, else the next without a result. */
+export function stepToAnswer(
+  rows: readonly { id: string; result: unknown }[],
+  chosen: string | null,
+): string | null {
+  const from = Math.max(
+    0,
+    rows.findIndex((row) => row.id === chosen),
+  );
+  const open = (row: { result: unknown }) => !row.result;
+  return (rows.slice(from).find(open) ?? rows.find(open))?.id ?? null;
+}

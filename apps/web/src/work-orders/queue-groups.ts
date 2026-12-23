@@ -61,6 +61,13 @@ export function queueGroups(
   });
 }
 
+/** Soonest finish first, which is also longest late first. Ties keep their order. */
+export function byFinishTime(rows: readonly WorkOrder[]): WorkOrder[] {
+  return [...rows].sort(
+    (a, b) => Date.parse(a.finish_by) - Date.parse(b.finish_by),
+  );
+}
+
 /** A chosen sort, filter, search or group wins, and closed work has no finish to wait for. */
 export function groupsByFinish(chosen: {
   view: "open" | "closed";

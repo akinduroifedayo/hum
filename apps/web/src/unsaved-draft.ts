@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import type { FormState } from "./requests-model.ts";
 
 /** Typing on a record page that is lost when another record opens over it. */
-export type UnsavedDraft = "close-out" | "report";
+export type UnsavedDraft = "close-out" | "record" | "report";
 
 const held = new Map<symbol, UnsavedDraft>();
 
@@ -40,7 +40,7 @@ export function isReportDirty(form: FormState): boolean {
 
 /** The leave dialog's sentence for the draft that would be lost. */
 export function draftLeaveIntro(draft: UnsavedDraft): string {
-  return draft === "close-out"
-    ? t("web.leave-guard.draft.close-out")
-    : t("web.leave-guard.draft.report");
+  if (draft === "close-out") return t("web.leave-guard.draft.close-out");
+  if (draft === "record") return t("web.orderPage.leaveTyping");
+  return t("web.leave-guard.draft.report");
 }

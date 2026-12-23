@@ -9409,6 +9409,8 @@ export const web = {
   },
   "web.home.requests.messages": "Messages",
   "web.home.requests.edited": "Edited",
+  "web.orderPage.answer": "Answer",
+  "web.orderPage.answerStep": "Answer step {step}",
   "web.orderPage.group.late": "Late",
   "web.orderPage.group.today": "Today",
   "web.orderPage.group.thisWeek": "This week",
@@ -9455,5 +9457,9 @@ export const web = {
   "web.orderPage.noneYet": "None yet",
   "web.orderPage.sort": "Sort",
   "web.orderPage.byFinish": "Finish time",
+  "web.orderPage.newestFirst": "Newest first",
   "web.orderPage.view": "{view} {count}",
+  "web.orderPage.asTable": "Show as table",
+  "web.orderPage.leaveTyping":
+    "What you typed on this work order isn’t saved. Leaving discards it.",
 } as const satisfies Catalog;
