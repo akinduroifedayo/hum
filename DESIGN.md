@@ -204,7 +204,7 @@ The web sidebar expands from 1240 × 660 and can collapse for wider registers. T
 
 Ife approved this direction on 2026-12-22, including that it replaces four earlier picks: the full-page work order, the filled status pill, the shaded report trend and the tiled PM count. It ships behind a switch that is off by default. **Switch off:** nothing in this section applies and every older section stands. **Switch on:** this section wins wherever it differs from an older one. When the switch is removed, move these values into the token blocks and delete the lines they replace.
 
-The switch is `data-look="next"` on `<html>`. Turned on, the shared values and shared parts below apply to every web page, because a navy rail on one page and a light one on the next reads as a fault. A page's layout changes only in its own slice. Work orders is the first slice ([#1345](https://github.com/akinduroifedayo/hum/issues/1345)). Nothing here adds a feature, a field or a permission.
+The switch is `data-look="next"` on `<html>`. Turned on, the shared values and shared parts below apply to every web page, because a navy rail on one page and a light one on the next reads as a fault. A page's layout changes only in its own slice. Work orders is the first slice ([#1345](https://github.com/akinduroifedayo/hum/issues/1345)), on web, iPhone and Android. The phone apps have the same switch as an internal build setting, off by default and never shown in the app (*Phones*, below). Nothing here adds a feature, a field or a permission.
 
 ### Web sizes
 
@@ -283,7 +283,7 @@ A row marked *inside the rail* sets that token for the rail and what it holds, a
 | 1280 and up | Rail, list, record, details beside it |
 | 1024 to 1279 | Rail, `300px` list, record. Details become a panel under Parts |
 | 768 to 1023 | Rail, record with details under Parts, `Back to list` |
-| Below 768 | The phone layout with bottom navigation |
+| Below 768 | The web's own narrow layout, with bottom navigation. *Phones* below is for the native apps |
 
 Widths are CSS pixels after zoom, so 200% zoom moves a laptop to a smaller layout.
 
@@ -322,7 +322,60 @@ Widths are CSS pixels after zoom, so 200% zoom moves a laptop to a smaller layou
 | Row selected, hovered, focused | Blue fill, grey fill, `2px` blue ring inside the edge |
 | Button or field focused | `2px` ring outside the edge, with the `--focus-ring-gap` gap between |
 
-**Phones.** The approved phone screens keep their layout, sizes and `14px` radius, and phones keep their offline queue. This section changes nothing on them in the first slice.
+### Phones
+
+The iPhone and Android apps get the new look in the first slice too, on the work list, the work order record and the screens opened from it: checklist, readiness checks, parts, hold, add time and cost, change status, the start warning, assign and schedule, new and edit work order, route checkpoints, activity, close-out and sections. Those without a board take the new colours, type, buttons and cards and keep today's arrangement. An asset, part or purchase opened from a work order keeps its current look. Home, Reports and the planner's week follow in their own slices. With the switch on, a screen whose slice has not shipped keeps its current look, so nothing is half changed. Home reuses the work list's parts; they stay as they are there until Home's slice.
+
+**Which source wins.** The [approved phone boards](https://app.paper.design/file/01MAFTF9FNV9NMFKJJDFFFP6FH) set the arrangement and sizes. *Web sizes* does not apply, and phones do not get denser. Where the boards differ from each other or from this section, this section wins. Colours come from *Colours* above, not from the boards. *Sharp, quiet surfaces* applies, apart from its web radii. The older phone sections still set what each screen does: which action shows in each state, permissions, gestures, sheets, large text and sync. A board that leaves out an action does not remove it.
+
+Sizes are `pt` on iPhone and `dp` on Android, at the standard text size.
+
+| Part | Size |
+|---|---|
+| Side padding | `16` |
+| Record top bar | `48` iPhone, `56` Android. Targets `44` iPhone, `48` Android |
+| Record title | Geist `28/33` iPhone, `26/33` Android, 700 at `-0.028em` |
+| Work list title | Geist `34/40` iPhone, `26/33` Android, 700 at `-0.03em` |
+| Status line | Icon `17`, words `15/20`, the status in 600 |
+| List tabs | `44` high iPhone, `48` Android, radius `12` |
+| List row | `12` above and below. Title `16/22` 600 on one line, second line `14/18`, a `1px` line between rows |
+| Grouped card | Radius `18`, `1px` line, no shadow |
+| Machine panel, active step | Radius `20`, padding `16`, as tall as its content |
+| Machine picture | `72` square, radius `16`, type icon `32` |
+| Readiness check | At least `64` high. Title `16/21` 600, reason `14/18`, button `48` high with radius `12` |
+| Fact row | At least `40` high, `16/22`. One that can be tapped is at least `44` iPhone, `48` Android |
+| Bottom bar button | `56` high, radius `14`, `17/22` 600 |
+
+**Work list, top.** The pinned row with the site chip, sync pill, Ask Hum, `Scan` and add stays where it is, under today's rules for who sees each. Below it come the title with `Week`, search and filter, then `Open`, `Not ready` and `History` with real counts, the running job, and the rows. Sort, `Plan`, `Mine` and `Unplanned` move into the filter sheet. The filter icon is always there. When any of them is on it is marked, and its spoken label says so. The running job card uses `--rail-bg` with white text and a `1px` line in dark.
+
+**Work list, order.** `Open` and `Not ready` start in the web's order: finish time in the site's time zone, late first. Phones show it as one flat list with no group headings, because every row carries its day. A chosen sort, filter or search wins, and the sorts people have today (priority, title, code) stay. `Finish time` joins them, so people can return to the starting order. `History` keeps today's order.
+
+**Work list, row.** The first line holds the priority bars, the title and the finish day, red when late. The second holds the machine, or the place when there is none, then one state and the lead's initials. The ID is in search, in the spoken label and on the record. The state is an icon and words, and the first that applies wins:
+
+1. `On hold` with the hold icon, in amber. The reason and since when are in the spoken label and the Hold panel. On these rows this replaces the narrow form in *On hold everywhere*, which kept the pill and the reason's icon.
+2. `In progress` in `--text-primary`, or `Complete` in `--signal-clear-text`.
+3. The first unmet check in amber, permit or lockout before the rest, with `+N` for others.
+4. Any other status in quiet text. A cancelled title is quiet text too.
+
+A third line appears only when there is something to say: the first unmet check of a held or running work order, `Asset stopped`, the day and shift warning, `Break-in`, `Unplanned`, and any sync state that is not `Synced`. `Needs review` and a failed change come first there and never get cut. `Break-in` and `Unplanned` are quiet text. The warnings on this line keep their colour, so a row that needs one may hold more than one coloured word. `Plan` adds its lines below, as today. The spoken label still reads everything.
+
+**Record, top.** The ID is centred in the iPhone top bar and sits beside Back on Android, in place of the older *No ID and no title in the bar*. It is not repeated below. When it does not fit whole, because of the sync pill, large text or a long ID, it moves to the line above the title. The sync pill, Ask Hum, sections and `More` keep their places and rules. `Activity` stays in the bottom bar, so the comment button on the boards is left out. The status is an icon and a word under the title.
+
+**Record, order.** Title and status. Any refused change, `Needs review` or offline note. Machine. The lead. The facts: asset location, priority, finish time, lead and crew, and work type, as far as the record shows them today. Then everything else in today's order, including the problem and its photos. On `Complete` and `Closed`, close-out and cost move up to follow the machine. A cancelled work order starts with who cancelled it, when and why.
+
+- **The lead before work starts** is the readiness panel while any check is unmet. It replaces `Next step`. Once all are met, or none apply, `Next step` leads. As today, `Next step` does not show to someone who may not start the work.
+- **On hold.** While a work order is on hold, the Hold panel leads, whether or not work has started. Unmet checks follow it.
+- **The lead after work starts** is `Next step` or the Hold panel, as in *Work order lead slot*. The route card follows the lead in every state, as today. Your own running timer lifts `Next step`; it never replaces it. Checks that are still unmet follow it.
+- **Readiness heading** counts what is unmet. Before work starts, with a permit or lockout unmet, it says `3 checks before this can start` or `1 check before this can start`. In every other case it says `2 checks not met` or `1 check not met`.
+- **Readiness when all are met** is one row, `Ready` with its icon, after the lead. On this screen it replaces *Met readiness is silent*, because it is the way to `Set back`. It opens the full list. With none chosen, the row says `No checks apply`. `Set back` and `Choose checks` stay in that list under today's permissions.
+- **Readiness once the work is over**, on `Complete`, `Closed` and `Cancelled`, stays where it is today, met or not.
+- **Machine** shows the asset's photo, cropped square from the centre. A missing, broken or not yet downloaded photo shows the type icon. With neither, the machine is a plain row with its name. The panel uses `--signal-focus-bg`.
+
+**Bottom bar.** A solid `--bg-sheet` bar with a `1px` line above it, in place of the blur and fade. *Work order lead slot* still decides which buttons it holds. `Start work` is locked only by an unmet permit or lockout, with the reason shown. Any other unmet check keeps its warning and `Start anyway`. While `Start work` can be used it is the one filled button, and the check buttons are outlined. While it is locked, the permit or lockout check's button is filled if the person may mark it; if not, nothing is filled. In every other state the check buttons are outlined. Slide to complete stays in the Close-out sheet, with its button beneath.
+
+**Always kept.** Phones save work offline and send it later. Every action that works offline today still does; the web's *Offline* row above is not for phones. Sync problems and `needs review` stay reachable from every work order screen, including those with no tab bar. At the largest text sizes, titles wrap, rows grow and buttons stack.
+
+**Drawn but not in this slice.** Leave out anything on the boards that the app does not have today. That includes numbered lockout steps, stock steppers, the shift-time graphic, the parts arrival timeline, machine line drawings, the `Place`, `People` and `Due` filters, and the `Waiting to send` list. They need new data, a new step or invented art.
 
 ### Charts, from the second slice
 
@@ -340,8 +393,9 @@ Draw a chart only when its shape tells the reader something the number can't: a 
 - Every action the page has with the switch off is there with it on, under the same permissions.
 - Text reaches 4.5:1. Field outlines and chart marks reach 3:1. Light, dark and the system setting all pass.
 - No sideways scroll at 1440, 1280, 1024, 768 and 390.
+- On iPhone and Android, each first-slice screen is compared with its board, light and dark, at the standard and largest text sizes, online and offline.
 - Focus is always visible, and a screen reader hears each status as words.
-- With the switch off, the page matches `main`.
+- With the switch off, every web page and phone screen matches `main`.
 
 ## Earlier decisions and interaction specifications
 
