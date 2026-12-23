@@ -25,6 +25,7 @@ import {
 } from "@/segmented-control.tsx";
 import { ActivityKindSelect } from "./audit/RecordActivity.tsx";
 import { auditCopy } from "./audit-copy.ts";
+import { PurchaseBadge } from "./PurchaseBadge.tsx";
 import { Dock } from "./shell/Dock.tsx";
 import { Icon } from "./shell/Icon.tsx";
 import { StatusBar } from "./shell/StatusBar.tsx";
@@ -1092,9 +1093,9 @@ export function Purchases({
                       </h1>
                     </div>
                     {row && (
-                      <span className="purchase-badge" data-state={row.status}>
+                      <PurchaseBadge state={row.status}>
                         {stateLabel(row.status)}
-                      </span>
+                      </PurchaseBadge>
                     )}
                   </header>
 

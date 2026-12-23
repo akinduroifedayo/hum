@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Mertcan Dundar Esmergul (BoardUI)
 // MIT License, see https://github.com/BoardUI/boardui/blob/c87984b/LICENSE
 import type { HTMLAttributes, ReactNode, Ref } from "react";
+import { lookIsNext } from "../look.ts";
 import { Counter } from "./counter.tsx";
 import { cx } from "./cx.ts";
 import { Glyph, type GlyphId } from "./glyph.tsx";
@@ -38,6 +39,9 @@ import { Glyph, type GlyphId } from "./glyph.tsx";
  * `variant="agent"` is the `Agent` audit badge (DESIGN.md › Outside agents):
  * 20px, `--radius-tag` (5px), `--bg-elevated` fill, inset `--border-strong`
  * line, 11px / 600, no icon.
+ *
+ * In the new look `look.css` reads `data-badge` and shows a status as its
+ * icon and word alone, with no pill and no fill.
  */
 
 export type BadgeColor =
@@ -123,6 +127,7 @@ export function Badge({
         !truncate && "shrink-0",
         className,
       )}
+      data-badge={lookIsNext() ? (isAgent ? "agent" : color) : undefined}
       {...props}
     >
       {glyph ? <Glyph id={glyph} size={14} /> : null}
