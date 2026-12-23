@@ -89,6 +89,7 @@ export function nextPageOrder({
   const done = status === "complete" || status === "closed";
   const over = done || cancelled;
   const checks: NextPagePart = unmet > 0 ? "readiness" : "ready";
+  const complete = status === "complete";
   const lead: NextPagePart[] = over
     ? ["nextStep", "route"]
     : status === "on_hold"
@@ -101,8 +102,9 @@ export function nextPageOrder({
     ...(cancelled ? (["cancelled"] as const) : []),
     "exceptions",
     "machine",
+    ...(complete ? lead : []),
     ...(done ? (["closeOut", "cost"] as const) : []),
-    ...lead,
+    ...(complete ? [] : lead),
     "facts",
     "problem",
     "proposals",

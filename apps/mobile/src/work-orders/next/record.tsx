@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import { spokenText, workOrderStatusLabels } from "@hum/session";
 import {
   iconSize,
@@ -29,7 +30,7 @@ import { MachineTile, Panel, PanelRow, StatusLine } from "./kit";
 import { RecordCode } from "./record-bar";
 import type { RecordFact } from "./record-model.ts";
 import { statusColor } from "./status.ts";
-import { Lane, StepNote } from "./steps-kit";
+import { Lane, StepButton, StepNote } from "./steps-kit";
 
 // The record's top in the new look: what it is, on which machine, and what is
 // next. Use these only inside NextLook.
@@ -187,11 +188,14 @@ export function NextStepCard({
   sentence,
   lifted,
   jump,
+  timer,
 }: {
   sentence: string;
   /** This person's timer is running. */
   lifted: boolean;
   jump: { number: number; open: () => void } | null;
+  /** That timer, when this person may stop it here. */
+  timer: { elapsed: string; onStop: () => void } | null;
 }) {
   const { colors, platform, type } = useNextShell();
   const said = useRef(sentence);
@@ -203,10 +207,12 @@ export function NextStepCard({
       AccessibilityInfo.announceForAccessibility(spokenText(sentence));
   }, [sentence, platform]);
   if (!lifted && jump?.number === 1) return null;
-  const card = (
-    <Panel
-      kind="lead"
-      style={[styles.next, lifted && { borderColor: colors.focus }]}
+  const top = (
+    <View
+      style={[
+        styles.next,
+        timer && jump && { minHeight: nextPhoneSizes.target[platform] },
+      ]}
     >
       <View style={styles.fillText}>
         <HumText
@@ -234,16 +240,74 @@ export function NextStepCard({
           size={iconSize.compact}
         />
       ) : null}
+    </View>
+  );
+  const line = lifted && { borderColor: colors.focus };
+  const tappable = (children: ReactNode) =>
+    jump ? (
+      <Press
+        onPress={jump.open}
+        label={`${sentence}. ${checklistCopy.goToStep(jump.number)}`}
+      >
+        {children}
+      </Press>
+    ) : (
+      children
+    );
+  if (!timer)
+    return tappable(
+      <Panel kind="lead" style={line}>
+        {top}
+      </Panel>,
+    );
+  return (
+    <Panel kind="lead" style={line}>
+      {tappable(top)}
+      <RunningTimer {...timer} />
     </Panel>
   );
-  if (!jump) return card;
+}
+
+/** This person's running timer. Nothing reads it out as it changes. */
+function RunningTimer({
+  elapsed,
+  onStop,
+}: {
+  elapsed: string;
+  onStop: () => void;
+}) {
+  const { colors, type, fontScale } = useNextShell();
   return (
-    <Press
-      onPress={jump.open}
-      label={`${sentence}. ${checklistCopy.goToStep(jump.number)}`}
+    <View
+      style={[styles.timer, fontScale >= largeTextScale && styles.timerTall]}
     >
-      {card}
-    </Press>
+      <View
+        accessible
+        accessibilityLabel={spokenText(
+          t("mobile.next.record.timerRunning", { elapsed }),
+        )}
+        style={styles.elapsed}
+      >
+        <Icon
+          name="timer"
+          color={colors.textPrimary}
+          size={iconSize.standard}
+        />
+        <HumText
+          type="body-large"
+          text={type.barButton}
+          tabular
+          color={colors.textPrimary}
+          style={styles.shrink}
+        >
+          {elapsed}
+        </HumText>
+      </View>
+      <StepButton
+        label={t("mobile.work-orders.HoldSection.PhoneTimeStrip.label.2")}
+        onPress={onStop}
+      />
+    </View>
   );
 }
 
@@ -351,7 +415,21 @@ const styles = StyleSheet.create({
   top: { alignItems: "flex-start" },
   machine: { flexDirection: "row", alignItems: "center" },
   machineTall: { alignItems: "flex-start" },
-  next: { flexDirection: "row", alignItems: "center" },
+  next: { flexDirection: "row", alignItems: "center", gap: spacing.md },
+  timer: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.md,
+  },
+  timerTall: { flexDirection: "column", alignItems: "stretch" },
+  elapsed: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    flexShrink: 1,
+  },
+  shrink: { flexShrink: 1 },
   fact: {
     flexDirection: "row",
     alignItems: "flex-start",

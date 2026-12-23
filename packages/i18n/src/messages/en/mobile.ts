@@ -173,6 +173,7 @@ export const mobile = {
   "mobile.next.record.setBack": "Set back",
   "mobile.next.record.setBackSpoken": "Set back to not met, {check}",
   "mobile.next.record.markSpoken": "Mark met, {check}",
+  "mobile.next.record.timerRunning": "Timer running, {elapsed}",
   "mobile.next.record.late": "Late, finish by {when}",
   "mobile.next.record.with": "With {names}",
   "mobile.next.record.unplanned": "Unplanned",

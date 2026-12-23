@@ -250,6 +250,7 @@ import {
   StopTimerSheet,
 } from "./HoldSection";
 import {
+  formatPhoneDuration,
   livePhoneHoldReasons,
   mayPhoneHold,
   PHONE_HOLD_GUARD_MS,
@@ -2433,6 +2434,23 @@ function WorkOrderPage({
       ) : null}
     </>
   );
+  const openStopTimer = () => {
+    if (runningSince) setStep({ kind: "stopTimer", startedAt: runningSince });
+  };
+  // Only work in progress leads with `Next step` while a timer runs.
+  const nextStepTimer =
+    next &&
+    nextStep &&
+    lead.kind === "inProgress" &&
+    runningSince &&
+    timeStrip.myTimer.canStop
+      ? {
+          elapsed: formatPhoneDuration(
+            Date.parse(nowIso) - Date.parse(runningSince),
+          ),
+          onStop: openStopTimer,
+        }
+      : null;
   const time = (
     <>
       <View {...stops.time}>
@@ -2440,14 +2458,9 @@ function WorkOrderPage({
           strip={timeStrip}
           startGuarded={startGuarded}
           startInBar={recordBar.primary === "startTimer"}
+          stopInNextStep={nextStepTimer !== null}
           onStartTimer={handleStartTimer}
-          onStopTimer={() => {
-            if (runningSince)
-              setStep({
-                kind: "stopTimer",
-                startedAt: runningSince,
-              });
-          }}
+          onStopTimer={openStopTimer}
           onAddTime={() => setStep({ kind: "manualTime" })}
         />
       </View>
@@ -2958,6 +2971,7 @@ function WorkOrderPage({
             }
           : null
       }
+      timer={nextStepTimer}
     />
   ) : null;
   // A held start says why in the bar, at every text size.

@@ -51,6 +51,7 @@ export function TimeTotal({ total, wrong }: { total: string; wrong: boolean }) {
   );
 }
 
+/** `panel.unmetSummary` is left out: the checks' own panel follows this one. */
 export function NextHoldPanel({
   panel,
   label,
@@ -114,11 +115,6 @@ export function NextHoldPanel({
             ) : null}
           </View>
         </View>
-        {panel.unmetSummary ? (
-          <StepNote icon="alert" color={colors.amberText}>
-            {panel.unmetSummary}
-          </StepNote>
-        ) : null}
       </Panel>
     </View>
   );
@@ -128,6 +124,7 @@ export function NextTimeStrip({
   strip,
   startGuarded,
   startInBar,
+  stopInNextStep,
   onStartTimer,
   onStopTimer,
   onAddTime,
@@ -135,6 +132,7 @@ export function NextTimeStrip({
   strip: PhoneTimeStripView;
   startGuarded: boolean;
   startInBar: boolean;
+  stopInNextStep: boolean;
   onStartTimer: () => void;
   onStopTimer: () => void;
   onAddTime: () => void;
@@ -249,7 +247,7 @@ export function NextTimeStrip({
                 style={styles.action}
               />
             )
-          ) : myTimer.canStop ? (
+          ) : myTimer.canStop && !stopInNextStep ? (
             <StepButton
               icon="pause"
               label={t("mobile.work-orders.HoldSection.PhoneTimeStrip.label.2")}

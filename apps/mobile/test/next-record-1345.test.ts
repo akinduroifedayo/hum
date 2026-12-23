@@ -97,14 +97,22 @@ describe("the record's order in the new look", () => {
       `title exceptions machine nextStep route ready ${after} closeOut ${tail}`,
     ],
   ];
-  for (const status of ["complete", "closed"] as const)
-    for (const unmet of [0, 2])
-      cases.push([
-        `${status}, ${unmet} unmet: close-out and cost follow the machine`,
-        status,
+  const over = `${after} barRest time checks parts history rest`;
+  for (const unmet of [0, 2])
+    cases.push(
+      [
+        `complete, ${unmet} unmet: Next step, then close-out and cost`,
+        "complete",
         unmet,
-        `title exceptions machine closeOut cost nextStep route ${after} barRest time checks parts history rest`,
-      ]);
+        `title exceptions machine nextStep route closeOut cost ${over}`,
+      ],
+      [
+        `closed, ${unmet} unmet: close-out and cost follow the machine`,
+        "closed",
+        unmet,
+        `title exceptions machine closeOut cost nextStep route ${over}`,
+      ],
+    );
   for (const unmet of [0, 2])
     cases.push([
       `cancelled, ${unmet} unmet: who, when and why come first`,

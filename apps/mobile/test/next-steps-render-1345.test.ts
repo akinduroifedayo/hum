@@ -596,6 +596,57 @@ describe("a hold", () => {
   });
 });
 
+describe("Time worked while your timer runs", () => {
+  const strip = (stopInNextStep: boolean) =>
+    last(
+      mounted("work-orders/next/steps-hold.tsx", "NextTimeStrip").show(() => ({
+        strip: {
+          workedText: "1 h 20 min",
+          heldText: null,
+          timersStopped: false,
+          people: [
+            {
+              personId: "p-1",
+              name: "Dana Reyes",
+              isViewer: true,
+              duration: "1 h 20 min",
+              running: true,
+              whileOnHold: false,
+              stoppedByHoldLine: null,
+            },
+          ],
+          myTimer: {
+            canLog: true,
+            running: true,
+            canStart: false,
+            canStop: true,
+            stoppedByHoldLine: null,
+          },
+        },
+        startGuarded: false,
+        startInBar: false,
+        stopInNextStep,
+        onStartTimer: () => {},
+        onStopTimer: () => {},
+        onAddTime: () => {},
+      })),
+    );
+
+  it("leaves Stop timer to Next step, and has it when no card shows", () => {
+    for (const elsewhere of [true, false]) {
+      const drawn = strip(elsewhere);
+      const labels = drawn.parts
+        .filter((p) => p.type === "Press")
+        .map((p) => p.props.label);
+      assert.deepEqual(
+        labels,
+        elsewhere ? ["Add time"] : ["Stop timer", "Add time"],
+      );
+      assert.ok(says(drawn, "Running"));
+    }
+  });
+});
+
 describe("the total a sheet is about", () => {
   const total = (value: string, wrong = false, look: Look = {}) =>
     last(

@@ -156,6 +156,7 @@ export function PhoneTimeStrip({
   strip,
   startGuarded,
   startInBar = false,
+  stopInNextStep = false,
   onStartTimer,
   onStopTimer,
   onAddTime,
@@ -164,6 +165,8 @@ export function PhoneTimeStrip({
   startGuarded: boolean;
   /** `Start timer` is the pinned bar's primary, so the strip doesn't repeat it. */
   startInBar?: boolean;
+  /** The new look's `Next step` card has `Stop timer`. */
+  stopInNextStep?: boolean;
   onStartTimer: () => void;
   onStopTimer: () => void;
   onAddTime: () => void;
@@ -175,6 +178,7 @@ export function PhoneTimeStrip({
         strip={strip}
         startGuarded={startGuarded}
         startInBar={startInBar}
+        stopInNextStep={stopInNextStep}
         onStartTimer={onStartTimer}
         onStopTimer={onStopTimer}
         onAddTime={onAddTime}

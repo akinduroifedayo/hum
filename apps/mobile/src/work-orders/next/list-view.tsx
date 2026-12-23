@@ -10,7 +10,12 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 import { Icon, type IconName } from "../../shell/icons";
-import { chip, largeTextScale, rootTitleMaxScale } from "../../shell/layout.ts";
+import {
+  chip,
+  largeTextScale,
+  recordTextMaxScale,
+  rootTitleMaxScale,
+} from "../../shell/layout.ts";
 import { NextButton } from "../../shell/next-button";
 import { HumText, LargeTitle, Press, useNextShell } from "../../shell/ui";
 import { workOrderCopy } from "../copy.ts";
@@ -466,6 +471,7 @@ export function NextWorkList({
               label={t(
                 "mobile.work-orders.WorkOrdersScreen.WorkOrdersList.label",
               )}
+              largeContentTitle={t("mobile.workQueue.week")}
               onPress={onOpenWeek}
               style={[
                 styles.week,
@@ -481,6 +487,8 @@ export function NextWorkList({
                 type="body-large"
                 text={type.rowTitle}
                 color={colors.focus}
+                // Never larger than the title it sits beside.
+                maxScale={recordTextMaxScale}
                 style={styles.shrink}
               >
                 {t("mobile.workQueue.week")}

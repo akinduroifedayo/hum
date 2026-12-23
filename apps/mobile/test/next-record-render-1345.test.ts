@@ -433,3 +433,78 @@ describe("the record's top", () => {
     }
   });
 });
+
+describe("Next step while your timer runs", () => {
+  const sentence = "Step 3 of 8: Check the belt tension";
+  const goTo = `${sentence}. ${checklistCopy.goToStep(3)}`;
+  const taps: string[] = [];
+  const card = (over: Record<string, unknown> = {}, look: Look = {}) => {
+    taps.length = 0;
+    return mounted("work-orders/next/record.tsx", "NextStepCard", look)
+      .show(() => ({
+        sentence,
+        lifted: true,
+        jump: { number: 3, open: () => taps.push("step") },
+        timer: { elapsed: "1 h 20 min", onStop: () => taps.push("stop") },
+        ...over,
+      }))
+      .at(-1) as Drawn;
+  };
+  const inside = (part: Part, words: Part) => {
+    const [box, text] = [at(part), at(words)];
+    return text.y >= box.y && text.bottom <= box.bottom;
+  };
+
+  it("puts the time and Stop timer on one line under the sentence", () => {
+    for (const platform of platforms) {
+      const drawn = card({}, { platform });
+      const time = saying(drawn, "1 h 20 min");
+      const stop = pressing(drawn, "Stop timer");
+      assert.equal(time.props.tabular, true);
+      assert.ok(at(saying(drawn, sentence)).bottom <= at(stop).y);
+      assert.ok(inside(stop, time));
+      assert.ok(at(time).right < at(stop).x);
+      assert.equal(at(stop).height, 48);
+      assert.equal(at(stop).right, 358 - nextPhoneSizes.panel.padding - 1);
+    }
+  });
+
+  it("keeps the time and the button outside the sentence's own tap", () => {
+    for (const platform of platforms) {
+      const drawn = card({}, { platform });
+      const step = pressing(drawn, goTo);
+      assert.ok(inside(step, saying(drawn, sentence)));
+      assert.ok(!inside(step, saying(drawn, "1 h 20 min")));
+      assert.ok(at(step).height >= nextPhoneSizes.target[platform]);
+      (step.props.onPress as () => void)();
+      (pressing(drawn, "Stop timer").props.onPress as () => void)();
+      assert.deepEqual(taps, ["step", "stop"]);
+    }
+  });
+
+  it("says the time without reading out each minute", () => {
+    const drawn = card();
+    const spoken = drawn.parts.find(
+      (p) => p.props.accessibilityLabel === "Timer running, 1 h 20 min",
+    );
+    assert.ok(spoken);
+    assert.equal(spoken.props.accessibilityLiveRegion, undefined);
+    assert.equal(
+      saying(drawn, "1 h 20 min").props.accessibilityLiveRegion,
+      undefined,
+    );
+  });
+
+  it("puts the button under the time at full width at large text", () => {
+    const drawn = card({}, { fontScale: 2 });
+    const stop = at(pressing(drawn, "Stop timer"));
+    assert.ok(at(saying(drawn, "1 h 20 min")).bottom <= stop.y);
+    assert.equal(stop.width, 358 - 2 * (nextPhoneSizes.panel.padding + 1));
+  });
+
+  it("shows neither when the timer isn't this person's to stop", () => {
+    const drawn = card({ timer: null });
+    assert.ok(says(drawn, sentence));
+    assert.ok(!drawn.parts.some((p) => p.props.label === "Stop timer"));
+  });
+});

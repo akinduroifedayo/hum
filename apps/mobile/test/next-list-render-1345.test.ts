@@ -8,6 +8,7 @@ import {
   type Scheme,
 } from "@hum/tokens";
 import { buttonLook } from "../src/primitives.ts";
+import { recordTextMaxScale, rootTitleMaxScale } from "../src/shell/layout.ts";
 import { workOrderCopy } from "../src/work-orders/copy.ts";
 import { formatPhoneDuration } from "../src/work-orders/hold-model.ts";
 import * as list from "../src/work-orders/next/list.ts";
@@ -63,6 +64,8 @@ function mounted(
       // Measured at the new look's own size, not the role's.
       HumText: (p: Record<string, unknown>) =>
         h("HumText", { ...p, style: [p.text, p.style] }),
+      recordTextMaxScale,
+      rootTitleMaxScale,
       ReadinessPreview: box(18),
       // The files' own sizes: the harness reads functions and styles only.
       stateWidth: 100,
@@ -289,8 +292,13 @@ function page(
   focused: string[] = [],
 ) {
   const m = mounted("work-orders/next/list-view.tsx", "NextWorkList", look, {
-    LargeTitle: ({ text }: { text: string }) =>
-      h("HumText", { type: "body-large", children: text }),
+    LargeTitle: ({ text, maxScale }: { text: string; maxScale: number }) =>
+      h("HumText", {
+        type: "body-large",
+        style: nextPhoneType[look.platform ?? "ios"].listTitle,
+        maxScale,
+        children: text,
+      }),
     // A field the test can type in, whose ref can be focused.
     TextInput: (p: Record<string, unknown>) => {
       (p.ref as { current: unknown }).current = {
@@ -361,6 +369,20 @@ describe("the work list in the new look", () => {
         assert.ok(at.y <= title.y && title.y + title.height <= at.y + target);
       }
     }
+  });
+
+  it("never draws Week larger than the title", () => {
+    const drawn = page({}, { fontScale: 3.1 }).show();
+    const [title, week] = ["Work", "Week"].map((words) => {
+      const { fontSize } = styleOf(textOf(drawn, words));
+      const { maxScale } = textOf(drawn, words).props;
+      return fontSize * Math.min(3.1, maxScale as number);
+    }) as [number, number];
+    assert.ok(week < title, `${week} is not under ${title}`);
+    assert.equal(
+      pressOf(drawn, "Planner’s week").props.largeContentTitle,
+      "Week",
+    );
   });
 
   it("leaves Week out without its permission", () => {
