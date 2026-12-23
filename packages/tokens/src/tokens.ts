@@ -6,18 +6,15 @@
 /** Layer 1: primitives. Emitted as `--hum-<name>`. */
 export const primitives = {
   "register-ink": "#192239",
-  "register-slate": "#606D83",
   "register-paper": "#F4F6FA",
   "register-line": "#E3E7ED",
   "register-blue": "#304FD3",
-  "register-sky": "#E9EEFF",
   "register-night": "#10151F",
   "register-panel": "#161D2A",
   "register-steel": "#2D3749",
   "register-mist": "#ADBBD2",
   "register-ice": "#EFF4FF",
   "register-glow": "#9CB6FF",
-  "register-deep": "#24365F",
   "violet-950": "#1A1033",
   "marigold-300": "#F5BD54",
   "porcelain-50": "#F7F3EC",
@@ -27,35 +24,16 @@ export const primitives = {
   // The light web rail and footer (DESIGN.md "Web rail and footer")
   "violet-25": "#F4F6FA",
   white: "#FFFFFF",
-  // Graphite: one cool neutral ramp, OKLCH hue 268 (DESIGN.md "Pass 2 token set")
-  "graphite-0": "#FFFFFF",
-  "graphite-25": "#F9FAFC",
+  // Graphite: the cool neutral that lines and inverse surfaces still use
   "graphite-50": "#F3F4F8",
-  "graphite-100": "#ECEEF2",
-  "graphite-200": "#DDDFE5",
-  "graphite-250": "#D2D4DA",
-  "graphite-300": "#C1C4CB",
-  "graphite-350": "#B4B7BF",
-  "graphite-400": "#9B9EA6",
-  "graphite-500": "#7C8089",
-  "graphite-600": "#656972",
-  "graphite-700": "#4C5059",
-  "graphite-800": "#2B2E35",
-  "graphite-850": "#1B1E24",
   "graphite-900": "#14161C",
-  "graphite-925": "#0F1117",
   "graphite-950": "#090B0F",
-  "graphite-975": "#050609",
-  "porcelain-100": "#F4F2ED",
   "ink-900": "#17161B",
   // Signals: a fill, a text value per theme and a tint per theme
   "clear-fill": "#067D51",
-  "clear-text": "#03734A",
   "clear-text-dark": "#5ED99E",
   "clear-tint": "#E6F9EE",
   "clear-tint-dark": "#0D2B1C",
-  "amber-fill": "#FEA247",
-  "amber-text": "#985704",
   "amber-text-dark": "#FEB674",
   "amber-tint": "#FEF3E9",
   "amber-tint-dark": "#36210D",
@@ -65,12 +43,7 @@ export const primitives = {
   "redline-text-dark": "#FEA69C",
   "redline-tint": "#FFEDEB",
   "redline-tint-dark": "#391A17",
-  "focus-fill": "#2154D8",
-  "focus-text": "#1F4FCC",
-  "focus-text-dark": "#A2C1FE",
-  "focus-tint": "#EEF4FF",
-  "focus-tint-dark": "#152341",
-  // Focus rings and the scale picker
+  // The scale picker
   "cobalt-600": "#2563EB",
   "cobalt-400": "#60A5FA",
   // Capacity hatching (pattern fills, not state colour)
@@ -78,8 +51,6 @@ export const primitives = {
   "crimson-900": "#4A1A1D",
   "crimson-200": "#FBD5D0",
   "crimson-100": "#FDECEA",
-  "iris-600": "#5B45C2",
-  "iris-300": "#9C88F2",
 } as const;
 
 export type PrimitiveName = keyof typeof primitives;
@@ -93,34 +64,37 @@ export type TokenValue =
 const p = (primitive: PrimitiveName) => ({ primitive }) as const;
 const t = (token: string) => ({ token }) as const;
 
-/** Layers 2 and 3 for Light Daylight. Emitted as `--<name>` on `:root`. */
+/** Layers 2 and 3 for Light Daylight. Emitted as `--<name>`. */
 const light = {
   // Semantic
   "bg-ground": p("register-paper"),
   "bg-dock": p("violet-25"),
   "bg-tray": p("register-paper"),
-  "bg-sheet": p("graphite-0"),
-  "bg-elevated": p("graphite-25"),
-  "bg-skeleton": p("graphite-200"),
+  "bg-sheet": p("white"),
+  "bg-elevated": "#F8F9FC",
+  "bg-skeleton": p("register-line"),
   "bg-inverse": p("graphite-900"),
   "text-primary": p("register-ink"),
-  "text-secondary": p("register-slate"),
-  "text-muted": p("register-slate"),
+  "text-secondary": "#5A667B",
+  "text-muted": t("text-secondary"),
   "text-on-fill": p("white"),
+  "link-fg": p("register-blue"),
   "border-hairline": p("register-line"),
-  "border-strong": "rgba(20, 22, 28, 0.16)",
-  "border-control": p("graphite-500"),
+  "border-strong": "#C2C9D6",
+  "border-control": "#838EA3",
+  /** The line under a heading, darker than a hairline. */
+  "header-rule": "#D0D6E0",
   "focus-ring": p("register-blue"),
-  "focus-ring-gap": p("porcelain-100"),
+  "focus-ring-gap": p("white"),
   "focus-ring-on-dock": t("focus-ring"),
   "brand-violet": p("violet-700"),
   "signal-focus": p("register-blue"),
-  "signal-focus-bg": p("register-sky"),
+  "signal-focus-bg": "#EAEFFF",
   "signal-clear": p("clear-fill"),
-  "signal-clear-text": p("clear-text"),
+  "signal-clear-text": "#057A4F",
   "signal-clear-bg": p("clear-tint"),
-  "signal-amber": p("amber-text"),
-  "signal-amber-text": p("amber-text"),
+  "signal-amber": t("signal-amber-text"),
+  "signal-amber-text": "#8F5000",
   "signal-amber-bg": p("amber-tint"),
   "signal-redline": p("redline-fill"),
   "signal-redline-text": p("redline-text"),
@@ -135,63 +109,93 @@ const light = {
   "nav-hairline": "rgba(48, 79, 211, 0.1)",
   "nav-hover-bg": "rgba(48, 79, 211, 0.06)",
   "nav-press-bg": "rgba(48, 79, 211, 0.1)",
-  "tab-current-bg": p("register-sky"),
+  "rail-bg": p("register-ink"),
+  "rail-count-bg": p("redline-fill"),
+  "rail-count-fg": p("white"),
+  "tab-current-bg": t("signal-focus-bg"),
   "tab-current-fg": p("violet-700"),
   "hold-panel-bg": p("register-paper"),
   "interlock-blocked-bg": t("signal-amber-bg"),
   "interlock-blocked-border": "rgba(152, 87, 4, 0.35)",
   "capacity-over-a": p("crimson-200"),
   "capacity-over-b": p("crimson-100"),
-  "data-series-1": p("iris-600"),
-  "data-last-period": p("graphite-500"),
+  "data-series-1": p("register-blue"),
+  "data-last-period": "#6C86E6",
+  "data-limit": "#B4690E",
 } as const satisfies Record<string, TokenValue>;
 
 export type ColorTokenName = keyof typeof light;
 
 const darkOverrides = {
   "bg-ground": p("register-night"),
-  "bg-dock": p("graphite-925"),
+  "bg-dock": t("rail-bg"),
   "bg-tray": p("register-night"),
   "bg-sheet": p("register-panel"),
-  "bg-elevated": p("graphite-850"),
-  "bg-skeleton": p("graphite-800"),
+  "bg-elevated": "#1C2433",
+  "bg-skeleton": p("register-steel"),
   "bg-inverse": p("graphite-950"),
   "text-primary": p("register-ice"),
   "text-secondary": p("register-mist"),
-  "text-muted": p("register-mist"),
+  "link-fg": p("register-glow"),
   "border-hairline": p("register-steel"),
-  "border-strong": "rgba(255, 255, 255, 0.16)",
-  "focus-ring": p("cobalt-400"),
+  "border-strong": "#4A566C",
+  "border-control": "#6A7893",
+  "header-rule": "#3B475C",
+  "focus-ring": p("register-glow"),
   "focus-ring-gap": t("bg-sheet"),
   "brand-violet": p("violet-600"),
   "signal-focus": p("register-glow"),
-  "signal-focus-bg": p("register-deep"),
+  "signal-focus-bg": "#20304F",
   "signal-clear": p("clear-text-dark"),
   "signal-clear-text": p("clear-text-dark"),
   "signal-clear-bg": p("clear-tint-dark"),
-  "signal-amber": p("amber-text-dark"),
   "signal-amber-text": p("amber-text-dark"),
   "signal-amber-bg": p("amber-tint-dark"),
   "signal-redline": p("redline-text-dark"),
   "signal-redline-text": p("redline-text-dark"),
   "signal-redline-bg": p("redline-tint-dark"),
-  "btn-primary-bg": p("register-blue"),
   "btn-primary-hover-overlay": "rgba(255, 255, 255, 0.08)",
   "nav-hairline": "rgba(156, 182, 255, 0.1)",
   "nav-hover-bg": "rgba(255, 255, 255, 0.08)",
   "nav-press-bg": "rgba(255, 255, 255, 0.12)",
-  "tab-current-bg": p("register-deep"),
+  "rail-bg": "#0B0F18",
   "tab-current-fg": p("violet-300"),
   "hold-panel-bg": p("register-panel"),
   "interlock-blocked-border": "rgba(254, 182, 116, 0.42)",
   "capacity-over-a": p("crimson-900"),
   "capacity-over-b": p("crimson-950"),
-  "data-series-1": p("iris-300"),
-  "data-last-period": p("graphite-600"),
+  "data-series-1": p("register-glow"),
+  "data-last-period": "#5B78C4",
+  "data-limit": p("amber-text-dark"),
 } as const satisfies Partial<Record<ColorTokenName, TokenValue>>;
+
+const railShared = {
+  "nav-fg": "#B9C4DA",
+  "text-secondary": t("nav-fg"),
+  "text-muted": t("nav-fg"),
+  "text-primary": p("white"),
+  "tab-current-fg": p("white"),
+  "nav-hover-bg": "rgba(255, 255, 255, 0.08)",
+  "nav-press-bg": "rgba(255, 255, 255, 0.14)",
+  "bg-elevated": "rgba(255, 255, 255, 0.08)",
+  "bg-sheet": "rgba(255, 255, 255, 0.08)",
+  "nav-hairline": "rgba(255, 255, 255, 0.12)",
+  "border-hairline": "rgba(255, 255, 255, 0.12)",
+  "border-strong": "rgba(255, 255, 255, 0.2)",
+  "focus-ring-on-dock": p("white"),
+  "focus-ring-gap": t("rail-bg"),
+} as const satisfies Partial<Record<ColorTokenName, TokenValue>>;
+
+type RailColors = Readonly<Partial<Record<ColorTokenName, TokenValue>>>;
 
 export type Scheme = "light" | "dark";
 export const schemes: readonly Scheme[] = ["light", "dark"];
+
+/** What the navy rail sets for itself and what it holds, in place of the page's. */
+export const railTokens: Readonly<Record<Scheme, RailColors>> = {
+  light: { ...railShared, "tab-current-bg": "#304A94" },
+  dark: { ...railShared, "tab-current-bg": "#263A70" },
+};
 
 export const colorTokens: {
   readonly light: Readonly<Record<ColorTokenName, TokenValue>>;
@@ -208,10 +212,25 @@ export function tokenValue(scheme: Scheme, name: ColorTokenName): TokenValue {
   return light[name];
 }
 
-/** The final colour string a token has in a scheme, with every reference followed. */
-export function resolveColor(scheme: Scheme, name: ColorTokenName): string {
+/** Where a colour is drawn: on the page, or inside the navy rail. */
+export type ColorScope = "page" | "rail";
+
+/**
+ * The final colour string a token has in a scheme, with every reference
+ * followed. A token the rail doesn't set keeps its page value there, even when
+ * it points at a name the rail changes, because CSS resolves it on the page.
+ */
+export function resolveColor(
+  scheme: Scheme,
+  name: ColorTokenName,
+  scope: ColorScope = "page",
+): string {
+  const rail: RailColors = scope === "rail" ? railTokens[scheme] : {};
+  const own = name in rail;
+  const read = (token: ColorTokenName) =>
+    (own ? rail[token] : undefined) ?? tokenValue(scheme, token);
   const seen = new Set<string>();
-  let value: TokenValue = tokenValue(scheme, name);
+  let value: TokenValue = read(name);
   for (;;) {
     if (typeof value === "string") return value;
     if ("primitive" in value) return primitives[value.primitive];
@@ -219,16 +238,17 @@ export function resolveColor(scheme: Scheme, name: ColorTokenName): string {
       throw new Error(`Bad token reference ${value.token} from ${name}`);
     }
     seen.add(value.token);
-    value = tokenValue(scheme, value.token as ColorTokenName);
+    value = read(value.token as ColorTokenName);
   }
 }
 
 /** Every colour token resolved for one scheme. */
 export function resolvedColors(
   scheme: Scheme,
+  scope: ColorScope = "page",
 ): Readonly<Record<ColorTokenName, string>> {
   return Object.fromEntries(
-    colorTokenNames.map((name) => [name, resolveColor(scheme, name)]),
+    colorTokenNames.map((name) => [name, resolveColor(scheme, name, scope)]),
   ) as Record<ColorTokenName, string>;
 }
 
@@ -268,50 +288,50 @@ export interface WebTypeStyle {
 }
 
 /**
- * Web type scale (DESIGN.md front matter `typography` and "1.20 Tight Operate
- * Scale"): Barlow on page titles only, Geist's dense desk scale for the rest.
+ * Web type scale (DESIGN.md front matter `typography`): Geist at a dense desk
+ * size, 14px for reading and 12.5px for the smallest text.
  */
 export const webType: Readonly<Record<TypeRole, WebTypeStyle>> = {
   "title-page": {
     family: "display",
-    size: 26,
-    weight: 700,
-    lineHeight: 1.15,
-    letterSpacing: 0,
+    size: 24,
+    weight: 600,
+    lineHeight: 1.3333,
+    letterSpacing: -0.022,
   },
   "title-section": {
     family: "sans",
-    size: 15,
+    size: 14,
     weight: 600,
-    lineHeight: 1.33,
-    letterSpacing: -0.015,
+    lineHeight: 1.4286,
+    letterSpacing: -0.006,
   },
   "row-title": {
     family: "sans",
-    size: 13,
-    weight: 600,
-    lineHeight: 1.38,
+    size: 14,
+    weight: 500,
+    lineHeight: 1.4286,
     letterSpacing: 0,
   },
   body: {
     family: "sans",
-    size: 13,
+    size: 14,
     weight: 400,
-    lineHeight: 1.38,
+    lineHeight: 1.4286,
     letterSpacing: 0,
   },
   meta: {
     family: "sans",
-    size: 11,
-    weight: 500,
-    lineHeight: 1.36,
-    letterSpacing: 0.01,
+    size: 12.5,
+    weight: 400,
+    lineHeight: 1.44,
+    letterSpacing: 0,
   },
   pill: {
     family: "sans",
-    size: 12,
-    weight: 600,
-    lineHeight: 1.33,
+    size: 12.5,
+    weight: 500,
+    lineHeight: 1.44,
     letterSpacing: 0,
   },
   telemetry: {
@@ -323,6 +343,13 @@ export const webType: Readonly<Record<TypeRole, WebTypeStyle>> = {
     fontFeature: "'tnum' 1, 'zero' 1",
   },
 };
+
+/** The web page title at `maxWidth` px and narrower. */
+export const webNarrowTitle = {
+  maxWidth: 767,
+  size: 22,
+  lineHeight: 1.2727,
+} as const;
 
 export interface NativeTypeStyle {
   /** pt on iOS, sp on Android; scaled by the system font size setting */
@@ -367,7 +394,7 @@ export const nativeType: Readonly<
 };
 
 /**
- * Barlow titles stop growing at this size (px on web, pt on iOS, sp on
+ * Titles stop growing at this size (px on web, pt on iOS, sp on
  * Android) when the person raises their text size; every other role keeps
  * scaling (DESIGN.md "The Display Title Cap").
  */
@@ -378,7 +405,7 @@ export const webRootFontSize = 16;
 
 // ------------------------------------------------------- Shapes and spacing
 
-/** px (DESIGN.md front matter `rounded`, "Shapes"). */
+/** px, pt or dp (DESIGN.md front matter `rounded`, "Shapes"). */
 export const radius = {
   xs: 4,
   tag: 5,
@@ -390,6 +417,9 @@ export const radius = {
   sheet: 14,
   pill: 9999,
 } as const;
+
+/** px: the corners the web draws tighter than the phones. */
+export const webRadius = { action: 8, sheet: 10 } as const;
 
 /** px, on the 4px grid (DESIGN.md front matter `spacing`, "Layout"). */
 export const spacing = {
@@ -405,9 +435,9 @@ export const spacing = {
 
 export const controlHeight = {
   web: {
-    buttonPrimary: 34,
-    buttonSecondary: 34,
-    input: 34,
+    buttonPrimary: 32,
+    buttonSecondary: 32,
+    input: 36,
   },
   native: { button: 50, buttonPinned: 56, input: 44 },
 } as const;
@@ -418,7 +448,7 @@ export const enamelLayout = {
     sidebar: 76,
     narrowBar: 52,
     statusBar: 30,
-    row: 48,
+    row: 40,
     listPlate: 280,
     plannerSlot: { width: 124, height: 136 },
     pageGutter: 28,
@@ -589,6 +619,7 @@ export type InputState = (typeof controlStates.input)[number];
 
 // ---------------------------------------------------- Elevation and motion
 
+/** `sheet` is the phones' only: web panels lie flat (`webFlat`). */
 export const shadows = {
   light: {
     sheet:
@@ -608,19 +639,19 @@ export const shadows = {
   scrim: "rgba(20, 22, 28, 0.36)",
 } as const;
 
-/** One wash stop: the tint's opacity at a distance from the page top (px, pt or dp). */
+/** One wash stop: the tint's opacity at a distance from the page top (pt or dp). */
 export interface WashStop {
   readonly at: number;
   readonly alpha: number;
 }
 
-/** The violet page wash on main tabs (DESIGN.md "Pass 2 look › Wash"). */
+/** The page wash on a phone's main tabs (DESIGN.md "Pass 2 look › Wash"). */
 export interface Wash {
   readonly color: PrimitiveName;
   readonly stops: readonly WashStop[];
 }
 
-/** The one lifted card on a screen (DESIGN.md "Pass 2 look › Lift"). */
+/** The one lifted card on a phone screen (DESIGN.md "Pass 2 look › Lift"). */
 export interface Lift {
   readonly surface: ColorTokenName;
   /** The `1px` ring round the card. */
@@ -628,13 +659,10 @@ export interface Lift {
   /** The `1px` top edge, or null for none. */
   readonly edge: PrimitiveName | null;
   /** The shadow outside the ring, by platform; null for none. */
-  readonly shadow: Readonly<Record<"web" | "ios" | "android", string | null>>;
+  readonly shadow: Readonly<Record<"ios" | "android", string | null>>;
 }
 
-/**
- * Wash and lift per scheme: the one source for the web CSS
- * (`--wash-page`, `--lift-bg`, `--lift-shadow`) and the phone theme.
- */
+/** Wash and lift per scheme, for the phone theme. The web has neither. */
 export const depth: Readonly<
   Record<Scheme, { readonly wash: Wash; readonly lift: Lift }>
 > = {
@@ -652,7 +680,6 @@ export const depth: Readonly<
       ring: "rgba(48, 79, 211, 0.08)",
       edge: null,
       shadow: {
-        web: "0 1px 2px rgba(20, 22, 28, 0.05), 0 10px 28px rgba(48, 79, 211, 0.08)",
         ios: "0 1px 2px rgba(20, 22, 28, 0.05), 0 10px 28px rgba(48, 79, 211, 0.08)",
         // Material level 2, violet-tinted, never animated.
         android:
@@ -673,34 +700,26 @@ export const depth: Readonly<
       surface: "bg-elevated",
       ring: "rgba(255, 255, 255, 0.1)",
       edge: "violet-300",
-      shadow: { web: null, ios: null, android: null },
+      shadow: { ios: null, android: null },
     },
   },
 };
 
-/** Android draws the lifted card at this radius (dp); web and iOS keep the card's own. */
+/** Android draws the lifted card at this radius (dp); iOS keeps the card's own. */
 export const liftAndroidRadius = 16;
 
-/** A primitive at an opacity, as `rgba(r, g, b, a)`. */
-export function primitiveRgba(name: PrimitiveName, alpha: number): string {
-  const hex = primitives[name].slice(1);
-  const [r, g, b] = [0, 2, 4].map((i) =>
-    Number.parseInt(hex.slice(i, i + 2), 16),
-  );
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
-
-/** The wash as a top-down CSS gradient, stops in px. */
-export function washGradient(scheme: Scheme): string {
-  const { color, stops } = depth[scheme].wash;
-  const list = stops.map((s) => `${primitiveRgba(color, s.alpha)} ${s.at}px`);
-  return `linear-gradient(180deg, ${list.join(", ")})`;
-}
+/** The web is flat: a panel is a hairline on the ground, and no page has a wash. */
+export const webFlat = {
+  "shadow-sheet": "none",
+  "wash-page": "none",
+  "lift-bg": "var(--bg-sheet)",
+  "lift-shadow": "0 0 0 1px var(--border-hairline)",
+} as const;
 
 /** The lift's whole box shadow (top edge, ring, shadow) for one platform. */
 export function liftShadow(
   scheme: Scheme,
-  platform: "web" | "ios" | "android",
+  platform: "ios" | "android",
 ): string {
   const { ring, edge, shadow } = depth[scheme].lift;
   return [
@@ -802,6 +821,8 @@ export const motion = {
   pressScale: 0.97,
   /** Under Reduce Motion everything that moves becomes one opacity fade. */
   reducedFadeDuration: tempo.quick,
+  /** The same fade on the web. */
+  webReducedFadeDuration: tempo.label,
   nativeSettle: springs.settle,
 } as const;
 

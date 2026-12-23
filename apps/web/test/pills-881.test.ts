@@ -192,7 +192,7 @@ describe("Record header A on the web work order page (#881)", () => {
 describe("status pill size and whole labels (#881 C6)", () => {
   const badge = read("ui/badge.tsx");
 
-  it("draws a status pill's word in Pill type, 12px / 600", () => {
+  it("draws a status pill's word in Pill type, 12.5px / 500", () => {
     assert.match(badge, /status: "[^"]*\btext-pill\b[^"]*"/);
     assert.doesNotMatch(badge, /status: "[^"]*\btext-meta\b/);
     assert.match(read("ui/theme.css"), /--text-pill: var\(--type-pill-size\);/);
@@ -200,8 +200,8 @@ describe("status pill size and whole labels (#881 C6)", () => {
       new URL("../../../packages/tokens/tokens.css", import.meta.url),
       "utf8",
     );
-    assert.match(tokens, /--type-pill-size: 12px;/);
-    assert.match(tokens, /--type-pill-weight: 600;/);
+    assert.match(tokens, /--type-pill-size: 12\.5px;/);
+    assert.match(tokens, /--type-pill-weight: 500;/);
   });
 
   it("wraps a long label inside its pill once the pill fills its line", () => {

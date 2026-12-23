@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { globSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
+  type ColorTokenName,
   contrastRatio,
   contrastThreshold,
-  type NextColorName,
-  nextResolvedColors,
+  resolvedColors,
 } from "@hum/tokens";
 import ts from "typescript";
 import {
@@ -116,17 +116,17 @@ const notTyped = ["checkbox", "radio", "range", "file", "hidden"];
 
 describe("the new look's field outlines", () => {
   const schemes = ["light", "dark"] as const;
-  const grounds: NextColorName[] = ["bg-ground", "bg-sheet", "bg-elevated"];
-  const lowest = (name: NextColorName) =>
+  const grounds: ColorTokenName[] = ["bg-ground", "bg-sheet", "bg-elevated"];
+  const lowest = (name: ColorTokenName) =>
     Math.min(
       ...schemes.flatMap((scheme) => {
-        const colour = nextResolvedColors(scheme);
+        const colour = resolvedColors(scheme);
         return grounds.map((ground) =>
           contrastRatio(colour[name], colour[ground]),
         );
       }),
     );
-  const colours = Object.keys(nextResolvedColors("light")) as NextColorName[];
+  const colours = Object.keys(resolvedColors("light")) as ColorTokenName[];
   const faint = new Set<string>(
     colours.filter((name) => lowest(name) < contrastThreshold["AA-UI"]),
   );
@@ -226,7 +226,7 @@ describe("the new look's field outlines", () => {
       .find(Boolean);
     assert.ok(share, "the switch sets the outline");
     for (const scheme of schemes) {
-      const colour = nextResolvedColors(scheme);
+      const colour = resolvedColors(scheme);
       const channel = (hex: string, at: number) =>
         Number.parseInt(hex.slice(at, at + 2), 16);
       const mixed = [1, 3, 5].map((at) => {

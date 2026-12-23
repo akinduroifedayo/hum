@@ -1,20 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  type ColorTokenName,
   generateCss,
-  humTheme,
-  type NextColorName,
-  nextResolvedColors,
   resolvedColors,
   type Scheme,
-  themeKeyToCssToken,
 } from "../src/index.ts";
 import { designMd, resolveVar } from "./design-md.ts";
 
 const css = generateCss();
-const at = css.indexOf(':root[data-look="next"]');
-const base = css.slice(0, at);
-const next = css.slice(at);
 
 interface Rule {
   media: string;
@@ -118,46 +112,18 @@ function computed(
 }
 
 const theme = (scheme: Scheme) => `[data-theme="${scheme}"]`;
-const root = (...parts: string[]) => [":root", '[data-look="next"]', ...parts];
+const root = (...parts: string[]) => [":root", ...parts];
 
 function assertColours(
   got: Map<string, string>,
   scheme: Scheme,
   scope: "page" | "rail" = "page",
 ) {
-  for (const [name, value] of Object.entries(nextResolvedColors(scheme, scope)))
+  for (const [name, value] of Object.entries(resolvedColors(scheme, scope)))
     assert.equal(got.get(`--${name}`), value, `--${name}, ${scope} ${scheme}`);
 }
 
-describe("the new look's token block", () => {
-  it("keeps every selector under the switch, media blocks included", () => {
-    const rules = rulesOf(next);
-    assert.ok(rules.length > 5);
-    for (const rule of rules)
-      for (const selector of rule.selectors)
-        assert.match(selector, /^(:root)?\[data-look="next"\]/);
-  });
-
-  it("leaves today's web values and the phone theme alone", () => {
-    assert.doesNotMatch(
-      base,
-      /data-look|--(header-rule|link-fg|rail-|data-limit)/,
-    );
-    for (const scheme of ["light", "dark"] as const) {
-      const today = resolvedColors(scheme);
-      const got = computed([[":root", theme(scheme)]]);
-      for (const [name, value] of Object.entries(today))
-        assert.equal(got.get(`--${name}`), value, name);
-      for (const [key, token] of Object.entries(themeKeyToCssToken))
-        assert.equal(
-          humTheme[scheme][key as keyof (typeof humTheme)["light"]],
-          today[token],
-        );
-    }
-  });
-});
-
-describe("the new look's themes", () => {
+describe("themes in the cascade", () => {
   it("follows the system, and a forced theme wins either way", () => {
     assertColours(computed([root()]), "light");
     assertColours(computed([root()], { system: "dark" }), "dark");
@@ -201,16 +167,16 @@ describe("the new look's themes", () => {
   });
 });
 
-describe("the new look's values", () => {
+describe("values in the cascade", () => {
   const section = designMd.slice(
-    designMd.indexOf("## New look, behind the switch"),
+    designMd.indexOf("### Colours\n"),
     designMd.indexOf("### Work order page"),
   );
   const rows = [...section.matchAll(/^\|(.+)\|$/gm)].map((m) =>
     (m[1] as string).split("|").map((cell) => cell.trim()),
   );
   const names = (cell: string) =>
-    [...cell.matchAll(/`--([\w-]+)`/g)].map((m) => m[1] as NextColorName);
+    [...cell.matchAll(/`--([\w-]+)`/g)].map((m) => m[1] as ColorTokenName);
 
   it("matches every colour in DESIGN.md's table", () => {
     let checked = 0;
@@ -219,7 +185,7 @@ describe("the new look's values", () => {
       if (names(tokens).length === 0) continue;
       const scope = tokens.includes("inside the rail") ? "rail" : "page";
       schemes.forEach((cell, i) => {
-        const got = nextResolvedColors(i === 0 ? "light" : "dark", scope);
+        const got = resolvedColors(i === 0 ? "light" : "dark", scope);
         const hexes = cell.match(/#[0-9A-F]{6}/g);
         const whites = [...cell.matchAll(/(\d+)%/g)].map(
           (m) => `rgba(255, 255, 255, ${Number(m[1]) / 100})`,
