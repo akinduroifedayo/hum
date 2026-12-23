@@ -274,7 +274,12 @@ export function HomePage(props: HomePageProps) {
         <PageHead session={session} now={now} />
         <div className="home-grid">
           {first === "guest" ? (
-            <GuestWork personId={personId} works={works} context={context} />
+            <GuestWork
+              personId={personId}
+              works={works}
+              visit={visit}
+              context={context}
+            />
           ) : first === "requests" ? (
             <RequestsHome
               api={props.requestsApi}

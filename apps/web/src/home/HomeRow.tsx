@@ -1,0 +1,131 @@
+import { backlogPriorityText, type WorkOrder } from "@hum/session";
+import type { ReactNode } from "react";
+import { Icon } from "../shell/Icon.tsx";
+import type { IconId } from "../shell-model.ts";
+import { codeOf } from "../work-orders-model.ts";
+import { Tag } from "./HomeParts.tsx";
+
+/** What a row's button says, drawn filled only where it is the page's one filled button. */
+export interface RowAction {
+  text: string;
+  filled: boolean;
+}
+
+/** Why a row is here, or how it stands, always in words. */
+export interface RowState {
+  text: string;
+  icon: IconId;
+}
+
+/** A state with its icon, inside a row's second line. */
+export function StateNote({ text, icon }: RowState) {
+  return (
+    <span className="home-row-note">
+      <Icon id={icon} size={14} />
+      {text}
+    </span>
+  );
+}
+
+/** Two lines: a title, then its facts. It is plain text where the person can't open it. */
+export function HomeRow({
+  title,
+  children,
+  selected,
+  action,
+  onOpen,
+}: {
+  title: string;
+  /** The facts on the second line. */
+  children: ReactNode;
+  selected?: boolean;
+  /** Without one, a row that opens has a chevron. */
+  action?: RowAction | undefined;
+  onOpen?: (() => void) | undefined;
+}) {
+  const body = (
+    <>
+      <span className="home-row-main">
+        <strong>{title}</strong>
+        <span className="home-row-facts">{children}</span>
+      </span>
+      {!onOpen ? null : action ? (
+        <span
+          className={action.filled ? "hum-btn" : "hum-btn hum-btn--secondary"}
+        >
+          {action.text}
+        </span>
+      ) : (
+        <span className="home-chevron">
+          <Icon id="chevron-right" size={16} />
+        </span>
+      )}
+    </>
+  );
+  return (
+    <li>
+      {onOpen ? (
+        <button
+          type="button"
+          className="home-row"
+          aria-current={selected ? "true" : undefined}
+          onClick={onOpen}
+        >
+          {body}
+        </button>
+      ) : (
+        <div className="home-row">{body}</div>
+      )}
+    </li>
+  );
+}
+
+/** A work order's row: its title, then its code, priority, facts and state. */
+export function WorkRow({
+  order,
+  facts = [],
+  state,
+  ...row
+}: {
+  order: Pick<WorkOrder, "code" | "title"> &
+    Partial<Pick<WorkOrder, "priority">>;
+  facts?: readonly (string | null | undefined)[];
+  state?: RowState | null;
+  selected?: boolean;
+  action?: RowAction | undefined;
+  onOpen?: (() => void) | undefined;
+}) {
+  return (
+    <HomeRow title={order.title} {...row}>
+      <Tag>{codeOf(order)}</Tag>
+      {order.priority === undefined ? null : (
+        <span>{backlogPriorityText(order.priority)}</span>
+      )}
+      {facts.filter(Boolean).map((fact) => (
+        <span key={fact}>{fact}</span>
+      ))}
+      {state ? <StateNote {...state} /> : null}
+    </HomeRow>
+  );
+}
+
+/** Rows under a heading that counts them. An empty group is left out. */
+export function RowGroup<T extends { id: string }>({
+  label,
+  items,
+  children,
+}: {
+  label: string;
+  items: readonly T[];
+  children: (item: T) => ReactNode;
+}) {
+  if (items.length === 0) return null;
+  return (
+    <div className="home-list">
+      <h3 className="home-group-head">
+        {label} <span>{items.length}</span>
+      </h3>
+      <ul className="home-rows">{items.map(children)}</ul>
+    </div>
+  );
+}

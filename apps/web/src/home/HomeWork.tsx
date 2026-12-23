@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/web";
 import {
+  backlogPriorityText,
   type CrewHomeGroup,
   type CrewMemberRow,
   type CrewReason,
@@ -8,6 +9,7 @@ import {
   dayLabel,
   type HoldReason,
   hoursText,
+  initials,
   type Monitor,
   type MonitorState,
   mayHere,
@@ -31,23 +33,19 @@ import { Icon } from "../shell/Icon.tsx";
 import { SkeletonLines } from "../shell/States.tsx";
 import { formatDuration } from "../work-order-hold-model.ts";
 import type { WorkOrders } from "../work-orders/useWorkOrders.ts";
+import { codeOf } from "../work-orders-model.ts";
 import {
   type CardSpan,
   Freshness,
   HomeCard,
   type HomeContext,
-  JobRow,
-  LinkButton,
   Quiet,
+  Tag,
   WidgetFailed,
 } from "./HomeParts.tsx";
+import { RowGroup, type RowState, WorkRow } from "./HomeRow.tsx";
 import { useLostAccess } from "./home-access.ts";
-import {
-  type CrewPart,
-  type HomeLift,
-  homeLift,
-  splitAttention,
-} from "./home-model.ts";
+import { type CrewPart, splitAttention } from "./home-model.ts";
 import type { HomeVisit } from "./useHome.ts";
 
 export type HomeWorks = Pick<
@@ -82,10 +80,10 @@ function reasonText(reason: CrewReason, row: CrewRow): string {
   }
 }
 
-const reasonNote = (row: CrewRow) =>
+const reasonState = (row: CrewRow): RowState | null =>
   row.reasons.length > 0
     ? {
-        icon: "warning" as const,
+        icon: "warning",
         text: row.reasons.map((reason) => reasonText(reason, row)).join(" · "),
       }
     : null;
@@ -103,11 +101,11 @@ function CrewRows({
   return (
     <ul className="home-rows">
       {rows.map((row) => (
-        <JobRow
+        <WorkRow
           key={row.order.id}
           order={row.order}
           facts={[row.order.asset ?? row.order.location]}
-          note={reasonNote(row)}
+          state={reasonState(row)}
           onOpen={
             context.openOrder && (() => context.openOrder?.(row.order.id))
           }
@@ -145,6 +143,9 @@ function Members({
         const { status, upcoming, blocked } = member;
         const summary = (
           <span className="home-member-summary">
+            <span className="home-initials" aria-hidden="true">
+              {initials(member.name)}
+            </span>
             <strong>{member.name}</strong>
             <span data-status={status.kind}>{memberStatus(member)}</span>
             <span className="home-sub">
@@ -163,7 +164,7 @@ function Members({
                 <div className="home-member-evidence">
                   {status.kind === "working" ? (
                     <ul className="home-rows">
-                      <JobRow
+                      <WorkRow
                         order={status.order}
                         facts={[
                           status.order.location,
@@ -173,24 +174,25 @@ function Members({
                       />
                     </ul>
                   ) : null}
-                  {upcoming.length > 0 ? (
-                    <div className="home-list">
-                      <h3>{t("web.home.member.upcomingJobs")}</h3>
-                      <ul className="home-rows">
-                        {upcoming.map((order) => (
-                          <JobRow
-                            key={order.id}
-                            order={order}
-                            facts={[order.location ?? order.asset]}
-                            onOpen={openOrder && (() => openOrder(order.id))}
-                          />
-                        ))}
-                      </ul>
-                    </div>
-                  ) : null}
+                  <RowGroup
+                    label={t("web.home.member.upcomingJobs")}
+                    items={upcoming}
+                  >
+                    {(order) => (
+                      <WorkRow
+                        key={order.id}
+                        order={order}
+                        facts={[order.location ?? order.asset]}
+                        onOpen={openOrder && (() => openOrder(order.id))}
+                      />
+                    )}
+                  </RowGroup>
                   {blocked.length > 0 ? (
                     <div className="home-list">
-                      <h3>{t("web.home.member.blockedJobs")}</h3>
+                      <h3 className="home-group-head">
+                        {t("web.home.member.blockedJobs")}{" "}
+                        <span>{blocked.length}</span>
+                      </h3>
                       <CrewRows
                         rows={blocked}
                         context={context}
@@ -210,42 +212,68 @@ function Members({
   );
 }
 
+/** The person's own job: the page's one dark card while their timer runs, else a row. */
 function MyWork({
   work,
-  lifted,
   context,
 }: {
   work: Extract<CrewHomeGroup, { kind: "my_work" }>["work"];
-  lifted: boolean;
   context: HomeContext;
 }) {
-  return (
-    <HomeCard title={t("web.home.myWork.title")} span="full" lifted={lifted}>
-      {work.kind === "idle" ? (
+  const title = t("web.home.myWork.title");
+  if (work.kind === "idle")
+    return (
+      <HomeCard title={title} span="full">
         <Quiet>{t("web.home.myWork.idle")}</Quiet>
-      ) : (
-        <ul className="home-rows">
-          <JobRow
-            order={work.order}
-            facts={[work.order.asset ?? work.order.location]}
-            note={{
-              icon: work.kind === "active" ? "timer" : "clock",
-              text:
-                work.kind === "next"
-                  ? t("web.home.myWork.next")
-                  : work.elapsed_ms === null
-                    ? t("web.home.myWork.stopped")
-                    : t("web.home.myWork.running", {
-                        time: formatDuration(work.elapsed_ms),
-                      }),
-            }}
-            action={t("web.home.open")}
-            onOpen={
-              context.openOrder && (() => context.openOrder?.(work.order.id))
-            }
-          />
-        </ul>
-      )}
+      </HomeCard>
+    );
+  const { order } = work;
+  const place = order.asset ?? order.location;
+  const open = context.openOrder && (() => context.openOrder?.(order.id));
+  if (work.kind === "active" && work.elapsed_ms !== null)
+    return (
+      <HomeCard title={title} span="full" lifted>
+        <div className="home-running">
+          <Icon id="timer" size={16} />
+          <div className="home-running-job">
+            <strong>{order.title}</strong>
+            <p className="home-row-facts">
+              <Tag>{codeOf(order)}</Tag>
+              <span>{backlogPriorityText(order.priority)}</span>
+              {place ? <span>{place}</span> : null}
+            </p>
+          </div>
+          <p className="home-running-time">
+            <span>{t("web.cost.timerRunning")}</span>{" "}
+            <strong>{formatDuration(work.elapsed_ms)}</strong>
+          </p>
+          {open ? (
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              onClick={open}
+            >
+              {t("web.home.open")}
+            </button>
+          ) : null}
+        </div>
+      </HomeCard>
+    );
+  return (
+    <HomeCard title={title} span="full">
+      <ul className="home-rows">
+        <WorkRow
+          order={order}
+          facts={[place]}
+          state={
+            work.kind === "next"
+              ? { icon: "clock", text: t("web.home.myWork.next") }
+              : { icon: "timer", text: t("web.home.myWork.stopped") }
+          }
+          action={{ text: t("web.home.open"), filled: false }}
+          onOpen={open}
+        />
+      </ul>
     </HomeCard>
   );
 }
@@ -254,13 +282,11 @@ function MyWork({
 function Reviews({
   rows,
   works,
-  lifted,
   span,
   context,
 }: {
   rows: readonly CrewRow[];
   works: HomeWorks | null;
-  lifted: boolean;
   span: CardSpan;
   context: HomeContext;
 }) {
@@ -276,16 +302,15 @@ function Reviews({
       title={t("web.home.review.title")}
       count={rows.length}
       span={span}
-      lifted={lifted}
     >
       {rows.length === 0 ? (
         <Quiet>{t("web.home.review.none")}</Quiet>
       ) : (
         <ul className="home-rows">
-          {rows.map(({ order }) => {
+          {rows.map(({ order }, row) => {
             const record = records.get(order.id);
             return (
-              <JobRow
+              <WorkRow
                 key={order.id}
                 order={order}
                 facts={[
@@ -295,7 +320,7 @@ function Reviews({
                     ? null
                     : hoursText(record.estimated_hours),
                 ]}
-                action={t("web.home.review.open")}
+                action={{ text: t("web.home.review.open"), filled: row === 0 }}
                 onOpen={
                   context.openOrder && (() => context.openOrder?.(order.id))
                 }
@@ -365,11 +390,6 @@ export function CrewSections({
     waiting?.rows ?? [],
     mayHere(session, "closeWorkOrders"),
   );
-  const lift: HomeLift = homeLift({
-    running: mine?.work.kind === "active",
-    reviews: reviews.length,
-    site: [],
-  });
   const fresh = (
     <Freshness
       asOf={view.as_of}
@@ -382,16 +402,13 @@ export function CrewSections({
     />
   );
   const parts: Record<CrewPart, ReactNode> = {
-    my_work: mine ? (
-      <MyWork work={mine.work} lifted={lift === "job"} context={context} />
-    ) : null,
+    my_work: mine ? <MyWork work={mine.work} context={context} /> : null,
     reviews: (
       <>
         {waiting ? (
           <Reviews
             rows={reviews}
             works={works}
-            lifted={lift === "review"}
             span={beside ? "wide" : "full"}
             context={context}
           />
@@ -448,6 +465,34 @@ export function CrewSections({
   );
 }
 
+/** What a work order says for itself, before anything read about its time. */
+function JobFacts({ order }: { order: WorkOrder }) {
+  return (
+    <>
+      <p className="home-row-facts">
+        <span>{workOrderStatusLabels[order.status]}</span>
+        {order.estimated_hours === null ? null : (
+          <span>{hoursText(order.estimated_hours)}</span>
+        )}
+      </p>
+      {order.description ? <p>{order.description}</p> : null}
+    </>
+  );
+}
+
+function OpenJob({ onOpen }: { onOpen: (() => void) | undefined }) {
+  if (!onOpen) return null;
+  return (
+    <button
+      type="button"
+      className="hum-btn hum-btn--secondary"
+      onClick={onOpen}
+    >
+      {t("web.home.job.open")}
+    </button>
+  );
+}
+
 function JobDetail({
   order,
   detail,
@@ -478,13 +523,7 @@ function JobDetail({
   };
   return (
     <>
-      <p className="home-row-facts">
-        <span>{workOrderStatusLabels[order.status]}</span>
-        {order.estimated_hours === null ? null : (
-          <span>{hoursText(order.estimated_hours)}</span>
-        )}
-      </p>
-      {order.description ? <p>{order.description}</p> : null}
+      <JobFacts order={order} />
       {detail.state === "loading" ? (
         <SkeletonLines
           label={t("web.home.loading", { name: order.title })}
@@ -554,9 +593,7 @@ function JobDetail({
           ) : null}
         </>
       )}
-      {onOpen ? (
-        <LinkButton onClick={onOpen}>{t("web.home.job.open")}</LinkButton>
-      ) : null}
+      <OpenJob onOpen={onOpen} />
     </>
   );
 }
@@ -640,27 +677,22 @@ export function ShiftSections({
         span="half"
       >
         {selected ? (
-          lists.map(([key, label, orders]) =>
-            orders.length > 0 ? (
-              <div key={key} className="home-list">
-                <h3>{label}</h3>
-                <ul className="home-rows">
-                  {orders.map((order) => (
-                    <JobRow
-                      key={order.id}
-                      order={order}
-                      selected={order.id === id}
-                      facts={[order.scheduled_start_time]}
-                      onOpen={() => {
-                        visit.job = order.id;
-                        setChosen(order.id);
-                      }}
-                    />
-                  ))}
-                </ul>
-              </div>
-            ) : null,
-          )
+          lists.map(([key, label, orders]) => (
+            <RowGroup key={key} label={label} items={orders}>
+              {(order) => (
+                <WorkRow
+                  key={order.id}
+                  order={order}
+                  selected={order.id === id}
+                  facts={[order.scheduled_start_time]}
+                  onOpen={() => {
+                    visit.job = order.id;
+                    setChosen(order.id);
+                  }}
+                />
+              )}
+            </RowGroup>
+          ))
         ) : (
           <Quiet>{t("web.home.shift.none")}</Quiet>
         )}
@@ -679,7 +711,10 @@ export function ShiftSections({
           key={selected.order.id}
           title={selected.order.title}
           span="half"
-          lifted={selected.order.status === "in_progress"}
+          lifted={
+            selected.detail.state === "ready" &&
+            selected.detail.time.myTimer.running
+          }
         >
           <JobDetail
             order={selected.order}
@@ -698,16 +733,19 @@ export function ShiftSections({
   );
 }
 
-/** A guest's Home is the work assigned to them and nothing else at the site. */
+/** A guest's Home is the work assigned to them, beside the job they are looking at. */
 export function GuestWork({
   personId,
   works,
+  visit,
   context,
 }: {
   personId: string;
   works: HomeWorks | null;
+  visit: Pick<HomeVisit, "job">;
   context: HomeContext;
 }) {
+  const [chosen, setChosen] = useState(visit.job);
   const name = t("web.home.guest.title");
   if (!works) return null;
   const { list } = works;
@@ -724,41 +762,61 @@ export function GuestWork({
       worked: new Set(),
       completions: new Map(),
     });
-  const orders = today
-    ? [...today.active, ...today.up_next, ...today.carried_over, ...today.done]
+  const lists = today
+    ? ([
+        ["active", t("web.home.shift.active"), today.active],
+        ["up_next", t("web.home.shift.toDo"), today.up_next],
+        ["carried_over", t("web.home.shift.onHold"), today.carried_over],
+        ["done", workOrderStatusLabels.complete, today.done],
+      ] as const)
     : [];
+  const orders = lists.flatMap(([, , group]) => group);
+  const selected = orders.find(({ id }) => id === chosen) ?? orders[0];
+  const { openOrder } = context;
   return (
-    <HomeCard
-      title={name}
-      count={today ? orders.length : undefined}
-      span="full"
-    >
-      {!today ? (
-        list.kind === "loading" ? (
-          <SkeletonLines label={t("web.home.loading", { name })} />
-        ) : (
-          <WidgetFailed
-            online={context.online}
-            busy={false}
-            onRetry={works.reload}
-          />
-        )
-      ) : orders.length === 0 ? (
-        <Quiet>{t("web.home.guest.none")}</Quiet>
-      ) : (
-        <ul className="home-rows">
-          {orders.map((order) => (
-            <JobRow
-              key={order.id}
-              order={order}
-              facts={[workOrderStatusLabels[order.status]]}
-              onOpen={
-                context.openOrder && (() => context.openOrder?.(order.id))
-              }
+    <>
+      <HomeCard
+        title={name}
+        count={today ? orders.length : undefined}
+        span={selected ? "half" : "full"}
+      >
+        {!today ? (
+          list.kind === "loading" ? (
+            <SkeletonLines label={t("web.home.loading", { name })} />
+          ) : (
+            <WidgetFailed
+              online={context.online}
+              busy={false}
+              onRetry={works.reload}
             />
-          ))}
-        </ul>
-      )}
-    </HomeCard>
+          )
+        ) : selected ? (
+          lists.map(([key, label, group]) => (
+            <RowGroup key={key} label={label} items={group}>
+              {(order) => (
+                <WorkRow
+                  key={order.id}
+                  order={order}
+                  selected={order.id === selected.id}
+                  facts={[order.scheduled_start_time]}
+                  onOpen={() => {
+                    visit.job = order.id;
+                    setChosen(order.id);
+                  }}
+                />
+              )}
+            </RowGroup>
+          ))
+        ) : (
+          <Quiet>{t("web.home.guest.none")}</Quiet>
+        )}
+      </HomeCard>
+      {selected ? (
+        <HomeCard key={selected.id} title={selected.title} span="half">
+          <JobFacts order={selected} />
+          <OpenJob onOpen={openOrder && (() => openOrder(selected.id))} />
+        </HomeCard>
+      ) : null}
+    </>
   );
 }

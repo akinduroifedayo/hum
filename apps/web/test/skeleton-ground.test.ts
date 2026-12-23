@@ -526,15 +526,12 @@ const hosts: Record<string, Host[]> = {
         /count=\{today \? orders\.length : undefined\}[\s\S]*?<SkeletonLines/,
       ],
     ),
-    homeCard("Selected shift job detail before loading", [
-      "home/HomeWork.tsx",
-      /detail\.state === "loading" \? \(\s*<SkeletonLines/,
-    ]),
-    liftedHomeCard(
-      "Selected running shift job detail before loading",
+    // The dark card needs a running timer, which a loading detail can't show yet.
+    homeCard(
+      "Selected shift job detail before loading",
       [
         "home/HomeWork.tsx",
-        /lifted=\{selected\.order\.status === "in_progress"\}\s*>\s*<JobDetail/,
+        /lifted=\{\s*selected\.detail\.state === "ready" &&\s*selected\.detail\.time\.myTimer\.running\s*\}\s*>\s*<JobDetail/,
       ],
       [
         "home/HomeWork.tsx",
