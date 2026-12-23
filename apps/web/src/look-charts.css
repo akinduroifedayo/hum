@@ -1,0 +1,72 @@
+/* The new charts Hum draws itself. Every rule sits under [data-look="next"]. */
+
+/* Tables of a chart's exact figures */
+[data-look="next"] .chart-figures {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+[data-look="next"] .chart-figures :is(th, td) {
+  height: 32px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-hairline);
+  font-weight: 400;
+  text-align: start;
+}
+[data-look="next"] .chart-figures :is(th, td).is-number {
+  text-align: end;
+}
+[data-look="next"] .chart-figures small {
+  margin-inline-end: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+[data-look="next"] .chart-figures .is-words {
+  color: var(--text-secondary);
+}
+[data-look="next"] .chart-figures tbody tr:last-child > * {
+  border-bottom: 0;
+}
+[data-look="next"] .chart-figures tr:has([aria-pressed="true"]) > * {
+  background: var(--signal-focus-bg);
+}
+[data-look="next"] .chart-figures button {
+  min-height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--link-fg);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+[data-look="next"] .chart-figures button[aria-pressed="true"] {
+  font-weight: 600;
+}
+[data-look="next"] .chart-figures button:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  [data-look="next"]
+    .chart-figures
+    tbody
+    tr:not(:has([aria-pressed="true"])):hover
+    > * {
+    background: var(--bg-elevated);
+  }
+  [data-look="next"] .chart-figures button:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+@media (pointer: coarse) {
+  [data-look="next"] .chart-figures button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
