@@ -114,7 +114,7 @@ describe("phone inputs", () => {
     assert.equal(inputLook(humTheme.light, "error").errorColor, "#D73431");
     assert.equal(inputLook(humTheme.dark, "error").borderColor, "#FEA69C");
     assert.equal(inputLook(humTheme.light, "default").minHeight, 44);
-    assert.equal(inputLook(humTheme.light, "default").borderColor, "#838EA3");
+    assert.equal(inputLook(humTheme.light, "default").borderColor, "#7C879E");
   });
 });
 

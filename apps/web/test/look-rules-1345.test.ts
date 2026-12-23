@@ -150,7 +150,12 @@ const notTyped = ["checkbox", "radio", "range", "file", "hidden"];
 
 describe("field outlines", () => {
   const schemes = ["light", "dark"] as const;
-  const grounds: ColorTokenName[] = ["bg-ground", "bg-sheet", "bg-elevated"];
+  const grounds: ColorTokenName[] = [
+    "bg-ground",
+    "bg-sheet",
+    "bg-elevated",
+    "signal-focus-bg",
+  ];
   const lowest = (name: ColorTokenName) =>
     Math.min(
       ...schemes.flatMap((scheme) => {
@@ -237,6 +242,56 @@ describe("field outlines", () => {
     );
   });
 
+  it("read at 3:1 in a row that is selected, picked, open, in use or under the mouse", () => {
+    const state =
+      /\.is-(selected|current|chosen|picked|active|open|on)\b|\[aria-(selected|current|pressed|expanded)|\[data-selected|:checked|:hover|:active|:focus/;
+    /** Fills of a button, a link, a chip or an avatar, which hold no field. */
+    const noField = [
+      "btn-primary-bg",
+      "text-primary",
+      "tab-current-fg",
+      "signal-clear",
+      "border-hairline",
+      "nav-press-bg",
+      "var(--at-scale-selected-bg, var(--hum-graphite-900))",
+      "var(--hum-redline-text)",
+      "color-mix(in srgb, var(--bg-sheet) 16%, transparent)",
+      "color-mix(in srgb, var(--bg-sheet) 24%, transparent)",
+      "color-mix(in srgb, var(--signal-focus) 12%, transparent)",
+      "color-mix(in srgb, var(--text-primary) 5%, transparent)",
+    ];
+    /** The colours a value stands for, through a page's own names. */
+    const named = (value: string): string[] => {
+      const name = value.match(/^var\(--([\w-]+)\)$/)?.[1] ?? "";
+      if (colours.some((colour) => colour === name)) return [name];
+      const set = rules
+        .flatMap((rule) => rule.declarations)
+        .filter(([property]) => name && property === `--${name}`);
+      return set.length > 0 ? set.flatMap(([, own]) => named(own)) : [value];
+    };
+    const fills = new Set(
+      written
+        .filter(({ selector }) => state.test(subject(withoutNot(selector))))
+        .flatMap(({ rule }) => rule.declarations)
+        .filter(([name]) => /^background(-color)?$/.test(name))
+        .flatMap(([, value]) => named(value))
+        .filter((name) => !noField.includes(name)),
+    );
+    assert.ok(fills.has("signal-focus-bg") && fills.has("tab-current-bg"));
+    for (const scheme of schemes) {
+      const colour = resolvedColors(scheme);
+      const low = [...fills].filter((fill) => {
+        const ground = colour[fill as ColorTokenName];
+        return (
+          !ground ||
+          contrastRatio(colour["border-control"], ground, colour["bg-sheet"]) <
+            contrastThreshold["AA-UI"]
+        );
+      });
+      assert.deepEqual(low, [], scheme);
+    }
+  });
+
   it("stay on a field that is read only", () => {
     for (const field of [
       ".hum-input[readonly]",
@@ -285,7 +340,7 @@ describe("field outlines", () => {
             .toString(16)
             .padStart(2, "0");
         });
-        for (const ground of [...grounds, "signal-focus-bg"] as const)
+        for (const ground of grounds)
           assert.ok(
             contrastRatio(`#${mixed.join("")}`, colour[ground]) >=
               contrastThreshold["AA-UI"],

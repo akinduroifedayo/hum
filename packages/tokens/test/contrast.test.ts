@@ -22,7 +22,7 @@ describe("DESIGN.md contrast matrix", () => {
   ];
 
   it("states every pair, in order, from today's tokens", () => {
-    assert.equal(pairs.length, 72);
+    assert.equal(pairs.length, 74);
     assert.deepEqual(
       rows.map(([, row, scheme, fg, bg]) => ({ row, scheme, fg, bg })),
       pairs.map(({ row, scheme, fg, bg }) => ({ row, scheme, fg, bg })),
@@ -82,10 +82,16 @@ const page: Check[] = [
     on: ["signal-redline-bg"],
     level: "AA",
   },
-  // A field never sits on a selected row, whose fill drops its outline below 3:1.
+  // A field can sit in a selected row, or in one with a warning.
   {
     colours: ["border-control"],
-    on: ["bg-ground", "bg-sheet", "bg-elevated"],
+    on: [
+      ...grounds,
+      "bg-tray",
+      "signal-clear-bg",
+      "signal-amber-bg",
+      "signal-redline-bg",
+    ],
     level: "AA-UI",
   },
   {

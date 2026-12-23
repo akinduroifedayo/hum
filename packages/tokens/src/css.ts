@@ -1,6 +1,5 @@
 import {
   assetPicture,
-  type ColorTokenName,
   colorTokenNames,
   controlHeight,
   disabledOpacity,
