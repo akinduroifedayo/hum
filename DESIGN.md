@@ -260,18 +260,19 @@ Every value goes into `packages/tokens` before a screen uses it, for the theme c
 | Done, as text | `--signal-clear-text` | `#057A4F` | `#5ED99E` |
 | Late, as text | `--signal-redline-text` | `#B32322` | `#FEA69C` |
 | Rail | `--rail-bg` (new) | `#192239` | `#0B0F18` |
-| Rail text, unselected | `--nav-fg` inside the rail | `#B9C4DA` | `#B9C4DA` |
+| Rail text, unselected, and site code | `--nav-fg`, `--text-secondary`, `--text-muted` inside the rail | `#B9C4DA` | `#B9C4DA` |
 | Rail item, selected | `--tab-current-bg` inside the rail | `#304A94` | `#263A70` |
 | Rail text, selected, hovered or pressed | `--tab-current-fg`, `--text-primary` inside the rail | `#FFFFFF` | `#FFFFFF` |
-| Rail site code | `--text-secondary` inside the rail | `#B9C4DA` | `#B9C4DA` |
 | Rail item, hovered, pressed | `--nav-hover-bg`, `--nav-press-bg` inside the rail | White at 8%, 14% | White at 8%, 14% |
-| Rail focus ring | `--focus-ring-on-dock` | `#FFFFFF` | `#FFFFFF` |
+| Rail avatar, site button, keycap | `--bg-elevated`, `--bg-sheet` inside the rail | White at 8% | White at 8% |
+| Rail lines, outlines | `--nav-hairline` and `--border-hairline`, `--border-strong`, inside the rail | White at 12%, 20% | White at 12%, 20% |
+| Rail focus ring, its gap | `--focus-ring-on-dock`, `--focus-ring-gap` inside the rail | `#FFFFFF`, `#192239` | `#FFFFFF`, `#0B0F18` |
 | Row, hovered | `--bg-elevated` | `#F8F9FC` | `#1C2433` |
 | Chart: current series | `--data-series-1` | `#304FD3` | `#9CB6FF` |
 | Chart: second series | `--data-last-period` | `#6C86E6` | `#5B78C4` |
 | Chart: limit | `--data-limit` (new) | `#B4690E` | `#FEB674` |
 
-A tip or menu opened from the rail is a panel, so it takes the panel colours and the page's focus ring, never the rail's. The rail starts compact. Opening it, its hover labels and its quick access links work as they do today.
+A row marked *inside the rail* sets that token for the rail and what it holds, and nowhere else. The top bar, footer and narrow header read some of the same tokens and keep the page's colours and focus ring. A tip or menu opened from the rail is a panel, so it takes the panel colours and the page's focus ring, never the rail's. The rail starts compact. Opening it, its hover labels and its quick access links work as they do today.
 
 ### Work order page
 
