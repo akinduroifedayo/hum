@@ -1,3 +1,5 @@
+import { LETTER } from "./marks.ts";
+
 /** A rectangle in the plot's own pixels. */
 export interface Box {
   x: number;
@@ -6,8 +8,6 @@ export interface Box {
   height: number;
 }
 
-/** Close to a 12px letter's width. SVG can't say before it is drawn. */
-const LETTER = 7;
 export const LINE = 16;
 export const wordsWidth = (words: string): number => words.length * LETTER;
 

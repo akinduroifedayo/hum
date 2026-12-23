@@ -878,12 +878,12 @@ describe("the PM history", () => {
           ).find(({ type }) => type === ("rect" as never))?.props ?? {},
       );
     const [met, missed] = at(13);
-    assert.equal(met.fill, "none");
-    assert.equal(met.stroke, "var(--pmc-series-met)");
-    assert.equal(met.strokeWidth, 1.5);
-    assert.match(missed.fill, /^url\(#.*-open\)$/);
-    assert.equal(missed.stroke, "var(--pmc-series-missed)");
-    assert.equal(at(12)[0].stroke, undefined);
+    assert.equal(met?.fill, "none");
+    assert.equal(met?.stroke, "var(--pmc-series-met)");
+    assert.equal(met?.strokeWidth, 1.5);
+    assert.match(missed?.fill, /^url\(#.*-open\)$/);
+    assert.equal(missed?.stroke, "var(--pmc-series-missed)");
+    assert.equal(at(12)[0]?.stroke, undefined);
   });
 
   it("shows the newest 12 periods and keeps the rest a button away", () => {

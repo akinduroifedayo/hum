@@ -131,7 +131,7 @@ export function nameSpot(
 }
 
 /** Close to a 12px letter's width. SVG can't say before it is drawn. */
-const LETTER = 7;
+export const LETTER = 7;
 /** A name may be cut to about eight letters before its neighbours give way. */
 const SHORTEST = 56;
 const BETWEEN = 8;
