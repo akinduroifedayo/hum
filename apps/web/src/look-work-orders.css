@@ -43,6 +43,15 @@
 [data-look="next"] .nq-list-head > .nq-tabs + .nq-icon-button {
   margin-inline-start: 8px;
 }
+/* A second button leaves less room, and 376px still has to hold all four views. */
+[data-look="next"]
+  .nq-list-head:has(> .nq-icon-button + .nq-icon-button)
+  > .nq-tabs {
+  gap: 8px;
+}
+[data-look="next"] .nq-list-head:has(> .nq-icon-button + .nq-icon-button) {
+  padding-inline-end: 4px;
+}
 [data-look="next"] .nq-tabs {
   align-items: stretch;
   gap: 10px;
