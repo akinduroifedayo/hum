@@ -13,9 +13,11 @@
   border-bottom: 1px solid var(--border-hairline);
   font-weight: 400;
   text-align: start;
+  overflow-wrap: anywhere;
 }
 .chart-figures :is(th, td).is-number {
   text-align: end;
+  overflow-wrap: normal;
 }
 .chart-figures small {
   margin-inline-end: 6px;

@@ -271,6 +271,8 @@ export function PlainTrend({
   return (
     <ChartContainer className={className ?? ""} config={{}} aria-hidden="true">
       <ComposedChart
+        // recharts places a column that arrives later on the right.
+        key={previous && columns ? "beside" : "alone"}
         data={rows}
         margin={{ top: 22, right: 16, bottom: 0, left: 0 }}
         {...columnGaps}

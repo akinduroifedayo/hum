@@ -166,6 +166,8 @@ export function OverviewBreakdownPlot({
   return (
     <ChartContainer className="rov-chart" config={{}} aria-hidden="true">
       <BarChart
+        // recharts places a column that arrives later on the right.
+        key={compare ? "beside" : "alone"}
         data={rows}
         margin={{ top: 22, right: 0, bottom: 4, left: 0 }}
         barGap={2}
