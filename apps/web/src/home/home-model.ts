@@ -105,32 +105,6 @@ export function agedBacklog(
   return { aged, unknown };
 }
 
-const SHORTEST_BAR = 0.08;
-
-/** A job's share of the oldest job's age, never too short to see or press. */
-export const ageBar = (days: number, oldest: number): number =>
-  Math.max(SHORTEST_BAR, oldest > 0 ? days / oldest : 0);
-
-/** The bar an arrow, Home or End key moves to; null for any other key. */
-export function barAfterKey(
-  key: string,
-  at: number,
-  count: number,
-): number | null {
-  switch (key) {
-    case "ArrowLeft":
-      return Math.max(0, at - 1);
-    case "ArrowRight":
-      return Math.min(count - 1, at + 1);
-    case "Home":
-      return 0;
-    case "End":
-      return count - 1;
-    default:
-      return null;
-  }
-}
-
 export type BacklogSplit = "all" | "high" | "other";
 
 export const isHighPriority = ({
@@ -144,6 +118,75 @@ export const splitBacklog = <T extends Pick<BacklogOrder, "priority">>(
   orders.filter(
     (order) => split === "all" || isHighPriority(order) === (split === "high"),
   );
+
+/** The four ages Home sorts a backlog into, in whole days. */
+export const homeAges = [
+  { id: "week", from: 0, to: 7 },
+  { id: "fortnight", from: 8, to: 14 },
+  { id: "month", from: 15, to: 30 },
+  { id: "older", from: 31, to: null },
+] as const;
+export type HomeAge = (typeof homeAges)[number]["id"];
+
+export interface AgeRow {
+  age: (typeof homeAges)[number];
+  /** The work orders this row counts and opens, oldest first. */
+  jobs: AgedOrder[];
+  /** Shares of the longest bar in the whole backlog, so a split keeps the scale. */
+  highShare: number;
+  otherShare: number;
+}
+
+const inAge =
+  ({ from, to }: AgeRow["age"]) =>
+  ({ days }: AgedOrder) =>
+    days >= from && (to === null || days <= to);
+
+/** Every age in order, an empty one included. */
+export function ageRows(
+  aged: readonly AgedOrder[],
+  split: BacklogSplit,
+): AgeRow[] {
+  const longest = Math.max(
+    1,
+    ...homeAges.map((age) => aged.filter(inAge(age)).length),
+  );
+  const kept = new Set(
+    splitBacklog(
+      aged.map(({ order }) => order),
+      split,
+    ),
+  );
+  return homeAges.map((age) => {
+    const jobs = aged.filter((job) => inAge(age)(job) && kept.has(job.order));
+    const high = jobs.filter(({ order }) => isHighPriority(order)).length;
+    return {
+      age,
+      jobs,
+      highShare: high / longest,
+      otherShare: (jobs.length - high) / longest,
+    };
+  });
+}
+
+/** The work orders beside the ages: one age's own, or every one, unknown ages last. */
+export function listedBacklog(
+  { aged, unknown }: ReturnType<typeof agedBacklog>,
+  split: BacklogSplit,
+  age: HomeAge | null,
+): { order: BacklogOrder; days: number | null }[] {
+  const open = ageRows(aged, split).find((row) => row.age.id === age);
+  if (open) return open.jobs;
+  const kept = new Set(
+    splitBacklog([...aged.map(({ order }) => order), ...unknown], split),
+  );
+  return [
+    ...aged.filter(({ order }) => kept.has(order)),
+    ...unknown
+      .filter((order) => kept.has(order))
+      .map((order) => ({ order, days: null })),
+  ];
+}
 
 const MAX_SINGLE_TILES = 60;
 const SHARE_TILES = 20;

@@ -2,7 +2,6 @@ import { t } from "@hum/i18n/web";
 import {
   type Backlog,
   type BacklogChange,
-  type BacklogOrder,
   backlogAssetText,
   backlogJudgement,
   backlogMeasureTexts,
@@ -16,7 +15,7 @@ import {
   siteDayTime,
   type WorkOrder,
 } from "@hum/session";
-import { type CSSProperties, useRef, useState } from "react";
+import { type CSSProperties, useState } from "react";
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -24,7 +23,6 @@ import {
 import { writeSignal } from "../api-call.ts";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
-import { codeOf } from "../work-orders-model.ts";
 import {
   HomeCard,
   type HomeContext,
@@ -34,12 +32,13 @@ import {
   SlotBody,
 } from "./HomeParts.tsx";
 import {
-  type AgedOrder,
-  ageBar,
+  type AgeRow,
   agedBacklog,
+  ageRows,
   type BacklogSplit,
-  barAfterKey,
+  type HomeAge,
   isHighPriority,
+  listedBacklog,
   pmTiles,
   splitBacklog,
 } from "./home-model.ts";
@@ -49,89 +48,56 @@ import { useController, useStore } from "./useHome.ts";
 const FIRST_JOBS = 4;
 
 const daysText = (days: number) => t("web.home.age.days", { count: days });
-const openText = (days: number) => t("web.home.age.daysOpen", { count: days });
+const ageText = ({ from, to }: AgeRow["age"]) =>
+  to === null
+    ? t("web.reports-overview.ageOver", { days: from - 1 })
+    : t("web.reports-overview.ageDays", { from, to });
 
-/** A bar for each job, oldest first. Arrow keys move between them; Tab passes them once. */
-function AgeBars({
-  jobs,
-  oldest,
-  onOpen,
+/** A row for each age: its bar, its exact count, and a press that lists its work orders. */
+export function AgeRows({
+  rows,
+  chosen,
+  onChoose,
 }: {
-  jobs: readonly AgedOrder[];
-  /** The oldest age in the whole backlog, so a split keeps the same scale. */
-  oldest: number;
-  onOpen: ((id: string) => void) | undefined;
+  rows: readonly AgeRow[];
+  chosen: HomeAge | null;
+  /** Null once the chosen age is pressed again. */
+  onChoose: (age: HomeAge | null) => void;
 }) {
-  const [active, setActive] = useState<string | null>(null);
-  const [stop, setStop] = useState<string | null>(null);
-  const bars = useRef<HTMLFieldSetElement>(null);
-  const read = jobs.find(({ order }) => order.id === active);
-  const [first] = jobs;
-  const last = jobs.at(-1);
-  if (!first || !last) return null;
-  const tabStop = jobs.some(({ order }) => order.id === stop)
-    ? stop
-    : first.order.id;
   return (
-    <>
-      <fieldset
-        ref={bars}
-        className="home-bars"
-        aria-label={t("web.home.backlog.byAge")}
-      >
-        {jobs.map(({ order, days }, at) => (
+    <ul className="home-ages" aria-label={t("web.reports-overview.byAge")}>
+      {rows.map(({ age, jobs, highShare, otherShare }) => (
+        <li key={age.id}>
           <button
-            key={order.id}
             type="button"
-            tabIndex={order.id === tabStop ? 0 : -1}
-            data-high={isHighPriority(order) || undefined}
-            data-dim={(read && order.id !== active) || undefined}
-            aria-label={t("web.home.backlog.jobBar", {
-              code: codeOf(order),
-              title: order.title,
-              priority: order.priority,
-              count: days,
-            })}
-            onPointerEnter={() => setActive(order.id)}
-            onPointerLeave={() => setActive(null)}
-            onFocus={() => {
-              setActive(order.id);
-              setStop(order.id);
-            }}
-            onBlur={() => setActive(null)}
-            onKeyDown={(event) => {
-              const to = barAfterKey(event.key, at, jobs.length);
-              if (to === null) return;
-              event.preventDefault();
-              const next = bars.current?.children[to];
-              if (next instanceof HTMLElement) next.focus();
-            }}
-            onClick={() => onOpen?.(order.id)}
+            className="home-row home-age"
+            aria-current={age.id === chosen ? "true" : undefined}
+            onClick={() => onChoose(age.id === chosen ? null : age.id)}
           >
-            <span
-              style={{ "--home-bar": ageBar(days, oldest) } as CSSProperties}
-            />
+            <span className="home-age-name">{ageText(age)}</span>
+            <span className="home-age-bar" aria-hidden="true">
+              {highShare > 0 ? (
+                <i
+                  data-mark="on"
+                  style={{ "--home-bar": highShare } as CSSProperties}
+                />
+              ) : null}
+              {otherShare > 0 ? (
+                <i
+                  data-mark="other"
+                  style={{ "--home-bar": otherShare } as CSSProperties}
+                />
+              ) : null}
+            </span>
+            <strong>{jobs.length}</strong>
           </button>
-        ))}
-      </fieldset>
-      <p className="home-readout" aria-hidden="true">
-        {read ? (
-          <>
-            <b>{daysText(read.days)}</b>
-            <span>{read.order.title}</span>
-          </>
-        ) : (
-          <>
-            <span>{openText(first.days)}</span>
-            {jobs.length > 1 ? <span>{openText(last.days)}</span> : null}
-          </>
-        )}
-      </p>
-    </>
+        </li>
+      ))}
+    </ul>
   );
 }
 
-/** Every open job by age, beside the oldest ones. */
+/** Four ages of open work, beside the oldest work orders or the chosen age's. */
 export function BacklogAges({
   backlog,
   change,
@@ -150,16 +116,18 @@ export function BacklogAges({
   onAsk: (() => void) | undefined;
 }) {
   const [split, setSplit] = useState<BacklogSplit>("all");
+  const [chosen, setChosen] = useState<HomeAge | null>(null);
   const [every, setEvery] = useState(false);
   const { orders } = backlog;
   const all = agedBacklog(orders, records ?? [], context.timeZone, context.now);
-  const kept = new Set(splitBacklog(orders, split));
-  const aged = all.aged.filter(({ order }) => kept.has(order));
-  const unknown = all.unknown.filter((order) => kept.has(order));
-  const listed: { order: BacklogOrder; days: number | null }[] = [
-    ...aged,
-    ...unknown.map((order) => ({ order, days: null })),
-  ];
+  const unknown = splitBacklog(all.unknown, split);
+  const rows = all.aged.length > 0 ? ageRows(all.aged, split) : [];
+  const open = rows.find(({ age }) => age.id === chosen);
+  const listed = listedBacklog(all, split, open?.age.id ?? null);
+  const choose = (age: HomeAge | null) => {
+    setChosen(age);
+    setEvery(false);
+  };
   const shown = every ? listed : listed.slice(0, FIRST_JOBS);
   const high = splitBacklog(orders, "high").length;
   const limits = backlogTargetLines(
@@ -229,14 +197,14 @@ export function BacklogAges({
             {t("web.home.backlog.other", { count: orders.length - high })}
           </SegmentedControlItem>
         </SegmentedControl>
-        {aged.length > 0 ? (
+        {rows.length > 0 ? (
           <>
-            <AgeBars
-              jobs={aged}
-              oldest={all.aged[0]?.days ?? 0}
-              onOpen={context.openOrder}
+            <AgeRows
+              rows={rows}
+              chosen={open?.age.id ?? null}
+              onChoose={choose}
             />
-            <p className="home-key" aria-hidden="true">
+            <p className="home-key">
               <span data-mark="on">{t("web.home.backlog.keyHigh")}</span>
               <span data-mark="other">{t("web.home.backlog.keyOther")}</span>
             </p>
@@ -259,7 +227,7 @@ export function BacklogAges({
         ) : null}
       </div>
       <div className="home-oldest">
-        <h3>{t("web.home.backlog.oldest")}</h3>
+        <h3>{open ? ageText(open.age) : t("web.home.backlog.oldest")}</h3>
         {listed.length === 0 ? (
           <Quiet>
             {orders.length === 0
@@ -299,6 +267,11 @@ export function BacklogAges({
               ? t("web.home.showFewer")
               : t("web.home.showAll", { count: listed.length })}
           </button>
+        ) : null}
+        {open ? (
+          <LinkButton onClick={() => choose(null)}>
+            {t("web.home.backlog.oldest")}
+          </LinkButton>
         ) : null}
       </div>
     </div>
