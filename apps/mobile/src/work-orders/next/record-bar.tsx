@@ -1,6 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import { spokenText } from "@hum/session";
-import { nextPhoneSizes, nextPhoneType, spacing } from "@hum/tokens";
+import { phoneSizes, phoneType, spacing } from "@hum/tokens";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { useSafeWidth, useTopInset } from "../../shell/frame";
@@ -48,7 +48,7 @@ export function RecordCode({
   return (
     <HumText
       type="body"
-      text={nextPhoneType[platform].status}
+      text={phoneType[platform].status}
       mono={given}
       color={given ? colors.textSecondary : colors.textMuted}
       accessibilityLabel={spokenText(code)}
@@ -88,7 +88,7 @@ export function RecordBar({
         {
           gap: recordBarControls.gap,
           paddingTop: topInset,
-          minHeight: topInset + nextPhoneSizes.recordBar[platform],
+          minHeight: topInset + phoneSizes.recordBar[platform],
           paddingLeft: at.padX,
           paddingRight: at.padX + at.endPad,
         },

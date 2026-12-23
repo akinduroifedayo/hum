@@ -1,5 +1,5 @@
 import { spokenText } from "@hum/session";
-import { nextPhoneSizes, radius, spacing } from "@hum/tokens";
+import { phoneSizes, radius, spacing } from "@hum/tokens";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
@@ -124,7 +124,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  nextArea: { borderWidth: 1, borderRadius: nextPhoneSizes.check.buttonRadius },
+  nextArea: { borderWidth: 1, borderRadius: phoneSizes.check.buttonRadius },
   // Text taller than the box is pushed up and clipped at the top, so the
   // newest line stays on the bottom; the fade shows only once it overflows.
   words: { justifyContent: "flex-end", overflow: "hidden" },

@@ -40,8 +40,8 @@ import {
 } from "@hum/session";
 import {
   nativeFontFamilies,
-  nextPhoneSizes,
-  nextPhoneType,
+  phoneSizes,
+  phoneType,
   radius,
   spacing,
 } from "@hum/tokens";
@@ -638,9 +638,7 @@ export function CloseOutSheet({
                 <View style={styles.titleRow}>
                   <HumText
                     type="title-page"
-                    text={
-                      next ? nextPhoneType[platform].recordTitle : undefined
-                    }
+                    text={next ? phoneType[platform].recordTitle : undefined}
                     color={colors.textPrimary}
                     accessibilityRole="header"
                   >
@@ -1057,11 +1055,11 @@ function useNextField() {
   const { colors, platform, look } = useShell();
   return look === "next"
     ? {
-        ...nextPhoneType[platform].fact,
+        ...phoneType[platform].fact,
         lineHeight: undefined,
         backgroundColor: colors.surface,
         borderColor: colors.controlLine,
-        borderRadius: nextPhoneSizes.check.buttonRadius,
+        borderRadius: phoneSizes.check.buttonRadius,
       }
     : null;
 }
@@ -1282,7 +1280,7 @@ function PickRow({
             type="body-large"
             text={
               next
-                ? nextPhoneType[platform][row.value ? "rowTitle" : "fact"]
+                ? phoneType[platform][row.value ? "rowTitle" : "fact"]
                 : undefined
             }
             color={
@@ -1713,7 +1711,7 @@ function PickListScreen({
           <View style={styles.header}>
             <HumText
               type="title-page"
-              text={next ? nextPhoneType[platform].recordTitle : undefined}
+              text={next ? phoneType[platform].recordTitle : undefined}
               color={colors.textPrimary}
               accessibilityRole="header"
             >
@@ -1890,7 +1888,7 @@ export function ConfirmForScreen({
               <View style={styles.header}>
                 <HumText
                   type="title-page"
-                  text={next ? nextPhoneType[platform].recordTitle : undefined}
+                  text={next ? phoneType[platform].recordTitle : undefined}
                   color={colors.textPrimary}
                   accessibilityRole="header"
                 >
@@ -2183,7 +2181,7 @@ function SummaryRows({
         >
           <HumText
             type="body"
-            text={next ? nextPhoneType[platform].rowMeta : undefined}
+            text={next ? phoneType[platform].rowMeta : undefined}
             color={colors.textSecondary}
             style={large ? undefined : styles.summaryLabel}
           >
@@ -2192,7 +2190,7 @@ function SummaryRows({
           <View style={next ? null : styles.fill}>
             <HumText
               type="body-large"
-              text={next ? nextPhoneType[platform].rowTitle : undefined}
+              text={next ? phoneType[platform].rowTitle : undefined}
               color={colors.textPrimary}
             >
               {row.value}
@@ -2442,7 +2440,7 @@ export function CloseOutAiProposal({
                   </HumText>
                   <HumText
                     type="body-large"
-                    text={next ? nextPhoneType[platform].rowTitle : undefined}
+                    text={next ? phoneType[platform].rowTitle : undefined}
                     color={colors.textPrimary}
                   >
                     {value}
@@ -2932,17 +2930,17 @@ const styles = StyleSheet.create({
   summaryRow: { flexDirection: "row", gap: spacing.md },
   summaryRowStacked: { flexDirection: "column", gap: spacing.unit },
   summaryLabel: { width: 96 },
-  nextBox: { borderWidth: 1, borderRadius: nextPhoneSizes.card.radius },
+  nextBox: { borderWidth: 1, borderRadius: phoneSizes.card.radius },
   nextBlock: {
     borderWidth: 1,
-    borderRadius: nextPhoneSizes.panel.radius,
-    padding: nextPhoneSizes.panel.padding,
+    borderRadius: phoneSizes.panel.radius,
+    padding: phoneSizes.panel.padding,
   },
   nextTyped: {
     fontFamily: nativeFontFamilies.sans,
     minHeight: 48,
     borderWidth: 1,
-    borderRadius: nextPhoneSizes.check.buttonRadius,
+    borderRadius: phoneSizes.check.buttonRadius,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
   },
@@ -2954,7 +2952,7 @@ const styles = StyleSheet.create({
   nextSummaryTop: { marginTop: -spacing.md },
   nextSummaryRow: { gap: 2, paddingVertical: spacing.md },
   nextOffer: {
-    marginHorizontal: -nextPhoneSizes.panel.padding,
-    paddingHorizontal: nextPhoneSizes.panel.padding,
+    marginHorizontal: -phoneSizes.panel.padding,
+    paddingHorizontal: phoneSizes.panel.padding,
   },
 });

@@ -8,8 +8,8 @@ import {
 } from "@hum/session";
 import {
   type NativePlatform,
-  nextPhoneSizes,
-  nextPhoneType,
+  phoneSizes,
+  phoneType,
   spacing,
 } from "@hum/tokens";
 import { askTriggerSize } from "../../ask/session.ts";
@@ -37,7 +37,7 @@ export const recordBarControls = {
   gap: spacing.sm,
   sections: 48,
   ios: {
-    padX: nextPhoneSizes.sidePadding,
+    padX: phoneSizes.sidePadding,
     endPad: 0,
     back: frostedBack.height,
     more: frostedBack.height,
@@ -93,7 +93,7 @@ export function recordBarFit({
     code === null || fontScale >= largeTextScale
       ? Number.POSITIVE_INFINITY
       : code.length *
-        nextPhoneType[platform].status.fontSize *
+        phoneType[platform].status.fontSize *
         monoAdvance *
         fontScale;
   const holdsId = (fit: PillFit) =>

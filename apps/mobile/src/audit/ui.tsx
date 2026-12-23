@@ -9,7 +9,7 @@ import {
   humMarkTiles,
   spokenText,
 } from "@hum/session";
-import { nextPhoneSizes, radius, spacing } from "@hum/tokens";
+import { phoneSizes, radius, spacing } from "@hum/tokens";
 import {
   Fragment,
   type ReactNode,
@@ -870,9 +870,7 @@ export function Chip({
         },
         next && {
           borderRadius:
-            platform === "ios"
-              ? radius.pill
-              : nextPhoneSizes.check.buttonRadius,
+            platform === "ios" ? radius.pill : phoneSizes.check.buttonRadius,
           backgroundColor: chosen ? colors.focusBg : colors.surface,
           borderColor: chosen ? colors.focus : colors.controlLine,
         },
@@ -887,7 +885,7 @@ export function Chip({
         style={[
           styles.chipBody,
           wrap && styles.shrink,
-          next && { minHeight: nextPhoneSizes.target[platform] },
+          next && { minHeight: phoneSizes.target[platform] },
         ]}
       >
         {icon ? <Icon name={icon} size={14} color={ink} /> : null}
@@ -1604,7 +1602,7 @@ const styles = StyleSheet.create({
   flush: { paddingHorizontal: 0 },
   bleed: { marginHorizontal: -spacing.lg },
   nextCarried: {
-    paddingHorizontal: nextPhoneSizes.panel.padding,
+    paddingHorizontal: phoneSizes.panel.padding,
     paddingTop: spacing.md,
   },
   fill: { flex: 1 },

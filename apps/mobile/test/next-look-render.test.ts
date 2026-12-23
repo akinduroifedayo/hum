@@ -3,8 +3,7 @@ import { describe, it } from "node:test";
 import {
   humTheme,
   type NativePlatform,
-  nextPhoneColors,
-  nextPhoneType,
+  phoneType,
   type Scheme,
   themeForScheme,
 } from "@hum/tokens";
@@ -23,7 +22,7 @@ const nextShell = (platform: NativePlatform, scheme: Scheme) => ({
   scheme,
   fontScale: 1,
   motion: { pressScale: 0.97 },
-  colors: nextPhoneColors(scheme),
+  colors: humTheme[scheme],
 });
 
 function draw(
@@ -52,7 +51,7 @@ function draw(
     name,
     {
       useShell: () => shell,
-      useNextShell: () => ({ ...shell, type: nextPhoneType[platform] }),
+      useNextShell: () => ({ ...shell, type: phoneType[platform] }),
       ...extra,
     },
   )
@@ -109,7 +108,7 @@ describe("the look providers", () => {
   it("gives the new look, today's while it is not on, and today's again inside", () => {
     const next = provided("NextLook", "today", { built: true });
     assert.equal(next?.look, "next");
-    assert.deepEqual(next?.colors, nextPhoneColors("light"));
+    assert.deepEqual(next?.colors, humTheme.light);
     // Home shares the Work tab's provider, with `on` false.
     const home = provided("NextLook", "today", { built: true, on: false });
     assert.equal(home?.look, "today");
@@ -148,7 +147,7 @@ describe("the new look's pinned bar", () => {
           },
         );
         const style = styleOf(drawn.parts.at(-2));
-        const { surface, hairline } = nextPhoneColors(scheme);
+        const { surface, hairline } = humTheme[scheme];
         assert.equal(style.backgroundColor, surface);
         assert.equal(style.borderTopWidth, 1);
         assert.equal(style.borderTopColor, hairline);
@@ -195,7 +194,7 @@ describe("the new look's button", () => {
       assert.equal(held.icon, "lock");
       assert.equal(
         held.style.backgroundColor,
-        lockedButton(nextPhoneColors(scheme)).backgroundColor,
+        lockedButton(humTheme[scheme]).backgroundColor,
       );
       assert.equal(held.style.opacity, undefined);
       assert.equal(typeof held.press.props.onPress, "function");
@@ -284,7 +283,7 @@ describe("the new look's kit", () => {
 
   it("outlines the navy running card only in dark", () => {
     for (const scheme of schemes) {
-      const colors = nextPhoneColors(scheme);
+      const colors = humTheme[scheme];
       const drawn = draw(kit, "RailCard", { children: null }, { scheme });
       const style = styleOf(drawn.parts.find((p) => p.type === "View"));
       assert.equal(style.backgroundColor, colors.railBg);

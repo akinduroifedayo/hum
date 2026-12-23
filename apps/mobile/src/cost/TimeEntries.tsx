@@ -5,7 +5,7 @@ import {
   spokenText,
   type TimeCategory,
 } from "@hum/session";
-import { nextPhoneSizes, radius, spacing } from "@hum/tokens";
+import { phoneSizes, radius, spacing } from "@hum/tokens";
 import { useEffect, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
@@ -513,8 +513,8 @@ const styles = StyleSheet.create({
   },
   nextRow: {
     gap: 2,
-    paddingHorizontal: nextPhoneSizes.panel.padding,
-    paddingVertical: nextPhoneSizes.row.paddingVertical,
+    paddingHorizontal: phoneSizes.panel.padding,
+    paddingVertical: phoneSizes.row.paddingVertical,
   },
   nextLine: { alignItems: "flex-start", gap: spacing.md },
   rowLine: { flexDirection: "row", alignItems: "center", gap: spacing.sm },

@@ -1,6 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import { type HoldReason, holdReasonIconOf, spokenText } from "@hum/session";
-import { nextPhoneSizes, spacing } from "@hum/tokens";
+import { phoneSizes, spacing } from "@hum/tokens";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { TextButton } from "../../auth/ui";
@@ -382,7 +382,7 @@ const styles = StyleSheet.create({
   words: { flex: 1, gap: 2 },
   shrink: { flexShrink: 1 },
   note: { marginTop: spacing.unit },
-  block: { padding: nextPhoneSizes.panel.padding, gap: spacing.unit },
+  block: { padding: phoneSizes.panel.padding, gap: spacing.unit },
   person: { alignItems: "flex-start" },
   actions: { flexDirection: "row", gap: spacing.sm },
   action: { flexGrow: 1 },

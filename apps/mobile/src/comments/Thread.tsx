@@ -31,8 +31,8 @@ import type { DeviceStore, MediaItem } from "@hum/sync/device";
 import {
   nativeFontFamilies,
   nativeTextStyle,
-  nextPhoneSizes,
-  nextPhoneType,
+  phoneSizes,
+  phoneType,
   radius,
   spacing,
 } from "@hum/tokens";
@@ -365,7 +365,7 @@ export function PhoneCommentRow({
   focused?: boolean;
 }) {
   const { colors, look, platform } = useShell();
-  const text = look === "next" ? nextPhoneType[platform].fact : undefined;
+  const text = look === "next" ? phoneType[platform].fact : undefined;
   const own = comment.author.id === thread.viewer.id && thread.mayWrite;
   const mayEdit =
     own && comment.mayEdit && (!comment.toRequester || thread.mayMessage);
@@ -1223,7 +1223,7 @@ const styles = StyleSheet.create({
   nextWrite: { paddingVertical: spacing.sm },
   nextInput: {
     fontFamily: nativeFontFamilies.sans,
-    borderRadius: nextPhoneSizes.check.buttonRadius,
+    borderRadius: phoneSizes.check.buttonRadius,
     padding: spacing.md,
   },
   nextPick: { marginTop: spacing.sm },

@@ -17,7 +17,7 @@ import {
   stockDifference,
   stockQuantity,
 } from "@hum/session";
-import { nextPhoneSizes, nextPhoneType, spacing } from "@hum/tokens";
+import { phoneSizes, phoneType, spacing } from "@hum/tokens";
 import { useEffect, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
@@ -887,7 +887,7 @@ function MovementSheet({
     styles.field,
     { borderColor: colors.textSecondary, color: colors.textPrimary },
     look === "next" && [
-      nextPhoneType[platform].fact,
+      phoneType[platform].fact,
       styles.nextField,
       {
         borderColor: colors.controlLine,
@@ -1441,12 +1441,12 @@ const styles = StyleSheet.create({
   quantity: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   nextIssue: {
     gap: spacing.unit,
-    paddingHorizontal: nextPhoneSizes.panel.padding,
-    paddingVertical: nextPhoneSizes.row.paddingVertical,
+    paddingHorizontal: phoneSizes.panel.padding,
+    paddingVertical: phoneSizes.row.paddingVertical,
   },
   nextField: {
     borderWidth: 1,
-    borderRadius: nextPhoneSizes.check.buttonRadius,
+    borderRadius: phoneSizes.check.buttonRadius,
   },
   nextHeader: { flexDirection: "row", alignItems: "center" },
   nextTitle: { flex: 1 },

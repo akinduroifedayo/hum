@@ -2,8 +2,8 @@ import { spokenText } from "@hum/session";
 import {
   disabledOpacity,
   humTheme,
-  nextPhoneSizes,
-  nextPhoneType,
+  phoneSizes,
+  phoneType,
   radius,
   shadows,
   spacing,
@@ -577,7 +577,7 @@ export function PageTitle({
     <HumText
       ref={ref}
       type="title-page"
-      text={look === "next" ? nextPhoneType[platform].recordTitle : undefined}
+      text={look === "next" ? phoneType[platform].recordTitle : undefined}
       color={colors.textPrimary}
       maxScale={maxScale}
       accessibilityRole="header"
@@ -784,7 +784,7 @@ function Bar({
           ? {
               paddingTop: topInset + (ios ? 0 : spacing.unit),
               paddingBottom: ios ? 0 : spacing.unit,
-              minHeight: topInset + nextPhoneSizes.recordBar[platform],
+              minHeight: topInset + phoneSizes.recordBar[platform],
             }
           : { paddingTop: topInset + (ios ? 0 : spacing.sm) },
       ]}
@@ -1165,7 +1165,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.sheet,
   },
   nextBanner: {
-    borderRadius: nextPhoneSizes.card.radius,
+    borderRadius: phoneSizes.card.radius,
   },
   snackbar: {
     position: "absolute",

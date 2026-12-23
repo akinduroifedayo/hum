@@ -1,6 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import { spokenText } from "@hum/session";
-import { iconSize, nextPhoneSizes, radius, spacing } from "@hum/tokens";
+import { iconSize, phoneSizes, radius, spacing } from "@hum/tokens";
 import { type ReactNode, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import {
@@ -51,8 +51,8 @@ function Choice({
       style={[
         styles.choice,
         {
-          minHeight: nextPhoneSizes.target[platform],
-          borderRadius: ios ? radius.pill : nextPhoneSizes.check.buttonRadius,
+          minHeight: phoneSizes.target[platform],
+          borderRadius: ios ? radius.pill : phoneSizes.check.buttonRadius,
           borderColor: on ? colors.focus : colors.hairlineStrong,
           backgroundColor: on ? colors.focusBg : colors.surface,
         },
@@ -183,7 +183,7 @@ export function WorkFilterSheet({
                       }
                       style={[
                         styles.clear,
-                        { minHeight: nextPhoneSizes.target[platform] },
+                        { minHeight: phoneSizes.target[platform] },
                       ]}
                     >
                       <HumText

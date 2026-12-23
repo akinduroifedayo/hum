@@ -1,4 +1,4 @@
-import { iconSize, nextPhoneSizes, spacing } from "@hum/tokens";
+import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { Icon, type IconName } from "../../shell/icons";
@@ -147,7 +147,7 @@ export function SyncState({
     <Press
       label={label}
       onPress={onPress}
-      style={[styles.reason, { minHeight: nextPhoneSizes.target[platform] }]}
+      style={[styles.reason, { minHeight: phoneSizes.target[platform] }]}
     >
       {line}
     </Press>
@@ -160,8 +160,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "flex-start",
     gap: spacing.md,
-    paddingHorizontal: nextPhoneSizes.panel.padding,
-    paddingVertical: nextPhoneSizes.row.paddingVertical,
+    paddingHorizontal: phoneSizes.panel.padding,
+    paddingVertical: phoneSizes.row.paddingVertical,
   },
   // As wide as the person's circle, so both marks share one column.
   mark: { width: 36, alignItems: "center", justifyContent: "center" },

@@ -3,7 +3,7 @@ import { spokenText } from "@hum/session";
 import {
   iconSize,
   nativeFontFamilies,
-  nextPhoneSizes,
+  phoneSizes,
   radius,
   spacing,
 } from "@hum/tokens";
@@ -62,7 +62,7 @@ function Tool({
   onPress: () => void;
 }) {
   const { colors, platform } = useNextShell();
-  const size = nextPhoneSizes.target[platform];
+  const size = phoneSizes.target[platform];
   return (
     <Press
       label={label}
@@ -100,7 +100,7 @@ function Search({
 }) {
   const { colors, platform } = useNextShell();
   const [focused, setFocused] = useState(false);
-  const size = nextPhoneSizes.target[platform];
+  const size = phoneSizes.target[platform];
   return (
     <View
       style={[
@@ -247,7 +247,7 @@ function FilterChip({
     <Press
       label={t("mobile.next.list.remove", { filter: label })}
       onPress={onRemove}
-      hitSlop={(nextPhoneSizes.target[platform] - chip.height) / 2}
+      hitSlop={(phoneSizes.target[platform] - chip.height) / 2}
       style={[styles.chip, { backgroundColor: colors.focusBg }]}
     >
       <HumText
@@ -330,8 +330,8 @@ function LoadingRows() {
         style={[
           bone,
           {
-            height: nextPhoneSizes.tabs.height[platform],
-            borderRadius: nextPhoneSizes.tabs.radius,
+            height: phoneSizes.tabs.height[platform],
+            borderRadius: phoneSizes.tabs.radius,
           },
         ]}
       />
@@ -344,7 +344,7 @@ function LoadingRows() {
               {
                 borderBottomColor: colors.hairline,
                 height:
-                  nextPhoneSizes.row.paddingVertical * 2 +
+                  phoneSizes.row.paddingVertical * 2 +
                   (type.rowTitle.lineHeight + 26) * fontScale +
                   1,
               },
@@ -463,7 +463,7 @@ export function NextWorkList({
           style={[
             styles.tools,
             // The last icon, not its target, ends on the margin.
-            { marginRight: (toolIcon - nextPhoneSizes.target[platform]) / 2 },
+            { marginRight: (toolIcon - phoneSizes.target[platform]) / 2 },
           ]}
         >
           {onOpenWeek ? (
@@ -473,10 +473,7 @@ export function NextWorkList({
               )}
               largeContentTitle={t("mobile.workQueue.week")}
               onPress={onOpenWeek}
-              style={[
-                styles.week,
-                { minHeight: nextPhoneSizes.target[platform] },
-              ]}
+              style={[styles.week, { minHeight: phoneSizes.target[platform] }]}
             >
               <Icon
                 name="calendar"
@@ -674,7 +671,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     paddingLeft: spacing.md,
     borderWidth: 1,
-    borderRadius: nextPhoneSizes.tabs.radius,
+    borderRadius: phoneSizes.tabs.radius,
     marginBottom: spacing.md,
   },
   input: {
@@ -727,9 +724,9 @@ const styles = StyleSheet.create({
   notice: { gap: spacing.lg, marginTop: spacing.xl },
   problem: {
     marginTop: spacing.sm,
-    padding: nextPhoneSizes.panel.padding,
+    padding: phoneSizes.panel.padding,
     borderWidth: 1,
-    borderRadius: nextPhoneSizes.card.radius,
+    borderRadius: phoneSizes.card.radius,
   },
   noticeWords: { gap: spacing.unit },
   noticeAction: { alignSelf: "flex-start", paddingHorizontal: spacing.lg },
@@ -737,7 +734,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: spacing.md,
     borderBottomWidth: 1,
-    paddingLeft: nextPhoneSizes.sidePadding + spacing.sm,
+    paddingLeft: phoneSizes.sidePadding + spacing.sm,
   },
   bone: { height: 12, borderRadius: radius.sm },
 });

@@ -2,7 +2,7 @@ import { t } from "@hum/i18n/mobile";
 import { spokenText, workOrderStatusLabels } from "@hum/session";
 import {
   iconSize,
-  nextPhoneSizes,
+  phoneSizes,
   radius,
   spacing,
   workOrderStatusIcon,
@@ -211,7 +211,7 @@ export function NextStepCard({
     <View
       style={[
         styles.next,
-        timer && jump && { minHeight: nextPhoneSizes.target[platform] },
+        timer && jump && { minHeight: phoneSizes.target[platform] },
       ]}
     >
       <View style={styles.fillText}>
@@ -386,7 +386,7 @@ function FactBox({
   children: ReactNode;
 }) {
   const { colors, platform } = useNextShell();
-  const { minHeight, tappable } = nextPhoneSizes.fact;
+  const { minHeight, tappable } = phoneSizes.fact;
   return onPress ? (
     <Press
       label={spoken}
@@ -435,7 +435,7 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     gap: spacing.md,
     // Rows on the page start where a card's content does, inside its line.
-    paddingHorizontal: nextPhoneSizes.panel.padding + 1,
+    paddingHorizontal: phoneSizes.panel.padding + 1,
     paddingVertical: 9,
     borderRadius: radius.lg,
   },

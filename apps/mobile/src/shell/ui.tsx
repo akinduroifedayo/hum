@@ -1,17 +1,16 @@
 import { spokenText } from "@hum/session";
 import {
   type HumColors,
+  humTheme,
   type NativePlatform,
   type NativeTypeRole,
-  type NextPhoneColors,
-  type NextPhoneTextStyle,
-  type NextPhoneTypeRole,
   nativeFontFamilies,
   nativeMonoFallback,
   nativeTextStyle,
   nativeTitleMaxScale,
-  nextPhoneColors,
-  nextPhoneType,
+  type PhoneTextStyle,
+  type PhoneTypeRole,
+  phoneType,
   type Scheme,
   spacing,
   themeForScheme,
@@ -71,7 +70,7 @@ export interface TodayShell extends ShellBase {
 
 export interface NextShell extends ShellBase {
   look: "next";
-  colors: NextPhoneColors;
+  colors: HumColors;
 }
 
 /** Checking `look` for "next" also types `colors` as the wider set. */
@@ -126,9 +125,7 @@ export function NextLook({
   return (
     <ShellContext.Provider
       value={
-        on
-          ? { ...shell, look: "next", colors: nextPhoneColors(shell.scheme) }
-          : shell
+        on ? { ...shell, look: "next", colors: humTheme[shell.scheme] } : shell
       }
     >
       {children}
@@ -158,11 +155,11 @@ export function TodayLook({ children }: { children: ReactNode }) {
  * text styles as `type`.
  */
 export function useNextShell(): NextShell & {
-  type: Readonly<Record<NextPhoneTypeRole, NextPhoneTextStyle>>;
+  type: Readonly<Record<PhoneTypeRole, PhoneTextStyle>>;
 } {
   const shell = useShell();
   if (shell.look !== "next") throw new Error("useNextShell outside NextLook");
-  return { ...shell, type: nextPhoneType[shell.platform] };
+  return { ...shell, type: phoneType[shell.platform] };
 }
 
 const ShellStatusContext = createContext<ShellStatus | null>(null);
@@ -238,7 +235,7 @@ export function HumText({
 }: {
   type: NativeTypeRole;
   /** The new look's size and weight, in place of the role's. */
-  text?: NextPhoneTextStyle;
+  text?: PhoneTextStyle;
   color: string;
   /** The mono face. In the new look only a code or an ID takes it. */
   mono?: boolean;
@@ -297,7 +294,7 @@ function TitleWord({
 }: {
   word: string;
   type: ReturnType<typeof titleType>;
-  text?: NextPhoneTextStyle;
+  text?: PhoneTextStyle;
   width: number;
   maxScale: number;
 }) {
@@ -377,7 +374,7 @@ export function LargeTitle({
   const type = titleType(kind);
   const next =
     look === "next"
-      ? nextPhoneType[platform][kind === "root" ? "listTitle" : "recordTitle"]
+      ? phoneType[platform][kind === "root" ? "listTitle" : "recordTitle"]
       : undefined;
   if (fontScale < largeTextScale)
     return (

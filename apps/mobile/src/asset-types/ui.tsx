@@ -4,8 +4,8 @@ import { spokenText } from "@hum/session";
 import {
   assetPicture,
   disabledOpacity,
-  nextPhoneSizes,
-  nextPhoneType,
+  phoneSizes,
+  phoneType,
   radius,
   shadows,
   spacing,
@@ -262,7 +262,7 @@ function CardSection({
           {title ? (
             <HumText
               type="body-large"
-              text={nextPhoneType[platform].rowTitle}
+              text={phoneType[platform].rowTitle}
               color={colors.textPrimary}
               accessibilityRole="header"
               tabular
@@ -682,8 +682,8 @@ export function InfoRow({
   const ios = platform === "ios";
   const next = look === "next";
   const large = fontScale >= largeTextScale;
-  const fact = next ? nextPhoneType[platform].fact : undefined;
-  const { minHeight, tappable } = nextPhoneSizes.fact;
+  const fact = next ? phoneType[platform].fact : undefined;
+  const { minHeight, tappable } = phoneSizes.fact;
   const acts = onPress ?? onLongPress ?? menu;
   const height = next ? (acts ? tappable[platform] : minHeight) : ios ? 56 : 66;
   const body = (
@@ -1800,7 +1800,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   card: {
-    borderRadius: nextPhoneSizes.card.radius,
+    borderRadius: phoneSizes.card.radius,
     borderWidth: 1,
     overflow: "hidden",
   },
@@ -1952,7 +1952,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
   },
-  nextSheetList: { borderRadius: nextPhoneSizes.card.radius, borderWidth: 1 },
+  nextSheetList: { borderRadius: phoneSizes.card.radius, borderWidth: 1 },
   bottomSheet: {
     position: "absolute",
     left: 0,

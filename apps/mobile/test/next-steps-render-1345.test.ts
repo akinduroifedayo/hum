@@ -6,11 +6,7 @@ import * as session from "@hum/session";
 import type { Json, SyncedRow } from "@hum/sync";
 import { DeviceStore, type SyncState } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
-import {
-  type NativePlatform,
-  nextPhoneColors,
-  nextPhoneType,
-} from "@hum/tokens";
+import { humTheme, type NativePlatform, phoneType } from "@hum/tokens";
 import { rowPill } from "../src/locations/copy.ts";
 import { buttonLook, lockedButton } from "../src/primitives.ts";
 import * as checklist from "../src/work-orders/checklist.ts";
@@ -29,7 +25,7 @@ import { frame } from "./yoga-style.ts";
 // Draws the new look's work steps from their shipped source: the checklist
 // over a real device store, the rest from the views their screens build.
 
-const colors = nextPhoneColors("light");
+const colors = humTheme.light;
 const platforms = ["ios", "android"] as const;
 
 interface Look {
@@ -96,7 +92,7 @@ function mounted(
       Fragment: "Fragment",
       isValidElement: (c: unknown) => typeof c === "object" && c !== null,
       useShell: () => shell,
-      useNextShell: () => ({ ...shell, type: nextPhoneType[platform] }),
+      useNextShell: () => ({ ...shell, type: phoneType[platform] }),
       // Measured at the new look's own size, not the role's.
       HumText: (p: Record<string, unknown>) =>
         h("HumText", { ...p, style: [p.text, p.style] }),

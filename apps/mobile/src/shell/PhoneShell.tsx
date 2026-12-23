@@ -23,7 +23,6 @@ import {
   humTheme,
   motion as motionTokens,
   type NativePlatform,
-  nextPhoneColors,
   radius,
   shadows,
   spacing,
@@ -1790,7 +1789,7 @@ function Frame({
   const barHeight = ios || (layout.bar.length > 0 && !rail) ? measuredBar : 0;
   const pageColor = ios || dark ? colors.canvas : colors.surfaceElevated;
   const workNext = nextLookOn && tab === "work";
-  const ground = workNext ? nextPhoneColors(scheme).canvas : pageColor;
+  const ground = workNext ? humTheme[scheme].canvas : pageColor;
 
   const laterBody =
     status.connection === "offline" ? (later?.offlineBody ?? null) : null;

@@ -1,4 +1,4 @@
-import { iconSize, nextPhoneSizes, spacing } from "@hum/tokens";
+import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import { Animated, StyleSheet, View } from "react-native";
 import { Icon } from "../../shell/icons";
 import {
@@ -231,7 +231,7 @@ const styles = StyleSheet.create({
   // Edge to edge, so the tint is; the line and the words keep the margin.
   row: { marginHorizontal: -screenMargin, paddingHorizontal: screenMargin },
   inside: {
-    paddingVertical: nextPhoneSizes.row.paddingVertical,
+    paddingVertical: phoneSizes.row.paddingVertical,
     borderBottomWidth: 1,
   },
   first: { flexDirection: "row", alignItems: "flex-start" },

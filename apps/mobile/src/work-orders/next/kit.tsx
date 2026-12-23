@@ -1,4 +1,4 @@
-import { iconSize, nextPhoneSizes, spacing } from "@hum/tokens";
+import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import { Children, Fragment, isValidElement, type ReactNode } from "react";
 import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import { Segments } from "../../asset-types/ui";
@@ -33,7 +33,7 @@ export function StatusLine({
       <View style={[styles.lineIcon, { height: text.lineHeight * fontScale }]}>
         <Icon
           name={icon}
-          size={line ? nextPhoneSizes.statusIcon : iconSize.compact}
+          size={line ? phoneSizes.statusIcon : iconSize.compact}
           color={color}
         />
       </View>
@@ -114,7 +114,7 @@ export function PanelRow({
   children: ReactNode;
 }) {
   const { colors, platform } = useNextShell();
-  const { minHeight, tappable } = nextPhoneSizes.fact;
+  const { minHeight, tappable } = phoneSizes.fact;
   if (!onPress || label === undefined)
     return <View style={[styles.row, { minHeight }, style]}>{children}</View>;
   return (
@@ -227,14 +227,14 @@ const styles = StyleSheet.create({
   statusText: { flexShrink: 1 },
   strong: { fontWeight: "600" },
   card: {
-    borderRadius: nextPhoneSizes.card.radius,
+    borderRadius: phoneSizes.card.radius,
     borderWidth: 1,
     overflow: "hidden",
   },
   lead: {
-    borderRadius: nextPhoneSizes.panel.radius,
+    borderRadius: phoneSizes.panel.radius,
     borderWidth: 1,
-    padding: nextPhoneSizes.panel.padding,
+    padding: phoneSizes.panel.padding,
     gap: spacing.md,
   },
   line: { height: 1 },
@@ -242,13 +242,13 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.md,
-    paddingHorizontal: nextPhoneSizes.panel.padding,
-    paddingVertical: nextPhoneSizes.row.paddingVertical,
+    paddingHorizontal: phoneSizes.panel.padding,
+    paddingVertical: phoneSizes.row.paddingVertical,
   },
   rail: {
-    borderRadius: nextPhoneSizes.card.radius,
+    borderRadius: phoneSizes.card.radius,
     borderWidth: 1,
-    padding: nextPhoneSizes.panel.padding,
+    padding: phoneSizes.panel.padding,
     gap: spacing.sm,
   },
 });

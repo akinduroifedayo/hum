@@ -1,8 +1,8 @@
 import { spokenText } from "@hum/session";
 import {
   iconSize,
-  type NextPhoneTextStyle,
-  nextPhoneSizes,
+  type PhoneTextStyle,
+  phoneSizes,
   spacing,
 } from "@hum/tokens";
 import { type ReactNode, type Ref, useState } from "react";
@@ -31,8 +31,8 @@ export function useStepType() {
   const size = (
     fontSize: number,
     lineHeight: number,
-    fontWeight: NextPhoneTextStyle["fontWeight"],
-  ): NextPhoneTextStyle => ({ ...type.fact, fontSize, lineHeight, fontWeight });
+    fontWeight: PhoneTextStyle["fontWeight"],
+  ): PhoneTextStyle => ({ ...type.fact, fontSize, lineHeight, fontWeight });
   return {
     ...type,
     /** The step in use. */
@@ -95,7 +95,7 @@ export function StepNote({
       <Lane
         icon={icon}
         color={ink}
-        size={nextPhoneSizes.statusIcon}
+        size={phoneSizes.statusIcon}
         line={type.status.lineHeight}
       />
       <HumText
@@ -676,26 +676,26 @@ const styles = StyleSheet.create({
   words: { flex: 1, gap: 2 },
   card: {
     marginVertical: spacing.sm,
-    borderRadius: nextPhoneSizes.panel.radius,
+    borderRadius: phoneSizes.panel.radius,
     borderWidth: 1,
-    padding: nextPhoneSizes.panel.padding,
+    padding: phoneSizes.panel.padding,
     gap: spacing.md,
   },
   // A row on the page starts where a card's content does, past its line.
-  row: { paddingHorizontal: nextPhoneSizes.panel.padding + 1 },
+  row: { paddingHorizontal: phoneSizes.panel.padding + 1 },
   notes: { gap: spacing.sm },
-  notesRow: { paddingBottom: nextPhoneSizes.row.paddingVertical },
+  notesRow: { paddingBottom: phoneSizes.row.paddingVertical },
   head: { flexDirection: "row", alignItems: "flex-start", gap: spacing.md },
   headRow: {
-    minHeight: nextPhoneSizes.target.android,
-    marginHorizontal: -(nextPhoneSizes.panel.padding + 1),
-    paddingHorizontal: nextPhoneSizes.panel.padding + 1,
-    paddingVertical: nextPhoneSizes.row.paddingVertical,
+    minHeight: phoneSizes.target.android,
+    marginHorizontal: -(phoneSizes.panel.padding + 1),
+    paddingHorizontal: phoneSizes.panel.padding + 1,
+    paddingVertical: phoneSizes.row.paddingVertical,
   },
   pair: { flexDirection: "row", gap: spacing.md },
   answer: {
-    minHeight: nextPhoneSizes.barButton.height,
-    borderRadius: nextPhoneSizes.barButton.radius,
+    minHeight: phoneSizes.barButton.height,
+    borderRadius: phoneSizes.barButton.radius,
     borderWidth: 1.5,
     flexDirection: "row",
     alignItems: "center",
@@ -705,7 +705,7 @@ const styles = StyleSheet.create({
   },
   entry: {
     minHeight: 64,
-    borderRadius: nextPhoneSizes.barButton.radius,
+    borderRadius: phoneSizes.barButton.radius,
     borderWidth: 1,
     paddingHorizontal: spacing.lg,
     flexDirection: "row",
@@ -721,15 +721,15 @@ const styles = StyleSheet.create({
   field: { gap: 6 },
   input: {
     minHeight: 48,
-    borderRadius: nextPhoneSizes.check.buttonRadius,
+    borderRadius: phoneSizes.check.buttonRadius,
     borderWidth: 1,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
   },
   multiline: { minHeight: 88, textAlignVertical: "top" },
   refButton: {
-    minHeight: nextPhoneSizes.check.buttonHeight,
-    borderRadius: nextPhoneSizes.check.buttonRadius,
+    minHeight: phoneSizes.check.buttonHeight,
+    borderRadius: phoneSizes.check.buttonRadius,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
@@ -742,7 +742,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "flex-start",
     gap: spacing.md,
-    paddingHorizontal: nextPhoneSizes.panel.padding,
+    paddingHorizontal: phoneSizes.panel.padding,
     paddingVertical: 15,
   },
   ring: {
@@ -765,8 +765,8 @@ const styles = StyleSheet.create({
   boneRow: {
     flexDirection: "row",
     gap: spacing.md,
-    paddingHorizontal: nextPhoneSizes.panel.padding + 1,
-    paddingVertical: nextPhoneSizes.row.paddingVertical,
+    paddingHorizontal: phoneSizes.panel.padding + 1,
+    paddingVertical: phoneSizes.row.paddingVertical,
   },
   boneMark: { width: iconSize.large, height: 22, borderRadius: 11 },
   boneWords: { flex: 1, gap: spacing.sm },

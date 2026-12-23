@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { t } from "@hum/i18n/mobile";
 import {
+  humTheme,
   type NativePlatform,
-  nextPhoneColors,
-  nextPhoneType,
+  phoneType,
   type Scheme,
 } from "@hum/tokens";
 import { buttonLook } from "../src/primitives.ts";
@@ -46,7 +46,7 @@ function mounted(
     scheme,
     fontScale,
     motion: { pressScale: 0.97 },
-    colors: nextPhoneColors(scheme),
+    colors: humTheme[scheme],
   };
   return mount(
     { platform, fontScale, width, sync: { kind: "synced", ago: "just-now" } },
@@ -59,7 +59,7 @@ function mounted(
       formatPhoneDuration,
       unbroken: (text: string) => text,
       useShell: () => shell,
-      useNextShell: () => ({ ...shell, type: nextPhoneType[platform] }),
+      useNextShell: () => ({ ...shell, type: phoneType[platform] }),
       Animated: { View: "View" },
       // Measured at the new look's own size, not the role's.
       HumText: (p: Record<string, unknown>) =>
@@ -196,7 +196,7 @@ describe("a row in the new look", () => {
 
   it("writes a late day in red, and a cancelled title quietly", () => {
     for (const scheme of schemes) {
-      const colors = nextPhoneColors(scheme);
+      const colors = humTheme[scheme];
       const late = row({ day: { text: "Sun 20 Dec", late: true } }, { scheme });
       const day = textOf(late, "Sun 20 Dec");
       assert.equal(day.props.color, colors.redlineText);
@@ -295,7 +295,7 @@ function page(
     LargeTitle: ({ text, maxScale }: { text: string; maxScale: number }) =>
       h("HumText", {
         type: "body-large",
-        style: nextPhoneType[look.platform ?? "ios"].listTitle,
+        style: phoneType[look.platform ?? "ios"].listTitle,
         maxScale,
         children: text,
       }),
@@ -676,7 +676,7 @@ describe("the shared parts an empty list and an asset row draw", () => {
       scheme,
       fontScale: 1,
       motion: { pressScale: 0.97 },
-      colors: nextPhoneColors(scheme),
+      colors: humTheme[scheme],
     };
     return mount(
       {

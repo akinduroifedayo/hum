@@ -5,7 +5,6 @@ import {
   contrastThreshold,
   humTheme,
   motionFor,
-  nextPhoneColors,
 } from "@hum/tokens";
 import {
   buttonLook,
@@ -64,7 +63,7 @@ describe("shared parts by look", () => {
 
   it("greys a locked button with words that still read", () => {
     for (const scheme of schemes) {
-      const colors = nextPhoneColors(scheme);
+      const colors = humTheme[scheme];
       const locked = lockedButton(colors);
       const look = buttonLook(
         colors,
@@ -88,7 +87,7 @@ describe("shared parts by look", () => {
 
   it("keeps a disabled field readable instead of fading it", () => {
     for (const scheme of schemes) {
-      const colors = nextPhoneColors(scheme);
+      const colors = humTheme[scheme];
       const look = inputLook(colors, "disabled", "next");
       assert.equal(look.opacity, 1);
       assert.ok(
@@ -104,7 +103,7 @@ describe("shared parts by look", () => {
         ["ios", 44],
         ["android", 48],
       ] as const) {
-        const colors = nextPhoneColors(scheme);
+        const colors = humTheme[scheme];
         const look = segmentedLook(colors, scheme, platform, "next");
         assert.equal(look.minHeight, height);
         assert.equal(look.borderRadius, 12);
@@ -145,7 +144,7 @@ describe("the pinned bar by look", () => {
 describe("status colours in the new look", () => {
   it("reads at 4.5:1 on a card and on the page", () => {
     for (const scheme of schemes) {
-      const colors = nextPhoneColors(scheme);
+      const colors = humTheme[scheme];
       assert.equal(statusColor(colors, "on_hold"), colors.amberText);
       assert.equal(statusColor(colors, "in_progress"), colors.textPrimary);
       assert.equal(statusColor(colors, "complete"), colors.clearText);

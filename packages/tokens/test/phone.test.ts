@@ -1,39 +1,24 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  type ColorTokenName,
   type ContrastLevel,
   contrastRatio,
   contrastThreshold,
   humTheme,
-  type NextPhoneColors,
-  nextPhoneColors,
-  nextPhoneSizes,
-  nextPhoneType,
+  phoneSizes,
+  phoneType,
+  railKeyToCssToken,
   resolvedColors,
-  themeKeyToCssToken,
+  type ThemeKey,
 } from "../src/index.ts";
 
-type Key = keyof NextPhoneColors;
 const schemes = ["light", "dark"] as const;
 
-// Where the keys that today's theme doesn't have come from in `tokens.ts`.
-const added: Partial<Record<Key, readonly ["page" | "rail", ColorTokenName]>> =
-  {
-    link: ["page", "link-fg"],
-    headerRule: ["page", "header-rule"],
-    buttonOutline: ["page", "border-strong"],
-    dataLimit: ["page", "data-limit"],
-    railBg: ["page", "rail-bg"],
-    railText: ["rail", "text-primary"],
-    railTextQuiet: ["rail", "nav-fg"],
-    railSelectedBg: ["rail", "tab-current-bg"],
-    railSelectedText: ["rail", "tab-current-fg"],
-    railLine: ["rail", "border-hairline"],
-    railOutline: ["rail", "border-strong"],
-  };
-
-const contrast: { colours: Key[]; on: Key[]; level: ContrastLevel }[] = [
+const contrast: {
+  colours: ThemeKey[];
+  on: ThemeKey[];
+  level: ContrastLevel;
+}[] = [
   {
     colours: [
       "textPrimary",
@@ -61,28 +46,17 @@ const contrast: { colours: Key[]; on: Key[]; level: ContrastLevel }[] = [
   },
 ];
 
-describe("new look on phones", () => {
+describe("the phone theme", () => {
   for (const scheme of schemes) {
-    const colors = nextPhoneColors(scheme);
+    const colors = humTheme[scheme];
 
-    it(`takes every colour from tokens.ts in ${scheme}`, () => {
-      for (const [key, token] of Object.entries(themeKeyToCssToken))
+    it(`takes what sits on navy from the web rail in ${scheme}`, () => {
+      for (const [key, token] of Object.entries(railKeyToCssToken))
         assert.equal(
-          colors[key as Key],
-          resolvedColors(scheme, "page")[token],
+          colors[key as ThemeKey],
+          resolvedColors(scheme, "rail")[token],
           key,
         );
-      for (const [key, [area, token]] of Object.entries(added))
-        assert.equal(
-          colors[key as Key],
-          resolvedColors(scheme, area)[token],
-          key,
-        );
-    });
-
-    it(`has every key today's theme has in ${scheme}`, () => {
-      for (const key of Object.keys(humTheme[scheme]))
-        assert.equal(typeof colors[key as Key], "string", key);
     });
 
     it(`keeps text at 4.5:1 and field outlines at 3:1 in ${scheme}`, () => {
@@ -104,7 +78,7 @@ describe("new look on phones", () => {
       role: "listTitle" | "recordTitle",
     ) => {
       const { fontSize, lineHeight, fontWeight, letterSpacing } =
-        nextPhoneType[platform][role];
+        phoneType[platform][role];
       return [fontSize, lineHeight, fontWeight, letterSpacing?.toFixed(3)];
     };
     assert.deepEqual(title("ios", "listTitle"), [34, 40, "700", "-1.020"]);
@@ -119,8 +93,8 @@ describe("new look on phones", () => {
   });
 
   it("gives each platform its own target and bar height", () => {
-    assert.deepEqual(nextPhoneSizes.recordBar, { ios: 48, android: 56 });
-    assert.deepEqual(nextPhoneSizes.target, { ios: 44, android: 48 });
-    assert.deepEqual(nextPhoneSizes.tabs.height, { ios: 44, android: 48 });
+    assert.deepEqual(phoneSizes.recordBar, { ios: 48, android: 56 });
+    assert.deepEqual(phoneSizes.target, { ios: 44, android: 48 });
+    assert.deepEqual(phoneSizes.tabs.height, { ios: 44, android: 48 });
   });
 });

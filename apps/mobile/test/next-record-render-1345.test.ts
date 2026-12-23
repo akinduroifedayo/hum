@@ -3,10 +3,10 @@ import { describe, it } from "node:test";
 import { t } from "@hum/i18n/mobile";
 import { workOrderStatusLabels } from "@hum/session";
 import {
+  humTheme,
   type NativePlatform,
-  nextPhoneColors,
-  nextPhoneSizes,
-  nextPhoneType,
+  phoneSizes,
+  phoneType,
 } from "@hum/tokens";
 import { buttonLook, dotsAtLineEnd, lockedButton } from "../src/primitives.ts";
 import type { SyncState } from "../src/shell/sync.ts";
@@ -51,7 +51,7 @@ function mounted(
     scheme: "light",
     fontScale,
     motion: { pressScale: 0.97 },
-    colors: nextPhoneColors("light"),
+    colors: humTheme.light,
   };
   // The kits import React's list helpers, which the harness has none of.
   const Children = {
@@ -81,7 +81,7 @@ function mounted(
       Fragment: "Fragment",
       isValidElement: (c: unknown) => typeof c === "object" && c !== null,
       useShell: () => shell,
-      useNextShell: () => ({ ...shell, type: nextPhoneType[platform] }),
+      useNextShell: () => ({ ...shell, type: phoneType[platform] }),
       // Measured at the new look's own size, not the role's.
       HumText: (p: Record<string, unknown>) =>
         h("HumText", { ...p, style: [p.text, p.style] }),
@@ -89,7 +89,7 @@ function mounted(
         h("HumText", {
           type: "body",
           children: p.text,
-          style: nextPhoneType[platform].recordTitle,
+          style: phoneType[platform].recordTitle,
         }),
       // The icon column: its own file sets the width from a constant.
       Lane: (p: { line?: number }) =>
@@ -100,8 +100,8 @@ function mounted(
         h("View", {
           testID: "picture",
           style: {
-            width: nextPhoneSizes.machinePicture.size,
-            height: nextPhoneSizes.machinePicture.size,
+            width: phoneSizes.machinePicture.size,
+            height: phoneSizes.machinePicture.size,
           },
         }),
     },
@@ -211,7 +211,7 @@ describe("the readiness panel", () => {
     const reason = at(saying(drawn, permit.reason));
     assert.equal(reason.x, title.x);
     assert.ok(reason.y >= title.bottom);
-    assert.ok(reason.height > nextPhoneType.ios.checkReason.lineHeight);
+    assert.ok(reason.height > phoneType.ios.checkReason.lineHeight);
     assert.ok(
       reason.right <= at(pressing(drawn, "Mark met, Permit or lockout")).x,
     );
@@ -298,7 +298,7 @@ describe("the record's top bar", () => {
     for (const platform of platforms)
       assert.equal(
         frame(bar({ platform }, null).drawn.root).height,
-        nextPhoneSizes.recordBar[platform],
+        phoneSizes.recordBar[platform],
       );
   });
 
@@ -427,7 +427,7 @@ describe("the record's top", () => {
       for (const label of ["Lead, Dana Reyes", "P2"])
         assert.ok(
           at(pressing(drawn, label)).height >=
-            nextPhoneSizes.fact.tappable[platform],
+            phoneSizes.fact.tappable[platform],
           label,
         );
     }
@@ -465,7 +465,7 @@ describe("Next step while your timer runs", () => {
       assert.ok(inside(stop, time));
       assert.ok(at(time).right < at(stop).x);
       assert.equal(at(stop).height, 48);
-      assert.equal(at(stop).right, 358 - nextPhoneSizes.panel.padding - 1);
+      assert.equal(at(stop).right, 358 - phoneSizes.panel.padding - 1);
     }
   });
 
@@ -475,7 +475,7 @@ describe("Next step while your timer runs", () => {
       const step = pressing(drawn, goTo);
       assert.ok(inside(step, saying(drawn, sentence)));
       assert.ok(!inside(step, saying(drawn, "1 h 20 min")));
-      assert.ok(at(step).height >= nextPhoneSizes.target[platform]);
+      assert.ok(at(step).height >= phoneSizes.target[platform]);
       (step.props.onPress as () => void)();
       (pressing(drawn, "Stop timer").props.onPress as () => void)();
       assert.deepEqual(taps, ["step", "stop"]);
@@ -499,7 +499,7 @@ describe("Next step while your timer runs", () => {
     const drawn = card({}, { fontScale: 2 });
     const stop = at(pressing(drawn, "Stop timer"));
     assert.ok(at(saying(drawn, "1 h 20 min")).bottom <= stop.y);
-    assert.equal(stop.width, 358 - 2 * (nextPhoneSizes.panel.padding + 1));
+    assert.equal(stop.width, 358 - 2 * (phoneSizes.panel.padding + 1));
   });
 
   it("shows neither when the timer isn't this person's to stop", () => {

@@ -1,6 +1,6 @@
 import { t } from "@hum/i18n/session";
 import type { SerialRepairOrder } from "@hum/session";
-import { nextPhoneSizes, spacing } from "@hum/tokens";
+import { phoneSizes, spacing } from "@hum/tokens";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Modal, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -418,8 +418,8 @@ const styles = StyleSheet.create({
   stack: { gap: spacing.sm },
   nextRow: {
     gap: spacing.sm,
-    paddingHorizontal: nextPhoneSizes.panel.padding,
-    paddingVertical: nextPhoneSizes.row.paddingVertical,
+    paddingHorizontal: phoneSizes.panel.padding,
+    paddingVertical: phoneSizes.row.paddingVertical,
   },
   body: { padding: spacing.lg, gap: spacing.sm },
 });

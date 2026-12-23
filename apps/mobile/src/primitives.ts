@@ -6,7 +6,7 @@ import {
   type HumColors,
   type MotionSettings,
   type NativePlatform,
-  nextPhoneSizes,
+  phoneSizes,
   radius,
   type Scheme,
   shadows,
@@ -190,7 +190,7 @@ export function segmentedLook(
 ): SegmentedLook {
   const dark = scheme === "dark";
   if (look === "next") {
-    const { height, radius: corner } = nextPhoneSizes.tabs;
+    const { height, radius: corner } = phoneSizes.tabs;
     const padding = 3;
     return {
       minHeight: height[platform],

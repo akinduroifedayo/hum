@@ -5,7 +5,7 @@ import {
   spokenParts,
   spokenText,
 } from "@hum/session";
-import { nextPhoneSizes, radius, spacing } from "@hum/tokens";
+import { phoneSizes, radius, spacing } from "@hum/tokens";
 import {
   Fragment,
   type ReactNode,
@@ -686,7 +686,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
   },
-  nextGroup: { borderRadius: nextPhoneSizes.card.radius, borderWidth: 1 },
+  nextGroup: { borderRadius: phoneSizes.card.radius, borderWidth: 1 },
   row: { flexDirection: "row" },
   rowLine: { height: StyleSheet.hairlineWidth },
   nextRowLine: { height: 1 },

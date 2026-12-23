@@ -12,8 +12,8 @@ import {
 import {
   controlHeight,
   nativeLift,
-  nextPhoneSizes,
-  nextPhoneType,
+  phoneSizes,
+  phoneType,
   radius,
   spacing,
 } from "@hum/tokens";
@@ -187,7 +187,7 @@ function AssetName({
     <View style={styles.wrap}>
       <HumText
         type="body-large"
-        text={look === "next" ? nextPhoneType[platform].rowTitle : undefined}
+        text={look === "next" ? phoneType[platform].rowTitle : undefined}
         color={muted ? colors.textSecondary : colors.textPrimary}
         style={[styles.strong, styles.shrink]}
       >
@@ -398,9 +398,7 @@ function StatusLine({ checkpoint }: { checkpoint: RouteCheckpoint }) {
       <HumText
         type="body"
         text={
-          next
-            ? nextPhoneType[platform][quiet ? "rowMeta" : "status"]
-            : undefined
+          next ? phoneType[platform][quiet ? "rowMeta" : "status"] : undefined
         }
         tabular={next}
         color={next && quiet ? colors.textSecondary : ink}
@@ -447,7 +445,7 @@ export function CheckpointsScreen({
           >
             <HumText
               type="title-page"
-              text={next ? nextPhoneType[platform].recordTitle : undefined}
+              text={next ? phoneType[platform].recordTitle : undefined}
               color={colors.textPrimary}
               accessibilityRole="header"
             >
@@ -531,7 +529,7 @@ function CheckpointRow({
     <>
       <HumText
         type="body"
-        text={next ? nextPhoneType[platform].fact : undefined}
+        text={next ? phoneType[platform].fact : undefined}
         mono={!next}
         tabular={next}
         color={colors.textSecondary}
@@ -617,7 +615,7 @@ function QueuedNote({
 function LateCardView({ card }: { card: LateCard }) {
   const { colors, look, platform } = useShell();
   if (look === "next") {
-    const type = nextPhoneType[platform];
+    const type = phoneType[platform];
     return (
       <Panel kind="lead">
         <Signal
@@ -845,7 +843,7 @@ export function CheckpointScreen({
               <View style={styles.wrap}>
                 <HumText
                   type="title-page"
-                  text={next ? nextPhoneType[platform].recordTitle : undefined}
+                  text={next ? phoneType[platform].recordTitle : undefined}
                   color={colors.textPrimary}
                   accessibilityRole="header"
                   style={styles.shrink}
@@ -1407,19 +1405,19 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   nextList: {
-    borderRadius: nextPhoneSizes.card.radius,
+    borderRadius: phoneSizes.card.radius,
     borderWidth: 1,
     overflow: "hidden",
   },
   nextLead: {
-    borderRadius: nextPhoneSizes.panel.radius,
+    borderRadius: phoneSizes.panel.radius,
     borderWidth: 1,
-    padding: nextPhoneSizes.panel.padding,
+    padding: phoneSizes.panel.padding,
   },
   nextRow: {
     minHeight: 64,
     alignItems: "flex-start",
-    paddingHorizontal: nextPhoneSizes.panel.padding,
+    paddingHorizontal: phoneSizes.panel.padding,
     paddingVertical: spacing.md,
   },
   nextIconLine: { alignItems: "flex-start" },

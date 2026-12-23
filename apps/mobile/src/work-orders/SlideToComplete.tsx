@@ -1,8 +1,8 @@
 import { spokenText } from "@hum/session";
 import {
   disabledOpacity,
-  nextPhoneSizes,
-  nextPhoneType,
+  phoneSizes,
+  phoneType,
   radius,
   spacing,
 } from "@hum/tokens";
@@ -93,13 +93,13 @@ export function CompleteBar({
         state={{ disabled }}
         style={[
           styles.button,
-          next && { minHeight: nextPhoneSizes.target[platform] },
+          next && { minHeight: phoneSizes.target[platform] },
           disabled && styles.disabled,
         ]}
       >
         <HumText
           type="body"
-          text={next ? nextPhoneType[platform].status : undefined}
+          text={next ? phoneType[platform].status : undefined}
           color={next ? colors.link : colors.textPrimary}
           style={next ? undefined : styles.underline}
         >
@@ -251,7 +251,7 @@ function SlideTrack({
           },
           next && {
             borderColor: colors.controlLine,
-            borderRadius: nextPhoneSizes.barButton.radius,
+            borderRadius: phoneSizes.barButton.radius,
           },
           state === "busy" && styles.disabled,
         ]}

@@ -8,7 +8,7 @@ import {
   waveformFailure,
 } from "@hum/session";
 import type { MediaItem } from "@hum/sync/device";
-import { nextPhoneSizes, radius, spacing } from "@hum/tokens";
+import { phoneSizes, radius, spacing } from "@hum/tokens";
 import {
   RecordingPresets,
   requestRecordingPermissionsAsync,
@@ -405,7 +405,7 @@ export function Attachments({
       : undefined;
   const tileLook = next && [
     styles.nextTile,
-    { borderColor: colors.buttonOutline },
+    { borderColor: colors.hairlineStrong },
   ];
   return (
     <View style={styles.group}>
@@ -1102,12 +1102,12 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
   },
   nextTile: {
-    minHeight: nextPhoneSizes.barButton.height,
+    minHeight: phoneSizes.barButton.height,
     borderWidth: 1,
-    borderRadius: nextPhoneSizes.check.buttonRadius,
+    borderRadius: phoneSizes.check.buttonRadius,
   },
   nextState: { maxWidth: 120 },
-  nextBox: { borderWidth: 1, borderRadius: nextPhoneSizes.card.radius },
+  nextBox: { borderWidth: 1, borderRadius: phoneSizes.card.radius },
   dot: { width: 10, height: 10, borderRadius: radius.pill },
   thumbs: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   thumbSlot: { gap: spacing.unit, alignItems: "flex-start" },

@@ -1,8 +1,8 @@
 import {
   disabledOpacity,
   iconSize,
-  nextPhoneSizes,
-  nextPhoneType,
+  phoneSizes,
+  phoneType,
   radius,
   spacing,
 } from "@hum/tokens";
@@ -65,7 +65,7 @@ export function ActivityLink({
       ) : (
         <HumText
           type="body"
-          text={next ? nextPhoneType[platform].rowTitle : undefined}
+          text={next ? phoneType[platform].rowTitle : undefined}
           color={colors.textPrimary}
           style={[styles.strong, row && styles.shrink]}
         >
@@ -209,8 +209,8 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   nextActivity: {
-    minHeight: nextPhoneSizes.barButton.height,
-    borderRadius: nextPhoneSizes.barButton.radius,
+    minHeight: phoneSizes.barButton.height,
+    borderRadius: phoneSizes.barButton.radius,
     borderWidth: 1,
   },
   activityBar: { justifyContent: "center", minHeight: 48 },

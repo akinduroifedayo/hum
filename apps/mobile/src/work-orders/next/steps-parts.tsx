@@ -5,7 +5,7 @@ import {
   shortagePurchaseWords,
   spokenText,
 } from "@hum/session";
-import { nextPhoneSizes, spacing } from "@hum/tokens";
+import { phoneSizes, spacing } from "@hum/tokens";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { TextButton } from "../../auth/ui";
@@ -329,8 +329,8 @@ const styles = StyleSheet.create({
   // Centres the state on the first line of the name.
   state: { paddingTop: 2 },
   part: {
-    paddingHorizontal: nextPhoneSizes.panel.padding,
-    paddingVertical: nextPhoneSizes.row.paddingVertical,
+    paddingHorizontal: phoneSizes.panel.padding,
+    paddingVertical: phoneSizes.row.paddingVertical,
     gap: 6,
   },
   bin: { flexDirection: "row", alignItems: "flex-start", gap: 6 },

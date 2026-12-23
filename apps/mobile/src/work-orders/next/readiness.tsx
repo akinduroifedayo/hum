@@ -1,6 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import { spokenText } from "@hum/session";
-import { nextPhoneSizes, spacing } from "@hum/tokens";
+import { phoneSizes, spacing } from "@hum/tokens";
 import {
   type ComponentRef,
   type ReactNode,
@@ -307,17 +307,17 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.md,
-    minHeight: nextPhoneSizes.fact.tappable.android,
-    paddingHorizontal: nextPhoneSizes.panel.padding,
-    paddingVertical: nextPhoneSizes.row.paddingVertical,
+    minHeight: phoneSizes.fact.tappable.android,
+    paddingHorizontal: phoneSizes.panel.padding,
+    paddingVertical: phoneSizes.row.paddingVertical,
   },
   turned: { transform: [{ rotate: "180deg" }] },
   check: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.md,
-    minHeight: nextPhoneSizes.check.minHeight,
-    paddingHorizontal: nextPhoneSizes.panel.padding,
+    minHeight: phoneSizes.check.minHeight,
+    paddingHorizontal: phoneSizes.panel.padding,
     paddingVertical: spacing.sm,
   },
   checkTall: {

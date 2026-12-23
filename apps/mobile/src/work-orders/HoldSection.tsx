@@ -11,7 +11,7 @@ import {
   type WorkOrder,
   workOrderStatusLabels,
 } from "@hum/session";
-import { nextPhoneSizes, nextPhoneType, radius, spacing } from "@hum/tokens";
+import { phoneSizes, phoneType, radius, spacing } from "@hum/tokens";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
@@ -720,7 +720,7 @@ export function TimeCategoryField({
           type="meta"
           text={
             next
-              ? nextPhoneType[platform][chosen ? "status" : "rowMeta"]
+              ? phoneType[platform][chosen ? "status" : "rowMeta"]
               : undefined
           }
           color={color}
@@ -1346,8 +1346,8 @@ const styles = StyleSheet.create({
   },
   categoryText: { flexShrink: 1 },
   nextSheet: {
-    borderTopLeftRadius: nextPhoneSizes.panel.radius,
-    borderTopRightRadius: nextPhoneSizes.panel.radius,
+    borderTopLeftRadius: phoneSizes.panel.radius,
+    borderTopRightRadius: phoneSizes.panel.radius,
     paddingHorizontal: spacing.lg,
   },
   nextContent: { gap: spacing.md, paddingBottom: spacing.lg },

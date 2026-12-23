@@ -1,4 +1,4 @@
-import { iconSize, nextPhoneSizes, nextPhoneType, spacing } from "@hum/tokens";
+import { iconSize, phoneSizes, phoneType, spacing } from "@hum/tokens";
 import type { ReactNode } from "react";
 import {
   ActivityIndicator,
@@ -68,7 +68,7 @@ export function NextButton({
         }
       : look;
   const bar = size === "bar";
-  const { barButton, check } = nextPhoneSizes;
+  const { barButton, check } = phoneSizes;
   const mark = locked ? "lock" : icon;
   return (
     <Press
@@ -97,7 +97,7 @@ export function NextButton({
       {/* A capped bar button keeps one line; a long press shows it whole. */}
       <HumText
         type="body-large"
-        text={nextPhoneType[platform][bar ? "barButton" : "rowTitle"]}
+        text={phoneType[platform][bar ? "barButton" : "rowTitle"]}
         color={paint.color}
         maxScale={capped ? pinnedAction.maxScale : undefined}
         lines={capped ? { normal: 1, large: 1 } : undefined}

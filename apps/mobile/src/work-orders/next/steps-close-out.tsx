@@ -1,4 +1,4 @@
-import { iconSize, nextPhoneSizes, spacing } from "@hum/tokens";
+import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import { StyleSheet, View } from "react-native";
 import { Icon } from "../../shell/icons";
 import { HumText, Press, useNextShell } from "../../shell/ui";
@@ -18,7 +18,7 @@ export function BarGap({
   onPress?: () => void;
 }) {
   const { colors, type, platform } = useNextShell();
-  const row = [styles.gap, { minHeight: nextPhoneSizes.target[platform] }];
+  const row = [styles.gap, { minHeight: phoneSizes.target[platform] }];
   const words = (
     <>
       <Lane
@@ -76,7 +76,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.sm,
     paddingVertical: spacing.unit,
-    borderRadius: nextPhoneSizes.check.buttonRadius,
+    borderRadius: phoneSizes.check.buttonRadius,
   },
   words: { flex: 1, gap: 2 },
 });

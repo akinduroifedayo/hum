@@ -93,8 +93,8 @@ import {
   iconSize,
   nativeFontFamilies,
   nativeLift,
-  nextPhoneSizes,
-  nextPhoneType,
+  phoneSizes,
+  phoneType,
   radius,
   shadows,
   spacing,
@@ -2169,7 +2169,7 @@ function WorkOrderPage({
   const barNote = barWords ? (
     <HumText
       type="meta"
-      text={nextPhoneType[platform].checkReason}
+      text={phoneType[platform].checkReason}
       color={colors.textSecondary}
       maxScale={large ? pinnedAction.maxScale : undefined}
       style={styles.centred}
@@ -6407,7 +6407,7 @@ const styles = StyleSheet.create({
   // The rows' own padding and this make a card's 16.
   nextBox: {
     borderWidth: 1,
-    borderRadius: nextPhoneSizes.card.radius,
+    borderRadius: phoneSizes.card.radius,
     paddingHorizontal: spacing.unit,
   },
   nextDivider: {
@@ -6416,11 +6416,11 @@ const styles = StyleSheet.create({
     marginRight: -spacing.unit,
   },
   nextField: { borderWidth: 1, fontFamily: nativeFontFamilies.sans },
-  nextChip: { borderWidth: 1, borderRadius: nextPhoneSizes.check.buttonRadius },
+  nextChip: { borderWidth: 1, borderRadius: phoneSizes.check.buttonRadius },
   nextRefused: {
     borderWidth: 1,
-    borderRadius: nextPhoneSizes.card.radius,
-    padding: nextPhoneSizes.panel.padding,
+    borderRadius: phoneSizes.card.radius,
+    padding: phoneSizes.panel.padding,
   },
   row: {
     flexDirection: "row",
