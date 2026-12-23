@@ -81,7 +81,7 @@ const light = {
   "link-fg": p("register-blue"),
   "border-hairline": p("register-line"),
   "border-strong": "#C2C9D6",
-  "border-control": "#838EA3",
+  "border-control": "#7C879E",
   /** The line under a heading, darker than a hairline. */
   "header-rule": "#D0D6E0",
   "focus-ring": p("register-blue"),
@@ -139,7 +139,7 @@ const darkOverrides = {
   "link-fg": p("register-glow"),
   "border-hairline": p("register-steel"),
   "border-strong": "#4A566C",
-  "border-control": "#6A7893",
+  "border-control": "#6E7C98",
   "header-rule": "#3B475C",
   "focus-ring": p("register-glow"),
   "focus-ring-gap": t("bg-sheet"),

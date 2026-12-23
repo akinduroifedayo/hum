@@ -187,7 +187,7 @@
   --link-fg: var(--hum-register-blue);
   --border-hairline: var(--hum-register-line);
   --border-strong: #C2C9D6;
-  --border-control: #838EA3;
+  --border-control: #7C879E;
   --header-rule: #D0D6E0;
   --focus-ring: var(--hum-register-blue);
   --focus-ring-gap: var(--hum-white);
@@ -253,7 +253,7 @@
     --link-fg: var(--hum-register-glow);
     --border-hairline: var(--hum-register-steel);
     --border-strong: #4A566C;
-    --border-control: #6A7893;
+    --border-control: #6E7C98;
     --header-rule: #3B475C;
     --focus-ring: var(--hum-register-glow);
     --focus-ring-gap: var(--bg-sheet);
@@ -319,7 +319,7 @@
   --link-fg: var(--hum-register-glow);
   --border-hairline: var(--hum-register-steel);
   --border-strong: #4A566C;
-  --border-control: #6A7893;
+  --border-control: #6E7C98;
   --header-rule: #3B475C;
   --focus-ring: var(--hum-register-glow);
   --focus-ring-gap: var(--bg-sheet);
