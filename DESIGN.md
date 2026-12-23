@@ -204,7 +204,7 @@ The web sidebar expands from 1240 × 660 and can collapse for wider registers. T
 
 Ife approved this direction on 2026-12-22, including that it replaces four earlier picks: the full-page work order, the filled status pill, the shaded report trend and the tiled PM count. It ships behind a switch that is off by default. **Switch off:** nothing in this section applies and every older section stands. **Switch on:** this section wins wherever it differs from an older one. When the switch is removed, move these values into the token blocks and delete the lines they replace.
 
-The switch is `data-look="next"` on `<html>`. Turned on, the shared values and shared parts below apply to every web page, because a navy rail on one page and a light one on the next reads as a fault. A page's layout changes only in its own slice. Work orders is the first slice ([#1345](https://github.com/akinduroifedayo/hum/issues/1345)). Nothing here adds a feature, a field or a permission.
+The switch is `data-look="next"` on `<html>`. Turned on, the shared values and shared parts below apply to every web page, because a navy rail on one page and a light one on the next reads as a fault. A page's layout changes only in its own slice. Work orders is the first slice ([#1345](https://github.com/akinduroifedayo/hum/issues/1345)), on web, iPhone and Android. The phone apps have the same switch as an internal build setting, off by default and never shown in the app (*Phones*, below). Nothing here adds a feature, a field or a permission.
 
 ### Web sizes
 
@@ -283,7 +283,7 @@ A row marked *inside the rail* sets that token for the rail and what it holds, a
 | 1280 and up | Rail, list, record, details beside it |
 | 1024 to 1279 | Rail, `300px` list, record. Details become a panel under Parts |
 | 768 to 1023 | Rail, record with details under Parts, `Back to list` |
-| Below 768 | The phone layout with bottom navigation |
+| Below 768 | The web's own narrow layout, with bottom navigation. *Phones* below is for the native apps |
 
 Widths are CSS pixels after zoom, so 200% zoom moves a laptop to a smaller layout.
 
@@ -322,7 +322,38 @@ Widths are CSS pixels after zoom, so 200% zoom moves a laptop to a smaller layou
 | Row selected, hovered, focused | Blue fill, grey fill, `2px` blue ring inside the edge |
 | Button or field focused | `2px` ring outside the edge, with the `--focus-ring-gap` gap between |
 
-**Phones.** The approved phone screens keep their layout, sizes and `14px` radius, and phones keep their offline queue. This section changes nothing on them in the first slice.
+### Phones
+
+The iPhone and Android apps get the new look in the first slice too, on the work list, the work order record and the screens opened from it. Home, Reports and the planner's week follow in their own slices. With the switch on, a screen whose slice has not shipped keeps its current look, so nothing is half changed.
+
+**Which source wins.** The [approved phone boards](https://app.paper.design/file/01MAFTF9FNV9NMFKJJDFFFP6FH) set the arrangement and sizes. *Web sizes* does not apply, and phones do not get denser. Where two boards draw one part differently, the table below wins. Colours come from *Colours* above, not from the boards. *Sharp, quiet surfaces* applies, apart from its web radii. The older phone sections still set what each screen does: which action shows in each state, permissions, gestures, sheets, large text and sync. A board that leaves out an action does not remove it.
+
+Sizes are `pt` on iPhone and `dp` on Android, at the standard text size.
+
+| Part | Size |
+|---|---|
+| Side padding | `16` |
+| Record top bar | `48` iPhone, `56` Android. Targets `44` iPhone, `48` Android |
+| Record title | Geist `28/33` iPhone, `26/33` Android, 700 at `-0.028em` |
+| Work list title | Geist `34/40` iPhone, `26` Android, 700 at `-0.03em` |
+| Status line | Icon `17`, words `15/20`, the status in 600 |
+| List tabs | `44` high, radius `12` |
+| List row | `12` above and below. Title `16/22` 600 on one line, second line `14/18`, a `1px` line between rows |
+| Grouped card | Radius `18`, `1px` line, no shadow |
+| Machine panel, active step | Radius `20` |
+| Readiness check | At least `64` high. Title `16/21` 600, reason `14/18`, button `48` high with radius `12` |
+| Fact row | At least `40` high, `16/22` |
+| Bottom bar button | `56` high, radius `14`, `17/22` 600 |
+
+**Work list.** `Open`, `Not ready` and `History` with real counts, the running job, then the rows. A row shows priority, title, finish day (red when late), machine, at most one blocker in amber with its icon, and the lead's initials. Site, sort, `Plan`, `Scan` and add keep a visible route wherever the person has them today. The running job card uses `--rail-bg` with white text and a `1px` line in dark.
+
+**Record.** The ID sits in the top bar and is not repeated below. When the sync pill needs that room, the ID moves to the line above the title. The status is an icon and a word under the title. Then the machine with its real photo or type icon, readiness checks while any is unmet, the facts and the rest of the record. The machine panel uses `--signal-focus-bg`; with no photo and no type icon, the machine is a plain row with its name. When something is unmet, the readiness panel does the job of the `Next step` group, so the two never show together.
+
+**Bottom bar.** A solid `--bg-sheet` bar with a `1px` line above it, in place of the blur and fade. *Work order lead slot* still decides which buttons it holds. `Start work` is locked only by an unmet permit or lockout, with the reason shown. Any other unmet check keeps its warning and `Start anyway`. While `Start work` can be used it is the one filled button, and the check buttons are outlined. Slide to complete stays in the Close-out sheet, with its button beneath.
+
+**Always kept.** Phones save work offline and send it later. Every action that works offline today still does; the web's *Offline* row above is not for phones. Sync problems and `needs review` stay reachable from every work order screen, including those with no tab bar. At the largest text sizes, titles wrap, rows grow and buttons stack.
+
+**Drawn but not in this slice.** Numbered lockout steps, stock steppers, the shift-time graphic and machine line drawings appear on the boards. They need new data, a new step or invented art, so leave them out.
 
 ### Charts, from the second slice
 
@@ -340,8 +371,9 @@ Draw a chart only when its shape tells the reader something the number can't: a 
 - Every action the page has with the switch off is there with it on, under the same permissions.
 - Text reaches 4.5:1. Field outlines and chart marks reach 3:1. Light, dark and the system setting all pass.
 - No sideways scroll at 1440, 1280, 1024, 768 and 390.
+- On iPhone and Android, each first-slice screen is compared with its board, light and dark, at the standard and largest text sizes, online and offline.
 - Focus is always visible, and a screen reader hears each status as words.
-- With the switch off, the page matches `main`.
+- With the switch off, every web page and phone screen matches `main`.
 
 ## Earlier decisions and interaction specifications
 
