@@ -11,6 +11,7 @@ import {
   type NativePlatform,
   phoneSizes,
   phoneType,
+  spacing,
 } from "@hum/tokens";
 import { rowPill } from "../src/locations/copy.ts";
 import { buttonLook, lockedButton } from "../src/primitives.ts";
@@ -610,6 +611,67 @@ describe("a hold", () => {
       button(drawn, t("mobile.work-orders.HoldSection.PutOnHoldSheet.label.2")),
     );
     assert.deepEqual(retried, ["retry"]);
+  });
+});
+
+describe("The hold and time sheets at the largest text", () => {
+  it("stop the bar's words growing where a pinned bar's do", () => {
+    const caps: number[] = [];
+    const drawn = last(
+      mounted(
+        "work-orders/HoldPanel.tsx",
+        "HoldFooter",
+        {
+          useBottomInset: () => 0,
+          TextScaleCap: {
+            Provider: (p: { value: number; children: unknown }) => {
+              caps.push(p.value);
+              return p.children;
+            },
+          },
+        },
+        { fontScale: 3.1 },
+      ).show(() => ({
+        timers: "Your timer stops",
+        error: null,
+        children: h("Press", { label: "Put on hold", style: { height: 56 } }),
+      })),
+    );
+    assert.ok(says(drawn, "Your timer stops"));
+    assert.ok(caps.length > 0 && caps.every((cap) => cap === 2));
+  });
+
+  const figure = (fontScale: number) => {
+    const drawn = last(
+      mounted(
+        "work-orders/step-blocks.tsx",
+        "EntryField",
+        {
+          TextInput: (p: Record<string, unknown>) =>
+            h("View", { ...p, testID: "figure", children: [] }),
+        },
+        { fontScale, width: 330 },
+      ).show(() => ({
+        label: "Minutes",
+        unit: "Minutes",
+        value: "30",
+        onChange: () => {},
+        keyboard: "number-pad",
+      })),
+    );
+    const input = drawn.parts.find((p) => p.props.testID === "figure") as Part;
+    return { input: at(input), unit: at(saying(drawn, "Minutes")) };
+  };
+
+  it("keeps a figure's unit beside it at the usual sizes", () => {
+    const { input, unit } = figure(1);
+    assert.ok(unit.x >= input.x + input.width);
+  });
+
+  it("puts a figure's unit under it at the largest, so the figure shows", () => {
+    const { input, unit } = figure(3.1);
+    assert.ok(unit.y >= input.bottom);
+    assert.equal(input.width, 330 - 2 * (spacing.lg + 1));
   });
 });
 

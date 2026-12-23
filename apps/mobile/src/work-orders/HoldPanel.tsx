@@ -5,7 +5,8 @@ import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { TextButton } from "../auth/ui";
 import { useBottomInset } from "../shell/frame";
-import { largeTextScale } from "../shell/layout.ts";
+import { largeTextScale, recordTextMaxScale } from "../shell/layout.ts";
+import { TextScaleCap } from "../shell/textScale.ts";
 import { HumText, useShell } from "../shell/ui";
 import { Panel, PanelRow, StatusLine } from "./blocks";
 import type { PhoneHoldPanelView, PhoneTimeStripView } from "./hold-model.ts";
@@ -323,7 +324,10 @@ export function HoldFields({
   );
 }
 
-/** What stops with the hold, and a failed save, right above the button. */
+/**
+ * What stops with the hold, and a failed save, right above the button. Its
+ * words stop growing where a pinned bar's do, so the reasons stay in view.
+ */
 export function HoldFooter({
   timers,
   error,
@@ -348,23 +352,27 @@ export function HoldFooter({
         },
       ]}
     >
-      {timers ? (
-        <StepNote icon="timer" color={colors.amberText}>
-          {timers}
-        </StepNote>
-      ) : null}
-      {error ? (
-        <StepNote icon="alert" color={colors.redlineText}>
-          {error}
-        </StepNote>
-      ) : null}
-      {error && onRetry ? (
-        <TextButton
-          label={t("mobile.work-orders.HoldSection.PutOnHoldSheet.label.2")}
-          onPress={onRetry}
-        />
-      ) : null}
-      {children}
+      <TextScaleCap.Provider value={recordTextMaxScale}>
+        <View style={styles.footerRows}>
+          {timers ? (
+            <StepNote icon="timer" color={colors.amberText}>
+              {timers}
+            </StepNote>
+          ) : null}
+          {error ? (
+            <StepNote icon="alert" color={colors.redlineText}>
+              {error}
+            </StepNote>
+          ) : null}
+          {error && onRetry ? (
+            <TextButton
+              label={t("mobile.work-orders.HoldSection.PutOnHoldSheet.label.2")}
+              onPress={onRetry}
+            />
+          ) : null}
+          {children}
+        </View>
+      </TextScaleCap.Provider>
     </View>
   );
 }
@@ -404,6 +412,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
     borderTopWidth: 1,
-    gap: spacing.md,
   },
+  footerRows: { gap: spacing.md },
 });

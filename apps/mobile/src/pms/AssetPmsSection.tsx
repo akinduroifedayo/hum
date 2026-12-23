@@ -49,7 +49,9 @@ export function AssetPmsSection({
   onOpenWorkOrder: (id: string) => void;
   onMessage: (text: string) => void;
 }) {
-  const { colors } = useShell();
+  const { colors, platform } = useShell();
+  // On Android a Section keeps this margin itself.
+  const card = platform === "ios" ? styles.margin : null;
   const [switching, setSwitching] = useState<{
     entry: PmEntry;
     move: PmSwitchMove;
@@ -134,7 +136,9 @@ export function AssetPmsSection({
   });
   return (
     <View style={styles.section}>
-      <Section title={pmCopy.title} count={section.rows.length} inset />
+      <View style={card}>
+        <Section title={pmCopy.title} count={section.rows.length} inset />
+      </View>
       {copiedFrom && source ? (
         <View style={[styles.margin, styles.gap]}>
           <Press
@@ -174,83 +178,85 @@ export function AssetPmsSection({
         </HumText>
       ) : null}
       {look === "list" ? (
-        <Section inset>
-          {section.rows.map((entry) => {
-            const pm = entry.node.pm;
-            const pill = statePill(entry.view);
-            const detail = assetPmDetail(entry.view.pm, entry.due, {
-              today: data.today,
-              reading: readingText,
-              sharedSource: section.sharedSource,
-            });
-            const move = denied
-              ? null
-              : pmSwitchOffer(entry.view, data.may, data.online);
-            return (
-              <View key={pm.id} style={styles.row}>
-                <Press
-                  label={[pm.title, pm.code, pill.label, detail]
-                    .filter(Boolean)
-                    .join(", ")}
-                  onPress={() => open(pm.id)}
+        <View style={card}>
+          <Section inset>
+            {section.rows.map((entry) => {
+              const pm = entry.node.pm;
+              const pill = statePill(entry.view);
+              const detail = assetPmDetail(entry.view.pm, entry.due, {
+                today: data.today,
+                reading: readingText,
+                sharedSource: section.sharedSource,
+              });
+              const move = denied
+                ? null
+                : pmSwitchOffer(entry.view, data.may, data.online);
+              return (
+                <View key={pm.id} style={styles.row}>
+                  <Press
+                    label={[pm.title, pm.code, pill.label, detail]
+                      .filter(Boolean)
+                      .join(", ")}
+                    onPress={() => open(pm.id)}
+                    style={styles.fill}
+                  >
+                    <HumText
+                      type="body-large"
+                      color={colors.textPrimary}
+                      lines={{ normal: 2, large: "wrap" }}
+                    >
+                      {pm.title}
+                    </HumText>
+                    <View style={styles.pills}>
+                      {pm.code ? (
+                        <HumText type="meta" mono color={colors.textSecondary}>
+                          {pm.code}
+                        </HumText>
+                      ) : null}
+                      <RowPill
+                        pill={{
+                          label: pill.label,
+                          tone: pill.tone,
+                          reason: null,
+                        }}
+                        icon={pill.icon}
+                        fit
+                      />
+                    </View>
+                    <HumText type="body" color={colors.textSecondary}>
+                      {detail}
+                    </HumText>
+                  </Press>
+                  {move ? (
+                    <SecondaryAction
+                      label={pmSwitchLabel(move)}
+                      spoken={assetPmSwitchLabel(move, pm)}
+                      align="stretch"
+                      onPress={() => setSwitching({ entry, move })}
+                    />
+                  ) : null}
+                </View>
+              );
+            })}
+            {section.frequentCheck ? (
+              <View key="frequent-check" accessible style={styles.noteRow}>
+                <View
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                >
+                  <Icon name="info" size={20} color={colors.textSecondary} />
+                </View>
+                <HumText
+                  type="body"
+                  color={colors.textSecondary}
                   style={styles.fill}
                 >
-                  <HumText
-                    type="body-large"
-                    color={colors.textPrimary}
-                    lines={{ normal: 2, large: "wrap" }}
-                  >
-                    {pm.title}
-                  </HumText>
-                  <View style={styles.pills}>
-                    {pm.code ? (
-                      <HumText type="meta" mono color={colors.textSecondary}>
-                        {pm.code}
-                      </HumText>
-                    ) : null}
-                    <RowPill
-                      pill={{
-                        label: pill.label,
-                        tone: pill.tone,
-                        reason: null,
-                      }}
-                      icon={pill.icon}
-                      fit
-                    />
-                  </View>
-                  <HumText type="body" color={colors.textSecondary}>
-                    {detail}
-                  </HumText>
-                </Press>
-                {move ? (
-                  <SecondaryAction
-                    label={pmSwitchLabel(move)}
-                    spoken={assetPmSwitchLabel(move, pm)}
-                    align="stretch"
-                    onPress={() => setSwitching({ entry, move })}
-                  />
-                ) : null}
+                  {defaultPmText.frequentCheck()}
+                </HumText>
               </View>
-            );
-          })}
-          {section.frequentCheck ? (
-            <View key="frequent-check" accessible style={styles.noteRow}>
-              <View
-                accessibilityElementsHidden
-                importantForAccessibility="no-hide-descendants"
-              >
-                <Icon name="info" size={20} color={colors.textSecondary} />
-              </View>
-              <HumText
-                type="body"
-                color={colors.textSecondary}
-                style={styles.fill}
-              >
-                {defaultPmText.frequentCheck()}
-              </HumText>
-            </View>
-          ) : null}
-        </Section>
+            ) : null}
+          </Section>
+        </View>
       ) : null}
       {copiedFrom && onViewDefaults ? (
         <View style={styles.margin}>

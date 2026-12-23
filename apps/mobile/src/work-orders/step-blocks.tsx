@@ -343,12 +343,15 @@ export function EntryField({
   keyboard: React.ComponentProps<typeof TextInput>["keyboardType"];
   invalid?: boolean;
 }) {
-  const { colors } = useShell();
+  const { colors, fontScale } = useShell();
   const { entry, fact } = useStepType();
+  // At the largest sizes a long unit would squeeze the figure out of sight.
+  const large = fontScale >= largeTextScale;
   return (
     <View
       style={[
         styles.entry,
+        large && styles.entryStacked,
         {
           backgroundColor: colors.surface,
           borderColor: invalid ? colors.redline : colors.controlLine,
@@ -368,6 +371,7 @@ export function EntryField({
           // An empty field asks in the size of other words, so the question fits.
           value === "" && placeholder ? fact : entry,
           styles.entryInput,
+          !large && styles.fill,
           { color: colors.textPrimary, lineHeight: undefined },
         ]}
       />
@@ -741,8 +745,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.md,
   },
+  entryStacked: {
+    flexDirection: "column",
+    alignItems: "stretch",
+    gap: 0,
+    paddingBottom: spacing.sm,
+  },
   entryInput: {
-    flex: 1,
     minHeight: 62,
     paddingVertical: spacing.sm,
     fontVariant: ["tabular-nums"],
