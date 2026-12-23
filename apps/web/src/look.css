@@ -373,6 +373,11 @@
   [data-look="next"] .shell:has(> .shell-status[data-workspace]) {
     --workspace-bar-height: 52px;
   }
+  /* 1px over the hairline under it: 32px buttons and 20px text land on whole pixels. */
+  [data-look="next"] .shell > .shell-status[data-workspace] {
+    padding-top: 1px;
+    line-height: 20px;
+  }
 }
 
 /* Press: pointer and touch only. The scale is 1 under reduced motion. */
