@@ -152,7 +152,7 @@ export function LayoutMenu({
             </label>
             <button
               type="submit"
-              className="hum-btn"
+              className="hum-btn hum-btn--secondary"
               disabled={!online || busy || !name.trim()}
             >
               {t("web.home.layouts.save")}
@@ -173,7 +173,7 @@ export function LayoutMenu({
             <p>{t("web.home.layouts.removeAsk", { name: own.name })}</p>
             <button
               type="button"
-              className="hum-btn"
+              className="hum-btn hum-btn--secondary"
               disabled={!online || busy}
               onClick={() =>
                 void run(
@@ -340,7 +340,7 @@ export function ChooseHome({
               </button>
               <button
                 type="button"
-                className="hum-btn"
+                className="hum-btn hum-btn--secondary"
                 aria-label={t("web.home.choose.useName", { name: card.name })}
                 disabled={!context.online}
                 onClick={() =>

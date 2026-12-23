@@ -87,6 +87,7 @@ import {
   settleHomeInsight,
 } from "./home-insight.ts";
 import {
+  filledButton,
   type HomeDuty,
   type HomeSectionId,
   homeDuties,
@@ -285,6 +286,7 @@ export function HomePage(props: HomePageProps) {
               api={props.requestsApi}
               marks={props.marks}
               visit={visit}
+              filled={filledButton(sections, false) === "report"}
               context={context}
             />
           ) : (
@@ -530,6 +532,7 @@ function Workspace({
       ? opened?.start.defaults.find(({ id }) => id === shown.id)?.revision
       : undefined;
   const summary = has("admin") && state ? homeSummary(session, state) : null;
+  const filled = filledButton(sections, isEditing);
   const besidePm = has("crew") && has("pm");
   const pmCard = has("pm") ? (
     <PmCard context={context} onReport={onPmReport} />
@@ -545,6 +548,7 @@ function Workspace({
             holdReasons={words.reasons}
             categories={words.categories}
             visit={visit}
+            filled={filled === "timer"}
             context={context}
           />
         );
@@ -557,6 +561,7 @@ function Workspace({
             state={read}
             works={works}
             beside={pmCard}
+            filled={filled === "review"}
             context={context}
           />
         );
@@ -767,7 +772,7 @@ function Workspace({
             <div className="home-actions">
               <button
                 type="button"
-                className="hum-btn"
+                className="hum-btn hum-btn--secondary"
                 disabled={edit?.busy}
                 onClick={() =>
                   void editor
@@ -789,7 +794,7 @@ function Workspace({
               </button>
               <button
                 type="button"
-                className="home-link"
+                className="hum-btn hum-btn--secondary"
                 onClick={() => setAsking(null)}
               >
                 {t("web.home.resume.later")}
@@ -881,6 +886,7 @@ function Workspace({
               api={requestsApi}
               marks={marks}
               visit={visit}
+              filled={filled === "report"}
               context={context}
             />
           ) : null}
