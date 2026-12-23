@@ -72,6 +72,12 @@ export const pairs: readonly Pair[] = [
     "bg-elevated",
     "AA-UI",
   ),
+  ...both(
+    "--border-control on focus tint",
+    "border-control",
+    "signal-focus-bg",
+    "AA-UI",
+  ),
   ...both("--focus-ring on sheet", "focus-ring", "bg-sheet", "AA-UI"),
   pair(
     "light",

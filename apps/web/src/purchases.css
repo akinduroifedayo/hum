@@ -117,8 +117,10 @@
   flex-wrap: wrap;
   gap: var(--space-sm);
 }
-.purchase-live .purchase-queue .parts-list-head .hum-btn {
-  min-height: var(--height-btn-primary);
+@media not all and (pointer: coarse) {
+  .purchase-live .purchase-queue .parts-list-head .hum-btn {
+    min-height: var(--height-btn-primary);
+  }
 }
 .purchase-filter {
   color: var(--text-secondary);

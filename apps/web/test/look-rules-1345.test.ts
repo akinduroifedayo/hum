@@ -150,7 +150,12 @@ const notTyped = ["checkbox", "radio", "range", "file", "hidden"];
 
 describe("field outlines", () => {
   const schemes = ["light", "dark"] as const;
-  const grounds: ColorTokenName[] = ["bg-ground", "bg-sheet", "bg-elevated"];
+  const grounds: ColorTokenName[] = [
+    "bg-ground",
+    "bg-sheet",
+    "bg-elevated",
+    "signal-focus-bg",
+  ];
   const lowest = (name: ColorTokenName) =>
     Math.min(
       ...schemes.flatMap((scheme) => {
@@ -236,6 +241,56 @@ describe("field outlines", () => {
     );
   });
 
+  it("read at 3:1 in a row that is selected, picked, open, in use or under the mouse", () => {
+    const state =
+      /\.is-(selected|current|chosen|picked|active|open|on)\b|\[aria-(selected|current|pressed|expanded)|\[data-selected|:checked|:hover|:active|:focus/;
+    /** Fills of a button, a link, a chip or an avatar, which hold no field. */
+    const noField = [
+      "btn-primary-bg",
+      "text-primary",
+      "tab-current-fg",
+      "signal-clear",
+      "border-hairline",
+      "nav-press-bg",
+      "var(--at-scale-selected-bg, var(--hum-graphite-900))",
+      "var(--hum-redline-text)",
+      "color-mix(in srgb, var(--bg-sheet) 16%, transparent)",
+      "color-mix(in srgb, var(--bg-sheet) 24%, transparent)",
+      "color-mix(in srgb, var(--signal-focus) 12%, transparent)",
+      "color-mix(in srgb, var(--text-primary) 5%, transparent)",
+    ];
+    /** The colours a value stands for, through a page's own names. */
+    const named = (value: string): string[] => {
+      const name = value.match(/^var\(--([\w-]+)\)$/)?.[1] ?? "";
+      if (colours.some((colour) => colour === name)) return [name];
+      const set = rules
+        .flatMap((rule) => rule.declarations)
+        .filter(([property]) => name && property === `--${name}`);
+      return set.length > 0 ? set.flatMap(([, own]) => named(own)) : [value];
+    };
+    const fills = new Set(
+      written
+        .filter(({ selector }) => state.test(subject(withoutNot(selector))))
+        .flatMap(({ rule }) => rule.declarations)
+        .filter(([name]) => /^background(-color)?$/.test(name))
+        .flatMap(([, value]) => named(value))
+        .filter((name) => !noField.includes(name)),
+    );
+    assert.ok(fills.has("signal-focus-bg") && fills.has("tab-current-bg"));
+    for (const scheme of schemes) {
+      const colour = resolvedColors(scheme);
+      const low = [...fills].filter((fill) => {
+        const ground = colour[fill as ColorTokenName];
+        return (
+          !ground ||
+          contrastRatio(colour["border-control"], ground, colour["bg-sheet"]) <
+            contrastThreshold["AA-UI"]
+        );
+      });
+      assert.deepEqual(low, [], scheme);
+    }
+  });
+
   it("stay on a field that is read only", () => {
     for (const field of [
       ".hum-input[readonly]",
@@ -246,6 +301,24 @@ describe("field outlines", () => {
         "border-control",
         field,
       );
+  });
+
+  it("stay in every state of the shared fields, which name them as classes", () => {
+    const shared = filesOf("tsx").filter((file) =>
+      /border-border-input\b/.test(read(file)),
+    );
+    for (const file of ["ui/input.tsx", "ui/textarea.tsx"])
+      assert.ok(shared.includes(file), file);
+    assert.deepEqual(
+      shared.flatMap((file) =>
+        [
+          ...read(file).matchAll(
+            /(?<![\w-])(?:[\w-]+:)*border-(?:hairline|strong)\b/g,
+          ),
+        ].map(([name]) => `${file} ${name}`),
+      ),
+      [],
+    );
   });
 
   it("cover the filter that is a list inside a button's box", () => {
@@ -284,7 +357,7 @@ describe("field outlines", () => {
             .toString(16)
             .padStart(2, "0");
         });
-        for (const ground of [...grounds, "signal-focus-bg"] as const)
+        for (const ground of grounds)
           assert.ok(
             contrastRatio(`#${mixed.join("")}`, colour[ground]) >=
               contrastThreshold["AA-UI"],
@@ -329,6 +402,25 @@ describe("buttons and fields under a finger", () => {
     ({ name, type }) =>
       typedIn.includes(name) && !notTyped.includes(type ?? ""),
   );
+  /** The sizes a page can name, each at its smallest. */
+  const named = new Map<string, number>();
+  const tokens = readFileSync(
+    new URL("../../../packages/tokens/tokens.css", import.meta.url),
+    "utf8",
+  );
+  for (const [name, value] of [...cssRules(tokens), ...rules].flatMap(
+    (rule) => rule.declarations,
+  ))
+    if (/^--/.test(name) && /^[\d.]+px$/.test(value))
+      named.set(
+        name,
+        Math.min(named.get(name) ?? Infinity, Number.parseFloat(value)),
+      );
+  /** A size in pixels. One this can't read counts as none, so it is reported. */
+  const pixels = (value: string) =>
+    /^[\d.]+(px)?$/.test(value)
+      ? Number.parseFloat(value)
+      : (named.get(value.match(/^var\((--[\w-]+)\)$/)?.[1] ?? "") ?? 0);
   const kinds = {
     width: { tag: /^(button|summary)\b/, classes: pressed },
     height: {
@@ -347,9 +439,7 @@ describe("buttons and fields under a finger", () => {
         const value = rule.declarations
           .filter(([name]) => names.includes(name))
           .at(-1)?.[1];
-        return value && /^[\d.]+(px)?$/.test(value)
-          ? Number.parseFloat(value)
-          : Number.NaN;
+        return value === undefined ? Number.NaN : pixels(value);
       };
       const large = written.flatMap(({ selector, rule }, at) =>
         rule.within.join() === coarse && least(rule) >= 44
@@ -382,6 +472,25 @@ describe("buttons and fields under a finger", () => {
         [],
       );
     });
+});
+
+describe("a tick box in a table under a finger", () => {
+  it("has a column as wide as its target", () => {
+    const columns = written.filter(
+      ({ selector, rule }) =>
+        subject(selector).includes(".lbl-choice-cell") &&
+        !rule.within.some((each) =>
+          /not (all and )?\(pointer: coarse\)/.test(each),
+        ),
+    );
+    const widths = columns
+      .filter(({ selector }) => selector.startsWith(".loc-table"))
+      .flatMap(({ rule }) => rule.declarations)
+      .filter(([name]) => name === "width")
+      .map(([, value]) => Number.parseFloat(value));
+    assert.ok(widths.length > 0);
+    assert.ok(Math.min(...widths) >= 44, widths.join());
+  });
 });
 
 describe("links under a finger", () => {

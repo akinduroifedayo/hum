@@ -12,7 +12,7 @@ colors:
   ink-secondary: "#5A667B"
   ink-muted: "#5A667B"
   ink-focus: "#304FD3"
-  control-line: "#838EA3"
+  control-line: "#7C879E"
   hairline-light: "#E3E7ED"
   strong-line-light: "#C2C9D6"
   sidebar-label: "#5A667B"
@@ -22,7 +22,7 @@ colors:
   ink-dark-primary: "#EFF4FF"
   ink-dark-secondary: "#ADBBD2"
   ink-dark-muted: "#ADBBD2"
-  control-line-dark: "#6A7893"
+  control-line-dark: "#6E7C98"
   hairline-dark: "#2D3749"
   strong-line-dark: "#4A566C"
   action-label: "#FFFFFF"
@@ -255,7 +255,7 @@ Every value goes into `packages/tokens` before a screen uses it, for the theme c
 | Line | `--border-hairline` | `#E3E7ED` | `#2D3749` |
 | Header rule | `--header-rule` (new) | `#D0D6E0` | `#3B475C` |
 | Button outline | `--border-strong` | `#C2C9D6` | `#4A566C` |
-| Field outline | `--border-control` | `#838EA3` | `#6A7893` |
+| Field outline | `--border-control` | `#7C879E` | `#6E7C98` |
 | Selected row | `--signal-focus-bg`, `--tab-current-bg` | `#EAEFFF` | `#20304F` |
 | Link, selected mark | `--link-fg` (new) | `#304FD3` | `#9CB6FF` |
 | Waiting, as text | `--signal-amber-text` | `#8F5000` | `#FEB674` |
@@ -1621,12 +1621,14 @@ Ratios are WCAG 2.x, computed from the token values below; `packages/tokens/test
 | --text-muted on tray | dark | #ADBBD2 | #10151F | `9.41:1` |
 | --text-muted on elevated | light | #5A667B | #F8F9FC | `5.51:1` |
 | --text-muted on elevated | dark | #ADBBD2 | #1C2433 | `8.01:1` |
-| --border-control on sheet | light | #838EA3 | #FFFFFF | `3.30:1` |
-| --border-control on sheet | dark | #6A7893 | #161D2A | `3.80:1` |
-| --border-control on tray | light | #838EA3 | #F4F6FA | `3.05:1` |
-| --border-control on tray | dark | #6A7893 | #10151F | `4.11:1` |
-| --border-control on elevated | light | #838EA3 | #F8F9FC | `3.13:1` |
-| --border-control on elevated | dark | #6A7893 | #1C2433 | `3.50:1` |
+| --border-control on sheet | light | #7C879E | #FFFFFF | `3.61:1` |
+| --border-control on sheet | dark | #6E7C98 | #161D2A | `4.02:1` |
+| --border-control on tray | light | #7C879E | #F4F6FA | `3.34:1` |
+| --border-control on tray | dark | #6E7C98 | #10151F | `4.35:1` |
+| --border-control on elevated | light | #7C879E | #F8F9FC | `3.43:1` |
+| --border-control on elevated | dark | #6E7C98 | #1C2433 | `3.70:1` |
+| --border-control on focus tint | light | #7C879E | #EAEFFF | `3.14:1` |
+| --border-control on focus tint | dark | #6E7C98 | #20304F | `3.13:1` |
 | --focus-ring on sheet | light | #304FD3 | #FFFFFF | `6.59:1` |
 | --focus-ring on sheet | dark | #9CB6FF | #161D2A | `8.48:1` |
 | --focus-ring on its gap | light | #304FD3 | #FFFFFF | `6.59:1` |
@@ -1700,7 +1702,7 @@ Ratios are WCAG 2.x, computed from the token values below; `packages/tokens/test
   --text-primary: var(--hum-register-ink); --text-secondary: #5A667B; --text-muted: var(--text-secondary);
   --text-on-fill: var(--hum-white);
   --link-fg: var(--hum-register-blue);
-  --border-hairline: var(--hum-register-line); --border-strong: #C2C9D6; --border-control: #838EA3;
+  --border-hairline: var(--hum-register-line); --border-strong: #C2C9D6; --border-control: #7C879E;
   --header-rule: #D0D6E0;
   --focus-ring: var(--hum-register-blue); --focus-ring-gap: var(--hum-white); --focus-ring-on-dock: var(--focus-ring);
   --brand-violet: var(--hum-violet-700);
@@ -1736,7 +1738,7 @@ Ratios are WCAG 2.x, computed from the token values below; `packages/tokens/test
   --bg-inverse: var(--hum-graphite-950);
   --text-primary: var(--hum-register-ice); --text-secondary: var(--hum-register-mist);
   --link-fg: var(--hum-register-glow);
-  --border-hairline: var(--hum-register-steel); --border-strong: #4A566C; --border-control: #6A7893;
+  --border-hairline: var(--hum-register-steel); --border-strong: #4A566C; --border-control: #6E7C98;
   --header-rule: #3B475C;
   --focus-ring: var(--hum-register-glow); --focus-ring-gap: var(--bg-sheet);
   --brand-violet: var(--hum-violet-600);
