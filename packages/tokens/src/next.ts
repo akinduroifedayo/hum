@@ -1,6 +1,7 @@
-// The new look's web values (DESIGN.md "New look, behind the switch"). Web
-// only and off by default: `css.ts` emits them under `[data-look="next"]`, and
-// the phone theme never reads them.
+// The new look (DESIGN.md "New look, behind the switch"), off by default. The
+// colours are for web, iPhone and Android. Everything from `nextDepth` down is
+// web only: type, sizes, depth and motion. `css.ts` emits the web's share under
+// `[data-look="next"]`.
 import {
   type ColorTokenName,
   colorTokenNames,
@@ -216,7 +217,7 @@ export const nextWebType: Readonly<
   },
 };
 
-/** The page title below `maxWidth` px. */
+/** The page title at `maxWidth` px and narrower. */
 export const nextNarrowTitle = {
   maxWidth: 767,
   size: 22,
