@@ -54,7 +54,7 @@
 [data-look="next"] :is(.sites-new, .panel-edit) {
   height: 32px;
 }
-@media (min-width: 1024px) and (min-height: 680px) {
+@media (min-width: 768px) and (min-height: 680px) {
   [data-look="next"] .shell-status .hum-btn.ask-trigger {
     height: 32px;
   }
@@ -378,7 +378,65 @@
     background: var(--bg-sheet);
   }
 }
-@media (min-width: 1024px) and (min-height: 680px) {
+/* The bar is on top from 768 too; today's look has it there from 1024 (register.css). */
+@media (min-width: 768px) and (max-width: 1023px) and (min-height: 680px) {
+  [data-look="next"] .shell:has(> .shell-status[data-workspace]) {
+    box-sizing: border-box;
+    padding-top: var(--workspace-bar-height);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  [data-look="next"]
+    .shell:has(> .shell-status[data-workspace]):has(> .work-board-bar) {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  [data-look="next"] .shell:has(> .shell-status[data-workspace]) > .shell-dock {
+    margin-top: calc(-1 * var(--workspace-bar-height));
+  }
+  [data-look="next"] .shell > .shell-status[data-workspace] {
+    position: absolute;
+    inset: 0 0 auto var(--dock-width);
+    height: var(--workspace-bar-height);
+    box-sizing: border-box;
+    gap: 14px;
+    padding-inline: 24px;
+    border-top: none;
+    border-bottom: 1px solid var(--border-hairline);
+    font-size: 13px;
+  }
+  [data-look="next"]
+    .shell:has(> .shell-status[data-workspace])
+    :is(
+      .notif-panel,
+      .shell-tray.is-drawer,
+      .tray-scrim,
+      .audit-rail.is-overlay,
+      .lst-studio
+    ) {
+    top: var(--workspace-bar-height);
+    bottom: 0;
+  }
+  [data-look="next"] .shell-status .status-hint {
+    height: 32px;
+    gap: 8px;
+    padding: 0 10px;
+  }
+  [data-look="next"]
+    .shell:has(> .shell-status[data-workspace])
+    .shell-dock
+    .dock-command {
+    display: none;
+  }
+  [data-look="next"] .shell:has(> .shell-status[data-workspace]) .ask-frame {
+    --status-height: 0px;
+    top: calc(var(--workspace-bar-height) + var(--space-md));
+  }
+  [data-look="next"]
+    .shell:has(> .shell-status[data-workspace])
+    .ask-frame.is-sheet {
+    top: var(--workspace-bar-height);
+  }
+}
+@media (min-width: 768px) and (min-height: 680px) {
   [data-look="next"] .shell:has(> .shell-status[data-workspace]) {
     --workspace-bar-height: 52px;
   }
