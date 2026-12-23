@@ -171,7 +171,8 @@ export function EmptyState({
     look?: "secondary" | "tonal";
   } | null;
 }) {
-  const { colors, scheme, platform, fontScale, motion } = useShell();
+  const { colors, scheme, platform, fontScale, motion, look } = useShell();
+  const next = look === "next";
   const dark = scheme === "dark";
   const ios = platform === "ios";
   const tray = inboxTrayBox(fontScale);
@@ -181,8 +182,8 @@ export function EmptyState({
         styles.empty,
         {
           backgroundColor: colors.surface,
-          borderColor: dark || !ios ? colors.hairline : "transparent",
-          boxShadow: dark ? undefined : shadows.light.sheet,
+          borderColor: dark || !ios || next ? colors.hairline : "transparent",
+          boxShadow: dark || next ? undefined : shadows.light.sheet,
         },
       ]}
     >

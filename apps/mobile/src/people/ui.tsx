@@ -12,6 +12,7 @@ import { ActivityIndicator, Share, StyleSheet, View } from "react-native";
 import { buttonLook } from "../primitives.ts";
 import { Icon, type IconName } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
+import { NextButton } from "../shell/next-button";
 import { PinnedActionBar } from "../shell/pinned-bar";
 import { codeTile, HumText, Press, useShell } from "../shell/ui";
 import { ScreenBar } from "../sites/ui";
@@ -377,15 +378,24 @@ export function PinnedPrimary({
   onPress: () => void;
   below?: ReactNode;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, look } = useShell();
   const ios = platform === "ios";
+  const help = helper ? (
+    <HumText type="body" color={colors.textSecondary} style={styles.centre}>
+      {helper}
+    </HumText>
+  ) : null;
+  if (look === "next")
+    return (
+      <PinnedActionBar background={background}>
+        {help}
+        <NextButton label={label} icon={icon} busy={busy} onPress={onPress} />
+        {below}
+      </PinnedActionBar>
+    );
   return (
     <PinnedActionBar background={background}>
-      {helper ? (
-        <HumText type="body" color={colors.textSecondary} style={styles.centre}>
-          {helper}
-        </HumText>
-      ) : null}
+      {help}
       <Press
         label={label}
         state={{ busy }}
@@ -441,7 +451,18 @@ export function OutlineButton({
   busy?: boolean;
   onPress: () => void;
 }) {
-  const { colors, platform, scheme, motion } = useShell();
+  const { colors, platform, scheme, motion, look: drawn } = useShell();
+  if (drawn === "next")
+    return (
+      <NextButton
+        label={label}
+        tone="secondary"
+        icon={icon}
+        disabled={disabled}
+        busy={busy}
+        onPress={onPress}
+      />
+    );
   const ios = platform === "ios";
   const look = buttonLook(
     colors,
@@ -489,14 +510,18 @@ export function QuietButton({
   label: string;
   onPress: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, look } = useShell();
   return (
     <Press
       label={label}
       onPress={onPress}
       style={[styles.quiet, { minHeight: touchTarget[platform].size }]}
     >
-      <HumText type="body" color={colors.textPrimary} style={styles.strong}>
+      <HumText
+        type="body"
+        color={look === "next" ? colors.link : colors.textPrimary}
+        style={styles.strong}
+      >
         {label}
       </HumText>
     </Press>

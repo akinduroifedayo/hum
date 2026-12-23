@@ -17,7 +17,11 @@ import {
 } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useBottomInset } from "./frame";
-import { pinnedBar, pinnedBarSurface } from "./pinned-bar-surface.ts";
+import {
+  pinnedBar,
+  pinnedBarClearance,
+  pinnedBarSurface,
+} from "./pinned-bar-surface.ts";
 import { useShell } from "./ui";
 
 /**
@@ -89,6 +93,7 @@ export function PinnedBarScope({
   onBarHeight?: (height: number) => void;
   children: (clearance: number | null) => ReactNode;
 }) {
+  const { look } = useShell();
   const [height, setHeight] = useState(0);
   const keyboard = useKeyboardShown();
   const shown = bar !== null && bar !== undefined && bar !== false;
@@ -99,7 +104,7 @@ export function PinnedBarScope({
   return (
     <View style={[styles.fill, style]}>
       <View style={styles.fill}>
-        {children(shown && !keyboard ? height + pinnedBar.fade : null)}
+        {children(shown && !keyboard ? pinnedBarClearance(height, look) : null)}
       </View>
       {shown ? (
         <View
@@ -120,7 +125,8 @@ export function PinnedBarScope({
  * The bar itself: blur under the canvas at 88%, opaque on Android, the 36px
  * fade above, padding 10px 16px plus the home indicator. Under Reduced
  * Transparency or over a keyboard it's opaque with a hairline for the fade.
- * `background` is the page's own ground when it isn't the canvas.
+ * `background` is the page's own ground when it isn't the canvas. The new look
+ * is a solid sheet with a 1px line above, whatever the ground.
  */
 export function PinnedActionBar({
   background,
@@ -132,14 +138,15 @@ export function PinnedActionBar({
   style?: StyleProp<ViewStyle>;
   children: ReactNode;
 }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors, platform, scheme, look } = useShell();
+  const next = look === "next";
   const bottomInset = useBottomInset();
   const { keyboard } = useContext(BarScope);
   const reduceTransparency = useReduceTransparency();
-  const surface = pinnedBarSurface({ platform, reduceTransparency });
-  const ground = background ?? colors.canvas;
+  const surface = pinnedBarSurface({ platform, reduceTransparency, look });
+  const ground = next ? colors.surface : (background ?? colors.canvas);
   const blur = !keyboard && surface === "blur";
-  const fades = !reduceTransparency && !keyboard;
+  const fades = !reduceTransparency && !keyboard && !next;
   const top = blur ? pinnedBar.canvasOpacity : 1;
   return (
     <View
@@ -152,7 +159,7 @@ export function PinnedActionBar({
         fades
           ? null
           : {
-              borderTopWidth: StyleSheet.hairlineWidth,
+              borderTopWidth: next ? 1 : StyleSheet.hairlineWidth,
               borderTopColor: colors.hairline,
             },
       ]}

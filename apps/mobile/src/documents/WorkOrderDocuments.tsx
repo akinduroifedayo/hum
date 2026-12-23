@@ -9,7 +9,13 @@ import {
   type WorkOrderDocuments,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   Alert,
   Modal,
@@ -24,7 +30,7 @@ import { Section } from "../asset-types/ui";
 import { switchLook } from "../primitives.ts";
 import { Icon } from "../shell/icons";
 import { SkeletonBars } from "../shell/states";
-import { HumText, Press, RecordTag, useShell } from "../shell/ui";
+import { HumText, Press, RecordTag, TodayLook, useShell } from "../shell/ui";
 import { Banner, PageTitle, useArrivalFocus } from "../sites/ui";
 import type { DocumentsApi } from "./api.ts";
 import { UploadDocumentForm } from "./DocumentForms";
@@ -109,7 +115,7 @@ export function WorkOrderDocumentsEntry({
   status: string;
 }) {
   const access = useDocumentsAccess();
-  const { colors, reduceMotion } = useShell();
+  const { reduceMotion } = useShell();
   const saved = useSavedDocuments(workOrderId);
   const [answer, setAnswer] = useState<WorkOrderDocuments | null>(null);
   const [failed, setFailed] = useState(false);
@@ -357,42 +363,53 @@ export function WorkOrderDocumentsEntry({
           onRequestClose={back}
           presentationStyle="fullScreen"
         >
-          <SafeAreaView
-            edges={["bottom", "left", "right"]}
-            style={[styles.screen, { backgroundColor: colors.canvas }]}
-          >
-            {/* The pushed-screen standard (#672 #673): back to the screen
-                underneath. The title stays in the content on both
-                platforms; the bar holds Back and the sync pill (#717). */}
-            <DocumentsBar
-              back={{
-                label: routes.length > 1 ? title(routes.at(-2)) : code,
-                disabled: busy,
-                onPress: back,
-              }}
-            />
-            <ScrollView
-              key={`${route.kind}:${"id" in route ? route.id : ""}`}
-              contentContainerStyle={documentStyles.content}
-              keyboardShouldPersistTaps="handled"
-              refreshControl={
-                route.kind === "list" && online ? (
-                  <RefreshControl
-                    refreshing={loading && answer !== null}
-                    onRefresh={() => refresh()}
-                  />
-                ) : undefined
-              }
-            >
-              <PageTitle maxScale={2} ref={arrival.title}>
-                {title()}
-              </PageTitle>
-              {content()}
-            </ScrollView>
-          </SafeAreaView>
+          <TodayLook>
+            <DocumentsPage>
+              {/* The pushed-screen standard (#672 #673): back to the screen
+                  underneath. The title stays in the content on both
+                  platforms; the bar holds Back and the sync pill (#717). */}
+              <DocumentsBar
+                back={{
+                  label: routes.length > 1 ? title(routes.at(-2)) : code,
+                  disabled: busy,
+                  onPress: back,
+                }}
+              />
+              <ScrollView
+                key={`${route.kind}:${"id" in route ? route.id : ""}`}
+                contentContainerStyle={documentStyles.content}
+                keyboardShouldPersistTaps="handled"
+                refreshControl={
+                  route.kind === "list" && online ? (
+                    <RefreshControl
+                      refreshing={loading && answer !== null}
+                      onRefresh={() => refresh()}
+                    />
+                  ) : undefined
+                }
+              >
+                <PageTitle maxScale={2} ref={arrival.title}>
+                  {title()}
+                </PageTitle>
+                {content()}
+              </ScrollView>
+            </DocumentsPage>
+          </TodayLook>
         </Modal>
       ) : null}
     </>
+  );
+}
+
+function DocumentsPage({ children }: { children: ReactNode }) {
+  const { colors } = useShell();
+  return (
+    <SafeAreaView
+      edges={["bottom", "left", "right"]}
+      style={[styles.screen, { backgroundColor: colors.canvas }]}
+    >
+      {children}
+    </SafeAreaView>
   );
 }
 
