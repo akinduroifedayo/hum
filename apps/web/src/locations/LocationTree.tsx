@@ -267,10 +267,7 @@ export function LocationTree({
               }
               title={row.code ? `${row.code} · ${row.name}` : row.name}
               onClick={(event) => {
-                if (label && labelSelection && isChoiceClick(event)) {
-                  labelSelection.toggle(label);
-                  return;
-                }
+                if (isChoiceClick(event)) return;
                 choose(row);
                 onOpened?.();
               }}
@@ -297,17 +294,24 @@ export function LocationTree({
                 <span className="loc-chevron" aria-hidden="true" />
               )}
               {label && labelSelection ? (
-                <CheckboxGlyph
+                // It takes its own click: a finger near the arrow is given to
+                // whichever of the two listens for one.
+                // biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: the row holds the role and the parent keyboard controller ticks it.
+                <span
                   className={
                     labelSelection.active
                       ? "lbl-choice is-visible"
                       : "lbl-choice"
                   }
-                  state={{
-                    isSelected: labelSelection.has(label),
-                    isIndeterminate: false,
-                  }}
-                />
+                  onClick={() => labelSelection.toggle(label)}
+                >
+                  <CheckboxGlyph
+                    state={{
+                      isSelected: labelSelection.has(label),
+                      isIndeterminate: false,
+                    }}
+                  />
+                </span>
               ) : null}
               <Icon
                 id={row.asset ? "cube" : row.id === null ? "building" : "pin"}

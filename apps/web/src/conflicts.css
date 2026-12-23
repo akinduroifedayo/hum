@@ -132,7 +132,7 @@
   transition-duration: 0ms;
 }
 @media (hover: hover) and (pointer: fine) {
-  .inbox-row:hover:not(.is-selected) {
+  .inbox-row:hover:not(.is-selected, :active) {
     background: var(--bg-elevated);
   }
 }

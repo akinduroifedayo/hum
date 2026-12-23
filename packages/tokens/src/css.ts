@@ -186,7 +186,6 @@ export function generateCss(): string {
   root.push(`--page-gutter: ${web.pageGutter}px;`);
   root.push(`--plate-gap: ${web.plateGap}px;`);
   root.push(`--opacity-access-ended: ${peopleStyle.endedOpacity};`);
-  root.push(`--opacity-people-submitting: ${peopleStyle.submittingOpacity};`);
   root.push(`--people-empty-top: ${peopleStyle.emptyTop};`);
   root.push(`--icon-compact-size: ${iconSize.compact}px;`);
   root.push("--people-gutter: var(--space-3xl);");
