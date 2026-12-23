@@ -54,7 +54,7 @@ import {
   MenuSection,
   MenuSeparator,
   MenuTrigger,
-  markOpening,
+  markMotion,
 } from "@/menu.tsx";
 import { Radio, RadioGroup } from "@/radio.tsx";
 import {
@@ -2045,7 +2045,7 @@ export function StatusPopover({
         {label}
       </button>
       {isOpen ? (
-        <div ref={markOpening} className="wo-status-sheet">
+        <div ref={markMotion} className="wo-status-sheet">
           {/* A row hands focus back to the status button before it runs. */}
           <MenuReturnContext.Provider value={() => anchor.current}>
             <MenuList

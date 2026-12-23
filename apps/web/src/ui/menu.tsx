@@ -87,10 +87,11 @@ export const openedByKeyboard = () => byKeyboard;
 export const popMotion = () => (byKeyboard ? "transition-none!" : undefined);
 
 /**
- * The same rule for a panel that is not one of these parts. It is marked once,
- * as it opens, and its own sheet gives a marked panel no motion.
+ * The same rule for a panel that is not one of these parts. It is marked as it
+ * opens, and again as it closes if it has a way out to animate: a panel opened
+ * by mouse can close by Escape. Its own sheet gives a marked panel no motion.
  */
-export const markOpening = (panel: Element | null) => {
+export const markMotion = (panel: Element | null) => {
   panel?.toggleAttribute("data-instant", byKeyboard);
 };
 

@@ -136,9 +136,6 @@
 .parts-result-btn:active {
   background: var(--nav-press-bg);
 }
-.parts-result-btn {
-  transition: background-color var(--duration-press) var(--ease-out);
-}
 
 .parts-result-btn[aria-current="true"] {
   background: var(--signal-focus-bg);

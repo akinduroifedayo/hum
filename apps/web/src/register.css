@@ -1527,7 +1527,9 @@ button.quick-line:enabled:is(:hover, :focus-visible) {
   }
 }
 /* A row under a held mouse. The press is the darkest ground a row's words sit
-   on, so a green state there takes a deeper green and still reads at 4.5:1. */
+   on, so a green state there takes a deeper green and still reads at 4.5:1.
+   These rows have no fade: as the mouse lets go, the words would take their
+   resting colour while the ground was still the pressed one. */
 .shell {
   --clear-text-held: color-mix(
     in srgb,
