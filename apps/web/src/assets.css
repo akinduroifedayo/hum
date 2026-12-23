@@ -1193,6 +1193,7 @@
 }
 .asset-panes-list [role="tab"] {
   display: inline-flex;
+  flex-shrink: 0;
   gap: var(--space-unit);
   align-items: center;
   min-height: 44px;

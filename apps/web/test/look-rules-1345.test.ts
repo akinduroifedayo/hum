@@ -744,6 +744,20 @@ describe("links under a finger", () => {
   });
 });
 
+describe("a crowded row under a finger", () => {
+  // The 44px floor takes the place of a button's own least width, so a button
+  // that shrinks goes narrower than its name.
+  it("scrolls or wraps, and no name spills out of its button", () => {
+    assert.equal(shown('.asset-panes-list [role="tab"]', "flex-shrink"), "0");
+    const phone = "@media (width < 768px)";
+    assert.equal(
+      shown(".pm-setup-actions .hum-btn", "flex", phone),
+      "1 0 auto",
+    );
+    assert.equal(shown(".pm-setup-actions", "flex-wrap", phone), "wrap");
+  });
+});
+
 describe("motion", () => {
   const sizes =
     /(^|[\s,])(all|(min-|max-)?(width|height|(inline|block)-size)|(margin|padding)[\w-]*|gap|flex[\w-]*|grid[\w-]*|border-width|font-size|line-height)(?=[\s,]|$)/;
