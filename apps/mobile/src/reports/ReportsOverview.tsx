@@ -55,6 +55,7 @@ import { newDeviceId } from "../auth/device-id.ts";
 import { Note } from "../auth/ui";
 import type { BacklogStore } from "../backlog/store.ts";
 import type { BacklogViewsApi } from "../backlog/views-api.ts";
+import { chartCard } from "../charts/plot.ts";
 import {
   complianceCopy,
   cycleMeta,
@@ -78,7 +79,7 @@ import { buttonLook } from "../primitives.ts";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import { QuietLine } from "../shell/parts";
-import { HumText, Press, useShell } from "../shell/ui";
+import { HumText, NextLook, Press, useShell } from "../shell/ui";
 import { codeOf } from "../work-orders/model.ts";
 import { ArrangeSheet } from "./ArrangeSheet";
 import { exportsPms, overviewReport } from "./export-report.ts";
@@ -134,7 +135,7 @@ import {
 } from "./overview-model.ts";
 import { type OverviewStore, openingOverviewView } from "./overview-store.ts";
 import { ReportLibrarySection } from "./ReportLibrarySection";
-import { TrendChart } from "./TrendChart";
+import { TrendChart, TrendFigures } from "./TrendChart";
 import { ViewsSheet, type ViewsSheetProps } from "./ViewsSheet";
 
 export interface ReportsOverviewProps {
@@ -169,6 +170,14 @@ type Sheet = "views" | "export" | "arrange" | "sort" | BacklogFilterField;
 
 /** Reports on the phone: the overview itself, under the tab's own title. */
 export function ReportsOverview(props: ReportsOverviewProps) {
+  return (
+    <NextLook>
+      <Overview {...props} />
+    </NextLook>
+  );
+}
+
+function Overview(props: ReportsOverviewProps) {
   const { overview, backlog, compliance, exporter, timeZone, online, covered } =
     props;
   useComplianceStore(overview);
@@ -356,7 +365,7 @@ function Report({
   live,
   period,
 }: ReportsOverviewProps & { live: Backlog; period: OverviewPeriod }) {
-  const { colors } = useShell();
+  const { colors, look } = useShell();
   const pad = usePad();
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const shown = overview.view();
@@ -499,6 +508,16 @@ function Report({
                 detail={complianceCopy.tryAgain}
                 onPress={() =>
                   overview.want(readingsFor(period, shown.compare))
+                }
+              />
+            ) : null}
+            {look === "next" ? (
+              <TrendFigures
+                current={current}
+                previous={previous}
+                measure={measure}
+                onOpen={({ at }) =>
+                  overview.show({ since: at, tab: "work", all: false })
                 }
               />
             ) : null}
@@ -1080,7 +1099,8 @@ function PriorityRow({
   open: boolean;
   onToggle: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, look } = useShell();
+  const mark = look === "next" ? styles.square : styles.mark;
   const now = measuredValue(pair.orders, measure);
   const before = pair.before && measuredValue(pair.before, measure);
   const priority = backlogPriorityText(pair.priority);
@@ -1112,7 +1132,7 @@ function PriorityRow({
       {before ? (
         <View
           style={[
-            styles.mark,
+            mark,
             { width: width(before), backgroundColor: colors.dataLastPeriod },
           ]}
         />
@@ -1120,8 +1140,12 @@ function PriorityRow({
       {now ? (
         <View
           style={[
-            styles.mark,
-            { width: width(now), backgroundColor: colors.focus },
+            mark,
+            {
+              width: width(now),
+              backgroundColor:
+                look === "next" ? colors.dataSeries1 : colors.focus,
+            },
           ]}
         />
       ) : null}
@@ -1380,13 +1404,14 @@ function Card({
   foot?: string;
   children: ReactNode;
 }) {
-  const { colors } = useShell();
+  const { colors, look } = useShell();
   const pad = usePad();
   return (
     <View style={pad}>
       <View
         style={[
           styles.card,
+          look === "next" && chartCard,
           { backgroundColor: colors.surface, borderColor: colors.hairline },
         ]}
       >
@@ -1582,4 +1607,5 @@ const styles = StyleSheet.create({
   },
   barValue: { fontVariant: ["tabular-nums"] },
   mark: { height: 8, borderRadius: radius.xs },
+  square: { height: 8 },
 });

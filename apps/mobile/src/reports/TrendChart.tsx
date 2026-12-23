@@ -17,6 +17,9 @@ import Svg, {
   Stop,
 } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
+import { type FigureRow, FigureRows } from "../charts/FigureRows";
+import { NextLines } from "../charts/NextLines";
+import { chartTicks } from "../charts/plot.ts";
 import { dayText } from "../pm-compliance/copy.ts";
 import { trendMarks } from "../pm-compliance/trend-marks.ts";
 import { ChartStep } from "../shell/ChartStep";
@@ -24,10 +27,14 @@ import { largeTextScale } from "../shell/layout.ts";
 import { HumText, useShell } from "../shell/ui";
 import {
   limitText,
+  measureText,
   overviewCopy,
+  pointDate,
   pointText,
+  pointValue,
   previousText,
   sectionNames,
+  showAllText,
 } from "./overview-copy.ts";
 import {
   areaPath,
@@ -39,16 +46,7 @@ import {
 const plotHeight = 184;
 const inset = 8;
 
-/** Backlog week by week. A drag, a tap, the arrows or a screen reader picks a date. */
-export function TrendChart({
-  current,
-  previous,
-  weeks,
-  limit,
-  measure,
-  picked,
-  onPick,
-}: {
+interface TrendChartProps {
   current: readonly TrendPoint[];
   previous: readonly TrendPoint[] | null;
   weeks: OverviewWeeks;
@@ -56,7 +54,110 @@ export function TrendChart({
   measure: BacklogMeasure;
   picked: number;
   onPick: (index: number) => void;
+}
+
+/** Backlog week by week. A drag, a tap, the arrows or a screen reader picks a date. */
+export function TrendChart(props: TrendChartProps) {
+  const { look } = useShell();
+  return look === "next" ? (
+    <NextTrendChart {...props} />
+  ) : (
+    <TodayTrendChart {...props} />
+  );
+}
+
+function NextTrendChart({
+  current,
+  previous,
+  weeks,
+  limit,
+  measure,
+  picked,
+  onPick,
+}: TrendChartProps) {
+  const now = current.map(({ value }) => value);
+  const then = previous?.map(({ value }) => value) ?? null;
+  const last = now.findLast((value) => value !== null) ?? null;
+  return (
+    <View style={styles.next}>
+      <NextLines
+        label={sectionNames.trend}
+        names={{ current: overviewCopy.current, previous: previousText(weeks) }}
+        days={current.map((point) => pointDate(point, false))}
+        current={now}
+        previous={then}
+        ticks={chartTicks([...now, ...(then ?? []), limit])}
+        level={
+          limit === null
+            ? null
+            : { kind: "limit", at: limit, name: limitText(limit, measure) }
+        }
+        last={last === null ? null : measureText(last, measure)}
+        picked={picked}
+        onPick={onPick}
+        sayAt={(at) => {
+          const point = current[at];
+          const before = previous?.[at];
+          return [
+            ...(point ? [pointText(point, measure)] : []),
+            ...(before
+              ? [`${overviewCopy.previous} · ${pointText(before, measure)}`]
+              : []),
+          ];
+        }}
+        steps={overviewCopy}
+      />
+    </View>
+  );
+}
+
+/** The new look's exact figures under the trend. A row opens that day's work. */
+export function TrendFigures({
+  current,
+  previous,
+  measure,
+  onOpen,
+}: Pick<TrendChartProps, "current" | "previous" | "measure"> & {
+  onOpen: (point: TrendPoint) => void;
 }) {
+  return (
+    <View style={styles.next}>
+      <FigureRows
+        head={[
+          overviewCopy.current,
+          ...(previous ? [overviewCopy.previous] : []),
+        ]}
+        rows={current
+          .map((point, at): FigureRow => {
+            const before = previous?.[at];
+            return {
+              key: point.day,
+              date: pointDate(point, false),
+              figures: [
+                pointValue(point, measure),
+                ...(before ? [pointValue(before, measure)] : []),
+              ],
+              ...(point.at !== null &&
+                point.state === "known" && { onPress: () => onOpen(point) }),
+            };
+          })
+          .reverse()}
+        showAll={showAllText}
+        showFewer={overviewCopy.showFewer}
+      />
+    </View>
+  );
+}
+
+function TodayTrendChart({
+  current,
+  previous,
+  weeks,
+  limit,
+  measure,
+  picked,
+  onPick,
+}: TrendChartProps) {
   const { colors, fontScale } = useShell();
   const large = fontScale >= largeTextScale;
   const [width, setWidth] = useState(0);
@@ -349,6 +450,7 @@ function LegendLine({
 
 const styles = StyleSheet.create({
   chart: { gap: spacing.sm, padding: spacing.lg },
+  next: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
   legend: { flexDirection: "row", flexWrap: "wrap", gap: spacing.md },
   key: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   graph: { flexDirection: "row", gap: spacing.sm },
