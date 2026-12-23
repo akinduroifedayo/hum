@@ -4498,7 +4498,7 @@ export function PhoneAssetDowntime({
           ),
       );
   return (
-    <>
+    <View style={[styles.assetWork, styles.inset]}>
       <PhoneWorkOrderDowntime
         key={assetId}
         data={data}
@@ -4513,16 +4513,17 @@ export function PhoneAssetDowntime({
           )}
         >
           {linked.map((order) => (
-            <TextButton
-              key={order.id}
-              label={`${codeOf(order)} · ${order.title}`}
-              onPress={() => onOpenOrder(order.id)}
-              align="start"
-            />
+            <View key={order.id} style={styles.linkRow}>
+              <TextButton
+                label={`${codeOf(order)} · ${order.title}`}
+                onPress={() => onOpenOrder(order.id)}
+                align="start"
+              />
+            </View>
           ))}
         </Group>
       ) : null}
-    </>
+    </View>
   );
 }
 
@@ -5202,6 +5203,7 @@ const styles = StyleSheet.create({
   },
   assetWork: { gap: spacing.md },
   inset: { marginHorizontal: screenMargin },
+  linkRow: { paddingHorizontal: spacing.md, paddingVertical: spacing.unit },
   clipDetail: { overflow: "hidden" },
   footer: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   footerStacked: { flexDirection: "column", alignItems: "stretch" },

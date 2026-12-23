@@ -675,6 +675,54 @@ describe("The hold and time sheets at the largest text", () => {
   });
 });
 
+describe("Downtime on an asset's page", () => {
+  it("keeps the page's margin around its heading and its work orders", () => {
+    for (const platform of platforms) {
+      const order = (id: string) => ({
+        id,
+        asset_id: "a-1",
+        status: "in_progress",
+        title: "Align case sealer drive",
+      });
+      const drawn = last(
+        mounted(
+          "work-orders/WorkOrdersScreen.tsx",
+          "PhoneAssetDowntime",
+          {
+            mayRecordDowntimeOn: () => true,
+            isLocked: () => false,
+            codeOf: (o: { id: string }) => o.id,
+            PhoneWorkOrderDowntime: () => null,
+          },
+          { platform, width: 402 },
+        ).show(() => ({
+          data: {
+            assetById: new Map([["a-1", { id: "a-1", state: "active" }]]),
+            assets: [{ id: "a-1", state: "active" }],
+            orders: [order("WO-0008"), order("WO-0009")],
+            roles: [],
+            personId: "p-1",
+            schedule: { crews: [] },
+          },
+          assetId: "a-1",
+          onOpenOrder: () => {},
+        })),
+      );
+      const heading = saying(
+        drawn,
+        t("mobile.work-orders.WorkOrdersScreen.PhoneAssetDowntime.title"),
+      );
+      const row = drawn.parts.find(
+        (p) =>
+          p.type === "Press" && String(p.props.label).startsWith("WO-0008"),
+      ) as Part;
+      assert.equal(at(heading).x, 16);
+      assert.equal(at(heading).right, 402 - 16);
+      assert.ok(at(row).x >= 32 && at(row).right <= 402 - 32);
+    }
+  });
+});
+
 describe("Time worked while your timer runs", () => {
   const strip = (stopInNextStep: boolean) =>
     last(
