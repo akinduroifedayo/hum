@@ -100,8 +100,13 @@
   gap: 2px;
 }
 
+@media (max-width: 1023px) {
+  .pm-trigger-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 767px) {
-  .pm-trigger-options,
   .pm-trigger-grid {
     grid-template-columns: minmax(0, 1fr);
   }

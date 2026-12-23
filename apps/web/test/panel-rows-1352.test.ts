@@ -93,3 +93,12 @@ describe("A part's storerooms and bins (#1353)", () => {
     );
   });
 });
+
+describe("New PM trigger cards (#1353)", () => {
+  it("stack below 1024px, where three across cut their words", () => {
+    assert.match(
+      read("../src/pm-meter.css"),
+      /@media \(max-width: 1023px\) \{\s*\.pm-trigger-options \{\s*grid-template-columns: minmax\(0, 1fr\);/,
+    );
+  });
+});
