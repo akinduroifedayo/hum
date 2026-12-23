@@ -88,7 +88,20 @@ export function TypeTile({
 
 /** `Crit B` in mono, or the amber `Not scored`. */
 export function CritChip({ level }: { level: CriticalityLevel | null }) {
-  const { colors, scheme } = useShell();
+  const { colors, scheme, look } = useShell();
+  if (look === "next")
+    return level ? (
+      <HumText type="meta" mono color={colors.textPrimary}>
+        {typesScreen.crit(level)}
+      </HumText>
+    ) : (
+      <View style={styles.plainMark}>
+        <Icon name="not-scored" size={14} color={colors.amberText} />
+        <HumText type="meta" color={colors.amberText} style={styles.strong}>
+          {typesScreen.notScored}
+        </HumText>
+      </View>
+    );
   if (!level)
     return (
       <View
@@ -131,7 +144,13 @@ export function CritChip({ level }: { level: CriticalityLevel | null }) {
 }
 
 export function Tag({ label }: { label: string }) {
-  const { colors, scheme } = useShell();
+  const { colors, scheme, look } = useShell();
+  if (look === "next")
+    return (
+      <HumText type="meta" color={colors.textSecondary}>
+        {label}
+      </HumText>
+    );
   return (
     <View
       style={[
@@ -1749,6 +1768,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignSelf: "center",
   },
+  plainMark: { flexDirection: "row", alignItems: "center", gap: 6 },
   iconChip: { flexDirection: "row", alignItems: "center", gap: 4 },
   section: { gap: spacing.sm },
   insetSection: { marginHorizontal: spacing.lg, paddingVertical: spacing.sm },

@@ -212,6 +212,7 @@ import {
   noWorkOrdersOf,
   placeOf,
 } from "../work-orders/model.ts";
+import { NextWorkList, WorkListTitle } from "../work-orders/next/list-view";
 import { assetWorkOf } from "../work-orders/store.ts";
 import { TodayScreen } from "../work-orders/TodayScreen";
 import {
@@ -2551,6 +2552,43 @@ function Frame({
       onOpenWeek={() => setWorkOrderOpen({ kind: "week" })}
     />
   ) : null;
+  // Before the first load the list says so itself, in place of the card below.
+  const workLoaded = syncedAt !== null || (workOrders?.orders.length ?? 0) > 0;
+  const workFailed = workNext && workOrders && !workLoaded ? error : null;
+  const nextWorkList = !workNext ? null : workOrders ? (
+    <NextWorkList
+      data={workOrders}
+      loaded={workLoaded}
+      offline={status.connection === "offline"}
+      failure={
+        workFailed && {
+          body: syncError.body(workFailed.queued),
+          label: syncError.action,
+          retry: () => {
+            setDismissedError(workFailed.failureId);
+            onRetrySync();
+          },
+        }
+      }
+      add={
+        ready["work-order"] && addActions(who).includes("work-order")
+          ? {
+              label: plans
+                ? workOrderCopy.newWorkOrder
+                : addSheet["work-order"],
+              onPress: () => runAdd("work-order"),
+            }
+          : null
+      }
+      onOpen={(id) => setWorkOrderOpen({ kind: "page", id })}
+      onOpenWeek={() => setWorkOrderOpen({ kind: "week" })}
+    />
+  ) : (
+    <>
+      <WorkListTitle />
+      {noRead ? <NoWorkOrders icon="work-order" {...noRead} /> : null}
+    </>
+  );
   // Today by role (#861): each duty's groups, from what the phone holds.
   const homeNow = new Date();
   const roleInput: RoleTodayInput | null =
@@ -3308,7 +3346,7 @@ function Frame({
                 },
               ]}
             >
-              {inboxPushed || todaySource || roleFrame ? null : (
+              {inboxPushed || todaySource || roleFrame || workNext ? null : (
                 <View
                   style={
                     tab === "reports"
@@ -3316,13 +3354,7 @@ function Frame({
                       : styles.scrolledTitle
                   }
                 >
-                  {register && workNext ? (
-                    <LargeTitle
-                      text={workOrderCopy.workOrders}
-                      kind="root"
-                      maxScale={rootTitleMaxScale}
-                    />
-                  ) : register ? (
+                  {register ? (
                     <HumText
                       accessibilityRole="header"
                       type="body-large"
@@ -3428,6 +3460,8 @@ function Frame({
                 ) : noRead && !ownRequests ? (
                   <NoWorkOrders icon="today" {...noRead} />
                 ) : null
+              ) : workNext ? (
+                nextWorkList
               ) : tab === "work" ? (
                 workOrders ? (
                   workList
@@ -3928,14 +3962,16 @@ function Frame({
           { bottom: rootHidden ? safeBottom + spacing.lg : messagesBottom },
         ]}
       >
-        {error ? (
-          <MessageCard
-            message={{ kind: "sync-error", queued: error.queued }}
-            onAction={() => {
-              setDismissedError(error.failureId);
-              onRetrySync();
-            }}
-          />
+        {error && !workFailed ? (
+          <NextLook on={workNext}>
+            <MessageCard
+              message={{ kind: "sync-error", queued: error.queued }}
+              onAction={() => {
+                setDismissedError(error.failureId);
+                onRetrySync();
+              }}
+            />
+          </NextLook>
         ) : null}
         {later ? (
           <MessageCard
