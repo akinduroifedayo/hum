@@ -102,6 +102,8 @@ interface Tag {
   name: string;
   classes: string[];
   type: string | null;
+  /** Whether the page can turn it off. */
+  locks: boolean;
 }
 
 /** Every element written in the pages, with each class its `className` can have. */
@@ -137,6 +139,10 @@ const tags: Tag[] = filesOf("tsx").flatMap((file) => {
         name: node.tagName.getText(),
         classes: className ? words(className) : [],
         type: type && ts.isStringLiteral(type) ? type.text : null,
+        locks: node.attributes.properties.some(
+          (each) =>
+            ts.isJsxAttribute(each) && each.name.getText() === "disabled",
+        ),
       });
     }
     ts.forEachChild(node, visit);
@@ -320,7 +326,17 @@ describe("field outlines", () => {
   });
 
   it("keep their strength, and so do the words, while a form is sent", () => {
-    const forms = [".auth-fields", ".add-fields", ".at-dialog-body"];
+    const forms = [
+      ".auth-fields",
+      ".add-fields",
+      ".at-dialog-body",
+      ".cl-section",
+      ".cl-editor",
+      ".cl-panel",
+      ".co-section",
+      ".comment-compose",
+      ".part-issue-form",
+    ];
     assert.ok(tags.some(({ classes }) => classes.includes("is-busy")));
     for (const form of forms) {
       assert.equal(shown(`${form}.is-busy`, "opacity") ?? "1", "1", form);
@@ -345,7 +361,32 @@ describe("field outlines", () => {
         );
     }
     assert.equal(shown(".auth-link.auth-back:disabled", "opacity"), "1");
-    // A form that marks itself as sending is one of these three.
+    // Each form that locks its fields on the Work Orders page marks itself, or is
+    // a shared dialog, which does it.
+    const page = new Set(
+      tags
+        .filter(({ file }) =>
+          /^(work-orders|comments)\/|^parts\/PartIssues/.test(file),
+        )
+        .filter(
+          ({ name, type, locks }) =>
+            locks && typedIn.includes(name) && !notTyped.includes(type ?? ""),
+        )
+        .map(({ file }) => file),
+    );
+    assert.ok(page.size >= 6, [...page].join());
+    assert.deepEqual(
+      [...page].filter(
+        (file) =>
+          !tags.some(
+            (tag) =>
+              tag.file === file &&
+              (tag.name === "Modal" || tag.classes.includes("is-busy")),
+          ),
+      ),
+      [],
+    );
+    // A form that marks itself as sending is one of these.
     assert.deepEqual(
       tags
         .filter(({ classes }) => classes.includes("is-busy"))
@@ -585,6 +626,40 @@ describe("what a held mouse shows", () => {
         .map((hover) => `${press.selector} under ${hover.selector}`),
     );
     assert.deepEqual(hidden, []);
+  });
+});
+
+describe("a row of Work Orders", () => {
+  it("shows a press that differs from the hover", () => {
+    for (const [row, hover] of [
+      [".wo-table tbody tr:has(.wo-row-open:active)", ".wo-table tbody tr"],
+      [".wo-tray.is-beside .wo-card.nq-row:active", ".wo-tray .wo-card.nq-row"],
+      [".wo-narrow-row:active", ".wo-narrow-row"],
+      [".wo-set-heading button:active", ".wo-set-heading button"],
+      [".nq-icon-button:enabled:active", ".nq-icon-button"],
+      [".wo-toggle:not([data-pressed]):active", ".wo-toggle"],
+      [".wo-preview-button:active", ".wo-preview-button"],
+    ] as const) {
+      const pressed = written.findLastIndex(({ selector }) => selector === row);
+      assert.ok(
+        written[pressed] &&
+          says(written[pressed].rule, "background", "var(--bg-tray)"),
+        row,
+      );
+      const last = written.findLastIndex(
+        ({ selector }) => selector.startsWith(hover) && /:hover/.test(selector),
+      );
+      assert.ok(pressed > last, `${row} comes after its hover`);
+    }
+  });
+
+  it("keeps its own button away from its tools, under the headings", () => {
+    const tools = '.register .wo-table td[data-column="actions"]';
+    const layer = (selector: string) => Number(shown(selector, "z-index"));
+    assert.equal(shown(tools, "position"), "relative");
+    assert.ok(layer(tools) > 0);
+    assert.equal(shown(".wo-row-open::after", "z-index"), undefined);
+    assert.ok(layer(".wo-table thead th") > layer(tools));
   });
 });
 

@@ -326,12 +326,15 @@ function ReservationDialog({
             {view.title}
           </h2>
         </header>
-        <div className="at-dialog-body" style={{ overflowWrap: "anywhere" }}>
+        <div
+          className={`at-dialog-body${locked ? " is-busy" : ""}`}
+          style={{ overflowWrap: "anywhere" }}
+        >
           {view.options.length > 0 && (
             <label>
               {view.field}
               <select
-                style={{ width: "100%", minHeight: 44 }}
+                className="hum-input"
                 disabled={locked}
                 value={editor.choice}
                 onChange={(e) => {
@@ -352,6 +355,7 @@ function ReservationDialog({
             <label>
               {t("session.reservations.qty", { unit: view.unit })}
               <input
+                className="hum-input"
                 inputMode="decimal"
                 disabled={locked}
                 value={editor.quantity}

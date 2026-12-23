@@ -492,7 +492,17 @@ input.hum-input[type="search"] {
   opacity: 1;
 }
 /* While a form is sent its controls are locked, not faded: outlines stay 3:1 and words 4.5:1. */
-:is(.auth-fields, .add-fields, .at-dialog-body).is-busy
+:is(
+    .auth-fields,
+    .add-fields,
+    .at-dialog-body,
+    .cl-section,
+    .cl-editor,
+    .cl-panel,
+    .co-section,
+    .comment-compose,
+    .part-issue-form
+  ).is-busy
   :is(:disabled, [data-disabled]) {
   opacity: 1;
   cursor: progress;

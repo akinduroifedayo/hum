@@ -258,6 +258,11 @@
 .wo-table tbody tr:focus-within {
   background: var(--bg-tray);
 }
+/* After the hover, which a held mouse also shows. */
+.wo-table tbody tr:has(.wo-row-open:active),
+.wo-toggle:not([data-pressed]):active {
+  background: var(--bg-tray);
+}
 .wo-table tbody tr {
   position: relative;
 }
@@ -337,7 +342,8 @@
 .wo-table thead th {
   position: sticky;
   top: 0;
-  z-index: 1;
+  /* Over the row tools, which lie over their rows. */
+  z-index: 2;
   text-align: left;
   padding-inline: var(--space-md);
 }
@@ -443,6 +449,9 @@
   .wo-set-heading button:hover {
     background: var(--nav-hover-bg);
   }
+}
+.wo-set-heading button:active {
+  background: var(--bg-tray);
 }
 @media (min-width: 768px) and (max-width: 1119px) {
   .wo-table td,
@@ -585,8 +594,13 @@
   font-weight: 600;
   overflow-wrap: break-word;
 }
-.wo-narrow-row:hover .wo-narrow-title {
-  text-decoration: underline;
+@media (hover: hover) and (pointer: fine) {
+  .wo-narrow-row:hover .wo-narrow-title {
+    text-decoration: underline;
+  }
+}
+.wo-narrow-row:active {
+  background: var(--bg-tray);
 }
 .wo-narrow-line,
 .wo-narrow-lead {
@@ -3507,6 +3521,9 @@ td.wo-muted {
     background: var(--bg-elevated);
   }
 }
+.nq-icon-button:enabled:active {
+  background: var(--bg-tray);
+}
 .nq-tools {
   display: grid;
   flex: none;
@@ -3609,6 +3626,9 @@ td.wo-muted {
   .wo-tray.is-beside .wo-card.nq-row:hover {
     background: var(--bg-elevated);
   }
+}
+.wo-tray.is-beside .wo-card.nq-row:active {
+  background: var(--bg-tray);
 }
 .wo-tray.is-beside .wo-card.nq-row.is-selected {
   background: var(--signal-focus-bg);

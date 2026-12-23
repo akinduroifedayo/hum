@@ -456,7 +456,7 @@ export function CommentComposer({
   };
   return (
     <form
-      className={`comment-compose${postFields.to_requester ? " comment-compose-message" : ""}`}
+      className={`comment-compose${postFields.to_requester ? " comment-compose-message" : ""}${busy ? " is-busy" : ""}`}
       onSubmit={(event) => {
         event.preventDefault();
         void send();

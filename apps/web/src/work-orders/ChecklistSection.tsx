@@ -383,7 +383,7 @@ export function ChecklistSection({
   return (
     <section
       id={checklistAnchor(order.id)}
-      className="cl-section"
+      className={`cl-section${pending ? " is-busy" : ""}`}
       aria-labelledby={headingId}
       tabIndex={-1}
     >
@@ -1185,7 +1185,7 @@ export function StepEditor({
       </span>
       {nested ? (
         <fieldset
-          className="cl-editor"
+          className={`cl-editor${busy ? " is-busy" : ""}`}
           aria-label={words.stepLabel(number)}
           onKeyDown={(e) => {
             if (e.key !== "Enter" || !(e.target instanceof HTMLInputElement))
@@ -1197,7 +1197,11 @@ export function StepEditor({
           {fields}
         </fieldset>
       ) : (
-        <form className="cl-editor" onSubmit={(e) => void submit(e)} noValidate>
+        <form
+          className={`cl-editor${busy ? " is-busy" : ""}`}
+          onSubmit={(e) => void submit(e)}
+          noValidate
+        >
           {fields}
         </form>
       )}
@@ -1250,7 +1254,11 @@ function SaveTemplate({
   };
 
   return (
-    <form className="cl-panel" onSubmit={(e) => void submit(e)} noValidate>
+    <form
+      className={`cl-panel${busy ? " is-busy" : ""}`}
+      onSubmit={(e) => void submit(e)}
+      noValidate
+    >
       <div className="co-field">
         <label
           htmlFor={`${base}-name`}
@@ -1364,7 +1372,10 @@ function UseTemplate({
   };
 
   return (
-    <form className="cl-panel" onSubmit={(e) => void apply(e)}>
+    <form
+      className={`cl-panel${busy ? " is-busy" : ""}`}
+      onSubmit={(e) => void apply(e)}
+    >
       {load.kind === "loading" ? (
         <p className="cl-meta" role="status">
           {words.loadingTemplates}

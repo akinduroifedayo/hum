@@ -715,7 +715,11 @@
   background: var(--register-tint);
 }
 
+/* The tools lie over the row's own button, so a press that just misses one of
+   them does not open the record. */
 .register .wo-table td[data-column="actions"] {
+  position: relative;
+  z-index: 1;
   width: 72px;
 }
 .wo-row-tools {
@@ -724,11 +728,9 @@
   gap: 2px;
 }
 .wo-preview-button {
-  position: relative;
-  z-index: 1;
   display: grid;
   place-items: center;
-  min-width: 30px;
+  min-width: 32px;
   min-height: 32px;
   border: 0;
   background: none;
@@ -740,12 +742,18 @@
   background: var(--register-tint);
   color: var(--register-key);
 }
+.wo-preview-button:active {
+  background: var(--bg-tray);
+}
 .wo-preview-button[aria-expanded="true"] svg {
   transform: rotate(180deg);
 }
 .register .wo-table tr[data-preview="true"] td,
 .register .wo-table td.wo-preview-cell {
   background: var(--bg-elevated);
+}
+.register .wo-table tr[data-preview="true"]:has(.wo-row-open:active) td {
+  background: var(--bg-tray);
 }
 .register .wo-table td.wo-preview-cell {
   padding-block: 16px;

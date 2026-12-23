@@ -481,7 +481,10 @@ export function CloseOutEditor({
   const settingFailed = setting.kind === "failed";
 
   return (
-    <section className="co-section" aria-labelledby={`${base}-heading`}>
+    <section
+      className={`co-section${busy || draftBusy !== null ? " is-busy" : ""}`}
+      aria-labelledby={`${base}-heading`}
+    >
       {!online ? <OfflineNote body={words.offlineBody} /> : null}
       <div className="co-head">
         <h2
@@ -1047,7 +1050,10 @@ export function CloseOutSummary({
   };
 
   return (
-    <section className="co-section" aria-labelledby={`${base}-heading`}>
+    <section
+      className={`co-section${busy || draftBusy !== null ? " is-busy" : ""}`}
+      aria-labelledby={`${base}-heading`}
+    >
       <div className="co-head">
         <h2 id={`${base}-heading`} className="hum-type-title-section">
           {words.heading}

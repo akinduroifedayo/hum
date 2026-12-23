@@ -364,7 +364,9 @@ function KitDialog({
             {editor.title}
           </h2>
         </header>
-        <div className="at-dialog-body">
+        <div
+          className={`at-dialog-body${editor.busy || pending ? " is-busy" : ""}`}
+        >
           {row && (
             <p>
               {row.name} · {row.location}
