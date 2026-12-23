@@ -91,7 +91,8 @@ const BETWEEN = 8;
 
 /**
  * The names that fit under evenly spaced columns, each at its middle. Long ones
- * are cut and ones that would touch are null. The chosen name always stays.
+ * are cut, but never so short that two different names read the same. Ones that
+ * would touch are null. The chosen name always stays.
  */
 export function axisNames(
   names: readonly string[],
@@ -99,12 +100,18 @@ export function axisNames(
   width: number,
 ): ({ text: string; middle: number } | null)[] {
   const band = width / names.length;
-  const most = Math.min(width, Math.max(SHORTEST, band - BETWEEN));
-  const fitted = names.map((name, at) => {
-    const text =
-      name.length * LETTER > most
-        ? `${name.slice(0, Math.floor(most / LETTER) - 1).trimEnd()}…`
-        : name;
+  const cut = (letters: number) =>
+    names.map((name) =>
+      name.length > letters ? `${name.slice(0, letters - 1).trimEnd()}…` : name,
+    );
+  const most = Math.floor(width / LETTER);
+  let letters = Math.min(
+    most,
+    Math.floor(Math.max(SHORTEST, band - BETWEEN) / LETTER),
+  );
+  while (letters < most && new Set(cut(letters)).size < new Set(names).size)
+    letters += 1;
+  const fitted = cut(letters).map((text, at) => {
     const half = (text.length * LETTER) / 2;
     const middle = Math.min(Math.max((at + 0.5) * band, half), width - half);
     return { text, middle, from: middle - half, to: middle + half };
