@@ -11,7 +11,12 @@ const title = "Skip checkpoint";
 
 function bar(fontScale: number) {
   const drawn = mount(
-    { platform: "android", fontScale, width, sync: { kind: "synced" } },
+    {
+      platform: "android",
+      fontScale,
+      width,
+      sync: { kind: "synced", ago: "just-now" },
+    },
     "asset-types/ui.tsx",
     "FormSheet",
     {
@@ -23,7 +28,7 @@ function bar(fontScale: number) {
       ScrollView: () => null,
       typePage: {},
       fieldForm: {},
-      Screen: (props: object) => h("View", props),
+      Screen: (props: Record<string, unknown>) => h("View", props),
       SheetDismiss: () => h("Press", { style: { width: 48, height: 48 } }),
     },
   )
