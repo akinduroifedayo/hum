@@ -72,6 +72,7 @@
     :is(
       .audit-search,
       .audit-chip,
+      .wo-toggle,
       .settings-find,
       .parts-search-input,
       .pw-backlog-search,
@@ -95,6 +96,14 @@
     font-size: 13px;
     line-height: 18px;
   }
+}
+[data-look="next"] :is(.audit-chip, .wo-toggle, .wo-toggle span) {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+[data-look="next"] .audit-chip-caret {
+  display: grid;
 }
 
 /* Tables. The header rule is a shadow, because a border of a collapsed table
