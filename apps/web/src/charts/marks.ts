@@ -169,3 +169,37 @@ export function axisNames(
     kept.includes(name) ? { text: name.text, middle: name.middle } : null,
   );
 }
+
+/**
+ * Dates under their readings, whole and evenly spaced back from the last one,
+ * which always shows. Each stays inside the plot.
+ */
+export function dateNames(
+  names: readonly string[],
+  middles: readonly number[],
+  from: number,
+  to: number,
+): ({ text: string; middle: number } | null)[] {
+  const last = names.length - 1;
+  const fitted = names.map((text, at) => {
+    const half = Math.min(text.length * LETTER, to - from) / 2;
+    const middle = Math.min(
+      Math.max(middles[at] ?? from, from + half),
+      to - half,
+    );
+    return { text, middle, from: middle - half, to: middle + half };
+  });
+  const every = (stride: number) =>
+    fitted.filter((_, at) => (last - at) % stride === 0);
+  let stride = 1;
+  while (
+    every(stride).some((name, at, shown) => {
+      const before = shown[at - 1];
+      return before !== undefined && before.to + BETWEEN > name.from;
+    })
+  )
+    stride += 1;
+  return fitted.map(({ text, middle }, at) =>
+    (last - at) % stride === 0 ? { text, middle } : null,
+  );
+}

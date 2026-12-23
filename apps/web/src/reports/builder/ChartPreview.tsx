@@ -18,6 +18,7 @@ import { lazy, Suspense, useId, useMemo, useState } from "react";
 import { ChartLegendContent } from "@/chart.tsx";
 import { lookIsNext } from "../../look.ts";
 import { Icon } from "../../shell/Icon.tsx";
+import { AuthorChart, AuthorHeatmap } from "./AuthorChart.tsx";
 import { amountText } from "./builder-words.ts";
 import { inOrder } from "./fields.tsx";
 import {
@@ -66,7 +67,20 @@ function FigureTable({ plot, caption }: { plot: Plot; caption: string }) {
   );
 }
 
-export function PlotView({ plot, caption }: { plot: Plot; caption: string }) {
+interface PlotViewProps {
+  plot: Plot;
+  caption: string;
+}
+
+export function PlotView(props: PlotViewProps) {
+  return lookIsNext() ? (
+    <AuthorChart {...props} />
+  ) : (
+    <TodaysPlotView {...props} />
+  );
+}
+
+function TodaysPlotView({ plot, caption }: PlotViewProps) {
   const id = useId();
   const slices = plot.series[0]?.mark === "slice";
   const legend = !slices && (plot.series.length > 1 || plot.legend !== "none");
@@ -274,7 +288,11 @@ function Picture({
         <PlotView plot={picture} caption={caption} />
       );
     case "heatmap":
-      return <Heatmap heatmap={picture.heatmap} caption={caption} />;
+      return lookIsNext() ? (
+        <AuthorHeatmap heatmap={picture.heatmap} caption={caption} />
+      ) : (
+        <Heatmap heatmap={picture.heatmap} caption={caption} />
+      );
     case "pivot":
       return (
         <PivotView pivot={picture.pivot} result={result} caption={caption} />

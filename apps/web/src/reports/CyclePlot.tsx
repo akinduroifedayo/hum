@@ -132,7 +132,9 @@ function PlainCycles({
             stackId="due"
             dataKey="missed"
             fill={`url(#${hatch})`}
-            shape={plain.columnShape(MISSED, last, `url(#${hatch}-open)`)}
+            shape={plain.columnShape(MISSED, last, {
+              hatch: `url(#${hatch}-open)`,
+            })}
           />
         </BarChart>
       </ChartContainer>

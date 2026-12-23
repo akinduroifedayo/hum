@@ -258,3 +258,146 @@
     transparent 1.4px 4.25px
   );
 }
+
+/* Charts whose type the report's author chose */
+[data-look="next"] .author-chart {
+  container: author-chart / inline-size;
+  display: grid;
+  gap: var(--space-md);
+  min-width: 0;
+}
+[data-look="next"] .author-chart .rb-chart {
+  height: 240px;
+}
+@container author-chart (max-width: 560px) {
+  [data-look="next"] .author-chart .rb-chart {
+    height: 220px;
+  }
+}
+[data-look="next"] .author-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+  list-style: none;
+}
+[data-look="next"] .author-legend li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+[data-look="next"] .rb-plot.is-legend-right > .author-legend {
+  flex-direction: column;
+  max-width: 180px;
+}
+[data-look="next"] .author-key {
+  flex: none;
+  width: 18px;
+  border-top: 1.75px solid;
+}
+[data-look="next"] .author-key.is-previous {
+  border-top-style: dashed;
+}
+[data-look="next"] .author-key.is-trend {
+  border-top-width: 1px;
+}
+[data-look="next"] .author-key.is-column {
+  width: 10px;
+  height: 10px;
+  border: 0;
+  background: currentcolor;
+}
+@container author-chart (max-width: 760px) {
+  [data-look="next"] .author-chart .is-wide .chart-figures,
+  [data-look="next"]
+    .author-chart
+    .is-wide
+    .chart-figures
+    :is(tbody, tr, th, td) {
+    display: block;
+  }
+  [data-look="next"] .author-chart .is-wide .chart-figures thead {
+    display: none;
+  }
+  [data-look="next"] .author-chart .is-wide .chart-figures tr {
+    padding-block: 6px;
+    border-bottom: 1px solid var(--border-hairline);
+  }
+  [data-look="next"] .author-chart .is-wide .chart-figures tr > * {
+    height: auto;
+    padding-block: 3px;
+    border: 0;
+  }
+  [data-look="next"] .author-chart .is-wide .chart-figures th {
+    font-weight: 600;
+  }
+  [data-look="next"] .author-chart .is-wide .chart-figures td {
+    display: flex;
+  }
+  [data-look="next"] .author-chart .is-wide .chart-figures td::before {
+    content: attr(data-name);
+    margin-inline-end: auto;
+    padding-inline-end: 12px;
+    color: var(--text-secondary);
+    text-align: start;
+  }
+}
+
+[data-look="next"] .author-gauge {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+[data-look="next"] .author-gauge > div {
+  position: relative;
+  width: 180px;
+}
+[data-look="next"] .author-gauge svg {
+  display: block;
+  fill: none;
+  stroke-width: 10px;
+}
+[data-look="next"] .author-gauge strong {
+  position: absolute;
+  inset: 48px 20px auto;
+  color: var(--text-primary);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 32px;
+  text-align: center;
+}
+[data-look="next"] .author-gauge p {
+  margin: 0;
+}
+[data-look="next"] .author-gauge > div > p {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+[data-look="next"] .author-heat {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 18px;
+}
+[data-look="next"] .author-heat :is(th, td) {
+  height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--border-hairline);
+  font-weight: 400;
+  text-align: end;
+}
+[data-look="next"] .author-heat :is(th, td):first-child {
+  text-align: start;
+}
+[data-look="next"] .author-heat .is-words {
+  color: var(--text-secondary);
+}

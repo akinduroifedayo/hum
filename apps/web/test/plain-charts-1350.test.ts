@@ -334,12 +334,26 @@ describe("PlainTrend", () => {
     const at = { x: 10, y: 20, width: 12, height: 30, fill: "teal" };
     const draw = (originalDataIndex: number, over = {}) =>
       markup(shape({ ...at, ...over, originalDataIndex } as never));
-    assert.match(draw(0), /^<rect x="10" y="20" width="12".*fill="teal"/);
+    assert.match(draw(0), /^<g><rect x="10" y="20" width="12".*fill="teal"/);
     assert.match(
       draw(1),
-      /^<rect x="10.75" y="20.75" width="10.5" height="28.5" fill="none" stroke="teal" stroke-width="1.5" stroke-dasharray/,
+      /^<g><rect x="10.75" y="20.75" width="10.5" height="28.5" fill="none" stroke="teal" stroke-width="1.5" stroke-dasharray/,
     );
-    assert.equal(draw(1, { height: 0 }), "");
+    assert.equal(draw(1, { height: 0 }), "<g></g>");
+  });
+
+  it("keeps wide-spaced columns 38px and beside their neighbour", () => {
+    const slot = { x: 100, y: 20, width: 90, height: 30, fill: "teal" };
+    const from = (lean: "start" | "middle" | "end") =>
+      markup(
+        columnShape("teal", null, { lean })({
+          ...slot,
+          originalDataIndex: 0,
+        } as never),
+      ).match(/x="(\d+)" y="20" width="(\d+)"/);
+    assert.deepEqual(from("end")?.slice(1), ["152", "38"]);
+    assert.deepEqual(from("middle")?.slice(1), ["126", "38"]);
+    assert.deepEqual(from("start")?.slice(1), ["100", "38"]);
   });
 });
 
@@ -514,7 +528,15 @@ describe("the breakdown", () => {
         ["count", "var(--data-series-1)", 0],
       ],
     );
-    assert.equal(named(parts, "LabelList").length, 2);
+    const [before, now] = named(parts, "Bar").map(({ shape }) =>
+      all(
+        shape({ x: 0, y: 40, width: 30, height: 9, originalDataIndex: 1 }),
+      ).filter((part) => nameOf(part) === "Text"),
+    );
+    assert.deepEqual(
+      [before, now].map((words) => words?.[0]?.props.children),
+      ["2", "4"],
+    );
     const tick = keyed(parts, "key")?.tick;
     const name = (value: string) => {
       const drawn = tick({ x: 40, y: 90, width: 200, payload: { value } });
@@ -844,8 +866,16 @@ describe("the PM history", () => {
     const at = (originalDataIndex: number) =>
       named(plot({ unfinished: true }), "Bar").map(
         ({ shape, fill }) =>
-          shape({ x: 0, y: 0, width: 20, height: 30, fill, originalDataIndex })
-            .props,
+          all(
+            shape({
+              x: 0,
+              y: 0,
+              width: 20,
+              height: 30,
+              fill,
+              originalDataIndex,
+            }),
+          ).find(({ type }) => type === ("rect" as never))?.props ?? {},
       );
     const [met, missed] = at(13);
     assert.equal(met.fill, "none");

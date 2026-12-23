@@ -26,7 +26,6 @@ import { lookIsNext } from "../../look.ts";
 import { pmDayText } from "../../pms-model.ts";
 import {
   overviewPointLimitText,
-  overviewPreviousText,
   overviewReadingText,
 } from "./overview-copy.ts";
 import {
@@ -445,24 +444,26 @@ function PlainBreakdown({ rows, compare, onSelect }: BreakdownPlotProps) {
           }}
         />
         {compare ? (
-          <Bar {...plain.column} dataKey="before" fill={plain.PREVIOUS}>
-            <LabelList
-              dataKey="before"
-              position="top"
-              fontSize={12}
-              fill="var(--text-secondary)"
-            />
-          </Bar>
-        ) : null}
-        <Bar {...plain.column} dataKey="count" fill={plain.CURRENT}>
-          <LabelList
-            dataKey="count"
-            position="top"
-            fontSize={13}
-            fontWeight={600}
-            fill="var(--text-primary)"
+          <Bar
+            {...plain.column}
+            dataKey="before"
+            fill={plain.PREVIOUS}
+            shape={plain.columnShape(plain.PREVIOUS, null, {
+              lean: "end",
+              quiet: true,
+              above: (at) => rows[at]?.before?.toString(),
+            })}
           />
-        </Bar>
+        ) : null}
+        <Bar
+          {...plain.column}
+          dataKey="count"
+          fill={plain.CURRENT}
+          shape={plain.columnShape(plain.CURRENT, null, {
+            lean: compare ? "start" : "middle",
+            above: (at) => rows[at]?.count.toString(),
+          })}
+        />
       </BarChart>
     </ChartContainer>
   );

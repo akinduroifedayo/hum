@@ -5,7 +5,6 @@ import {
   CartesianGrid,
   ComposedChart,
   type DotItemDotProps,
-  LabelList,
   Line,
   ReferenceLine,
   Text,
@@ -52,14 +51,30 @@ export const axis = {
   tick: { fontSize: 12, fill: "var(--text-secondary)" },
 } as const;
 
-/** Props for a square column. */
-export const column = {
-  radius: 0,
-  maxBarSize: 38,
+/** Props for a `Bar`. Its shape comes from `columnShape`. */
+export const column = { radius: 0, isAnimationActive: false } as const;
+
+/** Props for the chart around columns. */
+export const columnGaps = { barCategoryGap: "26%", barGap: 2 } as const;
+
+/** Props for a `Line`. */
+export const line = {
+  type: "linear",
+  strokeWidth: 1.75,
+  connectNulls: false,
   isAnimationActive: false,
 } as const;
 
-const HALO = { stroke: "var(--bg-sheet)", strokeWidth: 4 };
+/** The dot under the pointer. */
+export const underPointer = (fill: string) => ({
+  r: 4,
+  fill,
+  stroke: "var(--bg-sheet)",
+  strokeWidth: 2,
+});
+
+export const HALO = { stroke: "var(--bg-sheet)", strokeWidth: 4 };
+const WIDEST = 38;
 const OUTLINE = 1.5;
 const LEVEL = {
   limit: {
@@ -99,27 +114,77 @@ export function AxisName({
   );
 }
 
+/** Which way a column leans in a slot wider than itself. */
+export type Lean = "start" | "middle" | "end";
+const LEANS: Record<Lean, number> = { start: 0, middle: 0.5, end: 1 };
+
 /**
- * A `Bar` shape: square columns, with the one at `unfinished` drawn as a
- * dashed outline inside its own edges. `hatch` fills that outline.
+ * A `Bar` shape: square columns that stay beside their neighbour, with the one
+ * at `unfinished` drawn as a dashed outline inside its own edges. `hatch` fills
+ * that outline. `above` gives the words over a column, quiet or bold.
  */
 export const columnShape =
-  (color: string, unfinished: number | null, hatch = "none") =>
-  ({ x, y, width, height, fill, originalDataIndex }: BarShapeProps) => {
-    if (width <= 0 || height <= 0) return null;
-    if (originalDataIndex !== unfinished)
-      return <rect x={x} y={y} width={width} height={height} fill={fill} />;
+  (
+    color: string,
+    unfinished: number | null,
+    {
+      hatch = "none",
+      lean = "middle",
+      quiet = false,
+      above,
+    }: {
+      hatch?: string;
+      lean?: Lean;
+      quiet?: boolean;
+      above?: (place: number) => string | undefined;
+    } = {},
+  ) =>
+  ({
+    x: slot,
+    y,
+    width: room,
+    height,
+    fill,
+    originalDataIndex,
+  }: Pick<
+    BarShapeProps,
+    "x" | "y" | "width" | "height" | "fill" | "originalDataIndex"
+  >) => {
+    if (room <= 0) return null;
+    const width = Math.min(room, WIDEST);
+    const x = slot + (room - width) * LEANS[lean];
+    const words = above?.(originalDataIndex);
     return (
-      <rect
-        x={x + OUTLINE / 2}
-        y={y + OUTLINE / 2}
-        width={Math.max(0, width - OUTLINE)}
-        height={Math.max(0, height - OUTLINE)}
-        fill={hatch}
-        stroke={color}
-        strokeWidth={OUTLINE}
-        strokeDasharray="4 3"
-      />
+      <g>
+        {height <= 0 ? null : originalDataIndex === unfinished ? (
+          <rect
+            x={x + OUTLINE / 2}
+            y={y + OUTLINE / 2}
+            width={Math.max(0, width - OUTLINE)}
+            height={Math.max(0, height - OUTLINE)}
+            fill={hatch}
+            stroke={color}
+            strokeWidth={OUTLINE}
+            strokeDasharray="4 3"
+          />
+        ) : (
+          <rect x={x} y={y} width={width} height={height} fill={fill} />
+        )}
+        {words ? (
+          <Text
+            x={x + width / 2}
+            y={y - 5}
+            textAnchor="middle"
+            verticalAnchor="end"
+            fontSize={12}
+            fontWeight={quiet ? 400 : 600}
+            fill={quiet ? "var(--text-secondary)" : "var(--text-primary)"}
+            halo={HALO}
+          >
+            {words}
+          </Text>
+        ) : null}
+      </g>
     );
   };
 
@@ -173,21 +238,8 @@ export function PlainTrend({
     previous: previous?.[at] ?? null,
     firm: firm[at] ?? null,
     tail: tail?.[at] ?? null,
-    words: at === labelled ? last?.text : undefined,
   }));
   const tickText = new Map(ticks.map(({ at, text }) => [at, text]));
-  const line = {
-    type: "linear",
-    strokeWidth: 1.75,
-    connectNulls: false,
-    isAnimationActive: false,
-  } as const;
-  const underPointer = (fill: string) => ({
-    r: 4,
-    fill,
-    stroke: "var(--bg-sheet)",
-    strokeWidth: 2,
-  });
   const dots =
     (shown: boolean[], fill: string, words?: string) =>
     ({ cx, cy, index }: DotItemDotProps) => {
@@ -223,8 +275,7 @@ export function PlainTrend({
       <ComposedChart
         data={rows}
         margin={{ top: 22, right: 16, bottom: 0, left: 0 }}
-        barCategoryGap="26%"
-        barGap={2}
+        {...columnGaps}
         accessibilityLayer={false}
         onClick={({ activeLabel }) => {
           if (activeLabel !== undefined) onSelect?.(Number(activeLabel));
@@ -269,7 +320,7 @@ export function PlainTrend({
             {...column}
             dataKey="previous"
             fill={PREVIOUS}
-            shape={columnShape(PREVIOUS, null)}
+            shape={columnShape(PREVIOUS, null, { lean: "end" })}
           />
         ) : null}
         {previous && !columns ? (
@@ -287,17 +338,11 @@ export function PlainTrend({
             {...column}
             dataKey="current"
             fill={CURRENT}
-            shape={columnShape(CURRENT, unfinished ? end : null)}
-          >
-            <LabelList
-              dataKey="words"
-              position="top"
-              fontSize={12}
-              fontWeight={600}
-              fill="var(--text-primary)"
-              halo={HALO}
-            />
-          </Bar>
+            shape={columnShape(CURRENT, unfinished ? end : null, {
+              lean: previous ? "start" : "middle",
+              above: (place) => (place === labelled ? last?.text : undefined),
+            })}
+          />
         ) : (
           <Line {...currentLine} dataKey="firm" />
         )}
