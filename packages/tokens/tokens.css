@@ -223,6 +223,8 @@
   --capacity-over-a: var(--hum-crimson-200);
   --capacity-over-b: var(--hum-crimson-100);
   --data-series-1: var(--hum-register-blue);
+  --data-series-2: #1A93A3;
+  --data-series-3: #AE3577;
   --data-last-period: #6C86E6;
   --data-limit: #B4690E;
   --shadow-float: 0 8px 24px rgba(20, 22, 28, 0.12), 0 1px 3px rgba(20, 22, 28, 0.08);
@@ -289,6 +291,8 @@
     --capacity-over-a: var(--hum-crimson-900);
     --capacity-over-b: var(--hum-crimson-950);
     --data-series-1: var(--hum-register-glow);
+    --data-series-2: #178695;
+    --data-series-3: #EE82B8;
     --data-last-period: #5B78C4;
     --data-limit: var(--hum-amber-text-dark);
     --shadow-float: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 8px 24px rgba(0, 0, 0, 0.5);
@@ -355,6 +359,8 @@
   --capacity-over-a: var(--hum-crimson-900);
   --capacity-over-b: var(--hum-crimson-950);
   --data-series-1: var(--hum-register-glow);
+  --data-series-2: #178695;
+  --data-series-3: #EE82B8;
   --data-last-period: #5B78C4;
   --data-limit: var(--hum-amber-text-dark);
   --shadow-float: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 8px 24px rgba(0, 0, 0, 0.5);

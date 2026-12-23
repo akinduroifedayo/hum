@@ -120,6 +120,8 @@ const light = {
   "capacity-over-a": p("crimson-200"),
   "capacity-over-b": p("crimson-100"),
   "data-series-1": p("register-blue"),
+  "data-series-2": "#1A93A3",
+  "data-series-3": "#AE3577",
   "data-last-period": "#6C86E6",
   "data-limit": "#B4690E",
 } as const satisfies Record<string, TokenValue>;
@@ -165,6 +167,8 @@ const darkOverrides = {
   "capacity-over-a": p("crimson-900"),
   "capacity-over-b": p("crimson-950"),
   "data-series-1": p("register-glow"),
+  "data-series-2": "#178695",
+  "data-series-3": "#EE82B8",
   "data-last-period": "#5B78C4",
   "data-limit": p("amber-text-dark"),
 } as const satisfies Partial<Record<ColorTokenName, TokenValue>>;

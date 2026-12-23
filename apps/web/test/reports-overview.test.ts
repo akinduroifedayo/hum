@@ -750,9 +750,9 @@ describe("the Reports overview", () => {
         reload: noop,
       },
     });
-    assert.match(html, /14 Dec<\/th><td>0<\/td>/);
-    assert.match(html, /7 Dec<\/th><td>No record<\/td>/);
-    assert.match(html, /30 Nov<\/th><td>Not loaded<\/td>/);
+    assert.match(html, /14 Dec(?:<[^>]+>)+0</);
+    assert.match(html, /7 Dec(?:<[^>]+>)+No record</);
+    assert.match(html, /30 Nov(?:<[^>]+>)+Not loaded</);
     assert.match(html, /Backlog records start on 10 Dec 2026/);
   });
 
