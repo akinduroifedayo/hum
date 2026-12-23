@@ -65,7 +65,7 @@ registerHooks({
 
 const { createElement } = createRequire(import.meta.url)("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { CrewSections, GuestWork, ShiftSections } = await import(
+const { CrewSections, GuestWork, ShiftSections, SiteWork } = await import(
   "../src/home/HomeWork.tsx"
 );
 const { filledButton, homeSections } = await import(
@@ -801,5 +801,73 @@ describe("the one filled button", () => {
     assert.match(page, /filledButton\(sections, isEditing\)/);
     for (const which of ["timer", "review", "report"])
       assert.match(page, new RegExp(`filled=\\{filled === "${which}"\\}`));
+  });
+});
+
+describe("open work at this site", () => {
+  const draw = (
+    orders: WorkOrder[],
+    { job = null, opens = true }: { job?: string | null; opens?: boolean } = {},
+  ) =>
+    renderToStaticMarkup(
+      createElement(SiteWork, {
+        monitor: { follow: () => {}, retry: async () => {} },
+        state: {
+          following: { assigned_work: { follows: true } },
+          widgets: {
+            assigned_work: {
+              value: { as_of: AT, data: { scope: "site", orders } },
+              failure: null,
+              refreshing: false,
+              stale: false,
+              expired: false,
+            },
+          },
+        },
+        visit: { job },
+        context: { ...context, openOrder: opens ? () => {} : undefined },
+      } as unknown as Parameters<typeof SiteWork>[0]),
+    );
+  const orders = [
+    order("a", { status: "on_hold" }),
+    order("b"),
+    order("c", { status: "on_hold" }),
+  ];
+
+  it("groups every work order by status, with counts that match its rows", () => {
+    const html = draw(orders);
+    assert.deepEqual(groupsOf(html), [
+      { label: "On hold", count: 2, titles: ["Job a", "Job c"] },
+      { label: "Scheduled", count: 1, titles: ["Job b"] },
+    ]);
+    assert.match(cardOf(html, "Open work at this site"), /home-count">3</);
+  });
+
+  it("shows the chosen work order beside the list, else the first", () => {
+    for (const [job, title] of [
+      [null, "Job a"],
+      ["b", "Job b"],
+      ["gone", "Job a"],
+    ] as const) {
+      const html = draw(orders, { job });
+      assert.equal(html.split('aria-current="true"').length - 1, 1);
+      assert.match(cardOf(html, title), /Open work order/);
+    }
+  });
+
+  it("fills no button and has no dark card", () => {
+    const html = draw(orders);
+    assert.deepEqual(filled(html), []);
+    assert.equal(darkCards(html), 0);
+  });
+
+  it("offers no way in to someone who can't open work orders", () => {
+    assert.doesNotMatch(draw(orders, { opens: false }), /Open work order/);
+  });
+
+  it("says there is no open work, with nothing beside it", () => {
+    const html = draw([]);
+    assert.match(html, /No open work\./);
+    assert.equal(html.split('class="home-card"').length - 1, 1);
   });
 });

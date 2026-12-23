@@ -11,6 +11,7 @@ import {
   hoursText,
   initials,
   type Monitor,
+  type MonitorOrder,
   type MonitorState,
   mayHere,
   namesOf,
@@ -22,6 +23,7 @@ import {
   workOrderStatusLabels,
 } from "@hum/session";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import { Checkbox } from "@/checkbox.tsx";
 import {
   createJobTimer,
   type HomeJobDetail,
@@ -40,6 +42,7 @@ import {
   HomeCard,
   type HomeContext,
   Quiet,
+  SlotBody,
   Tag,
   WidgetFailed,
 } from "./HomeParts.tsx";
@@ -834,6 +837,116 @@ export function GuestWork({
       {selected ? (
         <HomeCard key={selected.id} title={selected.title} span="half">
           <JobFacts order={selected} />
+          <OpenJob onOpen={openOrder && (() => openOrder(selected.id))} />
+        </HomeCard>
+      ) : null}
+    </>
+  );
+}
+
+/** Whether the site's open work takes Home's filters. */
+export function FollowFilters({
+  monitor,
+  follows,
+}: {
+  monitor: Monitor;
+  follows: boolean;
+}) {
+  return (
+    <Checkbox
+      isSelected={follows}
+      onChange={(follow) => monitor.follow("assigned_work", follow)}
+    >
+      {t("web.home.filters.follow")}
+    </Checkbox>
+  );
+}
+
+/** Orders by status. Groups and rows keep the order they were read in. */
+function byStatus(orders: readonly MonitorOrder[]) {
+  const groups = new Map<MonitorOrder["status"], MonitorOrder[]>();
+  for (const order of orders)
+    groups.set(order.status, [...(groups.get(order.status) ?? []), order]);
+  return [...groups];
+}
+
+/** The site's open work, read-only, beside the work order they are looking at. */
+export function SiteWork({
+  monitor,
+  state,
+  visit,
+  context,
+}: {
+  monitor: Monitor;
+  state: MonitorState;
+  visit: Pick<HomeVisit, "job">;
+  context: HomeContext;
+}) {
+  const [chosen, setChosen] = useState(visit.job);
+  const name = t("web.home.siteWork.title");
+  const slot = state.widgets.assigned_work;
+  const orders = slot.value?.data.orders ?? [];
+  const selected = orders.find(({ id }) => id === chosen) ?? orders[0];
+  const { openOrder } = context;
+  return (
+    <>
+      <HomeCard
+        title={name}
+        count={slot.value?.data.orders.length}
+        span={selected ? "half" : "full"}
+        actions={
+          <FollowFilters
+            monitor={monitor}
+            follows={state.following.assigned_work.follows}
+          />
+        }
+      >
+        <SlotBody
+          slot={slot}
+          name={name}
+          context={context}
+          onRefresh={() => void monitor.retry("assigned_work")}
+        >
+          {() =>
+            selected ? (
+              byStatus(orders).map(([status, group]) => (
+                <RowGroup
+                  key={status}
+                  label={workOrderStatusLabels[status]}
+                  items={group}
+                >
+                  {(order) => (
+                    <WorkRow
+                      key={order.id}
+                      order={order}
+                      selected={order.id === selected.id}
+                      facts={[
+                        order.scheduled_day && dayLabel(order.scheduled_day),
+                      ]}
+                      onOpen={() => {
+                        visit.job = order.id;
+                        setChosen(order.id);
+                      }}
+                    />
+                  )}
+                </RowGroup>
+              ))
+            ) : (
+              <Quiet>{t("web.home.siteWork.none")}</Quiet>
+            )
+          }
+        </SlotBody>
+      </HomeCard>
+      {selected ? (
+        <HomeCard key={selected.id} title={selected.title} span="half">
+          <p className="home-row-facts">
+            <Tag>{codeOf(selected)}</Tag>
+            <span>{backlogPriorityText(selected.priority)}</span>
+            <span>{workOrderStatusLabels[selected.status]}</span>
+            {selected.scheduled_day ? (
+              <span>{dayLabel(selected.scheduled_day)}</span>
+            ) : null}
+          </p>
           <OpenJob onOpen={openOrder && (() => openOrder(selected.id))} />
         </HomeCard>
       ) : null}

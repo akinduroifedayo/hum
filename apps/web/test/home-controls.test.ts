@@ -59,9 +59,8 @@ registerHooks({
 
 const { createElement, Fragment } = createRequire(import.meta.url)("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { Breakdown, SiteSections, SiteWork } = await import(
-  "../src/home/HomeDuties.tsx"
-);
+const { Breakdown, SiteSections } = await import("../src/home/HomeDuties.tsx");
+const { FollowFilters, SiteWork } = await import("../src/home/HomeWork.tsx");
 const { HomeInsight, HomeWarnings } = await import(
   "../src/home/HomeInsight.tsx"
 );
@@ -111,6 +110,7 @@ describe("Follow Home filters on site work", () => {
         following: { assigned_work: { follows } },
         widgets: { assigned_work: slot },
       },
+      visit: { job: null },
       context,
     }) as unknown as Parameters<typeof SiteWork>[0];
 
@@ -131,8 +131,8 @@ describe("Follow Home filters on site work", () => {
 
   it("passes the new choice to the monitor", () => {
     const calls: unknown[][] = [];
-    const card = SiteWork(props(true, (...args) => calls.push(args)));
-    const { onChange } = card.props.actions.props;
+    const { monitor } = props(true, (...args) => calls.push(args));
+    const { onChange } = FollowFilters({ monitor, follows: true }).props;
     onChange(false);
     onChange(true);
     assert.deepEqual(calls, [
