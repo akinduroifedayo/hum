@@ -80,6 +80,7 @@ interface Part {
     yAxisId?: string;
     connectNulls?: boolean;
     dot?: boolean | { fill: string; r: number; clipDot: boolean };
+    allowDecimals?: boolean;
   };
 }
 
@@ -112,6 +113,9 @@ function drawn(plot: Plot) {
         : [],
     ),
     joined: parts.some(({ props }) => props.connectNulls),
+    decimals: parts.flatMap(({ props: { allowDecimals, yAxisId } }) =>
+      allowDecimals === undefined ? [] : [[yAxisId, allowDecimals]],
+    ),
   };
 }
 
@@ -159,4 +163,23 @@ describe("readings with a gap on both sides", () => {
     assert.deepEqual(marked(series({ values: [null, null, null] })), []);
     assert.deepEqual(marked(series({ mark: "bar" })), []);
   });
+});
+
+it("steps in whole work orders and cycles, and lets rates and hours split", () => {
+  const steps = (...given: PlotSeries[]) => drawn(plotOf(...given)).decimals;
+  const bar = { mark: "bar", values: [1, 2] } as const;
+  assert.deepEqual(steps(series({ ...bar, unit: "work_orders" })), [
+    ["main", false],
+  ]);
+  assert.deepEqual(steps(series({ ...bar, unit: "hours" })), [["main", true]]);
+  assert.deepEqual(
+    steps(
+      series({ key: "bars", ...bar, unit: "cycles" }),
+      series({ values: [50, 60] }),
+    ),
+    [
+      ["main", true],
+      ["bars", false],
+    ],
+  );
 });
