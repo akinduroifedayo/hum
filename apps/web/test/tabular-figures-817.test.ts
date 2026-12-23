@@ -53,4 +53,27 @@ describe("tabular figures on the shared web primitives (#817)", () => {
     ])
       assert.ok(!primitives.includes(selector), selector);
   });
+
+  it("sets times and counts in Geist, and keeps mono for codes (#1352)", () => {
+    const figures: [string, string][] = [
+      ["schedule.css", ".sch-figures"],
+      ["schedule.css", ".sch-range"],
+      ["labour/labour-settings.css", ".labour-figures"],
+      ["conflicts.css", ".agent-mark-time"],
+      ["people.css", ".agent-activity dd"],
+      ["sites.css", ".panel-rows dd.is-number"],
+    ];
+    for (const [file, selector] of figures) {
+      const own = rules(css(file)).filter((r) =>
+        r.selectors.includes(selector),
+      );
+      assert.ok(tabular(css(file)).includes(selector), selector);
+      for (const { body } of own)
+        assert.doesNotMatch(body, /--type-(?:mono|code)|font-mono/, selector);
+    }
+    const crews = rules(css("schedule.css")).filter((r) =>
+      r.selectors.includes(".sch-zone"),
+    );
+    for (const { body } of crews) assert.doesNotMatch(body, /mono/);
+  });
 });

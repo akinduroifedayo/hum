@@ -91,6 +91,10 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+.agent-mark-time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .inbox-count,
 .inbox-time {
   font-size: 11px;

@@ -648,6 +648,9 @@
   color: var(--text-primary);
   text-align: right;
 }
+.panel-rows dd.is-number {
+  font-variant-numeric: tabular-nums;
+}
 .panel-rows dd.is-mono {
   font-family: var(--font-mono);
 }

@@ -1223,6 +1223,7 @@
 }
 .agent-activity dd {
   margin: 0;
+  font-variant-numeric: tabular-nums;
 }
 .is-compact .agent-key-once .link-card-copy {
   flex-wrap: wrap;

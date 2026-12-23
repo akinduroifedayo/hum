@@ -5,9 +5,6 @@
   color: var(--text-muted);
   font-size: var(--type-meta-size);
 }
-.sch-zone {
-  font-family: var(--font-mono);
-}
 .sch-section {
   display: grid;
   gap: var(--space-md);
@@ -68,8 +65,11 @@
 .sch-members {
   font-size: var(--type-body-size);
 }
-.sch-mono {
-  font-family: var(--font-mono);
+/* Times, dates and counts are Geist with level digits. Codes stay mono. */
+.sch-figures,
+.sch-meta,
+.sch-range {
+  font-variant-numeric: tabular-nums;
 }
 .sch-actions {
   display: flex;

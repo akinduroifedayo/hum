@@ -942,7 +942,7 @@
 .req-timeline time,
 .req-refusal-meta time,
 .req-code-counts,
-.triage-tray .wo-mono {
+.triage-tray :is(.wo-mono, .wo-queue-foot) {
   font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
   word-spacing: normal;

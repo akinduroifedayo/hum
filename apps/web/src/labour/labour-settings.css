@@ -38,6 +38,11 @@
   gap: var(--space-xl);
 }
 
+/* Rates, dates and multipliers are Geist with level digits. */
+.labour-figures {
+  font-variant-numeric: tabular-nums;
+}
+
 .labour-rate-table {
   overflow: auto;
 }

@@ -522,7 +522,7 @@ function SitePanel({
         </div>
         <div>
           <dt>{sitesCopy.rows.people}</dt>
-          <dd className="is-mono">{site.people}</dd>
+          <dd className="is-number">{site.people}</dd>
         </div>
         <div>
           <dt>{sitesCopy.rows.yourRole}</dt>
