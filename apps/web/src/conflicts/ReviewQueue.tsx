@@ -335,7 +335,7 @@ export function ReviewTimeline({
       <ol className="review-timeline">
         {timeline.map(({ at, title, detail }) => (
           <li key={title}>
-            <time dateTime={at} className="inbox-code">
+            <time dateTime={at} className="inbox-time">
               {clock(at, timeZone)}
             </time>
             <strong>{title}</strong>
@@ -582,10 +582,7 @@ export function ReviewSheet({
           {rows.map((row) => {
             const was =
               showCurrent && field && current ? current[field] : row.was;
-            const mono =
-              /serial|code/i.test(row.field) ||
-              typeof was === "number" ||
-              typeof row.now === "number";
+            const mono = /serial|code/i.test(row.field);
             return (
               <div
                 key={row.field}

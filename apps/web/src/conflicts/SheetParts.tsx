@@ -91,6 +91,16 @@ export function SheetTitle({
   );
 }
 
+const CODE_FIELDS = new Set(["code", "serial_number", "model"]);
+
+/**
+ * Whether a field's value is a printed code, so mono: `CF-3040B` or
+ * `CA-150 S`, but not a model someone wrote out in words.
+ */
+export function isCode(field: string, value: string): boolean {
+  return CODE_FIELDS.has(field) && !/\s\S*[a-z]/.test(value);
+}
+
 export function NeedsReviewPill({ className = "" }: { className?: string }) {
   return (
     <Badge color="redline" className={`pill-start ${className}`.trim()}>

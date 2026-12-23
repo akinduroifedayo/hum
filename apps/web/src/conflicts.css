@@ -74,26 +74,25 @@
   cursor: pointer;
 }
 .inbox-chip.is-on {
-  background: var(--text-primary);
-  box-shadow: none;
-  color: var(--bg-sheet);
+  background: var(--signal-focus-bg);
+  color: var(--text-primary);
+  font-weight: 600;
 }
 @media (hover: hover) and (pointer: fine) {
   .inbox-chip:hover:not(.is-on) {
     background: var(--bg-tray);
   }
 }
+/* A count, a time or a reading is Geist with level digits. Codes stay mono. */
 .inbox-count,
-.inbox-code,
+.inbox-time,
 .inbox-position,
-.inbox-tag,
-.inbox-mono {
-  font-family: var(--font-mono);
+.inbox-tag {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .inbox-count,
-.inbox-code {
+.inbox-time {
   font-size: 11px;
   color: var(--text-muted);
 }
@@ -137,14 +136,11 @@
 }
 @media (hover: hover) and (pointer: fine) {
   .inbox-row:hover:not(.is-selected) {
-    background: color-mix(in srgb, var(--bg-sheet) 60%, transparent);
+    background: var(--bg-elevated);
   }
 }
 .inbox-row.is-selected {
-  background: var(--bg-sheet);
-  box-shadow:
-    var(--shadow-sheet),
-    inset 0 0 0 1px var(--border-hairline);
+  background: var(--signal-focus-bg);
 }
 .inbox-row-line {
   display: flex;
@@ -194,17 +190,6 @@
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.inbox-dot {
-  flex-shrink: 0;
-  width: 7px;
-  height: 7px;
-  margin-inline-start: auto;
-  border-radius: 50%;
-  background: var(--signal-redline);
-}
-.inbox-dot.is-neutral {
-  background: var(--text-muted);
 }
 .inbox-settled {
   display: flex;
@@ -447,8 +432,8 @@ h2.inbox-sheet-title {
 }
 .inbox-value mark {
   color: inherit;
-  background: var(--signal-focus-bg);
-  text-decoration: underline;
+  background: none;
+  text-decoration: underline 2px;
   text-underline-offset: 0.16em;
 }
 @supports (grid-template-rows: subgrid) {
@@ -495,17 +480,12 @@ h2.inbox-sheet-title {
 }
 .inbox-value {
   margin: 0;
-  font-size: 17px;
-  font-weight: 600;
-  line-height: 1.3;
-  overflow-wrap: anywhere;
-  white-space: pre-line;
-}
-.inbox-value.is-mono {
-  font-family: var(--font-mono);
   font-size: 22px;
   font-variant-numeric: tabular-nums;
-  word-spacing: -0.22em;
+  font-weight: 600;
+  line-height: 28px;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 .inbox-value.is-struck {
   text-decoration: line-through;
@@ -704,8 +684,9 @@ kbd {
   font-size: 11px;
   white-space: nowrap;
 }
-.inbox-mono {
-  font-size: 12px;
+.inbox-history-value {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
   white-space: pre-line;
 }
 .inbox-toast-region .shell-toast {
@@ -857,9 +838,13 @@ kbd {
   inline-size: max-content;
   max-inline-size: 100%;
 }
-.review-value-mono,
-.review-reason-count {
+.review-value-mono {
   font-family: var(--font-mono);
+}
+.inbox-history-time,
+.review-reason-count,
+.review-wasnow-row {
+  font-variant-numeric: tabular-nums;
 }
 .review-decisions {
   display: grid;
@@ -1118,9 +1103,6 @@ kbd {
   margin-inline-end: var(--space-unit);
   vertical-align: -2px;
 }
-.inbox-row > .inbox-row-line > .inbox-dot {
-  display: none;
-}
 /* Two values: equal cards, stacked until each has 280px */
 .inbox-work .inbox-cards {
   grid-auto-rows: 1fr;
@@ -1152,14 +1134,9 @@ kbd {
     }
   }
 }
-.inbox-card .inbox-value {
-  font-size: 22px;
-  line-height: 28px;
-}
 .inbox-card .inbox-tag {
   box-shadow: none;
   color: var(--text-secondary);
-  font-family: var(--font-sans);
   font-size: var(--type-meta-size);
   font-weight: 400;
   padding: 0;
@@ -1188,13 +1165,6 @@ kbd {
 .inbox-entered .inbox-kv > div:last-child {
   border-bottom: 0;
   padding-bottom: 0;
-}
-/* A count, a time or a reading is Geist with level digits. Codes stay mono. */
-.inbox-history-time,
-.review-reason-count {
-  font-family: var(--font-sans);
-  font-variant-numeric: tabular-nums;
-  word-spacing: normal;
 }
 @media (min-width: 768px) {
   .asset-register .asset-col-state > .review-chip {

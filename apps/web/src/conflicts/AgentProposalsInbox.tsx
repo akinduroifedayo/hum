@@ -439,7 +439,7 @@ export function AgentProposalsInbox({
       ) : (
         <ul className="inbox-rows">
           {rows.map((r) => {
-            const on = compact ? r.id === selected : r.id === row?.id;
+            const on = !compact && r.id === row?.id;
             return (
               <li key={r.id}>
                 <button

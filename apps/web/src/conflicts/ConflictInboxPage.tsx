@@ -1,7 +1,6 @@
 import { t } from "@hum/i18n/web";
 import type { MovementReviewDecision } from "@hum/session";
 import {
-  auditMonoValue,
   type ConflictDetail,
   codeDifference,
   conflictFieldLabel,
@@ -81,6 +80,7 @@ import { AgentProposalsInbox } from "./AgentProposalsInbox.tsx";
 import { RefusalSheet } from "./RefusalSheet.tsx";
 import { ReviewRows, ReviewSheet, ReviewTimeline } from "./ReviewQueue.tsx";
 import {
+  isCode,
   NeedsReviewPill,
   NoCode,
   RowSecond,
@@ -682,7 +682,7 @@ export function ConflictInboxPage({
           ) : null}
           <ReviewRows
             items={review.items}
-            selected={compact ? reviewSelected : (reviewItem?.entry.id ?? null)}
+            selected={compact ? null : (reviewItem?.entry.id ?? null)}
             why={why}
             record={recordFilter}
             onWhy={(w) => {
@@ -703,8 +703,8 @@ export function ConflictInboxPage({
       ) : (
         <InboxRows
           items={items}
-          // Compact marks only a row someone opened; wide marks what the sheet shows.
-          selected={compact ? selected : (item?.id ?? null)}
+          // The fill marks what the sheet shows. Compact shows this list with no sheet.
+          selected={compact ? null : (item?.id ?? null)}
           settled={undoable}
           timeZone={timeZone}
           onSelect={(id) => {
@@ -1031,6 +1031,7 @@ function InboxRows({
   const late = items.filter((i) => i.kind === "settled_first");
   const refusals = items.filter((i) => i.kind === "not_applied");
   const row = (i: InboxItem) => {
+    const open = i.kind !== "settled_first";
     const table =
       i.kind === "not_applied" ? i.refusal.table_name : i.conflict.table_name;
     const name =
@@ -1071,14 +1072,15 @@ function InboxRows({
             ) : (
               <NoCode table={table} />
             )}
-            <span
-              className={`inbox-dot${i.kind === "settled_first" ? " is-neutral" : ""}`}
-              aria-hidden="true"
-            />
           </span>
           <span className="inbox-row-text">
             <span className="inbox-name">{name}</span>
-            <RowSecond title={[description, who].filter(Boolean).join(" · ")}>
+            <RowSecond
+              title={[open ? copy.needsReview : null, description, who]
+                .filter(Boolean)
+                .join(" · ")}
+            >
+              {open ? <NeedsReviewPill /> : null}
               <span className="inbox-what">{description}</span>
               {who ? <span className="inbox-who">{who}</span> : null}
             </RowSecond>
@@ -1175,6 +1177,9 @@ function ClashSheet({
   const last = c.server_steps.at(-1);
   const at = (iso: string) => clock(iso, timeZone);
   const kind = correctionFor(c.table_name, c.field);
+  const codes = [c.client_value, item.record.value].every(
+    (v) => isBlank(v) || isCode(c.field, show(v)),
+  );
   const [text, setText] = useState(
     typeof item.record.value === "string"
       ? item.record.value
@@ -1249,9 +1254,9 @@ function ClashSheet({
             <span className="inbox-tag">{copy.device}</span>
           </p>
           <ShownValue
-            field={field}
             text={show(c.client_value)}
             comparedWith={show(item.record.value)}
+            code={codes && !isBlank(c.client_value)}
           />
           <div className="inbox-source">
             <p className="inbox-meta">
@@ -1281,9 +1286,9 @@ function ClashSheet({
             <span className="inbox-tag">{copy.server}</span>
           </p>
           <ShownValue
-            field={field}
             text={show(item.record.value)}
             comparedWith={show(c.client_value)}
+            code={codes && !isBlank(item.record.value)}
           />
           <div className="inbox-source">
             {last ? (
@@ -1419,24 +1424,28 @@ function KeepButton({
   );
 }
 
-/** A value card's value: mono for codes, serials and numbers with units. */
+/**
+ * A value card's value: Geist, or mono when both cards hold a code. Two codes
+ * have their differing parts underlined, in both cards or in neither.
+ */
 function ShownValue({
-  field,
   text,
+  code,
   comparedWith,
   struck = false,
 }: {
-  field: string;
   text: string;
+  code: boolean;
   struck?: boolean;
   comparedWith?: string;
 }) {
-  const mono = auditMonoValue(field, text);
   const difference =
-    mono && comparedWith ? codeDifference(text, comparedWith) : null;
+    code && comparedWith && codeDifference(comparedWith, text)
+      ? codeDifference(text, comparedWith)
+      : null;
   return (
     <p
-      className={`inbox-value${mono ? " is-mono" : ""}${struck ? " is-struck" : ""}`}
+      className={`inbox-value${code ? " is-mono" : ""}${struck ? " is-struck" : ""}`}
     >
       {difference ? (
         <>
@@ -1495,6 +1504,9 @@ function LateSheet({
       : item.keep === "corrected"
         ? show(item.value)
         : show(c.server_value);
+  const codes = [show(c.resolved_value), value].every(
+    (v) => v === show(null) || isCode(c.field, v),
+  );
   return (
     <article className="inbox-sheet-body">
       <Badge icon="info" className="pill-start">
@@ -1509,7 +1521,7 @@ function LateSheet({
           <p className="inbox-card-head">
             <span>{copy.kept}</span>
           </p>
-          <ShownValue field={field} text={show(c.resolved_value)} />
+          <ShownValue text={show(c.resolved_value)} code={codes} />
           <p className="inbox-meta">
             {[
               name,
@@ -1525,7 +1537,11 @@ function LateSheet({
             <span>{copy.notApplied}</span>
             <span className="inbox-tag">{choice}</span>
           </p>
-          <ShownValue field={field} text={value} struck />
+          <ShownValue
+            text={value}
+            code={codes && value !== show(null)}
+            struck={value !== show(null)}
+          />
           <p className="inbox-meta">{clock(item.made_at, timeZone)}</p>
         </section>
       </div>
@@ -1608,6 +1624,8 @@ function History({
       offline: c.client_made_offline,
     },
   ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  const valueClass = (value: unknown) =>
+    `inbox-history-value${!isBlank(value) && isCode(c.field, show(value)) ? " is-mono" : ""}`;
   return (
     <div className="inbox-rail-body">
       <h3 className="inbox-rail-title">{copy.history(field)}</h3>
@@ -1630,12 +1648,12 @@ function History({
                 {isBlank(s.was) ? null : (
                   <span>
                     <span>{copy.wasLabel}</span>
-                    <span className="inbox-mono">{show(s.was)}</span>
+                    <span className={valueClass(s.was)}>{show(s.was)}</span>
                   </span>
                 )}
                 <span>
                   <span>{copy.nowLabel}</span>
-                  <strong className="inbox-mono">{show(s.now)}</strong>
+                  <strong className={valueClass(s.now)}>{show(s.now)}</strong>
                 </span>
               </span>
             </span>
