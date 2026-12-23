@@ -515,6 +515,14 @@
   background-repeat: no-repeat;
 }
 
+/* A field for sentences shows three lines, never one cut in half. */
+[data-look="next"] textarea.hum-input:not(.req-text) {
+  height: auto;
+  min-height: 78px;
+  padding-block: 8px;
+  line-height: 20px;
+}
+
 /* A dialog's fields keep the dialog's own gap, without a table row's padding. */
 [data-look="next"] .at-dialog-body .at-row-field {
   padding: 0;
