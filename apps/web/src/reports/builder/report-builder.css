@@ -450,6 +450,9 @@
   align-items: center;
   gap: 7px;
 }
+.author-legend b {
+  white-space: nowrap;
+}
 .rb-plot.is-legend-right > .author-legend {
   flex-direction: column;
   max-width: 180px;
@@ -464,6 +467,9 @@
 }
 .author-key.is-trend {
   border-top-width: 1px;
+}
+.author-key.is-own {
+  border-top: 1px solid var(--border-control);
 }
 .author-key.is-column {
   width: 10px;

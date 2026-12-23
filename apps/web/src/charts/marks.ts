@@ -85,6 +85,10 @@ export function nameSpot(
   return spots[crowds.indexOf(Math.min(...crowds))]?.[0] ?? "insideBottomLeft";
 }
 
+/** A name cut to this many letters, the last one saying that there is more. */
+export const cutTo = (letters: number, name: string): string =>
+  name.length > letters ? `${name.slice(0, letters - 1).trimEnd()}…` : name;
+
 /** A name may be cut to about eight letters before its neighbours give way. */
 const SHORTEST = 56;
 const BETWEEN = 8;
@@ -101,10 +105,7 @@ export function axisNames(
   width: number,
 ): ({ text: string; middle: number } | null)[] {
   const band = width / names.length;
-  const cut = (letters: number) =>
-    names.map((name) =>
-      name.length > letters ? `${name.slice(0, letters - 1).trimEnd()}…` : name,
-    );
+  const cut = (letters: number) => names.map((name) => cutTo(letters, name));
   const longest = Math.max(...names.map(({ length }) => length));
   const most = Math.min(Math.floor(width / LETTER), longest);
   let letters = Math.min(

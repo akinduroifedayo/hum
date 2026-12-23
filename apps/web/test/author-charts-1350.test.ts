@@ -159,6 +159,9 @@ const WEEK = {
   "2026-12-22": "ooom",
 };
 
+const LONG =
+  "Our own planning line for the whole maintenance crew this quarter";
+
 describe("shares of a whole", () => {
   it("keeps whole percents that add up, else gives one decimal", () => {
     assert.deepEqual(sharesOf([1, 1, 2]), [25, 25, 50]);
@@ -250,10 +253,10 @@ describe("words on a chart", () => {
 });
 
 describe("the words on an author's plot", () => {
-  const scales = (places: number): PlotScales => ({
-    area: { x: 0, y: 20, width: 600, height: 200 },
+  const scales = (places: number, width = 600): PlotScales => ({
+    area: { x: 0, y: 20, width, height: 200 },
     right: 16,
-    middle: (place) => (600 / places) * (place + 0.5),
+    middle: (place) => (width / places) * (place + 0.5),
     up: (_, value) => 220 - value * 2,
   });
   const series = (over: Partial<PlotSeries>): PlotSeries => ({
@@ -282,15 +285,27 @@ describe("the words on an author's plot", () => {
       detail: { ...plainDetail("", text), dated: true },
       ...over,
     });
-  const said = (plot: ReturnType<typeof draw>) =>
-    plotLabels(plot, scales(plot.places.length)).labels.map(({ text }) => text);
+  const said = (plot: ReturnType<typeof draw>, width?: number) =>
+    plotLabels(plot, scales(plot.places.length, width)).labels.map(
+      ({ text }) => text,
+    );
 
   it("names the author's own lines with their values", () => {
     const plot = draw({
       series: [series({ values: [50, 60, 70] })],
-      references: [{ name: "Our goal", label: "", value: 90 }],
+      references: [{ name: "Our goal", label: "", value: 90, figure: "" }],
     });
     assert.deepEqual(said(plot), ["Our goal 90%"]);
+  });
+
+  it("cuts a line's long name to the plot and keeps its value", () => {
+    const plot = draw({
+      series: [series({ values: [50, 60, 70] })],
+      references: [{ name: LONG, label: "", value: 90, figure: "" }],
+    });
+    const [words = ""] = said(plot, 300);
+    assert.match(words, /^Our own planning.*… 90%$/);
+    assert.ok(words.length < LONG.length / 2);
   });
 
   it("gives a lone reading its value, and the others only when asked", () => {
@@ -401,6 +416,18 @@ describe("an author's chart", () => {
     assert.match(html, /author-key is-trend/);
   });
 
+  it("lists the author's lines under the plot, whole and exact", () => {
+    const html = preview(WEEK, "line", {
+      interval: "day",
+      references: [
+        { label: LONG, value: 87.25 },
+        { label: "Our goal", value: 90 },
+      ],
+    } as never);
+    assert.ok(seen(html).includes(`Personal reference: ${LONG} 87.25%`));
+    assert.ok(seen(html).includes("Personal reference: Our goal 90%"));
+  });
+
   it("lists a pie's parts with their amount and share", () => {
     const html = preview(WEEK, "pie");
     assert.deepEqual(cells(html), [
@@ -412,10 +439,10 @@ describe("an author's chart", () => {
 
   it("writes a gauge's figure, ends and author's lines", () => {
     const html = preview(WEEK, "gauge", {
-      references: [{ label: "Our goal", value: 90 }],
+      references: [{ label: "Our goal", value: 87.25 }],
     } as never);
     assert.match(html, /<section class="author-gauge"/);
-    assert.match(seen(html), /60% 0%\s*100% Our goal 90%/);
+    assert.match(seen(html), /60% 0%\s*100% Our goal 87.25%/);
   });
 });
 
