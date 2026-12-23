@@ -363,8 +363,9 @@ A third line appears only when there is something to say: the first unmet check 
 
 **Record, order.** Title and status. Any refused change, `Needs review` or offline note. Machine. The lead. The facts: asset location, priority, finish time, lead and crew, and work type, as far as the record shows them today. Then everything else in today's order, including the problem and its photos. On `Complete` and `Closed`, close-out and cost move up to follow the machine. A cancelled work order starts with who cancelled it, when and why.
 
-- **The lead before work starts** is the readiness panel while any check is unmet. It replaces `Next step`. Once all are met, or none apply, `Next step` leads. As today, it does not show to someone who may not start the work.
-- **The lead after work starts** is `Next step` or the Hold panel, as in *Work order lead slot*, with the route card where the work is a route. Your own running timer lifts `Next step`; it never replaces it. Checks that are still unmet follow it.
+- **The lead before work starts** is the readiness panel while any check is unmet. It replaces `Next step`. Once all are met, or none apply, `Next step` leads. As today, `Next step` does not show to someone who may not start the work.
+- **On hold.** While a work order is on hold, the Hold panel leads, whether or not work has started. Unmet checks follow it.
+- **The lead after work starts** is `Next step` or the Hold panel, as in *Work order lead slot*. The route card follows the lead in every state, as today. Your own running timer lifts `Next step`; it never replaces it. Checks that are still unmet follow it.
 - **Readiness heading** counts what is unmet. Before work starts, with a permit or lockout unmet, it says `3 checks before this can start` or `1 check before this can start`. In every other case it says `2 checks not met` or `1 check not met`.
 - **Readiness when all are met** is one row, `Ready` with its icon, after the lead. On this screen it replaces *Met readiness is silent*, because it is the way to `Set back`. It opens the full list. With none chosen, the row says `No checks apply`. `Set back` and `Choose checks` stay in that list under today's permissions.
 - **Readiness once the work is over**, on `Complete`, `Closed` and `Cancelled`, stays where it is today, met or not.
