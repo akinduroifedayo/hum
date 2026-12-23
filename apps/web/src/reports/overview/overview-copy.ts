@@ -3,12 +3,14 @@ import {
   type BacklogMeasure,
   type BacklogOrder,
   type BacklogTarget,
+  backlogChoices,
   backlogHoursText,
   backlogMissingText,
   backlogPriorityText,
   backlogReportCopy,
   backlogTargetLine,
   backlogTargetText,
+  filterBacklog,
   judgePmCompliance,
   labourTotal,
   type PmComplianceAnswer,
@@ -25,6 +27,7 @@ import {
   type OverviewGroup,
   type OverviewOpenedOn,
   type OverviewReading,
+  type OverviewView,
   overviewAges,
 } from "./overview-model.ts";
 
@@ -98,6 +101,58 @@ export function overviewPmText(
   if (!judged) return backlogReportCopy.targetSubset;
   const { target, state } = pmComplianceJudgement(judged.target, judged.state);
   return [state, target].filter(Boolean).join(", ");
+}
+
+/** What every figure's target line says, when they all say the same. */
+export function overviewSharedTarget(
+  notes: readonly (string | null)[],
+): string | null {
+  const [first = null] = notes;
+  if (first === null || notes.some((note) => note !== first)) return null;
+  return first === backlogReportCopy.targetSubset
+    ? first
+    : t("web.reports-overview.noTargets");
+}
+
+export interface OverviewFilterChip {
+  key: string;
+  text: string;
+  /** The view without this one filter. */
+  without: OverviewView;
+}
+
+/** The filters that have no control of their own in the row. */
+export function overviewFilterChips(
+  view: OverviewView,
+  orders: readonly BacklogOrder[],
+): OverviewFilterChip[] {
+  const { filters } = view.backlog;
+  const choices = backlogChoices(orders, filters);
+  const chips = (["assignee", "asset", "location"] as const).flatMap(
+    (field) => {
+      const chosen = choices[field].find(({ id }) => id === filters[field]);
+      return chosen
+        ? {
+            key: field,
+            text: chosen.name,
+            without: {
+              ...view,
+              backlog: filterBacklog(view.backlog, field, null),
+            },
+          }
+        : [];
+    },
+  );
+  return view.age === null
+    ? chips
+    : [
+        {
+          key: "age",
+          text: overviewAgeText(view.age),
+          without: { ...view, age: null },
+        },
+        ...chips,
+      ];
 }
 
 export const overviewTrendTitle = ({

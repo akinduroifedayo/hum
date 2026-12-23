@@ -15,10 +15,12 @@ import {
   readOverviewHistory,
 } from "./overview-history-api.ts";
 import {
+  type HeldOverviewRead,
   type OverviewView,
   openingOverviewView,
   overviewInstants,
   overviewOpened,
+  overviewPeriodRead,
   overviewPmRange,
 } from "./overview-model.ts";
 import { useOverviewLayout } from "./useOverviewLayout.ts";
@@ -145,6 +147,13 @@ export function useReportsOverview({
     onSignedOut,
   );
 
+  const pmShown = useHeldRead(siteId, pm, reading && online);
+  const cyclesShown = useHeldRead(
+    siteId,
+    cycles,
+    reading && online && view.records === "pm",
+  );
+
   const place = useRef<OverviewPlace | null>(null);
   const reloadCurrent = current.reload;
   const reloadHistory = history.reload;
@@ -174,9 +183,9 @@ export function useReportsOverview({
     layout,
     opened,
     range,
-    pm: { value: pm.saved?.value ?? null, failed: pm.failed, busy: pm.busy },
+    pm: { ...pmShown, failed: pm.failed, busy: pm.busy },
     cycles: {
-      value: cycles.saved?.value ?? null,
+      ...cyclesShown,
       failed: cycles.failed,
       busy: cycles.busy,
       reload: cycles.reload,
@@ -187,6 +196,20 @@ export function useReportsOverview({
 }
 
 export type ReportsOverviewRead = ReturnType<typeof useReportsOverview>;
+
+function useHeldRead<T>(
+  siteId: string,
+  { saved, failed }: { saved: { value: T } | undefined; failed: string | null },
+  active: boolean,
+) {
+  const [held, setHeld] = useState<HeldOverviewRead<T> | null>(null);
+  const value = saved?.value ?? null;
+  useEffect(() => {
+    if (failed !== null) setHeld(null);
+    else if (value !== null) setHeld({ siteId, value });
+  }, [failed, siteId, value]);
+  return overviewPeriodRead(value, active && failed === null, siteId, held);
+}
 
 function useOverviewHistory({
   siteId,

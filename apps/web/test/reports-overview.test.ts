@@ -34,6 +34,7 @@ import {
   overviewOpened,
   overviewOpenedOn,
   overviewOpenRecords,
+  overviewPeriodRead,
   overviewPmRange,
   overviewSort,
   overviewTicks,
@@ -86,6 +87,9 @@ const { ReportsOverview, OrdersTable } = await import(
 );
 const { OverviewInspector } = await import(
   "../src/reports/overview/OverviewInspector.tsx"
+);
+const { overviewFilterChips } = await import(
+  "../src/reports/overview/overview-copy.ts"
 );
 const { overviewCsv, overviewFile } = await import(
   "../src/reports/overview/overview-file.ts"
@@ -335,6 +339,20 @@ describe("the overview's numbers", () => {
       sortOverview(first, first.backlog.sort, "labour").backlog.sort,
       { field: "labour", direction: "asc" },
     );
+  });
+
+  it("keeps the last period's answer only while the new one loads here", () => {
+    const held = { siteId: "site-1", value: 90 };
+    const kept = { value: 90, stale: true };
+    const none = { value: null, stale: false };
+    assert.deepEqual(overviewPeriodRead(null, true, "site-1", held), kept);
+    assert.deepEqual(overviewPeriodRead(80, true, "site-1", held), {
+      value: 80,
+      stale: false,
+    });
+    assert.deepEqual(overviewPeriodRead(null, false, "site-1", held), none);
+    assert.deepEqual(overviewPeriodRead(null, true, "site-2", held), none);
+    assert.deepEqual(overviewPeriodRead(null, true, "site-1", null), none);
   });
 
   it("draws whole-number ticks above the highest mark", () => {
@@ -603,8 +621,14 @@ const report = (over: Record<string, unknown> = {}) => ({
   anchor: AS_OF,
   history: { readings: new Map(), failed: null, busy: false, reload: noop },
   range: overviewPmRange("2026-12-21", 4),
-  pm: { value: pmAnswer(90, null), failed: null, busy: false },
-  cycles: { value: null, failed: null, busy: false, reload: noop },
+  pm: { value: pmAnswer(90, null), stale: false, failed: null, busy: false },
+  cycles: {
+    value: null,
+    stale: false,
+    failed: null,
+    busy: false,
+    reload: noop,
+  },
   retry: noop,
   place: { current: null },
   ...over,
@@ -739,6 +763,109 @@ describe("the Reports overview", () => {
       assert.deepEqual([count, compliance, labour], [subset, subset, subset]);
       assert.doesNotMatch(html, /is-amber/);
     }
+  });
+
+  it("says one target line for the panel when every figure has the same", () => {
+    const line = (html: string) =>
+      html.match(/<p class="rov-stats-note"[^>]*>(.*?)<\/p>/)?.[1];
+    const none = draw();
+    assert.equal(line(none), "No targets set");
+    assert.equal(none.match(/rov-stat-note sr-only/g)?.length, 3);
+    const some = draw({
+      backlog: backlog([belt, guard], { limits: { count: 9, hours: null } }),
+    });
+    assert.equal(line(some), undefined);
+    assert.doesNotMatch(some, /rov-stat-note sr-only/);
+  });
+
+  it("draws labour as words only when no order has an estimate", () => {
+    const plain = (orders: BacklogOrder[]) =>
+      /<span class="rov-stat-value" data-plain="true">/.test(
+        draw({ backlog: backlog(orders) }),
+      );
+    assert.ok(plain([unestimated]));
+    assert.ok(!plain([belt, unestimated]));
+    assert.ok(!plain([]));
+  });
+
+  const row = (html: string) =>
+    (html.split('<div class="rov-filters">')[1] ?? "").split(
+      /class="rov-(?:stats|loading)/,
+    )[0] ?? "";
+
+  it("holds the period, the comparison and the active filters in one row", () => {
+    const html = row(
+      draw({
+        view: {
+          ...toggleOverviewFilter(four, "age", "month"),
+          backlog: filterBacklog(four.backlog, "assignee", "p-1"),
+        },
+      }),
+    );
+    const places = [
+      "4 weeks",
+      "Compared with the previous 4 weeks",
+      "Opened on or before 14 Dec",
+      'aria-label="Remove filter: 15 to 28 days"',
+      'aria-label="Remove filter: Dana Reyes"',
+      "Clear filters",
+    ].map((part) => html.indexOf(part));
+    assert.ok(!places.includes(-1), String(places));
+    assert.deepEqual(
+      places,
+      [...places].sort((a, b) => a - b),
+    );
+    assert.doesNotMatch(draw(), /Clear filters|Remove filter/);
+  });
+
+  it("takes out one filter and leaves the others", () => {
+    const view = {
+      ...toggleOverviewFilter(four, "age", "month"),
+      backlog: filterBacklog(four.backlog, "assignee", "p-1"),
+    };
+    const [age, person] = overviewFilterChips(view, [belt]);
+    assert.equal(age?.without.age, null);
+    assert.equal(age?.without.backlog.filters.assignee, "p-1");
+    assert.equal(person?.without.age, "month");
+    assert.equal(person?.without.backlog.filters.assignee, null);
+  });
+
+  it("keeps the period and filters usable while it loads", () => {
+    for (const over of [
+      { backlog: null },
+      { layout: { ...layout, loaded: false, waiting: true } },
+    ]) {
+      const html = draw(over);
+      assert.match(row(html), /4 weeks[\s\S]*12 weeks/);
+      assert.doesNotMatch(row(html), / disabled=""/);
+      assert.equal(
+        html.match(/role="status"[^>]*aria-busy="true"/g)?.length,
+        1,
+      );
+    }
+    const lost = draw({ backlog: null, failed: "server_error" });
+    assert.doesNotMatch(lost, /rov-filters|hum-skeleton/);
+  });
+
+  it("never exports the last period's cycles as the new period's", () => {
+    const exports = (stale: boolean) => {
+      const html = draw(
+        {
+          view: { ...four, records: "pm" },
+          cycles: {
+            value: { cycles: [] },
+            stale,
+            failed: null,
+            busy: stale,
+            reload: noop,
+          },
+        },
+        { onExport: noop },
+      );
+      return !/disabled=""[^>]*>(?:(?!<\/button>).)*Export CSV/.test(html);
+    };
+    assert.ok(exports(false));
+    assert.ok(!exports(true));
   });
 
   it("gives the trend as text, with missing dates never read as zero", () => {

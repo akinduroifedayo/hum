@@ -18,6 +18,7 @@ import {
   judgeBacklogSelection,
   judgePmCompliance,
   labourEstimateText,
+  labourTotal,
   type PmComplianceCycle,
   type PmComplianceRange,
   pmComplianceCycleId,
@@ -56,7 +57,6 @@ import {
   LoadFailed,
   LoadFailedPill,
   QuietLine,
-  SkeletonLines,
   TryAgain,
 } from "../../shell/States.tsx";
 import { codeOf } from "../../work-orders-model.ts";
@@ -67,6 +67,7 @@ import {
   overviewChangeText,
   overviewDaysOpenText,
   overviewDueText,
+  overviewFilterChips,
   overviewGroupMark,
   overviewGroupName,
   overviewGroupSpoken,
@@ -75,6 +76,7 @@ import {
   overviewOpenedDayText,
   overviewPmText,
   overviewReadingText,
+  overviewSharedTarget,
   overviewTrendTitle,
 } from "./overview-copy.ts";
 import {
@@ -206,7 +208,7 @@ export function ReportsOverview({
   return (
     <main
       className="shell-sheet pmc-sheet is-washed rov"
-      aria-busy={report.loading}
+      aria-busy={report.loading || report.pm.stale || report.cycles.stale}
       ref={page}
     >
       <header className="pmc-head rov-head">
@@ -288,16 +290,7 @@ export function ReportsOverview({
               {online ? <TryAgain onClick={layout.reload} /> : null}
             </div>
           ) : null}
-          {source && !layout.waiting ? (
-            <Overview
-              source={source}
-              report={report}
-              settings={settings}
-              onOpenBacklog={onOpenBacklog}
-              onOpenPmCompliance={onOpenPmCompliance}
-              onOpenRecord={onOpenOrder ? openFrom : undefined}
-            />
-          ) : !source && (report.failed || !online) ? (
+          {!source && (report.failed || !online) ? (
             <LoadFailed
               className="wash-card pmc-failed"
               title={backlogCopy.loadFailed}
@@ -307,14 +300,171 @@ export function ReportsOverview({
               busy={report.loading}
             />
           ) : (
-            <div className="pmc-card wash-card">
-              <SkeletonLines rows={4} label={backlogCopy.loading} />
-            </div>
+            <Filters
+              source={source}
+              report={report}
+              compare={settings.compare && !layout.waiting}
+            />
           )}
+          {source && !layout.waiting ? (
+            <Overview
+              source={source}
+              report={report}
+              settings={settings}
+              onOpenBacklog={onOpenBacklog}
+              onOpenPmCompliance={onOpenPmCompliance}
+              onOpenRecord={onOpenOrder ? openFrom : undefined}
+            />
+          ) : source || (online && !report.failed) ? (
+            <OverviewLoading />
+          ) : null}
         </div>
         {inspector}
       </div>
     </main>
+  );
+}
+
+/** The period, what it is compared with and every active filter, in one row. */
+function Filters({
+  source,
+  report: { view, show },
+  compare,
+}: {
+  source: OverviewSource | null;
+  report: ReportsOverviewRead;
+  compare: boolean;
+}) {
+  const priority = useRef<HTMLSelectElement>(null);
+  const past = source
+    ? overviewTrend(source)
+        .filter(({ ago }) => ago > 0)
+        .reverse()
+    : [];
+  const lift = (next: OverviewView) => {
+    priority.current?.focus();
+    show(next);
+  };
+  return (
+    <div className="rov-filters">
+      <SegmentedControl
+        aria-label={t("web.reports-overview.period")}
+        selectedKeys={[String(view.weeks)]}
+        onSelectionChange={onChoice((weeks) =>
+          show(chooseOverviewWeeks(view, Number(weeks) as OverviewWeeks)),
+        )}
+      >
+        {overviewWeeks.map((weeks) => (
+          <SegmentedControlItem key={weeks} id={String(weeks)}>
+            {t("web.reports-overview.weeks", { count: weeks })}
+          </SegmentedControlItem>
+        ))}
+      </SegmentedControl>
+      {compare ? (
+        <p className="rov-compared">
+          {t("web.reports-overview.comparedWith", { count: view.weeks })}
+        </p>
+      ) : null}
+      <Choice
+        label={backlogReportCopy.fields.priority}
+        value={view.backlog.filters.priority ?? ""}
+        field={priority}
+        onChange={(level) =>
+          show({
+            ...view,
+            records: "open",
+            backlog: filterBacklog(view.backlog, "priority", level || null),
+          })
+        }
+      >
+        <option value="">{backlogReportCopy.all.priority}</option>
+        {priorities.map((level) => (
+          <option key={level} value={level}>
+            {backlogPriorityText(level)}
+          </option>
+        ))}
+      </Choice>
+      <Choice
+        label={t("web.reports-overview.opened")}
+        value={view.openedBy === null ? "" : String(view.openedBy)}
+        onChange={(ago) =>
+          show({
+            ...view,
+            records: "open",
+            openedBy: ago === "" ? null : Number(ago),
+          })
+        }
+      >
+        <option value="">{t("web.reports-overview.openedAny")}</option>
+        {past.map(({ ago, current }) => (
+          <option key={ago} value={ago}>
+            {t("web.reports-overview.openedBy", {
+              date: pmDayText(current.day),
+            })}
+          </option>
+        ))}
+      </Choice>
+      {source
+        ? overviewFilterChips(view, source.backlog.orders).map(
+            ({ key, text, without }) => (
+              <button
+                key={key}
+                type="button"
+                className="rov-chip"
+                aria-label={t("web.reports-overview.removeFilter", {
+                  filter: text,
+                })}
+                onClick={() => lift(without)}
+              >
+                <span>{text}</span>
+                <Icon id="close" size={14} />
+              </button>
+            ),
+          )
+        : null}
+      {overviewNarrowed(view) ? (
+        <button
+          type="button"
+          className="rov-text"
+          onClick={() => lift(clearOverviewFilters(view))}
+        >
+          {backlogReportCopy.clearFilters}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+function Bars({ widths }: { widths: readonly string[] }) {
+  return widths.map((width, row) => (
+    <span key={row} className="hum-skeleton" style={{ width }} />
+  ));
+}
+
+/** The first load: still bars, each panel at the size it will have. */
+function OverviewLoading() {
+  return (
+    <div className="rov-loading" role="status" aria-busy="true">
+      <span className="sr-only">{backlogCopy.loading}</span>
+      <div className="rov-stats wash-card" aria-hidden="true">
+        {["backlog", "priority", "pm", "labour"].map((figure) => (
+          <div key={figure} className="rov-stat">
+            <Bars widths={["56%", "32%", "72%"]} />
+          </div>
+        ))}
+      </div>
+      <div className="rov-charts" aria-hidden="true">
+        <div className="rov-card wash-card">
+          <Bars widths={["32%", "48%"]} />
+        </div>
+        <div className="rov-card wash-card">
+          <Bars widths={["56%", "72%"]} />
+        </div>
+      </div>
+      <div className="rov-card wash-card is-records" aria-hidden="true">
+        <Bars widths={["32%", "100%", "100%", "100%", "100%", "100%"]} />
+      </div>
+    </div>
   );
 }
 
@@ -355,39 +505,6 @@ function Overview({
   };
   return (
     <>
-      <div className="rov-filters">
-        <SegmentedControl
-          aria-label={t("web.reports-overview.period")}
-          selectedKeys={[String(view.weeks)]}
-          onSelectionChange={onChoice((weeks) =>
-            show(chooseOverviewWeeks(view, Number(weeks) as OverviewWeeks)),
-          )}
-        >
-          {overviewWeeks.map((weeks) => (
-            <SegmentedControlItem key={weeks} id={String(weeks)}>
-              {t("web.reports-overview.weeks", { count: weeks })}
-            </SegmentedControlItem>
-          ))}
-        </SegmentedControl>
-        <Choice
-          label={backlogReportCopy.fields.priority}
-          value={view.backlog.filters.priority ?? ""}
-          onChange={(level) =>
-            show({
-              ...view,
-              records: "open",
-              backlog: filterBacklog(view.backlog, "priority", level || null),
-            })
-          }
-        >
-          <option value="">{backlogReportCopy.all.priority}</option>
-          {priorities.map((level) => (
-            <option key={level} value={level}>
-              {backlogPriorityText(level)}
-            </option>
-          ))}
-        </Choice>
-      </div>
       <Readings
         source={source}
         report={report}
@@ -412,7 +529,6 @@ function Overview({
       <Ledger
         source={source}
         report={report}
-        points={points}
         section={ledger}
         onClear={clear}
         onOpenBacklog={onOpenBacklog}
@@ -446,6 +562,12 @@ function Readings({
     online && !report.failed ? judged : null,
     online && !pm.failed && judgedPm ? pm.value : null,
   );
+  const targets = {
+    count: overviewLimitText("count", shown.orders, judged?.count),
+    pm: pm.value && overviewPmText(pm.value),
+    hours: overviewLimitText("hours", shown.orders, judged?.hours),
+  };
+  const target = overviewSharedTarget(Object.values(targets));
   return (
     <section
       className="rov-stats wash-card"
@@ -459,7 +581,8 @@ function Readings({
           shown.orders.length,
           overviewDay(source, view.weeks),
         )}
-        note={overviewLimitText("count", shown.orders, judged?.count)}
+        note={targets.count}
+        shared={target !== null}
         missed={judged?.count.state === "off_target"}
         amber={lead === "count"}
         onClick={onClear}
@@ -495,7 +618,8 @@ function Readings({
               ? t("web.reports-overview.readFailed")
               : t("web.reports-overview.reading")
         }
-        note={pm.value && overviewPmText(pm.value)}
+        note={targets.pm}
+        shared={target !== null}
         missed={judgedPm?.state === "below_target"}
         amber={lead === "pm"}
         onClick={() => onShowRecords({ ...view, records: "pm" })}
@@ -504,8 +628,13 @@ function Readings({
         icon={<Icon id="clock" size={16} />}
         label={t("web.reports-overview.labour")}
         value={backlogHoursText(shown.orders)}
+        plain={
+          shown.orders.length > 0 &&
+          labourTotal(shown.orders).missing === shown.orders.length
+        }
         aside={overviewLabourText(shown.orders)}
-        note={overviewLimitText("hours", shown.orders, judged?.hours)}
+        note={targets.hours}
+        shared={target !== null}
         missed={judged?.hours.state === "off_target"}
         amber={lead === "hours"}
         onClick={() =>
@@ -520,6 +649,11 @@ function Readings({
           })
         }
       />
+      {target === null ? null : (
+        <p className="rov-stats-note" aria-hidden="true">
+          {target}
+        </p>
+      )}
     </section>
   );
 }
@@ -528,8 +662,10 @@ function Reading({
   icon,
   label,
   value,
+  plain = false,
   aside,
   note,
+  shared = false,
   missed = false,
   amber = false,
   pressed,
@@ -538,8 +674,12 @@ function Reading({
   icon: ReactNode;
   label: string;
   value: string | null;
+  /** Words in place of a figure, drawn as text. */
+  plain?: boolean;
   aside: string | null;
   note: string | null;
+  /** The panel says it once for every figure; the note is only read out. */
+  shared?: boolean;
   missed?: boolean;
   amber?: boolean;
   pressed?: boolean;
@@ -556,12 +696,14 @@ function Reading({
         {icon}
         {label}
       </span>{" "}
-      <span className="rov-stat-value">
+      <span className="rov-stat-value" data-plain={plain || undefined}>
         {value === null ? null : <strong>{value}</strong>}{" "}
         {aside === null ? null : <small>{aside}</small>}
       </span>{" "}
       {note === null ? null : (
-        <span className={`rov-stat-note${amber ? " is-amber" : ""}`}>
+        <span
+          className={`rov-stat-note${amber ? " is-amber" : ""}${shared ? " sr-only" : ""}`}
+        >
           {missed ? <Icon id="warning" size={14} /> : null}
           {note}
         </span>
@@ -573,11 +715,13 @@ function Reading({
 function Choice({
   label,
   value,
+  field,
   onChange,
   children,
 }: {
   label: string;
   value: string;
+  field?: Ref<HTMLSelectElement>;
   onChange: (value: string) => void;
   children: ReactNode;
 }) {
@@ -587,6 +731,7 @@ function Choice({
         className="hum-input"
         aria-label={label}
         value={value}
+        ref={field}
         onChange={(event) => onChange(event.target.value)}
       >
         {children}
@@ -911,7 +1056,6 @@ function moveBetweenGroups(event: KeyboardEvent<HTMLUListElement>) {
 function Ledger({
   source,
   report,
-  points,
   section,
   onClear,
   onOpenBacklog,
@@ -920,7 +1064,6 @@ function Ledger({
 }: {
   source: OverviewSource;
   report: ReportsOverviewRead;
-  points: OverviewPoint[];
   section: Ref<HTMLElement>;
   onClear: () => void;
   onOpenBacklog: ReportsOverviewProps["onOpenBacklog"];
@@ -934,7 +1077,6 @@ function Ledger({
   const sort = overviewSort(view);
   const due = report.pm.value?.site.due;
   const open = view.records === "open";
-  const past = points.filter(({ ago }) => ago > 0).reverse();
   return (
     <section
       className="rov-ledger wash-card"
@@ -959,31 +1101,6 @@ function Ledger({
               : t("web.reports-overview.pmTab", { count: due })}
           </SegmentedControlItem>
         </SegmentedControl>
-        {open ? (
-          <div className="rov-ledger-tools">
-            {filtered && orders.length > 0 ? (
-              <button type="button" className="rov-text" onClick={onClear}>
-                {backlogReportCopy.clearFilters}
-              </button>
-            ) : null}
-            <Choice
-              label={t("web.reports-overview.opened")}
-              value={view.openedBy === null ? "" : String(view.openedBy)}
-              onChange={(ago) =>
-                show({ ...view, openedBy: ago === "" ? null : Number(ago) })
-              }
-            >
-              <option value="">{t("web.reports-overview.openedAny")}</option>
-              {past.map(({ ago, current }) => (
-                <option key={ago} value={ago}>
-                  {t("web.reports-overview.openedBy", {
-                    date: pmDayText(current.day),
-                  })}
-                </option>
-              ))}
-            </Choice>
-          </div>
-        ) : null}
       </div>
       {open ? (
         <>
@@ -1344,7 +1461,7 @@ function CyclesTable({
 }) {
   const head = { sort, onSort };
   return (
-    <table className="rov-table">
+    <table className="rov-table is-cycles">
       <caption className="sr-only">
         {t("web.reports-overview.pmTabPlain")}
       </caption>
@@ -1410,7 +1527,7 @@ function exportRows(
       openedOn: overviewOpenedOn(source),
       day,
     };
-  return cycles.value
+  return cycles.value && !cycles.stale
     ? {
         records: "pm",
         cycles: overviewCycles(cycles.value.cycles, view.pmSort),

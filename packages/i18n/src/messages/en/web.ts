@@ -6677,6 +6677,9 @@ export const web = {
   "web.reports-overview.edit": "Edit report",
   "web.reports-overview.period": "Period",
   "web.reports-overview.weeks": "{count} weeks",
+  "web.reports-overview.comparedWith":
+    "Compared with the previous {count} weeks",
+  "web.reports-overview.removeFilter": "Remove filter: {filter}",
   "web.reports-overview.readings": "Main figures",
   "web.reports-overview.reading": "Loading",
   "web.reports-overview.readFailed": "Couldn’t load",
@@ -6687,6 +6690,7 @@ export const web = {
   "web.reports-overview.backlogUnrecorded": "No record for {date}",
   "web.reports-overview.overLimit": "{over} above the limit of {limit}",
   "web.reports-overview.withinLimit": "Within the limit of {limit}",
+  "web.reports-overview.noTargets": "No targets set",
   "web.reports-overview.topPriority": "Priority {priority}",
   "web.reports-overview.ofOpen": "of {count} open",
   "web.reports-overview.labourOf": "{hours} of labour",
@@ -6716,7 +6720,7 @@ export const web = {
   "web.reports-overview.historyOffline":
     "Connect to Hum to load the earlier readings.",
   "web.reports-overview.historyFrom":
-    "Backlog records start on {date}. Earlier dates are left blank, not counted as zero.",
+    "Backlog records start on {date}. Gaps are unknown, not zero.",
   "web.reports-overview.historyGaps":
     "Dates without a complete record are left blank, not counted as zero.",
   "web.reports-overview.byPriority": "Open by priority",
@@ -6781,8 +6785,7 @@ export const web = {
   "web.reports-overview.unsaved":
     "Unsaved changes. The report shows a preview.",
   "web.reports-overview.saveOffline": "Connect to Hum to save them.",
-  "web.reports-overview.layoutScope":
-    "This layout is yours, at {site}. No one else sees it.",
+  "web.reports-overview.layoutScope": "This layout is yours, at {site}.",
   "web.reports-overview.layoutSaved": "Layout saved",
   "web.reports-overview.layoutChanged":
     "Your layout was saved somewhere else since you opened it. Save again to replace it, or cancel to keep it.",

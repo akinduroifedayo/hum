@@ -736,12 +736,12 @@ const hosts: Record<string, Host[]> = {
   ],
   "reports/overview/ReportsOverview.tsx": [
     own(
-      "Reports overview, in its card on the wash",
+      "Reports overview, in its panels on the wash",
       [
         paint(".wash-card", "bg-sheet"),
         [
           "reports/overview/ReportsOverview.tsx",
-          /pmc-card wash-card">\s*<SkeletonLines/,
+          /rov-stats wash-card" aria-hidden="true">[\s\S]*?<Bars[\s\S]*?rov-card wash-card">\s*<Bars[\s\S]*?rov-card wash-card is-records" aria-hidden="true">\s*<Bars/,
         ],
       ],
       ["bg-sheet"],
