@@ -22,7 +22,7 @@ describe("DESIGN.md contrast matrix", () => {
   ];
 
   it("states every pair, in order, from today's tokens", () => {
-    assert.equal(pairs.length, 74);
+    assert.equal(pairs.length, 78);
     assert.deepEqual(
       rows.map(([, row, scheme, fg, bg]) => ({ row, scheme, fg, bg })),
       pairs.map(({ row, scheme, fg, bg }) => ({ row, scheme, fg, bg })),
@@ -100,10 +100,16 @@ const page: Check[] = [
     level: "AA-UI",
   },
   {
-    colours: ["data-series-1", "data-last-period", "data-limit"],
-    on: ["bg-sheet"],
+    colours: [
+      "data-series-1",
+      "data-series-2",
+      "data-series-3",
+      "data-last-period",
+    ],
+    on: ["bg-ground", "bg-sheet", "bg-elevated"],
     level: "AA-UI",
   },
+  { colours: ["data-limit"], on: ["bg-sheet"], level: "AA-UI" },
 ];
 
 const rail: Check[] = [

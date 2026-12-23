@@ -139,4 +139,6 @@ export const pairs: readonly Pair[] = [
     "signal-redline-bg",
   ),
   ...both("Destructive label", "white", "redline-fill"),
+  ...both("--data-series-2 on sheet", "data-series-2", "bg-sheet", "AA-UI"),
+  ...both("--data-series-3 on sheet", "data-series-3", "bg-sheet", "AA-UI"),
 ];
