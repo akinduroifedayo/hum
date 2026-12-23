@@ -947,15 +947,15 @@ function BreakdownCard({
   );
 }
 
-const STEPS = new Map([
-  ["ArrowRight", 1],
-  ["ArrowDown", 1],
-  ["ArrowLeft", -1],
-  ["ArrowUp", -1],
-]);
+const STEPS: Partial<Record<string, number>> = {
+  ArrowRight: 1,
+  ArrowDown: 1,
+  ArrowLeft: -1,
+  ArrowUp: -1,
+};
 
 function moveBetweenGroups(event: KeyboardEvent<HTMLUListElement>) {
-  const step = STEPS.get(event.key);
+  const step = STEPS[event.key];
   if (!step) return;
   const groups = [...event.currentTarget.querySelectorAll("button")];
   const at = groups.findIndex((group) => group === document.activeElement);
