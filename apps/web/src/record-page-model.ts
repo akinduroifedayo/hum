@@ -374,3 +374,95 @@ export function pagerOf(
     next: rows[at + 1]?.id ?? null,
   };
 }
+
+export type RecordSection =
+  | "problem"
+  | "checks"
+  | "nextStep"
+  | "machine"
+  | "checklist"
+  | "parts"
+  | "details"
+  | "plan"
+  | "bin"
+  | "time"
+  | "closeOut"
+  | "cost"
+  | "documents"
+  | "media";
+
+/** The new look's order of a work order's panels, by what the job needs next. */
+export function recordSectionsOf({
+  status,
+  closing,
+  checks,
+  unmet,
+}: {
+  status: WorkOrderStatus;
+  closing: boolean;
+  /** How many readiness checks apply. */
+  checks: number;
+  unmet: number;
+}): readonly RecordSection[] {
+  if (closing) return ["closeOut", "checklist", "machine", "details"];
+  const work = ["machine", "checklist", "parts", "details"] as const;
+  const rest = ["plan", "bin", "time"] as const;
+  const end = ["documents", "media"] as const;
+  if (status === "complete" || status === "closed")
+    return [
+      "nextStep",
+      "closeOut",
+      "cost",
+      "problem",
+      ...work,
+      "checks",
+      ...rest,
+      ...end,
+    ];
+  const last = [...rest, "closeOut", "cost", ...end] as const;
+  if (status === "cancelled") return ["problem", ...work, "checks", ...last];
+  if (status === "in_progress" || status === "on_hold")
+    return unmet > 0
+      ? ["problem", "checks", "nextStep", ...work, ...last]
+      : ["problem", "nextStep", ...work, "checks", ...last];
+  return checks > 0
+    ? ["problem", "checks", ...work, ...last]
+    : ["problem", "nextStep", "checks", ...work, ...last];
+}
+
+/** The machine's latest finished work order, from the ones already loaded. */
+export function lastOrderOn<
+  T extends {
+    id: string;
+    asset_id: string | null;
+    status: WorkOrderStatus;
+    status_since: string;
+  },
+>(orders: readonly T[], order: Pick<T, "id" | "asset_id">): T | null {
+  if (order.asset_id === null) return null;
+  let last: T | null = null;
+  for (const other of orders) {
+    if (
+      other.id === order.id ||
+      other.asset_id !== order.asset_id ||
+      (other.status !== "complete" && other.status !== "closed")
+    )
+      continue;
+    if (
+      last === null ||
+      Date.parse(other.status_since) > Date.parse(last.status_since)
+    )
+      last = other;
+  }
+  return last;
+}
+
+/** The one check that may be the filled button: the first a person can mark. */
+export function firstToMark<T extends { action: "mark" | "unmark" | null }>(
+  rows: readonly T[],
+  startIsFilled: boolean,
+): T | null {
+  return startIsFilled
+    ? null
+    : (rows.find((row) => row.action === "mark") ?? null);
+}
