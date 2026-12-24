@@ -1,0 +1,583 @@
+/* Settings pages (DESIGN.md › Forms and fields, Settings): white panels on the
+   ground, one row per setting, and a foot that comes with the first change. */
+
+/* The panels, one under the other, beside the settings menu. */
+.settings-page {
+  box-sizing: border-box;
+  display: grid;
+  gap: var(--space-lg);
+  max-width: calc(720px + 2 * var(--space-2xl));
+  padding: 0 var(--space-2xl) var(--space-2xl);
+}
+.settings-page.is-wide,
+.settings-foot-row.is-wide {
+  max-width: none;
+}
+.settings-page > *,
+.settings-page > .form-panel {
+  min-width: 0;
+  margin-block: 0;
+}
+.settings-page .form-panel > p.ai-row-detail {
+  max-width: 68ch;
+  margin: 0 0 var(--space-lg);
+  line-height: 18px;
+}
+.shell.is-narrow .settings-page,
+.shell.is-narrow .settings-foot-row {
+  padding-inline: var(--space-lg);
+}
+
+/* A row: the name with its help under it, and the control level with the name.
+   A control that doesn't fit beside the words goes under them. */
+.settings-page .ai-row {
+  box-sizing: border-box;
+  align-items: flex-start;
+  gap: var(--space-lg);
+  min-height: 48px;
+  padding-block: 14px 13px;
+}
+.settings-page .ai-row:has(.ai-row-detail, .hum-field-error) {
+  padding-block: 10px;
+}
+.settings-page .ai-row-text {
+  flex-basis: 240px;
+}
+.settings-page .ai-row-text > p {
+  margin: 0;
+}
+.settings-page .ai-row-label {
+  line-height: 20px;
+}
+.settings-page .ai-row-detail {
+  line-height: 18px;
+}
+/* As tall as the name's line: a taller control stands out of it both ways. */
+.settings-page .ai-row > .ai-lane {
+  height: 20px;
+  margin-block: 0;
+}
+/* A switch reaches 4px past its track, which ends where a button would. */
+.settings-page .ai-switch-row > .ai-lane {
+  margin-inline-end: -4px;
+}
+.settings-page .ai-row:has(> .ai-lane.is-field) {
+  padding-block: 18px 17px;
+}
+.settings-page .ai-row:has(> .ai-lane > .hum-btn) {
+  padding-block: 14px 13px;
+}
+/* A row that belongs to the one above it. */
+.settings-page .ai-row.is-dependent {
+  margin: 0;
+  padding-inline: var(--space-2xl) 0;
+  border-inline: 0;
+  border-block-start: 0;
+}
+.settings-page .ai-section-link > .shell-icon {
+  align-self: center;
+  margin-inline-start: auto;
+  color: var(--text-secondary);
+}
+.settings-page .form-panel:has(> .ai-row:last-child) {
+  padding-block-end: 0;
+}
+.settings-page .form-panel > .ai-row:last-child {
+  border-block-end: 0;
+}
+.settings-page .form-panel > p.ai-row-detail:first-child {
+  margin-block-start: var(--space-lg);
+}
+.settings-page .form-panel > p.ai-row-detail:has(+ .ai-row) {
+  margin-block-end: 0;
+  padding-block-end: var(--space-lg);
+  border-block-end: 1px solid var(--border-hairline);
+}
+/* What fills the panel's width when it is hovered reaches both its sides. */
+.settings-page .form-panel > .ai-section-link {
+  width: calc(100% + 2 * var(--space-lg));
+  margin-inline: calc(-1 * var(--space-lg));
+  padding-inline: var(--space-lg);
+}
+.settings-page .form-panel > .ai-section-link:last-child {
+  border-end-end-radius: calc(var(--radius-sheet) - 1px);
+  border-end-start-radius: calc(var(--radius-sheet) - 1px);
+}
+.settings-page .form-panel > .state-failed {
+  padding-block-end: 0;
+}
+
+/* What a page says about itself above its panels: the mark and the title carry
+   the tone, the ground stays white. */
+.settings-page > :is(.auth-note, .req-banner) {
+  padding: var(--space-md) var(--space-lg);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet);
+  background: var(--bg-sheet);
+}
+/* The eye fills the field it stands in, inside its outline. */
+.settings-page .auth-eye {
+  inset-inline-end: 1px;
+  width: 34px;
+  height: 34px;
+}
+
+/* AI (#164): what it does here now, the provider, the features and what is
+   kept of a voice note. */
+.settings-page .ai-status {
+  display: flex;
+  gap: var(--space-sm);
+  padding-block: var(--space-md);
+  color: var(--text-secondary);
+}
+.ai-status p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+.ai-status strong {
+  display: block;
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.ai-status > .shell-icon {
+  flex: none;
+  margin-block-start: 2px;
+}
+.ai-status.is-unavailable :is(strong, .shell-icon) {
+  color: var(--signal-amber-text);
+}
+.settings-page .ai-provider-value {
+  font: 400 14px / 20px var(--font-sans);
+}
+.settings-page .ai-row > .ai-lane.ai-provider-value {
+  height: auto;
+}
+.settings-page .form-panel:has(> .ai-features:last-child) {
+  padding-block-end: 0;
+}
+.settings-page .ai-features > li:last-child {
+  border-block-end: 0;
+}
+.settings-page :is(.ai-setup, .form-panel:has(> .ai-features)) > h2 {
+  margin-block-end: 0;
+}
+/* What is said about all of them is a row of its own above the first. */
+.settings-page .form-panel > p.ai-row-detail:has(~ .ai-features) {
+  max-width: none;
+  margin: 0;
+  padding-inline-end: max(0px, 100% - 68ch);
+}
+.settings-page .form-panel > p.ai-row-detail:has(+ .ai-features) {
+  padding-block-end: 13px;
+  border-block-end: 1px solid var(--border-hairline);
+}
+.settings-page .form-panel > h2 + p.ai-row-detail:has(~ .ai-features) {
+  padding-block-start: 14px;
+}
+.settings-page .form-panel > p + p.ai-row-detail:has(+ .ai-features) {
+  padding-block-start: var(--space-xs);
+}
+/* The name opens the feature's own page from anywhere left of the switch. */
+.settings-page .ai-features .ai-row-link {
+  margin-block: -14px -13px;
+  padding-block: 14px 13px;
+}
+.settings-page .ai-features .ai-row-link:has(.ai-row-detail) {
+  margin-block: -10px;
+  padding-block: 10px;
+}
+.ai-row-label > .shell-icon {
+  color: var(--text-secondary);
+  vertical-align: -2px;
+}
+.ai-row > p {
+  margin: 0;
+}
+.ai-mode > .ai-row {
+  gap: 0 var(--space-sm);
+}
+.ai-mode > .ai-row > .ai-row-text {
+  cursor: pointer;
+}
+.settings-page .ai-mode.is-open > .ai-row {
+  border-block-end: 0;
+}
+/* The mode's own fields, under its name. */
+.ai-panel {
+  display: grid;
+  gap: var(--space-lg);
+  max-width: 400px;
+  padding: var(--space-unit) 0 var(--space-lg) 26px;
+}
+.ai-panel + * {
+  border-block-start: 1px solid var(--border-hairline);
+}
+.ai-mode.is-open {
+  border-block-end: 1px solid var(--border-hairline);
+}
+.ai-keep {
+  flex: 1 0 100%;
+}
+.ai-keep > div > div {
+  display: grid;
+  justify-items: start;
+}
+.ai-keep label:not(.hum-label) {
+  min-height: 32px;
+}
+.ai-keep .ai-keep-days {
+  margin: var(--space-xs) 0 var(--space-sm) 26px;
+}
+.ai-keep-days > .hum-input {
+  width: 120px;
+}
+.ai-language {
+  width: 200px;
+}
+
+/* Priority (#156): the table, and the target finish times on their own page. */
+.pri-table {
+  width: calc(100% + 2 * var(--space-lg));
+  margin-inline: calc(-1 * var(--space-lg));
+  border-collapse: collapse;
+  border-block: 1px solid var(--border-hairline);
+}
+.pri-cell {
+  padding: 10px 6px;
+  text-align: start;
+  vertical-align: middle;
+}
+.pri-cell:first-child {
+  padding-inline-start: var(--space-lg);
+}
+.pri-cell:last-child {
+  padding-inline-end: var(--space-lg);
+}
+.pri-table tbody .pri-cell {
+  border-block-start: 1px solid var(--border-hairline);
+}
+.pri-table .pri-col {
+  height: 32px;
+  padding-block: 0;
+  background: var(--bg-elevated);
+}
+.pri-table td {
+  width: 116px;
+}
+.pri-urgency {
+  display: grid;
+  gap: 2px;
+  font-weight: 400;
+}
+.pri-select {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+/* Below 768px: one group per urgency, its four levels under it. */
+.pri-groups {
+  display: grid;
+  gap: var(--space-xl);
+}
+.pri-group {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.pri-group-name {
+  margin: 0;
+  font: 600 14px / 20px var(--font-sans);
+  overflow-wrap: anywhere;
+}
+.pri-group-rows {
+  margin: var(--space-sm) 0 0;
+  padding: 0;
+  list-style: none;
+  border-block-start: 1px solid var(--border-hairline);
+}
+.pri-group-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  min-height: 48px;
+  border-block-end: 1px solid var(--border-hairline);
+}
+.pri-group-row .pri-select {
+  flex: 0 1 160px;
+  width: auto;
+}
+.pri-target {
+  gap: var(--space-sm);
+}
+.pri-target > .hum-input {
+  width: 88px;
+}
+.pri-unit {
+  width: 104px;
+}
+.pri-skeleton .hum-skeleton {
+  display: block;
+  height: 36px;
+  margin-block-end: var(--space-md);
+}
+
+/* Purchasing (#1361): two amounts per Manager, and who decides above them. */
+.pur-limits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-md);
+  margin-inline-start: auto;
+}
+.pur-limit {
+  display: grid;
+  flex: 1 1 140px;
+  gap: 6px;
+  max-width: 180px;
+}
+.pur-limit input {
+  font-variant-numeric: tabular-nums;
+}
+.pur-escalation {
+  width: 292px;
+  max-width: 100%;
+}
+
+/* The names a site keeps, such as its hold reasons (#158) and the problems,
+   causes and remedies of Close-out (#162): a row is the name, how often it is
+   used and what can be done with it. */
+.settings-page
+  .form-panel
+  > :is(h2, .form-panel-head):first-child:has(+ :is(.ai-row, .reason-list)) {
+  margin-block-end: 0;
+}
+.settings-page .form-panel > p.ai-row-detail:has(+ .reason-list) {
+  margin: 0;
+  padding-block-end: var(--space-lg);
+}
+.settings-page .form-panel:has(> .reason-list:last-child) {
+  padding-block-end: 0;
+}
+.reason-list {
+  margin: 0 calc(-1 * var(--space-lg));
+  padding: 0;
+  list-style: none;
+}
+p + .reason-list,
+.reason-list + * {
+  border-block-start: 1px solid var(--border-hairline);
+}
+.reason-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-unit) 10px;
+  box-sizing: border-box;
+  min-height: 42px;
+  padding: var(--space-unit) var(--space-lg);
+}
+.reason-row + .reason-row {
+  border-block-start: 1px solid var(--border-hairline);
+}
+.reason-icon {
+  display: inline-flex;
+  flex: 0 0 20px;
+  justify-content: center;
+  color: var(--text-secondary);
+}
+.reason-name {
+  flex: 1 1 160px;
+  min-width: 0;
+  color: var(--text-primary);
+  font: 500 14px / 20px var(--font-sans);
+  overflow-wrap: anywhere;
+}
+button.reason-name {
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: start;
+  cursor: text;
+}
+button.reason-name:disabled {
+  cursor: default;
+}
+.reason-row.is-retired .reason-name {
+  color: var(--text-secondary);
+}
+.reason-used {
+  color: var(--text-secondary);
+  font-size: var(--type-meta-size);
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.reason-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+.reason-actions .ai-text-button {
+  min-height: 32px;
+  padding-inline: var(--space-unit);
+  font-size: 13px;
+  line-height: 18px;
+}
+.reason-move {
+  width: 32px;
+  padding: 0;
+}
+.reason-add {
+  display: grid;
+  gap: 6px;
+  padding-block: var(--space-lg);
+}
+.reason-list + .reason-add {
+  margin-inline: calc(-1 * var(--space-lg));
+  padding-inline: var(--space-lg);
+}
+.reason-list + .reason-add:last-child {
+  padding-block-end: 0;
+}
+.reason-add > .hum-btn {
+  justify-self: start;
+  margin-block-start: 6px;
+}
+.reason-add-row {
+  display: flex;
+  gap: var(--space-sm);
+}
+.reason-add-row > .hum-input {
+  flex: 1;
+  min-width: 0;
+}
+.reason-add-row > .hum-btn {
+  height: auto;
+}
+.reason-icons {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 6px 0 0;
+  padding: 0;
+  border: 0;
+}
+.reason-icons legend {
+  margin-block-end: 6px;
+  padding: 0;
+}
+.reason-icon-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+.reason-icon-tile {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  color: var(--text-secondary);
+}
+.reason-icon-tile:has(input:checked) {
+  color: var(--link-fg);
+}
+
+/* Close-out: one work type at a time, and the fields Complete waits for. */
+.cos-types {
+  justify-self: start;
+  max-width: 100%;
+  height: auto;
+  flex-wrap: wrap;
+}
+.cos-types > button {
+  min-height: 30px;
+}
+.cos-checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: var(--space-unit) var(--space-lg);
+  margin: 0 0 var(--space-md);
+  padding: 0;
+  border: 0;
+}
+.cos-check {
+  justify-content: center;
+  min-height: 32px;
+}
+.cos-checks + .ai-row {
+  border-block-start: 1px solid var(--border-hairline);
+}
+@media (pointer: coarse) {
+  .reason-icon-tile,
+  .reason-move {
+    width: 44px;
+    height: 44px;
+  }
+  .reason-actions .ai-text-button,
+  button.reason-name,
+  .cos-types > button,
+  .cos-check {
+    min-height: 44px;
+  }
+}
+
+/* Its room comes from the part that scrolls, so no field is ever behind it. */
+.settings-foot {
+  flex: none;
+  background: var(--bg-ground);
+}
+.settings-foot-row {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-lg);
+  max-width: calc(720px + 2 * var(--space-2xl));
+  min-height: 52px;
+  padding: var(--space-sm) var(--space-2xl);
+}
+.settings-foot:not(:empty) {
+  border-block-start: 1px solid var(--border-hairline);
+}
+.settings-foot-note {
+  display: flex;
+  flex: 1 1 240px;
+  gap: var(--space-sm);
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: var(--type-meta-size);
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.settings-foot-note p {
+  margin: 0;
+}
+.settings-foot-note strong {
+  display: block;
+  color: var(--text-primary);
+  font: 600 13px / 18px var(--font-sans);
+}
+.settings-foot-note.is-error :is(.shell-icon, p:only-child) {
+  color: var(--signal-redline-text);
+}
+.settings-foot-note .shell-icon {
+  flex: none;
+  margin-block-start: 1px;
+}
+.settings-foot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin-inline-start: auto;
+}
+/* While a page is sent its fields keep their looks and take no more words. */
+:is(.shell-sheet, .notif-settings-page):has(> .settings-foot [aria-busy="true"])
+  :is(:disabled, [data-disabled]):not(.hum-btn) {
+  opacity: 1;
+  cursor: progress;
+}

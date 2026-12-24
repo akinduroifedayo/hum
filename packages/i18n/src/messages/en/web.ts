@@ -36,6 +36,9 @@ export const web = {
   "web.sidebar.shortcuts": "Quick access",
   "web.settings.find": "Find a setting",
   "web.settings.noResults": "No matching settings",
+  "web.settings.foot.discard": "Discard",
+  "web.settings.foot.unsaved": "Unsaved changes",
+  "web.settings.foot.notSaved": "These changes weren’t saved",
   "web.sidebar.toggle": "Toggle sidebar",
   "web.register.workspace": "Workspace",
   "web.register.maintenance": "Maintenance",
@@ -92,6 +95,8 @@ export const web = {
   "web.workQueue.chosenStatuses": "Status: {statuses}",
   "web.purchase-approval.section": "Purchasing",
   "web.purchase-approval.title": "Limits and escalation",
+  "web.purchase-approval.loading": "Loading purchasing settings",
+  "web.purchase-approval.loadFailed": "Couldn’t load the purchasing settings",
   "web.purchase-approval.reload": "Discard and reload",
   "web.purchase-approval.stale":
     "These settings changed. Reload before saving.",
@@ -2141,6 +2146,8 @@ export const web = {
     "Rename {name}",
   "web.close-out-settings-copy.closeOutSettingsCopy.saveName": "Keep",
   "web.close-out-settings-copy.closeOutSettingsCopy.cancelName": "Cancel",
+  "web.close-out-settings-copy.closeOutSettingsCopy.finishName":
+    "Keep or cancel the new name first.",
   "web.close-out-settings-copy.closeOutSettingsCopy.retire": "Retire",
   "web.close-out-settings-copy.closeOutSettingsCopy.retireLabel":
     "Retire {name}",
@@ -2769,6 +2776,8 @@ export const web = {
   "web.hold-reasons-copy.holdReasonsCopy.renameLabel": "Rename {name}",
   "web.hold-reasons-copy.holdReasonsCopy.saveName": "Save",
   "web.hold-reasons-copy.holdReasonsCopy.cancelName": "Cancel",
+  "web.hold-reasons-copy.holdReasonsCopy.finishName":
+    "Save or cancel the new name first.",
   "web.hold-reasons-copy.holdReasonsCopy.retire": "Retire",
   "web.hold-reasons-copy.holdReasonsCopy.restore": "Restore",
   "web.hold-reasons-copy.holdReasonsCopy.moveUp": "Move {name} up",
@@ -5242,6 +5251,9 @@ export const web = {
   "web.documents-copy.words.sourceNamed.parent": "From {name}",
   "web.documents-copy.words.sourceNamed.asset_type": "From asset type {name}",
   "web.documents-copy.words.sourceNamed.location": "From location {name}",
+  "web.ai.features.onlyAdmin": "Only an Admin can change AI settings.",
+  "web.ai.setup.modeInUse":
+    "{mode} is already in use. Choose another mode to save it.",
   "web.ai.recordings.days": "Days kept",
   "web.ai.recordings.daysHelp": "1 to {max} days",
   "web.ai.recordings.heading": "Recordings and language",
