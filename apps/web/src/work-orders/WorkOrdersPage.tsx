@@ -232,7 +232,7 @@ import {
   TimeEntryDialog,
   TimeWorkedStrip,
 } from "./HoldPanel.tsx";
-import { PartsRequired, useLiveReservations } from "./PartsRequired";
+import { PartsRequired, useLiveReservations } from "./PartsRequired.tsx";
 import { ReportPhotos } from "./ReportPhotos.tsx";
 import { RouteWalk } from "./RouteWalk.tsx";
 import { TimeEntries } from "./TimeCategoryCorrection.tsx";

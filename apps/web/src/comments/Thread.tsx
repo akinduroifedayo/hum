@@ -879,7 +879,7 @@ export function GuestCommentActivity({
   const controls = useCommentControls(thread);
   if (!thread) return null;
   return (
-    <section className="guest-group">
+    <section className="guest-panel">
       <h2 className="guest-group-title">{t("web.comments.activity")}</h2>
       <CommentThreadState thread={thread} />
       {thread.comments.map((comment) => (
