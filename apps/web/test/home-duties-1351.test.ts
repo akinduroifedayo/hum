@@ -474,7 +474,7 @@ describe("a Storekeeper's Home", () => {
         ...draw(given).matchAll(/class="home-card" ([^>]*?) aria-labelledby/g),
       ].map(([, attributes]) => attributes);
     assert.deepEqual(spans(), [
-      'data-span="wide" data-tall="true"',
+      'data-span="wide" style="grid-row:span 2"',
       'data-span="compact"',
       'data-span="compact"',
     ]);

@@ -21,6 +21,7 @@ import {
   type WorkOrderTime,
   withRole,
 } from "@hum/session";
+import type { ComponentProps } from "react";
 import ts from "typescript";
 import { memoryStore, webRequestReadMarks } from "../src/device.ts";
 import { createMyRequests } from "../src/my-requests-controller.ts";
@@ -262,6 +263,7 @@ const crew = (
   over: Partial<CrewHomeData> = {},
   works: ReturnType<typeof worksOf> | null = null,
   isFilled = true,
+  props: Partial<ComponentProps<typeof CrewSections>> = {},
 ) => {
   const { filters } = openingBacklogView;
   const noRead = async () => ({ kind: "failed", reason: "failed" }) as const;
@@ -308,6 +310,7 @@ const crew = (
       beside: null,
       filled: isFilled,
       context,
+      ...props,
     }),
   );
 };
@@ -549,6 +552,59 @@ describe("a crew's Home", () => {
       card,
       /Job first.*class="hum-btn">Review.*Job second.*class="hum-btn hum-btn--secondary">Review/,
     );
+  });
+
+  it("stands the crew and what needs someone under the reviews, beside a tall card", () => {
+    const placed = (
+      crews: number,
+      props: Partial<ComponentProps<typeof CrewSections>>,
+    ) =>
+      [
+        ...crew(
+          lead,
+          null,
+          {
+            supervised: Array.from({ length: crews }, (_, at) => ({
+              id: `crew-${at}`,
+              name: `Crew ${at}`,
+              members: [],
+            })),
+          },
+          null,
+          true,
+          props,
+        ).matchAll(/data-span="([a-z]+)".*?<h2[^>]*>([^<]*)|TALL ([^<]*)/g),
+      ].map(([, span, title, rows]) => (span ? `${title}: ${span}` : rows));
+    const beside = (rows?: number) => `TALL ${rows ?? "own"} rows`;
+
+    assert.deepEqual(placed(1, { beside }), [
+      "Needs your review: wide",
+      "3 rows",
+      "Crew 0: stacked",
+      "Needs attention: stacked",
+    ]);
+    // Only two fit beside it, and one left over takes the row.
+    assert.deepEqual(placed(2, { beside }).slice(1), [
+      "3 rows",
+      "Crew 0: stacked",
+      "Crew 1: stacked",
+      "Needs attention: full",
+    ]);
+    assert.deepEqual(placed(3, { beside }).slice(2), [
+      "Crew 0: stacked",
+      "Crew 1: stacked",
+      "Crew 2: half",
+      "Needs attention: half",
+    ]);
+    // Alone, or with the crew first, the crew keeps its own row.
+    const own = ["Crew 0: half", "Needs attention: half"];
+    assert.deepEqual(placed(1, {}).slice(1), own);
+    assert.deepEqual(placed(1, { beside, show: ["crew"] }), own);
+    assert.deepEqual(placed(1, { beside, show: ["crew", "reviews"] }), [
+      ...own,
+      "Needs your review: wide",
+      "own rows",
+    ]);
   });
 
   it("gives each person one row, and says unknown in words", () => {

@@ -436,9 +436,12 @@ export function PmFigure({ answer }: { answer: PmComplianceAnswer }) {
 
 /** The site's PM compliance over the last 30 days, as Reports opens with. */
 export function PmCard({
+  rows,
   context,
   onReport,
 }: {
+  /** How many cards stand one over the other beside it. */
+  rows?: number | undefined;
   context: HomeContext;
   onReport: (() => void) | undefined;
 }) {
@@ -455,7 +458,12 @@ export function PmCard({
     <LinkButton onClick={onReport}>{t("web.home.pm.report")}</LinkButton>
   ) : null;
   return (
-    <HomeCard title={name} note={t("web.home.pm.range")} span="compact">
+    <HomeCard
+      title={name}
+      note={t("web.home.pm.range")}
+      span="compact"
+      rows={rows}
+    >
       {store && slot ? (
         <SlotBody
           slot={slot}

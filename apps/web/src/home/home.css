@@ -103,12 +103,8 @@
 .home-grid > [data-span="half"] {
   grid-column: span 6;
 }
-.home-grid > [data-span="wide"] {
+.home-grid > :is([data-span="stacked"], [data-span="wide"]) {
   grid-column: span 8;
-}
-/* Two smaller panels stand beside this one. */
-.home-grid > [data-tall] {
-  grid-row: span 2;
 }
 
 .home-card {
@@ -1382,7 +1378,7 @@ button.home-row:disabled {
     > [data-span="wide"] {
       grid-column: 1 / -1;
     }
-    > [data-span="compact"] {
+    > :is([data-span="compact"], [data-span="stacked"]) {
       grid-column: span 6;
     }
   }
@@ -1396,7 +1392,8 @@ button.home-row:disabled {
   .home-grid > * {
     flex: 1 1 100%;
   }
-  .home-grid > :is([data-span="compact"], [data-span="half"]) {
+  .home-grid
+    > :is([data-span="compact"], [data-span="half"], [data-span="stacked"]) {
     flex: 1 1 calc(50% - 8px);
   }
 }

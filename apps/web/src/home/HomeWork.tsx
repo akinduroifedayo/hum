@@ -364,8 +364,8 @@ export function CrewSections({
   monitor: Monitor;
   state: MonitorState;
   works: HomeWorks | null;
-  /** The card that sits next to the reviews. */
-  beside: ReactNode;
+  /** The card that sits next to the reviews, and to `rows` cards in all. */
+  beside: ((rows?: number) => ReactNode) | null;
   /** Whether the first `Review` is the page's one filled button. */
   filled: boolean;
   context: HomeContext;
@@ -380,7 +380,7 @@ export function CrewSections({
   const retry = () => void monitor.retry("crew");
   // Until the crew is read, one card stands in for every part.
   if (view.state !== "ready" && !show.includes("crew")) return null;
-  if (view.state === "none") return beside;
+  if (view.state === "none") return beside?.();
   if (view.state !== "ready")
     return (
       <>
@@ -396,7 +396,7 @@ export function CrewSections({
             />
           )}
         </HomeCard>
-        {beside}
+        {beside?.()}
       </>
     );
 
@@ -408,6 +408,15 @@ export function CrewSections({
     waiting?.rows ?? [],
     mayHere(session, "closeWorkOrders"),
   );
+  const cards = (crew?.crews.length ?? 0) + (waiting ? 1 : 0);
+  // The tall card beside the reviews has room for two of these under them.
+  const reviewsAt = show.indexOf("reviews");
+  const under = reviewsAt >= 0 && show.indexOf("crew") > reviewsAt;
+  const stacked = beside && waiting && under ? Math.min(cards, 2) : 0;
+  const spanOf = (at: number): CardSpan => {
+    if (at < stacked) return "stacked";
+    return (cards - stacked) % 2 && at === cards - 1 ? "full" : "half";
+  };
   const fresh = (
     <Freshness
       asOf={view.as_of}
@@ -432,13 +441,13 @@ export function CrewSections({
             context={context}
           />
         ) : null}
-        {beside}
+        {beside?.(stacked ? stacked + 1 : undefined)}
       </>
     ),
     crew: (
       <>
-        {crew?.crews.map((each) => (
-          <HomeCard key={each.id} title={each.name} span="half">
+        {crew?.crews.map((each, at) => (
+          <HomeCard key={each.id} title={each.name} span={spanOf(at)}>
             <Members members={each.members} context={context} />
             {fresh}
           </HomeCard>
@@ -447,7 +456,7 @@ export function CrewSections({
           <HomeCard
             title={t("web.home.attention.title")}
             count={attention.length}
-            span={crew ? "half" : "full"}
+            span={spanOf(cards - 1)}
           >
             <CrewRows
               rows={attention}

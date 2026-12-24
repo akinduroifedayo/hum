@@ -1124,7 +1124,7 @@ export function ShortageCards({
         title={name}
         count={stockouts.length + low_stock.length + job_short.length}
         span="wide"
-        tall={view.receipts !== null}
+        rows={view.receipts ? 2 : undefined}
       >
         {view.affected_jobs > 0 ? (
           <p className="home-sub">

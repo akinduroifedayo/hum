@@ -521,9 +521,11 @@ function Workspace({
   const summary = has("admin") && state ? homeSummary(session, state) : null;
   const filled = filledButton(sections, isEditing);
   const besidePm = has("crew") && has("pm");
-  const pmCard = has("pm") ? (
-    <PmCard context={context} onReport={onPmReport} />
-  ) : null;
+  const pmCard = has("pm")
+    ? (rows?: number) => (
+        <PmCard rows={rows} context={context} onReport={onPmReport} />
+      )
+    : null;
   const dutyCards = (duty: HomeDuty, from: Monitor, read: MonitorState) => {
     switch (duty.id) {
       case "my_shift":
@@ -825,7 +827,7 @@ function Workspace({
                   </Fragment>
                 ))}
               </HomeDutyGroups>
-              {besidePm ? null : pmCard}
+              {besidePm ? null : pmCard?.()}
               {has("backlog") ? (
                 <HomeCard
                   title={t("web.home.backlog.title")}

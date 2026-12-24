@@ -40,7 +40,8 @@ export function HomeDutyGroups({
   );
 }
 
-export type CardSpan = "compact" | "half" | "wide" | "full";
+/** `stacked` stands under a wide card, beside one that spans `rows`. */
+export type CardSpan = "compact" | "half" | "stacked" | "wide" | "full";
 
 export function HomeCard({
   title,
@@ -48,7 +49,7 @@ export function HomeCard({
   count,
   span,
   lifted,
-  tall,
+  rows,
   actions,
   children,
 }: {
@@ -58,8 +59,8 @@ export function HomeCard({
   count?: number | undefined;
   span: CardSpan;
   lifted?: boolean;
-  /** Two smaller cards stand one over the other beside this one. */
-  tall?: boolean | undefined;
+  /** How many cards stand one over the other beside this one. */
+  rows?: number | undefined;
   actions?: ReactNode;
   children: ReactNode;
 }) {
@@ -69,7 +70,7 @@ export function HomeCard({
       className="home-card"
       data-span={span}
       data-lifted={lifted || undefined}
-      data-tall={tall || undefined}
+      style={rows ? { gridRow: `span ${rows}` } : undefined}
       aria-labelledby={heading}
     >
       <div className="home-card-head">
