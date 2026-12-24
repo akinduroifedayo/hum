@@ -87,6 +87,7 @@ function ToastCard({
   useEffect(() => {
     const element = card.current;
     if (!element) return;
+    // i18n-ignore: a CSS selector
     const check = () => setHeld(element.matches(":hover, :focus-within"));
     const events = ["mouseenter", "mouseleave", "focusin", "focusout"];
     for (const event of events) element.addEventListener(event, check);

@@ -32,6 +32,7 @@ function show(region: HTMLDivElement | null) {
   if (!region.matches(":popover-open")) region.showPopover();
   const lift = ({ target, newState }: ToggleEvent) => {
     if (newState !== "open" || !(target instanceof HTMLElement)) return;
+    // i18n-ignore: a CSS selector
     if (target.matches(".shell-toast-region, dialog")) return;
     if (region.contains(document.activeElement)) return;
     region.hidePopover();
