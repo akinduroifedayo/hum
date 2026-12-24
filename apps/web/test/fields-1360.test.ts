@@ -427,6 +427,38 @@ describe("a date field whose caller keeps its own value", () => {
   });
 });
 
+describe("a date field paired with its mark on a photo", () => {
+  it("says when the pointer or focus comes to it, and when it leaves", () => {
+    const seen: string[] = [];
+    const around = mountInPage(DateField as Drawn["type"], {
+      value: "2026-03-08",
+      onChange: nothing,
+      onFocus: () => seen.push("focus"),
+      onBlur: () => seen.push("blur"),
+      onMouseEnter: () => seen.push("over"),
+      onMouseLeave: () => seen.push("out"),
+    });
+    const inner = elements(around.tree())[1] as Drawn;
+    const picker = elements(mountInPage(inner.type, inner.props).tree()).find(
+      ({ type }) => (type as unknown) === DatePicker,
+    );
+    const root = picker?.props.render({
+      onFocus: () => seen.push("the library's own"),
+    }).props as Props;
+    root.onMouseEnter();
+    root.onFocus({});
+    root.onBlur({ relatedTarget: null });
+    root.onMouseLeave();
+    assert.deepEqual(seen, [
+      "over",
+      "the library's own",
+      "focus",
+      "blur",
+      "out",
+    ]);
+  });
+});
+
 describe("a date and a time in one row", () => {
   it("keep the native value whole", () => {
     for (const value of ["2026-03-08T02:30", "2028-02-29T00:00"])

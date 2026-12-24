@@ -1,4 +1,4 @@
-import { type FocusEvent, useState } from "react";
+import { type FocusEvent, useEffect, useRef, useState } from "react";
 import {
   checksOnLeaving,
   type FieldProblems,
@@ -15,11 +15,25 @@ export function useFieldCheck(now: FieldProblems) {
   const [asked, setAsked] = useState<readonly string[]>([]);
   const wrong = stillWrong(asked, now);
   if (wrong !== asked) setAsked(wrong);
+  // The button a press just went down on. Safari and Firefox on a Mac don't
+  // focus a button that is pressed, so the blur that follows can't name it.
+  const pressed = useRef<Element | null>(null);
+  useEffect(() => {
+    const down = (event: MouseEvent) => {
+      pressed.current = (event.target as Element).closest("button:enabled");
+      // That blur comes before any timer.
+      setTimeout(() => {
+        pressed.current = null;
+      });
+    };
+    document.addEventListener("mousedown", down, true);
+    return () => document.removeEventListener("mousedown", down, true);
+  }, []);
   return {
     problems: shownProblems(wrong, now),
     /** For a field's `onBlur`. */
     leave: (field: string, event: FocusEvent, value: string) => {
-      const next = event.relatedTarget;
+      const next = pressed.current ?? event.relatedTarget;
       if (
         now[field] &&
         !wrong.includes(field) &&

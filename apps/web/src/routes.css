@@ -516,6 +516,9 @@ p.route-none {
   margin: 0;
   padding: 0 var(--space-lg) var(--space-md);
 }
+.hum-field-error.route-walk-error {
+  padding-inline-start: calc(var(--space-lg) + 20px);
+}
 .route-walk ~ .route-walk-error,
 .route-plate-head + .route-walk-error {
   padding-top: var(--space-md);

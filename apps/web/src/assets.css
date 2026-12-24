@@ -191,6 +191,9 @@
   background: var(--bg-sheet);
   color: var(--signal-redline-text);
 }
+.hum-field-error.asset-form-problem {
+  padding-inline-start: calc(var(--space-md) + 20px);
+}
 .asset-form-problem ul {
   display: flex;
   flex-wrap: wrap;

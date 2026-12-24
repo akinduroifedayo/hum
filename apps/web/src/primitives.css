@@ -552,15 +552,17 @@ input.hum-input[type="search"] {
   font-size: var(--type-meta-size);
   line-height: 18px;
 }
-/* The alert icon, for the lines that don't draw their own. */
+/* The alert icon, for the lines that don't draw their own. It stands beside the
+   words wherever they start, so a line that is a box only makes room for it. */
 .hum-field-error:not(:has(svg)) {
   position: relative;
   padding-inline-start: 20px;
 }
 .hum-field-error:not(:has(svg))::before {
   position: absolute;
-  inset-block-start: 2px;
-  inset-inline-start: 0;
+  align-self: start;
+  margin-block-start: 2px;
+  margin-inline-start: -20px;
   width: 14px;
   height: 14px;
   background: currentcolor;

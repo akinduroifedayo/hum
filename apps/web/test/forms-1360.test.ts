@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { join, relative } from "node:path";
-import { describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
+import { setTimeout as wait } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { createElement } from "react";
+import { createElement, type FocusEvent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import {
@@ -13,6 +14,9 @@ import {
   shownProblems,
   stillWrong,
 } from "../src/shell/field-check.ts";
+import { useFieldCheck } from "../src/shell/useFieldCheck.ts";
+import { cssRules } from "./css-rules.ts";
+import { mount, unmountAll } from "./drive-component.ts";
 
 registerHooks({
   resolve(specifier, context, next) {
@@ -49,6 +53,11 @@ registerHooks({
 const { UnitInput } = await import("../src/shell/UnitInput.tsx");
 const { FieldValue } = await import("../src/shell/FieldValue.tsx");
 const { dialogAround } = await import("../src/ui/menu.tsx");
+
+afterEach(() => {
+  unmountAll();
+  Reflect.deleteProperty(globalThis, "document");
+});
 
 const src = fileURLToPath(new URL("../src/", import.meta.url));
 const screens = readdirSync(src, { recursive: true, encoding: "utf8" })
@@ -89,6 +98,62 @@ describe("when a field says what is wrong with it", () => {
     // The next field may be a button too: Select's is a combobox.
     const select = { tagName: "BUTTON", role: "combobox" };
     assert.equal(checksOnLeaving("12x", select), true);
+  });
+
+  /** A form with a wrong number in it, on a page whose presses it hears. */
+  const formOnPage = () => {
+    const heard = new Map<string, (event: unknown) => void>();
+    Object.assign(globalThis, {
+      document: {
+        addEventListener: (name: string, run: (event: unknown) => void) =>
+          heard.set(name, run),
+        removeEventListener: (name: string) => heard.delete(name),
+      },
+    });
+    let form = {} as ReturnType<typeof useFieldCheck>;
+    const { tree } = mount(() => {
+      form = useFieldCheck({ hours: "Enter a number" });
+      return null;
+    }, {});
+    tree();
+    return {
+      heard,
+      /** Mouse down on a button of this role, on no button, or no press. */
+      leaveBy: (press?: { role: string | null } | "page") => {
+        const button = typeof press === "object" && {
+          tagName: "BUTTON",
+          getAttribute: () => press.role,
+        };
+        if (press)
+          heard.get("mousedown")?.({
+            target: { closest: () => button || null },
+          });
+        // Safari and Firefox on a Mac: the blur says focus went nowhere.
+        form.leave("hours", { relatedTarget: null } as FocusEvent, "12x");
+        tree();
+        return form.problems;
+      },
+    };
+  };
+
+  it("waits for a pressed button the browser doesn't focus", async () => {
+    const { heard, leaveBy } = formOnPage();
+    assert.deepEqual(leaveBy({ role: null }), {}, "Save keeps its place");
+    await wait();
+    assert.deepEqual(
+      leaveBy(),
+      { hours: "Enter a number" },
+      "that press is over",
+    );
+    unmountAll();
+    assert.equal(heard.size, 0);
+  });
+
+  it("speaks after a press on the page or on the next field", () => {
+    for (const press of ["page", { role: "combobox" }] as const)
+      assert.deepEqual(formOnPage().leaveBy(press), {
+        hours: "Enter a number",
+      });
   });
 
   it("puts focus on the first wrong field, its label in view", () => {
@@ -193,6 +258,46 @@ describe("the forms on the shared fields", () => {
         // The question's own help turns red; the summary above it speaks.
         'asset-types/TypeDialogs.tsx: <p className={tried ? "hum-field-error" : undefined}>',
       ].sort(),
+    );
+  });
+
+  it("make room for the alert icon where an error is a box", () => {
+    const styles = readdirSync(src)
+      .filter((name) => name.endsWith(".css"))
+      .flatMap((name) => cssRules(readFileSync(join(src, name), "utf8")));
+    const paddingOf = (selector: string) =>
+      styles
+        .filter(({ selectors }) => selectors.includes(selector))
+        .flatMap(({ declarations }) => declarations)
+        .filter(([name]) => name.startsWith("padding"))
+        .map((declaration) => declaration.join(": "));
+    const boxes = new Set(
+      screens
+        .flatMap(({ text }) => [
+          ...text.matchAll(/className="([^"]*\bhum-field-error\b[^"]*)"/g),
+        ])
+        .flatMap(([, names = ""]) => names.split(" "))
+        .filter((name) => name !== "hum-field-error")
+        .filter((name) => paddingOf(`.${name}`).length > 0),
+    );
+    assert.deepEqual(
+      [...boxes].map((name) => [
+        name,
+        ...paddingOf(`.${name}`),
+        ...paddingOf(`.hum-field-error.${name}`),
+      ]),
+      [
+        [
+          "asset-form-problem",
+          "padding: var(--space-md)",
+          "padding-inline-start: calc(var(--space-md) + 20px)",
+        ],
+        [
+          "route-walk-error",
+          "padding: 0 var(--space-lg) var(--space-md)",
+          "padding-inline-start: calc(var(--space-lg) + 20px)",
+        ],
+      ],
     );
   });
 });
