@@ -40,7 +40,7 @@ export function CycleTimeline({ periods, today, open }: Props) {
   if (populated.length <= 4)
     return (
       <View>
-        {populated.map((row) => (
+        {populated.toReversed().map((row) => (
           <PeriodResult key={row.from} row={row} date={when(row)} open={open} />
         ))}
       </View>

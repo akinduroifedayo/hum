@@ -14,7 +14,7 @@ import { FormSheet, InfoRow, Section, TextAction } from "../asset-types/ui";
 import { Note } from "../auth/ui";
 import { usePad } from "../pms/PmPages";
 import { HumText, useShell } from "../shell/ui";
-import { ReportCard } from "./CustomReportChart";
+import { FIRST_ROWS, ReportCard } from "./CustomReportChart";
 import type { CombinedReportSource } from "./combined-report-api.ts";
 import {
   type CombinedProblem,
@@ -28,6 +28,7 @@ import {
   creditNotes,
   missingText,
 } from "./combined-report-model.ts";
+import { ReportFigure } from "./ReportParts";
 
 type CombinedRead =
   | { kind: "reading" }
@@ -124,6 +125,12 @@ function CombinedCard({
 }: Omit<SectionProps, "items"> & { item: ReportCombination }) {
   const { read, retry } = useCombinedAnswer(source, item, live);
   const [opened, setOpened] = useState<string | null>(null);
+  // Its records go away under a job's page, and come back where they were.
+  const place = useRef(0);
+  const open = (scope: string) => {
+    place.current = 0;
+    setOpened(scope);
+  };
   const answer = read.kind === "ready" ? read.answer : null;
   const scopes = answer && combinedScopes(answer);
   const scope =
@@ -140,12 +147,13 @@ function CombinedCard({
           item={item}
           answer={answer}
           timeZone={timeZone}
-          onOpen={setOpened}
+          onOpen={open}
         />
       ) : null}
       {scope ? (
         <CombinedRecords
           scope={scope}
+          place={place}
           openable={openable}
           onOpenOrder={onOpenOrder}
           onClose={() => setOpened(null)}
@@ -170,7 +178,14 @@ function CombinedStatus({
         ? t("mobile.customReport.combined.updating")
         : null;
   return (
-    <View style={styles.body} accessibilityLiveRegion="polite">
+    <View
+      style={
+        busy || read.kind === "withheld" || read.kind === "failed"
+          ? styles.body
+          : undefined
+      }
+      accessibilityLiveRegion="polite"
+    >
       {busy ? (
         <HumText type="body" color={colors.textSecondary}>
           {busy}
@@ -319,13 +334,7 @@ function Totals({
             <HumText type="body" color={colors.textSecondary}>
               {measure}
             </HumText>
-            <HumText
-              type="title-page"
-              color={colors.textPrimary}
-              style={styles.figures}
-            >
-              {amount}
-            </HumText>
+            <ReportFigure value={amount} />
             {missing ? (
               <HumText type="body" color={colors.textSecondary}>
                 {missing}
@@ -346,7 +355,7 @@ function ScopeRows({
   onOpen: (scope: string) => void;
 }) {
   const [all, setAll] = useState(false);
-  const first = scopes.slice(0, 10);
+  const first = scopes.slice(0, FIRST_ROWS);
   return (
     <View>
       {(all ? scopes : first).map(({ key, label, detail }) => (
@@ -375,11 +384,14 @@ function ScopeRows({
 
 function CombinedRecords({
   scope,
+  place,
   openable,
   onOpenOrder,
   onClose,
 }: {
   scope: CombinedScope;
+  /** How far down it was read. */
+  place: { current: number };
   openable: ReadonlySet<string> | null;
   onOpenOrder: (id: string) => void;
   onClose: () => void;
@@ -403,11 +415,11 @@ function CombinedRecords({
       title={scope.title}
       dismiss={{ label: t("mobile.customReport.records.close") }}
       onClose={onClose}
+      scrollY={place}
       androidSystemInsets
     >
       {assets ? (
         <Section
-          bare
           title={t("mobile.customReport.combined.records.assets")}
           count={assets.count}
           foot={foot(assets, false)}
@@ -420,7 +432,6 @@ function CombinedRecords({
         </Section>
       ) : null}
       <Section
-        bare={!assets}
         title={t("mobile.customReport.combined.records.workOrders")}
         count={orders.count}
         foot={foot(
@@ -452,7 +463,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
   },
-  figures: { fontVariant: ["tabular-nums"] },
   actions: {
     flexDirection: "row",
     flexWrap: "wrap",
