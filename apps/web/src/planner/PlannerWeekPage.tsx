@@ -1744,9 +1744,7 @@ export function PlannerWeekPage({
                             allowMutate
                               ? (e) => {
                                   e.preventDefault();
-                                  e.dataTransfer.dropEffect = cell.working
-                                    ? "move"
-                                    : "none";
+                                  e.dataTransfer.dropEffect = "move";
                                   setDropCellKey(key);
                                 }
                               : undefined
