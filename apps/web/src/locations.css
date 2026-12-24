@@ -178,6 +178,13 @@
     opacity: 1;
   }
 }
+/* Room for the row's 44px button inside the table, at its edge. */
+@media (pointer: coarse) {
+  .loc-table.locations-only :is(th, td).loc-col-menu {
+    width: 48px;
+    padding-inline: 0 4px;
+  }
+}
 @keyframes loc-row-in {
   from {
     opacity: 0;

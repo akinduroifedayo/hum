@@ -129,9 +129,10 @@
   box-sizing: border-box;
   height: var(--web-row-height);
 }
-/* The person's words are the widest column (#1354). */
+/* The person's words are the widest column, and its heading shows whole
+   beside an open rail at 1280 (#1354). */
 .flg-table th:nth-child(2) {
-  width: 22%;
+  width: 18%;
 }
 .flg-table th:nth-child(3),
 .flg-table th:nth-child(4) {
