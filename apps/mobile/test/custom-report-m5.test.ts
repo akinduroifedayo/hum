@@ -1525,7 +1525,7 @@ describe("figures on the phone", () => {
         kind: "asset",
         mode: "fixed",
       },
-      asset: null,
+      asset: { id: uuid(201), name: "Sample pump", code: null },
       crew: null,
       cycle: 1,
       due_on: on,
