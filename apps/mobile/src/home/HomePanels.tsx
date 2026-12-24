@@ -11,34 +11,46 @@ import {
   type PmComplianceViewSettings,
   type Session,
   siteClock,
-  spokenText,
 } from "@hum/session";
 import { type SiteApproval, siteHomeView } from "@hum/session/site-home";
 import type { SiteMeasure } from "@hum/session/site-performance";
-import { radius, spacing } from "@hum/tokens";
+import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import { type ReactNode, useState, useSyncExternalStore } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 import type { AskedChart } from "../ask/chart-scope.ts";
 import { TextButton } from "../auth/ui";
 import { datesText } from "../pm-compliance/copy.ts";
 import type { PinnedChart } from "../reports/custom-report-store.ts";
 import { Icon } from "../shell/icons";
-import { touchTarget } from "../shell/layout.ts";
+import { largeTextScale, screenMargin } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { codeOf, unbroken } from "../work-orders/model.ts";
+import { Panel, StatusLine } from "../work-orders/blocks";
+import type { ThirdItem } from "../work-orders/list.ts";
+import { codeOf } from "../work-orders/model.ts";
 import {
   type BreakdownRow,
   breakdownRows,
   definitionText,
   type FigureRow,
+  figureLines,
+  figurePadding,
+  figureSize,
   GROUPS_SHOWN,
   leadRow,
   type MeasureRow,
   measureRows,
+  sharedNotes,
 } from "./figures.ts";
-import { CodeTag, HomeCard, HomeLink } from "./HomeCards";
+import {
+  CardBody,
+  Definition,
+  HomeCard,
+  HomeLink,
+  HomeRow,
+  HomeSection,
+} from "./HomeParts";
 import { HomeStart, PublishedWidgets } from "./HomeStart";
-import { HomeWidgets, Line } from "./HomeWidgets";
+import { HomeWidgets } from "./HomeWidgets";
 import { type AdminLink, adminLinks, type PhoneHome } from "./phone-home.ts";
 import type { PanelSection, RoleSection } from "./role-today.ts";
 import { showsOwnHome } from "./start.ts";
@@ -257,70 +269,92 @@ interface RowData {
   key: string;
   code: string | null;
   title: string;
-  facts: string[];
+  aside?: string | null;
+  /** Beside the code, under the title. */
+  where?: string | null;
+  third?: readonly ThirdItem[];
+  facts?: readonly string[];
   onPress: (() => void) | null;
 }
 
-function PanelRow({ row, first }: { row: RowData; first: boolean }) {
-  const { colors, platform } = useShell();
-  const label = [row.code, row.title, ...row.facts].filter(Boolean).join(", ");
-  const look = [
-    styles.row,
-    { minHeight: touchTarget[platform].size, borderColor: colors.hairline },
-    !first && styles.divided,
-  ];
-  const body = (
-    <>
-      <View style={styles.rowText}>
-        <HumText type="row-title" color={colors.textPrimary}>
-          {unbroken(row.title)}
-        </HumText>
-        {row.code ? (
-          <View style={styles.tagLine}>
-            <CodeTag code={row.code} />
+/** The first rows of a card, split by lines, then `Show all`. */
+function PanelRows({ rows }: { rows: readonly RowData[] }) {
+  const { colors, type } = useShell();
+  const [all, setAll] = useState(false);
+  return (
+    <View>
+      {(all ? rows : rows.slice(0, ROWS_SHOWN)).map(
+        (
+          { key, code, title, aside, where, third = [], facts = [], onPress },
+          index,
+        ) => (
+          <View
+            key={key}
+            style={[
+              index > 0 && styles.divided,
+              { borderColor: colors.hairline },
+            ]}
+          >
+            <HomeRow
+              label={[
+                code,
+                title,
+                where,
+                ...third.map((item) => item.label),
+                ...facts,
+                aside,
+              ]
+                .filter(Boolean)
+                .join(", ")}
+              title={title}
+              aside={aside}
+              where={[code, where].filter(Boolean).join(" · ")}
+              third={third}
+              onPress={onPress}
+            >
+              {facts.map((fact) => (
+                <HumText
+                  key={fact}
+                  type="body"
+                  text={type.rowMeta}
+                  color={colors.textSecondary}
+                >
+                  {fact}
+                </HumText>
+              ))}
+            </HomeRow>
           </View>
-        ) : null}
-        {row.facts.map((fact) => (
-          <HumText key={fact} type="meta" color={colors.textSecondary}>
-            {fact}
-          </HumText>
-        ))}
-      </View>
-      {row.onPress ? (
-        <Icon name="chevron-right" size={14} color={colors.textSecondary} />
+        ),
+      )}
+      {rows.length > ROWS_SHOWN ? (
+        <View
+          style={[
+            styles.more,
+            styles.divided,
+            { borderColor: colors.hairline },
+          ]}
+        >
+          <HomeLink
+            label={
+              all
+                ? t("mobile.home.m5.backlog.fewer")
+                : t("mobile.home.m5.backlog.showAll", { count: rows.length })
+            }
+            expanded={all}
+            onPress={() => setAll(!all)}
+          />
+        </View>
       ) : null}
-    </>
-  );
-  return row.onPress ? (
-    <Press label={label} onPress={row.onPress} style={look}>
-      {body}
-    </Press>
-  ) : (
-    <View accessible accessibilityLabel={spokenText(label)} style={look}>
-      {body}
     </View>
   );
 }
 
-function PanelRows({ rows }: { rows: readonly RowData[] }) {
-  const [all, setAll] = useState(false);
+function Quiet({ children }: { children: string }) {
+  const { colors } = useShell();
   return (
-    <View>
-      {(all ? rows : rows.slice(0, ROWS_SHOWN)).map((row, index) => (
-        <PanelRow key={row.key} row={row} first={index === 0} />
-      ))}
-      {rows.length > ROWS_SHOWN ? (
-        <HomeLink
-          label={
-            all
-              ? t("mobile.home.m5.backlog.fewer")
-              : t("mobile.home.m5.backlog.showAll", { count: rows.length })
-          }
-          expanded={all}
-          onPress={() => setAll(!all)}
-        />
-      ) : null}
-    </View>
+    <HumText type="body" color={colors.textSecondary}>
+      {children}
+    </HumText>
   );
 }
 
@@ -336,7 +370,6 @@ function BlockedCards({
   onOpen: (id: string) => void;
   onRetry: () => void;
 }) {
-  const { colors } = useShell();
   const held = session.rolesAt[session.currentSiteCode] ?? [];
   if (!held.includes("Team lead") || held.includes("Supervisor")) return null;
   const view = crewHomeView({
@@ -356,32 +389,36 @@ function BlockedCards({
   if (!group) return null;
   return (
     <View style={styles.stack}>
-      {group.crews.map(({ id, name, rows }) => (
-        <HomeCard
-          key={id}
-          title={t("mobile.home.m5.blocked.title", { crew: name })}
-          count={rows.length}
-        >
-          {rows.length === 0 ? (
-            <HumText type="body" color={colors.textSecondary}>
-              {t("mobile.home.m5.blocked.quiet")}
-            </HumText>
-          ) : (
-            <PanelRows
-              rows={rows.map((row) => ({
-                key: row.order.id,
-                code: codeOf(row.order),
-                title: row.order.title,
-                facts: [
-                  blockedText(row),
-                  row.order.asset ?? row.order.location,
-                ].filter((fact): fact is string => Boolean(fact)),
-                onPress: () => onOpen(row.order.id),
-              }))}
-            />
-          )}
-        </HomeCard>
-      ))}
+      {group.crews.map(({ id, name, rows }) => {
+        const title = t("mobile.home.m5.blocked.title", { crew: name });
+        return rows.length === 0 ? (
+          <HomeCard key={id} title={title}>
+            <Quiet>{t("mobile.home.m5.blocked.quiet")}</Quiet>
+          </HomeCard>
+        ) : (
+          <HomeSection key={id} title={title} count={rows.length}>
+            <Panel>
+              <PanelRows
+                rows={rows.map((row) => ({
+                  key: row.order.id,
+                  code: codeOf(row.order),
+                  title: row.order.title,
+                  where: row.order.asset ?? row.order.location,
+                  third: [
+                    {
+                      key: "check",
+                      icon: "warning",
+                      label: blockedText(row),
+                      tone: "amber",
+                    },
+                  ],
+                  onPress: () => onOpen(row.order.id),
+                }))}
+              />
+            </Panel>
+          </HomeSection>
+        );
+      })}
     </View>
   );
 }
@@ -397,33 +434,38 @@ const toggleBreakdown = (
 /** The Manager's largest miss, taken out of the site's group. */
 export function SiteLeadCard({
   site,
-  lifted,
   timeZone,
   onOpenWorkOrder,
 }: {
   site: NonNullable<PhoneHome["site"]>;
-  lifted: boolean;
   timeZone: string;
   onOpenWorkOrder: (id: string) => void;
 }) {
   const view = siteHomeView(useSyncExternalStore(site.subscribe, site.state));
-  const row = leadRow(view, lifted);
+  const row = leadRow(view);
   const title = row?.figures[0]?.label;
   if (!row || !title) return null;
-  const { breakdown } = view;
+  const open = view.breakdown?.measure === row.measure ? view.breakdown : null;
   return (
-    <HomeCard title={title} lifted={lifted}>
-      <Measure
-        row={row}
-        title={title}
-        first
-        open={breakdown?.measure === row.measure ? breakdown : null}
-        onToggle={() => toggleBreakdown(site, row.measure)}
-        onRetry={() => void site.openBreakdown(row.measure)}
-        timeZone={timeZone}
-        onOpenWorkOrder={onOpenWorkOrder}
-      />
-    </HomeCard>
+    <HomeSection title={title}>
+      <Panel>
+        <Measure
+          row={row}
+          title={title}
+          open={open !== null}
+          onToggle={() => toggleBreakdown(site, row.measure)}
+        />
+        {open ? (
+          <BreakdownBody
+            name={title}
+            open={open}
+            onRetry={() => void site.openBreakdown(row.measure)}
+            timeZone={timeZone}
+            onOpenWorkOrder={onOpenWorkOrder}
+          />
+        ) : null}
+      </Panel>
+    </HomeSection>
   );
 }
 
@@ -440,152 +482,254 @@ function SiteCards({
   onOpenWorkOrder: (id: string) => void;
   onOpenApproval: ((approval: SiteApproval) => void) | undefined;
 }) {
-  const { colors } = useShell();
   const view = siteHomeView(useSyncExternalStore(site.subscribe, site.state));
   if (view.duty === null || view.status === "lost") return null;
-  const { range, comparison, approvals, breakdown } = view;
+  const { approvals } = view;
   const retry = () => void site.refresh();
-  const rows = measureRows(view, above);
   return (
     <View style={styles.stack}>
-      <HomeCard title={t("mobile.home.m5.site.title")}>
-        {range && comparison ? (
-          <HumText type="meta" color={colors.textSecondary}>
-            {t("mobile.home.m5.site.period", {
-              period: datesText(range.from, range.to),
-              before: datesText(comparison.from, comparison.to),
-            })}
-          </HumText>
-        ) : null}
-        {rows.length === 0 && view.status === "loading" ? (
-          <HumText type="body" color={colors.textSecondary}>
-            {t("mobile.home.m5.widgets.loading")}
-          </HumText>
-        ) : null}
-        <View>
-          {rows.map((row, index) => (
-            <Measure
-              key={row.measure}
-              row={row}
-              first={index === 0}
-              open={breakdown?.measure === row.measure ? breakdown : null}
-              onToggle={() => toggleBreakdown(site, row.measure)}
-              onRetry={() => void site.openBreakdown(row.measure)}
-              timeZone={timeZone}
-              onOpenWorkOrder={onOpenWorkOrder}
-            />
-          ))}
-        </View>
-        {view.status === "failed" ? (
-          <Retry text={t("mobile.home.m5.site.failed")} onRetry={retry} />
-        ) : null}
-        <Updated
-          as_of={view.as_of}
-          stale={view.status === "failed"}
-          timeZone={timeZone}
-        />
-      </HomeCard>
+      <SiteFigures
+        site={site}
+        view={view}
+        above={above}
+        timeZone={timeZone}
+        onOpenWorkOrder={onOpenWorkOrder}
+        onRetry={retry}
+      />
       {approvals ? (
-        <HomeCard
-          title={t("mobile.home.m5.approvals.title")}
-          {...(approvals.rows.length > 0
-            ? { count: approvals.rows.length }
-            : {})}
-        >
-          {approvals.quiet ? (
-            <HumText type="body" color={colors.textSecondary}>
-              {t("mobile.home.m5.approvals.quiet")}
-            </HumText>
-          ) : null}
-          {approvals.rows.length === 0 && approvals.status === "loading" ? (
-            <HumText type="body" color={colors.textSecondary}>
-              {t("mobile.home.m5.widgets.loading")}
-            </HumText>
-          ) : null}
-          {approvals.rows.length > 0 ? (
-            <PanelRows
-              rows={approvals.rows.map((approval) => ({
-                key: `${approval.kind}-${approval.id}`,
-                code: approval.code,
-                title: approval.name ?? approval.vendor,
-                facts: [
-                  ...(approval.name ? [approval.vendor] : []),
-                  movementMoney(approval.currency, approval.total),
-                ],
-                onPress: onOpenApproval ? () => onOpenApproval(approval) : null,
-              }))}
-            />
-          ) : null}
-          {approvals.status === "ready" && !approvals.complete ? (
-            <HumText type="meta" color={colors.textSecondary}>
-              {t("mobile.home.m5.approvals.partial")}
-            </HumText>
-          ) : null}
-          {approvals.status === "failed" ? (
-            <Retry
-              text={t("mobile.home.m5.approvals.failed")}
-              onRetry={retry}
-            />
-          ) : null}
-        </HomeCard>
+        <Approvals
+          approvals={approvals}
+          onOpen={onOpenApproval}
+          onRetry={retry}
+        />
       ) : null}
     </View>
   );
 }
 
-type Breakdown = NonNullable<ReturnType<typeof siteHomeView>["breakdown"]>;
+type SiteView = ReturnType<typeof siteHomeView>;
 
+/** The site's figures in one card, two across or one, split by lines. */
+function SiteFigures({
+  site,
+  view,
+  above,
+  timeZone,
+  onOpenWorkOrder,
+  onRetry,
+}: {
+  site: NonNullable<PhoneHome["site"]>;
+  view: SiteView;
+  /** The measures Home already shows. */
+  above: readonly SiteMeasure[];
+  timeZone: string;
+  onOpenWorkOrder: (id: string) => void;
+  onRetry: () => void;
+}) {
+  const { colors, type, fontScale } = useShell();
+  const window = useWindowDimensions().width;
+  const [width, setWidth] = useState(window - 2 * screenMargin);
+  const { range, comparison, status, breakdown } = view;
+  const rows = measureRows(view, above);
+  const shared = sharedNotes(view, above);
+  const once = [shared.state, shared.change].filter(Boolean).join(" · ");
+  const loading = rows.length === 0 && status === "loading";
+  const period = range !== null && comparison !== null;
+  return (
+    <HomeSection title={t("mobile.home.m5.site.title")}>
+      <View onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}>
+        <Panel>
+          {period || once || loading ? (
+            <CardBody>
+              {period ? (
+                <HumText
+                  type="body"
+                  text={type.rowMeta}
+                  color={colors.textSecondary}
+                >
+                  {t("mobile.home.m5.site.period", {
+                    period: datesText(range.from, range.to),
+                    before: datesText(comparison.from, comparison.to),
+                  })}
+                </HumText>
+              ) : null}
+              {once ? (
+                <HumText
+                  type="body"
+                  text={type.rowMeta}
+                  color={colors.textSecondary}
+                >
+                  {once}
+                </HumText>
+              ) : null}
+              {loading ? (
+                <Quiet>{t("mobile.home.m5.widgets.loading")}</Quiet>
+              ) : null}
+            </CardBody>
+          ) : null}
+          {figureLines(rows, width, fontScale).flatMap((line) => {
+            const behind = line.find(
+              (row) => row.measure === breakdown?.measure,
+            );
+            return [
+              <View key={line[0]?.measure} style={styles.line}>
+                {line.map((row, at) => (
+                  <View
+                    key={row.measure}
+                    style={[
+                      styles.cell,
+                      at > 0 && styles.beside,
+                      { borderColor: colors.hairline },
+                    ]}
+                  >
+                    <Measure
+                      row={row}
+                      shared={shared}
+                      open={breakdown?.measure === row.measure}
+                      onToggle={() => toggleBreakdown(site, row.measure)}
+                    />
+                  </View>
+                ))}
+              </View>,
+              breakdown && behind ? (
+                <BreakdownBody
+                  key={`${breakdown.measure}-behind`}
+                  name={behind.figures[0]?.label ?? ""}
+                  open={breakdown}
+                  onRetry={() => void site.openBreakdown(breakdown.measure)}
+                  timeZone={timeZone}
+                  onOpenWorkOrder={onOpenWorkOrder}
+                />
+              ) : null,
+            ];
+          })}
+          {status === "failed" || view.as_of !== null ? (
+            <CardBody>
+              {status === "failed" ? (
+                <Retry
+                  text={t("mobile.home.m5.site.failed")}
+                  onRetry={onRetry}
+                />
+              ) : null}
+              <Updated
+                as_of={view.as_of}
+                stale={status === "failed"}
+                timeZone={timeZone}
+              />
+            </CardBody>
+          ) : null}
+        </Panel>
+      </View>
+    </HomeSection>
+  );
+}
+
+/** Purchases waiting for this person, each with its total. */
+function Approvals({
+  approvals: { rows, status, quiet, complete },
+  onOpen,
+  onRetry,
+}: {
+  approvals: NonNullable<SiteView["approvals"]>;
+  onOpen: ((approval: SiteApproval) => void) | undefined;
+  onRetry: () => void;
+}) {
+  const waiting = rows.length > 0;
+  const partial = status === "ready" && !complete;
+  const loading = !waiting && status === "loading";
+  return (
+    <HomeSection
+      title={t("mobile.home.m5.approvals.title")}
+      count={waiting ? rows.length : undefined}
+    >
+      <Panel>
+        {waiting ? (
+          <PanelRows
+            rows={rows.map((approval) => ({
+              key: `${approval.kind}-${approval.id}`,
+              code: approval.code,
+              title: approval.name ?? approval.vendor,
+              aside: movementMoney(approval.currency, approval.total),
+              where: approval.name ? approval.vendor : null,
+              onPress: onOpen ? () => onOpen(approval) : null,
+            }))}
+          />
+        ) : null}
+        {quiet || loading || partial || status === "failed" ? (
+          <CardBody>
+            {quiet ? (
+              <Quiet>{t("mobile.home.m5.approvals.quiet")}</Quiet>
+            ) : null}
+            {loading ? (
+              <Quiet>{t("mobile.home.m5.widgets.loading")}</Quiet>
+            ) : null}
+            {partial ? (
+              <Quiet>{t("mobile.home.m5.approvals.partial")}</Quiet>
+            ) : null}
+            {status === "failed" ? (
+              <Retry
+                text={t("mobile.home.m5.approvals.failed")}
+                onRetry={onRetry}
+              />
+            ) : null}
+          </CardBody>
+        ) : null}
+      </Panel>
+    </HomeSection>
+  );
+}
+
+type Breakdown = NonNullable<SiteView["breakdown"]>;
+
+const nothingShared: ReturnType<typeof sharedNotes> = {
+  state: null,
+  change: null,
+};
+
+/** One measure's cell. It opens what is behind it. */
 function Measure({
   row,
   title,
-  first,
+  shared = nothingShared,
   open,
   onToggle,
-  onRetry,
-  timeZone,
-  onOpenWorkOrder,
 }: {
   row: MeasureRow;
   /** The card's title, so its own figure doesn't repeat it. */
   title?: string;
-  first: boolean;
-  open: Breakdown | null;
+  /** Said once under the title, so a cell only speaks it. */
+  shared?: ReturnType<typeof sharedNotes>;
+  open: boolean;
   onToggle: () => void;
-  onRetry: () => void;
-  timeZone: string;
-  onOpenWorkOrder: (id: string) => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors } = useShell();
   return (
-    <View style={[!first && styles.divided, { borderColor: colors.hairline }]}>
-      <Press
-        label={row.figures.map(figureSpoken).join(". ")}
-        state={{ expanded: open !== null }}
-        onPress={onToggle}
-        style={[styles.measure, { minHeight: touchTarget[platform].size }]}
-      >
-        <View style={styles.rowText}>
-          {row.figures.map((figure) => (
-            <Figure
-              key={figure.id}
-              figure={figure}
-              titled={figure.label === title}
-            />
-          ))}
-        </View>
-        <View style={open ? styles.flip : undefined}>
-          <Icon name="chevron-down" size={16} color={colors.textSecondary} />
-        </View>
-      </Press>
-      {open ? (
-        <BreakdownBody
-          open={open}
-          onRetry={onRetry}
-          timeZone={timeZone}
-          onOpenWorkOrder={onOpenWorkOrder}
+    <Press
+      label={row.figures.map(figureSpoken).join(". ")}
+      state={{ expanded: open }}
+      onPress={onToggle}
+      style={[styles.measure, open && { backgroundColor: colors.focusBg }]}
+      pressedStyle={{ backgroundColor: colors.surfaceElevated }}
+    >
+      <View style={styles.figures}>
+        {row.figures.map((figure, index) => (
+          <FigureWords
+            key={figure.id}
+            figure={figure}
+            titled={figure.label === title}
+            second={index > 0}
+            shared={shared}
+          />
+        ))}
+      </View>
+      <View style={open ? styles.flip : undefined}>
+        <Icon
+          name="chevron-down"
+          size={iconSize.small}
+          color={colors.textSecondary}
         />
-      ) : null}
-    </View>
+      </View>
+    </Press>
   );
 }
 
@@ -601,46 +745,77 @@ const figureSpoken = (figure: FigureRow) =>
     .filter(Boolean)
     .join(", ");
 
-function Figure({ figure, titled }: { figure: FigureRow; titled: boolean }) {
-  const { colors } = useShell();
-  const target = [figure.target, figure.state].filter(Boolean).join(" · ");
-  const more = [figure.change, ...figure.notes].filter(Boolean).join(" · ");
+function FigureWords({
+  figure: { label, value, read, target, state, tone, change, notes },
+  titled,
+  second,
+  shared,
+}: {
+  figure: FigureRow;
+  titled: boolean;
+  /** Backlog's hours, under its count. */
+  second: boolean;
+  shared: ReturnType<typeof sharedNotes>;
+}) {
+  const { colors, type } = useShell();
+  const quiet = [
+    tone === null ? target : null,
+    tone === null && !shared.state ? state : null,
+    shared.change ? null : change,
+    ...notes,
+  ].filter((words) => words !== null);
   return (
     <View style={styles.figure}>
-      <View style={styles.figureTop}>
-        {titled ? null : (
-          <HumText
-            type="body"
-            color={colors.textSecondary}
-            style={styles.shrink}
-          >
-            {figure.label}
-          </HumText>
-        )}
-        <HumText
-          type={titled ? "large-title" : "title-section"}
-          color={colors.textPrimary}
-          style={styles.tabular}
-        >
-          {figure.value}
+      {titled ? null : (
+        <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+          {label}
         </HumText>
-      </View>
-      {target ? <Line tone={figure.tone} text={target} /> : null}
-      {more ? (
-        <HumText type="meta" color={colors.textSecondary}>
-          {more}
-        </HumText>
+      )}
+      <HumText
+        type="title-section"
+        text={
+          second || !read
+            ? { ...type.rowMeta, lineHeight: 20 }
+            : { ...type.rowTitle, fontSize: figureSize, lineHeight: 30 }
+        }
+        tabular
+        color={read ? colors.textPrimary : colors.textSecondary}
+      >
+        {value}
+      </HumText>
+      {tone !== null && state !== null ? (
+        <StatusLine
+          icon={tone === "clear" ? "check" : "warning"}
+          color={tone === "clear" ? colors.clearText : colors.amberText}
+          label={state}
+          note={target ?? undefined}
+          size="row"
+        />
       ) : null}
+      {quiet.map((words) => (
+        <HumText
+          key={words}
+          type="body"
+          text={type.rowMeta}
+          color={colors.textSecondary}
+        >
+          {words}
+        </HumText>
+      ))}
     </View>
   );
 }
 
+/** What is behind a figure, under it in the same card. */
 function BreakdownBody({
+  name,
   open: { value, status },
   onRetry,
   timeZone,
   onOpenWorkOrder,
 }: {
+  /** The figure it is behind. */
+  name: string;
   open: Breakdown;
   onRetry: () => void;
   timeZone: string;
@@ -650,65 +825,66 @@ function BreakdownBody({
   const groups = value ? breakdownRows(value) : [];
   const definition = value ? definitionText(value) : "";
   return (
-    <View style={styles.breakdown}>
-      {definition ? (
-        <HumText type="body" color={colors.textSecondary}>
-          {definition}
-        </HumText>
-      ) : null}
-      {value === null && status === "loading" ? (
-        <HumText type="body" color={colors.textSecondary}>
-          {t("mobile.home.m5.widgets.loading")}
-        </HumText>
-      ) : null}
-      {status === "failed" ? (
-        <Retry
-          text={t("mobile.home.m5.site.breakdownFailed")}
-          onRetry={onRetry}
-        />
-      ) : null}
-      {value && groups.length === 0 ? (
-        <HumText type="body" color={colors.textSecondary}>
-          {t("mobile.home.m5.site.noGroups")}
-        </HumText>
-      ) : null}
-      {groups.length > 0 ? <GroupRows groups={groups} /> : null}
+    <View>
+      <CardBody>
+        {value === null && status === "loading" ? (
+          <Quiet>{t("mobile.home.m5.widgets.loading")}</Quiet>
+        ) : null}
+        {status === "failed" ? (
+          <Retry
+            text={t("mobile.home.m5.site.breakdownFailed")}
+            onRetry={onRetry}
+          />
+        ) : null}
+        {value && groups.length === 0 ? (
+          <Quiet>{t("mobile.home.m5.site.noGroups")}</Quiet>
+        ) : null}
+        {groups.length > 0 ? <GroupRows groups={groups} /> : null}
+        {definition ? <Definition measure={name} text={definition} /> : null}
+        {value ? (
+          <Updated
+            as_of={value.as_of}
+            stale={status === "failed"}
+            timeZone={timeZone}
+          />
+        ) : null}
+      </CardBody>
       {value && value.jobs.length > 0 ? (
-        <PanelRows
-          rows={value.jobs.map((job) => ({
-            key: job.id,
-            code: codeOf(job),
-            title: job.title,
-            facts: [],
-            onPress: () => onOpenWorkOrder(job.id),
-          }))}
-        />
-      ) : null}
-      {value ? (
-        <Updated
-          as_of={value.as_of}
-          stale={status === "failed"}
-          timeZone={timeZone}
-        />
+        <View style={[styles.divided, { borderColor: colors.hairline }]}>
+          <PanelRows
+            rows={value.jobs.map((job) => ({
+              key: job.id,
+              code: codeOf(job),
+              title: job.title,
+              onPress: () => onOpenWorkOrder(job.id),
+            }))}
+          />
+        </View>
       ) : null}
     </View>
   );
 }
 
 function GroupRows({ groups }: { groups: readonly BreakdownRow[] }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   const [all, setAll] = useState(false);
   return (
     <View style={styles.tight}>
       {(all ? groups : groups.slice(0, GROUPS_SHOWN)).map((group) => (
-        <View key={group.key} accessible style={styles.figureTop}>
-          <HumText type="body" color={colors.textPrimary} style={styles.shrink}>
+        <View key={group.key} accessible style={styles.pair}>
+          <HumText
+            type="body"
+            text={type.rowMeta}
+            color={colors.textPrimary}
+            style={styles.shrink}
+          >
             {group.label}
           </HumText>
           <HumText
             type="body"
-            color={colors.textSecondary}
-            style={styles.tabular}
+            text={type.rowMeta}
+            tabular
+            color={colors.textPrimary}
           >
             {group.values}
           </HumText>
@@ -729,6 +905,7 @@ function GroupRows({ groups }: { groups: readonly BreakdownRow[] }) {
   );
 }
 
+/** What is out, low or short, then what to pick and to receive. */
 function StoreCards({
   board,
   timeZone,
@@ -742,59 +919,53 @@ function StoreCards({
     board.current,
   );
   if (lost !== null) return null;
+  const updated = <Updated as_of={as_of} stale={stale} timeZone={timeZone} />;
   const groups = view ? storeGroups(view, board.canOpen) : [];
+  if (view === null || view.empty)
+    return (
+      <HomeCard title={t("mobile.home.m5.stores.title")}>
+        {view ? (
+          <Quiet>{t("mobile.home.m5.stores.quiet")}</Quiet>
+        ) : failure || expired ? (
+          <Retry
+            text={t("mobile.home.m5.stores.failed")}
+            onRetry={() => void board.refresh()}
+          />
+        ) : (
+          <Quiet>{t("mobile.home.m5.widgets.loading")}</Quiet>
+        )}
+        {updated}
+      </HomeCard>
+    );
   return (
-    <HomeCard title={t("mobile.home.m5.stores.title")}>
-      {view === null && !failure && !expired ? (
-        <HumText type="body" color={colors.textSecondary}>
-          {t("mobile.home.m5.widgets.loading")}
-        </HumText>
-      ) : null}
-      {view === null && (failure || expired) ? (
-        <Retry
-          text={t("mobile.home.m5.stores.failed")}
-          onRetry={() => void board.refresh()}
-        />
-      ) : null}
-      {view && view.affected_jobs > 0 ? (
-        <HumText type="body" color={colors.textPrimary}>
+    <View style={styles.stack}>
+      {view.affected_jobs > 0 ? (
+        <HumText type="body" color={colors.textPrimary} style={styles.ground}>
           {t("mobile.home.m5.stores.jobs", { count: view.affected_jobs })}
         </HumText>
       ) : null}
-      {view?.empty ? (
-        <HumText type="body" color={colors.textSecondary}>
-          {t("mobile.home.m5.stores.quiet")}
-        </HumText>
-      ) : null}
-      {groups.map((group) => (
-        <View key={group.id} style={styles.tight}>
-          <View style={styles.groupHead}>
-            {group.urgent ? (
-              <Icon name="warning" size={16} color={colors.amberText} />
-            ) : null}
-            <HumText
-              type="row-title"
-              color={colors.textPrimary}
-              accessibilityRole="header"
-              style={styles.shrink}
-            >
-              {`${group.title} · ${group.rows.length}`}
-            </HumText>
-          </View>
-          <PanelRows
-            rows={group.rows.map(({ target, ...row }) => ({
-              ...row,
-              onPress: target
-                ? () => {
-                    board.open(target, { row: null, expanded: [], offset: 0 });
-                  }
-                : null,
-            }))}
-          />
-        </View>
+      {groups.map(({ id, title, rows }) => (
+        <HomeSection key={id} title={title} count={rows.length}>
+          <Panel>
+            <PanelRows
+              rows={rows.map(({ target, ...row }) => ({
+                ...row,
+                onPress: target
+                  ? () => {
+                      board.open(target, {
+                        row: null,
+                        expanded: [],
+                        offset: 0,
+                      });
+                    }
+                  : null,
+              }))}
+            />
+          </Panel>
+        </HomeSection>
       ))}
-      <Updated as_of={as_of} stale={stale} timeZone={timeZone} />
-    </HomeCard>
+      <View style={styles.ground}>{updated}</View>
+    </View>
   );
 }
 
@@ -805,7 +976,7 @@ function SummaryCard({
   session: Session;
   monitor: MonitorState;
 }) {
-  const { colors } = useShell();
+  const { colors, type, fontScale } = useShell();
   const summary = homeSummary(session, monitor);
   if (!summary) return null;
   const figures = [
@@ -830,29 +1001,64 @@ function SummaryCard({
       figure: summary.backlog,
     },
   ];
+  const across = fontScale >= largeTextScale ? 1 : 2;
   return (
-    <HomeCard title={t("mobile.home.m5.admin.title")}>
-      {figures.map(({ id, label, figure }) => (
-        <View key={id} accessible style={styles.figureTop}>
-          <HumText
-            type="body"
-            color={colors.textSecondary}
-            style={styles.shrink}
-          >
-            {label}
-          </HumText>
-          <HumText
-            type={figure.count === null ? "body" : "title-section"}
-            color={colors.textPrimary}
-            style={styles.tabular}
-          >
-            {figure.count === null
-              ? t("mobile.home.m5.admin.unknown")
-              : String(figure.count)}
-          </HumText>
-        </View>
-      ))}
-    </HomeCard>
+    <HomeSection title={t("mobile.home.m5.admin.title")}>
+      <Panel>
+        {figures.flatMap((_, from) =>
+          from % across === 0
+            ? [
+                <View key={from} style={styles.line}>
+                  {figures
+                    .slice(from, from + across)
+                    .map(({ id, label, figure: { count } }, at) => (
+                      <View
+                        key={id}
+                        accessible
+                        style={[
+                          styles.cell,
+                          styles.summary,
+                          at > 0 && styles.beside,
+                          { borderColor: colors.hairline },
+                        ]}
+                      >
+                        <HumText
+                          type="body"
+                          text={type.rowMeta}
+                          color={colors.textSecondary}
+                        >
+                          {label}
+                        </HumText>
+                        <HumText
+                          type="title-section"
+                          text={
+                            count === null
+                              ? { ...type.rowMeta, lineHeight: 20 }
+                              : {
+                                  ...type.rowTitle,
+                                  fontSize: figureSize,
+                                  lineHeight: 30,
+                                }
+                          }
+                          tabular
+                          color={
+                            count === null
+                              ? colors.textSecondary
+                              : colors.textPrimary
+                          }
+                        >
+                          {count === null
+                            ? t("mobile.home.m5.admin.unknown")
+                            : String(count)}
+                        </HumText>
+                      </View>
+                    ))}
+                </View>,
+              ]
+            : [],
+        )}
+      </Panel>
+    </HomeSection>
   );
 }
 
@@ -914,24 +1120,28 @@ const styles = StyleSheet.create({
   stack: { gap: spacing.lg },
   tight: { gap: spacing.sm },
   shrink: { flexShrink: 1 },
-  tabular: { fontVariant: ["tabular-nums"] },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingVertical: spacing.md,
-  },
-  divided: { borderTopWidth: StyleSheet.hairlineWidth },
-  rowText: { flex: 1, gap: spacing.unit },
-  tagLine: { flexDirection: "row" },
+  divided: { borderTopWidth: 1 },
+  more: { paddingHorizontal: phoneSizes.panel.padding },
+  line: { flexDirection: "row" },
+  cell: { flex: 1 },
+  beside: { borderLeftWidth: 1 },
   measure: {
+    flex: 1,
     flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    paddingVertical: spacing.md,
+    alignItems: "flex-start",
+    gap: spacing.unit,
+    minHeight: phoneSizes.check.minHeight,
+    paddingHorizontal: figurePadding,
+    paddingVertical: phoneSizes.row.paddingVertical,
   },
-  figure: { gap: spacing.unit },
-  figureTop: {
+  figures: { flex: 1, gap: spacing.sm },
+  figure: { gap: 2 },
+  summary: {
+    paddingHorizontal: figurePadding,
+    paddingVertical: phoneSizes.row.paddingVertical,
+    gap: 2,
+  },
+  pair: {
     flexDirection: "row",
     alignItems: "baseline",
     justifyContent: "space-between",
@@ -939,11 +1149,5 @@ const styles = StyleSheet.create({
     columnGap: spacing.md,
   },
   flip: { transform: [{ rotate: "180deg" }] },
-  breakdown: {
-    gap: spacing.sm,
-    paddingBottom: spacing.md,
-    paddingLeft: spacing.md,
-    borderRadius: radius.md,
-  },
-  groupHead: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  ground: { paddingHorizontal: spacing.unit },
 });

@@ -169,6 +169,13 @@ export function HumText({
   const scale = override === null ? 1 : Math.min(override, limit ?? override);
   return (
     <Text
+      // Android goes on speaking a label that is taken away, so a text that
+      // loses its label is drawn as a new one.
+      key={
+        spokenLabel(accessibilityLabel, children) === undefined
+          ? "plain"
+          : "spoken"
+      }
       allowFontScaling={override === null}
       maxFontSizeMultiplier={limit}
       style={[

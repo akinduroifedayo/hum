@@ -32,6 +32,8 @@ export interface ArrangeState {
   /** Home as saved. A draft never shows here. */
   saved: HomeLayout | null;
   editing: HomeEditing | null;
+  /** How the last edit ended, until another starts. */
+  ended: "saved" | "discarded" | null;
 }
 
 export type ArrangeLoss = "signed_out" | "session_ended";
@@ -82,7 +84,12 @@ export function createHomeArrange({
   api: LayoutApi;
   onLost: (error: ArrangeLoss) => void;
 }) {
-  let state: ArrangeState = { status: "loading", saved: null, editing: null };
+  let state: ArrangeState = {
+    status: "loading",
+    saved: null,
+    editing: null,
+    ended: null,
+  };
   let closed = false;
   let turn = 0;
   let drafting: Promise<void> | null = null;
@@ -141,6 +148,7 @@ export function createHomeArrange({
     turn += 1;
     undrafted = false;
     show({
+      ended: null,
       editing: {
         phase: saved.has_draft ? "asking" : "editing",
         draft: draftOf(saved),
@@ -221,7 +229,7 @@ export function createHomeArrange({
     const answer = await api.save(contentOf(draft), draft.layout_id);
     if (closed || !state.editing) return false;
     if (answer.kind === "ok") {
-      show({ saved: answer.value, editing: null });
+      show({ saved: answer.value, editing: null, ended: "saved" });
       return true;
     }
     const problem = refusal(answer);
@@ -238,13 +246,13 @@ export function createHomeArrange({
     if (closed || !state.editing) return false;
     const { draft } = state.editing;
     if (!saved.has_draft && draft.revision === saved.revision) {
-      show({ editing: null });
+      show({ editing: null, ended: "discarded" });
       return true;
     }
     const answer = await api.discardDraft(draft.revision, draft.layout_id);
     if (closed || !state.editing) return false;
     if (answer.kind === "ok") {
-      show({ saved: answer.value, editing: null });
+      show({ saved: answer.value, editing: null, ended: "discarded" });
       return true;
     }
     const problem = refusal(answer);
