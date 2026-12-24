@@ -221,6 +221,7 @@ function apply(node: Node, style: Style) {
       else if (key === "maxWidth") node.setMaxWidth(n);
       else if (key === "maxHeight") node.setMaxHeight(n);
       else if (key === "aspectRatio") node.setAspectRatio(n);
+      else if (key === "paddingEnd") node.setPadding(Edge.End, n);
       else if (key === "rowGap") node.setGap(Gutter.Row, n);
       else if (key === "columnGap") node.setGap(Gutter.Column, n);
       else if (/^border(Left|Right|Top|Bottom|)Width$/.test(key))

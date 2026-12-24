@@ -267,7 +267,7 @@ export function InboxTab({
 
   if (requests && requestRow)
     return (
-      <View style={styles.page}>
+      <View style={styles.fill}>
         <RequestSheet
           row={requestRow}
           requests={requests}
