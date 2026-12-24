@@ -47,6 +47,10 @@ const src = (file: string) =>
   readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
 
 const parsed = new Map<string, Map<string, ts.Node>>();
+/** What a file calls `x` in `import { x as y }`, by `y`. */
+const aliases = new Map<string, Map<string, string>>();
+/** The values of a file's module-level `const`s, by name. */
+const constants = new Map<string, Map<string, ts.Expression>>();
 
 /** Module-level functions of `file`, by name; each file is parsed once. */
 function functionsOf(file: string): Map<string, ts.Node> {
@@ -60,10 +64,23 @@ function functionsOf(file: string): Map<string, ts.Node> {
     ts.ScriptKind.TSX,
   );
   const found = new Map<string, ts.Node>();
+  const renamed = new Map<string, string>();
+  const values = new Map<string, ts.Expression>();
   for (const statement of tree.statements)
     if (ts.isFunctionDeclaration(statement) && statement.name)
       found.set(statement.name.text, statement);
+    else if (ts.isImportDeclaration(statement)) {
+      const names = statement.importClause?.namedBindings;
+      if (names && ts.isNamedImports(names))
+        for (const { name, propertyName } of names.elements)
+          if (propertyName) renamed.set(name.text, propertyName.text);
+    } else if (ts.isVariableStatement(statement))
+      for (const { name, initializer } of statement.declarationList
+        .declarations)
+        if (initializer) values.set(name.getText(), initializer);
   parsed.set(file, found);
+  aliases.set(file, renamed);
+  constants.set(file, values);
   return found;
 }
 
@@ -90,11 +107,11 @@ function transpiled(key: string, node: ts.Node) {
 
 const styled = new Map<string, Record<string, Style>>();
 const stylesIn = (file: string) => {
-  // A file with no StyleSheet (a hook's, say) draws nothing styled.
+  // A file with no `styles` (a hook's, say) draws nothing styled.
   if (!styled.has(file))
     styled.set(
       file,
-      src(file).includes("StyleSheet.create(") ? stylesOf(file) : {},
+      /\bstyles = StyleSheet\.create\(/.test(src(file)) ? stylesOf(file) : {},
     );
   return styled.get(file) as Record<string, Style>;
 };
@@ -363,8 +380,29 @@ function compiler(
           };
         if (k === "styles") return styles;
         if (k in target) return target[k];
-        const home = sources.get(file)?.has(k) ? file : owner.get(k);
+        const own = sources.get(file)?.has(k);
+        // A name the file gave an import is that import, whoever else has a
+        // part called the same.
+        const real = own ? undefined : aliases.get(file)?.get(k);
+        if (real && real in target) return target[real];
+        const from = real && owner.get(real);
+        if (from) return get(from, real);
+        const home = own ? file : owner.get(k);
         if (home) return get(home, k);
+        // Last, a value written at the top of the file itself.
+        const value = constants.get(file)?.get(k);
+        if (value) {
+          const held = `${file}#${k}`;
+          if (!compiled.has(held))
+            compiled.set(
+              held,
+              new Function(
+                "names",
+                `with (names) { return ${transpiled(held, value)}; }`,
+              )(names),
+            );
+          return compiled.get(held);
+        }
         assert.fail(`render-bar: ${file} uses ${k}, which has no stand-in`);
       },
     });
