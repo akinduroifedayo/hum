@@ -488,6 +488,7 @@ export function answers(routes: Routes) {
   asked.length = 0;
   announced.length = 0;
   scrolls.length = 0;
+  wentTo.length = 0;
   calendar = null;
   globalThis.fetch = (async (input: unknown, init: RequestInit = {}) => {
     const url = new URL(String(input));
@@ -528,6 +529,9 @@ const after = () => [
   ...sent.map(({ call, body }) => `> ${call} ${JSON.stringify(body)}`),
 ];
 
+/** The drawing the last screen was read from, for how it looks. */
+export const seen: { drawn: Drawn | null } = { drawn: null };
+
 /** What to press: the words on it, or the iPhone's words and Android's. */
 export type Tap = string | readonly [ios: string, android: string];
 
@@ -543,6 +547,10 @@ export function opened(
   const words = (one: Tap) =>
     typeof one === "string" ? one : one[look.platform === "android" ? 1 : 0];
   let props = first;
+  const read = () => {
+    seen.drawn = draw(props);
+    return heard(seen.drawn);
+  };
   const act = async (run: (drawn: Drawn) => void) => {
     run(draw(props));
     await settle();
@@ -577,13 +585,10 @@ export function opened(
     },
     drawn: () => draw(props),
     /** What it says, what the phone asks over it and what Hum was sent. */
-    says: () => [
-      ...heard(draw(props)).filter((line) => line !== SHEET_END),
-      ...after(),
-    ],
+    says: () => [...read().filter((line) => line !== SHEET_END), ...after()],
     /** The same, for the open sheet alone. */
     sheet: () => {
-      const lines = heard(draw(props));
+      const lines = read();
       const from = lines.lastIndexOf(SHEET) + 1;
       if (from === 0) return ["(no sheet)", ...after()];
       return [...lines.slice(from, lines.indexOf(SHEET_END, from)), ...after()];

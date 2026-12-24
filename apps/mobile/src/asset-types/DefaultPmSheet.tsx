@@ -353,7 +353,13 @@ function EditSheet({
                     defaultPmFormText.stepPlace(i + 1),
                   )}
                   onPress={() => openStepMenu(step.key, i + 1)}
-                  style={styles.stepMenu}
+                  style={[
+                    styles.stepMenu,
+                    {
+                      minWidth: touchTarget[platform].size,
+                      minHeight: touchTarget[platform].size,
+                    },
+                  ]}
                 >
                   <Icon
                     name={ios ? "more-horizontal" : "more-vertical"}
@@ -553,8 +559,6 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   stepMenu: {
-    minWidth: touchTarget.ios.size,
-    minHeight: touchTarget.ios.size,
     alignItems: "center",
     justifyContent: "center",
   },

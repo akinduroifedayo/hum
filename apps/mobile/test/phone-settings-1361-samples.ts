@@ -605,7 +605,7 @@ const showLabour = async (
   return screen.with({});
 };
 type LabourScreen = Awaited<ReturnType<typeof showLabour>>;
-const labourShown =
+export const labourShown =
   (
     routes: Routes = {},
     props: Record<string, unknown> = {},
