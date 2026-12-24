@@ -345,6 +345,9 @@ function PlacesPlot({ plot, onNumbered }: PlotProps) {
     };
   };
   const zeroBased = plot.series.some(({ mark }) => mark !== "line");
+  const belowZero = columns.some(({ values }) =>
+    values.some((value) => value !== null && value < 0),
+  );
   return (
     <div ref={frame}>
       <ChartContainer config={{}} className="rb-chart" aria-hidden="true">
@@ -357,12 +360,18 @@ function PlacesPlot({ plot, onNumbered }: PlotProps) {
           accessibilityLayer={false}
         >
           <CartesianGrid {...plain.grid} yAxisId="main" />
+          {belowZero ? (
+            <ReferenceLine
+              {...plain.baseline}
+              yAxisId={split ? "bars" : "main"}
+            />
+          ) : null}
           <XAxis
             dataKey="at"
             height={28}
             tick={false}
             tickLine={false}
-            axisLine={{ stroke: "var(--border-strong)" }}
+            axisLine={belowZero ? false : { stroke: "var(--border-strong)" }}
           />
           <YAxis
             {...scaleOf("main")}

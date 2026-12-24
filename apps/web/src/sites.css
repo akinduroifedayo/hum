@@ -877,7 +877,6 @@
   width: calc(100% - 2 * var(--space-2xl));
 }
 .sites-sheet .sites-table :is(th, thead td) {
-  background: transparent;
   border-top: 0;
 }
 .sites-sheet .sites-table :is(th, td):first-child {

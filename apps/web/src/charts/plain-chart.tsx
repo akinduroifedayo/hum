@@ -119,7 +119,8 @@ const LEANS: Record<Lean, number> = { start: 0, middle: 0.5, end: 1 };
 /**
  * A `Bar` shape: square columns that stay beside their neighbour, with the one
  * at `unfinished` drawn as a dashed outline inside its own edges. `hatch` fills
- * that outline. `above` gives the words over a column, quiet or bold.
+ * that outline. `above` gives the words over a column, quiet or bold. An amount
+ * below zero comes with a height below zero and hangs from the zero line.
  */
 export const columnShape =
   (
@@ -151,27 +152,29 @@ export const columnShape =
     if (room <= 0) return null;
     const width = Math.min(room, WIDEST);
     const x = slot + (room - width) * LEANS[lean];
+    const top = Math.min(y, y + height);
+    const tall = Math.abs(height);
     const words = above?.(originalDataIndex);
     return (
       <g>
-        {height <= 0 ? null : originalDataIndex === unfinished ? (
+        {tall === 0 ? null : originalDataIndex === unfinished ? (
           <rect
             x={x + OUTLINE / 2}
-            y={y + OUTLINE / 2}
+            y={top + OUTLINE / 2}
             width={Math.max(0, width - OUTLINE)}
-            height={Math.max(0, height - OUTLINE)}
+            height={Math.max(0, tall - OUTLINE)}
             fill={hatch}
             stroke={color}
             strokeWidth={OUTLINE}
             strokeDasharray="4 3"
           />
         ) : (
-          <rect x={x} y={y} width={width} height={height} fill={fill} />
+          <rect x={x} y={top} width={width} height={tall} fill={fill} />
         )}
         {words ? (
           <Text
             x={x + width / 2}
-            y={y - 5}
+            y={top - 5}
             textAnchor="middle"
             verticalAnchor="end"
             fontSize={12}
