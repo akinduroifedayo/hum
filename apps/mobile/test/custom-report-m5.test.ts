@@ -14,6 +14,7 @@ import {
   type MonitorPin,
   type MonitorSlot,
   newReportChart,
+  newReportChartOptions,
   type ReportBacklogResult,
   type ReportChart,
   type ReportDefinition,
@@ -1461,6 +1462,22 @@ describe("figures on the phone", () => {
     assert.deepEqual(
       plotRows(picture).map(({ marks }) => marks[0]?.width),
       [1, 0.5],
+    );
+  });
+
+  it("names each part of a pie", () => {
+    const options = newReportChartOptions(byPriority, "pie");
+    const picture = pictureOf(resultOf({ ...byPriority, options }), "UTC");
+    assert.ok(picture.kind === "plot");
+    assert.deepEqual(
+      plotRows(picture).map(({ label, marks }) => [
+        label,
+        marks.map(({ text }) => text),
+      ]),
+      [
+        ["P1", ["2 work orders"]],
+        ["P2", ["1 work order"]],
+      ],
     );
   });
 

@@ -140,7 +140,8 @@ export type Picture =
       kind: "plot";
       /** Drawn as lines over its dates, not as bars. */
       line: boolean;
-      places: string[];
+      /** Null is all the chart counts, so its rows are its series. */
+      places: (string | null)[];
       /** The last place's dates include the day the figures were read. */
       unfinished: boolean;
       series: PlotSeries[];
@@ -150,7 +151,11 @@ export type Picture =
   | { kind: "pivot"; pivot: Extract<ReportPivot, { state: "ready" }> }
   | { kind: "none"; why: string | null };
 
-const placeText = ({ label, period }: ReportChartPlace): string =>
+/** Null when the place is all the chart counts, as in a pie or a gauge. */
+const placeText = (
+  { label, period }: ReportChartPlace,
+  whole: boolean,
+): string | null =>
   period
     ? period.from === period.to
       ? dayLabel(period.from)
@@ -158,7 +163,9 @@ const placeText = ({ label, period }: ReportChartPlace): string =>
           from: dayLabel(period.from),
           to: dayLabel(period.to),
         })
-    : groupText(label);
+    : whole
+      ? null
+      : groupText(label);
 
 const asOf = (result: ReportResult): string | null => {
   switch (result.source) {
@@ -222,7 +229,9 @@ function drawnPlot(
   return {
     kind: "plot",
     line,
-    places: drawing.places.map(placeText),
+    places: drawing.places.map((place) =>
+      placeText(place, options?.view !== "stacked_bar"),
+    ),
     unfinished:
       now !== null &&
       until !== undefined &&
@@ -557,25 +566,39 @@ export function plotRows({
         .flatMap(({ values }) => values.map((value) => Math.abs(value ?? 0))),
     );
   const longest = new Map(series.map(({ unit }) => [unit, most(unit)]));
-  const rows = places.map((label, at) => ({
-    key: `${at}/${label}`,
-    label,
-    unfinished: unfinished && at === places.length - 1,
-    marks: series.map(
-      ({ key, label: name, before, color, unit, values, texts }) => {
-        const value = values[at] ?? null;
-        const top = longest.get(unit) ?? 0;
-        const text = texts[at] ?? "";
-        return {
-          key,
-          text: series.length > 1 ? factText(name, text) : text,
-          before,
-          color,
-          width: line || !value || top === 0 ? null : Math.abs(value) / top,
-        };
-      },
-    ),
-  }));
+  const markOf = (
+    { key, label: name, before, color, unit, values, texts }: PlotSeries,
+    at: number,
+    named: boolean,
+  ): PlotRow["marks"][number] => {
+    const value = values[at] ?? null;
+    const top = longest.get(unit) ?? 0;
+    const text = texts[at] ?? "";
+    return {
+      key,
+      text: named ? factText(name, text) : text,
+      before,
+      color,
+      width: line || !value || top === 0 ? null : Math.abs(value) / top,
+    };
+  };
+  const rows = places.flatMap((label, at): PlotRow[] =>
+    label === null
+      ? series.map((each) => ({
+          key: each.key,
+          label: each.label,
+          unfinished: false,
+          marks: [markOf(each, at, false)],
+        }))
+      : [
+          {
+            key: `${at}/${label}`,
+            label,
+            unfinished: unfinished && at === places.length - 1,
+            marks: series.map((each) => markOf(each, at, series.length > 1)),
+          },
+        ],
+  );
   return line ? rows.reverse() : rows;
 }
 
