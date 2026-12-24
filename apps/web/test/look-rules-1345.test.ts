@@ -783,6 +783,22 @@ describe("a row of Work Orders", () => {
   });
 });
 
+describe("the headings of a table that stay in place", () => {
+  it("keep their fill, so no row shows through them", () => {
+    const cleared = written.filter(
+      ({ selector, rule }) =>
+        /(^|[ >])th($|[:[.])|thead.* td$/.test(selector) &&
+        !rule.within.some((query) => query.includes("max-width")) &&
+        (says(rule, "background", /^(none|transparent)$/) ||
+          says(rule, "background-color", "transparent")),
+    );
+    assert.deepEqual(
+      cleared.map(({ selector }) => selector),
+      [],
+    );
+  });
+});
+
 describe("the cross on a chosen filter", () => {
   it("takes the colour of the words beside it", () => {
     // The base chip is dark with a pale cross, a register's is pale with a blue one.

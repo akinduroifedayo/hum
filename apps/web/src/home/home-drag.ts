@@ -232,6 +232,12 @@ export function useHomeDrag(
       onPointerCancel: (event: PointerEvent) => {
         if (hand.current?.pointer === event.pointerId) end(false);
       },
+      // The board's own hold, not the one a handle gives up to it. After a drop
+      // the hand is empty, so this ends only a drag something else interrupted.
+      onLostPointerCapture: (event: PointerEvent) => {
+        if (event.target !== event.currentTarget) return;
+        if (hand.current?.pointer === event.pointerId) end(false);
+      },
     },
   };
 }
