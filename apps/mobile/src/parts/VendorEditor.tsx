@@ -9,28 +9,16 @@ import {
   vendorUnitPrice,
   vendorCopy as words,
 } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { spacing } from "@hum/tokens";
 import { useEffect, useRef, useState } from "react";
-import {
-  Modal,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  TextInput,
-  type TextInputInstance,
-  View,
-} from "react-native";
+import { StyleSheet, Switch, type TextInputInstance, View } from "react-native";
+import { FormSheet, SecondaryAction } from "../asset-types/ui";
+import { Field, Note, SearchField } from "../auth/ui";
 import { switchLook } from "../primitives.ts";
-import { useBottomInset } from "../shell/frame";
-import { KeyboardRoom } from "../shell/keyboard-room";
+import { ActionButton } from "../shell/action-button";
 import { HumText, useShell } from "../shell/ui";
-import {
-  VendorButton,
-  VendorNote,
-  VendorValue,
-  vendorStyles,
-} from "./vendor-controls.tsx";
+import { ListRow, Panel, PanelRow } from "../work-orders/blocks";
+import { Fact, Quiet } from "./facts";
 
 export function VendorEditor({
   owner,
@@ -49,8 +37,7 @@ export function VendorEditor({
   mayEdit: boolean;
   mayEditShared: boolean;
 }) {
-  const { colors } = useShell();
-  const bottomInset = useBottomInset();
+  const { colors, type } = useShell();
   const inputs = useRef(new Map<string, TextInputInstance>());
   const [filter, setFilter] = useState("");
   const { editor, busy, error } = state;
@@ -90,225 +77,210 @@ export function VendorEditor({
   const matches = candidates?.filter(({ name }) =>
     name.toLocaleLowerCase().includes(filter.trim().toLocaleLowerCase()),
   );
-  const ios = Platform.OS === "ios";
+  const choosing = editor.kind === "choose";
 
   function input(
     key: string,
     label: string,
     value: string,
     onChangeText: (text: string) => void,
-    maxLength?: number,
+    maxLength: number,
     inputMode: "text" | "numeric" | "decimal" = "text",
   ) {
     return (
-      <View key={key} style={styles.field}>
-        <HumText type="meta" color={colors.textSecondary}>
-          {label}
-        </HumText>
-        <TextInput
-          ref={(node) => {
-            if (node) inputs.current.set(key, node);
-            else inputs.current.delete(key);
-          }}
-          accessibilityLabel={spokenText(label)}
-          editable={!busy}
-          value={value}
-          onChangeText={onChangeText}
-          maxLength={maxLength}
-          inputMode={inputMode}
-          multiline={key === "notes"}
-          style={[
-            styles.input,
-            { color: colors.textPrimary, borderColor: colors.hairlineStrong },
-          ]}
-        />
-        {field === key ? (
-          <VendorNote error>{vendorFieldError(key)}</VendorNote>
-        ) : null}
-      </View>
+      <Field
+        key={key}
+        ref={(node) => {
+          if (node) inputs.current.set(key, node);
+          else inputs.current.delete(key);
+        }}
+        label={label}
+        editable={!busy}
+        value={value}
+        onChangeText={onChangeText}
+        maxLength={maxLength}
+        inputMode={inputMode}
+        multiline={key === "notes"}
+        error={field === key ? vendorFieldError(key) : undefined}
+      />
     );
   }
 
   return (
-    <Modal
-      presentationStyle={ios ? "formSheet" : "fullScreen"}
-      onRequestClose={owner.closeEditor}
+    <FormSheet
+      title={title}
+      androidSystemInsets
+      dismiss={{ label: words.cancel }}
+      onClose={owner.closeEditor}
+      confirm={
+        choosing
+          ? undefined
+          : {
+              label: isLink ? words.link : words.save,
+              disabled: !online,
+              busy,
+              onPress: submit,
+            }
+      }
     >
-      <KeyboardRoom
-        enabled={ios}
-        style={[styles.fill, { backgroundColor: colors.surface }]}
-      >
-        <View style={[styles.header, { borderBottomColor: colors.hairline }]}>
-          <VendorButton disabled={busy} onPress={owner.closeEditor}>
-            {words.cancel}
-          </VendorButton>
+      {online ? null : <Quiet live>{words.onlineOnly}</Quiet>}
+      {error ? (
+        <Note
+          tone="redline"
+          icon="alert"
+          body={vendorErrorCopy(
+            error,
+            choosing ? words.readFailed : words.saveFailed,
+          )}
+        />
+      ) : null}
+      {editor.kind === "choose" ? (
+        <>
+          {candidates?.length ? (
+            <SearchField
+              label={words.search}
+              value={filter}
+              onChangeText={setFilter}
+            />
+          ) : null}
+          {matches?.length ? (
+            <Panel>
+              {matches.map((vendor) => {
+                const scope =
+                  vendor.scope === "shared" ? words.shared : words.local;
+                return (
+                  <ListRow
+                    key={vendor.id}
+                    title={vendor.name}
+                    titleLines="wrap"
+                    under={scope}
+                    label={`${vendor.name}, ${scope}`}
+                    onPress={() => owner.editTerms(vendor)}
+                  />
+                );
+              })}
+            </Panel>
+          ) : null}
+          {matches?.length === 0 ? (
+            <View>
+              <Quiet live>
+                {candidates?.length ? words.noMatches : words.noneEligible}
+              </Quiet>
+              {filter ? (
+                <SecondaryAction
+                  label={words.clear}
+                  onPress={() => setFilter("")}
+                />
+              ) : null}
+            </View>
+          ) : null}
+          {!candidates && !busy ? (
+            <ActionButton
+              tone="secondary"
+              size="list"
+              label={words.retry}
+              disabled={!online}
+              onPress={() => void owner.chooseVendor()}
+              style={styles.start}
+            />
+          ) : null}
+          {busy ? <Quiet live>{words.loading}</Quiet> : null}
+          <View style={styles.actions}>
+            {mayEdit ? (
+              <ActionButton
+                tone="secondary"
+                size="list"
+                label={words.addLocal}
+                disabled={busy || !online}
+                onPress={() => owner.addVendor("local")}
+              />
+            ) : null}
+            {mayEditShared ? (
+              <ActionButton
+                tone="secondary"
+                size="list"
+                label={words.addShared}
+                disabled={busy || !online}
+                onPress={() => owner.addVendor("shared")}
+              />
+            ) : null}
+          </View>
+        </>
+      ) : null}
+      {editor.kind === "vendor"
+        ? vendorFields.map(({ key, label, maxLength }) =>
+            input(
+              key,
+              label,
+              editor.draft[key],
+              (text) => owner.updateVendor({ ...editor.draft, [key]: text }),
+              maxLength,
+            ),
+          )
+        : null}
+      {editor.kind === "terms" ? (
+        <>
           <HumText
-            accessibilityRole="header"
-            type="title-section"
-            style={styles.title}
+            type="body-large"
+            text={type.rowTitle}
             color={colors.textPrimary}
           >
-            {title}
+            {"vendor_id" in editor.vendor
+              ? editor.vendor.vendor_name
+              : editor.vendor.name}
           </HumText>
-        </View>
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={[
-            styles.content,
-            { paddingBottom: bottomInset + spacing.lg },
-          ]}
-        >
-          {editor.kind === "choose" ? (
-            <>
-              {candidates?.length
-                ? input("search", words.search, filter, setFilter)
-                : null}
-              {matches?.map((vendor) => (
-                <VendorButton
-                  key={vendor.id}
-                  onPress={() => owner.editTerms(vendor)}
-                >
-                  {`${vendor.name} · ${vendor.scope === "shared" ? words.shared : words.local}`}
-                </VendorButton>
-              ))}
-              {matches?.length === 0 ? (
-                <View style={vendorStyles.actions}>
-                  <VendorNote>
-                    {candidates?.length ? words.noMatches : words.noneEligible}
-                  </VendorNote>
-                  {filter ? (
-                    <VendorButton onPress={() => setFilter("")}>
-                      {words.clear}
-                    </VendorButton>
-                  ) : null}
-                </View>
-              ) : null}
-              {!candidates && !busy ? (
-                <VendorButton
-                  disabled={!online}
-                  onPress={() => void owner.chooseVendor()}
-                >
-                  {words.retry}
-                </VendorButton>
-              ) : null}
-              {busy ? <VendorNote>{words.loading}</VendorNote> : null}
-              <View style={vendorStyles.actions}>
-                {mayEdit ? (
-                  <VendorButton
-                    disabled={busy || !online}
-                    onPress={() => owner.addVendor("local")}
-                  >
-                    {words.addLocal}
-                  </VendorButton>
-                ) : null}
-                {mayEditShared ? (
-                  <VendorButton
-                    disabled={busy || !online}
-                    onPress={() => owner.addVendor("shared")}
-                  >
-                    {words.addShared}
-                  </VendorButton>
-                ) : null}
-              </View>
-            </>
-          ) : null}
-          {editor.kind === "vendor"
-            ? vendorFields.map(({ key, label, maxLength }) =>
-                input(
-                  key,
-                  label,
-                  editor.draft[key],
-                  (text) =>
-                    owner.updateVendor({ ...editor.draft, [key]: text }),
-                  maxLength,
-                ),
-              )
-            : null}
-          {editor.kind === "terms" ? (
-            <>
-              <HumText type="row-title" color={colors.textPrimary}>
-                {"vendor_id" in editor.vendor
-                  ? editor.vendor.vendor_name
-                  : editor.vendor.name}
+          {vendorTermFields(currency).map(
+            ({ key, label, maxLength, inputMode: mode }) =>
+              input(
+                key,
+                label,
+                editor.draft[key],
+                (text) => owner.updateTerms({ ...editor.draft, [key]: text }),
+                maxLength,
+                mode,
+              ),
+          )}
+          <Panel>
+            <PanelRow>
+              <HumText
+                type="body-large"
+                text={type.fact}
+                color={colors.textPrimary}
+                style={styles.fill}
+              >
+                {words.wholePack}
               </HumText>
-              {vendorTermFields(currency).map(
-                ({ key, label, maxLength, inputMode: mode }) =>
-                  input(
-                    key,
-                    label,
-                    editor.draft[key],
-                    (text) =>
-                      owner.updateTerms({ ...editor.draft, [key]: text }),
-                    maxLength,
-                    mode,
-                  ),
-              )}
-              <View style={vendorStyles.actions}>
-                <HumText type="row-title" color={colors.textPrimary}>
-                  {words.wholePack}
-                </HumText>
-                <Switch
-                  accessibilityLabel={spokenText(words.wholePack)}
-                  value={editor.draft.whole_pack_only}
-                  disabled={busy}
-                  onValueChange={(checked) =>
-                    owner.updateTerms({
-                      ...editor.draft,
-                      whole_pack_only: checked,
-                    })
-                  }
-                  {...switchLook(colors)}
-                />
-              </View>
-              <VendorValue
-                label={words.perUnit(unit)}
-                value={vendorUnitPrice(
-                  preview?.unit_price ?? null,
-                  preview?.unit_price_exact ?? true,
-                  currency,
-                  unit,
-                )}
+              <Switch
+                accessibilityLabel={spokenText(words.wholePack)}
+                value={editor.draft.whole_pack_only}
+                disabled={busy}
+                onValueChange={(checked) =>
+                  owner.updateTerms({
+                    ...editor.draft,
+                    whole_pack_only: checked,
+                  })
+                }
+                {...switchLook(colors)}
               />
-            </>
-          ) : null}
-          {!online ? <VendorNote>{words.onlineOnly}</VendorNote> : null}
-          {error ? (
-            <VendorNote error>
-              {vendorErrorCopy(
-                error,
-                editor.kind === "choose" ? words.readFailed : words.saveFailed,
+            </PanelRow>
+            <Fact
+              label={words.perUnit(unit)}
+              value={vendorUnitPrice(
+                preview?.unit_price ?? null,
+                preview?.unit_price_exact ?? true,
+                currency,
+                unit,
               )}
-            </VendorNote>
-          ) : null}
-          {editor.kind !== "choose" ? (
-            <VendorButton disabled={busy || !online} onPress={submit}>
-              {busy ? words.saving : isLink ? words.link : words.save}
-            </VendorButton>
-          ) : null}
-        </ScrollView>
-      </KeyboardRoom>
-    </Modal>
+            />
+          </Panel>
+        </>
+      ) : null}
+    </FormSheet>
   );
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: spacing.md,
-    padding: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  title: { flexShrink: 1 },
-  content: { padding: spacing.lg, gap: spacing.md },
-  field: { gap: spacing.unit },
-  input: {
-    borderWidth: 1,
-    borderRadius: radius.sm,
-    minHeight: 48,
-    padding: spacing.sm,
-    fontSize: 16,
-  },
+  start: { alignSelf: "flex-start" },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
 });

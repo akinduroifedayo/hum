@@ -8,8 +8,13 @@ import {
   sitePhotoTime,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import { type ReactNode, useEffect, useState } from "react";
-import { AppState, StyleSheet, View } from "react-native";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  AppState,
+  type ScrollViewInstance,
+  StyleSheet,
+  View,
+} from "react-native";
 import type { AskParts } from "../ask/AskHum";
 import { type AskedChart, askOpenChart } from "../ask/chart-scope.ts";
 import {
@@ -44,6 +49,7 @@ import {
 import {
   type CustomReportStore,
   type OpenReport,
+  type RecordsState,
   shownCharts,
 } from "./custom-report-store.ts";
 
@@ -108,6 +114,7 @@ export function CustomReportScreen({
 
   const open = state.kind === "open" ? state : null;
   const linkedFrom = open?.back ?? null;
+  const left = useRef<RecordsPlace | null>(null);
   const time = open?.run?.finished_at;
   return (
     <Layer covered={covered}>
@@ -152,6 +159,7 @@ export function CustomReportScreen({
           state={open}
           timeZone={timeZone}
           openable={openable}
+          left={left}
           onOpenOrder={onOpenOrder}
         />
       ) : null}
@@ -645,19 +653,49 @@ function ChartActions({
   );
 }
 
+/** How far down which records were read when a job opened over them. */
+interface RecordsPlace {
+  ask: RecordsState["ask"];
+  y: number;
+}
+
+type RecordsProps = Pick<
+  ScreenProps,
+  "store" | "timeZone" | "openable" | "onOpenOrder"
+> & {
+  state: OpenReport;
+  left: { current: RecordsPlace | null };
+};
+
 /** The records behind one figure. A work order opens over the report. */
-function RecordsSheet({
+function RecordsSheet(props: RecordsProps) {
+  const records = props.store.records();
+  return records ? <Records {...props} records={records} /> : null;
+}
+
+function Records({
   store,
   state,
   timeZone,
   openable,
+  left,
+  records,
   onOpenOrder,
-}: Pick<ScreenProps, "store" | "timeZone" | "openable" | "onOpenOrder"> & {
-  state: OpenReport;
-}) {
-  const records = store.records();
-  if (!records) return null;
+}: RecordsProps & { records: RecordsState }) {
   const { ask, pages, next, loading, problem } = records;
+  const scroll = useRef<ScrollViewInstance>(null);
+  const y = useRef(0);
+  const openOrder = (id: string) => {
+    left.current = { ask, y: y.current };
+    onOpenOrder(id);
+  };
+  // Its rows are read again on the way back, so the place waits for them.
+  const restore = () => {
+    if (loading || !left.current) return;
+    if (left.current.ask === ask)
+      scroll.current?.scrollTo({ y: left.current.y, animated: false });
+    left.current = null;
+  };
   const chart = state.definition.charts.find(({ id }) => id === ask.chart);
   const currency = recordsCurrency(state.results, ask.chart);
   const rows = pages.flatMap((page) => recordRows(page, timeZone, currency));
@@ -670,50 +708,61 @@ function RecordsSheet({
       title={t("mobile.customReport.records.title")}
       dismiss={{ label: t("mobile.customReport.records.close") }}
       onClose={store.closeRecords}
+      scroll={scroll}
+      scrollY={y}
       androidSystemInsets
     >
       {rows.length > 0 ? (
-        <Section
-          bare
-          title={chart ? chartName(chart) : undefined}
-          foot={missing ? t("mobile.customReport.records.notHere") : undefined}
-        >
-          {rows.flatMap(({ key, title, facts, orders }) => {
-            const [only] = orders;
-            const opens =
-              only && orders.length === 1 && holds(only.id) ? only : null;
-            return [
-              <InfoRow
-                key={key}
-                plain={!opens}
-                label={title}
-                detail={[
-                  ...facts,
-                  ...(orders.length === 1 && only && !facts.includes(only.code)
-                    ? [only.code]
-                    : []),
-                ].join(" · ")}
-                onPress={opens ? () => onOpenOrder(opens.id) : undefined}
-              />,
-              ...(orders.length > 1
-                ? orders.map(({ id, code }) => (
-                    <InfoRow
-                      key={`${key}/${id}`}
-                      plain={!holds(id)}
-                      label={
-                        holds(id)
-                          ? t("mobile.customReport.records.openOrder", { code })
-                          : code
-                      }
-                      onPress={holds(id) ? () => onOpenOrder(id) : undefined}
-                    />
-                  ))
-                : []),
-            ];
-          })}
-        </Section>
+        <View onLayout={restore}>
+          <Section
+            title={chart ? chartName(chart) : undefined}
+            foot={
+              missing ? t("mobile.customReport.records.notHere") : undefined
+            }
+          >
+            {rows.flatMap(({ key, title, facts, orders }) => {
+              const [only] = orders;
+              const opens =
+                only && orders.length === 1 && holds(only.id) ? only : null;
+              return [
+                <InfoRow
+                  key={key}
+                  plain={!opens}
+                  label={title}
+                  detail={[
+                    ...facts,
+                    ...(orders.length === 1 &&
+                    only &&
+                    !facts.includes(only.code)
+                      ? [only.code]
+                      : []),
+                  ].join(" · ")}
+                  onPress={opens ? () => openOrder(opens.id) : undefined}
+                />,
+                ...(orders.length > 1
+                  ? orders.map(({ id, code }) => (
+                      <InfoRow
+                        key={`${key}/${id}`}
+                        plain={!holds(id)}
+                        label={
+                          holds(id)
+                            ? t("mobile.customReport.records.openOrder", {
+                                code,
+                              })
+                            : code
+                        }
+                        onPress={holds(id) ? () => openOrder(id) : undefined}
+                      />
+                    ))
+                  : []),
+              ];
+            })}
+          </Section>
+        </View>
       ) : loading || problem ? null : (
-        <InfoRow plain label={t("mobile.customReport.records.none")} />
+        <Section>
+          <InfoRow plain label={t("mobile.customReport.records.none")} />
+        </Section>
       )}
       {loading ? <SkeletonRows rows={rows.length > 0 ? 2 : 5} /> : null}
       {problem ? (

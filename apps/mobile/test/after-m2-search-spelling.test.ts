@@ -16,10 +16,6 @@ const src = new URL("../src/", import.meta.url);
 const SEARCH = [
   ["asset-types/AssetTypesScreen.tsx", "typesScreen.find"],
   ["labels/ScanScreen.tsx", "words.code"],
-  [
-    "parts/StockScreen.tsx",
-    "showCounts ? shelf.search : words.searchPlaceholder",
-  ],
   ["people/PeopleScreen.tsx", "label"],
 ];
 
@@ -67,13 +63,17 @@ describe("spelling in search fields (A4)", () => {
       );
     });
 
-  it("is off in the PMs' searches, which are the shared field", () => {
+  it("is off in the PMs' and Stock's searches, which are the shared field", () => {
     for (const [file, label] of [
       [
         "pms/PmsScreen.tsx",
         "routes.length > 0 ? routeCopy.search : pmCopy.search",
       ],
       ["pms/PmPartChoice.tsx", "copy.search"],
+      [
+        "parts/StockScreen.tsx",
+        "showCounts ? shelf.search : words.searchPlaceholder",
+      ],
     ] as const) {
       const field = fields(file).find((f) => named(f) === label);
       assert.ok(field, `no field named ${label} in ${file}`);

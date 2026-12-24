@@ -3,17 +3,20 @@ import {
   countQuantityValid,
   type PartBinView,
   countRegisterWords as shelf,
-  spokenText,
 } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { spacing } from "@hum/tokens";
 import { useEffect, useRef, useState } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { newDeviceId } from "../auth/device-id.ts";
+import { Field, Note, PrimaryButton } from "../auth/ui";
 import { DetentSheet, SheetScrollView } from "../shell/DetentSheet";
-import { HumText, Press, useShell } from "../shell/ui";
+import { SheetInsets } from "../shell/frame";
+import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
+import { HumText, useShell } from "../shell/ui";
+import { SheetHeader } from "../sites/ui";
 import type { PartsApi } from "./api.ts";
 import { stockCopy } from "./copy.ts";
-import { VendorButton, VendorNote } from "./vendor-controls";
+import { Quiet } from "./facts";
 
 const words = stockCopy.binCount;
 
@@ -46,9 +49,8 @@ export function BinCountSheet({
   onSaved: (outcome: "posted" | "awaiting_approval" | "pending") => void;
   onSignedOut: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   const [leftQuantity, setLeftQuantity] = useState(false);
-  const [focus, setFocus] = useState<"quantity" | "reason" | null>(null);
   const [quantity, setQuantity] = useState("");
   const [reason, setReason] = useState("");
   const [message, setMessage] = useState("");
@@ -116,134 +118,107 @@ export function BinCountSheet({
       if (active.current) setSaving(false);
     }
   };
-  const field = [
-    styles.field,
-    { color: colors.textPrimary, borderColor: colors.controlLine },
-  ];
   return (
     <DetentSheet
-      background={colors.surface}
+      background={colors.canvas}
       mayClose={() => !started.current}
       onClose={onClose}
     >
-      <SheetScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={styles.body}
-      >
-        <View style={styles.head}>
-          <HumText
-            type="title-section"
-            accessibilityRole="header"
-            color={colors.textPrimary}
-            style={styles.flex}
-          >
-            {words.action}
-          </HumText>
-          <Press
-            label={stockCopy.cancel}
-            onPress={saving ? undefined : onClose}
-            state={{ disabled: saving }}
-            style={styles.close}
-          >
-            <HumText type="body-large" color={colors.textSecondary}>
-              {stockCopy.cancel}
-            </HumText>
-          </Press>
-        </View>
-        <HumText type="meta" color={colors.textSecondary}>
-          {siteName} · {bin.storeroom_name}
-        </HumText>
-        <View
-          style={[
-            styles.head,
-            styles.identity,
-            { borderColor: colors.hairline },
-          ]}
-        >
-          <HumText mono type="title-section" color={colors.textPrimary}>
-            {bin.bin_name}
-          </HumText>
-          <HumText
-            type="row-title"
-            style={styles.flex}
-            color={colors.textPrimary}
-          >
-            {part}
-          </HumText>
-        </View>
-        <HumText type="row-title" color={colors.textPrimary}>
-          {words.quantity}
-          {unit ? ` · ${unit}` : ""}
-        </HumText>
-        <TextInput
-          accessibilityLabel={spokenText(words.quantity)}
-          inputMode="decimal"
-          onFocus={() => setFocus("quantity")}
-          onBlur={() => {
-            setLeftQuantity(true);
-            setFocus(null);
-          }}
-          placeholder={shelf.quantityHint}
-          placeholderTextColor={colors.textMuted}
-          editable={!attempt}
-          value={quantity}
-          onChangeText={setQuantity}
-          style={[field, focus === "quantity" && { borderColor: colors.focus }]}
-        />
-        {leftQuantity && !!quantity && !countQuantityValid(quantity) && (
-          <VendorNote error>{shelf.quantityError}</VendorNote>
-        )}
-        <HumText type="row-title" color={colors.textPrimary}>
-          {words.reason}
-        </HumText>
-        <TextInput
-          accessibilityLabel={spokenText(words.reason)}
-          editable={!attempt}
-          onFocus={() => setFocus("reason")}
-          onBlur={() => setFocus(null)}
-          maxLength={500}
-          value={reason}
-          onChangeText={setReason}
-          style={[field, focus === "reason" && { borderColor: colors.focus }]}
-        />
-        {message && <VendorNote error>{message}</VendorNote>}
-        <VendorButton
-          disabled={
-            !valid ||
-            (!online &&
-              (!queue || (assignmentId !== undefined && attemptedOnline))) ||
-            saving ||
-            refused
+      <SheetInsets top={0}>
+        <PinnedBarScope
+          style={styles.fill}
+          bar={
+            <PinnedActionBar>
+              <PrimaryButton
+                label={!online && queue ? shelf.queue : words.save}
+                loadingLabel={stockCopy.saving}
+                loading={saving}
+                disabled={
+                  !valid ||
+                  (!online &&
+                    (!queue ||
+                      (assignmentId !== undefined && attemptedOnline))) ||
+                  refused
+                }
+                onPress={() => void save()}
+              />
+            </PinnedActionBar>
           }
-          onPress={save}
         >
-          {saving
-            ? stockCopy.saving
-            : !online && queue
-              ? shelf.queue
-              : words.save}
-        </VendorButton>
-      </SheetScrollView>
+          {(bottom) => (
+            <SheetScrollView
+              style={styles.fill}
+              obscured={bottom}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={[
+                styles.body,
+                { paddingBottom: (bottom ?? 0) + spacing.lg },
+              ]}
+            >
+              <SheetHeader
+                title={words.action}
+                cancel={stockCopy.cancel}
+                onClose={() => {
+                  if (!started.current) onClose();
+                }}
+              />
+              <View>
+                <Quiet>
+                  {siteName} · {bin.storeroom_name}
+                </Quiet>
+                <HumText
+                  type="body-large"
+                  text={type.rowTitle}
+                  color={colors.textPrimary}
+                >
+                  {bin.bin_name}
+                </HumText>
+                <HumText
+                  type="body-large"
+                  text={type.fact}
+                  color={colors.textPrimary}
+                >
+                  {part}
+                </HumText>
+              </View>
+              <Field
+                label={words.quantity}
+                unit={unit}
+                inputMode="decimal"
+                placeholder={shelf.quantityHint}
+                editable={!attempt}
+                value={quantity}
+                onChangeText={setQuantity}
+                onBlur={() => setLeftQuantity(true)}
+                error={
+                  leftQuantity && quantity && !countQuantityValid(quantity)
+                    ? shelf.quantityError
+                    : undefined
+                }
+              />
+              <Field
+                label={words.reason}
+                editable={!attempt}
+                maxLength={500}
+                value={reason}
+                onChangeText={setReason}
+              />
+              {message ? (
+                <Note tone="redline" icon="alert" body={message} />
+              ) : null}
+            </SheetScrollView>
+          )}
+        </PinnedBarScope>
+      </SheetInsets>
     </DetentSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  body: { gap: spacing.sm, padding: spacing.lg },
-  head: { flexDirection: "row", alignItems: "center", gap: spacing.md },
-  flex: { flex: 1 },
-  close: { minHeight: 48, justifyContent: "center" },
-  identity: {
-    paddingBottom: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    marginBottom: spacing.sm,
-    flexWrap: "wrap",
-  },
-  field: {
-    fontSize: 16,
-    borderWidth: 1,
-    borderRadius: radius.sm,
-    minHeight: 48,
-    padding: spacing.sm,
+  fill: { flex: 1 },
+  body: {
+    gap: spacing.xl,
+    paddingTop: spacing.sm,
+    paddingHorizontal: spacing.lg,
   },
 });

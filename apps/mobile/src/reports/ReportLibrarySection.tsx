@@ -117,7 +117,7 @@ export function ReportLibrarySection({
           />
         </>
       ) : null}
-      <Section bare title={title} foot={t("mobile.customReport.library.scope")}>
+      <Section title={title} foot={t("mobile.customReport.library.scope")}>
         {rows.length === 0 ? (
           <InfoRow
             plain

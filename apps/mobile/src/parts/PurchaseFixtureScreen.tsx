@@ -1,7 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import {
   can,
-  dayWithYear,
   formatMinor,
   MAX_PURCHASE_UNITS,
   MEDIA_MIME_TYPES,
@@ -12,18 +11,14 @@ import {
   type PurchaseDraft,
   type PurchaseEntry,
   type PurchaseFixturePort,
-  type PurchaseOrderRecord,
   type PurchaseQuote,
   partCountOf,
-  purchaseBasis,
   purchaseFixture,
   purchaseIncrease,
   purchaseRoles,
   purchaseWrites,
   siteToday,
   spokenText,
-  vendorCopy,
-  vendorMoney,
   purchaseCopy as w,
 } from "@hum/session";
 import { sha256Hex } from "@hum/sync";
@@ -45,7 +40,6 @@ import {
   type HostInstance,
   Image,
   Keyboard,
-  KeyboardAvoidingView,
   type LayoutChangeEvent,
   Pressable,
   ScrollView,
@@ -59,11 +53,13 @@ import { timeText } from "../audit/model.ts";
 import { KindFilter } from "../audit/ui";
 import { DateField } from "../auth/DateField";
 import { newDeviceId } from "../auth/device-id";
+import { FieldFrame, SearchField } from "../auth/ui";
 import { PhoneComments } from "../comments/Thread.tsx";
 import { RowPill } from "../locations/LocationRow";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
+import { KeyboardRoom } from "../shell/keyboard-room.tsx";
 import {
   PinnedActionBar,
   PinnedBarScope,
@@ -72,58 +68,21 @@ import {
 import { HumText, LargeTitle, useShell } from "../shell/ui";
 import { BackControl } from "../sites/ui";
 import { PhotoCamera } from "../work-orders/Attachments";
+import { Panel } from "../work-orders/blocks";
 import { fileDigest } from "../work-orders/media.ts";
 import { readPart } from "../work-orders/media-files.ts";
+import {
+  type FieldFocus,
+  PurchaseChoice,
+  PurchaseFact,
+  PurchaseField,
+  PurchaseQuoteView,
+} from "./PurchaseParts.tsx";
 import {
   VendorButton as Button,
   VendorNote as Note,
   vendorStyles as ui,
 } from "./vendor-controls";
-
-export function PurchaseChoice({
-  label,
-  selected,
-  choose,
-  disabled = false,
-  hint,
-}: {
-  label: string;
-  selected: boolean;
-  choose: () => void;
-  disabled?: boolean;
-  hint?: string;
-}) {
-  const { colors } = useShell();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected, disabled }}
-      accessibilityHint={hint}
-      disabled={disabled}
-      onPress={choose}
-      style={[
-        ui.button,
-        {
-          backgroundColor: selected ? colors.surfaceElevated : colors.surface,
-          borderColor: selected ? colors.textSecondary : colors.hairlineStrong,
-        },
-      ]}
-    >
-      <View style={styles.line}>
-        {selected ? (
-          <Icon name="check" color={colors.textPrimary} size={16} />
-        ) : null}
-        <HumText
-          type="row-title"
-          color={colors.textPrimary}
-          style={styles.shrink}
-        >
-          {label}
-        </HumText>
-      </View>
-    </Pressable>
-  );
-}
 
 function Action({
   children,
@@ -157,240 +116,6 @@ function Action({
         {children}
       </HumText>
     </Pressable>
-  );
-}
-
-type FieldFocus = {
-  ref: Ref<HostInstance>;
-  onFocus: () => void;
-  onBlur: () => void;
-  onLayout: () => void;
-};
-
-export function PurchaseField({
-  label,
-  value,
-  change,
-  numeric = false,
-  decimal = false,
-  error,
-  disabled = false,
-  focus,
-}: {
-  label: string;
-  value: string;
-  change: (v: string) => void;
-  focus?: FieldFocus | undefined;
-  numeric?: boolean;
-  decimal?: boolean;
-  error?: string | undefined;
-  disabled?: boolean;
-}) {
-  const { colors } = useShell();
-  return (
-    <View ref={focus?.ref} onLayout={focus?.onLayout} style={ui.body}>
-      <Note>{label}</Note>
-      <TextInput
-        accessibilityLabel={spokenText(label)}
-        onFocus={focus?.onFocus}
-        onBlur={focus?.onBlur}
-        editable={!disabled}
-        value={value}
-        onChangeText={change}
-        keyboardType={
-          decimal ? "decimal-pad" : numeric ? "number-pad" : "default"
-        }
-        autoCorrect={false}
-        style={[
-          styles.field,
-          {
-            color: colors.textPrimary,
-            borderColor: error ? colors.redlineText : colors.controlLine,
-            backgroundColor: colors.surface,
-          },
-        ]}
-      />
-      {error ? <Note error>{error}</Note> : null}
-    </View>
-  );
-}
-
-function Value({
-  label,
-  value,
-  mono = false,
-  warning = false,
-  total = false,
-}: {
-  label: string;
-  value: string;
-  mono?: boolean;
-  warning?: boolean;
-  total?: boolean;
-}) {
-  const { colors, fontScale } = useShell();
-  return (
-    <View
-      style={[
-        styles.pair,
-        fontScale > 1.35 && styles.stackedPair,
-        { borderBottomColor: colors.hairline },
-        warning && { backgroundColor: colors.amberBg },
-      ]}
-    >
-      <HumText
-        type={total ? "row-title" : "body"}
-        color={
-          warning
-            ? colors.amberText
-            : total
-              ? colors.textPrimary
-              : colors.textSecondary
-        }
-        style={fontScale <= 1.35 ? styles.pairText : undefined}
-      >
-        {label}
-      </HumText>
-      <HumText
-        type={total || warning ? "row-title" : "body"}
-        mono={mono}
-        color={warning ? colors.amberText : colors.textPrimary}
-        style={[
-          fontScale <= 1.35 && styles.pairText,
-          fontScale <= 1.35 && styles.right,
-          { fontVariant: ["tabular-nums"] },
-          total && { fontWeight: "700", fontSize: 18, lineHeight: 24 },
-        ]}
-      >
-        {value}
-      </HumText>
-    </View>
-  );
-}
-
-function quoteFields(
-  quote:
-    | PurchaseQuote
-    | Pick<PurchaseOrderRecord, "terms" | "currency" | "vendor" | "lead_days">,
-): { label: string; value: string; mono?: boolean; warning?: boolean }[] {
-  const q = quote.terms;
-  const amount = (price: string) =>
-    "currency" in quote ? vendorMoney(price, quote.currency) : `$${price}`;
-  return [
-    { label: w.vendor, value: quote.vendor },
-    {
-      label: q.packs == null ? w.basis : w.packs,
-      value: purchaseBasis(q),
-      mono: q.packs !== null,
-    },
-    { label: w.stockUnits, value: String(q.stock_units), mono: true },
-    { label: w.packPrice, value: amount(q.pack_price), mono: true },
-    {
-      label: w.unitPrice,
-      value:
-        q.unit_price === null
-          ? w.unknown
-          : `${q.unit_price_exact ? "" : "≈ "}${amount(q.unit_price)}`,
-      mono: q.unit_price !== null,
-    },
-    {
-      label: vendorCopy.lead,
-      value:
-        "lead_days" in quote && quote.lead_days !== null
-          ? vendorCopy.days(quote.lead_days)
-          : vendorCopy.unknown,
-    },
-    {
-      label: w.expected,
-      value: q.expected_date ? dayWithYear(q.expected_date) : w.unknown,
-    },
-    { label: w.total, value: amount(q.total_cost), mono: true },
-    ...("projected" in quote
-      ? [
-          {
-            label: w.projected,
-            value: `${quote.projected} · ${w.projectionBreakdown(quote.projected - q.stock_units, q.stock_units)}`,
-          },
-          {
-            label: w.excess,
-            value: String(quote.excess),
-            mono: true,
-            warning: quote.excess > 0,
-          },
-        ]
-      : []),
-  ];
-}
-
-export function PurchaseQuoteView({
-  quote,
-  approved,
-}: {
-  quote:
-    | PurchaseQuote
-    | Pick<PurchaseOrderRecord, "terms" | "currency" | "vendor" | "lead_days">;
-  approved?:
-    | PurchaseQuote
-    | Pick<PurchaseOrderRecord, "terms" | "currency" | "vendor" | "lead_days">
-    | undefined;
-}) {
-  const { colors } = useShell();
-  const fields = quoteFields(quote);
-  const previous = approved ? quoteFields(approved) : [];
-  return (
-    <View style={ui.body}>
-      <HumText type="title-section" color={colors.textPrimary}>
-        {approved ? w.review : w.terms}
-      </HumText>
-      <View
-        style={[
-          styles.group,
-          {
-            backgroundColor: colors.surfaceElevated,
-            borderColor: colors.hairline,
-          },
-        ]}
-      >
-        {fields.map((field, index) => {
-          const before = previous[index];
-          if (!before) return <Value key={field.label} {...field} />;
-          const changed = before.value !== field.value;
-          return (
-            <View
-              key={field.label}
-              style={[
-                styles.comparison,
-                { borderBottomColor: colors.hairline },
-              ]}
-            >
-              <View style={styles.compareHeading}>
-                <HumText type="row-title" color={colors.textPrimary}>
-                  {before.label === field.label ? field.label : w.basis}
-                </HumText>
-                {changed && (
-                  <HumText type="meta" color={colors.tabCurrentFg}>
-                    {w.changedValue}
-                  </HumText>
-                )}
-              </View>
-              <Value
-                label={w.approved}
-                value={before.value}
-                mono={before.mono ?? false}
-                warning={before.warning ?? false}
-              />
-              <Value
-                label={w.proposed}
-                value={field.value}
-                total={changed}
-                mono={field.mono ?? false}
-                warning={field.warning ?? false}
-              />
-            </View>
-          );
-        })}
-      </View>
-    </View>
   );
 }
 
@@ -451,18 +176,19 @@ function Editor({
     (!/^\d*$/.test(draft.jobUnits) || Number(draft.jobUnits) > units);
   return (
     <View style={ui.body}>
-      <Note>{w.vendor}</Note>
-      <View style={ui.actions}>
-        {client.offers.map((o) => (
-          <PurchaseChoice
-            key={o.id}
-            label={o.preferred ? `${o.name} · ${w.preferred}` : o.name}
-            selected={draft.offer === o.id}
-            disabled={busy}
-            choose={() => setDraft({ ...draft, offer: o.id })}
-          />
-        ))}
-      </View>
+      <FieldFrame label={w.vendor} named={false}>
+        <Panel>
+          {client.offers.map((o) => (
+            <PurchaseChoice
+              key={o.id}
+              label={o.preferred ? `${o.name} · ${w.preferred}` : o.name}
+              selected={draft.offer === o.id}
+              disabled={busy}
+              choose={() => setDraft({ ...draft, offer: o.id })}
+            />
+          ))}
+        </Panel>
+      </FieldFrame>
       <PurchaseField
         label={w.units}
         focus={unitsFocus}
@@ -694,12 +420,9 @@ export function PurchaseFixtureScreen({
     <View style={ui.body}>
       {client.notice ? <Note>{client.notice}</Note> : null}
       {quote ? (
-        <Value
-          label={w.total}
-          value={`$${quote.terms.total_cost}`}
-          mono
-          total
-        />
+        <Panel>
+          <PurchaseFact label={w.total} value={`$${quote.terms.total_cost}`} />
+        </Panel>
       ) : null}
       {!draft && blocked ? <Note>{blocked}</Note> : null}
       <View style={ui.actions}>
@@ -765,13 +488,12 @@ export function PurchaseFixtureScreen({
     ? bottomSpace
     : Math.max(0, bottomSpace - safeBottom);
   return (
-    <KeyboardAvoidingView
+    <KeyboardRoom
       style={[
         styles.fill,
         { paddingTop: top },
         detail && { backgroundColor: colors.surface },
       ]}
-      behavior="padding"
     >
       {detail ? navigation(w.title, back) : rootBar}
       <ScrollView
@@ -835,8 +557,8 @@ export function PurchaseFixtureScreen({
             ]}
           >
             <View style={ui.actions}>
-              {!port &&
-                purchaseRoles.map((role) => (
+              <Panel>
+                {purchaseRoles.map((role) => (
                   <PurchaseChoice
                     label={w[role]}
                     key={role}
@@ -847,6 +569,7 @@ export function PurchaseFixtureScreen({
                     }}
                   />
                 ))}
+              </Panel>
               {!port && client.escalation ? (
                 <Button
                   onPress={() => {
@@ -886,29 +609,12 @@ export function PurchaseFixtureScreen({
           label={w.title}
           stackLarge
         />
-        <View
-          style={[
-            styles.search,
-            {
-              backgroundColor: colors.surface,
-              borderColor: colors.hairlineStrong,
-            },
-          ]}
-        >
-          <Icon name="search" size={18} color={colors.textSecondary} />
-          <TextInput
-            accessibilityLabel={spokenText(w.search)}
-            placeholder={w.search}
-            placeholderTextColor={colors.textMuted}
-            value={query}
-            onChangeText={setQuery}
-            style={[styles.searchInput, { color: colors.textPrimary }]}
-            autoCorrect={false}
-          />
-          {query ? (
-            <Button onPress={() => setQuery("")}>{w.clear}</Button>
-          ) : null}
-        </View>
+        <SearchField
+          label={w.search}
+          placeholder={w.search}
+          value={query}
+          onChangeText={setQuery}
+        />
         {!matches.length ? (
           <Note>{queue.length ? w.noMatches : w.empty}</Note>
         ) : null}
@@ -989,21 +695,15 @@ export function PurchaseFixtureScreen({
               <HumText type="title-section" color={colors.textPrimary}>
                 {client.part}
               </HumText>
-              <Value label={w.bin} value={client.bin} mono />
+              <Panel>
+                <PurchaseFact label={w.bin} value={client.bin} />
+              </Panel>
               {!online || !client.online ? (
                 <Note>
                   {w.offline} · {w.live}
                 </Note>
               ) : null}
-              <View
-                style={[
-                  styles.metricsWrap,
-                  {
-                    backgroundColor: colors.surfaceElevated,
-                    borderColor: colors.hairline,
-                  },
-                ]}
-              >
+              <Panel>
                 {(
                   [
                     [w.need, client.demand.needed],
@@ -1012,29 +712,18 @@ export function PurchaseFixtureScreen({
                     [w.onOrder, client.onOrder],
                   ] as const
                 ).map(([label, value]) => (
-                  <View
+                  <PurchaseFact
                     key={label}
-                    style={[
-                      styles.metricCell,
-                      { flexBasis: fontScale > 1.35 ? "100%" : "45%" },
-                    ]}
-                  >
-                    <HumText type="meta" color={colors.textSecondary}>
-                      {label}
-                    </HumText>
-                    <HumText
-                      type="title-section"
-                      mono
-                      color={colors.textPrimary}
-                    >
-                      {value}
-                    </HumText>
-                  </View>
+                    label={label}
+                    value={String(value)}
+                  />
                 ))}
-              </View>
+              </Panel>
               {draft ? (
                 <>
-                  <Value label={w.job} value={client.job} mono />
+                  <Panel>
+                    <PurchaseFact label={w.job} value={client.job} />
+                  </Panel>
                   <Editor
                     editing={Boolean(row)}
                     client={client}
@@ -1061,13 +750,17 @@ export function PurchaseFixtureScreen({
                   />
                 </>
               ) : null}
-              {row?.jobs.map((job) => (
-                <Value
-                  key={job.work_order_id}
-                  label={job.work_order_id}
-                  value={`${w.jobUnits} · ${job.units}`}
-                />
-              ))}
+              {row?.jobs.length ? (
+                <Panel>
+                  {row.jobs.map((job) => (
+                    <PurchaseFact
+                      key={job.work_order_id}
+                      label={job.work_order_id}
+                      value={`${w.jobUnits} · ${job.units}`}
+                    />
+                  ))}
+                </Panel>
+              ) : null}
               {quote ? (
                 <PurchaseQuoteView
                   quote={quote}
@@ -1090,12 +783,14 @@ export function PurchaseFixtureScreen({
                 <Reapproval before={row.approved} after={quote} />
               ) : null}
               {!draft && !original && row && onOrder ? (
-                <Value
-                  label={
-                    row.status === "dispatched" ? w.onOrder : w.afterDispatch
-                  }
-                  value={String(row.quote.terms.stock_units)}
-                />
+                <Panel>
+                  <PurchaseFact
+                    label={
+                      row.status === "dispatched" ? w.onOrder : w.afterDispatch
+                    }
+                    value={String(row.quote.terms.stock_units)}
+                  />
+                </Panel>
               ) : null}
               {!draft && !confirm && actions.includes("dispatch") ? (
                 <Note>{w.dispatchHelp}</Note>
@@ -1116,7 +811,7 @@ export function PurchaseFixtureScreen({
           )}
         </PinnedBarScope>
       ) : null}
-    </KeyboardAvoidingView>
+    </KeyboardRoom>
   );
 }
 
@@ -1786,53 +1481,13 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   shrink: { flexShrink: 1, flexGrow: 1, gap: spacing.unit },
-  metricsWrap: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: spacing.sm,
-    padding: spacing.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.sm,
-  },
-  metricCell: { flexGrow: 1, minWidth: 96, gap: spacing.unit },
-  compareHeading: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "baseline",
-    gap: spacing.sm,
-  },
-  comparison: {
-    padding: spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
   group: {
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radius.sm,
     overflow: "hidden",
   },
   queueRow: { minHeight: 60, padding: spacing.lg, gap: spacing.unit },
-  pair: {
-    minHeight: 48,
-    padding: spacing.sm,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  stackedPair: { flexDirection: "column", alignItems: "stretch" },
-  pairText: { flexShrink: 1, flexGrow: 1, flexBasis: 0 },
-  right: { textAlign: "right" },
   amount: { flexShrink: 1 },
-  search: {
-    minHeight: 48,
-    borderRadius: radius.sm,
-    borderWidth: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.sm,
-  },
-  searchInput: { minHeight: 48, flex: 1, fontSize: 16 },
   event: {
     flexDirection: "row",
     alignItems: "flex-start",

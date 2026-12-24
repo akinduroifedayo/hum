@@ -4,7 +4,6 @@ import type { PartSummary } from "@hum/session";
 import {
   filterOfflineParts,
   initialStockState,
-  metricsColumnsFor,
   stockReducer,
   validateMobileAddPart,
   verifiedStockTotals,
@@ -114,12 +113,6 @@ describe("mobile stock model (#1102)", () => {
     const lost = stockReducer(state, { type: "access_lost", siteId: "site-a" });
     assert.equal(lost.load.kind, "loaded");
     if (lost.load.kind === "loaded") assert.equal(lost.load.parts.length, 0);
-  });
-
-  it("switches 4 metrics to 2 pairs then 1 column before crowding", () => {
-    assert.equal(metricsColumnsFor(500, 1), 4);
-    assert.equal(metricsColumnsFor(390, 1), 2);
-    assert.equal(metricsColumnsFor(390, 2), 1);
   });
 
   it("filters offline cached parts and computes totals without double counting", () => {

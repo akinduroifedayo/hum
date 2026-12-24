@@ -1575,6 +1575,7 @@ describe("figures on the phone", () => {
       at: null,
     });
     const plain = newReportChart(CHART, "pm_compliance");
+    // Dates read newest first, as lines and as columns.
     const rowsOf = (view: "line" | "combo") => {
       const chart = {
         ...plain,
@@ -1609,7 +1610,7 @@ describe("figures on the phone", () => {
     assert.deepEqual(rowsOf("combo"), [
       [
         ["Due: 1 record", 1],
-        ["PM compliance: 0%", null],
+        ["PM compliance: 100%", 1],
       ],
       [
         ["Due: None due", null],
@@ -1617,7 +1618,7 @@ describe("figures on the phone", () => {
       ],
       [
         ["Due: 1 record", 1],
-        ["PM compliance: 100%", 1],
+        ["PM compliance: 0%", null],
       ],
     ]);
   });

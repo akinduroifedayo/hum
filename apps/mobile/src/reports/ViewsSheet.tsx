@@ -339,7 +339,7 @@ export function ViewsSheet({
         />
       ) : null}
       {backlogRows ? (
-        <Section title={backlogCopy.title} foot={viewsCopy.scope} bare>
+        <Section title={backlogCopy.title} foot={viewsCopy.scope}>
           {backlogRows.length === 0 ? none : backlogRows.map(viewRow)}
           {backlog.status === "failed" ? retryRow(viewsCopy.failed) : null}
         </Section>

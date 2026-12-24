@@ -17,6 +17,8 @@ export const stockCopy = {
   reserved: t("mobile.parts.copy.stockCopy.reserved"),
   available: t("mobile.parts.copy.stockCopy.available"),
   onOrder: t("mobile.parts.copy.stockCopy.onOrder"),
+  noneFree: t("mobile.parts.copy.stockCopy.noneFree"),
+  loading: t("mobile.parts.copy.stockCopy.loading"),
   counts: t("mobile.parts.copy.stockCopy.counts"),
   backFromCounts: t("mobile.parts.copy.stockCopy.backFromCounts"),
   binCount: {
