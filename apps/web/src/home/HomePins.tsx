@@ -46,7 +46,7 @@ import {
 } from "@hum/session";
 import {
   type CSSProperties,
-  type DragEvent,
+  type PointerEvent,
   type ReactNode,
   useEffect,
   useLayoutEffect,
@@ -71,18 +71,14 @@ import { PmFigure } from "./HomeBacklog.tsx";
 import {
   HomeCard,
   type HomeContext,
-  JobRow,
   LinkButton,
   Quiet,
   SlotBody,
 } from "./HomeParts.tsx";
+import { WorkRow } from "./HomeRow.tsx";
+import { dragHome, useHomeDrag } from "./home-drag.ts";
 import type { HomeEditor } from "./home-editor.ts";
-import {
-  dropOnHome,
-  homeWidgetCopy,
-  type PinReport,
-  pinReport,
-} from "./home-model.ts";
+import { homeWidgetCopy, type PinReport, pinReport } from "./home-model.ts";
 import { createHomeRead, createPmReads } from "./home-read.ts";
 import {
   reportFromHomeWidget,
@@ -265,7 +261,7 @@ function BacklogFigures({
       {size === "small" ? null : (
         <ul className="home-rows">
           {report.orders.slice(0, 4).map((order) => (
-            <JobRow
+            <WorkRow
               key={order.id}
               order={order}
               onOpen={openOrder && (() => openOrder(order.id))}
@@ -491,6 +487,26 @@ export function PinCard({
           slot={slot}
           name={name}
           context={context}
+          links={
+            <>
+              {explains && slot.value && card ? (
+                <PinInsight
+                  card={card}
+                  asOf={slot.value.as_of}
+                  name={name}
+                  origin={pinOrigin(id, slot.value.data, title)}
+                  context={context}
+                  onAsk={onAsk}
+                  onRefused={() => void monitor.retryPin(id)}
+                />
+              ) : null}
+              {report && onOpenReport ? (
+                <LinkButton onClick={() => onOpenReport(report)}>
+                  {t("web.home.pins.report")}
+                </LinkButton>
+              ) : null}
+            </>
+          }
           onRefresh={() => void monitor.retryPin(id)}
         >
           {(data) => {
@@ -502,22 +518,6 @@ export function PinCard({
             );
           }}
         </SlotBody>
-        {explains && slot.value && card ? (
-          <PinInsight
-            card={card}
-            asOf={slot.value.as_of}
-            name={name}
-            origin={pinOrigin(id, slot.value.data, title)}
-            context={context}
-            onAsk={onAsk}
-            onRefused={() => void monitor.retryPin(id)}
-          />
-        ) : null}
-        {report && onOpenReport ? (
-          <LinkButton onClick={() => onOpenReport(report)}>
-            {t("web.home.pins.report")}
-          </LinkButton>
-        ) : null}
         {gone ? (
           <button
             type="button"
@@ -543,13 +543,13 @@ export function PinCard({
 function PinTools({
   widget,
   content,
-  onDrag,
+  onTake,
   onChange,
   onSay,
 }: {
   widget: HomeScreenWidget<MonitorPinSlot>;
   content: HomeLayoutContent;
-  onDrag: (pinId: string | null) => void;
+  onTake: (event: PointerEvent) => void;
   onChange: (edit: (content: HomeLayoutContent) => HomeLayoutContent) => void;
   onSay: (words: string) => void;
 }) {
@@ -588,15 +588,7 @@ function PinTools({
         className="home-handle"
         aria-hidden="true"
         title={t("web.home.edit.drag")}
-        draggable
-        onDragStart={(event) => {
-          event.dataTransfer.effectAllowed = "move";
-          event.dataTransfer.setData("text/plain", pin.id);
-          const card = event.currentTarget.closest("li");
-          if (card) event.dataTransfer.setDragImage(card, 16, 16);
-          onDrag(pin.id);
-        }}
-        onDragEnd={() => onDrag(null)}
+        onPointerDown={onTake}
       >
         <Icon id="grip" size={18} />
       </span>
@@ -931,9 +923,10 @@ export function PinBoard({
   onAsk?: ((asked: AskedChart) => void) | undefined;
 }) {
   const [said, setSaid] = useState("");
-  const [dragged, setDragged] = useState<string | null>(null);
-  const [target, setTarget] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  const { drag, take, board } = useHomeDrag(root, (path) =>
+    editor.change((now) => dragHome(now, path)),
+  );
   const focused = useRef<string | null>(null);
   const placements = editing?.placements;
   // Moving a card in the page drops focus, so it goes back to the button pressed.
@@ -945,17 +938,12 @@ export function PinBoard({
     focused.current = null;
   }, [placements]);
 
-  const screen = homeScreen(pins, { ...layout, ...editing }, view);
+  const arranged = editing && drag ? dragHome(editing, drag) : editing;
+  const screen = homeScreen(pins, { ...layout, ...arranged }, view);
   if (!screen) return null;
   const { design } = editing ?? layout;
   if (pins.length === 0 && !editing) return null;
 
-  const drop = (event: DragEvent, id: string) => {
-    event.preventDefault();
-    if (dragged) editor.change((now) => dropOnHome(now, dragged, id));
-    setDragged(null);
-    setTarget(null);
-  };
   const cardOf = (widget: HomeScreenWidget<MonitorPinSlot>): ReactNode => {
     const { id } = widget.pin;
     const card = (
@@ -982,33 +970,26 @@ export function PinBoard({
         key={id}
         className="home-widget"
         data-span={spanOf[widget.size]}
-        data-dragging={dragged === id || undefined}
-        data-target={(target === id && dragged !== id) || undefined}
-        onDragOver={(event) => {
-          if (!dragged) return;
-          event.preventDefault();
-          setTarget(id);
-        }}
-        onDrop={(event) => drop(event, id)}
+        data-home-widget={id}
+        data-dragging={drag?.id === id || undefined}
       >
-        <PinTools
-          widget={widget}
-          content={editing}
-          onDrag={(next) => {
-            setDragged(next);
-            setTarget(null);
-          }}
-          onChange={(edit) => {
-            const { activeElement } = document;
-            focused.current =
-              activeElement instanceof HTMLElement
-                ? (activeElement.dataset.homeMove ?? null)
-                : null;
-            editor.change(edit);
-          }}
-          onSay={setSaid}
-        />
-        <div inert>{card}</div>
+        <div className="home-widget-frame">
+          <PinTools
+            widget={widget}
+            content={editing}
+            onTake={(event) => take(event, id)}
+            onChange={(edit) => {
+              const { activeElement } = document;
+              focused.current =
+                activeElement instanceof HTMLElement
+                  ? (activeElement.dataset.homeMove ?? null)
+                  : null;
+              editor.change(edit);
+            }}
+            onSay={setSaid}
+          />
+          <div inert>{card}</div>
+        </div>
       </li>
     );
   };
@@ -1020,6 +1001,8 @@ export function PinBoard({
       data-spacing={design.spacing}
       data-density={design.density}
       data-editing={editing ? true : undefined}
+      data-moving={drag ? true : undefined}
+      {...board}
     >
       <p className="sr-only" role="status">
         {said}

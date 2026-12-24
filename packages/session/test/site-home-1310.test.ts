@@ -14,6 +14,7 @@ import {
   type SiteHomeReads,
   type SiteHomeScope,
   type SiteRead,
+  sharedSiteNotes,
   siteHomeScope,
   siteHomeView,
   siteReadRefused,
@@ -1336,4 +1337,50 @@ describe("reading approvals", () => {
     });
     assert.deepEqual(answer, ok({ complete: false, rows: [] }));
   });
+});
+
+it("says once only what no figure has", () => {
+  const since = scope.as_of;
+  const change = { state: "missing_history", recorded_from: since } as const;
+  const repair: ReadSiteFigure = { ...figure("time_to_repair"), change };
+  const cost: ReadSiteFigure = { ...figure("cost"), change };
+  assert.deepEqual(sharedSiteNotes([repair, cost]), {
+    noTargets: true,
+    noEarlier: { since },
+  });
+  const never = { state: "missing_history", recorded_from: null } as const;
+  assert.deepEqual(
+    sharedSiteNotes([
+      { ...repair, change: never },
+      { ...cost, change: never },
+    ]).noEarlier,
+    { since: null },
+  );
+  const { noTargets, noEarlier } = sharedSiteNotes([
+    repair,
+    figure("cost", true),
+  ]);
+  assert.deepEqual([noTargets, noEarlier], [false, null]);
+  assert.equal(
+    sharedSiteNotes([repair, { ...cost, target: null }]).noTargets,
+    false,
+  );
+  const later = "2026-12-10T00:00:00Z";
+  assert.deepEqual(
+    sharedSiteNotes([
+      { ...cost, change: { ...change, recorded_from: later } },
+      repair,
+      { ...figure("downtime"), change },
+    ]).noEarlier,
+    { since },
+  );
+  for (const figures of [
+    [],
+    [repair],
+    [repair, { id: "cost", state: "failed" } as const],
+  ])
+    assert.deepEqual(sharedSiteNotes(figures), {
+      noTargets: false,
+      noEarlier: null,
+    });
 });

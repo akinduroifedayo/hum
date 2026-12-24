@@ -59,9 +59,8 @@ registerHooks({
 
 const { createElement, Fragment } = createRequire(import.meta.url)("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { Breakdown, SiteSections, SiteWork } = await import(
-  "../src/home/HomeDuties.tsx"
-);
+const { Breakdown, SiteSections } = await import("../src/home/HomeDuties.tsx");
+const { FollowFilters, SiteWork } = await import("../src/home/HomeWork.tsx");
 const { HomeInsight, HomeWarnings } = await import(
   "../src/home/HomeInsight.tsx"
 );
@@ -103,6 +102,9 @@ function tickBox(html: string) {
   };
 }
 
+const rowsIn = (html: string) =>
+  /<ul class="home-rows">.*?<\/ul>/s.exec(html)?.[0] ?? "";
+
 describe("Follow Home filters on site work", () => {
   const props = (follows: boolean, follow: (...args: unknown[]) => void) =>
     ({
@@ -111,6 +113,7 @@ describe("Follow Home filters on site work", () => {
         following: { assigned_work: { follows } },
         widgets: { assigned_work: slot },
       },
+      visit: { job: null },
       context,
     }) as unknown as Parameters<typeof SiteWork>[0];
 
@@ -131,8 +134,8 @@ describe("Follow Home filters on site work", () => {
 
   it("passes the new choice to the monitor", () => {
     const calls: unknown[][] = [];
-    const card = SiteWork(props(true, (...args) => calls.push(args)));
-    const { onChange } = card.props.actions.props;
+    const { monitor } = props(true, (...args) => calls.push(args));
+    const { onChange } = FollowFilters({ monitor, follows: true }).props;
     onChange(false);
     onChange(true);
     assert.deepEqual(calls, [
@@ -245,6 +248,87 @@ describe("the way from a pin to its report", () => {
     assert.match(draw(true, true), /Open in Reports/);
     assert.doesNotMatch(draw(false, true), /Open in Reports/);
     assert.doesNotMatch(draw(true, false), /Open in Reports/);
+  });
+});
+
+describe("a saved backlog view on Home", () => {
+  const id = "30000000-0000-4000-8000-000000000001";
+  const order = {
+    id: "wo-1",
+    code: "WO-0001",
+    title: "Replace belt",
+    status: "approved",
+    priority: 2,
+    scheduled_day: null,
+    scheduled_shift_id: null,
+    estimated_hours: 1,
+    planned_headcount: 1,
+    labour_hours_override: null,
+    asset: null,
+    locations: [],
+    assigned: [],
+  };
+  const draw = (size: "small" | "medium", openOrder?: () => void) =>
+    renderToStaticMarkup(
+      createElement(PinCard, {
+        widget: {
+          pin: {
+            id,
+            slot: {
+              ...slot,
+              value: {
+                site_id: "site-1",
+                as_of: "2026-12-21T15:00:00.000Z",
+                filters: {},
+                data: {
+                  home: {},
+                  pin: {
+                    id,
+                    kind: "backlog",
+                    view_id: "30000000-0000-4000-8000-000000000004",
+                    link: "linked",
+                    state: "available",
+                    name: "Line 3 backlog",
+                    settings: openingBacklogView,
+                  },
+                  compliance: null,
+                  backlog: {
+                    state: "available",
+                    site_id: "site-1",
+                    as_of: "2026-12-21T15:00:00.000Z",
+                    definition: "Definition words.",
+                    orders: [order],
+                    limits: { count: null, hours: null },
+                  },
+                },
+              },
+            },
+          },
+          size,
+          title: null,
+          color: "iris",
+        },
+        monitor: { retry: async () => {}, retryPin: async () => {} },
+        context: { ...context, openOrder },
+      }),
+    );
+
+  it("opens a work order from its row only for someone who can", () => {
+    const rows = rowsIn(draw("medium", () => {}));
+    assert.match(
+      rows,
+      /<button type="button" class="home-row">.*<strong>Replace belt<\/strong>.*WO-0001.*P2.*home-chevron/,
+    );
+    const plain = rowsIn(draw("medium"));
+    assert.match(plain, /<div class="home-row">.*Replace belt/);
+    assert.doesNotMatch(plain, /<button|home-chevron/);
+  });
+
+  it("keeps the rows out of the small size", () => {
+    assert.doesNotMatch(
+      draw("small", () => {}),
+      /home-rows|Replace belt/,
+    );
   });
 });
 
@@ -490,7 +574,6 @@ describe("site performance on Home", () => {
       SiteSections({
         session,
         personId,
-        jobRunning: false,
         visit,
         context,
         onApproval: undefined,
@@ -597,7 +680,11 @@ describe("site performance on Home", () => {
       [shared, "At most 40 hours."],
     );
     const words = `${shared} At most 10 jobs. At most 40 hours.`;
-    assert.ok(both.includes(`<p class="home-sub">${words}</p>`));
+    assert.ok(
+      both.includes(
+        `<details class="home-definition"><summary>How this is counted</summary><p>${words}</p></details>`,
+      ),
+    );
   });
 });
 
@@ -700,12 +787,12 @@ describe("the Insight's work orders", () => {
       },
     },
   };
-  const card = (insight: HomeInsightShown) =>
+  const card = (insight: HomeInsightShown, openOrder?: () => void) =>
     createElement(HomeInsight, {
       insight,
       monitor: { reread: async () => {} },
       offset: () => 0,
-      context,
+      context: { ...context, openOrder },
       onJobs: () => {},
       onRefresh: () => {},
       onSettled: () => {},
@@ -739,7 +826,7 @@ describe("the Insight's work orders", () => {
       html,
       /My work[\s\S]*Crew attention[\s\S]*Replace belt[\s\S]*Site performance[\s\S]*Stores/,
     );
-    assert.equal(html.match(/Replace belt/g)?.length, 1);
+    assert.equal(html.match(/>Replace belt</g)?.length, 1);
   });
 
   it("leaves duties, required warnings and manual evidence in place without an Insight", () => {
@@ -784,6 +871,18 @@ describe("the Insight's work orders", () => {
     const shut = draw(false);
     assert.match(shut, /aria-expanded="false"/);
     assert.doesNotMatch(shut, /Replace belt/);
+  });
+
+  it("open from their row only for someone who can open work orders", () => {
+    const jobs = { kind: "open", change, jobs: read } as const;
+    const rows = (openOrder?: () => void) =>
+      rowsIn(renderToStaticMarkup(card(jobs, openOrder)));
+    assert.match(
+      rows(() => {}),
+      /<button type="button" class="home-row">.*<strong>Replace belt<\/strong>.*WO-0001.*P2.*home-chevron/,
+    );
+    assert.match(rows(), /<div class="home-row">.*Replace belt/);
+    assert.doesNotMatch(rows(), /<button|home-chevron/);
   });
 
   it("wait for this person's access to be checked, and say when that fails", () => {
