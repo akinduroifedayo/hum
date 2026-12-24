@@ -618,7 +618,6 @@ export function PhoneHoldUndoBar({
   onDismiss: () => void;
 }) {
   const { colors } = useShell();
-  const target = [styles.undoAction];
   return (
     <View
       style={[
@@ -633,7 +632,7 @@ export function PhoneHoldUndoBar({
       <HumText type="body" color={colors.textOnFill} style={styles.flex}>
         {text}
       </HumText>
-      <Press label={undoLabel} onPress={onUndo} style={target}>
+      <Press label={undoLabel} onPress={onUndo} style={styles.undoAction}>
         <HumText type="body" color={colors.textOnFill} style={styles.bold}>
           {t("mobile.work-orders.HoldSection.PhoneHoldUndoBar")}
         </HumText>
@@ -641,7 +640,7 @@ export function PhoneHoldUndoBar({
       <Press
         label={t("mobile.work-orders.HoldSection.PhoneHoldUndoBar.label.2")}
         onPress={onDismiss}
-        style={target}
+        style={styles.undoAction}
       >
         <Icon name="close" size={16} color={colors.textOnFill} />
       </Press>

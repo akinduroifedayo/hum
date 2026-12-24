@@ -428,6 +428,23 @@ describe("the checklist", () => {
     );
   });
 
+  it("keeps both limits in view, in the same place, while it warns", () => {
+    const draw = section();
+    press(button(draw(), checklistCopy.passA11y(seal)));
+    const place = (drawn: Drawn) => at(saying(drawn, limits)).y;
+    const before = place(draw());
+    for (const typed of ["12.4", "1.2"]) {
+      typeReading(draw(), typed);
+      const drawn = draw();
+      const warning = texts(drawn).find((p) =>
+        words(p.props.children).startsWith(`${checklistCopy.outsideLimits} · `),
+      );
+      assert.ok(warning, `${typed} is said to be outside its limits`);
+      assert.equal(place(drawn), before);
+      assert.ok(at(warning).y > before, "the warning sits under the limits");
+    }
+  });
+
   it("keeps a typed reading open when the person moves to another step", () => {
     const draw = section();
     press(button(draw(), checklistCopy.passA11y(seal)));
