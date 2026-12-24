@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, describe, it } from "node:test";
-import type { AgentProposalView } from "@hum/session";
+import type { AgentProposalView, SiteRequest } from "@hum/session";
 import { buildTree } from "@hum/session";
 import { parseConflictsView } from "../src/conflicts-api.ts";
 import { conflictsCopy as copy } from "../src/conflicts-copy.ts";
@@ -23,6 +23,10 @@ const { ConflictInboxPage } = await import(
 const { AgentProposalsInbox } = await import(
   "../src/conflicts/AgentProposalsInbox.tsx"
 );
+const { RecordProposals } = await import(
+  "../src/conflicts/RecordProposals.tsx"
+);
+const { TriagePage } = await import("../src/requests/TriagePage.tsx");
 
 const SITE = "6f1c2a52-0d0e-4b65-9a57-1f0d7c3b9a01";
 const ME = "11111111-2222-4333-8444-555555555555";
@@ -369,4 +373,120 @@ describe("an agent proposal Hum couldn't save", () => {
     assert.equal(props().problem, proposalsCopy.rejectFailed);
     assert.deepEqual(toasts, []);
   });
+});
+
+describe("an agent proposal on its record's page", () => {
+  it("keeps a failed Reject open, with why inside it", async () => {
+    const { proposalsCopy } = await import("../src/agent-proposals-copy.ts");
+    const toasts: string[] = [];
+    const mounted = mount(RecordProposals as Drawn["type"], {
+      api: {
+        onRecord: async () => ({ ok: true, value: { proposals: [proposal] } }),
+        reject: async () => ({ ok: false, error: { error: "internal" } }),
+      },
+      target: "work_order",
+      recordId: proposal.record?.id,
+      record: null,
+      code: "WO-1042",
+      timeZone: "America/Chicago",
+      online: true,
+      options: null,
+      notify: (text: string) => toasts.push(text),
+      onChanged: noop,
+      onOpenSource: noop,
+    });
+    mounted.tree();
+    await settle();
+    const props = () => one(mounted.tree(), "ProposalBlock").props;
+    const block = mount(one(mounted.tree(), "ProposalBlock").type, props());
+    button(block.tree(), proposalsCopy.reject).props.onClick();
+    await rejectKeepsReason(one(block.tree(), "RejectProposalDialog"), () => {
+      block.update(props());
+      return one(block.tree(), "RejectProposalDialog").props;
+    });
+    assert.equal(props().problem, proposalsCopy.rejectFailed);
+    assert.deepEqual(toasts, []);
+  });
+});
+
+describe("a request's choice Hum couldn't save", () => {
+  const asked = (n: number, over: Partial<SiteRequest> = {}): SiteRequest => ({
+    id: `00000000-0000-4000-8000-0000000000c${n}`,
+    site_id: SITE,
+    asset_id: null,
+    location_id: "00000000-0000-4000-8000-0000000000b1",
+    description: `Belt ${n} squeals`,
+    state: "sent",
+    work_order_id: null,
+    reject_reason: null,
+    decided_at: null,
+    decided_by: null,
+    decided_by_name: null,
+    created_at: "2026-12-20T07:00:00.000Z",
+    created_by: null,
+    photos: [],
+    ...over,
+  });
+
+  /** Rejects the first request; the list read next holds `then`. */
+  const reject = async (error: string, then: SiteRequest[]) => {
+    let list = [asked(1), asked(2)];
+    const mounted = mount(TriagePage as Drawn["type"], {
+      api: {
+        list: async () => ({ ok: true, value: list }),
+        suggest: async () => ({ ok: true, value: null }),
+        decide: async () => {
+          list = then;
+          return { ok: false, error: { error } };
+        },
+      },
+      siteId: SITE,
+      siteName: "North plant",
+      timeZone: "America/Chicago",
+      orders: [],
+      setting: null,
+      assets: [],
+      places: [],
+      online: true,
+      layout: "wide",
+      filterRef: { current: null },
+      drawer: { open: false, onOpen: noop, onClose: noop },
+      notify: noop,
+      onDecided: noop,
+      onOpenOrder: noop,
+    });
+    mounted.tree();
+    await settle();
+    const sheet = () => one(mounted.tree(), "RequestSheet").props;
+    assert.equal(sheet().request.id, asked(1).id);
+    sheet().onPanel("reject");
+    assert.equal(sheet().panel, "reject");
+    sheet().onDecide({ kind: "reject", reason: "Wrong machine" });
+    await settle();
+    await settle();
+    // Drawn once: in the request's open form, or on the page above it.
+    const alerts = elements(mounted.tree()).filter(
+      (element) => element.props.role === "alert",
+    );
+    assert.equal(alerts.length, 1);
+    return sheet();
+  };
+
+  it("says why in the form while the request still waits", async () => {
+    const sheet = await reject("internal", [asked(1), asked(2)]);
+    assert.equal(sheet.panel, "reject");
+    assert.ok(sheet.problem);
+  });
+
+  for (const [what, then] of [
+    ["was decided", [asked(1, { state: "rejected" }), asked(2)]],
+    ["left the list", [asked(2)]],
+  ] as const) {
+    it(`says why on the page once the request ${what}`, async () => {
+      const sheet = await reject("not_found", [...then]);
+      assert.equal(sheet.request.id, then[0].id);
+      assert.equal(sheet.panel, null);
+      assert.equal(sheet.problem, null);
+    });
+  }
 });
