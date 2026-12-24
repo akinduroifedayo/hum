@@ -373,6 +373,7 @@
 }
 
 .pw-backlog-list {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -529,8 +530,9 @@
   border-right: 1px solid var(--border-hairline);
   vertical-align: top;
 }
+/* Clear, not gone: the last day keeps the width the others have. */
 .pw-grid :is(th, td):last-child {
-  border-right: 0;
+  border-right-color: transparent;
 }
 
 .pw-grid thead th {
@@ -754,10 +756,14 @@
 /* In the week view the whole shift is one button, with its work as blocks. */
 .pw-cell:has(> .quick-trigger) {
   padding: 0;
+  /* A height at all lets the button fill the row: a table cell grows past it. */
+  height: 1px;
 }
 .pw-cell > .quick-trigger {
   container: pw-shift / inline-size;
   width: 100%;
+  height: 100%;
+  justify-content: flex-start;
   flex-direction: column;
   align-items: stretch;
   gap: var(--space-unit);
@@ -1206,6 +1212,14 @@
   margin: 0;
   padding: 0;
   background: var(--bg-sheet);
+}
+/* Seven 44px days need 308px, so on the narrowest screen the strip goes edge to edge. */
+@media (max-width: 341px) {
+  .pw-day-strip {
+    margin-inline: calc(-1 * var(--pw-side));
+    border-inline: 0;
+    border-radius: 0;
+  }
 }
 .pw-day-chip {
   display: flex;
