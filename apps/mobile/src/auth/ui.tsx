@@ -60,7 +60,7 @@ import {
 } from "./look.ts";
 
 const FormBusy = createContext(false);
-const useFormLook = () => formLook(useContext(FormBusy));
+export const useFormLook = () => formLook(useContext(FormBusy));
 
 export const BusyForm = FormBusy.Provider;
 
