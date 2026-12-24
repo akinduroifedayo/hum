@@ -2711,11 +2711,10 @@ function Frame({
     onRetryCrew: phoneHome
       ? () => void phoneHome.monitor.retry("crew")
       : undefined,
-    siteLead: (lifted: boolean) =>
+    siteLead: () =>
       phoneHome?.site ? (
         <SiteLeadCard
           site={phoneHome.site}
-          lifted={lifted}
           timeZone={site.time_zone}
           onOpenWorkOrder={openHomeOrder}
         />
@@ -3391,9 +3390,13 @@ function Frame({
               ) : tab === "home" && workOrders && todaySource ? (
                 <TodayScreen
                   underTitle={myRequests}
-                  underPlate={(plateInProgress) => {
+                  underPlate={(plateInProgress, plateFilled) => {
                     const under = roleInput
-                      ? roleTodayOf({ ...roleInput, plateInProgress })
+                      ? roleTodayOf({
+                          ...roleInput,
+                          plateInProgress,
+                          plateFilled,
+                        })
                       : null;
                     return under && (under.sections.length > 0 || phoneHome) ? (
                       <RoleSections

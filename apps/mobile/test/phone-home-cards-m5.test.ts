@@ -33,8 +33,7 @@ const shared = {
   t,
   unbroken,
   isCompact,
-  BAR_AREA: 112,
-  TILES_ACROSS: 10,
+  ChartLegend: stub("ChartLegend"),
   Segments: stub("Segments"),
   StateLine: stub("StateLine"),
   ScrollView: stub("ScrollView"),
@@ -69,6 +68,7 @@ const row: ReviewRow = {
   code: "WO-1",
   title: "Replace guide rail",
   reason: "Complete",
+  reasonIcon: "status-complete",
   label: "WO-1, Replace guide rail, Complete",
   place: "Filler F-1",
   owner: "Rowan Pike",
@@ -106,9 +106,9 @@ const dated: ages.BacklogAges = {
     title,
     priority,
     asset: null,
-    days: 30 - index,
+    days: 40 - index * 6,
   })),
-  unknown: 0,
+  unknown: [],
 };
 
 for (const platform of ["ios", "android"] as const) {
@@ -119,7 +119,7 @@ for (const platform of ["ios", "android"] as const) {
         mount(world(platform), "home/HomeCards.tsx", "ReviewCard", shared).show(
           () => ({
             rows: [row],
-            lifted: false,
+            filled: false,
             onOpen: (id: string) => opened.push(id),
           }),
         ),
@@ -131,7 +131,7 @@ for (const platform of ["ios", "android"] as const) {
       assert.deepEqual(opened, ["wo-1"]);
     });
 
-    it("picks an age bar, then opens that job, at full target size", () => {
+    it("lists an age's own jobs from its row, at full target size", () => {
       const opened: string[] = [];
       const mounted = mount(
         world(platform),
@@ -153,17 +153,74 @@ for (const platform of ["ios", "android"] as const) {
       const first = show();
       assert.ok(said(first).some((text) => /up from 4/.test(text)));
       assert.ok(said(first).some((text) => /Over target/.test(text)));
-      const bar = press(first, /^WO-2, Job 2.*29 days open$/);
-      const box = frame(bar.node);
-      assert.ok(box.width >= targets[platform]);
-      assert.ok(box.height >= targets[platform]);
-      run(bar.props.onPress);
+      // 40, 34, 28, 22, 16 and 10 days: every age is a row, an empty one too.
+      const counts = [
+        [/^Up to 7 days, 0 /, "0"],
+        [/^8 to 14 days, 1 /, "1"],
+        [/^15 to 30 days, 3 /, "3"],
+        [/^Over 30 days, 2 /, "2"],
+      ] as const;
+      for (const [label, count] of counts) {
+        const bar = press(first, label);
+        const box = frame(bar.node);
+        assert.ok(box.width >= targets[platform]);
+        assert.ok(box.height >= targets[platform]);
+        assert.ok(said(first).includes(count));
+      }
+      const jobs = (drawn: Drawn) =>
+        presses(drawn)
+          .map(({ props }) => String(props.label))
+          .filter((label) => /^WO-/.test(label));
+      assert.deepEqual(
+        jobs(first).map((label) => label.slice(0, 4)),
+        ["WO-1", "WO-2", "WO-3", "WO-4"],
+      );
+      run(press(first, counts[2][0]).props.onPress);
       assert.deepEqual(opened, []);
-      const readout = press(show(), /^Open WO-2/);
-      assert.ok(frame(readout.node).height >= targets[platform]);
-      run(readout.props.onPress);
-      run(press(show(), /^Open Backlog$/).props.onPress);
-      assert.deepEqual(opened, ["2", "backlog"]);
+      const chosen = show();
+      assert.deepEqual(press(chosen, counts[2][0]).props.state, {
+        selected: true,
+      });
+      assert.deepEqual(jobs(chosen), [
+        "WO-3, Job 3, 28 days",
+        "WO-4, Job 4, 22 days",
+        "WO-5, Job 5, 16 days",
+      ]);
+      const job = press(chosen, /^WO-4/);
+      assert.ok(frame(job.node).height >= targets[platform]);
+      run(job.props.onPress);
+      run(press(chosen, /^Open Backlog$/).props.onPress);
+      assert.deepEqual(opened, ["4", "backlog"]);
+      run(press(chosen, counts[2][0]).props.onPress);
+      assert.equal(jobs(show()).length, 4);
+    });
+
+    it("says nothing is in an empty age, and counts jobs with no age", () => {
+      const mounted = mount(
+        world(platform),
+        "home/HomeCards.tsx",
+        "BacklogCard",
+        shared,
+      );
+      const show = () =>
+        last(
+          mounted.show(() => ({
+            answer,
+            ages: {
+              jobs: dated.jobs.slice(0, 5),
+              unknown: dated.jobs.slice(5),
+            },
+            onOpenWorkOrder: () => {},
+            onOpenBacklog: () => {},
+            notes: null,
+          })),
+        );
+      const first = show();
+      assert.ok(
+        said(first).includes(t("mobile.home.m5.backlog.unknown", { count: 1 })),
+      );
+      run(press(first, /^Up to 7 days, 0 /).props.onPress);
+      assert.ok(said(show()).includes(t("mobile.home.m5.backlog.none")));
     });
 
     it("unfolds how Backlog is counted", () => {
@@ -200,7 +257,7 @@ for (const platform of ["ios", "android"] as const) {
         "home/HomePanels.tsx",
         "GroupRows",
         { ...shared, GROUPS_SHOWN },
-        ["home/HomeCards.tsx"],
+        ["home/HomeParts.tsx"],
       );
       const show = () => last(mounted.show(() => ({ groups })));
       const first = show();
@@ -229,8 +286,9 @@ for (const platform of ["ios", "android"] as const) {
             "home/HomePanels.tsx",
             "BreakdownBody",
             { ...shared, breakdownRows, definitionText },
-            ["home/HomeCards.tsx"],
+            ["home/HomeParts.tsx"],
           ).show(() => ({
+            name: "Downtime",
             open: { measure: "downtime", status, value: read },
             timeZone: "UTC",
             onRetry: () => {
@@ -262,7 +320,10 @@ for (const platform of ["ios", "android"] as const) {
         id,
         code: `WO-${id}`,
         title: `Job ${id}`,
-        meta: [],
+        day: null,
+        time: null,
+        facts: [],
+        waits: [],
         label: `WO-${id}, Job ${id}`,
       });
       const member: CrewMember = {
@@ -284,10 +345,8 @@ for (const platform of ["ios", "android"] as const) {
         {
           ...shared,
           formatPhoneDuration,
-          MetaLine: stub("MetaLine"),
-          RecordTag: stub("RecordTag"),
         },
-        ["home/HomeCards.tsx"],
+        ["home/HomeParts.tsx"],
       );
       const show = () =>
         last(
@@ -340,7 +399,7 @@ for (const platform of ["ios", "android"] as const) {
       );
     });
 
-    it("lists every job at large text, where the chart would not fit", () => {
+    it("keeps the four ages and every job at large text", () => {
       const mounted = mount(
         world(platform, 2),
         "home/HomeCards.tsx",
@@ -358,12 +417,10 @@ for (const platform of ["ios", "android"] as const) {
           })),
         );
       const before = show();
-      assert.equal(
-        presses(before).some(({ props }) =>
-          /days open$/.test(String(props.label)),
-        ),
-        false,
-      );
+      for (const label of [/^Up to 7/, /^8 to 14/, /^15 to 30/, /^Over 30/]) {
+        const box = frame(press(before, label).node);
+        assert.ok(box.x >= 0 && box.x + box.width <= 360);
+      }
       run(press(before, /^Show all 6$/).props.onPress);
       const after = show();
       for (const { id } of orders) press(after, new RegExp(`^WO-${id},`));
@@ -457,7 +514,7 @@ describe("a compact widget", () => {
     said(
       last(
         mount(world("ios"), "home/HomeWidgets.tsx", "WidgetCard", shared, [
-          "home/HomeCards.tsx",
+          "home/HomeParts.tsx",
         ]).show(() => ({
           face,
           compact,

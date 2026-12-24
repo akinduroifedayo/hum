@@ -31,6 +31,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { TextButton } from "../auth/ui";
+import { HomeSection } from "../home/HomeParts";
 import {
   type FrozenOrder,
   type HandOff,
@@ -101,7 +102,7 @@ export function TodayScreen({
   /** The shell's entry that sits under the title and its facts (#821). */
   underTitle?: ReactNode;
   /** A duty's own groups, between the Now plate and Later today (#861). */
-  underPlate?: (plateInProgress: boolean) => ReactNode;
+  underPlate?: (plateInProgress: boolean, plateFilled: boolean) => ReactNode;
   /** `contractsIdlePlate`: a next job shows as a summary in the same place. */
   contractIdle: boolean;
   data: PhoneWorkOrders;
@@ -289,21 +290,28 @@ export function TodayScreen({
           ) : null}
         </View>
       ) : null}
-      {underPlate?.(home.featured?.inProgress ?? false)}
+      {underPlate?.(
+        home.featured?.inProgress ?? false,
+        Boolean(featured?.start),
+      )}
       {later.length > 0 ? (
-        <Section title={t("mobile.work-orders.TodayScreen.TodayScreen.later")}>
-          {later.map((row) => (
-            <LaterRow
-              key={row.order.id}
-              row={row}
-              data={data}
-              onOpen={onOpen}
-            />
-          ))}
-        </Section>
+        <HomeSection
+          title={t("mobile.work-orders.TodayScreen.TodayScreen.later")}
+        >
+          <Panel>
+            {later.map((row) => (
+              <LaterRow
+                key={row.order.id}
+                row={row}
+                data={data}
+                onOpen={onOpen}
+              />
+            ))}
+          </Panel>
+        </HomeSection>
       ) : null}
       {done.length > 0 ? (
-        <Section
+        <HomeSection
           title={
             shift && !shift.active
               ? t("mobile.work-orders.TodayScreen.lastShift", {
@@ -316,10 +324,17 @@ export function TodayScreen({
                 })
           }
         >
-          {done.map((row) => (
-            <DoneRow key={row.order.id} row={row} data={data} onOpen={onOpen} />
-          ))}
-        </Section>
+          <Panel>
+            {done.map((row) => (
+              <DoneRow
+                key={row.order.id}
+                row={row}
+                data={data}
+                onOpen={onOpen}
+              />
+            ))}
+          </Panel>
+        </HomeSection>
       ) : null}
       {onSpotRowShows({
         onTheSpot: source.onTheSpot !== undefined,
@@ -815,25 +830,6 @@ function MoreButton({
   );
 }
 
-/** A quiet heading over its card of rows (Later today, Done today). */
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  const { colors, type } = useShell();
-  return (
-    <View style={styles.section}>
-      <HumText
-        type="body"
-        text={{ ...type.status, fontWeight: "600" }}
-        color={colors.textSecondary}
-        accessibilityRole="header"
-        style={styles.groupTitle}
-      >
-        {title}
-      </HumText>
-      <Panel>{children}</Panel>
-    </View>
-  );
-}
-
 /**
  * A `Later today` row: the work list's row with the start time, or the planned
  * time, where that has the finish day. A held row says why, who and since when
@@ -1009,8 +1005,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.sm,
   },
-  section: { gap: spacing.sm },
-  groupTitle: { paddingHorizontal: spacing.unit },
   block: { borderRadius: phoneSizes.card.radius },
   plate: {
     borderRadius: phoneSizes.panel.radius,

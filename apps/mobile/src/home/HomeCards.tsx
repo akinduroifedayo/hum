@@ -1,9 +1,6 @@
-// Copyright (c) 2026 Mertcan Dundar Esmergul (BoardUI)
-// MIT License, see https://github.com/BoardUI/boardui/blob/c87984b/LICENSE
 import { t } from "@hum/i18n/mobile";
 import {
   type Backlog,
-  backlogCopy,
   backlogJudgement,
   backlogLabourText,
   backlogMissingText,
@@ -12,13 +9,14 @@ import {
   backlogTargetLines,
   backlogTargetText,
   type PmComplianceAnswer,
-  type Priority,
   spokenText,
 } from "@hum/session";
-import { nativeLift, radius, spacing } from "@hum/tokens";
+import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import { type ReactNode, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Segments } from "../asset-types/ui";
+import { ChartLegend } from "../charts/ChartPlot";
+import { CycleTimeline } from "../pm-compliance/CycleTimeline";
 import {
   complianceCopy,
   homeDetail,
@@ -26,408 +24,212 @@ import {
   targetText,
 } from "../pm-compliance/copy.ts";
 import { StateLine } from "../pm-compliance/PmComplianceScreens";
-import { Icon, type IconName } from "../shell/icons";
-import {
-  largeTextScale,
-  recordTextMaxScale,
-  touchTarget,
-} from "../shell/layout.ts";
+import { buttonLook } from "../primitives";
+import { Icon } from "../shell/icons";
+import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
+import { Panel, PanelRow } from "../work-orders/blocks";
 import { unbroken } from "../work-orders/model.ts";
+import { ThirdItems } from "../work-orders/WorkOrderRow";
 import {
-  AGE_BARS,
-  type AgedJob,
+  type AgeRow,
+  ageRows,
   type BacklogAges,
-  backlogLevels,
-  barShare,
-  complianceTiles,
-  isUrgent,
+  type BacklogSplit,
+  type HomeAge,
+  listedBacklog,
   OLDEST_SHOWN,
-  tileRows,
+  splitBacklog,
 } from "./backlog-ages.ts";
+import {
+  CardBody,
+  Definition,
+  Figure,
+  HomeCard,
+  HomeLink,
+  HomeRow,
+  HomeSection,
+} from "./HomeParts";
 import type { ReviewRow } from "./role-today.ts";
-
-const BAR_AREA = 112;
-const TILES_ACROSS = 10;
-
-export function HomeCard({
-  title,
-  count,
-  lifted = false,
-  children,
-}: {
-  title: string;
-  count?: number;
-  lifted?: boolean;
-  children?: ReactNode;
-}) {
-  const { colors, platform, scheme } = useShell();
-  return (
-    <View
-      style={[
-        styles.card,
-        { backgroundColor: colors.surface, borderColor: colors.hairline },
-        lifted && nativeLift(platform, scheme),
-      ]}
-    >
-      <View style={styles.heading}>
-        <HumText
-          type="title-section"
-          color={colors.textPrimary}
-          accessibilityRole="header"
-          accessibilityLabel={spokenText(
-            count === undefined ? undefined : `${title}, ${count}`,
-          )}
-          style={styles.shrink}
-        >
-          {title}
-        </HumText>
-        {count === undefined ? null : (
-          <View
-            accessible={false}
-            importantForAccessibility="no-hide-descendants"
-            style={[styles.count, { backgroundColor: colors.focus }]}
-          >
-            <HumText
-              type="pill"
-              color={scheme === "dark" ? colors.canvas : colors.textOnFill}
-              accessible={false}
-            >
-              {String(count)}
-            </HumText>
-          </View>
-        )}
-      </View>
-      {children}
-    </View>
-  );
-}
-
-export function HomeLink({
-  label,
-  spoken = label,
-  icon,
-  expanded,
-  onPress,
-}: {
-  label: string;
-  /** The accessible name, where the words shown need their row's. */
-  spoken?: string;
-  icon?: IconName | undefined;
-  expanded?: boolean;
-  onPress: () => void;
-}) {
-  const { colors, platform } = useShell();
-  return (
-    <Press
-      label={spoken}
-      state={expanded === undefined ? undefined : { expanded }}
-      onPress={onPress}
-      style={[styles.link, { minHeight: touchTarget[platform].size }]}
-    >
-      {icon ? <Icon name={icon} size={16} color={colors.focus} /> : null}
-      <HumText
-        type="body"
-        color={colors.focus}
-        style={[styles.strong, styles.shrink]}
-      >
-        {label}
-      </HumText>
-      {icon || expanded !== undefined ? null : (
-        <Icon name="chevron-right" size={14} color={colors.focus} />
-      )}
-    </Press>
-  );
-}
-
-function Definition({ measure, text }: { measure: string; text: string }) {
-  const { colors } = useShell();
-  const [open, setOpen] = useState(false);
-  return (
-    <View>
-      <HomeLink
-        label={backlogCopy.howCounted}
-        spoken={`${measure}, ${backlogCopy.howCounted}`}
-        expanded={open}
-        onPress={() => setOpen(!open)}
-      />
-      {open ? (
-        <HumText type="body" color={colors.textSecondary}>
-          {text}
-        </HumText>
-      ) : null}
-    </View>
-  );
-}
-
-/** A work order's code in its bordered tag. */
-export function CodeTag({ code }: { code: string }) {
-  const { colors } = useShell();
-  return (
-    <View style={[styles.tag, { borderColor: colors.hairlineStrong }]}>
-      <View style={[styles.dot, { backgroundColor: colors.textMuted }]} />
-      <HumText
-        type="meta"
-        mono
-        color={colors.textPrimary}
-        maxScale={recordTextMaxScale}
-        style={styles.shrink}
-      >
-        {unbroken(code)}
-      </HumText>
-    </View>
-  );
-}
-
-function Reading({ value, text }: { value: string; text: string }) {
-  const { colors } = useShell();
-  return (
-    <View
-      accessible
-      accessibilityLabel={spokenText(`${value} ${text}`)}
-      style={styles.reading}
-    >
-      <HumText
-        type="large-title"
-        color={colors.textPrimary}
-        style={styles.tabular}
-      >
-        {value}
-      </HumText>
-      <HumText type="body" color={colors.textSecondary} style={styles.shrink}>
-        {text}
-      </HumText>
-    </View>
-  );
-}
 
 export function ReviewCard({
   rows,
-  lifted,
+  filled,
   onOpen,
 }: {
   rows: readonly ReviewRow[];
-  lifted: boolean;
+  /** The first `Review` is Home's one filled button. */
+  filled: boolean;
   onOpen: (id: string) => void;
 }) {
   return (
-    <HomeCard
-      title={t("mobile.home.m5.review.title")}
-      count={rows.length}
-      lifted={lifted}
-    >
-      <View>
-        {rows.map((row, index) => (
+    <HomeSection title={t("mobile.home.m5.review.title")} count={rows.length}>
+      <Panel>
+        {rows.map((row, at) => (
           <ReviewItem
             key={row.id}
             row={row}
-            first={index === 0}
+            filled={filled && at === 0}
             onOpen={onOpen}
           />
         ))}
-      </View>
-    </HomeCard>
+      </Panel>
+    </HomeSection>
   );
 }
 
+/** The whole row is one button, so `Review` is only drawn on it. */
 function ReviewItem({
   row,
-  first,
+  filled,
   onOpen,
 }: {
   row: ReviewRow;
-  first: boolean;
+  filled: boolean;
   onOpen: (id: string) => void;
 }) {
-  const { colors } = useShell();
-  const facts = [
-    row.reason,
+  const { colors, type, fontScale, platform, scheme, motion } = useShell();
+  const large = fontScale >= largeTextScale;
+  const size = [
     backlogPriorityText(row.priority),
     row.estimatedHours === null
       ? null
       : t("mobile.home.m5.hours", { hours: row.estimatedHours }),
-  ]
-    .filter(Boolean)
-    .join(", ");
-  const spoken = [row.code, row.title, row.place, row.owner, facts]
-    .filter(Boolean)
-    .join(", ");
+  ].filter((part): part is string => part !== null);
+  const place = [row.code, row.place, row.owner].filter(Boolean);
+  const spoken = [
+    row.code,
+    row.title,
+    row.place,
+    row.owner,
+    row.reason,
+    ...size,
+  ].filter(Boolean);
+  const { backgroundColor, borderColor, color } = buttonLook(
+    colors,
+    scheme,
+    filled ? "primary" : "secondary",
+    "default",
+    motion,
+  );
   return (
-    <Press
-      label={t("mobile.home.m5.review.spoken", { job: spoken })}
+    <PanelRow
+      label={t("mobile.home.m5.review.spoken", { job: spoken.join(", ") })}
       onPress={() => onOpen(row.id)}
-      style={[
-        styles.review,
-        !first && styles.divided,
-        { borderColor: colors.hairline },
-      ]}
+      style={large ? styles.stacked : undefined}
     >
-      <HumText type="row-title" color={colors.textPrimary}>
-        {unbroken(row.title)}
-      </HumText>
-      <View style={styles.meta}>
-        <CodeTag code={row.code} />
-        {row.place ? (
-          <HumText
-            type="meta"
-            color={colors.textSecondary}
-            style={styles.shrink}
-          >
-            {row.place}
-          </HumText>
-        ) : null}
+      <View style={large ? styles.words : [styles.words, styles.fill]}>
+        <HumText
+          type="body-large"
+          text={type.rowTitle}
+          color={colors.textPrimary}
+          lines={{ normal: 2, large: "wrap" }}
+        >
+          {unbroken(row.title)}
+        </HumText>
+        <HumText
+          type="body"
+          text={type.rowMeta}
+          color={colors.textSecondary}
+          lines={{ normal: 2, large: "wrap" }}
+        >
+          {place.join(" · ")}
+        </HumText>
+        <ThirdItems
+          items={[
+            {
+              key: "check",
+              icon: row.reasonIcon,
+              label: row.reason,
+              tone: "strong",
+            },
+            { key: "plan", label: size.join(" · "), tone: "quiet" },
+          ]}
+        />
       </View>
-      <View style={styles.reviewFoot}>
-        <View style={styles.reviewFacts}>
-          {row.owner ? (
-            <HumText type="meta" color={colors.textPrimary}>
-              {row.owner}
-            </HumText>
-          ) : null}
-          <HumText type="meta" color={colors.textSecondary}>
-            {facts}
-          </HumText>
-        </View>
-        <View style={[styles.reviewGo, { backgroundColor: colors.focusBg }]}>
-          <HumText type="body" color={colors.focus} style={styles.strong}>
-            {t("mobile.home.m5.review.action")}
-          </HumText>
-          <Icon name="chevron-right" size={14} color={colors.focus} />
-        </View>
+      <View
+        style={[
+          styles.review,
+          {
+            minHeight: touchTarget[platform].size,
+            borderRadius: phoneSizes.check.buttonRadius,
+            backgroundColor,
+            borderColor,
+          },
+        ]}
+      >
+        <HumText type="body" text={type.barButton} color={color}>
+          {t("mobile.home.m5.review.action")}
+        </HumText>
       </View>
-    </Press>
+    </PanelRow>
   );
 }
 
 export function ComplianceCard({
-  site,
-  definition,
+  answer,
   period,
   tone,
-  lifted,
   onOpen,
   notes,
 }: {
-  site: PmComplianceAnswer["site"];
-  definition: PmComplianceAnswer["definition"];
+  answer: PmComplianceAnswer;
   period: string | null;
   tone: "amber" | "clear" | null;
-  lifted: boolean;
   onOpen: () => void;
   notes: ReactNode;
 }) {
-  const { colors } = useShell();
-  const onTime = site.counts.on_time;
+  const { colors, type } = useShell();
+  const { site, definition, periods, range } = answer;
   return (
-    <HomeCard title={complianceCopy.title} lifted={lifted}>
+    <HomeCard title={complianceCopy.title}>
       {site.rate === null ? (
         <HumText type="body" color={colors.textSecondary}>
           {complianceCopy.nothingDue}
         </HumText>
       ) : (
-        <>
-          <Reading value={rateText(site.rate)} text={homeDetail(site)} />
-          <Tiles onTime={onTime} due={site.due} />
-          <View style={styles.key}>
-            <KeyItem
-              met
-              text={t("mobile.home.m5.pm.onTime", { count: onTime })}
-            />
-            <KeyItem
-              met={false}
-              text={t("mobile.home.m5.pm.notOnTime", {
-                count: site.due - onTime,
-              })}
-            />
-          </View>
-        </>
+        <Figure value={rateText(site.rate)} text={homeDetail(site)} />
       )}
       {period ? (
-        <HumText type="meta" color={colors.textSecondary}>
+        <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
           {period}
         </HumText>
       ) : null}
       {site.target === null ? null : (
-        <HumText type="body" color={colors.textSecondary}>
+        <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
           {targetText(site.target)}
         </HumText>
       )}
       <StateLine state={site.state} tone={tone} />
-      <Definition
-        measure={complianceCopy.title}
-        text={[definition.metric, definition.target, definition.route]
-          .filter(Boolean)
-          .join(" ")}
-      />
-      <HomeLink label={complianceCopy.openReport} onPress={onOpen} />
+      {periods && periods.length > 0 && site.due > 0 ? (
+        <CycleTimeline periods={periods} today={range.today} open={onOpen} />
+      ) : null}
+      <View>
+        <Definition
+          measure={complianceCopy.title}
+          text={[definition.metric, definition.target, definition.route]
+            .filter(Boolean)
+            .join(" ")}
+        />
+        <HomeLink label={complianceCopy.openReport} onPress={onOpen} />
+      </View>
       {notes}
     </HomeCard>
   );
 }
 
-/** The counts are said in words beside it, so a screen reader skips the drawing. */
-function Tiles({ onTime, due }: { onTime: number; due: number }) {
-  const { colors } = useShell();
-  const tiles = complianceTiles(onTime, due);
-  const on = { backgroundColor: colors.focus, borderColor: colors.focus };
-  const off = { borderColor: colors.textMuted };
-  const rows = tiles && tileRows(tiles, TILES_ACROSS);
-  return (
-    <View
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={styles.tiles}
-    >
-      {rows ? (
-        rows.map((row) => (
-          <View key={row.id} style={styles.tileRow}>
-            {row.cells.map(({ id, met }) => (
-              <View
-                key={id}
-                style={[
-                  styles.tile,
-                  met === null ? styles.noTile : met ? on : off,
-                ]}
-              />
-            ))}
-          </View>
-        ))
-      ) : (
-        <View style={styles.tileRow}>
-          {onTime > 0 ? (
-            <View style={[styles.tile, on, { flexGrow: onTime }]} />
-          ) : null}
-          {due > onTime ? (
-            <View style={[styles.tile, off, { flexGrow: due - onTime }]} />
-          ) : null}
-        </View>
-      )}
-    </View>
-  );
-}
-
-function KeyItem({ met, text }: { met: boolean; text: string }) {
-  const { colors } = useShell();
-  return (
-    <View style={styles.keyItem}>
-      <Icon
-        name={met ? "check" : "clock"}
-        size={16}
-        color={met ? colors.focus : colors.textSecondary}
-      />
-      <HumText type="meta" color={colors.textSecondary} style={styles.shrink}>
-        {text}
-      </HumText>
-    </View>
-  );
+function ageText({ from, to }: AgeRow["age"]): string {
+  if (to === null) return t("mobile.home.m5.age.over", { count: from - 1 });
+  return from === 0
+    ? t("mobile.home.m5.age.upTo", { count: to })
+    : t("mobile.home.m5.age.between", { from, to });
 }
 
 export function BacklogCard({
   answer,
   ages,
   before = null,
-  lifted = false,
-  neutral = false,
+  tinted = true,
   onOpenWorkOrder,
   onOpenBacklog,
   onAsk,
@@ -437,26 +239,25 @@ export function BacklogCard({
   ages: BacklogAges;
   /** The count Hum recorded for the date it compares with, when it has one. */
   before?: number | null;
-  lifted?: boolean;
-  /** A miss without its amber: something else leads. */
-  neutral?: boolean;
+  /** False for figures read earlier: a limit's color needs a current read. */
+  tinted?: boolean;
   onOpenWorkOrder: (id: string) => void;
   onOpenBacklog: () => void;
   onAsk?: (() => void) | undefined;
   notes: ReactNode;
 }) {
-  const { colors, fontScale } = useShell();
-  const [level, setLevel] = useState<Priority | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
+  const { colors, type } = useShell();
+  const [split, setSplit] = useState<BacklogSplit>("all");
+  const [chosen, setChosen] = useState<HomeAge | null>(null);
   const [all, setAll] = useState(false);
   const { orders, limits } = answer;
-  const levels = backlogLevels(orders);
-  const filter = levels.some((each) => each.level === level) ? level : null;
-  const jobs = ages.jobs.filter(
-    ({ priority }) => filter === null || priority === filter,
-  );
-  const shown = all ? jobs : jobs.slice(0, OLDEST_SHOWN);
   const count = orders.length;
+  const high = splitBacklog(orders, "high").length;
+  const rows = ages.jobs.length > 0 ? ageRows(ages.jobs, split) : [];
+  const open = rows.find(({ age }) => age.id === chosen);
+  const listed = listedBacklog(ages, split, open?.age.id ?? null);
+  const shown = all ? listed : listed.slice(0, OLDEST_SHOWN);
+  const unknown = splitBacklog(ages.unknown, split).length;
   const change =
     before === null
       ? null
@@ -466,114 +267,169 @@ export function BacklogCard({
           ? t("mobile.home.m5.backlog.up", { before })
           : t("mobile.home.m5.backlog.down", { before });
   return (
-    <HomeCard title={t("mobile.home.m5.backlog.title")} lifted={lifted}>
-      <Reading
-        value={String(count)}
-        text={[t("mobile.home.m5.backlog.open", { count }), change]
-          .filter(Boolean)
-          .join(", ")}
-      />
-      <BacklogLimits orders={orders} limits={limits} neutral={neutral} />
-      <Definition
-        measure={t("mobile.home.m5.backlog.title")}
-        text={answer.definition}
-      />
-      {levels.length > 1 ? (
-        <Segments
-          label={t("mobile.home.m5.backlog.filter")}
-          choices={[
-            {
-              value: "all",
-              label: t("mobile.home.m5.backlog.all", { count }),
-            },
-            ...levels.map((each) => ({
-              value: String(each.level),
-              label: t("mobile.home.m5.backlog.level", {
-                level: backlogPriorityText(each.level),
-                count: each.count,
-              }),
-            })),
-          ]}
-          value={filter === null ? "all" : String(filter)}
-          onChange={(value) => {
-            setLevel(
-              levels.find((each) => String(each.level) === value)?.level ??
-                null,
-            );
-            setSelected(null);
-            setAll(false);
-          }}
-          stackLarge
-        />
-      ) : null}
-      {jobs.length > 0 && fontScale < largeTextScale ? (
-        <AgeBars
-          jobs={jobs}
-          selected={selected}
-          onSelect={(id) => setSelected(id === selected ? null : id)}
-          onOpen={onOpenWorkOrder}
-        />
-      ) : null}
-      {ages.unknown > 0 ? (
-        <HumText type="meta" color={colors.textSecondary}>
-          {t("mobile.home.m5.backlog.unknown", { count: ages.unknown })}
-        </HumText>
-      ) : null}
-      {jobs.length > 0 ? (
-        <View>
-          <HumText
-            type="row-title"
-            color={colors.textPrimary}
-            accessibilityRole="header"
-          >
-            {t("mobile.home.m5.backlog.oldest")}
-          </HumText>
-          {shown.map((job, index) => (
-            <AgedRow
-              key={job.id}
-              job={job}
-              first={index === 0}
-              onOpen={onOpenWorkOrder}
+    <HomeSection title={t("mobile.home.m5.backlog.title")}>
+      <Panel>
+        <CardBody>
+          <Figure
+            value={String(count)}
+            text={[t("mobile.home.m5.backlog.open", { count }), change]
+              .filter(Boolean)
+              .join(", ")}
+          />
+          <BacklogLimits orders={orders} limits={limits} tinted={tinted} />
+          {count > 0 ? (
+            <Segments
+              label={t("mobile.home.m5.backlog.filter")}
+              choices={[
+                {
+                  value: "all",
+                  label: t("mobile.home.m5.backlog.all", { count }),
+                },
+                {
+                  value: "high",
+                  label: t("mobile.home.m5.backlog.high", { count: high }),
+                },
+                {
+                  value: "other",
+                  label: t("mobile.home.m5.backlog.other", {
+                    count: count - high,
+                  }),
+                },
+              ]}
+              value={split}
+              onChange={(next) => {
+                setSplit(next);
+                setAll(false);
+              }}
+              stackLarge
             />
-          ))}
-          {jobs.length > OLDEST_SHOWN ? (
+          ) : null}
+        </CardBody>
+        {rows.length > 0 || unknown > 0 ? (
+          <View style={styles.ages}>
+            {rows.map((row) => (
+              <AgeBar
+                key={row.age.id}
+                row={row}
+                chosen={row === open}
+                onPress={() => {
+                  setChosen(row === open ? null : row.age.id);
+                  setAll(false);
+                }}
+              />
+            ))}
+            {rows.length > 0 ? (
+              <View style={styles.inset}>
+                <ChartLegend
+                  items={[
+                    {
+                      label: t("mobile.home.m5.backlog.keyHigh"),
+                      mark: <Swatch color={colors.dataSeries1} />,
+                    },
+                    {
+                      label: t("mobile.home.m5.backlog.keyOther"),
+                      mark: <Swatch color={colors.dataLastPeriod} />,
+                    },
+                  ]}
+                />
+              </View>
+            ) : null}
+            {unknown > 0 ? (
+              <HumText
+                type="body"
+                text={type.rowMeta}
+                color={colors.textSecondary}
+                style={styles.inset}
+              >
+                {t("mobile.home.m5.backlog.unknown", { count: unknown })}
+              </HumText>
+            ) : null}
+          </View>
+        ) : null}
+        {count > 0 ? (
+          <View style={styles.listHead}>
+            <HumText
+              type="body"
+              text={{ ...type.status, fontWeight: "600" }}
+              color={colors.textSecondary}
+              accessibilityRole="header"
+            >
+              {open ? ageText(open.age) : t("mobile.home.m5.backlog.oldest")}
+            </HumText>
+            {listed.length === 0 ? (
+              <HumText
+                type="body"
+                text={type.rowMeta}
+                color={colors.textSecondary}
+              >
+                {t("mobile.home.m5.backlog.none")}
+              </HumText>
+            ) : null}
+          </View>
+        ) : null}
+        {shown.map((job) => {
+          const age =
+            job.days === null
+              ? null
+              : t("mobile.home.m5.days", { count: job.days });
+          return (
+            <HomeRow
+              key={job.id}
+              label={[job.code, job.title, job.asset, age]
+                .filter(Boolean)
+                .join(", ")}
+              title={job.title}
+              aside={age}
+              where={[job.code, job.asset].filter(Boolean).join(" · ")}
+              onPress={() => onOpenWorkOrder(job.id)}
+            />
+          );
+        })}
+        {listed.length > OLDEST_SHOWN ? (
+          <View style={styles.inset}>
             <HomeLink
               label={
                 all
                   ? t("mobile.home.m5.backlog.fewer")
-                  : t("mobile.home.m5.backlog.showAll", { count: jobs.length })
+                  : t("mobile.home.m5.backlog.showAll", {
+                      count: listed.length,
+                    })
               }
               expanded={all}
               onPress={() => setAll(!all)}
             />
-          ) : null}
-        </View>
-      ) : null}
-      <View>
-        {onAsk ? (
-          <HomeLink
-            icon="comment"
-            label={t("mobile.home.m5.backlog.ask")}
-            onPress={onAsk}
-          />
+          </View>
         ) : null}
-        <HomeLink
-          label={t("mobile.home.m5.backlog.report")}
-          onPress={onOpenBacklog}
-        />
-      </View>
-      {notes}
-    </HomeCard>
+        <View style={styles.links}>
+          <Definition
+            measure={t("mobile.home.m5.backlog.title")}
+            text={answer.definition}
+          />
+          {onAsk ? (
+            <HomeLink
+              icon="comment"
+              label={t("mobile.home.m5.backlog.ask")}
+              onPress={onAsk}
+            />
+          ) : null}
+          <HomeLink
+            label={t("mobile.home.m5.backlog.report")}
+            onPress={onOpenBacklog}
+          />
+          {notes}
+        </View>
+      </Panel>
+    </HomeSection>
   );
 }
 
 /** Both limits and their states, whatever is filtered below them. */
-function BacklogLimits({
+export function BacklogLimits({
   orders,
   limits,
-  neutral,
-}: Pick<Backlog, "orders" | "limits"> & { neutral: boolean }) {
-  const { colors } = useShell();
+  tinted = true,
+}: Pick<Backlog, "orders" | "limits"> & { tinted?: boolean }) {
+  const { colors, type } = useShell();
   const missing = backlogShown(orders, true).length > 0;
   const hours = [
     backlogLabourText(orders),
@@ -584,332 +440,152 @@ function BacklogLimits({
   );
   return (
     <View style={styles.limits}>
-      {lines.map((line) => (
-        <View key={line.measure} style={styles.keyItem}>
-          {line.tone ? (
-            <Icon
-              name={line.tone === "amber" ? "warning" : "check"}
-              size={16}
-              color={
-                line.tone !== "amber"
-                  ? colors.clearText
-                  : neutral
-                    ? colors.textSecondary
-                    : colors.amberText
-              }
-            />
-          ) : null}
-          <HumText
-            type="body"
-            color={
-              line.tone === "amber" && !neutral
-                ? colors.amberText
-                : colors.textSecondary
-            }
-            style={styles.shrink}
-          >
-            {[
-              ...(line.measure === "hours" ? hours : [line.label]),
-              backlogTargetText(line),
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </HumText>
-        </View>
-      ))}
+      {lines.map((line) => {
+        const amber = line.tone === "amber";
+        const color = amber && tinted ? colors.amberText : colors.textSecondary;
+        return (
+          <View key={line.measure} style={styles.limit}>
+            {line.tone ? (
+              <Icon
+                name={amber ? "warning" : "check"}
+                size={iconSize.small}
+                color={amber || !tinted ? color : colors.clearText}
+              />
+            ) : null}
+            <HumText
+              type="body"
+              text={type.rowMeta}
+              color={color}
+              style={styles.shrink}
+            >
+              {[
+                ...(line.measure === "hours" ? hours : [line.label]),
+                backlogTargetText(line),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </HumText>
+          </View>
+        );
+      })}
     </View>
   );
 }
 
-function AgeBars({
-  jobs,
-  selected,
-  onSelect,
-  onOpen,
+/** One age: its bar, its exact count, and a press that lists its work orders. */
+function AgeBar({
+  row: { age, jobs, highShare, otherShare },
+  chosen,
+  onPress,
 }: {
-  jobs: readonly AgedJob[];
-  selected: string | null;
-  onSelect: (id: string) => void;
-  onOpen: (id: string) => void;
+  row: AgeRow;
+  chosen: boolean;
+  onPress: () => void;
 }) {
-  const { colors, platform } = useShell();
-  const bars = jobs.slice(0, AGE_BARS);
-  const oldest = bars[0]?.days ?? 0;
-  const newest = bars.at(-1)?.days ?? 0;
-  const active = bars.find(({ id }) => id === selected);
-  const target = touchTarget[platform].size;
-  return (
-    <View style={styles.ages}>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        accessibilityLabel={spokenText(t("mobile.home.m5.backlog.chart"))}
-        contentContainerStyle={styles.bars}
-      >
-        {bars.map((job) => {
-          const chosen = job.id === active?.id;
-          return (
-            <Press
-              key={job.id}
-              label={[
-                job.code,
-                job.title,
-                backlogPriorityText(job.priority),
-                t("mobile.home.m5.backlog.openFor", { count: job.days }),
-              ].join(", ")}
-              state={{ selected: chosen }}
-              onPress={() => onSelect(job.id)}
-              style={[styles.barPress, { width: target, height: BAR_AREA }]}
-            >
-              <View
-                style={[
-                  styles.bar,
-                  {
-                    height: Math.round(BAR_AREA * barShare(job.days, oldest)),
-                    backgroundColor: isUrgent(job.priority)
-                      ? colors.focus
-                      : colors.focusBg,
-                    borderColor: colors.focus,
-                    opacity: active && !chosen ? 0.35 : 1,
-                  },
-                ]}
-              />
-            </Press>
-          );
-        })}
-      </ScrollView>
-      {active ? (
-        <Press
-          label={t("mobile.home.m5.backlog.openJob", {
-            job: `${active.code}, ${active.title}`,
-          })}
-          onPress={() => onOpen(active.id)}
-          style={[
-            styles.readout,
-            { minHeight: target, backgroundColor: colors.focusBg },
-          ]}
-        >
-          <HumText type="body" color={colors.focus} style={styles.strong}>
-            {t("mobile.home.m5.days", { count: active.days })}
-          </HumText>
-          <HumText type="body" color={colors.textPrimary} style={styles.fill}>
-            {unbroken(active.title)}
-          </HumText>
-          <Icon name="chevron-right" size={14} color={colors.focus} />
-        </Press>
-      ) : (
-        <View style={styles.range}>
-          <HumText type="meta" color={colors.textSecondary}>
-            {t("mobile.home.m5.backlog.openFor", { count: oldest })}
-          </HumText>
-          {bars.length > 1 ? (
-            <HumText type="meta" color={colors.textSecondary}>
-              {t("mobile.home.m5.backlog.openFor", { count: newest })}
-            </HumText>
-          ) : null}
-        </View>
-      )}
-      <View style={styles.key}>
-        <Swatch urgent text={t("mobile.home.m5.backlog.urgent")} />
-        <Swatch urgent={false} text={t("mobile.home.m5.backlog.normal")} />
-      </View>
-      {jobs.length > bars.length ? (
-        <HumText type="meta" color={colors.textSecondary}>
-          {t("mobile.home.m5.backlog.barsShown", {
-            shown: bars.length,
-            total: jobs.length,
-          })}
-        </HumText>
+  const { colors, type, fontScale, platform } = useShell();
+  const large = fontScale >= largeTextScale;
+  const name = ageText(age);
+  const count = String(jobs.length);
+  const bar = (
+    <View style={large ? styles.barUnder : styles.bar}>
+      {highShare > 0 ? (
+        <View
+          style={{
+            width: `${highShare * 100}%`,
+            backgroundColor: colors.dataSeries1,
+          }}
+        />
+      ) : null}
+      {otherShare > 0 ? (
+        <View
+          style={{
+            width: `${otherShare * 100}%`,
+            backgroundColor: colors.dataLastPeriod,
+          }}
+        />
       ) : null}
     </View>
   );
-}
-
-function Swatch({ urgent, text }: { urgent: boolean; text: string }) {
-  const { colors } = useShell();
-  return (
-    <View style={styles.keyItem}>
-      <View
-        style={[
-          styles.swatch,
-          {
-            borderColor: colors.focus,
-            backgroundColor: urgent ? colors.focus : colors.focusBg,
-          },
-        ]}
-      />
-      <HumText type="meta" color={colors.textSecondary} style={styles.shrink}>
-        {text}
-      </HumText>
-    </View>
-  );
-}
-
-function AgedRow({
-  job,
-  first,
-  onOpen,
-}: {
-  job: AgedJob;
-  first: boolean;
-  onOpen: (id: string) => void;
-}) {
-  const { colors } = useShell();
-  const age = t("mobile.home.m5.days", { count: job.days });
   return (
     <Press
-      label={[job.code, job.title, job.asset, age].filter(Boolean).join(", ")}
-      onPress={() => onOpen(job.id)}
+      label={spokenText(
+        `${name}, ${jobs.length} ${t("mobile.home.m5.backlog.open", {
+          count: jobs.length,
+        })}`,
+      )}
+      state={{ selected: chosen }}
+      onPress={onPress}
       style={[
-        styles.aged,
-        !first && styles.divided,
-        { borderColor: colors.hairline },
+        styles.age,
+        { minHeight: touchTarget[platform].size },
+        chosen && { backgroundColor: colors.focusBg },
       ]}
+      pressedStyle={{ backgroundColor: colors.surfaceElevated }}
     >
-      <View style={styles.agedText}>
-        <HumText type="row-title" color={colors.textPrimary}>
-          {unbroken(job.title)}
+      <View style={styles.ageLine}>
+        <HumText
+          type="body"
+          text={type.rowMeta}
+          color={colors.textPrimary}
+          style={large ? styles.fill : styles.ageName}
+        >
+          {name}
         </HumText>
-        <View style={styles.meta}>
-          <CodeTag code={job.code} />
-          {job.asset ? (
-            <HumText
-              type="meta"
-              color={colors.textSecondary}
-              style={styles.shrink}
-            >
-              {job.asset}
-            </HumText>
-          ) : null}
-        </View>
+        {large ? null : bar}
+        <HumText
+          type="body"
+          text={{ ...type.rowMeta, fontWeight: "600" }}
+          tabular
+          color={colors.textPrimary}
+          style={styles.ageCount}
+        >
+          {count}
+        </HumText>
       </View>
-      <HumText type="meta" color={colors.textSecondary} style={styles.tabular}>
-        {age}
-      </HumText>
-      <Icon name="chevron-right" size={14} color={colors.textSecondary} />
+      {large ? bar : null}
     </Press>
   );
+}
+
+function Swatch({ color }: { color: string }) {
+  return <View style={[styles.swatch, { backgroundColor: color }]} />;
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   shrink: { flexShrink: 1 },
-  strong: { fontWeight: "600" },
-  tabular: { fontVariant: ["tabular-nums"] },
-  card: {
-    borderRadius: radius.sheet,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: spacing.lg,
-    gap: spacing.md,
-  },
-  heading: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  count: {
-    minWidth: 22,
-    minHeight: 22,
-    paddingHorizontal: spacing.unit,
-    borderRadius: radius.pill,
+  stacked: { flexDirection: "column", alignItems: "stretch" },
+  words: { gap: 2 },
+  review: {
     alignItems: "center",
     justifyContent: "center",
-  },
-  link: {
-    flexDirection: "row",
-    alignItems: "center",
-    alignSelf: "flex-start",
-    gap: spacing.sm,
-  },
-  tag: {
-    flexDirection: "row",
-    alignItems: "center",
-    flexShrink: 1,
-    gap: spacing.unit,
     borderWidth: 1,
-    borderRadius: radius.tag,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-  },
-  dot: { width: 5, height: 5, borderRadius: radius.pill },
-  reading: {
-    flexDirection: "row",
-    alignItems: "baseline",
-    flexWrap: "wrap",
-    columnGap: spacing.sm,
-  },
-  divided: { borderTopWidth: StyleSheet.hairlineWidth },
-  review: { gap: spacing.sm, paddingVertical: spacing.md },
-  meta: {
-    flexDirection: "row",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: spacing.sm,
-  },
-  reviewFoot: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    flexWrap: "wrap",
-    gap: spacing.sm,
-  },
-  reviewFacts: { flexShrink: 1, gap: 2 },
-  reviewGo: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.unit,
-    minHeight: 40,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.md,
-  },
-  tiles: { gap: 5 },
-  tileRow: { flexDirection: "row", gap: 5 },
-  tile: {
-    flexGrow: 1,
-    flexShrink: 1,
-    width: 1,
-    height: 24,
-    borderWidth: 1.5,
-    borderRadius: radius.tag,
-  },
-  noTile: { opacity: 0 },
-  key: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    columnGap: spacing.lg,
-    rowGap: spacing.unit,
-  },
-  keyItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    flexShrink: 1,
-    gap: spacing.unit,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
   },
   limits: { gap: spacing.unit },
-  ages: { gap: spacing.sm },
-  bars: { alignItems: "flex-end" },
-  barPress: { alignItems: "center", justifyContent: "flex-end" },
-  bar: {
-    width: 28,
-    borderWidth: 1,
-    borderRadius: radius.xs,
-  },
-  range: { flexDirection: "row", justifyContent: "space-between" },
-  readout: {
-    flexDirection: "row",
-    alignItems: "center",
+  limit: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm },
+  ages: { paddingVertical: spacing.sm, gap: spacing.unit },
+  inset: { paddingHorizontal: phoneSizes.panel.padding },
+  age: {
+    justifyContent: "center",
     gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.md,
+    paddingHorizontal: phoneSizes.panel.padding,
+    paddingVertical: spacing.sm,
   },
-  swatch: {
-    width: 12,
-    height: 12,
-    borderWidth: 1,
-    borderRadius: radius.xs,
-  },
-  aged: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    minHeight: 60,
+  ageLine: { flexDirection: "row", alignItems: "center", gap: spacing.md },
+  ageName: { width: "38%" },
+  ageCount: { minWidth: 28, textAlign: "right" },
+  bar: { flex: 1, flexDirection: "row", height: 8 },
+  barUnder: { flexDirection: "row", height: 8 },
+  swatch: { width: 10, height: 10 },
+  listHead: {
+    paddingHorizontal: phoneSizes.panel.padding,
     paddingVertical: spacing.md,
+    gap: spacing.unit,
   },
-  agedText: { flex: 1, gap: spacing.unit },
+  links: {
+    paddingHorizontal: phoneSizes.panel.padding,
+    paddingVertical: spacing.sm,
+  },
 });

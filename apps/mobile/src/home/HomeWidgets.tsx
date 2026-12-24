@@ -36,7 +36,7 @@ import {
   type WidgetFace,
   widgetFace,
 } from "./figures.ts";
-import { HomeCard, HomeLink } from "./HomeCards";
+import { HomeCard, HomeLink } from "./HomeParts";
 import type { PhoneHome } from "./phone-home.ts";
 import { showsOwnHome } from "./start.ts";
 

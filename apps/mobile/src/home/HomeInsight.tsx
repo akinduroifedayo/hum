@@ -13,7 +13,7 @@ import { StyleSheet, View } from "react-native";
 import { TextButton } from "../auth/ui";
 import type { BacklogRange } from "../backlog/api.ts";
 import { HumText, useShell } from "../shell/ui";
-import { HomeCard, HomeLink } from "./HomeCards";
+import { HomeCard, HomeLink } from "./HomeParts";
 import { Line } from "./HomeWidgets";
 import { homeInsightView } from "./insight.ts";
 import type { PhoneHome } from "./phone-home.ts";

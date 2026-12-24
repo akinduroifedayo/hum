@@ -28,9 +28,11 @@ import {
   workOrderStatusLabels,
 } from "@hum/session";
 import type { SiteMeasure } from "@hum/session/site-performance";
+import { workOrderStatusIcon } from "@hum/tokens";
 import { complianceCopy, rangeText } from "../pm-compliance/copy.ts";
 import { look, PM_COMPLIANCE_START } from "../pm-compliance/model.ts";
 import type { Slot } from "../pm-compliance/store.ts";
+import type { IconName } from "../shell/icons";
 import {
   codeOf,
   type PhoneSchedule,
@@ -43,7 +45,7 @@ import { blockedText } from "./stores.ts";
 
 // Today by role (#861, DESIGN.md *Phone Today by role*): one place decides
 // which groups a person's Home shows, in what order, in what state, and
-// which one may lift, from data and permissions the phone already holds.
+// which one leads, from data and permissions the phone already holds.
 // The screen draws each group from its `kind`; nothing here draws.
 
 /** The duties with their own Today. A role name never grants a section. */
@@ -124,9 +126,13 @@ export interface WorkRow {
   id: string;
   code: string;
   title: string;
-  /** Time, then reason (affected rows) or time alone (later work). */
-  meta: string[];
-  plannedDay?: string;
+  /** Null where another part already says the day. */
+  day: string | null;
+  time: string | null;
+  /** Its status or place. */
+  facts: string[];
+  /** Why it can't start: late, on hold, or the checks still open. */
+  waits: string[];
   label: string;
 }
 
@@ -140,6 +146,7 @@ export interface WeekView {
   /** `Friday · 2 of 6 not ready`, one per day that has any. */
   exceptions: string[];
   earlier: WorkRow[];
+  /** This week's late or not ready work, soonest day first. */
   affected: WorkRow[];
   /** Later work this week, by day. */
   later: { day: string; label: string; rows: WorkRow[] }[];
@@ -151,6 +158,7 @@ export interface RequestRow {
   description: string;
   state: SiteRequest["state"];
   stateText: string;
+  stateIcon: IconName;
   date: string;
   /** `Work order status: Scheduled`, or a Rejected request's public reason. */
   extra: string | null;
@@ -170,6 +178,7 @@ export interface ReviewRow {
   code: string;
   title: string;
   reason: string;
+  reasonIcon: IconName;
   label: string;
   /** Where the work is, when the shell names it. */
   place: string | null;
@@ -189,7 +198,7 @@ export type RoleSection =
       staleSince: string | null;
     }
   /** The Manager's largest miss, where no group below already draws it. */
-  | { kind: "siteLead"; measure: SiteMeasure; lifted: boolean }
+  | { kind: "siteLead"; measure: SiteMeasure }
   | { kind: "week"; state: SectionState; week: WeekView | null }
   | {
       kind: "requests";
@@ -203,17 +212,16 @@ export type RoleSection =
   | {
       kind: "review";
       state: SectionState;
-      title: string;
       rows: ReviewRow[];
       quiet: string | null;
-      lifted: boolean;
+      /** The first `Review` is Home's filled button: no plate above has one. */
+      filled: boolean;
     }
   | {
       kind: "pmCompliance";
       state: SectionState;
       answer: PmComplianceAnswer | null;
       savedAt: number | null;
-      lifted: boolean;
       tone: "amber" | "clear" | null;
       note: "offline" | "failed" | null;
       period: string | null;
@@ -226,9 +234,6 @@ export type RoleSection =
       note: "offline" | "failed" | null;
       /** Null when this phone can't date the jobs, so no chart is drawn. */
       ages: BacklogAges | null;
-      lifted: boolean;
-      /** A miss keeps its words but not its amber: something else leads. */
-      neutral: boolean;
     }
   /** The site's measures not in `above` (drawn there, or refused), then approvals. */
   | { kind: "site"; above: readonly SiteMeasure[] }
@@ -287,7 +292,7 @@ export function contractsIdlePlate({
   );
 }
 
-/** DESIGN.md *One lift at most*, first first. */
+/** What leads Home (DESIGN.md *What leads*), first first. */
 export type LiftKind = "personalWork" | "offTarget" | "stockout" | "approval";
 const liftOrder: readonly LiftKind[] = [
   "personalWork",
@@ -328,6 +333,8 @@ export interface RoleTodayInput {
   };
   /** The #820 plate's work order is in progress. */
   plateInProgress?: boolean;
+  /** The plate has a filled button of its own. */
+  plateFilled?: boolean;
   /** PM compliance at the start range (#523), where the phone reads it. */
   pmCompliance?: Slot<PmComplianceAnswer> | null;
   backlog?: Slot<Backlog> | null;
@@ -397,7 +404,6 @@ const words = {
     }),
   free: t("mobile.home.roleToday.free"),
   unknown: t("mobile.home.roleToday.statusUnavailable"),
-  yourTurn: t("mobile.home.roleToday.yourTurn"),
   noReview: t("mobile.home.roleToday.noReview"),
   needsReview: t("mobile.inbox.copy.inboxCopy.needsReview"),
   lateEntry: t("mobile.inbox.copy.inboxCopy.lateEntry"),
@@ -464,7 +470,7 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
       groups.splice(personal.length > 0 ? 0 : groups.length, 0, {
         kind: "blocked",
       });
-    if (review) groups.push({ ...review, lifted: lift === "approval" });
+    if (review) groups.push(review);
     const panelsDrawIt = groups.length === 1 && !review;
     return {
       key,
@@ -521,6 +527,8 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
       ? (input.pmCompliance ?? null)
       : null;
   const compliance = slot ? complianceOf(slot, input.sync.online) : null;
+  const complianceMisses =
+    compliance?.tone === "amber" && compliance.state === "ready";
   const backlogSlot =
     measured && input.backlog?.status !== "gone"
       ? (input.backlog ?? null)
@@ -551,28 +559,26 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
     siteLead !== null ||
     (led === "backlog"
       ? backlogMisses && backlogSlot?.status === "ok"
-      : compliance?.lifted === true);
+      : complianceMisses);
   const offTarget = site
     ? site.lifts && input.sync.online && leadIsCurrent
-    : compliance?.lifted === true;
-  const reviewMayLift =
+    : complianceMisses;
+  const reviewMayLead =
     !mine.includes("Manager") &&
     review !== null &&
     (compliance !== null || backlogSlot !== null);
   // A Supervisor's jobs to review come before the measures (M5), unless the
   // site group is here to come first.
-  const reviewLeads = reviewMayLift && !showsSite;
-  const reviewLifts = reviewMayLift && review.rows.length > 0;
+  const reviewLeads = reviewMayLead && !showsSite;
+  const reviewWaits = reviewMayLead && review.rows.length > 0;
   const lift = liftOf([
     ...personal,
-    ...(offTarget && !(reviewLeads && reviewLifts)
+    ...(offTarget && !(reviewLeads && reviewWaits)
       ? (["offTarget"] as const)
       : []),
-    ...(reviewLifts ? (["approval"] as const) : []),
+    ...(reviewWaits ? (["approval"] as const) : []),
   ]);
-  const reviews: RoleSection[] = review
-    ? [{ ...review, lifted: lift === "approval" }]
-    : [];
+  const reviews: RoleSection[] = review ? [review] : [];
   if (!reviewLeads) sections.push(...reviews);
   if (mine.includes("Manager") || mine.includes("Storekeeper"))
     sections.push({ kind: "existing" });
@@ -580,33 +586,15 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
     planner || review !== null || sections.some((s) => s.kind === "crew");
   const period = rangeText(PM_COMPLIANCE_START);
   const measures: RoleSection[] = [];
-  if (siteLead)
-    measures.push({
-      kind: "siteLead",
-      measure: siteLead,
-      lifted: lift === "offTarget",
-    });
+  if (siteLead) measures.push({ kind: "siteLead", measure: siteLead });
   if (compliance && siteLead !== "pm_compliance")
-    measures.push({
-      ...compliance,
-      lifted: lift === "offTarget" && led === "pm_compliance",
-      tone:
-        lift === "personalWork" ||
-        (compliance.tone === "amber" && led !== "pm_compliance")
-          ? null
-          : compliance.tone,
-      period: dated ? period : null,
-    });
+    measures.push({ ...compliance, period: dated ? period : null });
   if (backlogSlot && siteLead !== "backlog") {
-    const backlog: RoleSection = {
-      ...backlogOf(backlogSlot, input.sync.online, (answer) =>
-        work && input.sync.syncedAt !== null
-          ? backlogAges(answer.orders, work.orders, today, input.timeZone)
-          : null,
-      ),
-      lifted: lift === "offTarget" && led === "backlog",
-      neutral: lift === "personalWork" || led !== "backlog",
-    };
+    const backlog = backlogOf(backlogSlot, input.sync.online, (answer) =>
+      work && input.sync.syncedAt !== null
+        ? backlogAges(answer.orders, work.orders, today, input.timeZone)
+        : null,
+    );
     if (site?.lead === "backlog") measures.unshift(backlog);
     else measures.push(backlog);
   }
@@ -673,20 +661,17 @@ function complianceOf(
       state: !online ? "unavailable" : failed ? "error" : "loading",
       answer: null,
       savedAt: null,
-      lifted: false,
       tone: null,
       note: null,
       period: null,
     };
   const fresh = online && slot.status === "ok";
-  const shown = look(saved.value.site.state, fresh);
   return {
     kind: "pmCompliance",
     state: fresh ? "ready" : "offline-cached",
     answer: saved.value,
     savedAt: saved.savedAt,
-    lifted: shown.lifted,
-    tone: shown.tone,
+    tone: look(saved.value.site.state, fresh).tone,
     note: !online ? "offline" : failed ? "failed" : null,
     period: null,
   };
@@ -696,7 +681,7 @@ function backlogOf(
   { saved, status }: Slot<Backlog>,
   online: boolean,
   agesOf: (answer: Backlog) => BacklogAges | null,
-): Omit<Extract<RoleSection, { kind: "backlog" }>, "lifted" | "neutral"> {
+): Extract<RoleSection, { kind: "backlog" }> {
   const failed = status === "failed";
   if (!saved)
     return {
@@ -823,16 +808,19 @@ function memberJobs(
   const place = (order: CrewOrder) => placeText([order.asset, order.location]);
   return {
     blocked: blocked.map((each) =>
-      workRow(each.order, [blockedText(each), place(each.order)]),
+      workRow(each.order, {
+        facts: [place(each.order)],
+        waits: [blockedText(each)],
+      }),
     ),
     upcoming: (row?.upcoming ?? [])
       .filter(({ id }) => !stuck.has(id))
       .map((order) =>
-        workRow(
-          order,
-          [order.scheduled_start_time, place(order)],
-          order.scheduled_day ? dayLabel(order.scheduled_day) : undefined,
-        ),
+        workRow(order, {
+          day: order.scheduled_day ? dayLabel(order.scheduled_day) : null,
+          time: order.scheduled_start_time,
+          facts: [place(order)],
+        }),
       ),
   };
 }
@@ -960,15 +948,13 @@ export function weekOf(orders: readonly WorkOrder[], today: string): WeekView {
       short: label.split(" ")[0] ?? label,
       label,
       count: on.length,
-      rows: on
-        .sort(byTime)
-        .map((o) =>
-          workRow(o, [
-            o.scheduled_start_time,
-            workOrderStatusLabels[o.status],
-            reason(o),
-          ]),
-        ),
+      rows: on.sort(byTime).map((o) =>
+        workRow(o, {
+          time: o.scheduled_start_time,
+          facts: [workOrderStatusLabels[o.status]],
+          waits: [reason(o)],
+        }),
+      ),
       notReady,
       today: day === today,
       spoken: [label, String(on.length), exception].filter(Boolean).join(", "),
@@ -982,15 +968,14 @@ export function weekOf(orders: readonly WorkOrder[], today: string): WeekView {
     .filter((o) => inWeek.has(o.scheduled_day ?? "") && (late(o) || unready(o)))
     .sort(byTime);
   const attention = (o: WorkOrder) =>
-    workRow(
-      o,
-      [
-        o.scheduled_start_time,
+    workRow(o, {
+      day: !late(o) && o.scheduled_day ? dayLabel(o.scheduled_day) : null,
+      time: o.scheduled_start_time,
+      waits: [
         late(o) ? words.late(dayLabel(o.scheduled_day ?? today)) : null,
         reason(o),
       ],
-      !late(o) && o.scheduled_day ? dayLabel(o.scheduled_day) : undefined,
-    );
+    });
   const affectedIds = new Set(affected.map((o) => o.id));
   const later = scheduled
     .filter(
@@ -1011,16 +996,10 @@ export function weekOf(orders: readonly WorkOrder[], today: string): WeekView {
     earlier: earlier.map(attention),
     affected: affected.map(attention),
     later: days.flatMap((day) => {
-      const rows = later.filter((o) => o.scheduled_day === day);
-      return rows.length === 0
-        ? []
-        : [
-            {
-              day,
-              label: dayLabel(day),
-              rows: rows.map((o) => workRow(o, [o.scheduled_start_time])),
-            },
-          ];
+      const rows = later
+        .filter((o) => o.scheduled_day === day)
+        .map((o) => workRow(o, { time: o.scheduled_start_time }));
+      return rows.length > 0 ? [{ day, label: dayLabel(day), rows }] : [];
     }),
     quiet:
       earlier.length > 0 || affected.length > 0
@@ -1033,18 +1012,33 @@ export function weekOf(orders: readonly WorkOrder[], today: string): WeekView {
 
 function workRow(
   order: Pick<WorkOrder, "id" | "code" | "title">,
-  meta: (string | null)[],
-  plannedDay?: string,
+  {
+    day = null,
+    time = null,
+    facts = [],
+    waits = [],
+  }: {
+    day?: string | null;
+    time?: string | null;
+    facts?: (string | null)[];
+    waits?: (string | null)[];
+  },
 ): WorkRow {
-  const parts = meta.filter((part): part is string => Boolean(part));
-  const code = codeOf(order);
-  return {
+  const said = (part: string | null): part is string => Boolean(part);
+  const row = {
     id: order.id,
-    code,
+    code: codeOf(order),
     title: order.title,
-    meta: parts,
-    ...(plannedDay ? { plannedDay } : {}),
-    label: [code, order.title, plannedDay, ...parts].filter(Boolean).join(", "),
+    day,
+    time,
+    facts: facts.filter(said),
+    waits: waits.filter(said),
+  };
+  return {
+    ...row,
+    label: [row.code, row.title, day, time, ...row.facts, ...row.waits]
+      .filter(Boolean)
+      .join(", "),
   };
 }
 
@@ -1069,6 +1063,13 @@ export function weekAsChart({
   const column = Math.max(3, String(largest).length) * 9 * fontScale + 8;
   return width / 7 >= column;
 }
+
+const requestIcons: Record<SiteRequest["state"], IconName> = {
+  sent: "status-requested",
+  approved: "status-approved",
+  merged: "link",
+  rejected: "close",
+};
 
 function requestsOf(
   requests: NonNullable<RoleTodayInput["requests"]>,
@@ -1108,6 +1109,7 @@ function requestsOf(
         description: request.description,
         state: request.state,
         stateText,
+        stateIcon: requestIcons[request.state],
         date,
         extra,
         unread: unread.has(request.id),
@@ -1148,7 +1150,11 @@ function requestsOf(
 /** Work this person may close or settle, or null where they may do neither. */
 function reviewSectionOf(
   work: NonNullable<RoleTodayInput["workOrders"]>,
-  { may, sync }: Pick<RoleTodayInput, "may" | "sync">,
+  {
+    may,
+    sync,
+    plateFilled,
+  }: Pick<RoleTodayInput, "may" | "sync" | "plateFilled">,
 ): Extract<RoleSection, { kind: "review" }> | null {
   if (!may("closeWorkOrders") && !may("settleAnyConflict")) return null;
   const state = stateOf(sync);
@@ -1157,10 +1163,9 @@ function reviewSectionOf(
   return {
     kind: "review",
     state: state ?? (quiet ? "quiet" : stale(sync)),
-    title: words.yourTurn,
     rows,
     quiet: quiet ? words.noReview : null,
-    lifted: false,
+    filled: rows.length > 0 && !plateFilled,
   };
 }
 
@@ -1173,17 +1178,18 @@ function reviewOf(
   return work.orders
     .flatMap((order) => {
       const flag = settles ? work.flagged(order.id) : null;
-      const reason =
+      const why: [string, IconName] | null =
         flag === "review"
-          ? words.needsReview
+          ? [words.needsReview, "alert"]
           : flag === "late"
-            ? words.lateEntry
+            ? [words.lateEntry, "clock"]
             : flag === "approval"
-              ? words.awaitingApproval
+              ? [words.awaitingApproval, "approval"]
               : closes && order.status === "complete"
-                ? workOrderStatusLabels.complete
+                ? [workOrderStatusLabels.complete, workOrderStatusIcon.complete]
                 : null;
-      if (!reason) return [];
+      if (!why) return [];
+      const [reason, reasonIcon] = why;
       const code = codeOf(order);
       return [
         {
@@ -1193,6 +1199,7 @@ function reviewOf(
             code,
             title: order.title,
             reason,
+            reasonIcon,
             label: [code, order.title, reason].join(", "),
             place: work.placeName?.(order) ?? null,
             owner:

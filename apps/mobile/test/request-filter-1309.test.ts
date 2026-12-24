@@ -2,19 +2,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { t } from "@hum/i18n/mobile";
-import {
-  filterRequests,
-  type Session,
-  type SiteRequest,
-  spokenParts,
-} from "@hum/session";
+import { filterRequests, type Session, type SiteRequest } from "@hum/session";
 import { type RoleTodayInput, roleTodayOf } from "../src/home/role-today.ts";
 import * as primitives from "../src/primitives.ts";
 import {
   type ChosenRequestFilter,
   requestFilterOf,
 } from "../src/requests/filter.ts";
-import { metaLine, metaStacks } from "../src/work-orders/model.ts";
+import { unbroken } from "../src/work-orders/model.ts";
 import { type Drawn, h, mount, type World } from "./render-bar.ts";
 
 const SITE = "site-1";
@@ -141,17 +136,10 @@ function homeScreen(
     {
       ...primitives,
       t,
-      metaLine,
-      metaStacks,
-      spokenParts,
-      Children: { toArray: (children: unknown) => children },
+      unbroken,
       pending: () => false,
     },
-    [
-      "requests/MyRequests.tsx",
-      "work-orders/MetaLine.tsx",
-      "asset-types/ui.tsx",
-    ],
+    ["requests/MyRequests.tsx", "asset-types/ui.tsx"],
   );
   return () =>
     screen

@@ -17,7 +17,7 @@ import { touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { isCompact } from "./arrange.ts";
 import type { WidgetFace } from "./figures.ts";
-import { HomeCard, HomeLink } from "./HomeCards";
+import { HomeCard, HomeLink } from "./HomeParts";
 import { Line, openingText, WidgetCard } from "./HomeWidgets";
 import type { PhoneHome } from "./phone-home.ts";
 import { type PublishedBoard, publishedFaces } from "./published-board.ts";
