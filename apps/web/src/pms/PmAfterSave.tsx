@@ -133,6 +133,7 @@ export function PmAfterSave({
     return (
       <Modal
         width={480}
+        className="at-confirm-sheet"
         title={t("web.pm-contents.keepsTitle")}
         intro={
           outcome.kind === "started"
@@ -179,6 +180,7 @@ export function PmAfterSave({
   return (
     <Modal
       width={480}
+      className="at-confirm-sheet"
       title={t("web.pm-contents.askTitle")}
       intro={
         outcome.from === null

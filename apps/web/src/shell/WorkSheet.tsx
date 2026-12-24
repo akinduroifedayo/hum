@@ -42,7 +42,7 @@ import { arrowDownOpens, underMore } from "../locations/menu-point.ts";
 import type { Assets } from "../locations/useAssets.ts";
 import type { Locations } from "../locations/useLocations.ts";
 import { locationsCopy as words } from "../locations-copy.ts";
-import type { NodeId, Tree } from "../locations-model.ts";
+import { draftColumns, type NodeId, type Tree } from "../locations-model.ts";
 import {
   AssetMeters,
   MeterPage,
@@ -61,6 +61,7 @@ import { AssetReport } from "../requests/AssetReport.tsx";
 import type { RequestsApi } from "../requests-api.ts";
 import { statesCopy } from "../states-copy.ts";
 import { loadFailureBody } from "../states-model.ts";
+import { useMedia } from "../use-media.ts";
 import { useRecordWidth } from "../work-orders/RecordPage.tsx";
 import { Icon } from "./Icon.tsx";
 import { EmptyView, LoadFailed, OfflineNote, TryAgain } from "./States.tsx";
@@ -614,6 +615,7 @@ export function WorkSheet({
               form={formId}
               className={`hum-btn ${confirmAi ? "hum-btn--secondary" : "hum-btn--primary"}`}
               disabled={saving || !assets.mayEdit || !assets.online}
+              aria-busy={saving || undefined}
             >
               {confirmAi && !saving ? <Icon id="check" size={14} /> : null}
               {form.kind === "create"
@@ -940,6 +942,11 @@ function Contents({
     selected === null ? assets.rows.length : assets.tree.countIn(selected);
   const all = selected === null ? total : tree.countBelow(selected);
   const locationsOnly = roots.length === 0;
+  const draftSpan = draftColumns(
+    locationsOnly,
+    useMedia("(width < 1280px)"),
+    useMedia("(max-width: 480px)"),
+  );
   // Before the assets are read, or when they could not be, nothing here knows
   // how many there are: no figure and no "nothing inside", never a zero.
   const counted = Boolean(assets.view?.ok);
@@ -1046,7 +1053,7 @@ function Contents({
                   <tr className="loc-draft-row">
                     {labelSelection ? <td /> : null}
                     <td className="loc-col-code" />
-                    <td colSpan={5}>
+                    <td colSpan={draftSpan}>
                       <DraftForm
                         {...draft}
                         label={words.newLocationName}
@@ -1066,7 +1073,7 @@ function Contents({
                     <tr key={row.id} className="loc-draft-row">
                       {labelSelection ? <td /> : null}
                       <td className="loc-col-code loc-code">{row.code}</td>
-                      <td colSpan={5}>
+                      <td colSpan={draftSpan}>
                         <DraftForm
                           {...draft}
                           label={words.locationName(row.code)}
@@ -1108,7 +1115,7 @@ function Contents({
                 {count === 0 && edit.kind !== "adding" ? (
                   <tr>
                     <td
-                      colSpan={labelSelection ? 7 : 6}
+                      colSpan={labelSelection ? 5 : 4}
                       className="loc-nothing"
                     >
                       {assetWords.noneInside(name)}

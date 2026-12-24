@@ -1349,10 +1349,7 @@ function TypePage({
           </div>
           <dl className="at-answers">
             {criticalityQuestions.map((q) => (
-              <div
-                key={q}
-                className={q === summary.setBy ? "is-top" : undefined}
-              >
+              <div key={q}>
                 <dt>
                   {criticalityLabels[q]}
                   {q === summary.setBy ? (
@@ -1362,18 +1359,6 @@ function TypePage({
                 <dd>
                   <span className="at-answer">{type.defaults?.[q]}</span>
                   <span className="at-out-of">{words.outOfFive}</span>
-                  <span className="at-score" aria-hidden="true">
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <span
-                        key={n}
-                        className={
-                          n <= (type.defaults?.[q] ?? 0)
-                            ? "is-filled"
-                            : undefined
-                        }
-                      />
-                    ))}
-                  </span>
                 </dd>
               </div>
             ))}

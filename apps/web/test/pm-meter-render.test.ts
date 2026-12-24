@@ -144,9 +144,10 @@ describe("setup trigger part (#519)", () => {
     const html = fields("meter");
     assert.doesNotMatch(html, /id="pm-interval_days"/);
     assert.match(html, /id="pm-meter_id"/);
-    assert.match(html, /<option value="">Choose a meter<\/option>/);
-    assert.match(text(html), /Run hours · last 14,280 hr/);
-    assert.match(text(html), /Motor starts · No readings yet/);
+    assert.match(
+      html,
+      /<button(?=[^>]*id="pm-meter_id")(?=[^>]*role="combobox")(?=[^>]*aria-expanded="false")/,
+    );
     assert.match(html, /aria-label="Meter interval, hr"/);
     assert.match(html, /aria-label="Start reading, hr"/);
     assert.match(html, /aria-label="Meter lead, percent"/);

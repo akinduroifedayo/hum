@@ -5,10 +5,11 @@ import {
   MAX_CODE_LENGTH,
   normaliseCode,
 } from "@hum/session";
-import { useId, useRef, useState } from "react";
+import { type FormEvent, useState } from "react";
 import type { Failure, Result } from "../api-call.ts";
+import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
 import { labelsCopy as words } from "../labels-copy.ts";
-import { useModalDialog } from "../modal-dialog.ts";
+import { useFieldCheck } from "../shell/useFieldCheck.ts";
 
 type CodeFailure = Failure<{ error: string; field?: string; problem?: string }>;
 
@@ -25,27 +26,28 @@ export function CodeDialog({
   onSaved: (code: string) => void;
   onClose: () => void;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-  const fieldId = useId();
   const [code, setCode] = useState(record.code);
-  const [problem, setProblem] = useState<string | null>(null);
+  /** What the save answered about this code; typing lets it go. */
+  const [refused, setRefused] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const next = normaliseCode(code);
+  const local = codeProblem(record.kind, next);
+  const check = useFieldCheck({
+    code: local ? CODE_MESSAGES[local] : undefined,
+  });
 
-  useModalDialog(ref);
-
-  const submit = async () => {
-    const next = normaliseCode(code);
-    const local = codeProblem(record.kind, next);
-    if (local) return setProblem(CODE_MESSAGES[local]);
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    check.askAll();
+    if (local) return;
     if (next === record.code) return onClose();
     setSaving(true);
     const result = await save(next);
     setSaving(false);
     if (result.ok) return onSaved(next);
     const { error } = result.error;
-    if (error === "code_taken") return setProblem(CODE_MESSAGES.code_taken);
-    if (error === "no_connection") return setProblem(words.codeOffline);
+    if (error === "code_taken") return setRefused(CODE_MESSAGES.code_taken);
+    if (error === "no_connection") return setRefused(words.codeOffline);
     if (error === "invalid" && "problem" in result.error) {
       const p = result.error.problem;
       if (
@@ -54,60 +56,46 @@ export function CodeDialog({
         p === "characters" ||
         p === "reserved"
       )
-        return setProblem(CODE_MESSAGES[p]);
+        return setRefused(CODE_MESSAGES[p]);
     }
-    setProblem(words.problems.failed());
+    setRefused(words.problems.failed());
   };
 
   return (
-    <dialog
-      ref={ref}
-      className="lbl-code"
-      aria-labelledby={titleId}
-      onCancel={(e) => {
-        e.preventDefault();
-        if (!saving) onClose();
-      }}
-    >
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submit();
-        }}
-      >
-        <h2 id={titleId} className="hum-type-title-section">
-          {words.editCode}
-        </h2>
-        <p className="lbl-muted">{record.name}</p>
-        <label htmlFor={fieldId} className="hum-label">
-          {words.codeLabel}
-        </label>
-        <input
-          id={fieldId}
-          className="hum-input loc-code"
-          value={code}
-          maxLength={MAX_CODE_LENGTH + 4}
-          autoCapitalize="characters"
-          spellCheck={false}
-          aria-invalid={problem !== null}
-          aria-describedby={
-            problem ? `${fieldId}-error ${fieldId}-help` : `${fieldId}-help`
-          }
-          onChange={(e) => {
-            setCode(e.target.value);
-            setProblem(null);
-          }}
-        />
-        {problem ? (
-          <p id={`${fieldId}-error`} className="hum-field-error">
-            {problem}
-          </p>
-        ) : null}
-        <p id={`${fieldId}-help`} className="lbl-muted">
-          {online ? words.codeHelp : words.codeOffline}
-        </p>
-        <p className="lbl-muted">{words.permanentLink}</p>
-        <div className="lbl-code-actions">
+    <Modal
+      width={480}
+      title={words.editCode}
+      intro={record.name}
+      busy={saving}
+      onClose={onClose}
+      onSubmit={submit}
+      body={
+        <Row
+          label={words.codeLabel}
+          help={online ? words.codeHelp : words.codeOffline}
+          error={check.problems.code ?? refused}
+        >
+          {(control) => (
+            <input
+              {...control}
+              className="hum-input loc-code"
+              value={code}
+              maxLength={MAX_CODE_LENGTH + 4}
+              autoCapitalize="characters"
+              spellCheck={false}
+              readOnly={saving}
+              onChange={(e) => {
+                setCode(e.target.value);
+                setRefused(null);
+              }}
+              onBlur={(e) => check.leave("code", e, code)}
+            />
+          )}
+        </Row>
+      }
+      note={words.permanentLink}
+      actions={
+        <>
           <button
             type="button"
             className="hum-btn hum-btn--secondary"
@@ -120,11 +108,12 @@ export function CodeDialog({
             type="submit"
             className="hum-btn hum-btn--primary"
             disabled={saving || !online}
+            aria-busy={saving || undefined}
           >
             {words.save}
           </button>
-        </div>
-      </form>
-    </dialog>
+        </>
+      }
+    />
   );
 }

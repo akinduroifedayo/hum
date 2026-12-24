@@ -221,7 +221,6 @@ describe("field outlines", () => {
   /** Outlines that are not what shows where to type or pick. */
   const left: Record<string, string> = {
     ".notif-push-card": "its radio dot has the outline",
-    ".pm-mode": "its radio dot has the outline",
     ".purchase-offer": "its radio dot has the outline",
     ".wo-compose .wo-urgency-row": "its radio dot has the outline",
     ".wo-hold-reason-option": "its radio dot has the outline",
@@ -417,13 +416,6 @@ describe("field outlines", () => {
         ].map(([name]) => `${file} ${name}`),
       ),
       [],
-    );
-  });
-
-  it("cover the filter that is a list inside a button's box", () => {
-    assert.equal(
-      token(shown(".flg-chips .flg-chip-select", "border-color")),
-      "border-control",
     );
   });
 
@@ -644,6 +636,19 @@ describe("buttons and fields under a finger", () => {
         [],
       );
     });
+
+  it("draw every button of the two print labels dialogs at 44px", () => {
+    const print = tags.filter(
+      ({ file, name }) =>
+        file === "labels/PrintLabels.tsx" && name === "button",
+    );
+    assert.ok(print.length > 10);
+    for (const { classes } of print)
+      for (const within of [".lst-modal", ".lst-studio"]) {
+        const button = `${within} ${["button", ...classes].join(".")}`;
+        assert.equal(shown(button, "min-height", coarse), "44px", button);
+      }
+  });
 });
 
 describe("what a held mouse shows", () => {

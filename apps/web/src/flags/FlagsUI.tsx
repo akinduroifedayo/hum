@@ -24,6 +24,7 @@ import {
 } from "@hum/session";
 import {
   type ChangeEvent,
+  type FocusEvent,
   type FormEvent,
   type ReactNode,
   useEffect,
@@ -33,11 +34,19 @@ import {
 } from "react";
 import { Badge } from "@/badge.tsx";
 import { Checkbox } from "@/checkbox.tsx";
-import { RadioChoice, RadioGroup } from "@/radio.tsx";
+import { DateField } from "@/date-field.tsx";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/input-group.tsx";
+import { RadioGroup } from "@/radio.tsx";
+import { Select } from "@/select.tsx";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
 import { assetsCopy } from "../assets-copy.ts";
 import {
   anyPicture,
+  assetDraftValue,
   assetWrite,
   openAssetDraft,
   photoSrc,
@@ -59,6 +68,7 @@ import { nameplateCopy as plateWords } from "../nameplate-copy.ts";
 import {
   boxesOf,
   fieldMarkOf,
+  fieldState,
   marksOf,
   type NameplateForm,
   nameplateInputOf,
@@ -66,8 +76,12 @@ import {
   panelViewOf,
   readValueText,
 } from "../nameplate-model.ts";
+import { Choice } from "../shell/Choice.tsx";
+import { FieldValue } from "../shell/FieldValue.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { EmptyView, LoadFailed, QuietLine } from "../shell/States.tsx";
+import { UnitInput } from "../shell/UnitInput.tsx";
+import { useFieldCheck } from "../shell/useFieldCheck.ts";
 import type { IconId } from "../shell-model.ts";
 import { statesCopy } from "../states-copy.ts";
 import type { Flags } from "./useFlags.ts";
@@ -307,29 +321,24 @@ export function FlagsSheet({
               <Icon id="filter" size={12} />
               {words.statusChip(state.filter.status)}
             </button>
-            <label className="hum-btn hum-btn--secondary flg-chip flg-chip-select">
-              <Icon id="filter" size={12} />
-              <span className="flg-visually-hidden">
-                {words.columns.location}
-              </span>
-              <select
-                value={state.filter.location ?? ""}
-                onChange={(e) =>
-                  dispatch({
-                    type: "filter",
-                    filter: { location: e.target.value || null },
-                  })
-                }
-              >
-                <option value="">{words.locationChip(null)}</option>
-                {site.places.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {words.locationChip(p.name)}
-                  </option>
-                ))}
-              </select>
-              <Icon id="chevron-down" size={12} />
-            </label>
+            <Select
+              className="flg-chip-location"
+              aria-label={words.columns.location}
+              value={state.filter.location ?? ""}
+              onChange={(e) =>
+                dispatch({
+                  type: "filter",
+                  filter: { location: e.target.value || null },
+                })
+              }
+            >
+              <option value="">{words.locationChip(null)}</option>
+              {site.places.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {words.locationChip(p.name)}
+                </option>
+              ))}
+            </Select>
           </div>
         ) : null}
         {state.load.kind === "loading" ? (
@@ -889,7 +898,7 @@ function FlagForm({
           </Row>
           <Row label={words.location}>
             {(control) => (
-              <select
+              <Select
                 {...control}
                 className="hum-input"
                 value={location}
@@ -904,13 +913,13 @@ function FlagForm({
                     {p.path ? ` · ${p.path}` : ""}
                   </option>
                 ))}
-              </select>
+              </Select>
             )}
           </Row>
           {near !== null || start?.near_asset_id || editing?.near_asset_id ? (
             <Row label={words.near}>
               {(control) => (
-                <select
+                <Select
                   {...control}
                   className="hum-input"
                   value={near ?? ""}
@@ -922,7 +931,7 @@ function FlagForm({
                       {[a.code, a.name].filter(Boolean).join(" ")}
                     </option>
                   ))}
-                </select>
+                </Select>
               )}
             </Row>
           ) : null}
@@ -963,7 +972,9 @@ function FlagForm({
               </label>
             )}
             {photoProblem ? (
-              <p className="hum-field-error at-error">{words.photoBad}</p>
+              <p className="hum-field-error" role="alert">
+                {words.photoBad}
+              </p>
             ) : null}
           </div>
           <Row
@@ -996,6 +1007,7 @@ function FlagForm({
             type="submit"
             className="hum-btn hum-btn--primary"
             disabled={busy || !site.online}
+            aria-busy={busy || undefined}
           >
             {busy
               ? words.saving
@@ -1022,6 +1034,7 @@ function WithdrawDialog({
   return (
     <Modal
       width={480}
+      className="at-confirm-sheet"
       title={words.withdrawTitle}
       intro={words.withdrawBody}
       busy={busy}
@@ -1053,6 +1066,7 @@ function WithdrawDialog({
             type="submit"
             className="hum-btn hum-btn--primary"
             disabled={busy || !site.online}
+            aria-busy={busy || undefined}
           >
             {words.withdraw}
           </button>
@@ -1131,6 +1145,7 @@ function DismissDialog({
             type="submit"
             className="hum-btn hum-btn--primary"
             disabled={busy || !site.online}
+            aria-busy={busy || undefined}
           >
             {words.dismissFlag}
           </button>
@@ -1167,7 +1182,7 @@ function AttachDialog({
   const types = new Map(site.catalog?.map((type) => [type.id, type]));
   const lane = anyPicture([...here, ...elsewhere], types);
   const showElsewhere = query.trim() !== "" && elsewhere.length > 0;
-  const radio = (a: AssetRow, path?: string) => {
+  const choice = (a: AssetRow, path?: string) => {
     const origin = origins.get(a.id);
     const type = types.get(a.asset_type_id ?? "");
     const detail = [
@@ -1183,11 +1198,12 @@ function AttachDialog({
       .filter(Boolean)
       .join(" · ");
     return (
-      <li key={a.id}>
-        <RadioChoice
-          className={`flg-choice flg-attach-choice${chosen === a.id ? " is-chosen" : ""}`}
-          value={a.id}
-        >
+      <Choice
+        key={a.id}
+        value={a.id}
+        name={a.name}
+        help={detail}
+        lead={
           <AssetPicture
             src={photoSrc(a)}
             name={a.name}
@@ -1196,13 +1212,8 @@ function AttachDialog({
             lane={lane}
             openable={false}
           />
-          <span className="flg-choice-name">
-            <span className="flg-attach-name">{a.name}</span>
-            {detail ? <span className="flg-muted">{detail}</span> : null}
-          </span>
-          {chosen === a.id ? <Icon id="check" size={18} /> : null}
-        </RadioChoice>
-      </li>
+        }
+      />
     );
   };
   return (
@@ -1231,14 +1242,18 @@ function AttachDialog({
       }}
       body={
         <>
-          <input
-            type="search"
-            className="hum-input"
-            aria-label={words.attachSearch(site.siteName)}
-            placeholder={words.attachSearch(site.siteName)}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
+          <InputGroup>
+            <InputGroupAddon>
+              <Icon id="search" size={14} />
+            </InputGroupAddon>
+            <InputGroupInput
+              type="search"
+              aria-label={words.attachSearch(site.siteName)}
+              placeholder={words.attachSearch(site.siteName)}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </InputGroup>
           {here.length > 0 || showElsewhere ? (
             <RadioGroup
               aria-label={words.attachTitle}
@@ -1256,7 +1271,9 @@ function AttachDialog({
                       here.length,
                     )}
                   </h3>
-                  <ul className="flg-choices">{here.map((a) => radio(a))}</ul>
+                  <div className="hum-choices">
+                    {here.map((a) => choice(a))}
+                  </div>
                 </>
               ) : null}
               {showElsewhere ? (
@@ -1264,11 +1281,11 @@ function AttachDialog({
                   <h3 className="flg-group">
                     {words.attachElsewhere(site.siteName, elsewhere.length)}
                   </h3>
-                  <ul className="flg-choices">
+                  <div className="hum-choices">
                     {elsewhere.map((a) =>
-                      radio(a, placeOf(site, a.location_id)?.name),
+                      choice(a, placeOf(site, a.location_id)?.name),
                     )}
-                  </ul>
+                  </div>
                 </>
               ) : null}
             </RadioGroup>
@@ -1293,6 +1310,7 @@ function AttachDialog({
             type="submit"
             className="hum-btn hum-btn--primary"
             disabled={busy || !chosen || !site.online}
+            aria-busy={busy || undefined}
           >
             {words.attachTo(picked?.code ?? null)}
           </button>
@@ -1450,7 +1468,7 @@ function AddDialog({
       };
     return { label, help: fallback };
   };
-  const pairField = (key: NameplateKey) => {
+  const pairField = (key: NameplateKey, field: string) => {
     const mark = fieldMarkOf(plate, key);
     const n = mark?.n;
     return {
@@ -1458,25 +1476,45 @@ function AddDialog({
       onMouseEnter: () => setPaired(n ?? null),
       onMouseLeave: () => setPaired(null),
       onFocus: () => setPaired(n ?? null),
-      onBlur: () => setPaired(null),
-      ref: (element: HTMLInputElement | HTMLSelectElement | null) => {
+      onBlur: (event: FocusEvent) => {
+        setPaired(null);
+        leave(field)(event);
+      },
+      ref: (element: HTMLElement | null) => {
         if (element && n !== undefined) controls.current.set(n, element);
       },
     };
   };
   const [state, setState] = useState<AssetState>("in_service");
   const [busy, setBusy] = useState(false);
-  const [tried, setTried] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const types = flagAddTypes(site.catalog ?? []);
   const type = types.find((row) => row.id === typeId);
-  const nameProblem = flagNameProblem(name);
   const parents = site.assets.filter(
     (a) => a.location_id === location && a.state !== "retired",
   );
   // The chosen parent was removed, moved or retired since it was chosen.
   const parentGone =
     parent !== null && !parentFits(parent.id, location, site.assets);
+  const draft = {
+    ...plate.draft,
+    name,
+    state,
+    locationId: location,
+    parentId: parent?.id ?? null,
+  };
+  const write = assetWrite(
+    { kind: "create", id: assetId, locationId: location, parent: null },
+    draft,
+    type,
+  );
+  const check = useFieldCheck({
+    ...(write.ok ? {} : write.problems),
+    ...(flagNameProblem(name) ? { name: words.nameBlank } : {}),
+    ...(parentGone ? { parent: assetsCopy.parentGone } : {}),
+  });
+  const leave = (field: string) => (event: FocusEvent) =>
+    check.leave(field, event, assetDraftValue(draft, field));
   return (
     <Modal
       width={photo ? 1010 : 560}
@@ -1490,37 +1528,17 @@ function AddDialog({
       onClose={onClose}
       onSubmit={async (e) => {
         e.preventDefault();
-        setTried(true);
+        check.askAll();
         if (
-          nameProblem ||
+          !write.ok ||
+          write.kind !== "create" ||
+          flagNameProblem(name) ||
           parentGone ||
           busy ||
           panel.kind === "reading" ||
           !site.online
         )
           return;
-        const target = {
-          kind: "create",
-          id: assetId,
-          locationId: location,
-          parent: null,
-        } as const;
-        const write = assetWrite(
-          target,
-          {
-            ...plate.draft,
-            name,
-            state,
-            locationId: location,
-            parentId: parent?.id ?? null,
-          },
-          type,
-        );
-        if (!write.ok) {
-          setProblem(Object.values(write.problems).join(" "));
-          return;
-        }
-        if (write.kind !== "create") return;
         const proposal = nameplateInputOf(plate);
         setBusy(true);
         setProblem(null);
@@ -1568,44 +1586,36 @@ function AddDialog({
                 {plateWords.clear}
               </button>
             ) : null}
-            <Row
-              label={words.name}
-              error={tried && nameProblem ? words.nameBlank : null}
-            >
+            <Row label={words.name} error={check.problems.name}>
               {(control) => (
                 <input
                   {...control}
                   className="hum-input"
                   value={name}
+                  onBlur={leave("name")}
                   // biome-ignore lint/a11y/noAutofocus: the handler tidies the flag's words first.
                   autoFocus
                   onChange={(e) => setName(e.target.value)}
                 />
               )}
             </Row>
-            <Row label={assetsCopy.code}>
-              {(control) => (
-                <input
-                  {...control}
-                  className="hum-input loc-code"
-                  readOnly
-                  value={assetsCopy.codeGiven}
-                />
-              )}
-            </Row>
+            <FieldValue label={assetsCopy.code}>
+              {assetsCopy.codeGiven}
+            </FieldValue>
             <Row
               {...fieldCaption(
                 assetsCopy.type,
                 "asset_type",
                 assetsCopy.typeHelp,
               )}
+              error={check.problems.type}
             >
               {(control) => (
-                <select
+                <Select
                   {...control}
                   disabled={!site.catalog}
                   value={typeId}
-                  {...pairField("asset_type")}
+                  {...pairField("asset_type", "type")}
                   onChange={(e) => {
                     const next = e.target.value;
                     dispatchPlate({
@@ -1624,7 +1634,7 @@ function AddDialog({
                       {t.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               )}
             </Row>
             {nameplateFields.map((field) => {
@@ -1639,29 +1649,37 @@ function AddDialog({
                   "web.flags.FlagsUI.AddDialog.body.label.installed_on",
                 ),
               }[field];
+              const update = (next: string) =>
+                dispatchPlate({
+                  kind: "edit",
+                  update: (draft) => ({
+                    ...draft,
+                    nameplate: { ...draft.nameplate, [field]: next },
+                  }),
+                });
               return (
                 <Row
                   key={field}
                   {...(key ? fieldCaption(label, key) : { label })}
+                  error={check.problems[field]}
                 >
-                  {(control) => (
-                    <input
-                      {...control}
-                      {...(key ? pairField(key) : { className: "hum-input" })}
-                      type={field === "installed_on" ? "date" : "text"}
-                      value={plate.draft.nameplate[field]}
-                      onChange={(event) => {
-                        const next = event.target.value;
-                        dispatchPlate({
-                          kind: "edit",
-                          update: (draft) => ({
-                            ...draft,
-                            nameplate: { ...draft.nameplate, [field]: next },
-                          }),
-                        });
-                      }}
-                    />
-                  )}
+                  {(control) =>
+                    key ? (
+                      <input
+                        {...control}
+                        {...pairField(key, field)}
+                        value={plate.draft.nameplate[field]}
+                        onChange={(event) => update(event.target.value)}
+                      />
+                    ) : (
+                      <DateField
+                        {...control}
+                        value={plate.draft.nameplate[field]}
+                        onChange={(event) => update(event.target.value)}
+                        onBlur={leave(field)}
+                      />
+                    )
+                  }
                 </Row>
               );
             })}
@@ -1696,13 +1714,14 @@ function AddDialog({
               return (
                 <Row
                   key={field.id}
-                  {...fieldCaption(field.name, key, field.unit ?? undefined)}
+                  {...fieldCaption(field.name, key)}
+                  error={check.problems[field.id]}
                 >
                   {(control) =>
                     options ? (
-                      <select
+                      <Select
                         {...control}
-                        {...pairField(key)}
+                        {...pairField(key, field.id)}
                         value={value}
                         onChange={(event) => update(event.target.value)}
                       >
@@ -1712,12 +1731,22 @@ function AddDialog({
                             {option.label}
                           </option>
                         ))}
-                      </select>
-                    ) : (
-                      <input
+                      </Select>
+                    ) : field.kind === "date" ? (
+                      <DateField
                         {...control}
-                        {...pairField(key)}
-                        type={field.kind === "date" ? "date" : "text"}
+                        {...pairField(key, field.id)}
+                        className={fieldState(
+                          pairField(key, field.id).className,
+                        )}
+                        value={value}
+                        onChange={(event) => update(event.target.value)}
+                      />
+                    ) : (
+                      <UnitInput
+                        {...control}
+                        {...pairField(key, field.id)}
+                        unit={field.unit}
                         inputMode={
                           field.kind === "number" ? "decimal" : undefined
                         }
@@ -1737,7 +1766,7 @@ function AddDialog({
             ) : null}
             <Row label={assetsCopy.state}>
               {(control) => (
-                <select
+                <Select
                   {...control}
                   className="hum-input"
                   value={state}
@@ -1750,7 +1779,7 @@ function AddDialog({
                       {assetStateLabels[s]}
                     </option>
                   ))}
-                </select>
+                </Select>
               )}
             </Row>
             <Row
@@ -1758,7 +1787,7 @@ function AddDialog({
               help={words.wherePut(flag.raised_by_name)}
             >
               {(control) => (
-                <select
+                <Select
                   {...control}
                   className="hum-input"
                   value={location}
@@ -1777,16 +1806,16 @@ function AddDialog({
                       {[p.code, p.name].filter(Boolean).join(" ")}
                     </option>
                   ))}
-                </select>
+                </Select>
               )}
             </Row>
             <Row
               label={words.parent}
               help={parent ? words.parentFromFlag : undefined}
-              error={tried && parentGone ? assetsCopy.parentGone : null}
+              error={check.problems.parent}
             >
               {(control) => (
-                <select
+                <Select
                   {...control}
                   className="hum-input"
                   value={parent?.id ?? ""}
@@ -1803,7 +1832,7 @@ function AddDialog({
                       {assetLabel(a)}
                     </option>
                   ))}
-                </select>
+                </Select>
               )}
             </Row>
             {flag.photo_id ? (
@@ -1830,6 +1859,7 @@ function AddDialog({
             type="submit"
             className="hum-btn hum-btn--primary"
             disabled={busy || !site.online || panel.kind === "reading"}
+            aria-busy={busy || undefined}
           >
             {marked.size ? plateWords.confirm : words.addAsset}
           </button>

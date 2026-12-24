@@ -103,10 +103,11 @@ const DIALOG_LAYER =
  * Hum's dialogs are native `<dialog>`s in the top layer, where a panel in
  * `document.body` would sit underneath, inert. A trigger inside one portals
  * its panel into the dialog instead: into a manual popover the size of the
- * window, so a small dialog cuts no panel off at its own edge.
+ * window, so a small dialog cuts no panel off at its own edge. The same holds
+ * in a quick view, a popover that a press outside it would shut.
  */
 export const dialogAround = (trigger: Element | null | undefined) => {
-  const dialog = trigger?.closest("dialog");
+  const dialog = trigger?.closest('dialog, [popover="auto"]');
   if (!dialog) return undefined;
   let layer = dialog.querySelector<HTMLElement>(":scope > [data-panels]");
   if (!layer) {

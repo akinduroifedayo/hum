@@ -899,7 +899,7 @@ function NoteForm({
         }}
       />
       {problem ? (
-        <p id={`${fieldId}-error`} className="hum-field-error">
+        <p id={`${fieldId}-error`} className="hum-field-error" role="alert">
           {problem}
         </p>
       ) : null}
@@ -1075,7 +1075,7 @@ function KeepOnPhones({
         <span className="doc-title">{words.keepOnPhones}</span>
       </Switch>
       {problem ? (
-        <p id={`${helpId}-error`} className="hum-field-error">
+        <p id={`${helpId}-error`} className="hum-field-error" role="alert">
           {problem}
         </p>
       ) : null}

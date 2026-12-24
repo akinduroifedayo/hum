@@ -76,7 +76,7 @@ describe("the page behind an open dialog is inert (#744 ruling A)", () => {
     const fn = modal.slice(modal.indexOf("export function Modal"));
     assert.match(
       fn,
-      /useModalDialog\(ref\);\s*return \(\s*<dialog\s+ref=\{ref\}/,
+      /const openFirst = useModalDialog\(ref\);[\s\S]*?return \(\s*<dialog\s+ref=\{ref\}/,
     );
   });
 
