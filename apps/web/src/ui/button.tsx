@@ -17,7 +17,7 @@ import { SpinnerGlyph } from "./spinner.tsx";
  * BoardUI's matrix kept: variant primary | secondary | ghost | danger, an
  * icon-only form, icons drawn by the button so the size is always right.
  * Hum's values replace BoardUI's: a 34px control (28px small) on
- * `--radius-md`, 600 weight, one flat Marigold fill, a hover overlay rather
+ * `--radius-md`, 500 weight, one flat fill, a hover and a press overlay rather
  * than a new fill, Hum's focus ring, `scale(0.97)` on `--duration-press` and
  * the 0.45 disabled fade. BoardUI's `xs` size (24px, a calendar template) is
  * out: Hum names no 24px button.
@@ -82,18 +82,11 @@ const styles = {
   pendingInset: { medium: "px-3", small: "px-2.5" },
 
   variant: {
-    primary: "bg-button-primary",
+    primary: "bg-button-primary button-shade",
     danger: "bg-button-danger",
     // The raised fill: the sheet in light, the elevated fill in dark.
-    secondary: [
-      "bg-raised text-text-primary border-strong",
-      "ui-hover:shadow-[inset_0_0_0_999px_var(--border-hairline)]",
-    ].join(" "),
-    ghost: [
-      "bg-transparent text-text-primary",
-      "ui-hover:shadow-[inset_0_0_0_999px_var(--border-hairline)]",
-      "ui-press:shadow-[inset_0_0_0_999px_var(--border-strong)]",
-    ].join(" "),
+    secondary: "bg-raised text-text-primary border-strong button-shade",
+    ghost: "bg-transparent text-text-primary button-shade",
   },
 } as const;
 

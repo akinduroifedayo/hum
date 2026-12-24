@@ -463,7 +463,6 @@
   --btn-bg: var(--tab-current-bg);
   --btn-fg: var(--tab-current-fg);
   --btn-border: color-mix(in srgb, var(--tab-current-fg) 28%, transparent);
-  --btn-hover-overlay: var(--border-hairline);
   flex: none;
   height: 24px;
   padding-inline: var(--space-sm);

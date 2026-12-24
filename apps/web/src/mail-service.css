@@ -119,7 +119,6 @@
   --btn-bg: transparent;
   --btn-fg: var(--text-primary);
   --btn-border: transparent;
-  --btn-hover-overlay: var(--border-hairline);
 }
 .mail-test {
   display: flex;

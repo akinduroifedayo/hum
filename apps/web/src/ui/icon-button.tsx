@@ -64,15 +64,9 @@ const styles = {
     small: "size-7 rounded-sm",
   },
   variant: {
-    secondary: [
-      "bg-raised text-text-primary border-strong",
-      "ui-hover:shadow-[inset_0_0_0_999px_var(--border-hairline)]",
-    ].join(" "),
-    ghost: [
-      "bg-transparent text-text-secondary",
-      "ui-hover:shadow-[inset_0_0_0_999px_var(--border-hairline)] ui-hover:text-text-primary",
-      "ui-press:shadow-[inset_0_0_0_999px_var(--border-strong)]",
-    ].join(" "),
+    secondary: "bg-raised text-text-primary border-strong button-shade",
+    ghost:
+      "bg-transparent text-text-secondary button-shade ui-hover:text-text-primary",
   },
 } as const;
 

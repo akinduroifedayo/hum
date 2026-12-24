@@ -1721,7 +1721,7 @@ Ratios are WCAG 2.x, computed from the token values below; `packages/tokens/test
 
   /* Component */
   --btn-primary-bg: var(--hum-register-blue); --btn-primary-fg: var(--hum-white);
-  --btn-primary-hover-overlay: rgba(16, 21, 31, 0.06);
+  --btn-primary-hover-overlay: rgba(16, 21, 31, 0.06); --btn-primary-press-overlay: rgba(16, 21, 31, 0.1);
   --nav-fg: var(--text-secondary); --nav-current-bg: var(--brand-violet); --nav-current-fg: var(--text-on-fill);
   --nav-hairline: rgba(48, 79, 211, 0.1); --nav-hover-bg: rgba(48, 79, 211, 0.06);
   --nav-press-bg: rgba(48, 79, 211, 0.1);
@@ -1754,7 +1754,7 @@ Ratios are WCAG 2.x, computed from the token values below; `packages/tokens/test
   --signal-amber-text: var(--hum-amber-text-dark); --signal-amber-bg: var(--hum-amber-tint-dark);
   --signal-redline: var(--hum-redline-text-dark); --signal-redline-text: var(--hum-redline-text-dark);
   --signal-redline-bg: var(--hum-redline-tint-dark);
-  --btn-primary-hover-overlay: rgba(255, 255, 255, 0.08);
+  --btn-primary-hover-overlay: rgba(255, 255, 255, 0.08); --btn-primary-press-overlay: rgba(255, 255, 255, 0.12);
   --nav-hairline: rgba(156, 182, 255, 0.1); --nav-hover-bg: rgba(255, 255, 255, 0.08);
   --nav-press-bg: rgba(255, 255, 255, 0.12);
   --rail-bg: #0B0F18;

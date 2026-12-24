@@ -206,6 +206,7 @@
   --btn-primary-bg: var(--hum-register-blue);
   --btn-primary-fg: var(--hum-white);
   --btn-primary-hover-overlay: rgba(16, 21, 31, 0.06);
+  --btn-primary-press-overlay: rgba(16, 21, 31, 0.1);
   --nav-fg: var(--text-secondary);
   --nav-current-bg: var(--brand-violet);
   --nav-current-fg: var(--text-on-fill);
@@ -274,6 +275,7 @@
     --btn-primary-bg: var(--hum-register-blue);
     --btn-primary-fg: var(--hum-white);
     --btn-primary-hover-overlay: rgba(255, 255, 255, 0.08);
+    --btn-primary-press-overlay: rgba(255, 255, 255, 0.12);
     --nav-fg: var(--text-secondary);
     --nav-current-bg: var(--brand-violet);
     --nav-current-fg: var(--text-on-fill);
@@ -342,6 +344,7 @@
   --btn-primary-bg: var(--hum-register-blue);
   --btn-primary-fg: var(--hum-white);
   --btn-primary-hover-overlay: rgba(255, 255, 255, 0.08);
+  --btn-primary-press-overlay: rgba(255, 255, 255, 0.12);
   --nav-fg: var(--text-secondary);
   --nav-current-bg: var(--brand-violet);
   --nav-current-fg: var(--text-on-fill);

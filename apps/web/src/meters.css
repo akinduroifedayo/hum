@@ -21,7 +21,6 @@
 .meter-dialog-cancel {
   --btn-bg: transparent;
   --btn-fg: var(--text-primary);
-  --btn-hover-overlay: var(--tree-hover);
 }
 .meter-ink {
   --btn-bg: var(--text-primary);

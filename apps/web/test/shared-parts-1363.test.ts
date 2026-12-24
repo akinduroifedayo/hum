@@ -7,6 +7,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import type { ToastMessage } from "../src/shell/Toast.tsx";
+import { cssRules } from "./css-rules.ts";
 
 const src = new URL("../src/", import.meta.url);
 
@@ -67,6 +68,57 @@ describe("ticks, radios and switches", () => {
           `${fill} ${scheme}`,
         );
     }
+  });
+});
+
+describe("a button while it is held", () => {
+  const rules = cssRules(
+    readFileSync(new URL("primitives.css", src), "utf8"),
+  ).filter(({ selectors }) => selectors.some((s) => s.startsWith(".hum-btn")));
+  const setBy = (part: RegExp, property: string) =>
+    rules.flatMap(({ selectors, declarations }) =>
+      selectors.some((selector) => part.test(selector))
+        ? declarations.flatMap(([name, value]) =>
+            name === property ? [value] : [],
+          )
+        : [],
+    );
+
+  it("is one step past its hover, and its label still reads", () => {
+    for (const scheme of ["light", "dark"] as const) {
+      const colour = resolvedColors(scheme);
+      const fill = colour["btn-primary-bg"];
+      const from = (overlay: string) => contrastRatio(fill, overlay, fill);
+      const press = colour["btn-primary-press-overlay"];
+      assert.ok(
+        from(press) > from(colour["btn-primary-hover-overlay"]),
+        scheme,
+      );
+      assert.ok(
+        contrastRatio(colour["btn-primary-fg"], press, fill) >=
+          contrastThreshold.AA,
+        scheme,
+      );
+    }
+  });
+
+  it("shades its own fill, with the keyboard's ring as well", () => {
+    assert.deepEqual(setBy(/^\.hum-btn:active/, "--btn-shade"), [
+      "var(--btn-press-overlay)",
+    ]);
+    assert.deepEqual(setBy(/^\.hum-btn:active/, "box-shadow"), []);
+    const [ring] = setBy(/focus-visible/, "box-shadow");
+    assert.match(ring ?? "", /var\(--btn-shade\).*var\(--focus-ring-gap\)/);
+  });
+
+  it("is shaded by the shared rule alone", () => {
+    for (const file of globSync("**/*.css", { cwd: src }))
+      if (file !== "primitives.css")
+        assert.doesNotMatch(
+          readFileSync(new URL(file, src), "utf8"),
+          /--btn-(hover|press)-overlay:/,
+          file,
+        );
   });
 });
 
