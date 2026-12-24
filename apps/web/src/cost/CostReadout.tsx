@@ -18,18 +18,23 @@ const isZero = (amount: string) => !/[1-9]/.test(amount);
 /**
  * Total first, a decorative share bar, and a toggle tile per kind (DESIGN.md
  * "Labour and other cost", Readout). `readout` null keeps the geometry with
- * static skeletons and a dash for the pending total.
+ * static skeletons and a dash for the pending total. `figuresOnly` leaves out
+ * the share bar and the icons: an asset record's figures are a name, a number
+ * and one line (DESIGN.md Asset, PM, part, purchase and request
+ * records, Figures).
  */
 export function CostReadout({
   readout,
   selected,
   onSelect,
   max = 4,
+  figuresOnly = false,
 }: {
   readout: Readout | null;
   selected: CostKindId | null;
   onSelect: (kind: CostKindId) => void;
   max?: 4 | 2;
+  figuresOnly?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState<number | null>(null);
@@ -71,15 +76,17 @@ export function CostReadout({
           ) : null}
         </span>
       </p>
-      <div className="cost-bar" aria-hidden="true">
-        {readout?.bar.map((segment) => (
-          <span
-            key={segment.kind}
-            className={`cost-bar-segment is-${segment.kind}${selected === segment.kind ? " is-selected" : ""}`}
-            style={{ flexGrow: segment.share }}
-          />
-        ))}
-      </div>
+      {figuresOnly ? null : (
+        <div className="cost-bar" aria-hidden="true">
+          {readout?.bar.map((segment) => (
+            <span
+              key={segment.kind}
+              className={`cost-bar-segment is-${segment.kind}${selected === segment.kind ? " is-selected" : ""}`}
+              style={{ flexGrow: segment.share }}
+            />
+          ))}
+        </div>
+      )}
       <fieldset className="cost-tiles">
         <legend className="sr-only">{words.filterByKind}</legend>
         {readout
@@ -93,7 +100,9 @@ export function CostReadout({
                   onClick={() => onSelect(tile.kind)}
                 >
                   <span className="cost-tile-name">
-                    <Icon id={COST_KIND_ICONS[tile.kind]} size={16} />
+                    {figuresOnly ? null : (
+                      <Icon id={COST_KIND_ICONS[tile.kind]} size={16} />
+                    )}
                     {tile.name}
                     {selected === tile.kind ? (
                       <span className="cost-tile-check">
@@ -120,7 +129,7 @@ export function CostReadout({
               ) : (
                 <div key={tile.kind} className="cost-tile is-hidden">
                   <span className="cost-tile-name">
-                    <Icon id="eye-off" size={16} />
+                    {figuresOnly ? null : <Icon id="eye-off" size={16} />}
                     {tile.name}
                   </span>
                   <span className="cost-tile-amount">{words.notShown}</span>
@@ -131,7 +140,9 @@ export function CostReadout({
           : COST_KINDS.map((kind) => (
               <div key={kind} className="cost-tile is-loading">
                 <span className="cost-tile-name">
-                  <Icon id={COST_KIND_ICONS[kind]} size={16} />
+                  {figuresOnly ? null : (
+                    <Icon id={COST_KIND_ICONS[kind]} size={16} />
+                  )}
                   {words.kinds[kind]}
                 </span>
                 <span className="hum-skeleton cost-skel-amount" />

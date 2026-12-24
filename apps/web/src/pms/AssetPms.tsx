@@ -95,9 +95,11 @@ export function AssetPms({
   if (load.kind === "failed")
     return (
       <section className="asset-section" aria-labelledby={headId}>
-        <h2 id={headId} className="hum-type-title-section">
-          {copy.assetHeading()}
-        </h2>
+        <div className="asset-section-title">
+          <h2 id={headId} className="hum-type-title-section">
+            {copy.assetHeading()}
+          </h2>
+        </div>
         <div className="at-banner" role="alert">
           <Icon id="alert" size={18} />
           <div>
@@ -125,7 +127,7 @@ export function AssetPms({
     >
       <div className="asset-section-title apm-head">
         <h2 id={headId} className="hum-type-title-section">
-          {copy.assetHeading()}
+          {copy.assetHeading()}{" "}
           {mine ? <span className="at-count">{mine.rows.length}</span> : null}
         </h2>
         {may.build ? (

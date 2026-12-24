@@ -93,8 +93,11 @@ describe("the asset page reads the shared rule and sends to triage (#905)", () =
     );
     const page = read("locations/AssetPage.tsx");
     assert.match(page, /leadOf\?\.\(row\.state === "retired"\)/);
-    // The nameplate takes the full width only with no lead slot.
-    assert.match(page, /wo-record-head\$\{lead \? "" : " is-full"\}/);
+    // It stands in the row of the asset's other actions, last (#1354).
+    assert.match(
+      page,
+      /className="asset-record-actions">\s*\{actions\}\s*\{lead && onReport \? \(\s*<AssetLeadSlot/,
+    );
   });
 
   it("opens the existing form, read and sent through the app routes", () => {

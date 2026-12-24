@@ -518,9 +518,7 @@
   }
 }
 .pm-body .pm-title,
-.asset-title-line .loc-name,
 .wo-title-block .wo-title,
-.meter-title-row h1,
 .pmc-head-titles h1 {
   text-wrap: balance;
   overflow-wrap: anywhere;
@@ -581,8 +579,7 @@
 .pm-body .pm-card,
 .pm-contents-panel .cl-group,
 .at-body .at-summary,
-.asset-form .asset-form-section,
-.meter-check-note {
+.asset-form .asset-form-section {
   border-radius: 10px;
 }
 .pm-section .cl-group,

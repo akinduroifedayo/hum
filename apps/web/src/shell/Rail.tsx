@@ -21,7 +21,8 @@ export function Rail({
   state: LocationsState;
   siteName: string;
   siteCode: string;
-  assetCount: number;
+  /** Null until the assets are read, and when they could not be (#1354). */
+  assetCount: number | null;
   /** A location's Activity: assets that moved in and out of it (#71). */
   assets?: Assets;
   qrCard?: ReactNode;
@@ -41,56 +42,63 @@ export function Rail({
     location ? `${location.code} ${location.name}` : "",
     Boolean(tabs && location),
   );
+  const body = (
+    <>
+      {tabs && assets.railTab === "activity" ? (
+        <OpenClashes table="location" id={selected} />
+      ) : null}
+      {tabs && assets.railTab === "activity" && record ? (
+        <RecordActivity activity={record} />
+      ) : tabs && assets.railTab === "activity" ? (
+        <ActivityList
+          activity={assets.activity}
+          place={{ kind: "location", id: selected }}
+          timeZone={assets.timeZone}
+          onRetry={assets.reloadActivity}
+        />
+      ) : load.kind === "loaded" && !loading ? (
+        <>
+          <Details
+            state={state}
+            siteName={siteName}
+            siteCode={siteCode}
+            assetCount={assetCount}
+            assets={assets}
+          />
+          {qrCard}
+        </>
+      ) : load.kind === "loading" || loading ? (
+        <div className="loc-rail-skeleton" aria-hidden="true">
+          {[60, 200, 180, 190, 170].map((w) => (
+            <span key={w} className="hum-skeleton" style={{ width: w }} />
+          ))}
+        </div>
+      ) : null}
+    </>
+  );
   return (
     <aside className="shell-rail" aria-label={words.detailsLabel}>
-      <div className="rail-head">
-        {tabs ? (
-          <RailTabs
-            assets={assets}
-            count={
-              record
-                ? record.total
-                : assets.activity?.ok
-                  ? assets.activity.value.events.length
-                  : null
-            }
-          />
-        ) : (
-          <h2 className="loc-rail-heading">{words.details}</h2>
-        )}
-      </div>
-      <div className="rail-body">
-        {tabs && assets.railTab === "activity" ? (
-          <OpenClashes table="location" id={selected} />
-        ) : null}
-        {tabs && assets.railTab === "activity" && record ? (
-          <RecordActivity activity={record} />
-        ) : tabs && assets.railTab === "activity" ? (
-          <ActivityList
-            activity={assets.activity}
-            place={{ kind: "location", id: selected }}
-            timeZone={assets.timeZone}
-            onRetry={assets.reloadActivity}
-          />
-        ) : load.kind === "loaded" && !loading ? (
-          <>
-            <Details
-              state={state}
-              siteName={siteName}
-              siteCode={siteCode}
-              assetCount={assetCount}
-              assets={assets}
-            />
-            {qrCard}
-          </>
-        ) : load.kind === "loading" || loading ? (
-          <div className="loc-rail-skeleton" aria-hidden="true">
-            {[60, 200, 180, 190, 170].map((w) => (
-              <span key={w} className="hum-skeleton" style={{ width: w }} />
-            ))}
+      {tabs ? (
+        <RailTabs
+          assets={assets}
+          count={
+            record
+              ? record.total
+              : assets.activity?.ok
+                ? assets.activity.value.events.length
+                : null
+          }
+        >
+          {body}
+        </RailTabs>
+      ) : (
+        <>
+          <div className="rail-head">
+            <h2 className="loc-rail-heading">{words.details}</h2>
           </div>
-        ) : null}
-      </div>
+          <div className="rail-body">{body}</div>
+        </>
+      )}
     </aside>
   );
 }
@@ -105,7 +113,7 @@ function Details({
   state: LocationsState;
   siteName: string;
   siteCode: string;
-  assetCount: number;
+  assetCount: number | null;
   assets?: Assets;
 }) {
   const { load, selected } = state;
@@ -125,7 +133,8 @@ function Details({
       words.number(self ? tree.countBelow(self.id) : rows.length),
     ],
   );
-  items.push([assetsCopy.inAll, words.number(assetCount)]);
+  if (assetCount !== null)
+    items.push([assetsCopy.inAll, words.number(assetCount)]);
   const full = self ? [siteName, ...path.map((p) => p.name), self.name] : [];
   const activity = assets?.activity?.ok ? assets.activity.value : null;
   const place = self ? { kind: "location" as const, id: self.id } : null;

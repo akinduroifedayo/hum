@@ -178,6 +178,13 @@
     opacity: 1;
   }
 }
+/* Room for the row's 44px button inside the table, at its edge. */
+@media (pointer: coarse) {
+  .loc-table.locations-only :is(th, td).loc-col-menu {
+    width: 48px;
+    padding-inline: 0 4px;
+  }
+}
 @keyframes loc-row-in {
   from {
     opacity: 0;
@@ -211,6 +218,11 @@
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
+}
+/* Room for a focus ring inside the edge that cuts a long trail. */
+.sheet-crumbs.loc-crumbs {
+  margin: calc(-1 * var(--space-unit));
+  padding: var(--space-unit);
 }
 .loc-crumbs li {
   display: flex;
