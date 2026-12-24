@@ -273,8 +273,6 @@ export function Section({
   note?: string;
   action?: { label: string; icon?: IconName; onPress: () => void };
   foot?: string;
-  /** Draws nothing different now; Reports still passes it (#1350). */
-  bare?: boolean;
   /** Android: the page around it already keeps the side margins. */
   flush?: boolean;
   children?: ReactNode;

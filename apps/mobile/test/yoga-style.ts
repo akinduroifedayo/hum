@@ -15,6 +15,7 @@ import Yoga, {
   PositionType,
   Wrap,
 } from "yoga-layout";
+import { askTriggerSize } from "../src/ask/session.ts";
 import { fieldGap } from "../src/auth/look.ts";
 import { STRIP_CELL_PADDING } from "../src/cost/strip.ts";
 import * as layout from "../src/shell/layout.ts";
@@ -77,6 +78,7 @@ export function stylesOf(file: string, name = "styles"): Record<string, Style> {
     STRIP_CELL_PADDING,
     fieldGap,
     skeletonBar,
+    askTriggerSize,
     StyleSheet: { hairlineWidth: 0.5, absoluteFill: {} },
   };
   const names = new Proxy(scope, {
