@@ -91,7 +91,7 @@ afterEach(() => {
 });
 
 async function open(props: Props = {}) {
-  const page = mount(LivePurchases as Drawn["type"], {
+  const now = {
     site: { id: SITE, name: "North plant", currency: "USD", time_zone: "UTC" },
     online: true,
     viewer: {},
@@ -99,7 +99,8 @@ async function open(props: Props = {}) {
     prepare: true,
     parts: {},
     ...props,
-  });
+  };
+  const page = mount(LivePurchases as Drawn["type"], now);
   const settle = async () => {
     for (let i = 0; i < 10; i++) {
       page.tree();
@@ -124,6 +125,11 @@ async function open(props: Props = {}) {
   return {
     settle,
     button,
+    /** What the app knows about the person or the connection changes. */
+    async change(next: Props) {
+      page.update({ ...now, ...next });
+      await settle();
+    },
     async press(text: string) {
       const found = button(text);
       assert.ok(found, `no ${text} button`);
@@ -251,6 +257,16 @@ describe("A purchase opened by its own link (#1353)", () => {
     assert.equal(offline.button("New request"), undefined);
     assert.deepEqual(offline.listed(), []);
     assert.deepEqual(offline.commands(), []);
+  });
+
+  it("takes an open new request away, unsent, once the person may not prepare purchases", async () => {
+    const page = await open();
+    await page.press("New request");
+    assert.equal(page.parts("LivePurchaseDraft").length, 1);
+    await page.change({ prepare: false });
+    assert.equal(page.parts("LivePurchaseDraft").length, 0);
+    assert.equal(page.button("New request"), undefined);
+    assert.deepEqual(writes(), []);
   });
 
   it("combines requests only for people who prepare, and never without fresh sources", async () => {
