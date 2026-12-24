@@ -41,7 +41,7 @@ export function RequestRecord({
   assetType,
   place,
   source,
-  waiting,
+  since,
   narrow,
   textId,
   now,
@@ -53,8 +53,8 @@ export function RequestRecord({
   assetType: { drawing: string | null } | null;
   place: string;
   source: string;
-  /** How long it has waited; null once it is decided. */
-  waiting: string | null;
+  /** What follows the state (`stateLine`); null leaves the state out too. */
+  since: string | null;
   narrow: boolean;
   textId?: string;
   now: Date;
@@ -123,13 +123,13 @@ export function RequestRecord({
       </div>
       <div className="rq-from">
         <p>{source}</p>
-        {waiting ? (
+        {since ? (
           <p className="rq-state">
             <RequestStatePill
               state={request.state}
               label={triageCopy.states[request.state]}
             />
-            <span>{waiting}</span>
+            <span>{since}</span>
           </p>
         ) : null}
         <RequestMark request={request} now={now} timeZone={timeZone} />

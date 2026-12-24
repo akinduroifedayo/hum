@@ -14,6 +14,7 @@ import { requestViewCopy as words } from "./request-view-copy.ts";
 import type { TriageFailure } from "./triage-api.ts";
 import { triageCopy } from "./triage-copy.ts";
 import {
+  ago,
   openWorkOn,
   placeName,
   type TriageAsset,
@@ -88,30 +89,23 @@ export function sourceLine(
     : words.fromLabelNoAccount(place);
 }
 
-const orderCode = (
-  orders: readonly WorkOrder[],
-  id: string | null,
-): string | null => {
-  const order = id ? orders.find((w) => w.id === id) : undefined;
-  return order ? codeOf(order) : null;
-};
-
-/** `Approved into WO-1053 by Priya Nair · 07:52`; null while Sent. */
-export function decidedLine(
-  request: SiteRequest,
-  orders: readonly WorkOrder[],
+/**
+ * What follows the state: `Last updated 07:44` when the request shown may be
+ * old, else how long it has waited. A decided request needs neither.
+ */
+export function stateLine(
+  request: Pick<SiteRequest, "state" | "created_at">,
+  staleSince: string | null,
+  now: Date,
   timeZone: string,
 ): string | null {
-  if (request.state === "sent") return null;
-  const name = request.decided_by_name ?? "—";
-  const time = request.decided_at
-    ? siteClock(request.decided_at, timeZone)
-    : "—";
-  if (request.state === "rejected") return words.rejectedLine(name, time);
-  const code = orderCode(orders, request.work_order_id) ?? "—";
-  return request.state === "approved"
-    ? words.approvedLine(code, name, time)
-    : words.mergedLine(code, name, time);
+  if (staleSince !== null)
+    return triageCopy.lastUpdated(siteClock(staleSince, timeZone));
+  if (request.state !== "sent") return null;
+  return triageCopy.waitingSince(
+    siteDayTime(request.created_at, timeZone),
+    ago(request.created_at, now),
+  );
 }
 
 /** `By Priya Nair · Tue 23 Dec, 07:52`: who decided and when, beside the state. */

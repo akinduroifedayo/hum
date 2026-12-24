@@ -3356,9 +3356,12 @@ export function Shell({
                 mayCrews ? () => guard(() => setPage("crews")) : undefined
               }
               {...(documents ? { documents: documents.api } : {})}
-              {...(proposalsApi ? { proposals: proposalsApi } : {})}
-              requestsWaiting={notifications.waiting?.requests?.count ?? null}
-              onCountsChanged={notifications.reloadCounts}
+              {...(proposalsApi
+                ? {
+                    proposals: proposalsApi,
+                    onProposalCountsChanged: notifications.reloadCounts,
+                  }
+                : {})}
               {...(pms.may.read
                 ? {
                     onOpenPm: (id) => guard(() => openPm(id)),

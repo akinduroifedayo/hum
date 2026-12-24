@@ -52,6 +52,7 @@ import {
   requestCard,
   saysNothingSent,
   sourceLine,
+  stateLine,
 } from "../request-view-model.ts";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -69,7 +70,6 @@ import { triageCopy as words } from "../triage-copy.ts";
 import {
   type ApproveDraft,
   age,
-  ago,
   approveErrors,
   decidedFirstText,
   decisionToast,
@@ -107,13 +107,11 @@ import { useTriage } from "./useTriage.ts";
 
 export type Board = "requests" | "work_orders" | "week";
 
-/** The boards this person gets, each with its count when it is known. */
+/** The boards this person gets, with the open work orders counted when given. */
 export function boardTabs({
-  requests,
   workOrders,
   showRequests,
 }: {
-  requests: number | null;
   workOrders: number | null;
   showRequests: boolean;
 }): { id: Board; label: string; count: number | null; spoken?: string }[] {
@@ -127,11 +125,11 @@ export function boardTabs({
     },
   ];
   return showRequests
-    ? [{ id: "requests", label: words.requests, count: requests }, ...tabs]
+    ? [{ id: "requests", label: words.requests, count: null }, ...tabs]
     : tabs;
 }
 
-/** `Requests 7 | Work orders 12 | Week`, over the page each one opens. */
+/** `Requests | Work orders | Week`, over the page each one opens. */
 export function BoardSwitch({
   board,
   onBoard,
@@ -207,8 +205,6 @@ export interface TriagePageProps {
   filterRef: RefObject<HTMLInputElement | null>;
   drawer: { open: boolean; onOpen: () => void; onClose: () => void };
   notify: (text: string, done?: boolean) => void;
-  /** How many requests wait here, once the list is read; null when it isn't. */
-  onWaiting?: (count: number | null) => void;
   /** A decision made a work order, or touched one: reload the board's list. */
   onDecided: () => void;
   onOpenOrder: (id: string) => void;
@@ -236,7 +232,6 @@ export function TriagePage({
   filterRef,
   drawer,
   notify,
-  onWaiting,
   onDecided,
   onOpenOrder,
   proposals,
@@ -258,11 +253,6 @@ export function TriagePage({
   const nothingLoaded = list.kind === "failed" && list.requests === null;
   const now = new Date();
   const queue = triageQueue(requests ?? [], now, timeZone);
-  const waitingCount = requests === null ? null : queue.waiting.length;
-  useEffect(() => {
-    onWaiting?.(waitingCount);
-    return () => onWaiting?.(null);
-  }, [waitingCount, onWaiting]);
   const suggestions = useSuggestions(api, siteId, queue.waiting, online);
   const waiting = bySuggestedUrgency(queue.waiting, suggestions);
   const hasUrgency = waiting.some((r) => suggestions[r.id]?.urgency);
@@ -1179,14 +1169,7 @@ function RequestSheet({
         assetType={assetType}
         place={place}
         source={source}
-        waiting={
-          decided
-            ? null
-            : words.waitingSince(
-                siteDayTime(request.created_at, timeZone),
-                ago(request.created_at, now),
-              )
-        }
+        since={stateLine(request, null, now, timeZone)}
         narrow={narrow}
         textId={sourceId}
         now={now}

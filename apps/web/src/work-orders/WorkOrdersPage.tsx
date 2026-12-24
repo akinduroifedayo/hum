@@ -369,10 +369,7 @@ export interface WorkOrdersPageProps {
   documents?: DocumentsApi;
   /** Outside agents' waiting proposals, shown on the record (#572). */
   proposals?: AgentProposalsApi;
-  /** Requests waiting at this site, as the inbox counts them. */
-  requestsWaiting: number | null;
-  /** A choice here moved a waiting count. */
-  onCountsChanged: () => void;
+  onProposalCountsChanged?: () => void;
   /** Ask Hum's checked draft, open in the create form until closed or saved (M5). */
   review?: { draft: AskDraft; saved: () => void; onClose: () => void };
   /** Asks Hum about the open work order. */
@@ -416,8 +413,7 @@ export function WorkOrdersPage({
   onCrews,
   documents,
   proposals,
-  requestsWaiting,
-  onCountsChanged,
+  onProposalCountsChanged,
   review,
   onAsk,
 }: WorkOrdersPageProps) {
@@ -436,7 +432,6 @@ export function WorkOrdersPage({
   );
   const [board, setBoard] = useState<Board>(restored?.board ?? "work_orders");
   const [requestOpening, setRequestOpening] = useState<string | null>(null);
-  const [requestsHere, setRequestsHere] = useState<number | null>(null);
   const [recovery, setRecovery] = useState<{
     week: string;
     started: boolean;
@@ -1304,15 +1299,10 @@ export function WorkOrdersPage({
       </main>
     );
 
-  const boardSwitch = (
+  const boardSwitch = (workOrders: number | null) => (
     <BoardSwitch
       board={board}
-      requests={requestsHere ?? requestsWaiting}
-      workOrders={
-        list.kind === "loading" || view === null
-          ? null
-          : orders.filter((w) => !isLocked(w.status)).length
-      }
+      workOrders={workOrders}
       showRequests={triages}
       onBoard={(next) =>
         leaveRecord(() => {
@@ -1325,7 +1315,7 @@ export function WorkOrdersPage({
 
   const boardBar = (
     <header className="work-board-bar">
-      {boardSwitch}
+      {boardSwitch(null)}
       {board === "work_orders" && mayCreate ? (
         <button
           type="button"
@@ -1414,11 +1404,7 @@ export function WorkOrdersPage({
           filterRef={filterRef}
           drawer={drawer}
           notify={notify}
-          onWaiting={setRequestsHere}
-          onDecided={() => {
-            void reload();
-            onCountsChanged();
-          }}
+          onDecided={reload}
           onOpenOrder={openFromRequest}
           proposals={
             proposals
@@ -1436,7 +1422,7 @@ export function WorkOrdersPage({
                     orders={orders}
                     notify={notify}
                     onChanged={refresh}
-                    onCountsChanged={onCountsChanged}
+                    onCountsChanged={onProposalCountsChanged}
                     onOpenSource={(s) =>
                       s.kind === "asset"
                         ? onOpenAsset(s.id)
@@ -1591,7 +1577,11 @@ export function WorkOrdersPage({
       search={
         <Search query={query} filterRef={filterRef} onQuery={searchQueue} />
       }
-      boards={boardSwitch}
+      boards={boardSwitch(
+        list.kind === "loading" || view === null
+          ? null
+          : orders.filter((w) => !isLocked(w.status)).length,
+      )}
       skeleton={<QueueSkeleton />}
       filterRef={filterRef}
       tabsAsMenu={recordWidth === "mid"}
@@ -2223,7 +2213,7 @@ export function WorkOrdersPage({
                         options={view}
                         notify={notify}
                         onChanged={() => loadDetail(order.id)}
-                        onCountsChanged={onCountsChanged}
+                        onCountsChanged={onProposalCountsChanged}
                         onOpenSource={(s) =>
                           s.kind === "asset" ? onOpenAsset(s.id) : open(s.id)
                         }

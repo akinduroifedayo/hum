@@ -1,10 +1,5 @@
 import { t } from "@hum/i18n/web";
-import {
-  type Session,
-  type SiteRequest,
-  siteClock,
-  siteDayTime,
-} from "@hum/session";
+import { type Session, type SiteRequest, siteClock } from "@hum/session";
 import {
   createContext,
   type ReactNode,
@@ -48,6 +43,7 @@ import {
   requestRoute,
   requestViewState,
   sourceLine,
+  stateLine,
   stillFailingLine,
   subjectName,
 } from "../request-view-model.ts";
@@ -58,7 +54,7 @@ import { useLoadingPhase } from "../shell/useLoadingPhase.ts";
 import { type Layout, copy as shellCopy } from "../shell-model.ts";
 import type { TriageApi } from "../triage-api.ts";
 import { triageCopy } from "../triage-copy.ts";
-import { ago, placeName } from "../triage-model.ts";
+import { placeName } from "../triage-model.ts";
 import type { WorkAsset, WorkPlace } from "../work-orders/WorkOrderDialogs.tsx";
 import type { SiteWorkOrdersView, WorkOrdersApi } from "../work-orders-api.ts";
 import { codeOf } from "../work-orders-model.ts";
@@ -876,16 +872,7 @@ function ShownRequest({
             placeById,
           )}
           source={sourceLine(request, assetById, placeById)}
-          waiting={
-            request.state !== "sent"
-              ? null
-              : stale
-                ? triageCopy.lastUpdated(siteClock(at, timeZone))
-                : triageCopy.waitingSince(
-                    siteDayTime(request.created_at, timeZone),
-                    ago(request.created_at, now),
-                  )
-          }
+          since={stateLine(request, stale ? at : null, now, timeZone)}
           narrow={narrow}
           now={now}
           timeZone={timeZone}

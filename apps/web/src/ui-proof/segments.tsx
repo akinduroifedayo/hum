@@ -91,7 +91,7 @@ export function BoardSegments({
   showRequests?: boolean;
   workOrders?: number | null;
 }) {
-  const items = boardTabs({ requests: null, workOrders, showRequests }).map(
+  const items = boardTabs({ workOrders, showRequests }).map(
     ({ id, label, count, spoken }): Segment => [
       id,
       count === null ? label : counted(label, count),

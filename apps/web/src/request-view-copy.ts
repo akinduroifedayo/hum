@@ -12,12 +12,6 @@ export const requestViewCopy = {
     t("web.requestView.fromLabelNoAccount", { place }),
   fromLabelSignedIn: (place: string) =>
     t("web.requestView.fromLabelSignedIn", { place }),
-  approvedLine: (code: string, name: string, time: string) =>
-    t("web.requestView.approvedLine", { code, name, time }),
-  mergedLine: (code: string, name: string, time: string) =>
-    t("web.requestView.mergedLine", { code, name, time }),
-  rejectedLine: (name: string, time: string) =>
-    t("web.requestView.rejectedLine", { name, time }),
   decision: t("web.requestView.decision"),
   decidedBy: (name: string, time: string) =>
     t("web.requestView.decidedBy", { name, time }),

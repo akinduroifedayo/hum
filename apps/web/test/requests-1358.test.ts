@@ -13,7 +13,7 @@ import { type Drawn, mount, unmountAll } from "./drive-component.ts";
 
 const { createElement } = createRequire(import.meta.url)("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { boardTabs, BoardSwitch, typedIn, wholeCodes } = await import(
+const { BoardSwitch, typedIn, wholeCodes } = await import(
   "../src/requests/TriagePage.tsx"
 );
 const { RequestOutcome } = await import("../src/requests/RequestRecord.tsx");
@@ -79,42 +79,35 @@ const statusPage = (of: RequestStatus) => {
 };
 
 describe("the switch between requests, work orders and the week", () => {
-  it("keeps the order and the counts, and leaves requests out for those who can't decide them", () => {
-    const all = boardTabs({
-      requests: 5,
-      workOrders: 1204,
-      showRequests: true,
-    });
-    assert.deepEqual(
-      all.map(({ id, count }) => [id, count]),
-      [
-        ["requests", 5],
-        ["work_orders", 1204],
-        ["week", null],
-      ],
-    );
-    assert.deepEqual(
-      boardTabs({ requests: 5, workOrders: 3, showRequests: false }).map(
-        ({ id }) => id,
-      ),
-      ["work_orders", "week"],
-    );
+  const names = (workOrders: number | null, showRequests: boolean) =>
+    [
+      ...renderToStaticMarkup(
+        createElement(BoardSwitch, {
+          board: "work_orders",
+          onBoard: () => {},
+          workOrders,
+          showRequests,
+        }),
+      ).matchAll(/aria-label="([^"]+)"/g),
+    ]
+      .map((match) => match[1])
+      .slice(1);
+
+  it("keeps the order, and leaves requests out for those who can't decide them", () => {
+    assert.deepEqual(names(null, true), [
+      "Requests",
+      "Work orders",
+      "Planner’s week",
+    ]);
+    assert.deepEqual(names(null, false), ["Work orders", "Planner’s week"]);
   });
 
-  it("names each tab with its count, zero included, and none while it is unknown", () => {
-    const html = (requests: number | null) =>
-      renderToStaticMarkup(
-        createElement(BoardSwitch, {
-          board: "requests",
-          onBoard: () => {},
-          requests,
-          workOrders: 1204,
-          showRequests: true,
-        }),
-      );
-    assert.match(html(0), /aria-label="Requests 0"/);
-    assert.match(html(0), /aria-label="Work orders 1,204"/);
-    assert.match(html(null), /aria-label="Requests"/);
+  it("names the work orders with their count when it is given, zero included", () => {
+    assert.deepEqual(names(1204, false), [
+      "Work orders 1,204",
+      "Planner’s week",
+    ]);
+    assert.deepEqual(names(0, false), ["Work orders 0", "Planner’s week"]);
   });
 });
 

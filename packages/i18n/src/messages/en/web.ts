@@ -6185,9 +6185,6 @@ export const web = {
     "From the QR label on {place} · no account",
   "web.requestView.fromLabelSignedIn":
     "From the QR label on {place} · signed in",
-  "web.requestView.approvedLine": "Approved into {code} by {name} · {time}",
-  "web.requestView.mergedLine": "Merged into {code} by {name} · {time}",
-  "web.requestView.rejectedLine": "Rejected by {name} · {time}",
   "web.requestView.decision": "Decision",
   "web.requestView.decidedBy": "By {name} · {time}",
   "web.requestView.whereItStands": "Where it stands",
