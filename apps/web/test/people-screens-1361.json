@@ -1,0 +1,1228 @@
+{
+  "person, active": {
+    "admin": [
+      "Change company-level role",
+      "Change roles at Quarry Yard",
+      "Give a role at another site",
+      "Copy password reset link",
+      "End access"
+    ],
+    "read": [],
+    "offline": [],
+    "heads": [
+      "Imani Okello",
+      "Company-level role",
+      "Roles by site",
+      "What Imani can do at Quarry Yard",
+      "Sign-in and access"
+    ],
+    "readHeads": [
+      "Imani Okello",
+      "Company-level role",
+      "Roles by site",
+      "What Imani can do at Quarry Yard"
+    ],
+    "offlineHeads": [
+      "Imani Okello",
+      "Company-level role",
+      "Roles by site",
+      "What Imani can do at Quarry Yard",
+      "Sign-in and access"
+    ]
+  },
+  "person, invited": {
+    "admin": [
+      "Copy new invite link",
+      "Change company-level role",
+      "Change roles at Quarry Yard",
+      "Give a role at another site",
+      "End access"
+    ],
+    "read": [],
+    "offline": [],
+    "heads": [
+      "Imani Okello",
+      "Imani’s invite link works until Jan 4, 2025",
+      "Company-level role",
+      "Roles by site",
+      "Sign-in and access"
+    ],
+    "readHeads": ["Imani Okello", "Company-level role", "Roles by site"],
+    "offlineHeads": [
+      "Imani Okello",
+      "Company-level role",
+      "Roles by site",
+      "Sign-in and access"
+    ]
+  },
+  "person, invited, link expired": {
+    "admin": [
+      "Copy new invite link",
+      "Change company-level role",
+      "Change roles at Quarry Yard",
+      "Give a role at another site",
+      "End access"
+    ],
+    "read": [],
+    "offline": [],
+    "heads": [
+      "Imani Okello",
+      "Imani’s invite link expired on Jan 4, 2025",
+      "Company-level role",
+      "Roles by site",
+      "Sign-in and access"
+    ],
+    "readHeads": ["Imani Okello", "Company-level role", "Roles by site"],
+    "offlineHeads": [
+      "Imani Okello",
+      "Company-level role",
+      "Roles by site",
+      "Sign-in and access"
+    ]
+  },
+  "person, ended": {
+    "admin": ["Restore access"],
+    "read": [],
+    "offline": [],
+    "heads": [
+      "Imani Okello",
+      "Access ended Dec 1, 2025",
+      "Company-level role",
+      "Roles Imani had",
+      "Sign-in and access"
+    ],
+    "readHeads": [
+      "Imani Okello",
+      "Access ended Dec 1, 2025",
+      "Company-level role",
+      "Roles Imani had"
+    ],
+    "offlineHeads": [
+      "Imani Okello",
+      "Access ended Dec 1, 2025",
+      "Company-level role",
+      "Roles Imani had",
+      "Sign-in and access"
+    ]
+  },
+  "person, locked": {
+    "admin": [
+      "Unlock now",
+      "Change company-level role",
+      "Change roles at Quarry Yard",
+      "Give a role at another site",
+      "Copy password reset link",
+      "End access"
+    ],
+    "read": [],
+    "offline": [],
+    "heads": [
+      "Imani Okello",
+      "Sign-in locked until HH:MM",
+      "Company-level role",
+      "Roles by site",
+      "What Imani can do at Quarry Yard",
+      "Sign-in and access"
+    ],
+    "readHeads": [
+      "Imani Okello",
+      "Sign-in locked until HH:MM",
+      "Company-level role",
+      "Roles by site",
+      "What Imani can do at Quarry Yard"
+    ],
+    "offlineHeads": [
+      "Imani Okello",
+      "Sign-in locked until HH:MM",
+      "Company-level role",
+      "Roles by site",
+      "What Imani can do at Quarry Yard",
+      "Sign-in and access"
+    ]
+  },
+  "person, guest": {
+    "admin": ["Copy password reset link", "End access"],
+    "read": [],
+    "offline": [],
+    "heads": ["Imani Okello", "Sign-in and access"],
+    "readHeads": ["Imani Okello"],
+    "offlineHeads": ["Imani Okello", "Sign-in and access"]
+  },
+  "person, guest, ended": {
+    "admin": ["Restore access (off)"],
+    "read": [],
+    "offline": [],
+    "heads": [
+      "Imani Okello",
+      "Guest access ended Dec 1, 2025",
+      "Sign-in and access"
+    ],
+    "readHeads": ["Imani Okello", "Guest access ended Dec 1, 2025"],
+    "offlineHeads": [
+      "Imani Okello",
+      "Guest access ended Dec 1, 2025",
+      "Sign-in and access"
+    ]
+  },
+  "person, one site's Admin": {
+    "buttons": ["Change roles at Quarry Yard", "Give a role at another site"],
+    "heads": [
+      "Imani Okello",
+      "Company-level role",
+      "Roles by site",
+      "What Imani can do at Quarry Yard"
+    ]
+  },
+  "roles at a site": {
+    "opened": [
+      "Remove site roles",
+      "Cancel",
+      "Save roles",
+      "Copy password reset link",
+      "End access"
+    ],
+    "no role left": [
+      "Remove site roles",
+      "Cancel",
+      "Save roles (off)",
+      "Copy password reset link",
+      "End access"
+    ],
+    "changed": [
+      "Remove site roles",
+      "Cancel",
+      "Save roles",
+      "Copy password reset link",
+      "End access"
+    ],
+    "while saving": [
+      "Remove site roles",
+      "Cancel",
+      "Save roles (busy)",
+      "Copy password reset link",
+      "End access"
+    ],
+    "calls": [
+      [
+        "changeRoles",
+        "person-1",
+        {
+          "scope": "site",
+          "site_id": "site-1",
+          "from": ["Technician"],
+          "roles": ["Planner"]
+        }
+      ]
+    ]
+  },
+  "site roles removed": [
+    [
+      "changeRoles",
+      "person-1",
+      {
+        "scope": "site",
+        "site_id": "site-1",
+        "from": ["Technician"],
+        "roles": []
+      }
+    ]
+  ],
+  "roles at one more site": {
+    "opened": [
+      "Cancel",
+      "Save roles (off)",
+      "Copy password reset link",
+      "End access"
+    ],
+    "sites": [["QX2", "QX3"]],
+    "changed": [
+      "Cancel",
+      "Save roles",
+      "Copy password reset link",
+      "End access"
+    ],
+    "calls": [
+      [
+        "changeRoles",
+        "person-1",
+        {
+          "scope": "site",
+          "site_id": "site-3",
+          "from": [],
+          "roles": ["Storekeeper"]
+        }
+      ]
+    ]
+  },
+  "company-level role": {
+    "opened": [
+      "Remove",
+      "Cancel",
+      "Save roles (off)",
+      "Copy password reset link",
+      "End access"
+    ],
+    "roles": [
+      [
+        "Viewer",
+        "Technician",
+        "Team lead",
+        "Planner",
+        "Storekeeper",
+        "Supervisor",
+        "Manager",
+        "Admin"
+      ]
+    ],
+    "changed": [
+      "Remove",
+      "Cancel",
+      "Save roles",
+      "Copy password reset link",
+      "End access"
+    ],
+    "calls": [
+      [
+        "changeRoles",
+        "person-1",
+        {
+          "scope": "company",
+          "from": "Manager",
+          "role": "Admin"
+        }
+      ]
+    ]
+  },
+  "a role save that failed": {
+    "failures": [
+      [
+        {
+          "error": "no_connection"
+        },
+        "change this person’s roles"
+      ]
+    ],
+    "picked": [["Technician", "Planner"]],
+    "buttons": [
+      "Remove site roles",
+      "Cancel",
+      "Save roles",
+      "Copy password reset link",
+      "End access"
+    ],
+    "offline": ["Remove site roles", "Cancel", "Save roles"]
+  },
+  "sends, unlock": {
+    "calls": [["unlock", "person-1"]],
+    "seen": [
+      [
+        "Unlock now (busy)",
+        "Change company-level role",
+        "Change roles at Quarry Yard",
+        "Give a role at another site",
+        "Copy password reset link",
+        "End access"
+      ]
+    ]
+  },
+  "sends, invite link": {
+    "calls": [["issueLink", "person-1", "site-1"]],
+    "seen": [
+      [
+        "Copy new invite link (busy)",
+        "Change company-level role",
+        "Change roles at Quarry Yard",
+        "Give a role at another site",
+        "End access"
+      ]
+    ]
+  },
+  "sends, reset link": {
+    "calls": [["issueLink", "person-1", "site-1"]],
+    "seen": [
+      [
+        "Change company-level role",
+        "Change roles at Quarry Yard",
+        "Give a role at another site",
+        "Copy password reset link (busy)",
+        "End access"
+      ]
+    ]
+  },
+  "sends, restore": {
+    "calls": [["restore", "person-1", "site-1", null]],
+    "seen": [["Restore access (busy)"]]
+  },
+  "sends, end access": {
+    "asked": [
+      "Imani Okello",
+      "Company-level role",
+      "Roles by site",
+      "What Imani can do at Quarry Yard",
+      "Sign-in and access",
+      "End Imani Okello’s access?"
+    ],
+    "before": [],
+    "calls": [["endAccess", "person-1"]],
+    "buttons": [
+      "Change company-level role",
+      "Change roles at Quarry Yard",
+      "Give a role at another site",
+      "Copy password reset link",
+      "End access",
+      "Close",
+      "Keep access",
+      "End access (busy)"
+    ]
+  },
+  "sends, restore a guest": {
+    "past": ["Restore access (off)"],
+    "future": ["Restore access"],
+    "calls": [["restore", "person-1", "site-1", "2090-01-01"]]
+  },
+  "add person, opened": {
+    "buttons": [
+      "Give a role at another site",
+      "Give a company-level role",
+      "Add person",
+      "Cancel"
+    ],
+    "sites": [["site-1", ["site-1", "site-2", "site-3"]]],
+    "roles": [
+      {
+        "pick": "many",
+        "roles": [
+          "Requester",
+          "Viewer",
+          "Technician",
+          "Team lead",
+          "Planner",
+          "Storekeeper",
+          "Supervisor",
+          "Manager",
+          "Admin"
+        ],
+        "picked": [],
+        "removable": false
+      }
+    ],
+    "one site, no company-level role": {
+      "buttons": ["Add person", "Cancel"],
+      "sites": [["site-1", ["site-1"]]],
+      "roles": [
+        {
+          "pick": "many",
+          "roles": [
+            "Requester",
+            "Viewer",
+            "Technician",
+            "Team lead",
+            "Planner",
+            "Storekeeper",
+            "Supervisor",
+            "Manager",
+            "Admin"
+          ],
+          "picked": [],
+          "removable": false
+        }
+      ]
+    }
+  },
+  "add person, sent": {
+    "before": {
+      "buttons": [
+        "Remove",
+        "Remove",
+        "Give a role at another site",
+        "Add person",
+        "Cancel"
+      ],
+      "sites": [
+        ["site-1", ["site-1", "site-2"]],
+        ["site-3", ["site-2", "site-3"]]
+      ],
+      "roles": [
+        {
+          "pick": "many",
+          "roles": [
+            "Viewer",
+            "Technician",
+            "Team lead",
+            "Planner",
+            "Storekeeper",
+            "Supervisor",
+            "Manager",
+            "Admin"
+          ],
+          "picked": ["Technician"],
+          "removable": false
+        },
+        {
+          "pick": "many",
+          "roles": [
+            "Viewer",
+            "Technician",
+            "Team lead",
+            "Planner",
+            "Storekeeper",
+            "Supervisor",
+            "Manager",
+            "Admin"
+          ],
+          "picked": ["Planner"],
+          "removable": true
+        },
+        {
+          "pick": "one",
+          "roles": [
+            "Viewer",
+            "Technician",
+            "Team lead",
+            "Planner",
+            "Storekeeper",
+            "Supervisor",
+            "Manager",
+            "Admin"
+          ],
+          "picked": ["Viewer"],
+          "removable": true
+        }
+      ]
+    },
+    "calls": [
+      [
+        "add",
+        {
+          "name": "Imani Okello",
+          "email": "imani@example.com",
+          "sites": [
+            {
+              "site_id": "site-1",
+              "roles": ["Technician"]
+            },
+            {
+              "site_id": "site-3",
+              "roles": ["Planner"]
+            }
+          ],
+          "company_role": "Viewer"
+        },
+        "site-1"
+      ]
+    ],
+    "during": [
+      "Remove",
+      "Remove",
+      "Give a role at another site",
+      "Adding… (busy)",
+      "Cancel"
+    ]
+  },
+  "add person, nothing typed": {
+    "calls": [],
+    "says": "Add person You’ll get an invite link to copy and send. They set their own password. Full name Enter their full name. Email Site Roles at Quarry Yard Requester alone, or one or more of the others Requester Reports problems and follows their own requests Viewer Reads everything at the site and changes nothing Technician Does the work and records the close-out Team lead A technician who also runs a crew Planner Turns requests and PMs into a week that holds Storekeeper Runs the storeroom: keeps parts in stock and picks kits Supervisor Reviews finished work, closes it and works the review queue Manager Runs maintenance: backlog, compliance, downtime and cost Admin Sets up sites, people and roles Give a role at another site Give a company-level role Add person Cancel You copy an invite link next"
+  },
+  "add person, no connection": {
+    "buttons": [
+      "Give a role at another site",
+      "Give a company-level role",
+      "Add person",
+      "Cancel"
+    ],
+    "sites": [["site-1", ["site-1", "site-2", "site-3"]]],
+    "roles": [
+      {
+        "pick": "many",
+        "roles": [
+          "Requester",
+          "Viewer",
+          "Technician",
+          "Team lead",
+          "Planner",
+          "Storekeeper",
+          "Supervisor",
+          "Manager",
+          "Admin"
+        ],
+        "picked": ["Technician"],
+        "removable": false
+      }
+    ],
+    "says": "Add person You’ll get an invite link to copy and send. They set their own password. No connection People and roles change only with a connection. Full name Email Site Roles at Quarry Yard Requester alone, or one or more of the others Requester Reports problems and follows their own requests Viewer Reads everything at the site and changes nothing Technician Does the work and records the close-out Team lead A technician who also runs a crew Planner Turns requests and PMs into a week that holds Storekeeper Runs the storeroom: keeps parts in stock and picks kits Supervisor Reviews finished work, closes it and works the review queue Manager Runs maintenance: backlog, compliance, downtime and cost Admin Sets up sites, people and roles Give a role at another site Give a company-level role Add person Cancel You copy an invite link for Imani next",
+    "calls": []
+  },
+  "add person, server error": {
+    "buttons": [
+      "Give a role at another site",
+      "Give a company-level role",
+      "Add person",
+      "Cancel"
+    ],
+    "sites": [["site-1", ["site-1", "site-2", "site-3"]]],
+    "roles": [
+      {
+        "pick": "many",
+        "roles": [
+          "Requester",
+          "Viewer",
+          "Technician",
+          "Team lead",
+          "Planner",
+          "Storekeeper",
+          "Supervisor",
+          "Manager",
+          "Admin"
+        ],
+        "picked": ["Technician"],
+        "removable": false
+      }
+    ],
+    "says": "Add person You’ll get an invite link to copy and send. They set their own password. Hum’s server didn’t answer Try again in a moment. If it keeps happening, tell your admin. Full name Email Site Roles at Quarry Yard Requester alone, or one or more of the others Requester Reports problems and follows their own requests Viewer Reads everything at the site and changes nothing Technician Does the work and records the close-out Team lead A technician who also runs a crew Planner Turns requests and PMs into a week that holds Storekeeper Runs the storeroom: keeps parts in stock and picks kits Supervisor Reviews finished work, closes it and works the review queue Manager Runs maintenance: backlog, compliance, downtime and cost Admin Sets up sites, people and roles Give a role at another site Give a company-level role Add person Cancel You copy an invite link for Imani next",
+    "calls": []
+  },
+  "add person, taken, active": {
+    "buttons": ["Open Imani’s page", "Cancel"],
+    "sites": [],
+    "roles": [],
+    "says": "Add person You’ll get an invite link to copy and send. They set their own password. Full name Email Imani Okello is already here Open Imani’s page Cancel",
+    "calls": [["open", "person-9"]]
+  },
+  "add person, taken, ended": {
+    "buttons": ["Restore Imani’s access", "Cancel"],
+    "sites": [],
+    "roles": [],
+    "says": "Add person You’ll get an invite link to copy and send. They set their own password. Full name Email This email belongs to Imani Okello Technician, Access ended Dec 1, 2025 One email is one person at Quarry Works. Restore Imani’s access instead of adding a second person. Imani’s work and history are still here. Roles Imani had Technician Restore Imani’s access Cancel Imani comes back with the same roles",
+    "calls": [["restore", "person-9", "site-1"]]
+  },
+  "add person, taken, not theirs": {
+    "buttons": [
+      "Give a role at another site",
+      "Give a company-level role",
+      "Add person",
+      "Cancel"
+    ],
+    "sites": [["site-1", ["site-1", "site-2", "site-3"]]],
+    "roles": [
+      {
+        "pick": "many",
+        "roles": [
+          "Requester",
+          "Viewer",
+          "Technician",
+          "Team lead",
+          "Planner",
+          "Storekeeper",
+          "Supervisor",
+          "Manager",
+          "Admin"
+        ],
+        "picked": ["Technician"],
+        "removable": false
+      }
+    ],
+    "says": "Add person You’ll get an invite link to copy and send. They set their own password. Full name Email This email belongs to someone at Quarry Works. Site Roles at Quarry Yard Requester alone, or one or more of the others Requester Reports problems and follows their own requests Viewer Reads everything at the site and changes nothing Technician Does the work and records the close-out Team lead A technician who also runs a crew Planner Turns requests and PMs into a week that holds Storekeeper Runs the storeroom: keeps parts in stock and picks kits Supervisor Reviews finished work, closes it and works the review queue Manager Runs maintenance: backlog, compliance, downtime and cost Admin Sets up sites, people and roles Give a role at another site Give a company-level role Add person Cancel You copy an invite link for Imani next",
+    "calls": []
+  },
+  "add person, not allowed": {
+    "buttons": [
+      "Give a role at another site",
+      "Give a company-level role",
+      "Add person",
+      "Cancel"
+    ],
+    "sites": [["site-1", ["site-1", "site-2", "site-3"]]],
+    "roles": [
+      {
+        "pick": "many",
+        "roles": [
+          "Requester",
+          "Viewer",
+          "Technician",
+          "Team lead",
+          "Planner",
+          "Storekeeper",
+          "Supervisor",
+          "Manager",
+          "Admin"
+        ],
+        "picked": ["Technician"],
+        "removable": false
+      }
+    ],
+    "says": "Add person You’ll get an invite link to copy and send. They set their own password. Full name Email Site Roles at Quarry Yard Requester alone, or one or more of the others Requester Reports problems and follows their own requests Viewer Reads everything at the site and changes nothing Technician Does the work and records the close-out Team lead A technician who also runs a crew Planner Turns requests and PMs into a week that holds Storekeeper Runs the storeroom: keeps parts in stock and picks kits Supervisor Reviews finished work, closes it and works the review queue Manager Runs maintenance: backlog, compliance, downtime and cost Admin Sets up sites, people and roles Give a role at another site Give a company-level role Add person Cancel You copy an invite link for Imani next",
+    "calls": [
+      [
+        "done",
+        {
+          "kind": "failed",
+          "effect": "refused"
+        }
+      ]
+    ]
+  },
+  "link once, copied by hand": {
+    "buttons": ["Copy invite link", "Add another person", "Open Imani’s page"],
+    "says": "Imani Okello is added Technician at Quarry Yard, imani@example.com Invited Send Imani this invite link Send it yourself by message or email. Imani opens it, sets a password and signs in. https://hum.example/invite/invented-token Copy invite link The link works once, for 7 days. Hum emails invites itself once this site has a mail service set up. Add another person Open Imani’s page",
+    "shown": true
+  },
+  "link once, emailed": {
+    "buttons": ["Done", "Copy invite link", "Add another person"],
+    "says": "Imani Okello is added Technician at Quarry Yard, imani@example.com Invited Hum is emailing the invite to imani@example.com. https://hum.example/invite/invented-token The link works once, for 7 days. Done Copy invite link Add another person",
+    "shown": true
+  },
+  "link once, own page": {
+    "buttons": [
+      "Copy invite link",
+      "Change company-level role",
+      "Change roles at Quarry Yard",
+      "Give a role at another site",
+      "End access"
+    ],
+    "heads": [
+      "Imani Okello",
+      "Send Imani this invite link",
+      "Company-level role",
+      "Roles by site",
+      "Sign-in and access"
+    ]
+  },
+  "agent, working": {
+    "admin": {
+      "buttons": [
+        "Change company-level role",
+        "Change roles at Quarry Yard",
+        "Give a role at another site",
+        "Revoke key",
+        "Issue new key"
+      ],
+      "switches": [
+        "Read-only: off",
+        "Create, assign and schedule work orders: on",
+        "Edit a work order’s title, work type, sub-type, description and estimate: off",
+        "Override a work order’s priority with a reason: off",
+        "Add and edit assets and locations: off",
+        "Triage requests and pick their urgency: off"
+      ],
+      "heads": [
+        "Shift Helper",
+        "Roles",
+        "Read-only",
+        "Direct-write grants at Quarry Yard",
+        "Never granted",
+        "Key"
+      ]
+    },
+    "read": {
+      "buttons": [],
+      "switches": [],
+      "heads": [
+        "Shift Helper",
+        "Roles",
+        "Read-only",
+        "Direct-write grants",
+        "Never granted",
+        "Key"
+      ]
+    },
+    "offline": {
+      "buttons": ["Revoke key (off)", "Issue new key (off)"],
+      "switches": [
+        "Read-only: off, locked",
+        "Create, assign and schedule work orders: on, locked",
+        "Edit a work order’s title, work type, sub-type, description and estimate: off, locked",
+        "Override a work order’s priority with a reason: off, locked",
+        "Add and edit assets and locations: off, locked",
+        "Triage requests and pick their urgency: off, locked"
+      ],
+      "heads": [
+        "Shift Helper",
+        "Roles",
+        "Read-only",
+        "Direct-write grants at Quarry Yard",
+        "Never granted",
+        "Key"
+      ]
+    }
+  },
+  "agent, read-only": {
+    "admin": {
+      "buttons": [
+        "Change company-level role",
+        "Change roles at Quarry Yard",
+        "Give a role at another site",
+        "Revoke key",
+        "Issue new key"
+      ],
+      "switches": [
+        "Read-only: on",
+        "Create, assign and schedule work orders: on, locked",
+        "Edit a work order’s title, work type, sub-type, description and estimate: off, locked",
+        "Override a work order’s priority with a reason: off, locked",
+        "Add and edit assets and locations: off, locked",
+        "Triage requests and pick their urgency: off, locked"
+      ],
+      "heads": [
+        "Shift Helper",
+        "Roles",
+        "Read-only",
+        "Direct-write grants at Quarry Yard",
+        "Never granted",
+        "Key"
+      ]
+    },
+    "read": {
+      "buttons": [],
+      "switches": [],
+      "heads": [
+        "Shift Helper",
+        "Roles",
+        "Read-only",
+        "Direct-write grants",
+        "Never granted",
+        "Key"
+      ]
+    },
+    "offline": {
+      "buttons": ["Revoke key (off)", "Issue new key (off)"],
+      "switches": [
+        "Read-only: on, locked",
+        "Create, assign and schedule work orders: on, locked",
+        "Edit a work order’s title, work type, sub-type, description and estimate: off, locked",
+        "Override a work order’s priority with a reason: off, locked",
+        "Add and edit assets and locations: off, locked",
+        "Triage requests and pick their urgency: off, locked"
+      ],
+      "heads": [
+        "Shift Helper",
+        "Roles",
+        "Read-only",
+        "Direct-write grants at Quarry Yard",
+        "Never granted",
+        "Key"
+      ]
+    }
+  },
+  "agent, revoked": {
+    "admin": {
+      "buttons": [
+        "Change company-level role",
+        "Change roles at Quarry Yard",
+        "Give a role at another site",
+        "Issue new key"
+      ],
+      "switches": [
+        "Read-only: off",
+        "Create, assign and schedule work orders: on",
+        "Edit a work order’s title, work type, sub-type, description and estimate: off",
+        "Override a work order’s priority with a reason: off",
+        "Add and edit assets and locations: off",
+        "Triage requests and pick their urgency: off"
+      ],
+      "heads": [
+        "Shift Helper",
+        "Roles",
+        "Read-only",
+        "Direct-write grants at Quarry Yard",
+        "Never granted",
+        "Key"
+      ]
+    },
+    "read": {
+      "buttons": [],
+      "switches": [],
+      "heads": [
+        "Shift Helper",
+        "Roles",
+        "Read-only",
+        "Direct-write grants",
+        "Never granted",
+        "Key"
+      ]
+    },
+    "offline": {
+      "buttons": ["Issue new key (off)"],
+      "switches": [
+        "Read-only: off, locked",
+        "Create, assign and schedule work orders: on, locked",
+        "Edit a work order’s title, work type, sub-type, description and estimate: off, locked",
+        "Override a work order’s priority with a reason: off, locked",
+        "Add and edit assets and locations: off, locked",
+        "Triage requests and pick their urgency: off, locked"
+      ],
+      "heads": [
+        "Shift Helper",
+        "Roles",
+        "Read-only",
+        "Direct-write grants at Quarry Yard",
+        "Never granted",
+        "Key"
+      ]
+    }
+  },
+  "agent, keys off": {
+    "admin": {
+      "buttons": [
+        "Change company-level role",
+        "Change roles at Quarry Yard",
+        "Give a role at another site",
+        "Revoke key"
+      ],
+      "switches": [
+        "Read-only: off",
+        "Create, assign and schedule work orders: on",
+        "Edit a work order’s title, work type, sub-type, description and estimate: off",
+        "Override a work order’s priority with a reason: off",
+        "Add and edit assets and locations: off",
+        "Triage requests and pick their urgency: off"
+      ],
+      "heads": [
+        "Shift Helper",
+        "Key off: Imani Okello’s access ended Dec 3, 2025",
+        "Roles",
+        "Read-only",
+        "Direct-write grants at Quarry Yard",
+        "Never granted",
+        "Key"
+      ]
+    },
+    "read": {
+      "buttons": [],
+      "switches": [],
+      "heads": [
+        "Shift Helper",
+        "Key off: Imani Okello’s access ended Dec 3, 2025",
+        "Roles",
+        "Read-only",
+        "Direct-write grants",
+        "Never granted",
+        "Key"
+      ]
+    },
+    "offline": {
+      "buttons": ["Revoke key (off)"],
+      "switches": [
+        "Read-only: off, locked",
+        "Create, assign and schedule work orders: on, locked",
+        "Edit a work order’s title, work type, sub-type, description and estimate: off, locked",
+        "Override a work order’s priority with a reason: off, locked",
+        "Add and edit assets and locations: off, locked",
+        "Triage requests and pick their urgency: off, locked"
+      ],
+      "heads": [
+        "Shift Helper",
+        "Key off: Imani Okello’s access ended Dec 3, 2025",
+        "Roles",
+        "Read-only",
+        "Direct-write grants at Quarry Yard",
+        "Never granted",
+        "Key"
+      ]
+    }
+  },
+  "agent, sent": {
+    "asked": [
+      "Shift Helper",
+      "Roles",
+      "Read-only",
+      "Direct-write grants at Quarry Yard",
+      "Never granted",
+      "Key",
+      "Revoke Shift Helper’s key?"
+    ],
+    "calls": [
+      [
+        "changeRoles",
+        "agent-1",
+        {
+          "scope": "site",
+          "site_id": "site-1",
+          "from": ["Planner"],
+          "roles": ["Technician", "Planner"]
+        }
+      ],
+      ["issueKey", "agent-1"],
+      ["revokeKey", "agent-1", "key-1"],
+      [
+        "setReadOnly",
+        "agent-1",
+        {
+          "on": true
+        }
+      ],
+      [
+        "setGrant",
+        "agent-1",
+        {
+          "site_id": "site-1",
+          "action": "planWorkOrders",
+          "on": false
+        }
+      ]
+    ]
+  },
+  "agent, key once": {
+    "buttons": [
+      "Copy",
+      "Done",
+      "Change company-level role",
+      "Change roles at Quarry Yard",
+      "Give a role at another site",
+      "Revoke key",
+      "Issue new key"
+    ],
+    "heads": [
+      "Copy Shift Helper’s key now. You won’t see it again.",
+      "Shift Helper",
+      "Roles",
+      "Read-only",
+      "Direct-write grants at Quarry Yard",
+      "Never granted",
+      "Key"
+    ],
+    "shown": true,
+    "after": false
+  },
+  "add agent": {
+    "opened": [
+      "Give a role at another site",
+      "Give a company-level role",
+      "Add agent and issue key",
+      "Cancel"
+    ],
+    "people": ["Tomasz Lind", "Imani Okello"],
+    "missing": "Add agent Name Enter a name. Acts for Roles Site Roles at Quarry Yard Pick one or more Viewer Reads everything at the site and changes nothing Technician Does the work and records the close-out Team lead A technician who also runs a crew Planner Turns requests and PMs into a week that holds Storekeeper Runs the storeroom: keeps parts in stock and picks kits Supervisor Reviews finished work, closes it and works the review queue Manager Runs maintenance: backlog, compliance, downtime and cost Admin Sets up sites, people and roles Give a role at another site Give a company-level role Add agent and issue key Cancel",
+    "during": [
+      "Give a role at another site",
+      "Give a company-level role",
+      "Add agent and issue key (busy)",
+      "Cancel"
+    ],
+    "failed": [
+      "Give a role at another site",
+      "Give a company-level role",
+      "Add agent and issue key",
+      "Cancel"
+    ],
+    "says": "Add agent No connection People and roles change only with a connection. Name Acts for Roles Site Roles at Quarry Yard Pick one or more Viewer Reads everything at the site and changes nothing Technician Does the work and records the close-out Team lead A technician who also runs a crew Planner Turns requests and PMs into a week that holds Storekeeper Runs the storeroom: keeps parts in stock and picks kits Supervisor Reviews finished work, closes it and works the review queue Manager Runs maintenance: backlog, compliance, downtime and cost Admin Sets up sites, people and roles Give a role at another site Give a company-level role Add agent and issue key Cancel",
+    "calls": [
+      [
+        "add",
+        {
+          "name": "Shift Helper",
+          "acts_for_id": "person-1",
+          "sites": [
+            {
+              "site_id": "site-1",
+              "roles": ["Planner"]
+            }
+          ],
+          "company_role": null
+        }
+      ]
+    ]
+  },
+  "people page, loading": {
+    "buttons": ["Add person"],
+    "heads": ["People & roles"],
+    "says": "People & roles People Agents Roles People & roles Add person"
+  },
+  "people page, people": {
+    "buttons": [
+      "TL Tomasz Lind (you) Technician",
+      "IO Imani Okello Technician",
+      "Add person"
+    ],
+    "heads": ["People & roles"],
+    "says": "People & roles People Agents Roles Role: All Access: All Tomasz Lind (you) Technician Imani Okello Technician People at Quarry Yard 2 People & roles Tomasz Lind Add person"
+  },
+  "people page, people, no connection": {
+    "buttons": [
+      "TL Tomasz Lind (you) Technician",
+      "IO Imani Okello Technician"
+    ],
+    "heads": ["People & roles"],
+    "says": "People & roles People Agents Roles Role: All Access: All Tomasz Lind (you) Technician Imani Okello Technician People at Quarry Yard 2 People & roles Tomasz Lind No connection People and roles change only with a connection. This is what was saved on this computer at HH:MM."
+  },
+  "people page, only you": {
+    "buttons": ["TL Tomasz Lind (you) Technician", "Add person"],
+    "heads": ["People & roles", "Only you are here so far"],
+    "says": "People & roles People Agents Roles Tomasz Lind (you) Technician People at Quarry Yard 1 People & roles Only you are here so far Add the people who work at Quarry Yard. You give each person a role at each site, then copy an invite link for them. They open it and set a password. 1 Add a person with their name and email 2 Pick their roles at this site. A person can hold more than one. 3 Copy the invite link and send it to them yourself Add person"
+  },
+  "people page, only you, compact": {
+    "buttons": [
+      "Close people",
+      "TL Tomasz Lind (you) Technician",
+      "Open people",
+      "Add person"
+    ],
+    "heads": ["People & roles", "Only you are here so far"],
+    "says": "People & roles People Agents Roles Tomasz Lind (you) Technician People at Quarry Yard 1 People & roles Only you are here so far Add the people who work at Quarry Yard. You give each person a role at each site, then copy an invite link for them. They open it and set a password. 1 Add a person with their name and email 2 Pick their roles at this site. A person can hold more than one. 3 Copy the invite link and send it to them yourself Add person"
+  },
+  "people page, agents": {
+    "buttons": [
+      "Agent Shift Helper Service account · acts for nobody Service account, acts for nobody Planner 1 direct-write grant …a1b2",
+      "Add agent"
+    ],
+    "heads": ["People & roles"],
+    "says": "People & roles People Agents Roles Role: All Agent Shift Helper Service account, acts for nobody Planner 1 direct-write grant …a1b2 Agents 1 People & roles Shift Helper Add agent"
+  },
+  "people page, no agents": {
+    "buttons": ["Add agent"],
+    "heads": ["People & roles"],
+    "says": "People & roles People Agents Roles Agents 0 People & roles Agents Add agent No agents connected Add an agent to give it a role and a key. It can read what that role can and propose changes for a person to confirm."
+  },
+  "people page, failed, no connection": {
+    "buttons": ["Try again"],
+    "heads": ["People & roles", "Couldn’t load people"],
+    "says": "People & roles People Agents Roles People & roles Load failed Couldn’t load people Hum couldn’t reach the server. Nothing was changed. Try again"
+  },
+  "people page, failed, server error": {
+    "buttons": ["Try again"],
+    "heads": ["People & roles", "Couldn’t load people"],
+    "says": "People & roles People Agents Roles People & roles Load failed Couldn’t load people Hum couldn’t reach the server. Nothing was changed. Try again"
+  },
+  "people page, not allowed": {
+    "buttons": ["OK", "Try again"],
+    "heads": ["People & roles", "Couldn’t load people"],
+    "says": "People & roles People Agents Roles People & roles Your roles changed Your roles at Quarry Yard no longer let you add people and give roles. Nothing was changed. This screen now shows what you can do. OK Load failed Couldn’t load people Hum couldn’t reach the server. Nothing was changed. Try again"
+  },
+  "people page, roles": {
+    "buttons": [
+      "Records 1",
+      "Assets and locations 12",
+      "Audit trail 2",
+      "Conflicts 2",
+      "People and sites 5",
+      "Documents and work instructions 3",
+      "Work orders and requests 18",
+      "Labour and cost 5",
+      "Comments 2",
+      "Parts and storerooms 26"
+    ],
+    "heads": ["People & roles", "What each role may do"],
+    "says": "People & roles People Agents Roles Requester 0 Viewer 0 Technician 2 Team lead 0 Planner 0 Storekeeper 0 Supervisor 0 Manager 0 Admin 0 People & roles Roles What each role may do Roles are given per site. Read means everything at that site. Action Requester Viewer Technician Team lead Planner Storekeeper Supervisor Manager Admin Records 1 Read the site’s records Own requests Allowed Allowed Allowed Allowed Allowed Allowed Allowed Allowed Assets and locations 12 Add and edit assets and locations Not allowed Not allowed Not allowed Not allowed Allowed Allowed Allowed Allowed Allowed Flag equipment that is not in Hum Not allowed Not allowed Allowed Allowed Allowed Allowed Allowed Allowed Allowed Add an asset from a flag, or dismiss a flag Not allowed Not allowed Not allowed Not allowed Allowed Allowed Allowed Allowed Allowed Move an asset, change its state Not allowed Not allowed Not allowed Not allowed Allowed Allowed Allowed Allowed Allowed Retire an asset Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Allowed Allowed Score criticality Not allowed Not allowed Not allowed Not allowed Allowed Not allowed Allowed Allowed Allowed Create and change asset types Company level only Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Allowed Allowed Record a meter reading Not allowed Not allowed Allowed Allowed Allowed Not allowed Allowed Not allowed Not allowed Build, change and switch PMs and routes on or off; approve an AI-drafted PM Not allowed Not allowed Not allowed Not allowed Allowed Not allowed Allowed Allowed Allowed Skip a PM cycle, with a reason Not allowed Not allowed Not allowed Allowed Allowed Not allowed Allowed Not allowed Not allowed Confirm a flagged reading, record a meter rollover or replacement, void a reading Not allowed Not allowed Not allowed Allowed Allowed Not allowed Allowed Not allowed Not allowed Print QR labels Not allowed Not allowed Allowed Allowed Allowed Allowed Allowed Allowed Allowed Audit trail 2 See the audit trail on a record Not allowed Allowed Allowed Allowed Allowed Allowed Allowed Allowed Allowed Export the audit trail Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Allowed Allowed Conflicts 2 Settle a conflict on their own edit Not allowed Not allowed Allowed Allowed Allowed Allowed Allowed Allowed Allowed Settle anyone’s conflict; work the review queue Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Allowed Allowed Allowed People and sites 5 Add people and give roles Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Allowed Invite a contractor guest Not allowed Not allowed Not allowed Not allowed Allowed Not allowed Allowed Allowed Allowed Create and edit sites Creating a site requires company-level Admin Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Allowed Set the site’s notification defaults Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Allowed Connect outside agents: add agents, issue and revoke keys, grant direct writes, make an agent read-only Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Allowed Documents and work instructions 3 Add, replace and archive documents and work instructions Not allowed Not allowed Not allowed Not allowed Allowed Allowed Allowed Allowed Allowed Mark a document “Needs update” Not allowed Not allowed Allowed Allowed Allowed Allowed Allowed Allowed Allowed Approve a safety procedure Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Allowed Allowed Allowed Work orders and requests 18 Create, assign and schedule work orders Not allowed Not allowed Not allowed Not allowed Allowed Not allowed Not allowed Not allowed Not allowed Lock or unlock the week, with a reason to unlock Not allowed Not allowed Not allowed Not allowed Allowed Not allowed Not allowed Not allowed Not allowed Edit a work order’s title, work type, sub-type, description and estimate Not allowed Not allowed Not allowed Not allowed Allowed Not allowed Not allowed Not allowed Not allowed Start a work order and mark it Complete: on assigned work only its lead, other technicians and crew members, plus Supervisors Not allowed Not allowed Allowed Allowed Allowed Not allowed Allowed Not allowed Not allowed Set up crews, shifts and rotations Not allowed Not allowed Not allowed Not allowed Allowed Not allowed Allowed Allowed Allowed Close a work order, and reopen a Closed one with a reason Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Allowed Allowed Allowed Move a work order back one status, or cancel it, with a reason Not allowed Not allowed Not allowed Not allowed Allowed Not allowed Allowed Not allowed Not allowed Override a work order’s priority with a reason Not allowed Not allowed Not allowed Not allowed Allowed Not allowed Not allowed Not allowed Not allowed Record an asset stop and restart on assigned work Not allowed Not allowed Allowed Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Correct downtime with a reason Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Allowed Not allowed Not allowed Choose which readiness checks a work order needs Not allowed Not allowed Not allowed Not allowed Allowed Not allowed Allowed Not allowed Not allowed Mark the machine available or tools or contractor booked check met or not met Not allowed Not allowed Not allowed Not allowed Allowed Not allowed Allowed Not allowed Not allowed Mark the permit or lockout check met or not met Not allowed Not allowed Allowed Allowed Allowed Not allowed Allowed Not allowed Not allowed Mark the parts kitted check met or not met Not allowed Not allowed Not allowed Not allowed Allowed Allowed Allowed Not allowed Not allowed Send a request from the app A Requester only where the site requires sign-in Allowed Not allowed Allowed Allowed Allowed Allowed Allowed Allowed Allowed Triage requests and pick their urgency Not allowed Not allowed Not allowed Not allowed Allowed Not allowed Not allowed Not allowed Not allowed Build checklists and save checklist templates Not allowed Not allowed Not allowed Not allowed Allowed Not allowed Not allowed Not allowed Not allowed Confirm a close-out for a technician who cannot Not allowed Not allowed Not allowed Not allowed Allowed Not allowed Allowed Allowed Allowed Labour and cost 5 See labour rates and labour cost; export time sheets Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Allowed Allowed Set labour rates, guest rates and time categories Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Allowed Correct a time entry’s category, with a reason Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Allowed Not allowed Not allowed Add an other cost to a work order Not allowed Not allowed Allowed Allowed Allowed Not allowed Allowed Not allowed Not allowed Correct an other cost, with a reason, before Close Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Allowed Not allowed Not allowed Comments 2 Comment on a record and mention people Not allowed Not allowed Allowed Allowed Allowed Allowed Allowed Allowed Allowed Post a message to a requester on their request Not allowed Not allowed Not allowed Not allowed Allowed Not allowed Not allowed Not allowed Not allowed Parts and storerooms 26 Add and edit parts, storerooms, bins, placements and stock targets Not allowed Not allowed Not allowed Not allowed Allowed Allowed Allowed Allowed Allowed Record bin counts Not allowed Not allowed Allowed Not allowed Allowed Allowed Allowed Allowed Allowed Assign and revoke guest bin counts Not allowed Not allowed Not allowed Not allowed Not allowed Allowed Allowed Allowed Allowed View purchase requests and orders Not allowed Not allowed Not allowed Not allowed Not allowed Allowed Not allowed Allowed Not allowed Prepare and amend purchase requests and orders Not allowed Not allowed Not allowed Not allowed Not allowed Allowed Not allowed Not allowed Not allowed Approve or reject purchase requests and orders Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Allowed Not allowed Record a purchase order dispatch Not allowed Not allowed Not allowed Not allowed Not allowed Allowed Not allowed Not allowed Not allowed Record a purchase order receipt Not allowed Not allowed Not allowed Not allowed Not allowed Allowed Not allowed Not allowed Not allowed Resolve purchase delivery exceptions Not allowed Not allowed Not allowed Not allowed Not allowed Allowed Not allowed Not allowed Not allowed Record the vendor date for a bought service Not allowed Not allowed Not allowed Not allowed Not allowed Allowed Not allowed Not allowed Not allowed Set site purchasing limits and escalation Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Allowed Add and edit shared catalogue parts Company level only Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Allowed Allowed Add and edit vendors and part vendor links Not allowed Not allowed Not allowed Not allowed Allowed Allowed Allowed Allowed Allowed Add and edit shared vendors Company level only Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Allowed Allowed Book opening stock balances Not allowed Not allowed Not allowed Not allowed Not allowed Allowed Not allowed Allowed Allowed Issue parts Not allowed Not allowed Allowed Not allowed Not allowed Allowed Not allowed Not allowed Not allowed Return parts Not allowed Not allowed Allowed Not allowed Not allowed Allowed Not allowed Not allowed Not allowed Reserve parts for a work order Not allowed Not allowed Not allowed Not allowed Allowed Not allowed Not allowed Not allowed Not allowed Move a part reservation to another work order Not allowed Not allowed Not allowed Not allowed Allowed Not allowed Not allowed Not allowed Not allowed Pick and stage reserved parts, and mark a kit ready Not allowed Not allowed Not allowed Not allowed Not allowed Allowed Not allowed Not allowed Not allowed Inspect serialised spares Not allowed Not allowed Allowed Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Release inspected serialised spares Managers and Admins can release only at sites without a storekeeper. Not allowed Not allowed Not allowed Not allowed Not allowed Allowed Not allowed Allowed Allowed Dispatch stock transfers Not allowed Not allowed Allowed Not allowed Not allowed Allowed Not allowed Not allowed Not allowed Receive stock transfers Not allowed Not allowed Allowed Not allowed Not allowed Allowed Not allowed Not allowed Not allowed Record a shipment exchange rate Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Not allowed Allowed Allowed Add or remove parts on an asset's spare parts list Not allowed Not allowed Not allowed Not allowed Allowed Allowed Allowed Allowed Allowed"
+  },
+  "sites page, loading, company-level Admin": {
+    "buttons": ["Asset types", "New site"],
+    "heads": ["Settings", "Sites"],
+    "says": "Settings No matching settings Quarry Works Sites Asset types Quarry Works Settings Sites New site Sites Code Name Time zone Currency People",
+    "parts": []
+  },
+  "sites page, loading, site Admin": {
+    "buttons": ["Asset types"],
+    "heads": ["Settings", "Sites"],
+    "says": "Settings No matching settings Quarry Works Sites Asset types Quarry Works Settings Sites Sites Code Name Time zone Currency People",
+    "parts": []
+  },
+  "sites page, may add": {
+    "buttons": [
+      "Asset types",
+      "New site",
+      "Quarry Yard details",
+      "River Depot details",
+      "Edit site"
+    ],
+    "heads": ["Settings", "Sites", "Quarry Yard"],
+    "says": "Settings No matching settings Quarry Works Sites 2 Asset types Quarry Works 2 sites Settings Sites New site Sites 2 Code Name Time zone Currency People QX1 Quarry Yard Current America/Chicago USD America/Chicago USD 4 QX2 River Depot America/Chicago USD America/Chicago USD 4 Quarry Yard Current site Edit site Short code QX1 Time zone America/Chicago Currency US dollar (USD) People 4 Your role Admin",
+    "parts": [["SiteTolerance", true], ["SiteBacklogLimits", true]]
+  },
+  "sites page, may add, no connection": {
+    "buttons": [
+      "Asset types",
+      "New site (off)",
+      "Quarry Yard details",
+      "River Depot details",
+      "Edit site"
+    ],
+    "heads": ["Settings", "Sites", "Quarry Yard"],
+    "says": "Settings No matching settings Quarry Works Sites 2 Asset types Quarry Works 2 sites Settings Sites New site Sites 2 Code Name Time zone Currency People QX1 Quarry Yard Current America/Chicago USD America/Chicago USD 4 QX2 River Depot America/Chicago USD America/Chicago USD 4 Quarry Yard Current site Edit site Short code QX1 Time zone America/Chicago Currency US dollar (USD) People 4 Your role Admin",
+    "parts": [["SiteTolerance", true], ["SiteBacklogLimits", true]]
+  },
+  "sites page, may not add": {
+    "buttons": [
+      "Asset types",
+      "Quarry Yard details",
+      "River Depot details",
+      "Edit site"
+    ],
+    "heads": ["Settings", "Sites", "Quarry Yard"],
+    "says": "Settings No matching settings Quarry Works Sites 2 Asset types Quarry Works 2 sites Settings Sites Sites 2 Code Name Time zone Currency People QX1 Quarry Yard Current America/Chicago USD America/Chicago USD 4 QX2 River Depot America/Chicago USD America/Chicago USD 4 Quarry Yard Current site Edit site Short code QX1 Time zone America/Chicago Currency US dollar (USD) People 4 Your role Admin",
+    "parts": [["SiteTolerance", true], ["SiteBacklogLimits", true]]
+  },
+  "sites page, may only read": {
+    "buttons": ["Asset types", "Quarry Yard details", "River Depot details"],
+    "heads": ["Settings", "Sites", "Quarry Yard"],
+    "says": "Settings No matching settings Quarry Works Sites 2 Asset types Quarry Works 2 sites Settings Sites Sites 2 Code Name Time zone Currency People QX1 Quarry Yard Current America/Chicago USD America/Chicago USD 4 QX2 River Depot America/Chicago USD America/Chicago USD 4 Quarry Yard Current site Short code QX1 Time zone America/Chicago Currency US dollar (USD) People 4 Your role Viewer",
+    "parts": [["SiteTolerance", false], ["SiteBacklogLimits", false]]
+  },
+  "sites page, one site": {
+    "buttons": ["Asset types", "Edit site"],
+    "heads": ["Settings", "Quarry Yard"],
+    "says": "Settings No matching settings Quarry Works Sites 1 Asset types Quarry Works 1 site Settings Sites QX1 Quarry Yard Current site Edit site Short code QX1 Time zone America/Chicago Currency US dollar (USD) People 4 Your role Admin",
+    "parts": [["SiteTolerance", true], ["SiteBacklogLimits", true]]
+  },
+  "sites page, failed, no connection": {
+    "buttons": ["Asset types", "Try again"],
+    "heads": ["Settings", "Sites"],
+    "says": "Settings No matching settings Quarry Works Sites Asset types Quarry Works Settings Sites Sites No connection. Sites need a connection to load. Check Wi-Fi or the network, then try again. Try again",
+    "parts": []
+  },
+  "sites page, failed, server error": {
+    "buttons": ["Asset types", "Try again"],
+    "heads": ["Settings", "Sites"],
+    "says": "Settings No matching settings Quarry Works Sites Asset types Quarry Works Settings Sites Sites Hum’s server didn’t answer Try again in a moment. If it keeps happening, tell your admin. Try again",
+    "parts": []
+  },
+  "site form, new": {
+    "opened": ["Cancel", "Create site"],
+    "calls": [
+      [
+        "create",
+        {
+          "name": "Hill Works",
+          "code": "QX3",
+          "time_zone": "America/Denver",
+          "currency": "CAD"
+        }
+      ]
+    ],
+    "during": ["Cancel", "Creating site… (busy)"]
+  },
+  "site form, edit": [
+    [
+      "edit",
+      "site-1",
+      {
+        "name": "Quarry Yard North"
+      }
+    ]
+  ],
+  "site form, problems": {
+    "offline": {
+      "buttons": ["Cancel", "Create site (off)"],
+      "says": "No connection. Sites need a connection to change. Name Short code Shown on the site badge in the dock. 2 to 4 characters. Time zone Due dates and reports at this site use this time zone. Currency Costs at this site are recorded in this currency. You’ll be the Admin of this site. Cancel Create site"
+    },
+    "missing": "Name Enter the site name. Short code Shown on the site badge in the dock. 2 to 4 characters. Time zone Due dates and reports at this site use this time zone. Currency Costs at this site are recorded in this currency. You’ll be the Admin of this site. Cancel Create site",
+    "failed": {
+      "buttons": ["Cancel", "Create site"],
+      "says": "Hum’s server didn’t answer Try again in a moment. If it keeps happening, tell your admin. Name Short code Site badge preview: QX3 Shown on the site badge in the dock. 2 to 4 characters. Time zone Due dates and reports at this site use this time zone. Currency Costs at this site are recorded in this currency. You’ll be the Admin of this site. Cancel Create site"
+    }
+  },
+  "backlog limit": {
+    "opened": ["Save limit (off)"],
+    "wrong": {
+      "buttons": ["Save limit"],
+      "says": "Backlog limit (work orders) Save limit Give the limit as a whole number, like 20, or leave it blank. Reports show Backlog as over target above this many work orders. Leave it blank for no target."
+    },
+    "during": ["Save limit (busy)"],
+    "failed": {
+      "value": "55",
+      "buttons": ["Save limit"],
+      "says": "Backlog limit (work orders) Save limit It wasn't saved. Reports show Backlog as over target above this many work orders. Leave it blank for no target."
+    },
+    "offline": ["Save limit (off)"],
+    "calls": [55, null],
+    "after": "40"
+  }
+}
