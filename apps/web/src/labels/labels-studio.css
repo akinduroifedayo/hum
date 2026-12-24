@@ -28,13 +28,13 @@
 }
 .lst-muted {
   margin: 0;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 .lst-link {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--text-primary);
+  color: var(--link-fg);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
@@ -64,17 +64,23 @@
 }
 .lst-banner {
   display: grid;
-  gap: var(--space-unit);
-  padding: var(--space-sm);
-  border-radius: var(--radius-md);
-  background: var(--bg-tray);
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: var(--space-sm);
+}
+.lst-banner > svg {
+  margin-top: 2px;
+  color: var(--signal-redline-text);
+}
+.lst-banner .hum-btn {
+  grid-column: 2;
+  justify-self: start;
 }
 .lst-banner p {
   margin: 0;
 }
 .lst-empty {
   display: grid;
-  gap: var(--space-unit);
+  gap: var(--space-sm);
   justify-items: start;
 }
 .lst-empty p {
@@ -87,8 +93,6 @@
   max-width: 472px;
   min-height: 200px;
   margin: auto;
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--radius-md);
 }
 
 /* Batch studio: picker, print bed and settings rail over the work area. */
@@ -115,9 +119,11 @@
   grid-area: head;
   display: flex;
   align-items: center;
+  box-sizing: border-box;
   gap: var(--space-md);
   min-width: 0;
-  padding: var(--space-md) var(--space-2xl);
+  min-height: 48px;
+  padding: 0 var(--space-lg) 0 var(--space-2xl);
   border-bottom: 1px solid var(--border-hairline);
 }
 .lst-crumb {
@@ -145,14 +151,14 @@
   gap: var(--space-md);
   margin: 0;
   color: var(--text-secondary);
-  font-family: var(--font-mono);
+  font: 400 12.5px / 18px var(--font-sans);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .lst-bar {
   width: 1px;
   height: 14px;
-  background: var(--border-strong);
+  background: var(--border-control);
 }
 .lst-picker-trigger,
 .lst-dim {
@@ -165,15 +171,22 @@
   flex-direction: column;
   gap: var(--space-md);
   min-height: 0;
-  padding: var(--space-lg);
+  padding: 0 var(--space-lg);
   border-right: 1px solid var(--border-hairline);
-  background: var(--bg-tray);
+  background: var(--bg-sheet);
 }
+/* The picker's name stands level with the studio's header, on its line. */
 .lst-picker-head {
   display: flex;
-  align-items: baseline;
+  box-sizing: border-box;
+  flex: none;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-sm);
+  min-height: 48px;
+  margin-inline: calc(-1 * var(--space-lg));
+  padding-inline: var(--space-lg);
+  border-bottom: 1px solid var(--border-hairline);
 }
 .lst-picker-head h3 {
   font:
@@ -182,6 +195,7 @@
 }
 .lst-picker-head .lst-mono {
   color: var(--text-secondary);
+  font-size: 12px;
 }
 .lst-segments {
   display: flex;
@@ -210,22 +224,33 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 6px;
   min-height: 0;
-  margin: 0;
+  margin: 0 calc(-1 * var(--space-lg));
   padding: 0;
   overflow-y: auto;
+  border-top: 1px solid var(--border-hairline);
   list-style: none;
 }
 .lst-row {
   display: flex;
+  box-sizing: border-box;
   flex: none;
   align-items: center;
   gap: var(--space-sm);
-  padding: var(--space-sm) var(--space-md);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
-  background: var(--bg-sheet);
+  min-height: 44px;
+  padding: var(--space-sm) var(--space-lg);
+  border-bottom: 1px solid var(--border-hairline);
+}
+@media (hover: hover) and (pointer: fine) {
+  .lst-row:has(.lst-row-pick:hover) {
+    background: var(--bg-elevated);
+  }
+}
+.lst-row:has(.lst-row-pick:active) {
+  background: var(--bg-tray);
+}
+.lst-row.is-chosen {
+  background: var(--signal-focus-bg);
 }
 .lst-row-pick {
   flex: 1;
@@ -233,17 +258,20 @@
 }
 .lst-row-text {
   display: grid;
-  gap: 2px;
   min-width: 0;
+}
+.lst-row-text .lst-mono {
+  font-size: 12px;
+  line-height: 18px;
 }
 .lst-row-name {
   display: flex;
   align-items: start;
   gap: var(--space-unit);
   min-width: 0;
-  font-size: 15px;
-  font-weight: 500;
-  line-height: 20px;
+  font:
+    var(--type-row-title-weight) var(--type-row-title-size) /
+    var(--type-row-title-line-height) var(--type-row-title-family);
 }
 .lst-row-name svg {
   flex: none;
@@ -258,8 +286,12 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  box-sizing: border-box;
+  flex: none;
   gap: var(--space-sm);
-  padding-top: var(--space-md);
+  min-height: 48px;
+  margin: calc(-1 * var(--space-md)) calc(-1 * var(--space-lg)) 0;
+  padding: var(--space-sm) var(--space-lg);
   border-top: 1px solid var(--border-hairline);
   color: var(--text-secondary);
 }
@@ -297,24 +329,13 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The Switch part's row is 44px tall, so the box pads only its sides. */
-.lst-picker .lst-switch {
-  padding: 0 var(--space-md);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
-  background: var(--bg-sheet);
-}
-
-/* The bed sits a hairline darker than the tray so white paper reads. */
 .lst-bed {
   grid-area: bed;
   display: flex;
   min-height: 0;
   padding: var(--space-3xl) var(--space-2xl);
   overflow-y: auto;
-  background:
-    linear-gradient(var(--border-hairline), var(--border-hairline)),
-    var(--bg-tray);
+  background: var(--bg-ground);
 }
 .lst-paper {
   display: grid;
@@ -339,10 +360,8 @@
   justify-content: space-between;
   gap: var(--space-md);
   color: var(--text-secondary);
-  font-family: var(--font-mono);
-  font-size: var(--type-meta-size);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font: 400 12.5px / 18px var(--font-sans);
+  font-variant-numeric: tabular-nums;
 }
 .lst-paper-head > span:last-child {
   flex: none;
@@ -368,54 +387,75 @@
 .lst-section {
   margin: 0 0 var(--space-sm);
   padding: 0;
-  color: var(--text-secondary);
-  font:
-    600 var(--type-meta-size) / var(--type-meta-line-height)
-    var(--type-meta-family);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  color: var(--text-primary);
+  font: 600 14px / 20px var(--font-sans);
 }
+/* The sizes: one outlined box, split by lines (DESIGN.md, Choices in a box). */
 .lst-sizes {
-  display: grid;
-  gap: var(--space-sm);
   min-inline-size: 0;
   margin: 0;
   padding: 0;
   border: 0;
 }
-.lst-size {
-  position: relative;
+.lst-size-box {
   display: grid;
-  gap: 2px;
-  padding: var(--space-md);
+  gap: 1px;
+  overflow: clip;
   border: 1px solid var(--border-control);
-  border-radius: var(--radius-lg);
-  background: var(--bg-elevated);
+  border-radius: var(--radius-md);
+  background: var(--bg-sheet);
+}
+.lst-size,
+.lst-size-row {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: var(--space-sm) var(--space-md);
+  box-shadow: 0 0 0 1px var(--border-hairline);
   cursor: pointer;
 }
-.lst-size:has(:checked) {
-  border-color: var(--text-primary);
-  box-shadow: inset 0 0 0 1px var(--text-primary);
+.lst-size {
+  display: grid;
+  gap: 2px;
 }
-.lst-size:has(:focus-visible) {
+.lst-size-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-unit) var(--space-md);
+}
+@media (hover: hover) and (pointer: fine) {
+  :is(.lst-size, .lst-size-row):hover {
+    background: var(--bg-elevated);
+  }
+}
+:is(.lst-size, .lst-size-row):active {
+  background: var(--bg-tray);
+}
+:is(.lst-size, .lst-size-row):has(:checked) {
+  background: var(--signal-focus-bg);
+}
+:is(.lst-size, .lst-size-row):has(:focus-visible) {
   outline: var(--focus-width) solid var(--focus-ring);
-  outline-offset: 2px;
+  outline-offset: calc(-1 * var(--focus-width));
 }
 .lst-size-name {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-sm);
-  font-size: 15px;
+  font-weight: 500;
+}
+:has(:checked) > .lst-size-name {
   font-weight: 600;
 }
 .lst-size-name svg {
-  color: var(--text-primary);
+  color: var(--link-fg);
 }
+.lst-size .lst-muted,
 .lst-measure {
   color: var(--text-secondary);
-  font-family: var(--font-mono);
-  font-size: 12px;
+  font: 400 12.5px / 18px var(--font-sans);
   font-variant-numeric: tabular-nums;
 }
 .lst-group {
@@ -440,6 +480,7 @@
   gap: var(--space-sm);
   margin: 0 0 var(--space-unit);
   color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .lst-total .lst-mono {
@@ -562,11 +603,21 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-md);
-  padding: var(--space-lg) var(--space-xl);
+  padding: var(--space-xl) var(--space-xl) var(--space-lg);
   border-bottom: 1px solid var(--border-hairline);
 }
+.lst-modal-head > div {
+  min-width: 0;
+}
+.lst-modal-head .lst-icon-btn {
+  width: 28px;
+  height: 28px;
+  border-color: transparent;
+  border-radius: var(--radius-sm);
+}
 .lst-sub {
-  margin: 0;
+  margin: var(--space-unit) 0 0;
+  overflow-wrap: anywhere;
   color: var(--text-secondary);
 }
 .lst-modal-body {
@@ -582,8 +633,8 @@
   align-self: start;
   place-items: center;
   padding: var(--space-lg);
-  border-radius: var(--radius-lg);
-  background: var(--bg-tray);
+  border-radius: var(--radius-md);
+  background: var(--bg-ground);
 }
 .lst-modal-settings {
   display: grid;
@@ -591,67 +642,28 @@
   gap: var(--space-md);
   min-width: 0;
 }
-.lst-size-rows {
-  display: grid;
-  gap: var(--space-sm);
-  min-inline-size: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.lst-size-rows legend {
-  margin-bottom: var(--space-sm);
-  padding: 0;
-  color: var(--text-secondary);
-}
-.lst-size-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-unit) var(--space-md);
-  min-height: 40px;
-  box-sizing: border-box;
-  padding: var(--space-unit) var(--space-md);
-  border: 1px solid var(--border-control);
-  border-radius: var(--radius-md);
-  white-space: nowrap;
-  cursor: pointer;
-}
-.lst-size-row:has(:checked) {
-  border-color: var(--text-primary);
-  box-shadow: inset 0 0 0 1px var(--text-primary);
-}
-.lst-size-row .lst-size-name {
-  font-size: inherit;
-  font-weight: 500;
-}
-.lst-row-measure {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 12px;
-}
-.lst-size-row:has(:focus-visible) {
-  outline: var(--focus-width) solid var(--focus-ring);
-  outline-offset: 2px;
-}
 .lst-copies-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-sm);
+  min-height: 32px;
 }
 .lst-note {
   margin: 0;
+  overflow-wrap: anywhere;
   color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
 }
 .lst-modal-foot {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
   gap: var(--space-sm);
-  padding: var(--space-md) var(--space-xl);
+  padding: 14px var(--space-xl);
   border-top: 1px solid var(--border-hairline);
+  background: var(--bg-elevated);
 }
 .lst-modal-foot .hum-btn {
   white-space: nowrap;

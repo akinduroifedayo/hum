@@ -5,6 +5,7 @@ import {
 } from "@hum/session";
 import { useId, useRef, useState } from "react";
 import { Checkbox } from "@/checkbox.tsx";
+import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
 import type { DocumentsFailure } from "../documents-api.ts";
 import { words } from "../documents-copy.ts";
 import {
@@ -16,7 +17,6 @@ import {
   type UploadPorts,
   uploadFile,
 } from "../documents-model.ts";
-import { useModalDialog } from "../modal-dialog.ts";
 import { Icon } from "../shell/Icon.tsx";
 
 type Phase =
@@ -49,10 +49,8 @@ export function AddDocument({
   /** The title added, or null when cancelled. */
   onClose: (title: string | null) => void;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const titleId = useId();
-  const fieldId = useId();
+  const safetyId = useId();
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState(version?.title ?? "");
   const [titleEdited, setTitleEdited] = useState(false);
@@ -66,8 +64,6 @@ export function AddDocument({
     safety: boolean;
     value: PreparedFile;
   } | null>(null);
-
-  useModalDialog(ref);
 
   const sending = phase.kind === "sending";
   const tooLarge = file !== null && isTooLarge(file.size, cap);
@@ -133,124 +129,115 @@ export function AddDocument({
   };
 
   return (
-    <dialog
-      ref={ref}
-      className="doc-dialog doc-add-dialog"
-      aria-labelledby={titleId}
-      onCancel={(e) => {
-        e.preventDefault();
-        if (!sending) onClose(null);
+    <Modal
+      width={520}
+      title={
+        version
+          ? words.uploadNewVersion
+          : instruction
+            ? words.addInstruction
+            : words.add
+      }
+      intro={version?.title ?? ""}
+      busy={sending}
+      onClose={() => onClose(null)}
+      onSubmit={() => {
+        if (online) void submit();
       }}
-    >
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (online) void submit();
-        }}
-      >
-        <h2 id={titleId} className="hum-type-title-section">
-          {version
-            ? words.uploadNewVersion
-            : instruction
-              ? words.addInstruction
-              : words.add}
-        </h2>
-        {version ? <p className="doc-muted">{version.title}</p> : null}
-        <div className="doc-file">
-          <span className="doc-icon">
-            <Icon id="doc" size={18} />
-          </span>
-          <span className="doc-text">
-            <span className="doc-title">{file?.name ?? words.chooseFile}</span>
-            <span className="doc-meta hum-type-telemetry">
-              {words.siteLimit(cap)}
+      body={
+        <>
+          <div className="doc-file">
+            <span className="doc-icon">
+              <Icon id="doc" size={16} />
             </span>
-          </span>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            disabled={sending}
-            onClick={() => inputRef.current?.click()}
-          >
-            {file ? words.changeFile : words.chooseFile}
-          </button>
-          <input
-            ref={inputRef}
-            type="file"
-            className="doc-file-input"
-            tabIndex={-1}
-            aria-hidden="true"
-            onChange={(e) => {
-              pick(e.target.files?.[0] ?? null);
-              e.target.value = "";
-            }}
-          />
-        </div>
-        {tooLarge ? (
-          <p className="hum-field-error" role="alert">
-            {words.tooLarge(cap)}
-          </p>
-        ) : null}
-        {version ? null : (
-          <>
-            <label htmlFor={fieldId} className="hum-label">
-              {words.titleLabel}
-            </label>
-            <input
-              id={fieldId}
-              className="hum-input"
-              value={title}
+            <span className="doc-text">
+              <span className="doc-title">
+                {file?.name ?? words.chooseFile}
+              </span>
+              <span className="doc-help">{words.siteLimit(cap)}</span>
+            </span>
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              // biome-ignore lint/a11y/noAutofocus: picking the file comes first
+              autoFocus
               disabled={sending}
-              aria-invalid={titleProblem !== null}
-              aria-describedby={titleProblem ? `${fieldId}-error` : undefined}
+              onClick={() => inputRef.current?.click()}
+            >
+              {file ? words.changeFile : words.chooseFile}
+            </button>
+            <input
+              ref={inputRef}
+              type="file"
+              className="doc-file-input"
+              tabIndex={-1}
+              aria-hidden="true"
               onChange={(e) => {
-                setTitle(e.target.value);
-                setTitleEdited(true);
-                setTitleProblem(null);
+                pick(e.target.files?.[0] ?? null);
+                e.target.value = "";
               }}
             />
-            {titleProblem ? (
-              <p id={`${fieldId}-error`} className="hum-field-error">
-                {titleProblem}
-              </p>
-            ) : null}
-            {instruction ? (
-              <>
-                <Checkbox
-                  isSelected={safety}
-                  isDisabled={sending}
-                  aria-describedby={`${fieldId}-safety`}
-                  onChange={setSafety}
-                >
-                  {words.safetyProcedure}
-                </Checkbox>
-                <p id={`${fieldId}-safety`} className="doc-muted">
-                  {words.safetyHelp}
-                </p>
-              </>
-            ) : null}
-          </>
-        )}
-        {phase.kind === "sending" ? (
-          <div className="doc-progress">
-            <progress max={100} value={phase.percent} />
-            <span className="hum-type-telemetry" role="status">
-              {words.uploading(phase.percent)}
-            </span>
           </div>
-        ) : null}
-        {phase.kind === "failed" && online ? (
-          <p className="hum-field-error" role="alert">
-            {phase.message}
-          </p>
-        ) : null}
-        {showsSend(online, sending) ? null : (
-          <p className="doc-muted doc-offline" role="status">
+          {tooLarge ? (
+            <p className="hum-field-error" role="alert">
+              {words.tooLarge(cap)}
+            </p>
+          ) : null}
+          {version ? null : (
+            <Row label={words.titleLabel} error={titleProblem}>
+              {(control) => (
+                <input
+                  {...control}
+                  className="hum-input at-input"
+                  value={title}
+                  disabled={sending}
+                  onChange={(e) => {
+                    setTitle(e.target.value);
+                    setTitleEdited(true);
+                    setTitleProblem(null);
+                  }}
+                />
+              )}
+            </Row>
+          )}
+          {instruction && !version ? (
+            <div className="at-row-field">
+              <Checkbox
+                isSelected={safety}
+                isDisabled={sending}
+                aria-describedby={safetyId}
+                onChange={setSafety}
+              >
+                {words.safetyProcedure}
+              </Checkbox>
+              <p id={safetyId} className="at-help">
+                {words.safetyHelp}
+              </p>
+            </div>
+          ) : null}
+          {phase.kind === "sending" ? (
+            <div className="doc-progress">
+              <progress max={100} value={phase.percent} />
+              <span role="status">{words.uploading(phase.percent)}</span>
+            </div>
+          ) : null}
+          {phase.kind === "failed" && online ? (
+            <p className="hum-field-error" role="alert">
+              {phase.message}
+            </p>
+          ) : null}
+        </>
+      }
+      note={
+        showsSend(online, sending) ? null : (
+          <span className="doc-offline">
             <Icon id="wifi-off" size={16} />
             {words.noConnection}
-          </p>
-        )}
-        <div className="doc-dialog-actions">
+          </span>
+        )
+      }
+      actions={
+        <>
           <button
             type="button"
             className="hum-btn hum-btn--secondary"
@@ -268,8 +255,8 @@ export function AddDocument({
               {phase.kind === "failed" ? words.tryAgain : words.upload}
             </button>
           ) : null}
-        </div>
-      </form>
-    </dialog>
+        </>
+      }
+    />
   );
 }

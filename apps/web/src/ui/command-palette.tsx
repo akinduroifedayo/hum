@@ -49,7 +49,7 @@ import { openedByKeyboard } from "./menu.tsx";
  * backdrop, focus back to the opener when it unmounts. The caller filters the
  * rows itself and keeps their order. Escape closes at once, query or not.
  *
- * Hum's skin (DESIGN.md › Command menu › Frame and layout): `--bg-elevated`,
+ * Hum's skin (DESIGN.md › Command menu › Frame and layout): `--bg-sheet`,
  * the hairline, `--radius-sheet` and `--shadow-float` over `--scrim`, 520px
  * wide 12% down; `narrow` (below 768px or at 200% text) is full width at the
  * top with 44px rows and no key hints. BoardUI's gliding highlight, blur,
@@ -72,12 +72,12 @@ const styles = {
     "flex items-start justify-center px-4 pt-[max(16px,calc(var(--command-viewport,100dvh)*0.12))] pb-6",
   frameNarrow: "block",
   panel:
-    "box-border flex max-h-full min-h-0 flex-col overflow-y-auto overscroll-contain scroll-pt-24 scroll-pb-10 border-solid border-hairline bg-elevated shadow-float outline-none motion-pop",
+    "box-border flex max-h-full min-h-0 flex-col overflow-y-auto overscroll-contain scroll-pt-24 scroll-pb-10 border-solid border-hairline bg-sheet shadow-float outline-none motion-pop",
   panelWide: "w-[520px] max-w-full rounded-sheet border",
   panelNarrow:
     "w-full border-0 border-b pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]",
   header:
-    "sticky top-0 z-10 shrink-0 bg-elevated border-0 border-b border-solid border-hairline",
+    "sticky top-0 z-10 shrink-0 bg-sheet border-0 border-b border-solid border-hairline",
   searchRow: "flex min-h-11 items-center gap-2 ps-4 pe-1",
   field: "flex min-w-0 flex-1",
   // The active row carries the focus outline; `!` beats the shell's own ring.
@@ -93,11 +93,12 @@ const styles = {
     "sticky bottom-0 z-10 bg-elevated flex min-h-9 shrink-0 flex-wrap items-center gap-x-4 border-0 border-t border-solid border-hairline px-4 text-help text-text-secondary",
   row: [
     "box-border flex w-full shrink-0 cursor-pointer items-center gap-2 rounded-sm px-2 py-2 text-start font-sans text-row-title text-text-primary no-underline outline-none",
-    "data-focused:bg-tray data-focused:ui-focus-ring-inset",
+    "data-focused:bg-signal-focus-bg data-focused:ui-focus-ring-inset",
   ].join(" "),
   icon: "flex size-6 shrink-0 items-center justify-center text-text-secondary",
   section: "m-0 flex flex-col gap-0.5 p-0 [&:not(:first-child)]:pt-2",
-  sectionTitle: "px-2 pt-1 pb-1 font-sans text-pill text-text-secondary",
+  sectionTitle:
+    "px-2 pt-1 pb-1 font-sans text-meta font-semibold text-text-secondary",
 } as const;
 
 export interface CommandPaletteProps {

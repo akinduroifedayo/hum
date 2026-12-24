@@ -15,13 +15,18 @@ import {
   useRef,
   useState,
 } from "react";
-import { Badge } from "@/badge.tsx";
+import { ButtonGroup } from "@/button-group.tsx";
 import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
 import { Switch } from "@/switch.tsx";
 import { humFetch } from "../api-call.ts";
 import type { DocumentsApi, DocumentsFailure } from "../documents-api.ts";
 import { words } from "../documents-copy.ts";
-import { contentPath, showsNewestTag, showsSend } from "../documents-model.ts";
+import {
+  contentPath,
+  filledAction,
+  showsNewestTag,
+  showsSend,
+} from "../documents-model.ts";
 import { useModalDialog } from "../modal-dialog.ts";
 import { LeaveDialog } from "../priority/PrioritySettingsPage.tsx";
 import { Icon } from "../shell/Icon.tsx";
@@ -134,6 +139,11 @@ export function DocumentDialog({
     newest: newest?.number ?? null,
   });
   const reading = file !== null && approve?.versionId === file.id;
+  const filled = filledAction({
+    note: panel === "note" && file !== null && showsSend(online, sending),
+    approve: offer.kind === "approve",
+    download: file !== null && documentViewOf(file.mime_type) === "download",
+  });
   const refused = refusal?.versionId === file?.id ? refusal?.text : undefined;
   const approveShown = (shown: NonNullable<typeof approve>, digest: string) =>
     postApprovalOnce(posting, setApproving, async () => {
@@ -230,28 +240,23 @@ export function DocumentDialog({
         else openPanel(panel ? null : "close");
       }}
     >
-      <header className="doc-page-head" data-theme="dark">
+      <header className="doc-page-head">
         <div className="doc-page-title">
-          <h2 id={titleId} className="hum-type-title-section">
-            {detail?.title ?? words.documents}
-          </h2>
+          <h2 id={titleId}>{detail?.title ?? words.documents}</h2>
           {file ? (
-            <p className="doc-meta hum-type-telemetry">
+            <p className="doc-page-line">
               {documentFileLine(file)}
-              {newestTag && file.id === newest?.id ? (
-                <span className="doc-tag">{words.newest}</span>
-              ) : null}
-              {newest &&
-              file.id !== newest.id &&
-              file.id !== issuedVersionId ? (
-                <span className="doc-tag">{words.earlier}</span>
-              ) : null}
-              {file.id === issuedVersionId ? (
-                <span className="doc-tag">{words.issuedWithWorkOrder}</span>
-              ) : null}
-              {archived ? (
-                <span className="doc-tag doc-tag--muted">{words.archived}</span>
-              ) : null}
+              <VersionWords
+                list={[
+                  newestTag && file.id === newest?.id && words.newest,
+                  newest &&
+                    file.id !== newest.id &&
+                    file.id !== issuedVersionId &&
+                    words.earlier,
+                  file.id === issuedVersionId && words.issuedWithWorkOrder,
+                  archived && words.archived,
+                ]}
+              />
             </p>
           ) : null}
         </div>
@@ -289,7 +294,7 @@ export function DocumentDialog({
         </div>
       </header>
       <div className="doc-page-body">
-        <div className="doc-viewer-lane" data-theme="dark">
+        <div className="doc-viewer-lane">
           {failed && !detail ? (
             <Retry text={words.viewerFailed} onRetry={() => void load()} />
           ) : file ? (
@@ -298,6 +303,7 @@ export function DocumentDialog({
               file={file}
               reading={reading}
               report={report}
+              downloadFilled={filled === "download"}
             />
           ) : (
             <div className="doc-viewer-skeleton" aria-busy="true">
@@ -328,13 +334,19 @@ export function DocumentDialog({
               </div>
             ) : null}
             {archived ? (
-              <p className="doc-note-box">{words.archivedNote}</p>
+              <p className="doc-side-note">
+                <Icon id="archive" size={16} />
+                {words.archivedNote}
+              </p>
             ) : null}
             {offer.kind === "needs_pdf" ? (
-              <p className="doc-muted">{words.approveNeedsPdf}</p>
+              <p className="doc-side-note">
+                <Icon id="info" size={16} />
+                {words.approveNeedsPdf}
+              </p>
             ) : null}
             {refused ? (
-              <p className="doc-approval-error" role="alert">
+              <p className="doc-side-note is-problem" role="alert">
                 <Icon id="alert" size={16} />
                 {refused}
               </p>
@@ -344,6 +356,7 @@ export function DocumentDialog({
                 number={approve.number}
                 newer={offer.newer}
                 busy={approving}
+                filled={filled === "approve"}
                 onApprove={() => void approveShown(approve, offer.digest)}
               />
             ) : null}
@@ -420,7 +433,7 @@ export function DocumentDialog({
                 <button
                   ref={archiveRef}
                   type="button"
-                  className="doc-text-action doc-archive"
+                  className="doc-archive"
                   onClick={() => openPanel("archive")}
                 >
                   <Icon id="archive" size={16} />
@@ -532,11 +545,27 @@ function DocumentMoreActions({
   );
 }
 
+/** What the version on screen or in a row is, as words after its own line. */
+function VersionWords({
+  list,
+}: {
+  list: readonly (string | false | null | undefined)[];
+}) {
+  return list
+    .filter((word) => typeof word === "string")
+    .map((word) => (
+      <span key={word}>
+        {" · "}
+        <span className="doc-version-word">{word}</span>
+      </span>
+    ));
+}
+
 function Retry({ text, onRetry }: { text: string; onRetry: () => void }) {
   return (
     <div className="doc-viewer-error" role="status">
-      <Icon id="alert" size={18} />
-      <span>{text}</span>
+      <Icon id="alert" size={24} />
+      <p>{text}</p>
       <button
         type="button"
         className="hum-btn hum-btn--secondary"
@@ -556,16 +585,19 @@ type Zoom = number | "fit";
  * through `ApprovalFile` instead: the browser's PDF viewer can't tell Hum
  * whether it showed the file or its own error page, and an image cut short
  * still loads. `report` hears when this version opens, is drawn on screen,
- * or fails; the browser's PDF viewer never says drawn.
+ * or fails; the browser's PDF viewer never says drawn. `downloadFilled` is
+ * false while the document has another filled button (`filledAction`).
  */
 export function Viewer({
   file,
   reading,
   report,
+  downloadFilled = true,
 }: {
   file: DocumentFile;
   reading: boolean;
   report: (report: ViewerReport) => void;
+  downloadFilled?: boolean;
 }) {
   const view = documentViewOf(file.mime_type);
   const framed = view === "pdf" && !reading;
@@ -628,7 +660,7 @@ export function Viewer({
         <p className="doc-title">{file.file_name}</p>
         <p className="doc-muted">{words.downloadOnly}</p>
         <a
-          className="hum-btn"
+          className={downloadFilled ? "hum-btn" : "hum-btn hum-btn--secondary"}
           href={contentPath(file.id, true)}
           download={file.file_name}
         >
@@ -665,35 +697,37 @@ export function Viewer({
     if (next) setZoom(next);
   };
   return (
-    <div className="doc-viewer doc-viewer--image">
+    <div className="doc-viewer">
       <div className="doc-zoom" role="toolbar" aria-label={file.file_name}>
-        <button
-          type="button"
-          className="hum-btn hum-btn--secondary"
-          aria-pressed={zoom === "fit"}
-          onClick={() => setZoom("fit")}
-        >
-          {words.fit}
-        </button>
-        <button
-          type="button"
-          className="hum-btn hum-btn--secondary"
-          aria-label={words.zoomOut}
-          onClick={() => step(-1)}
-        >
-          −
-        </button>
-        <span className="hum-type-telemetry doc-zoom-level" aria-live="polite">
-          {words.zoomLevel(zoom === "fit" ? 100 : zoom)}
-        </span>
-        <button
-          type="button"
-          className="hum-btn hum-btn--secondary"
-          aria-label={words.zoomIn}
-          onClick={() => step(1)}
-        >
-          +
-        </button>
+        <ButtonGroup role="presentation">
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            aria-pressed={zoom === "fit"}
+            onClick={() => setZoom("fit")}
+          >
+            {words.fit}
+          </button>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            aria-label={words.zoomOut}
+            onClick={() => step(-1)}
+          >
+            −
+          </button>
+          <span className="doc-zoom-level" aria-live="polite">
+            {words.zoomLevel(zoom === "fit" ? 100 : zoom)}
+          </span>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            aria-label={words.zoomIn}
+            onClick={() => step(1)}
+          >
+            +
+          </button>
+        </ButtonGroup>
       </div>
       <div className={view === "pdf" ? "doc-pages-frame" : "doc-image-frame"}>
         {failed ? (
@@ -742,19 +776,17 @@ export function Viewer({
 
 function Notes({ detail }: { detail: DocumentDetail }) {
   return (
-    <section
-      className="doc-note-box doc-note-box--open"
-      aria-label={words.needsUpdate}
-    >
+    <section className="doc-open-notes" aria-label={words.needsUpdate}>
       <p className="doc-note-head">
-        <Badge color="amber">{words.needsUpdate}</Badge>
+        <Icon id="alert" size={16} />
+        <span className="doc-needs-update">{words.needsUpdate}</span>
         <span>{words.notesTitle(detail.notes.length)}</span>
       </p>
       <ul className="doc-notes">
         {detail.notes.map((n) => (
           <li key={n.id}>
             <p className="doc-note-text">{n.note}</p>
-            <p className="doc-meta hum-type-telemetry">
+            <p className="doc-muted">
               {words.noteAgainst(n.version_number, n.created_by_name)}
             </p>
           </li>
@@ -779,37 +811,35 @@ function History({
   const headingId = useId();
   return (
     <section className="doc-history" aria-labelledby={headingId}>
-      <h3 id={headingId} className="hum-type-meta">
-        {words.versionHistory}
-      </h3>
-      <ul className="doc-rows">
+      <h3 id={headingId}>{words.versionHistory}</h3>
+      <ul>
         {detail.versions.map((v, i) => (
-          <li key={v.id} className="doc-row">
+          <li key={v.id}>
             <button
               type="button"
-              className="doc-row-main"
+              className="doc-version-row"
               aria-current={v.id === shown ? "true" : undefined}
               aria-label={words.openVersion(v.number)}
               onClick={() => onPick(v)}
             >
-              <span className="doc-version hum-type-telemetry">
-                {words.version(v.number)}
-              </span>
+              <span className="doc-version">{words.version(v.number)}</span>
               <span className="doc-text">
                 <span className="doc-title">{v.file_name}</span>
-                <span className="doc-meta hum-type-telemetry">
+                <span className="doc-muted">
                   {words.versionBy(
                     v,
                     new Date(v.verified_at).toLocaleDateString(),
                   )}
+                  <VersionWords
+                    list={[
+                      i === 0 &&
+                        showsNewestTag(detail.versions, issued) &&
+                        words.newest,
+                      v.id === issued && words.issuedWithWorkOrder,
+                    ]}
+                  />
                 </span>
               </span>
-              {i === 0 && showsNewestTag(detail.versions, issued) ? (
-                <span className="doc-tag">{words.newest}</span>
-              ) : null}
-              {v.id === issued ? (
-                <span className="doc-tag">{words.issuedWithWorkOrder}</span>
-              ) : null}
             </button>
           </li>
         ))}
@@ -873,11 +903,11 @@ function NoteForm({
           {problem}
         </p>
       ) : null}
-      <p id={`${fieldId}-help`} className="doc-muted">
+      <p id={`${fieldId}-help`} className="doc-help">
         {words.noteHelp}
       </p>
       {showsSend(online, sending) ? null : (
-        <p className="doc-muted doc-offline" role="status">
+        <p className="doc-help doc-offline" role="status">
           <Icon id="wifi-off" size={16} />
           {words.noteNoConnection}
         </p>
@@ -920,7 +950,7 @@ function ArchiveConfirm({
   // Dialogs (web), exception 1): this confirmation keeps a dialog's parts.
   return (
     <section
-      className="doc-confirm"
+      className="doc-archive-confirm"
       role="alertdialog"
       aria-labelledby={titleId}
       aria-describedby={bodyId}
@@ -931,7 +961,7 @@ function ArchiveConfirm({
         if (!busy) onCancel();
       }}
     >
-      <p id={titleId} className="hum-type-title-section doc-title">
+      <p id={titleId} className="hum-type-title-section">
         {words.archiveTitle}
       </p>
       <p id={bodyId} className="doc-muted">
@@ -974,16 +1004,22 @@ function ApproveVersion({
   number,
   newer,
   busy,
+  filled,
   onApprove,
 }: {
   number: number;
   newer: number | null;
   busy: boolean;
+  /** False while the note form holds the one filled button. */
+  filled: boolean;
   onApprove: () => void;
 }) {
   return (
-    <section className="doc-confirm" aria-label={words.approve(number)}>
-      <p className="doc-title">{words.waitingForApproval(number)}</p>
+    <section className="doc-approve" aria-label={words.approve(number)}>
+      <p className="doc-approve-title">
+        <Icon id="clock" size={16} />
+        {words.waitingForApproval(number)}
+      </p>
       <p className="doc-muted">{words.approveBody(number)}</p>
       {newer !== null ? (
         <p className="doc-muted">{words.approveNewer(newer, number)}</p>
@@ -991,7 +1027,7 @@ function ApproveVersion({
       <div className="doc-dialog-actions">
         <button
           type="button"
-          className="hum-btn"
+          className={filled ? "hum-btn" : "hum-btn hum-btn--secondary"}
           disabled={busy}
           aria-busy={busy}
           onClick={onApprove}

@@ -208,19 +208,16 @@ describe("a selected label size is an ink edge and a check (DESIGN.md, pickers)"
     return css.slice(at, css.indexOf("}", at));
   };
 
-  it("draws both pickers' selected card with a 2px --text-primary edge, no tint", () => {
-    for (const card of [".lst-size", ".lst-size-row"]) {
-      const selected = rule(`${card}:has(:checked)`);
-      assert.match(selected, /border-color: var\(--text-primary\)/, card);
-      assert.match(
-        selected,
-        /box-shadow: inset 0 0 0 1px var\(--text-primary\)/,
-        card,
-      );
-      assert.doesNotMatch(selected, /signal-focus|background/, card);
-    }
+  // DESIGN.md, Choices in a box (#1363): one outlined box, its chosen row
+  // filled, its name heavier and its tick in the link colour.
+  it("fills both pickers' chosen row in one outlined box", () => {
+    assert.match(rule(".lst-size-box"), /border: 1px solid var\(--border-/);
+    const chosen = rule(":is(.lst-size, .lst-size-row):has(:checked)");
+    assert.match(chosen, /background: var\(--signal-focus-bg\)/);
+    assert.doesNotMatch(chosen, /border|box-shadow/);
+    assert.match(rule(":has(:checked) > .lst-size-name"), /font-weight: 600/);
     assert.doesNotMatch(css, /:has\(:checked\) \.lst-measure/);
-    assert.match(rule(".lst-size-name svg"), /color: var\(--text-primary\)/);
+    assert.match(rule(".lst-size-name svg"), /color: var\(--link-fg\)/);
   });
 
   it("gives the single label's rows the batch card's check, with room for the measure", () => {
@@ -231,6 +228,6 @@ describe("a selected label size is an ink edge and a check (DESIGN.md, pickers)"
     assert.equal(checks?.length, 2);
     assert.match(rule(".lst-modal"), /width: min\(576px, /);
     assert.match(rule(".lst-size-row"), /flex-wrap: wrap/);
-    assert.match(rule(".lst-size-row"), /min-height: 40px/);
+    assert.match(rule(".lst-size,\n.lst-size-row"), /min-height: 44px/);
   });
 });

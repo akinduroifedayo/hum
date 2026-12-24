@@ -402,13 +402,13 @@ const hosts: Record<string, Host[]> = {
   ],
   "documents/DocumentDialog.tsx": [
     own(
-      "Document viewer lane (always dark)",
+      "Document reading area",
       [
-        ["documents/DocumentDialog.tsx", /doc-viewer-lane" data-theme="dark"/],
-        cssPaint("documents.css", ".doc-viewer-lane", "bg-inverse"),
+        ["documents/DocumentDialog.tsx", /className="doc-viewer-lane"/],
+        cssPaint("documents.css", ".doc-viewer-lane", "bg-ground"),
       ],
-      ["bg-inverse"],
-      [fill("documents.css", ".doc-viewer-skeleton", "dark")],
+      ["bg-ground"],
+      [fill("documents.css", ".doc-viewer-skeleton")],
     ),
   ],
   "documents/DocumentsSection.tsx": [
