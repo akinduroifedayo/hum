@@ -170,8 +170,19 @@ export const siteOf = (
   };
 };
 
-/** Answers the summary and the cycles from one set, as Hum does. */
-export function pmSite(all = cycles, fails = false): ComplianceStore {
+export interface Net {
+  held?: Promise<unknown>;
+  down?: boolean;
+}
+/**
+ * Answers the summary and the cycles from one set, as Hum does. `net` can hold
+ * the answers back, or have each of them fail.
+ */
+export function pmSite(all = cycles, net: Net = {}): ComplianceStore {
+  const answer = async <T>(all: () => T) => {
+    await net.held;
+    return net.down ? down : ok(all());
+  };
   const definition = {
     metric: "Cycles that were due.",
     target: null,
@@ -194,27 +205,23 @@ export function pmSite(all = cycles, fails = false): ComplianceStore {
     );
   };
   const api: ComplianceApi = {
-    summary: async (range, filters) =>
-      fails
-        ? down
-        : ok({
-            ...answered(range),
-            site: siteOf(
-              kept(session.pmComplianceSummaryQuery(range, filters)),
-              90,
-            ),
-            crews: [],
-            assets: [],
-            assets_with_cycles: 0,
-            switched_off: { pms: 0, cycles: 0, list: [] },
-          }),
-    cycles: async (range, scope) =>
-      fails
-        ? down
-        : ok({
-            ...answered(range),
-            cycles: kept(session.pmComplianceQuery(range, scope)),
-          }),
+    summary: (range, filters) =>
+      answer(() => ({
+        ...answered(range),
+        site: siteOf(
+          kept(session.pmComplianceSummaryQuery(range, filters)),
+          90,
+        ),
+        crews: [],
+        assets: [],
+        assets_with_cycles: 0,
+        switched_off: { pms: 0, cycles: 0, list: [] },
+      })),
+    cycles: (range, scope) =>
+      answer(() => ({
+        ...answered(range),
+        cycles: kept(session.pmComplianceQuery(range, scope)),
+      })),
     recovery: async () => down,
   };
   const files = new Map<string, string>();
@@ -434,19 +441,31 @@ const change = h("HumText", {
   children: "What changed, from its own part.",
 });
 
+/** The figures are there; the PMs behind them are not. */
+const pmsDueWhen =
+  (now: Net): Show =>
+  (look) => {
+    const net: Net = {};
+    return overview(
+      () => ({ compliance: pmSite(cycles, net) }),
+      () => void Object.assign(net, now),
+      "PMs due",
+    )(look);
+  };
+
 export const overviewShows: Record<string, Show> = {
   Reports: overview(() => ({ props: { change } })),
   "Reports, still loading": overview(() => ({ live: never, past: never })),
   "Reports, Hum didn’t answer": overview(() => ({
     live: async () => down,
     past: async () => down,
-    compliance: pmSite([], true),
+    compliance: pmSite([], { down: true }),
   })),
   "Reports, earlier readings lost": overview(() => ({
     past: async () => down,
   })),
   "Reports, PM compliance lost": overview(() => ({
-    compliance: pmSite([], true),
+    compliance: pmSite([], { down: true }),
   })),
   "Reports, history starts late": overview(() => ({ past: shortPast })),
   "Reports, nothing open": overview(() => ({
@@ -485,6 +504,8 @@ export const overviewShows: Record<string, Show> = {
     () => ({ compliance: pmSite([]) }),
     "PMs due",
   ),
+  "Reports, PMs due, loading": pmsDueWhen({ held: never() }),
+  "Reports, PMs due, not loaded": pmsDueWhen({ down: true }),
   "Reports, exporting": overview(plain, "Export CSV"),
   "Reports, a file on its way": overview(() => ({
     exporter: exporting({ kind: "running", step: "preparing" }),

@@ -1292,6 +1292,9 @@ function PmRecords({
     [store, asks, from, to, asset, location, attempt],
   );
   const [answered, setAnswered] = useState<typeof check | null>(null);
+  // The rows wait until Hum answers again. Meanwhile the list stays as long as
+  // it was, so the way back from a PM keeps its place on the page.
+  const left = useRef({ rows: 5, height: 0 });
   useEffect(() => {
     if (!check.asks) return;
     const { store, from, to, asset, location } = check;
@@ -1325,9 +1328,9 @@ function PmRecords({
     );
   if (online && answered !== check)
     return (
-      <View style={styles.headed}>
+      <View style={[styles.headed, { minHeight: left.current.height }]}>
         <Section title={overviewCopy.pmsDue} />
-        <SkeletonRows rows={5} />
+        <SkeletonRows rows={left.current.rows} />
       </View>
     );
   const rows =
@@ -1354,6 +1357,7 @@ function PmRecords({
     datesText(from, to),
     ...(pmIgnores(filters) ? [overviewCopy.pmIgnores] : []),
   ].join(" · ");
+  const drawn = shownRows(rows, all);
   return (
     <>
       {!online && cycles.saved ? (
@@ -1361,40 +1365,49 @@ function PmRecords({
           <OfflineLines savedAt={cycles.saved.savedAt} timeZone={timeZone} />
         </View>
       ) : null}
-      <Section
-        title={overviewCopy.pmsDue}
-        action={{ label: overviewCopy.fullPms, onPress: onOpenCompliance }}
-        foot={cycles.saved?.value.definition.metric}
+      <View
+        onLayout={({ nativeEvent }) => {
+          left.current = {
+            rows: Math.max(5, drawn.length),
+            height: nativeEvent.layout.height,
+          };
+        }}
       >
-        {failure}
-        {shownRows(rows, all).map((row) => (
+        <Section
+          title={overviewCopy.pmsDue}
+          action={{ label: overviewCopy.fullPms, onPress: onOpenCompliance }}
+          foot={cycles.saved?.value.definition.metric}
+        >
+          {failure}
+          {drawn.map((row) => (
+            <InfoRow
+              key={pmComplianceCycleId(row)}
+              plain={!onOpenPm}
+              label={row.pm.name}
+              detail={[
+                statusText(pmComplianceCycleLine(row).status, timeZone),
+                ...cycleMeta(row),
+              ].join(" · ")}
+              onPress={onOpenPm ? () => onOpenPm(row.pm.id) : undefined}
+            />
+          ))}
           <InfoRow
-            key={pmComplianceCycleId(row)}
-            plain={!onOpenPm}
-            label={row.pm.name}
-            detail={[
-              statusText(pmComplianceCycleLine(row).status, timeZone),
-              ...cycleMeta(row),
-            ].join(" · ")}
-            onPress={onOpenPm ? () => onOpenPm(row.pm.id) : undefined}
+            plain
+            label={
+              rows.length === 0
+                ? complianceCopy.nothingDue
+                : cyclesText(rows.length)
+            }
+            detail={basis}
           />
-        ))}
-        <InfoRow
-          plain
-          label={
-            rows.length === 0
-              ? complianceCopy.nothingDue
-              : cyclesText(rows.length)
-          }
-          detail={basis}
-        />
-        {rows.length > shownRows(rows, false).length ? (
-          <TextAction
-            label={all ? overviewCopy.showFewer : showAllText(rows.length)}
-            onPress={() => onAll(!all)}
-          />
-        ) : null}
-      </Section>
+          {rows.length > shownRows(rows, false).length ? (
+            <TextAction
+              label={all ? overviewCopy.showFewer : showAllText(rows.length)}
+              onPress={() => onAll(!all)}
+            />
+          ) : null}
+        </Section>
+      </View>
     </>
   );
 }

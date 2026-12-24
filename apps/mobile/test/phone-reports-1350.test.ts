@@ -32,7 +32,7 @@ const said =
 /** A filter that narrows the page says so, as every chosen control does. */
 const chosen = (...filters: string[]) =>
   said(Object.fromEntries(filters.map((each) => [each, [`${each} chosen`]])));
-/** A section with nothing in it keeps its heading. */
+/** A section with nothing in it, or nothing yet, keeps its heading. */
 const headed = (heading: string, nothing: string) =>
   said({ [nothing]: [heading, nothing] });
 /** Columns over dates read newest first, as every other list of dates. */
@@ -95,6 +95,8 @@ const fourPeriods = [
 const moved: Record<string, (lines: Lines) => string[]> = {
   "Reports, nothing open": headed("# Open work", "Backlog is clear"),
   "Reports, one priority": chosen("[Remove filter, P2]"),
+  "Reports, PMs due, loading": headed("# PMs due", "Loading…"),
+  "Reports, PMs due, not loaded": headed("# PMs due", "Load failed"),
   "Reports, a view with nothing in it": both(
     chosen("[Priority: Not in Backlog now]", "[Location: Not in Backlog now]"),
     headed("# Open work", "No work orders match these filters"),

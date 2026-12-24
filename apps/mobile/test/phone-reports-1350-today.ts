@@ -1046,6 +1046,21 @@ Compared with 29 Sept 2026
 No PM cycles fell due, 30 Sept to 22 Dec 2026
 Cycles that were due.
 `,
+  "Reports, PMs due, loading": `
+(the top of Reports)
+(Backlog trend)
+(Open by priority in Reports, PMs due)
+Loading…
+`,
+  "Reports, PMs due, not loaded": `
+(the top of Reports)
+(Backlog trend)
+(Open by priority in Reports, PMs due)
+Load failed
+# Couldn’t load these cycles
+Nothing was changed. Try again, or go back and open the number again.
+[Try again]
+`,
   "Reports, exporting": `
 (over the page)
 []

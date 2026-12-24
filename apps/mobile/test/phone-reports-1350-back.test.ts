@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { type Look, platforms } from "./draw-part.ts";
+import { all, said, texts } from "./inbox-screen.ts";
 import { complianceProps } from "./phone-reports-1350-compliance.ts";
 import {
   cover,
@@ -12,16 +13,23 @@ import {
 } from "./phone-reports-1350-custom.ts";
 import { scrolls } from "./phone-reports-1350-draw.ts";
 import {
+  backlog,
   crewView,
   goOffline,
+  type Net,
+  never,
+  ok,
   overviewProps,
   type Page,
+  pmCycle,
+  pmSite,
   type Step,
   uuid,
   walk,
 } from "./phone-reports-1350-samples.ts";
 import { heard, tap } from "./phone-requests-1358-draw.ts";
 import type { Drawn } from "./render-bar.ts";
+import { frame } from "./yoga-style.ts";
 
 // The way back from a record to Reports (#1350): the period, the filters, the
 // sort and the place in the list are as they were left, from every way in.
@@ -301,6 +309,130 @@ describe("back from a record", () => {
       assert.ok(other.drawn.parts.every((p) => !p.props.contentOffset));
     });
   }
+});
+
+// A page that gets shorter loses its place, so it may not go back to loading
+// while Hum is asked again.
+describe("the way back, before Hum answers", () => {
+  const pages: Record<string, (look: Look, steps: Step[]) => Promise<unknown>> =
+    {};
+  pages["Reports, Open work"] = (look, steps) => {
+    const net: Net = {};
+    return walk(
+      "reports/ReportsOverview.tsx",
+      "ReportsOverview",
+      overviewProps({
+        live: async () => {
+          await net.held;
+          return ok(backlog());
+        },
+        compliance: pmSite(undefined, net),
+      }),
+      [
+        "Open work",
+        () => {
+          net.held = never();
+        },
+        ...steps,
+      ],
+      look,
+    );
+  };
+  for (const [name, way] of Object.entries({
+    "PM compliance": [],
+    "PM compliance, the PMs behind a figure": ["Due cycles, "],
+    "PM recovery": ["PM work needing attention"],
+  }))
+    pages[name] = (look, steps) =>
+      walk(
+        "pm-compliance/PmComplianceScreens.tsx",
+        "PmComplianceReport",
+        complianceProps(),
+        [
+          ...way,
+          ({ props }) =>
+            void Object.assign(props.net as object, {
+              summary: "never",
+              behind: "never",
+              recovery: "never",
+            }),
+          ...steps,
+        ],
+        look,
+      );
+  pages["A report people built"] = (look, steps) =>
+    openCustom(
+      {},
+      [
+        ({ props }) => void Object.assign(props.net as object, { open: never }),
+        ...steps,
+      ],
+      look,
+    );
+
+  for (const platform of platforms)
+    for (const [name, show] of Object.entries(pages))
+      it(`${platform}: ${name} is as long as it was`, async () => {
+        const lines: string[][] = [];
+        // What is drawn: under a record it is there, but not read aloud.
+        const note: Step = ({ drawn }) =>
+          void lines.push(texts(drawn).map(said));
+        await show({ platform }, [note, open, note, back, note]);
+        const [left = [], under, now] = lines;
+        assert.ok(left.length > 10, left.join("\n"));
+        assert.deepEqual(under, left);
+        assert.deepEqual(now, left);
+      });
+});
+
+// What a person may see of PMs can change, so these rows wait for Hum's answer.
+describe("the way back to the PMs due", () => {
+  const due = Array.from({ length: 9 }, (_, i) =>
+    pmCycle(i + 1, {
+      pm: {
+        id: `pm-${i}`,
+        number: `PM-${i}`,
+        name: `Service ${i + 1}`,
+        kind: "asset",
+        mode: "fixed",
+      },
+    }),
+  );
+  for (const platform of platforms)
+    it(`${platform}: keeps their room while Hum is asked, then lists them`, async () => {
+      const net: Net = {};
+      let answer = () => {};
+      const hold: Step = () => {
+        net.held = new Promise<void>((done) => {
+          answer = done;
+        });
+      };
+      const seen: { rows: string[]; bones: unknown[]; tall: number }[] = [];
+      const look: Step = ({ drawn }) =>
+        void seen.push({
+          rows: texts(drawn)
+            .map(said)
+            .filter((line) => line.startsWith("Service ")),
+          bones: all(drawn, "SkeletonRows").map(({ props }) => props.rows),
+          tall: frame(drawn.root).height,
+        });
+      await walk(
+        "reports/ReportsOverview.tsx",
+        "ReportsOverview",
+        overviewProps({ compliance: pmSite(due, net) }),
+        ["PMs due", look, hold, open, look, back, look, () => answer(), look],
+        { platform },
+      );
+      const [left, under, waiting, now] = seen;
+      assert.equal(left?.rows.length, 9);
+      assert.deepEqual(left?.bones, []);
+      for (const page of [under, waiting]) {
+        assert.deepEqual(page?.rows, []);
+        assert.deepEqual(page?.bones, [9]);
+        assert.ok((page?.tall ?? 0) >= (left?.tall ?? 0), JSON.stringify(seen));
+      }
+      assert.deepEqual(now, left);
+    });
 });
 
 describe("the pages under a record", () => {

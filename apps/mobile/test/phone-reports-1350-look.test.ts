@@ -69,7 +69,7 @@ const screens: Record<string, Screen> = {
     compliance: pmSite([]),
   })),
   "Reports, PM compliance lost": reports(() => ({
-    compliance: pmSite([], true),
+    compliance: pmSite([], { down: true }),
   })),
   "PM compliance": compliance(),
   "PM compliance, one crew": compliance({}, "Crew", "Packaging crew"),
@@ -515,7 +515,7 @@ describe("a section with nothing in it", () => {
       assert.equal(cards(empty, "Backlog is clear"), 1);
       assert.equal(cards(lost, "PM compliance didn’t load"), 1);
       const due = await reports(
-        () => ({ compliance: pmSite([], true) }),
+        () => ({ compliance: pmSite([], { down: true }) }),
         "PMs due",
       )(look);
       assert.equal(cards(due, "Couldn’t load these cycles"), 1);
