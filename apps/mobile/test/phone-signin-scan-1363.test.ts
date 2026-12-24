@@ -3,11 +3,9 @@ import { describe, it } from "node:test";
 import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
 import { humTheme, phoneSizes, phoneType, primitives } from "@hum/tokens";
-import { contrastRatio } from "../../../packages/tokens/src/contrast.ts";
 import { siteChoices } from "../src/auth/choose-site.ts";
 import * as authCopy from "../src/auth/copy.ts";
 import * as firstRunForm from "../src/auth/first-run.ts";
-import * as authLook from "../src/auth/look.ts";
 import { firstName, type Profile } from "../src/auth/profile.ts";
 import * as server from "../src/auth/server.ts";
 import { labelCopy } from "../src/labels/copy.ts";
@@ -16,14 +14,29 @@ import { mayHandOff, printOrder } from "../src/labels/print.ts";
 import { header } from "../src/shell/copy.ts";
 import { filterOptions } from "../src/shell/filter-options.ts";
 import { pinnedBar } from "../src/shell/pinned-bar-surface.ts";
+import { type Look, type Part, stage, styleOf } from "./draw-part.ts";
 import {
-  type Look,
-  type Part,
-  platforms,
-  schemes,
-  stage,
-  styleOf,
-} from "./draw-part.ts";
+  around,
+  button,
+  device,
+  filled,
+  has,
+  icons,
+  inside,
+  isTarget,
+  looks,
+  named,
+  never,
+  press,
+  pressable,
+  readable,
+  screen,
+  set,
+  slot,
+  tap,
+  typeName,
+  words,
+} from "./phone-screen.ts";
 import { type Drawn, h } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
@@ -32,147 +45,10 @@ import { frame } from "./yoga-style.ts";
 // contractor pages" and "Command menu, labels, scanning, documents and the
 // audit trail", Phones.
 
-const press = () => {};
-const never = () => new Promise<never>(press);
-
-const said = (part: Part): string => {
-  const read = (el: unknown): string =>
-    Array.isArray(el)
-      ? el.map(read).join("")
-      : typeof el === "string" || typeof el === "number"
-        ? String(el)
-        : el && typeof el === "object" && "props" in el
-          ? read((el as { props: { children?: unknown } }).props.children)
-          : "";
-  return read(part.props.children);
-};
-const has = (outer: Part, inner: Part) =>
-  inner.path !== outer.path && inner.path.startsWith(outer.path);
-const typeName = (part: Part) =>
-  typeof part.type === "function" ? part.type.name : String(part.type);
-const named = (drawn: Drawn, name: string) => {
-  const found = drawn.parts.find((p) => typeName(p) === name);
-  assert.ok(found, `no ${name}`);
-  return found;
-};
-const pressable = (drawn: Drawn) =>
-  drawn.parts.filter((p) => p.type === "Press");
-const button = (drawn: Drawn, label: string) => {
-  const found = pressable(drawn).find((p) => p.props.label === label);
-  assert.ok(
-    found,
-    `no button ${label} in ${pressable(drawn)
-      .map((p) => p.props.label)
-      .join(" | ")}`,
-  );
-  return found;
-};
-const tap = (part: Part) => (part.props.onPress as () => unknown)();
-
-const texts = (drawn: Drawn) => drawn.parts.filter((p) => p.type === "HumText");
-const words = (drawn: Drawn, text: string) => {
-  const found = texts(drawn).find((p) => said(p) === text);
-  assert.ok(found, `no words ${text} in ${texts(drawn).map(said).join(" | ")}`);
-  return found;
-};
-const icons = (drawn: Drawn) => drawn.parts.filter((p) => p.type === "Icon");
-/** The closest part round another that a test picks out. */
-const around = (drawn: Drawn, inner: Part, is: (part: Part) => boolean) => {
-  const found = drawn.parts
-    .filter((p) => has(p, inner) && is(p))
-    .sort((a, b) => b.path.length - a.path.length)[0];
-  assert.ok(found, `nothing round ${said(inner)}`);
-  return found;
-};
-const filled = (part: Part) => styleOf(part).backgroundColor !== undefined;
-const right = (box: { x: number; width: number }) => box.x + box.width;
-const isTarget = (part: Part, platform: string) => {
-  const { width, height } = frame(part.node);
-  const least = (platform === "ios" ? 44 : 48) - 0.01;
-  assert.ok(
-    height >= least && width >= least,
-    `${part.props.label} is ${width} by ${height}`,
-  );
-};
-const inside = (drawn: Drawn) => {
-  for (const part of texts(drawn)) {
-    // Words set out only to be measured aren't on the screen.
-    if (part.path.includes("/WordWidths>")) continue;
-    const box = frame(part.node);
-    assert.ok(
-      box.x >= -0.5 && right(box) <= 390.5,
-      `${said(part)} is cut: ${box.x} to ${right(box)}`,
-    );
-  }
-};
-const readable = (ink: unknown, grounds: unknown[], ratio = 4.5) => {
-  for (const ground of grounds) {
-    const got = contrastRatio(ink as string, ground as string);
-    assert.ok(got >= ratio, `${ink} on ${ground} is ${got.toFixed(2)}`);
-  }
-};
-/** Words set at a size and weight. */
-const set = (part: Part, size: string, weight?: string) => {
-  const text = part.props.text as Record<string, unknown>;
-  assert.equal(`${text.fontSize}/${text.lineHeight}`, size, said(part));
-  if (weight) assert.equal(text.fontWeight, weight, said(part));
-};
-const looks: Required<Pick<Look, "platform" | "scheme" | "fontScale">>[] =
-  platforms.flatMap((platform) =>
-    schemes.flatMap((scheme) =>
-      [1, 1.5, 3.1].map((fontScale) => ({ platform, scheme, fontScale })),
-    ),
-  );
-
-/**
- * What a person meets on the screen, top to bottom: words, `[a button]` and
- * `<a field>`, with `on` for the one chosen and `off` for one that does
- * nothing now. What a screen reader is kept from is left out.
- */
-function screen(drawn: Drawn): string[] {
-  const hidden = drawn.parts.filter(
-    (p) =>
-      p.props.accessibilityElementsHidden === true ||
-      p.props.importantForAccessibility === "no-hide-descendants",
-  );
-  const shown = drawn.parts.filter(
-    (p) => !hidden.some((outer) => outer === p || has(outer, p)),
-  );
-  const presses = shown.filter((p) => p.type === "Press");
-  return shown.flatMap((p) => {
-    if (p.type === "Press") {
-      const state = (p.props.state ?? {}) as Record<string, unknown>;
-      const on = state.selected || state.checked ? ", on" : "";
-      const off = state.disabled || !p.props.onPress ? ", off" : "";
-      return `[${p.props.label}${on}${off}]`;
-    }
-    if (typeName(p) === "Switch")
-      return `[${p.props.accessibilityLabel}${p.props.value ? ", on" : ""}]`;
-    if (typeName(p) === "TextInput") {
-      const value = p.props.value ?? p.props.defaultValue;
-      return `<${p.props.accessibilityLabel}${value ? `: ${value}` : ""}>`;
-    }
-    if (p.type !== "HumText" || presses.some((outer) => has(outer, p)))
-      return [];
-    return said(p);
-  });
-}
-
-const slot =
-  (style: object = {}) =>
-  (props: Record<string, unknown>) =>
-    h("View", {
-      ...props,
-      style: [style, props.style],
-      children: props.children,
-    });
-const through = { Provider: (p: { children: unknown }) => p.children };
-
 /** What the screens import that this file has no phone for. */
 const phone = {
   ...session,
   ...authCopy,
-  ...authLook,
   ...firstRunForm,
   ...server,
   serverCopy: authCopy.server,
@@ -184,49 +60,10 @@ const phone = {
   filterOptions,
   pinnedBar,
   markTop: 68,
-  FormBusy: through,
-  RevealField: through,
-  TextScaleOverride: "scale",
-  useContext: () => undefined,
-  useFormLook: () => authLook.formLook(false),
-  useKeyboardShown: () => false,
-  useBottomInset: () => 34,
-  useBack: press,
-  AccessibilityInfo: {
-    announceForAccessibility: press,
-    setAccessibilityFocus: press,
-  },
-  Keyboard: { dismiss: press },
-  Linking: { openSettings: press },
+  ...device,
   HumMarkTile: (p: { size: number }) =>
     h("View", { style: { width: p.size, height: p.size } }),
-  Modal: slot({ width: 390, height: 800 }),
-  FullScreenTask: slot({ width: 390, height: 800 }),
-  Screen: slot(),
-  KeyboardAvoidingView: slot(),
-  ScrollView: (p: Record<string, unknown>) =>
-    h("View", {
-      style: p.style,
-      children: h("View", {
-        style: p.contentContainerStyle,
-        children: p.children,
-      }),
-    }),
-  PinnedActionBar: slot({ paddingHorizontal: 16, gap: 12 }),
-  PinnedBarScope: (p: {
-    bar: unknown;
-    children: (clearance: number | null) => unknown;
-  }) => h("View", { children: [p.children(null), p.bar] }),
-  TextInput: (p: Record<string, unknown>) =>
-    h("View", {
-      style: p.style,
-      children: h("View", { style: { height: 22 } }),
-    }),
-  Switch: function Switch() {
-    return h("View", { style: { width: 51, height: 31 } });
-  },
 };
-Object.defineProperty(phone.TextInput, "name", { value: "TextInput" });
 
 const more = [
   "auth/ui.tsx",

@@ -1378,8 +1378,6 @@ export function EntryScreen({
   );
 }
 
-const ROW = Math.max(touchTarget.ios.size, touchTarget.android.size);
-
 const styles = StyleSheet.create({
   // Lines inside Activity start where its cards do.
   flush: { paddingHorizontal: 0 },
@@ -1445,7 +1443,7 @@ const styles = StyleSheet.create({
   chipClear: { justifyContent: "center", paddingRight: spacing.sm },
   note: { gap: spacing.sm, padding: spacing.lg },
   inlineAction: {
-    minHeight: ROW,
+    minHeight: Math.max(touchTarget.ios.size, touchTarget.android.size),
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.sm,
