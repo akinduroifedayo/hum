@@ -4810,7 +4810,6 @@ export const mobile = {
   "mobile.pms.copy.title": "PMs",
   "mobile.pms.copy.back": "PMs",
   "mobile.pms.copy.newPm": "New PM",
-  "mobile.pms.copy.clearSearch": "Clear search",
   "mobile.pms.copy.workOrderBack": "Work order",
   "mobile.pms.copy.cancel": "Cancel",
   "mobile.pms.copy.close": "Close",

@@ -4,6 +4,7 @@ import * as tokens from "@hum/tokens";
 import ts from "typescript";
 import Yoga, {
   Align,
+  Display,
   Edge,
   FlexDirection,
   Gutter,
@@ -116,6 +117,10 @@ const overflow: Record<string, Overflow> = {
   visible: Overflow.Visible,
   hidden: Overflow.Hidden,
 };
+const display: Record<string, Display> = {
+  flex: Display.Flex,
+  none: Display.None,
+};
 const edges: Record<string, Edge> = {
   Left: Edge.Left,
   Right: Edge.Right,
@@ -148,6 +153,7 @@ const paint = new Set([
   "letterSpacing",
   "lineHeight",
   "textAlignVertical",
+  "textDecorationLine",
 ]);
 
 function pick<T>(table: Record<string, T>, value: unknown, key: string): T {
@@ -174,6 +180,7 @@ function apply(node: Node, style: Style) {
     else if (key === "position")
       node.setPositionType(pick(position, value, key));
     else if (key === "flexWrap") node.setFlexWrap(pick(wrap, value, key));
+    else if (key === "display") node.setDisplay(pick(display, value, key));
     else if (key === "overflow") node.setOverflow(pick(overflow, value, key));
     else if (key === "maxWidth" && typeof value === "string") {
       assert.match(value, /^\d+%$/, `yoga-style: maxWidth: ${value}`);

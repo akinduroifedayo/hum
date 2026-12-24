@@ -31,7 +31,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import { Note, SearchField, TextButton } from "../auth/ui";
+import { Note, SearchField, TextButton, useFormLook } from "../auth/ui";
 import { choiceLook, segmentedLook, segmentsStack } from "../primitives.ts";
 import { ActionButton } from "../shell/action-button";
 import { useBack } from "../shell/back-handler.ts";
@@ -131,7 +131,7 @@ function ReferenceGroup({
           alignItems: "center",
           minHeight: touchTarget[platform].size,
           gap: spacing.sm,
-          paddingHorizontal: platform === "ios" ? spacing.unit : spacing.lg,
+          paddingHorizontal: platform === "ios" ? 0 : spacing.lg,
         }}
       >
         <HumText
@@ -407,6 +407,7 @@ export function InfoRow({
 }) {
   const { colors, platform, fontScale } = useShell();
   const { width } = useWindowDimensions();
+  const form = useFormLook();
   const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
   const fact = phoneType[platform].fact;
@@ -480,11 +481,11 @@ export function InfoRow({
       </View>
     );
   return (
-    <View style={styles.rowWrap}>
+    <View style={[styles.rowWrap, acts && { opacity: form.opacity }]}>
       <Press
         label={label_}
-        onPress={onPress}
-        onLongPress={onLongPress}
+        onPress={form.pressable ? onPress : undefined}
+        onLongPress={form.pressable ? onLongPress : undefined}
         actions={actions}
         style={[
           styles.row,
@@ -501,7 +502,7 @@ export function InfoRow({
       {menu ? (
         <Press
           label={menu.label}
-          onPress={menu.onPress}
+          onPress={form.pressable ? menu.onPress : undefined}
           style={styles.menuButton}
         >
           <Icon name="more-vertical" size={20} color={colors.textSecondary} />
