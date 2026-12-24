@@ -383,7 +383,7 @@ function PmPeriods({
               ) : (
                 <>
                   <td className="is-number">
-                    {t("web.home.pm.count", { onTime, due })}
+                    {t("web.home.pm.onTimeOfDue", { onTime, due })}
                   </td>
                   <td className="is-number">
                     {t("web.home.percent", { value: rate })}
