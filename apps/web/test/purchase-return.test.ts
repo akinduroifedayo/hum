@@ -84,7 +84,7 @@ describe("focus after Back in Purchases (#1121, DESIGN.md Purchases #1110)", () 
     ["an allocation", "<LivePurchaseAllocations", "onBack={"],
     ["a purchase order", "<PurchaseOrderPage", "onBack={"],
     ["a request form", "<LivePurchaseDraft", "onCancel={"],
-    ["a request", 'className="purchase-link purchase-back"', "onClick={"],
+    ["a request", 'className="purchase-back"', "onClick={"],
   ] as const) {
     it(`Back from ${name} asks for focus`, () => {
       assert.match(handler(start, prop), /returnFocus\(\)/);

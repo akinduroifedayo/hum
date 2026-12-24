@@ -146,6 +146,21 @@ export const web = {
   "web.purchases.loadFailed": "Couldn’t load purchases",
   "web.purchases.moreFailed": "Couldn’t load more purchases.",
   "web.purchases.recordFailed": "This purchase didn’t load.",
+  "web.purchases.ordered": "Ordered",
+  "web.purchases.amount": "Amount",
+  "web.purchases.madeFor": "What it is for",
+  "web.purchases.enterDelivery": "Enter the units that arrived.",
+  "web.purchases.leftOver": "Held and still due",
+  "web.purchases.rejectReason": "Write a reason to reject.",
+  "web.purchases.closeReason": "Write a reason to close units.",
+  "web.purchases.dateFailed": "The date didn’t save. Try again.",
+  "web.purchases.optionsFailed":
+    "The parts, vendors or prices didn’t load. Try again.",
+  "web.purchases.binsFailed": "The storerooms didn’t load. Try again.",
+  "web.purchases.draftIncomplete":
+    "Choose a part, where it goes, a vendor and the units first.",
+  "web.purchases.changeFailed":
+    "This change didn’t go through. Check what you entered and try again.",
   "web.documents-copy.words.partFile": "Part · {name} · {file}",
   "web.comments.photo": "Comment photo",
   "web.comments.uploading": "Uploading",

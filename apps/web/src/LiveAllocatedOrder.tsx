@@ -1,6 +1,6 @@
+import { t } from "@hum/i18n/web";
 import {
   type AllocatedOrderDraft,
-  type AllocatedOrderRecord,
   type AllocatedRevision,
   allocatedLineName,
   allocatedOrdersPath,
@@ -10,8 +10,6 @@ import {
   type PurchaseDecision,
   parseAllocatedOrder,
   parseAllocatedRevision,
-  purchaseDestinationLabel,
-  purchaseJobLabel,
   purchasePackLine,
   purchaseServiceDatePath,
   purchaseCopy as w,
@@ -19,8 +17,29 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { createCaller, humFetch } from "./api-call.ts";
 import { Row } from "./asset-types/TypeDialogs.tsx";
+import { PurchaseBadge } from "./PurchaseBadge.tsx";
 import { PurchaseDispatchEntry } from "./PurchaseDispatchEntry.tsx";
 import { PurchaseReceiving } from "./PurchaseReceiving.tsx";
+import {
+  PurchaseFacts,
+  PurchaseFoot,
+  PurchaseHead,
+  PurchaseJobs,
+  PurchaseLines,
+  PurchasePanel,
+  PurchaseQuantityFacts,
+  PurchaseReadNote,
+  PurchaseWarning,
+  PurchaseWorkLink,
+} from "./PurchaseRecordParts.tsx";
+import { usePurchaseRead } from "./purchase-read.ts";
+import {
+  purchaseDay,
+  purchaseDecisionNote,
+  purchaseLine,
+  purchaseOrderTotal,
+  purchaseQuantities,
+} from "./purchase-record.ts";
 import { ServiceVendorDate } from "./ServiceVendorDate.tsx";
 
 const call = createCaller(humFetch, () => null);
@@ -29,6 +48,7 @@ export function LiveAllocatedOrder({
   site,
   zone,
   id,
+  siteCurrency,
   online,
   close,
   onSaved,
@@ -39,6 +59,7 @@ export function LiveAllocatedOrder({
   site: string;
   zone: string;
   id: string;
+  siteCurrency: string;
   online: boolean;
   close: () => void;
   onSaved: () => void;
@@ -46,63 +67,35 @@ export function LiveAllocatedOrder({
   onOpenRequest?: ((id: string) => void) | undefined;
   onOpenJob?: ((id: string) => void) | undefined;
 }) {
-  const [record, setRecord] = useState<AllocatedOrderRecord>();
-  const [receivingLines, setReceivingLines] = useState<string[]>([]);
+  const path = `${allocatedOrdersPath(site)}/${encodeURIComponent(id)}`;
+  const read = usePurchaseRead(path, parseAllocatedOrder, { site, id, online });
+  const { value: record, hold, problem, reload } = read;
   const [receiptRail, setReceiptRail] = useState<HTMLElement | null>(null);
-  const [failed, setFailed] = useState(false);
   const [reason, setReason] = useState("");
-  const [attempt, reload] = useState(0);
   const [draft, setDraft] = useState<AllocatedOrderDraft>();
   const [review, setReview] = useState<AllocatedRevision>();
   const [editFailed, setEditFailed] = useState(false);
+  const [decisionFailed, setDecisionFailed] = useState(false);
   const changeDraft = (value: AllocatedOrderDraft | undefined) => {
     setDraft(value);
     setReview(undefined);
     setEditFailed(false);
   };
+  const editable = record ? record.can_edit : problem !== "refused";
   useEffect(() => {
+    if (editable) return;
     setDraft(undefined);
     setReview(undefined);
     setEditFailed(false);
-  }, [site, id]);
-  const [busy, setBusy] = useState(false);
+  }, [editable]);
+  const [busy, setBusy] = useState<PurchaseDecision | "revise">();
   const write = useRef<AbortController | null>(null);
-  const path = `${allocatedOrdersPath(site)}/${encodeURIComponent(id)}`;
   useEffect(() => () => write.current?.abort(), []);
-  useEffect(() => {
-    const refresh = () => {
-      if (document.visibilityState !== "visible") return;
-      setRecord(undefined);
-      reload((n) => n + 1);
-    };
-    document.addEventListener("visibilitychange", refresh);
-    return () => document.removeEventListener("visibilitychange", refresh);
-  }, []);
-  useEffect(() => {
-    setRecord(undefined);
-    if (!online) return;
-    const controller = new AbortController();
-    void call(path, { method: "GET", signal: controller.signal }, (body) =>
-      parseAllocatedOrder(body, site, id),
-    ).then((answer) => {
-      if (controller.signal.aborted) return;
-      setRecord(answer.ok ? answer.value : undefined);
-      if (answer.ok)
-        setReceivingLines(
-          answer.value.lines
-            .filter(({ receiving }) => receiving)
-            .map(({ id }) => id),
-        );
-      setFailed(!answer.ok);
-      if (!answer.ok || !answer.value.can_edit) changeDraft(undefined);
-    });
-    return () => controller.abort();
-  }, [site, id, online, path, attempt]);
   async function revise(save: boolean) {
     if (
       !draft ||
       !record?.can_edit ||
-      !online ||
+      hold ||
       write.current ||
       (save && !review)
     )
@@ -111,7 +104,7 @@ export function LiveAllocatedOrder({
     if (!input) return setEditFailed(true);
     const controller = new AbortController();
     write.current = controller;
-    setBusy(true);
+    setBusy("revise");
     setEditFailed(false);
     let ok: boolean;
     const endpoint = `${path}/lines/${encodeURIComponent(draft.line)}`;
@@ -141,28 +134,29 @@ export function LiveAllocatedOrder({
     }
     if (controller.signal.aborted) return;
     write.current = null;
-    setBusy(false);
+    setBusy(undefined);
     if (!ok) {
       setEditFailed(true);
       setReview(undefined);
-      reload((n) => n + 1);
+      reload();
     } else if (save) {
       changeDraft(undefined);
       onSaved();
-      reload((n) => n + 1);
+      reload();
     }
   }
   async function decide(decision: PurchaseDecision) {
     if (
       !record ||
       write.current ||
-      !online ||
+      hold ||
       !record.available_actions.includes(decision)
     )
       return;
     const controller = new AbortController();
     write.current = controller;
-    setBusy(true);
+    setBusy(decision);
+    setDecisionFailed(false);
     const result = await call(
       `${path}/decision`,
       {
@@ -178,286 +172,388 @@ export function LiveAllocatedOrder({
     );
     if (controller.signal.aborted) return;
     write.current = null;
-    setBusy(false);
-    setRecord(undefined);
-    setFailed(!result.ok);
+    setBusy(undefined);
+    setDecisionFailed(!result.ok);
     if (result.ok) onSaved();
-    reload((n) => n + 1);
+    reload();
   }
   const lineName = (id: string) => allocatedLineName(record?.lines ?? [], id);
-  const detail = (
-    <section className="parts-detail-pane purchase-detail purchase-stack">
-      <button className="purchase-link" type="button" onClick={close}>
-        {w.back}
-      </button>
-      <h2 className="hum-type-title-page">
-        {record?.order.code ? (
-          <>
-            <span className="wo-code">{record.order.code}</span> ·{" "}
-            {record.vendor_name}
-          </>
-        ) : (
-          (record?.vendor_name ?? w.order)
-        )}
-      </h2>
-      {!online && <p role="status">{w.live}</p>}
-      {failed && <p role="alert">{w.conflict}</p>}
-      {failed && online && (
-        <button
-          className="hum-btn"
-          type="button"
-          onClick={() => reload((n) => n + 1)}
-        >
-          {w.retry}
-        </button>
-      )}
-      {record && online && (
-        <>
-          <p>
-            {w.version} {record.order.version} · {w[record.order.status]}
-          </p>
-          {record.lines.map((line) => (
-            <section className="purchase-section" key={line.id}>
-              <h3>
-                {line.request_code ? (
-                  <>
-                    <span className="wo-code">{line.request_code}</span> ·{" "}
-                    {line.part_name}
-                  </>
-                ) : (
-                  line.part_name
-                )}
-              </h3>
-              <p>
-                {directPurchaseCopy.label(
-                  line.destination?.line_kind ?? "stock",
-                )}
-              </p>
-              {line.destination && (
-                <button
-                  type="button"
-                  className="purchase-link"
-                  disabled={!onOpenJob}
-                  onClick={() =>
-                    line.destination &&
-                    onOpenJob?.(line.destination.work_order_id)
-                  }
-                >
-                  {directPurchaseCopy.workDestination} ·{" "}
-                  {purchaseDestinationLabel(line.destination)}
-                </button>
-              )}
-              {line.destination?.line_kind === "service" && (
-                <ServiceVendorDate
-                  key={line.service_date?.version ?? 0}
-                  path={purchaseServiceDatePath(site, id, line.id)}
-                  saved={line.service_date ?? null}
-                  dispatched={record.order.status === "dispatched"}
-                  editable={online && !!line.can_record_service_date}
-                  zone={zone}
-                  refresh={() => reload((value) => value + 1)}
-                />
-              )}
-              <p>
-                {line.destination ? w.units : w.stockUnits}{" "}
-                {line.terms.stock_units} · {purchasePackLine(line.terms)} ·{" "}
-                {line.terms.total_cost} {line.terms.currency}
-              </p>
-              <p>
-                {w.expected} {line.terms.expected_date ?? "–"}
-              </p>
-              {line.jobs.map((job) => (
-                <p key={job.work_order_id}>
-                  {purchaseJobLabel(job)} · {w.jobUnits} {job.units}
-                </p>
-              ))}
-              {record.can_edit && !draft && (
-                <button
-                  className="hum-btn"
-                  type="button"
-                  onClick={() =>
+  const spinner = <span className="hum-spinner" aria-hidden="true" />;
+  const checking = hold === "checking";
+  const actions = record?.available_actions ?? [];
+  const total = purchaseOrderTotal(record?.lines ?? []);
+  const firstToReceive = record?.lines.find((line) => line.receiving?.enabled);
+  const note =
+    record &&
+    purchaseDecisionNote({
+      status: record.order.status,
+      actions,
+      sameCurrency: record.lines.every(
+        (line) => line.terms.currency === siteCurrency,
+      ),
+    });
+  const amendForm = record && draft && (
+    <section className="purchase-part">
+      <h3>{w.edit}</h3>
+      <div className="purchase-panel-body">
+        <div className="purchase-entry-row">
+          <Row label={w.units}>
+            {(control) => (
+              <input
+                {...control}
+                className="hum-input at-input"
+                inputMode="numeric"
+                readOnly={!!busy}
+                value={draft.units}
+                onChange={(event) =>
+                  changeDraft({ ...draft, units: event.currentTarget.value })
+                }
+              />
+            )}
+          </Row>
+          <Row label={w.expected}>
+            {(control) => (
+              <input
+                {...control}
+                className="hum-input at-input"
+                type="date"
+                readOnly={!!busy}
+                value={draft.date}
+                onChange={(event) =>
+                  changeDraft({ ...draft, date: event.currentTarget.value })
+                }
+              />
+            )}
+          </Row>
+          {record.vendors.length > 0 && (
+            <Row label={w.vendor}>
+              {(control) => (
+                <select
+                  {...control}
+                  className="hum-input at-input"
+                  disabled={!!busy}
+                  value={draft.vendor}
+                  onChange={(event) =>
                     changeDraft({
-                      line: line.id,
-                      units: String(line.assigned_units),
-                      date: line.terms.expected_date ?? "",
-                      vendor: "",
+                      ...draft,
+                      vendor: event.currentTarget.value,
+                      date: "",
                     })
                   }
                 >
-                  {w.edit}
-                </button>
-              )}
-            </section>
-          ))}
-          {record.can_edit && draft && (
-            <section className="purchase-section purchase-stack">
-              <h3>{lineName(draft.line)}</h3>
-              <div className="purchase-entry-row">
-                <Row label={w.units}>
-                  {(control) => (
-                    <input
-                      {...control}
-                      className="hum-input at-input"
-                      inputMode="numeric"
-                      disabled={busy}
-                      value={draft.units}
-                      onChange={(event) =>
-                        changeDraft({
-                          ...draft,
-                          units: event.currentTarget.value,
-                        })
-                      }
-                    />
-                  )}
-                </Row>
-                <Row label={w.expected}>
-                  {(control) => (
-                    <input
-                      {...control}
-                      className="hum-input at-input"
-                      type="date"
-                      disabled={busy}
-                      value={draft.date}
-                      onChange={(event) =>
-                        changeDraft({
-                          ...draft,
-                          date: event.currentTarget.value,
-                        })
-                      }
-                    />
-                  )}
-                </Row>
-                {record.vendors.length > 0 && (
-                  <Row label={w.vendor}>
-                    {(control) => (
-                      <select
-                        {...control}
-                        className="hum-input at-input"
-                        disabled={busy}
-                        value={draft.vendor}
-                        onChange={(event) =>
-                          changeDraft({
-                            ...draft,
-                            vendor: event.currentTarget.value,
-                            date: "",
-                          })
-                        }
-                      >
-                        <option value="">{record.vendor_name}</option>
-                        {record.vendors.map((vendor) => (
-                          <option key={vendor.id} value={vendor.id}>
-                            {vendor.name}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                  </Row>
-                )}
-              </div>
-              {editFailed && <p role="alert">{w.conflict}</p>}
-              {review && (
-                <>
-                  <p>{w[review.preview.status]}</p>
-                  {review.preview.lines.map((line) => (
-                    <p key={line.id}>
-                      {lineName(line.id)} · {w.units} {line.assigned_units} ·{" "}
-                      {w.stockUnits} {line.terms.stock_units} ·{" "}
-                      {purchasePackLine(line.terms)} · {w.expected}{" "}
-                      {line.terms.expected_date ?? "–"} ·{" "}
-                      {line.terms.total_cost} {review.preview.currency}
-                    </p>
+                  <option value="">{record.vendor_name}</option>
+                  {record.vendors.map((vendor) => (
+                    <option key={vendor.id} value={vendor.id}>
+                      {vendor.name}
+                    </option>
                   ))}
-                </>
+                </select>
               )}
-              <button
-                className="hum-btn"
-                type="button"
-                disabled={busy}
-                onClick={() => void revise(Boolean(review))}
-              >
-                {review ? w.save : w.review}
-              </button>
-              <button
-                className="hum-btn"
-                type="button"
-                disabled={busy}
-                onClick={() => changeDraft(undefined)}
-              >
-                {w.cancel}
-              </button>
-            </section>
+            </Row>
           )}
-          {record.order.decision_reason && (
-            <p>
+        </div>
+        {review && (
+          <PurchaseBadge state={review.preview.status}>
+            {w[review.preview.status]}
+          </PurchaseBadge>
+        )}
+      </div>
+      {review && (
+        <PurchaseLines
+          unitsLabel={w.stockUnits}
+          lines={review.preview.lines.map((line) => ({
+            ...purchaseLine({
+              id: line.id,
+              part: lineName(line.id),
+              currency: review.preview.currency,
+              terms: line.terms,
+            }),
+            basis: `${w.units} ${line.assigned_units} · ${purchasePackLine(line.terms)} · ${w.expected} ${purchaseDay(line.terms.expected_date)}`,
+          }))}
+        />
+      )}
+      <PurchaseFoot
+        inline
+        note={
+          editFailed && (
+            <div role="alert">
+              <PurchaseWarning>
+                {t("web.purchases.changeFailed")}
+              </PurchaseWarning>
+            </div>
+          )
+        }
+      >
+        <button
+          className="hum-btn hum-btn--secondary"
+          type="button"
+          disabled={!!busy}
+          onClick={() => changeDraft(undefined)}
+        >
+          {w.cancel}
+        </button>
+        <button
+          className="hum-btn"
+          type="button"
+          disabled={!!busy || !!hold}
+          aria-busy={busy === "revise" || checking || undefined}
+          onClick={() => void revise(Boolean(review))}
+        >
+          {busy === "revise" && spinner}
+          {review ? w.save : w.review}
+        </button>
+      </PurchaseFoot>
+    </section>
+  );
+  const dispatch = record?.dispatch;
+  return (
+    <div className="purchase-record">
+      <div className="purchase-scroll">
+        <section className="parts-detail-pane purchase-detail">
+          <PurchaseHead
+            back={
+              <button className="purchase-back" type="button" onClick={close}>
+                {w.back}
+              </button>
+            }
+            title={
+              <h2>
+                {record?.order.code && (
+                  <span className="sr-only">{record.order.code} · </span>
+                )}
+                {record?.vendor_name ?? w.order}
+              </h2>
+            }
+            total={total?.total}
+            currency={total?.currency}
+          >
+            {record && (
+              <>
+                {record.order.code && (
+                  <span className="wo-code">{record.order.code}</span>
+                )}
+                <PurchaseBadge state={record.order.status}>
+                  {w[record.order.status]}
+                </PurchaseBadge>
+                <span>
+                  {w.version} {record.order.version}
+                </span>
+              </>
+            )}
+          </PurchaseHead>
+          <PurchaseReadNote online={online} read={read} />
+          {record?.order.decision_reason && (
+            <p className="purchase-reason">
               {w.decisionReason} · {record.order.decision_reason}
             </p>
           )}
-          {record.available_actions.length > 0 && (
-            <>
-              <Row label={w.decisionReason}>
-                {(control) => (
-                  <textarea
-                    {...control}
-                    className="hum-input at-input at-textarea"
-                    value={reason}
-                    maxLength={2000}
-                    onChange={(event) => setReason(event.currentTarget.value)}
+          {record && (
+            <PurchasePanel title={w.order}>
+              <PurchaseLines
+                unitsLabel={
+                  record.lines.some((line) => line.destination)
+                    ? w.units
+                    : w.stockUnits
+                }
+                lines={record.lines.map((line) =>
+                  purchaseLine({
+                    id: line.id,
+                    part: line.part_name ?? line.request_code ?? w.unknown,
+                    unit: line.part_unit,
+                    currency: line.terms.currency,
+                    terms: line.terms,
+                  }),
+                )}
+                total={total ? `${total.total} ${total.currency}` : undefined}
+              />
+            </PurchasePanel>
+          )}
+          {record?.lines.map((line) => {
+            const kind = line.destination?.line_kind ?? "stock";
+            const receipt = allocatedReceiptOrder(record, line);
+            const quantities = receipt && purchaseQuantities(receipt);
+            return (
+              <PurchasePanel
+                key={line.id}
+                title={
+                  <>
+                    {line.request_code && (
+                      <>
+                        <span className="wo-code">{line.request_code}</span> ·{" "}
+                      </>
+                    )}
+                    {line.part_name}
+                  </>
+                }
+              >
+                <PurchaseFacts
+                  facts={[
+                    line.destination
+                      ? {
+                          label: directPurchaseCopy.label(kind),
+                          value: (
+                            <PurchaseWorkLink
+                              destination={line.destination}
+                              onOpenJob={onOpenJob}
+                            />
+                          ),
+                        }
+                      : {
+                          label: directPurchaseCopy.lineKind,
+                          value: directPurchaseCopy.label(kind),
+                        },
+                    {
+                      label: w.expected,
+                      value: purchaseDay(line.terms.expected_date),
+                    },
+                  ]}
+                />
+                {quantities && (
+                  <PurchaseQuantityFacts quantities={quantities} />
+                )}
+                {line.jobs.length > 0 && (
+                  <section className="purchase-part">
+                    <h3>{t("web.purchases.madeFor")}</h3>
+                    <PurchaseJobs jobs={line.jobs} />
+                  </section>
+                )}
+                {kind === "service" && (
+                  <section className="purchase-part">
+                    <h3>{directPurchaseCopy.vendorDate}</h3>
+                    <ServiceVendorDate
+                      key={line.service_date?.version ?? 0}
+                      path={purchaseServiceDatePath(site, id, line.id)}
+                      saved={line.service_date ?? null}
+                      dispatched={record.order.status === "dispatched"}
+                      editable={!!line.can_record_service_date}
+                      hold={hold}
+                      zone={zone}
+                      refresh={reload}
+                    />
+                  </section>
+                )}
+                {line.receiving && (
+                  <PurchaseReceiving
+                    order={receipt}
+                    allocationLine={line.id}
+                    activitySlot={receiptRail}
+                    filled={
+                      line === firstToReceive && !actions.includes("approve")
+                    }
+                    hold={hold}
+                    onOpenRequest={onOpenRequest}
+                    onOpenJob={onOpenJob}
+                    zone={zone}
+                    refresh={() => {
+                      reload();
+                      onReceiving?.();
+                    }}
                   />
                 )}
-              </Row>
-              {record.available_actions.map((action) => (
-                <button
-                  key={action}
-                  type="button"
-                  className="hum-btn"
-                  disabled={busy || (action === "reject" && !reason.trim())}
-                  onClick={() => void decide(action)}
+                {record.can_edit && draft?.line === line.id && amendForm}
+                {record.can_edit && !draft && (
+                  <PurchaseFoot inline>
+                    <button
+                      className="hum-btn hum-btn--secondary"
+                      type="button"
+                      disabled={!!hold}
+                      aria-busy={checking || undefined}
+                      onClick={() =>
+                        changeDraft({
+                          line: line.id,
+                          units: String(line.assigned_units),
+                          date: line.terms.expected_date ?? "",
+                          vendor: "",
+                        })
+                      }
+                    >
+                      {w.edit}
+                    </button>
+                  </PurchaseFoot>
+                )}
+              </PurchasePanel>
+            );
+          })}
+        </section>
+        {(record?.lines.some((line) => line.receiving) ||
+          Boolean(dispatch)) && (
+          <aside
+            className="purchase-activity"
+            aria-label={w.activity}
+            ref={setReceiptRail}
+          >
+            <h2>{w.activity}</h2>
+            {dispatch && (
+              <PurchaseDispatchEntry dispatch={dispatch} zone={zone} />
+            )}
+          </aside>
+        )}
+      </div>
+      {(actions.length > 0 || decisionFailed || note) && (
+        <PurchaseFoot
+          note={
+            <>
+              {decisionFailed && (
+                <div role="alert">
+                  <PurchaseWarning>{w.sendAgain}</PurchaseWarning>
+                </div>
+              )}
+              {actions.length > 0 && total && (
+                <p>
+                  {w.total} ·{" "}
+                  <strong>
+                    {total.total} {total.currency}
+                  </strong>
+                </p>
+              )}
+              {note && <p>{note}</p>}
+              {actions.length > 0 && (
+                <Row
+                  label={w.decisionReason}
+                  help={
+                    actions.includes("reject") && !reason.trim()
+                      ? t("web.purchases.rejectReason")
+                      : null
+                  }
                 >
-                  {w[action]}
-                </button>
-              ))}
+                  {(control) => (
+                    <textarea
+                      {...control}
+                      className="hum-input at-input at-textarea"
+                      rows={1}
+                      value={reason}
+                      maxLength={2000}
+                      readOnly={!!busy}
+                      onChange={(event) => setReason(event.currentTarget.value)}
+                    />
+                  )}
+                </Row>
+              )}
             </>
-          )}
-        </>
-      )}
-      {receivingLines.map((lineId) => {
-        const line = online && record?.lines.find(({ id }) => id === lineId);
-        const order =
-          line && record ? allocatedReceiptOrder(record, line) : undefined;
-        return (
-          <PurchaseReceiving
-            key={lineId}
-            order={order}
-            allocationLine={lineId}
-            rail={receiptRail}
-            onOpenRequest={onOpenRequest}
-            onOpenJob={onOpenJob}
-            zone={zone}
-            refresh={() => {
-              setRecord(undefined);
-              reload((n) => n + 1);
-              onReceiving?.();
-            }}
-          />
-        );
-      })}
-    </section>
-  );
-  const dispatch = online ? record?.dispatch : undefined;
-  return (
-    <div className="purchase-record">
-      {detail}
-      {(receivingLines.length > 0 || Boolean(dispatch)) && (
-        <aside
-          className="purchase-activity"
-          aria-label={w.activity}
-          ref={setReceiptRail}
+          }
         >
-          <h2 className="hum-type-title-section">{w.activity}</h2>
-          {dispatch && (
-            <PurchaseDispatchEntry dispatch={dispatch} zone={zone} />
-          )}
-        </aside>
+          {actions.map((action) => (
+            <button
+              key={action}
+              type="button"
+              className={
+                action === "approve" ? "hum-btn" : "hum-btn hum-btn--secondary"
+              }
+              disabled={
+                !!busy || !!hold || (action === "reject" && !reason.trim())
+              }
+              aria-busy={
+                busy === action ||
+                (checking && (action === "approve" || !!reason.trim())) ||
+                undefined
+              }
+              onClick={() => void decide(action)}
+            >
+              {busy === action && spinner}
+              {w[action]}
+            </button>
+          ))}
+        </PurchaseFoot>
       )}
     </div>
   );
