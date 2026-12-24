@@ -32,7 +32,17 @@ const recorded = (name: string, platform: string): string[] =>
     );
 
 /** All that is not as it was, and why. Every other screen says the same. */
-const moved: Record<string, (lines: Lines, platform: string) => string[]> = {};
+const moved: Record<string, (lines: Lines, platform: string) => string[]> = {
+  // A field that already has saved values keeps its kind: it was a button that
+  // did nothing, and is now the same words without one.
+  "Extra field, its menu": (lines) => plain(lines, "Field type, Number"),
+};
+
+/** The button with these words is the words alone. */
+function plain(lines: Lines, words: string) {
+  assert.ok(lines.includes(`[${words}]`), words);
+  return lines.map((line) => (line === `[${words}]` ? words : line));
+}
 
 /** A sheet of choices has Cancel on an iPhone; Android closes it with Back. */
 const noCancel = (lines: Lines) =>

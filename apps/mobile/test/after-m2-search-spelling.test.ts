@@ -14,7 +14,6 @@ const src = new URL("../src/", import.meta.url);
 
 /** Each search field: its file and the words that name it, as written. */
 const SEARCH = [
-  ["asset-types/AssetTypesScreen.tsx", "typesScreen.find"],
   ["labels/ScanScreen.tsx", "words.code"],
   [
     "parts/StockScreen.tsx",
@@ -129,11 +128,15 @@ describe("spelling in search fields (A4)", () => {
     );
   });
 
-  it("is off in the search for where an asset moves to", () => {
-    for (const file of ["assets/AndroidMovePicker.tsx", "assets/Lifecycle.tsx"])
+  it("is off where a screen uses the shared search field", () => {
+    for (const [file, label] of [
+      ["assets/AndroidMovePicker.tsx", "words.findPlace"],
+      ["assets/Lifecycle.tsx", "words.findPlace"],
+      ["asset-types/AssetTypesScreen.tsx", "typesScreen.find"],
+    ] as const)
       assert.deepEqual(
         fields(file)
-          .filter((f) => named(f) === "words.findPlace")
+          .filter((f) => named(f) === label)
           .map((f) => [f.tag, f.spellCheck, f.autoCorrect]),
         [["SearchField", undefined, undefined]],
         file,

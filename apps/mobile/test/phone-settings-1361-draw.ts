@@ -96,6 +96,15 @@ function ScrollView({
   return h("View", { ...props, children: h("View", { style, children }) });
 }
 
+/** The field a form went to for its problem, newest last. */
+export const wentTo: (string | undefined)[] = [];
+const useProblemFocus = () => ({
+  scroll: { current: null },
+  input: (field: string) => `at ${field}`,
+  choice: (field: string) => `at ${field}`,
+  focus: (field?: string) => void wentTo.push(field),
+});
+
 type Choice = { text: string; style?: string; onPress?: () => void };
 /** What the phone asked in its own dialog or action sheet, newest last. */
 export const asked: { title: string; body?: string; choices: Choice[] }[] = [];
@@ -265,6 +274,7 @@ const base = {
   useBack: () => {},
   useKeyboardShown: () => false,
   useReducedMotion: () => true,
+  useProblemFocus,
   TextInput,
   ScrollView,
   SheetScrollView: ScrollView,
@@ -280,6 +290,15 @@ const base = {
   KeyboardAvoidingView: host("KeyboardAvoidingView"),
   TypeIconSvg: ({ size }: { size: number }) =>
     h("View", { testID: "TypeIconSvg", style: { width: size, height: size } }),
+  // A type's own picture: the tile with its icon, hidden from screen readers.
+  AssetPicture: ({ slot }: { slot: "plate" }) =>
+    h("View", {
+      testID: "AssetPicture",
+      style: {
+        width: assetPicture.native[slot].size,
+        height: assetPicture.native[slot].size,
+      },
+    }),
   DocumentsEntry: elsewhere("DocumentsEntry"),
   AssetTypeSparePartsSection: elsewhere("AssetTypeSparePartsSection"),
   ActivityPanel: elsewhere("ActivityPanel"),

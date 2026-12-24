@@ -10,9 +10,11 @@ import {
 import { spacing } from "@hum/tokens";
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, StyleSheet, Switch, View } from "react-native";
-import { ChoiceField, Field, FieldGroup, Note } from "../auth/ui";
+import { ChoiceField, Field, FieldGroup, Note, PlainField } from "../auth/ui";
+import { useProblemFocus } from "../pms/problem-focus";
 import { switchLook } from "../primitives.ts";
 import { HumText, useShell } from "../shell/ui";
+import { Panel, PanelRow } from "../work-orders/blocks";
 import { fieldForm, saveError } from "./copy.ts";
 import {
   addImpact,
@@ -21,8 +23,10 @@ import {
   fieldDraftOf,
   fieldErrors,
   fieldInput,
+  fieldOrder,
   kindLocked,
   newFieldDraft,
+  wrongChoice,
 } from "./form.ts";
 import type { Outcome } from "./TypeScreen";
 import { FormSheet, OfflineFormNote, OptionSheet, TextAction } from "./ui";
@@ -52,7 +56,7 @@ export function FieldSheet({
   onDone: () => void;
   onClose: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, type: roles } = useShell();
   const ios = platform === "ios";
   const [draft, setDraft] = useState<FieldDraft>(() =>
     field ? fieldDraftOf(field) : newFieldDraft(),
@@ -66,6 +70,7 @@ export function FieldSheet({
   const [saving, setSaving] = useState(false);
   const [picking, setPicking] = useState(false);
   const newChoice = useRef(0);
+  const problem = useProblemFocus<keyof FieldErrors>();
   const locked = kindLocked(field);
   const set = (change: Partial<FieldDraft>) => {
     setDraft((d) => ({ ...d, ...change }));
@@ -83,9 +88,10 @@ export function FieldSheet({
   const save = () => {
     const found = fieldErrors(draft, type, field);
     setErrors(found);
-    const first = Object.values(found)[0];
+    const first = fieldOrder.find((at) => found[at]);
     if (first) {
-      AccessibilityInfo.announceForAccessibility(first);
+      AccessibilityInfo.announceForAccessibility(found[first] ?? "");
+      problem.focus(first);
       return;
     }
     setSaving(true);
@@ -104,7 +110,10 @@ export function FieldSheet({
       if (r.kind === "lost") return;
       if (r.kind === "field") {
         const at = formFields[r.field];
-        if (at) return setErrors({ [at]: r.text });
+        if (at) {
+          setErrors({ [at]: r.text });
+          return problem.focus(at);
+        }
       }
       setFailed(r.text);
     });
@@ -114,6 +123,7 @@ export function FieldSheet({
   const name = (
     <Field
       key="name"
+      ref={problem.input("name")}
       label={fieldForm.name}
       value={draft.name}
       onChangeText={(text) => set({ name: text })}
@@ -124,22 +134,28 @@ export function FieldSheet({
       returnKeyType="done"
     />
   );
-  const kind = (
-    <ChoiceField
+  const kind = locked ? (
+    <PlainField
       key="kind"
       label={fieldForm.kind}
       value={fieldKindLabels[draft.kind]}
+      help={field ? fieldForm.locked(field.usedOn, type.name) : undefined}
+    />
+  ) : (
+    <ChoiceField
+      key="kind"
+      ref={problem.choice("kind")}
+      label={fieldForm.kind}
+      value={fieldKindLabels[draft.kind]}
       error={errors.kind}
-      help={
-        locked && field ? fieldForm.locked(field.usedOn, type.name) : undefined
-      }
-      onPress={locked ? () => {} : () => setPicking(true)}
+      onPress={() => setPicking(true)}
     />
   );
   const unit =
     draft.kind === "number" ? (
       <Field
         key="unit"
+        ref={problem.input("unit")}
         label={fieldForm.unit}
         value={draft.unit}
         onChangeText={(text) => set({ unit: text })}
@@ -153,6 +169,7 @@ export function FieldSheet({
     draft.kind === "choice" ? (
       <Field
         key="choices"
+        ref={problem.input("choices")}
         label={fieldForm.choices}
         value={draft.choices}
         onChangeText={(text) => set({ choices: text })}
@@ -162,13 +179,14 @@ export function FieldSheet({
         wraps
       />
     ) : null;
+  const wrong = errors.choices ? wrongChoice(draft.options) : -1;
   const existingChoices =
     draft.kind === "choice" && field ? (
       <View style={styles.choices}>
         <HumText
           type="body-large"
+          text={roles.rowTitle}
           color={colors.textPrimary}
-          style={styles.strong}
         >
           {fieldForm.choices}
         </HumText>
@@ -178,8 +196,10 @@ export function FieldSheet({
         {draft.options.map((option, index) => (
           <View key={option.key}>
             <Field
+              ref={index === wrong ? problem.input("choices") : undefined}
               label={fieldForm.choiceLabel(index + 1)}
               value={option.label}
+              error={index === wrong ? errors.choices : undefined}
               onChangeText={(label) =>
                 set({
                   options: draft.options.map((item) =>
@@ -238,6 +258,7 @@ export function FieldSheet({
         onPress: save,
       }}
       onClose={onClose}
+      scroll={problem.scroll}
     >
       <HumText type="body" color={colors.textSecondary} style={styles.strong}>
         {fieldForm.context(type.name, organisation)}
@@ -271,28 +292,32 @@ export function FieldSheet({
           {field ? existingChoices : choices}
         </FieldGroup>
       )}
-      <View
-        style={[
-          styles.toggle,
-          { borderColor: colors.hairline },
-          ios ? styles.toggleIos : null,
-        ]}
-      >
-        <View style={styles.fill}>
-          <HumText type="body-large" color={colors.textPrimary}>
-            {fieldForm.required}
-          </HumText>
-          <HumText type="body" color={colors.textSecondary}>
-            {fieldForm.requiredHelp(type.name)}
-          </HumText>
-        </View>
-        <Switch
-          accessibilityLabel={spokenText(fieldForm.required)}
-          value={draft.required}
-          onValueChange={(required) => set({ required })}
-          {...switchLook(colors)}
-        />
-      </View>
+      <Panel>
+        <PanelRow>
+          <View style={styles.fill}>
+            <HumText
+              type="body-large"
+              text={roles.fact}
+              color={colors.textPrimary}
+            >
+              {fieldForm.required}
+            </HumText>
+            <HumText
+              type="body"
+              text={roles.rowMeta}
+              color={colors.textSecondary}
+            >
+              {fieldForm.requiredHelp(type.name)}
+            </HumText>
+          </View>
+          <Switch
+            accessibilityLabel={spokenText(fieldForm.required)}
+            value={draft.required}
+            onValueChange={(required) => set({ required })}
+            {...switchLook(colors)}
+          />
+        </PanelRow>
+      </Panel>
       <Note
         tone="neutral"
         icon="info"
@@ -307,7 +332,7 @@ export function FieldSheet({
             : addImpact(type, draft)
         }
       />
-      <HumText type="body" color={colors.textMuted}>
+      <HumText type="body" color={colors.textSecondary}>
         {fieldForm.audit}
       </HumText>
       {picking ? (
@@ -330,17 +355,8 @@ export function FieldSheet({
 }
 
 const styles = StyleSheet.create({
-  choices: { padding: spacing.md, gap: spacing.sm },
+  choices: { gap: spacing.sm },
   choiceActions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   fill: { flex: 1 },
   strong: { fontWeight: "600" },
-  toggle: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    paddingVertical: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  toggleIos: { paddingHorizontal: spacing.lg },
 });

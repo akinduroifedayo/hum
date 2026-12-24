@@ -8,8 +8,8 @@ import {
   DEFAULT_SITE_REQUESTS,
   type OtherCostCategories,
   type SiteDetails,
-  type SiteLabour,
 } from "@hum/session";
+import type { SiteLabour } from "../src/labour/api.ts";
 import type { Look } from "./draw-part.ts";
 import { heard } from "./phone-requests-1358-draw.ts";
 import {
@@ -500,18 +500,26 @@ const labour = (over: Partial<SiteLabour> = {}): SiteLabour => ({
     version: 2,
     labour_cost_open: false,
     categories: [
-      { key: "normal", name: "Normal", multiplier: "1", retired_at: null },
+      {
+        key: "normal",
+        name: "Normal",
+        multiplier: "1",
+        retired_at: null,
+        retired_by: null,
+      },
       {
         key: "overtime",
         name: "Overtime",
         multiplier: "1.5",
         retired_at: null,
+        retired_by: null,
       },
       {
         key: "callout",
         name: "Call-out",
         multiplier: "2",
         retired_at: "2026-12-01T15:00:00Z",
+        retired_by: "Ana Torres",
       },
     ],
   },
@@ -554,8 +562,18 @@ const labour = (over: Partial<SiteLabour> = {}): SiteLabour => ({
 const otherCosts: OtherCostCategories = {
   version: 1,
   categories: [
-    { key: "equipment_hire", name: "Equipment hire", retired_at: null },
-    { key: "permit", name: "Permits", retired_at: "2026-12-01T15:00:00Z" },
+    {
+      key: "equipment_hire",
+      name: "Equipment hire",
+      retired_at: null,
+      retired_by: null,
+    },
+    {
+      key: "permit",
+      name: "Permits",
+      retired_at: "2026-12-01T15:00:00Z",
+      retired_by: "Ana Torres",
+    },
   ],
 };
 const labourRoutes = (routes: Routes = {}): Routes => ({

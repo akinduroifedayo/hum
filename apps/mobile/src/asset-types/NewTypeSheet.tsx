@@ -6,11 +6,13 @@ import {
   assetTypeDrawings,
   drawingName,
 } from "@hum/session";
-import { assetPicture, iconSize, radius, spacing } from "@hum/tokens";
+import { assetPicture, iconSize, spacing } from "@hum/tokens";
 import { useEffect, useState } from "react";
 import { Modal, ScrollView, StyleSheet, View } from "react-native";
 import { TypeIconSvg } from "../assets/picture";
 import { ChoiceField, Field, FieldGroup, Note } from "../auth/ui";
+import { useProblemFocus } from "../pms/problem-focus";
+import { choiceLook } from "../primitives.ts";
 import { useBottomInset, useTopInset } from "../shell/frame";
 import { largeTextScale } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
@@ -73,13 +75,19 @@ export function NewTypeSheet(props: Props) {
   }, [online]);
   const [saving, setSaving] = useState(false);
   const [picking, setPicking] = useState<"copy" | "drawing" | null>(null);
+  const wrong = useProblemFocus<"name">();
   const copyable = copyableTypes(props.types);
   const copyName = copyable.find((t) => t.id === copyFrom)?.name;
+
+  const refuseName = (text: string) => {
+    setNameError(text);
+    wrong.focus("name");
+  };
 
   const save = () => {
     const problem = typeNameError(name);
     setNameError(problem);
-    if (problem) return;
+    if (problem) return refuseName(problem);
     if (!props.editing && !online) return props.onUnreachable();
     setSaving(true);
     setFailed(null);
@@ -92,7 +100,7 @@ export function NewTypeSheet(props: Props) {
           if (outcome.kind === "unreachable")
             return setFailed(saveError.noConnection);
           const r = outcome.refusal;
-          if (r.kind === "field" && r.field === "name") setNameError(r.text);
+          if (r.kind === "field" && r.field === "name") refuseName(r.text);
           else if (r.kind !== "lost") setFailed(r.text);
         });
       return;
@@ -110,7 +118,7 @@ export function NewTypeSheet(props: Props) {
         if (answer.kind === "unreachable") return create.onUnreachable();
         const r = refusal(answer.error);
         if (r.kind === "lost") create.onLost(r.error);
-        else if (r.kind === "field" && r.field === "name") setNameError(r.text);
+        else if (r.kind === "field" && r.field === "name") refuseName(r.text);
         else setFailed(r.text);
       });
   };
@@ -125,6 +133,7 @@ export function NewTypeSheet(props: Props) {
         onPress: save,
       }}
       onClose={props.onClose}
+      scroll={wrong.scroll}
     >
       {!online ? (
         <OfflineFormNote />
@@ -133,6 +142,7 @@ export function NewTypeSheet(props: Props) {
       ) : null}
       <FieldGroup>
         <Field
+          ref={wrong.input("name")}
           label={newType.name}
           value={name}
           placeholder={newType.namePlaceholder}
@@ -176,7 +186,7 @@ export function NewTypeSheet(props: Props) {
       {editing ? null : (
         <Note tone="neutral" icon="info" body={newType.criticalityNote} />
       )}
-      <HumText type="body" color={colors.textMuted}>
+      <HumText type="body" color={colors.textSecondary}>
         {newType.audit}
       </HumText>
       {picking === "copy" ? (
@@ -288,16 +298,8 @@ function DrawingPicker({
                 onPress={() => onPick(id)}
                 style={[
                   styles.cell,
-                  {
-                    width: `${100 / columns - 3}%`,
-                    borderColor: chosen ? colors.focus : colors.hairline,
-                    borderWidth: chosen ? 2 : StyleSheet.hairlineWidth,
-                    backgroundColor: chosen
-                      ? colors.focusBg
-                      : scheme === "dark"
-                        ? colors.surfaceElevated
-                        : colors.surface,
-                  },
+                  { width: `${100 / columns - 3}%` },
+                  choiceLook(colors, chosen, { x: spacing.sm, y: spacing.md }),
                 ]}
               >
                 <TypeIconSvg
@@ -335,8 +337,5 @@ const styles = StyleSheet.create({
   cell: {
     alignItems: "center",
     gap: spacing.sm,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.sm,
-    borderRadius: radius.md,
   },
 });
