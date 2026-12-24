@@ -438,8 +438,8 @@ describe("field outlines", () => {
             /^color-mix\( ?in srgb, var\(--signal-focus\) (\d+)%, transparent ?\)$/,
           )?.[1],
       );
-    // The nameplate form and the PM draft each name it.
-    assert.equal(shares.length, 2);
+    // The nameplate form names it. A PM draft shows its value as text (#1355).
+    assert.equal(shares.length, 1);
     for (const share of shares)
       for (const scheme of schemes) {
         const colour = resolvedColors(scheme);
