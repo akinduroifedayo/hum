@@ -95,8 +95,11 @@
   justify-content: space-between;
   gap: var(--space-md);
 }
-/* The label is the shared hum-label (Row title, 13px / 600). */
 .auth-error,
+.auth-help-text {
+  font-size: var(--type-meta-size);
+  line-height: 18px;
+}
 .auth-foot {
   font-size: 12px;
   line-height: 17px;
@@ -172,8 +175,6 @@
 .auth-help-text {
   margin: 0;
   color: var(--text-muted);
-  font-size: 12px;
-  line-height: 17px;
 }
 /* Units: two equal segments across the sheet; at 200% a label wraps and the
    track grows taller. */

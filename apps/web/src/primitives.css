@@ -242,9 +242,11 @@ button.hum-tag-id:focus-visible {
 .hum-btn:disabled {
   cursor: not-allowed;
 }
+/* It stays readable, at the same size and with the same words (DESIGN.md ›
+   Forms and fields). */
 .hum-btn:disabled:not([aria-busy="true"]) {
-  background-color: var(--bg-tray);
-  border-color: var(--border-hairline);
+  background-color: var(--bg-elevated);
+  border-color: var(--border-strong);
   color: var(--text-secondary);
 }
 .hum-btn[aria-busy="true"] {
@@ -339,11 +341,6 @@ button.hum-tag-id:focus-visible {
 .hum-input-group > [data-align="inline-end"] {
   margin-inline-end: var(--space-sm);
 }
-@media (hover: hover) and (pointer: fine) {
-  .hum-input-group:has(input:hover:not(:disabled, [readonly])) {
-    border-color: var(--text-secondary);
-  }
-}
 .hum-input-group > input.hum-input {
   flex: 1;
   width: 100%;
@@ -354,7 +351,6 @@ button.hum-tag-id:focus-visible {
   background: transparent;
 }
 .hum-input-group:has(input:focus) {
-  border-color: var(--text-primary);
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
   box-shadow: 0 0 0 2px var(--focus-ring-gap);
@@ -365,7 +361,7 @@ button.hum-tag-id:focus-visible {
   box-shadow: none;
 }
 .hum-input-group:has(input[aria-invalid="true"]) {
-  border-color: var(--signal-redline);
+  border-color: var(--signal-redline-text);
 }
 .record-search {
   width: min(100%, 15rem);
@@ -415,7 +411,7 @@ button.hum-tag-id:focus-visible {
     min-height: 44px;
   }
 }
-/* Label, control, error, help: a 6px stack (DESIGN.md › Field labels (web)). */
+/* Label, control, error, help: a 6px stack (DESIGN.md › Forms and fields). */
 .hum-field {
   display: grid;
   gap: 6px;
@@ -439,12 +435,26 @@ select.hum-input:not(.pri-select, .has-trailing) {
   background-position: right 10px center;
   background-repeat: no-repeat;
 }
-/* A field for sentences shows three lines, never one cut in half. */
+/* A field for sentences starts at three lines and grows to eight, then
+   scrolls. A browser that can't grow it keeps three lines and its handle. */
 textarea.hum-input:not(.req-text) {
   height: auto;
   min-height: 78px;
+  max-height: 178px;
   padding-block: 8px;
   line-height: 20px;
+  field-sizing: content;
+}
+:where(textarea.hum-input) {
+  width: 100%;
+}
+/* No steppers: a number is typed. */
+.hum-input[type="number"] {
+  appearance: textfield;
+  font-variant-numeric: tabular-nums;
+}
+.hum-input[type="number"]::-webkit-inner-spin-button {
+  appearance: none;
 }
 @media (min-width: 768px) {
   .hum-input {
@@ -479,7 +489,8 @@ input.hum-input[type="search"] {
         [type="hidden"]
       ),
       select,
-      textarea
+      textarea,
+      [data-slot="field-value"]
     ) {
     font-size: 16px;
   }
@@ -487,34 +498,32 @@ input.hum-input[type="search"] {
 .hum-input::placeholder {
   color: var(--text-muted);
 }
-@media (hover: hover) and (pointer: fine) {
-  .hum-input:hover:not(:disabled, [readonly], [aria-invalid="true"], .is-ai) {
-    border-color: var(--text-secondary);
+@media (pointer: coarse) {
+  :where(.hum-input:not(textarea)) {
+    min-height: 44px;
   }
 }
 .hum-input:focus-visible,
 .hum-input.is-focus-visible {
-  border-color: var(--text-primary);
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
   box-shadow: 0 0 0 2px var(--focus-ring-gap);
 }
-.hum-input[readonly] {
-  background: var(--bg-elevated);
+/* A field that can't be changed, or not while its form is sent, is never
+   faded: its words stay 4.5:1 and its outline 3:1. */
+.hum-input:is([readonly], :disabled) {
+  background-color: var(--bg-elevated);
   color: var(--text-secondary);
 }
 .hum-input[aria-invalid="true"] {
-  border-color: var(--signal-redline);
+  border-color: var(--signal-redline-text);
 }
 .hum-input:disabled {
-  opacity: var(--opacity-disabled);
+  /* Over the fade a browser gives its own disabled list. */
+  opacity: 1;
   cursor: not-allowed;
 }
-/* A read-only field already looks locked. It keeps its 3:1 outline while its form saves. */
-.hum-input[readonly]:disabled {
-  opacity: 1;
-}
-/* While a form is sent its controls are locked, not faded: outlines stay 3:1 and words 4.5:1. */
+/* Nor are the ticks, circles and switches of a form while it is sent. */
 :is(
     .auth-fields,
     .add-fields,
@@ -526,34 +535,90 @@ input.hum-input[type="search"] {
     .comment-compose,
     .part-issue-form
   ).is-busy
-  :is(:disabled, [data-disabled]) {
+  :is(:disabled, [data-disabled]),
+:is(form, dialog):has(button[aria-busy="true"])
+  :is(:disabled, [data-disabled]):not(.hum-btn) {
   opacity: 1;
   cursor: progress;
 }
-/* Field error under its control (DESIGN.md › Field labels (web)). */
+/* Error and help under a field, and its label above (DESIGN.md › Forms and
+   fields). */
 .hum-field-error {
-  color: var(--signal-redline);
-  font-size: 12px;
-  line-height: 17px;
+  color: var(--signal-redline-text);
+  font-size: var(--type-meta-size);
+  line-height: 18px;
 }
-/* One field label for every form: the Row title role (DESIGN.md › Type). */
 .hum-label {
   padding: 0;
   color: var(--text-primary);
-  font-family: var(--type-row-title-family);
-  font-size: var(--type-row-title-size);
-  font-weight: var(--type-row-title-weight);
-  line-height: var(--type-row-title-line-height);
-  letter-spacing: var(--type-row-title-tracking);
+  font: 600 13px / 18px var(--font-sans);
+  letter-spacing: 0;
   overflow-wrap: anywhere;
 }
-/* Field help: 12px / 17px, muted (DESIGN.md › Field labels (web) L572). The
-   shared helper token is 16px for other helper text, so the field line sets 17. */
 .hum-field-help {
   margin: 0;
   color: var(--text-muted);
-  font-size: var(--helper-size);
-  line-height: 17px;
+  font-size: var(--type-meta-size);
+  line-height: 18px;
+}
+
+/* Choices in a box: options with a line of help share one outlined box, split
+   by 1px lines, and the chosen cell is filled. A cell holds one Checkbox or
+   Radio whose label is the whole cell. `is-pair` is two columns, one below
+   900px; `is-wide` is a row of its own. */
+.hum-choices {
+  display: grid;
+  gap: 1px;
+  overflow: clip;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-md);
+  background: var(--bg-sheet);
+}
+.hum-choices > * {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  box-shadow: 0 0 0 1px var(--border-hairline);
+}
+@media (min-width: 900px) {
+  .hum-choices.is-pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .hum-choices.is-pair > .is-wide {
+    grid-column: 1 / -1;
+  }
+}
+.hum-choices > * > div {
+  display: flex;
+  flex: 1;
+}
+.hum-choices label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: var(--space-sm) var(--space-md);
+}
+.hum-choices label::before {
+  inset: 0;
+}
+.hum-choices > :has(input:checked) {
+  background: var(--signal-focus-bg);
+}
+.hum-choice-name {
+  font-weight: 500;
+}
+.hum-choices > :has(input:checked) .hum-choice-name {
+  font-weight: 600;
+}
+@media (hover: hover) and (pointer: fine) {
+  .hum-choices > :has(input:enabled):hover {
+    background-image: linear-gradient(var(--nav-hover-bg) 0 0);
+  }
+}
+.hum-choices > :has(input:enabled):active {
+  background-image: linear-gradient(var(--nav-press-bg) 0 0);
 }
 
 /* Where a status pill (the Badge part) sits in a grid cell. Layout only: the

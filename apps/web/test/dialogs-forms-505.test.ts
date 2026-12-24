@@ -26,11 +26,10 @@ const tsx = filesUnder(src, ".tsx");
 const css = filesUnder(src, ".css");
 
 describe("one field label style (#653)", () => {
-  it("defines hum-label as the Row title role in the primitives", () => {
+  it("defines hum-label as 13px / 18px 600 in the primitives", () => {
     const rule = read("primitives.css").match(/\n\.hum-label \{[^}]*\}/);
     assert.ok(rule, "primitives.css has no .hum-label rule");
-    assert.match(rule[0], /--type-row-title-size/);
-    assert.match(rule[0], /--type-row-title-weight/);
+    assert.match(rule[0], /font: 600 13px \/ 18px var\(--font-sans\);/);
     assert.doesNotMatch(rule[0], /display: none|clip|position: absolute/);
   });
 
@@ -51,11 +50,11 @@ describe("one field label style (#653)", () => {
     assert.deepEqual(rules, []);
   });
 
-  it("sets the field error to 12px / 17px in the primitives", () => {
+  it("sets the field error in the meta size on 18px in the primitives", () => {
     const rule = read("primitives.css").match(/\n\.hum-field-error \{[^}]*\}/);
     assert.ok(rule, "primitives.css has no .hum-field-error rule");
-    assert.match(rule[0], /font-size: 12px/);
-    assert.match(rule[0], /line-height: 17px/);
+    assert.match(rule[0], /font-size: var\(--type-meta-size\);/);
+    assert.match(rule[0], /line-height: 18px;/);
   });
 
   it("the shared auth Field uses hum-label and puts the error before help", () => {
@@ -406,11 +405,11 @@ describe("field stacks measure 6px end to end (#653)", () => {
     );
   });
 
-  it("field help is 12px / 17px like the error line", () => {
+  it("field help is the size of the error line", () => {
     const help = read("primitives.css").match(/\n\.hum-field-help \{([^}]*)\}/);
     const rule = help?.[1] ?? "";
-    assert.match(rule, /font-size: var\(--helper-size\);/);
-    assert.match(rule, /line-height: 17px;/);
+    assert.match(rule, /font-size: var\(--type-meta-size\);/);
+    assert.match(rule, /line-height: 18px;/);
   });
 
   it("settings and hold reason labels use hum-label", () => {
