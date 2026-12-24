@@ -28,7 +28,6 @@ import {
 } from "@hum/session";
 import {
   meterDate,
-  meterIcon,
   noForecastHelp,
   numberText,
   rateText,
@@ -48,7 +47,6 @@ import {
   pmHappened,
   pmRangeText,
 } from "./pms-model.ts";
-import type { IconId } from "./shell-model.ts";
 
 const tidy = (n: number) => Math.round(n * 1e9) / 1e9;
 
@@ -452,41 +450,30 @@ export function previewCurrentLines(
 }
 
 export interface PmDueRowText {
-  icon: IconId;
   point: string;
   sub: string;
-  /** Use or days since the cycle's start, and the lead tick, as shares of the interval. */
-  bar: { used: number; tick: number } | null;
+  /** Use or days since the cycle's start, in words. */
   caption: string | null;
   help: string | null;
   likely_first: boolean;
 }
-
-const share = (n: number, of: number) =>
-  of > 0 ? Math.min(1, Math.max(0, n / of)) : 0;
 
 /** One `Next due` row on the PM page (DESIGN.md, Next due on the PM page). */
 export function dueRowText(row: PmDueRow, today: string, timeZone: string) {
   switch (row.kind) {
     case "time":
       return {
-        // i18n-ignore: icon id
-        icon: "calendar",
         point: pmDayText(row.due_on, today, true),
         sub: row.only_date
           ? session.t("session.pm-meter.next.timeOnly")
           : session.t("session.pm-meter.next.time"),
-        bar: {
-          used: share(row.used, row.interval),
-          tick: share(row.lead_after, row.interval),
-        },
         caption: row.order_on
-          ? session.t("session.pm-meter.next.timeUseOrder", {
+          ? t("web.pm-meter.timeUsedOrder", {
               used: row.used,
               interval: row.interval,
               date: pmDayText(row.order_on, today),
             })
-          : session.t("session.pm-meter.next.timeUse", {
+          : t("web.pm-meter.timeUsed", {
               used: row.used,
               interval: row.interval,
             }),
@@ -535,23 +522,15 @@ export function dueRowText(row: PmDueRow, today: string, timeZone: string) {
           interval: readingText(tidy(row.interval), unit),
         };
         caption = order
-          ? session.t("session.pm-meter.next.meterUseOrder", {
+          ? t("web.pm-meter.meterUsedOrder", {
               ...use,
               reading: order,
             })
-          : session.t("session.pm-meter.next.meterUse", use);
+          : t("web.pm-meter.meterUsed", use);
       }
       return {
-        icon: meterIcon(row.meter.kind),
         point: readingText(tidy(row.due), unit),
         sub,
-        bar:
-          row.used === null
-            ? null
-            : {
-                used: share(row.used, row.interval),
-                tick: share(row.lead_after, row.interval),
-              },
         caption,
         help:
           f.kind === "no_forecast" && f.reason !== "no_readings"
@@ -562,11 +541,8 @@ export function dueRowText(row: PmDueRow, today: string, timeZone: string) {
     }
     case "meter_later":
       return {
-        // i18n-ignore: icon id
-        icon: "reading",
         point: session.t("session.pm-meter.next.meterLater"),
         sub: "",
-        bar: null,
         caption: null,
         help: null,
         likely_first: false,
@@ -739,6 +715,19 @@ export function pmIntervalText(pm: PmRow) {
         reading,
       })
     : intervalText(pm.interval_days);
+}
+
+/** The same interval on the PM page, where no `Interval` column names it: `Every 500 hr`. */
+export function pmEveryText(pm: PmRow) {
+  const unit = pm.meter?.unit;
+  if (pm.meter_interval == null || !unit) return pmIntervalText(pm);
+  const reading = readingText(pm.meter_interval, unit);
+  return pm.interval_days === null
+    ? t("web.pm-meter.every", { reading })
+    : t("web.pm-meter.everyBoth", {
+        days: daysText(pm.interval_days),
+        reading,
+      });
 }
 
 /**

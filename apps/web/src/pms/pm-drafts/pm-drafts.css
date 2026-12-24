@@ -1,15 +1,6 @@
-/* AI PM drafts (#525, DESIGN.md › AI PM drafts, review layout A). AI marks
-   reuse the #154 nameplate chip, field and banner; no new token. */
+/* AI PM drafts (#525, DESIGN.md › AI PM drafts, review layout A, and Record
+   pages › AI draft). */
 
-.pm-sheet,
-.pmd-dialog {
-  --plate-ai-border: color-mix(in srgb, var(--signal-focus) 30%, transparent);
-  --plate-ai-field-border: color-mix(
-    in srgb,
-    var(--signal-focus) 70%,
-    transparent
-  );
-}
 .pm-sheet[hidden] {
   display: none;
 }
@@ -239,43 +230,48 @@
   border: 0;
 }
 
-/* The review over New PM. */
-.pmd-head {
+/* The review over New PM. Its foot stays in view under a long draft, and a
+   field that takes focus stops above it. */
+.pmd-review {
+  --pmd-inset: var(--space-3xl);
+  --pmd-foot-room: 72px;
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-md) var(--space-xl);
+  flex-direction: column;
+  scroll-padding-block-end: calc(var(--pmd-foot-room) + var(--space-md));
 }
-.pmd-head-text {
-  min-width: 0;
+.pmd-review > .pmd-body {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
 }
-.pmd-head-text h1 {
+.pmd-head h1 {
   margin: 0;
 }
-.pmd-head-text .pm-list-site {
-  margin: var(--space-unit) 0 0;
-}
-.pmd-actions {
-  display: grid;
-  justify-items: end;
-  gap: var(--space-sm);
-  max-width: 420px;
-  /* Wrapped under a long subtitle, the buttons still sit at the right. */
-  margin-inline-start: auto;
+.pmd-foot {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md) var(--space-xl);
+  margin: auto calc(-1 * var(--pmd-inset)) calc(-1 * var(--pmd-inset));
+  padding: var(--space-md) var(--pmd-inset);
+  border-top: 1px solid var(--border-hairline);
+  background: var(--bg-sheet);
 }
 .pmd-buttons {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
   gap: var(--space-sm);
 }
 .pmd-approving {
   display: grid;
+  flex: 1 1 280px;
   gap: var(--space-unit);
   color: var(--text-secondary);
   font-size: var(--type-meta-size);
-  text-align: right;
 }
 .pmd-approving p {
   margin: 0;
@@ -283,6 +279,23 @@
 .pmd-body > .pm-form-note,
 .pmd-body > .pmd-offline {
   margin: var(--space-md) 0 0;
+}
+.pmd-body > .pmd-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-sm) var(--space-lg);
+  margin: var(--space-md) 0;
+  padding: var(--space-md) var(--space-lg);
+}
+.pmd-banner > div {
+  display: grid;
+  flex: 1 1 280px;
+  gap: var(--space-unit);
+}
+.pmd-banner p {
+  margin: 0;
 }
 .pmd-banner-title {
   display: flex;
@@ -296,6 +309,7 @@
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   align-items: start;
   gap: var(--space-xl);
+  margin-bottom: var(--space-lg);
 }
 .pmd-draft,
 .pmd-group {
@@ -364,17 +378,14 @@
 .pmd-value {
   display: flex;
   align-items: center;
-  box-sizing: border-box;
-  width: 100%;
   min-height: var(--height-btn-primary);
-  height: auto;
+  margin: 0;
+  font-weight: 600;
   overflow-wrap: anywhere;
-  transition:
-    background-color var(--duration-fade) var(--ease-out),
-    border-color var(--duration-fade) var(--ease-out);
 }
 .pmd-hint {
-  color: var(--text-muted);
+  color: var(--text-secondary);
+  font-weight: 400;
 }
 .pmd-struck {
   display: flex;
@@ -454,7 +465,8 @@
   top: var(--space-lg);
   gap: 0;
   padding: 0;
-  max-height: calc(100vh - var(--space-2xl));
+  /* Under the page's bar and over the foot. */
+  max-height: calc(100vh - 56px - var(--pmd-foot-room) - 2 * var(--space-lg));
   overflow: hidden;
 }
 .pmd-plate {
@@ -502,7 +514,7 @@
 .pmd-page-text mark {
   border-radius: var(--radius-xs);
   background: var(--signal-focus-bg);
-  box-shadow: 0 0 0 1px var(--plate-ai-field-border);
+  box-shadow: 0 0 0 1px var(--signal-focus);
   color: inherit;
 }
 .pmd-plate-foot {
@@ -603,14 +615,18 @@
 }
 
 @media (width < 1280px) {
+  .pmd-review {
+    --pmd-inset: var(--space-2xl);
+  }
   .pmd-layout {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (width < 768px) {
-  .pmd-head {
-    flex-direction: column;
+  .pmd-review {
+    --pmd-inset: var(--space-lg);
+    --pmd-foot-room: 120px;
   }
   .pmd-row {
     grid-template-columns: minmax(0, 1fr);
@@ -644,34 +660,17 @@
   .pmd-panel-actions > .hum-btn {
     flex: 1;
   }
-  /* The count line, then both buttons side by side, pinned at the foot. */
+  /* The count line, then both buttons side by side. */
   .pmd-foot {
-    position: sticky;
-    bottom: 0;
-    z-index: 1;
-    margin: var(--space-lg) calc(-1 * var(--space-lg))
-      calc(-1 * var(--space-lg));
-    padding: var(--space-md) var(--space-lg);
-    border-top: 1px solid var(--border-hairline);
-    background: var(--bg-sheet);
+    flex-direction: column;
+    align-items: stretch;
   }
-  .pmd-foot .pmd-actions {
-    justify-items: stretch;
-    max-width: none;
+  .pmd-approving {
+    flex: none;
   }
-  .pmd-foot .pmd-approving {
-    order: -1;
-    text-align: left;
-  }
-  .pmd-foot .pmd-buttons {
+  .pmd-buttons {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .pmd-value {
-    transition: none;
   }
 }
 
@@ -685,7 +684,4 @@
 }
 .pmd-saved-procedures > li:last-child {
   border-bottom: 0;
-}
-.pm-sheet .pmd-foot {
-  background: var(--bg-ground);
 }
