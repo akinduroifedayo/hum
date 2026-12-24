@@ -150,6 +150,7 @@ export function Modal({
   width: 480 | 500 | 520 | 540 | 560 | 580 | 640 | 1010;
   className?: string;
   title: string;
+  /** What it is about, under the title. Empty when the title says it all. */
   intro: string;
   busy: boolean;
   onClose: () => void;
@@ -182,7 +183,7 @@ export function Modal({
       ref={ref}
       className={`at-dialog is-${width} ${className}`}
       aria-labelledby={titleId}
-      aria-describedby={introId}
+      aria-describedby={intro ? introId : undefined}
       onCancel={(e) => {
         // A Modal opened over another dialog closes alone.
         e.stopPropagation();
@@ -213,9 +214,11 @@ export function Modal({
             <h2 id={titleId} className="hum-type-title-section at-dialog-title">
               {title}
             </h2>
-            <p id={introId} className="at-dialog-intro">
-              {intro}
-            </p>
+            {intro ? (
+              <p id={introId} className="at-dialog-intro">
+                {intro}
+              </p>
+            ) : null}
           </div>
           {cancel ? null : (
             <button
@@ -255,16 +258,20 @@ function footNote(online: boolean, failed: boolean, fallback: string) {
   return fallback;
 }
 
-function Primary({
+/** A dialog's one save: busy while it is sent, dead without a connection. */
+export function Primary({
   busy,
   online,
   label,
   busyLabel,
+  disabled = false,
 }: {
   busy: boolean;
   online: boolean;
   label: string;
   busyLabel: string;
+  /** Nothing to send, even with a connection. */
+  disabled?: boolean;
 }) {
   return (
     <button
@@ -272,7 +279,7 @@ function Primary({
       className="hum-btn hum-btn--primary"
       aria-busy={busy || undefined}
       aria-disabled={busy || undefined}
-      disabled={!online}
+      disabled={!online || disabled}
     >
       {busy ? (
         <>
@@ -286,7 +293,7 @@ function Primary({
   );
 }
 
-function Secondary({
+export function Secondary({
   busy,
   label,
   onClick,
@@ -490,7 +497,7 @@ function NewTypeDialog({
   const starters = sortTypes(
     types.filter((t) => t.starter && t.archivedAt === null),
   );
-  const shownName = name.trim() || words.newTypePlaceholder;
+  const shownName = name.trim();
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -569,7 +576,11 @@ function NewTypeDialog({
             disabled={busy}
           />
           <Impact title={words.newNotScoredTitle}>
-            <p>{words.newNotScoredBody(shownName)}</p>
+            <p>
+              {shownName
+                ? words.newNotScoredBody(shownName)
+                : words.newNotScoredUnnamed}
+            </p>
           </Impact>
         </>
       }

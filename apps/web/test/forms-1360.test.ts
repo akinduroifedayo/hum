@@ -9,6 +9,7 @@ import { createElement, type FocusEvent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import {
+  changed,
   checksOnLeaving,
   focusFirstWrong,
   shownProblems,
@@ -154,6 +155,31 @@ describe("when a field says what is wrong with it", () => {
       assert.deepEqual(formOnPage().leaveBy(press), {
         hours: "Enter a number",
       });
+  });
+
+  it("tells a save whether anything is wrong", () => {
+    let form = {} as ReturnType<typeof useFieldCheck>;
+    const page = mount(
+      ({ now }) => {
+        form = useFieldCheck(now);
+        return null;
+      },
+      { now: { name: "Enter a name", amount: undefined } },
+    );
+    page.tree();
+    assert.equal(form.askAll(), true);
+    page.tree();
+    assert.deepEqual(form.problems, { name: "Enter a name" });
+    page.update({ now: { name: undefined, amount: undefined } });
+    page.tree();
+    assert.equal(form.askAll(), false);
+  });
+
+  it("knows a form that holds something new from one put back", () => {
+    const start = { name: "", bins: ["B1"] };
+    assert.equal(changed({ name: "Seal", bins: ["B1"] }, start), true);
+    assert.equal(changed({ name: "", bins: [] }, start), true);
+    assert.equal(changed({ name: "", bins: ["B1"] }, start), false);
   });
 
   it("puts focus on the first wrong field, its label in view", () => {
@@ -302,9 +328,9 @@ describe("the forms on the shared fields", () => {
   });
 });
 
-/** Screens moved so far. Settings are #1361; work orders keep the browser's. */
+/** Screens moved so far. Settings are #1361. */
 function moved(name: string): boolean {
-  return !/^(ai|audit|conflicts|labour|mail-service|notifications|parts|people|priority|reports|requests|schedule|sites|work-orders)\/|^(Live|Purchase|ServiceVendor|TokensSample)/.test(
+  return !/^(ai|audit|conflicts|labour|mail-service|notifications|people|priority|reports|requests|schedule|sites)\/|^work-orders\/(ChecklistSection|CloseOut|TimeCategoryControl|WorkOrderDialogs)|^(PurchaseApprovalSettings|TokensSample)/.test(
     name,
   );
 }

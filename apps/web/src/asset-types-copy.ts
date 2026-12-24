@@ -454,8 +454,8 @@ export const assetTypesCopy = {
   newNotScoredTitle: t("web.asset-types-copy.assetTypesCopy.newNotScoredTitle"),
   newNotScoredBody: (name: string) =>
     t("web.asset-types-copy.assetTypesCopy.newNotScoredBody", { name }),
-  newTypePlaceholder: t(
-    "web.asset-types-copy.assetTypesCopy.newTypePlaceholder",
+  newNotScoredUnnamed: t(
+    "web.asset-types-copy.assetTypesCopy.newNotScoredUnnamed",
   ),
   createType: t("web.asset-types-copy.assetTypesCopy.createType"),
   creatingType: t("web.asset-types-copy.assetTypesCopy.creatingType"),

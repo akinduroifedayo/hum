@@ -1,3 +1,5 @@
+import { toPlainButton } from "../pressed-button.ts";
+
 /** What is wrong with each field now, in the words its error shows. */
 export type FieldProblems = Partial<Record<string, string>>;
 
@@ -32,9 +34,12 @@ export function checksOnLeaving(
   value: string,
   next: { tagName: string; role: string | null } | null,
 ): boolean {
-  return (
-    value.trim() !== "" && (next?.tagName !== "BUTTON" || next.role !== null)
-  );
+  return value.trim() !== "" && !toPlainButton(next);
+}
+
+/** Whether a form holds anything other than what it opened with. */
+export function changed<T extends object>(now: T, start: T): boolean {
+  return JSON.stringify(now) !== JSON.stringify(start);
 }
 
 const FIELDS = "input, textarea, button, [tabindex]";
