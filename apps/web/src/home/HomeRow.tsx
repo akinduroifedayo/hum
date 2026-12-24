@@ -37,24 +37,32 @@ export function StateNote({ text, icon, quiet }: RowState) {
 export function HomeRow({
   title,
   children,
+  end,
   selected,
   action,
+  rowKey,
   onOpen,
 }: {
+  /** Cut on one line, and in full on hover and focus. */
   title: string;
   /** The facts on the second line. */
   children: ReactNode;
+  /** A figure at the end of the row. */
+  end?: string;
   selected?: boolean;
   /** Without one, a row that opens has a chevron. */
   action?: RowAction | undefined;
+  /** Names the row, so Home can come back to it. */
+  rowKey?: string;
   onOpen?: (() => void) | undefined;
 }) {
   const body = (
     <>
-      <span className="home-row-main">
+      <span className="home-row-main" title={title}>
         <strong>{title}</strong>
         <span className="home-row-facts">{children}</span>
       </span>
+      {end ? <span className="home-row-end">{end}</span> : null}
       {!onOpen ? null : action ? (
         <span className={buttonClass(action.filled)}>{action.text}</span>
       ) : (
@@ -65,7 +73,7 @@ export function HomeRow({
     </>
   );
   return (
-    <li>
+    <li data-home-row={rowKey}>
       {onOpen ? (
         <button
           type="button"
@@ -95,6 +103,7 @@ export function WorkRow({
   state?: RowState | null;
   selected?: boolean;
   action?: RowAction | undefined;
+  rowKey?: string;
   onOpen?: (() => void) | undefined;
 }) {
   return (

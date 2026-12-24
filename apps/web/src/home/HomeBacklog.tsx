@@ -61,8 +61,10 @@ const PmColumns = lazy(() =>
 const daysText = (days: number) => t("web.home.age.days", { count: days });
 const ageText = ({ from, to }: AgeRow["age"]) =>
   to === null
-    ? t("web.reports-overview.ageOver", { days: from - 1 })
-    : t("web.reports-overview.ageDays", { from, to });
+    ? t("web.home.age.over", { count: from - 1 })
+    : from === 0
+      ? t("web.home.age.upTo", { count: to })
+      : t("web.home.age.between", { from, to });
 
 /** A row for each age: its bar, its exact count, and a press that lists its work orders. */
 export function AgeRows({
@@ -76,7 +78,7 @@ export function AgeRows({
   onChoose: (age: HomeAge | null) => void;
 }) {
   return (
-    <ul className="home-ages" aria-label={t("web.reports-overview.byAge")}>
+    <ul className="home-ages" aria-label={t("web.home.age.title")}>
       {rows.map(({ age, jobs, highShare, otherShare }) => (
         <li key={age.id}>
           <button
@@ -367,7 +369,7 @@ function PmPeriods({
               ) : (
                 <>
                   <td className="is-number">
-                    {t("web.pmHistory.compare", { onTime, due })}
+                    {t("web.home.pm.count", { onTime, due })}
                   </td>
                   <td className="is-number">
                     {t("web.home.percent", { value: rate })}

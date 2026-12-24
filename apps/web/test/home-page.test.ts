@@ -33,7 +33,6 @@ import {
   ageRows,
   dropOnHome,
   homeDuties,
-  homeLift,
   homeSections,
   listedBacklog,
   type OwnJob,
@@ -582,7 +581,7 @@ describe("backlog ages", () => {
       began("2", "2026-08-01T15:00:00.000Z"),
     ]);
     assert.deepEqual(ages(html), [
-      ["0 to 7 days", "1", false],
+      ["Up to 7 days", "1", false],
       ["8 to 14 days", "0", false],
       ["15 to 30 days", "0", false],
       ["Over 30 days", "1", false],
@@ -801,12 +800,12 @@ describe("the PM compliance periods on Home", () => {
 
   it("lists every drawn period's exact figures, newest first", () => {
     assert.deepEqual(list(draw(six)), [
-      ["6 Jul", "6 of 7 on time", "86%"],
-      ["5 Jul", "1 of 2 on time", "50%"],
-      ["4 Jul", "2 of 4 on time", "50%"],
+      ["6 Jul", "6 of 7", "86%"],
+      ["5 Jul", "1 of 2", "50%"],
+      ["4 Jul", "2 of 4", "50%"],
       ["3 Jul", "None due"],
-      ["2 Jul", "3 of 3 on time", "100%"],
-      ["1 Jul", "4 of 5 on time", "80%"],
+      ["2 Jul", "3 of 3", "100%"],
+      ["1 Jul", "4 of 5", "80%"],
     ]);
   });
 
@@ -870,16 +869,6 @@ describe("Reports opened from Home", () => {
       /Back to Home/,
     );
     assert.doesNotMatch(views(), /Back to Home/);
-  });
-});
-
-describe("the lifted card", () => {
-  it("lifts one thing, a running job first", () => {
-    const site = ["approval", "offTarget"] as const;
-    assert.equal(homeLift({ running: true, reviews: 2, site }), "job");
-    assert.equal(homeLift({ running: false, reviews: 2, site }), "review");
-    assert.equal(homeLift({ running: false, reviews: 0, site }), "target");
-    assert.equal(homeLift({ running: false, reviews: 0, site: [] }), null);
   });
 });
 

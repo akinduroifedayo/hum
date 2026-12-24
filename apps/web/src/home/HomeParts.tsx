@@ -1,15 +1,8 @@
 import { t } from "@hum/i18n/web";
-import {
-  backlogPriorityText,
-  type MonitorSlot,
-  siteDayTime,
-  type WorkOrder,
-} from "@hum/session";
+import { type MonitorSlot, siteDayTime } from "@hum/session";
 import { Children, Fragment, type ReactNode, useContext, useId } from "react";
 import { Icon } from "../shell/Icon.tsx";
 import { SkeletonLines, TryAgain } from "../shell/States.tsx";
-import type { IconId } from "../shell-model.ts";
-import { codeOf } from "../work-orders-model.ts";
 import { HomeAccessContext } from "./home-access.ts";
 
 /** What every section needs from the page. */
@@ -69,7 +62,9 @@ export function HomeCard({
         <h2 id={heading}>
           {title}
           {count === undefined ? null : (
-            <span className="home-count">{count}</span>
+            <span className="home-count" data-empty={count === 0 || undefined}>
+              {count}
+            </span>
           )}
         </h2>
         {actions}
@@ -206,73 +201,6 @@ export function Quiet({ children }: { children: ReactNode }) {
 
 export function Tag({ children }: { children: ReactNode }) {
   return <span className="home-tag">{children}</span>;
-}
-
-/** A job by title and code. It is plain text where the person can't open it. */
-export function JobRow({
-  order,
-  facts,
-  note,
-  selected,
-  action,
-  rowKey,
-  onOpen,
-}: {
-  order: Pick<WorkOrder, "code" | "title"> &
-    Partial<Pick<WorkOrder, "priority">>;
-  facts?: readonly (string | null | undefined)[];
-  note?: { text: string; icon?: IconId } | null;
-  selected?: boolean;
-  action?: string;
-  /** Names the row, so Home can come back to it. */
-  rowKey?: string;
-  onOpen?: (() => void) | undefined;
-}) {
-  const shown = (facts ?? []).filter(Boolean);
-  const body = (
-    <>
-      <span className="home-row-main">
-        <strong>{order.title}</strong>
-        <span className="home-row-facts">
-          <Tag>{codeOf(order)}</Tag>
-          {order.priority === undefined ? null : (
-            <span>{backlogPriorityText(order.priority)}</span>
-          )}
-          {shown.map((fact) => (
-            <span key={fact}>{fact}</span>
-          ))}
-        </span>
-        {note ? (
-          <span className="home-row-note">
-            {note.icon ? <Icon id={note.icon} size={14} /> : null}
-            {note.text}
-          </span>
-        ) : null}
-      </span>
-      {onOpen ? (
-        <span className={action ? "home-go" : "home-chevron"}>
-          {action}
-          <Icon id="chevron-right" size={16} />
-        </span>
-      ) : null}
-    </>
-  );
-  return (
-    <li data-home-row={rowKey}>
-      {onOpen ? (
-        <button
-          type="button"
-          className="home-row"
-          aria-current={selected ? "true" : undefined}
-          onClick={onOpen}
-        >
-          {body}
-        </button>
-      ) : (
-        <div className="home-row">{body}</div>
-      )}
-    </li>
-  );
 }
 
 export function LinkButton({

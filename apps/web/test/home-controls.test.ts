@@ -574,7 +574,6 @@ describe("site performance on Home", () => {
       SiteSections({
         session,
         personId,
-        jobRunning: false,
         visit,
         context,
         onApproval: undefined,
@@ -681,7 +680,11 @@ describe("site performance on Home", () => {
       [shared, "At most 40 hours."],
     );
     const words = `${shared} At most 10 jobs. At most 40 hours.`;
-    assert.ok(both.includes(`<p class="home-sub">${words}</p>`));
+    assert.ok(
+      both.includes(
+        `<details class="home-definition"><summary>How this is counted</summary><p>${words}</p></details>`,
+      ),
+    );
   });
 });
 
@@ -823,7 +826,7 @@ describe("the Insight's work orders", () => {
       html,
       /My work[\s\S]*Crew attention[\s\S]*Replace belt[\s\S]*Site performance[\s\S]*Stores/,
     );
-    assert.equal(html.match(/Replace belt/g)?.length, 1);
+    assert.equal(html.match(/>Replace belt</g)?.length, 1);
   });
 
   it("leaves duties, required warnings and manual evidence in place without an Insight", () => {

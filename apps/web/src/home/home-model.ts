@@ -215,24 +215,6 @@ export function splitAttention(
   };
 }
 
-export type HomeLift = "job" | "review" | "target" | "approval" | null;
-
-/** Home lifts one thing at most, and a running job wins it. */
-export function homeLift({
-  running,
-  reviews,
-  site,
-}: {
-  running: boolean;
-  reviews: number;
-  site: readonly ("offTarget" | "approval")[];
-}): HomeLift {
-  if (running) return "job";
-  if (reviews > 0) return "review";
-  if (site.includes("offTarget")) return "target";
-  return site.includes("approval") ? "approval" : null;
-}
-
 /** Where the person's own job stands, or null for someone without personal work. */
 export type OwnJob = "running" | "waiting" | null;
 

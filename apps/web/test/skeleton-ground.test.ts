@@ -457,10 +457,6 @@ const hosts: Record<string, Host[]> = {
         "home/HomePage.tsx",
         /<HomeCard\s+title=\{t\("web.home.backlog.title"\)\}[\s\S]*?<SlotBody/,
       ],
-      [
-        "home/HomeDuties.tsx",
-        /<HomeCard\s+title=\{name\}\s+count=\{slot\.value\?\.data\.orders\.length\}[\s\S]*?<SlotBody/,
-      ],
       ["home/HomeBacklog.tsx", /<HomeCard[\s\S]*?<SlotBody/],
       ["home/HomePins.tsx", /<HomeCard[\s\S]*?<SlotBody/],
     ),

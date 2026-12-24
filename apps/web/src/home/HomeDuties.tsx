@@ -6,24 +6,27 @@ import {
   dayWithYear,
   type HomeSummary,
   hoursText,
-  type Monitor,
-  type MonitorState,
   mayHere,
   movementMoney,
   type PlannerCapacityCell,
+  type PlannerCapacityDay,
+  type PlannerDayHours,
+  type PlannerHomeState,
   type PlannerJob,
   readinessCheckLabels,
   type Session,
   type ShortageOrder,
   type ShortageRow,
+  type ShortageState,
   type ShortageTarget,
+  type ShortageView,
   shortageRowKeys,
-  workOrderStatusLabels,
 } from "@hum/session";
 import {
   createSiteHome,
   type SiteApproval,
   type SiteHomeView,
+  sharedSiteNotes,
   siteHomeScope,
   siteHomeView,
 } from "@hum/session/site-home";
@@ -34,12 +37,12 @@ import {
   type SiteFigureId,
   type SiteMeasure,
 } from "@hum/session/site-performance";
-import { type ReactNode, useEffect, useRef } from "react";
-import { Checkbox } from "@/checkbox.tsx";
+import { type CSSProperties, type ReactNode, useEffect, useRef } from "react";
 import { automaticFetch, writeSignal } from "../api-call.ts";
 import { pageHeading } from "../focus-return.ts";
 import { createShortagesRead } from "../monitor-api.ts";
 import { createPlannerHomeRead } from "../planner-home-api.ts";
+import { overviewTicks } from "../reports/overview/overview-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { SkeletonLines } from "../shell/States.tsx";
 import { createSiteHomeReads } from "../site-performance-api.ts";
@@ -47,14 +50,13 @@ import {
   Freshness,
   HomeCard,
   type HomeContext,
-  JobRow,
   LinkButton,
   Quiet,
-  SlotBody,
+  Tag,
   WidgetFailed,
 } from "./HomeParts.tsx";
+import { HomeRow, RowGroup, type RowState, WorkRow } from "./HomeRow.tsx";
 import { useLostAccess } from "./home-access.ts";
-import { homeLift } from "./home-model.ts";
 import { siteVisitKey, startSiteVisit } from "./site-visit.ts";
 import {
   type HomeVisit,
@@ -98,16 +100,19 @@ export function figureValue(
   }
 }
 
+const noEarlierText = (since: string | null) =>
+  since
+    ? t("web.home.change.missingSince", {
+        day: dayWithYear(since.slice(0, 10)),
+      })
+    : t("web.home.change.missing");
+
 /** A missing earlier period reads differently from one that didn't change. */
 export function changeText(figure: ReadSiteFigure): string {
   const { change } = figure;
   if (change.state === "no_data") return t("web.home.change.noData");
   if (change.state === "missing_history")
-    return change.recorded_from
-      ? t("web.home.change.missingSince", {
-          day: dayWithYear(change.recorded_from.slice(0, 10)),
-        })
-      : t("web.home.change.missing");
+    return noEarlierText(change.recorded_from);
   if (change.amount === 0) return t("web.home.change.same");
   const amount =
     SITE_FIGURES[figure.id].unit === "percent"
@@ -128,7 +133,16 @@ function targetText(figure: ReadSiteFigure): string | null {
     : t("web.home.target.atMost", { value });
 }
 
-function Figure({ figure }: { figure: SiteFigure }) {
+type SharedNotes = ReturnType<typeof sharedSiteNotes>;
+
+function Figure({
+  figure,
+  shared,
+}: {
+  figure: SiteFigure;
+  /** Said once under the panel's title, so only heard here. */
+  shared: SharedNotes;
+}) {
   if (figure.state === "failed")
     return (
       <div className="home-measure-figure">
@@ -141,18 +155,23 @@ function Figure({ figure }: { figure: SiteFigure }) {
   return (
     <div className="home-measure-figure">
       <span>{figureName(figure.id)}</span>
-      <strong>
+      <strong data-empty={figure.value === null || undefined}>
         {figure.value === null
           ? t("web.home.figure.none")
           : figureValue(figure, figure.value)}
       </strong>
       {target ? (
-        <span className="home-limit" data-tone={off ? "amber" : undefined}>
+        <span
+          className={shared.noTargets ? "sr-only" : "home-limit"}
+          data-tone={off ? "amber" : undefined}
+        >
           {off ? <Icon id="warning" size={14} /> : null}
           {off ? t("web.home.target.missed", { target }) : target}
         </span>
       ) : null}
-      <span className="home-sub">{changeText(figure)}</span>
+      <span className={shared.noEarlier ? "sr-only" : "home-sub"}>
+        {changeText(figure)}
+      </span>
       {figure.left_out > 0 ? (
         <span className="home-sub">
           {t("web.home.figure.leftOut", { count: figure.left_out })}
@@ -206,15 +225,14 @@ export function Breakdown({
         )
       ) : (
         <>
-          {definition ? <p className="home-sub">{definition}</p> : null}
           {value.groups.length > 0 ? (
             <div className="home-scroll">
-              <table className="hum-data-table home-table">
+              <table className="chart-figures">
                 <thead>
                   <tr>
                     <th scope="col">{t("web.home.breakdown.group")}</th>
                     {value.figures.map(({ id }) => (
-                      <th key={id} scope="col">
+                      <th key={id} scope="col" className="is-number">
                         {figureName(id)}
                       </th>
                     ))}
@@ -228,9 +246,15 @@ export function Breakdown({
                       </th>
                       {value.figures.map((figure) => {
                         const each = group.values[figure.id];
+                        const none = each === null || each === undefined;
                         return (
-                          <td key={figure.id}>
-                            {each === null || each === undefined
+                          <td
+                            key={figure.id}
+                            className={
+                              none ? "is-number is-words" : "is-number"
+                            }
+                          >
+                            {none
                               ? t("web.home.figure.none")
                               : figureValue(figure, each)}
                           </td>
@@ -245,7 +269,7 @@ export function Breakdown({
           {value.jobs.length > 0 ? (
             <ul className="home-rows">
               {value.jobs.map((job) => (
-                <JobRow
+                <WorkRow
                   key={job.id}
                   order={job}
                   onOpen={openOrder && (() => openOrder(job.id))}
@@ -255,6 +279,12 @@ export function Breakdown({
           ) : (
             <Quiet>{t("web.home.breakdown.noJobs")}</Quiet>
           )}
+          {definition ? (
+            <details className="home-definition">
+              <summary>{t("web.home.breakdown.how")}</summary>
+              <p>{definition}</p>
+            </details>
+          ) : null}
           <Freshness
             asOf={value.as_of}
             stale={false}
@@ -273,7 +303,6 @@ export function Breakdown({
 interface SiteSectionsProps {
   session: Session;
   personId: string;
-  jobRunning: boolean;
   visit: HomeVisit;
   context: HomeContext;
   onApproval: ((approval: SiteApproval) => void) | undefined;
@@ -290,7 +319,6 @@ function SiteSectionsForScope({
   scope,
   session,
   personId,
-  jobRunning,
   visit,
   context,
   onApproval,
@@ -335,32 +363,59 @@ function SiteSectionsForScope({
         mayHere(session, "decidePurchases")),
   );
 
-  const name = t("web.home.site.title");
   if (!store || !view || view.status === "lost" || !view.duty) return null;
-  const lift = homeLift({ running: jobRunning, reviews: 0, site: view.lifts });
+  return (
+    <SiteCards
+      view={view}
+      context={context}
+      buttons={buttons.current}
+      onOpen={(measure) => void store.openBreakdown(measure)}
+      onClose={store.closeBreakdown}
+      onRefresh={() => void store.refresh()}
+      onApproval={onApproval}
+    />
+  );
+}
+
+export function SiteCards({
+  view,
+  context,
+  buttons,
+  onOpen,
+  onClose,
+  onRefresh,
+  onApproval,
+}: {
+  view: SiteHomeView;
+  context: HomeContext;
+  /** Keeps each figure's button, so closing what is behind it can return there. */
+  buttons: Map<SiteMeasure, HTMLButtonElement>;
+  onOpen: (measure: SiteMeasure) => void;
+  onClose: () => void;
+  onRefresh: () => void;
+  onApproval: ((approval: SiteApproval) => void) | undefined;
+}) {
+  const name = t("web.home.site.title");
   const { approvals, lead } = view;
-  const measure = (
-    { measure: id, figures }: SiteHomeView["measures"][number],
-    lifted: boolean,
-  ) => (
+  const measures = [...(lead ? [lead] : []), ...view.measures];
+  const shared = sharedSiteNotes(measures.flatMap(({ figures }) => figures));
+  const measure = ({
+    measure: id,
+    figures,
+  }: SiteHomeView["measures"][number]) => (
     <button
       key={id}
       ref={(element) => {
-        if (element) buttons.current.set(id, element);
-        else buttons.current.delete(id);
+        if (element) buttons.set(id, element);
+        else buttons.delete(id);
       }}
       type="button"
       className="home-measure"
-      data-lifted={lifted || undefined}
       aria-expanded={view.breakdown?.measure === id}
-      onClick={() =>
-        view.breakdown?.measure === id
-          ? store.closeBreakdown()
-          : void store.openBreakdown(id)
-      }
+      onClick={() => (view.breakdown?.measure === id ? onClose() : onOpen(id))}
     >
       {figures.map((figure) => (
-        <Figure key={figure.id} figure={figure} />
+        <Figure key={figure.id} figure={figure} shared={shared} />
       ))}
     </button>
   );
@@ -368,13 +423,21 @@ function SiteSectionsForScope({
     <>
       <HomeCard title={name} span={approvals ? "wide" : "full"}>
         {view.range && view.comparison ? (
-          <p className="home-sub">
-            {t("web.home.site.range", {
-              from: dayLabel(view.range.from),
-              to: dayLabel(view.range.to),
-              beforeFrom: dayLabel(view.comparison.from),
-              beforeTo: dayLabel(view.comparison.to),
-            })}
+          <p className="home-notes">
+            <span>
+              {t("web.home.site.range", {
+                from: dayLabel(view.range.from),
+                to: dayLabel(view.range.to),
+                beforeFrom: dayLabel(view.comparison.from),
+                beforeTo: dayLabel(view.comparison.to),
+              })}
+            </span>
+            {shared.noTargets ? (
+              <span>{t("web.home.site.noTargets")}</span>
+            ) : null}
+            {shared.noEarlier ? (
+              <span>{noEarlierText(shared.noEarlier.since)}</span>
+            ) : null}
           </p>
         ) : null}
         {view.as_of === null ? (
@@ -382,26 +445,21 @@ function SiteSectionsForScope({
             <WidgetFailed
               online={context.online}
               busy={false}
-              onRetry={() => void store.refresh()}
+              onRetry={onRefresh}
             />
           ) : (
             <SkeletonLines label={t("web.home.loading", { name })} />
           )
         ) : (
           <>
-            <div className="home-measures">
-              {[...(lead ? [lead] : []), ...view.measures].map((each) =>
-                measure(each, each === lead && lift === "target"),
-              )}
-            </div>
+            <div className="home-measures">{measures.map(measure)}</div>
             {view.breakdown ? (
               <Breakdown
                 view={view.breakdown}
                 context={context}
-                onClose={store.closeBreakdown}
+                onClose={onClose}
                 onRetry={() => {
-                  if (view.breakdown)
-                    void store.openBreakdown(view.breakdown.measure);
+                  if (view.breakdown) onOpen(view.breakdown.measure);
                 }}
               />
             ) : null}
@@ -412,7 +470,7 @@ function SiteSectionsForScope({
               refreshing={view.status === "loading"}
               timeZone={context.timeZone}
               name={name}
-              onRefresh={() => void store.refresh()}
+              onRefresh={onRefresh}
             />
           </>
         )}
@@ -422,36 +480,26 @@ function SiteSectionsForScope({
           title={t("web.home.approvals.title")}
           count={approvals.complete ? approvals.rows.length : undefined}
           span="compact"
-          lifted={lift === "approval"}
         >
           {approvals.quiet ? (
             <Quiet>{t("web.home.approvals.none")}</Quiet>
           ) : null}
-          <ul className="home-rows">
-            {approvals.rows.map((row) => (
-              <li key={`${row.kind}:${row.id}`}>
-                <button
-                  type="button"
-                  className="home-row"
-                  disabled={!onApproval}
-                  onClick={() => onApproval?.(row)}
+          {approvals.rows.length > 0 ? (
+            <ul className="home-rows">
+              {approvals.rows.map((row) => (
+                <HomeRow
+                  key={`${row.kind}:${row.id}`}
+                  title={
+                    row.name ?? row.code ?? t("web.home.approvals.purchase")
+                  }
+                  end={movementMoney(row.currency, row.total)}
+                  onOpen={onApproval && (() => onApproval(row))}
                 >
-                  <span className="home-row-main">
-                    <strong>
-                      {row.name ?? row.code ?? t("web.home.approvals.purchase")}
-                    </strong>
-                    <span className="home-row-facts">
-                      <span>{row.vendor}</span>
-                      <span>{movementMoney(row.currency, row.total)}</span>
-                    </span>
-                  </span>
-                  <span className="home-chevron">
-                    <Icon id="chevron-right" size={16} />
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+                  <span>{row.vendor}</span>
+                </HomeRow>
+              ))}
+            </ul>
+          ) : null}
           {approvals.status === "loading" && approvals.rows.length === 0 ? (
             <SkeletonLines
               label={t("web.home.loading", {
@@ -466,7 +514,7 @@ function SiteSectionsForScope({
             <WidgetFailed
               online={context.online}
               busy={false}
-              onRetry={() => void store.refresh()}
+              onRetry={onRefresh}
             />
           ) : null}
         </HomeCard>
@@ -499,7 +547,7 @@ function cellNote(cell: PlannerCapacityCell): string | null {
     : null;
 }
 
-const plannerNote = ({ unmet, late, order }: PlannerJob) => {
+const plannerNote = ({ unmet, late, order }: PlannerJob): RowState | null => {
   const parts = [
     late && order.scheduled_day
       ? t("web.home.reason.late", { day: dayLabel(order.scheduled_day) })
@@ -510,38 +558,143 @@ const plannerNote = ({ unmet, late, order }: PlannerJob) => {
         })
       : null,
   ].filter(Boolean);
-  return parts.length > 0
-    ? { icon: "warning" as const, text: parts.join(" · ") }
-    : null;
+  return parts.length > 0 ? { icon: "warning", text: parts.join(" · ") } : null;
 };
 
+/** The day is in the heading over these rows. */
 function PlannerJobs({
   jobs,
   context,
-  empty,
 }: {
   jobs: readonly PlannerJob[];
   context: HomeContext;
-  empty: string;
 }) {
   const { openOrder } = context;
-  if (jobs.length === 0) return <Quiet>{empty}</Quiet>;
   return (
     <ul className="home-rows">
       {jobs.map((job) => (
-        <JobRow
+        <WorkRow
           key={job.order.id}
           order={job.order}
-          facts={[
-            job.order.scheduled_day && dayLabel(job.order.scheduled_day),
-            job.order.scheduled_start_time,
-          ]}
-          note={plannerNote(job)}
+          facts={[job.order.scheduled_start_time]}
+          state={plannerNote(job)}
           onOpen={openOrder && (() => openOrder(job.order.id))}
         />
       ))}
     </ul>
   );
+}
+
+/** Late work, and planned work that can't start yet, under the day it is planned for. */
+function PlannerAttention({
+  jobs,
+  context,
+}: {
+  jobs: readonly PlannerJob[];
+  context: HomeContext;
+}) {
+  const dayOf = ({ order }: PlannerJob) => order.scheduled_day ?? "";
+  return [...new Set(jobs.map(dayOf))].map((day) => {
+    const on = jobs.filter((job) => dayOf(job) === day);
+    return (
+      <div key={day} className="home-list">
+        <h3 className="home-group-head">
+          {dayLabel(day)} <span>{on.length}</span>
+        </h3>
+        <PlannerJobs jobs={on} context={context} />
+      </div>
+    );
+  });
+}
+
+const weekShare = (hours: number, top: number) =>
+  ({ "--home-bar": top > 0 ? hours / top : 0 }) as CSSProperties;
+
+/** Planned hours over the table's days, whose rows say the same in figures. */
+function WeekPlot({ days }: { days: readonly PlannerCapacityDay[] }) {
+  const ticks = overviewTicks(
+    Math.max(
+      1,
+      ...days.map(({ hours }) => Math.max(hours.planned, hours.available)),
+    ),
+  );
+  const top = ticks.at(-1) ?? 1;
+  return (
+    <div className="home-week-plot" aria-hidden="true">
+      <div className="home-week-ticks">
+        {ticks.toReversed().map((at) => (
+          <span key={at}>{at}</span>
+        ))}
+      </div>
+      {days.map(({ day, hours }) => (
+        <div key={day} className="home-week-day">
+          {ticks.map((at) => (
+            <i key={at} className="home-week-line" style={weekShare(at, top)} />
+          ))}
+          <b
+            className="home-week-planned"
+            style={weekShare(hours.planned - hours.over, top)}
+          />
+          {hours.over > 0 ? (
+            <b
+              className="home-week-over"
+              style={
+                {
+                  ...weekShare(hours.over, top),
+                  "--home-from": (hours.planned - hours.over) / top,
+                } as CSSProperties
+              }
+            />
+          ) : null}
+          {hours.available > 0 ? (
+            <i
+              className="home-week-capacity"
+              style={weekShare(hours.available, top)}
+            />
+          ) : null}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function dayLeft({ over, left }: PlannerDayHours): ReactNode {
+  if (over > 0)
+    return (
+      <span className="home-limit" data-tone="amber">
+        {t("web.home.planner.over", { hours: hoursText(over) })}
+      </span>
+    );
+  return left === null ? t("web.home.planner.unknown") : hoursText(left);
+}
+
+/** The whole day, added up from the crews that have a shift. */
+function WeekTotals({ days }: { days: readonly PlannerCapacityDay[] }) {
+  const rows: [string, (hours: PlannerDayHours) => ReactNode][] = [
+    [
+      t("web.home.planner.planned"),
+      ({ planned, unestimated }) => (
+        <>
+          {hoursText(planned)}
+          {unestimated > 0 ? (
+            <small>
+              {t("web.home.planner.unestimated", { count: unestimated })}
+            </small>
+          ) : null}
+        </>
+      ),
+    ],
+    [t("web.home.planner.available"), ({ available }) => hoursText(available)],
+    [t("web.home.planner.left"), dayLeft],
+  ];
+  return rows.map(([label, cell]) => (
+    <tr key={label} className="home-week-total">
+      <th scope="row">{label}</th>
+      {days.map(({ day, hours }) => (
+        <td key={day}>{cell(hours)}</td>
+      ))}
+    </tr>
+  ));
 }
 
 /** A week of booked and available hours beside the jobs that need the Planner. */
@@ -589,29 +742,64 @@ export function PlannerSections({
         )}
       </HomeCard>
     );
+  return (
+    <PlannerWeek
+      state={state}
+      context={context}
+      onSelect={(day) => {
+        visit.day = day;
+        store.select(day);
+      }}
+      onRefresh={() => void store.refresh()}
+      onDay={onDay}
+    />
+  );
+}
+
+export function PlannerWeek({
+  state,
+  context,
+  onSelect,
+  onRefresh,
+  onDay,
+}: {
+  state: Extract<PlannerHomeState, { kind: "ready" }>;
+  context: HomeContext;
+  onSelect: (day: string) => void;
+  onRefresh: () => void;
+  onDay: ((day: string) => void) | undefined;
+}) {
+  const name = t("web.home.planner.title");
   const { capacity, selected } = state;
-  const day = capacity.days.find((each) => each.day === selected);
+  const { days } = capacity;
+  const day = days.find((each) => each.day === selected);
+  const crews = capacity.rows.filter(({ counted }) => counted);
+  // The day's totals are already the only crew's own hours.
+  const only = crews.length === 1 ? crews[0] : undefined;
   return (
     <>
-      <HomeCard title={name} span="wide">
-        <p className="home-sub">{capacity.label}</p>
-        <div className="home-scroll">
-          <table
-            className="hum-data-table home-table home-week"
-            aria-label={name}
-          >
+      <HomeCard
+        title={only ? t("web.home.planner.oneCrew", { crew: only.name }) : name}
+        span="wide"
+      >
+        <p className="home-notes">
+          <span>{capacity.label}</span>
+          {only?.shift && only.shift !== only.name ? (
+            <span>{only.shift}</span>
+          ) : null}
+        </p>
+        <div className="home-scroll home-week-scroll">
+          {crews.length > 0 ? <WeekPlot days={days} /> : null}
+          <table className="home-week" aria-label={name}>
             <thead>
               <tr>
                 <th scope="col">{t("web.home.planner.crew")}</th>
-                {capacity.days.map((each) => (
+                {days.map((each) => (
                   <th key={each.day} scope="col">
                     <button
                       type="button"
                       aria-pressed={each.day === selected}
-                      onClick={() => {
-                        visit.day = each.day;
-                        store.select(each.day);
-                      }}
+                      onClick={() => onSelect(each.day)}
                     >
                       {each.label}
                       {each.unready > 0 ? (
@@ -627,7 +815,11 @@ export function PlannerSections({
               </tr>
             </thead>
             <tbody>
-              {capacity.rows.map((row) => (
+              {crews.length > 0 ? <WeekTotals days={days} /> : null}
+              {(only
+                ? capacity.rows.filter((row) => row !== only)
+                : capacity.rows
+              ).map((row) => (
                 <tr key={row.id}>
                   <th scope="row">
                     {row.name}
@@ -637,16 +829,15 @@ export function PlannerSections({
                   </th>
                   {row.cells.map((cell) => {
                     const note = cellNote(cell);
+                    const over = cell.kind === "working" && cell.over > 0;
                     return (
-                      <td
-                        key={cell.day}
-                        data-over={
-                          (cell.kind === "working" && cell.over > 0) ||
-                          undefined
-                        }
-                      >
+                      <td key={cell.day}>
                         {cellText(cell)}
-                        {note ? <small>{note}</small> : null}
+                        {note ? (
+                          <small data-tone={over ? "amber" : undefined}>
+                            {note}
+                          </small>
+                        ) : null}
                       </td>
                     );
                   })}
@@ -657,17 +848,20 @@ export function PlannerSections({
         </div>
         {day ? (
           <div className="home-list">
-            <h3>{t("web.home.planner.dayJobs", { day: day.label })}</h3>
+            <h3 className="home-group-head">
+              {t("web.home.planner.dayJobs", { day: day.label })}{" "}
+              <span>{day.jobs.length}</span>
+            </h3>
             {day.unplaced > 0 ? (
               <p className="home-sub">
                 {t("web.home.planner.unplaced", { count: day.unplaced })}
               </p>
             ) : null}
-            <PlannerJobs
-              jobs={day.jobs}
-              context={context}
-              empty={t("web.home.planner.dayEmpty")}
-            />
+            {day.jobs.length > 0 ? (
+              <PlannerJobs jobs={day.jobs} context={context} />
+            ) : (
+              <Quiet>{t("web.home.planner.dayEmpty")}</Quiet>
+            )}
             {onDay ? (
               <LinkButton onClick={() => onDay(day.day)}>
                 {t("web.home.planner.openDay")}
@@ -682,7 +876,7 @@ export function PlannerSections({
           refreshing={state.refreshing}
           timeZone={context.timeZone}
           name={name}
-          onRefresh={() => void store.refresh()}
+          onRefresh={onRefresh}
         />
       </HomeCard>
       <HomeCard
@@ -690,11 +884,11 @@ export function PlannerSections({
         count={capacity.attention.length}
         span="compact"
       >
-        <PlannerJobs
-          jobs={capacity.attention}
-          context={context}
-          empty={t("web.home.planner.ready")}
-        />
+        {capacity.attention.length > 0 ? (
+          <PlannerAttention jobs={capacity.attention} context={context} />
+        ) : (
+          <Quiet>{t("web.home.planner.ready")}</Quiet>
+        )}
       </HomeCard>
     </>
   );
@@ -727,13 +921,15 @@ function StockList({
   if (rows.length === 0) return null;
   return (
     <div className="home-list">
-      <h3>{title}</h3>
+      <h3 className="home-group-head">
+        {title} <span>{rows.length}</span>
+      </h3>
       <ul className="home-rows">
         {rows.map((row) => (
           <li key={row.key} data-home-row={row.key} className="home-stock">
             <strong>{row.part.name}</strong>
             <span className="home-row-facts">
-              <span className="home-tag">{row.part.code}</span>
+              <Tag>{row.part.code}</Tag>
               {row.storeroom ? <span>{row.storeroom.name}</span> : null}
               <span>
                 {row.minimum === null
@@ -859,37 +1055,61 @@ export function ShortageSections({
     if (store.open(target, place))
       visit.stock = { place, rows: shortageRowKeys(view) };
   };
+  return (
+    <ShortageCards
+      state={state}
+      view={view}
+      context={context}
+      canOpen={store.canOpen}
+      onOpen={open}
+      onRefresh={refresh}
+    />
+  );
+}
+
+export function ShortageCards({
+  state,
+  view,
+  context,
+  canOpen,
+  onOpen,
+  onRefresh,
+}: {
+  state: Omit<ShortageState, "view" | "lost">;
+  view: ShortageView;
+  context: HomeContext;
+  canOpen: (target: ShortageTarget) => boolean;
+  onOpen: (target: ShortageTarget, row: string) => void;
+  onRefresh: () => void;
+}) {
+  const name = t("web.home.stock.title");
   const receipts = (
     title: string,
     orders: readonly ShortageOrder[],
-  ): ReactNode =>
-    orders.length === 0 ? null : (
-      <div className="home-list">
-        <h3>{title}</h3>
-        <ul className="home-rows">
-          {orders.map((order) => {
-            const target = { kind: "receipt", order_id: order.id } as const;
-            return (
-              <JobRow
-                key={order.id}
-                rowKey={`receipt:${order.id}`}
-                order={{ code: order.code, title: order.vendor }}
-                facts={[
-                  order.expected_date && dayLabel(order.expected_date),
-                  t("web.home.stock.dueUnits", { count: order.due }),
-                ]}
-                action={t("web.home.stock.receive")}
-                onOpen={
-                  store.canOpen(target)
-                    ? () => open(target, `receipt:${order.id}`)
-                    : undefined
-                }
-              />
-            );
-          })}
-        </ul>
-      </div>
-    );
+  ): ReactNode => (
+    <RowGroup label={title} items={orders}>
+      {(order) => {
+        const target = { kind: "receipt", order_id: order.id } as const;
+        return (
+          <WorkRow
+            key={order.id}
+            rowKey={`receipt:${order.id}`}
+            order={{ code: order.code, title: order.vendor }}
+            facts={[
+              order.expected_date && dayLabel(order.expected_date),
+              t("web.home.stock.dueUnits", { count: order.due }),
+            ]}
+            action={{ text: t("web.home.stock.receive"), filled: false }}
+            onOpen={
+              canOpen(target)
+                ? () => onOpen(target, `receipt:${order.id}`)
+                : undefined
+            }
+          />
+        );
+      }}
+    </RowGroup>
+  );
   const { stockouts, low_stock, job_short } = view;
   return (
     <>
@@ -909,20 +1129,20 @@ export function ShortageSections({
         <StockList
           title={t("web.home.stock.out")}
           rows={stockouts}
-          canOpen={store.canOpen}
-          onOpen={open}
+          canOpen={canOpen}
+          onOpen={onOpen}
         />
         <StockList
           title={t("web.home.stock.low")}
           rows={low_stock}
-          canOpen={store.canOpen}
-          onOpen={open}
+          canOpen={canOpen}
+          onOpen={onOpen}
         />
         <StockList
           title={t("web.home.stock.jobShort")}
           rows={job_short}
-          canOpen={store.canOpen}
-          onOpen={open}
+          canOpen={canOpen}
+          onOpen={onOpen}
         />
         {state.as_of ? (
           <Freshness
@@ -932,122 +1152,67 @@ export function ShortageSections({
             refreshing={state.refreshing}
             timeZone={context.timeZone}
             name={name}
-            onRefresh={refresh}
+            onRefresh={onRefresh}
           />
         ) : null}
       </HomeCard>
-      <HomeCard title={t("web.home.kits.title")} span="half">
+      <HomeCard
+        title={t("web.home.kits.toPick")}
+        count={view.kits.length}
+        span="half"
+      >
         {view.kits.length > 0 ? (
-          <div className="home-list">
-            <h3>{t("web.home.kits.toPick")}</h3>
-            <ul className="home-rows">
-              {view.kits.map((kit) => {
-                const target = {
-                  kind: "pick_list",
-                  work_order_id: kit.work_order_id,
-                } as const;
-                return (
-                  <JobRow
-                    key={kit.work_order_id}
-                    rowKey={`kit:${kit.work_order_id}`}
-                    order={kit}
-                    facts={[
-                      dayLabel(kit.scheduled_day),
-                      t("web.home.kits.lines", { count: kit.lines }),
-                    ]}
-                    note={
-                      kit.short > 0
-                        ? {
-                            icon: "warning",
-                            text: t("web.home.kits.short", {
-                              count: kit.short,
-                            }),
-                          }
-                        : null
-                    }
-                    action={t("web.home.kits.pick")}
-                    onOpen={
-                      store.canOpen(target)
-                        ? () => open(target, `kit:${kit.work_order_id}`)
-                        : undefined
-                    }
-                  />
-                );
-              })}
-            </ul>
-          </div>
+          <ul className="home-rows">
+            {view.kits.map((kit) => {
+              const target = {
+                kind: "pick_list",
+                work_order_id: kit.work_order_id,
+              } as const;
+              return (
+                <WorkRow
+                  key={kit.work_order_id}
+                  rowKey={`kit:${kit.work_order_id}`}
+                  order={kit}
+                  facts={[
+                    dayLabel(kit.scheduled_day),
+                    t("web.home.kits.lines", { count: kit.lines }),
+                  ]}
+                  state={
+                    kit.short > 0
+                      ? {
+                          icon: "warning",
+                          text: t("web.home.kits.short", { count: kit.short }),
+                        }
+                      : null
+                  }
+                  action={{ text: t("web.home.kits.pick"), filled: false }}
+                  onOpen={
+                    canOpen(target)
+                      ? () => onOpen(target, `kit:${kit.work_order_id}`)
+                      : undefined
+                  }
+                />
+              );
+            })}
+          </ul>
         ) : (
           <Quiet>{t("web.home.kits.none")}</Quiet>
         )}
-        {view.receipts ? (
-          <>
-            {receipts(t("web.home.kits.receive"), view.receipts.due)}
-            {receipts(t("web.home.kits.undated"), view.receipts.undated)}
-            {view.receipts.due.length + view.receipts.undated.length === 0 ? (
-              <Quiet>{t("web.home.kits.noReceipts")}</Quiet>
-            ) : null}
-          </>
-        ) : null}
       </HomeCard>
-    </>
-  );
-}
-
-/** The site's open work, read-only. */
-export function SiteWork({
-  monitor,
-  state,
-  context,
-}: {
-  monitor: Monitor;
-  state: MonitorState;
-  context: HomeContext;
-}) {
-  const name = t("web.home.siteWork.title");
-  const { openOrder } = context;
-  const following = state.following.assigned_work;
-  const slot = state.widgets.assigned_work;
-  return (
-    <HomeCard
-      title={name}
-      count={slot.value?.data.orders.length}
-      span="full"
-      actions={
-        <Checkbox
-          isSelected={following.follows}
-          onChange={(follow) => monitor.follow("assigned_work", follow)}
+      {view.receipts ? (
+        <HomeCard
+          title={t("web.home.deliveries.title")}
+          count={view.receipts.due.length + view.receipts.undated.length}
+          span="half"
         >
-          {t("web.home.filters.follow")}
-        </Checkbox>
-      }
-    >
-      <SlotBody
-        slot={slot}
-        name={name}
-        context={context}
-        onRefresh={() => void monitor.retry("assigned_work")}
-      >
-        {({ orders }) =>
-          orders.length === 0 ? (
-            <Quiet>{t("web.home.siteWork.none")}</Quiet>
-          ) : (
-            <ul className="home-rows">
-              {orders.map((order) => (
-                <JobRow
-                  key={order.id}
-                  order={order}
-                  facts={[
-                    workOrderStatusLabels[order.status],
-                    order.scheduled_day && dayLabel(order.scheduled_day),
-                  ]}
-                  onOpen={openOrder && (() => openOrder(order.id))}
-                />
-              ))}
-            </ul>
-          )
-        }
-      </SlotBody>
-    </HomeCard>
+          {receipts(t("web.home.kits.receive"), view.receipts.due)}
+          {receipts(t("web.home.kits.undated"), view.receipts.undated)}
+          {view.receipts.due.length + view.receipts.undated.length === 0 ? (
+            <Quiet>{t("web.home.kits.noReceipts")}</Quiet>
+          ) : null}
+        </HomeCard>
+      ) : null}
+    </>
   );
 }
 

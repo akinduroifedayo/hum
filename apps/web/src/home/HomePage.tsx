@@ -94,7 +94,6 @@ import {
   homeSections,
   ownJobOf,
   type PinReport,
-  splitAttention,
 } from "./home-model.ts";
 import {
   type HomeWidgetAsk,
@@ -478,25 +477,7 @@ function Workspace({
 
   const crewView =
     state && crewHomeView({ session, monitor: state, surface: "web", now });
-  const waiting =
-    crewView?.state === "ready"
-      ? crewView.groups.flatMap((group) =>
-          group.kind === "attention" ? group.rows : [],
-        )
-      : [];
   const job = crewView?.state === "ready" ? ownJobOf(crewView.groups) : null;
-  const { reviews } = splitAttention(
-    waiting,
-    mayHere(session, "closeWorkOrders"),
-  );
-  const busyWithJob =
-    job === "running" ||
-    reviews.length > 0 ||
-    (has("my_shift") &&
-      (recordsOf(works) ?? []).some(
-        ({ status, lead_id }) =>
-          status === "in_progress" && lead_id === personId,
-      ));
 
   const customize = async () => {
     if (!editor) return;
@@ -571,7 +552,6 @@ function Workspace({
             <SiteSections
               session={session}
               personId={personId}
-              jobRunning={busyWithJob}
               visit={visit}
               context={context}
               onApproval={onApproval}
