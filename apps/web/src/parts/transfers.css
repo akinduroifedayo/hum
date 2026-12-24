@@ -3,7 +3,7 @@
   gap: var(--space-sm);
   margin-block: var(--space-md);
 }
-.stock-transfer .hum-btn {
+.stock-transfer .hum-btn:not(:where(dialog *)) {
   white-space: normal;
   height: auto;
   min-height: 44px;
