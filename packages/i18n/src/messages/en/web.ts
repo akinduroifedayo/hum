@@ -4377,6 +4377,8 @@ export const web = {
   "web.triage-copy.triageCopy.failed": "Hum couldn’t save that. Try again.",
   "web.triage-copy.triageCopy.lateNotSaved":
     "Hum didn’t save your choice on the {place} request. If it’s still waiting, try again.",
+  "web.triage-copy.triageCopy.lateGone":
+    "The {place} request isn’t at this site any more, so your choice wasn’t saved.",
   "web.triage-copy.triageCopy.railAsset": "Asset",
   "web.triage-copy.triageCopy.railPlace": "Place",
   "web.triage-copy.triageCopy.railOpenWork": "Open work on this asset",

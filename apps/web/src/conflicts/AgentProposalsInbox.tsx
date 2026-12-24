@@ -36,6 +36,7 @@ import {
   newRecordWord,
   nextAfter,
   openWord,
+  type ProposalAct,
   type ProposalPick,
   proposalKey,
   refusalOf,
@@ -278,19 +279,32 @@ export function AgentProposalsInbox({
   const refused = (
     shown: AgentProposalView,
     failure: ProposalFailure,
-    rejecting: boolean,
+    act: ProposalAct,
     say: (text: string) => void,
   ) => {
-    const refusal = refusalOf(failure, rejecting);
+    const refusal = refusalOf(failure, act);
     if (refusal.kind === "replace") {
       put(refusal.view);
       if (refusal.toast) notify(refusal.toast);
     } else if (refusal.kind === "decided")
       put(withDecided(shown, refusal.state, refusal.decided));
     else if (refusal.kind === "toast") say(refusal.text);
-    else {
-      // The list keeps the open proposal, so its own block can say why.
-      if (refusal.toast) say(refusal.toast);
+    else if (refusal.kind === "barred") {
+      put({ ...shown, may_decide: false });
+      say(refusal.text);
+      loadDetail(shown.id, true);
+    } else if (refusal.kind === "gone") {
+      notify(refusal.text);
+      if (openId.current === shown.id) leave(shown.id);
+      setQueue((was) =>
+        was.kind === "loaded"
+          ? { ...was, rows: was.rows.filter((r) => r.id !== shown.id) }
+          : was,
+      );
+      // The next read has the last word on whether it is listed.
+      closed.current.add(shown.id);
+    } else {
+      if (refusal.toast) notify(refusal.toast);
       loadDetail(shown.id, true);
     }
     reloadQueue();
@@ -303,24 +317,19 @@ export function AgentProposalsInbox({
       | { kind: "confirm"; pick: ProposalPick }
       | { kind: "reject"; reason: string },
   ): Promise<boolean> => {
-    if (busy) return false;
-    const say = (text: string) => setUnsaved({ id: shown.id, text });
-    const offlineLine = () =>
-      copy.offline(siteClock(new Date().toISOString(), timeZone));
-    if (!online) {
-      say(offlineLine());
-      return false;
-    }
+    if (busy || !online) return false;
     setBusy(true);
     setUnsaved(null);
+    const say = (text: string) => setUnsaved({ id: shown.id, text });
     const result =
       decision.kind === "confirm"
         ? await api.confirm(shown.id, confirmBody(shown, decision.pick))
         : await api.reject(shown.id, decision.reason);
     setBusy(false);
     if (!result.ok) {
-      if (result.error.error === "no_connection") say(offlineLine());
-      else refused(shown, result.error, decision.kind === "reject", say);
+      if (result.error.error === "no_connection")
+        say(copy.offline(siteClock(new Date().toISOString(), timeZone)));
+      else refused(shown, result.error, decision.kind, say);
       return false;
     }
     const made = madeRecord(result.value);
@@ -350,7 +359,7 @@ export function AgentProposalsInbox({
       reloadQueue();
       counts.current();
     } else {
-      const refusal = refusalOf(result.error);
+      const refusal = refusalOf(result.error, "undo");
       notify(
         refusal.kind === "toast"
           ? refusal.text

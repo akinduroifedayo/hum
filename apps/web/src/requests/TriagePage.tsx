@@ -337,7 +337,12 @@ export function TriagePage({
       onDecided();
       return;
     }
-    if (moved) notify(words.lateNotSaved(place));
+    if (moved)
+      notify(
+        result.error.error === "not_found"
+          ? words.lateGone(place)
+          : words.lateNotSaved(place),
+      );
     else if (result.error.error === "request_decided") {
       setOpened(null);
       setFirst(

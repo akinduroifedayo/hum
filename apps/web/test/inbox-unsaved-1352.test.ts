@@ -4,6 +4,7 @@ import type { AgentProposalView, SiteRequest } from "@hum/session";
 import { buildTree } from "@hum/session";
 import { parseConflictsView } from "../src/conflicts-api.ts";
 import { conflictsCopy as copy } from "../src/conflicts-copy.ts";
+import { triageCopy } from "../src/triage-copy.ts";
 import {
   button,
   type Drawn,
@@ -305,11 +306,12 @@ const proposal: AgentProposalView = {
 const queued = { ...proposal, fields: ["scheduled_day"] };
 
 describe("an agent proposal Hum couldn't save", () => {
+  /** `after` is what a new read of the proposal gives, or null if refused too. */
   const open = async (
     error = "no_connection",
-    after: AgentProposalView = proposal,
+    after: AgentProposalView | null = proposal,
   ) => {
-    let now = proposal;
+    let now: AgentProposalView | null = proposal;
     const failed = { ok: false, error: { error } };
     const asked: unknown[][] = [];
     const toasts: string[] = [];
@@ -320,11 +322,12 @@ describe("an agent proposal Hum couldn't save", () => {
     };
     const inbox = {
       api: {
-        queue: async () => ({ ok: true, value: { proposals: [queued] } }),
-        detail: async () => ({
+        queue: async () => ({
           ok: true,
-          value: { proposal: now, activity: [] },
+          value: { proposals: now ? [queued] : [] },
         }),
+        detail: async () =>
+          now ? { ok: true, value: { proposal: now, activity: [] } } : failed,
         confirm: answer,
         reject: answer,
         undo: never,
@@ -350,8 +353,10 @@ describe("an agent proposal Hum couldn't save", () => {
       mounted.update({ ...inbox, online: false });
       block.update(props());
     };
-    return { asked, toasts, block, props, goOffline };
+    return { asked, toasts, mounted, block, props, goOffline };
   };
+  const formOpen = (tree: unknown) =>
+    elements(tree).some((e) => nameOf(e) === "RejectProposalDialog");
 
   it("keeps an edited value typed after Save and confirm", async () => {
     const { asked, toasts, block, props } = await open();
@@ -402,42 +407,51 @@ describe("an agent proposal Hum couldn't save", () => {
       return one(block.tree(), "RejectProposalDialog").props;
     });
     assert.deepEqual(asked, []);
-    assert.match(props().problem, /connection/i);
+    const dialog = one(block.tree(), "RejectProposalDialog").props;
+    assert.match(dialog.unsaved, /connection/i);
+    // With the form away, the note in place of the buttons says it once, and
+    // it goes when the connection is back.
+    dialog.onClose();
+    assert.deepEqual(said(block.tree()), [null]);
+    block.update({ ...props(), online: true });
+    assert.deepEqual(said(block.tree()), [null]);
   });
 
-  it("closes the form and says why once the person may not decide", async () => {
-    const { block, props } = await open("role_refused", {
-      ...proposal,
-      may_decide: false,
+  for (const [what, after] of [
+    ["and a new read says so", { ...proposal, may_decide: false }],
+    ["nor read it", null],
+  ] as const)
+    it(`closes the form and says why once the person may not decide, ${what}`, async () => {
+      const { block, props } = await open("role_refused", after);
+      const { proposalsCopy } = await import("../src/agent-proposals-copy.ts");
+      button(block.tree(), proposalsCopy.reject).props.onClick();
+      const dialog = one(block.tree(), "RejectProposalDialog").props;
+      assert.equal(await dialog.onReject("Wrong machine"), false);
+      await settle();
+      block.update(props());
+      assert.equal(formOpen(block.tree()), false);
+      assert.deepEqual(said(block.tree()), [proposalsCopy.roleRefused]);
+      assert.equal(
+        elements(block.tree()).some((e) => e.props.className === "ap-foot"),
+        false,
+      );
+      // Allowed again, the form the person left behind stays away.
+      block.update({ ...props(), view: proposal });
+      assert.equal(formOpen(block.tree()), false);
     });
+
+  it("takes a proposal that's gone off the list, and says it wasn't rejected", async () => {
+    const { toasts, mounted, block } = await open("not_found", null);
     const { proposalsCopy } = await import("../src/agent-proposals-copy.ts");
     button(block.tree(), proposalsCopy.reject).props.onClick();
     const dialog = one(block.tree(), "RejectProposalDialog").props;
     assert.equal(await dialog.onReject("Wrong machine"), false);
     await settle();
-    block.update(props());
     assert.equal(
-      elements(block.tree()).some((e) => nameOf(e) === "RejectProposalDialog"),
+      elements(mounted.tree()).some((e) => nameOf(e) === "ProposalBlock"),
       false,
     );
-    assert.deepEqual(said(block.tree()), [proposalsCopy.roleRefused]);
-    // Allowed again, the form the person left behind stays away.
-    block.update({ ...props(), view: proposal });
-    assert.equal(
-      elements(block.tree()).some((e) => nameOf(e) === "RejectProposalDialog"),
-      false,
-    );
-  });
-
-  it("says a proposal that's gone wasn't rejected", async () => {
-    const { block, props } = await open("not_found");
-    const { proposalsCopy } = await import("../src/agent-proposals-copy.ts");
-    button(block.tree(), proposalsCopy.reject).props.onClick();
-    await rejectKeepsReason(one(block.tree(), "RejectProposalDialog"), () => {
-      block.update(props());
-      return one(block.tree(), "RejectProposalDialog").props;
-    });
-    assert.equal(props().problem, proposalsCopy.gone);
+    assert.deepEqual(toasts, [proposalsCopy.gone]);
   });
 });
 
@@ -447,7 +461,11 @@ describe("an agent proposal on its record's page", () => {
     let asks = 0;
     const page = {
       api: {
-        onRecord: async () => ({ ok: true, value: { proposals: [proposal] } }),
+        // Once refused, the person can't read the record's proposals either.
+        onRecord: async () =>
+          asks === 0
+            ? { ok: true, value: { proposals: [proposal] } }
+            : { ok: false, error: { error: "not_found" } },
         reject: async () => {
           asks++;
           return { ok: false, error: { error } };
@@ -474,7 +492,15 @@ describe("an agent proposal on its record's page", () => {
     mounted.update({ ...page, online });
     block.update(props());
     const dialog = one(block.tree(), "RejectProposalDialog");
-    return { proposalsCopy, toasts, props, block, dialog, asks: () => asks };
+    return {
+      proposalsCopy,
+      toasts,
+      mounted,
+      props,
+      block,
+      dialog,
+      asks: () => asks,
+    };
   };
 
   it("keeps a failed Reject open, with why inside it", async () => {
@@ -495,18 +521,41 @@ describe("an agent proposal on its record's page", () => {
       return one(block.tree(), "RejectProposalDialog").props;
     });
     assert.equal(asks(), 0);
-    assert.match(props().problem, /connection/i);
+    assert.match(
+      one(block.tree(), "RejectProposalDialog").props.unsaved,
+      /connection/i,
+    );
   });
 
-  for (const [error, why] of [
-    ["role_refused", "roleRefused"],
-    ["not_found", "gone"],
-  ] as const)
-    it(`says why in a toast, which outlives the proposal, after ${error}`, async () => {
-      const { proposalsCopy, toasts, dialog } = await onRecord(error);
-      assert.equal(await dialog.props.onReject("Wrong machine"), false);
-      assert.deepEqual(toasts, [proposalsCopy[why]]);
-    });
+  it("closes the form and says why once the person may not decide", async () => {
+    const { proposalsCopy, toasts, props, block, dialog } =
+      await onRecord("role_refused");
+    assert.equal(await dialog.props.onReject("Wrong machine"), false);
+    await settle();
+    block.update(props());
+    const shown = elements(block.tree());
+    assert.equal(
+      shown.some((e) => nameOf(e) === "RejectProposalDialog"),
+      false,
+    );
+    assert.equal(
+      shown.some((e) => e.props.className === "ap-foot"),
+      false,
+    );
+    assert.deepEqual(toasts, [proposalsCopy.roleRefused]);
+  });
+
+  it("takes a proposal that's gone away, with a toast that outlives it", async () => {
+    const { proposalsCopy, toasts, mounted, dialog } =
+      await onRecord("not_found");
+    assert.equal(await dialog.props.onReject("Wrong machine"), false);
+    await settle();
+    assert.equal(
+      elements(mounted.tree()).some((e) => nameOf(e) === "ProposalBlock"),
+      false,
+    );
+    assert.deepEqual(toasts, [proposalsCopy.gone]);
+  });
 });
 
 describe("a request's choice Hum couldn't save", () => {
@@ -658,6 +707,14 @@ describe("a request's choice Hum couldn't save", () => {
       assert.equal(toasts.length, 1);
       assert.match(toasts[0] ?? "", /Bottling hall/);
     });
+
+  it("says a late choice's request is gone", async () => {
+    const toasts = await rejectThenMove({
+      ok: false,
+      error: { error: "not_found" },
+    });
+    assert.deepEqual(toasts, [triageCopy.lateGone("Bottling hall")]);
+  });
 
   it("leaves the open request alone when a late choice is saved", async () => {
     const toasts = await rejectThenMove({

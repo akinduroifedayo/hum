@@ -510,15 +510,23 @@ describe("refused decisions", () => {
     );
   });
 
-  it("reloads when the role was removed, and says nothing was saved", () => {
+  it("says nothing was saved once the role or the proposal is gone", () => {
     assert.deepEqual(refusalOf({ error: "role_refused" }), {
-      kind: "reload",
-      toast: "Your roles here changed, so nothing was saved.",
+      kind: "barred",
+      text: "Your roles here changed, so nothing was saved.",
     });
     assert.deepEqual(refusalOf({ error: "not_found" }), {
-      kind: "reload",
-      toast: "This proposal isn’t here any more, so nothing was saved.",
+      kind: "gone",
+      text: "This proposal isn’t here any more, so nothing was saved.",
     });
+  });
+
+  it("says the choice was kept when Undo comes after that", () => {
+    for (const error of ["role_refused", "not_found"] as const)
+      assert.deepEqual(refusalOf({ error }, "undo"), {
+        kind: "reload",
+        toast: "Too late to undo: the choice was kept.",
+      });
   });
 
   it("says why when the work order's own rules refuse the values", () => {
@@ -540,7 +548,7 @@ describe("refused decisions", () => {
       { error: "no_connection" },
       { error: "server_error", status: 500 },
     ] as const)
-      assert.deepEqual(refusalOf(refusal, true), {
+      assert.deepEqual(refusalOf(refusal, "reject"), {
         kind: "toast",
         text: "Hum couldn’t reject this proposal. Your reason is still here. Try again.",
       });

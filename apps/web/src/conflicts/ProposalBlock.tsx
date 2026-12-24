@@ -487,7 +487,9 @@ export function ProposalBlock({
         )}
       </div>
 
-      <SaveProblem text={rejecting && !over ? null : problem} />
+      <SaveProblem
+        text={(rejecting && !over) || mode.kind === "offline" ? null : problem}
+      />
       {mode.kind === "decide" ? (
         <footer className="ap-foot">
           {drafts ? (
@@ -556,7 +558,9 @@ export function ProposalBlock({
       {rejecting && !over ? (
         <RejectProposalDialog
           agent={view.agent.name}
-          unsaved={problem}
+          unsaved={
+            mode.kind === "offline" ? copy.offline(offlineSince) : problem
+          }
           onClose={() => setRejecting(false)}
           onReject={onReject}
         />
