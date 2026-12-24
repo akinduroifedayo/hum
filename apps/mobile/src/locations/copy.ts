@@ -50,7 +50,6 @@ export const emptySite = {
 export const search = {
   placeholder: t("mobile.locations.copy.search.placeholder"),
   label: t("mobile.locations.copy.search.label"),
-  clear: t("mobile.locations.copy.search.clear"),
   cancel: t("mobile.locations.copy.search.cancel"),
   close: t("mobile.locations.copy.search.close"),
   everywhere: (site: string) =>

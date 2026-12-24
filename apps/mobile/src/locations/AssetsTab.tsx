@@ -13,13 +13,11 @@ import {
   labelRecordsUnder,
   type PlaceRef,
   proposalFieldLabel,
-  spokenText,
   type WorkOrder,
 } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { spacing } from "@hum/tokens";
 import {
   Fragment,
-  type ReactElement,
   type ReactNode,
   type Ref,
   useCallback,
@@ -33,7 +31,6 @@ import {
   FlatList,
   type HostInstance,
   StyleSheet,
-  TextInput,
   useWindowDimensions,
   View,
   type ViewInstance,
@@ -51,7 +48,9 @@ import {
   OptionSheet,
   SearchEmpty,
   SecondaryAction,
+  SectionTitle,
   Segments,
+  SkeletonRows,
 } from "../asset-types/ui";
 import { AssetDetails, AssetRow, assetPill } from "../assets/AssetDetails";
 import { AssetForm } from "../assets/AssetForm";
@@ -84,7 +83,13 @@ import {
   activityTabLabel,
   useRecordActivity,
 } from "../audit/ui";
-import { Note, PrimaryButton } from "../auth/ui";
+import {
+  Note,
+  PrimaryButton,
+  SearchButton,
+  SearchField,
+  TextButton,
+} from "../auth/ui";
 import { DocumentsEntry } from "../documents/DocumentsEntry";
 import { flagCopy } from "../flags/copy.ts";
 import type { LeadReport } from "../flags/tip.ts";
@@ -116,11 +121,12 @@ import {
 } from "../shell/ui";
 import {
   BackControl,
+  BarIcon,
   MoreControl,
   useArrivalFocus,
   useBackStep,
 } from "../sites/ui";
-import { Panel } from "../work-orders/blocks";
+import { CardCell, Panel } from "../work-orders/blocks";
 import {
   AssetSection,
   AssetSectionSheet,
@@ -788,7 +794,11 @@ export function AssetsTab({
         </View>
       );
   } else if (data.loading) {
-    empty = <Skeleton />;
+    empty = (
+      <View style={styles.inset}>
+        <SkeletonRows flush />
+      </View>
+    );
   } else if (siteEmpty) {
     empty = (
       <View style={[styles.centred, styles.inset]}>
@@ -1311,40 +1321,42 @@ export function AssetsTab({
             return <SectionHeader title={item.title} count={item.count} />;
           const row = item.row;
           return (
-            <ListCell first={item.first} last={item.last}>
-              {item.kind === "asset" ? (
-                <AssetRow
-                  asset={item.row}
-                  type={
-                    item.row.asset_type_id
-                      ? types.get(item.row.asset_type_id)
-                      : undefined
-                  }
-                  path={item.path}
-                  lane={assetLane}
-                  childCount={assetTree.children(row.id).length}
-                  hasLateEntry={(data.late?.("asset", row.id)?.open ?? 0) > 0}
-                  openHere={browse ? equipment.open.get(row.id) : undefined}
-                  onOpen={() => {
-                    if (browse)
-                      fromRegister.current = {
-                        id: row.id,
-                        offset: scrollY.current,
-                        site: site.id,
-                      };
-                    assets.openAsset(row.id);
-                  }}
-                />
-              ) : (
-                <LocationRow
-                  row={item.row}
-                  path={"path" in item.row ? item.row.path : null}
-                  onOpen={() => assets.open(row.id)}
-                  onMenu={mayEdit ? (y) => openMenu(row.id, y) : undefined}
-                  onMessage={onMessage}
-                />
-              )}
-            </ListCell>
+            <View style={styles.cellInset}>
+              <CardCell first={item.first} last={item.last}>
+                {item.kind === "asset" ? (
+                  <AssetRow
+                    asset={item.row}
+                    type={
+                      item.row.asset_type_id
+                        ? types.get(item.row.asset_type_id)
+                        : undefined
+                    }
+                    path={item.path}
+                    lane={assetLane}
+                    childCount={assetTree.children(row.id).length}
+                    hasLateEntry={(data.late?.("asset", row.id)?.open ?? 0) > 0}
+                    openHere={browse ? equipment.open.get(row.id) : undefined}
+                    onOpen={() => {
+                      if (browse)
+                        fromRegister.current = {
+                          id: row.id,
+                          offset: scrollY.current,
+                          site: site.id,
+                        };
+                      assets.openAsset(row.id);
+                    }}
+                  />
+                ) : (
+                  <LocationRow
+                    row={item.row}
+                    path={"path" in item.row ? item.row.path : null}
+                    onOpen={() => assets.open(row.id)}
+                    onMenu={mayEdit ? (y) => openMenu(row.id, y) : undefined}
+                    onMessage={onMessage}
+                  />
+                )}
+              </CardCell>
+            </View>
           );
         }}
       />
@@ -1713,7 +1725,7 @@ function LevelTitle({
   picture?: Omit<Parameters<typeof AssetPicture>[0], "slot" | "name">;
   onMessage: (text: string) => void;
 }) {
-  const { colors, platform, fontScale } = useShell();
+  const { colors, platform, fontScale, type } = useShell();
   const [full, setFull] = useState(false);
   const [photo, setPhoto] = useState<PhotoStatus>("loading");
   const [attempt, setAttempt] = useState(0);
@@ -1736,6 +1748,7 @@ function LevelTitle({
     <View style={styles.metaRow}>
       <HumText
         type="meta"
+        text={type.rowMeta}
         mono={header.idLine !== null}
         color={header.idLine === null ? colors.textMuted : colors.textSecondary}
       >
@@ -1764,7 +1777,11 @@ function LevelTitle({
           {idLine}
           {heading}
           {header.facts ? (
-            <HumText type="meta" color={colors.textSecondary}>
+            <HumText
+              type="meta"
+              text={type.status}
+              color={colors.textSecondary}
+            >
               {header.facts}
             </HumText>
           ) : null}
@@ -1808,6 +1825,7 @@ function LevelTitle({
         >
           <HumText
             type="body"
+            text={type.status}
             color={colors.textSecondary}
             // A deep path truncates at every size; pressing it shows the full path.
             lines={full ? undefined : { normal: 2, large: 2 }}
@@ -1833,53 +1851,23 @@ function SearchBox({
   onPress: () => void;
   scan?: () => void;
 }) {
-  const { colors, platform, scheme } = useShell();
-  const ios = platform === "ios";
   return (
-    <View style={styles.searchTools}>
-      <Press
-        label={searchCopy.label}
-        role="search"
-        onPress={onPress}
-        style={[
-          styles.searchBox,
-          styles.fill,
-          {
-            minHeight: ios ? 44 : 52,
-            borderRadius: ios ? radius.md : radius.pill,
-            backgroundColor:
-              scheme === "dark" ? colors.surfaceElevated : colors.hairline,
-          },
-        ]}
-      >
-        <Icon name="search" size={ios ? 18 : 22} color={colors.textSecondary} />
-        <HumText
-          type="body-large"
-          color={colors.textMuted}
-          style={styles.shrink}
-        >
-          {searchCopy.placeholder}
-        </HumText>
-      </Press>
+    <View style={styles.searchRow}>
+      <View style={styles.fill}>
+        <SearchButton
+          label={searchCopy.label}
+          placeholder={searchCopy.placeholder}
+          onPress={onPress}
+        />
+      </View>
       {scan ? (
-        <Press
-          label={labelCopy.scan}
-          onPress={scan}
-          style={[
-            styles.square,
-            {
-              width: touchTarget[platform].size,
-              height: touchTarget[platform].size,
-            },
-          ]}
-        >
-          <Icon name="scan" size={24} color={colors.textPrimary} />
-        </Press>
+        <BarIcon label={labelCopy.scan} icon="scan" onPress={scan} />
       ) : null}
     </View>
   );
 }
 
+/** Search's own bar: Cancel after the field on iPhone, back before it on Android. */
 function SearchBar({
   query,
   onChange,
@@ -1889,104 +1877,46 @@ function SearchBar({
   onChange: (query: string) => void;
   onClose: () => void;
 }) {
-  const { colors, platform, scheme, fontScale } = useShell();
-  const ios = platform === "ios";
-  const target = touchTarget[platform].size;
-  const input = (
-    <TextInput
-      value={query}
-      onChangeText={onChange}
-      autoFocus
-      autoCorrect={false}
-      spellCheck={false}
-      returnKeyType="search"
-      accessibilityLabel={spokenText(searchCopy.label)}
-      placeholder={searchCopy.placeholder}
-      placeholderTextColor={colors.textMuted}
-      selectionColor={colors.focus}
-      style={[
-        styles.searchInput,
-        { color: colors.textPrimary, fontSize: (ios ? 17 : 16) * fontScale },
-      ]}
-    />
-  );
-  const clear =
-    query === "" ? null : (
-      <Press
-        label={searchCopy.clear}
-        onPress={() => onChange("")}
-        style={[styles.square, { width: target, height: target }]}
-      >
-        <Icon name="close" size={20} color={colors.textSecondary} />
-      </Press>
-    );
-  if (ios)
-    return (
-      <View style={[styles.header, styles.iosSearchRow]}>
-        <View
-          style={[
-            styles.searchBox,
-            styles.fill,
-            {
-              minHeight: 40,
-              borderRadius: radius.md,
-              paddingRight: 0,
-              backgroundColor:
-                scheme === "dark" ? colors.surfaceElevated : colors.hairline,
-            },
-          ]}
-        >
-          <Icon name="search" size={18} color={colors.textSecondary} />
-          {input}
-          {clear}
-        </View>
-        <Press
-          label={searchCopy.cancel}
-          onPress={onClose}
-          style={{ minHeight: target, justifyContent: "center" }}
-        >
-          <HumText type="body-large" color={colors.textPrimary} maxScale={1}>
-            {searchCopy.cancel}
-          </HumText>
-        </Press>
-      </View>
-    );
+  const ios = useShell().platform === "ios";
   return (
-    <View
-      style={[
-        styles.androidSearchBar,
-        {
-          backgroundColor:
-            scheme === "dark" ? colors.surface : colors.surfaceSubtle,
-          borderBottomColor: colors.hairline,
-        },
-      ]}
-    >
-      <Press
-        label={searchCopy.close}
-        onPress={onClose}
-        style={[styles.square, { width: target, height: target }]}
-      >
-        <Icon name="arrow-left" color={colors.textPrimary} />
-      </Press>
-      {input}
-      {clear}
+    <View style={[styles.searchRow, styles.searchBar]}>
+      {ios ? null : (
+        <BarIcon label={searchCopy.close} icon="arrow-left" onPress={onClose} />
+      )}
+      <View style={styles.fill}>
+        <SearchField
+          label={searchCopy.label}
+          placeholder={searchCopy.placeholder}
+          value={query}
+          onChangeText={onChange}
+          autoFocus
+        />
+      </View>
+      {ios ? (
+        <TextButton label={searchCopy.cancel} align="row" onPress={onClose} />
+      ) : null}
     </View>
   );
 }
 
 function Searching({ site }: { site: string }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   return (
     <View style={styles.searching}>
       <Icon name="pin" size={16} color={colors.textSecondary} />
-      <HumText type="meta" color={colors.textSecondary} style={styles.shrink}>
+      <HumText
+        type="meta"
+        text={type.rowMeta}
+        color={colors.textSecondary}
+        style={styles.shrink}
+      >
         {searchCopy.everywhere(site)}
       </HumText>
     </View>
   );
 }
 
+/** The name over a group of the long list, where a `Section` can't hold its rows. */
 export function SectionHeader({
   title,
   count,
@@ -1995,156 +1925,24 @@ export function SectionHeader({
   /** Left off until it is known. */
   count?: number;
 }) {
-  const { colors, platform } = useShell();
   return (
-    <View
-      style={[
-        styles.section,
-        platform === "ios" ? styles.iosSection : styles.androidSection,
-      ]}
-    >
-      <HumText
-        type="meta"
-        color={colors.textSecondary}
-        accessibilityRole="header"
-        style={[styles.strong, styles.shrink]}
-      >
-        {title}
-      </HumText>
-      {/* Secondary, not muted: the root's first section can sit in the
-          wash's top 150pt (DESIGN.md "Pass 2 look › Wash"). */}
-      {count === undefined ? null : (
-        <HumText type="meta" mono color={colors.textSecondary}>
-          {count.toLocaleString("en-US")}
-        </HumText>
-      )}
-    </View>
-  );
-}
-
-function ListCell({
-  first,
-  last,
-  children,
-}: {
-  first: boolean;
-  last: boolean;
-  children: ReactNode;
-}) {
-  const { colors, platform, scheme } = useShell();
-  const ios = platform === "ios";
-  return (
-    <View
-      style={[
-        ios ? styles.cellInset : null,
-        {
-          backgroundColor: colors.surface,
-          borderColor:
-            ios && scheme === "light" ? "transparent" : colors.hairline,
-          borderTopWidth: first ? StyleSheet.hairlineWidth : 0,
-          borderBottomWidth: last ? StyleSheet.hairlineWidth : 0,
-          borderLeftWidth: ios ? StyleSheet.hairlineWidth : 0,
-          borderRightWidth: ios ? StyleSheet.hairlineWidth : 0,
-        },
-        first && ios && styles.cellTop,
-        last && ios && styles.cellBottom,
-      ]}
-    >
-      {first ? null : (
-        <View
-          style={[
-            styles.divider,
-            { backgroundColor: colors.hairline },
-            ios && styles.dividerInset,
-          ]}
-        />
-      )}
-      {children}
-    </View>
-  );
-}
-
-/** iOS: an inset grouped card. Android: full-width rows on the surface. */
-function RowGroup({ children }: { children: ReactElement[] }) {
-  const { colors, platform, scheme } = useShell();
-  const ios = platform === "ios";
-  return (
-    <View
-      style={[
-        ios ? styles.iosGroup : styles.androidGroup,
-        {
-          backgroundColor: colors.surface,
-          borderColor:
-            ios && scheme !== "dark" ? "transparent" : colors.hairline,
-        },
-      ]}
-    >
-      {children.map((child, i) => (
-        <Fragment key={child.key}>
-          {i > 0 ? (
-            <View
-              style={[
-                styles.divider,
-                { backgroundColor: colors.hairline },
-                ios ? styles.dividerInset : null,
-              ]}
-            />
-          ) : null}
-          {child}
-        </Fragment>
-      ))}
+    <View style={styles.section}>
+      <SectionTitle title={title} count={count} />
     </View>
   );
 }
 
 function EmptyLevel({ text }: { text: string }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   return (
-    <HumText type="body" color={colors.textSecondary} style={styles.note}>
+    <HumText
+      type="body"
+      text={type.status}
+      color={colors.textSecondary}
+      style={styles.inset}
+    >
       {text}
     </HumText>
-  );
-}
-
-/** First download: geometry-matched rows, static (DESIGN.md: skeletons never pulse). */
-function Skeleton() {
-  const { colors, platform } = useShell();
-  const fill = colors.skeleton;
-  const bar = (width: number | `${number}%`, height = 12) => (
-    <View
-      style={{ width, height, borderRadius: radius.sm, backgroundColor: fill }}
-    />
-  );
-  const widths = ["40%", "52%", "60%", "46%"] as const;
-  return (
-    <View
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={{ gap: spacing.md }}
-    >
-      <View style={styles.iosSection}>{bar(72, 10)}</View>
-      <RowGroup>
-        {widths.map((w) => (
-          <View
-            key={w}
-            style={[
-              styles.row,
-              {
-                minHeight: platform === "ios" ? 60 : 72,
-                paddingHorizontal: spacing.lg,
-              },
-            ]}
-          >
-            {bar(22, 22)}
-            <View style={[styles.rowText, { gap: spacing.sm }]}>
-              {bar(w)}
-              {bar(64, 10)}
-            </View>
-            {bar(24)}
-          </View>
-        ))}
-      </RowGroup>
-    </View>
   );
 }
 
@@ -2198,15 +1996,7 @@ const styles = StyleSheet.create({
   titleMark: { gap: spacing.unit },
   empty: { paddingTop: spacing.md },
   footer: { gap: spacing.md, paddingTop: spacing.lg },
-  cellInset: { marginHorizontal: screenMargin, overflow: "hidden" },
-  cellTop: {
-    borderTopLeftRadius: radius.sheet,
-    borderTopRightRadius: radius.sheet,
-  },
-  cellBottom: {
-    borderBottomLeftRadius: radius.sheet,
-    borderBottomRightRadius: radius.sheet,
-  },
+  cellInset: { marginHorizontal: screenMargin },
   header: { paddingHorizontal: screenMargin, gap: spacing.unit },
   topRow: { ...backBar.row, marginBottom: spacing.sm },
   topRowFill: backBar.fill,
@@ -2224,68 +2014,22 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     paddingVertical: spacing.unit,
   },
-  searchTools: {
+  searchRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.sm,
-    marginHorizontal: screenMargin,
+    paddingHorizontal: screenMargin,
   },
-  searchBox: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-  },
-  searchInput: { flex: 1, paddingVertical: spacing.sm },
-  iosSearchRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    paddingBottom: spacing.sm,
-  },
-  androidSearchBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.unit,
-    minHeight: 64,
-    paddingHorizontal: spacing.unit,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  square: { alignItems: "center", justifyContent: "center" },
+  searchBar: { paddingBottom: spacing.sm },
   searching: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.sm,
-    paddingHorizontal: screenMargin + spacing.unit,
+    paddingHorizontal: screenMargin,
   },
   section: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: spacing.md,
+    paddingHorizontal: screenMargin,
     marginTop: spacing.sm,
     marginBottom: spacing.sm,
   },
-  iosSection: { paddingHorizontal: screenMargin + spacing.lg },
-  androidSection: { paddingHorizontal: screenMargin },
-  iosGroup: {
-    marginHorizontal: screenMargin,
-    borderRadius: radius.sheet,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: "hidden",
-  },
-  androidGroup: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  divider: { height: StyleSheet.hairlineWidth },
-  dividerInset: { marginLeft: spacing.lg + 22 + spacing.md },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    paddingVertical: spacing.md,
-  },
-  rowText: { flex: 1, gap: 2 },
-  note: { paddingHorizontal: screenMargin + spacing.unit },
 });

@@ -23,18 +23,22 @@ import { PrimaryButton, TextButton } from "../auth/ui";
 import { useBottomInset, useTopInset } from "../shell/frame";
 import { HumText, useShell } from "../shell/ui";
 import { BarButton, ScreenBar } from "../sites/ui";
+import { StatusLine } from "../work-orders/blocks";
 
 export interface DowntimeActions {
   record: (input: NewAssetDowntime) => void;
   change: (id: string, command: DowntimeCommand) => void;
 }
 
+/** The machine isn't running: the icon and word in the late colour. */
 export function StoppedSignal() {
-  const { colors } = useShell();
   return (
-    <HumText type="meta" color={colors.redlineText}>
-      {t("mobile.assets.DowntimePanel.StoppedSignal")}
-    </HumText>
+    <StatusLine
+      size="row"
+      icon="alert"
+      label={t("mobile.assets.AssetDetails.AssetRow.label")}
+      color={useShell().colors.redlineText}
+    />
   );
 }
 

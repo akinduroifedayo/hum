@@ -18,7 +18,6 @@ const SEARCH = [
   ["assets/AndroidMovePicker.tsx", "words.findPlace"],
   ["assets/Lifecycle.tsx", "words.findPlace"],
   ["labels/ScanScreen.tsx", "words.code"],
-  ["locations/AssetsTab.tsx", "searchCopy.label"],
   [
     "parts/StockScreen.tsx",
     "showCounts ? shelf.search : words.searchPlaceholder",
@@ -42,7 +41,7 @@ function fields(file: string) {
       ts.isJsxSelfClosingElement(n) &&
       /^(TextInput|Field|SearchField|StepInput)$/.test(n.tagName.getText())
     ) {
-      const props: Record<string, string> = {};
+      const props: Record<string, string> = { tag: n.tagName.getText() };
       for (const p of n.attributes.properties)
         if (ts.isJsxAttribute(p))
           props[p.name.getText()] = (
@@ -117,14 +116,19 @@ describe("spelling in search fields (A4)", () => {
 
   it("is off in a flag's asset search, and not in the flag's own fields", () => {
     const all = fields("flags/FlagsScreen.tsx");
+    // A shared search box turns it off by itself, so it takes no prop.
     const drawn = fields("work-orders/step-blocks.tsx").find(
       (f) => named(f) === "label" && "spellCheck" in f,
     );
     assert.equal(drawn?.autoCorrect, "plain || search ? false : undefined");
     assert.equal(drawn?.spellCheck, "search ? false : undefined");
-    assert.deepEqual(all.filter((f) => f.search).map(named), [
-      "words.attachSearch(data.siteName)",
+    assert.deepEqual(all.filter((f) => f.tag === "SearchField").map(named), [
+      "search",
     ]);
+    assert.deepEqual(
+      all.filter((f) => "spellCheck" in f || "autoCorrect" in f),
+      [],
+    );
   });
 
   it("is off in a picker that only finds, not one that keeps what's typed", () => {

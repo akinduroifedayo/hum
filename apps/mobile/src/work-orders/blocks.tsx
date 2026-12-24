@@ -138,6 +138,34 @@ export function Panel({
 }
 
 /**
+ * One cell of a `Panel` too long to draw at once: a virtualised list gives
+ * each row its part of the card's outline, and the line under it.
+ */
+export function CardCell({
+  first,
+  last,
+  children,
+}: {
+  first: boolean;
+  last: boolean;
+  children: ReactNode;
+}) {
+  const { colors } = useShell();
+  return (
+    <View
+      style={[
+        styles.cell,
+        first && styles.cellFirst,
+        last && styles.cellLast,
+        { backgroundColor: colors.surface, borderColor: colors.hairline },
+      ]}
+    >
+      {children}
+    </View>
+  );
+}
+
+/**
  * What a screen tells the person: the icon and title in their tone, the
  * sentence and today's action, in a card with a line and no fill.
  */
@@ -273,6 +301,7 @@ export function PanelRow({
  */
 export function ListRow({
   leading,
+  beside,
   title,
   titleLines = 1,
   quiet = false,
@@ -289,6 +318,8 @@ export function ListRow({
 }: {
   /** Stands in a `rowMark` square before the words; a site's code may be wider. */
   leading?: ReactNode;
+  /** A mark with a press of its own, as a photo that opens: before the row's. */
+  beside?: ReactNode;
   title: string;
   /** A request's title may take two lines; every other name takes one. */
   titleLines?: 1 | 2;
@@ -317,6 +348,7 @@ export function ListRow({
   const row = [
     styles.listRow,
     { minHeight: phoneSizes.fact.tappable[platform] },
+    beside && !large ? styles.besideWords : null,
   ];
   const body = (
     <>
@@ -326,7 +358,7 @@ export function ListRow({
           style={[
             styles.listWords,
             large ? null : styles.fill,
-            leading && !large ? { minHeight: rowMark } : null,
+            (leading || beside) && !large ? { minHeight: rowMark } : null,
           ]}
         >
           <View style={large ? styles.listStack : styles.titleLine}>
@@ -390,8 +422,8 @@ export function ListRow({
       ) : null}
     </>
   );
-  if (!onPress && !onLongPress)
-    return (
+  const words =
+    !onPress && !onLongPress ? (
       <View
         accessible
         accessibilityRole="text"
@@ -400,19 +432,27 @@ export function ListRow({
       >
         {body}
       </View>
+    ) : (
+      <Press
+        label={label}
+        hint={hint}
+        onPress={onPress}
+        onLongPress={onLongPress}
+        actions={actions}
+        style={row}
+        pressedStyle={{ backgroundColor: colors.surfaceElevated }}
+      >
+        {body}
+      </Press>
     );
+  if (!beside) return words;
   return (
-    <Press
-      label={label}
-      hint={hint}
-      onPress={onPress}
-      onLongPress={onLongPress}
-      actions={actions}
-      style={row}
-      pressedStyle={{ backgroundColor: colors.surfaceElevated }}
-    >
-      {body}
-    </Press>
+    <View style={large ? null : styles.besideRow}>
+      <View style={[styles.mark, styles.beside, large && styles.besideAbove]}>
+        {beside}
+      </View>
+      {words}
+    </View>
   );
 }
 
@@ -465,6 +505,21 @@ const styles = StyleSheet.create({
     borderRadius: phoneSizes.card.radius,
     borderWidth: 1,
     overflow: "hidden",
+  },
+  cell: {
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderBottomWidth: 1,
+    overflow: "hidden",
+  },
+  cellFirst: {
+    borderTopWidth: 1,
+    borderTopLeftRadius: phoneSizes.card.radius,
+    borderTopRightRadius: phoneSizes.card.radius,
+  },
+  cellLast: {
+    borderBottomLeftRadius: phoneSizes.card.radius,
+    borderBottomRightRadius: phoneSizes.card.radius,
   },
   lead: {
     borderRadius: phoneSizes.panel.radius,
@@ -522,6 +577,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  besideRow: { flexDirection: "row", alignItems: "center" },
+  beside: { marginLeft: phoneSizes.panel.padding },
+  besideAbove: {
+    alignSelf: "flex-start",
+    marginTop: phoneSizes.row.paddingVertical,
+  },
+  besideWords: { flex: 1, paddingLeft: spacing.md },
   titleLine: { flexDirection: "row", alignItems: "baseline", gap: spacing.md },
   figure: { flexShrink: 0 },
   secondLine: {

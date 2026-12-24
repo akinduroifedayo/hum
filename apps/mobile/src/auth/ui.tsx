@@ -824,6 +824,47 @@ export function SearchField({
   );
 }
 
+/** The same box over a list that is searched on its own page: a press opens it. */
+export function SearchButton({
+  label,
+  placeholder,
+  onPress,
+}: {
+  label: string;
+  placeholder: string;
+  onPress: () => void;
+}) {
+  const { colors, platform, type } = useShell();
+  const { borderWidth, ...box } = fieldBox(colors, platform, {});
+  return (
+    <Press
+      label={label}
+      role="search"
+      onPress={onPress}
+      style={[
+        styles.box,
+        styles.searchButton,
+        box,
+        {
+          borderWidth,
+          minHeight: touchTarget[platform].size,
+          paddingHorizontal: spacing.md - borderWidth,
+        },
+      ]}
+    >
+      <Icon name="search" size={18} color={colors.textSecondary} />
+      <HumText
+        type="body-large"
+        text={type.fact}
+        color={colors.textMuted}
+        style={styles.shrink}
+      >
+        {placeholder}
+      </HumText>
+    </Press>
+  );
+}
+
 /** A field that opens a list. */
 export function ChoiceField({
   ref,
@@ -1076,6 +1117,7 @@ const styles = StyleSheet.create({
   input: { flex: 1, minWidth: 0, alignSelf: "stretch" },
   unit: { flexShrink: 1, maxWidth: "50%", fontVariant: ["tabular-nums"] },
   clear: { alignItems: "center", justifyContent: "center" },
+  searchButton: { gap: spacing.sm, paddingVertical: spacing.sm },
   choice: { gap: spacing.sm },
   equal: { flexDirection: "row", gap: spacing.sm },
   equalStacked: { flexDirection: "column" },

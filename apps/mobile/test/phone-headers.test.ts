@@ -428,6 +428,7 @@ describe("one phone sheet header (#655)", () => {
       "labels/EditCode.tsx", // a close control on both platforms
       "assets/MainPhotoScreen.tsx", // Done, held while a photo uploads
       "people/PersonAdded.tsx", // iOS confirms with Done at the end
+      "flags/FlagsScreen.tsx", // Back between its steps, a close on the first
     ]);
     const problems: string[] = [];
     for (const file of screens()) {

@@ -637,7 +637,6 @@ export const mobile = {
     "Connection needed to keep the photo.",
   "mobile.assets.AssetForm.AssetForm": " · Connection needed",
   "mobile.assets.AssetForm.AssetForm.2": "Keep this photo on the asset{value}",
-  "mobile.assets.DowntimePanel.StoppedSignal": "● Stopped",
   "mobile.cost.CostReadout.loading": "Loading cost…",
   "mobile.cost.CostReadout.offline": "Cost needs a connection.",
   "mobile.cost.CostReadout.denied": "Cost isn’t available to you here.",
@@ -1651,10 +1650,6 @@ export const mobile = {
     "From asset type {name}",
   "mobile.documents.work-order-documents.technicalGroupTitle.3":
     "From location {name}",
-  "mobile.flags.FlagsScreen.SyncNote.text": "Needs review",
-  "mobile.flags.FlagsScreen.SyncNote.text.2": "Saved on device",
-  "mobile.flags.FlagsScreen.SyncNote.text.3": "Uploading",
-  "mobile.flags.FlagsScreen.SyncNote.text.4": "Queued",
   "mobile.flags.FlagsScreen.AddForm.add":
     "Check {name} before adding the asset.",
   "mobile.flags.FlagsScreen.AddForm.add.2": "Check the asset fields.",
@@ -2203,7 +2198,6 @@ export const mobile = {
   "mobile.locations.copy.search.placeholder": "Find location, asset or code",
   "mobile.locations.copy.search.label":
     "Find a location or asset by name or code",
-  "mobile.locations.copy.search.clear": "Clear search",
   "mobile.locations.copy.search.cancel": "Cancel",
   "mobile.locations.copy.search.close": "Close search",
   "mobile.locations.copy.search.everywhere": "Searching all of {site}",
