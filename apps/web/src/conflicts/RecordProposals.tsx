@@ -81,6 +81,10 @@ export function RecordProposals({
 }) {
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [busy, setBusy] = useState(false);
+  /** Why a proposal's last decision wasn't saved. */
+  const [unsaved, setUnsaved] = useState<{ id: string; text: string } | null>(
+    null,
+  );
   const changed = useRef(onChanged);
   changed.current = onChanged;
   const countsChanged = useRef(onCountsChanged);
@@ -145,6 +149,7 @@ export function RecordProposals({
     view: AgentProposalView,
     failure: ProposalFailure,
     rejecting = false,
+    say: (text: string) => void = notify,
   ) => {
     const refusal = refusalOf(failure, rejecting);
     if (refusal.kind === "replace") {
@@ -152,7 +157,7 @@ export function RecordProposals({
       if (refusal.toast) notify(refusal.toast);
     } else if (refusal.kind === "decided")
       put(withDecided(view, refusal.state, refusal.decided));
-    else if (refusal.kind === "toast") notify(refusal.text);
+    else if (refusal.kind === "toast") say(refusal.text);
     else if (refusal.toast) notify(refusal.toast);
     reload();
     changed.current();
@@ -167,14 +172,16 @@ export function RecordProposals({
   ): Promise<boolean> => {
     if (busy || !online) return false;
     setBusy(true);
+    setUnsaved(null);
+    const say = (text: string) => setUnsaved({ id: view.id, text });
     const result =
       decision.kind === "confirm"
         ? await api.confirm(view.id, confirmBody(view, decision.pick))
         : await api.reject(view.id, decision.reason);
     setBusy(false);
     if (!result.ok) {
-      if (result.error.error === "no_connection") notify(offlineLine());
-      else refused(view, result.error, decision.kind === "reject");
+      if (result.error.error === "no_connection") say(offlineLine());
+      else refused(view, result.error, decision.kind === "reject", say);
       return false;
     }
     put(result.value.proposal);
@@ -247,6 +254,7 @@ export function RecordProposals({
           offlineSince={since}
           timeZone={timeZone}
           busy={busy}
+          problem={unsaved?.id === view.id ? unsaved.text : null}
           options={options}
           orders={orders}
           onConfirm={(pick) => decide(view, { kind: "confirm", pick })}

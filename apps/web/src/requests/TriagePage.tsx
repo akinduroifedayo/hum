@@ -73,6 +73,8 @@ import {
   historyOn,
   keyAction,
   mergeTargets,
+  type OpenedForm,
+  openForm,
   openWorkOn,
   placeName,
   priorityLines,
@@ -80,6 +82,7 @@ import {
   rejectError,
   searchRequests,
   type TriageAsset,
+  type TriageForm,
   type TriagePlace,
   waitingOn,
   withStarter,
@@ -170,7 +173,7 @@ export function BoardSwitch({
   );
 }
 
-type Panel = "approve" | "merge" | "reject" | null;
+type Panel = TriageForm | null;
 
 export interface TriagePageProps {
   initialRequestId?: string | null;
@@ -251,7 +254,7 @@ export function TriagePage({
   const [query, setQuery] = useState("");
   const [likelyOnly, setLikelyOnly] = useState(false);
   const [selected, setSelected] = useState(initialRequestId);
-  const [panel, setPanel] = useState<Panel>(null);
+  const [opened, setOpened] = useState<OpenedForm | null>(null);
   const [first, setFirst] = useState<TriageResult | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -283,6 +286,8 @@ export function TriagePage({
       : shown[0]);
   const current = request ?? null;
   const suggestion = current ? suggestions[current.id] : null;
+  const pending = current?.state === "sent" && !first;
+  const panel = openForm(opened, current);
 
   useEffect(() => {
     if (selected === null && shown[0]) setSelected(shown[0].id);
@@ -290,7 +295,7 @@ export function TriagePage({
 
   const choose = (id: string) => {
     setSelected(id);
-    setPanel(null);
+    setOpened(null);
     setProblem(null);
     setFirst(null);
     if (compact) drawer.onClose();
@@ -310,14 +315,14 @@ export function TriagePage({
     sending.current = false;
     setBusy(false);
     if (result.ok) {
-      setPanel(null);
+      setOpened(null);
       notify(decisionToast(result.value, place), true);
       setSelected(following?.id ?? null);
       onDecided();
       return;
     }
     if (result.error.error === "request_decided") {
-      setPanel(null);
+      setOpened(null);
       setFirst(
         result.error.current ?? {
           request: { ...current, decided_by_name: null },
@@ -357,7 +362,7 @@ export function TriagePage({
         if (to) choose(to.id);
         return;
       }
-      if (current?.state === "sent" && !first) setPanel(action);
+      if (pending && action !== panel) showPanel(action);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -512,10 +517,9 @@ export function TriagePage({
   ) : null;
 
   const showPanel = (next: Panel) => {
-    setPanel(next);
+    setOpened(next && current ? { form: next, request: current.id } : null);
     setProblem(null);
   };
-  const pending = current?.state === "sent" && !first;
   const showingRequest = list.kind !== "loading" && current !== null && !first;
   const problemNote = problem ? (
     <div className="wo-note is-redline" role="alert">
@@ -523,7 +527,6 @@ export function TriagePage({
       <p>{problem}</p>
     </div>
   ) : null;
-  const problemInPanel = showingRequest && panel !== null;
   const rejectAction = (
     <button
       type="button"
@@ -657,7 +660,7 @@ export function TriagePage({
               ) : null}
             </div>
           ) : null}
-          {problemInPanel ? null : problemNote}
+          {panel ? null : problemNote}
           {list.kind === "loading" ? (
             <TriageLoading />
           ) : showingRequest ? (
@@ -681,7 +684,7 @@ export function TriagePage({
               }
               place={locationLine(current.location_id, placeById)}
               readAddress={readAddress}
-              problem={problemInPanel ? problemNote : null}
+              problem={panel ? problemNote : null}
               placeShort={placeName(current, assetById, placeById)}
               proposals={proposals?.(
                 current,
