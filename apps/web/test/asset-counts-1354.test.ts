@@ -98,9 +98,10 @@ const opened = (selected: string | null, view: unknown) => {
   return { sheet, inside: mount(inside.type as never, inside.props).tree() };
 };
 
-const page = globalThis as { window?: unknown };
+const page = globalThis as { window?: unknown; matchMedia?: unknown };
 const had = "window" in page;
 before(() => {
+  page.matchMedia = () => ({ matches: false });
   if (!had)
     page.window = {
       innerWidth: 1440,
@@ -110,6 +111,7 @@ before(() => {
 });
 afterEach(unmountAll);
 after(() => {
+  delete page.matchMedia;
   if (!had) delete page.window;
 });
 
