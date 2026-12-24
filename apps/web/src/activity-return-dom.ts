@@ -207,20 +207,6 @@ export function placeHead(head: HTMLElement) {
   focusActivityHeading(head);
 }
 
-/**
- * Selects a work order's `Activity · N` tab before the page paints. The
- * tab's state lives in WorkOrdersPage (Lane B, #881), which a return can't
- * set; pressing the tab is what the reader would do.
- */
-export function selectWorkOrderActivityTab() {
-  const tabs = document.querySelectorAll<HTMLElement>(
-    '.wo-rail-in-page .rail-tabs [role="radio"], .wo-rail-in-sheet .rail-tabs [role="radio"]',
-  );
-  const activity = tabs[1];
-  if (activity && activity.getAttribute("aria-checked") !== "true")
-    activity.click();
-}
-
 const FOCUSABLE =
   'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])';
 

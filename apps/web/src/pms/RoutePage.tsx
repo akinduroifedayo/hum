@@ -19,7 +19,7 @@ import { type ReactNode, useRef, useState } from "react";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
 import { switchedText } from "../pm-meter-copy.ts";
 import { hoursText, intervalText, toleranceText } from "../pms-copy.ts";
-import { pmDayText, pmOrderLate, routeDetailView } from "../pms-model.ts";
+import { pmDayText, routeDetailView } from "../pms-model.ts";
 import {
   checkpointsText,
   routeDueDayText,
@@ -305,10 +305,7 @@ function RouteReadout({
   const done = open?.progress ? routeDoneOf(open.progress) : null;
   // A route is late for the checkpoints still to do, not for its open order.
   const late =
-    open !== null &&
-    !paused &&
-    (done === null || done.done < done.of) &&
-    pmOrderLate(open, { today });
+    open?.late === true && !paused && (done === null || done.done < done.of);
   return (
     <PmFigures>
       <PmFigure label={t("web.routes.nextDue")}>

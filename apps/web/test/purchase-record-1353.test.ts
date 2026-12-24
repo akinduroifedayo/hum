@@ -46,6 +46,8 @@ const other = request(OTHER, "PR-0011", "Example Seal Supply");
 let sent: { method: string; path: string }[] = [];
 let record: { status: number; body?: unknown };
 let list: { status: number; rows?: unknown[] };
+/** The page shows the list or a record, not both. */
+let oneColumn = false;
 
 const before = {
   document: globalThis.document,
@@ -54,6 +56,7 @@ const before = {
 };
 beforeEach(() => {
   sent = [];
+  oneColumn = false;
   record = { status: 200, body: { request: wanted } };
   list = { status: 200, rows: [wanted, other] };
   Object.assign(globalThis, {
@@ -66,7 +69,7 @@ beforeEach(() => {
       body: null,
     },
     matchMedia: () => ({
-      matches: false,
+      matches: oneColumn,
       addEventListener() {},
       removeEventListener() {},
     }),
@@ -191,6 +194,7 @@ describe("A purchase opened by its own link (#1353)", () => {
   it("offers no command for a record that did not load, from any way back to it", async () => {
     record = { status: 500 };
     list.rows = [wanted];
+    oneColumn = true;
     const page = await open();
     assert.deepEqual(page.alert(), ["This purchase didn’t load."]);
     assert.deepEqual(page.commands(), []);
@@ -234,9 +238,12 @@ describe("A purchase opened by its own link (#1353)", () => {
     const reader = await open({ prepare: false });
     assert.equal(reader.parts("Checkbox").length, 0);
     const page = await open();
-    page.parts("Checkbox")[0]?.onChange(true);
+    // The purchase that didn't load has no tick box, so only the other has one.
+    const ticks = page.parts("Checkbox");
+    assert.equal(ticks.length, 1);
+    ticks[0]?.onChange(true);
     await page.press("Combine requests · 1");
-    // The record still doesn't load, so there is nothing to send.
+    // Neither loads when it is asked for again, so there is nothing to send.
     const [pane] = page.parts("LivePurchaseAllocations");
     assert.deepEqual(pane?.sources, []);
     assert.equal(pane?.loading, false);

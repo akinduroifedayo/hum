@@ -105,7 +105,6 @@ import {
   pmDueOf,
   pmFailure,
   pmListAsset,
-  pmOrderLate,
   pmRangeText,
   pmRowView,
   pmWeekRange,
@@ -1015,13 +1014,7 @@ function PmRecord({
       reading: pointFormat(today, cycleUnit(view.last)).reading,
     });
   const openText = detail.open ? pmOpenOrderText(detail.open, points) : null;
-  const late =
-    detail.open !== null &&
-    view.state !== "paused" &&
-    pmOrderLate(detail.open, {
-      today,
-      reading: pm.meter?.last_confirmed?.value,
-    });
+  const late = detail.open?.late === true && view.state !== "paused";
   const openLine = late ? "pm-meta is-late" : "pm-meta";
   const mayEdit = pms.may.build && pms.online && view.state !== "ended";
   const maySkip = pms.may.skip && pms.online && target !== null;

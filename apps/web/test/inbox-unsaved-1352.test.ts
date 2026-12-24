@@ -36,6 +36,7 @@ const never = () => new Promise(noop);
 const press = () => ({ preventDefault: noop });
 
 const page = globalThis as {
+  CSS?: unknown;
   document?: unknown;
   requestAnimationFrame?: unknown;
 };
@@ -45,10 +46,13 @@ before(() => {
     visibilityState: "visible",
     addEventListener: noop,
     removeEventListener: noop,
+    querySelector: () => null,
   };
+  page.CSS = { escape: (text: string) => text };
 });
 afterEach(unmountAll);
 after(() => {
+  delete page.CSS;
   delete page.document;
   delete page.requestAnimationFrame;
 });
@@ -491,8 +495,10 @@ describe("an agent proposal answered late", () => {
     const { proposalsCopy } = await import("../src/agent-proposals-copy.ts");
     const toasts: string[] = [];
     const reads: string[] = [];
+    let counts = 0;
     let answer: (answer: unknown) => void = noop;
     let hold: (() => void)[] | null = null;
+    let readable = true;
     const later = () =>
       new Promise((done) => {
         answer = done;
@@ -508,6 +514,7 @@ describe("an agent proposal answered late", () => {
         detail: async (id: string) => {
           reads.push(id);
           if (hold) await new Promise<void>((done) => hold?.push(done));
+          if (!readable) return { ok: false, error: { error: "internal" } };
           return {
             ok: true,
             value: {
@@ -529,7 +536,9 @@ describe("an agent proposal answered late", () => {
       segments: null,
       notify: (text: string) => toasts.push(text),
       onOpenRecord: noop,
-      onCountsChanged: noop,
+      onCountsChanged: () => {
+        counts++;
+      },
     });
     const drain = async () => {
       mounted.tree();
@@ -546,6 +555,7 @@ describe("an agent proposal answered late", () => {
       proposalsCopy,
       toasts,
       reads,
+      counts: () => counts,
       mounted,
       props,
       openOther: async () => {
@@ -553,6 +563,9 @@ describe("an agent proposal answered late", () => {
           .find((e) => e.props["data-row-id"] === other.id)
           ?.props.onClick();
         await drain();
+      },
+      stopReading: () => {
+        readable = false;
       },
       /** From here on, a read of a proposal waits until it is let go. */
       holdReads: () => {
@@ -577,7 +590,10 @@ describe("an agent proposal answered late", () => {
 
   for (const [error, says] of [
     ["internal", notSaved],
-    ["no_connection", notSaved],
+    [
+      "no_connection",
+      "WO-1042: The connection dropped, so Hum can’t tell if your choice on Plant Copilot’s proposal was saved. Check the proposal.",
+    ],
     [
       "not_found",
       "WO-1042: Plant Copilot’s proposal isn’t here any more, so nothing was saved.",
@@ -612,6 +628,43 @@ describe("an agent proposal answered late", () => {
     assert.equal(props().view.may_decide, true);
   });
 
+  it("says a proposal couldn't load when a quiet read took over and failed", async () => {
+    const { mounted, openOther, holdReads, stopReading, land } =
+      await confirmFirst();
+    await openOther();
+    const release = holdReads();
+    elements(mounted.tree())
+      .find((e) => e.props["data-row-id"] === proposal.id)
+      ?.props.onClick();
+    mounted.tree();
+    // The refusal reads the proposal again while it is still loading.
+    await land(refusal("work_order_locked"));
+    stopReading();
+    await release();
+    const shown = elements(mounted.tree()).map(nameOf);
+    assert.equal(shown.includes("LoadFailed"), true);
+  });
+
+  it("says a decision was saved when the page is gone before the answer", async () => {
+    const { toasts, land } = await confirmFirst();
+    unmountAll();
+    await land({ ok: true, value: { proposal } });
+    assert.deepEqual(toasts, ["Confirmed 1 change to WO-1042"]);
+  });
+
+  it("names the proposal when Hum refuses its Undo, and reads the counts again", async () => {
+    const { toasts, counts, mounted, land } = await confirmFirst();
+    await land({ ok: true, value: { proposal } });
+    assert.deepEqual(toasts, []);
+    const before = counts();
+    one(mounted.tree(), "UndoToast").props.onUndo();
+    await settle();
+    assert.equal(counts(), before + 1);
+    assert.deepEqual(toasts, [
+      "WO-1042: Hum couldn’t undo your choice on Plant Copilot’s proposal. It has changed since, or isn’t here any more.",
+    ]);
+  });
+
   it("leaves the open proposal alone when a late decision is saved", async () => {
     const { mounted, props, openOther, land } = await confirmFirst();
     await openOther();
@@ -627,7 +680,7 @@ describe("an agent proposal answered late", () => {
 });
 
 describe("an agent proposal on its record's page", () => {
-  const onRecord = async (error: string, online = true) => {
+  const onRecord = async (error: string | null, online = true) => {
     const toasts: string[] = [];
     let asks = 0;
     const page = {
@@ -639,8 +692,12 @@ describe("an agent proposal on its record's page", () => {
             : { ok: false, error: { error: "not_found" } },
         reject: async () => {
           asks++;
-          return { ok: false, error: { error } };
+          return error
+            ? { ok: false, error: { error } }
+            : { ok: true, value: { proposal } };
         },
+        undo: async () => ({ ok: false, error: { error: "no_connection" } }),
+        holdUndo: never,
       },
       target: "work_order",
       recordId: proposal.record?.id,
@@ -705,6 +762,24 @@ describe("an agent proposal on its record's page", () => {
     assert.equal(await answered, false);
     assert.deepEqual(toasts, [
       "WO-1042: Hum didn’t save your choice on Plant Copilot’s proposal. If it’s still waiting, try again.",
+    ]);
+  });
+
+  it("says a choice was saved when the page is gone before the answer", async () => {
+    const { toasts, dialog } = await onRecord(null);
+    const answered = dialog.props.onReject("Wrong machine");
+    unmountAll();
+    assert.equal(await answered, true);
+    assert.deepEqual(toasts, ["Rejected Plant Copilot’s proposal"]);
+  });
+
+  it("says it can't tell when an Undo gets no answer", async () => {
+    const { toasts, mounted, dialog } = await onRecord(null);
+    assert.equal(await dialog.props.onReject("Wrong machine"), true);
+    one(mounted.tree(), "UndoToast").props.onUndo();
+    await settle();
+    assert.deepEqual(toasts, [
+      "WO-1042: Hum can’t tell if your choice on Plant Copilot’s proposal was undone. Check the proposal.",
     ]);
   });
 
@@ -890,6 +965,14 @@ describe("a request's choice Hum couldn't save", () => {
       assert.equal(toasts.length, 1);
       assert.match(toasts[0] ?? "", /Bottling hall/);
     });
+
+  it("doesn't say a late choice wasn't saved when only its answer was lost", async () => {
+    const toasts = await rejectThenMove({
+      ok: false,
+      error: { error: "no_connection" },
+    });
+    assert.deepEqual(toasts, [triageCopy.lateUnsure("Bottling hall")]);
+  });
 
   it("says a late choice's request is gone", async () => {
     const toasts = await rejectThenMove({

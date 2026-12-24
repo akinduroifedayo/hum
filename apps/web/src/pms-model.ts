@@ -1,7 +1,6 @@
 import {
   addDays,
   PM_DEFAULT_SHARE,
-  type PmAnyOpenOrder,
   type PmCycleOutcome,
   type PmListAsset,
   type PmOutcome,
@@ -213,24 +212,6 @@ export function pmFailure(error: { error: string; field?: string }): PmFailure {
 /** A meter or combined PM's due points; null keeps a time-only PM as on main. */
 export function pmDueOf(pm: PmRow, now: Date, today: string) {
   return pm.meter_id ? pmDueView(pm, now.toISOString(), today) : null;
-}
-
-/**
- * A cycle whose order is still open when its window closes is late from then
- * on, fixed or floating (PM compliance). The window is the one its order was
- * raised with, by day and by the last confirmed reading. A combined PM's two
- * windows are one share of their intervals, so the trigger that governs has
- * passed its own as soon as either has.
- */
-export function pmOrderLate(
-  open: PmAnyOpenOrder,
-  { today, reading }: { today: string; reading?: number | null | undefined },
-): boolean {
-  const through = "reading_through" in open ? open.reading_through : null;
-  return (
-    (open.on_time_through !== null && today > open.on_time_through) ||
-    (through !== null && reading != null && reading > through)
-  );
 }
 
 export function pmLateFloating(view: PmView<PmScheduleRow>) {

@@ -409,6 +409,8 @@ export interface PmOpenOrder {
   group_key: string | null;
   /** Work ever started on it, even if it is back in Scheduled (REST detail only). */
   started?: boolean;
+  /** Its window has closed, as Complete would score it now (REST detail only). */
+  late?: boolean;
 }
 
 const ENDED_STATUSES: readonly WorkOrderStatus[] = [
@@ -436,6 +438,7 @@ export function readPmOpenOrder(row: unknown): PmOpenOrder | null {
     on_time_through: window?.through ?? null,
     group_key: text(row.group_key),
     ...(typeof row.started === "boolean" && { started: row.started }),
+    ...(typeof row.late === "boolean" && { late: row.late }),
   };
 }
 
@@ -468,6 +471,7 @@ export function readPmRowOpenOrder(row: unknown): PmRowOpenOrder | null {
       on_time_through: null,
       group_key: null,
       ...(typeof row.started === "boolean" && { started: row.started }),
+      ...(typeof row.late === "boolean" && { late: row.late }),
     }),
     due_on: dated?.due_on ?? null,
     due_reading: reading,

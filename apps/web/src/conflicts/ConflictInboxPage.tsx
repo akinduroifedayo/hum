@@ -14,7 +14,6 @@ import {
   UNDO_HOLD_MS,
 } from "@hum/session";
 import {
-  type FocusEvent,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -74,7 +73,6 @@ import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, QuietLine } from "../shell/States.tsx";
 import type { ToastAction } from "../shell/Toast.tsx";
-import { InToastRegion } from "../shell/ToastRegion.tsx";
 import type { Layout } from "../shell-model.ts";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
 import { AgentProposalsInbox } from "./AgentProposalsInbox.tsx";
@@ -89,6 +87,7 @@ import {
   SheetHead,
   SheetTitle,
 } from "./SheetParts.tsx";
+import { holdHandlers, UndoToast } from "./UndoToast.tsx";
 import type { Conflicts } from "./useConflicts.ts";
 import { useDecisionUndo } from "./useDecisionUndo.ts";
 
@@ -933,61 +932,22 @@ export function ConflictInboxPage({
         ? (rail ?? <aside className="shell-rail inbox-rail" />)
         : null}
       {undoable ? (
-        <InToastRegion>
-          <div
-            className="shell-toast"
-            data-theme="dark"
-            {...holdHandlers(holdUndoTime)}
-          >
-            <Icon id="check-circle" size={16} />
-            <span>{undoable.text}</span>
-            <button
-              type="button"
-              className="shell-toast-action"
-              onClick={() => void undo()}
-            >
-              {copy.undo}
-            </button>
-          </div>
-        </InToastRegion>
+        <UndoToast
+          key="settled"
+          text={undoable.text}
+          onUndo={() => void undo()}
+          onHold={holdUndoTime}
+        />
       ) : decided ? (
-        <InToastRegion>
-          <div
-            className="shell-toast"
-            data-theme="dark"
-            {...holdHandlers(decisionUndo.hold)}
-          >
-            <Icon id="check-circle" size={16} />
-            <span>{decided.text}</span>
-            <button
-              type="button"
-              className="shell-toast-action"
-              onClick={() => void undoDecision()}
-            >
-              {copy.undo}
-            </button>
-          </div>
-        </InToastRegion>
+        <UndoToast
+          key="decided"
+          text={decided.text}
+          onUndo={() => void undoDecision()}
+          onHold={decisionUndo.hold}
+        />
       ) : null}
     </>
   );
-}
-
-/** Hover and keyboard focus inside a settled row each hold its Undo time. */
-function holdHandlers(onHold: (hold: Hold, on: boolean) => void) {
-  const leaving = (e: FocusEvent<HTMLElement>) =>
-    !(
-      e.relatedTarget instanceof Node &&
-      e.currentTarget.contains(e.relatedTarget)
-    );
-  return {
-    onMouseEnter: () => onHold("hover", true),
-    onMouseLeave: () => onHold("hover", false),
-    onFocus: () => onHold("focus", true),
-    onBlur: (e: FocusEvent<HTMLElement>) => {
-      if (leaving(e)) onHold("focus", false);
-    },
-  };
 }
 
 function isBlank(value: unknown): boolean {

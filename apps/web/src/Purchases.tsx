@@ -11,7 +11,6 @@ import {
   type PurchaseOrderRecord,
   type PurchaseQuote,
   type PurchaseRole,
-  purchaseBasis,
   purchaseWrites,
   type Session,
   purchaseCopy as w,
@@ -26,10 +25,23 @@ import {
 import { ActivityKindSelect } from "./audit/RecordActivity.tsx";
 import { auditCopy } from "./audit-copy.ts";
 import { PurchaseBadge } from "./PurchaseBadge.tsx";
+import {
+  PurchaseFacts,
+  PurchaseFoot,
+  PurchaseHead,
+  PurchasePanel,
+  PurchaseWarning,
+} from "./PurchaseRecordParts.tsx";
+import {
+  filledPurchaseAction,
+  purchasePrice,
+  purchaseTermText,
+} from "./purchase-record.ts";
 import { Dock } from "./shell/Dock.tsx";
 import { Icon } from "./shell/Icon.tsx";
 import { StatusBar } from "./shell/StatusBar.tsx";
 import { layoutFor, navFor } from "./shell-model.ts";
+import { useMedia } from "./use-media.ts";
 import "./parts-catalogue.css";
 import "./audit.css";
 import "./parts/vendor-offers.css";
@@ -37,91 +49,9 @@ import "./purchases.css";
 
 const link = "purchase-link";
 const secondary = "hum-btn hum-btn--secondary";
-const price = (value: string | null) =>
-  value == null ? w.unknown : `$${value}`;
 const stateLabel = (state: PurchaseEntry["status"]) =>
   state === "pending" ? t("web.purchases.needsApproval") : w[state];
 const code = (row: PurchaseEntry) => row.orderId ?? row.id;
-// The isolated purchasing fixture calculates offers from this site calendar day.
-const fixtureDay = "2026-12-16";
-const siteDate = (date: string | null) =>
-  date
-    ? new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, {
-        dateStyle: "medium",
-        timeZone: "UTC",
-      })
-    : w.unknown;
-const leadEstimate = (date: string | null) => {
-  if (!date) return w.unknown;
-  const days = (Date.parse(date) - Date.parse(fixtureDay)) / 86_400_000;
-  return days >= 0 ? t("web.purchases.leadDays", { count: days }) : w.unknown;
-};
-function values(quote: PurchaseQuote | PurchaseOrderRecord) {
-  const q = quote.terms;
-  const renderPrice = (value: string | null) =>
-    value !== null && "currency" in quote
-      ? `${value} ${quote.currency}`
-      : price(value);
-  return {
-    vendor: quote.vendor,
-    packs: purchaseBasis(q),
-    units: String(q.stock_units),
-    packPrice: renderPrice(q.pack_price),
-    unitPrice:
-      (q.unit_price && !q.unit_price_exact ? "≈ " : "") +
-      renderPrice(q.unit_price),
-    expected: siteDate(q.expected_date),
-    lead:
-      "lead_days" in quote
-        ? quote.lead_days === null
-          ? w.unknown
-          : t("web.purchases.leadDays", { count: quote.lead_days })
-        : leadEstimate(q.expected_date),
-    total: renderPrice(q.total_cost),
-  };
-}
-
-export function PurchaseSummaryTerms({
-  quote,
-  destination,
-}: {
-  quote: PurchaseOrderRecord;
-  destination: { label: string; value: string };
-}) {
-  const value = values(quote);
-  const units = quote.part_unit
-    ? `${value.units} ${quote.part_unit}`
-    : value.units;
-  const group = (title: string, rows: [string, string][]) => (
-    <section>
-      <h3 className="hum-type-title-section">{title}</h3>
-      <dl>
-        {rows.map(([label, text]) => (
-          <div className="purchase-term-row" key={label}>
-            <dt>{label}</dt>
-            <dd>{text}</dd>
-          </div>
-        ))}
-      </dl>
-    </section>
-  );
-  return (
-    <div className="purchase-facts">
-      {group(t("web.purchases.pricing"), [
-        [quote.destination ? w.units : w.stockUnits, units],
-        [quote.terms.packs != null ? w.packs : w.basis, value.packs],
-        [w.packPrice, value.packPrice],
-        [w.unitPrice, value.unitPrice],
-      ])}
-      {group(t("web.purchases.deliveryTerms"), [
-        [w.vendor, value.vendor],
-        [destination.label, destination.value],
-        [t("web.purchases.leadEstimate"), value.lead],
-        [w.expected, value.expected],
-      ])}
-    </div>
-  );
-}
 export function PurchaseRecordTerms({
   quote,
   approved,
@@ -129,8 +59,8 @@ export function PurchaseRecordTerms({
   quote: PurchaseQuote | PurchaseOrderRecord;
   approved?: PurchaseQuote | PurchaseOrderRecord | null;
 }) {
-  const current = values(quote);
-  const previous = approved && values(approved);
+  const current = purchaseTermText(quote);
+  const previous = approved && purchaseTermText(approved);
   const names: Record<keyof typeof current, string> = {
     vendor: w.vendor,
     packs:
@@ -144,82 +74,59 @@ export function PurchaseRecordTerms({
     lead: t("web.purchases.leadEstimate"),
     total: w.total,
   };
+  const stacked = useMedia("(width < 640px)");
+  const side = stacked ? "purchase-term-label" : "sr-only";
   return (
-    <>
-      <section className="purchase-terms-section">
-        <h2 className="hum-type-title-section">{w.terms}</h2>
-        <div className={`purchase-terms${previous ? " compare" : ""}`}>
-          {previous && (
-            <div
-              className="purchase-term-row purchase-term-head"
-              aria-hidden="true"
-            >
-              <span />
-              <span>{w.approved}</span>
-              <span>{w.proposed}</span>
-            </div>
-          )}
-          <dl>
-            {(Object.keys(names) as (keyof typeof current)[]).map((key) => {
-              const changed = previous && previous[key] !== current[key];
-              const numberClass =
-                key === "vendor" ||
-                key === "expected" ||
-                (key === "packs" && names.packs === w.basis)
-                  ? undefined
-                  : "part-vendors-number";
-              return (
-                <div
-                  className="purchase-term-row"
-                  key={key}
-                  data-changed={changed || undefined}
-                >
-                  <dt>
-                    {names[key]}{" "}
-                    {changed && (
-                      <span className="purchase-changed">{w.changedValue}</span>
-                    )}
-                  </dt>
-                  {previous && (
-                    <dd>
-                      <span className="purchase-term-label">{w.approved}</span>
-                      <span className={numberClass}>{previous[key]}</span>
-                    </dd>
-                  )}
+    <PurchasePanel title={w.terms}>
+      <div className={`purchase-terms${previous ? " compare" : ""}`}>
+        {previous && !stacked && (
+          <div className="purchase-term-head" aria-hidden="true">
+            <span />
+            <span>{w.approved}</span>
+            <span>{w.proposed}</span>
+          </div>
+        )}
+        <dl>
+          {(Object.keys(names) as (keyof typeof current)[]).map((key) => {
+            const changed = previous && previous[key] !== current[key];
+            return (
+              <div key={key} data-changed={changed || undefined}>
+                <dt>
+                  {names[key]}
+                  {changed && <small> · {w.changedValue}</small>}
+                </dt>
+                {previous && (
                   <dd>
-                    {previous && (
-                      <span className="purchase-term-label">{w.proposed}</span>
-                    )}
-                    <span className={numberClass}>{current[key]}</span>
+                    <span className={side}>{w.approved}</span> {previous[key]}
                   </dd>
-                </div>
-              );
-            })}
-          </dl>
-        </div>
-      </section>
+                )}
+                <dd>
+                  {previous && <span className={side}>{w.proposed}</span>}{" "}
+                  {current[key]}
+                </dd>
+              </div>
+            );
+          })}
+        </dl>
+      </div>
       {"projected" in quote && (
-        <div className="purchase-line">
-          <div>
-            <strong>
-              {w.projected} · {quote.projected}
-            </strong>
-            <p className="purchase-projection-detail">
-              {w.projectionBreakdown(
+        <PurchaseFacts
+          facts={[
+            {
+              label: w.projected,
+              value: quote.projected,
+              note: w.projectionBreakdown(
                 quote.projected - quote.terms.stock_units,
                 quote.terms.stock_units,
-              )}
-            </p>
-          </div>
-          <span className={quote.excess > 0 ? "purchase-warn" : ""}>
-            {w.excess} · {quote.excess}
-          </span>
-        </div>
+              ),
+            },
+            { label: w.excess, value: quote.excess },
+          ]}
+        />
       )}
-    </>
+    </PurchasePanel>
   );
 }
-
 function Reapproval({
   approved,
   quote,
@@ -227,7 +134,7 @@ function Reapproval({
   approved: PurchaseQuote | null;
   quote: PurchaseQuote;
 }) {
-  if (!approved) return <p className="purchase-warn">{w.reapproval}</p>;
+  if (!approved) return <PurchaseWarning>{w.reapproval}</PurchaseWarning>;
   const before = approved.terms;
   const after = quote.terms;
   const reasons = [
@@ -235,7 +142,7 @@ function Reapproval({
     after.stock_units > before.stock_units && t("web.purchases.unitsIncreased"),
     BigInt(after.total_minor) > BigInt(before.total_minor) &&
       t("web.purchases.costIncreased", {
-        amount: price(
+        amount: purchasePrice(
           formatMinor(BigInt(after.total_minor) - BigInt(before.total_minor)),
         ),
       }),
@@ -244,10 +151,7 @@ function Reapproval({
       t("web.purchases.unitCostIncreased"),
   ].filter(Boolean);
   return (
-    <p className="purchase-warn">
-      {w.reapproval}
-      {reasons.length > 0 && <> · {reasons.join(" · ")}</>}
-    </p>
+    <PurchaseWarning>{[w.reapproval, ...reasons].join(" · ")}</PurchaseWarning>
   );
 }
 
@@ -337,7 +241,7 @@ function Fields({
     },
   ] as const;
   return (
-    <div className="purchase-fields">
+    <div className="purchase-panel-body">
       <RadioGroup
         label={w.vendor}
         aria-label={w.vendor}
@@ -516,11 +420,9 @@ function Activity({
     refresh();
   }
   return (
-    <aside className="purchase-activity purchase-stack" aria-label={w.activity}>
-      <div className="purchase-activity-head">
-        <h2 className="hum-type-title-section">
-          {auditCopy.activityCount(row.history.length + comments.length)}
-        </h2>
+    <aside className="purchase-activity" aria-label={w.activity}>
+      <div>
+        <h2>{auditCopy.activityCount(row.history.length + comments.length)}</h2>
         <div className="audit-activity-head">
           <ActivityKindSelect
             kind={kind}
@@ -537,7 +439,7 @@ function Activity({
           />
         </div>
       </div>
-      <div className="purchase-events">
+      <div>
         {persistent && row.orderId && (unavailable || !online) && (
           <p role="status">
             {!online ? w.live : w.denied}
@@ -572,18 +474,18 @@ function Activity({
                     [w.vendor, changes.before.vendor, changes.after.vendor],
                     [
                       w.packPrice,
-                      price(changes.before.terms.pack_price),
-                      price(changes.after.terms.pack_price),
+                      purchasePrice(changes.before.terms.pack_price),
+                      purchasePrice(changes.after.terms.pack_price),
                     ],
                     [
                       w.unitPrice,
-                      values(changes.before).unitPrice,
-                      values(changes.after).unitPrice,
+                      purchaseTermText(changes.before).unitPrice,
+                      purchaseTermText(changes.after).unitPrice,
                     ],
                     [
                       w.total,
-                      price(changes.before.terms.total_cost),
-                      price(changes.after.terms.total_cost),
+                      purchasePrice(changes.before.terms.total_cost),
+                      purchasePrice(changes.after.terms.total_cost),
                     ],
                   ].filter(([, before, after]) => before !== after)
                 : [];
@@ -638,7 +540,7 @@ function Activity({
                 <span className="audit-activity-icon">
                   <Icon id="comment" size={13} />
                 </span>
-                <div className="audit-activity-body purchase-comment">
+                <div className="audit-activity-body">
                   <p className="audit-activity-title">{event.author}</p>
                   <p className="audit-activity-meta">
                     {time}
@@ -656,8 +558,8 @@ function Activity({
                     </details>
                   )}
                   {event.refusedEdit && (
-                    <div className="purchase-warn">
-                      <p>{w.late}</p>
+                    <div>
+                      <PurchaseWarning>{w.late}</PurchaseWarning>
                       <p>{event.refusedEdit}</p>
                       <div className="purchase-line">
                         <button
@@ -729,7 +631,7 @@ function Activity({
         (!persistent ||
           (online && (thread?.mayComment || editing || text))) && (
           <form
-            className="purchase-compose"
+            className="purchase-stack"
             onSubmit={(e) => {
               e.preventDefault();
               void save();
@@ -739,6 +641,7 @@ function Activity({
               {editing ? w.editComment : w.comments}
               <textarea
                 ref={input}
+                className="hum-input"
                 rows={3}
                 required
                 value={text}
@@ -749,9 +652,9 @@ function Activity({
               />
             </label>
             {refusal && (
-              <p className="purchase-warn" role="alert">
-                {refusal}
-              </p>
+              <div role="alert">
+                <PurchaseWarning>{refusal}</PurchaseWarning>
+              </div>
             )}
             <div className="purchase-line">
               {(editing || text.length > 0) && (
@@ -1048,7 +951,7 @@ export function Purchases({
                         className="parts-result-btn purchase-row"
                         title={[
                           r.quote.vendor,
-                          price(r.quote.terms.total_cost),
+                          purchasePrice(r.quote.terms.total_cost),
                           code(r),
                           stateLabel(r.status),
                         ].join(" · ")}
@@ -1061,7 +964,7 @@ export function Purchases({
                               {r.quote.vendor}
                             </span>
                             <span className="parts-result-avail">
-                              {price(r.quote.terms.total_cost)}
+                              {purchasePrice(r.quote.terms.total_cost)}
                             </span>
                           </span>
                           <span className="parts-result-meta">
@@ -1079,217 +982,216 @@ export function Purchases({
             </section>
             {(row || editing) && (
               <div className="purchase-record">
-                <section className="parts-detail-pane purchase-detail purchase-stack">
-                  <button
-                    type="button"
-                    className={`${link} purchase-back`}
-                    onClick={back}
-                  >
-                    ‹ {t("web.purchases.backToPurchases")}
-                  </button>
-                  <header className="purchase-section purchase-line">
-                    <div className="parts-detail-title-group">
-                      <small>{c.site}</small>
-                      <small>
-                        {row
-                          ? `${orders ? w.order : w.request} / ${code(row)} · ${w.version} ${row.version}`
-                          : w.newRequest}
-                      </small>
-                      <h1
-                        ref={heading}
-                        tabIndex={-1}
-                        className="hum-type-title-page"
-                      >
-                        {quote?.vendor ?? w.terms}
-                      </h1>
-                    </div>
-                    {row && (
-                      <PurchaseBadge state={row.status}>
-                        {stateLabel(row.status)}
-                      </PurchaseBadge>
-                    )}
-                  </header>
-
-                  <div className="purchase-section">
-                    <h2 className="hum-type-title-section">{c.part}</h2>
-                    <small>
-                      {w.bin} · {c.bin}{" "}
-                      {row && (
-                        <>
-                          {" "}
-                          · {row.id} · {row.requester}
-                        </>
-                      )}
-                    </small>
-                    {converted && (
-                      <button
-                        type="button"
-                        className={link}
-                        onClick={() => show(converted, true)}
-                      >
-                        {w.order} · {converted.orderId} ↗
-                      </button>
-                    )}
-                    {row?.jobs.map((j) => (
-                      <p key={j.work_order_id}>
-                        {j.work_order_id} · {w.jobUnits} {j.units}
-                      </p>
-                    ))}
-                    <div className="parts-totals-grid">
-                      {[
-                        [w.need, demand.needed],
-                        [w.pending, demand.pending],
-                        [w.remaining, demand.remaining],
-                        [w.onOrder, c.onOrder],
-                      ].map(([label, value]) => (
-                        <div className="parts-metric" key={label}>
-                          <span className="parts-metric-label">{label}</span>
-                          <span className="parts-metric-value">{value}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                  {editing && (
-                    <Fields
-                      client={c}
-                      draft={editing.draft}
-                      change={(draft) => edit({ ...editing, draft })}
-                      source={row}
-                    />
-                  )}
-                  {quote ? (
-                    <PurchaseRecordTerms
-                      quote={quote}
-                      approved={
-                        editing || row?.status === "pending"
-                          ? row?.approved
-                          : null
+                <div className="purchase-scroll">
+                  <section className="parts-detail-pane purchase-detail">
+                    <PurchaseHead
+                      back={
+                        <button
+                          type="button"
+                          className="purchase-back"
+                          onClick={back}
+                        >
+                          {t("web.purchases.backToPurchases")}
+                        </button>
                       }
-                    />
-                  ) : (
-                    <p role="alert">{w.invalid}</p>
-                  )}
-                  {row?.orderId && row.status === "pending" && quote && (
-                    <Reapproval approved={row.approved} quote={quote} />
-                  )}
-                  {row && !converted && !editing && c.blocked(row) && (
-                    <p className="purchase-warn">{c.blocked(row)}</p>
-                  )}
-                  {available("dispatch") && !editing && (
-                    <div>
-                      <strong>
-                        {w.afterDispatch} · {quote?.terms.stock_units}
-                      </strong>
-                      <p>{w.dispatchHelp}</p>
-                      {confirm === row && (
-                        <p>{t("web.purchases.confirmExternalDispatch")}</p>
-                      )}
-                    </div>
-                  )}
-                  {row?.status === "dispatched" && (
-                    <p>
-                      {w.recorded} · {w.onOrder} {row.quote.terms.stock_units}
-                    </p>
-                  )}
-                  <footer className="purchase-actions purchase-line">
-                    <div>
-                      <small>{w.total}</small>
-                      <p className="hum-type-title-page">
-                        {price(quote?.terms.total_cost ?? null)}
-                      </p>
-                    </div>
-                    <div className="purchase-line">
-                      {editing ? (
+                      title={
+                        <h1 ref={heading} tabIndex={-1}>
+                          {quote?.vendor ?? w.terms}
+                        </h1>
+                      }
+                      total={purchasePrice(quote?.terms.total_cost ?? null)}
+                    >
+                      {row ? (
                         <>
-                          <button
-                            type="button"
-                            className={secondary}
-                            onClick={() => (row ? edit(null) : back())}
-                          >
-                            {w.cancel}
-                          </button>
-                          <button
-                            type="button"
-                            className="hum-btn"
-                            disabled={!quote || !c.online}
-                            onClick={() => (row ? act("edit") : submit())}
-                          >
-                            {row ? w.save : w.submit}
-                          </button>
-                        </>
-                      ) : confirm &&
-                        confirm === row &&
-                        available("dispatch") ? (
-                        <>
-                          <button
-                            type="button"
-                            className={secondary}
-                            onClick={() => setConfirm(null)}
-                          >
-                            {w.cancel}
-                          </button>
-                          <button
-                            type="button"
-                            className="hum-btn"
-                            disabled={!c.online}
-                            onClick={() => act("dispatch")}
-                          >
-                            {w.confirm} · {w.dispatch}
-                          </button>
+                          <span className="wo-code">{code(row)}</span>
+                          <PurchaseBadge state={row.status}>
+                            {stateLabel(row.status)}
+                          </PurchaseBadge>
+                          <span>
+                            {c.site} · {w.version} {row.version}
+                          </span>
                         </>
                       ) : (
-                        row &&
-                        (
-                          [
-                            "edit",
-                            "reject",
-                            "approve",
-                            "create",
-                            "dispatch",
-                          ] as const
-                        )
-                          .filter(available)
-                          .map((action) => (
+                        <span>{w.newRequest}</span>
+                      )}
+                    </PurchaseHead>
+                    <PurchasePanel title={c.part}>
+                      <PurchaseFacts
+                        facts={[
+                          { label: w.bin, value: c.bin },
+                          { label: w.need, value: demand.needed },
+                          { label: w.pending, value: demand.pending },
+                          { label: w.remaining, value: demand.remaining },
+                          { label: w.onOrder, value: c.onOrder },
+                        ]}
+                      />
+                      {row && (
+                        <div className="purchase-panel-body">
+                          <p>
+                            {row.id} · {row.requester}
+                          </p>
+                          {converted && (
                             <button
                               type="button"
-                              key={action}
-                              className={
-                                action === "edit" || action === "reject"
-                                  ? secondary
-                                  : "hum-btn"
-                              }
-                              disabled={!c.online}
-                              onClick={() => {
-                                if (action === "edit") {
-                                  c.notice = "";
-                                  edit({ source: row, draft: c.draft(row) });
-                                } else if (action === "dispatch")
-                                  setConfirm(row);
-                                else act(action);
-                              }}
+                              className={link}
+                              onClick={() => show(converted, true)}
                             >
-                              {w[action]}
+                              {w.order} · {converted.orderId}
                             </button>
-                          ))
+                          )}
+                          {row.jobs.map((j) => (
+                            <p key={j.work_order_id}>
+                              {j.work_order_id} · {w.jobUnits} {j.units}
+                            </p>
+                          ))}
+                        </div>
                       )}
-                    </div>
-                  </footer>
-                </section>
-                {row && (
-                  <Activity
-                    key={code(row) + c.actor}
-                    row={row}
-                    client={c}
-                    refresh={refresh}
-                    writes={writes}
-                  />
-                )}
+                    </PurchasePanel>
+                    {editing && (
+                      <PurchasePanel title={row ? w.edit : w.newRequest}>
+                        <Fields
+                          client={c}
+                          draft={editing.draft}
+                          change={(draft) => edit({ ...editing, draft })}
+                          source={row}
+                        />
+                      </PurchasePanel>
+                    )}
+                    {quote ? (
+                      <PurchaseRecordTerms
+                        quote={quote}
+                        approved={
+                          editing || row?.status === "pending"
+                            ? row?.approved
+                            : null
+                        }
+                      />
+                    ) : (
+                      <p role="alert">{w.invalid}</p>
+                    )}
+                    {row?.status === "dispatched" && (
+                      <p>
+                        {w.recorded} · {w.onOrder} {row.quote.terms.stock_units}
+                      </p>
+                    )}
+                  </section>
+                  {row && (
+                    <Activity
+                      key={code(row) + c.actor}
+                      row={row}
+                      client={c}
+                      refresh={refresh}
+                      writes={writes}
+                    />
+                  )}
+                </div>
+                <PurchaseFoot
+                  note={
+                    <>
+                      <p>
+                        {w.total} ·{" "}
+                        <strong>
+                          {purchasePrice(quote?.terms.total_cost ?? null)}
+                        </strong>
+                      </p>
+                      {row?.orderId && row.status === "pending" && quote && (
+                        <Reapproval approved={row.approved} quote={quote} />
+                      )}
+                      {row && !converted && !editing && c.blocked(row) && (
+                        <PurchaseWarning>{c.blocked(row)}</PurchaseWarning>
+                      )}
+                      {available("dispatch") && !editing && (
+                        <p>
+                          {w.afterDispatch} · {quote?.terms.stock_units}.{" "}
+                          {confirm === row
+                            ? t("web.purchases.confirmExternalDispatch")
+                            : w.dispatchHelp}
+                        </p>
+                      )}
+                    </>
+                  }
+                >
+                  {editing ? (
+                    <>
+                      <button
+                        type="button"
+                        className={secondary}
+                        onClick={() => (row ? edit(null) : back())}
+                      >
+                        {w.cancel}
+                      </button>
+                      <button
+                        type="button"
+                        className="hum-btn"
+                        disabled={!quote || !c.online}
+                        onClick={() => (row ? act("edit") : submit())}
+                      >
+                        {row ? w.save : w.submit}
+                      </button>
+                    </>
+                  ) : confirm && confirm === row && available("dispatch") ? (
+                    <>
+                      <button
+                        type="button"
+                        className={secondary}
+                        onClick={() => setConfirm(null)}
+                      >
+                        {w.cancel}
+                      </button>
+                      <button
+                        type="button"
+                        className="hum-btn"
+                        disabled={!c.online}
+                        onClick={() => act("dispatch")}
+                      >
+                        {w.confirm} · {w.dispatch}
+                      </button>
+                    </>
+                  ) : (
+                    row &&
+                    (
+                      [
+                        "edit",
+                        "reject",
+                        "approve",
+                        "create",
+                        "dispatch",
+                      ] as const
+                    )
+                      .filter(available)
+                      .map((action, _, shown) => (
+                        <button
+                          type="button"
+                          key={action}
+                          className={
+                            action === filledPurchaseAction(shown)
+                              ? "hum-btn"
+                              : secondary
+                          }
+                          disabled={!c.online}
+                          onClick={() => {
+                            if (action === "edit") {
+                              c.notice = "";
+                              edit({ source: row, draft: c.draft(row) });
+                            } else if (action === "dispatch") setConfirm(row);
+                            else act(action);
+                          }}
+                        >
+                          {w[action]}
+                        </button>
+                      ))
+                  )}
+                </PurchaseFoot>
               </div>
             )}
           </div>
         )}
-        <div role="status" className="purchase-notice">
-          {[!c.online && w.live, c.notice].filter(Boolean).join(" ")}
+        <div role="status">
+          {(!c.online || c.notice) && (
+            <p className="purchase-notice">
+              {[!c.online && w.live, c.notice].filter(Boolean).join(" ")}
+            </p>
+          )}
         </div>
         <details className="purchase-fixture">
           <summary>
