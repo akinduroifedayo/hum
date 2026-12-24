@@ -143,7 +143,6 @@ describe("a sheet with the keyboard up", () => {
     // their own screen's redesign.
     const known = [
       "asset-types/ui.tsx",
-      "assets/DowntimePanel.tsx",
       "auth/ui.tsx",
       "cost/TimeEntries.tsx",
       "labels/ScanScreen.tsx",
