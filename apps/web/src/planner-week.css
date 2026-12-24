@@ -1469,14 +1469,8 @@
   letter-spacing: -0.03em;
   font-weight: 620;
 }
-.pw-head-controls button.hum-btn--secondary {
-  font-weight: 550;
-}
 .pw-head-controls > .hum-btn[aria-expanded="true"] {
   border-color: transparent;
-}
-.pw-head-controls > .hum-btn[aria-expanded="true"]:where(:not(:focus-visible)) {
-  box-shadow: none;
 }
 .pw-week-label + .hum-badge {
   margin-left: 0;

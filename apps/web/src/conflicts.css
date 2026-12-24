@@ -74,9 +74,9 @@
   cursor: pointer;
 }
 .inbox-chip.is-on {
-  background: var(--signal-focus-bg);
-  color: var(--text-primary);
-  font-weight: 600;
+  background: var(--link-fg);
+  box-shadow: none;
+  color: var(--bg-sheet);
 }
 @media (hover: hover) and (pointer: fine) {
   .inbox-chip:hover:not(.is-on) {
@@ -685,10 +685,6 @@ kbd {
   overflow-wrap: anywhere;
   white-space: pre-line;
 }
-.inbox-toast-region .shell-toast {
-  pointer-events: auto;
-}
-
 .field-review-mark {
   display: inline-flex;
   align-items: center;

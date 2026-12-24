@@ -1,6 +1,6 @@
 /* Ask Hum (DESIGN.md, M5 · Reports, Home and Ask Hum). The frame is the room
    the window may move in: clear of the dock and of the status bar, so sync
-   status is never covered. Toasts (z-index 20) stay above it. */
+   status is never covered. Toasts stay above it. */
 .ask-frame {
   position: fixed;
   z-index: 18;
@@ -463,7 +463,6 @@
   --btn-bg: var(--tab-current-bg);
   --btn-fg: var(--tab-current-fg);
   --btn-border: color-mix(in srgb, var(--tab-current-fg) 28%, transparent);
-  --btn-hover-overlay: var(--border-hairline);
   flex: none;
   height: 24px;
   padding-inline: var(--space-sm);

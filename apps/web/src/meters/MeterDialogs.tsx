@@ -131,7 +131,6 @@ function TaskDialog({
   wide,
   compactSubmit,
   submit,
-  ink = false,
   offlineAction,
   allowed,
   invalid,
@@ -149,7 +148,6 @@ function TaskDialog({
   wide?: boolean;
   compactSubmit?: string;
   submit: string;
-  ink?: boolean;
   offlineAction?: string;
   allowed: boolean;
   invalid?: boolean;
@@ -184,7 +182,7 @@ function TaskDialog({
   const button = (label: string, className: string) => (
     <button
       type="submit"
-      className={`hum-btn ${ink ? "meter-ink" : "hum-btn--primary"} ${className}`}
+      className={`hum-btn hum-btn--primary ${className}`}
       aria-busy={write.busy || undefined}
       disabled={disabled}
     >
@@ -777,7 +775,6 @@ export function ReadingDecisionDialog({
       title={t(checking ? "web.meters.check" : "web.meters.voidTitle")}
       intro={`${meter.name} · ${asset.name}`}
       submit={t(checking ? "web.meters.confirm" : "web.meters.voidSubmit")}
-      ink={!checking}
       online={meters.online}
       allowed={meters.actions.manage && (valid || write.checkFirst)}
       write={write}
