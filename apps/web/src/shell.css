@@ -1050,11 +1050,10 @@ button.sync-pill {
   inset: auto;
   inset-inline-start: calc(var(--dock-width, 0px) + var(--space-lg));
   bottom: calc(var(--status-height, 0px) + var(--space-2xl));
+  --toast-room: calc(100vw - var(--dock-width, 0px) - 2 * var(--space-lg));
   width: max-content;
-  max-width: min(
-    560px,
-    calc(100vw - var(--dock-width, 0px) - 2 * var(--space-lg))
-  );
+  min-width: min(360px, var(--toast-room));
+  max-width: min(560px, var(--toast-room));
   margin: 0;
   padding: 0;
   overflow: visible;
@@ -1071,6 +1070,7 @@ button.sync-pill {
     var(--toast-action-bar-height, 0px)
   );
   width: auto;
+  min-width: 0;
   max-width: none;
 }
 /* An `Undo` stays reachable above a page toast that is still showing. */

@@ -37,7 +37,7 @@ registerHooks({
   },
 });
 
-const { Toast } = await import("../src/shell/Toast.tsx");
+const { clockFor, Toast } = await import("../src/shell/Toast.tsx");
 const { CheckboxGlyph } = await import("../src/ui/checkbox-glyph.tsx");
 const { RadioDot } = await import("../src/ui/radio.tsx");
 const { SwitchTrack } = await import("../src/ui/switch.tsx");
@@ -85,6 +85,17 @@ describe("toasts", () => {
     const toast = draw({ id: 1, text: "Saved" });
     assert.match(toast, /popover="manual"/);
     assert.match(toast, /data-react-aria-top-layer="true"/);
+  });
+
+  it("give the next message its full time, also when its id comes back", () => {
+    const first: ToastMessage = { id: 1, text: "Saved" };
+    const clock = clockFor(null, first);
+    assert.equal(clock.ms, 4000);
+    clock.ms = 0;
+    assert.equal(clockFor(clock, first), clock);
+    assert.equal(clockFor(clock, { ...first }).ms, 4000);
+    const action = { label: "Undo", run: () => {} };
+    assert.equal(clockFor(clock, { ...first, action }).ms, 10000);
   });
 
   it("all use that one region", () => {

@@ -37,7 +37,18 @@ const actionMs = 10000;
 
 /** What is left of one message's time. It outlives the card, which is drawn
  *  again when the toast moves into a dialog. */
-type Clock = { current: { id: number; ms: number } | null };
+interface Clock {
+  message: ToastMessage;
+  ms: number;
+}
+
+/** The clock for this message: the same one while it shows, a full one for the
+ *  next. An `id` is only new next to the toast before it, so it can come back. */
+export function clockFor(last: Clock | null, message: ToastMessage): Clock {
+  return last?.message === message
+    ? last
+    : { message, ms: message.action ? actionMs : visibleMs };
+}
 
 export function Toast({
   message,
@@ -46,7 +57,7 @@ export function Toast({
   message: ToastMessage | null;
   onDone: () => void;
 }) {
-  const clock: Clock = useRef(null);
+  const clock = useRef<Clock | null>(null);
   return (
     <ToastRegion>
       {message ? (
@@ -67,7 +78,7 @@ function ToastCard({
   onDone,
 }: {
   message: ToastMessage;
-  clock: Clock;
+  clock: { current: Clock | null };
   onDone: () => void;
 }) {
   const [held, setHeld] = useState(false);
@@ -83,19 +94,17 @@ function ToastCard({
       for (const event of events) element.removeEventListener(event, check);
     };
   }, []);
-  const fullMs = message.action ? actionMs : visibleMs;
   useEffect(() => {
     if (held) return;
-    if (clock.current?.id !== message.id)
-      clock.current = { id: message.id, ms: fullMs };
-    const left = clock.current;
+    const left = clockFor(clock.current, message);
+    clock.current = left;
     const startedAt = performance.now();
     const timer = setTimeout(onDone, left.ms);
     return () => {
       clearTimeout(timer);
       left.ms = Math.max(0, left.ms - (performance.now() - startedAt));
     };
-  }, [clock, fullMs, held, message.id, onDone]);
+  }, [clock, held, message, onDone]);
 
   return (
     <div ref={card} className="shell-toast" data-theme="dark">
