@@ -1536,10 +1536,13 @@
   .asset-page :is(.doc-trail-button, .doc-download) {
     height: 44px;
   }
+  /* They reach past their line, so they lie over the words beside them. */
   .asset-facts .asset-inline-action {
+    position: relative;
     margin-block: -12px;
   }
   .asset-record-title > .field-review-mark {
+    position: relative;
     margin-block: -8px -2px;
   }
   .asset-facts dd:has(> .asset-fact-value > .asset-rail-path) {
