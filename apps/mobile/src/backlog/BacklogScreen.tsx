@@ -429,17 +429,30 @@ function PriorityBar({
   open: boolean;
   onOpen: (priority: Priority | null) => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, type, platform } = useShell();
   const count = group.orders.length;
   const color = count > 0 ? colors.textPrimary : colors.textMuted;
   const row = [styles.bar, { minHeight: touchTarget[platform].size }];
   const body = (
     <>
       <View style={styles.barText}>
-        <HumText type="body-large" color={color}>
-          {backlogPriorityText(group.priority)}
-        </HumText>
-        <HumText type="body" color={color}>
+        {/* The chosen group's line, held as room while it isn't chosen. */}
+        <View
+          style={[
+            styles.barName,
+            { borderBottomColor: open ? colors.dataSeries1 : "transparent" },
+          ]}
+        >
+          <HumText
+            type="body"
+            text={type.fact}
+            color={color}
+            style={open && styles.chosen}
+          >
+            {backlogPriorityText(group.priority)}
+          </HumText>
+        </View>
+        <HumText type="body" text={type.fact} tabular color={color}>
           {backlogCountText(group)}
         </HumText>
       </View>
@@ -461,8 +474,8 @@ function PriorityBar({
       label={backlogGroupText(group)}
       state={{ selected: open }}
       onPress={() => onOpen(open ? null : group.priority)}
-      style={[row, open && { backgroundColor: colors.tabCurrentBg }]}
-      pressedStyle={{ backgroundColor: colors.surfaceSubtle }}
+      style={row}
+      pressedStyle={{ backgroundColor: colors.surfaceElevated }}
     >
       {body}
     </Press>
@@ -491,5 +504,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: spacing.sm,
   },
+  barName: { borderBottomWidth: 2 },
+  chosen: { fontWeight: "600" },
   mark: { height: 8 },
 });

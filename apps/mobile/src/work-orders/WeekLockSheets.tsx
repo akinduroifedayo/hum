@@ -1,7 +1,7 @@
-import { spokenText } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { iconSize, spacing } from "@hum/tokens";
 import { useState } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Field } from "../auth/ui";
 import { Icon } from "../shell/icons";
 import { HumText, useShell } from "../shell/ui";
 import { DialogFailure, WeekDialog } from "./WeekParts";
@@ -21,7 +21,7 @@ export function LockWeekSheet({
   onLock: () => void;
   onClose: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   return (
     <WeekDialog
       title={preview.title}
@@ -38,11 +38,16 @@ export function LockWeekSheet({
         {preview.rows.map((row) => (
           <View key={row.icon} style={styles.row}>
             <View style={styles.lane}>
-              <Icon name={row.icon} size={20} color={colors.textSecondary} />
+              <Icon
+                name={row.icon}
+                size={iconSize.prominent}
+                color={colors.textSecondary}
+              />
             </View>
             <HumText
               type="body"
-              mono={row.icon === "crew"}
+              text={type.fact}
+              tabular
               color={colors.textPrimary}
               style={styles.fill}
             >
@@ -51,10 +56,10 @@ export function LockWeekSheet({
           </View>
         ))}
       </View>
-      <HumText type="body" color={colors.textPrimary}>
+      <HumText type="body" text={type.fact} color={colors.textPrimary}>
         {preview.body}
       </HumText>
-      <HumText type="meta" color={colors.textMuted}>
+      <HumText type="meta" text={type.rowMeta} color={colors.textSecondary}>
         {preview.note}
       </HumText>
       {failed ? (
@@ -80,7 +85,7 @@ export function UnlockWeekSheet({
   onUnlock: (reason: string) => void;
   onClose: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   const [text, setText] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const submit = () => {
@@ -104,7 +109,7 @@ export function UnlockWeekSheet({
       busy={busy}
       onClose={onClose}
     >
-      <HumText type="body" color={colors.textPrimary}>
+      <HumText type="body" text={type.fact} color={colors.textPrimary}>
         {body}
       </HumText>
       <ReasonField
@@ -123,7 +128,7 @@ export function UnlockWeekSheet({
   );
 }
 
-/** A required reason: label, multi-line field, helper and the inline problem. */
+/** A required reason: several lines, with the helper or what is wrong under them. */
 export function ReasonField({
   label,
   helper,
@@ -137,49 +142,16 @@ export function ReasonField({
   onChange: (value: string) => void;
   message: string | null;
 }) {
-  const { colors } = useShell();
-  const [focused, setFocused] = useState(false);
   return (
-    <View style={styles.field}>
-      <HumText type="meta" color={colors.textSecondary}>
-        {label}
-      </HumText>
-      <TextInput
-        value={value}
-        onChangeText={onChange}
-        multiline
-        accessibilityLabel={spokenText(label)}
-        accessibilityHint={message ?? helper}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        placeholderTextColor={colors.textMuted}
-        style={[
-          styles.input,
-          {
-            color: colors.textPrimary,
-            borderColor: message
-              ? colors.redline
-              : focused
-                ? colors.focus
-                : colors.controlLine,
-            backgroundColor: colors.surfaceElevated,
-          },
-        ]}
-      />
-      {helper ? (
-        <HumText type="meta" color={colors.textSecondary}>
-          {helper}
-        </HumText>
-      ) : null}
-      {message ? (
-        <View style={styles.row} accessibilityLiveRegion="polite">
-          <Icon name="alert" size={16} color={colors.redlineText} />
-          <HumText type="meta" color={colors.redlineText} style={styles.fill}>
-            {message}
-          </HumText>
-        </View>
-      ) : null}
-    </View>
+    <Field
+      label={label}
+      multiline
+      value={value}
+      onChangeText={onChange}
+      help={helper}
+      error={message ?? undefined}
+      accessibilityHint={message ?? helper}
+    />
   );
 }
 
@@ -187,13 +159,5 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   rows: { gap: spacing.sm },
   row: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm },
-  lane: { width: 20, alignItems: "center" },
-  field: { gap: 6 },
-  input: {
-    minHeight: 76,
-    borderWidth: 1,
-    borderRadius: radius.md,
-    padding: spacing.sm,
-    textAlignVertical: "top",
-  },
+  lane: { width: 20, height: 22, justifyContent: "center" },
 });
