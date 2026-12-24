@@ -120,7 +120,7 @@ const fiveLines = [
 ].join("\n");
 
 /** Lines typed before the field is dragged partly under the header. */
-const typedFor: Record<number, number> = { 2.143: 6, 2.643: 4 };
+const typedFor: Record<number, number> = { 2.143: 6, 2.643: 5 };
 
 /** Opens the sheet and takes it to full, as a person does to reach the field. */
 function opened(c: (typeof cases)[number]) {

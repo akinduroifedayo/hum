@@ -1,15 +1,9 @@
 import type { PersonAccess } from "@hum/session";
 import { spokenText } from "@hum/session";
-import {
-  controlHeight,
-  iconSize,
-  peopleStyle,
-  radius,
-  spacing,
-} from "@hum/tokens";
+import { iconSize, peopleStyle, radius, spacing } from "@hum/tokens";
 import { Children, Fragment, isValidElement, type ReactNode } from "react";
 import { ActivityIndicator, Share, StyleSheet, View } from "react-native";
-import { buttonLook } from "../primitives.ts";
+import { ActionButton } from "../shell/action-button";
 import { Icon, type IconName } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
 import { PinnedActionBar } from "../shell/pinned-bar";
@@ -364,7 +358,6 @@ export function PinnedPrimary({
   label,
   icon,
   busy = false,
-  background,
   onPress,
   below,
 }: {
@@ -372,52 +365,19 @@ export function PinnedPrimary({
   label: string;
   icon?: IconName;
   busy?: boolean;
-  /** The page's ground when it isn't the canvas. */
-  background?: string;
   onPress: () => void;
   below?: ReactNode;
 }) {
-  const { colors, platform } = useShell();
-  const ios = platform === "ios";
+  const { colors } = useShell();
+  const help = helper ? (
+    <HumText type="body" color={colors.textSecondary} style={styles.centre}>
+      {helper}
+    </HumText>
+  ) : null;
   return (
-    <PinnedActionBar background={background}>
-      {helper ? (
-        <HumText type="body" color={colors.textSecondary} style={styles.centre}>
-          {helper}
-        </HumText>
-      ) : null}
-      <Press
-        label={label}
-        state={{ busy }}
-        onPress={busy ? undefined : onPress}
-        style={[
-          styles.primary,
-          {
-            minHeight: ios
-              ? controlHeight.native.buttonPinned
-              : touchTarget.android.size,
-            borderRadius: ios ? radius.lg : radius.pill,
-            backgroundColor: colors.ctaPrimaryBg,
-          },
-        ]}
-      >
-        {busy ? (
-          <ActivityIndicator size="small" color={colors.ctaPrimaryFg} />
-        ) : icon ? (
-          <Icon
-            name={icon}
-            size={iconSize.standard}
-            color={colors.ctaPrimaryFg}
-          />
-        ) : null}
-        <HumText
-          type="body-large"
-          color={colors.ctaPrimaryFg}
-          style={styles.strong}
-        >
-          {label}
-        </HumText>
-      </Press>
+    <PinnedActionBar>
+      {help}
+      <ActionButton label={label} icon={icon} busy={busy} onPress={onPress} />
       {below}
     </PinnedActionBar>
   );
@@ -441,43 +401,15 @@ export function OutlineButton({
   busy?: boolean;
   onPress: () => void;
 }) {
-  const { colors, platform, scheme, motion } = useShell();
-  const ios = platform === "ios";
-  const look = buttonLook(
-    colors,
-    scheme,
-    "secondary",
-    disabled ? "disabled" : "default",
-    motion,
-  );
   return (
-    <Press
+    <ActionButton
       label={label}
-      state={{ disabled, busy }}
-      onPress={disabled || busy ? undefined : onPress}
-      style={[
-        styles.primary,
-        {
-          minHeight: ios
-            ? controlHeight.native.buttonPinned
-            : touchTarget.android.size,
-          borderRadius: ios ? radius.lg : radius.pill,
-          backgroundColor: look.backgroundColor,
-          borderColor: look.borderColor,
-          borderWidth: look.borderWidth,
-          opacity: look.opacity,
-        },
-      ]}
-    >
-      {busy ? (
-        <ActivityIndicator size="small" color={look.color} />
-      ) : icon ? (
-        <Icon name={icon} size={iconSize.standard} color={look.color} />
-      ) : null}
-      <HumText type="body-large" color={look.color} style={styles.strong}>
-        {label}
-      </HumText>
-    </Press>
+      tone="secondary"
+      icon={icon}
+      disabled={disabled}
+      busy={busy}
+      onPress={onPress}
+    />
   );
 }
 
@@ -496,7 +428,7 @@ export function QuietButton({
       onPress={onPress}
       style={[styles.quiet, { minHeight: touchTarget[platform].size }]}
     >
-      <HumText type="body" color={colors.textPrimary} style={styles.strong}>
+      <HumText type="body" color={colors.link} style={styles.strong}>
         {label}
       </HumText>
     </Press>
@@ -564,13 +496,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-  },
-  primary: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.sm,
     paddingHorizontal: spacing.lg,
   },
   quiet: { alignItems: "center", justifyContent: "center" },

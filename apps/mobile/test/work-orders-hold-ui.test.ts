@@ -223,46 +223,58 @@ const read = (path: string) =>
 
 describe("hold and manual time inputs (#648)", () => {
   const hold = read("../src/work-orders/HoldSection.tsx");
-  const screen = read("../src/work-orders/WorkOrdersScreen.tsx");
+  const blocks = read("../src/work-orders/step-blocks.tsx");
 
-  it("draw no field of their own: the shared Input owns border, height and label", () => {
-    assert.match(hold, /import \{ Input \} from "\.\/WorkOrdersScreen";/);
+  it("draw no field of their own: the shared StepInput and EntryField own border, height and label", () => {
+    assert.match(
+      hold,
+      /import \{[^}]*EntryField,[^}]*StepInput,[^}]*\} from "\.\/step-blocks";/,
+    );
     assert.doesNotMatch(hold, /<TextInput\b/);
     assert.doesNotMatch(hold, /noteInput|numInput/);
+    // Both draw the 1px field outline that reads at 3:1 (#1345).
     assert.match(
-      screen,
-      /input: \{\s*minHeight: 48,[^}]*borderWidth: StyleSheet\.hairlineWidth,\s*borderRadius: radius\.md,/,
+      blocks,
+      /\n {2}input: \{\s*minHeight: 48,\s*borderRadius: phoneSizes\.check\.buttonRadius,\s*borderWidth: 1,/,
     );
     assert.match(
-      screen,
-      /borderColor:\s*error \|\| invalid\s*\? colors\.redline\s*:\s*focused\s*\? colors\.focus\s*:\s*colors\.hairline/,
+      blocks,
+      /\n {2}entry: \{\s*minHeight: 64,[^}]*borderWidth: 1,/,
+    );
+    assert.match(
+      blocks,
+      /borderColor:\s*error \|\| invalid\s*\? colors\.redline\s*:\s*focused\s*\? colors\.focus\s*:\s*highlighted\s*\? colors\.textPrimary\s*:\s*colors\.controlLine/,
+    );
+    assert.match(
+      blocks,
+      /borderColor: invalid \? colors\.redline : colors\.controlLine/,
     );
   });
 
   it("keeps the hold note's words, placeholder and inline error", () => {
     const note = hold.match(
-      /<Input\s+label=\{t\("mobile\.work-orders\.HoldSection\.PutOnHoldSheet\.5"\)\}[\s\S]*?\/>/,
+      /<StepInput\s+label=\{t\("mobile\.work-orders\.HoldSection\.PutOnHoldSheet\.5"\)\}[\s\S]*?\/>/,
     );
-    assert.ok(note, "the hold note is a shared Input");
+    assert.ok(note, "the hold note is a shared StepInput");
     assert.match(note[0], /\bmultiline\b/);
     assert.match(note[0], /PutOnHoldSheet\.placeholder/);
     assert.match(note[0], /error=\{noteError\}/);
   });
 
   it("gives hours and minutes number pads and one shared error beneath the pair", () => {
-    for (const key of ["ManualTimeSheet.3", "ManualTimeSheet.4"]) {
-      const field = hold.match(
-        new RegExp(
-          `<Input\\s+label=\\{t\\("mobile\\.work-orders\\.HoldSection\\.${key.replace(".", "\\.")}"\\)\\}[\\s\\S]*?\\/>`,
-        ),
-      );
-      assert.ok(field, `${key} is a shared Input`);
-      assert.match(field[0], /keyboard="number-pad"/);
-      assert.match(field[0], /invalid=\{!!error\}/);
-    }
-    assert.match(
-      hold,
-      /\{error \? \(\s*<HumText type="body" color=\{colors\.redlineText\}>\s*\{error\}/,
+    const pair = hold.match(
+      /\[\s*\[\s*t\("[^"]*ManualTimeSheet\.3"\),\s*hours,\s*setHours,\s*\],\s*\[\s*t\("[^"]*ManualTimeSheet\.4"\),\s*minutes,\s*setMinutes,\s*\],\s*\][\s\S]*?<\/StepNote>/,
     );
+    assert.ok(pair, "hours and minutes are drawn from one list");
+    const field = pair[0].match(/<EntryField[\s\S]*?\/>/)?.[0] ?? "";
+    assert.match(field, /label=\{label\}/);
+    assert.match(field, /keyboard="number-pad"/);
+    assert.match(field, /invalid=\{wrong\}/);
+    assert.match(hold, /const wrong = tooLong \|\| !!error;/);
+    // The rule stands under the pair from the start, and turns red with it.
+    const under = pair[0].slice(pair[0].indexOf(field) + field.length);
+    assert.match(under, /color=\{wrong \? colors\.redlineText : undefined\}/);
+    assert.match(under, /ManualTimeSheet\.confirm/);
+    assert.equal(pair[0].match(/<StepNote/g)?.length, 1);
   });
 });

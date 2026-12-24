@@ -145,7 +145,7 @@ export function MovePicker({
         </View>
         <PinnedBarScope
           bar={
-            <PinnedActionBar background={background} style={styles.footer}>
+            <PinnedActionBar style={styles.footer}>
               {path ? (
                 <View accessible style={styles.preview}>
                   <HumText type="meta" color={colors.textSecondary}>

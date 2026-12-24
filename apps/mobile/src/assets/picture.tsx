@@ -1,7 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import {
   assetTypeIconShapes,
-  equipmentPlate,
   type MainPhoto,
   mainPhotoPath,
   pictureRenditionPath,
@@ -162,7 +161,7 @@ export function AssetPicture({
 }) {
   const { colors } = useShell();
   const { size, radius, icon } = assetPicture.native[slot];
-  const plate = equipmentPlate(type?.drawing ?? null, size);
+  const plate = null;
   const { square: source, original } = usePhotoSources(
     assetId,
     mainPhoto ?? null,
@@ -204,8 +203,9 @@ export function AssetPicture({
             styles.tile,
             box,
             {
-              backgroundColor: colors.focusBg,
-              borderColor: colors.focusBg,
+              // The machine panel behind it is already `focusBg`.
+              backgroundColor: colors.surface,
+              borderColor: colors.hairline,
             },
           ]}
         >

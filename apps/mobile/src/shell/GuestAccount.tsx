@@ -54,7 +54,6 @@ export function GuestAccount({
       <PrimaryButton
         label={guestAccount.signOut}
         tone="secondary"
-        gloved
         onPress={onSignOut}
       />
     </View>

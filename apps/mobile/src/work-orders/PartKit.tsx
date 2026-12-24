@@ -11,7 +11,6 @@ import {
   type ReservationHost,
   readyDraft,
   recoverKitEditor,
-  spokenText,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { type ReactNode, useReducer, useRef, useState } from "react";
@@ -27,13 +26,14 @@ import {
 } from "react-native";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { useTopInset } from "../shell/frame";
-import { Icon } from "../shell/icons";
+import type { IconName } from "../shell/icons";
 import { screenMargin } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell } from "../shell/ui";
 import { SheetHeader } from "../sites/ui";
+import { PickBin } from "./PartCards";
 import type { PickListTarget } from "./pick-list-arrival.ts";
-import { Input } from "./WorkOrdersScreen";
+import { StepInput, StepNote, StepRefButton } from "./step-blocks";
 
 export function PartKit({
   host,
@@ -105,6 +105,16 @@ export function PartKit({
     // Android doesn't send Modal's onDismiss event.
     requestAnimationFrame(returnFocus);
   };
+  const pickButton = (row: { id: string; name: string; bin: string }) => (
+    <KitButton
+      label={kitWords.pick}
+      spokenName={kitWords.openPick(row.name, row.bin)}
+      open={(target) => {
+        opener.current = target;
+        show(new PartKitEditor(pickDraft(kit, row.id)));
+      }}
+    />
+  );
 
   return (
     <View style={{ gap: spacing.sm }} onLayout={pickList?.onLayout}>
@@ -126,14 +136,12 @@ export function PartKit({
           </HumText>
         </View>
       )}
-      {verified && (
-        <View style={styles.confirmed}>
-          <Icon name="check" size={17} color={colors.clearText} />
-          <HumText type="meta" color={colors.clearText} style={{ flex: 1 }}>
-            {verified}
-          </HumText>
-        </View>
-      )}
+      {verified ? (
+        <StepNote icon="check" color={colors.clearText}>
+          {verified}
+        </StepNote>
+      ) : null}
+
       {compact && (
         <TextButton
           align="start"
@@ -143,49 +151,17 @@ export function PartKit({
       )}
       {(!compact || expanded) &&
         view.placements.map((placement) => (
-          <View key={placement.id} style={{ gap: spacing.unit }}>
-            <HumText
-              type="body"
-              accessibilityRole="header"
-              color={colors.textSecondary}
-            >
-              {placement.name}
-            </HumText>
-            {placement.rows.map((row) => (
-              <View key={row.id} style={{ gap: spacing.unit }}>
-                <Line>{row.name}</Line>
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "flex-start",
-                    gap: spacing.unit,
-                  }}
-                >
-                  {row.shortage > 0 && (
-                    <Icon name="warning" size={16} color={colors.amberText} />
-                  )}
-                  <View style={{ flex: 1 }}>
-                    <Line live>
-                      {kitWords.progress(row.held, row.picked, row.shortage)}
-                    </Line>
-                  </View>
-                </View>
-                {canWrite && row.held > 0 ? (
-                  <KitButton
-                    label={kitWords.pick}
-                    spokenName={kitWords.openPick(row.name, row.bin)}
-                    open={(target) => {
-                      opener.current = target;
-                      show(new PartKitEditor(pickDraft(kit, row.id)));
-                    }}
-                  />
-                ) : row.held === 0 && row.shortage === 0 && row.picked > 0 ? (
-                  <Line>{kitWords.picked}</Line>
-                ) : null}
-              </View>
-            ))}
-          </View>
+          <PickBin
+            key={placement.id}
+            place={placement.name}
+            rows={placement.rows}
+            pick={(id) => {
+              const row = view.rows.get(id);
+              return row && canWrite && row.held > 0 ? pickButton(row) : null;
+            }}
+          />
         ))}
+
       {view.split && (
         <View>
           <Line>{kitWords.split}</Line>
@@ -196,14 +172,22 @@ export function PartKit({
       )}
 
       {view.nothingHeld && (
-        <Line warning>{t("session.part-kit.nothingHeld")}</Line>
+        <Line warning icon="warning">
+          {t("session.part-kit.nothingHeld")}
+        </Line>
       )}
       {!view.autoCovered &&
-        view.blockers.map((blocker) => <Line key={blocker}>{blocker}</Line>)}
+        view.blockers.map((blocker) => (
+          <Line key={blocker} icon="information">
+            {blocker}
+          </Line>
+        ))}
       {!kit.kit_marked_ready && view.blockers.length === 0 && (
-        <Line>{t("session.part-kit.awaiting")}</Line>
+        <Line icon="clock">{t("session.part-kit.awaiting")}</Line>
       )}
-      {view.autoCovered && <Line>{t("session.part-kit.auto")}</Line>}
+      {view.autoCovered && (
+        <Line icon="check">{t("session.part-kit.auto")}</Line>
+      )}
       {canWrite && !kit.kit_marked_ready && (
         <KitButton
           label={kitWords.ready}
@@ -214,7 +198,11 @@ export function PartKit({
           }}
         />
       )}
-      {host.kitQueued && <Line live>{kitWords.queued}</Line>}
+      {host.kitQueued && (
+        <Line live icon="clock">
+          {kitWords.queued}
+        </Line>
+      )}
       {mayWrite && host.online && pending && (
         <KitButton
           label={kitWords.check}
@@ -224,7 +212,11 @@ export function PartKit({
           }}
         />
       )}
-      {message !== "" && <Line live>{message}</Line>}
+      {message !== "" && (
+        <Line live icon="information">
+          {message}
+        </Line>
+      )}
       {editor && mayWrite && (
         <KitSheet
           host={host}
@@ -257,11 +249,10 @@ function KitButton({
 }) {
   const ref = useRef<HostInstance>(null);
   return (
-    <TextButton
+    <StepRefButton
       ref={ref}
-      align="start"
       label={label}
-      accessibilityLabel={spokenText(spokenName)}
+      spoken={spokenName}
       disabled={disabled}
       onPress={() => open(ref.current)}
     />
@@ -272,20 +263,23 @@ function Line({
   children,
   live,
   warning,
+  icon,
 }: {
   children: ReactNode;
   live?: boolean;
   warning?: boolean;
+  /** The mark in front of the words. */
+  icon?: IconName;
 }) {
   const { colors } = useShell();
   return (
-    <HumText
-      type="body"
-      accessibilityLiveRegion={live ? "polite" : undefined}
-      color={warning ? colors.amberText : colors.textPrimary}
+    <StepNote
+      icon={icon}
+      polite={!!live}
+      color={warning ? colors.amberText : undefined}
     >
       {children}
-    </HumText>
+    </StepNote>
   );
 }
 
@@ -307,6 +301,7 @@ function KitSheet({
   blockWrites: () => void;
 }) {
   const { colors, platform, reduceMotion } = useShell();
+  const Field = StepInput;
   const top = useTopInset();
   const [, render] = useReducer((n) => n + 1, 0);
   const title = useRef<HostInstance>(null);
@@ -405,7 +400,7 @@ function KitSheet({
                 </Line>
               )}
               {row && draft.kind === "pick" && (
-                <Input
+                <Field
                   label={kitWords.quantity(row.unit)}
                   help={`${kitWords.maximum(row.held)} · ${t("session.part-kit.quantityHelp")}`}
                   keyboard="decimal-pad"
@@ -418,7 +413,7 @@ function KitSheet({
                 />
               )}
               {needsSpot ? (
-                <Input
+                <Field
                   inputRef={spot}
                   preserveCase
                   label={
@@ -448,6 +443,5 @@ function KitSheet({
 }
 
 const styles = StyleSheet.create({
-  confirmed: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   sheetHead: { paddingHorizontal: screenMargin },
 });

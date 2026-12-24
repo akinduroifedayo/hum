@@ -4,6 +4,9 @@ import { spokenText } from "@hum/session";
 import {
   assetPicture,
   disabledOpacity,
+  nativeType,
+  phoneSizes,
+  phoneType,
   radius,
   shadows,
   spacing,
@@ -13,6 +16,7 @@ import {
   type ComponentProps,
   Fragment,
   isValidElement,
+  type ReactElement,
   type ReactNode,
   useState,
 } from "react";
@@ -31,7 +35,8 @@ import {
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { TypeIconSvg } from "../assets/picture";
 import { Note } from "../auth/ui";
-import { buttonLook, segmentedLook, segmentsStack } from "../primitives.ts";
+import { segmentedLook, segmentsStack } from "../primitives.ts";
+import { ActionButton } from "../shell/action-button";
 import { useBack } from "../shell/back-handler.ts";
 import { filterOptions } from "../shell/filter-options.ts";
 import {
@@ -41,7 +46,13 @@ import {
   useTopInset,
 } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
-import { type Lines, largeTextScale, touchTarget } from "../shell/layout.ts";
+import {
+  type Lines,
+  largeTextScale,
+  screenMargin,
+  touchTarget,
+  wholeWordScale,
+} from "../shell/layout.ts";
 import { HumText, Press, useSegmentStack, useShell } from "../shell/ui";
 import { useDisclosure } from "../shell/useDisclosure";
 import { BackControl, SheetDismiss } from "../sites/ui";
@@ -84,65 +95,27 @@ export function TypeTile({
 
 /** `Crit B` in mono, or the amber `Not scored`. */
 export function CritChip({ level }: { level: CriticalityLevel | null }) {
-  const { colors, scheme } = useShell();
-  if (!level)
-    return (
-      <View
-        style={[
-          styles.chip,
-          styles.iconChip,
-          {
-            backgroundColor: colors.amberBg,
-            borderColor: colors.interlockBlockedBorder,
-          },
-        ]}
-      >
-        <Icon name="not-scored" size={14} color={colors.amberText} />
-        <HumText type="meta" color={colors.amberText} style={styles.strong}>
-          {typesScreen.notScored}
-        </HumText>
-      </View>
-    );
-  return (
-    <View
-      style={[
-        styles.chip,
-        {
-          backgroundColor:
-            scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle,
-          borderColor: colors.hairlineStrong,
-        },
-      ]}
-    >
-      <HumText
-        type="meta"
-        mono
-        color={colors.textPrimary}
-        style={styles.strong}
-      >
-        {typesScreen.crit(level)}
+  const { colors } = useShell();
+  return level ? (
+    <HumText type="meta" mono color={colors.textPrimary}>
+      {typesScreen.crit(level)}
+    </HumText>
+  ) : (
+    <View style={styles.plainMark}>
+      <Icon name="not-scored" size={14} color={colors.amberText} />
+      <HumText type="meta" color={colors.amberText} style={styles.strong}>
+        {typesScreen.notScored}
       </HumText>
     </View>
   );
 }
 
 export function Tag({ label }: { label: string }) {
-  const { colors, scheme } = useShell();
+  const { colors } = useShell();
   return (
-    <View
-      style={[
-        styles.chip,
-        {
-          backgroundColor:
-            scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle,
-          borderColor: colors.hairlineStrong,
-        },
-      ]}
-    >
-      <HumText type="meta" color={colors.textSecondary}>
-        {label}
-      </HumText>
-    </View>
+    <HumText type="meta" color={colors.textSecondary}>
+      {label}
+    </HumText>
   );
 }
 
@@ -206,148 +179,56 @@ function ReferenceGroup({
   );
 }
 
-export function Section({
-  foldable = false,
+/** `Section`: one grouped card on both platforms. */
+function CardSection({
   title,
   count,
   note,
   action,
   foot,
-  bare = false,
-  inset = false,
-  children,
+  flush,
+  rows,
 }: {
-  foldable?: boolean;
   title?: string;
   count?: number;
-  /** A few words at the head's end: `Also on 2 routes`. */
   note?: string;
   action?: { label: string; icon?: IconName; onPress: () => void };
   foot?: string;
-  /** Android: no hairline above (the first section under tabs). */
-  bare?: boolean;
-  inset?: boolean;
-  children?: ReactNode;
+  flush: boolean;
+  rows: readonly ReactElement[];
 }) {
-  const { colors, platform, scheme, fontScale } = useShell();
-  const rows = Children.toArray(children).filter(isValidElement);
-  if (foldable && title && !action && !note && rows.length > 0) {
-    return (
-      <ReferenceGroup key={title} title={title} count={count}>
-        <Section inset={inset} bare foot={foot}>
-          {children}
-        </Section>
-      </ReferenceGroup>
-    );
-  }
+  const { colors, platform, fontScale } = useShell();
   const stackAction = action && fontScale >= largeTextScale;
-  const counted =
-    count === undefined || !title
-      ? title
-      : `${title} · ${count.toLocaleString("en-US")}`;
-  if (platform === "android" && !inset)
-    return (
-      <View
-        style={[
-          styles.flatSection,
-          !bare && {
-            borderTopWidth: StyleSheet.hairlineWidth,
-            borderTopColor: colors.hairlineStrong,
-          },
-        ]}
-      >
-        {title || action ? (
-          <View style={[styles.flatHead, stackAction && styles.stackAction]}>
-            {title ? (
-              <HumText
-                type="body-large"
-                color={colors.textPrimary}
-                accessibilityRole="header"
-                style={[!stackAction && styles.fill, styles.strong]}
-              >
-                {count === undefined ? (
-                  counted
-                ) : (
-                  <>
-                    {title}{" "}
-                    <HumText type="meta" color={colors.textSecondary}>
-                      {" "}
-                      {count.toLocaleString("en-US")}
-                    </HumText>
-                  </>
-                )}
-              </HumText>
-            ) : (
-              <View style={styles.fill} />
-            )}
-            {note ? (
-              <HumText
-                type="meta"
-                color={colors.textSecondary}
-                style={styles.headNote}
-              >
-                {note}
-              </HumText>
-            ) : null}
-            {action ? <TextAction {...action} /> : null}
-          </View>
-        ) : null}
-        {foot ? (
-          <HumText
-            type="meta"
-            color={colors.textSecondary}
-            style={styles.flatFoot}
-          >
-            {foot}
-          </HumText>
-        ) : null}
-        {rows.map((row, i) => (
-          <Fragment key={row.key ?? i}>
-            {i > 0 ? (
-              <View
-                style={[styles.line, { backgroundColor: colors.hairline }]}
-              />
-            ) : null}
-            {row}
-          </Fragment>
-        ))}
-      </View>
-    );
-  const android = platform === "android";
   return (
-    <View style={[styles.section, android && styles.insetSection]}>
-      {title && android ? (
-        <HumText
-          type="body-large"
-          color={colors.textPrimary}
-          accessibilityRole="header"
-          style={styles.strong}
-        >
-          {count === undefined
-            ? title
-            : `${title} · ${count.toLocaleString("en-US")}`}
-        </HumText>
-      ) : title ? (
+    <View
+      style={[
+        styles.section,
+        platform === "android" && !flush && styles.insetSection,
+      ]}
+    >
+      {title || action || note ? (
         <View
           style={[
-            styles.iosHead,
+            styles.cardHead,
             action && styles.actionHead,
             stackAction && styles.stackAction,
           ]}
         >
-          <HumText
-            type="meta"
-            color={colors.textMuted}
-            accessibilityRole="header"
-            accessibilityLabel={spokenText((action && counted) || title)}
-            style={!stackAction && styles.fill}
-          >
-            {((action && counted) || title).toUpperCase()}
-          </HumText>
-          {action || count === undefined ? null : (
-            <HumText type="meta" color={colors.textMuted}>
-              {count.toLocaleString("en-US")}
+          {title ? (
+            <HumText
+              type="body-large"
+              text={phoneType[platform].rowTitle}
+              color={colors.textPrimary}
+              accessibilityRole="header"
+              tabular
+              style={!stackAction && styles.fill}
+            >
+              {count === undefined
+                ? title
+                : `${title} · ${count.toLocaleString("en-US")}`}
             </HumText>
+          ) : (
+            <View style={styles.fill} />
           )}
           {note ? (
             <HumText type="meta" color={colors.textSecondary}>
@@ -360,11 +241,8 @@ export function Section({
       {rows.length > 0 ? (
         <View
           style={[
-            styles.group,
-            {
-              backgroundColor: colors.surface,
-              borderColor: scheme === "dark" ? colors.hairline : "transparent",
-            },
+            styles.card,
+            { backgroundColor: colors.surface, borderColor: colors.hairline },
           ]}
         >
           {rows.map((row, i) => (
@@ -372,8 +250,7 @@ export function Section({
               {i > 0 ? (
                 <View
                   style={[
-                    styles.line,
-                    styles.inset,
+                    styles.cardLine,
                     { backgroundColor: colors.hairline },
                   ]}
                 />
@@ -387,12 +264,58 @@ export function Section({
         <HumText
           type="body"
           color={colors.textSecondary}
-          style={styles.iosFoot}
+          style={styles.cardFoot}
         >
           {foot}
         </HumText>
       ) : null}
     </View>
+  );
+}
+
+export function Section({
+  foldable = false,
+  title,
+  count,
+  note,
+  action,
+  foot,
+  flush = false,
+  children,
+}: {
+  foldable?: boolean;
+  title?: string;
+  count?: number;
+  /** A few words at the head's end: `Also on 2 routes`. */
+  note?: string;
+  action?: { label: string; icon?: IconName; onPress: () => void };
+  foot?: string;
+  /** Draws nothing different now; Reports still passes it (#1350). */
+  bare?: boolean;
+  /** Android: the page around it already keeps the side margins. */
+  flush?: boolean;
+  children?: ReactNode;
+}) {
+  const rows = Children.toArray(children).filter(isValidElement);
+  if (foldable && title && !action && !note && rows.length > 0) {
+    return (
+      <ReferenceGroup key={title} title={title} count={count}>
+        <Section flush={flush} foot={foot}>
+          {children}
+        </Section>
+      </ReferenceGroup>
+    );
+  }
+  return (
+    <CardSection
+      title={title}
+      count={count}
+      note={note}
+      action={action}
+      foot={foot}
+      flush={flush}
+      rows={rows}
+    />
   );
 }
 
@@ -408,16 +331,17 @@ export function TextAction({
   onPress: () => void;
 }) {
   const { colors, platform } = useShell();
+  const fg = colors.link;
   return (
     <Press
       label={spoken ?? label}
       onPress={onPress}
       style={[styles.textAction, { minHeight: touchTarget[platform].size }]}
     >
-      {icon ? <Icon name={icon} size={18} color={colors.textPrimary} /> : null}
+      {icon ? <Icon name={icon} size={18} color={fg} /> : null}
       <HumText
         type="body"
-        color={colors.textPrimary}
+        color={fg}
         style={[styles.strong, { flexShrink: 1 }]}
       >
         {label}
@@ -441,32 +365,23 @@ export function SecondaryAction({
   onPress: () => void;
   align?: "start" | "center" | "stretch";
 }) {
-  const { colors, platform, scheme, motion } = useShell();
-  const look = buttonLook(colors, scheme, "secondary", "default", motion);
   return (
-    <Press
-      label={spoken ?? label}
-      onPress={onPress}
-      style={[
-        styles.secondaryAction,
-        {
-          alignSelf:
-            align === "center"
+    <ActionButton
+      label={label}
+      spoken={spoken}
+      tone="secondary"
+      size="list"
+      style={{
+        marginTop: spacing.sm,
+        alignSelf:
+          align === "stretch"
+            ? "stretch"
+            : align === "center"
               ? "center"
-              : align === "stretch"
-                ? "stretch"
-                : "flex-start",
-          minHeight: touchTarget[platform].size,
-          backgroundColor: look.backgroundColor,
-          borderColor: look.borderColor,
-          borderWidth: look.borderWidth,
-        },
-      ]}
-    >
-      <HumText type="body" color={look.color} style={styles.strong}>
-        {label}
-      </HumText>
-    </Press>
+              : "flex-start",
+      }}
+      onPress={onPress}
+    />
   );
 }
 
@@ -536,15 +451,26 @@ export function InfoRow({
   plain?: boolean;
 }) {
   const { colors, platform, fontScale } = useShell();
+  const { width } = useWindowDimensions();
   const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
+  const fact = phoneType[platform].fact;
+  const { minHeight, tappable } = phoneSizes.fact;
+  const acts = onPress ?? onLongPress ?? menu;
+  const height = acts ? tappable[platform] : minHeight;
   const body = (
     <>
       <View style={styles.fill}>
         <HumText
           type="body-large"
+          text={fact}
           color={colors.textPrimary}
           lines={labelLines}
+          maxScale={wholeWordScale(
+            label,
+            fact.fontSize,
+            width - (screenMargin + spacing.lg) * 2 - spacing.md - 14,
+          )}
         >
           {label}
         </HumText>
@@ -554,13 +480,23 @@ export function InfoRow({
           </HumText>
         ) : null}
         {large && value ? (
-          <HumText type="body" mono color={colors.textSecondary}>
+          <HumText
+            type="body-large"
+            text={fact}
+            tabular
+            color={colors.textSecondary}
+          >
             {value}
           </HumText>
         ) : null}
       </View>
       {!large && value ? (
-        <HumText type="body-large" color={colors.textSecondary}>
+        <HumText
+          type="body-large"
+          text={fact}
+          tabular
+          color={colors.textSecondary}
+        >
           {value}
         </HumText>
       ) : null}
@@ -581,7 +517,7 @@ export function InfoRow({
           style={[
             styles.row,
             styles.fill,
-            { minHeight: ios ? 56 : 66, paddingRight: spacing.lg },
+            { minHeight: height, paddingRight: spacing.lg },
           ]}
         >
           {body}
@@ -599,10 +535,11 @@ export function InfoRow({
           styles.row,
           styles.fill,
           {
-            minHeight: ios ? 56 : 66,
+            minHeight: height,
             paddingRight: menu ? 0 : spacing.lg,
           },
         ]}
+        pressedStyle={{ backgroundColor: colors.surfaceElevated }}
       >
         {body}
       </Press>
@@ -629,46 +566,7 @@ export function Tabs<T extends string>({
   value: T;
   onChange: (value: T) => void;
 }) {
-  const { colors, platform } = useShell();
-  if (platform === "android")
-    return (
-      <View
-        accessibilityRole="tablist"
-        style={[
-          styles.androidTabs,
-          { borderBottomColor: colors.hairlineStrong },
-        ]}
-      >
-        {tabs.map((tab) => {
-          const chosen = tab.value === value;
-          return (
-            <Press
-              key={tab.value}
-              label={tab.label}
-              role="tab"
-              state={{ selected: chosen }}
-              onPress={() => onChange(tab.value)}
-              style={styles.androidTab}
-            >
-              <HumText
-                type="body"
-                color={chosen ? colors.textPrimary : colors.textSecondary}
-                style={chosen ? styles.strong : styles.medium}
-              >
-                {tab.label}
-              </HumText>
-              <View
-                style={[
-                  styles.androidIndicator,
-                  { backgroundColor: chosen ? colors.textPrimary : undefined },
-                ]}
-              />
-            </Press>
-          );
-        })}
-      </View>
-    );
-  return <Segments choices={tabs} value={value} onChange={onChange} />;
+  return <Segments tablist choices={tabs} value={value} onChange={onChange} />;
 }
 
 /** Segments in the look of `segmentedLook`: `All · 35 | Starter · 34 | Custom · 1`. */
@@ -678,19 +576,24 @@ export function Segments<T extends string>({
   onChange,
   label,
   stackLarge = false,
+  tablist = false,
 }: {
-  choices: readonly { value: T; label: string }[];
+  choices: readonly { value: T; label: string; count?: number }[];
   value: T;
   onChange: (value: T) => void;
   label?: string;
   /** At accessibility sizes, one option per full row: no word breaks. */
   stackLarge?: boolean;
+  /** Read as tabs on Android too, where a choice is otherwise a radio. */
+  tablist?: boolean;
 }) {
   const { colors, platform, scheme, fontScale } = useShell();
   const seg = segmentedLook(colors, scheme, platform);
-  const ios = platform === "ios";
+  const asTabs = tablist || platform === "ios";
   const fit = useSegmentStack({
-    labels: choices.map((choice) => choice.label),
+    labels: choices.map(({ label, count }) =>
+      count === undefined ? label : `${label} ${count.toLocaleString("en-US")}`,
+    ),
     type: "body",
     style: styles.strong,
     stacks: (track, widest) =>
@@ -700,14 +603,13 @@ export function Segments<T extends string>({
         count: choices.length,
         look: seg,
         padX: spacing.sm,
-        mark: 16 + spacing.unit,
       }),
   });
   // #803: a word that can't fit its segment stacks the list, never splits.
   const stacked = (stackLarge && fontScale >= largeTextScale) || fit.stacked;
   return (
     <View
-      accessibilityRole={ios ? "tablist" : "radiogroup"}
+      accessibilityRole={asTabs ? "tablist" : "radiogroup"}
       accessibilityLabel={spokenText(label)}
       onLayout={fit.onTrackLayout}
       style={[
@@ -716,21 +618,23 @@ export function Segments<T extends string>({
         {
           minHeight: seg.minHeight,
           padding: seg.padding,
-          borderRadius: stacked && seg.material ? radius.md : seg.borderRadius,
-          borderWidth: seg.borderWidth,
-          borderColor: seg.borderColor,
+          borderRadius: seg.borderRadius,
           backgroundColor: seg.trackColor,
         },
       ]}
     >
-      {choices.map((choice, i) => {
+      {choices.map((choice) => {
         const chosen = choice.value === value;
         return (
           <Press
             key={choice.value}
-            label={choice.label}
-            role={ios ? "tab" : "radio"}
-            state={ios ? { selected: chosen } : { checked: chosen }}
+            label={
+              choice.count === undefined
+                ? choice.label
+                : `${choice.label}, ${choice.count.toLocaleString("en-US")}`
+            }
+            role={asTabs ? "tab" : "radio"}
+            state={asTabs ? { selected: chosen } : { checked: chosen }}
             onPress={() => onChange(choice.value)}
             style={[
               styles.segment,
@@ -738,18 +642,9 @@ export function Segments<T extends string>({
               {
                 borderRadius: seg.segmentRadius,
                 backgroundColor: chosen ? seg.chosenColor : undefined,
-                boxShadow: chosen ? seg.chosenShadow : undefined,
               },
-              seg.material && i > 0
-                ? stacked
-                  ? { borderTopWidth: 1, borderTopColor: seg.borderColor }
-                  : { borderLeftWidth: 1, borderLeftColor: seg.borderColor }
-                : null,
             ]}
           >
-            {seg.material && chosen ? (
-              <Icon name="check" size={16} color={colors.textPrimary} />
-            ) : null}
             <HumText
               type="body"
               color={chosen ? colors.textPrimary : colors.textSecondary}
@@ -760,6 +655,11 @@ export function Segments<T extends string>({
               ]}
             >
               {choice.label}
+              {choice.count === undefined ? null : (
+                <HumText type="body" tabular color={colors.textSecondary}>
+                  {` ${choice.count.toLocaleString("en-US")}`}
+                </HumText>
+              )}
             </HumText>
           </Press>
         );
@@ -890,8 +790,18 @@ export function WideButton({
 }) {
   const { colors, platform } = useShell();
   const ios = platform === "ios";
-  const primary = tone === "primary";
-  const fg = primary ? colors.ctaPrimaryFg : colors.textPrimary;
+  if (tone === "primary")
+    return (
+      <ActionButton
+        label={label}
+        icon={icon}
+        disabled={disabled}
+        busy={busy}
+        style={styles.stretch}
+        onPress={onPress}
+      />
+    );
+  const fg = colors.link;
   return (
     <Press
       label={label}
@@ -902,7 +812,6 @@ export function WideButton({
         {
           minHeight: ios ? 50 : touchTarget.android.size,
           borderRadius: ios ? radius.lg : radius.pill,
-          backgroundColor: primary ? colors.ctaPrimaryBg : undefined,
           opacity: disabled ? disabledOpacity : 1,
         },
       ]}
@@ -948,7 +857,7 @@ export function OptionSheet({
   const ios = platform === "ios";
   const [query, setQuery] = useState("");
   const [focused, setFocused] = useState(false);
-  const { height } = useWindowDimensions();
+  const { height, width } = useWindowDimensions();
   const searchable = options.length > 7;
   const searchLabel = t("mobile.option.search", { title });
   const visible = filterOptions(options, searchable ? query : "", (o) =>
@@ -1046,7 +955,7 @@ export function OptionSheet({
                 minHeight: ios ? 52 : 56,
                 backgroundColor:
                   option.id === selected ? colors.focusBg : undefined,
-                borderTopWidth: i > 0 && ios ? StyleSheet.hairlineWidth : 0,
+                borderTopWidth: i > 0 && ios ? 1 : 0,
                 borderTopColor: colors.hairline,
               },
             ]}
@@ -1055,6 +964,15 @@ export function OptionSheet({
             <View style={styles.fill}>
               <HumText
                 type="body-large"
+                // Clear of the row's own icon and its tick or chevron.
+                maxScale={wholeWordScale(
+                  option.label,
+                  nativeType[platform]["body-large"].size,
+                  width -
+                    (screenMargin + 1 + spacing.lg) * 2 -
+                    (option.leading ? 32 : 0) -
+                    (option.leading || option.id === selected ? 32 : 0),
+                )}
                 color={
                   option.id === selected ? colors.focus : colors.textPrimary
                 }
@@ -1160,8 +1078,7 @@ export function OptionSheet({
               {
                 marginBottom: bottomInset + spacing.lg,
                 backgroundColor: colors.surface,
-                borderColor:
-                  scheme === "dark" ? colors.hairline : "transparent",
+                borderColor: colors.hairline,
               },
             ]}
           >
@@ -1343,10 +1260,12 @@ export function FormSheet({
   footer?: ReactNode;
   children: ReactNode;
 }) {
-  const { colors, platform, scheme, reduceMotion } = useShell();
+  const { colors, platform, scheme, reduceMotion, fontScale } = useShell();
   const topInset = useTopInset();
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
+  // Beside a long confirm, a large title has no room for a whole word.
+  const confirmBelow = fontScale >= largeTextScale;
   const androidBottom = !ios && bottom;
   const bodyInset =
     androidBottom || (!ios && androidSystemInsets) ? 0 : bottomInset;
@@ -1480,14 +1399,39 @@ export function FormSheet({
         </SafeAreaProvider>
       </Modal>
     );
+  const confirmButton = confirm ? (
+    <Press
+      label={confirm.label}
+      state={{
+        disabled: confirm.disabled || confirm.busy,
+        busy: confirm.busy,
+      }}
+      onPress={confirm.disabled || confirm.busy ? undefined : confirm.onPress}
+      style={[
+        styles.androidConfirm,
+        confirmBelow && styles.androidConfirmBelow,
+        {
+          backgroundColor: text ? undefined : colors.ctaPrimaryBg,
+          opacity: confirm.disabled ? disabledOpacity : 1,
+        },
+      ]}
+    >
+      {confirm.busy ? (
+        <ActivityIndicator size="small" color={confirmInk} />
+      ) : (
+        <HumText type="body" color={confirmInk} style={styles.strong}>
+          {confirm.label}
+        </HumText>
+      )}
+    </Press>
+  ) : null;
   const page = (
     <Screen
       accessibilityViewIsModal
       style={[
         styles.fill,
         {
-          backgroundColor:
-            scheme === "dark" ? colors.canvas : colors.surfaceElevated,
+          backgroundColor: colors.canvas,
         },
       ]}
     >
@@ -1510,34 +1454,9 @@ export function FormSheet({
         >
           {title}
         </HumText>
-        {confirm ? (
-          <Press
-            label={confirm.label}
-            state={{
-              disabled: confirm.disabled || confirm.busy,
-              busy: confirm.busy,
-            }}
-            onPress={
-              confirm.disabled || confirm.busy ? undefined : confirm.onPress
-            }
-            style={[
-              styles.androidConfirm,
-              {
-                backgroundColor: text ? undefined : colors.ctaPrimaryBg,
-                opacity: confirm.disabled ? disabledOpacity : 1,
-              },
-            ]}
-          >
-            {confirm.busy ? (
-              <ActivityIndicator size="small" color={confirmInk} />
-            ) : (
-              <HumText type="body" color={confirmInk} style={styles.strong}>
-                {confirm.label}
-              </HumText>
-            )}
-          </Press>
-        ) : null}
+        {confirmBelow ? null : confirmButton}
       </View>
+      {confirmBelow ? confirmButton : null}
       {body}
     </Screen>
   );
@@ -1571,46 +1490,32 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderWidth: 1,
   },
-  chip: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderRadius: radius.sm,
-    borderWidth: 1,
-    alignSelf: "center",
-  },
-  iconChip: { flexDirection: "row", alignItems: "center", gap: 4 },
+  plainMark: { flexDirection: "row", alignItems: "center", gap: 6 },
   section: { gap: spacing.sm },
   insetSection: { marginHorizontal: spacing.lg, paddingVertical: spacing.sm },
-  iosHead: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    paddingHorizontal: spacing.lg,
-    gap: spacing.sm,
-  },
   actionHead: { alignItems: "center", paddingRight: spacing.sm },
   stackAction: {
     flexDirection: "column",
     alignItems: "flex-start",
     gap: spacing.unit,
   },
-  headNote: { paddingRight: spacing.sm },
-  iosFoot: { paddingHorizontal: spacing.lg },
   group: {
     borderRadius: radius.sheet,
     borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
   },
-  flatSection: { paddingVertical: spacing.sm },
-  flatHead: {
+  cardHead: {
     flexDirection: "row",
-    alignItems: "center",
-    paddingLeft: spacing.lg,
-    paddingRight: spacing.sm,
+    alignItems: "flex-end",
     gap: spacing.sm,
   },
-  flatFoot: { paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
-  line: { height: StyleSheet.hairlineWidth },
-  inset: { marginLeft: spacing.lg },
+  card: {
+    borderRadius: phoneSizes.card.radius,
+    borderWidth: 1,
+    overflow: "hidden",
+  },
+  cardLine: { height: 1, marginLeft: spacing.lg },
+  cardFoot: { paddingHorizontal: spacing.unit },
   textAction: {
     flexDirection: "row",
     alignItems: "center",
@@ -1618,13 +1523,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
   },
   searchEmpty: { gap: spacing.unit },
-  secondaryAction: {
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: spacing.md,
-    marginTop: spacing.sm,
-    borderRadius: radius.md,
-  },
   rowWrap: { flexDirection: "row", alignItems: "stretch" },
   row: {
     flexDirection: "row",
@@ -1637,21 +1535,6 @@ const styles = StyleSheet.create({
     width: 48,
     alignItems: "center",
     justifyContent: "center",
-  },
-  androidTabs: { flexDirection: "row", borderBottomWidth: 1 },
-  androidTab: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "flex-end",
-    minHeight: 48,
-    paddingTop: spacing.md,
-    gap: spacing.md,
-  },
-  androidIndicator: {
-    alignSelf: "stretch",
-    height: 3,
-    borderTopLeftRadius: 3,
-    borderTopRightRadius: 3,
   },
   track: { flexDirection: "row", overflow: "hidden" },
   segment: {
@@ -1682,6 +1565,7 @@ const styles = StyleSheet.create({
     paddingRight: spacing.xl,
     borderRadius: 16,
   },
+  stretch: { alignSelf: "stretch" },
   wide: {
     flexDirection: "row",
     alignItems: "center",
@@ -1741,9 +1625,9 @@ const styles = StyleSheet.create({
   sheetList: {
     flexShrink: 1,
     margin: spacing.lg,
-    borderRadius: radius.sheet,
-    borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
+    borderRadius: phoneSizes.card.radius,
+    borderWidth: 1,
   },
   bottomSheet: {
     position: "absolute",
@@ -1787,6 +1671,12 @@ const styles = StyleSheet.create({
     minHeight: 64,
   },
   androidTitle: { paddingHorizontal: spacing.sm },
+  androidConfirmBelow: {
+    minHeight: phoneSizes.check.buttonHeight,
+    borderRadius: phoneSizes.check.buttonRadius,
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.sm,
+  },
   androidConfirm: {
     minHeight: 40,
     minWidth: 64,

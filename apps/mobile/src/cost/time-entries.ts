@@ -163,9 +163,3 @@ export function currentEntry(
   const now = entries?.find((e) => e.timeId === entry.timeId);
   return now && now.costId === entry.costId ? now : null;
 }
-
-/** `2:05` (hours and minutes) and its spoken parts. */
-export function durationParts(ms: number): { hours: number; minutes: number } {
-  const minutes = Math.round(ms / 60_000);
-  return { hours: Math.floor(minutes / 60), minutes: minutes % 60 };
-}

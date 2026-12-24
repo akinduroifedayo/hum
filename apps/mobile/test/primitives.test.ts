@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
   contrastRatio,
@@ -9,15 +10,51 @@ import {
 } from "@hum/tokens";
 import {
   buttonLook,
+  dotsAtLineEnd,
   inputLook,
+  lockedButton,
   phoneButtonStates,
   segmentedLook,
   switchLook,
+  unbroken,
 } from "../src/primitives.ts";
 
 const normal = motionFor(false);
 
 describe("native switches", () => {
+  it("is blue when on and the field outline's grey when off", () => {
+    for (const colors of [humTheme.light, humTheme.dark]) {
+      assert.deepEqual(switchLook(colors).trackColor, {
+        true: colors.link,
+        false: colors.controlLine,
+      });
+    }
+  });
+
+  it("sits in the middle of its row, or under its words when stacked", () => {
+    assert.equal(switchLook(humTheme.light).style.alignSelf, "center");
+    assert.equal(
+      switchLook(humTheme.light, true).style.alignSelf,
+      "flex-start",
+    );
+  });
+
+  it("gives every switch in the app its colours, never the system's green", () => {
+    const src = new URL("../src/", import.meta.url);
+    const bare = readdirSync(src, { recursive: true, encoding: "utf8" })
+      .filter((file) => file.endsWith(".tsx"))
+      .flatMap((file) =>
+        [
+          ...readFileSync(new URL(file, src), "utf8").matchAll(
+            /<Switch\s[\s\S]*?\/>/g,
+          ),
+        ]
+          .filter(([tag]) => !/switchLook\(|trackColor=/.test(tag))
+          .map(() => file),
+      );
+    assert.deepEqual(bare, []);
+  });
+
   it("uses opaque tracks with a contrasting thumb for both states", () => {
     for (const colors of [humTheme.light, humTheme.dark]) {
       const { trackColor, thumbColor, ios_backgroundColor } =
@@ -59,7 +96,7 @@ describe("phone core buttons", () => {
       "default",
       normal,
     );
-    assert.equal(sec.backgroundColor, "#1C2433");
+    assert.equal(sec.backgroundColor, "#161D2A");
     assert.equal(sec.borderColor, "#4A566C");
   });
 
@@ -72,7 +109,7 @@ describe("phone core buttons", () => {
     }
   });
 
-  it("is 50pt tall in a list, dims to 45% when disabled and rings focus in cobalt (light) or blue (dark)", () => {
+  it("is 50pt tall in a list, greys when disabled and rings focus in cobalt (light) or blue (dark)", () => {
     const d = buttonLook(
       humTheme.light,
       "light",
@@ -81,7 +118,9 @@ describe("phone core buttons", () => {
       normal,
     );
     assert.equal(d.minHeight, 50);
-    assert.equal(d.opacity, 0.45);
+    const locked = lockedButton(humTheme.light);
+    assert.equal(d.backgroundColor, locked.backgroundColor);
+    assert.equal(d.color, locked.color);
     assert.equal(
       buttonLook(humTheme.light, "light", "primary", "focus-visible", normal)
         .focusRing,
@@ -119,26 +158,35 @@ describe("phone inputs", () => {
 });
 
 describe("phone segmented control (first run Units)", () => {
-  it("is a 44pt iOS control with the chosen segment raised, light and dark", () => {
-    const light = segmentedLook(humTheme.light, "light", "ios");
-    assert.equal(light.minHeight, 44);
-    assert.equal(light.material, false);
-    assert.equal(light.chosenColor, humTheme.light.surface);
-    assert.notEqual(light.chosenColor, light.trackColor);
-    assert.ok(light.chosenShadow);
-    const dark = segmentedLook(humTheme.dark, "dark", "ios");
-    assert.equal(dark.chosenShadow, undefined);
-    assert.notEqual(dark.chosenColor, dark.trackColor);
+  it("is one tray with the chosen segment raised, 44pt on iOS and 48dp on Android", () => {
+    for (const scheme of ["light", "dark"] as const) {
+      const colors = humTheme[scheme];
+      for (const [platform, height] of [
+        ["ios", 44],
+        ["android", 48],
+      ] as const) {
+        const look = segmentedLook(colors, scheme, platform);
+        assert.equal(look.minHeight, height);
+        assert.equal(look.borderRadius, 12);
+        assert.equal(look.segmentRadius, 12 - look.padding);
+        assert.equal(
+          look.chosenColor,
+          scheme === "dark" ? colors.hairlineStrong : colors.surface,
+        );
+        assert.notEqual(look.chosenColor, look.trackColor);
+      }
+    }
+  });
+});
+
+describe("where a line may wrap", () => {
+  it("keeps a code whole", () => {
+    assert.equal(unbroken("WO-0041").split("-").length, 1);
+    assert.equal(unbroken("WO-0041").length, 7);
   });
 
-  it("is a 48dp Material pill on Android: outlined, the choice filled and checked", () => {
-    for (const scheme of ["light", "dark"] as const) {
-      const look = segmentedLook(humTheme[scheme], scheme, "android");
-      assert.equal(look.minHeight, 48);
-      assert.equal(look.borderRadius, 9999);
-      assert.equal(look.borderWidth, 1);
-      assert.equal(look.material, true);
-      assert.notEqual(look.chosenColor, look.trackColor);
-    }
+  it("wraps after a dot, never before one", () => {
+    const line = dotsAtLineEnd("Met by Sam Kim, Supervisor · 04:24");
+    assert.deepEqual(line.split(" ").slice(-2), ["Supervisor\u00a0·", "04:24"]);
   });
 });

@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { displayTitleCap, nativeTitleMaxScale, nativeType } from "@hum/tokens";
-import { capScale, recordTextMaxScale } from "../src/shell/layout.ts";
+import {
+  capScale,
+  recordTextMaxScale,
+  wholeWordScale,
+} from "../src/shell/layout.ts";
 
 // #817 DESIGN.md "The Display Title Cap": a Barlow title stops growing at
 // 40pt (40sp) when the person raises their text size; every other role keeps
@@ -32,10 +36,10 @@ describe("capScale (#817)", () => {
 });
 
 describe("HumText caps Barlow titles at 40 (#817)", () => {
-  it("joins the role's title cap with the caller's maxScale", () => {
+  it("joins the role's title cap with the caller's maxScale and its bar's cap", () => {
     assert.match(
       humText,
-      /capScale\(maxScale, nativeTitleMaxScale\(platform, type\)\)/,
+      /capScale\(\s*capScale\(maxScale, around\),\s*nativeTitleMaxScale\(platform, type\),?\s*\)/,
     );
   });
 
@@ -67,5 +71,19 @@ describe("HumText caps Barlow titles at 40 (#817)", () => {
         recordTextMaxScale,
         role,
       );
+  });
+});
+
+describe("wholeWordScale (#1345)", () => {
+  it("shrinks a row's title only as far as its longest word needs", () => {
+    // A 17pt title on a 402pt iPhone at the largest text, 3.1 times.
+    const at = (title: string) => wholeWordScale(title, 17, 346);
+    assert.ok(at("Replace worn dock leveller lip pin") >= 3.1);
+    const long = at("Clean checkweigher load cell");
+    assert.ok(long < 3.1 && long * 17 * 0.61 * "checkweigher".length <= 346);
+    assert.equal(at("Counterclockwise-turntables"), recordTextMaxScale);
+    // "Complete" in the status sheet is 278pt wide at 3.1 times, in 276pt.
+    const row = wholeWordScale("Complete", 17, 276);
+    assert.ok(row * (278 / 3.1) <= 276 && row > 2.8);
   });
 });

@@ -223,19 +223,14 @@ describe("the asset cost roll-up keeps the page's side margin (P1)", () => {
       const drawn = expand();
       const named = (name: string) =>
         drawn.parts.find((p) => (p.type as { name?: string }).name === name);
-      assert.deepEqual(
-        edges(named("Section"), "section"),
-        platform === "ios" ? inMargin : [0, width],
-      );
+      assert.deepEqual(edges(named("Section"), "section"), inMargin);
       const title = drawn.parts.find(
         (p) =>
           p.type === "HumText" &&
           /newest first/i.test(textOf(p.props.children)),
       );
-      assert.equal(
-        edges(title, "section title")[0],
-        platform === "ios" ? 2 * margin : margin,
-      );
+      // Above the panel, on the page's own margin (#1345).
+      assert.equal(edges(title, "section title")[0], margin);
     });
 
     it(`puts the loading skeleton on it too: ${platform}`, async (t) => {

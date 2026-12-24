@@ -682,6 +682,9 @@ function workOrderDocuments({ online = true } = {}) {
         "ScrollView",
         "SafeAreaView",
         "DocumentsBar",
+        "Panel",
+        "PanelRow",
+        "Lane",
         "DocumentRow",
         "DocumentSearch",
         "DocumentProblem",
@@ -712,7 +715,7 @@ function workOrderDocuments({ online = true } = {}) {
 async function workOrderList() {
   const w = workOrderDocuments();
   await w.settle();
-  w.call("DocumentRow", "onPress");
+  w.call("PanelRow", "onPress");
   await w.settle();
   assert.equal(w.title(), workOrderDocumentsCopy.entry);
   w.since();
@@ -734,7 +737,7 @@ describe("Work order documents: one focus per arrival, none otherwise (#754)", (
     const w = workOrderDocuments();
     w.slow.closed = true;
     await w.settle();
-    w.call("DocumentRow", "onPress");
+    w.call("PanelRow", "onPress");
     await w.settle();
     assert.equal(w.since(), 0);
     w.slow.open();
@@ -747,7 +750,7 @@ describe("Work order documents: one focus per arrival, none otherwise (#754)", (
     const w = workOrderDocuments();
     w.fail(true);
     await w.settle();
-    w.call("DocumentRow", "onPress");
+    w.call("PanelRow", "onPress");
     await w.settle();
     assert.equal(w.title(), model.documentCopy.listFailed);
     assert.equal(w.since(), 1);
@@ -756,7 +759,7 @@ describe("Work order documents: one focus per arrival, none otherwise (#754)", (
   it("offline with nothing saved: one request at once, on `Couldn’t load documents` (round 1 blocker)", async () => {
     const w = workOrderDocuments({ online: false });
     await w.settle();
-    w.call("DocumentRow", "onPress");
+    w.call("PanelRow", "onPress");
     w.show();
     assert.equal(w.title(), model.documentCopy.listFailed);
     assert.equal(w.since(), 1);
@@ -797,7 +800,7 @@ describe("Work order documents: one focus per arrival, none otherwise (#754)", (
     const w = workOrderDocuments();
     await w.settle();
     assert.equal(w.since(), 0);
-    w.call("DocumentRow", "onPress");
+    w.call("PanelRow", "onPress");
     await w.settle();
     assert.equal(w.since(), 1);
     assert.match(w.last(), /PageTitle/);

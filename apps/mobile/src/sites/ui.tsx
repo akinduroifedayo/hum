@@ -2,6 +2,8 @@ import { spokenText } from "@hum/session";
 import {
   disabledOpacity,
   humTheme,
+  phoneSizes,
+  phoneType,
   radius,
   shadows,
   spacing,
@@ -29,6 +31,7 @@ import {
   chevronOnly,
   frostedBack,
   largeTextScale,
+  recordTextMaxScale,
   screenBarPillLayout,
   syncPillChrome,
   titleFirstPill,
@@ -57,6 +60,7 @@ export function BarButton({
   onPress: () => void;
 }) {
   const { colors, platform, fontScale } = useShell();
+  const fg = disabled ? colors.textMuted : colors.textPrimary;
   const back = icon === "chevron-left" && chevronOnly(platform, fontScale);
   return (
     <Press
@@ -66,17 +70,14 @@ export function BarButton({
       style={[
         styles.barButton,
         align === "end" ? styles.toEnd : styles.toStart,
-        {
-          minHeight: touchTarget[platform].size,
-          opacity: disabled ? disabledOpacity : 1,
-        },
+        { minHeight: touchTarget[platform].size },
       ]}
     >
-      {icon ? <Icon name={icon} size={22} color={colors.textPrimary} /> : null}
+      {icon ? <Icon name={icon} size={22} color={fg} /> : null}
       {back ? null : (
         <HumText
           type="body-large"
-          color={colors.textPrimary}
+          color={fg}
           maxScale={barText.maxScale[platform]}
           style={strong && styles.strong}
         >
@@ -93,7 +94,7 @@ export function BarButton({
  * of room it steps to `Back`, then the chevron alone (`step`, from
  * `useBackStep`); from AX1 it is always the chevron alone. Every step is read
  * as Back to the parent, and a long press shows the parent's name. Android:
- * the Material 3 top app bar's back arrow.
+ * the Material 3 top app bar's back arrow. Both are outlined.
  */
 export function BackControl({
   label,
@@ -109,7 +110,7 @@ export function BackControl({
   disabled?: boolean;
   onPress: () => void;
 }) {
-  const { colors, platform, fontScale, scheme } = useShell();
+  const { colors, platform, fontScale } = useShell();
   if (platform !== "ios")
     return showLabelOnAndroid ? (
       <BarButton
@@ -140,8 +141,8 @@ export function BackControl({
       style={[
         face.shown === null ? styles.round : styles.frosted,
         {
-          backgroundColor:
-            scheme === "dark" ? colors.surfaceElevated : colors.surface,
+          borderColor: colors.hairline,
+          backgroundColor: colors.surface,
           opacity: disabled ? disabledOpacity : 1,
         },
       ]}
@@ -465,7 +466,7 @@ export function MoreControl({
   label: string;
   onPress: () => void;
 }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors, platform } = useShell();
   if (platform !== "ios")
     return <BarIcon label={label} icon="more-vertical" onPress={onPress} />;
   return (
@@ -475,10 +476,7 @@ export function MoreControl({
       hitSlop={(frostedBack.hit - frostedBack.height) / 2}
       style={[
         styles.round,
-        {
-          backgroundColor:
-            scheme === "dark" ? colors.surfaceElevated : colors.surface,
-        },
+        { borderColor: colors.hairline, backgroundColor: colors.surface },
       ]}
     >
       <Icon
@@ -530,9 +528,12 @@ export function BarIcon({
       label={label}
       state={{ disabled }}
       onPress={disabled ? undefined : onPress}
-      style={[styles.barIcon, disabled && { opacity: disabledOpacity }]}
+      style={styles.barIcon}
     >
-      <Icon name={icon} color={colors.textPrimary} />
+      <Icon
+        name={icon}
+        color={disabled ? colors.textMuted : colors.textPrimary}
+      />
     </Press>
   );
 }
@@ -552,11 +553,12 @@ export function PageTitle({
   maxScale?: number;
   ref?: Ref<HostInstance>;
 }) {
-  const { colors } = useShell();
+  const { colors, platform } = useShell();
   return (
     <HumText
       ref={ref}
       type="title-page"
+      text={phoneType[platform].recordTitle}
       color={colors.textPrimary}
       maxScale={maxScale}
       accessibilityRole="header"
@@ -758,7 +760,11 @@ function Bar({
     <View
       style={[
         ios ? styles.iosBar : styles.androidBar,
-        { paddingTop: topInset + (ios ? 0 : spacing.sm) },
+        {
+          paddingTop: topInset + (ios ? 0 : spacing.unit),
+          paddingBottom: ios ? 0 : spacing.unit,
+          minHeight: topInset + phoneSizes.recordBar[platform],
+        },
       ]}
       onLayout={fit.row.onLayout ?? android.row.onLayout}
     >
@@ -838,6 +844,7 @@ export function SheetHeader({
       type="title-section"
       accessibilityRole="header"
       color={colors.textPrimary}
+      maxScale={recordTextMaxScale}
       style={[styles.sheetHeaderTitle, large && styles.sheetHeaderTitleStacked]}
     >
       {title}
@@ -916,7 +923,7 @@ export function Banner({
         inset ? styles.insetBanner : styles.fullBanner,
         {
           backgroundColor:
-            scheme === "dark" ? colors.surface : colors.surfaceSubtle,
+            scheme === "dark" || inset ? colors.surface : colors.surfaceSubtle,
           borderColor: colors.hairline,
         },
       ]}
@@ -1057,11 +1064,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
     marginHorizontal: -spacing.sm,
   },
-  frosted: { ...backBar.pill, borderRadius: radius.pill },
+  // Its line is inside the width `backPillWidth` reckons, not added to it.
+  frosted: {
+    ...backBar.pill,
+    paddingLeft: frostedBack.padStart - 1,
+    paddingRight: frostedBack.padEnd - 1,
+    borderWidth: 1,
+    borderRadius: radius.pill,
+  },
   backLabel: backBar.label,
   round: {
     width: frostedBack.height,
     height: frostedBack.height,
+    borderWidth: 1,
     borderRadius: frostedBack.height / 2,
     alignItems: "center",
     justifyContent: "center",
@@ -1129,7 +1144,7 @@ const styles = StyleSheet.create({
   fullBanner: { borderBottomWidth: StyleSheet.hairlineWidth },
   insetBanner: {
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.sheet,
+    borderRadius: phoneSizes.card.radius,
   },
   snackbar: {
     position: "absolute",

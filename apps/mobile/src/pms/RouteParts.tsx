@@ -15,7 +15,7 @@ import {
   activityTabLabel,
   useRecordActivity,
 } from "../audit/ui";
-import { Note, PrimaryButton, TextButton } from "../auth/ui";
+import { Note, PrimaryButton, TextButton, useBackground } from "../auth/ui";
 import { RowPill } from "../locations/LocationRow";
 import { stateTag } from "../locations/view.ts";
 import { useBack } from "../shell/back-handler.ts";
@@ -30,7 +30,7 @@ import { pmCopy } from "./copy.ts";
 import { refusalText, skipUndoable, statePill } from "./model.ts";
 import { Layer, PushedPage } from "./PmPages";
 import type { PhonePms } from "./PmsScreen";
-import { SkipSheet, StatusPill, useBackground } from "./parts";
+import { SkipSheet, StatusPill } from "./parts";
 import { routeCopy } from "./route-copy.ts";
 import {
   type RouteEntry,
@@ -215,7 +215,7 @@ export function RoutePage({
     onOpenWorkOrder(id, pm.code ?? pmCopy.title);
   const bar =
     data.audit?.maySee || skipTarget || open ? (
-      <PinnedActionBar background={background}>
+      <PinnedActionBar>
         <View style={styles.bar}>
           {data.audit?.maySee ? (
             <ActivityLink

@@ -6,8 +6,10 @@ import { StyleSheet, View } from "react-native";
 import type { PartsApi } from "../parts/api.ts";
 import { BinCountSheet } from "../parts/BinCountSheet";
 import { stockCopy } from "../parts/copy.ts";
-import { VendorButton } from "../parts/vendor-controls";
 import { HumText, useShell } from "../shell/ui";
+import { Panel } from "./blocks";
+import { BinLine, PartLine } from "./PartCards";
+import { StepButton, StepNote } from "./step-blocks";
 
 const title = t("mobile.work-orders.guestBinCount.title");
 const countState = {
@@ -70,6 +72,7 @@ export function GuestBinCount({
   const count = cached && confirmed?.id === cached.id ? confirmed : cached;
   if (!count || !submit || signedOut) return null;
   const pending = api.assignedCountPending?.(count.id) ?? false;
+  const state = pending ? stockCopy.binCount.pending : countState[count.state];
   const open = async () => {
     setOpening(true);
     const fresh = online ? await read() : api.cachedAssignedBinCount?.(order);
@@ -81,17 +84,30 @@ export function GuestBinCount({
       <HumText type="title-section" color={colors.textPrimary}>
         {title}
       </HumText>
-      <HumText type="body" color={colors.textPrimary}>
-        {count.part_name} · {count.storeroom_name} · {count.bin_name}
-      </HumText>
-      <HumText type="body" color={colors.textSecondary}>
-        {pending ? stockCopy.binCount.pending : countState[count.state]}
-      </HumText>
-      {count.state === "ready" && !pending ? (
-        <VendorButton disabled={opening} onPress={() => void open()}>
-          {stockCopy.binCount.action}
-        </VendorButton>
-      ) : null}
+      <Panel kind="lead">
+        <PartLine name={count.part_name} />
+        <BinLine place={`${count.storeroom_name} · ${count.bin_name}`} />
+        <StepNote
+          icon={
+            pending
+              ? "clock"
+              : count.state === "recorded"
+                ? "check"
+                : count.state === "ready"
+                  ? "checklist"
+                  : "alert"
+          }
+        >
+          {state}
+        </StepNote>
+        {count.state === "ready" && !pending ? (
+          <StepButton
+            label={stockCopy.binCount.action}
+            disabled={opening}
+            onPress={() => void open()}
+          />
+        ) : null}
+      </Panel>
       {form?.id === count.id ? (
         <BinCountSheet
           siteId={site}
@@ -130,5 +146,5 @@ export function GuestBinCount({
 }
 
 const styles = StyleSheet.create({
-  group: { padding: spacing.md, gap: spacing.sm },
+  group: { gap: spacing.sm },
 });

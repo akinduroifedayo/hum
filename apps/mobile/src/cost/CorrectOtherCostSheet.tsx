@@ -15,7 +15,8 @@ import { screenMargin } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell } from "../shell/ui";
 import { NoConnectionBanner, SheetHeader } from "../sites/ui";
-import { Choice, Input } from "../work-orders/WorkOrdersScreen";
+import { StepInput } from "../work-orders/step-blocks";
+import { Choice } from "../work-orders/WorkOrdersScreen";
 import type { CostApi, CostRefusal } from "./api.ts";
 import {
   type Correction,
@@ -180,13 +181,13 @@ export function CorrectOtherCostSheet({
               keyboardDismissMode={ios ? "interactive" : "on-drag"}
               keyboardShouldPersistTaps="handled"
             >
-              <Input
+              <StepInput
                 label={t("mobile.cost.correct.description")}
                 value={draft.description}
                 onChange={(description) => set({ description })}
                 editable={!busy}
               />
-              <Input
+              <StepInput
                 label={t("mobile.cost.correct.amount", { currency })}
                 value={draft.amount}
                 keyboard="decimal-pad"
@@ -204,7 +205,7 @@ export function CorrectOtherCostSheet({
                 onChange={(key) => set({ categoryKey: key ?? "" })}
                 disabled={busy}
               />
-              <Input
+              <StepInput
                 label={t("mobile.cost.correct.reason")}
                 help={t("mobile.cost.correct.reasonHelp")}
                 value={draft.reason}

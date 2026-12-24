@@ -629,7 +629,7 @@ function SwipeToRead({
   onRead: () => void;
   children: ReactNode;
 }) {
-  const { colors, platform, scheme, reduceMotion } = useShell();
+  const { colors, platform, reduceMotion } = useShell();
   const { width: screen } = useWindowDimensions();
   const [width, setWidth] = useState(0);
   const x = useSharedValue(0);
@@ -641,12 +641,7 @@ function SwipeToRead({
   const locked = useSharedValue(false);
   // The row covers its reveal with the ground it sits on: the iOS grouped
   // section, or the Android page.
-  const ground =
-    platform === "ios"
-      ? colors.surface
-      : scheme === "dark"
-        ? colors.canvas
-        : colors.surfaceElevated;
+  const ground = platform === "ios" ? colors.surface : colors.canvas;
 
   const land = () => {
     "worklet";

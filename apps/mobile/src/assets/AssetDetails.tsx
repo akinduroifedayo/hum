@@ -227,7 +227,7 @@ export function AssetDetails({
     .join("\n");
   return (
     <View style={[styles.detail, platform === "ios" && styles.inset]}>
-      <Section bare>
+      <Section>
         <DocumentsEntry
           owner={{ kind: "asset", id: asset.id, name: asset.name }}
         />

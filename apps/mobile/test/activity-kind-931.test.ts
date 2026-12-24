@@ -189,10 +189,12 @@ describe("the large-text kind menu chip fits its row (#931)", () => {
             const chip = frame(outline.node);
             assert.ok(within(box, chip), "words outside the chip");
             assert.ok(within(frame(chevron.node), chip), "chevron outside");
-            const row = frame(drawn.root);
+            // The row runs to the screen's edges (#1345) and the chip keeps to
+            // the margins either side, which is all of Activity's own width.
+            assert.ok(chip.x >= -0.01, `chip starts at ${chip.x}`);
             assert.ok(
-              chip.x + chip.width <= row.width - tokens.spacing.lg + 0.01,
-              `chip ends at ${chip.x + chip.width} in ${row.width}`,
+              chip.x + chip.width <= width + 0.01,
+              `chip ends at ${chip.x + chip.width} in ${width}`,
             );
           });
 
@@ -207,6 +209,47 @@ describe("the large-text kind menu chip fits its row (#931)", () => {
     const { text } = menuChip(drawn);
     const line = tokens.nativeType.ios.body.size * 1.2 * 2.143;
     assert.ok(frame(text.node).height > line * 1.5, "one line");
+  });
+});
+
+describe("the kind menu chip's corners (#1345)", () => {
+  for (const platform of platforms)
+    for (const scale of scales[platform])
+      it(`stay clear of its words on ${platform} at ${scale}×`, () => {
+        const drawn = kindFilter(world(platform, scale, 386)).show({
+          chips: workOrderChips(),
+          value: "Comments",
+          onChange: () => {},
+        });
+        const { outline, text } = menuChip(drawn);
+        const chip = frame(outline.node);
+        const box = frame(text.node);
+        const { borderRadius } = Object.assign(
+          {},
+          ...[outline.props.style].flat(9).filter(Boolean),
+        ) as { borderRadius: number };
+        const r = Math.min(borderRadius, chip.height / 2, chip.width / 2);
+        // How far the outline has come down at the words' left edge.
+        const x = Math.min(box.x - chip.x, r);
+        const corner = r - Math.sqrt(r * r - (r - x) ** 2);
+        assert.ok(
+          corner <= box.y - chip.y + 1,
+          `the corner reaches ${corner}, the words start at ${box.y - chip.y}`,
+        );
+      });
+
+  it("make a one-line iPhone chip a full pill", () => {
+    const drawn = kindFilter(world("ios", 1.786, 386)).show({
+      chips: workOrderChips(),
+      value: null,
+      onChange: () => {},
+    });
+    const { outline } = menuChip(drawn);
+    const { borderRadius } = Object.assign(
+      {},
+      ...[outline.props.style].flat(9).filter(Boolean),
+    ) as { borderRadius: number };
+    assert.ok(borderRadius * 2 >= tokens.phoneSizes.target.ios);
   });
 });
 
