@@ -107,11 +107,6 @@ export function useSheetScroll(): SheetScrollProps {
   return useContext(SheetScroll) ?? outsideSheet;
 }
 
-/** A screen over the sheet: its body scrolls by itself, not with the sheet. */
-export function OverSheet({ children }: { children: ReactNode }) {
-  return <SheetScroll.Provider value={null}>{children}</SheetScroll.Provider>;
-}
-
 const FieldReveal = createContext<FocusReveal | null>(null);
 
 /**
@@ -689,6 +684,11 @@ export function DetentSheet({
       </GestureHandlerRootView>
     </Modal>
   );
+}
+
+/** A screen over the sheet: its body scrolls by itself, not with the sheet. */
+export function OverSheet({ children }: { children: ReactNode }) {
+  return <SheetScroll.Provider value={null}>{children}</SheetScroll.Provider>;
 }
 
 const styles = StyleSheet.create({
