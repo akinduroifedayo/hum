@@ -25,12 +25,12 @@ import {
   explanationOf,
   type FactRow,
   headlineOf,
-  lineRates,
   type Picture,
   type PlotPicture,
   type PlotSeries,
   pictureOf,
   pivotFacts,
+  plotRates,
   plotRows,
 } from "./custom-report-model.ts";
 
@@ -243,19 +243,20 @@ function Lines({ plot }: { plot: PlotPicture }) {
   const stroke = 1.75;
   const marksOf = (rates: readonly (number | null)[]) =>
     trendMarks(rates, width, plotHeight, inset);
-  const lines = lineRates(plot).map((each) => {
-    const { firm, tail } = splitLine(
-      each.rates,
-      plot.unfinished && !each.before,
-    );
-    const shown = (each.before ? previousDots : currentDots)(each.rates);
+  const { zero, rates } = plotRates(plot);
+  const base = inset + (plotHeight - 2 * inset) * (1 - zero / 100);
+  const lines = plot.series.map(({ key, label, before, color }, of) => {
+    const line = rates[of] ?? [];
+    const { firm, tail } = splitLine(line, plot.unfinished && !before);
+    const shown = (before ? previousDots : currentDots)(line);
     return {
-      ...each,
-      dots: marksOf(each.rates).dots.filter(({ at }) => shown[at]),
+      key,
+      label,
+      dots: marksOf(line).dots.filter(({ at }) => shown[at]),
       path: marksOf(firm).path,
       tail: tail && marksOf(tail).path,
-      color: colorOf(each),
-      dash: each.before ? "5 4" : undefined,
+      color: colorOf({ before, color }),
+      dash: before ? "5 4" : undefined,
     };
   });
   return (
@@ -294,7 +295,7 @@ function Lines({ plot }: { plot: PlotPicture }) {
         {width > 0 ? (
           <Svg width={width} height={plotHeight} pointerEvents="none">
             <Path
-              d={`M0 ${plotHeight - inset}L${width} ${plotHeight - inset}`}
+              d={`M0 ${base}L${width} ${base}`}
               stroke={colors.hairlineStrong}
               strokeWidth={1}
             />
@@ -357,7 +358,7 @@ function Bars({ plot }: { plot: PlotPicture }) {
           <HumText type="body-large" color={colors.textPrimary}>
             {label}
           </HumText>
-          {marks.map(({ key: mark, text, before, color, width }) => (
+          {marks.map(({ key: mark, text, before, color, from, width }) => (
             <View key={mark} style={styles.mark}>
               <HumText
                 type="body"
@@ -371,6 +372,7 @@ function Bars({ plot }: { plot: PlotPicture }) {
                   style={[
                     styles.fill,
                     {
+                      marginLeft: `${Math.round(100 * from)}%`,
                       width: `${Math.max(1, Math.round(100 * width))}%`,
                       backgroundColor: colorOf({ before, color }),
                     },

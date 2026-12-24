@@ -569,85 +569,88 @@ export interface PlotRow {
     text: string;
     before: boolean;
     color: ReportChartColor;
-    /** Its share of the longest bar in the same unit; null draws none. */
+    /** Where its bar starts, as a share of the plot. */
+    from: number;
+    /** Its share of the plot, on either side of zero; null draws none. */
     width: number | null;
   }[];
 }
 
-/** Each place's figures in words, with the length of each bar. */
-export function plotRows({
-  line,
-  places,
-  unfinished,
-  series,
-}: PlotPicture): PlotRow[] {
-  const most = (unit: ReportChartUnit) =>
-    Math.max(
-      ...series
-        .filter((each) => each.unit === unit)
-        .flatMap(({ values }) => values.map((value) => Math.abs(value ?? 0))),
+/**
+ * Each figure as a percentage of the plot, with gaps kept. Every unit is sized
+ * by its own furthest amount, and all of them share the one zero.
+ */
+export function plotRates({ series }: PlotPicture): {
+  zero: number;
+  rates: (number | null)[][];
+} {
+  const furthest = new Map<ReportChartUnit, number>();
+  for (const { unit, values } of series)
+    furthest.set(
+      unit,
+      Math.max(
+        furthest.get(unit) ?? 0,
+        ...values.map((value) => Math.abs(value ?? 0)),
+      ),
     );
-  const longest = new Map(series.map(({ unit }) => [unit, most(unit)]));
+  const sizes = series.map(({ unit, values }) =>
+    values.map((value) =>
+      value === null ? null : value / (furthest.get(unit) || 1),
+    ),
+  );
+  const all = sizes.flat().map((size) => size ?? 0);
+  const low = Math.min(0, ...all);
+  const range = Math.max(0, ...all) - low || 1;
+  const rateOf = (size: number) => (100 * (size - low)) / range;
+  return {
+    zero: rateOf(0),
+    rates: sizes.map((each) =>
+      each.map((size) => (size === null ? null : rateOf(size))),
+    ),
+  };
+}
+
+/** Each place's figures in words, with the length of each bar. */
+export function plotRows(plot: PlotPicture): PlotRow[] {
+  const { line, places, unfinished, series } = plot;
+  const { zero, rates } = plotRates(plot);
   const markOf = (
-    { key, label: name, before, color, unit, values, texts }: PlotSeries,
+    { key, label: name, before, color, values, texts }: PlotSeries,
+    of: number,
     at: number,
     named: boolean,
   ): PlotRow["marks"][number] => {
-    const value = values[at] ?? null;
-    const top = longest.get(unit) ?? 0;
+    const rate = rates[of]?.[at] ?? zero;
     const text = texts[at] ?? "";
     return {
       key,
       text: named ? factText(name, text) : text,
       before,
       color,
-      width: line || !value || top === 0 ? null : Math.abs(value) / top,
+      from: Math.min(rate, zero) / 100,
+      width: line || !values[at] ? null : Math.abs(rate - zero) / 100,
     };
   };
   const rows = places.flatMap((label, at): PlotRow[] =>
     label === null
-      ? series.map((each) => ({
+      ? series.map((each, of) => ({
           key: each.key,
           label: each.label,
           unfinished: false,
-          marks: [markOf(each, at, false)],
+          marks: [markOf(each, of, at, false)],
         }))
       : [
           {
             key: `${at}/${label}`,
             label,
             unfinished: unfinished && at === places.length - 1,
-            marks: series.map((each) => markOf(each, at, series.length > 1)),
+            marks: series.map((each, of) =>
+              markOf(each, of, at, series.length > 1),
+            ),
           },
         ],
   );
   return line ? rows.reverse() : rows;
-}
-
-/** Each line as percentages of its own unit's range, with gaps kept. */
-export function lineRates({ series }: PlotPicture): {
-  key: string;
-  label: string;
-  before: boolean;
-  color: ReportChartColor;
-  rates: (number | null)[];
-}[] {
-  return series.map(({ key, label, before, color, unit, values }) => {
-    const all = series
-      .filter((each) => each.unit === unit)
-      .flatMap((each) => each.values.filter((value) => value !== null));
-    const low = Math.min(0, ...all);
-    const range = Math.max(0, ...all) - low || 1;
-    return {
-      key,
-      label,
-      before,
-      color,
-      rates: values.map((value) =>
-        value === null ? null : (100 * (value - low)) / range,
-      ),
-    };
-  });
 }
 
 /** One summary row, with a figure for each of its columns and measures. */

@@ -913,6 +913,35 @@ describe("a chart an author chose, on the phone", () => {
       assert.equal(partsOf(drawn, "Circle").length, 8);
     });
 
+  it("draws the base line at zero, with an amount below it under the line", () => {
+    const drawnAt = (values: (number | null)[]) => {
+      const drawn = show(
+        "Lines",
+        {
+          ...plotted,
+          unfinished: false,
+          series: [series("s0", "teal", values)],
+        },
+        {},
+      );
+      const base = partsOf(drawn, "Path").find(
+        ({ strokeWidth }) => strokeWidth === 1,
+      );
+      return {
+        base: Number(/^M0 ([\d.]+)L/.exec(String(base?.d))?.[1]),
+        dots: partsOf(drawn, "Circle").map(({ cy }) => Number(cy)),
+      };
+    };
+    const above = drawnAt([0, 10, 30]);
+    assert.equal(above.base, 152);
+    assert.equal(above.dots[0], above.base);
+    const mixed = drawnAt([-10, 0, 30]);
+    const [below = 0, zero, top = 0] = mixed.dots;
+    assert.equal(mixed.base, zero);
+    assert.ok(below > mixed.base && top < mixed.base);
+    assert.equal(drawnAt([-10, -20, -30]).base, 8);
+  });
+
   it("draws square bars in the author's colour and says so far", () => {
     const bars = {
       ...plotted,
@@ -930,6 +959,24 @@ describe("a chart an author chose, on the phone", () => {
     );
     assert.ok(fills.every(({ borderRadius }) => borderRadius === undefined));
     assert.ok(wordsOf(drawn).includes("Wed so far"));
+  });
+
+  it("draws a bar below zero on the other side of the zero the rest share", () => {
+    const drawn = show(
+      "Bars",
+      { ...plotted, line: false, series: [series("s0", "teal", [30, -10, 0])] },
+      {},
+    );
+    const fills = partsOf(drawn, "View")
+      .map(styleOf)
+      .filter(({ height }) => height === 8);
+    assert.deepEqual(
+      fills.map(({ marginLeft, width }) => [marginLeft, width]),
+      [
+        ["25%", "75%"],
+        ["0%", "25%"],
+      ],
+    );
   });
 
   it("keeps the names in the key inside the card at the largest text", () => {

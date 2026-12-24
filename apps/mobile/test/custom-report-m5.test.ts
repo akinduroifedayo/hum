@@ -51,9 +51,9 @@ import {
   amountText,
   effectText,
   explanationOf,
-  lineRates,
   type PlotPicture,
   pictureOf,
+  plotRates,
   plotRows,
   rangeProblem,
   recordRows,
@@ -1502,13 +1502,45 @@ describe("figures on the phone", () => {
       ],
       notes: [],
     };
-    assert.deepEqual(lineRates(plot)[0]?.rates, [0, null, 100]);
+    assert.deepEqual(plotRates(plot).rates[0], [0, null, 100]);
+    assert.equal(plotRates(plot).zero, 0);
     assert.deepEqual(
       plotRows(plot).map(({ label, marks }) => [label, marks[0]?.text]),
       [
         ["Wed", "10 h"],
         ["Tue", "No data"],
         ["Mon", "0 h"],
+      ],
+    );
+  });
+
+  it("shares one zero between two units, with a return below it", () => {
+    const line = (key: string, unit: "hours" | "money", values: number[]) => ({
+      key,
+      label: key,
+      before: false,
+      color: "iris" as const,
+      unit,
+      values,
+      texts: values.map(String),
+    });
+    const { zero, rates } = plotRates({
+      kind: "plot",
+      line: true,
+      places: ["Mon", "Tue", "Wed"],
+      unfinished: false,
+      series: [
+        line("cost", "money", [-50, 0, 100]),
+        line("time", "hours", [0, 1, 2]),
+      ],
+      notes: [],
+    });
+    assert.equal(Math.round(zero), 33);
+    assert.deepEqual(
+      rates.map((line) => line.map((rate) => Math.round(rate ?? -1))),
+      [
+        [0, 33, 100],
+        [33, 67, 100],
       ],
     );
   });
