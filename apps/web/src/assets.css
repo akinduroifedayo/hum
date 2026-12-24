@@ -980,9 +980,6 @@
     padding: var(--space-unit) 0 0;
   }
 }
-.register-compact {
-  display: none;
-}
 .loc-table :is(th, td).lbl-choice-cell:first-child {
   width: 46px;
   padding-inline: 0;
@@ -993,24 +990,19 @@
   vertical-align: middle;
   justify-content: center;
 }
-@container (width < 785px) {
-  .register-filters {
-    display: none;
-  }
-  .register-compact {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-    flex-wrap: wrap;
-    padding-bottom: var(--space-md);
-  }
-  .register-compact > * {
-    min-width: 0;
-    max-width: 100%;
-  }
-  .register-compact .audit-chip-clear {
-    min-height: 44px;
-  }
+.register-compact {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+  padding-bottom: var(--space-md);
+}
+.register-compact > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.register-compact .audit-chip-clear {
+  min-height: 44px;
 }
 @media not all and (pointer: coarse) {
   @container (width < 600px) {
@@ -1395,12 +1387,20 @@
     margin-top: 0;
     line-height: 16px;
   }
+  /* Whole or not at all: a count that doesn't fit wraps out of sight. */
   .asset-register .asset-child-meta {
+    display: flex;
     flex: 0 9999 auto;
+    flex-wrap: wrap;
     min-width: 0;
+    height: 18px;
     overflow: hidden;
-    text-overflow: ellipsis;
+    line-height: 18px;
     white-space: nowrap;
+  }
+  .asset-register .asset-child-meta::before {
+    height: 100%;
+    content: "";
   }
   .asset-register .asset-col-state > :is(.register-alert, .review-chip) {
     display: flex;

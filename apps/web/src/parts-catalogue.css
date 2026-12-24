@@ -194,9 +194,25 @@
 .parts-result-meta > * {
   flex-shrink: 0;
 }
+/* Whole or not at all: a fact that doesn't fit its line wraps out of sight. */
 .parts-result-meta > :is(.parts-result-bin, .purchase-item) {
+  display: flex;
   flex-shrink: 1;
+  flex-wrap: wrap;
   min-width: 0;
+  height: 18px;
+  overflow: hidden;
+}
+.parts-result-bin::before {
+  height: 100%;
+  content: "";
+}
+.purchase-item > span {
+  white-space: pre;
+}
+/* Only a part's name may end in dots. The row opens to all of it. */
+.purchase-item > :first-child {
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
 }

@@ -31,6 +31,7 @@ export const web = {
   "web.sidebar.resize": "Resize list. Arrow keys adjust width, Enter resets.",
   "web.pms.fold": "Collapse asset groups",
   "web.pms.unfold": "Expand asset groups",
+  "web.pms.search": "Search PMs",
   "web.sidebar.find": "Find an action",
   "web.sidebar.shortcuts": "Quick access",
   "web.settings.find": "Find a setting",

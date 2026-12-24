@@ -28,39 +28,79 @@ function wraps(row: HTMLElement): boolean {
   return shown.some((child) => child.offsetTop >= lineEnd);
 }
 
-/** Folding would take the control away from under the person using it. */
+/**
+ * Whether someone is using a control in this row. Its menus are drawn outside
+ * the row, so an open one shows on the control that opened it. The fold button
+ * says it is open too, but its row stays open after the person leaves.
+ */
 const inUse = (row: HTMLElement) =>
   row.contains(document.activeElement) ||
-  row.querySelector('[aria-expanded="true"]') !== null;
+  row.querySelector('[aria-expanded="true"]:not(.filter-fold)') !== null;
 
 /**
- * Whether a row of search, filters and sort is too narrow for one line. Give
- * the first value to the row as its `ref`.
+ * Whether a row of search, filters and sort is too narrow for one line, or
+ * narrower than `minWidth` when given. Give the first value to the row as its
+ * `ref`. A row in use keeps its controls, and settles when the person leaves.
  */
-export function useFolded() {
+export function useFolded(minWidth?: number) {
   const [row, setRow] = useState<HTMLElement | null>(null);
   const [folded, setFolded] = useState(false);
   const tooNarrow = useRef(0);
-  const fold = (el: HTMLElement) => {
-    tooNarrow.current = el.clientWidth;
-    setFolded(true);
+  const held = useRef(false);
+  const frame = useRef(0);
+
+  const settle = () => {
+    if (!row) return;
+    if (inUse(row)) held.current = true;
+    else if (held.current) release(row);
+    else {
+      const width = row.clientWidth;
+      const narrow = minWidth
+        ? width < minWidth
+        : folded
+          ? width <= tooNarrow.current
+          : wraps(row);
+      if (narrow === folded) return;
+      if (narrow) tooNarrow.current = width;
+      setFolded(narrow);
+    }
   };
+  // A menu gives focus back one frame after it has gone, so nobody has left
+  // until focus is still elsewhere on the frame after that.
+  const release = (el: HTMLElement, frames = 2) => {
+    cancelAnimationFrame(frame.current);
+    frame.current = requestAnimationFrame(() => {
+      if (document.querySelector("[data-exiting]")) release(el);
+      else if (frames > 1) release(el, frames - 1);
+      else {
+        held.current = inUse(el);
+        // What they changed may have made the row fit.
+        if (!held.current) tooNarrow.current = 0;
+        latest.current();
+      }
+    });
+  };
+  const latest = useRef(settle);
   // Every render, because a longer label or a late control can fill the row.
   useLayoutEffect(() => {
-    if (row && !folded && !inUse(row) && wraps(row)) fold(row);
+    latest.current = settle;
+    settle();
   });
   useEffect(() => {
     if (!row) return;
-    let width = row.clientWidth;
-    const watch = new ResizeObserver(() => {
-      if (row.clientWidth === width) return;
-      width = row.clientWidth;
-      if (!folded && wraps(row)) fold(row);
-      if (folded && width > tooNarrow.current) setFolded(false);
-    });
+    const look = () => latest.current();
+    const watch = new ResizeObserver(look);
     watch.observe(row);
-    return () => watch.disconnect();
-  }, [row, folded]);
+    document.addEventListener("focusin", look);
+    document.addEventListener("focusout", look);
+    return () => {
+      watch.disconnect();
+      document.removeEventListener("focusin", look);
+      document.removeEventListener("focusout", look);
+      cancelAnimationFrame(frame.current);
+      held.current = false;
+    };
+  }, [row]);
   return [setRow, folded] as const;
 }
 

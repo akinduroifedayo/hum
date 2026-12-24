@@ -696,7 +696,10 @@ export function PartsPage({
               <button
                 type="button"
                 className="hum-btn hum-btn--secondary"
-                onClick={() => dispatch({ type: "query_changed", query: "" })}
+                onClick={() => {
+                  dispatch({ type: "view", view: "all" });
+                  dispatch({ type: "query_changed", query: "" });
+                }}
               >
                 {t("web.assets.reset")}
               </button>

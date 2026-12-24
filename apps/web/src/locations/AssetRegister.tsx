@@ -29,9 +29,13 @@ import {
   SelectAllLabels,
 } from "../labels/LabelChoice.tsx";
 import type { NodeId } from "../locations-model.ts";
+import { useFolded } from "../shell/FilterFold.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { AssetRowView, TablePager, tablePageSize } from "./AssetPage.tsx";
 import type { Assets } from "./useAssets.ts";
+
+/** Narrower than this, the state filters and the sort become two menus. */
+const chipsWidth = 785;
 
 export function AssetRegister({
   initial,
@@ -61,6 +65,7 @@ export function AssetRegister({
   );
   const [page, setPage] = useState(initial?.page ?? 0);
   const [focused, setFocused] = useState(initial?.assetId);
+  const [head, compact] = useFolded(chipsWidth);
   const { rows, counts } = useMemo(
     () =>
       assetRegister(assets.tree, assets.rows, location, query, filter, sort),
@@ -182,75 +187,81 @@ export function AssetRegister({
 
   return (
     <section className="asset-register" aria-label={title}>
-      <div className="register-head">
+      <div className="register-head" ref={head}>
         {location ? <h2 className="hum-type-title-section">{title}</h2> : null}
-        <div className="register-filters">
-          {filters.map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={filter === id}
-              onClick={() => apply(filter === id ? "all" : id)}
+        {compact ? (
+          <div className="register-compact">
+            <ChipMenu
+              name={t("web.assets.filter")}
+              label={`${t("web.activity.filter")}${filter === "all" ? "" : " · 1"}`}
+              active={filter !== "all"}
+              onClear={() => apply("all")}
+              choice="single"
             >
-              {id === "readings" ? <Icon id="warning" size={14} /> : null}
-              {label}
-              <span>{counts[id]}</span>
-            </button>
-          ))}
-        </div>
-        <div className="register-compact">
-          <ChipMenu
-            name={t("web.assets.filter")}
-            label={`${t("web.activity.filter")}${filter === "all" ? "" : " · 1"}`}
-            active={filter !== "all"}
-            onClear={() => apply("all")}
-            choice="single"
-          >
-            <ChipMenuRows selected={[filter]}>
-              {filters.map(([id, label]) => (
-                <MenuOption
-                  key={id}
-                  id={id}
-                  label={label}
-                  count={counts[id]}
-                  onPick={() => apply(id)}
-                />
-              ))}
-            </ChipMenuRows>
-          </ChipMenu>
-          <ChipMenu
-            name={t("web.assets.sort")}
-            label={part("web-ui.gallery.overlays.sort")}
-            active={false}
-            onClear={() => sortBy("code")}
-            choice="single"
-          >
-            <ChipMenuRows selected={[sort.column]}>
-              {(Object.keys(columns) as RegisterColumn[])
-                .filter((col) => col !== "open_work_count" || hasWorkCounts)
-                .map((col) => (
+              <ChipMenuRows selected={[filter]}>
+                {filters.map(([id, label]) => (
                   <MenuOption
-                    key={col}
-                    id={col}
-                    label={columns[col]}
-                    onPick={() => sortBy(col)}
+                    key={id}
+                    id={id}
+                    label={label}
+                    count={counts[id]}
+                    onPick={() => apply(id)}
                   />
                 ))}
-            </ChipMenuRows>
-          </ChipMenu>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            aria-label={
-              sort.descending
-                ? t("web.assets.sortAscending")
-                : t("web.assets.sortDescending")
-            }
-            onClick={() => sortBy(sort.column)}
-          >
-            <Icon id={sort.descending ? "arrow-down" : "arrow-up"} size={16} />
-          </button>
-        </div>
+              </ChipMenuRows>
+            </ChipMenu>
+            <ChipMenu
+              name={t("web.assets.sort")}
+              label={part("web-ui.gallery.overlays.sort")}
+              active={false}
+              onClear={() => sortBy("code")}
+              choice="single"
+            >
+              <ChipMenuRows selected={[sort.column]}>
+                {(Object.keys(columns) as RegisterColumn[])
+                  .filter((col) => col !== "open_work_count" || hasWorkCounts)
+                  .map((col) => (
+                    <MenuOption
+                      key={col}
+                      id={col}
+                      label={columns[col]}
+                      onPick={() => sortBy(col)}
+                    />
+                  ))}
+              </ChipMenuRows>
+            </ChipMenu>
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              aria-label={
+                sort.descending
+                  ? t("web.assets.sortAscending")
+                  : t("web.assets.sortDescending")
+              }
+              onClick={() => sortBy(sort.column)}
+            >
+              <Icon
+                id={sort.descending ? "arrow-down" : "arrow-up"}
+                size={16}
+              />
+            </button>
+          </div>
+        ) : (
+          <div className="register-filters">
+            {filters.map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={filter === id}
+                onClick={() => apply(filter === id ? "all" : id)}
+              >
+                {id === "readings" ? <Icon id="warning" size={14} /> : null}
+                {label}
+                <span>{counts[id]}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
       <span role="status" className="sr-only">
         {words.count(rows.length)}
