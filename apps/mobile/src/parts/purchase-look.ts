@@ -111,7 +111,7 @@ export type PurchaseTermsShown =
   | PurchaseQuote
   | Pick<PurchaseOrderRecord, "terms" | "currency" | "vendor" | "lead_days">;
 
-export type PurchaseFactRow = {
+type PurchaseFactRow = {
   id:
     | "vendor"
     | "basis"

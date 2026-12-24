@@ -335,8 +335,9 @@ export function PurchaseOrderNotice({
           leave={leaveSelection}
           name={w.newRequest}
           site={siteName}
+          offline={online ? undefined : w.live}
         >
-          {online && readAlert && suggestion === undefined ? (
+          {!online ? null : readAlert && suggestion === undefined ? (
             <>
               <PurchaseWords>{replenishmentWords.loading()}</PurchaseWords>
               <Panel>
@@ -345,7 +346,7 @@ export function PurchaseOrderNotice({
                 ))}
               </Panel>
             </>
-          ) : online && suggestion === "unreachable" ? (
+          ) : suggestion === "unreachable" ? (
             <PurchaseLoadProblem
               refused={false}
               title={t("mobile.purchases.optionsFailed")}

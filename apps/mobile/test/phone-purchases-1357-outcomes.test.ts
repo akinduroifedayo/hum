@@ -340,6 +340,23 @@ for (const platform of platforms)
       assert.ok(gone.includes(w.denied), gone.join(" | "));
     });
 
+    it("a low stock alert with no signal says to reconnect, not that it isn't allowed", async () => {
+      const read = answers({ kind: "unreachable" });
+      const lines = await does(
+        notice(
+          {},
+          { kind: "stockAlert", id: "alert-1" },
+          { prepare: catalogue({ stockAlert: read.ask }), online: false },
+        )(platform),
+      );
+      assert.equal(read.calls.length, 0);
+      assert.ok(
+        lines.some((said) => said.includes(w.live)),
+        lines.join(" | "),
+      );
+      assert.ok(!lines.includes(w.denied));
+    });
+
     it("a delivery whose answer was lost is checked first, and sent again with the same id", async () => {
       const receive = answers({ kind: "unreachable" }, { kind: "ok" });
       const read = answers(
