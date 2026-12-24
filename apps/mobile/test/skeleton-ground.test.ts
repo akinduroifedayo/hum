@@ -102,8 +102,8 @@ const screens: {
     file: "ask/AskHum.tsx",
     name: "Ask Hum",
     proof:
-      /backgroundColor: colors\.canvas \}\]\}>(?:(?!backgroundColor:)[\s\S])*<SkeletonBars\b/,
-    ground: () => ["canvas"],
+      /backgroundColor: colors\.surface \}\]\}>(?:(?!backgroundColor:)[\s\S])*<SkeletonBars\b/,
+    ground: () => ["surface"],
   },
   {
     file: "work-orders/PlannerWeekScreen.tsx",

@@ -7,6 +7,7 @@ import type {
   BacklogOrder,
 } from "@hum/session";
 import * as session from "@hum/session";
+import { humTheme, phoneType } from "@hum/tokens";
 import type { useAskHum } from "../src/ask/AskHum";
 import * as asks from "../src/ask/session.ts";
 import * as fieldLook from "../src/auth/look.ts";
@@ -112,6 +113,7 @@ export interface Page {
   holds: string[];
   /** How long a job may be on its way before its row says so. */
   patience: number;
+  reduceMotion: boolean;
 }
 
 /** One phone with Ask Hum on its page. */
@@ -128,6 +130,7 @@ export function phone(look: Look = {}, over: Partial<Page> = {}) {
     chartNote: null,
     holds: [],
     patience: asks.CITED_WAIT_MS,
+    reduceMotion: false,
     ...over,
   };
   const did: string[] = [];
@@ -139,7 +142,11 @@ export function phone(look: Look = {}, over: Partial<Page> = {}) {
   function DetentSheet(props: Record<string, unknown>) {
     const ref = props.ref as { current: unknown } | undefined;
     if (ref) ref.current = { dismiss: props.onClose };
-    return h("View", { children: props.children });
+    return h("View", {
+      testID: props.full ? "sheet, full" : "sheet",
+      style: { backgroundColor: props.background },
+      children: props.children,
+    });
   }
   function SheetScrollView(props: Record<string, unknown>) {
     const ref = props.ref as { current: unknown } | undefined;
@@ -206,7 +213,18 @@ export function phone(look: Look = {}, over: Partial<Page> = {}) {
       SheetInsets: passes,
       SheetScrollView,
       TextInput,
-      useMotion: () => ({ reduced: true }),
+      useShell: () => {
+        const { platform = "ios", scheme = "light", fontScale = 1 } = look;
+        return {
+          platform,
+          scheme,
+          fontScale,
+          reduceMotion: page.reduceMotion,
+          motion: { pressScale: 0.97 },
+          colors: humTheme[scheme],
+          type: phoneType[platform],
+        };
+      },
     },
   });
   let ask: Ask | null = null;
