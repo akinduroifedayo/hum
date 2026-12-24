@@ -8,7 +8,6 @@ import {
   phoneType,
   type Scheme,
 } from "@hum/tokens";
-import * as fieldLook from "../src/auth/look.ts";
 import { laterTimeOf } from "../src/home/home.ts";
 import { buttonLook } from "../src/primitives.ts";
 import {
@@ -21,6 +20,7 @@ import { workOrderCopy } from "../src/work-orders/copy.ts";
 import { formatPhoneDuration } from "../src/work-orders/hold-model.ts";
 import * as list from "../src/work-orders/list.ts";
 import * as model from "../src/work-orders/model.ts";
+import { device } from "./phone-screen.ts";
 import { type Drawn, h, mount } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
@@ -386,10 +386,7 @@ function page(
         children: text,
       }),
     // The shared search, with a box the test can type in and focus.
-    ...fieldLook,
-    useFormLook: () => fieldLook.formLook(false),
-    TextScaleOverride: "scale",
-    useContext: () => undefined,
+    ...device,
     TextInput: (p: Record<string, unknown>) => {
       (p.ref as { current: unknown }).current = {
         focus: () => focused.push("focus"),

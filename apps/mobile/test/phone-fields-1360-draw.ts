@@ -1,6 +1,9 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { mock } from "node:test";
 import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
+import { spacing } from "@hum/tokens";
 import { largeTextScale } from "../src/shell/layout.ts";
 import * as closeOutDraftModel from "../src/work-orders/close-out-draft-model.ts";
 import * as closeOutModel from "../src/work-orders/close-out-model.ts";
@@ -65,11 +68,23 @@ function CompleteBar({
   });
 }
 
-const base = {
+/** The one size Close out's file keeps to itself, as it is written there. */
+const emptyLineRoom = ((source) => {
+  const name = /const emptyLineRoom = spacing(?:\.|\[")(\w+)/.exec(source)?.[1];
+  assert.ok(name && name in spacing, "no emptyLineRoom");
+  return spacing[name as keyof typeof spacing];
+})(
+  readFileSync(
+    new URL("../src/work-orders/CloseOutSheet.tsx", import.meta.url),
+    "utf8",
+  ),
+);
+
+/** What Close out's own file reads, and the parts of the sheet with no box. */
+export const sheetParts = {
   ...session,
   ...closeOutModel,
   ...closeOutDraftModel,
-  ...device,
   t,
   words: closeOutCopy,
   checklistCopy,
@@ -80,19 +95,25 @@ const base = {
   isValueField: (field: unknown) =>
     (session.closeOutValueFields as readonly unknown[]).includes(field),
   spokenText: session.spokenText,
-  RevealField: "reveal",
-  useContext: (context: string) =>
-    context === "reveal" ? press : context === "scale" ? undefined : {},
   recordTag: { chip: {}, dot: {} },
   useMotion: () => ({ reduced: true }),
   Attachments: fits(120),
   AiMark: fits(16),
   CompleteBar,
+  emptyLineRoom,
+};
+
+const base = {
+  ...sheetParts,
+  ...device,
+  spokenText: session.spokenText,
+  RevealField: "reveal",
+  useContext: (context: string) =>
+    context === "reveal" ? press : context === "scale" ? undefined : {},
   DetentSheet: passes,
   SheetFirstField: passes,
   SheetScrollView: device.ScrollView,
   OverSheet: passes,
-  emptyLineRoom: 32,
   KeyboardRoom: passes,
 };
 
@@ -266,9 +287,6 @@ export const sheetProps = (
   onClose: () => did.push("closed"),
 });
 
-/** What a file's module-level names stand for in these draws. */
-export const sheetParts = base;
-
 const part = (
   name: string,
   props: Props,
@@ -302,42 +320,52 @@ export const closeOutSheet = (answers: Answers = {}, look: Look = {}) => {
   return part("CloseOutSheet", sheetProps(did, answers), did, look);
 };
 
-export const reasonScreen = (
-  answer: (reason: string, note: string | null) => unknown = () => ({
-    ok: true,
-  }),
-  look: Look = {},
-) => {
+type Reason = (reason: string, note: string | null) => unknown;
+
+/** The props of `Confirm for Ana`. */
+export const reasonProps = (
+  did: unknown[],
+  answer: Reason = () => ({ ok: true }),
+): Props => ({
+  who: { id: ana, name: "Ana Ruiz", first: "Ana" },
+  me: "Sam Kim",
+  over: "page",
+  onSubmit: (reason: string, note: string | null) => {
+    did.push({ reason, note });
+    return answer(reason, note);
+  },
+  onCancel: () => did.push("cancelled"),
+});
+
+export const reasonScreen = (answer?: Reason, look: Look = {}) => {
   const did: unknown[] = [];
-  const props = {
-    who: { id: ana, name: "Ana Ruiz", first: "Ana" },
-    me: "Sam Kim",
-    onSubmit: (reason: string, note: string | null) => {
-      did.push({ reason, note });
-      return answer(reason, note);
-    },
-    onCancel: () => did.push("cancelled"),
-  };
-  return part("ConfirmForScreen", props, did, look);
+  return part("ConfirmForScreen", reasonProps(did, answer), did, look);
 };
 
-/** Changing one line of what AI heard. */
+/** The props of changing one line of what AI heard. */
+export const proposalProps = (
+  did: unknown[],
+  field: session.ProposalField,
+  value: unknown,
+  fontScale = 1,
+): Props => ({
+  field,
+  value,
+  closeOut: store(did),
+  order,
+  siteName: "North Works",
+  large: fontScale >= largeTextScale,
+  onSave: (next: unknown) => did.push({ save: next }),
+  onCancel: () => did.push("cancelled"),
+});
+
 export const proposalScreen = (
   field: session.ProposalField,
   value: unknown,
   look: Look = {},
 ) => {
   const did: unknown[] = [];
-  const props = {
-    field,
-    value,
-    closeOut: store(did),
-    order,
-    siteName: "North Works",
-    large: (look.fontScale ?? 1) >= largeTextScale,
-    onSave: (next: unknown) => did.push({ save: next }),
-    onCancel: () => did.push("cancelled"),
-  };
+  const props = proposalProps(did, field, value, look.fontScale);
   return part("ProposalEditor", props, did, look);
 };
 
