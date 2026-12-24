@@ -1,15 +1,18 @@
 import { t } from "@hum/i18n/mobile";
 import { isoWeekNumber } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
+import { SectionTitle, Tag } from "../asset-types/ui";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { LocalList } from "../shell/LocalList";
-import { toneColors } from "../shell/parts";
-import { HumText, Press, RecordTag, useShell } from "../shell/ui";
+import { SkeletonBars } from "../shell/states";
+import { HumText, Press, useShell } from "../shell/ui";
 import { ScreenBar, useArrivalFocus } from "../sites/ui";
-import { BreakInPill, DialogFailure } from "./WeekParts";
+import { Panel, StatusLine } from "./blocks";
+import { unbroken } from "./model.ts";
+import { BreakInTag, DialogFailure } from "./WeekParts";
 import {
   type ChangeRow,
   siteTimeWords,
@@ -39,7 +42,7 @@ export function ScheduleChangesScreen({
   failed: boolean;
   onRetry: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   const bottomInset = useBottomInset();
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
   const loading = view.state.kind !== "never" && !view.state.baseline;
@@ -80,6 +83,7 @@ export function ScheduleChangesScreen({
           <HumText
             ref={arrival.title}
             type="title-page"
+            text={type.recordTitle}
             color={colors.textPrimary}
             accessibilityRole="header"
           >
@@ -87,15 +91,15 @@ export function ScheduleChangesScreen({
               ? weekCopy.changesFailed
               : `${weekCopy.changes} · ${view.changeCount}`}
           </HumText>
-          <HumText type="meta" color={colors.textSecondary}>
-            {t(
+          <Tag
+            label={t(
               "mobile.work-orders.ScheduleChangesScreen.ScheduleChangesScreen.summary",
               {
                 siteName,
                 siteTimeWords: siteTimeWords(timeZone),
               },
             )}
-          </HumText>
+          />
         </View>
 
         {failed ? (
@@ -106,82 +110,63 @@ export function ScheduleChangesScreen({
             onRetry={onRetry}
           />
         ) : loading ? (
-          [0, 1, 2].map((i) => (
-            <View
-              key={i}
-              style={[
-                styles.card,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.hairline,
-                },
-              ]}
-            >
-              <View
-                style={[
-                  styles.skeleton,
-                  { width: "60%", backgroundColor: colors.surfaceSubtle },
-                ]}
-              />
-              <View
-                style={[
-                  styles.skeleton,
-                  { width: "85%", backgroundColor: colors.surfaceSubtle },
-                ]}
-              />
-            </View>
-          ))
+          <Panel kind="lead">
+            <SkeletonBars shape="lines" label={t("mobile.week-pm.loading")} />
+          </Panel>
         ) : (
           <>
-            <Section
-              title={t(
-                "mobile.work-orders.ScheduleChangesScreen.ScheduleChangesScreen.title",
-              )}
-            >
-              {view.baselines.map((b) => (
-                <View
-                  key={b.number}
-                  style={[
-                    styles.card,
-                    {
-                      backgroundColor: colors.surface,
-                      borderColor: colors.hairline,
-                    },
-                  ]}
-                >
+            <View style={styles.section}>
+              <SectionTitle
+                title={t(
+                  "mobile.work-orders.ScheduleChangesScreen.ScheduleChangesScreen.title",
+                )}
+              />
+              <Panel>
+                {view.baselines.map((b) => (
+                  <View key={b.number} style={styles.row}>
+                    <HumText
+                      type="body"
+                      text={type.rowTitle}
+                      color={colors.textPrimary}
+                    >
+                      {b.title}
+                    </HumText>
+                    <Tag label={b.meta} />
+                    {b.unlockReason ? (
+                      <HumText
+                        type="body"
+                        text={type.fact}
+                        color={colors.textPrimary}
+                      >
+                        {b.unlockReason}
+                      </HumText>
+                    ) : null}
+                  </View>
+                ))}
+              </Panel>
+            </View>
+
+            <View style={styles.section}>
+              <SectionTitle
+                title={t(
+                  "mobile.work-orders.ScheduleChangesScreen.ScheduleChangesScreen.title.2",
+                  { number },
+                )}
+              />
+              {view.changes.length === 0 ? (
+                <Panel kind="lead">
                   <HumText
                     type="body"
-                    color={colors.textPrimary}
-                    style={styles.bold}
+                    text={type.fact}
+                    color={colors.textSecondary}
                   >
-                    {b.title}
+                    {weekCopy.noChanges}
                   </HumText>
-                  <HumText type="meta" color={colors.textSecondary}>
-                    {b.meta}
-                  </HumText>
-                  {b.unlockReason ? (
-                    <HumText type="body" color={colors.textPrimary}>
-                      {b.unlockReason}
-                    </HumText>
-                  ) : null}
-                </View>
-              ))}
-            </Section>
-
-            <Section
-              title={t(
-                "mobile.work-orders.ScheduleChangesScreen.ScheduleChangesScreen.title.2",
-                { number },
-              )}
-            >
-              {view.changes.length === 0 ? (
-                <HumText type="body" color={colors.textSecondary}>
-                  {weekCopy.noChanges}
-                </HumText>
+                </Panel>
               ) : (
                 <Changes key={number} rows={view.changes} />
               )}
-            </Section>
+            </View>
 
             {view.earlier.map((group) => {
               const shown = open.has(group.number);
@@ -205,8 +190,9 @@ export function ScheduleChangesScreen({
                   >
                     <HumText
                       type="body"
+                      text={type.rowTitle}
                       color={colors.textPrimary}
-                      style={[styles.fill, styles.bold]}
+                      style={styles.fill}
                     >
                       {t(
                         "mobile.work-orders.ScheduleChangesScreen.ScheduleChangesScreen.2",
@@ -215,7 +201,7 @@ export function ScheduleChangesScreen({
                     </HumText>
                     <Icon
                       name={shown ? "chevron-down" : "chevron-right"}
-                      size={18}
+                      size={iconSize.standard}
                       color={colors.textSecondary}
                     />
                   </Press>
@@ -230,31 +216,14 @@ export function ScheduleChangesScreen({
   );
 }
 
-function Section({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
-  const { colors } = useShell();
-  return (
-    <View style={styles.section}>
-      <HumText
-        type="title-section"
-        color={colors.textPrimary}
-        accessibilityRole="header"
-      >
-        {title}
-      </HumText>
-      {children}
-    </View>
-  );
-}
-
 function Changes({ rows }: { rows: readonly ChangeRow[] }) {
-  const list = (items: readonly ChangeRow[]) =>
-    items.map((row) => <Change key={row.id} row={row} />);
+  const list = (items: readonly ChangeRow[]) => (
+    <Panel>
+      {items.map((row) => (
+        <Change key={row.id} row={row} />
+      ))}
+    </Panel>
+  );
   if (rows.length <= 7) return list(rows);
   return (
     <LocalList
@@ -270,68 +239,52 @@ function Changes({ rows }: { rows: readonly ChangeRow[] }) {
 }
 
 function Change({ row }: { row: ChangeRow }) {
-  const { colors } = useShell();
-  const pill = row.sync
-    ? toneColors(colors, row.sync === "uploading" ? "focus" : "amber")
-    : null;
+  const { colors, type } = useShell();
   return (
-    <View
-      style={[
-        styles.card,
-        styles.change,
-        { backgroundColor: colors.surface, borderColor: colors.hairline },
-      ]}
-    >
+    <View style={[styles.row, styles.change]}>
       <Icon
         name={row.icon}
-        size={20}
-        color={row.icon === "break-in" ? colors.redline : colors.textSecondary}
+        size={iconSize.prominent}
+        color={
+          row.icon === "break-in" ? colors.redlineText : colors.textSecondary
+        }
       />
       <View style={[styles.fill, styles.changeText]}>
-        <View style={styles.titleLine}>
-          {row.code ? <RecordTag code={row.code} /> : null}
+        {row.code ? (
           <HumText
-            type="body"
-            color={colors.textPrimary}
-            lines={{ normal: 2, large: "wrap" }}
-            style={styles.fill}
+            type="meta"
+            text={type.rowMeta}
+            mono
+            color={colors.textSecondary}
           >
-            {row.title}
+            {unbroken(row.code)}
           </HumText>
-        </View>
-        <HumText type="meta" color={colors.textPrimary}>
+        ) : null}
+        <HumText type="body" text={type.rowTitle} color={colors.textPrimary}>
+          {row.title}
+        </HumText>
+        <HumText type="body" text={type.fact} color={colors.textPrimary}>
           {row.line}
         </HumText>
-        {row.who ? (
-          <HumText type="meta" color={colors.textSecondary}>
-            {row.who}
-          </HumText>
-        ) : null}
+        {row.who ? <Tag label={row.who} /> : null}
         {row.reason ? (
-          <HumText type="meta" color={colors.textSecondary}>
-            {t("mobile.work-orders.ScheduleChangesScreen.Change", {
+          <Tag
+            label={t("mobile.work-orders.ScheduleChangesScreen.Change", {
               reason: row.reason,
             })}
-          </HumText>
+          />
         ) : null}
-        {row.breakIn ? <BreakInPill /> : null}
-        {row.sync && pill ? (
-          <View style={styles.pending}>
-            <View style={[styles.pill, { backgroundColor: pill.bg }]}>
-              <View style={[styles.dot, { backgroundColor: pill.dot }]} />
-              {/* A sync pill keeps its state word on one line. */}
-              <HumText
-                type="meta"
-                color={pill.text}
-                lines={{ normal: 1, large: 1 }}
-              >
-                {weekCopy.syncWords[row.sync]}
-              </HumText>
-            </View>
-            <HumText type="meta" color={colors.textSecondary}>
-              {weekCopy.waiting}
-            </HumText>
-          </View>
+        {row.breakIn ? <BreakInTag /> : null}
+        {row.sync ? (
+          <>
+            <StatusLine
+              icon="clock"
+              color={row.sync === "uploading" ? colors.link : colors.amberText}
+              label={weekCopy.syncWords[row.sync]}
+              size="row"
+            />
+            <Tag label={weekCopy.waiting} />
+          </>
         ) : null}
       </View>
     </View>
@@ -340,47 +293,24 @@ function Change({ row }: { row: ChangeRow }) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  bold: { fontWeight: "600" },
   body: {
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
     gap: spacing.lg,
   },
-  head: { gap: 2 },
+  head: { gap: spacing.unit },
   section: { gap: spacing.sm },
-  card: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.md,
-    padding: spacing.md,
+  row: {
+    paddingHorizontal: phoneSizes.panel.padding,
+    paddingVertical: phoneSizes.row.paddingVertical,
     gap: spacing.unit,
   },
-  change: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm },
+  change: { flexDirection: "row", alignItems: "flex-start", gap: spacing.md },
   changeText: { gap: spacing.unit },
-  titleLine: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: spacing.sm,
-  },
   fold: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.sm,
     minHeight: 48,
   },
-  pending: {
-    flexDirection: "row",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: spacing.sm,
-  },
-  pill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderRadius: radius.pill,
-  },
-  dot: { width: 6, height: 6, borderRadius: radius.pill },
-  skeleton: { height: 14, borderRadius: radius.xs },
 });

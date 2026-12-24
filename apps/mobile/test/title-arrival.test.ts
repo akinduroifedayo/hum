@@ -11,6 +11,7 @@ import { workOrderDocumentsCopy } from "../src/documents/work-order-documents.ts
 import type { SyncState } from "../src/shell/sync.ts";
 import { draftCopy } from "../src/work-orders/draft-week.ts";
 import * as workOrderModel from "../src/work-orders/model.ts";
+import * as weekHours from "../src/work-orders/week-hours.ts";
 import * as weekLock from "../src/work-orders/week-lock.ts";
 import * as weekPmPhone from "../src/work-orders/week-pm-phone.ts";
 import { emptyDocumentCache } from "./document-cache-fixture.ts";
@@ -1021,6 +1022,7 @@ function plannerWeek() {
       ...session,
       ...workOrderModel,
       ...weekLock,
+      ...weekHours,
       draftCopy,
       ...weekPmPhone,
       // The Backlog foot (#533): the pinned bar, then the scrolling week.
@@ -1080,6 +1082,15 @@ function plannerWeek() {
         "WeekGroupSheet",
         "WeekBacklogList",
         "WeekLoadFailed",
+        "Panel",
+        "StatusLine",
+        "StepNote",
+        "Tag",
+        "KeyboardRoom",
+        "CrewCard",
+        "PlacedHours",
+        "WeekChoices",
+        "WeekSheetHead",
         "PmReading",
         "NotReadyLine",
         "SkeletonBars",
@@ -1195,8 +1206,16 @@ function scheduleChanges({ failed = false, baseline = true as boolean } = {}) {
       ...weekLock,
       isoWeekNumber: () => 50,
       useBottomInset: () => 0,
-      toneColors: () => ({}),
-      ...stubs("ScrollView", "DialogFailure", "RecordTag", "BreakInPill"),
+      ...stubs(
+        "ScrollView",
+        "DialogFailure",
+        "BreakInTag",
+        "Panel",
+        "SectionTitle",
+        "SkeletonBars",
+        "StatusLine",
+        "Tag",
+      ),
     },
     () => props,
   );

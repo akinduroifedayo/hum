@@ -9,6 +9,7 @@ import { workOrderDocumentsCopy } from "../src/documents/work-order-documents.ts
 import type { SyncState } from "../src/shell/sync.ts";
 import * as draftWeek from "../src/work-orders/draft-week.ts";
 import * as workOrderModel from "../src/work-orders/model.ts";
+import * as weekHours from "../src/work-orders/week-hours.ts";
 import * as weekLock from "../src/work-orders/week-lock.ts";
 import { weekCopy } from "../src/work-orders/week-lock.ts";
 import * as weekPmPhone from "../src/work-orders/week-pm-phone.ts";
@@ -462,6 +463,7 @@ describe("Android pushed screens with a sync pill keep the title in the content 
           ...session,
           ...workOrderModel,
           ...weekLock,
+          ...weekHours,
           ...draftWeek,
           ...weekPmPhone,
           // The Backlog foot (#533): the pinned bar, then the scrolling week.
@@ -520,6 +522,15 @@ describe("Android pushed screens with a sync pill keep the title in the content 
               "WeekGroupSheet",
               "WeekBacklogList",
               "WeekLoadFailed",
+              "Panel",
+              "StatusLine",
+              "StepNote",
+              "Tag",
+              "KeyboardRoom",
+              "CrewCard",
+              "PlacedHours",
+              "WeekChoices",
+              "WeekSheetHead",
               "PmReading",
               "NotReadyLine",
               "SkeletonBars",
