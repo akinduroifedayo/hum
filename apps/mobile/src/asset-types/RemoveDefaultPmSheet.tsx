@@ -6,12 +6,13 @@ import {
   defaultPmRemoveLine,
   defaultPmText,
 } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { spacing } from "@hum/tokens";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Note, TextButton } from "../auth/ui";
 import { ActionButton } from "../shell/action-button";
 import { HumText, useShell } from "../shell/ui";
+import { Panel } from "../work-orders/blocks";
 import { saveError } from "./copy.ts";
 import { useFailedSave } from "./failed-save.ts";
 import type { Outcome } from "./TypeScreen";
@@ -102,51 +103,33 @@ export function RemoveDefaultPmSheet({
 }
 
 export function ChangesBox({ lines }: { lines: readonly string[] }) {
-  const { colors, scheme } = useShell();
+  const { colors, type } = useShell();
   return (
-    <View
-      accessible
-      style={[
-        styles.box,
-        {
-          backgroundColor:
-            scheme === "dark" ? colors.surfaceElevated : colors.surface,
-          borderColor: colors.hairline,
-        },
-      ]}
-    >
-      <HumText
-        type="body-large"
-        color={colors.textPrimary}
-        style={styles.strong}
-      >
-        {defaultPmText.whatChanges()}
-      </HumText>
-      {lines.map((line) => (
+    <Panel kind="lead">
+      <View accessible style={styles.head}>
         <HumText
-          key={line}
-          type="body"
-          color={colors.textSecondary}
-          style={{
-            paddingTop: spacing.sm,
-            borderTopWidth: StyleSheet.hairlineWidth,
-            borderTopColor: colors.hairline,
-          }}
+          type="body-large"
+          text={type.rowTitle}
+          color={colors.textPrimary}
         >
-          {line}
+          {defaultPmText.whatChanges()}
         </HumText>
-      ))}
-    </View>
+        {lines.map((line) => (
+          <HumText
+            key={line}
+            type="body-large"
+            text={type.fact}
+            color={colors.textSecondary}
+          >
+            {line}
+          </HumText>
+        ))}
+      </View>
+    </Panel>
   );
 }
 
 const styles = StyleSheet.create({
   strong: { fontWeight: "600" },
   head: { gap: spacing.sm },
-  box: {
-    gap: spacing.sm,
-    padding: spacing.lg,
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
 });
