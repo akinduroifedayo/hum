@@ -262,13 +262,14 @@ describe("back from a record", () => {
     it(`${platform}: another figure's records start at their top`, async () => {
       const from = scrolls.length;
       const page = await openCustom(
-        {},
+        { net: { orders: many }, props: { openable } },
         [
           "View records behind Work orders",
           scrolledTo(300),
+          "Sample job 3,",
           cover,
           uncover,
-          laidOut,
+          // Closed before its rows were back on the phone.
           "Close",
           "View records behind The records",
         ],

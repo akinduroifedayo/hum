@@ -8,7 +8,7 @@ import {
   visiblePivotHeaders,
 } from "@hum/session";
 import { currentDots, previousDots, splitLine } from "@hum/session/chart-marks";
-import { iconSize, spacing } from "@hum/tokens";
+import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import { type ReactNode, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
@@ -17,7 +17,7 @@ import { authorColor } from "../charts/author-color.ts";
 import { soFar } from "../pm-compliance/history-copy.ts";
 import { trendMarks } from "../pm-compliance/trend-marks.ts";
 import { Icon } from "../shell/icons";
-import { HumText, useShell } from "../shell/ui";
+import { HumText, Press, useShell } from "../shell/ui";
 import {
   chartName,
   effectText,
@@ -443,7 +443,6 @@ function Pivot({
   pivot: Extract<Picture, { kind: "pivot" }>["pivot"];
   result: ReportResult;
 }) {
-  const { colors } = useShell();
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const measures = result.chart.pivot?.measures ?? [];
   const toggle = (id: string) => {
@@ -466,16 +465,10 @@ function Pivot({
             }}
           >
             {opens ? (
-              <InfoRow
-                label={title}
+              <OpeningRow
+                title={title}
                 detail={detail}
-                trailing={
-                  <Icon
-                    name={open.has(id) ? "chevron-down" : "chevron-right"}
-                    size={iconSize.small}
-                    color={colors.textSecondary}
-                  />
-                }
+                open={open.has(id)}
                 onPress={() => toggle(id)}
               />
             ) : (
@@ -485,6 +478,47 @@ function Pivot({
         );
       })}
     </>
+  );
+}
+
+/** A row that opens the rows under it here: its mark turns, no page comes. */
+function OpeningRow({
+  title,
+  detail,
+  open,
+  onPress,
+}: {
+  title: string;
+  detail: string;
+  open: boolean;
+  onPress: () => void;
+}) {
+  const { colors, platform, type } = useShell();
+  return (
+    <Press
+      label={[title, detail].join(", ")}
+      state={{ expanded: open }}
+      onPress={onPress}
+      style={[
+        styles.opening,
+        { minHeight: phoneSizes.fact.tappable[platform] },
+      ]}
+      pressedStyle={{ backgroundColor: colors.surfaceElevated }}
+    >
+      <View style={styles.words}>
+        <HumText type="body-large" text={type.fact} color={colors.textPrimary}>
+          {title}
+        </HumText>
+        <HumText type="body" color={colors.textSecondary}>
+          {detail}
+        </HumText>
+      </View>
+      <Icon
+        name={open ? "chevron-down" : "chevron-right"}
+        size={iconSize.small}
+        color={colors.textSecondary}
+      />
+    </Press>
   );
 }
 
@@ -511,6 +545,14 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   shrink: { flexShrink: 1 },
+  opening: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+  },
+  words: { flex: 1 },
   lone: { position: "absolute" },
   bar: {
     gap: spacing.unit,

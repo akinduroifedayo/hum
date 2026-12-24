@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
 import * as chartMarks from "@hum/session/chart-marks";
@@ -147,6 +148,16 @@ function Switch(props: Record<string, unknown>) {
 }
 
 let made = 0;
+/** A number a file shares with another, as shipped. */
+const numberIn = (file: string, name: string) => {
+  const source = readFileSync(
+    new URL(`../src/${file}`, import.meta.url),
+    "utf8",
+  );
+  const found = source.match(new RegExp(`const ${name} = (\\d+);`))?.[1];
+  if (!found) throw new Error(`no ${name} in ${file}`);
+  return Number(found);
+};
 const base = {
   // A pushed page is as wide as the phone.
   StyleSheet: {
@@ -204,7 +215,7 @@ const base = {
   PUBLISHED: "",
   ALL: "all",
   FIRST_REPORTS: 10,
-  FIRST_ROWS: 12,
+  FIRST_ROWS: numberIn("reports/CustomReportChart.tsx", "FIRST_ROWS"),
   EARLIER: "5 4",
   SO_FAR: "2 3",
   DATE: 88,

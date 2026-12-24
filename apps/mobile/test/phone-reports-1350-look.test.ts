@@ -135,6 +135,22 @@ describe("every page of Reports", () => {
       }
     });
 
+    it(`${name}: a row has one mark for where it leads`, async () => {
+      for (const platform of platforms) {
+        const drawn = await show({ platform, scheme: "light", fontScale: 1 });
+        const marks = drawn.parts.filter(
+          (p) =>
+            typeName(p) === "Icon" && /^chevron/.test(String(p.props.name)),
+        );
+        for (const part of drawn.parts)
+          if (isPress(part) && part.props.label)
+            assert.ok(
+              marks.filter((mark) => has(part, mark)).length < 2,
+              `${part.props.label} has two on ${platform}`,
+            );
+      }
+    });
+
     it(`${name}: words read at 4.5 and icons at 3 on what they stand on`, async () => {
       for (const look of plain) {
         const colors = humTheme[look.scheme];
@@ -291,11 +307,47 @@ describe("the filters", () => {
     assert.ok(drawn);
     assert.equal(row(drawn, "All priorities").labels.length, 4);
   });
+  for (const platform of platforms)
+    it(`${platform}: a priority picked on the chart is taken off by its chip`, async () => {
+      const look = { platform, scheme: "light", fontScale: 1 } as const;
+      const picked = ["P2, now 5, 29 Sept 2026 4"];
+      const on = await reports(undefined, ...picked)(look);
+      assert.ok(heard(on).includes("[Remove filter, P2] chosen"));
+      const off = await reports(
+        undefined,
+        ...picked,
+        "Remove filter, P2",
+      )(look);
+      const plainly = await reports()(look);
+      assert.deepEqual(heard(off), heard(plainly));
+    });
 });
 
 describe("the charts", () => {
   for (const look of plain) {
     const on = `${look.platform} ${look.scheme}`;
+    it(`a row of a two-way table that opens points right, then down, ${on}`, async () => {
+      const mark = async (...steps: Step[]) => {
+        const drawn = await custom(undefined, "Every chart", ...steps)(look);
+        const line = drawn.parts.find(
+          (p) =>
+            isPress(p) &&
+            p.props.onPress &&
+            String(p.props.label).startsWith("Line 3"),
+        );
+        assert.ok(line, heard(drawn).join("\n"));
+        const names = drawn.parts
+          .filter((p) => typeName(p) === "Icon" && has(line, p))
+          .map((p) => p.props.name);
+        return [line.props.state, ...names];
+      };
+      // One mark, on an iPhone too, where a row that leads on has its own.
+      assert.deepEqual(await mark(), [{ expanded: false }, "chevron-right"]);
+      assert.deepEqual(await mark("Line 3, Total"), [
+        { expanded: true },
+        "chevron-down",
+      ]);
+    });
     it(`an author’s unfinished column is an outline, the finished ones are filled, ${on}`, async () => {
       const drawn = await screens["A report, its second page"]?.(look);
       assert.ok(drawn);
@@ -448,18 +500,19 @@ describe("a section with nothing in it", () => {
   for (const platform of platforms)
     it(`${platform}: is a sentence in its own card, and the rest works`, async () => {
       const look = { platform, scheme: "light", fontScale: 1 } as const;
-      const card = (drawn: Drawn, text: string) =>
-        drawn.parts.some(
+      const cards = (drawn: Drawn, text: string) =>
+        drawn.parts.filter(
           (p) =>
             typeof p.type !== "function" &&
             styleOf(p).borderRadius === phoneSizes.card.radius &&
             has(p, theOne(drawn, text)),
-        );
+        ).length;
       const empty = await screens["Reports, nothing open"]?.(look);
       const lost = await screens["Reports, PM compliance lost"]?.(look);
       assert.ok(empty && lost);
-      assert.ok(card(empty, "Backlog is clear"));
-      assert.ok(card(lost, "PM compliance didn’t load"));
+      // One card each: no card stands inside another.
+      assert.equal(cards(empty, "Backlog is clear"), 1);
+      assert.equal(cards(lost, "PM compliance didn’t load"), 1);
       theOne(lost, "77.5 h");
     });
 });
