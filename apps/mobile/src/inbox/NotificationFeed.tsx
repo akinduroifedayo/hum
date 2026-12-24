@@ -4,10 +4,9 @@ import {
   type NotificationFilter,
   notificationSettingsCopy,
   type Role,
-  spokenText,
   withNotificationsRead,
 } from "@hum/session";
-import { motion, radius, spacing } from "@hum/tokens";
+import { iconSize, motion, phoneSizes, spacing } from "@hum/tokens";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
@@ -32,17 +31,19 @@ import { scheduleOnRN } from "react-native-worklets";
 import { showMenu } from "../asset-types/menu";
 import {
   OptionSheet,
-  SecondaryAction,
   Section,
   Segments,
+  SkeletonRows,
 } from "../asset-types/ui";
-import { Chip } from "../audit/ui";
+import { TextButton } from "../auth/ui";
 import type { RequestsInbox } from "../requests/model.ts";
 import { landingOf } from "../shell/gestures.ts";
 import { Icon } from "../shell/icons";
-import { screenMargin } from "../shell/layout.ts";
+import { rowMark, touchTarget } from "../shell/layout.ts";
 import { EmptyState } from "../shell/parts";
+import { LoadFailedNote } from "../shell/states";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
+import { ListRow, Notice, StatusLine } from "../work-orders/blocks";
 import { notificationCopy as copy, inboxCopy } from "./copy.ts";
 import type { Inbox } from "./model.ts";
 import type { FeedState } from "./notification-feed.ts";
@@ -118,7 +119,7 @@ export function InboxHome({
   return (
     <>
       {rows.length > 0 ? (
-        <Section title={copy.waitingHeading}>
+        <Section flush title={copy.waitingHeading}>
           {rows.map((row) => (
             <WaitingRow key={row.id} row={row} onOpen={() => onList(row.id)} />
           ))}
@@ -143,68 +144,41 @@ function WaitingRow({
   row: WaitingRowView;
   onOpen: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, type } = useShell();
   const crimson = row.tone === "crimson";
   // An empty Agent proposals row reads `Nothing to review` with no count (#572).
   const counted = row.id !== "agent_proposals" || row.count > 0;
   return (
-    <Press
+    <ListRow
+      leading={
+        <Icon
+          name={row.icon}
+          size={iconSize.prominent}
+          color={colors.textSecondary}
+        />
+      }
+      title={row.label}
+      titleLines={2}
+      figure={counted ? row.count.toLocaleString("en-US") : undefined}
+      figureColor={crimson ? colors.redlineText : undefined}
       label={[row.label, row.sub].join(", ")}
-      role="button"
       onPress={onOpen}
-      style={[
-        styles.waitingRow,
-        { paddingHorizontal: platform === "ios" ? spacing.lg : screenMargin },
-      ]}
     >
-      <View style={styles.waitingIcon}>
-        <Icon name={row.icon} size={16} color={colors.textPrimary} />
-      </View>
-      <View style={styles.fill}>
-        {/* At 200% and AX sizes the count stays on the label's line and the sub-line wraps under it. */}
-        <View style={styles.waitingHead}>
-          <HumText type="body" color={colors.textPrimary} style={styles.fill}>
-            {row.label}
-          </HumText>
-          {counted ? (
-            <View
-              style={[
-                styles.count,
-                crimson && { backgroundColor: colors.redline },
-              ]}
-              importantForAccessibility="no-hide-descendants"
-              accessibilityElementsHidden
-            >
-              {crimson ? (
-                <Icon name="alert" size={12} color={colors.textOnFill} />
-              ) : null}
-              <HumText
-                type="meta"
-                mono
-                color={crimson ? colors.textOnFill : colors.textSecondary}
-              >
-                {row.count.toLocaleString("en-US")}
-              </HumText>
-            </View>
-          ) : null}
-          <Icon name="chevron-right" size={14} color={colors.textMuted} />
-        </View>
-        <HumText
-          type="meta"
-          color={crimson ? colors.redlineText : colors.textSecondary}
-        >
+      {crimson ? (
+        <StatusLine
+          icon="alert"
+          label={row.sub}
+          color={colors.redlineText}
+          size="row"
+        />
+      ) : (
+        <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
           {row.sub}
         </HumText>
-      </View>
-    </Press>
+      )}
+    </ListRow>
   );
 }
-
-const filterChoices: readonly { value: NotificationFilter; label: string }[] = [
-  { value: "all", label: copy.filters.all },
-  { value: "unread", label: copy.filters.unread },
-  { value: "mentions", label: copy.filters.mentions },
-];
 
 const noneHeld: ReadonlySet<string> = new Set();
 
@@ -260,9 +234,7 @@ function Feed({
 
   return (
     <View style={styles.feed}>
-      <View
-        style={[styles.feedHead, !ios && { paddingHorizontal: screenMargin }]}
-      >
+      <View style={styles.feedHead}>
         <HumText
           type={ios ? "title-section" : "body-large"}
           color={colors.textPrimary}
@@ -272,57 +244,40 @@ function Feed({
           {copy.feedHeading}
         </HumText>
         {countUnread(here) > 0 ? (
-          <Press
+          <TextButton
+            align="row"
             label={copy.markAllRead}
             onPress={() => feed.markRead(unread)}
-            style={styles.markAll}
-          >
-            <HumText type="body" color={colors.textPrimary}>
-              {copy.markAllRead}
-            </HumText>
-          </Press>
+          />
         ) : null}
       </View>
-      {ios ? (
-        <Segments
-          choices={filterChoices}
-          value={filter}
-          onChange={setFilter}
-          label={copy.filterLabel}
-          stackLarge
-        />
-      ) : (
-        <View
-          accessibilityRole="radiogroup"
-          accessibilityLabel={spokenText(copy.filterLabel)}
-          style={[styles.chips, { paddingHorizontal: screenMargin }]}
-        >
-          {filterChoices.map((choice) => (
-            <Chip
-              key={choice.value}
-              label={choice.label}
-              chosen={filter === choice.value}
-              radio
-              onPress={() => setFilter(choice.value)}
-            />
-          ))}
-        </View>
-      )}
+      <Segments
+        choices={[
+          { value: "all", label: copy.filters.all },
+          { value: "unread", label: copy.filters.unread },
+          { value: "mentions", label: copy.filters.mentions },
+        ]}
+        value={filter}
+        onChange={setFilter}
+        label={copy.filterLabel}
+        stackLarge
+      />
       {notice?.kind === "offline" ? (
-        <View
-          style={[styles.notice, !ios && { paddingHorizontal: screenMargin }]}
-        >
-          <Icon name="no-connection" size={16} color={colors.textSecondary} />
-          <HumText type="meta" color={colors.textSecondary} style={styles.fill}>
-            {notice.line}
-          </HumText>
-        </View>
+        <Notice
+          icon="no-connection"
+          color={colors.textSecondary}
+          body={notice.line}
+        />
       ) : null}
       {notice?.kind === "error" && ios ? (
-        <ErrorCard onRetry={feed.refresh} />
+        <LoadFailedNote
+          title={copy.errorTitle}
+          body={copy.errorBody}
+          action={{ label: copy.tryAgain, onPress: feed.refresh }}
+        />
       ) : null}
       {skeleton ? (
-        <FeedSkeleton />
+        <SkeletonRows rows={4} label={copy.loading} flush />
       ) : empty && filter !== "all" ? (
         <EmptyState
           tray
@@ -351,6 +306,7 @@ function Feed({
         sections.map((section) => (
           <Section
             foldable
+            flush
             key={section.key}
             title={section.title}
             count={section.rows.length}
@@ -372,78 +328,6 @@ function Feed({
   );
 }
 
-function ErrorCard({ onRetry }: { onRetry: () => void }) {
-  const { colors, scheme } = useShell();
-  return (
-    <View
-      accessibilityRole="alert"
-      style={[
-        styles.errorCard,
-        {
-          backgroundColor: colors.surface,
-          borderColor:
-            scheme === "dark" ? colors.hairline : colors.hairlineStrong,
-        },
-      ]}
-    >
-      <View style={styles.errorHead}>
-        <Icon name="warning" size={16} color={colors.textPrimary} />
-        <HumText
-          type="body"
-          color={colors.textPrimary}
-          style={[styles.fill, styles.strong]}
-        >
-          {copy.errorTitle}
-        </HumText>
-      </View>
-      <HumText type="meta" color={colors.textSecondary}>
-        {copy.errorBody}
-      </HumText>
-      <SecondaryAction label={copy.tryAgain} onPress={onRetry} />
-    </View>
-  );
-}
-
-/** Static rows while the first load runs past 300ms; no shimmer. */
-function FeedSkeleton() {
-  const { colors } = useShell();
-  const fill = colors.skeleton;
-  return (
-    <View
-      accessible
-      accessibilityLabel={spokenText(copy.loading)}
-      accessibilityState={{ busy: true }}
-      style={styles.skeleton}
-    >
-      {[0, 1, 2, 3].map((i) => (
-        <View key={i} style={styles.skeletonRow}>
-          <View style={[styles.skeletonIcon, { backgroundColor: fill }]} />
-          <View style={styles.fill}>
-            <View
-              style={[
-                styles.skeletonLine,
-                { backgroundColor: fill, width: "40%" },
-              ]}
-            />
-            <View
-              style={[
-                styles.skeletonLine,
-                { backgroundColor: fill, width: "85%" },
-              ]}
-            />
-            <View
-              style={[
-                styles.skeletonLine,
-                { backgroundColor: fill, width: "55%" },
-              ]}
-            />
-          </View>
-        </View>
-      ))}
-    </View>
-  );
-}
-
 function FeedRow({
   row,
   now,
@@ -458,13 +342,12 @@ function FeedRow({
   /** Marks the row read with Undo. */
   onRead?: (() => void) | undefined;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, type } = useShell();
+  const target = { minHeight: touchTarget[platform].size };
   const [expanded, setExpanded] = useState(false);
   const [menu, setMenu] = useState(false);
   const text = rowText(row, now, timeZone);
   const grouped = row.update_count > 1 && row.items.length > 0;
-  const margin = platform === "ios" ? spacing.lg : screenMargin;
-  const pad = { paddingHorizontal: margin };
   // #824 G2: only an unread row swipes, and its ⋯ menu and long-press are
   // the button backups.
   const readable = row.unread && onRead !== undefined;
@@ -489,13 +372,14 @@ function FeedRow({
             .join(", ")}
           onPress={onOpen}
           onLongPress={readable ? openMenu : undefined}
-          style={[styles.feedRow, pad, styles.fill, readable && styles.noEnd]}
+          style={[styles.feedRow, styles.fill, readable && styles.noEnd]}
+          pressedStyle={{ backgroundColor: colors.surfaceElevated }}
         >
           <View style={styles.lane}>
             <Icon
               name={text.icon}
-              size={20}
-              color={row.unread ? colors.focus : colors.textSecondary}
+              size={iconSize.prominent}
+              color={colors.textSecondary}
             />
           </View>
           <View style={styles.rowText}>
@@ -506,8 +390,11 @@ function FeedRow({
             ) : null}
             <HumText
               type="body-large"
+              text={{
+                ...type.rowTitle,
+                fontWeight: row.unread ? type.rowTitle.fontWeight : "400",
+              }}
               color={colors.textPrimary}
-              style={{ fontWeight: row.unread ? "600" : "400" }}
               // Titles clamp to one line in rows and wrap in full on the record (#409).
               lines={{ normal: 1, large: 1 }}
             >
@@ -515,36 +402,49 @@ function FeedRow({
             </HumText>
             <HumText
               type="body"
+              text={type.rowMeta}
               color={colors.textSecondary}
               // Up to two lines; at large sizes the row reflows and the words wrap.
               lines={{ normal: 2, large: "wrap" }}
             >
               {text.what}
             </HumText>
-            <HumText type="meta" color={colors.textMuted}>
-              {`${text.who} · `}
-              <HumText type="meta" mono color={colors.textMuted}>
-                {text.when}
+            <View style={styles.byline}>
+              {row.unread ? (
+                <HumText
+                  type="body"
+                  text={type.rowMeta}
+                  color={colors.textPrimary}
+                  style={styles.strong}
+                >
+                  {`${copy.unread} ·`}
+                </HumText>
+              ) : null}
+              <HumText
+                type="body"
+                text={type.rowMeta}
+                tabular
+                color={colors.textSecondary}
+                style={styles.shrink}
+              >
+                {`${text.who} · ${text.when}`}
               </HumText>
-            </HumText>
-          </View>
-          <View style={styles.trailing}>
-            {row.unread ? (
-              <View
-                style={[styles.unreadDot, { backgroundColor: colors.focus }]}
-              />
-            ) : null}
+            </View>
           </View>
         </Press>
         {readable ? (
           <Press
             label={copy.rowMenu(text.title)}
             onPress={openMenu}
-            style={[styles.rowMenu, { marginRight: margin - spacing.md }]}
+            style={[
+              styles.rowMenu,
+              target,
+              { width: touchTarget[platform].size },
+            ]}
           >
             <Icon
               name="more-horizontal"
-              size={20}
+              size={iconSize.prominent}
               color={colors.textSecondary}
             />
           </Press>
@@ -567,36 +467,51 @@ function FeedRow({
             label={expanded ? copy.hideUpdates : copy.showUpdates}
             state={{ expanded }}
             onPress={() => setExpanded((open) => !open)}
-            style={[styles.toggle, pad]}
+            style={[styles.toggle, target]}
           >
             <View style={styles.lane} />
-            <HumText type="meta" color={colors.textPrimary} style={styles.fill}>
+            <HumText
+              type="body"
+              text={type.rowMeta}
+              color={colors.textPrimary}
+              style={styles.fill}
+            >
               {expanded ? updatesHeading(row) : copy.showUpdates}
             </HumText>
             <View style={expanded ? styles.flipped : undefined}>
-              <Icon name="chevron-down" size={14} color={colors.textMuted} />
+              <Icon
+                name="chevron-down"
+                size={iconSize.compact}
+                color={colors.textSecondary}
+              />
             </View>
           </Press>
           {expanded
             ? row.items.map((entry, i) => {
                 const e = entryText(entry, now, timeZone);
                 return (
-                  <View key={i} style={[styles.entry, pad]}>
+                  <View key={i} style={styles.entry}>
                     <View style={styles.lane}>
                       <Icon
                         name={e.icon}
-                        size={16}
+                        size={iconSize.compact}
                         color={colors.textSecondary}
                       />
                     </View>
                     <HumText
-                      type="meta"
+                      type="body"
+                      text={type.rowMeta}
                       color={colors.textSecondary}
                       style={styles.fill}
                     >
                       {e.what}
                     </HumText>
-                    <HumText type="meta" mono color={colors.textMuted}>
+                    <HumText
+                      type="body"
+                      text={type.rowMeta}
+                      tabular
+                      color={colors.textSecondary}
+                    >
                       {e.when}
                     </HumText>
                   </View>
@@ -627,7 +542,7 @@ function SwipeToRead({
   onRead: () => void;
   children: ReactNode;
 }) {
-  const { colors, platform, reduceMotion } = useShell();
+  const { colors, reduceMotion } = useShell();
   const { width: screen } = useWindowDimensions();
   const [width, setWidth] = useState(0);
   const x = useSharedValue(0);
@@ -637,9 +552,6 @@ function SwipeToRead({
   const fromX = useSharedValue(0);
   const fromY = useSharedValue(0);
   const locked = useSharedValue(false);
-  // The row covers its reveal with the ground it sits on: the iOS grouped
-  // section, or the Android page.
-  const ground = platform === "ios" ? colors.surface : colors.canvas;
 
   const land = () => {
     "worklet";
@@ -743,9 +655,10 @@ function SwipeToRead({
           </HumText>
         </Reanimated.View>
       ) : null}
+      {/* The row covers its reveal with the card it sits in. */}
       <GestureDetector gesture={pan}>
         <Reanimated.View
-          style={[styles.swipeRow, { backgroundColor: ground }, row]}
+          style={[styles.swipeRow, { backgroundColor: colors.surface }, row]}
         >
           {children}
         </Reanimated.View>
@@ -813,56 +726,27 @@ export function PushIn({ children }: { children: ReactNode }) {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   strong: { fontWeight: "600" },
-  waitingRow: {
-    minHeight: 56,
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: spacing.md,
-    paddingVertical: spacing.md,
-  },
-  waitingIcon: { width: 20, alignItems: "center", paddingTop: 2 },
-  waitingHead: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  count: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.unit / 2,
-    minWidth: 22,
-    justifyContent: "center",
-    paddingHorizontal: 6,
-    borderRadius: radius.pill,
-  },
+  shrink: { flexShrink: 1 },
   feed: { gap: spacing.sm, marginTop: spacing.lg },
   feedHead: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  markAll: { minHeight: 44, justifyContent: "center" },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
-  notice: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: spacing.sm,
-    paddingVertical: spacing.unit,
-  },
-  errorCard: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-    gap: spacing.sm,
-  },
-  errorHead: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   feedRow: {
-    minHeight: 64,
     flexDirection: "row",
     alignItems: "flex-start",
     gap: spacing.md,
-    paddingVertical: spacing.md,
+    paddingHorizontal: phoneSizes.panel.padding,
+    paddingVertical: phoneSizes.row.paddingVertical,
   },
-  lane: { width: 20, alignItems: "center" },
+  lane: { width: rowMark, alignItems: "center" },
   rowText: { flex: 1, gap: spacing.unit / 2 },
   tag: { flexDirection: "row", flexShrink: 0 },
-  trailing: { width: 7, paddingTop: spacing.sm },
+  byline: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    columnGap: spacing.unit,
+  },
   noEnd: { paddingRight: 0 },
   rowMenu: {
-    width: 44,
-    minHeight: 44,
+    marginRight: spacing.unit,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -872,22 +756,18 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: spacing.lg,
   },
-  unreadDot: { width: 7, height: 7, borderRadius: 3.5 },
   toggle: {
-    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.md,
+    paddingHorizontal: phoneSizes.panel.padding,
   },
   flipped: { transform: [{ rotate: "180deg" }] },
   entry: {
     flexDirection: "row",
     alignItems: "flex-start",
     gap: spacing.md,
+    paddingHorizontal: phoneSizes.panel.padding,
     paddingVertical: spacing.sm,
   },
-  skeleton: { gap: spacing.lg, paddingVertical: spacing.md },
-  skeletonRow: { flexDirection: "row", gap: spacing.md },
-  skeletonIcon: { width: 20, height: 20, borderRadius: radius.sm },
-  skeletonLine: { height: 10, borderRadius: 5, marginBottom: spacing.sm },
 });

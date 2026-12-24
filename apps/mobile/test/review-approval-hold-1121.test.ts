@@ -84,9 +84,7 @@ const stands = {
   RowPill: "View",
   RecordLine: "View",
   DecisionBar: "View",
-  ActionButton: "View",
-  SecondaryButton: "View",
-  TextInput: "View",
+  ItemButton: "View",
   RecordTag: "View",
   KindMark: "View",
   RowCode: "View",
@@ -211,10 +209,11 @@ test("a record's banner counts late entries and held counts apart", () => {
   assert.equal(mixed?.open, 2);
   assert.equal(mixed?.held, 1);
   const banner = (late: unknown) =>
-    said(
+    props(
       mount(world, "inbox/ReviewBanner.tsx", "LateBanner", stands).show(() => ({
         late,
       })),
+      "label",
     );
   assert.deepEqual(banner(mixed), [
     "A late entry is waiting in the review queue",

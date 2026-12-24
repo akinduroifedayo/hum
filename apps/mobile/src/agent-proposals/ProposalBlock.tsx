@@ -6,15 +6,17 @@ import {
   spokenText,
   type Urgency,
 } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import { type ReactNode, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { AgentName } from "../agents/ui";
 import { Segments } from "../asset-types/ui";
-import { Note, PrimaryButton } from "../auth/ui";
+import { Field, Note } from "../auth/ui";
+import { ItemButton } from "../inbox/ItemButton";
 import { Icon } from "../shell/icons";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
-import { FieldLabel, StepInput } from "../work-orders/step-blocks";
+import { Panel, PanelRow, StatusLine } from "../work-orders/blocks";
+import { FieldLabel } from "../work-orders/step-blocks";
 import { Choice, UrgencyList } from "../work-orders/WorkOrdersScreen";
 import { blockCopy, createCopy, rejectCopy } from "./copy.ts";
 import {
@@ -31,6 +33,7 @@ import {
   editsOf,
   needsUrgency,
   noSources,
+  type PriorityRow,
   type ProposalPick,
   priorityRow,
   type RowView,
@@ -47,9 +50,9 @@ import { RejectSheet } from "./RejectSheet";
 type Raw = Partial<Record<AgentProposalField, EditRaw>>;
 
 /**
- * One outside agent's proposal (DESIGN *The proposal block*): on a work
- * order under its header and status, and on a create's preview. Neutral,
- * never red or green; its buttons are secondaries, and none is primary.
+ * One outside agent's proposal (DESIGN *Outside agents › Phones*): who
+ * proposes, what changes in one card, why, the sources, then three outlined
+ * buttons. None is primary, and only `Reject` has red words.
  */
 export function ProposalBlock({
   view,
@@ -80,7 +83,8 @@ export function ProposalBlock({
   onReject: (reason: string) => void;
   onOpenWorkOrder?: (id: string) => void;
 }) {
-  const { colors } = useShell();
+  const { colors, platform, type } = useShell();
+  const ios = platform === "ios";
   const [choices, setChoices] = useState<ProposalPick["choices"]>({});
   const [urgency, setUrgency] = useState<Urgency | null>(null);
   /** The level shown when the person picked the urgency. */
@@ -126,7 +130,7 @@ export function ProposalBlock({
     <View style={styles.field}>
       <UrgencyList value={urgency} error={null} onChange={pickUrgency} />
       {suggests ? (
-        <HumText type="meta" color={colors.textSecondary}>
+        <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
           {suggests}
         </HumText>
       ) : null}
@@ -134,37 +138,34 @@ export function ProposalBlock({
   ) : null;
 
   return (
-    <>
-      <View
-        style={[
-          styles.block,
-          {
-            backgroundColor: colors.surfaceElevated,
-            borderColor: colors.hairline,
-          },
-        ]}
-      >
-        <View style={styles.head}>
-          <AgentName name={header.agent} type="body-large" />
-          <HumText type="meta" color={colors.textSecondary}>
-            {before}
-            <HumText type="meta" mono color={colors.textSecondary}>
-              {header.time}
-            </HumText>
-            {after}
+    <View style={styles.block}>
+      <View style={styles.head}>
+        <AgentName name={header.agent} type="body-large" />
+        <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+          {before}
+          <HumText
+            type="body"
+            text={type.rowMeta}
+            mono
+            color={colors.textSecondary}
+          >
+            {header.time}
           </HumText>
-        </View>
-        {header.revoked ? (
-          <Note tone="neutral" icon="lock" body={header.revoked} />
-        ) : null}
-        {header.keyOff ? (
-          <Note tone="neutral" icon="people" body={header.keyOff} />
-        ) : null}
-        {header.paused ? (
-          <Note tone="neutral" icon="hold" body={header.paused} />
-        ) : null}
-        {stale ? <Note tone="amber" icon="alert" body={stale} /> : null}
-        {triage ? null : urgencyPart}
+          {after}
+        </HumText>
+      </View>
+      {header.revoked ? (
+        <Note tone="neutral" icon="lock" body={header.revoked} />
+      ) : null}
+      {header.keyOff ? (
+        <Note tone="neutral" icon="people" body={header.keyOff} />
+      ) : null}
+      {header.paused ? (
+        <Note tone="neutral" icon="hold" body={header.paused} />
+      ) : null}
+      {stale ? <Note tone="amber" icon="alert" body={stale} /> : null}
+      {triage ? null : urgencyPart}
+      <Panel>
         {rows.map((row, i) => {
           const from = source[i];
           const control = editing && from ? editControl(row.field) : null;
@@ -184,6 +185,7 @@ export function ProposalBlock({
                     control={control}
                     raw={raw[row.field] ?? null}
                     options={editOptions(control, lists, from)}
+                    busy={busy}
                     onChange={(value) =>
                       setRaw((was) => ({ ...(was ?? {}), [row.field]: value }))
                     }
@@ -198,197 +200,176 @@ export function ProposalBlock({
             />
           );
         })}
-        {triage ? urgencyPart : null}
-        {priority ? (
-          <View style={styles.field}>
-            <FieldLabel>{createCopy.priority}</FieldLabel>
+        {priority && !triage ? (
+          <PriorityLine priority={priority} picked={urgency !== null} />
+        ) : null}
+      </Panel>
+      {triage ? urgencyPart : null}
+      {priority && triage ? (
+        <Panel>
+          <PriorityLine priority={priority} picked={urgency !== null} />
+        </Panel>
+      ) : null}
+      {note ? (
+        <HumText
+          type="body-large"
+          text={type.fact}
+          color={colors.textSecondary}
+        >
+          {note}
+        </HumText>
+      ) : null}
+      <HumText type="body-large" text={type.fact} color={colors.textPrimary}>
+        <HumText
+          type="body-large"
+          text={type.rowTitle}
+          color={colors.textPrimary}
+        >
+          {blockCopy.why}
+        </HumText>{" "}
+        {view.reason}
+      </HumText>
+      {sources ? (
+        <Panel>
+          <Press
+            label={sources}
+            state={{ expanded: sourcesOpen }}
+            onPress={() => setSourcesOpen(!sourcesOpen)}
+            style={[
+              styles.row,
+              { minHeight: phoneSizes.fact.tappable[platform] },
+            ]}
+            pressedStyle={{ backgroundColor: colors.surfaceElevated }}
+          >
             <HumText
               type="body-large"
-              mono={urgency !== null}
+              text={type.fact}
               color={colors.textPrimary}
-              style={styles.strong}
+              style={styles.fill}
             >
-              {priority.value}
+              {sources}
             </HumText>
-            {priority.line ? (
-              <HumText type="meta" color={colors.textSecondary}>
-                {priority.line}
-              </HumText>
-            ) : null}
-            {priority.changed ? (
-              <>
-                <Changed />
-                <HumText type="meta" color={colors.amberText}>
-                  {priority.changed}
-                </HumText>
-              </>
-            ) : null}
-          </View>
-        ) : null}
-        {note ? (
-          <HumText type="body" color={colors.textSecondary}>
-            {note}
-          </HumText>
-        ) : null}
-        <View style={styles.field}>
-          <HumText type="body" color={colors.textPrimary}>
-            <HumText
-              type="body"
-              color={colors.textPrimary}
-              style={styles.strong}
-            >
-              {blockCopy.why}
-            </HumText>{" "}
-            {view.reason}
-          </HumText>
-          {sources ? (
-            <Press
-              label={sources}
-              state={{ expanded: sourcesOpen }}
-              onPress={() => setSourcesOpen(!sourcesOpen)}
-              style={styles.sourcesRow}
-            >
-              <Icon name="link" size={16} color={colors.textSecondary} />
-              <HumText
-                type="body"
-                color={colors.textPrimary}
-                style={styles.fill}
-              >
-                {sources}
-              </HumText>
-              <Icon
-                name={sourcesOpen ? "chevron-down" : "chevron-right"}
-                size={14}
-                color={colors.textMuted}
-              />
-            </Press>
-          ) : null}
+            <Icon
+              name={sourcesOpen ? "chevron-down" : "chevron-right"}
+              size={iconSize.small}
+              color={colors.textSecondary}
+            />
+          </Press>
           {sourcesOpen
             ? view.sources.map((s) => {
                 const opens = s.kind === "work_order" && onOpenWorkOrder;
-                const body = (
-                  <>
+                return (
+                  <PanelRow
+                    key={`${s.kind}:${s.id}`}
+                    label={[s.code, s.title].filter(Boolean).join(", ")}
+                    onPress={opens ? () => onOpenWorkOrder(s.id) : undefined}
+                  >
                     <Icon
                       name={s.kind === "document" ? "document-file" : "link"}
-                      size={16}
+                      size={iconSize.standard}
                       color={colors.textSecondary}
                     />
                     {s.code ? <RecordTag code={s.code} /> : null}
                     <HumText
-                      type="body"
+                      type="body-large"
+                      text={type.fact}
                       color={colors.textPrimary}
                       style={styles.fill}
                     >
                       {s.title}
                     </HumText>
-                  </>
-                );
-                return opens ? (
-                  <Press
-                    key={`${s.kind}:${s.id}`}
-                    label={[s.code, s.title].filter(Boolean).join(", ")}
-                    onPress={() => onOpenWorkOrder(s.id)}
-                    style={styles.sourcesRow}
-                  >
-                    {body}
-                    <Icon
-                      name="chevron-right"
-                      size={14}
-                      color={colors.textMuted}
-                    />
-                  </Press>
-                ) : (
-                  <View key={`${s.kind}:${s.id}`} style={styles.sourcesRow}>
-                    {body}
-                  </View>
+                    {opens && ios ? (
+                      <Icon
+                        name="chevron-right"
+                        size={iconSize.compact}
+                        color={colors.textMuted}
+                      />
+                    ) : null}
+                  </PanelRow>
                 );
               })
             : null}
-          {noSources(view) ? (
+        </Panel>
+      ) : null}
+      {noSources(view) ? (
+        <View style={styles.field}>
+          <HumText
+            type="body-large"
+            text={type.fact}
+            color={colors.textSecondary}
+          >
+            {blockCopy.noSources}
+          </HumText>
+          <Note
+            tone="neutral"
+            icon="info"
+            body={
+              view.may_decide ? blockCopy.noSupport : blockCopy.noSupportReader
+            }
+          />
+        </View>
+      ) : null}
+      {footer.kind === "buttons" ? (
+        <View style={styles.buttons}>
+          {problem ? <Note tone="amber" icon="alert" body={problem} /> : null}
+          {editing ? (
             <>
-              <HumText type="body" color={colors.textSecondary}>
-                {blockCopy.noSources}
-              </HumText>
-              <Note
-                tone="neutral"
-                icon="info"
-                body={
-                  view.may_decide
-                    ? blockCopy.noSupport
-                    : blockCopy.noSupportReader
-                }
+              <ItemButton
+                label={blockCopy.saveAndConfirm}
+                disabled={!ready}
+                busy={busy}
+                onPress={confirm}
+              />
+              <ItemButton
+                label={blockCopy.cancel}
+                disabled={busy}
+                onPress={() => setRaw(null)}
               />
             </>
-          ) : null}
+          ) : (
+            <>
+              <ItemButton
+                label={confirmLabel(view)}
+                disabled={!ready}
+                busy={busy}
+                onPress={confirm}
+              />
+              <ItemButton
+                label={blockCopy.edit}
+                disabled={busy}
+                onPress={startEdit}
+              />
+              <ItemButton
+                label={triage ? rejectCopy.reject : blockCopy.reject}
+                tone="danger"
+                disabled={busy}
+                onPress={() => setRejecting(true)}
+              />
+            </>
+          )}
+          <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+            {blockCopy.marker}
+          </HumText>
         </View>
-        {footer.kind === "buttons" ? (
-          <View style={styles.buttons}>
-            {problem ? <Note tone="amber" icon="alert" body={problem} /> : null}
-            {editing ? (
-              <>
-                <PrimaryButton
-                  label={blockCopy.saveAndConfirm}
-                  tone="secondary"
-                  disabled={!ready}
-                  loading={busy}
-                  onPress={confirm}
-                />
-                <PrimaryButton
-                  label={blockCopy.cancel}
-                  tone="secondary"
-                  disabled={busy}
-                  onPress={() => setRaw(null)}
-                />
-              </>
-            ) : (
-              <>
-                <PrimaryButton
-                  label={confirmLabel(view)}
-                  tone="secondary"
-                  disabled={!ready || busy}
-                  loading={busy}
-                  onPress={confirm}
-                />
-                <PrimaryButton
-                  label={blockCopy.edit}
-                  tone="secondary"
-                  disabled={busy}
-                  onPress={startEdit}
-                />
-                <PrimaryButton
-                  label={triage ? rejectCopy.reject : blockCopy.reject}
-                  tone="secondary"
-                  disabled={busy}
-                  onPress={() => setRejecting(true)}
-                />
-              </>
-            )}
-            <HumText type="meta" color={colors.textSecondary}>
-              {blockCopy.marker}
-            </HumText>
-          </View>
-        ) : footer.kind === "waits" ? (
-          <View style={styles.lockLine}>
-            <Icon name="lock" size={16} color={colors.textSecondary} />
-            <HumText
-              type="body"
+      ) : (
+        <View style={styles.lockLine}>
+          {footer.kind === "waits" ? (
+            <Icon
+              name="lock"
+              size={iconSize.standard}
               color={colors.textSecondary}
-              style={styles.fill}
-            >
-              {footer.line}
-            </HumText>
-          </View>
-        ) : footer.kind === "offline" ? null : (
-          <HumText type="body" color={colors.textSecondary}>
+            />
+          ) : null}
+          <HumText
+            type="body-large"
+            text={type.fact}
+            color={colors.textSecondary}
+            style={styles.fill}
+          >
             {footer.line}
           </HumText>
-        )}
-      </View>
-      {footer.kind === "offline" ? (
-        <HumText type="body" color={colors.textSecondary}>
-          {footer.line}
-        </HumText>
-      ) : null}
+        </View>
+      )}
       {rejecting && footer.kind === "buttons" ? (
         <RejectSheet
           agent={view.agent.name}
@@ -400,7 +381,46 @@ export function ProposalBlock({
           }}
         />
       ) : null}
-    </>
+    </View>
+  );
+}
+
+/** The level that follows from the urgency a person picks; nobody types it. */
+function PriorityLine({
+  priority,
+  picked,
+}: {
+  priority: PriorityRow;
+  picked: boolean;
+}) {
+  const { colors, type } = useShell();
+  return (
+    <PanelRow style={styles.fieldRow}>
+      <HumText type="body-large" text={type.fact} color={colors.textSecondary}>
+        {createCopy.priority}
+      </HumText>
+      <HumText
+        type="body-large"
+        text={type.rowTitle}
+        mono={picked}
+        color={colors.textPrimary}
+      >
+        {priority.value}
+      </HumText>
+      {priority.line ? (
+        <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+          {priority.line}
+        </HumText>
+      ) : null}
+      {priority.changed ? (
+        <>
+          <Changed />
+          <HumText type="body" text={type.rowMeta} color={colors.amberText}>
+            {priority.changed}
+          </HumText>
+        </>
+      ) : null}
+    </PanelRow>
   );
 }
 
@@ -414,12 +434,12 @@ function splitOnce(text: string, part: string): [string, string] {
 function Changed() {
   const { colors } = useShell();
   return (
-    <View style={styles.changed}>
-      <Icon name="alert" size={14} color={colors.amberText} />
-      <HumText type="meta" color={colors.amberText} style={styles.strong}>
-        {blockCopy.changed}
-      </HumText>
-    </View>
+    <StatusLine
+      icon="alert"
+      label={blockCopy.changed}
+      color={colors.amberText}
+      size="row"
+    />
   );
 }
 
@@ -439,43 +459,48 @@ function FieldRow({
   edit: ReactNode;
   edited: string | null;
 }) {
-  const { colors } = useShell();
-  const caption = (text: string) =>
-    stale ? (
-      <HumText type="meta" color={colors.textSecondary}>
-        {text}
-      </HumText>
-    ) : null;
+  const { colors, type } = useShell();
+  const small = (text: string) => (
+    <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+      {text}
+    </HumText>
+  );
   return (
-    <View style={styles.field}>
+    <PanelRow style={styles.fieldRow}>
       <View
         accessible={edit === null}
         accessibilityLabel={spokenText(row.spoken)}
         style={styles.values}
       >
-        <HumText type="body" color={colors.textSecondary}>
+        <HumText
+          type="body-large"
+          text={type.fact}
+          color={colors.textSecondary}
+        >
           {row.label}
         </HumText>
-        {row.words ? (
-          <HumText type="meta" color={colors.textSecondary}>
-            {row.words}
-          </HumText>
-        ) : null}
+        {row.words ? small(row.words) : null}
         {row.base !== null ? (
           <>
-            {caption(blockCopy.basedOn)}
-            <HumText type="body" mono={row.mono} color={colors.textSecondary}>
+            {stale ? small(blockCopy.basedOn) : null}
+            <HumText
+              type="body-large"
+              text={type.fact}
+              mono={row.mono}
+              color={colors.textSecondary}
+            >
               {row.base}
             </HumText>
           </>
         ) : null}
         {row.now !== null ? (
           <>
-            {caption(blockCopy.now)}
+            {stale ? small(blockCopy.now) : null}
             <HumText
-              type="body"
+              type="body-large"
+              text={type.fact}
               mono={row.mono}
-              color={colors.textMuted}
+              color={colors.textSecondary}
               style={styles.struck}
             >
               {row.now}
@@ -484,36 +509,28 @@ function FieldRow({
         ) : null}
         {edit === null ? (
           <>
-            {caption(blockCopy.proposed)}
+            {stale ? small(blockCopy.proposed) : null}
             <HumText
               type="body-large"
+              text={type.rowTitle}
               mono={row.mono}
               color={colors.textPrimary}
-              style={styles.strong}
             >
               {row.proposed}
             </HumText>
           </>
         ) : null}
-        {stale ? (
-          row.changed ? (
-            <Changed />
-          ) : (
-            <HumText type="meta" color={colors.textSecondary}>
-              {blockCopy.notChanged}
-            </HumText>
-          )
-        ) : null}
+        {stale ? row.changed ? <Changed /> : small(blockCopy.notChanged) : null}
       </View>
       {edit}
-      {edited ? (
-        <HumText type="meta" color={colors.textSecondary}>
-          {edited}
-        </HumText>
-      ) : null}
+      {edited ? small(edited) : null}
       {row.choice && edit === null ? (
         <View style={styles.field}>
-          <HumText type="body" color={colors.textPrimary}>
+          <HumText
+            type="body-large"
+            text={type.fact}
+            color={colors.textPrimary}
+          >
             {row.choice.title}
           </HumText>
           <Segments<"now" | "proposed" | "">
@@ -530,7 +547,7 @@ function FieldRow({
           />
         </View>
       ) : null}
-    </View>
+    </PanelRow>
   );
 }
 
@@ -539,12 +556,15 @@ function EditControl({
   control,
   raw,
   options,
+  busy,
   onChange,
 }: {
   label: string;
   control: EditControlKind;
   raw: EditRaw;
   options: ReturnType<typeof editOptions>;
+  /** The decision is on its way with these values: they wait too. */
+  busy: boolean;
   onChange: (value: EditRaw) => void;
 }) {
   if (Array.isArray(raw))
@@ -553,17 +573,19 @@ function EditControl({
         label={label}
         picked={raw}
         options={options}
+        busy={busy}
         onChange={onChange}
       />
     );
   if (typedControl(control))
     return (
-      <StepInput
+      <Field
         label={label}
         value={raw ?? ""}
         multiline={control === "multiline"}
-        keyboard={control === "hours" ? "decimal-pad" : undefined}
-        onChange={onChange}
+        keyboardType={control === "hours" ? "decimal-pad" : undefined}
+        editable={!busy}
+        onChangeText={onChange}
       />
     );
   return (
@@ -571,6 +593,7 @@ function EditControl({
       label={label}
       value={raw}
       options={options}
+      disabled={busy}
       onChange={onChange}
     />
   );
@@ -580,98 +603,86 @@ function PeopleTicks({
   label,
   picked,
   options,
+  busy,
   onChange,
 }: {
   label: string;
   picked: string[];
   options: ReturnType<typeof editOptions>;
+  busy: boolean;
   onChange: (value: string[]) => void;
 }) {
-  const { colors } = useShell();
+  const { colors, platform, type } = useShell();
   return (
     <View style={styles.field}>
       <FieldLabel>{label}</FieldLabel>
-      <View
-        style={[
-          styles.people,
-          { backgroundColor: colors.surface, borderColor: colors.hairline },
-        ]}
-      >
-        {options.map(({ value, label: name }, i) => {
+      <Panel>
+        {options.map(({ value, label: name }) => {
           if (value === null) return null;
           const on = picked.includes(value);
           return (
-            <View key={value}>
-              {i > 0 ? (
-                <View
-                  style={[styles.divider, { backgroundColor: colors.hairline }]}
+            <Press
+              key={value}
+              label={name}
+              role="checkbox"
+              state={{ checked: on, disabled: busy }}
+              onPress={
+                busy
+                  ? undefined
+                  : () =>
+                      onChange(
+                        on
+                          ? picked.filter((id) => id !== value)
+                          : [...picked, value],
+                      )
+              }
+              style={[
+                styles.row,
+                { minHeight: phoneSizes.fact.tappable[platform] },
+              ]}
+              pressedStyle={{ backgroundColor: colors.surfaceElevated }}
+            >
+              <HumText
+                type="body-large"
+                text={type.fact}
+                color={colors.textPrimary}
+                style={styles.fill}
+              >
+                {name}
+              </HumText>
+              {on ? (
+                <Icon
+                  name="check"
+                  size={iconSize.standard}
+                  color={colors.textPrimary}
                 />
               ) : null}
-              <Press
-                label={name}
-                role="checkbox"
-                state={{ checked: on }}
-                onPress={() =>
-                  onChange(
-                    on
-                      ? picked.filter((id) => id !== value)
-                      : [...picked, value],
-                  )
-                }
-                style={styles.person}
-              >
-                <HumText
-                  type="body-large"
-                  color={colors.textPrimary}
-                  style={styles.fill}
-                >
-                  {name}
-                </HumText>
-                {on ? (
-                  <Icon name="check" size={18} color={colors.textPrimary} />
-                ) : null}
-              </Press>
-            </View>
+            </Press>
           );
         })}
-      </View>
+      </Panel>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  people: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.md,
-    overflow: "hidden",
+  fill: { flex: 1 },
+  struck: { textDecorationLine: "line-through" },
+  block: { gap: spacing.lg },
+  head: { gap: spacing.unit },
+  field: { gap: spacing.sm },
+  fieldRow: {
+    flexDirection: "column",
+    alignItems: "stretch",
+    gap: spacing.sm,
   },
-  divider: { height: StyleSheet.hairlineWidth, marginLeft: spacing.md },
-  person: {
+  values: { gap: spacing.unit },
+  row: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.md,
-    minHeight: 50,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  fill: { flex: 1 },
-  strong: { fontWeight: "600" },
-  struck: { textDecorationLine: "line-through" },
-  block: {
-    borderWidth: 1,
-    borderRadius: radius.action,
-    padding: spacing.lg,
-    gap: spacing.lg,
-  },
-  head: { gap: spacing.unit },
-  field: { gap: spacing.sm },
-  values: { gap: spacing.unit / 2 },
-  changed: { flexDirection: "row", alignItems: "center", gap: spacing.unit },
-  sourcesRow: {
-    minHeight: 44,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
+    paddingHorizontal: phoneSizes.panel.padding,
+    paddingVertical: phoneSizes.row.paddingVertical,
   },
   buttons: { gap: spacing.sm },
   lockLine: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm },

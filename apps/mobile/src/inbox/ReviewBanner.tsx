@@ -1,9 +1,9 @@
-import { radius, spacing } from "@hum/tokens";
+import { spacing } from "@hum/tokens";
 import { StyleSheet, View } from "react-native";
 import { timeText } from "../audit/model.ts";
 import { TextButton } from "../auth/ui";
-import { Icon } from "../shell/icons";
 import { HumText, useShell } from "../shell/ui";
+import { Notice, Panel, PanelRow, StatusLine } from "../work-orders/blocks";
 import {
   inboxCopy,
   lateReasonWords,
@@ -23,7 +23,7 @@ export interface LateOnRecord {
 }
 
 /**
- * A record's crimson `<Field> needs review` banner (DESIGN.md, On a record).
+ * A record's `<Field> needs review` notices (DESIGN.md, On a record).
  * `Settle in Conflict Inbox` shows only for a person who may settle it.
  */
 export function ReviewBanner({
@@ -56,20 +56,12 @@ export function ReviewBanner({
 function RejectedEntry({ reason }: { reason: string }) {
   const { colors } = useShell();
   return (
-    <View
-      accessibilityRole="alert"
-      style={[styles.banner, { backgroundColor: colors.redlineBg }]}
-    >
-      <View style={styles.line}>
-        <Icon name="alert" size={18} color={colors.redlineText} />
-        <HumText type="body" color={colors.redlineText} style={styles.title}>
-          {inboxCopy.needsReview}
-        </HumText>
-      </View>
-      <HumText type="body" color={colors.textPrimary}>
-        {inboxCopy.yourLateRejected(reason)}
-      </HumText>
-    </View>
+    <Notice
+      icon="alert"
+      color={colors.redlineText}
+      title={inboxCopy.needsReview}
+      body={inboxCopy.yourLateRejected(reason)}
+    />
   );
 }
 
@@ -94,21 +86,22 @@ function LateBanner({
     held > 0 ? inboxCopy.awaitingApproval : null,
   ].filter((line): line is string => line !== null);
   return (
-    <View
-      accessibilityRole="alert"
-      style={[styles.banner, { backgroundColor: colors.amberBg }]}
-    >
-      {lines.map((line) => (
-        <View key={line} style={styles.line}>
-          <Icon name="timer" size={18} color={colors.amberText} />
-          <HumText type="body" color={colors.amberText} style={styles.title}>
-            {line}
-          </HumText>
+    <Panel>
+      <PanelRow>
+        <View accessible accessibilityLiveRegion="polite" style={styles.lines}>
+          {lines.map((line) => (
+            <StatusLine
+              key={line}
+              icon="timer"
+              label={line}
+              color={colors.amberText}
+            />
+          ))}
         </View>
-      ))}
+      </PanelRow>
       {timeZone
         ? (late.cards ?? []).map((card) => (
-            <LateEntryCard key={card.id} card={card} timeZone={timeZone} />
+            <LateEntry key={card.id} card={card} timeZone={timeZone} />
           ))
         : null}
       {itemId !== null && onOpen ? (
@@ -118,62 +111,54 @@ function LateBanner({
           onPress={() => onOpen(itemId)}
         />
       ) : null}
-    </View>
+    </Panel>
   );
 }
 
-const shownValue = (value: unknown): string =>
-  value === null || value === undefined || value === ""
-    ? inboxCopy.none
-    : typeof value === "object"
-      ? "text" in value
-        ? String((value as { text: unknown }).text)
-        : inboxCopy.none
-      : String(value);
+function shownValue(value: unknown): string {
+  if (value === null || value === undefined || value === "")
+    return inboxCopy.none;
+  if (typeof value !== "object") return String(value);
+  return "text" in value
+    ? String((value as { text: unknown }).text)
+    : inboxCopy.none;
+}
 
 /**
  * One late entry under the work order's status (#153): why it waits, what
  * was entered, and the device's time apart from Hum's receipt.
  */
-function LateEntryCard({
-  card,
-  timeZone,
-}: {
-  card: LateCard;
-  timeZone: string;
-}) {
-  const { colors } = useShell();
+function LateEntry({ card, timeZone }: { card: LateCard; timeZone: string }) {
+  const { colors, type } = useShell();
   const at = (iso: string) => timeText(iso, new Date(), timeZone);
   return (
-    <View
-      style={[
-        styles.card,
-        { backgroundColor: colors.surface, borderColor: colors.hairline },
-      ]}
-    >
-      <HumText type="meta" color={colors.textSecondary}>
-        {lateReasonWords(card.why)}
-      </HumText>
-      {card.rows.map((row) => (
-        <HumText
-          key={row.field}
-          type="body"
-          color={colors.textPrimary}
-          // A field and its value wrap at any size; nothing is cut off.
-          lines={{ normal: "wrap", large: "wrap" }}
-        >
-          {`${row.field}: ${shownValue(row.now)}`}
+    <PanelRow>
+      <View style={styles.lines}>
+        <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+          {lateReasonWords(card.why)}
         </HumText>
-      ))}
-      <HumText type="meta" color={colors.textMuted}>
-        {inboxCopy.lateBody(
-          card.name ?? inboxCopy.someone,
-          `${at(card.made.at)}${card.made.clockAhead ? ` · ${inboxCopy.clockAhead}` : ""}`,
-          at(card.received),
-          false,
-        )}
-      </HumText>
-    </View>
+        {card.rows.map((row) => (
+          <HumText
+            key={row.field}
+            type="body-large"
+            text={type.fact}
+            color={colors.textPrimary}
+            // A field and its value wrap at any size; nothing is cut off.
+            lines={{ normal: "wrap", large: "wrap" }}
+          >
+            {`${row.field}: ${shownValue(row.now)}`}
+          </HumText>
+        ))}
+        <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+          {inboxCopy.lateBody(
+            card.name ?? inboxCopy.someone,
+            `${at(card.made.at)}${card.made.clockAhead ? ` · ${inboxCopy.clockAhead}` : ""}`,
+            at(card.received),
+            false,
+          )}
+        </HumText>
+      </View>
+    </PanelRow>
   );
 }
 
@@ -189,35 +174,23 @@ function ClashBanner({
   const { colors } = useShell();
   const { itemId } = review;
   return (
-    <View
-      accessibilityRole="alert"
-      style={[styles.banner, { backgroundColor: colors.redlineBg }]}
-    >
-      <View style={styles.line}>
-        <Icon name="alert" size={18} color={colors.redlineText} />
-        <HumText type="body" color={colors.redlineText} style={styles.title}>
-          {reviewTitle(table, review.fields)}
-        </HumText>
-      </View>
-      {itemId !== null && onSettle ? (
-        <TextButton
-          align="stretch"
-          label={settleInInbox}
-          onPress={() => onSettle(itemId)}
-        />
-      ) : null}
-    </View>
+    <Notice
+      icon="alert"
+      color={colors.redlineText}
+      title={reviewTitle(table, review.fields)}
+      action={
+        itemId !== null && onSettle ? (
+          <TextButton
+            align="start"
+            label={settleInInbox}
+            onPress={() => onSettle(itemId)}
+          />
+        ) : undefined
+      }
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  banner: { borderRadius: radius.lg, padding: spacing.md, gap: spacing.unit },
-  line: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  title: { flex: 1, fontWeight: "600" },
-  card: {
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: spacing.sm,
-    gap: spacing.unit,
-  },
+  lines: { flex: 1, minWidth: 0, gap: spacing.unit },
 });

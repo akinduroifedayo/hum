@@ -65,7 +65,10 @@ describe("Comments' Cancel (P8, I4)", () => {
       const s = composer(platform);
       const cancel = button(s, t("mobile.comments.cancel"));
       const drawn = s.show();
-      const field = drawn.parts.find((p) => p.props.testID === "input");
+      // The shared field: its label, and its box round the input.
+      const field = drawn.parts.find(
+        (p) => typeof p.type === "function" && p.type.name === "Field",
+      );
       assert.ok(field, "no field");
       assert.equal(cancel.words.x, s.at(field).x);
       assert.ok(cancel.press.height >= touchTarget[platform].size);
