@@ -1,9 +1,7 @@
 import { t } from "@hum/i18n/mobile";
 import {
   addDays,
-  capacityRatioText,
   dayLabel,
-  formatHours,
   isoWeekNumber,
   MAX_UNLOCK_REASON_LENGTH,
   MAX_WORK_ORDER_REASON_LENGTH,
@@ -38,6 +36,7 @@ import {
   workOrderTimeOf,
 } from "@hum/session";
 import type { DeviceStore, SyncState } from "@hum/sync/device";
+import { capacityText, exactHours } from "./week-hours.ts";
 
 /**
  * Locked weeks on the phone (#175; WO rules 17 and 18). The lock, its
@@ -553,7 +552,7 @@ export function weekBandOf(
             ),
           },
     breakIn: {
-      value: count === 0 ? "0" : `${count} · ${formatHours(hours)} h`,
+      value: count === 0 ? "0" : `${count} · ${exactHours(hours)} h`,
       qualifier: weekCopy.outsideBaseline,
       zero: count === 0,
     },
@@ -652,7 +651,7 @@ export function lockPreviewOf(input: {
             crews === 1
               ? ""
               : t("mobile.work-orders.week-lock.lockPreviewOf.rows.text"),
-          capacityRatioText: capacityRatioText(planned, available),
+          capacityRatioText: capacityText(planned, available),
         }),
       },
       {
