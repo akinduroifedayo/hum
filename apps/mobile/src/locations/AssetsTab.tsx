@@ -7,7 +7,6 @@ import {
   type AssetType,
   buildAssetTree,
   conflictFieldLabel,
-  criticalityLevel,
   type FieldReview,
   fieldReviewFor,
   labelRecordsUnder,
@@ -44,7 +43,6 @@ import {
 } from "../agent-proposals/WorkOrderProposals";
 import type { AskParts } from "../ask/AskHum";
 import {
-  CritChip,
   OptionSheet,
   SearchEmpty,
   SecondaryAction,
@@ -52,9 +50,9 @@ import {
   Segments,
   SkeletonRows,
 } from "../asset-types/ui";
-import { AssetDetails, AssetRow, assetPill } from "../assets/AssetDetails";
+import { AssetDetails, AssetRow } from "../assets/AssetDetails";
 import { AssetForm } from "../assets/AssetForm";
-import { AssetStatePill } from "../assets/AssetStatePill";
+import { AssetHead } from "../assets/AssetHead";
 import { assetCopy, criticalityCopy, lifecycleCopy } from "../assets/copy.ts";
 import { EquipmentFilters } from "../assets/EquipmentFilter";
 import { type EquipmentFilter, equipmentIndex } from "../assets/equipment.ts";
@@ -69,7 +67,6 @@ import {
 } from "../assets/Lifecycle";
 import { MainPhotoScreen } from "../assets/MainPhotoScreen";
 import type { NameplateApi } from "../assets/nameplate-api.ts";
-import { AssetPicture, type PhotoStatus } from "../assets/picture";
 import { ScoreSheet } from "../assets/ScoreSheet";
 import type {
   AssetCommandResult,
@@ -106,27 +103,21 @@ import { Icon } from "../shell/icons";
 import {
   backBar,
   iconBarLayout,
-  largeTextScale,
   screenMargin,
   touchTarget,
 } from "../shell/layout.ts";
 import { BarPill, EmptyState } from "../shell/parts";
 import { shellSyncPill } from "../shell/sync.ts";
-import {
-  HumText,
-  LargeTitle,
-  Press,
-  useShell,
-  useShellStatus,
-} from "../shell/ui";
+import { HumText, LargeTitle, useShell, useShellStatus } from "../shell/ui";
 import {
   BackControl,
   BarIcon,
-  MoreControl,
   useArrivalFocus,
   useBackStep,
 } from "../sites/ui";
-import { CardCell, Panel } from "../work-orders/blocks";
+import { CardCell, Panel, PanelRow } from "../work-orders/blocks";
+import { unbroken } from "../work-orders/model.ts";
+import { RecordBar, useRecordBarFit } from "../work-orders/RecordBar";
 import {
   AssetSection,
   AssetSectionSheet,
@@ -135,7 +126,7 @@ import {
 } from "./AssetSections";
 import { emptySite, locations, rowPill, search as searchCopy } from "./copy.ts";
 import { LocationForm, RenameDialog } from "./LocationForm";
-import { LocationRow, RowPill } from "./LocationRow";
+import { LocationRow, PlacePath, RowPill } from "./LocationRow";
 import { MovePicker } from "./MovePicker";
 import { RowMenu } from "./RowMenu";
 import {
@@ -509,6 +500,13 @@ export function AssetsTab({
     asset !== undefined &&
     tab.id === asset.id &&
     tab.tab === "activity";
+  const hasActions = canEditAsset || canMove || canRetire;
+  const barFit = useRecordBarFit({
+    code: asset?.code ?? null,
+    ask: Boolean(ask),
+    sections: !showActivity,
+    more: hasActions,
+  });
   const clashes = placeRef ? data.clashes(placeRef.kind, placeRef.id) : [];
   const [clashTarget, setClashTarget] = useState<string | null>(null);
   const listRef = useRef<FlatList<ListRow>>(null);
@@ -870,12 +868,6 @@ export function AssetsTab({
   const assetPath = trail.length
     ? { short: shortPath(fullTrail), full: fullTrail.join(SEPARATOR) }
     : null;
-  // Synced shows once, in the bar's sync pill; the header shows only an exception.
-  const pill = asset
-    ? assetPill(asset)
-    : level.location
-      ? pillFor(level.location)
-      : null;
   const spares =
     asset && assetSpareParts?.(asset.id, asset.name, asset.state === "retired");
   const assetDetails: Record<AssetDetailsPart, ReactNode> | null = asset
@@ -944,57 +936,18 @@ export function AssetsTab({
   const assetPage: Record<AssetPagePart, ReactNode> | null = asset
     ? {
         nameplate: (
-          <>
-            <LevelTitle
-              key={asset.id}
-              titleRef={arrival.title}
-              title={asset.name}
-              kind="asset"
-              parent={null}
-              picture={{
-                assetId: asset.id,
-                mainPhoto: asset.main_photo,
-                type: type ?? null,
-                muted: asset.state === "retired",
-              }}
-              code={asset.code}
-              meta={
-                type?.name ?? (asset.asset_type_id ? assetCopy.unknownType : "")
-              }
-              path={assetPath}
-              pill={pill}
-              onMessage={onMessage}
-            />
-            <View style={[styles.inset, styles.metaRow]}>
-              <AssetStatePill state={asset.state} />
-              <CritChip level={criticalityLevel(asset.criticality)} />
-            </View>
-            {canEditAsset ? (
-              <Press
-                label={
-                  asset.main_photo
-                    ? assetCopy.changeMainPhoto
-                    : assetCopy.chooseMainPhoto
-                }
-                onPress={() => assets.show({ kind: "main-photo" })}
-                style={[
-                  styles.photoPick,
-                  { minHeight: touchTarget[platform].size },
-                ]}
-              >
-                <Icon name="image" size={16} color={colors.textPrimary} />
-                <HumText
-                  type="body"
-                  color={colors.textPrimary}
-                  style={styles.strong}
-                >
-                  {asset.main_photo
-                    ? assetCopy.changeMainPhoto
-                    : assetCopy.chooseMainPhoto}
-                </HumText>
-              </Press>
-            ) : null}
-          </>
+          <AssetHead
+            key={asset.id}
+            asset={asset}
+            type={type ?? null}
+            path={assetPath}
+            codeHere={barFit.id === "title"}
+            onPhoto={
+              canEditAsset ? () => assets.show({ kind: "main-photo" }) : null
+            }
+            onMessage={onMessage}
+            titleRef={arrival.title}
+          />
         ),
         exceptions: (
           <>
@@ -1114,36 +1067,39 @@ export function AssetsTab({
 
   return (
     <>
-      <View style={{ paddingTop: top }}>
-        {searching ? (
-          <SearchBar
-            query={query}
-            onChange={assets.search}
-            onClose={() => assets.search(null)}
+      {asset && !searching ? (
+        <>
+          <RecordBar
+            code={unbroken(asset.code ?? "")}
+            fit={barFit}
+            back={{ label: back, onPress: goUp }}
+            ask={ask?.trigger(true)}
+            onSections={showActivity ? null : () => setSectionFor(asset.id)}
+            onMore={
+              hasActions ? () => assets.show({ kind: "asset-actions" }) : null
+            }
+            moreLabel={assetCopy.actions}
           />
-        ) : asset || level.location ? (
-          <>
-            <LevelBar
-              back={back}
-              ask={ask?.trigger(true)}
-              onBack={goUp}
-              onSections={
-                asset && !showActivity
-                  ? () => setSectionFor(asset.id)
-                  : undefined
-              }
-              onActions={
-                asset && (canEditAsset || canMove || canRetire)
-                  ? () => assets.show({ kind: "asset-actions" })
-                  : undefined
-              }
+          {ask?.strip}
+        </>
+      ) : (
+        <View style={{ paddingTop: top }}>
+          {searching ? (
+            <SearchBar
+              query={query}
+              onChange={assets.search}
+              onClose={() => assets.search(null)}
             />
-            {ask?.strip}
-          </>
-        ) : (
-          rootHeader
-        )}
-      </View>
+          ) : level.location ? (
+            <>
+              <LevelBar back={back} ask={ask?.trigger(true)} onBack={goUp} />
+              {ask?.strip}
+            </>
+          ) : (
+            rootHeader
+          )}
+        </View>
+      )}
       <FlatList
         ref={listRef}
         key={listKey}
@@ -1202,14 +1158,14 @@ export function AssetsTab({
                       key={level.location.id}
                       titleRef={arrival.title}
                       title={level.location.name}
-                      kind="location"
                       parent={level.back}
                       code={level.location.code}
                       meta={assetCopy.assetCount(
                         assetTree.countIn(level.location.id),
                       )}
                       path={level.path}
-                      pill={pill}
+                      // Synced shows once, in the bar's sync pill.
+                      pill={pillFor(level.location)}
                       onMessage={onMessage}
                     />
                   ) : null}
@@ -1623,65 +1579,35 @@ export function FlagTipNote({ title, body, onClose }: FlagTipNoteProps) {
   );
 }
 
+/** A place's bar: the way back, the sync pill when it has news, Ask Hum. */
 function LevelBar({
   back,
   ask,
   onBack,
-  onActions,
-  onSections,
 }: {
   back: string;
   ask?: ReactNode;
-  onSections?: () => void;
   onBack: () => void;
-  onActions?: () => void;
 }) {
-  const { platform, fontScale, colors } = useShell();
+  const { platform, fontScale } = useShell();
   const status = useShellStatus();
   const { width } = useWindowDimensions();
   const sync = shellSyncPill(status.sync);
-  const side = touchTarget[platform].size;
   const layout = iconBarLayout({
     platform,
     fontScale,
-    windowWidth:
-      width -
-      (onActions && onSections ? side + spacing.sm : 0) -
-      (ask ? side + spacing.sm : 0),
-    actions: !!(onActions || onSections),
+    windowWidth: width - (ask ? touchTarget[platform].size + spacing.sm : 0),
+    actions: false,
     pillLabel: sync?.label ?? null,
   });
-  const more =
-    ask || onActions || onSections ? (
-      <View style={styles.topRowEnd}>
-        {ask}
-        {onSections ? (
-          <Press
-            label={t("mobile.assetSections.go")}
-            onPress={onSections}
-            style={{
-              height: side,
-              width: side,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Icon name="contents" color={colors.textPrimary} size={22} />
-          </Press>
-        ) : null}
-        {onActions ? (
-          <MoreControl label={assetCopy.actions} onPress={onActions} />
-        ) : null}
-      </View>
-    ) : null;
   // iOS: the sync pill's suffix gives way first, then the back pill steps
-  // down, so neither pushes More off the bar (#717).
+  // down, so neither pushes Ask Hum off the bar (#717).
   const fit = useBackStep({
     parent: back,
     title: null,
     inset: 0,
     sync,
-    trailing: more,
+    trailing: ask,
   });
   return (
     <View style={styles.header}>
@@ -1690,7 +1616,7 @@ function LevelBar({
         <View style={styles.topRowFill} />
         <View style={styles.topRowEnd}>
           {sync ? <BarPill fit={fit.pill ?? layout.pill} pill={sync} /> : null}
-          {more}
+          {ask}
         </View>
         {fit.measure}
       </View>
@@ -1699,147 +1625,64 @@ function LevelBar({
 }
 
 /**
- * A level's title block (#821): the code and any exception pill above
+ * A place's title block (#821): the code and any exception pill above
  * the title, then the facts and deep path. It scrolls with the rows.
  */
 function LevelTitle({
   title,
-  kind,
   parent,
   code,
   meta,
   path,
   pill,
-  picture,
   onMessage,
   titleRef,
 }: {
   title: string;
   titleRef?: Ref<HostInstance>;
-  kind: "asset" | "location";
   parent: string | null;
   code: string | null;
   meta: string;
   path: { short: string; full: string } | null;
   pill: Pill | null;
-  picture?: Omit<Parameters<typeof AssetPicture>[0], "slot" | "name">;
   onMessage: (text: string) => void;
 }) {
-  const { colors, platform, fontScale, type } = useShell();
-  const [full, setFull] = useState(false);
-  const [photo, setPhoto] = useState<PhotoStatus>("loading");
-  const [attempt, setAttempt] = useState(0);
+  const { colors, platform, type } = useShell();
   const header = levelHeaderOf({
     platform,
-    kind,
     parentName: parent,
     code,
     meta,
   });
-  const heading = (
-    <LargeTitle
-      ref={titleRef}
-      text={title}
-      kind="record"
-      style={picture ? styles.shrink : undefined}
-    />
-  );
-  const idLine = (
-    <View style={styles.metaRow}>
-      <HumText
-        type="meta"
-        text={type.rowMeta}
-        mono={header.idLine !== null}
-        color={header.idLine === null ? colors.textMuted : colors.textSecondary}
-      >
-        {header.idLine ?? locations.codeLater}
-      </HumText>
-      {pill ? (
-        <RowPill
-          pill={pill}
-          onPress={
-            pill.reason ? () => onMessage(pill.reason as string) : undefined
-          }
-        />
-      ) : null}
-    </View>
-  );
   return (
     <View style={[styles.header, styles.titleBlock]}>
-      <View
-        style={
-          fontScale >= largeTextScale ? styles.titleStack : styles.titleRow
-        }
-      >
-        <View
-          style={[styles.recordText, fontScale < largeTextScale && styles.fill]}
+      <View style={styles.metaRow}>
+        <HumText
+          type="meta"
+          text={type.rowMeta}
+          mono={header.idLine !== null}
+          color={
+            header.idLine === null ? colors.textMuted : colors.textSecondary
+          }
         >
-          {idLine}
-          {heading}
-          {header.facts ? (
-            <HumText
-              type="meta"
-              text={type.status}
-              color={colors.textSecondary}
-            >
-              {header.facts}
-            </HumText>
-          ) : null}
-        </View>
-        {picture ? (
-          <AssetPicture
-            {...picture}
-            name={title}
-            slot="header"
-            openable
-            attempt={attempt}
-            onStatus={setPhoto}
+          {header.idLine ?? locations.codeLater}
+        </HumText>
+        {pill ? (
+          <RowPill
+            pill={pill}
+            onPress={
+              pill.reason ? () => onMessage(pill.reason as string) : undefined
+            }
           />
         ) : null}
       </View>
-      {picture?.mainPhoto && photo === "failed" ? (
-        <Press
-          label={`${assetCopy.photoFailed}. ${assetCopy.photoRetry}`}
-          onPress={() => setAttempt((n) => n + 1)}
-          style={styles.photoRetry}
-        >
-          <HumText type="meta" color={colors.textSecondary}>
-            {assetCopy.photoFailed} ·{" "}
-            <HumText
-              type="meta"
-              color={colors.textPrimary}
-              style={styles.strong}
-            >
-              {assetCopy.photoRetry}
-            </HumText>
-          </HumText>
-        </Press>
+      <LargeTitle ref={titleRef} text={title} kind="record" />
+      {header.facts ? (
+        <HumText type="meta" text={type.status} color={colors.textSecondary}>
+          {header.facts}
+        </HumText>
       ) : null}
-      {path ? (
-        <Press
-          label={full ? path.full : path.short}
-          hint={full ? locations.hidePath : locations.showPath}
-          state={{ expanded: full }}
-          onPress={() => setFull(!full)}
-          style={styles.path}
-        >
-          <HumText
-            type="body"
-            text={type.status}
-            color={colors.textSecondary}
-            // A deep path truncates at every size; pressing it shows the full path.
-            lines={full ? undefined : { normal: 2, large: 2 }}
-            style={styles.shrink}
-          >
-            {full ? path.full : path.short}
-          </HumText>
-          <Icon
-            name={full ? "chevron-down" : "chevron-right"}
-            size={14}
-            color={colors.textMuted}
-          />
-        </Press>
-      ) : null}
+      {path ? <PlacePath {...path} text={type.status} /> : null}
     </View>
   );
 }
@@ -1932,17 +1775,22 @@ export function SectionHeader({
   );
 }
 
+/** Nothing is in here yet, said in the card its rows would have. */
 function EmptyLevel({ text }: { text: string }) {
   const { colors, type } = useShell();
   return (
-    <HumText
-      type="body"
-      text={type.status}
-      color={colors.textSecondary}
-      style={styles.inset}
-    >
-      {text}
-    </HumText>
+    <Panel style={styles.cellInset}>
+      <PanelRow>
+        <HumText
+          type="body"
+          text={type.fact}
+          color={colors.textSecondary}
+          style={styles.shrink}
+        >
+          {text}
+        </HumText>
+      </PanelRow>
+    </Panel>
   );
 }
 
@@ -1970,26 +1818,9 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   grow: { flexGrow: 1 },
   shrink: { flexShrink: 1 },
-  strong: { fontWeight: "600" },
   centred: { flexGrow: 1, justifyContent: "center" },
   inset: { paddingHorizontal: screenMargin },
   titleBlock: { marginTop: -spacing.lg + spacing.unit },
-  titleRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: spacing.md,
-  },
-  recordText: { gap: spacing.unit },
-  titleStack: { gap: spacing.sm, alignItems: "flex-start" },
-  photoRetry: { alignSelf: "flex-start" },
-  // On the content margin, the 16pt image icon beside the label, as on web.
-  photoPick: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.unit,
-    alignSelf: "flex-start",
-    marginHorizontal: screenMargin,
-  },
   body: { paddingTop: spacing.lg },
   contentHeader: { gap: spacing.md, paddingBottom: spacing.md },
   titleMarks: { gap: spacing.sm, paddingHorizontal: screenMargin },
@@ -2007,12 +1838,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     columnGap: spacing.lg,
     rowGap: spacing.unit,
-  },
-  path: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: spacing.sm,
-    paddingVertical: spacing.unit,
   },
   searchRow: {
     flexDirection: "row",

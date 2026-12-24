@@ -13,7 +13,7 @@ import { labelCopy } from "../src/labels/copy.ts";
 import * as locationWords from "../src/locations/copy.ts";
 import * as locationView from "../src/locations/view.ts";
 import { filterOptions } from "../src/shell/filter-options.ts";
-import { type Look, stage } from "./draw-part.ts";
+import { type Look, type Part, stage, styleOf } from "./draw-part.ts";
 import { type Drawn, h, standInHooks } from "./render-bar.ts";
 
 // The assets list, places and flags of #1354, drawn from their shipped source
@@ -43,16 +43,22 @@ function FlatList(props: {
   data: readonly unknown[];
   keyExtractor?: (item: unknown) => string;
   renderItem: (row: { item: unknown; index: number }) => unknown;
+  ListHeaderComponent?: unknown;
+  ListEmptyComponent?: unknown;
   contentContainerStyle?: unknown;
 }) {
+  const rows = props.data.map((item, index) =>
+    h("View", {
+      key: props.keyExtractor?.(item) ?? String(index),
+      children: props.renderItem({ item, index }),
+    }),
+  );
   return h("View", {
     style: props.contentContainerStyle,
-    children: props.data.map((item, index) =>
-      h("View", {
-        key: props.keyExtractor?.(item) ?? String(index),
-        children: props.renderItem({ item, index }),
-      }),
-    ),
+    children: [
+      props.ListHeaderComponent,
+      ...(rows.length > 0 ? rows : [props.ListEmptyComponent]),
+    ],
   });
 }
 
@@ -195,7 +201,12 @@ export const place = (
   name: string,
   look: Look = {},
   extra: Record<string, unknown> = {},
-) => stage(file, name, { ...look, more, extra: { ...phone, ...extra } });
+) =>
+  stage(file, name, {
+    ...look,
+    more: [...more, ...(look.more ?? [])],
+    extra: { ...phone, ...extra },
+  });
 
 export type Shown = (props: Record<string, unknown>) => Drawn;
 
@@ -319,22 +330,21 @@ export const asset = (over: Partial<AssetNode> = {}): AssetNode =>
   }) as AssetNode;
 
 /** One hall with a wash line and a bay in it, and a dock beside it. */
-export const tree = () =>
-  session.buildTree(
-    [
-      ["l1", "Packing hall", null, "LOC-0001"],
-      ["l2", "Wash line", "l1", "LOC-0002"],
-      ["l3", "Bay two", "l1", "LOC-0003"],
-      ["l4", "Dock", null, "LOC-0004"],
-    ].map(([id, name, parent_id, code]) => ({
-      id: id as string,
-      name: name as string,
-      parent_id: parent_id ?? null,
-      code: code ?? null,
-      sync: "synced" as const,
-      refusal: null,
-    })),
-  );
+export const placeRows = () =>
+  [
+    ["l1", "Packing hall", null, "LOC-0001"],
+    ["l2", "Wash line", "l1", "LOC-0002"],
+    ["l3", "Bay two", "l1", "LOC-0003"],
+    ["l4", "Dock", null, "LOC-0004"],
+  ].map(([id, name, parent_id, code]) => ({
+    id: id as string,
+    name: name as string,
+    parent_id: parent_id ?? null,
+    code: code ?? null,
+    sync: "synced" as const,
+    refusal: null,
+  }));
+export const tree = () => session.buildTree(placeRows());
 
 export const menuOf = () => locationView.rowActions("Packing hall", true, true);
 
@@ -347,12 +357,25 @@ const reading = (el: unknown): string =>
         ? reading((el as { props: { children?: unknown } }).props.children)
         : "";
 
+/** Whether a part is drawn inside another. */
+export const isIn = (outer: Part | undefined) => (part: Part) =>
+  outer !== undefined &&
+  part.path.startsWith(outer.path) &&
+  "/[>".includes(part.path.charAt(outer.path.length) || " ");
+
 /** The words a screen shows, from its top to its foot. */
-export const shows = (drawn: Drawn): string[] =>
-  drawn.parts
-    .filter((p) => p.type === "HumText")
+export const shows = (drawn: Drawn): string[] => {
+  // Words that only hold a chip's width: no height, and nothing reads them.
+  const unseen = drawn.parts
+    .filter(
+      (p) => p.props.accessibilityElementsHidden && styleOf(p).height === 0,
+    )
+    .map(isIn);
+  return drawn.parts
+    .filter((p) => p.type === "HumText" && !unseen.some((within) => within(p)))
     .map((p) => reading(p.props.children))
     .filter(Boolean);
+};
 
 /** What a person can press or fill in, in the same order. */
 export const does = (drawn: Drawn): string[] =>

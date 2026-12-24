@@ -18,19 +18,24 @@ import {
   retiredChildrenLine,
   retirement,
   retirePlan,
-  spokenText,
   whenParts,
 } from "@hum/session";
-import { nativeTextStyle, radius, spacing } from "@hum/tokens";
+import { iconSize, spacing } from "@hum/tokens";
 import { useMemo, useState } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
-import { FormSheet, InfoRow, Section, Tag } from "../asset-types/ui";
-import { Field, FieldGroup, Note } from "../auth/ui";
+import { StyleSheet, View } from "react-native";
+import {
+  FormHint,
+  FormSheet,
+  InfoRow,
+  PickRow,
+  Section,
+} from "../asset-types/ui";
+import { Field, FieldGroup, Note, SearchField, TextButton } from "../auth/ui";
 import type { LocationNode } from "../locations/store.ts";
+import { ActionRow } from "../people/ui";
 import { ActionButton } from "../shell/action-button";
 import { Icon } from "../shell/icons";
-import { touchTarget } from "../shell/layout.ts";
-import { HumText, Press, useShell } from "../shell/ui";
+import { HumText, useShell } from "../shell/ui";
 import { AndroidMovePicker } from "./AndroidMovePicker";
 import { commandProblemText, lifecycleCopy as words } from "./copy.ts";
 import { type MoveDestination, moveDestinationPath } from "./move-picker.ts";
@@ -58,46 +63,6 @@ function useQueue(send: Send, onDone: () => void) {
     else setProblem(commandProblemText[result.problem]);
   };
   return { problem, queue };
-}
-
-function Choice({
-  label,
-  help,
-  chosen,
-  tag,
-  onPress,
-}: {
-  label: string;
-  help: string;
-  chosen: boolean;
-  tag?: string;
-  onPress: () => void;
-}) {
-  const { colors } = useShell();
-  return (
-    <Press
-      label={[label, tag, help].filter(Boolean).join(", ")}
-      role="radio"
-      state={{ checked: chosen }}
-      onPress={onPress}
-      style={[styles.choice, { borderColor: colors.hairlineStrong }]}
-    >
-      <View style={styles.fill}>
-        <View style={styles.inline}>
-          <HumText type="body-large" color={colors.textPrimary}>
-            {label}
-          </HumText>
-          {tag ? <Tag label={tag} /> : null}
-        </View>
-        <HumText type="meta" color={colors.textSecondary}>
-          {help}
-        </HumText>
-      </View>
-      {chosen ? (
-        <Icon name="check" size={18} color={colors.textPrimary} />
-      ) : null}
-    </Press>
-  );
 }
 
 /** Change state: an iOS form sheet or Android bottom sheet. */
@@ -150,43 +115,35 @@ export function StateSheet({
         </HumText>
       ) : null}
       {problem ? <Note tone="redline" icon="alert" body={problem} /> : null}
-      <View style={styles.stack}>
-        {liveAssetStates.map((state) => (
-          <Choice
-            key={state}
-            label={assetStateLabels[state]}
-            help={words.stateHelp[state]}
-            tag={state === from ? words.now : undefined}
-            chosen={(to ?? from) === state}
-            onPress={() => setTo(state)}
-          />
-        ))}
-        {mayRetire ? (
-          <Press
-            label={`${words.retireRow}, ${words.retireRowHelp}`}
+      <Section flush>
+        {liveAssetStates.map((state) => {
+          const tag = state === from ? words.now : undefined;
+          return (
+            <PickRow
+              key={state}
+              label={[assetStateLabels[state], tag, words.stateHelp[state]]
+                .filter(Boolean)
+                .join(", ")}
+              title={assetStateLabels[state]}
+              tag={tag}
+              detail={words.stateHelp[state]}
+              chosen={(to ?? from) === state}
+              onPress={() => setTo(state)}
+            />
+          );
+        })}
+      </Section>
+      {mayRetire ? (
+        <Section flush>
+          <InfoRow
+            label={words.retireRow}
+            detail={words.retireRowHelp}
             onPress={onRetire}
-            style={[
-              styles.choice,
-              styles.dashed,
-              { borderColor: colors.hairlineStrong },
-            ]}
-          >
-            <View style={styles.fill}>
-              <HumText type="body-large" color={colors.textSecondary}>
-                {words.retireRow}
-              </HumText>
-              <HumText type="meta" color={colors.textSecondary}>
-                {words.retireRowHelp}
-              </HumText>
-            </View>
-            <Icon name="chevron-right" size={14} color={colors.textMuted} />
-          </Press>
-        ) : (
-          <HumText type="meta" color={colors.textMuted}>
-            {words.retireOnlyManagers}
-          </HumText>
-        )}
-      </View>
+          />
+        </Section>
+      ) : (
+        <FormHint>{words.retireOnlyManagers}</FormHint>
+      )}
       <FieldGroup>
         <Field
           label={words.reasonOptional}
@@ -197,9 +154,7 @@ export function StateSheet({
           wraps
         />
       </FieldGroup>
-      <HumText type="meta" color={colors.textMuted}>
-        {words.stateNote}
-      </HumText>
+      <FormHint>{words.stateNote}</FormHint>
     </FormSheet>
   );
 }
@@ -251,12 +206,16 @@ export function MoveSheet({
                   ? words.newPath(moveDestinationPath(tree, site, choice))
                   : words.movePath(fromName, choice.name)}
               </HumText>
-              <HumText type="meta" color={colors.textMuted}>
-                {words.moveHistory(asset.name, fromName, choice.name)}
-                {carried > 0
-                  ? ` ${words.moveChildren(directChildren, carried)}`
-                  : ""}
-              </HumText>
+              <FormHint>
+                {[
+                  words.moveHistory(asset.name, fromName, choice.name),
+                  carried > 0
+                    ? words.moveChildren(directChildren, carried)
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+              </FormHint>
             </>
           ) : null}
           <ActionButton
@@ -279,13 +238,17 @@ export function MoveSheet({
       ) : (
         <>
           {problem ? <Note tone="redline" icon="alert" body={problem} /> : null}
-          <MoveSearch value={query} onChange={setQuery} />
+          <SearchField
+            label={words.findPlace}
+            value={query}
+            onChangeText={setQuery}
+          />
           <Section>
             {targets.length === 0 ? (
               <InfoRow label={words.noPlaces} />
             ) : (
               targets.map((target) => (
-                <Press
+                <PickRow
                   key={target.id}
                   label={[
                     target.name,
@@ -294,86 +257,28 @@ export function MoveSheet({
                   ]
                     .filter(Boolean)
                     .join(", ")}
-                  role="radio"
-                  state={{
-                    checked: choice?.id === target.id,
-                    disabled: target.here,
-                  }}
-                  onPress={() => (target.here ? undefined : setChoice(target))}
-                  style={[
-                    styles.target,
-                    { paddingLeft: spacing.lg + target.depth * spacing.lg },
-                  ]}
-                >
-                  <Icon
-                    name={target.kind === "location" ? "pin" : "assets"}
-                    size={16}
-                    color={colors.textMuted}
-                  />
-                  <View style={styles.fill}>
-                    <HumText type="body-large" color={colors.textPrimary}>
-                      {target.name}
-                    </HumText>
-                    {target.code ? (
-                      <HumText type="meta" mono color={colors.textMuted}>
-                        {target.code}
-                      </HumText>
-                    ) : null}
-                  </View>
-                  {target.here ? <Tag label={words.hereNow} /> : null}
-                  {choice?.id === target.id ? (
-                    <Icon name="check" size={18} color={colors.textPrimary} />
-                  ) : null}
-                </Press>
+                  title={target.name}
+                  code={target.code ?? undefined}
+                  tag={target.here ? words.hereNow : undefined}
+                  leading={
+                    <View style={{ paddingLeft: target.depth * spacing.lg }}>
+                      <Icon
+                        name={target.kind === "location" ? "pin" : "assets"}
+                        size={iconSize.standard}
+                        color={colors.textSecondary}
+                      />
+                    </View>
+                  }
+                  chosen={choice?.id === target.id}
+                  disabled={target.here}
+                  onPress={() => setChoice(target)}
+                />
               ))
             )}
           </Section>
         </>
       )}
     </FormSheet>
-  );
-}
-
-/** The phone's search field: the placeholder is the label, so it never wraps beside the text. */
-function MoveSearch({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  const { colors, platform, scheme } = useShell();
-  return (
-    <View
-      style={[
-        styles.search,
-        {
-          minHeight: touchTarget[platform].size,
-          backgroundColor: colors.surface,
-          borderColor:
-            scheme === "light" ? colors.hairline : colors.hairlineStrong,
-        },
-      ]}
-    >
-      <Icon name="search" size={18} color={colors.textMuted} />
-      <TextInput
-        value={value}
-        onChangeText={onChange}
-        placeholder={words.findPlace}
-        placeholderTextColor={colors.textMuted}
-        selectionColor={colors.focus}
-        accessibilityLabel={spokenText(words.findPlace)}
-        autoCorrect={false}
-        spellCheck={false}
-        style={[
-          styles.searchInput,
-          {
-            color: colors.textPrimary,
-            fontSize: nativeTextStyle(platform, "body-large").fontSize,
-          },
-        ]}
-      />
-    </View>
   );
 }
 
@@ -402,6 +307,11 @@ export function RetireSheet({
   });
   const { problem, queue } = useQueue(send, onSaved);
   const reasonProblem = assetReasonProblem(reason, true);
+  const retireTooHelp = words.retireTooHelp(
+    asset.name,
+    plan.children.length,
+    plan.inUseBelow,
+  );
   return (
     <FormSheet
       title={words.retireTitle}
@@ -428,7 +338,7 @@ export function RetireSheet({
       </HumText>
       {plan.children.length > 0 ? (
         <>
-          <Section title={words.itsChildren(plan.children.length)}>
+          <Section flush title={words.itsChildren(plan.children.length)}>
             {plan.children.map((child) => (
               <InfoRow
                 key={child.id}
@@ -437,25 +347,27 @@ export function RetireSheet({
               />
             ))}
           </Section>
-          <View style={styles.stack}>
-            <Choice
-              label={words.moveUp(place)}
-              help={words.moveUpHelp(place)}
+          <Section flush>
+            <PickRow
+              label={[
+                words.moveUp(place),
+                words.defaultTag,
+                words.moveUpHelp(place),
+              ].join(", ")}
+              title={words.moveUp(place)}
               tag={words.defaultTag}
+              detail={words.moveUpHelp(place)}
               chosen={children === "move_up"}
               onPress={() => setChildren("move_up")}
             />
-            <Choice
-              label={words.retireToo}
-              help={words.retireTooHelp(
-                asset.name,
-                plan.children.length,
-                plan.inUseBelow,
-              )}
+            <PickRow
+              label={`${words.retireToo}, ${retireTooHelp}`}
+              title={words.retireToo}
+              detail={retireTooHelp}
               chosen={children === "retire"}
               onPress={() => setChildren("retire")}
             />
-          </View>
+          </Section>
         </>
       ) : null}
       <FieldGroup>
@@ -467,9 +379,7 @@ export function RetireSheet({
           wraps
         />
       </FieldGroup>
-      <HumText type="meta" color={colors.textMuted}>
-        {words.lateEntries}
-      </HumText>
+      <FormHint>{words.lateEntries}</FormHint>
     </FormSheet>
   );
 }
@@ -522,19 +432,15 @@ export function RestoreSheet({
           icon="info"
           body={words.restoreParentFirst(parent.name)}
           action={
-            <Press
+            <TextButton
               label={words.openParent(parent.name)}
+              align="start"
               onPress={() => onOpenParent(parent.id)}
-              style={styles.textAction}
-            >
-              <HumText type="body" color={colors.textPrimary}>
-                {words.openParent(parent.name)}
-              </HumText>
-            </Press>
+            />
           }
         />
       ) : null}
-      <Section foot={words.restoreToHelp}>
+      <Section flush foot={words.restoreToHelp}>
         <InfoRow
           label={words.restoreTo}
           value={assetStateLabels.in_storage}
@@ -551,9 +457,7 @@ export function RestoreSheet({
           wraps
         />
       </FieldGroup>
-      <HumText type="meta" color={colors.textMuted}>
-        {words.restoreNote}
-      </HumText>
+      <FormHint>{words.restoreNote}</FormHint>
     </FormSheet>
   );
 }
@@ -572,7 +476,6 @@ export function RetiredBanner({
   timeZone: string;
   onRestore?: () => void;
 }) {
-  const { colors } = useShell();
   const event = retirement(events, asset.id);
   const children = event ? retiredChildrenLine(event, nameOf) : null;
   return (
@@ -594,16 +497,11 @@ export function RetiredBanner({
       />
       {onRestore ? (
         <Section foot={words.restoreRowFoot}>
-          <Press
+          <ActionRow
+            icon="history"
             label={words.restoreRow}
             onPress={onRestore}
-            style={styles.restoreRow}
-          >
-            <Icon name="history" size={18} color={colors.textPrimary} />
-            <HumText type="body-large" color={colors.textPrimary}>
-              {words.restoreRow}
-            </HumText>
-          </Press>
+          />
         </Section>
       ) : null}
     </View>
@@ -669,7 +567,8 @@ export function MovedOutSection({
   return (
     <Section
       foldable
-      title={`${words.movedOut} · ${rows.length}`}
+      title={words.movedOut}
+      count={rows.length}
       foot={words.movedOutNote}
     >
       {rows.map((event) => {
@@ -696,51 +595,6 @@ export function MovedOutSection({
   );
 }
 
-/** Rows clear both platforms' touch targets. */
-const ROW = Math.max(touchTarget.ios.size, touchTarget.android.size);
-
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
   stack: { gap: spacing.sm },
-  inline: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: spacing.sm,
-  },
-  choice: {
-    minHeight: ROW,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderRadius: radius.md,
-  },
-  dashed: { borderStyle: "dashed" },
-  search: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.md + 2,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  searchInput: { flex: 1, minWidth: 0, paddingVertical: spacing.sm },
-  target: {
-    minHeight: ROW,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    paddingRight: spacing.lg,
-    paddingVertical: spacing.sm,
-  },
-  textAction: { minHeight: ROW, justifyContent: "center" },
-  restoreRow: {
-    minHeight: ROW,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-  },
 });

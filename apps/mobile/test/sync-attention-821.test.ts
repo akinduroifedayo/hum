@@ -73,10 +73,10 @@ const BARS: Record<string, { file: string; name: string; props: Bar }> = {
       trailing: h(component("MoreControl"), { label: "More", onPress: noop }),
     }),
   },
-  "asset level bar": {
+  "place level bar": {
     file: "locations/AssetsTab.tsx",
     name: "LevelBar",
-    props: () => ({ back: "Main Pump Bay", onBack: noop, onActions: noop }),
+    props: () => ({ back: "Main Pump Bay", onBack: noop }),
   },
   "scanner bar": {
     file: "labels/ScanScreen.tsx",

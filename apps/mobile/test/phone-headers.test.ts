@@ -225,7 +225,11 @@ describe("one pushed-screen header on iPhone and Android (#672, #673)", () => {
       "function LevelTitle(",
     );
     assert.match(level, /<BackControl\b/);
-    assert.match(level, /<MoreControl\b/);
+    // An asset's page and a work order draw theirs through the one RecordBar.
+    const record = source("work-orders/RecordBar.tsx");
+    assert.match(record, /<BackControl\b/);
+    assert.match(record, /<MoreControl\b/);
+    assert.match(source("locations/AssetsTab.tsx"), /<RecordBar\b/);
     const inbox = between(
       "shell/PhoneShell.tsx",
       "function InboxBar(",
@@ -542,7 +546,11 @@ describe("one phone sheet header (#655)", () => {
     );
     assert.match(
       owner,
-      /\{onMore \? \(\s*<MoreControl\s+label=\{t\("mobile\.work-orders\.WorkOrdersScreen\.more"\)\}\s+onPress=\{onMore\}/,
+      /moreLabel = t\("mobile\.work-orders\.WorkOrdersScreen\.more"\)/,
+    );
+    assert.match(
+      owner,
+      /\{onMore \? <MoreControl label=\{moreLabel\} onPress=\{onMore\} \/>/,
     );
   });
 });

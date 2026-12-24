@@ -12,26 +12,22 @@ interface LevelHeader {
 
 /**
  * iOS shows a location's parent in its back link; Android starts its facts
- * line with it. An asset's facts stay its type: its path already ends with
- * the parent.
+ * line with it.
  */
 export function levelHeaderOf({
   platform,
-  kind,
   parentName,
   code,
   meta,
 }: {
   platform: "ios" | "android";
-  kind: "asset" | "location";
   parentName: string | null;
   code: string | null;
   meta: string;
 }): LevelHeader {
-  const parentFirst = platform === "android" && kind === "location";
   return {
     idLine: code,
-    facts: [parentFirst ? parentName : null, meta]
+    facts: [platform === "android" ? parentName : null, meta]
       .filter(Boolean)
       .join(SEPARATOR),
   };

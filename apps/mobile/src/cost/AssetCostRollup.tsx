@@ -7,7 +7,7 @@ import {
   resolveCostPeriod,
   spokenParts,
 } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { spacing } from "@hum/tokens";
 import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 import { SecondaryAction, Section, Segments } from "../asset-types/ui";
@@ -17,6 +17,7 @@ import { PurchaseOrderLink } from "../parts/PurchaseOrderLink.tsx";
 import { Icon } from "../shell/icons";
 import { screenMargin } from "../shell/layout.ts";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
+import { Panel, PanelRow } from "../work-orders/blocks";
 import type { CostApi, RollupState } from "./api.ts";
 import { CostReadout } from "./CostReadout";
 import { type CostLine, scopeKey } from "./model.ts";
@@ -176,61 +177,52 @@ export function AssetCostRollup({
   return (
     <View style={{ gap: 8, paddingHorizontal: screenMargin }}>
       {canExpand ? (
-        <Press
-          label={spokenParts(summary)}
-          state={{ expanded: details }}
-          onPress={() => setDetails(!details)}
-          style={{
-            borderRadius: radius.lg,
-            borderColor: colors.hairline,
-            borderWidth: 1,
-            backgroundColor: colors.surface,
-            minHeight: 52,
-            padding: spacing.md,
-            flexDirection: "row",
-            alignItems: "center",
-            gap: spacing.sm,
-          }}
-        >
-          <View
-            style={{
-              flex: 1,
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "space-between",
-              flexWrap: "wrap",
-              gap: spacing.sm,
-            }}
+        <Panel>
+          <PanelRow
+            label={spokenParts(summary)}
+            expanded={details}
+            onPress={() => setDetails(!details)}
           >
-            <View style={{ flexShrink: 1 }}>
-              <HumText type="row-title" color={colors.textPrimary}>
-                {title} · {periodLabel}
-              </HumText>
-              {!details ? (
-                <HumText type="meta" color={colors.textSecondary}>
-                  {scopeLabel}
-                </HumText>
-              ) : null}
-            </View>
-            {!details ? (
+            <View
+              style={{
+                flex: 1,
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                flexWrap: "wrap",
+                gap: spacing.sm,
+              }}
+            >
               <View style={{ flexShrink: 1 }}>
-                <HumText type="row-title" mono color={colors.textPrimary}>
-                  {amount}
+                <HumText type="row-title" color={colors.textPrimary}>
+                  {title} · {periodLabel}
                 </HumText>
-                {excludes ? (
+                {!details ? (
                   <HumText type="meta" color={colors.textSecondary}>
-                    {excludes}
+                    {scopeLabel}
                   </HumText>
                 ) : null}
               </View>
-            ) : null}
-          </View>
-          <Icon
-            name={details ? "chevron-down" : "chevron-right"}
-            size={16}
-            color={colors.textSecondary}
-          />
-        </Press>
+              {!details ? (
+                <View style={{ flexShrink: 1 }}>
+                  <HumText type="row-title" tabular color={colors.textPrimary}>
+                    {amount}
+                  </HumText>
+                  {excludes ? (
+                    <HumText type="meta" color={colors.textSecondary}>
+                      {excludes}
+                    </HumText>
+                  ) : null}
+                </View>
+              ) : null}
+            </View>
+            <Icon
+              name={details ? "chevron-down" : "chevron-right"}
+              size={16}
+              color={colors.textSecondary}
+            />
+          </PanelRow>
+        </Panel>
       ) : null}
       {details || !canExpand ? (
         <>
@@ -483,7 +475,7 @@ function GroupRow({
           </HumText>
         </View>
       </View>
-      <HumText type="body" mono color={colors.textPrimary}>
+      <HumText type="body" tabular color={colors.textPrimary}>
         {amount}
       </HumText>
     </View>
@@ -541,7 +533,7 @@ function GroupRow({
                 >
                   {lineTitle(line)}
                 </HumText>
-                <HumText type="meta" mono color={colors.textPrimary}>
+                <HumText type="meta" tabular color={colors.textPrimary}>
                   {line.amount === null
                     ? t("mobile.cost.CostReadout.pending")
                     : `${currency} ${line.amount}`}
