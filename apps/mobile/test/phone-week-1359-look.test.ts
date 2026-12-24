@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { humTheme, type Scheme } from "@hum/tokens";
+import { weekCopy } from "../src/work-orders/week-lock.ts";
 import {
   type Look,
   type Part,
@@ -25,6 +26,7 @@ import {
   typeName,
   words,
 } from "./inbox-screen.ts";
+import { scrolls } from "./phone-week-1359-draw.ts";
 import {
   crews,
   lockedRows,
@@ -493,6 +495,23 @@ describe("the placement sheet", () => {
     ))
       isTarget(p, look.platform);
   });
+
+  it("brings the reason into view when it is missing, and sends nothing", async () => {
+    const week = await openWeek({}, locked);
+    await week.tap(BACKLOG, "Choose shift");
+    scrolls.length = 0;
+    await week.tap("Confirm schedule");
+    words(week.drawn, weekCopy.moveReasonMissing);
+    assert.deepEqual(scrolls, [{ y: Number.POSITIVE_INFINITY }]);
+    assert.deepEqual(week.asked, []);
+    await week.type("Reason for the change", "Oil arrives Friday");
+    assert.ok(
+      !texts(week.drawn).some((p) => said(p) === weekCopy.moveReasonMissing),
+    );
+    assert.equal(scrolls.length, 1, "typing doesn’t move the page");
+    await week.tap("Confirm schedule");
+    assert.ok(JSON.stringify(week.asked).includes("Oil arrives Friday"));
+  });
 });
 
 describe("what is missing, and a long crew name, in the placement sheet", () => {
@@ -521,6 +540,24 @@ describe("what is missing, and a long crew name, in the placement sheet", () => 
 });
 
 describe("a pair of PMs", () => {
+  it("says what isn’t ready on the week, drawn and aloud", async () => {
+    const missing = waiting.find((o) => o.id === "wo-2604")?.readiness ?? [];
+    const { drawn } = await openWeek(
+      {},
+      {
+        orders: placed.map((o) =>
+          o.id === "wo-2557" ? { ...o, readiness: missing } : o,
+        ),
+      },
+    );
+    const row = pressable(drawn).find((p) =>
+      String(p.props.label).startsWith("2 PMs on one asset"),
+    );
+    assert.ok(row, "no pair");
+    assert.ok(lines(drawn, row).includes("Not ready · Parts kitted"));
+    assert.equal(row.props.label, `${PAIR}, not ready: Parts kitted`);
+  });
+
   everyLook("lists its work in one card", async (look) => {
     const drawn = await opened(look, {}, PAIR);
     inside(drawn);
