@@ -1392,7 +1392,7 @@ button.audit-activity-more {
 /* Compact person page: Activity sits outside .person-page, so it takes the
    same gutter here (#760). Compact has no width cap, like .person-page. */
 .people-body > .audit-record-section {
-  margin-inline: var(--people-gutter);
+  margin-inline: var(--people-page-side);
 }
 
 @media (max-width: 800px) {
