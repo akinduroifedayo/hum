@@ -638,6 +638,7 @@ const phone = {
   useBack: press,
   Modal: slot({ width: 390, height: 800 }),
   KeyboardAvoidingView: slot(),
+  KeyboardRoom: slot(),
   SafeAreaProvider: slot({ flex: 1 }),
   SafeAreaView: slot(),
   Screen: slot(),
@@ -808,6 +809,7 @@ describe("a date", () => {
   /** What Android's dialog was opened with, latest last. */
   type Picker = {
     mode: string;
+    accentColor?: string;
     value: Date;
     minimumDate?: Date;
     maximumDate?: Date;
@@ -905,6 +907,7 @@ describe("a date", () => {
       noWords(open, "Use this date");
       const picker = named(open, "DateTimePicker").props as unknown as Picker;
       assert.equal(picker.mode, "date");
+      assert.equal(picker.accentColor, humTheme.light.link);
       assert.equal(calendarDay(picker.value), "2026-12-23");
       assert.equal(calendarDay(picker.minimumDate as Date), "2026-12-10");
       assert.equal(calendarDay(picker.maximumDate as Date), "2027-01-31");

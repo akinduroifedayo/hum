@@ -429,6 +429,22 @@ describe("the roles to pick from", () => {
     }
   });
 
+  it("take no press while the form around them is being sent", () => {
+    for (const platform of platforms) {
+      const drawn = at(
+        "people/AddPersonSheet.tsx",
+        "RoleList",
+        { platform },
+        { REQUESTER: "Requester", useFormLook: () => formLook(true) },
+      )({ roles, chosen: ["Planner"], onToggle: press });
+      for (const role of roles) {
+        const row = button(drawn, label(role));
+        assert.equal(row.props.onPress, undefined);
+        assert.equal(styleOf(row).opacity, formLook(true).opacity);
+      }
+    }
+  });
+
   it("are a set of radios when only one may be held", () => {
     for (const platform of platforms) {
       const drawn = list({ single: true }, { platform });
