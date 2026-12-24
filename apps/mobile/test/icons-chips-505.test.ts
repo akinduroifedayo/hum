@@ -103,23 +103,3 @@ describe("work order IDs use RecordTag (#647)", () => {
     assert.match(list, /<RecordTag code=\{code\} \/>/);
   });
 });
-
-describe("People badges take the status chip shape (Locked badge)", () => {
-  const ui = read("../src/people/ui.tsx");
-
-  it("uses the 6px status radius, a hairline and 22pt height", () => {
-    const style = ui.match(/\n {2}badge: \{[^}]*\}/);
-    assert.ok(style, "no badge style");
-    assert.match(style[0], /borderRadius: radius\.status/);
-    assert.doesNotMatch(style[0], /radius\.pill/);
-    assert.match(style[0], /borderWidth: StyleSheet\.hairlineWidth/);
-    assert.match(style[0], /minHeight: 22/);
-  });
-
-  it("draws the hairline and 600 label in the Badge", () => {
-    const badge = fn(ui, "Badge");
-    assert.match(badge, /borderColor: colors\.hairline/);
-    assert.match(badge, /style=\{styles\.badgeLabel\}/);
-    assert.match(ui, /badgeLabel: \{ fontWeight: "600" \}/);
-  });
-});

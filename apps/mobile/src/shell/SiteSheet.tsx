@@ -6,7 +6,7 @@ import { Panel } from "../work-orders/blocks";
 import { comingLater, sheet } from "./copy.ts";
 import { useBottomInset, useTopInset } from "./frame";
 import { Icon, type IconName } from "./icons";
-import { type Lines, largeTextScale, touchTarget } from "./layout.ts";
+import { type Lines, largeTextScale, rowMark, touchTarget } from "./layout.ts";
 import {
   accountLine,
   type LinkId,
@@ -15,7 +15,7 @@ import {
   sheetGroups,
   siteDetail,
 } from "./sheet.ts";
-import { codeTile, HumText, inverse, Press, useShell } from "./ui";
+import { HumText, inverse, Press, RecordTag, useShell } from "./ui";
 
 const linkIcons: Record<LinkId | ScreenId, IconName> = {
   sites: "building",
@@ -156,23 +156,6 @@ export function SheetButton({
   );
 }
 
-export function IconTile({ name }: { name: IconName }) {
-  const { colors, platform, scheme } = useShell();
-  if (platform === "android")
-    return <Icon name={name} size={20} color={colors.focus} />;
-  return (
-    <View
-      style={[
-        styles.iconTile,
-        codeTile(colors, scheme, false).style,
-        { backgroundColor: colors.focusBg },
-      ]}
-    >
-      <Icon name={name} size={20} color={colors.focus} />
-    </View>
-  );
-}
-
 /**
  * The mark on a row of choices: a blue tick on the chosen one on iPhone, a
  * radio or, where `many` can be chosen, a tick box on every row on Android.
@@ -231,8 +214,11 @@ function Row({
   onMessage: (message: string) => void;
   onSignOut: () => void;
 }) {
-  const { colors, platform, scheme, fontScale } = useShell();
+  const { colors, platform, fontScale } = useShell();
   const large = fontScale >= largeTextScale;
+  const mark = (name: IconName) => (
+    <Icon name={name} size={iconSize.prominent} color={colors.textSecondary} />
+  );
   if (row.kind === "sign-out") {
     return (
       <SheetButton
@@ -250,7 +236,7 @@ function Row({
         spokenLabel={
           row.count === null ? row.label : `${row.label}, ${row.count}`
         }
-        icon={<IconTile name={linkIcons[row.id]} />}
+        icon={mark(linkIcons[row.id])}
         trailing={
           row.count === null ? null : (
             <HumText type="body-large" color={colors.textSecondary}>
@@ -266,7 +252,7 @@ function Row({
     return (
       <SheetButton
         label={row.label}
-        icon={<IconTile name={linkIcons[row.id]} />}
+        icon={mark(linkIcons[row.id])}
         onPress={() => onOpenScreen(row.id)}
       />
     );
@@ -275,12 +261,11 @@ function Row({
     return (
       <SheetButton
         label={row.label}
-        icon={<IconTile name={linkIcons[row.id]} />}
+        icon={mark(linkIcons[row.id])}
         onPress={() => onMessage(row.message)}
       />
     );
   }
-  const tile = codeTile(colors, scheme, row.current);
   const android = platform === "android";
   return (
     <SheetButton
@@ -293,10 +278,8 @@ function Row({
       lines={{ normal: 2, large: "wrap" }}
       stacked={large}
       icon={
-        <View style={[styles.codeTile, tile.style]}>
-          <HumText type="meta" mono color={tile.fg} style={styles.code}>
-            {row.site.code}
-          </HumText>
+        <View style={styles.code}>
+          <RecordTag code={row.site.code} />
         </View>
       }
       trailing={!android && row.current ? <ChosenMark chosen /> : undefined}
@@ -587,21 +570,7 @@ const styles = StyleSheet.create({
     height: peopleStyle.native.mark.size / 2,
     borderRadius: radius.pill,
   },
-  iconTile: {
-    width: 32,
-    height: 32,
-    borderRadius: radius.md,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  codeTile: {
-    minWidth: 36,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.unit,
-    borderRadius: radius.sm,
-    alignItems: "center",
-  },
-  code: { fontWeight: "600" },
+  code: { minWidth: rowMark, alignItems: "center" },
   strong: { fontWeight: "600" },
   avatar: {
     width: 48,

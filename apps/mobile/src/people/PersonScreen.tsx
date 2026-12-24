@@ -10,7 +10,6 @@ import {
   roleName,
   siteClock,
   siteToday,
-  spokenText,
 } from "@hum/session";
 import {
   controlHeight,
@@ -30,6 +29,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { Section, Tag } from "../asset-types/ui";
 import {
   ActivityPanel,
   type AuditAccess,
@@ -41,8 +41,15 @@ import { Icon } from "../shell/icons";
 import { LocalList } from "../shell/LocalList";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import { PinnedBarScope } from "../shell/pinned-bar";
-import { HumText, Press, ShellProvider, useShell } from "../shell/ui";
+import {
+  HumText,
+  Press,
+  RecordTag,
+  ShellProvider,
+  useShell,
+} from "../shell/ui";
 import { Banner, Snackbar } from "../sites/ui";
+import { ListRow, Panel } from "../work-orders/blocks";
 import type { PeopleAnswer, PeopleApi } from "./api.ts";
 import {
   addPerson,
@@ -78,14 +85,9 @@ import { RolesSheet } from "./RolesSheet";
 import {
   ActionRow,
   Avatar,
-  Badge,
-  Card,
-  Chips,
-  CodeTile,
-  IconTile,
   PeopleHeader,
   PinnedPrimary,
-  SectionTitle,
+  RoleWords,
   shareLink,
 } from "./ui";
 import { useMailOn } from "./useMailOn.ts";
@@ -370,7 +372,6 @@ export function PersonScreen({
                   initials={shown.initials}
                   access={shown.access}
                   variant="detail"
-                  onCanvas
                 />
                 <View style={styles.fill}>
                   <HumText
@@ -386,9 +387,9 @@ export function PersonScreen({
                   </HumText>
                 </View>
                 {shown.access === "invited" ? (
-                  <Badge label={peopleScreen.invited} />
+                  <Tag label={peopleScreen.invited} />
                 ) : shown.access === "active" && !ios ? (
-                  <Badge label={personScreen.active} />
+                  <Tag label={personScreen.active} />
                 ) : null}
               </View>
             ) : null}
@@ -433,7 +434,7 @@ export function PersonScreen({
             {audit?.maySee && shown ? (
               <View style={[styles.section, styles.bleed]}>
                 <View style={styles.activityTitle}>
-                  <SectionTitle title={activityTabLabel(activity)} />
+                  <Section title={activityTabLabel(activity)} flush />
                 </View>
                 <ActivityPanel
                   activity={activity}
@@ -584,99 +585,47 @@ function SiteRow({
   /** Opens the role sheet; only for an Admin at this site, online. */
   onChange?: () => void;
 }) {
-  const { colors } = useShell();
-  const label = [site.name, ...chips.map((c) => c.label)].join(", ");
-  const body = (
-    <>
-      {/* The hairline mono site badge for every site, open or not (#372). */}
-      <CodeTile code={site.code} current={false} hairline />
-      <View style={styles.siteText}>
-        <HumText type="body-large" color={colors.textPrimary}>
-          {site.name}
-        </HumText>
-        {chips.length > 0 ? <Chips chips={chips} muted={muted} /> : null}
-      </View>
-    </>
-  );
-  if (!onChange)
-    return (
-      <View
-        accessible
-        accessibilityLabel={spokenText(label)}
-        style={styles.siteRow}
-      >
-        {body}
-      </View>
-    );
   return (
-    <Press
-      label={label}
-      hint={roleSheet.changeAt(site.name)}
+    <ListRow
+      leading={<RecordTag code={site.code} />}
+      title={site.name}
+      titleLines={2}
+      under={
+        chips.length > 0 ? <RoleWords chips={chips} muted={muted} /> : undefined
+      }
+      label={[site.name, ...chips.map((c) => c.label)].join(", ")}
+      hint={onChange ? roleSheet.changeAt(site.name) : undefined}
       onPress={onChange}
-      style={styles.siteRow}
-    >
-      {body}
-      <Icon
-        name="chevron-right"
-        size={iconSize.standard}
-        color={colors.textMuted}
-      />
-    </Press>
+    />
   );
 }
 
 function CompanyRow({
   role,
   title,
-  dashed,
   onChange,
 }: {
-  role: string | null;
+  role: string;
   title: string;
-  dashed?: boolean;
   /** Opens the role sheet; only for a company-level Admin, online. */
   onChange?: () => void;
 }) {
-  const { colors, platform } = useShell();
-  const body = (
-    <>
-      {dashed || platform === "ios" ? (
-        <IconTile name="house" dashed={dashed} />
-      ) : null}
-      <View style={styles.fill}>
-        <HumText
-          type="body-large"
-          color={colors.textPrimary}
-          style={!dashed && platform === "ios" && styles.medium}
-        >
-          {title}
-        </HumText>
-        <HumText type="body" color={colors.textSecondary}>
-          {role}
-        </HumText>
-      </View>
-    </>
-  );
-  if (!onChange)
-    return (
-      <View accessible style={styles.siteRow}>
-        {body}
-      </View>
-    );
+  const { colors } = useShell();
   return (
-    <Press
+    <ListRow
+      leading={
+        <Icon
+          name="house"
+          size={iconSize.prominent}
+          color={colors.textSecondary}
+        />
+      }
+      title={title}
+      under={<Tag label={role} />}
       label={[title, role].join(", ")}
-      hint={roleSheet.changeCompany}
+      hint={onChange ? roleSheet.changeCompany : undefined}
       onPress={onChange}
-      style={styles.siteRow}
-    >
-      {body}
-      <Icon
-        name="chevron-right"
-        size={iconSize.standard}
-        color={colors.textMuted}
-      />
-    </Press>
+    />
   );
 }
 
@@ -741,7 +690,7 @@ function Current({
           <HumText type="body" color={colors.textSecondary}>
             {personScreen.inviteExpired.body(first)}
           </HumText>
-          <Card>
+          <Panel>
             <ActionRow
               icon="share"
               label={
@@ -751,39 +700,37 @@ function Current({
               done={shared}
               onPress={onShare}
             />
-          </Card>
+          </Panel>
           <HumText type="meta" color={colors.textMuted}>
             {personScreen.inviteExpired.help}
           </HumText>
         </View>
       ) : null}
-      <View style={styles.section}>
-        <SectionTitle title={personScreen.companyRole} />
-        <Card>
-          <CompanyRow
-            title={
-              detail.company_role
-                ? roleName(detail.company_role)
-                : personScreen.none
-            }
-            role={
-              detail.company_role
-                ? personScreen.companyApplies
-                : personScreen.noCompanyRole
-            }
-            onChange={
-              live && detail.may_edit_company_role
-                ? () => onEdit({ scope: "company" })
-                : undefined
-            }
-          />
-        </Card>
-      </View>
+      <Section title={personScreen.companyRole} flush>
+        <CompanyRow
+          title={
+            detail.company_role
+              ? roleName(detail.company_role)
+              : personScreen.none
+          }
+          role={
+            detail.company_role
+              ? personScreen.companyApplies
+              : personScreen.noCompanyRole
+          }
+          onChange={
+            live && detail.may_edit_company_role
+              ? () => onEdit({ scope: "company" })
+              : undefined
+          }
+        />
+      </Section>
       {detail.sites.length > 0 || (live && detail.addable_sites.length > 0) ? (
         <View style={styles.section}>
-          <SectionTitle
+          <Section
             title={personScreen.rolesBySite}
-            aside={personScreen.moreThanOne}
+            note={personScreen.moreThanOne}
+            flush
           />
           <LocalList
             key={detail.id}
@@ -803,7 +750,7 @@ function Current({
             text={(site) => [site.code, site.name].join(" ")}
           >
             {(sites) => (
-              <Card>
+              <Panel>
                 {sites.map((site) =>
                   site.assigned ? (
                     <SiteRow
@@ -827,33 +774,30 @@ function Current({
                     />
                   ),
                 )}
-              </Card>
+              </Panel>
             )}
           </LocalList>
         </View>
       ) : null}
       {(kind && !expired) || mayEnd ? (
-        <View style={styles.section}>
-          <SectionTitle title={personScreen.signIn} />
-          <Card>
-            {kind && !expired ? (
-              <ActionRow
-                icon="share"
-                label={shareLabel}
-                busy={working === "link"}
-                done={shared}
-                onPress={onShare}
-              />
-            ) : null}
-            {mayEnd ? (
-              <EndAccessAction
-                detail={detail}
-                busy={working === "end"}
-                onEnd={onEnd}
-              />
-            ) : null}
-          </Card>
-        </View>
+        <Section title={personScreen.signIn} flush>
+          {kind && !expired ? (
+            <ActionRow
+              icon="share"
+              label={shareLabel}
+              busy={working === "link"}
+              done={shared}
+              onPress={onShare}
+            />
+          ) : null}
+          {mayEnd ? (
+            <EndAccessAction
+              detail={detail}
+              busy={working === "end"}
+              onEnd={onEnd}
+            />
+          ) : null}
+        </Section>
       ) : null}
     </>
   );
@@ -937,29 +881,26 @@ function Ended({ detail }: { detail: PersonDetail }) {
           )}
         </HumText>
       ) : null}
-      <View style={styles.section}>
-        <SectionTitle
-          title={personScreen.ended.rolesHad(first)}
-          aside={personScreen.ended.restoredWith}
+      <Section
+        title={personScreen.ended.rolesHad(first)}
+        note={personScreen.ended.restoredWith}
+        flush
+      >
+        {detail.sites
+          .filter((site) => site.roles.length > 0)
+          .map((site) => (
+            <SiteRow
+              key={site.id}
+              site={site}
+              chips={site.roles.map((label) => ({ label, inherited: false }))}
+              muted
+            />
+          ))}
+        <CompanyRow
+          title={personScreen.companyRole}
+          role={detail.company_role ?? personScreen.none}
         />
-        <Card>
-          {detail.sites
-            .filter((site) => site.roles.length > 0)
-            .map((site) => (
-              <SiteRow
-                key={site.id}
-                site={site}
-                chips={site.roles.map((label) => ({ label, inherited: false }))}
-                muted
-              />
-            ))}
-          <CompanyRow
-            title={personScreen.companyRole}
-            role={detail.company_role ?? personScreen.none}
-            dashed
-          />
-        </Card>
-      </View>
+      </Section>
     </>
   );
 }
@@ -1098,7 +1039,6 @@ function EndAccessBody({
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   strong: { fontWeight: "600" },
-  medium: { fontWeight: "500" },
   regular: { fontWeight: "400" },
   body: {
     gap: spacing.xl,
@@ -1109,14 +1049,6 @@ const styles = StyleSheet.create({
   section: { gap: spacing.sm },
   bleed: { marginHorizontal: -spacing.lg },
   activityTitle: { paddingHorizontal: spacing.lg },
-  siteRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-  },
-  siteText: { flex: 1, gap: spacing.sm },
   tray: {
     gap: spacing.md,
     padding: spacing.lg,

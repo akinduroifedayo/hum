@@ -127,33 +127,6 @@ export function inverse(colors: HumColors, scheme: Scheme) {
     : { bg: colors.inverseBg, fg: colors.textOnFill };
 }
 
-/**
- * A site code tile's fill and text. The current or last-opened site's tile is
- * obsidian in both themes, with a strong hairline in dark so it
- * holds on the sheet; any other sits one step above its surface (the tray in
- * light, a hairline-white tint with a hairline edge in dark).
- */
-export function codeTile(colors: HumColors, scheme: Scheme, inverted: boolean) {
-  const dark = scheme === "dark";
-  if (inverted)
-    return {
-      style: {
-        backgroundColor: colors.inverseBg,
-        borderColor: dark ? colors.hairlineStrong : colors.inverseBg,
-        borderWidth: StyleSheet.hairlineWidth,
-      },
-      fg: colors.textOnFill,
-    };
-  return {
-    style: {
-      backgroundColor: dark ? colors.hairline : colors.surfaceSubtle,
-      borderColor: dark ? colors.hairline : "transparent",
-      borderWidth: StyleSheet.hairlineWidth,
-    },
-    fg: colors.textPrimary,
-  };
-}
-
 export function HumText({
   type,
   text,

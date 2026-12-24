@@ -233,6 +233,7 @@ export function Notice({
 export function PanelRow({
   label,
   hint,
+  busy = false,
   onPress,
   style,
   children,
@@ -240,6 +241,8 @@ export function PanelRow({
   /** What a screen reader says for the whole row. Needed with `onPress`. */
   label?: string;
   hint?: string;
+  /** Its action is running: said, and a tap does nothing. */
+  busy?: boolean;
   onPress?: () => void;
   style?: StyleProp<ViewStyle>;
   children: ReactNode;
@@ -252,7 +255,8 @@ export function PanelRow({
     <Press
       label={label}
       hint={hint}
-      onPress={onPress}
+      state={busy ? { busy: true } : undefined}
+      onPress={busy ? undefined : onPress}
       style={[styles.row, { minHeight: tappable[platform] }, style]}
       pressedStyle={{ backgroundColor: colors.surfaceElevated }}
     >
@@ -283,7 +287,7 @@ export function ListRow({
   onLongPress,
   actions,
 }: {
-  /** Stands in a `rowMark` square before the words. */
+  /** Stands in a `rowMark` square before the words; a site's code may be wider. */
   leading?: ReactNode;
   title: string;
   /** A request's title may take two lines; every other name takes one. */
@@ -513,7 +517,7 @@ const styles = StyleSheet.create({
   listStack: { flexDirection: "column", gap: spacing.unit },
   listWords: { justifyContent: "center", gap: 2 },
   mark: {
-    width: rowMark,
+    minWidth: rowMark,
     minHeight: rowMark,
     alignItems: "center",
     justifyContent: "center",

@@ -15,6 +15,7 @@ import {
   Switch,
   View,
 } from "react-native";
+import { Section, Tag } from "../asset-types/ui";
 import {
   loadError,
   noConnection,
@@ -22,22 +23,15 @@ import {
   personScreen,
 } from "../people/copy.ts";
 import { type Outcome, siteChips } from "../people/model.ts";
-import {
-  Badge,
-  Card,
-  Chips,
-  CodeTile,
-  IconTile,
-  PeopleHeader,
-  SectionTitle,
-} from "../people/ui";
+import { PeopleHeader, RoleWords } from "../people/ui";
 import { switchLook } from "../primitives.ts";
 import { ActionButton } from "../shell/action-button";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
-import { HumText, Press, useShell } from "../shell/ui";
+import { HumText, Press, RecordTag, useShell } from "../shell/ui";
 import { Banner } from "../sites/ui";
+import { ListRow, Panel, PanelRow } from "../work-orders/blocks";
 import type { AgentsApi } from "./api.ts";
 import { askRevoke } from "./ask-revoke";
 import { agentScreen, readOnly, revokeKey } from "./copy.ts";
@@ -54,7 +48,7 @@ import {
   readOnlyRow,
   revokedLine,
 } from "./model.ts";
-import { AgentName, AgentTile } from "./ui";
+import { AgentMark, AgentName } from "./ui";
 
 /** DESIGN *Loading*: skeletons show only after 300ms, static. */
 const SKELETON_MS = 300;
@@ -238,9 +232,9 @@ export function AgentScreen({
       >
         {shown ? (
           <View style={styles.header}>
-            <AgentTile />
+            <AgentMark />
             <View style={styles.fill}>
-              <AgentName name={shown.name} type="title-page" wrap />
+              <AgentName name={shown.name} type="title-page" />
               <HumText type="body" color={colors.textSecondary}>
                 {agentSubLine(shown)}
               </HumText>
@@ -366,60 +360,50 @@ function Sections({
   ) : null;
   return (
     <>
-      <View style={styles.section}>
-        <SectionTitle title={agentScreen.roles} />
-        <Card>
-          {roles.company ? (
-            <View accessible style={styles.roleRow}>
-              <IconTile name="house" />
-              <View style={styles.fill}>
-                <HumText type="body-large" color={colors.textPrimary}>
-                  {roleName(roles.company)}
-                </HumText>
-                <HumText type="body" color={colors.textSecondary}>
-                  {personScreen.companyApplies}
-                </HumText>
-              </View>
-            </View>
-          ) : null}
-          {roles.sites.map((site) => (
-            <View
-              key={site.id}
-              accessible
-              accessibilityLabel={spokenText(
-                [site.name, ...site.roles.map(roleName)].join(", "),
-              )}
-              style={styles.roleRow}
-            >
-              <CodeTile code={site.code} current={false} hairline />
-              <View style={styles.siteText}>
-                <HumText type="body-large" color={colors.textPrimary}>
-                  {site.name}
-                </HumText>
-                <Chips chips={siteChips(detail, site.roles)} />
-              </View>
-            </View>
-          ))}
-          {!roles.company && roles.sites.length === 0 ? (
-            <View style={styles.roleRow}>
-              <HumText type="body" color={colors.textSecondary}>
-                {personScreen.none}
-              </HumText>
-            </View>
-          ) : null}
-        </Card>
-      </View>
+      <Section title={agentScreen.roles} flush>
+        {roles.company ? (
+          <ListRow
+            leading={
+              <Icon
+                name="house"
+                size={iconSize.prominent}
+                color={colors.textSecondary}
+              />
+            }
+            title={roleName(roles.company)}
+            under={<Tag label={personScreen.companyApplies} />}
+            label={[roleName(roles.company), personScreen.companyApplies].join(
+              ", ",
+            )}
+          />
+        ) : null}
+        {roles.sites.map((site) => (
+          <ListRow
+            key={site.id}
+            leading={<RecordTag code={site.code} />}
+            title={site.name}
+            titleLines={2}
+            under={<RoleWords chips={siteChips(detail, site.roles)} />}
+            label={[site.name, ...site.roles.map(roleName)].join(", ")}
+          />
+        ))}
+        {!roles.company && roles.sites.length === 0 ? (
+          <PanelRow>
+            <Tag label={personScreen.none} />
+          </PanelRow>
+        ) : null}
+      </Section>
       {readOnlyAt ? (
         <View style={styles.section}>
           {onlyAdminText}
-          <Card>
+          <Panel>
             <ReadOnlyRow
               on={switching ?? readOnlyAt.on}
               control={readOnlyAt.control}
               disabled={readOnlyAt.disabled || switching !== null}
               onChange={onReadOnly}
             />
-          </Card>
+          </Panel>
           {switchFailed ? (
             <View accessible accessibilityLiveRegion="polite">
               <HumText type="body" color={colors.redlineText}>
@@ -430,12 +414,13 @@ function Sections({
         </View>
       ) : null}
       <View style={styles.section}>
-        <SectionTitle
+        <Section
           title={agentScreen.key}
-          aside={String(detail.keys.length)}
+          note={String(detail.keys.length)}
+          flush
         />
         {readOnlyAt ? null : onlyAdminText}
-        <Card>
+        <Panel>
           {detail.keys.map((key) => {
             const line = keyLine(key, timeZone, now, detail);
             return (
@@ -484,15 +469,14 @@ function Sections({
               </HumText>
             </View>
           ) : null}
-        </Card>
+        </Panel>
         <HumText type="meta" color={colors.textMuted}>
           {agentScreen.webOnly}
         </HumText>
       </View>
       {activity ? (
         <View style={styles.section}>
-          <SectionTitle title={agentScreen.lastActivity} />
-          <Card>
+          <Section title={agentScreen.lastActivity} flush>
             {activity.lastChange ? (
               <View accessible style={styles.keyText}>
                 {activity.lastChange.title ? (
@@ -541,7 +525,7 @@ function Sections({
                 ))}
               </View>
             ) : null}
-          </Card>
+          </Section>
           {onOpenTrail && mayOpenAgentTrail(detail, live, true) ? (
             <OpenTrail onPress={onOpenTrail} />
           ) : null}
@@ -592,7 +576,7 @@ function ReadOnlyRow({
           {...switchLook(colors, stacked)}
         />
       ) : on ? (
-        <Badge icon="hold" label={label} />
+        <Tag icon="hold" label={label} />
       ) : null}
     </View>
   );
@@ -640,7 +624,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
   },
-  header: { flexDirection: "row", alignItems: "flex-start", gap: spacing.lg },
+  header: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   note: {
     flexDirection: "row",
     gap: spacing.md,
@@ -649,14 +633,6 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   section: { gap: spacing.sm },
-  roleRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-  },
-  siteText: { flex: 1, gap: spacing.sm },
   keyRow: {
     gap: spacing.md,
     paddingHorizontal: spacing.lg,
