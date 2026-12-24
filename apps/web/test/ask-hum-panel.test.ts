@@ -546,11 +546,12 @@ describe("the panel’s one filled button and its field", () => {
     );
   });
 
-  it("shows four jobs, then the rest in place", async () => {
+  it("shows four jobs with the priority in words, then the rest in place", async () => {
     const { open, draw } = setup();
     await open(line3, jobs("1", "2", "3", "4", "5", "6", "7", "8", "9"));
     const { panel } = draw();
     assert.equal(panel.match(/class="ask-record"/g)?.length, 4);
+    assert.equal(panel.match(/<span>Priority 1<\/span>/g)?.length, 4);
     assert.match(
       panel,
       /<button[^>]*class="ask-text ask-more" aria-expanded="false">Show all 9</,
@@ -562,15 +563,13 @@ describe("the panel’s one filled button and its field", () => {
     const box = rule(".ask-composer textarea");
     assert.match(box, /margin: -5px 0 -5px -5px;/);
     assert.match(box, /scroll-padding-block: 11px;/);
-    const low = css.split("@media (max-height: 600px)").slice(1);
-    assert.equal(low.length, 2);
-    assert.match(low[0] ?? "", /\.is-sheet \.ask-form \{/);
-    // Only a mouse gets the smaller buttons; a finger keeps 44px.
-    assert.match(low[1] ?? "", /^ and \(pointer: fine\) \{/);
-    assert.doesNotMatch(
-      (low[0] ?? "").split("@media")[0] ?? "",
-      /min-height|width/,
-    );
+    // A low window takes the room from the space round the controls: on the
+    // sheet each of them stays 44px.
+    const low = css.split("@media (max-height: 600px) {").slice(1);
+    assert.equal(low.length, 1);
+    const [room = ""] = (low[0] ?? "").split("\n}");
+    assert.match(room, /\.is-sheet \.ask-form \{\s+padding-block:/);
+    assert.doesNotMatch(room, /height:|width:/);
   });
 
   it("marks a note about a job or draft that is gone with the warning icon, not a fill", () => {
