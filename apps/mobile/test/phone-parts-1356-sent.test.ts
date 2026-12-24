@@ -26,9 +26,11 @@ import {
   onAsset,
   onCount,
   onIssues,
+  onRepair,
   onSpares,
   onTransfers,
   onVendors,
+  repairDevice,
 } from "./phone-parts-1356-samples-moves.ts";
 
 // What the parts and stock screens hand over to be sent, or kept on the phone,
@@ -302,6 +304,49 @@ const cases: Record<string, [show: (note: Notes) => Show, calls: unknown[]]> = {
         { id: newId, kind: "inspect", outcome: "pass" },
       ],
     ],
+  ],
+  "a spare taken off for a repair": [
+    (note) =>
+      onRepair(
+        { serialRepair: note("sent") },
+        {},
+        "Record removal",
+        "Record removal",
+      ),
+    [
+      [
+        "sent",
+        SITE,
+        newId,
+        { original_issue_id: id("6", 1), repair_work_order_id: job.id },
+      ],
+    ],
+  ],
+  "a spare taken off, no signal": [
+    (note) =>
+      onRepair(
+        {
+          serialRepair: note("sent"),
+          serialSparesDevice: repairDevice({
+            queueRemoval: note("kept", true),
+          }),
+        },
+        { online: false },
+        "Record removal",
+        "Record removal",
+      ),
+    [["kept", SITE, job.id, id("6", 1), newId]],
+  ],
+  "a repair's cost for a spare": [
+    (note) =>
+      onRepair(
+        { serialRepair: note("sent") },
+        {},
+        "Link repair cost",
+        "Courier",
+        "Link repair cost",
+      ),
+    [["sent", SITE, id("6", 4), { repair_cost_id: id("6", 12) }]],
   ],
   "a vendor's terms": [
     (note) =>

@@ -323,6 +323,27 @@ const spares: Move = (lines, name) => {
 };
 
 /**
+ * A repair job's numbered spares: a row says the part, its number, its state
+ * and its cost in one stop, and the sheet's title is a heading. The shared
+ * sheet's Cancel stays as it is while saving, and does nothing then.
+ */
+const repair: Move = (lines, name) => {
+  if (!name.startsWith("repair:")) return lines;
+  const after: Lines = [];
+  for (const [i, line] of lines.entries()) {
+    const last = after.at(-1) ?? "";
+    if (i === 0 && /^(Record removal|Link repair cost)$/.test(line))
+      after.push(`# ${line}`);
+    else if (/^(MS|DB)-\d+$/.test(line))
+      after[after.length - 1] = `${last}, ${line}`;
+    else if (/^(Pending|Removed for repair|Could not load)/.test(line))
+      after[after.length - 1] = `${last}, ${line.replaceAll(" · ", ", ")}`;
+    else after.push(line.replace("[Cancel] dimmed", "[Cancel]"));
+  }
+  return after;
+};
+
+/**
  * A transfer: its title and the names of its parts are headings, a field says
  * its name and its unit itself, and a fact is one stop.
  */
@@ -454,6 +475,7 @@ const moves: Move[] = [
   fit,
   count,
   spares,
+  repair,
   transfer,
   issuing,
 ];

@@ -5,12 +5,14 @@ import { contrastRatio } from "../../../packages/tokens/src/contrast.ts";
 import { largeTextScale } from "../src/shell/layout.ts";
 import { type Look, type Part, styleOf } from "./draw-part.ts";
 import { at, focused, said } from "./phone-parts-1356-draw.ts";
+import type { Show } from "./phone-parts-1356-samples.ts";
 import {
   alone,
   counted,
   none,
   onCount,
   onIssues,
+  onRepair,
   onTransfers,
   shows,
 } from "./phone-parts-1356-samples-moves.ts";
@@ -163,6 +165,16 @@ const show = (name: string, look: Look) => {
   const draw = shows[name];
   assert.ok(draw, `no screen ${name}`);
   return draw(at, look);
+};
+/** The same, with the screen itself, to go on with it. */
+const kept = async (draw: Show, look: Look) => {
+  let screen: ReturnType<typeof at> | undefined;
+  const drawn = await draw((...how) => {
+    screen = at(...how);
+    return screen;
+  }, look);
+  assert.ok(screen);
+  return { drawn, screen };
 };
 /** The bar at the foot of a sheet: solid, side to side, a line above it. */
 const barOf = (drawn: Drawn, scheme: Theme) => {
@@ -467,6 +479,8 @@ describe("the sheets of parts and stock", () => {
       ["transfers: one on its way", "Receive 2 ea"],
       ["count: not saved", "Record count"],
       ["spares: one that failed the inspection", "Record inspection"],
+      ["repair: a removal", "Record removal"],
+      ["repair: a cost, chosen", "Link repair cost"],
     ] as const)
       for (const look of plain) {
         const drawn = await show(name, look);
@@ -499,6 +513,7 @@ describe("the sheets of parts and stock", () => {
       ["issue: not saved", "Issue 1 ea"],
       ["return: too many", "Return 9 ea"],
       ["return: not saved", "Return 1 ea"],
+      ["repair: a removal, not saved", "Record removal"],
       ["transfers: a new one, not sent", "Try again"],
     ] as const)
       for (const look of plain) {
@@ -680,7 +695,80 @@ describe("taking a part", () => {
   });
 });
 
+describe("a repair job's numbered spares", () => {
+  it("are rows of one card, each with its outlined button under it", async () => {
+    for (const look of plain) {
+      const drawn = await show("repair: five", look);
+      const numbers = ["MS-0007", "MS-0011", "DB-0102", "MS-0008"].map((text) =>
+        words(drawn, text),
+      );
+      const card = cardOf(drawn, numbers[0] as Part, look.scheme);
+      assert.equal(linesIn(drawn, card), 4);
+      const buttons = rowsOf(drawn, "Record removal", "Link repair cost");
+      assert.equal(buttons.length, 4);
+      for (const [i, one] of buttons.entries()) {
+        outlinedButton(one, look.scheme);
+        assert.ok(has(card, one));
+        const [number, next] = [numbers[i], numbers[i + 1]];
+        assert.ok(number && boxOf(drawn, one).y >= boxOf(drawn, number).bottom);
+        if (next) assert.ok(boxOf(drawn, one).bottom <= boxOf(drawn, next).y);
+      }
+    }
+  });
+
+  it("say where they stand with an icon and words", async () => {
+    for (const look of looks) {
+      const { amberText, textSecondary } = humTheme[look.scheme];
+      const drawn = await show(
+        "repair: a removal not sent yet, and one refused",
+        look,
+      );
+      for (const [text, icon, ink] of [
+        ["Pending", "clock", textSecondary],
+        ["Could not load serialised spares.", "alert", amberText],
+        ["Removed for repair", "archive", textSecondary],
+      ] as const) {
+        const state = words(drawn, text);
+        isStatusLine(drawn, state, look.scheme);
+        assert.equal(iconBefore(drawn, state)?.props.name, icon);
+        assert.equal(inkOf(state), ink);
+      }
+    }
+  });
+});
+
 describe("sending and counting", () => {
+  it("keeps the sheet open while a removal is saved, and saves it once", async () => {
+    for (const look of plain) {
+      let sent = 0;
+      const { drawn, screen } = await kept(
+        onRepair(
+          {
+            serialRepair: () => {
+              sent++;
+              return new Promise(() => {});
+            },
+          },
+          {},
+          "Record removal",
+        ),
+        look,
+      );
+      const front = inFront(drawn);
+      const press = front.find(
+        (p) => isPress(p) && labelOf(p) === "Record removal",
+      );
+      assert.ok(press);
+      (press.props.onPress as () => void)();
+      (press.props.onPress as () => void)();
+      const sheet = (await screen.show()).parts.findLast(isSheet);
+      assert.ok(sheet);
+      (sheet.props.onRequestClose as () => void)();
+      assert.ok((await screen.show()).parts.some(isSheet), "it is still open");
+      assert.equal(sent, 1);
+    }
+  });
+
   it("does nothing on Cancel while a count is saved, and saves it once", async () => {
     for (const look of plain) {
       let [closed, sent] = [0, 0];
@@ -706,25 +794,23 @@ describe("sending and counting", () => {
   it("keeps the sheet open while a transfer is sent, and sends it once", async () => {
     for (const look of plain) {
       let sent = 0;
-      let screen: ReturnType<typeof at> | undefined;
-      await onTransfers(
-        {
-          send: () => {
-            sent++;
-            return new Promise(() => {});
+      const { screen } = await kept(
+        onTransfers(
+          {
+            send: () => {
+              sent++;
+              return new Promise(() => {});
+            },
           },
-        },
-        {},
-        "Transfer stock",
-        "Destination bin, Choose…",
-        "Main store / A-02",
-        ["Quantity", "2"],
-        "Dispatch 2 ea",
-      )((...how) => {
-        screen = at(...how);
-        return screen;
-      }, look);
-      assert.ok(screen);
+          {},
+          "Transfer stock",
+          "Destination bin, Choose…",
+          "Main store / A-02",
+          ["Quantity", "2"],
+          "Dispatch 2 ea",
+        ),
+        look,
+      );
       const sheet = (await screen.show()).parts.findLast(isSheet);
       assert.ok(sheet);
       (sheet.props.onRequestClose as () => void)();

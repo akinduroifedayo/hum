@@ -1122,7 +1122,7 @@ export const repairShows: Record<string, Show> = {
   "repair: a removal not sent yet, and one refused": onRepair({
     serialSparesDevice: repairDevice(
       {},
-      { [id("6", 1)]: "pending", [id("6", 2)]: "needs_review" },
+      { [id("6", 1)]: "queued", [id("6", 2)]: "needs_review" },
     ),
   }),
   "repair: no access any more": onRepair({
