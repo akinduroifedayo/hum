@@ -9,13 +9,7 @@ import {
   roleToggleNotice,
   type TakenPerson,
 } from "@hum/session";
-import {
-  iconSize,
-  nativeSheet,
-  peopleStyle,
-  radius,
-  spacing,
-} from "@hum/tokens";
+import { iconSize, nativeSheet, radius, spacing } from "@hum/tokens";
 import { useEffect, useReducer, useRef, useState } from "react";
 import {
   AccessibilityInfo,
@@ -38,6 +32,7 @@ import {
 import { SheetInsets, useBottomInset, useTopInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { PinnedBarScope } from "../shell/pinned-bar";
+import { ChosenMark } from "../shell/SiteSheet";
 import { HumText, Press, ShellProvider, useShell } from "../shell/ui";
 import { Banner, ScreenBar, SheetHeader } from "../sites/ui";
 import {
@@ -282,7 +277,6 @@ export function AddPersonSheet({
                       change({ type: "typed", field: "name", value })
                     }
                     error={errorFor("name")}
-                    stacked
                     autoCapitalize="words"
                     autoComplete="name"
                     autoFocus
@@ -298,7 +292,6 @@ export function AddPersonSheet({
                       change({ type: "typed", field: "email", value })
                     }
                     error={errorFor("email")}
-                    stacked
                     wraps
                     autoCapitalize="none"
                     autoComplete="email"
@@ -308,7 +301,6 @@ export function AddPersonSheet({
                   />
                   <ChoiceField
                     label={addPerson.site}
-                    stacked
                     value={siteName(grants[0]?.siteId ?? "")}
                     onPress={() => setPicking(0)}
                   />
@@ -343,7 +335,6 @@ export function AddPersonSheet({
                           <FieldGroup>
                             <ChoiceField
                               label={addPerson.site}
-                              stacked
                               value={siteName(grant.siteId)}
                               onPress={() => setPicking(index)}
                             />
@@ -472,8 +463,7 @@ function FieldError({ text }: { text: string }) {
 
 /**
  * The roles to pick from, each with its job in one line: checkboxes on
- * Android (a radio for the one company role), trailing checkmarks on iOS. Ink
- * marks, never Marigold, which only fills the one primary.
+ * Android (a radio for the one company role), trailing checkmarks on iOS.
  */
 export function RoleList({
   roles,
@@ -492,7 +482,6 @@ export function RoleList({
 }) {
   const { colors, platform } = useShell();
   const ios = platform === "ios";
-  const tint = colors.focusBg;
   // Read out without moving focus (a polite live region on the web).
   useEffect(() => {
     if (notice) AccessibilityInfo.announceForAccessibility(notice);
@@ -508,9 +497,13 @@ export function RoleList({
           single && platform === "ios" ? { selected: on } : { checked: on }
         }
         onPress={() => onToggle(role)}
-        style={[styles.roleRow, on && { backgroundColor: tint }]}
+        style={styles.roleRow}
       >
-        {ios ? null : <Mark on={on} round={single} />}
+        {ios ? null : (
+          <View style={styles.mark}>
+            <ChosenMark chosen={on} many={!single} />
+          </View>
+        )}
         <View style={styles.fill}>
           <HumText
             type="body-large"
@@ -525,9 +518,7 @@ export function RoleList({
         </View>
         {ios ? (
           <View style={styles.check}>
-            {on ? (
-              <Icon name="check" size={22} color={colors.textPrimary} />
-            ) : null}
+            <ChosenMark chosen={on} />
           </View>
         ) : null}
       </Press>
@@ -555,48 +546,6 @@ export function RoleList({
         <HumText type="meta" color={colors.textSecondary}>
           {notice}
         </HumText>
-      ) : null}
-    </View>
-  );
-}
-
-function Mark({ on, round }: { on: boolean; round: boolean }) {
-  const { colors } = useShell();
-  const edge = on ? colors.textPrimary : colors.textMuted;
-  if (round)
-    return (
-      <View
-        style={[
-          styles.mark,
-          {
-            borderRadius: peopleStyle.native.mark.roundRadius,
-            borderColor: edge,
-          },
-        ]}
-      >
-        {on ? (
-          <View style={[styles.dot, { backgroundColor: colors.textPrimary }]} />
-        ) : null}
-      </View>
-    );
-  return (
-    <View
-      style={[
-        styles.mark,
-        {
-          borderRadius: peopleStyle.native.mark.squareRadius,
-          borderColor: edge,
-          backgroundColor: on ? colors.textPrimary : "transparent",
-        },
-      ]}
-    >
-      {on ? (
-        <Icon
-          name="check"
-          size={iconSize.small}
-          strokeWidth={peopleStyle.native.mark.checkStroke}
-          color={colors.surface}
-        />
       ) : null}
     </View>
   );
@@ -705,19 +654,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
   },
-  mark: {
-    width: peopleStyle.native.mark.size,
-    height: peopleStyle.native.mark.size,
-    marginTop: spacing.unit / 2,
-    borderWidth: peopleStyle.native.mark.stroke,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  dot: {
-    width: peopleStyle.native.mark.size / 2,
-    height: peopleStyle.native.mark.size / 2,
-    borderRadius: radius.pill,
-  },
+  mark: { marginTop: spacing.unit / 2 },
   check: { width: 22, alignSelf: "center" },
   error: {
     flexDirection: "row",

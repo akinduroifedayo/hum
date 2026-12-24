@@ -39,9 +39,8 @@ import {
 import { switchLook } from "../primitives.ts";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
-import { Icon } from "../shell/icons";
 import { barShowsTitle, largeTextScale, touchTarget } from "../shell/layout.ts";
-import { Radio, SheetButton, SheetSection } from "../shell/SiteSheet";
+import { SheetButton, SheetSection } from "../shell/SiteSheet";
 import { SkeletonBars } from "../shell/states";
 import type { Connection } from "../shell/sync.ts";
 import { HumText, LargeTitle, useShell } from "../shell/ui";
@@ -402,11 +401,7 @@ export function AiSettingsScreen({
               }
             />
             {line ? <LineText line={line} /> : null}
-            <SheetSection
-              title={aiCopy.providerGroup}
-              first
-              foot={aiCopy.webOnly}
-            >
+            <SheetSection title={aiCopy.providerGroup} foot={aiCopy.webOnly}>
               <SwitchRow
                 label={aiCopy.atSite}
                 value={view.mode !== "off"}
@@ -464,7 +459,6 @@ export function AiSettingsScreen({
           <BusyForm value={!recordingsEditable}>
             <SheetSection
               title={aiCopy.retention}
-              first={!view}
               foot={aiCopy.retentionDetail}
               radioGroup
             >
@@ -477,19 +471,6 @@ export function AiSettingsScreen({
                     radio
                     selected={chosen}
                     chevron={false}
-                    trailing={
-                      ios ? (
-                        chosen ? (
-                          <Icon
-                            name="check"
-                            size={22}
-                            color={colors.textPrimary}
-                          />
-                        ) : null
-                      ) : (
-                        <Radio chosen={chosen} />
-                      )
-                    }
                     onPress={
                       recordingsEditable
                         ? () => edit({ ...draft, keep })
@@ -519,7 +500,6 @@ export function AiSettingsScreen({
                   label={aiCopy.language}
                   value={languageLabel(draft.language)}
                   help={aiCopy.languageHelp}
-                  stacked={large}
                   onPress={() => {
                     if (recordingsEditable) setPicking(true);
                   }}

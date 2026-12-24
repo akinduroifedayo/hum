@@ -354,11 +354,13 @@ export function LargeTitle({
 export function WordWidths({
   words,
   type,
+  text,
   style,
   onWidth,
 }: {
   words: readonly string[];
   type: NativeTypeRole;
+  text?: PhoneTextStyle;
   style?: StyleProp<TextStyle>;
   onWidth: (word: string, width: number) => void;
 }) {
@@ -373,6 +375,7 @@ export function WordWidths({
         <HumText
           key={word}
           type={type}
+          text={text}
           color={colors.textPrimary}
           accessible={false}
           style={style}
@@ -395,11 +398,13 @@ export function WordWidths({
 export function useSegmentStack({
   labels,
   type,
+  text,
   style,
   stacks,
 }: {
   labels: readonly string[];
   type: NativeTypeRole;
+  text?: PhoneTextStyle;
   style?: StyleProp<TextStyle>;
   stacks: (track: number, widest: number) => boolean;
 }) {
@@ -421,6 +426,7 @@ export function useSegmentStack({
       <WordWidths
         words={words}
         type={type}
+        text={text}
         style={style}
         onWidth={(word, width) =>
           setWidths((had) =>

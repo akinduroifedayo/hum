@@ -27,12 +27,11 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  TextInput,
   useWindowDimensions,
   View,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import { Note } from "../auth/ui";
+import { Note, SearchField } from "../auth/ui";
 import { choiceLook, segmentedLook, segmentsStack } from "../primitives.ts";
 import { ActionButton } from "../shell/action-button";
 import { useBack } from "../shell/back-handler.ts";
@@ -52,6 +51,7 @@ import {
   touchTarget,
   wholeWordScale,
 } from "../shell/layout.ts";
+import { ChosenMark } from "../shell/SiteSheet";
 import { HumText, Press, useSegmentStack, useShell } from "../shell/ui";
 import { useDisclosure } from "../shell/useDisclosure";
 import { BackControl, SheetDismiss } from "../sites/ui";
@@ -844,60 +844,30 @@ export function OptionSheet({
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const [query, setQuery] = useState("");
-  const [focused, setFocused] = useState(false);
   const { height, width } = useWindowDimensions();
   const searchable = options.length > 7;
-  const searchLabel = t("mobile.option.search", { title });
   const visible = filterOptions(options, searchable ? query : "", (o) =>
     [o.label, o.detail].join(" "),
   );
   const list = (
     <View style={{ flexShrink: 1 }}>
       {searchable ? (
-        <View
-          style={[
-            styles.optionSearch,
-            {
-              backgroundColor: colors.surfaceSubtle,
-              borderColor: focused ? colors.focus : colors.hairline,
-            },
-          ]}
-        >
-          <Icon name="search" size={18} color={colors.textSecondary} />
-          <TextInput
-            accessibilityLabel={spokenText(searchLabel)}
+        <View style={styles.optionSearch}>
+          <SearchField
+            label={t("mobile.option.search", { title })}
+            placeholder={t("mobile.option.find")}
             value={query}
             onChangeText={setQuery}
-            placeholder={t("mobile.option.find")}
-            selectionColor={colors.focus}
-            placeholderTextColor={colors.textMuted}
-            autoCapitalize="none"
-            autoCorrect={false}
-            spellCheck={false}
-            returnKeyType="search"
-            onFocus={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
-            style={[styles.optionInput, { color: colors.textPrimary }]}
           />
           {query && visible.length > 0 ? (
             <HumText
               type="meta"
+              tabular
+              accessibilityLiveRegion="polite"
               color={colors.textSecondary}
-              style={{ fontVariant: ["tabular-nums"] }}
             >
               {visible.length} / {options.length}
             </HumText>
-          ) : null}
-          {query ? (
-            <Press
-              label={t("mobile.option.clear")}
-              onPress={() => setQuery("")}
-              style={styles.clearOption}
-            >
-              <HumText type="meta" color={colors.focus}>
-                {t("mobile.option.clear")}
-              </HumText>
-            </Press>
           ) : null}
         </View>
       ) : null}
@@ -941,8 +911,6 @@ export function OptionSheet({
               styles.row,
               {
                 minHeight: ios ? 52 : 56,
-                backgroundColor:
-                  option.id === selected ? colors.focusBg : undefined,
                 borderTopWidth: i > 0 && ios ? 1 : 0,
                 borderTopColor: colors.hairline,
               },
@@ -959,12 +927,9 @@ export function OptionSheet({
                   width -
                     (screenMargin + 1 + spacing.lg) * 2 -
                     (option.leading ? 32 : 0) -
-                    (option.leading || option.id === selected ? 32 : 0),
+                    (option.leading || selected !== undefined ? 32 : 0),
                 )}
-                color={
-                  option.id === selected ? colors.focus : colors.textPrimary
-                }
-                style={option.id === selected ? styles.strong : undefined}
+                color={colors.textPrimary}
               >
                 {option.label}
               </HumText>
@@ -974,9 +939,9 @@ export function OptionSheet({
                 </HumText>
               ) : null}
             </View>
-            {option.id === selected ? (
-              <Icon name="check" size={20} color={colors.focus} />
-            ) : selected === undefined && option.leading ? (
+            {selected !== undefined ? (
+              <ChosenMark chosen={option.id === selected} />
+            ) : option.leading ? (
               <Icon name="chevron-right" size={16} color={colors.textMuted} />
             ) : null}
           </Press>
@@ -1028,15 +993,11 @@ export function OptionSheet({
               </HumText>
               {list}
             </View>
-            <Press
+            <ActionButton
               label={typePage.cancel}
+              tone="secondary"
               onPress={onClose}
-              style={[styles.cancelOption, { backgroundColor: colors.surface }]}
-            >
-              <HumText type="row-title" color={colors.textPrimary}>
-                {typePage.cancel}
-              </HumText>
-            </Press>
+            />
           </View>
         </View>
       </Modal>
@@ -1300,6 +1261,7 @@ export function FormSheet({
             styles.formFooter,
             {
               paddingBottom: Math.max(bodyInset, spacing.lg),
+              backgroundColor: colors.surface,
               borderTopColor: colors.hairline,
             },
           ]}
@@ -1571,36 +1533,17 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   barSide: { minWidth: 64, minHeight: 44, justifyContent: "center" },
-  optionSearch: {
-    margin: spacing.md,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingLeft: spacing.md,
-    borderRadius: radius.md,
-    borderWidth: 1,
-  },
-  optionInput: { flex: 1, minHeight: 48, fontSize: 16 },
-  clearOption: {
-    minWidth: 48,
-    maxWidth: 112,
-    paddingHorizontal: spacing.sm,
-    minHeight: 48,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  optionSearch: { margin: spacing.md, gap: spacing.sm },
   shortSheet: {
     flex: 1,
     justifyContent: "flex-end",
     paddingHorizontal: spacing.md,
   },
   shortOptions: { gap: spacing.sm },
-  shortList: { flexShrink: 1, borderRadius: radius.sheet, overflow: "hidden" },
-  cancelOption: {
-    minHeight: 54,
-    borderRadius: radius.sheet,
-    alignItems: "center",
-    justifyContent: "center",
+  shortList: {
+    flexShrink: 1,
+    borderRadius: phoneSizes.card.radius,
+    overflow: "hidden",
   },
   sheetList: {
     flexShrink: 1,
@@ -1614,8 +1557,8 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
+    borderTopLeftRadius: phoneSizes.card.radius,
+    borderTopRightRadius: phoneSizes.card.radius,
   },
   handle: {
     alignSelf: "center",
@@ -1640,7 +1583,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopWidth: 1,
   },
   androidBar: {
     flexDirection: "row",
@@ -1652,16 +1595,14 @@ const styles = StyleSheet.create({
   },
   androidTitle: { paddingHorizontal: spacing.sm },
   androidConfirmBelow: {
-    minHeight: phoneSizes.check.buttonHeight,
-    borderRadius: phoneSizes.check.buttonRadius,
     marginHorizontal: spacing.lg,
     marginBottom: spacing.sm,
   },
   androidConfirm: {
-    minHeight: 40,
+    minHeight: phoneSizes.check.buttonHeight,
     minWidth: 64,
     paddingHorizontal: spacing.lg,
-    borderRadius: radius.pill,
+    borderRadius: phoneSizes.check.buttonRadius,
     alignItems: "center",
     justifyContent: "center",
   },

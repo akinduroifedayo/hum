@@ -122,7 +122,6 @@ export function FieldSheet({
       autoFocus={!field}
       autoCapitalize="sentences"
       returnKeyType="done"
-      stacked
     />
   );
   const kind = (
@@ -148,7 +147,6 @@ export function FieldSheet({
         help={fieldForm.unitHelp}
         autoCapitalize="none"
         autoCorrect={false}
-        stacked
       />
     ) : null;
   const choices =
@@ -162,7 +160,6 @@ export function FieldSheet({
         help={fieldForm.choicesHelp}
         multiline
         wraps
-        stacked
       />
     ) : null;
   const existingChoices =
@@ -190,7 +187,6 @@ export function FieldSheet({
                   ),
                 })
               }
-              stacked
             />
             <View style={styles.choiceActions}>
               {index > 0 ? (

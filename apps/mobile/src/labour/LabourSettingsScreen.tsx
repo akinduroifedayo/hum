@@ -15,21 +15,26 @@ import {
   type TimeCategoryInput,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import DateTimePicker, {
-  DateTimePickerAndroid,
-} from "@react-native-community/datetimepicker";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
-import { Field, FieldGroup, PrimaryButton, TextButton } from "../auth/ui";
+import { DateField, DateRow } from "../auth/DateField";
+import {
+  Field,
+  FieldGroup,
+  PrimaryButton,
+  SearchField,
+  TextButton,
+} from "../auth/ui";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { barShowsTitle } from "../shell/layout.ts";
-import { Radio, SheetButton, SheetSection } from "../shell/SiteSheet";
+import { SheetButton, SheetSection } from "../shell/SiteSheet";
 import { SkeletonBars } from "../shell/states";
 import type { Connection } from "../shell/sync.ts";
 import { HumText, useShell } from "../shell/ui";
 import { Banner, NoConnectionBanner, ScreenBar } from "../sites/ui";
+import { Panel } from "../work-orders/blocks";
 import {
   currentDefault,
   type LabourAnswer,
@@ -67,12 +72,6 @@ type SettingDraft =
   | { kind: "visibility"; base: LabourSetting; open: boolean };
 
 type ExportProblem = "invalid" | "empty" | "failed" | "offline" | null;
-
-function calendarDay(date: Date): string {
-  return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
-    .map((part) => String(part).padStart(2, "0"))
-    .join("-");
-}
 
 function refusal(error: LabourError["error"]): string {
   switch (error) {
@@ -131,6 +130,7 @@ export function LabourSettingsScreen({
   const { colors, platform, fontScale } = useShell();
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
+  const pad = [styles.group, !ios && styles.side];
   const api = useMemo(() => labourApi(server, token), [server, token]);
   const [labour, setLabour] = useState<SiteLabour | null>(null);
   const [problem, setProblem] = useState<
@@ -138,20 +138,14 @@ export function LabourSettingsScreen({
   >("loading");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [draftError, setDraftError] = useState<string | null>(null);
-  const [picking, setPicking] = useState<Date | null>(null);
   const [saving, setSaving] = useState(false);
   const [scope, setScope] = useState<TimeSheetScope | null>(null);
-  const [scopePicking, setScopePicking] = useState<{
-    field: "from" | "to";
-    value: Date;
-  } | null>(null);
   const [exportProblem, setExportProblem] = useState<ExportProblem>(null);
   const [exporting, setExporting] = useState(false);
   const exportRequest = useRef<symbol | null>(null);
   const closeExport = useCallback(() => {
     exportRequest.current = null;
     setExporting(false);
-    setScopePicking(null);
     setScope(null);
   }, []);
   const [other, setOther] = useState<OtherCostCategories | null>(null);
@@ -404,45 +398,17 @@ export function LabourSettingsScreen({
     setSetting(null);
   };
 
-  const choose = () => {
-    if (!draft || !today) return;
-    const minimumDate = new Date(`${today}T12:00:00`);
-    const value = new Date(`${draft.from}T12:00:00`);
-    if (platform === "android")
-      DateTimePickerAndroid.open({
-        mode: "date",
-        minimumDate,
-        value,
-        onValueChange: (_, date) =>
-          setDraft((d) => (d ? { ...d, from: calendarDay(date) } : d)),
-      });
-    else setPicking(value);
-  };
-
   const openExport =
     labour && today && !offline
       ? () => {
           setExportProblem(null);
-          setScopePicking(null);
           setScope({ from: `${today.slice(0, 8)}01`, to: today, person: null });
         }
       : undefined;
-  const pickScope = (field: "from" | "to") => (date: Date) => {
+  const pickScope = (field: "from" | "to") => (day: string) => {
     setExportProblem(null);
-    setScope((s) => (s ? { ...s, [field]: calendarDay(date) } : s));
+    setScope((s) => (s ? { ...s, [field]: day } : s));
   };
-  const chooseScope = (field: "from" | "to") => {
-    if (!scope) return;
-    const value = new Date(`${scope[field]}T12:00:00`);
-    if (platform === "android")
-      DateTimePickerAndroid.open({
-        mode: "date",
-        value,
-        onValueChange: (_, date) => pickScope(field)(date),
-      });
-    else setScopePicking({ field, value });
-  };
-
   const exportCsv = async () => {
     if (!scope || exportRequest.current !== null) return;
     if (offline) return setExportProblem("offline");
@@ -558,68 +524,41 @@ export function LabourSettingsScreen({
           />
         ) : null}
         {problem === "loading" && !labour && !offline ? (
-          <View style={styles.padded}>
+          <View style={pad}>
             <SkeletonBars shape="settings" label={t("mobile.labour.loading")} />
           </View>
         ) : null}
-        {labour && draft ? (
+        {labour && today && draft ? (
           <View style={styles.editor}>
-            <HumText
-              type="body-large"
-              color={colors.textPrimary}
-              style={styles.padded}
-            >
+            <HumText type="body-large" color={colors.textPrimary} style={pad}>
               {draft.name}
             </HumText>
-            <FieldGroup>
-              <Field
-                label={t("mobile.labour.hourly")}
-                value={draft.rate}
-                placeholder={t("mobile.labour.useDefault")}
-                keyboardType="decimal-pad"
-                editable={!saving}
-                error={draftError ?? undefined}
-                onChangeText={(rate) => {
-                  setDraftError(null);
-                  setDraft((d) => (d ? { ...d, rate } : d));
-                }}
-              />
-            </FieldGroup>
-            <View style={styles.padded}>
-              <HumText type="body" color={colors.textPrimary}>
-                {t("mobile.labour.appliesFrom")}
-              </HumText>
-              {picking ? (
-                <>
-                  <DateTimePicker
-                    mode="date"
-                    display="compact"
-                    value={picking}
-                    minimumDate={new Date(`${today}T12:00:00`)}
-                    onValueChange={(_, date) => setPicking(date)}
-                  />
-                  <TextButton
-                    align="start"
-                    label={t("mobile.labour.useDate")}
-                    onPress={() => {
-                      const from = calendarDay(picking);
-                      setDraft((d) => (d ? { ...d, from } : d));
-                      setPicking(null);
-                    }}
-                  />
-                </>
-              ) : (
-                <TextButton
-                  align="start"
-                  label={dayWithYear(draft.from)}
-                  onPress={choose}
+            <View style={pad}>
+              <FieldGroup>
+                <Field
+                  label={t("mobile.labour.hourly")}
+                  value={draft.rate}
+                  placeholder={t("mobile.labour.useDefault")}
+                  keyboardType="decimal-pad"
+                  editable={!saving}
+                  error={draftError ?? undefined}
+                  onChangeText={(rate) => {
+                    setDraftError(null);
+                    setDraft((d) => (d ? { ...d, rate } : d));
+                  }}
                 />
-              )}
-              <HumText type="meta" color={colors.textSecondary}>
-                {t("mobile.labour.fixed")}
-              </HumText>
+                <DateField
+                  label={t("mobile.labour.appliesFrom")}
+                  value={draft.from}
+                  today={today}
+                  minimum={today}
+                  disabled={saving}
+                  help={t("mobile.labour.fixed")}
+                  onChange={(from) => setDraft((d) => (d ? { ...d, from } : d))}
+                />
+              </FieldGroup>
             </View>
-            <View style={styles.padded}>
+            <View style={pad}>
               <PrimaryButton
                 label={t("mobile.labour.save")}
                 loadingLabel={t("mobile.labour.saving")}
@@ -637,11 +576,7 @@ export function LabourSettingsScreen({
         ) : null}
         {labour && setting && !draft && !scope ? (
           <View style={styles.editor}>
-            <HumText
-              type="body-large"
-              color={colors.textPrimary}
-              style={styles.padded}
-            >
+            <HumText type="body-large" color={colors.textPrimary} style={pad}>
               {setting.kind === "visibility"
                 ? t("mobile.labour.open")
                 : setting.category.key === null
@@ -652,7 +587,6 @@ export function LabourSettingsScreen({
             </HumText>
             {setting.kind === "visibility" ? (
               <SheetSection
-                first
                 title={t("mobile.labour.openLabel")}
                 foot={t(
                   setting.open
@@ -672,7 +606,6 @@ export function LabourSettingsScreen({
                     selected={setting.open === open}
                     chevron={false}
                     lines={{ normal: 2, large: "wrap" }}
-                    trailing={<Radio chosen={setting.open === open} />}
                     onPress={() => {
                       setSettingError(null);
                       setSetting((s) =>
@@ -684,33 +617,31 @@ export function LabourSettingsScreen({
               </SheetSection>
             ) : (
               <>
-                <FieldGroup>
-                  <Field
-                    label={t("mobile.labour.categoryName")}
-                    value={setting.category.name}
-                    maxLength={4 * MAX_TIME_CATEGORY_LENGTH}
-                    editable={!settingSaving}
-                    onChangeText={(name) => patchCategory({ name })}
-                  />
-                  {setting.kind === "time" ? (
+                <View style={pad}>
+                  <FieldGroup>
                     <Field
-                      label={t("mobile.labour.multiplier")}
-                      value={setting.category.multiplier}
-                      keyboardType="decimal-pad"
+                      label={t("mobile.labour.categoryName")}
+                      value={setting.category.name}
+                      maxLength={4 * MAX_TIME_CATEGORY_LENGTH}
                       editable={!settingSaving}
-                      onChangeText={(multiplier) =>
-                        patchCategory({ multiplier })
-                      }
+                      onChangeText={(name) => patchCategory({ name })}
                     />
-                  ) : null}
-                </FieldGroup>
+                    {setting.kind === "time" ? (
+                      <Field
+                        label={t("mobile.labour.multiplier")}
+                        value={setting.category.multiplier}
+                        keyboardType="decimal-pad"
+                        editable={!settingSaving}
+                        onChangeText={(multiplier) =>
+                          patchCategory({ multiplier })
+                        }
+                      />
+                    ) : null}
+                  </FieldGroup>
+                </View>
                 {setting.kind === "time" &&
                 setting.category.key === NORMAL_CATEGORY ? (
-                  <HumText
-                    type="meta"
-                    color={colors.textSecondary}
-                    style={styles.padded}
-                  >
+                  <HumText type="meta" color={colors.textSecondary} style={pad}>
                     {t("mobile.labour.normalKept")}
                   </HumText>
                 ) : setting.category.key !== null ? (
@@ -731,11 +662,6 @@ export function LabourSettingsScreen({
                         selected={setting.category.retired === retired}
                         chevron={false}
                         lines={{ normal: 2, large: "wrap" }}
-                        trailing={
-                          <Radio
-                            chosen={setting.category.retired === retired}
-                          />
-                        }
                         onPress={() => patchCategory({ retired })}
                       />
                     ))}
@@ -762,7 +688,7 @@ export function LabourSettingsScreen({
                 }
               />
             ) : null}
-            <View style={styles.padded}>
+            <View style={pad}>
               <PrimaryButton
                 label={t("mobile.labour.saveSetting")}
                 loadingLabel={t("mobile.labour.saving")}
@@ -778,9 +704,9 @@ export function LabourSettingsScreen({
             </View>
           </View>
         ) : null}
-        {labour && scope && !draft ? (
+        {labour && today && scope && !draft ? (
           <View style={styles.editor}>
-            <SheetSection first title={t("mobile.labour.people")}>
+            <SheetSection title={t("mobile.labour.people")}>
               <SheetButton
                 label={t("mobile.labour.everyone", {
                   site: site.name,
@@ -809,45 +735,26 @@ export function LabourSettingsScreen({
                 />
               ))}
             </SheetSection>
-            {(["from", "to"] as const).map((field) => (
-              <View key={field} style={styles.padded}>
-                <HumText type="body" color={colors.textPrimary}>
-                  {field === "from"
-                    ? t("mobile.labour.from")
-                    : t("mobile.labour.through")}
-                </HumText>
-                {scopePicking?.field === field ? (
-                  <>
-                    <DateTimePicker
-                      mode="date"
-                      display="compact"
-                      value={scopePicking.value}
-                      onValueChange={(_, date) =>
-                        setScopePicking({ field, value: date })
-                      }
-                    />
-                    <TextButton
-                      align="start"
-                      label={t("mobile.labour.useDate")}
-                      onPress={() => {
-                        pickScope(field)(scopePicking.value);
-                        setScopePicking(null);
-                      }}
-                    />
-                  </>
-                ) : (
-                  <TextButton
-                    align="start"
-                    label={dayWithYear(scope[field])}
-                    onPress={() => chooseScope(field)}
-                  />
-                )}
-              </View>
-            ))}
+            <View style={pad}>
+              <Panel>
+                <DateRow
+                  label={t("mobile.labour.from")}
+                  value={scope.from}
+                  today={today}
+                  onChange={pickScope("from")}
+                />
+                <DateRow
+                  label={t("mobile.labour.through")}
+                  value={scope.to}
+                  today={today}
+                  onChange={pickScope("to")}
+                />
+              </Panel>
+            </View>
             {exportMessage ? (
               <Banner icon="alert" lead={exportMessage} body="" inset={ios} />
             ) : null}
-            <View style={styles.padded}>
+            <View style={pad}>
               <HumText type="meta" color={colors.textSecondary}>
                 {t("mobile.labour.csvHelp")}
               </HumText>
@@ -869,7 +776,6 @@ export function LabourSettingsScreen({
         {labour && !draft && !scope && !setting ? (
           <>
             <SheetSection
-              first
               title={t("mobile.labour.siteCurrency", {
                 site: site.name,
                 currency: labour.currency,
@@ -901,18 +807,13 @@ export function LabourSettingsScreen({
               />
             </SheetSection>
             {labour.people.length > 0 ? (
-              <FieldGroup>
-                <Field
-                  labelUp
+              <View style={pad}>
+                <SearchField
                   label={t("mobile.labour.find")}
-                  autoCapitalize="none"
                   value={personQuery}
                   onChangeText={setPersonQuery}
-                  autoCorrect={false}
-                  clearButtonMode="while-editing"
-                  returnKeyType="search"
                 />
-              </FieldGroup>
+              </View>
             ) : null}
             <SheetSection title={t("mobile.labour.rates")}>
               {labour.people.length === 0 ? (
@@ -1130,6 +1031,7 @@ const styles = StyleSheet.create({
   androidBody: { paddingTop: spacing.sm, gap: spacing.lg },
   largeTitle: { paddingHorizontal: spacing.unit },
   androidTitle: { marginHorizontal: spacing.lg },
-  padded: { paddingHorizontal: spacing.lg, gap: spacing.sm },
+  group: { gap: spacing.sm },
+  side: { paddingHorizontal: spacing.lg },
   editor: { gap: spacing.lg },
 });

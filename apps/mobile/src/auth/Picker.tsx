@@ -1,13 +1,15 @@
 import { spokenText } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { spacing } from "@hum/tokens";
 import { useMemo, useState } from "react";
-import { FlatList, Modal, StyleSheet, TextInput, View } from "react-native";
+import { FlatList, Modal, StyleSheet, View } from "react-native";
 import { sheet } from "../shell/copy.ts";
 import { useBottomInset, useTopInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
+import { ChosenMark } from "../shell/SiteSheet";
 import { HumText, Press, ShellProvider, useShell } from "../shell/ui";
 import { firstRun } from "./copy.ts";
+import { SearchField } from "./ui";
 
 export interface PickerProps {
   visible: boolean;
@@ -116,26 +118,14 @@ function Body({
           <Icon name="close" color={colors.textPrimary} />
         </Press>
       </View>
-      <TextInput
-        value={query}
-        onChangeText={setQuery}
-        placeholder={searchLabel}
-        placeholderTextColor={colors.textMuted}
-        accessibilityLabel={spokenText(searchLabel)}
-        autoCorrect={false}
-        spellCheck={allowCustom ? undefined : false}
-        autoCapitalize="none"
-        selectionColor={colors.focus}
-        style={[
-          styles.search,
-          {
-            color: colors.textPrimary,
-            backgroundColor: colors.surface,
-            borderColor: colors.hairlineStrong,
-            minHeight: touchTarget[platform].size,
-          },
-        ]}
-      />
+      <View style={styles.search}>
+        <SearchField
+          label={searchLabel}
+          value={query}
+          onChangeText={setQuery}
+          spellCheck={allowCustom}
+        />
+      </View>
       <FlatList
         accessibilityRole={platform === "android" ? "radiogroup" : undefined}
         accessibilityLabel={spokenText(title)}
@@ -190,9 +180,7 @@ function Body({
                   </HumText>
                 ) : null}
               </View>
-              {current ? (
-                <Icon name="check" size={20} color={colors.textPrimary} />
-              ) : null}
+              <ChosenMark chosen={current} />
             </Press>
           );
         }}
@@ -210,14 +198,7 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.sm,
   },
   close: { alignItems: "center", justifyContent: "center", minHeight: 44 },
-  search: {
-    marginHorizontal: spacing.lg,
-    marginBottom: spacing.sm,
-    paddingHorizontal: spacing.md,
-    borderWidth: 1,
-    borderRadius: radius.md,
-    fontSize: 17,
-  },
+  search: { marginHorizontal: spacing.lg, marginBottom: spacing.sm },
   empty: { padding: spacing.lg },
   row: {
     flexDirection: "row",

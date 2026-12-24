@@ -199,7 +199,6 @@ export function StateSheet({
           onChangeText={setReason}
           help={words.reasonHelp}
           error={reasonProblem ? reasonText[reasonProblem] : undefined}
-          stacked
           wraps
         />
       </FieldGroup>
@@ -470,7 +469,6 @@ export function RetireSheet({
           value={reason}
           onChangeText={setReason}
           error={tried && reasonProblem ? reasonText[reasonProblem] : undefined}
-          stacked
           wraps
         />
       </FieldGroup>
@@ -555,7 +553,6 @@ export function RestoreSheet({
           onChangeText={setReason}
           editable={!parentRetired}
           error={tried && reasonProblem ? reasonText[reasonProblem] : undefined}
-          stacked
           wraps
         />
       </FieldGroup>

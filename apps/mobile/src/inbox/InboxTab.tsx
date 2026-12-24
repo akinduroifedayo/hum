@@ -44,12 +44,12 @@ import { RequestProposals } from "../agent-proposals/WorkOrderProposals";
 import { InfoRow, Section, WideButton } from "../asset-types/ui";
 import { timeText } from "../audit/model.ts";
 import { newDeviceId } from "../auth/device-id.ts";
+import { Field } from "../auth/ui";
 import {
   discardOfflineDocumentNote,
   offlineNoteCopy,
   replaceRefusedDocumentNote,
 } from "../documents/offline-notes.ts";
-import { DocumentField } from "../documents/ui";
 import { RowPill } from "../locations/LocationRow";
 import { MovePicker } from "../locations/MovePicker";
 import type { Tree } from "../locations/view.ts";
@@ -129,12 +129,12 @@ function NoteReview({
       <HumText type="meta" color={colors.textSecondary}>
         {item.refusal?.reason}
       </HumText>
-      <DocumentField
+      <Field
         label={t("mobile.documents.refusedNote", {
           version: item.versionNumber,
         })}
         value={text}
-        setValue={setText}
+        onChangeText={setText}
         maxLength={MAX_DOCUMENT_NOTE}
         editable={!discardOnly && !busy}
         multiline

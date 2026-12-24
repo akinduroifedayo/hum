@@ -1690,10 +1690,9 @@ describe("the report library in Views", () => {
         FIRST_REPORTS: 10,
         ...Object.fromEntries(
           [
-            "Field",
-            "FieldGroup",
             "InfoRow",
             "LoadFailed",
+            "SearchField",
             "Section",
             "Segments",
             "SkeletonRows",
@@ -1729,7 +1728,7 @@ describe("the report library in Views", () => {
     assert.deepEqual(labels(), ["Sample report 3"]);
     call(named(draw(), "InfoRow")[0]?.onPress);
     assert.deepEqual(opened, [uuid(203)]);
-    call(named(draw(), "Field")[0]?.onChangeText, "no such report");
+    call(named(draw(), "SearchField")[0]?.onChangeText, "no such report");
     assert.deepEqual(labels(), [t("mobile.customReport.library.noMatches")]);
   });
 

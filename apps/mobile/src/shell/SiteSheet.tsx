@@ -1,13 +1,8 @@
 import { currentSite, roleName, type Session, spokenText } from "@hum/session";
-import { radius, shadows, spacing } from "@hum/tokens";
-import {
-  Children,
-  Fragment,
-  isValidElement,
-  type ReactNode,
-  useRef,
-} from "react";
+import { iconSize, peopleStyle, radius, shadows, spacing } from "@hum/tokens";
+import { type ReactNode, useRef } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Panel } from "../work-orders/blocks";
 import { comingLater, sheet } from "./copy.ts";
 import { useBottomInset, useTopInset } from "./frame";
 import { Icon, type IconName } from "./icons";
@@ -34,97 +29,44 @@ const linkIcons: Record<LinkId | ScreenId, IconName> = {
   settings: "sliders",
 };
 
+/** A grouped card of settings rows, under its name and over its help. */
 export function SheetSection({
   title,
-  first = false,
   foot,
   radioGroup = false,
   children,
 }: {
   title: string | null;
-  first?: boolean;
   foot?: string;
   radioGroup?: boolean;
   children: ReactNode;
 }) {
-  const { colors, platform, scheme } = useShell();
-  if (platform === "android")
-    return (
-      <View
-        accessible={false}
-        accessibilityRole={radioGroup ? "radiogroup" : undefined}
-        accessibilityLabel={spokenText(
-          radioGroup ? (title ?? undefined) : undefined,
-        )}
-        style={[
-          styles.flatSection,
-          !first && {
-            borderTopWidth: StyleSheet.hairlineWidth,
-            borderTopColor: colors.hairlineStrong,
-          },
-        ]}
-      >
-        {title ? (
-          <HumText
-            type="meta"
-            color={colors.textSecondary}
-            accessibilityRole="header"
-            style={styles.flatTitle}
-          >
-            {title}
-          </HumText>
-        ) : null}
-        {children}
-        {foot ? (
-          <HumText
-            type="meta"
-            color={colors.textSecondary}
-            style={styles.flatFoot}
-          >
-            {foot}
-          </HumText>
-        ) : null}
-      </View>
-    );
+  const { colors, platform, type } = useShell();
   return (
-    <View style={styles.section}>
+    <View
+      accessible={false}
+      accessibilityRole={radioGroup ? "radiogroup" : undefined}
+      accessibilityLabel={spokenText(
+        radioGroup ? (title ?? undefined) : undefined,
+      )}
+      style={[styles.section, platform === "android" && styles.insetSection]}
+    >
       {title ? (
         <HumText
-          type="meta"
-          color={colors.textMuted}
+          type="body-large"
+          text={type.rowTitle}
+          color={colors.textPrimary}
           accessibilityRole="header"
-          accessibilityLabel={spokenText(title)}
-          style={styles.sectionTitle}
         >
-          {title.toUpperCase()}
+          {title}
         </HumText>
       ) : null}
-      <View
-        style={[
-          styles.group,
-          {
-            backgroundColor:
-              scheme === "dark" ? colors.surfaceElevated : colors.surface,
-            borderColor: scheme === "dark" ? colors.hairline : "transparent",
-          },
-        ]}
-      >
-        {Children.toArray(children).map((row, i) => (
-          <Fragment key={isValidElement(row) ? row.key : i}>
-            {i > 0 ? (
-              <View
-                style={[styles.divider, { backgroundColor: colors.hairline }]}
-              />
-            ) : null}
-            {row}
-          </Fragment>
-        ))}
-      </View>
+      <Panel>{children}</Panel>
       {foot ? (
         <HumText
           type="body"
-          color={colors.textMuted}
-          style={styles.sectionTitle}
+          color={colors.textSecondary}
+          style={styles.sectionFoot}
         >
           {foot}
         </HumText>
@@ -146,7 +88,6 @@ export function SheetButton({
   radio = false,
   lines,
   stacked = false,
-  tinted = false,
   onPress,
 }: {
   label: string;
@@ -158,13 +99,13 @@ export function SheetButton({
   strong?: boolean;
   chevron?: boolean;
   selected?: boolean;
+  /** One of a set. The chosen row has its mark, unless `trailing` is set. */
   radio?: boolean;
   lines?: Lines;
   stacked?: boolean;
-  tinted?: boolean;
   onPress?: () => void;
 }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors, platform } = useShell();
   const text = (
     <View style={stacked ? styles.stackText : styles.rowText}>
       <HumText
@@ -194,18 +135,7 @@ export function SheetButton({
             : { selected }
       }
       onPress={onPress}
-      style={[
-        styles.row,
-        {
-          minHeight: touchTarget[platform].size + 8,
-          // Neutral selection: never a signal tint.
-          backgroundColor: tinted
-            ? scheme === "dark"
-              ? colors.surfaceElevated
-              : colors.surfaceSubtle
-            : undefined,
-        },
-      ]}
+      style={[styles.row, { minHeight: touchTarget[platform].size + 8 }]}
     >
       {stacked ? (
         <View style={styles.stack}>
@@ -218,7 +148,7 @@ export function SheetButton({
           {text}
         </>
       )}
-      {trailing}
+      {trailing ?? (radio ? <ChosenMark chosen={!!selected} /> : null)}
       {chevron && platform === "ios" ? (
         <Icon name="chevron-right" size={14} color={colors.textMuted} />
       ) : null}
@@ -243,15 +173,45 @@ export function IconTile({ name }: { name: IconName }) {
   );
 }
 
-/** Android's radio mark at the end of a sheet row. */
-export function Radio({ chosen }: { chosen: boolean }) {
-  const { colors } = useShell();
-  const color = chosen ? colors.textPrimary : colors.textSecondary;
+/**
+ * The mark on a row of choices: a blue tick on the chosen one on iPhone, a
+ * radio or, where `many` can be chosen, a tick box on every row on Android.
+ */
+export function ChosenMark({
+  chosen,
+  many = false,
+}: {
+  chosen: boolean;
+  many?: boolean;
+}) {
+  const { colors, platform } = useShell();
+  if (platform === "ios")
+    return chosen ? (
+      <Icon name="check" size={iconSize.prominent} color={colors.link} />
+    ) : null;
+  const { mark } = peopleStyle.native;
+  const color = chosen ? colors.link : colors.controlLine;
   return (
-    <View style={[styles.radio, { borderColor: color }]}>
-      {chosen ? (
+    <View
+      style={[
+        styles.mark,
+        {
+          borderColor: color,
+          borderRadius: many ? mark.squareRadius : mark.roundRadius,
+          backgroundColor: many && chosen ? color : undefined,
+        },
+      ]}
+    >
+      {!chosen ? null : many ? (
+        <Icon
+          name="check"
+          size={iconSize.small}
+          strokeWidth={mark.checkStroke}
+          color={colors.surface}
+        />
+      ) : (
         <View style={[styles.radioDot, { backgroundColor: color }]} />
-      ) : null}
+      )}
     </View>
   );
 }
@@ -332,7 +292,6 @@ function Row({
       chevron={false}
       lines={{ normal: 2, large: "wrap" }}
       stacked={large}
-      tinted={android && choosing && row.current}
       icon={
         <View style={[styles.codeTile, tile.style]}>
           <HumText type="meta" mono color={tile.fg} style={styles.code}>
@@ -340,15 +299,7 @@ function Row({
           </HumText>
         </View>
       }
-      trailing={
-        android ? (
-          choosing ? (
-            <Radio chosen={row.current} />
-          ) : null
-        ) : row.current ? (
-          <Icon name="check" size={22} color={colors.textPrimary} />
-        ) : null
-      }
+      trailing={!android && row.current ? <ChosenMark chosen /> : undefined}
       onPress={() => onSelectSite(row.site.code)}
     />
   );
@@ -376,14 +327,14 @@ export function SheetRows({
   onMessage: (message: string) => void;
   onSignOut: () => void;
 }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors, scheme } = useShell();
   const avatar = inverse(colors, scheme);
   const groups = sheetGroups(session, typesCount);
   const choosing = (groups.find((g) => g.id === "site")?.rows.length ?? 0) > 1;
   return (
-    <View style={platform === "ios" ? styles.rows : undefined}>
+    <View style={styles.rows}>
       {lead}
-      <SheetSection title={null} first={!lead}>
+      <SheetSection title={null}>
         <SheetButton
           label={session.person.name}
           detail={accountLine(session)}
@@ -472,7 +423,8 @@ export function SiteSheet({
       }}
       scrollEventThrottle={16}
       contentContainerStyle={[
-        ios ? styles.content : styles.flatContent,
+        styles.content,
+        ios && styles.iosContent,
         { paddingBottom: bottomInset + spacing["2xl"] },
       ]}
     >
@@ -607,24 +559,12 @@ export function SiteSheet({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  content: { paddingHorizontal: spacing.lg, gap: spacing["2xl"] },
+  content: { gap: spacing["2xl"] },
+  iosContent: { paddingHorizontal: spacing.lg },
   rows: { gap: spacing["2xl"] },
-  flatContent: {},
   section: { gap: spacing.sm },
-  flatSection: { paddingVertical: spacing.sm },
-  flatFoot: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
-  flatTitle: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.sm,
-  },
-  sectionTitle: { paddingHorizontal: spacing.lg },
-  group: {
-    borderRadius: radius.sheet,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: "hidden",
-  },
-  divider: { height: StyleSheet.hairlineWidth, marginLeft: spacing.lg },
+  insetSection: { marginHorizontal: spacing.lg },
+  sectionFoot: { paddingHorizontal: spacing.unit },
   row: {
     flexDirection: "row",
     alignItems: "center",
@@ -635,15 +575,18 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, flexShrink: 1 },
   stack: { flex: 1, gap: spacing.sm, alignItems: "flex-start" },
   stackText: { alignSelf: "stretch" },
-  radio: {
-    width: 20,
-    height: 20,
-    borderRadius: radius.pill,
-    borderWidth: 2,
+  mark: {
+    width: peopleStyle.native.mark.size,
+    height: peopleStyle.native.mark.size,
+    borderWidth: peopleStyle.native.mark.stroke,
     alignItems: "center",
     justifyContent: "center",
   },
-  radioDot: { width: 10, height: 10, borderRadius: radius.pill },
+  radioDot: {
+    width: peopleStyle.native.mark.size / 2,
+    height: peopleStyle.native.mark.size / 2,
+    borderRadius: radius.pill,
+  },
   iconTile: {
     width: 32,
     height: 32,

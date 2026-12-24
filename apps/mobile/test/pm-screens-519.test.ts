@@ -719,6 +719,7 @@ describe("PM form on a meter PM", () => {
     "FieldGroup",
     "Field",
     "ChoiceField",
+    "DateField",
     "SegmentedField",
     "PmTriggerSetup",
     "PmMeterPreview",

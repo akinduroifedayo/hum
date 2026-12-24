@@ -21,10 +21,10 @@ export type Look = {
   more?: string[];
 };
 
-export function draw(
+/** The part on screen, kept there: what it is drawn as each time it is shown. */
+export function stage(
   file: string,
   name: string,
-  props: Record<string, unknown>,
   {
     platform = "ios",
     scheme = "light",
@@ -32,8 +32,8 @@ export function draw(
     extra = {},
     more = [],
   }: Look = {},
-): Drawn {
-  return mount(
+): (props: Record<string, unknown>) => Drawn {
+  const mounted = mount(
     {
       platform,
       fontScale,
@@ -54,10 +54,16 @@ export function draw(
       ...extra,
     },
     more,
-  )
-    .show(() => props)
-    .at(-1) as Drawn;
+  );
+  return (props) => mounted.show(() => props).at(-1) as Drawn;
 }
+
+export const draw = (
+  file: string,
+  name: string,
+  props: Record<string, unknown>,
+  look?: Look,
+): Drawn => stage(file, name, look)(props);
 
 export type Part = Drawn["parts"][number];
 

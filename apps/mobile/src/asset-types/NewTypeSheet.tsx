@@ -145,7 +145,6 @@ export function NewTypeSheet(props: Props) {
           autoFocus={!editing}
           autoCapitalize="sentences"
           returnKeyType="done"
-          stacked
         />
       </FieldGroup>
       {editing ? null : (
