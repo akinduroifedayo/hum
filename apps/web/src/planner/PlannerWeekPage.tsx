@@ -400,7 +400,6 @@ export function PlannerWeekPage({
       notify(weekCopy.confirmedToast(scheduled, left), true, {
         label: weekCopy.openBacklog,
         run: openBacklog,
-        presentation: "work-area",
       });
       onReload();
     },

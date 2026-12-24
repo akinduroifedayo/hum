@@ -1042,46 +1042,58 @@ button.sync-pill {
   background: var(--signal-amber);
 }
 
+/* A manual popover (ToastRegion): the browser draws it over every z-index and
+   dialog. The browser's own popover box is cleared here. */
 .shell-toast-region {
   position: fixed;
-  z-index: 20;
-  left: calc(50% + var(--dock-width) / 2);
-  bottom: calc(var(--status-height) + var(--space-2xl));
+  z-index: 130;
+  inset: auto;
+  inset-inline-start: calc(var(--dock-width, 0px) + var(--space-lg));
+  bottom: calc(var(--status-height, 0px) + var(--space-2xl));
+  --toast-room: calc(100vw - var(--dock-width, 0px) - 2 * var(--space-lg));
   width: max-content;
-  max-width: min(560px, calc(100vw - var(--dock-width) - 2 * var(--space-lg)));
-  transform: translateX(-50%);
+  min-width: min(360px, var(--toast-room));
+  max-width: min(560px, var(--toast-room));
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: none;
+  color: inherit;
   pointer-events: none;
 }
-.shell-toast-region.is-work-area {
-  left: calc(var(--dock-width) + var(--space-lg));
-  transform: none;
-}
 .shell.is-narrow .shell-toast-region {
-  left: var(--space-lg);
-  right: var(--space-lg);
+  inset-inline: var(--space-lg);
   bottom: calc(
     var(--status-height) +
     var(--space-lg) +
     var(--toast-action-bar-height, 0px)
   );
   width: auto;
+  min-width: 0;
   max-width: none;
-  transform: none;
+}
+/* An `Undo` stays reachable above a page toast that is still showing. */
+body:has(.shell-toast-region:not(.inbox-toast-region) > .shell-toast)
+  .inbox-toast-region {
+  translate: 0 -60px;
 }
 .shell-toast {
   display: flex;
   align-items: center;
-  gap: var(--space-md);
+  gap: 10px;
   min-height: 44px;
   box-sizing: border-box;
-  padding: 10px 10px 10px 14px;
+  padding: 7px 9px 7px 13px;
+  border: 1px solid var(--border-hairline);
   border-radius: var(--radius-lg);
   background: var(--bg-inverse);
-  border: 1px solid var(--border-hairline);
   box-shadow: var(--shadow-float);
   color: var(--text-primary);
-  font-weight: 500;
-  line-height: 1.35;
+  font-size: var(--type-body-size);
+  font-weight: 400;
+  line-height: var(--type-body-line-height);
+  text-align: start;
   pointer-events: auto;
   animation: shell-toast-in var(--duration-fade) var(--ease-out);
 }
@@ -1117,16 +1129,19 @@ button.sync-pill {
 .shell-toast-dismiss.is-close {
   width: 28px;
   padding: 0;
+  box-shadow: none;
+  color: var(--text-secondary);
 }
-/* A toast with an action: cobalt action, then `×` in place of Dismiss. */
+/* A toast with an action: blue action, then `×` in place of Dismiss. */
 .shell-toast-action {
   flex-shrink: 0;
   min-height: 28px;
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--signal-focus);
+  color: var(--link-fg);
   font: inherit;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
 }

@@ -17,8 +17,7 @@ import { cx } from "./cx.ts";
 
 /**
  * Switch, in Hum's look (DESIGN.md › Switches; `.ai-switch` in ai.css):
- *   track  36×20 pill; off `--border-strong`, on Ink (`--text-primary` in
- *          either theme). Never Marigold, cobalt or a platform green or blue.
+ *   track  36×20 pill; off `--border-control`, on blue (`--link-fg`).
  *   thumb  16px circle, 2px in, `--shadow-sheet`; off `--text-on-fill`, on
  *          `--bg-sheet`. Slides 16px by transform on `motion-thumb`
  *          timing, mirrored in right-to-left.
@@ -56,8 +55,8 @@ const styles = {
     "group-ui-press/switch:shadow-[inset_0_0_0_999px_var(--border-strong)]",
     "group-ui-focus/switch:ui-focus-ring",
   ].join(" "),
-  trackOff: "bg-strong",
-  trackOn: "bg-text-primary",
+  trackOff: "bg-control",
+  trackOn: "bg-link",
 
   thumb:
     "pointer-events-none absolute start-0.5 top-0.5 size-4 rounded-full shadow-sheet motion-thumb",

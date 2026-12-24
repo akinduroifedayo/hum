@@ -61,9 +61,8 @@ export interface NumberFieldProps
 const STEPPER = [
   "m-0 box-border flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-sm p-0",
   "border-0 bg-transparent text-foreground-icon-secondary outline-none",
-  "button-press-motion",
-  "ui-hover:not-data-disabled:text-text-primary ui-hover:not-data-disabled:shadow-[inset_0_0_0_999px_var(--border-hairline)]",
-  "ui-press:not-data-disabled:shadow-[inset_0_0_0_999px_var(--border-strong)]",
+  "button-press-motion button-shade",
+  "ui-hover:not-data-disabled:text-text-primary",
   // At a limit the stepper goes muted, not faded: the field's own disabled
   // fade would otherwise stack on it.
   "data-disabled:cursor-not-allowed data-disabled:text-text-disabled",

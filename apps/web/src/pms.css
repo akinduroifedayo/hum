@@ -10,7 +10,6 @@
 .pm-ghost {
   --btn-bg: transparent;
   --btn-fg: var(--text-primary);
-  --btn-hover-overlay: var(--tree-hover);
 }
 .pm-crumbs .at-crumb {
   color: var(--tab-current-fg);
