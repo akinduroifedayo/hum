@@ -3,7 +3,9 @@ import {
   type BacklogCard,
   type BacklogPmGroup,
   estimateText,
+  type ReadinessCheckName,
   readinessCheckLabels,
+  readinessChecks,
   type WeekGroupedPmTile,
   type WeekPmLines,
   type WeekPmReading,
@@ -95,10 +97,20 @@ function readinessText(labels: readonly string[]) {
   return labels.length ? `${words.notReady} · ${labels.join(", ")}` : undefined;
 }
 
+const permitFirst: readonly ReadinessCheckName[] = [
+  "permit_or_lockout",
+  ...readinessChecks,
+];
+
 /** The one check a narrow place names, permit or lockout first, and how many more. */
-function firstCheck(labels: readonly string[]) {
-  const permit = readinessCheckLabels.permit_or_lockout;
-  const first = labels.includes(permit) ? permit : labels[0];
+function firstCheck(
+  labels: readonly string[],
+  names: Record<ReadinessCheckName, string>,
+) {
+  const check = permitFirst.find((each) =>
+    labels.includes(readinessCheckLabels[each]),
+  );
+  const first = check ? names[check] : labels[0];
   return labels.length > 1 ? `${first} +${labels.length - 1}` : first;
 }
 
@@ -109,7 +121,7 @@ function NotReady({ labels }: { labels: readonly string[] }) {
       <span className="pw-checks-full">{readinessText(labels)}</span>
       <span className="pw-checks-short">
         {words.notReady}
-        <span>{firstCheck(labels)}</span>
+        <span>{firstCheck(labels, readinessCheckLabels)}</span>
       </span>
     </div>
   );
@@ -129,9 +141,28 @@ function WorkKind({ type }: { type: WorkType }) {
   return <span className="pw-pm-kind">{workTypeLabels[type]}</span>;
 }
 
+/** A name whose codes, such as `GP-401`, don't break at their hyphen. */
+function BlockName({ text }: { text: string }) {
+  return (
+    <span className="pw-block-name">
+      {text.split(/(\S*-\d\S*)/).map((part, at) =>
+        at % 2 ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one fixed text
+          <span key={at} className="pw-code">
+            {part}
+          </span>
+        ) : (
+          part
+        ),
+      )}
+    </span>
+  );
+}
+
 /**
  * The one mark a compact block carries. The first that applies wins:
- * break-in, not ready, late where it sits, then the PM's kind.
+ * break-in, not ready, late where it sits, then the PM's kind. Not ready is
+ * one short word beside the warning, and is read out in full.
  */
 function BlockMark({
   isBreakIn = false,
@@ -149,7 +180,12 @@ function BlockMark({
     return (
       <span className="pw-block-mark is-amber">
         <Icon id="warning" size={iconSize.compact} />
-        <span>{`${words.notReady} · ${firstCheck(unmetLabels)}`}</span>
+        <span aria-hidden="true">
+          {firstCheck(unmetLabels, words.shortChecks)}
+        </span>
+        <span className="sr-only">
+          {words.notReadyChecks(unmetLabels.join(", "))}
+        </span>
       </span>
     );
   if (lines?.reading === "late")
@@ -189,7 +225,7 @@ export function WeekBlock({
         <span className="pw-block-kind">
           {weekPmKindText("group", tile.orders.length)}
         </span>
-        <span className="pw-block-name">{tile.assetName}</span>
+        <BlockName text={tile.assetName} />
         <span className="pw-block-line">
           <span className="pw-hours">{hoursText(tile.hours)}</span>
           <BlockMark
@@ -202,7 +238,7 @@ export function WeekBlock({
   const pm = tile.pm;
   return (
     <span className="pw-block">
-      <span className="pw-block-name">{tile.order.title}</span>
+      <BlockName text={tile.order.title} />
       <span className="pw-block-line">
         <span className="pw-hours">{hoursText(tile.hours)}</span>
         <BlockMark

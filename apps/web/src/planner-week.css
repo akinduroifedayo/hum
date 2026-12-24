@@ -817,8 +817,13 @@
   flex-wrap: wrap;
   gap: 0 var(--space-sm);
 }
-/* Its words wrap under the icon, so a narrow day still fits "Not ready" on a line. */
+/* A code moves to the next line whole, and breaks only when a line is too short for it. */
+.pw-code {
+  display: inline-block;
+  max-width: 100%;
+}
 .pw-block-mark {
+  position: relative;
   min-width: 0;
 }
 .pw-block-mark > .shell-icon {
