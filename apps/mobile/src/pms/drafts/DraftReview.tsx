@@ -57,7 +57,7 @@ import { Icon } from "../../shell/icons";
 import { barShowsTitle } from "../../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../../shell/pinned-bar";
 import { LoadFailedNote, SkeletonBars } from "../../shell/states";
-import { HumText, useShell } from "../../shell/ui";
+import { HumText, LargeTitle, useShell } from "../../shell/ui";
 import { showDiscardSheet } from "../../sites/ask-discard";
 import { ScreenBar } from "../../sites/ui";
 import type { PmDetail } from "../api.ts";
@@ -81,7 +81,7 @@ import {
   reviewRefusal,
   toleranceOf,
 } from "./model.ts";
-import { AiChip, DraftCard, DraftValue, RowButton, SourceLink } from "./ui";
+import { AiMark, DraftCard, DraftValue, RowButton, SourceLink } from "./ui";
 
 type Focus = { key: PmDraftKey; to: "button" | "error" } | null;
 
@@ -364,6 +364,13 @@ export function DraftReview({
       </View>
       <View style={styles.buttons}>
         <RowButton
+          label={pmDraftReviewCopy.reject}
+          disabled={!may || busy}
+          onPress={() => setRejecting(true)}
+        />
+      </View>
+      <View style={styles.buttons}>
+        <RowButton
           label={pmDraftReviewCopy.approve}
           filled={filled}
           leading={
@@ -375,13 +382,6 @@ export function DraftReview({
           }
           disabled={!may || busy}
           onPress={() => void approve()}
-        />
-      </View>
-      <View style={styles.buttons}>
-        <RowButton
-          label={pmDraftReviewCopy.reject}
-          disabled={!may || busy}
-          onPress={() => setRejecting(true)}
         />
       </View>
     </PinnedActionBar>
@@ -417,13 +417,10 @@ export function DraftReview({
             >
               <View style={styles.text}>
                 {titleInBar ? null : (
-                  <HumText
-                    type="title-page"
-                    color={colors.textPrimary}
-                    accessibilityRole="header"
-                  >
-                    {pmDraftReviewCopy.reviewTitleShort}
-                  </HumText>
+                  <LargeTitle
+                    kind="record"
+                    text={pmDraftReviewCopy.reviewTitleShort}
+                  />
                 )}
                 <HumText type="body" color={colors.textSecondary}>
                   {pmDraftSubtitle(view, true)}
@@ -441,9 +438,9 @@ export function DraftReview({
                 <Note tone="neutral" icon="info" body={draftsCopy.readOnly} />
               )}
               {notice ? <Note tone="amber" icon="alert" body={notice} /> : null}
-              <DraftCard tinted>
+              <DraftCard>
                 <View accessible style={styles.text}>
-                  <AiChip label={banner.chip} />
+                  <AiMark label={banner.chip} />
                   <HumText
                     type="title-section"
                     color={colors.textPrimary}
@@ -676,13 +673,11 @@ function DraftRow({
       )
     : row.actions;
   const look =
-    row.state === "ai"
-      ? "ai"
-      : row.state === "cleared"
-        ? "struck"
-        : row.shown === null
-          ? "empty"
-          : "plain";
+    row.state === "cleared"
+      ? "struck"
+      : row.state !== "ai" && row.shown === null
+        ? "empty"
+        : "plain";
   const text =
     row.state === "cleared"
       ? row.drafted
@@ -694,12 +689,12 @@ function DraftRow({
       : `${row.label}, ${text}`;
   const link = row.source;
   return (
-    <DraftCard tinted={row.state === "ai"}>
+    <DraftCard>
       <View style={styles.head}>
         <HumText type="body" color={colors.textPrimary} style={styles.label}>
           {row.label}
         </HumText>
-        {row.state === "ai" ? <AiChip label={copy.aiChip} /> : null}
+        {row.state === "ai" ? <AiMark label={copy.aiChip} /> : null}
         {row.state === "no_support" && row.decidedBy === null ? (
           <Tag label={copy.noSupportChip} />
         ) : null}
