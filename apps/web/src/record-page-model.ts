@@ -1,7 +1,6 @@
 import {
   type ChecklistState,
   checkList,
-  isLocked,
   type Readiness,
   readinessCheckLabels,
   type StartReadiness,
@@ -10,7 +9,7 @@ import {
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { recordPageCopy as words } from "./record-page-copy.ts";
-import type { MoveOption, WorkOrderView } from "./work-orders-model.ts";
+import type { MoveOption } from "./work-orders-model.ts";
 
 type RecordKind = "workOrder" | "asset";
 
@@ -196,7 +195,6 @@ export interface LeadBlock {
   sentence: string;
   button: LeadButton | null;
   blockedReason: string | null;
-  lifted: boolean;
 }
 
 function leadButtonOf(
@@ -231,8 +229,17 @@ export function leadBlockOf(
     sentence,
     button,
     blockedReason: button === "startBlocked" ? blockedReasonOf(lead) : null,
-    lifted: lead.kind === "inProgress" && myTimer?.running === true,
   };
+}
+
+/** What the `Next step` row shows of the person's running timer. */
+export function leadTimerOf(
+  row: LeadBlock | null,
+  timer: { runningFor: string | null; canStop: boolean } | null,
+): { runningFor: string; canStop: boolean } | null {
+  return row && timer?.runningFor
+    ? { runningFor: timer.runningFor, canStop: timer.canStop }
+    : null;
 }
 
 export function blockedReasonOf(lead: LeadState): string | null {
@@ -331,25 +338,6 @@ export function stripColumnsOf({
 
 export type OpenedFrom = "list" | "elsewhere";
 
-export function crumbOf({
-  from,
-  view,
-  counts,
-  status,
-}: {
-  from: OpenedFrom;
-  view: WorkOrderView;
-  counts: Record<WorkOrderView, number>;
-  status: WorkOrderStatus;
-}): { view: WorkOrderView; label: string } {
-  const shown: WorkOrderView =
-    from === "list" ? view : isLocked(status) ? "closed" : "open";
-  return {
-    view: shown,
-    label: words.crumbView(words.views[shown], counts[shown]),
-  };
-}
-
 /**
  * Whether Hum settled a late entry on the open work order since the last look.
  * An accept can reopen it after its page was read, so the page reads it again.
@@ -361,16 +349,133 @@ export function lateSettled(
   return was?.id === now.id && now.open < was.open;
 }
 
+/**
+ * The rows on show either side of a record. `all` is the same list with its
+ * folded rows, so a record in a folded group still has neighbours.
+ */
 export function pagerOf(
   rows: readonly { id: string }[],
   id: string,
   from: OpenedFrom,
+  all: readonly { id: string }[] = rows,
 ): { prev: string | null; next: string | null } | null {
   if (from !== "list") return null;
-  const at = rows.findIndex((row) => row.id === id);
+  const at = all.findIndex((row) => row.id === id);
   if (at < 0) return null;
+  const visible = new Set(rows.map((row) => row.id));
+  const shown = (row: { id: string }) => visible.has(row.id);
   return {
-    prev: rows[at - 1]?.id ?? null,
-    next: rows[at + 1]?.id ?? null,
+    prev: all.slice(0, at).findLast(shown)?.id ?? null,
+    next: all.slice(at + 1).find(shown)?.id ?? null,
   };
+}
+
+export type RecordSection =
+  | "problem"
+  | "checks"
+  | "nextStep"
+  | "machine"
+  | "checklist"
+  | "parts"
+  | "details"
+  | "plan"
+  | "bin"
+  | "time"
+  | "closeOut"
+  | "cost"
+  | "documents"
+  | "media";
+
+/** The order of a work order's panels, by what the job needs next. */
+export function recordSectionsOf({
+  status,
+  closing,
+  checks,
+  unmet,
+}: {
+  status: WorkOrderStatus;
+  closing: boolean;
+  /** How many readiness checks apply. */
+  checks: number;
+  unmet: number;
+}): readonly RecordSection[] {
+  if (closing) return ["closeOut", "checklist", "machine", "details"];
+  const work = ["machine", "checklist", "parts", "details"] as const;
+  const rest = ["plan", "bin", "time"] as const;
+  const end = ["documents", "media"] as const;
+  if (status === "complete" || status === "closed")
+    return [
+      "nextStep",
+      "closeOut",
+      "cost",
+      "problem",
+      ...work,
+      "checks",
+      ...rest,
+      ...end,
+    ];
+  const last = [...rest, "closeOut", "cost", ...end] as const;
+  if (status === "cancelled") return ["problem", ...work, "checks", ...last];
+  if (status === "in_progress" || status === "on_hold") {
+    const lead =
+      status === "on_hold"
+        ? (["problem"] as const)
+        : (["problem", "nextStep"] as const);
+    return unmet > 0
+      ? [...lead, "checks", ...work, ...last]
+      : [...lead, ...work, "checks", ...last];
+  }
+  return checks > 0
+    ? ["problem", "checks", ...work, ...last]
+    : ["problem", "nextStep", "checks", ...work, ...last];
+}
+
+/** The machine's latest finished work order, from the ones already loaded. */
+export function lastOrderOn<
+  T extends {
+    id: string;
+    asset_id: string | null;
+    status: WorkOrderStatus;
+    status_since: string;
+  },
+>(orders: readonly T[], order: Pick<T, "id" | "asset_id">): T | null {
+  if (order.asset_id === null) return null;
+  let last: T | null = null;
+  for (const other of orders) {
+    if (
+      other.id === order.id ||
+      other.asset_id !== order.asset_id ||
+      (other.status !== "complete" && other.status !== "closed")
+    )
+      continue;
+    if (
+      last === null ||
+      Date.parse(other.status_since) > Date.parse(last.status_since)
+    )
+      last = other;
+  }
+  return last;
+}
+
+/** The one check that may be the filled button: the first a person can mark. */
+export function firstToMark<T extends { action: "mark" | "unmark" | null }>(
+  rows: readonly T[],
+  startIsFilled: boolean,
+): T | null {
+  return startIsFilled
+    ? null
+    : (rows.find((row) => row.action === "mark") ?? null);
+}
+
+/** The step whose answer is open: the one chosen, else the next without a result. */
+export function stepToAnswer(
+  rows: readonly { id: string; result: unknown }[],
+  chosen: string | null,
+): string | null {
+  const from = Math.max(
+    0,
+    rows.findIndex((row) => row.id === chosen),
+  );
+  const open = (row: { result: unknown }) => !row.result;
+  return (rows.slice(from).find(open) ?? rows.find(open))?.id ?? null;
 }

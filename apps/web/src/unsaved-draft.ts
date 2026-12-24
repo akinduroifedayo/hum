@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import type { FormState } from "./requests-model.ts";
 
 /** Typing on a record page that is lost when another record opens over it. */
-export type UnsavedDraft = "close-out" | "report";
+export type UnsavedDraft = "close-out" | "record" | "report";
 
 const held = new Map<symbol, UnsavedDraft>();
 
@@ -26,6 +26,32 @@ export function useUnsavedDraft(draft: UnsavedDraft, dirty: boolean): void {
   useEffect(() => (dirty ? holdDraft(draft) : undefined), [draft, dirty]);
 }
 
+const windows = new Set<symbol>();
+
+/**
+ * Notices typing in the form of a window open over the page, until the
+ * returned release runs. A search box in a window has no form.
+ */
+export function holdWindow(dialog: EventTarget | null): () => void {
+  const key = Symbol("window");
+  const typed = ({ target }: Event) => {
+    if ((target as Element).closest("form")) windows.add(key);
+  };
+  dialog?.addEventListener("input", typed);
+  return () => {
+    dialog?.removeEventListener("input", typed);
+    windows.delete(key);
+  };
+}
+
+/**
+ * Whether a window over the page holds typing. The page behind it is out of
+ * reach, so only the browser's own Back, Forward or reload can drop it.
+ */
+export function typedInWindow(): boolean {
+  return windows.size > 0;
+}
+
 /** Whether a problem report holds anything the person added and hasn't sent. */
 export function isReportDirty(form: FormState): boolean {
   if (form.kind === "sent") return false;
@@ -40,7 +66,7 @@ export function isReportDirty(form: FormState): boolean {
 
 /** The leave dialog's sentence for the draft that would be lost. */
 export function draftLeaveIntro(draft: UnsavedDraft): string {
-  return draft === "close-out"
-    ? t("web.leave-guard.draft.close-out")
-    : t("web.leave-guard.draft.report");
+  if (draft === "close-out") return t("web.leave-guard.draft.close-out");
+  if (draft === "record") return t("web.orderPage.leaveTyping");
+  return t("web.leave-guard.draft.report");
 }

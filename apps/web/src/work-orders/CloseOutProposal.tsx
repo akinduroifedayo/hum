@@ -23,12 +23,14 @@ import {
   choosePick,
   draftOfCloseOut,
   pickChoices,
+  quantityWaits,
   removePartRow,
   toggleNoParts,
   typeOther,
   valuesOfDraft,
 } from "../close-out-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { useUnsavedDraft } from "../unsaved-draft.ts";
 
 const words = closeOutCopy.draft;
 
@@ -302,6 +304,12 @@ function RowEditor({
       : field === "parts_used"
         ? valuesOfDraft(working).parts_used
         : valuesOfDraft(working)[field];
+
+  const [opened] = useState(() => JSON.stringify(value()));
+  useUnsavedDraft(
+    "close-out",
+    quantityWaits(working) || JSON.stringify(value()) !== opened,
+  );
 
   const done = () => {
     const v = value();

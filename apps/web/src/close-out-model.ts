@@ -212,11 +212,18 @@ export function closeOutChanges(
   return out;
 }
 
+/** Whether a quantity is typed for a part with no name yet: not an answer. */
+export const quantityWaits = (draft: CloseOutDraft): boolean =>
+  draft.parts.some((p) => p.name.trim() === "" && p.quantity !== "1");
+
 export function isCloseOutDirty(
   saved: CloseOutValues | null,
   draft: CloseOutDraft,
 ): boolean {
-  return Object.keys(closeOutChanges(saved, valuesOfDraft(draft))).length > 0;
+  return (
+    quantityWaits(draft) ||
+    Object.keys(closeOutChanges(saved, valuesOfDraft(draft))).length > 0
+  );
 }
 
 // What the section shows.

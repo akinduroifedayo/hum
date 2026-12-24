@@ -42,7 +42,8 @@ export interface WorkOrders {
   list: ListState;
   details: Readonly<Record<string, DetailState>>;
   reload: () => void;
-  loadDetail: (id: string) => void;
+  /** Answers once the read is over, whether or not it worked. */
+  loadDetail: (id: string) => Promise<void>;
   create: (
     input: CreateWorkOrder,
   ) => Promise<WorkOrdersResult<WorkOrderDetail>>;
@@ -216,7 +217,7 @@ export function useWorkOrders({
       setDetails((was) =>
         was[id] ? was : { ...was, [id]: { kind: "loading" } },
       );
-      void api.detail(id).then((result) => settle(id, result, asked));
+      return api.detail(id).then((result) => settle(id, result, asked));
     },
     [api, siteId, settle],
   );

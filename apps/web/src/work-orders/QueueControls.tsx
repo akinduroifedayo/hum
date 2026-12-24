@@ -188,6 +188,49 @@ export function QueueLayout({
   );
 }
 
+export function OrderGroupMenu({
+  display,
+  onDisplay,
+}: {
+  display: OrderDisplay;
+  onDisplay: (display: OrderDisplay) => void;
+}) {
+  const group = (value: OrderGroup | null) =>
+    onDisplay({ ...display, group: value, folded: [] });
+  const name = t("web.workQueue.group");
+  return (
+    <ChipMenu
+      name={name}
+      label={
+        display.group
+          ? t("web.workQueue.grouped", {
+              field: words.columns[display.group],
+            })
+          : name
+      }
+      active={display.group !== null}
+      onClear={() => group(null)}
+      choice="single"
+    >
+      <ChipMenuRows selected={[display.group ?? "flat"]}>
+        <MenuOption
+          id="flat"
+          label={t("web.workQueue.ungroup")}
+          onPick={() => group(null)}
+        />
+        {orderGroups.map((key) => (
+          <MenuOption
+            key={key}
+            id={key}
+            label={words.columns[key]}
+            onPick={() => group(key)}
+          />
+        ))}
+      </ChipMenuRows>
+    </ChipMenu>
+  );
+}
+
 export function OrderColumns({
   display,
   onDisplay,
@@ -199,41 +242,10 @@ export function OrderColumns({
   filters: QueueFilters;
   change: (filters: QueueFilters) => void;
 }) {
-  const group = (value: OrderGroup | null) =>
-    onDisplay({ ...display, group: value, folded: [] });
-  const name = t("web.workQueue.group");
   const columns = t("web.workQueue.columns");
   return (
     <div className="wo-display">
-      <ChipMenu
-        name={name}
-        label={
-          display.group
-            ? t("web.workQueue.grouped", {
-                field: words.columns[display.group],
-              })
-            : name
-        }
-        active={display.group !== null}
-        onClear={() => group(null)}
-        choice="single"
-      >
-        <ChipMenuRows selected={[display.group ?? "flat"]}>
-          <MenuOption
-            id="flat"
-            label={t("web.workQueue.ungroup")}
-            onPick={() => group(null)}
-          />
-          {orderGroups.map((key) => (
-            <MenuOption
-              key={key}
-              id={key}
-              label={words.columns[key]}
-              onPick={() => group(key)}
-            />
-          ))}
-        </ChipMenuRows>
-      </ChipMenu>
+      <OrderGroupMenu display={display} onDisplay={onDisplay} />
       <ChipMenu
         name={columns}
         label={columns}

@@ -75,7 +75,6 @@ export const workOrdersCopy = {
   emptyClosedTitle: t("web.work-orders-copy.workOrdersCopy.emptyClosedTitle"),
   emptyClosedBody: t("web.work-orders-copy.workOrdersCopy.emptyClosedBody"),
   loading: t("web.work-orders-copy.workOrdersCopy.loading"),
-  noReadTitle: t("web.work-orders-copy.workOrdersCopy.noReadTitle"),
   noReadBody: (site: string) =>
     t("web.work-orders-copy.workOrdersCopy.noReadBody", { site }),
   loadFailedTitle: t("web.work-orders-copy.workOrdersCopy.loadFailedTitle"),
@@ -211,7 +210,6 @@ export const workOrdersCopy = {
   location: t("web.work-orders-copy.workOrdersCopy.location"),
   none: "—",
   details: t("web.work-orders-copy.workOrdersCopy.details"),
-  railTabs: t("web.work-orders-copy.workOrdersCopy.railTabs"),
   activity: t("web.work-orders-copy.workOrdersCopy.activity"),
   activityCount: (n: number | null) =>
     n === null

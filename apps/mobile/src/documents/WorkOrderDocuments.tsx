@@ -8,7 +8,7 @@ import {
   technicalFileMatches,
   type WorkOrderDocuments,
 } from "@hum/session";
-import { iconSize, radius, spacing } from "@hum/tokens";
+import { iconSize, nativeType, phoneSizes, radius, spacing } from "@hum/tokens";
 import {
   type ReactNode,
   useCallback,
@@ -23,12 +23,14 @@ import {
   ScrollView,
   StyleSheet,
   Switch,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Section } from "../asset-types/ui";
 import { switchLook } from "../primitives.ts";
 import { Icon } from "../shell/icons";
+import { screenMargin, wholeWordScale } from "../shell/layout.ts";
 import { SkeletonBars } from "../shell/states";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
 import { Banner, PageTitle, useArrivalFocus } from "../sites/ui";
@@ -117,7 +119,8 @@ export function WorkOrderDocumentsEntry({
   status: string;
 }) {
   const access = useDocumentsAccess();
-  const { colors, reduceMotion } = useShell();
+  const { colors, platform, reduceMotion } = useShell();
+  const { width } = useWindowDimensions();
   const saved = useSavedDocuments(workOrderId);
   const [answer, setAnswer] = useState<WorkOrderDocuments | null>(null);
   const [failed, setFailed] = useState(false);
@@ -350,6 +353,15 @@ export function WorkOrderDocumentsEntry({
     setRoutes([{ kind: "list" }]);
     void refresh();
   };
+  // Both lines stop at one size, so neither splits its longest word.
+  const entryScale = wholeWordScale(
+    copy.entry,
+    nativeType[platform]["body-large"].size,
+    width -
+      // On each side: the page margin, the panel's outline and its padding.
+      (screenMargin + 1 + phoneSizes.panel.padding) * 2 -
+      (iconSize.large + spacing.md) * 2,
+  );
 
   return (
     <>
@@ -360,11 +372,20 @@ export function WorkOrderDocumentsEntry({
         >
           <Lane icon="document-file" />
           <View style={styles.entryWords}>
-            <HumText type="body-large" color={colors.textPrimary}>
+            <HumText
+              type="body-large"
+              maxScale={entryScale}
+              color={colors.textPrimary}
+            >
               {copy.entry}
             </HumText>
             {detail ? (
-              <HumText type="body" tabular color={colors.textSecondary}>
+              <HumText
+                type="body"
+                tabular
+                maxScale={entryScale}
+                color={colors.textSecondary}
+              >
                 {detail}
               </HumText>
             ) : null}

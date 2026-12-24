@@ -1451,3 +1451,108 @@ button.audit-activity-more {
     animation: audit-fade var(--duration-popover) linear;
   }
 }
+/* From the keyboard it is instant, reduced motion or not. */
+.audit-rail.is-overlay[data-instant] {
+  animation: none;
+}
+
+/* The three latest lines, without the filter, day headings or icons. */
+
+.audit-activity-head[data-short],
+.audit-activity-head[data-short]
+  ~ .activity-group
+  :is(.audit-activity-icon, .comment-avatar, .comment-meta:empty),
+.audit-activity-head[data-short]
+  ~ .activity-group
+  li.audit-activity-entry:has(+ li)::before {
+  display: none;
+}
+
+.audit-activity-head[data-short] ~ .activity-group {
+  margin: 0 0 12px;
+}
+
+.audit-activity-head[data-short] ~ .activity-group > h3 {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+
+.audit-activity-head[data-short] ~ .activity-group .audit-activity {
+  gap: 12px;
+}
+
+.audit-activity-head[data-short] ~ .activity-group li {
+  display: block;
+  min-height: 0;
+  padding: 0;
+}
+
+.audit-activity-head[data-short]
+  ~ .activity-group
+  :is(.audit-activity-body, .audit-wasnow) {
+  gap: 0;
+  margin: 0;
+}
+
+.nq-activity :is(.audit-activity-title, .comment-title) {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 19px;
+}
+
+.nq-activity .comment-title {
+  justify-content: flex-start;
+}
+
+.nq-activity .activity-record.is-change {
+  display: -webkit-box;
+  overflow: hidden;
+  font-weight: 400;
+  line-height: 19px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.nq-activity :is(.audit-activity-meta, .comment-title time) {
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 18px;
+}
+
+.nq-activity .activity-group .comment-row {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+  border: 0;
+}
+
+.nq-activity .hum-btn.comment-actions-trigger {
+  margin-inline-start: auto;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-secondary);
+}
+@media not all and (pointer: coarse) {
+  .nq-activity .hum-btn.comment-actions-trigger {
+    width: 24px;
+    min-width: 24px;
+    height: 24px;
+    min-height: 24px;
+    margin-block: -3px;
+  }
+}
+
+.nq-activity .activity-group .comment-text {
+  margin: 2px 0 0;
+}
+
+.nq-activity .comment-compose {
+  position: static;
+  margin-top: 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+}

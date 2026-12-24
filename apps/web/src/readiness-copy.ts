@@ -2,10 +2,7 @@ import { t } from "@hum/i18n/web";
 /** Words for readiness on the work order page (#159). Never a status, and never "Blocked". */
 export const readinessCopy = {
   heading: t("web.readiness-copy.readinessCopy.heading"),
-  ready: t("web.readiness-copy.readinessCopy.ready"),
   notReady: t("web.readiness-copy.readinessCopy.notReady"),
-  notChecked: t("web.readiness-copy.readinessCopy.notChecked"),
-  none: t("web.readiness-copy.readinessCopy.none"),
   met: t("web.readiness-copy.readinessCopy.met"),
   notMet: t("web.readiness-copy.readinessCopy.notMet"),
   metBy: (name: string, role: string, time: string) =>

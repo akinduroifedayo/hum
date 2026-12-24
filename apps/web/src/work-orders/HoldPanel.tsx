@@ -39,7 +39,8 @@ import { TimeCategoryControl } from "./TimeCategoryControl.tsx";
  * `pill={false}` leaves out the On hold pill where the page already shows it
  * (the web record's ID line, #881); standalone panels keep it.
  * The reason leads; Time on hold is a right-aligned readout on its row, and
- * drops under the note below 768 px (#978).
+ * drops under the note below 768 px (#978). Checks not met show once, in the
+ * page's own panel for them.
  */
 export function HoldPanel({
   panel,
@@ -76,14 +77,6 @@ export function HoldPanel({
           <span className="wo-mono-reading">{panel.duration}</span>
         </span>
       </div>
-      {panel.unmetSummary ? (
-        <div className="wo-hold-readiness">
-          <span className="wo-hold-readiness-icon" aria-hidden="true">
-            <Icon id="warning" size={14} />
-          </span>
-          <span>{panel.unmetSummary}</span>
-        </div>
-      ) : null}
     </section>
   );
 }
@@ -104,6 +97,7 @@ export function TimeWorkedStrip({
   onAddTime,
   entries,
   startTimerInLead = false,
+  stopTimerInLead = false,
 }: {
   strip: TimeStripView;
   online: boolean;
@@ -116,6 +110,7 @@ export function TimeWorkedStrip({
   /** Each entry's category and its correction (#416, rule 8). */
   entries?: ReactNode;
   startTimerInLead?: boolean;
+  stopTimerInLead?: boolean;
 }) {
   const headingId = useId();
   return (
@@ -153,7 +148,7 @@ export function TimeWorkedStrip({
                   {words.startTimer}
                 </button>
               )
-            ) : strip.myTimer.canStop ? (
+            ) : strip.myTimer.canStop && !stopTimerInLead ? (
               <button
                 type="button"
                 className="hum-btn hum-btn--secondary"

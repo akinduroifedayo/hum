@@ -481,7 +481,10 @@ export function CloseOutEditor({
   const settingFailed = setting.kind === "failed";
 
   return (
-    <section className="co-section" aria-labelledby={`${base}-heading`}>
+    <section
+      className={`co-section${busy || draftBusy !== null ? " is-busy" : ""}`}
+      aria-labelledby={`${base}-heading`}
+    >
       {!online ? <OfflineNote body={words.offlineBody} /> : null}
       <div className="co-head">
         <h2
@@ -587,7 +590,7 @@ export function CloseOutEditor({
 
       {layout.failure ? (
         <>
-          {layout.pickCount ? (
+          {layout.pickCount && !(showErrors && check?.summary) ? (
             <p className="co-count">{layout.pickCount}</p>
           ) : null}
           <div className="co-picks">{pickLists.map(pickField)}</div>
@@ -906,7 +909,12 @@ export function CloseOutSummary({
   const [omittedFollowUp, setOmittedFollowUp] = useState<string | null>(null);
   useUnsavedDraft(
     "close-out",
-    Object.keys(edits).length > 0 || (panel && note.trim() !== ""),
+    Object.keys(edits).length > 0 ||
+      (panel &&
+        (note.trim() !== "" ||
+          (forId !== "" && forId !== candidate?.id) ||
+          reason !== "has_left" ||
+          omittedFollowUp !== null)),
   );
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLHeadingElement>(null);
@@ -1047,7 +1055,10 @@ export function CloseOutSummary({
   };
 
   return (
-    <section className="co-section" aria-labelledby={`${base}-heading`}>
+    <section
+      className={`co-section${busy || draftBusy !== null ? " is-busy" : ""}`}
+      aria-labelledby={`${base}-heading`}
+    >
       <div className="co-head">
         <h2 id={`${base}-heading`} className="hum-type-title-section">
           {words.heading}

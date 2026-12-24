@@ -155,6 +155,8 @@
   scrollbar-width: thin;
 }
 .register .register-tabs button {
+  /* The strip scrolls, so a view's name and count are never cut short. */
+  flex: none;
   height: 46px;
   font: 540 14px var(--font-sans);
   color: var(--text-secondary);
@@ -208,9 +210,12 @@
 .register .wo-list-tools .audit-chip {
   font-weight: 530;
 }
-.register .wo-list-tools .is-active .audit-chip,
+.register .wo-list-tools .is-active :is(.audit-chip, .audit-chip-clear),
 .register .wo-toggle[data-pressed] {
   color: var(--register-key);
+}
+.register .wo-list-tools .is-active .audit-chip,
+.register .wo-toggle[data-pressed] {
   background: var(--register-tint);
 }
 .register .wo-table td,
@@ -412,7 +417,6 @@
     gap: 3px;
   }
   .register .register-tabs button {
-    flex: none;
     height: 58px;
     letter-spacing: -0.02em;
     font-size: 12px;
@@ -715,8 +719,19 @@
   background: var(--register-tint);
 }
 
+/* The tools lie over the row's own button, so a press that just misses one of
+   them does not open the record. */
 .register .wo-table td[data-column="actions"] {
+  position: relative;
+  z-index: 1;
   width: 72px;
+}
+.register .wo-table td[data-column="actions"]::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 100%;
+  width: 8px;
 }
 .wo-row-tools {
   display: flex;
@@ -724,11 +739,9 @@
   gap: 2px;
 }
 .wo-preview-button {
-  position: relative;
-  z-index: 1;
   display: grid;
   place-items: center;
-  min-width: 30px;
+  min-width: 32px;
   min-height: 32px;
   border: 0;
   background: none;
@@ -740,12 +753,18 @@
   background: var(--register-tint);
   color: var(--register-key);
 }
+.wo-preview-button:active {
+  background: var(--bg-tray);
+}
 .wo-preview-button[aria-expanded="true"] svg {
   transform: rotate(180deg);
 }
 .register .wo-table tr[data-preview="true"] td,
 .register .wo-table td.wo-preview-cell {
   background: var(--bg-elevated);
+}
+.register .wo-table tr[data-preview="true"]:has(.wo-row-open:active) td {
+  background: var(--bg-tray);
 }
 .register .wo-table td.wo-preview-cell {
   padding-block: 16px;
@@ -1543,7 +1562,11 @@ button.quick-line:enabled:is(:hover, :focus-visible) {
 /* The chosen one is pressed over its own fill, darker again: its quieter words
    take full ink. */
 .shell
-  :is(.parts-result-btn[aria-current="true"], .inbox-row.is-selected):active {
+  :is(
+    .parts-result-btn[aria-current="true"],
+    .inbox-row.is-selected,
+    .wo-tray.is-beside .wo-card.nq-row.is-selected
+  ):active {
   --text-secondary: var(--text-primary);
   --text-muted: var(--text-primary);
   background-image: linear-gradient(var(--nav-press-bg), var(--nav-press-bg));

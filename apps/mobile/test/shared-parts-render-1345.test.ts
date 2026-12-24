@@ -174,6 +174,29 @@ describe("the action button", () => {
     }
   });
 
+  it("shows a pinned action's words whole: wrapped on Android, held up on iPhone", () => {
+    const label = "Complete checkpoint";
+    const pinned = (platform: NativePlatform) => {
+      const drawn = draw(
+        "shell/bar-actions.tsx",
+        "PinnedAction",
+        { label, dimmed: true, onPress: () => {} },
+        { platform, fontScale: 2, extra: { buttonLook, lockedButton } },
+      );
+      return {
+        press: drawn.parts.find((p) => p.type === "Press")?.props,
+        words: drawn.parts.find((p) => p.props.children === label)?.props,
+      };
+    };
+    const android = pinned("android");
+    assert.ok(android.words);
+    assert.equal(android.words.lines, undefined);
+    assert.equal(android.press?.largeContentTitle, undefined);
+    const iphone = pinned("ios");
+    assert.deepEqual(iphone.words?.lines, { normal: 1, large: 1 });
+    assert.equal(iphone.press?.largeContentTitle, label);
+  });
+
   it("does nothing, with no lock, when it is only disabled", () => {
     const off = button({ disabled: true });
     assert.equal(off.icon, undefined);

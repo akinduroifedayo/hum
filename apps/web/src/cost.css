@@ -535,3 +535,157 @@ a.cost-receipt {
     grid-template-columns: var(--cost-icon-column) minmax(0, 1fr) auto auto;
   }
 }
+
+/* Cost: one row per kind */
+
+.wo-job .cost-empty {
+  padding-block: 0;
+}
+
+.wo-job .cost-section {
+  gap: 0;
+}
+
+.wo-job .cost-readout {
+  gap: 0;
+}
+
+.wo-job .cost-total {
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  padding-bottom: 12px;
+}
+
+.wo-job .cost-total-figure {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.wo-job .cost-total-label {
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.wo-job .cost-bar {
+  display: none;
+}
+
+.wo-job .cost-section .cost-readout[data-columns] .cost-tiles {
+  grid-template-columns: minmax(0, 1fr);
+  margin-inline: calc(-1 * var(--nq-pad));
+}
+
+.wo-job .cost-section .cost-readout[data-columns] .cost-tile {
+  display: grid;
+  grid-template-columns: minmax(0, 180px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 12px;
+  min-height: 42px;
+  padding: 5px var(--nq-pad);
+  border: 0;
+}
+
+.wo-job .cost-section .cost-readout[data-columns] .cost-tile + .cost-tile {
+  border-top: 1px solid var(--border-hairline);
+}
+
+.wo-job button.cost-tile:focus-visible {
+  outline-offset: -2px;
+}
+
+.wo-job .cost-tile[aria-pressed="true"] {
+  background: var(--signal-focus-bg);
+  box-shadow: none;
+}
+
+.wo-job .cost-tile-name {
+  width: auto;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.wo-job .cost-tile-name > svg {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.wo-job .cost-tile-check {
+  margin: 0;
+  color: var(--link-fg);
+}
+
+.wo-job .cost-tile-amount {
+  grid-row: 1;
+  grid-column: 3;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: end;
+}
+
+.wo-job
+  .cost-tile
+  > :is(.cost-detail-line, .cost-tile-detail, .cost-skel-detail) {
+  grid-row: 1;
+  grid-column: 2;
+  justify-content: flex-start;
+  gap: 0 12px;
+}
+
+.wo-job .cost-tile > .cost-skel-amount {
+  grid-row: 1;
+  grid-column: 3;
+}
+
+.wo-job :is(.cost-tile-detail, .cost-tile-share) {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+
+.wo-job .cost-ledger-head {
+  min-height: var(--nq-panel-head);
+  margin: 0;
+  padding-block: 7px;
+}
+
+.wo-job .cost-row {
+  min-height: 42px;
+  padding-block: 8px;
+}
+
+.wo-job .cost-rows[aria-hidden="true"] {
+  border-top: 0;
+}
+
+.wo-job .cost-rows > .cost-row:last-child {
+  border-bottom: 0;
+}
+
+.wo-job :is(.cost-row-title, .cost-row-amount) {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+@media (max-width: 767px) {
+  .wo-job .cost-section .cost-readout[data-columns] .cost-tile {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .wo-job .cost-tile-amount,
+  .wo-job .cost-tile > .cost-skel-amount {
+    grid-column: 2;
+  }
+  .wo-job
+    .cost-tile
+    > :is(.cost-detail-line, .cost-tile-detail, .cost-skel-detail) {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    padding-inline-start: 24px;
+  }
+}
+
+@media (pointer: coarse) {
+  .wo-job .cost-section .cost-readout[data-columns] .cost-tile {
+    min-height: 44px;
+  }
+}

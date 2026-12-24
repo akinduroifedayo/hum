@@ -282,6 +282,41 @@ describe("work-order-hold-model", () => {
     assert.equal(panelFor("r-gone", [crane])?.icon, "hold");
   });
 
+  it("counts the viewer's running timer from when they started it", () => {
+    const viewer = {
+      id: DANA,
+      name: "Dana Reyes",
+      roles: ["Technician"] as Role[],
+    };
+    const at = (now: string, person_id = DANA) =>
+      timeStripOf(
+        {
+          work_order: makeOrder({ status: "in_progress" }),
+          events: [],
+          media: [],
+          holds: [],
+          time: [
+            makeTime({
+              person_id,
+              kind: "start",
+              started_at: "2026-12-06T08:00:00.000Z",
+            }),
+          ],
+          late_time: [],
+          closeout: null,
+          late_closeout: [],
+        },
+        viewer,
+        people,
+        crews,
+        "UTC",
+        now,
+      ).myTimer.runningFor;
+    assert.equal(at("2026-12-06T08:42:30.000Z"), "42 min");
+    assert.equal(at("2026-12-06T09:20:00.000Z"), "1 h 20 min");
+    assert.equal(at("2026-12-06T09:20:00.000Z", MARCO), null);
+  });
+
   it("names running timers that will stop when putting on hold", () => {
     const detail: WorkOrderDetail = {
       work_order: makeOrder({ status: "in_progress" }),
