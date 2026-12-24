@@ -930,9 +930,6 @@
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-sheet);
 }
-.triage-body > .wo-note:not(.is-redline) {
-  background: var(--bg-sheet);
-}
 .triage-request > :is(.wo-plan, .triage-panel) {
   padding: var(--space-lg);
 }
