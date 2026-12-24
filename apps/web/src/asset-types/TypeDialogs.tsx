@@ -198,6 +198,7 @@ export function Modal({
       {/* The browser never submits it itself; handlers need no stop (#969). */}
       <form
         onSubmit={submitInPlace((event) => {
+          if (busy) return;
           flushSync(() => onSubmit(event));
           if (!sent.current) focusFirstWrong(bodyRef.current);
         })}
@@ -269,6 +270,7 @@ export function Primary({
   label,
   busyLabel,
   disabled = false,
+  destructive = false,
 }: {
   busy: boolean;
   online: boolean;
@@ -276,11 +278,13 @@ export function Primary({
   busyLabel: string;
   /** Nothing to send, even with a connection. */
   disabled?: boolean;
+  /** It takes something away for good. */
+  destructive?: boolean;
 }) {
   return (
     <button
       type="submit"
-      className="hum-btn hum-btn--primary"
+      className={`hum-btn ${destructive ? "is-destructive" : "hum-btn--primary"}`}
       aria-busy={busy || undefined}
       aria-disabled={busy || undefined}
       disabled={!online || disabled}
