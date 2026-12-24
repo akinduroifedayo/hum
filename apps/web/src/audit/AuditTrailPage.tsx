@@ -997,7 +997,9 @@ export function AuditTrailPage({
                   <th scope="col" className="audit-col-record">
                     {words.columns.record}
                   </th>
-                  <th scope="col">{words.columns.change}</th>
+                  <th scope="col" className="audit-col-change">
+                    {words.columns.change}
+                  </th>
                   {wideTable ? (
                     <th scope="col" className="audit-col-diff">
                       <span aria-hidden="true">

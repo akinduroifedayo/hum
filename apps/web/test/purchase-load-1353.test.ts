@@ -52,7 +52,10 @@ describe("Purchases that don't load (#1353)", () => {
       "Couldn’t load more purchases.",
     );
     assert.equal(t("web.purchases.recordFailed"), "This purchase didn’t load.");
-    assert.match(live, /missing === "refused" \? w\.denied/);
+    assert.match(
+      live,
+      /missing === "refused" \? t\("web\.report-combined\.problem\.gone"\)/,
+    );
     assert.match(live, /<PurchasesNotLoaded problem=\{failed\}/);
   });
 

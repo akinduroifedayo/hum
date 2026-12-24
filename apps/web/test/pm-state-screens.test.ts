@@ -55,9 +55,11 @@ const { PmOrderFlag, PmRefusalNote, PmStateNotes, SwitchDialog } = await import(
 const { PmsPage } = await import("../src/pms/PmScreens.tsx");
 
 const none = () => undefined;
+/** What the page shows; the spoken copy of a · line is left out. */
 const words = (html: string) =>
   html
     .replace(/<svg.*?<\/svg>/gs, "")
+    .replace(/<span class="sr-only sr-spoken">[^<]*<\/span>/g, " ")
     .replace(/<[^>]+>/g, " ")
     .replaceAll("&gt;", ">")
     .replace(/\s+/g, " ")

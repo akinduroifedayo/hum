@@ -145,9 +145,16 @@ export function shouldResetPurchasesOnNav(
 
 export type PurchaseProblem = "failed" | "refused";
 
+const answerStatus = (error: Failure<null>) =>
+  error && "status" in error ? error.status : 0;
+
+/** Signed out, or no role that reads purchases: no other purchase may show. */
+export const refusesEveryPurchase = (error: Failure<null>) =>
+  [401, 403].includes(answerStatus(error));
+
 /** Refused means the reader may no longer see it, so what was loaded goes. */
 export function purchaseProblem(error: Failure<null>): PurchaseProblem {
-  const status = error && "status" in error ? error.status : 0;
+  const status = answerStatus(error);
   return status >= 400 && status < 500 && status !== 408 && status !== 429
     ? "refused"
     : "failed";

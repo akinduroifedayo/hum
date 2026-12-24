@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
 import { describe, it } from "node:test";
 import ts from "typescript";
+import { cssRules } from "./css-rules.ts";
 
 // A row's markup (#1353): a row that cuts long words carries them whole, and a
 // column that leaves stays in the row's name.
@@ -59,6 +60,7 @@ const { PurchaseRowLines, purchaseRowTitle } = await import(
 );
 const { FilterFold } = await import("../src/shell/FilterFold.tsx");
 const { AssetRowView } = await import("../src/locations/AssetPage.tsx");
+const { InlineChange } = await import("../src/audit/AuditEntry.tsx");
 const { readRouteRow } = await import("@hum/session");
 const { SITE, pmRow, timeZone } = await import("./pm-meter-519-samples.ts");
 const { LINE, routePm, stopBody } = await import("./routes-522-samples.ts");
@@ -74,7 +76,7 @@ const read = <T>(value: T | null) => ({
 
 const pm = pmRow({ title: "Change the compressor oil and both filters" });
 
-const pmList = (routes: unknown[] = []) =>
+const pmList = (routes: unknown[] = [], rows = [pm]) =>
   renderToStaticMarkup(
     createElement(PmsPage, {
       pms: {
@@ -95,7 +97,7 @@ const pmList = (routes: unknown[] = []) =>
         setKind: noop,
         openNewRoute: noop,
         pmId: "",
-        list: read([pm]),
+        list: read(rows),
         routes: read(routes),
         detail: read(null),
         versions: read(null),
@@ -128,6 +130,7 @@ const purchase = {
   total: "84.00 USD",
   status: "pending" as const,
   bin: "A-04",
+  part: "Conveyor bearing",
   item: "Conveyor bearing · 2 each",
 };
 const purchaseRow = (kind = "request") =>
@@ -159,12 +162,79 @@ const assetRow = () =>
     } as any),
   );
 
+const auditLine = (more = 0) =>
+  renderToStaticMarkup(
+    createElement(InlineChange, {
+      entry: {
+        kind: "PMs",
+        fields: [
+          { name: "Next due", before: "2026-12-25", after: "2027-01-24" },
+          ...["Lead days", "Crew"]
+            .slice(0, more)
+            .map((name) => ({ name, before: null, after: "1" })),
+        ],
+        // biome-ignore lint/suspicious/noExplicitAny: only the fields a line reads
+      } as any,
+    }),
+  );
+
 const openButton = (html: string) =>
   html.match(/<button[^>]*class="pm-row-open"[^>]*>/)?.[0] ?? "";
+
+/** What each child of the first element with this class shows, in order. */
+function shown(html: string, className: string): string[] {
+  const from = html.search(new RegExp(`<span class="${className}"`));
+  assert.notEqual(from, -1, className);
+  const parts: string[] = [];
+  let depth = 0;
+  let hidden = 0;
+  for (const [, tag, text] of html.slice(from).matchAll(/(<[^>]+>)|([^<]+)/g)) {
+    if (tag?.startsWith("</")) {
+      if (depth === hidden) hidden = 0;
+      if (--depth === 0) break;
+    } else if (tag) {
+      if (++depth === 2) parts.push("");
+      if (tag.includes("sr-only")) hidden = depth;
+    } else if (!hidden) {
+      if (depth === 1) parts.push(text ?? "");
+      else parts.push((parts.pop() ?? "") + (text ?? ""));
+    }
+  }
+  return parts;
+}
 
 describe("register rows", () => {
   it("gives a PM row its whole title", () => {
     assert.match(openButton(pmList()), new RegExp(`title="${pm.title}`));
+  });
+
+  it("gives a PM row its whole title without a mouse", () => {
+    const row = pmList().match(
+      /<button[^>]*class="pm-row-open"[\s\S]*?<\/button>/,
+    )?.[0];
+    assert.ok(row);
+    assert.ok(row.includes(`<span class="pm-row-title">${pm.title}</span>`));
+    assert.doesNotMatch(row, /aria-label=/);
+  });
+
+  it("keeps each of a PM's notes whole", () => {
+    const paused = pmRow({
+      asset_state: "out_of_service",
+      state: "paused",
+      switched_off: true,
+    });
+    assert.deepEqual(shown(pmList([], [paused]), "pm-row-notes"), [
+      "Out of service",
+      " · Imported switched off for review",
+    ]);
+  });
+
+  it("says what a PM search finds in words that fit a phone", () => {
+    const search = pmList().match(
+      /<label class="tray-filter pm-search">.*?<\/label>/,
+    )?.[0];
+    assert.match(search ?? "", /placeholder="Search PMs"/);
+    assert.match(search ?? "", /sr-only">Search PMs and routes</);
   });
 
   it("keeps a PM's interval and last outcome in its name when the columns leave", () => {
@@ -191,7 +261,11 @@ describe("register rows", () => {
       on,
       /<span class="parts-result-name">Northwind Bearings<\/span><span class="parts-result-avail">84\.00 USD</,
     );
-    assert.match(on, /purchase-item">.*Conveyor bearing · 2 each · A-04</);
+    assert.deepEqual(shown(on, "purchase-item"), [
+      "Conveyor bearing",
+      " · 2 each",
+      " · A-04",
+    ]);
     for (const fact of ["PO-0012", "84.00 USD", purchase.item, "A-04"])
       assert.ok(purchaseRowTitle(purchase)?.includes(fact), fact);
   });
@@ -210,6 +284,21 @@ describe("register rows", () => {
     )?.[0];
     assert.match(button ?? "", /register-type-said">Packer</);
     assert.match(button ?? "", /register-crit-said">Not scored</);
+  });
+
+  it("keeps an audit line's arrow with its new value, apart from the old one", () => {
+    assert.deepEqual(shown(auditLine(), "audit-inline-line"), [
+      "2026-12-25",
+      " → 2027-01-24",
+    ]);
+  });
+
+  it("counts an audit line's other fields apart from their first name", () => {
+    assert.deepEqual(shown(auditLine(2), "audit-inline-more"), [
+      "+2 more fields",
+      " · Lead days",
+    ]);
+    assert.doesNotMatch(auditLine(), /audit-inline-more/);
   });
 
   it("folds filters behind one button that counts them", () => {
@@ -231,4 +320,40 @@ describe("register rows", () => {
   it("has no second filter button on a phone's PM list", () => {
     assert.doesNotMatch(pmList(), /route-filter-toggle/);
   });
+});
+
+describe("a register row's small facts", () => {
+  const rules = ["assets", "audit", "parts-catalogue", "routes"].flatMap(
+    (sheet) => cssRules(readFileSync(new URL(`${sheet}.css`, src), "utf8")),
+  );
+  const style = (line: string) =>
+    Object.fromEntries(
+      rules
+        .filter((rule) => rule.selectors.some((one) => one.endsWith(line)))
+        .flatMap((rule) => rule.declarations),
+    );
+
+  // A line one row high that wraps: what doesn't fit goes to the next line, out
+  // of sight. The filler as high as the line lets the first fact wrap too.
+  for (const [what, line] of [
+    ["an asset's children", ".asset-register .asset-child-meta"],
+    [
+      "a person's role and an audit line's other fields",
+      ":is(.audit-who > .audit-muted, .audit-inline-more)",
+    ],
+    [
+      "a part's bin and a purchase's part, amount and bin",
+      ":is(.parts-result-bin, .purchase-item)",
+    ],
+    ["a PM's notes", ".pm-row:not(.route-row) .pm-row-notes"],
+  ] as const)
+    it(`shows each whole or not at all: ${what}`, () => {
+      const drawn = style(line);
+      assert.equal(drawn["flex-wrap"], "wrap");
+      assert.equal(drawn.height, "18px");
+      const filler = line.includes("parts-result-bin")
+        ? ".parts-result-bin::before"
+        : `${line}::before`;
+      assert.equal(style(filler).height, "100%");
+    });
 });

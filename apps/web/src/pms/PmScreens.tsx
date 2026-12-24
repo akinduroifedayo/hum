@@ -353,6 +353,7 @@ function PmRegister({ pms, siteName, timeZone, onOpenWorkOrder }: PageProps) {
   const reset = () => {
     pms.setQuery("");
     pms.setFilter("all");
+    pms.setKind("all");
   };
   // A list that didn't load is not an empty one.
   const [folded, setFolded] = useState<Set<string>>(() => new Set());
@@ -442,7 +443,7 @@ function PmRegister({ pms, siteName, timeZone, onOpenWorkOrder }: PageProps) {
             <input
               type="search"
               className="hum-input"
-              placeholder={t("web.routes.search")}
+              placeholder={t("web.pms.search")}
               value={pms.query}
               onChange={(e) => {
                 setFolded(new Set());
@@ -757,7 +758,11 @@ function PmRow({
           <span className="pm-row-title">{pm.title}</span>
           {pm.code ? <span className="hum-tag-id">{pm.code}</span> : null}
           {notes.length ? (
-            <span className="pm-row-notes">{notes.join(" · ")}</span>
+            <span className="pm-row-notes">
+              {notes.map((note, i) => (
+                <span key={note}>{i ? ` · ${note}` : note}</span>
+              ))}
+            </span>
           ) : null}
           <span className="pm-row-interval-line">{pmIntervalText(pm)}</span>
           <span className="sr-only pm-row-last-said">

@@ -357,21 +357,6 @@
 .audit-col-when {
   width: 56px;
 }
-.audit-col-who {
-  width: min(17%, 176px);
-}
-.audit-col-record {
-  width: min(27%, 340px);
-}
-.audit-col-diff {
-  width: min(25%, 250px);
-}
-.audit-ledger.is-narrow .audit-col-who {
-  width: 140px;
-}
-.audit-ledger.is-narrow .audit-col-record {
-  width: 180px;
-}
 .audit-ledger .audit-day th {
   height: 30px;
   padding: var(--space-md) var(--space-sm) var(--space-unit);
@@ -1560,10 +1545,21 @@ button.audit-activity-more {
   width: 72px;
 }
 /* Plain shares: a fixed table ignores a width that mixes them with pixels. */
-.audit-sheet
-  .audit-ledger:not(.is-narrow)
-  :is(.audit-col-who, .audit-col-record, .audit-col-diff) {
-  width: 22%;
+.audit-sheet .audit-col-who {
+  width: 19%;
+}
+.audit-sheet .audit-col-record {
+  width: 27%;
+}
+/* Wide enough for the longest change. The value takes what is left. */
+.audit-sheet .audit-ledger:not(.is-narrow) .audit-col-change {
+  width: 220px;
+}
+.audit-sheet .is-narrow .audit-col-who {
+  width: 24%;
+}
+.audit-sheet .is-narrow .audit-col-record {
+  width: 34%;
 }
 .audit-sheet :is(.audit-row, .audit-phone-entry) {
   animation: none;
@@ -1596,25 +1592,51 @@ button.audit-activity-more {
   flex: none;
   flex-wrap: nowrap;
 }
-/* The role, then what else changed, give way before the name and the value. */
-.audit-row .audit-who > .audit-muted {
-  flex-shrink: 9999;
+/* The role, and what else changed, show whole or not at all: words that don't
+   fit beside the name or the value wrap out of sight. */
+.audit-row :is(.audit-who > .audit-muted, .audit-inline-more) {
+  display: flex;
+  flex: 0 9999 auto;
+  flex-wrap: wrap;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  height: 18px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.audit-row :is(.audit-who > .audit-muted, .audit-inline-more)::before {
+  height: 100%;
+  content: "";
 }
 .audit-row .audit-inline {
   flex-direction: row;
-  align-items: baseline;
+  align-items: center;
   gap: var(--space-sm);
 }
 .audit-row .audit-inline-line {
   flex: 0 1 auto;
   min-width: 0;
 }
+/* Where both values don't fit, the new one stays and the old one wraps out of
+   sight above it. */
+.audit-row .audit-inline-line:has(> .audit-inline-was) {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-end;
+  height: 18px;
+  line-height: 18px;
+}
+.audit-row .audit-inline-was {
+  margin-right: 0.25em;
+}
+.audit-row .audit-inline-next {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.audit-row .audit-inline-more > span {
+  white-space: pre;
+}
 .audit-row .audit-inline-more {
-  flex: 0 9999 auto;
-  min-width: 0;
   color: var(--text-secondary);
   font-size: 12.5px;
 }

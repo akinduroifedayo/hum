@@ -806,6 +806,9 @@ p.route-none {
       flex: 0 0 100%;
       width: auto;
     }
+    .pm-table .pm-row:not(.route-row) .pm-row-notes {
+      white-space: normal;
+    }
     .pm-table .pm-row:not(.route-row) .pm-row-open > .pm-row-interval-line {
       flex: 1 1 0;
       width: auto;
@@ -819,6 +822,19 @@ p.route-none {
     }
   }
   @media (min-width: 1000px) {
+    /* Beside the name each note shows whole or wraps out of sight. */
+    .pm-table .pm-row:not(.route-row) .pm-row-notes {
+      display: flex;
+      flex-wrap: wrap;
+      height: 18px;
+    }
+    .pm-table .pm-row:not(.route-row) .pm-row-notes::before {
+      height: 100%;
+      content: "";
+    }
+    .pm-table .pm-row-notes > span {
+      white-space: pre;
+    }
     .pm-table .pm-row:not(.route-row) .pm-row-schedule {
       flex-wrap: nowrap;
     }

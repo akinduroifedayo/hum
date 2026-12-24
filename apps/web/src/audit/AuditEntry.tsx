@@ -228,6 +228,18 @@ export function AuditFields({
   );
 }
 
+/** How many more fields changed, then the first one's name: each shows whole or not at all. */
+function MoreFields({ more }: { more: string | null }) {
+  if (!more) return null;
+  const [count, ...name] = more.split(/(?= · )/);
+  return (
+    <span className="audit-inline-more">
+      <span>{count}</span>
+      <span>{name.join("")}</span>
+    </span>
+  );
+}
+
 /** The table row's one line: `old → new`, the old value muted, then any hidden fields. */
 export function InlineChange({ entry }: { entry: AuditEntryView }) {
   if (entry.ai?.summary)
@@ -254,7 +266,7 @@ export function InlineChange({ entry }: { entry: AuditEntryView }) {
             {after.text}
           </span>
         </span>
-        {more ? <span className="audit-inline-more">{more}</span> : null}
+        <MoreFields more={more} />
       </span>
     );
   return (
@@ -272,21 +284,23 @@ export function InlineChange({ entry }: { entry: AuditEntryView }) {
             {before.text}
           </span>
         )}
-        <span aria-hidden="true">{entry.clash ? " · " : " → "}</span>
-        <span className="sr-only">
-          , {entry.clash ? words.entered : words.now}{" "}
-        </span>
-        {after.empty ? (
-          <span className="audit-empty">{words.empty}</span>
-        ) : (
-          <span
-            className={`audit-inline-now${auditMonoValue(field.name, after.text) ? " is-mono" : ""}`}
-          >
-            {after.text}
+        <span className="audit-inline-next">
+          <span aria-hidden="true">{entry.clash ? " · " : " → "}</span>
+          <span className="sr-only">
+            , {entry.clash ? words.entered : words.now}{" "}
           </span>
-        )}
+          {after.empty ? (
+            <span className="audit-empty">{words.empty}</span>
+          ) : (
+            <span
+              className={`audit-inline-now${auditMonoValue(field.name, after.text) ? " is-mono" : ""}`}
+            >
+              {after.text}
+            </span>
+          )}
+        </span>
       </span>
-      {more ? <span className="audit-inline-more">{more}</span> : null}
+      <MoreFields more={more} />
     </span>
   );
 }

@@ -45,6 +45,7 @@ import {
   purchaseBodyOpen,
   purchaseProblem,
   purchaseRowsOf,
+  refusesEveryPurchase,
   resolvePurchasesPane,
   resolveStockAlert,
   showsUnavailableAlert,
@@ -69,6 +70,8 @@ export interface PurchaseRowFacts {
     | PurchaseRequestRecord["status"]
     | NonNullable<PurchaseRequestRecord["order"]>["status"];
   bin?: string | undefined;
+  part: string | undefined;
+  /** The part, then how much of it. */
   item: string | undefined;
 }
 
@@ -81,7 +84,7 @@ export function PurchaseRowLines({
   kind,
   ...row
 }: PurchaseRowFacts & { kind: "request" | "order" }) {
-  const { code, vendor, total, status, bin, item } = row;
+  const { code, vendor, total, status, bin, part = "", item = "" } = row;
   const state = <PurchaseBadge state={status}>{w[status]}</PurchaseBadge>;
   return (
     <>
@@ -95,7 +98,9 @@ export function PurchaseRowLines({
           {code ? <span className="wo-code">{code}</span> : null}
           {state}
           <span className="purchase-item">
-            {[item, bin].filter(Boolean).join(" · ")}
+            <span>{part}</span>
+            <span>{item.slice(part.length)}</span>
+            {bin ? <span>{part ? ` · ${bin}` : bin}</span> : null}
           </span>
         </span>
       </span>
@@ -281,12 +286,15 @@ export function LivePurchases({
       order.first_part_name,
     ]),
   );
-  // The record this page was opened for. Another row never stands in for it.
+  const wanted =
+    matches.find((candidate) => candidate.id === selected) ?? matches[0];
+  // The record this page was opened for. Until it loads, no other row stands in
+  // for it, and its own row in the list offers none of its actions.
   const missing =
-    recordFailed && open && selected === initialId ? recordFailed : undefined;
-  const row = missing
-    ? undefined
-    : (matches.find((candidate) => candidate.id === selected) ?? matches[0]);
+    selected === initialId || wanted?.id === initialId
+      ? recordFailed
+      : undefined;
+  const row = missing ? undefined : wanted;
   const legacyId =
     legacyOrder ??
     (orders && open && row?.order?.status === "dispatched"
@@ -429,14 +437,21 @@ export function LivePurchases({
         (body) => parsePurchaseResponse(body, site.id, initialId),
       );
       if (abort.signal.aborted) return;
-      setFailed(undefined);
-      setRecordFailed(request.ok ? undefined : purchaseProblem(request.error));
       setRetrying(false);
+      if (!request.ok && refusesEveryPurchase(request.error)) {
+        setRecordFailed(undefined);
+        setFailed("refused");
+        setQueue(undefined);
+        return;
+      }
+      const problem = request.ok ? undefined : purchaseProblem(request.error);
+      setFailed(undefined);
+      setRecordFailed(problem);
       const others = result.value.rows.filter((row) => row.id !== initialId);
       setQueue({
         rows: request.ok
           ? [request.value, ...others]
-          : purchaseProblem(request.error) === "refused"
+          : problem === "refused"
             ? others
             : result.value.rows,
         next: result.value.next,
@@ -776,6 +791,7 @@ export function LivePurchases({
                   vendor: order.vendor_name,
                   total: `${order.total_cost} ${order.currency}`,
                   status: order.status,
+                  part: order.first_part_name,
                   item: order.first_part_name
                     ? purchaseQueueDetail({
                         partName: order.first_part_name,
@@ -821,6 +837,7 @@ export function LivePurchases({
                   total: `${current.terms.total_cost} ${current.terms.currency}`,
                   status: current.status,
                   bin: item.bin_name,
+                  part: item.part_name,
                   item: purchaseQueueDetail({
                     partName: item.part_name,
                     quantity: current.terms.stock_units,
@@ -910,7 +927,7 @@ export function LivePurchases({
               </button>
               <p role="alert">
                 {missing === "refused"
-                  ? w.denied
+                  ? t("web.report-combined.problem.gone")
                   : t("web.purchases.recordFailed")}
               </p>
               <div>
