@@ -1372,10 +1372,6 @@ button.pm-asset-head:hover .pm-asset-name {
 .pm-setup .pm-card > legend {
   width: calc(100% + 2 * var(--space-lg));
 }
-/* An empty or restricted page is its words, with no tile and no scene. */
-:is(.pm-sheet, .pm-list-sheet) :is(.state-plate, .state-tile) {
-  display: none;
-}
 .pm-sheet
   :is(
     .pm-readout,

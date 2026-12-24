@@ -286,6 +286,37 @@ describe("register rows", () => {
     assert.match(button ?? "", /register-crit-said">Not scored</);
   });
 
+  it("says Not scored in words alone in the criticality column", () => {
+    const cell = assetRow().match(
+      /<td class="asset-col-crit">[\s\S]*?<\/td>/,
+    )?.[0];
+    assert.match(cell ?? "", />Not scored</);
+    assert.doesNotMatch(cell ?? "", /<svg/);
+  });
+
+  it("draws no picture on an empty PM list", () => {
+    const empty = pmList([], []);
+    assert.match(empty, /pm-empty/);
+    assert.doesNotMatch(empty, /state-plate|state-tile/);
+  });
+
+  // What a page never shows is left out of it, not drawn and then hidden.
+  it("hides no picture or icon at every width", () => {
+    const hidden = ["assets", "audit", "people", "pms"].flatMap((sheet) =>
+      cssRules(readFileSync(new URL(`${sheet}.css`, src), "utf8"))
+        .filter(
+          (rule) =>
+            rule.within.length === 0 &&
+            rule.declarations.some(
+              ([name, value]) => name === "display" && value === "none",
+            ),
+        )
+        .flatMap((rule) => rule.selectors)
+        .filter((one) => /\bsvg$|state-(plate|tile)|source-tile/.test(one)),
+    );
+    assert.deepEqual(hidden, []);
+  });
+
   it("keeps an audit line's arrow with its new value, apart from the old one", () => {
     assert.deepEqual(shown(auditLine(), "audit-inline-line"), [
       "2026-12-25",
