@@ -1271,7 +1271,7 @@ What an Admin sees when they take everything out of Hum in one file, and when th
 
 It is M6 work and web only. No new tokens. It uses the settings page, *Signed-out, report and contractor pages* and *Sign in & First Run (#49)*. Boards: Paper Cloud file `Hum · M6 Move-in and integrations`, page `#1458 Full export and restore`, boards 1 to 6. Where a board and this text differ, the text wins. All names and numbers are invented.
 
-**Where it is.** `Settings › Full export`, in the `Company` group after `Import`. It covers every site. Only an Admin sees it; on Hum Cloud, only the owner does, and everything below that says Admin means the owner there. A CSV of one page stays where it is, under *Background export*.
+**Where it is.** `Settings › Full export`, in the `Company` group after `Import`. It covers every site, so in this section Admin means a company-level Admin (`Admin · all sites`): a person sees only the sites they belong to (Foundation rule 7), and this file holds them all. A site’s own Admin doesn’t see it. On Hum Cloud only the owner does, and Admin here means the owner. A CSV of one page stays where it is, under *Background export*.
 
 **The page (board 1).** `Full export` / `All of Northfield Foods in one file that is yours to keep, across every site.` Then, `16px` apart:
 
@@ -1293,7 +1293,7 @@ It is M6 work and web only. No new tokens. It uses the settings page, *Signed-ou
 - **Starting** needs no dialog, because it changes nothing in Hum. The button works for a moment, then the panel changes in place and focus goes to its title.
 - **One at a time.** While one is built there is no second button, for any Admin. If two press at once, both see the same one being built.
 - **An earlier file keeps its own day.** Making a new one doesn't remove a file that is still kept. It moves to `Earlier exports` with `Download` until its day ends.
-- **How it is told.** The Admin who started it gets the toast `The full export is ready`, with `Open`, wherever they are in Hum, and an email where mail is set up. The email's link opens this page after sign-in, never the file. With no mail, the sentence reads `Come back to this page when it’s ready.` A failure is told the same way.
+- **How it is told.** The Admin who started it gets the toast `The full export is ready`, with `Open`, wherever they are in Hum, and an email where mail is set up: through the mail service of the site they started it from, or of any other site that has one. The email's link opens this page after sign-in, never the file. With no mail, the sentence reads `Come back to this page when it’s ready.` A failure is told the same way.
 - **The bar** is `4px` in `--link-fg`, over the whole export. The words under it name the kind being written and its count, in place of a percentage. A screen reader hears a change of kind, not every number.
 - **The audit trail** gets a company-wide entry, `Full export made`, with the Admin and its size.
 
@@ -1306,18 +1306,18 @@ It is M6 work and web only. No new tokens. It uses the settings page, *Signed-ou
 
 **Step 1, `Choose the export`.** `The ZIP file that Hum made under Settings › Full export. Nothing is restored until you say so.` A drop area with a dashed `--border-control` outline: `Drop the ZIP file here` and `Choose file`, filled.
 
-- **Uploading.** The file's name, the bar, `Uploading, 1.6 of 4.2 GB` and `Stop`. The line above says `Keep this page open. If the connection drops, Hum carries on where it stopped.` While it is dropped, the words read `Waiting for the connection, 1.6 of 4.2 GB`.
+- **Uploading.** The file's name, the bar, `Uploading, 1.6 of 4.2 GB` and `Stop`. The line above says `Keep this page open. If the connection drops, Hum carries on where it stopped.` While it is dropped, the words read `Waiting for the connection, 1.6 of 4.2 GB`. The file belongs to the browser that sent it. Any other browser starts at the choice, sees nothing of it, and can’t go on with it. A file left there is deleted after 24 hours.
 - **Checking.** The bar's words read `Checking 8,214 files`. Hum checks every checksum here, before anything is restored.
 - **Checked.** `Every file is here and none has changed since the export was made.` One outlined group: the green check and the file's name with `Change`, then `From` (organisation and sites), `Made` (when and by whom), `Holds` (records, files, size) and `Hum` (`Version 1.6. This server runs 1.6`). Then `Continue`.
 
-**Step 2, `Create your admin login`.** `Passwords are never in an export. Choose which Admin you are and set a new one.` `You are` is a select with the Admins in the export who still have access, name and email, with nothing chosen if there is more than one. `New password` follows the invite rules and words. Then `Continue`.
+**Step 2, `Create your admin login`.** `Passwords are never in an export. Choose which Admin you are and set a new one.` `You are` is a select with the company-level Admins in the export who still have access, name and email, with nothing chosen if there is more than one. `New password` follows the invite rules and words. Then `Continue`.
 
 **Step 3, what a restore means (board 5).** The title is the point Hum goes back to, `Hum goes back to 24 Dec, 09:40`, with `That is when this export was made.` Then four points, each an `18px` quiet icon, a name in 600 and a sentence. Nothing is folded away, and there is no box to tick:
 
 | Point | Sentence |
 |---|---|
 | `Work done after that isn’t in it` | `Anything saved in the old Hum since 24 Dec, 09:40 won’t come back. Stop work there before you go on.` |
-| `Phones sign in again and download everything` | `Changes still waiting on a phone are sent again and saved once. Where one differs from what came back, a person chooses. Changes the old Hum had already saved after 09:40 are not on phones to send again.` |
+| `Phones sign in again and download everything` | `Phones look for Hum at the old server’s address, so give this server that address first. Once a phone has everything, changes still waiting on it are sent and saved once. Where one differs from what came back, a person chooses. Changes the old Hum had already saved after 09:40 are not on phones to send again.` |
 | `Everyone sets a new password` | `Work, history and roles are as they were. Passwords and keys were never in the export.` |
 | `Some things come back switched off` | `Webhooks, automation rules, agents and integrations, and invitations. You switch them on afterwards. A restore tells nobody and sends nothing.` |
 
@@ -1354,9 +1354,10 @@ Then `Restore Northfield Foods`, filled and blue, not red: the server is new, so
 | `Agents and integrations, 5` | `Each needs a new key. The old ones don’t work.` | The list, filtered to these | `Off since the restore on 24 Dec`, with `Switch on and issue new key` in place of `Issue new key`. The key is shown once, as always |
 | `Invitations, 3` | `Make a new link for each one. The old links don’t work.` | People, filtered to these | `Invited`, then `Link off since the restore on 24 Dec`, with `Make new link` |
 
-- **`Set up again`**, for what an export never holds: `Mail` (`Type the mail server’s password again. Hum can’t email anyone until then.`; `Mail, 2 sites` when more than one site had it), `Passwords for everyone else, 46` (`With mail set up, each person uses Forgot password. Without it, copy a reset link for each.`) and `AI` (`Enter the provider’s key again. Everything else in Hum works without it.`). A row that didn't apply before the export is absent. A person without a password yet reads `No password since the restore` in People.
+- **`Set up again`**, for what an export never holds: `Mail` (`Type the mail server’s password again. Hum can’t email anyone until then.`; `Mail, 2 sites` when more than one site had it), `Passwords for everyone else, 46` (`With mail set up, each person uses Forgot password. Without it, copy a reset link for each.`) and `AI` (`Enter the provider’s key again. Everything else in Hum works without it.`). A row that didn't apply before the export is absent. `Open` goes to `Mail service`, to People filtered to `No password since the restore`, and to `AI provider setup`. The mail row's count goes down as each site's mail is saved, the passwords row's as each person sets one, and the AI row goes when the key passes its check. A person without a password yet reads `No password since the restore` in People.
+- **Mail comes back off**, with every field filled except the password. Its status line reads `Off since the restore on 24 Dec · Type the password, then save. Invites and password resets use copied links until then.` People, invitations and `Forgot password?` behave as they do with mail off until it is saved.
 - Nothing is switched on from this page, and there is no `Switch all on`: each one is looked at where it lives. A row's count goes down as they are settled, and the row goes at zero.
-- `7 to finish` stands beside `Full export` in the settings menu, counting rows, for every Admin. Under the panels: `Each line goes when it’s settled. What you leave off stays off.` and `Close this list`, outlined, which needs no dialog. After it, or after the last row, the page is *The page* above again.
+- `7 to finish` stands beside `Full export` in the settings menu, counting rows, for every company-level Admin. Under the panels: `Each line goes when it’s settled. What you leave off stays off.` and `Close this list`, outlined, which needs no dialog. After it, or after the last row, the page is *The page* above again.
 - The audit trail is as it was, with one entry added: `Restored from an export`, with the Admin and the point it went back to.
 
 **Focus and motion.** Focus goes to the title when a step, a refusal or the finished page opens, and to the export panel's title after `Make a full export`, `Try again` or `Make a new one`. A change that arrives by itself is announced politely and moves no focus. Steps cross-fade as in *Sign in & First Run (#49)*. The bars grow without a pulse. Rows leave the finished list at once.
@@ -1372,15 +1373,16 @@ Then `Restore Northfield Foods`, filled and blue, not red: the server is new, so
 | Loading | The page's title, then still shapes at the panels' sizes |
 | No connection | The last state stays, under the offline note. `Make a full export`, `Download`, `Restore` and `Continue` can't be pressed. The restore itself runs on the server and goes on |
 | Signed out while the page is open | *Session ended*. The export goes on |
-| Not an Admin | `Full export` is absent from Settings. Its address says the page isn't there |
+| Not a company-level Admin, or on Hum Cloud not the owner | `Full export` is absent from Settings. Its address says the page isn't there |
 | Workspace is read-only (Hum Cloud) | The page works in full: the owner can still take everything out |
 | Long names and 200% text | Titles, names and buttons wrap. The bar's two lines of words stack |
 
 **Phones.** Neither is on the phone apps.
 
 - In first run on a phone, step 1's footer gains a line: `Bringing back an export? Open this server’s address in a browser on a computer.`
-- After a restore each phone shows *Session ended* with this line in place of the 30 days: `Hum was restored from an export. Sign in to Northfield Foods again to carry on.` The amber note about changes waiting stays, and they are sent after signing in. Someone with no password yet uses `Forgot password?`.
-- After signing in, the phone downloads everything, as on a first sign-in. A change that differs from what came back goes to the conflict inbox, as any other.
+- After a restore each phone shows *Session ended* with this line in place of the 30 days: `Hum was restored from an export. Sign in to Northfield Foods again to carry on.` The amber note about changes waiting stays. Someone with no password yet uses `Forgot password?`.
+- After signing in, the phone downloads everything, as on a first sign-in, and only then sends the changes that were waiting. A change that differs from what came back goes to the conflict inbox, as any other.
+- If the new server doesn’t answer at the old address, a phone reads as it does with no connection: it stays signed in, its records can be read and its changes wait on it. Nothing is lost and nothing is sent until the address answers.
 
 **Left out:** a schedule for exports, choosing sites or kinds, a password on the file, a link that opens without signing in, restoring into a Hum in use, stopping a restore, and any message to people that Hum is back.
 
