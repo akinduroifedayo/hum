@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { cssRules } from "./css-rules.ts";
 
 // #821 (X1): a web title block is the eyebrow or ID above, the one Barlow
 // title (26px; the planner's 24px), then the facts under it.
@@ -126,6 +127,35 @@ describe("work order and request title facts (#821)", () => {
     );
     assert.match(page, /<RequestRecord\b/);
     assert.equal(page.match(/<h1\b/g)?.length, 1);
+  });
+
+  it("sets a request's words as text, 16/24, over the shell's title rule", () => {
+    // One class alone loses to `.shell h1`, the look of a page's title.
+    const rules = readdirSync(new URL("../src/", import.meta.url))
+      .filter((name) => name.endsWith(".css"))
+      .flatMap((name) => cssRules(read(name)))
+      .filter(({ within }) => within.length === 0);
+    const weight = (selector: string) =>
+      (selector.match(/\./g)?.length ?? 0) * 10 +
+      (/\bh1$/.test(selector) ? 1 : 0);
+    const winner = (property: string) =>
+      rules
+        .flatMap(({ selectors, declarations }) =>
+          selectors
+            .filter((selector) =>
+              /^(?:h1|\.shell h1|(?:.* )?\.rq-words)$/.test(selector),
+            )
+            .flatMap((selector) =>
+              declarations
+                .filter(([name]) => name === property)
+                .map(([, value]) => ({ value, weight: weight(selector) })),
+            ),
+        )
+        .reduce((best, next) => (next.weight >= best.weight ? next : best))
+        .value;
+    assert.equal(winner("font-size"), "16px");
+    assert.equal(winner("line-height"), "24px");
+    assert.equal(winner("letter-spacing"), "0");
   });
 
   it("keeps the request detail and compact rail keys distinct", () => {

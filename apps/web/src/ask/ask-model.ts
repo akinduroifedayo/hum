@@ -452,7 +452,8 @@ export interface PanelRoom {
 export const PANEL = {
   width: 392,
   height: 620,
-  minWidth: 320,
+  // Under a finger the header is five 44px targets beside the title.
+  minWidth: 352,
   minHeight: 320,
   wide: 640,
 } as const;

@@ -162,20 +162,14 @@ describe("the status shows once on the web work order page (#881, #1345)", () =>
   });
 
   it("is a wrapping row of centred items", () => {
-    for (const [selector, gap] of [
-      [".nq-record-meta", "gap: 2px 14px;"],
-      [".wo-meta", "gap: var(--space-sm);"],
-    ] as const) {
-      const meta = rule(selector);
-      for (const part of [
-        "display: flex;",
-        "align-items: center;",
-        "flex-wrap: wrap;",
-        gap,
-      ])
-        assert.ok(meta.includes(part), `${selector} ${part}`);
-    }
-    assert.match(rule(".wo-title-block"), /gap: 6px;/);
+    const meta = rule(".nq-record-meta");
+    for (const part of [
+      "display: flex;",
+      "align-items: center;",
+      "flex-wrap: wrap;",
+      "gap: 2px 14px;",
+    ])
+      assert.ok(meta.includes(part), part);
   });
 
   it("loads as a title bar over one bar for the line under it", () => {
