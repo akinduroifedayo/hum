@@ -26,6 +26,7 @@ import { onChoice } from "../../segments.ts";
 import { Icon } from "../../shell/Icon.tsx";
 import { SectionLoadFailed, SkeletonLines } from "../../shell/States.tsx";
 import { useLeftCheck } from "../../shell/useLeftCheck.ts";
+import { useSender } from "../../shell/useSender.ts";
 import { statesCopy } from "../../states-copy.ts";
 import type { DeliverableReport } from "./delivery-session.ts";
 import {
@@ -169,6 +170,7 @@ function ScheduleEditor({
   useEffect(() => title.current?.focus(), []);
   const { problems } = readScheduleForm(form);
   const busy = state.busy !== null;
+  const { sends } = useSender(busy);
   const day = useLeftCheck(
     problems.includes("day")
       ? t("web.report-delivery.schedule.dayProblem")
@@ -380,7 +382,10 @@ function ScheduleEditor({
           className="hum-btn hum-btn--secondary"
           disabled={!online || busy || problems.length > 0}
           aria-busy={state.busy === "preview" || undefined}
-          onClick={() => void session.preview()}
+          onClick={(event) => {
+            sends(event.currentTarget);
+            void session.preview();
+          }}
         >
           {t("web.report-delivery.schedule.preview")}
         </button>
@@ -389,7 +394,10 @@ function ScheduleEditor({
           className="hum-btn hum-btn--primary"
           disabled={!online || busy || !canSaveSchedule(state)}
           aria-busy={state.busy === "save" || undefined}
-          onClick={() => void session.save()}
+          onClick={(event) => {
+            sends(event.currentTarget);
+            void session.save();
+          }}
         >
           {t("web.report-delivery.schedule.save")}
         </button>

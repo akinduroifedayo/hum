@@ -190,6 +190,10 @@ function schedule(over: object, busy: "preview" | "save" | null = null) {
     problem: null,
     deliveries: {},
   };
+  const wait = (next: typeof busy) => {
+    state.busy = next;
+    screen.update(props);
+  };
   const session = {
     open: noop,
     leave: noop,
@@ -197,6 +201,8 @@ function schedule(over: object, busy: "preview" | "save" | null = null) {
       state.form = { ...state.form, ...next };
       screen.update(props);
     },
+    preview: () => wait("preview"),
+    save: () => wait("save"),
   };
   const props = {
     online: true,
@@ -206,7 +212,8 @@ function schedule(over: object, busy: "preview" | "save" | null = null) {
     person: owner,
   };
   const screen = form(SchedulePanel, props);
-  return mountPart(screen, "ScheduleEditor", { redraw: true });
+  const editor = mountPart(screen, "ScheduleEditor", { redraw: true });
+  return { ...editor, answered: () => wait(null) };
 }
 
 const AT = "2026-12-22T08:00:00.000Z";
@@ -917,6 +924,32 @@ it("focus goes back to where a save left from, once its answer is in", () => {
   assert.deepEqual(returns("the name", body), ["the name"]);
   assert.deepEqual(returns("the form", body), ["the form"]);
   assert.deepEqual(returns("the name", {}), [], "focus is somewhere else");
+});
+
+it("focus goes back to a schedule's button once its answer is in", () => {
+  for (const words of ["preview", "save"] as const) {
+    const body = {};
+    const page = { activeElement: body as unknown, body };
+    const focused: string[] = [];
+    const from = {
+      isConnected: true,
+      ownerDocument: page,
+      focus: () => focused.push(words),
+      contains: (at: unknown) => at === from,
+    };
+    page.activeElement = from;
+    const editor = schedule({});
+    button(
+      editor.tree(),
+      t(`web.report-delivery.schedule.${words}`),
+    ).props.onClick({ currentTarget: from });
+    assert.equal(working(editor.tree()).length, 1);
+    page.activeElement = body;
+    assert.deepEqual(focused, [], "nothing moves while it waits");
+    editor.answered();
+    editor.tree();
+    assert.deepEqual(focused, [words]);
+  }
 });
 
 it("the activity of a record can be narrowed to one kind", () => {
