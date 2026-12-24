@@ -92,7 +92,14 @@ export const proposalsCopy = {
     t("web.agent-proposals-copy.proposalsCopy.lateNotSaved", { name, agent }),
   lateGone: (name: string, agent: string) =>
     t("web.agent-proposals-copy.proposalsCopy.lateGone", { name, agent }),
-  notUndone: t("web.agent-proposals-copy.proposalsCopy.notUndone"),
+  lateUnsure: (name: string, agent: string) =>
+    t("web.agent-proposals-copy.proposalsCopy.lateUnsure", { name, agent }),
+  undoRefused: (name: string, agent: string) =>
+    t("web.agent-proposals-copy.proposalsCopy.undoRefused", { name, agent }),
+  undoTooLate: (name: string, agent: string) =>
+    t("web.agent-proposals-copy.proposalsCopy.undoTooLate", { name, agent }),
+  undoUnsure: (name: string, agent: string) =>
+    t("web.agent-proposals-copy.proposalsCopy.undoUnsure", { name, agent }),
   keepProposal: t("web.agent-proposals-copy.proposalsCopy.keepProposal"),
   rejectProposal: t("web.agent-proposals-copy.proposalsCopy.rejectProposal"),
   emptyTitle: t("web.agent-proposals-copy.proposalsCopy.emptyTitle"),

@@ -144,6 +144,8 @@ export const triageCopy = {
   failed: t("web.triage-copy.triageCopy.failed"),
   lateNotSaved: (place: string) =>
     t("web.triage-copy.triageCopy.lateNotSaved", { place }),
+  lateUnsure: (place: string) =>
+    t("web.triage-copy.triageCopy.lateUnsure", { place }),
   lateGone: (place: string) =>
     t("web.triage-copy.triageCopy.lateGone", { place }),
   lateRoleChanged: (place: string) =>
