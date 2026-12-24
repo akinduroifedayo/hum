@@ -9,7 +9,7 @@ import {
   pmSwitchLabel,
   pmSwitchOffer,
 } from "@hum/session";
-import { spacing } from "@hum/tokens";
+import { phoneSizes, spacing } from "@hum/tokens";
 import { useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { defaultPmsCopy } from "../asset-types/copy.ts";
@@ -19,10 +19,12 @@ import { readingText } from "../meters/copy.ts";
 import { Icon } from "../shell/icons";
 import type { PmsOpen } from "../shell/pm-trail.ts";
 import { HumText, Press, useShell } from "../shell/ui";
+import { ListRow } from "../work-orders/blocks";
 import type { PmDetail } from "./api.ts";
 import { assetPmsFoot, assetPmsLook } from "./asset-pms-look.ts";
 import { pmCopy } from "./copy.ts";
 import { type PmEntry, pmEntries, statePill } from "./model.ts";
+import { RowNote } from "./PmFacts";
 import { PmSwitchSheet } from "./PmSwitchSheet";
 import type { PhonePms } from "./PmsScreen";
 import {
@@ -192,40 +194,28 @@ export function AssetPmsSection({
                 ? null
                 : pmSwitchOffer(entry.view, data.may, data.online);
               return (
-                <View key={pm.id} style={styles.row}>
-                  <Press
+                <View key={pm.id}>
+                  <ListRow
+                    title={pm.title}
+                    quiet={entry.view.state === "ended"}
+                    under={pm.code ?? undefined}
+                    state={<RowPill pill={pill} />}
                     label={[pm.title, pm.code, pill.label, detail]
                       .filter(Boolean)
                       .join(", ")}
                     onPress={() => open(pm.id)}
-                    style={styles.fill}
                   >
-                    <HumText
-                      type="body-large"
-                      color={colors.textPrimary}
-                      lines={{ normal: 2, large: "wrap" }}
-                    >
-                      {pm.title}
-                    </HumText>
-                    <View style={styles.pills}>
-                      {pm.code ? (
-                        <HumText type="meta" mono color={colors.textSecondary}>
-                          {pm.code}
-                        </HumText>
-                      ) : null}
-                      <RowPill pill={pill} />
-                    </View>
-                    <HumText type="body" color={colors.textSecondary}>
-                      {detail}
-                    </HumText>
-                  </Press>
+                    <RowNote text={detail} />
+                  </ListRow>
                   {move ? (
-                    <SecondaryAction
-                      label={pmSwitchLabel(move)}
-                      spoken={assetPmSwitchLabel(move, pm)}
-                      align="stretch"
-                      onPress={() => setSwitching({ entry, move })}
-                    />
+                    <View style={styles.action}>
+                      <SecondaryAction
+                        label={pmSwitchLabel(move)}
+                        spoken={assetPmSwitchLabel(move, pm)}
+                        align="stretch"
+                        onPress={() => setSwitching({ entry, move })}
+                      />
+                    </View>
                   ) : null}
                 </View>
               );
@@ -303,16 +293,9 @@ const styles = StyleSheet.create({
   section: { gap: spacing.md },
   gap: { gap: spacing.sm },
   margin: { marginHorizontal: spacing.lg },
-  pills: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: spacing.sm,
-  },
-  row: {
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
+  action: {
+    paddingHorizontal: phoneSizes.panel.padding,
+    paddingBottom: phoneSizes.row.paddingVertical,
   },
   noteRow: {
     flexDirection: "row",
