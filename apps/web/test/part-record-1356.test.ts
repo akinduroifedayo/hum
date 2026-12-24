@@ -474,6 +474,29 @@ describe("The part record on the Parts page (#1356)", () => {
     assert.deepEqual(focused, [seal.name], "the button has gone");
   });
 
+  it("goes on to the words that say no when the part is refused after all", async () => {
+    for (const refusal of ["not_found", "role_refused"]) {
+      let answer = failed("internal");
+      const focused: string[] = [];
+      const mounted = await open(() => answer(), {
+        link: true,
+        nodeOf: (element: Drawn) => ({
+          isConnected: true,
+          scrollIntoView: noop,
+          focus: () => focused.push(read(element)),
+        }),
+      });
+      const said = alert(mounted.tree());
+      answer = failed(refusal);
+      button(said, words.tryAgain).props.onClick();
+      mounted.tree();
+      await settle();
+      mounted.tree();
+      assert.deepEqual(all(alert(mounted.tree()), "button"), [], refusal);
+      assert.deepEqual(focused, [words.recordRefusedTitle], refusal);
+    }
+  });
+
   it("never shows another part in place of the linked one", async () => {
     const other = { ...seal, id: "part-2", name: "Drive belt" };
     const opened = (tree: unknown) => all(tree, "h2").map(read);

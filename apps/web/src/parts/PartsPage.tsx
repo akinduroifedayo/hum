@@ -359,7 +359,6 @@ export function PartsPage({
       if (!active) return;
       setDetailAnswered(detailRead);
       if (!res.ok) {
-        askedAgain.current = false;
         if (
           res.error.error === "signed_out" ||
           res.error.error === "session_ended"
@@ -386,13 +385,18 @@ export function PartsPage({
   // (parts-catalogue.css, the same query).
   const oneColumn = useMedia("(max-width: 960px)");
   const selected = state.detail;
-  // Try again leaves with the message, so focus goes on to the part it opened.
-  const partTitle = useRef<HTMLHeadingElement>(null);
+  const refused =
+    state.detailError?.error === "not_found" ||
+    state.detailError?.error === "role_refused";
+  // Try again leaves when the part opens or turns out to be refused, so focus
+  // goes on to the title of what took its place.
+  const recordTitle = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    if (!selected || !askedAgain.current) return;
+    if (!askedAgain.current || (readingAgain && !selected)) return;
     askedAgain.current = false;
-    restoreFocus(null, document, () => partTitle.current);
-  }, [selected]);
+    if (selected || refused)
+      restoreFocus(null, document, () => recordTitle.current);
+  }, [readingAgain, selected, refused]);
   const targetRoom =
     targetEdit?.site === siteId && targetEdit.part === selected?.id
       ? selected.storerooms.find((room) => room.id === targetEdit.room)
@@ -404,9 +408,6 @@ export function PartsPage({
   });
   detailScope.current = { siteId, id: selected?.id, allowed: perms.mayRead };
   const totals = selected ? verifiedSiteTotals(selected) : null;
-  const refused =
-    state.detailError?.error === "not_found" ||
-    state.detailError?.error === "role_refused";
   const tabs = useId();
   const partActivity = useRecordActivity(
     "part",
@@ -894,7 +895,7 @@ export function PartsPage({
             {wayBack}
             <header className="parts-detail-head">
               <div className="parts-detail-title-group">
-                <h2 ref={partTitle} tabIndex={-1}>
+                <h2 ref={recordTitle} tabIndex={-1}>
                   {selected.name}
                 </h2>
                 <p className="part-facts">
@@ -1241,7 +1242,7 @@ export function PartsPage({
           <>
             {wayBack}
             <div className="part-missing" role="alert">
-              <h2>
+              <h2 ref={recordTitle} tabIndex={-1}>
                 {refused ? words.recordRefusedTitle : words.recordFailedTitle}
               </h2>
               <p>
