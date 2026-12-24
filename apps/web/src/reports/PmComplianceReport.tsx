@@ -136,7 +136,9 @@ export function PmComplianceReport({
   const heading = useRef<HTMLHeadingElement>(null);
   const page = useRef<HTMLElement>(null);
   const { place } = pmc;
-  const ask = pmc.report ? pmComplianceAskKey(pmc.report) : "";
+  const ask = pmc.report
+    ? `${pmc.report.site}/${pmComplianceAskKey(pmc.report)}`
+    : "";
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
     const left = place.current;
@@ -435,7 +437,7 @@ function Report({
   changeRange,
   insight,
 }: {
-  /** The range and filters this report answers. */
+  /** The site, range and filters this report answers. */
   ask: string;
   place: PmCompliance["place"];
   value: PmComplianceAnswer;

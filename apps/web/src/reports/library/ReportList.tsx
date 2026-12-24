@@ -124,7 +124,7 @@ export function FindReports({
   if (all.length === 0)
     return (
       <div className="rl-none">
-        <p className="rl-empty">{t("web.report-library.reports.none")}</p>
+        <p className="rl-empty">{t("web.report-library.reports.empty")}</p>
         <button
           type="button"
           className="hum-btn hum-btn--secondary"

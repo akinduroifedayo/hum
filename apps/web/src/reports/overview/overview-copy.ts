@@ -233,6 +233,12 @@ export const overviewOpenedDayText = (opened: OverviewOpenedOn | null) =>
 export const overviewDaysOpenText = ({ days }: OverviewOpenedOn): string =>
   t("web.reports-overview.daysOpen", { count: days });
 
+/** When a work order was opened, where no column heading says so. */
+export const overviewOpenedLineText = (opened: OverviewOpenedOn | null) =>
+  opened
+    ? `${t("web.reports-overview.openedOn", { date: overviewOpenedDayText(opened) })}, ${overviewDaysOpenText(opened)}`
+    : t("web.reports-overview.openedOnUnknown");
+
 export function overviewDueText(cycle: PmComplianceCycle): string {
   const { due } = pmComplianceCycleLine(cycle);
   if (due && "reading" in due)

@@ -202,7 +202,7 @@ function InspectorFields({
       }}
     >
       <p className="rov-scope">
-        {t("web.reports-overview.layoutScope", { site: siteName })}
+        {t("web.reports-overview.layoutYours", { site: siteName })}
       </p>
       <div className="hum-field">
         <label className="hum-label" htmlFor={`${id}-title`}>

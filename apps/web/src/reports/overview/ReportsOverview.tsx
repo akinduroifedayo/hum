@@ -74,6 +74,7 @@ import {
   overviewLabourText,
   overviewLimitText,
   overviewOpenedDayText,
+  overviewOpenedLineText,
   overviewPmText,
   overviewReadingText,
   overviewSharedTarget,
@@ -909,7 +910,7 @@ function HistoryNote({
   return (
     <p className="rov-note">
       {gap.recordedFrom
-        ? t("web.reports-overview.historyFrom", {
+        ? t("web.reports-overview.historyStart", {
             date: pmDayText(gap.recordedFrom, undefined, true),
           })
         : t("web.reports-overview.historyGaps")}
@@ -1350,7 +1351,12 @@ export function OrdersTable({
                       </span>
                     ) : null}
                     <span className="rov-sub rov-compact">
-                      {[priority, assignee, status, daysOpen]
+                      {[
+                        priority,
+                        assignee,
+                        status,
+                        overviewOpenedLineText(opened),
+                      ]
                         .filter(Boolean)
                         .join(", ")}
                     </span>

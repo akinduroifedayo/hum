@@ -13,6 +13,7 @@ import ts from "typescript";
 import { createPmComplianceApi } from "../src/pm-compliance-api.ts";
 import {
   noPmComplianceFilters,
+  pmComplianceAskKey,
   pmComplianceCyclesQuery,
   pmComplianceFilterChoices,
   pmComplianceFiltered,
@@ -350,6 +351,32 @@ describe("the PM compliance report", () => {
     );
     assert.match(html, /The filters and dates stay as they were/);
     assert.match(html, /90%/);
+  });
+
+  it("keeps a table's search for the site it was typed at, and no other", () => {
+    const at = (site: string) =>
+      draw(
+        whole,
+        {},
+        {
+          place: {
+            current: {
+              ask: `s1/${pmComplianceAskKey(openingPmComplianceView)}`,
+              tables: { asset: { sort: null, all: false, query: "zzz" } },
+              top: null,
+              cycle: null,
+            },
+          },
+          report: {
+            ...openingPmComplianceView,
+            site,
+            value: whole,
+            at: "2026-12-12T10:00:00.000Z",
+          },
+        },
+      );
+    assert.match(at("s1"), /value="zzz"/);
+    assert.doesNotMatch(at("s2"), /value="zzz"/);
   });
 
   it("shows no filters, choices or numbers once access ends", () => {

@@ -57,7 +57,7 @@ export type PmTables = Partial<
 
 /** How the page was left, for the return from a record. */
 export interface PmCompliancePlace {
-  /** The range and filters the tables were set for. */
+  /** The site, range and filters the tables were set for. */
   ask: string;
   tables: PmTables;
   /** How far down the page was when a record opened from it. */

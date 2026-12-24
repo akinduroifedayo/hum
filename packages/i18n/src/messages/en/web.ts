@@ -6719,7 +6719,7 @@ export const web = {
   "web.reports-overview.historyFailed": "Some earlier readings didn’t load.",
   "web.reports-overview.historyOffline":
     "Connect to Hum to load the earlier readings.",
-  "web.reports-overview.historyFrom":
+  "web.reports-overview.historyStart":
     "Backlog records start on {date}. Gaps are unknown, not zero.",
   "web.reports-overview.historyGaps":
     "Dates without a complete record are left blank, not counted as zero.",
@@ -6750,6 +6750,8 @@ export const web = {
     other: "{count} work orders have no opened date and are left out.",
   },
   "web.reports-overview.openedUnknown": "Not available",
+  "web.reports-overview.openedOn": "Opened {date}",
+  "web.reports-overview.openedOnUnknown": "Opened date not available",
   "web.reports-overview.openedFailed":
     "Opened dates didn’t load, so days open aren’t shown.",
   "web.reports-overview.openedOffline":
@@ -6785,7 +6787,7 @@ export const web = {
   "web.reports-overview.unsaved":
     "Unsaved changes. The report shows a preview.",
   "web.reports-overview.saveOffline": "Connect to Hum to save them.",
-  "web.reports-overview.layoutScope": "This layout is yours, at {site}.",
+  "web.reports-overview.layoutYours": "This layout is yours, at {site}.",
   "web.reports-overview.layoutSaved": "Layout saved",
   "web.reports-overview.layoutChanged":
     "Your layout was saved somewhere else since you opened it. Save again to replace it, or cancel to keep it.",
@@ -7009,7 +7011,7 @@ export const web = {
     "Discard these changes? You can’t get them back.",
   "web.report-library.drafts.discarded": "Changes discarded.",
   "web.report-library.reports.failed": "Couldn’t load your reports",
-  "web.report-library.reports.none":
+  "web.report-library.reports.empty":
     "Choose a template to start your first report.",
   "web.report-library.reports.templates": "Open templates",
   "web.report-library.reports.clear": "Clear filters",
