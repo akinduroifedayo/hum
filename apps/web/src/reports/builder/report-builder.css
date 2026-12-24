@@ -401,6 +401,10 @@
   height: var(--chart-height, 240px);
   min-width: 0;
 }
+/* A scale's longest amounts are wider than the room it keeps for them. */
+.rb-chart svg {
+  overflow: visible;
+}
 .rb-chart-wait {
   border-radius: var(--radius-md);
   background: var(--bg-skeleton);
