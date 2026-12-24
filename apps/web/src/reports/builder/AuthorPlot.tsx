@@ -361,7 +361,10 @@ function PlacesPlot({ plot, onNumbered }: PlotProps) {
         >
           <CartesianGrid {...plain.grid} yAxisId="main" />
           {belowZero ? (
-            <ReferenceLine {...plain.baseline} yAxisId="main" />
+            <ReferenceLine
+              {...plain.baseline}
+              yAxisId={split ? "bars" : "main"}
+            />
           ) : null}
           <XAxis
             dataKey="at"

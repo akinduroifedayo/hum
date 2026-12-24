@@ -119,8 +119,8 @@ function drawn(plot: Plot) {
     decimals: parts.flatMap(({ props: { allowDecimals, yAxisId } }) =>
       allowDecimals === undefined ? [] : [[yAxisId, allowDecimals]],
     ),
-    zero: parts.flatMap(({ props: { y, stroke } }) =>
-      y === 0 && stroke ? [stroke] : [],
+    zero: parts.flatMap(({ props: { y, stroke, yAxisId } }) =>
+      y === 0 && stroke ? [[yAxisId, stroke]] : [],
     ),
     foot: parts.flatMap(({ props: { axisLine } }) =>
       axisLine ? [axisLine.stroke] : [],
@@ -194,15 +194,23 @@ it("steps in whole work orders and cycles, and lets rates and hours split", () =
 });
 
 describe("the line columns stand on", () => {
-  const strong = ["var(--border-strong)"];
-  const lines = (values: (number | null)[]) => {
-    const { zero, foot } = drawn(plotOf(series({ mark: "bar", values })));
+  const strong = "var(--border-strong)";
+  const lines = (values: (number | null)[], ...beside: PlotSeries[]) => {
+    const bar = series({ key: "bars", mark: "bar", unit: "cycles", values });
+    const { zero, foot } = drawn(plotOf(bar, ...beside));
     return { zero, foot };
   };
   it("is the foot of the plot while no amount is below zero", () => {
-    assert.deepEqual(lines([4, null, 0]), { zero: [], foot: strong });
+    assert.deepEqual(lines([4, null, 0]), { zero: [], foot: [strong] });
   });
   it("is the zero line once one is", () => {
-    assert.deepEqual(lines([4, null, -2]), { zero: strong, foot: [] });
+    assert.deepEqual(lines([4, null, -2]), {
+      zero: [["main", strong]],
+      foot: [],
+    });
+  });
+  it("is their own zero beside a line on another scale", () => {
+    const rate = series({ values: [50, null, 60] });
+    assert.deepEqual(lines([4, null, -2], rate).zero, [["bars", strong]]);
   });
 });
