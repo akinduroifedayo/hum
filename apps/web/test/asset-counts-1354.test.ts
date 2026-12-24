@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, describe, it } from "node:test";
 import { buildAssetTree, buildTree } from "@hum/session";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import {
   type Drawn,
   elements,
@@ -14,6 +16,7 @@ import {
 // many it holds: a count of nothing read is not 0 (#1354).
 const { WorkSheet } = await import("../src/shell/WorkSheet.tsx");
 const { Rail } = await import("../src/shell/Rail.tsx");
+const { SideTabs } = await import("../src/locations/SideTabs.tsx");
 const { assetNavigation } = await import("../src/assets-model.ts");
 const { assetsCopy } = await import("../src/assets-copy.ts");
 
@@ -178,5 +181,27 @@ describe("how many assets a place holds", () => {
     assert.equal(named(sheet, "LoadFailed").length, 1);
     assert.equal(named(inside, "ContentRow").length, 2);
     assert.equal(named(inside, "AssetsSkeleton").length, 0);
+  });
+});
+
+describe("the count on a side column's tab (#1354)", () => {
+  it("is seen as `Activity · 103` and read out as `Activity, 103`", () => {
+    const html = renderToStaticMarkup(
+      createElement(SideTabs<string>, {
+        label: "Details or activity",
+        selected: "details",
+        onSelect: noop,
+        tabs: [
+          { id: "details", label: "Details" },
+          { id: "activity", label: "Activity · 103" },
+        ],
+        children: "Nameplate",
+      }),
+    );
+    assert.match(html, /<span aria-hidden="true">Activity · 103<\/span>/);
+    assert.match(
+      html,
+      /<span class="sr-only sr-spoken"> Activity, 103 <\/span>/,
+    );
   });
 });

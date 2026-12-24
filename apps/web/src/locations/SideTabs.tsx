@@ -30,7 +30,9 @@ export function SideTabs<Id extends string>({
       <TabsList className="side-tabs-list" aria-label={label}>
         {tabs.map((tab) => (
           <TabsTab key={tab.id} value={tab.id}>
-            {tab.label}
+            {/* In an element of our own, so `Activity · 103` is read out
+                as words (src/jsx/spoken.ts). */}
+            <span>{tab.label}</span>
           </TabsTab>
         ))}
       </TabsList>
