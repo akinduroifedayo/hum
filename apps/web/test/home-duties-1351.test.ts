@@ -167,7 +167,20 @@ describe("Site performance on Home", () => {
     assert.equal(times(measures, earlier), 3);
   });
 
-  it("shows it with each figure as soon as one differs", () => {
+  it("leaves a different first day beside its own figure", () => {
+    const html = draw(
+      read(
+        six({
+          change: { state: "missing_history", recorded_from: "2026-11-30" },
+        }),
+      ),
+    );
+    assert.equal(times(seen(html), "No comparison before Tue 1 Dec 2026"), 1);
+    assert.equal(times(seen(html), "No comparison before Mon 30 Nov 2026"), 1);
+    assert.equal(times(seen(html), "No comparison before"), 2);
+  });
+
+  it("shows it with each figure as soon as one has it", () => {
     const html = draw(
       read(
         six({

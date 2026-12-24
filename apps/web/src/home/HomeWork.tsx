@@ -41,9 +41,11 @@ import {
   Freshness,
   HomeCard,
   type HomeContext,
+  HomeDetails,
   Quiet,
   SlotBody,
   Tag,
+  useDetails,
   WidgetFailed,
 } from "./HomeParts.tsx";
 import { buttonClass, RowGroup, type RowState, WorkRow } from "./HomeRow.tsx";
@@ -639,6 +641,7 @@ export function ShiftSections({
   context: HomeContext;
 }) {
   const [chosen, setChosen] = useState(visit.job);
+  const { panel, press } = useDetails();
   const input: HomeJobsInput | null = works && {
     session,
     personId,
@@ -708,6 +711,7 @@ export function ShiftSections({
                   selected={order.id === id}
                   facts={[order.scheduled_start_time]}
                   onOpen={() => {
+                    press();
                     visit.job = order.id;
                     setChosen(order.id);
                   }}
@@ -729,28 +733,30 @@ export function ShiftSections({
         />
       </HomeCard>
       {selected ? (
-        <HomeCard
-          key={selected.order.id}
-          title={selected.order.title}
-          span="half"
-          lifted={
-            selected.detail.state === "ready" &&
-            selected.detail.time.myTimer.running
-          }
-        >
-          <JobDetail
-            order={selected.order}
-            detail={selected.detail}
-            online={context.online}
-            categories={categories}
-            filled={filled}
-            onPress={async (press) =>
-              (await timer.current(selected.order.id, press)).ok
+        <HomeDetails panel={panel}>
+          <HomeCard
+            key={selected.order.id}
+            title={selected.order.title}
+            span="half"
+            lifted={
+              selected.detail.state === "ready" &&
+              selected.detail.time.myTimer.running
             }
-            onRetry={() => works.loadDetail(selected.order.id)}
-            onOpen={openOrder && (() => openOrder(selected.order.id))}
-          />
-        </HomeCard>
+          >
+            <JobDetail
+              order={selected.order}
+              detail={selected.detail}
+              online={context.online}
+              categories={categories}
+              filled={filled}
+              onPress={async (press) =>
+                (await timer.current(selected.order.id, press)).ok
+              }
+              onRetry={() => works.loadDetail(selected.order.id)}
+              onOpen={openOrder && (() => openOrder(selected.order.id))}
+            />
+          </HomeCard>
+        </HomeDetails>
       ) : null}
     </>
   );
@@ -769,6 +775,7 @@ export function GuestWork({
   context: HomeContext;
 }) {
   const [chosen, setChosen] = useState(visit.job);
+  const { panel, press } = useDetails();
   const name = t("web.home.guest.title");
   if (!works) return null;
   const { list } = works;
@@ -823,6 +830,7 @@ export function GuestWork({
                   selected={order.id === selected.id}
                   facts={[order.scheduled_start_time]}
                   onOpen={() => {
+                    press();
                     visit.job = order.id;
                     setChosen(order.id);
                   }}
@@ -835,10 +843,12 @@ export function GuestWork({
         )}
       </HomeCard>
       {selected ? (
-        <HomeCard key={selected.id} title={selected.title} span="half">
-          <JobFacts order={selected} />
-          <OpenJob onOpen={openOrder && (() => openOrder(selected.id))} />
-        </HomeCard>
+        <HomeDetails panel={panel}>
+          <HomeCard key={selected.id} title={selected.title} span="half">
+            <JobFacts order={selected} />
+            <OpenJob onOpen={openOrder && (() => openOrder(selected.id))} />
+          </HomeCard>
+        </HomeDetails>
       ) : null}
     </>
   );
@@ -883,6 +893,7 @@ export function SiteWork({
   context: HomeContext;
 }) {
   const [chosen, setChosen] = useState(visit.job);
+  const { panel, press } = useDetails();
   const name = t("web.home.siteWork.title");
   const slot = state.widgets.assigned_work;
   const orders = slot.value?.data.orders ?? [];
@@ -924,6 +935,7 @@ export function SiteWork({
                         order.scheduled_day && dayLabel(order.scheduled_day),
                       ]}
                       onOpen={() => {
+                        press();
                         visit.job = order.id;
                         setChosen(order.id);
                       }}
@@ -938,17 +950,19 @@ export function SiteWork({
         </SlotBody>
       </HomeCard>
       {selected ? (
-        <HomeCard key={selected.id} title={selected.title} span="half">
-          <p className="home-row-facts">
-            <Tag>{codeOf(selected)}</Tag>
-            <span>{backlogPriorityText(selected.priority)}</span>
-            <span>{workOrderStatusLabels[selected.status]}</span>
-            {selected.scheduled_day ? (
-              <span>{dayLabel(selected.scheduled_day)}</span>
-            ) : null}
-          </p>
-          <OpenJob onOpen={openOrder && (() => openOrder(selected.id))} />
-        </HomeCard>
+        <HomeDetails panel={panel}>
+          <HomeCard key={selected.id} title={selected.title} span="half">
+            <p className="home-row-facts">
+              <Tag>{codeOf(selected)}</Tag>
+              <span>{backlogPriorityText(selected.priority)}</span>
+              <span>{workOrderStatusLabels[selected.status]}</span>
+              {selected.scheduled_day ? (
+                <span>{dayLabel(selected.scheduled_day)}</span>
+              ) : null}
+            </p>
+            <OpenJob onOpen={openOrder && (() => openOrder(selected.id))} />
+          </HomeCard>
+        </HomeDetails>
       ) : null}
     </>
   );

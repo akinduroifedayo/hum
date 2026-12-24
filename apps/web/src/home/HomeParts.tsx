@@ -1,6 +1,16 @@
 import { t } from "@hum/i18n/web";
 import { type MonitorSlot, siteDayTime } from "@hum/session";
-import { Children, Fragment, type ReactNode, useContext, useId } from "react";
+import {
+  Children,
+  Fragment,
+  type ReactNode,
+  type RefObject,
+  useContext,
+  useEffect,
+  useId,
+  useReducer,
+  useRef,
+} from "react";
 import { Icon } from "../shell/Icon.tsx";
 import { SkeletonLines, TryAgain } from "../shell/States.tsx";
 import { HomeAccessContext } from "./home-access.ts";
@@ -34,19 +44,20 @@ export type CardSpan = "compact" | "half" | "wide" | "full";
 
 export function HomeCard({
   title,
+  note,
   count,
   span,
   lifted,
-  plain,
   tall,
   actions,
   children,
 }: {
   title: string;
+  /** What the panel covers, in quiet text beside its title. */
+  note?: ReactNode;
   count?: number | undefined;
   span: CardSpan;
   lifted?: boolean;
-  plain?: boolean;
   /** Two smaller cards stand one over the other beside this one. */
   tall?: boolean | undefined;
   actions?: ReactNode;
@@ -58,7 +69,6 @@ export function HomeCard({
       className="home-card"
       data-span={span}
       data-lifted={lifted || undefined}
-      data-plain={plain || undefined}
       data-tall={tall || undefined}
       aria-labelledby={heading}
     >
@@ -71,10 +81,40 @@ export function HomeCard({
             </span>
           )}
         </h2>
+        {note ? <p className="home-notes">{note}</p> : null}
         {actions}
       </div>
       {children}
     </section>
+  );
+}
+
+/**
+ * The chosen row's details beside its list. Beside a long list they stay in
+ * view; under one, a press on a row brings them there. A new read never does.
+ */
+export function useDetails() {
+  const panel = useRef<HTMLDivElement>(null);
+  const [presses, press] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    if (presses > 0)
+      panel.current?.firstElementChild?.scrollIntoView({ block: "nearest" });
+  }, [presses]);
+  return { panel, press };
+}
+
+export function HomeDetails({
+  panel,
+  children,
+}: {
+  panel: RefObject<HTMLDivElement | null>;
+  /** One `HomeCard`. */
+  children: ReactNode;
+}) {
+  return (
+    <div className="home-details" data-span="half" ref={panel}>
+      {children}
+    </div>
   );
 }
 
@@ -163,12 +203,15 @@ export function SlotBody<T>({
   slot,
   name,
   context,
+  links,
   onRefresh,
   children,
 }: {
   slot: MonitorSlot<T>;
   name: string;
   context: HomeContext;
+  /** Ways on that stay whether or not it was read, above when it was read. */
+  links?: ReactNode;
   onRefresh: () => void;
   children: (data: T) => ReactNode;
 }) {
@@ -176,6 +219,7 @@ export function SlotBody<T>({
     return (
       <>
         {children(slot.value.data)}
+        {links}
         <Freshness
           asOf={slot.value.as_of}
           stale={slot.stale}
@@ -187,16 +231,21 @@ export function SlotBody<T>({
         />
       </>
     );
-  if (slot.failure || slot.expired)
-    return (
-      <WidgetFailed
-        online={context.online}
-        busy={slot.refreshing}
-        expired={slot.expired}
-        onRetry={onRefresh}
-      />
-    );
-  return <SkeletonLines label={t("web.home.loading", { name })} />;
+  return (
+    <>
+      {slot.failure || slot.expired ? (
+        <WidgetFailed
+          online={context.online}
+          busy={slot.refreshing}
+          expired={slot.expired}
+          onRetry={onRefresh}
+        />
+      ) : (
+        <SkeletonLines label={t("web.home.loading", { name })} />
+      )}
+      {links}
+    </>
+  );
 }
 
 export function Quiet({ children }: { children: ReactNode }) {

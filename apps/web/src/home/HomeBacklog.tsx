@@ -177,21 +177,25 @@ export function BacklogAges({
           </span>
         </p>
         <p className="home-sub">{labour}</p>
-        {limits.map((line) => (
-          <p
-            key={line.measure}
-            className="home-limit"
-            data-tone={line.tone ?? undefined}
-          >
-            {line.tone ? (
-              <Icon
-                id={line.tone === "amber" ? "warning" : "check-circle"}
-                size={16}
-              />
-            ) : null}
-            {[line.label, line.target, line.state].filter(Boolean).join(" · ")}
-          </p>
-        ))}
+        <div className="home-limits">
+          {limits.map((line) => (
+            <p
+              key={line.measure}
+              className="home-limit"
+              data-tone={line.tone ?? undefined}
+            >
+              {line.tone ? (
+                <Icon
+                  id={line.tone === "amber" ? "warning" : "check-circle"}
+                  size={16}
+                />
+              ) : null}
+              {[line.label, line.target, line.state]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          ))}
+        </div>
         <SegmentedControl
           aria-label={t("web.home.backlog.split")}
           selectedKeys={[split]}
@@ -230,13 +234,19 @@ export function BacklogAges({
               : t("web.home.backlog.agesUnknown", { count: unknown.length })}
           </p>
         ) : null}
-        {onAsk ? (
-          <LinkButton onClick={onAsk}>{t("web.home.backlog.ask")}</LinkButton>
-        ) : null}
-        {onReport ? (
-          <LinkButton onClick={onReport}>
-            {t("web.home.backlog.report")}
-          </LinkButton>
+        {onAsk || onReport ? (
+          <div className="home-links">
+            {onAsk ? (
+              <LinkButton onClick={onAsk}>
+                {t("web.home.backlog.ask")}
+              </LinkButton>
+            ) : null}
+            {onReport ? (
+              <LinkButton onClick={onReport}>
+                {t("web.home.backlog.report")}
+              </LinkButton>
+            ) : null}
+          </div>
         ) : null}
       </div>
       <div className="home-oldest">
@@ -269,22 +279,26 @@ export function BacklogAges({
             ))}
           </ul>
         )}
-        {listed.length > FIRST_JOBS ? (
-          <button
-            type="button"
-            className="home-link"
-            aria-expanded={every}
-            onClick={() => setEvery(!every)}
-          >
-            {every
-              ? t("web.home.showFewer")
-              : t("web.home.showAll", { count: listed.length })}
-          </button>
-        ) : null}
-        {open ? (
-          <LinkButton onClick={() => choose(null)}>
-            {t("web.home.backlog.oldest")}
-          </LinkButton>
+        {listed.length > FIRST_JOBS || open ? (
+          <div className="home-links">
+            {listed.length > FIRST_JOBS ? (
+              <button
+                type="button"
+                className="home-link"
+                aria-expanded={every}
+                onClick={() => setEvery(!every)}
+              >
+                {every
+                  ? t("web.home.showFewer")
+                  : t("web.home.showAll", { count: listed.length })}
+              </button>
+            ) : null}
+            {open ? (
+              <LinkButton onClick={() => choose(null)}>
+                {t("web.home.backlog.oldest")}
+              </LinkButton>
+            ) : null}
+          </div>
         ) : null}
       </div>
     </div>
@@ -437,22 +451,24 @@ export function PmCard({
   const slot = useStore(store, () => store?.current() ?? null);
   const name = t("web.home.pm.title");
   if (store && !slot) return null;
+  const links = onReport ? (
+    <LinkButton onClick={onReport}>{t("web.home.pm.report")}</LinkButton>
+  ) : null;
   return (
-    <HomeCard title={name} span="compact" plain>
-      <p className="home-sub">{t("web.home.pm.range")}</p>
+    <HomeCard title={name} note={t("web.home.pm.range")} span="compact">
       {store && slot ? (
         <SlotBody
           slot={slot}
           name={name}
           context={context}
+          links={links}
           onRefresh={() => void store.refresh()}
         >
           {(answer) => <PmFigure answer={answer} />}
         </SlotBody>
-      ) : null}
-      {onReport ? (
-        <LinkButton onClick={onReport}>{t("web.home.pm.report")}</LinkButton>
-      ) : null}
+      ) : (
+        links
+      )}
     </HomeCard>
   );
 }

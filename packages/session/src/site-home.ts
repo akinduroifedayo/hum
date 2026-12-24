@@ -617,24 +617,23 @@ export function siteHomeView({
   };
 }
 
-/** What every figure would say the same, so Home says it once under the panel's title. */
+/** What no figure has, so Home says it once under the panel's title. */
 export function sharedSiteNotes(figures: readonly SiteFigure[]): {
   /** No figure has a target. */
   noTargets: boolean;
-  /** No figure has an earlier period, and all for the same reason. */
+  /** No figure has an earlier period. `since` is what most say; the rest say their own day. */
   noEarlier: { since: string | null } | null;
 } {
   const read = figures.filter((figure) => figure.state === "read");
   if (read.length < 2 || read.length < figures.length)
     return { noTargets: false, noEarlier: null };
-  const [first, ...others] = read.map(({ change }) =>
-    change.state === "missing_history" ? { since: change.recorded_from } : null,
+  const days = read.flatMap(({ change }) =>
+    change.state === "missing_history" ? [change.recorded_from] : [],
   );
+  const often = (day: string | null) => days.filter((d) => d === day).length;
+  const [since = null] = [...days].sort((a, b) => often(b) - often(a));
   return {
     noTargets: read.every(({ target }) => target?.state === "no_target_set"),
-    noEarlier:
-      first && others.every((each) => each?.since === first.since)
-        ? first
-        : null,
+    noEarlier: days.length === read.length ? { since } : null,
   };
 }

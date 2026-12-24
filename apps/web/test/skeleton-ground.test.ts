@@ -451,7 +451,7 @@ const hosts: Record<string, Host[]> = {
       "Loading rows shared by Home cards",
       [
         "home/HomeParts.tsx",
-        /return <SkeletonLines label=\{t\("web.home.loading", \{ name \}\)\} \/>/,
+        /<WidgetFailed[\s\S]*?\) : \(\s*<SkeletonLines label=\{t\("web.home.loading", \{ name \}\)\} \/>/,
       ],
       [
         "home/HomePage.tsx",

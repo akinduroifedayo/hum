@@ -487,6 +487,26 @@ export function PinCard({
           slot={slot}
           name={name}
           context={context}
+          links={
+            <>
+              {explains && slot.value && card ? (
+                <PinInsight
+                  card={card}
+                  asOf={slot.value.as_of}
+                  name={name}
+                  origin={pinOrigin(id, slot.value.data, title)}
+                  context={context}
+                  onAsk={onAsk}
+                  onRefused={() => void monitor.retryPin(id)}
+                />
+              ) : null}
+              {report && onOpenReport ? (
+                <LinkButton onClick={() => onOpenReport(report)}>
+                  {t("web.home.pins.report")}
+                </LinkButton>
+              ) : null}
+            </>
+          }
           onRefresh={() => void monitor.retryPin(id)}
         >
           {(data) => {
@@ -498,22 +518,6 @@ export function PinCard({
             );
           }}
         </SlotBody>
-        {explains && slot.value && card ? (
-          <PinInsight
-            card={card}
-            asOf={slot.value.as_of}
-            name={name}
-            origin={pinOrigin(id, slot.value.data, title)}
-            context={context}
-            onAsk={onAsk}
-            onRefused={() => void monitor.retryPin(id)}
-          />
-        ) : null}
-        {report && onOpenReport ? (
-          <LinkButton onClick={() => onOpenReport(report)}>
-            {t("web.home.pins.report")}
-          </LinkButton>
-        ) : null}
         {gone ? (
           <button
             type="button"

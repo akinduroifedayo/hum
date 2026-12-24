@@ -124,6 +124,23 @@
   overflow: clip;
   background: var(--bg-sheet);
 }
+/* Details end on the same line as their list, and stay in view along it. */
+.home-details {
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet);
+  overflow: clip;
+  background: var(--bg-sheet);
+}
+.home-details:has(> [data-lifted]) {
+  border-color: var(--rail-bg);
+  background: var(--rail-bg);
+}
+.home-details > .home-card {
+  position: sticky;
+  top: 0;
+  border: 0;
+  border-radius: 0;
+}
 .home-card-head {
   display: flex;
   min-height: 48px;
@@ -151,12 +168,6 @@
   font-weight: 600;
   line-height: 20px;
 }
-.home-card[data-plain] > .home-card-head {
-  border-block-end-color: transparent;
-}
-.home-card[data-plain] > .home-card-head + * {
-  margin-block-start: calc(-1 * var(--gap) - 8px);
-}
 .home-count {
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
@@ -182,6 +193,18 @@
   color: var(--text-secondary);
   font-size: var(--type-meta-size);
   line-height: 18px;
+}
+.home-card-head > .home-notes {
+  margin-inline-end: auto;
+}
+.home-card-head label {
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
+}
+.home-card > .hum-btn {
+  align-self: flex-start;
 }
 
 /* A panel's last line. */
@@ -464,6 +487,12 @@ button.home-row:disabled {
 .home-limit[data-tone="clear"] {
   color: var(--signal-clear-text);
 }
+.home-limits,
+.home-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-lg);
+}
 .home-key {
   display: flex;
   flex-wrap: wrap;
@@ -490,13 +519,19 @@ button.home-row:disabled {
 /* Backlog: a row for each age, beside the work orders in it. */
 .home-backlog {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-lg) var(--space-3xl);
+  flex: 1 0 auto;
+  grid-template: auto 1fr / minmax(0, 1fr);
+  margin-block-start: calc(-1 * var(--gap));
+  margin-inline: calc(-1 * var(--inset));
+  border-block-end: 1px solid var(--border-hairline);
 }
-/* The rows reach only a little past their column, so the two never touch. */
 .home-backlog > * {
-  --inset: 8px;
   min-width: 0;
+  padding: var(--gap) var(--inset);
+}
+.home-oldest {
+  border: 0 solid var(--border-hairline);
+  border-block-start-width: 1px;
 }
 .home-backlog-summary {
   display: flex;
@@ -504,8 +539,9 @@ button.home-row:disabled {
   align-items: flex-start;
   gap: var(--space-sm);
 }
-.home-ages {
+.home-backlog .home-ages {
   align-self: stretch;
+  margin-inline: calc(-1 * var(--inset));
 }
 .home-row.home-age {
   display: grid;
@@ -598,11 +634,13 @@ button.home-row:disabled {
     var(--rail-bg)
   );
 }
-[data-theme="dark"] .home-card[data-lifted] {
+[data-theme="dark"]
+  :is(.home-card[data-lifted], .home-details:has(> [data-lifted])) {
   border-color: var(--border-hairline);
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .home-card[data-lifted] {
+  :root:not([data-theme="light"])
+    :is(.home-card[data-lifted], .home-details:has(> [data-lifted])) {
     border-color: var(--border-hairline);
   }
 }
@@ -746,7 +784,11 @@ button.home-row:disabled {
 .home-week-scroll {
   --week-name: 104px;
   --week-day: 88px;
+  max-width: none;
   margin-inline: calc(-1 * var(--inset));
+}
+.home-card-head + .home-week-scroll:has(> table:first-child) {
+  margin-block-start: calc(-1 * var(--gap));
 }
 .home-week-plot,
 .home-week {
@@ -836,6 +878,7 @@ button.home-row:disabled {
   font-weight: 400;
   overflow-wrap: anywhere;
   text-align: center;
+  text-wrap: balance;
   vertical-align: top;
 }
 .home-week th[scope="row"],
@@ -1304,7 +1347,11 @@ button.home-row:disabled {
 /* These measure the inside of a panel, 34px narrower than the panel. */
 @container (width >= 660px) {
   .home-backlog {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+    grid-template: 1fr / repeat(2, minmax(0, 1fr));
+  }
+  .home-oldest {
+    border-block-start-width: 0;
+    border-inline-start-width: 1px;
   }
 }
 @container (width < 576px) {

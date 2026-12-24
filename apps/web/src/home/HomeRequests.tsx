@@ -29,8 +29,10 @@ import { SkeletonLines } from "../shell/States.tsx";
 import {
   HomeCard,
   type HomeContext,
+  HomeDetails,
   Quiet,
   Tag,
+  useDetails,
   WidgetFailed,
 } from "./HomeParts.tsx";
 import { buttonClass, HomeRow, StateNote } from "./HomeRow.tsx";
@@ -355,6 +357,7 @@ export function RequestsView({
 }) {
   const name = t("web.home.requests.title");
   const { selected, unread } = state;
+  const { panel, press } = useDetails();
   return (
     <>
       <HomeCard
@@ -411,7 +414,10 @@ export function RequestsView({
                 key={request.id}
                 title={request.description}
                 selected={request.id === selected?.id}
-                onOpen={() => onSelect(request.id)}
+                onOpen={() => {
+                  press();
+                  onSelect(request.id);
+                }}
               >
                 <span>{request.place.name}</span>
                 <span>{siteDayTime(request.sent_at, timeZone)}</span>
@@ -436,30 +442,32 @@ export function RequestsView({
         ) : null}
       </HomeCard>
       {selected ? (
-        <HomeCard
-          title={selected.place.name}
-          span="half"
-          actions={
-            <button
-              type="button"
-              className="home-icon"
-              aria-label={t("web.home.requests.close")}
-              onClick={() => onSelect(null)}
-            >
-              <Icon id="close" size={16} />
-            </button>
-          }
-        >
-          <RequestDetail
-            request={selected}
-            timeZone={timeZone}
-            onAgain={
-              state.mayReport && online
-                ? () => onReport(selected.label)
-                : undefined
+        <HomeDetails panel={panel}>
+          <HomeCard
+            title={selected.place.name}
+            span="half"
+            actions={
+              <button
+                type="button"
+                className="home-icon"
+                aria-label={t("web.home.requests.close")}
+                onClick={() => onSelect(null)}
+              >
+                <Icon id="close" size={16} />
+              </button>
             }
-          />
-        </HomeCard>
+          >
+            <RequestDetail
+              request={selected}
+              timeZone={timeZone}
+              onAgain={
+                state.mayReport && online
+                  ? () => onReport(selected.label)
+                  : undefined
+              }
+            />
+          </HomeCard>
+        </HomeDetails>
       ) : null}
     </>
   );

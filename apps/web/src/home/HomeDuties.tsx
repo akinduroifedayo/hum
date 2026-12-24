@@ -140,7 +140,7 @@ function Figure({
   shared,
 }: {
   figure: SiteFigure;
-  /** Said once under the panel's title, so only heard here. */
+  /** What the panel says once under its title, so it is only heard here. */
   shared: SharedNotes;
 }) {
   if (figure.state === "failed")
@@ -152,6 +152,11 @@ function Figure({
     );
   const off = figure.target?.state === "off_target";
   const target = targetText(figure);
+  const { change } = figure;
+  const saidOnce =
+    shared.noEarlier !== null &&
+    change.state === "missing_history" &&
+    change.recorded_from === shared.noEarlier.since;
   return (
     <div className="home-measure-figure">
       <span>{figureName(figure.id)}</span>
@@ -169,7 +174,7 @@ function Figure({
           {off ? t("web.home.target.missed", { target }) : target}
         </span>
       ) : null}
-      <span className={shared.noEarlier ? "sr-only" : "home-sub"}>
+      <span className={saidOnce ? "sr-only" : "home-sub"}>
         {changeText(figure)}
       </span>
       {figure.left_out > 0 ? (
@@ -780,14 +785,16 @@ export function PlannerWeek({
     <>
       <HomeCard
         title={only ? t("web.home.planner.oneCrew", { crew: only.name }) : name}
+        note={
+          <>
+            <span>{capacity.label}</span>
+            {only?.shift && only.shift !== only.name ? (
+              <span>{only.shift}</span>
+            ) : null}
+          </>
+        }
         span="wide"
       >
-        <p className="home-notes">
-          <span>{capacity.label}</span>
-          {only?.shift && only.shift !== only.name ? (
-            <span>{only.shift}</span>
-          ) : null}
-        </p>
         <div className="home-scroll home-week-scroll">
           {crews.length > 0 ? <WeekPlot days={days} /> : null}
           <table className="home-week" aria-label={name}>

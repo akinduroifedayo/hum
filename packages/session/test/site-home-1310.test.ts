@@ -1339,7 +1339,7 @@ describe("reading approvals", () => {
   });
 });
 
-it("says once only what every figure would say", () => {
+it("says once only what no figure has", () => {
   const since = scope.as_of;
   const change = { state: "missing_history", recorded_from: since } as const;
   const repair: ReadSiteFigure = { ...figure("time_to_repair"), change };
@@ -1365,12 +1365,14 @@ it("says once only what every figure would say", () => {
     sharedSiteNotes([repair, { ...cost, target: null }]).noTargets,
     false,
   );
-  assert.equal(
+  const later = "2026-12-10T00:00:00Z";
+  assert.deepEqual(
     sharedSiteNotes([
+      { ...cost, change: { ...change, recorded_from: later } },
       repair,
-      { ...cost, change: { ...change, recorded_from: "2026-12-10T00:00:00Z" } },
+      { ...figure("downtime"), change },
     ]).noEarlier,
-    null,
+    { since },
   );
   for (const figures of [
     [],
