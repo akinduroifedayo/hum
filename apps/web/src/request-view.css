@@ -16,11 +16,13 @@
   display: grid;
   gap: 16px;
 }
-.rq-words {
+/* Two classes, so that the look of a page's title (`.shell h1`) doesn't win. */
+.rq-record > .rq-words {
   max-width: 640px;
   margin: 0;
   font-size: 16px;
   font-weight: 500;
+  letter-spacing: 0;
   line-height: 24px;
   overflow-wrap: anywhere;
   text-wrap: pretty;

@@ -684,3 +684,25 @@
   display: grid;
   gap: 6px;
 }
+/* The title block and the counts that the choices above compare. No screen has
+   them any more. */
+.wo-title-block {
+  flex: 4 1 360px;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+.wo-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.wo-view-count {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
