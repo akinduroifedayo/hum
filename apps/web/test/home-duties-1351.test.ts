@@ -455,6 +455,22 @@ describe("a Storekeeper's Home", () => {
     assert.doesNotMatch(html, />Deliveries</);
   });
 
+  it("stands kits over deliveries beside the shortages, and kits alone beside them", () => {
+    const spans = (given?: ShortageBoard) =>
+      [
+        ...draw(given).matchAll(/class="home-card" ([^>]*?) aria-labelledby/g),
+      ].map(([, attributes]) => attributes);
+    assert.deepEqual(spans(), [
+      'data-span="wide" data-tall="true"',
+      'data-span="compact"',
+      'data-span="compact"',
+    ]);
+    assert.deepEqual(spans({ ...board, deliveries: null }), [
+      'data-span="wide"',
+      'data-span="compact"',
+    ]);
+  });
+
   it("offers no button for what this person can't open", () => {
     const html = draw(board, () => false);
     assert.doesNotMatch(html, />(Pick|Receive)</);

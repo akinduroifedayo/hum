@@ -1116,7 +1116,8 @@ export function ShortageCards({
       <HomeCard
         title={name}
         count={stockouts.length + low_stock.length + job_short.length}
-        span="half"
+        span="wide"
+        tall={view.receipts !== null}
       >
         {view.affected_jobs > 0 ? (
           <p className="home-sub">
@@ -1159,7 +1160,7 @@ export function ShortageCards({
       <HomeCard
         title={t("web.home.kits.toPick")}
         count={view.kits.length}
-        span="half"
+        span="compact"
       >
         {view.kits.length > 0 ? (
           <ul className="home-rows">
@@ -1203,7 +1204,7 @@ export function ShortageCards({
         <HomeCard
           title={t("web.home.deliveries.title")}
           count={view.receipts.due.length + view.receipts.undated.length}
-          span="half"
+          span="compact"
         >
           {receipts(t("web.home.kits.receive"), view.receipts.due)}
           {receipts(t("web.home.kits.undated"), view.receipts.undated)}

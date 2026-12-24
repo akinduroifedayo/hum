@@ -804,6 +804,25 @@ describe("the one filled button", () => {
   });
 });
 
+describe("customizing", () => {
+  const page = readFileSync(new URL("home/HomePage.tsx", src), "utf8");
+  const bar = page.match(
+    /<div className="home-edit-bar">[\s\S]*?<div className="home-body">/,
+  )?.[0];
+
+  it("keeps its buttons in a bar over the page, with the hint said once", () => {
+    for (const name of ["reset", "leave", "discard", "save"])
+      assert.match(bar ?? "", new RegExp(`web\\.home\\.edit\\.${name}"`));
+    assert.equal(page.split('t("web.home.edit.hint")').length, 2);
+    assert.match(bar ?? "", /web\.home\.edit\.hint/);
+  });
+
+  it("still offers the way out of full screen", () => {
+    assert.match(bar ?? "", /\{presenting \? presentButton : null\}/);
+    assert.match(page, /document\.fullscreenEnabled \? presentButton : null/);
+  });
+});
+
 describe("open work at this site", () => {
   const draw = (
     orders: WorkOrder[],

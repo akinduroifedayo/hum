@@ -38,6 +38,7 @@ export function HomeCard({
   span,
   lifted,
   plain,
+  tall,
   actions,
   children,
 }: {
@@ -46,6 +47,8 @@ export function HomeCard({
   span: CardSpan;
   lifted?: boolean;
   plain?: boolean;
+  /** Two smaller cards stand one over the other beside this one. */
+  tall?: boolean | undefined;
   actions?: ReactNode;
   children: ReactNode;
 }) {
@@ -56,6 +59,7 @@ export function HomeCard({
       data-span={span}
       data-lifted={lifted || undefined}
       data-plain={plain || undefined}
+      data-tall={tall || undefined}
       aria-labelledby={heading}
     >
       <div className="home-card-head">

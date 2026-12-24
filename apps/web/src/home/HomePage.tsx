@@ -593,6 +593,16 @@ function Workspace({
     }
   };
 
+  const presentButton = (
+    <button
+      type="button"
+      className="hum-btn hum-btn--secondary"
+      onClick={present}
+    >
+      <Icon id={presenting ? "shrink" : "expand"} size={14} />
+      {presenting ? t("web.home.present.stop") : t("web.home.present.start")}
+    </button>
+  );
   return (
     <main
       ref={sheet}
@@ -605,130 +615,122 @@ function Workspace({
       <p className="sr-only" role="status">
         {said}
       </p>
+      {isEditing && editor ? (
+        <div className="home-edit-bar">
+          <p>{t("web.home.edit.hint")}</p>
+          <div className="home-actions">
+            {presenting ? presentButton : null}
+            <button
+              type="button"
+              className="home-link"
+              disabled={edit?.busy}
+              onClick={() => {
+                editor.reset();
+                setSaid(t("web.home.edit.wasReset"));
+              }}
+            >
+              {t("web.home.edit.reset")}
+            </button>
+            <button
+              type="button"
+              className="home-link"
+              disabled={edit?.busy}
+              onClick={() => {
+                editor.leave();
+                setSaid(t("web.home.edit.left"));
+              }}
+            >
+              {t("web.home.edit.leave")}
+            </button>
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              disabled={edit?.busy}
+              onClick={() =>
+                void finish(editor.discard, t("web.home.edit.wasDiscarded"))
+              }
+            >
+              {t("web.home.edit.discard")}
+            </button>
+            <button
+              ref={saveButton}
+              type="button"
+              className="hum-btn"
+              aria-disabled={
+                edit?.busy || edit?.problem === "changed" || undefined
+              }
+              aria-busy={edit?.busy || undefined}
+              onClick={() =>
+                void finish(editor.save, t("web.home.edit.wasSaved"))
+              }
+            >
+              {t("web.home.edit.save")}
+            </button>
+          </div>
+        </div>
+      ) : null}
       <div className="home-body">
         <PageHead session={session} now={now}>
-          <div className="home-actions">
-            {isEditing && editor ? (
-              <>
+          {isEditing ? null : (
+            <div className="home-actions">
+              <LayoutMenu
+                layouts={layouts}
+                online={online}
+                onSay={setSaid}
+                onPublish={
+                  mayPublish && !presenting
+                    ? () => setPublishing(true)
+                    : undefined
+                }
+              />
+              {document.fullscreenEnabled ? presentButton : null}
+              {shown?.kind === "own" && !presenting ? (
                 <button
+                  ref={addWidgetButton}
                   type="button"
-                  className="home-link"
-                  disabled={edit?.busy}
-                  onClick={() => {
-                    editor.reset();
-                    setSaid(t("web.home.edit.wasReset"));
-                  }}
+                  className="hum-btn hum-btn--secondary"
+                  disabled={!online || !ready}
+                  onClick={() =>
+                    setWidgetAsk({
+                      start: newHomeWidget(crypto.randomUUID()),
+                      filters: filters.known ? filters.filters : null,
+                    })
+                  }
                 >
-                  {t("web.home.edit.reset")}
+                  <Icon id="plus" size={14} />
+                  {t("web.home.widget.add")}
                 </button>
-                <button
-                  type="button"
-                  className="home-link"
-                  disabled={edit?.busy}
-                  onClick={() => {
-                    editor.leave();
-                    setSaid(t("web.home.edit.left"));
-                  }}
-                >
-                  {t("web.home.edit.leave")}
-                </button>
+              ) : null}
+              {shown?.kind === "default" ? (
                 <button
                   type="button"
                   className="hum-btn hum-btn--secondary"
-                  disabled={edit?.busy}
                   onClick={() =>
-                    void finish(editor.discard, t("web.home.edit.wasDiscarded"))
+                    layouts.show({ kind: "own", view: openHomeLayout(null) })
                   }
                 >
-                  {t("web.home.edit.discard")}
+                  {t("web.home.layouts.openOwn")}
                 </button>
+              ) : (
                 <button
-                  ref={saveButton}
+                  ref={customizeButton}
                   type="button"
-                  className="hum-btn"
-                  aria-disabled={
-                    edit?.busy || edit?.problem === "changed" || undefined
+                  className="hum-btn hum-btn--secondary"
+                  disabled={
+                    !online ||
+                    !ready ||
+                    shown?.kind !== "own" ||
+                    edit?.busy ||
+                    resuming
                   }
-                  aria-busy={edit?.busy || undefined}
-                  onClick={() =>
-                    void finish(editor.save, t("web.home.edit.wasSaved"))
-                  }
+                  onClick={() => void customize()}
                 >
-                  {t("web.home.edit.save")}
+                  <Icon id="gear" size={14} />
+                  {t("web.home.edit.customize")}
                 </button>
-              </>
-            ) : (
-              <>
-                <LayoutMenu
-                  layouts={layouts}
-                  online={online}
-                  onSay={setSaid}
-                  onPublish={
-                    mayPublish && !presenting
-                      ? () => setPublishing(true)
-                      : undefined
-                  }
-                />
-                {document.fullscreenEnabled ? (
-                  <button
-                    type="button"
-                    className="hum-btn hum-btn--secondary"
-                    onClick={present}
-                  >
-                    <Icon id={presenting ? "shrink" : "expand"} size={14} />
-                    {presenting
-                      ? t("web.home.present.stop")
-                      : t("web.home.present.start")}
-                  </button>
-                ) : null}
-                {shown?.kind === "own" && !presenting ? (
-                  <button
-                    ref={addWidgetButton}
-                    type="button"
-                    className="hum-btn hum-btn--secondary"
-                    disabled={!online || !ready}
-                    onClick={() =>
-                      setWidgetAsk({
-                        start: newHomeWidget(crypto.randomUUID()),
-                        filters: filters.known ? filters.filters : null,
-                      })
-                    }
-                  >
-                    <Icon id="plus" size={14} />
-                    {t("web.home.widget.add")}
-                  </button>
-                ) : null}
-                {shown?.kind === "default" ? (
-                  <button
-                    type="button"
-                    className="hum-btn hum-btn--secondary"
-                    onClick={() =>
-                      layouts.show({ kind: "own", view: openHomeLayout(null) })
-                    }
-                  >
-                    {t("web.home.layouts.openOwn")}
-                  </button>
-                ) : (
-                  <button
-                    ref={customizeButton}
-                    type="button"
-                    className="hum-btn hum-btn--secondary"
-                    disabled={
-                      !online ||
-                      !ready ||
-                      shown?.kind !== "own" ||
-                      edit?.busy ||
-                      resuming
-                    }
-                    onClick={() => void customize()}
-                  >
-                    <Icon id="gear" size={14} />
-                    {t("web.home.edit.customize")}
-                  </button>
-                )}
-              </>
-            )}
-          </div>
+              )}
+            </div>
+          )}
         </PageHead>
 
         <HomeWarnings backlog={backlog} />
@@ -786,9 +788,6 @@ function Workspace({
               </button>
             </div>
           </section>
-        ) : null}
-        {isEditing ? (
-          <p className="home-sub">{t("web.home.edit.hint")}</p>
         ) : null}
 
         <div className="home-grid" inert={isEditing}>

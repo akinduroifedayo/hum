@@ -24,6 +24,7 @@ import {
   withRole,
 } from "@hum/session";
 import ts from "typescript";
+import { dragHome, edgeScroll } from "../src/home/home-drag.ts";
 import {
   createHomeEditor,
   type HomeEditorApi,
@@ -898,6 +899,25 @@ describe("dropping a widget", () => {
     );
     assert.equal(dropOnHome(start, "gone", "a"), start);
     assert.equal(dropOnHome(start, "a", "a"), start);
+  });
+
+  it("follows a widget dragged across others, there and back", () => {
+    const start = content("a", "b", "c");
+    const after = (...over: string[]) =>
+      idsOf(dragHome(start, { id: "a", over }));
+    assert.deepEqual(after(), ["a", "b", "c"]);
+    assert.deepEqual(after("b"), ["b", "a", "c"]);
+    assert.deepEqual(after("b", "c"), ["b", "c", "a"]);
+    assert.deepEqual(after("b", "c", "b"), ["a", "b", "c"]);
+  });
+
+  it("scrolls the page only near its edges, and faster closer to them", () => {
+    const sheet = { top: 100, bottom: 900 };
+    const at = (y: number) => edgeScroll(y, sheet, 10);
+    assert.equal(at(500), 0);
+    assert.ok(at(120) < at(150) && at(150) < 0);
+    assert.ok(at(880) > at(850) && at(850) > 0);
+    assert.equal(at(2000), at(900));
   });
 });
 

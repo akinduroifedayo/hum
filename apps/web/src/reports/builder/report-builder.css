@@ -398,7 +398,7 @@
 }
 .rb-chart {
   width: 100%;
-  height: 240px;
+  height: var(--chart-height, 240px);
   min-width: 0;
 }
 .rb-chart-wait {
@@ -431,7 +431,7 @@
 }
 @container author-chart (max-width: 560px) {
   .rb-chart {
-    height: 220px;
+    height: var(--chart-height, 220px);
   }
 }
 .author-legend {
