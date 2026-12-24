@@ -394,6 +394,34 @@ describe("the phone plot's rules", () => {
       assert.ok(!touch(level, mark));
   });
 
+  it("finds no place for a limit's name where every one is over a reading", () => {
+    const yOf = heightOf(60, 1);
+    // Up and down across the limit from end to end, eight readings a line.
+    const lineOf = (values: readonly number[]) =>
+      values.map((value, at) => ({
+        x: placeOf(at, values.length, 312),
+        y: yOf(value),
+      }));
+    const place = (lines: readonly (readonly number[])[]) =>
+      placeWords({
+        lines: lines.map(lineOf),
+        grid: [yOf(60), yOf(30), yOf(0)],
+        last: null,
+        level: { y: yOf(40), name: "Limit 40" },
+        width: 312,
+        floor: yOf(0),
+        scale: 1,
+      }).level;
+    assert.equal(
+      place([
+        [55, 25, 55, 25, 55, 25, 55, 25],
+        [25, 55, 25, 55, 25, 55, 25, 55],
+      ]),
+      null,
+    );
+    assert.ok(place([[55, 25, 20, 18, 15, 14, 12, 10]]));
+  });
+
   it("keeps a limit's name off the scale and off a reading on its own", () => {
     const yOf = heightOf(50, 1);
     const grid = [yOf(50), yOf(25), yOf(0)];

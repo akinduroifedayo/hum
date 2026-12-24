@@ -202,11 +202,11 @@ export function uprightPath(
   return pieces.join("");
 }
 
-const around = ({ x, y }: Point): Box => ({
-  x: x - 4,
-  y: y - 4,
-  width: 8,
-  height: 8,
+const around = ({ x, y }: Point, reach: number): Box => ({
+  x: x - reach,
+  y: y - reach,
+  width: 2 * reach,
+  height: 2 * reach,
 });
 
 /**
@@ -243,10 +243,11 @@ export function placeWords({
   const lineOf = (ink: Box | null): Box | null =>
     ink && { ...ink, y: ink.y - over, height: LINE * scale };
   const scaleLines = grid.map((y) => ({ x: 0, y: y - 0.5, width, height: 1 }));
-  const readings = [
+  const readingsWith = (reach: number) => [
     ...lines.flatMap(alongLine),
-    ...lines.flat().flatMap((dot) => (dot ? [around(dot)] : [])),
+    ...lines.flat().flatMap((dot) => (dot ? [around(dot, reach)] : [])),
   ];
+  const readings = readingsWith(4);
   const point = lines[0]?.findLast((each) => each !== null);
   let spoken: Box | null = null;
   if (last !== null && point) {
@@ -309,9 +310,11 @@ export function placeWords({
     spoken ? [spoken] : [],
     [...scaleLines, ...readings],
   );
-  // Small words may brush a line. Large ones would hide it.
+  // With no clear place the name goes under the plot. Small words may brush
+  // the edge of a dot, but never stand over it or over a line.
   const hides =
-    large && named !== null && readings.some((mark) => touch(named, mark));
+    named !== null &&
+    readingsWith(large ? 4 : 2).some((mark) => touch(named, mark));
   return { last: lineOf(spoken), level: hides ? null : lineOf(named) };
 }
 
