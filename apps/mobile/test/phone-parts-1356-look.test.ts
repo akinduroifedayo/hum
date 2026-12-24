@@ -5,16 +5,23 @@ import { contrastRatio } from "../../../packages/tokens/src/contrast.ts";
 import { largeTextScale } from "../src/shell/layout.ts";
 import { type Look, type Part, styleOf } from "./draw-part.ts";
 import { at, focused, said } from "./phone-parts-1356-draw.ts";
-import type { Show } from "./phone-parts-1356-samples.ts";
+import { as, ok, type Show } from "./phone-parts-1356-samples.ts";
 import {
   alone,
   counted,
+  moved,
   none,
   onCount,
   onIssues,
+  onMoves,
+  onNotice,
   onRepair,
   onTransfers,
+  page,
+  shipment,
   shows,
+  transferClient,
+  usage,
 } from "./phone-parts-1356-samples-moves.ts";
 import { holds, isPress, saidBy, tap } from "./phone-requests-1358-draw.ts";
 import type { Drawn } from "./render-bar.ts";
@@ -426,6 +433,20 @@ describe("a part's page", () => {
     assert.ok(!said.includes("Unavailable"));
   });
 
+  // The database sends three places after the point. Details never showed them.
+  it("shows a quantity without the zeros after its point", async () => {
+    const read = ok({
+      ...page([moved(1, "issue", "4.000"), moved(2, "return", "2.500")]),
+      usage: { issued: "4.000", returned: "2.500", netUsed: "1.500" },
+    });
+    for (const look of plain) {
+      const drawn = await onMoves({ suggestedUsage: usage, read })(at, look);
+      const said = texts(drawn).map(saidBy);
+      for (const figure of ["−4 ea", "+2.5 ea", "4 ea", "2.5 ea", "1.5 ea"])
+        assert.ok(said.includes(figure), figure);
+    }
+  });
+
   it("puts each movement's amount at the right, its date free to wrap", async () => {
     for (const look of looks) {
       const drawn = await show("moves: a period", look);
@@ -818,5 +839,74 @@ describe("sending and counting", () => {
       assert.ok(after.parts.some(isSheet), "the sheet is still open");
       assert.equal(sent, 1);
     }
+  });
+
+  const cost = {
+    original_currency: "CAD",
+    receiving_currency: "USD",
+    original_value: "36.00",
+    rate: null,
+    converted_value: null,
+  };
+
+  it("keeps a transfer opened from a notification open while it is sent", async () => {
+    for (const look of plain) {
+      let [closed, sent] = [0, 0];
+      const { screen } = await kept(
+        onNotice(
+          {
+            lookup: async () => shipment({ needs_rate: true, cost }),
+            transfers: transferClient({
+              rate: () => ({ id: "rate" }),
+              send: () => {
+                sent++;
+                return new Promise(() => {});
+              },
+            }),
+          },
+          { onClose: () => closed++, session: as("Manager") },
+          ["USD per CAD", "0.74"],
+          "Record shipment rate",
+        ),
+        look,
+      );
+      const sheet = (await screen.show()).parts.findLast(isSheet);
+      assert.ok(sheet);
+      (sheet.props.onRequestClose as () => void)();
+      assert.deepEqual([closed, sent], [0, 1]);
+    }
+  });
+
+  // An iPhone doesn't open a second sheet while the first is sliding away, so
+  // a sheet swapped for another in one go would leave nothing on the screen.
+  it("shows a transfer from a notification in the sheet that waited for it", async () => {
+    for (const look of plain)
+      for (const fails of [false, true]) {
+        let answer: (() => void) | undefined;
+        const { drawn, screen } = await kept(
+          onNotice({
+            // Once it was found, its sheet reads it again.
+            lookup: async () => {
+              if (!answer)
+                await new Promise<void>((go) => {
+                  answer = go;
+                });
+              if (fails) throw new Error("not_found");
+              return shipment();
+            },
+          }),
+          look,
+        );
+        const waited = drawn.parts.filter(isSheet);
+        assert.ok(said(drawn).includes("Loading transfers…"));
+        answer?.();
+        const after = await screen.show();
+        assert.ok(!said(after).includes("Loading transfers…"));
+        assert.deepEqual(
+          after.parts.filter(isSheet).map((p) => p.props.nativeID),
+          waited.map((p) => p.props.nativeID),
+        );
+        assert.equal(waited.length, 1);
+      }
   });
 });

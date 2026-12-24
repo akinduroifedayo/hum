@@ -33,7 +33,7 @@ const ZONE = "America/Chicago";
 
 // What moved.
 
-const moved = (
+export const moved = (
   n: number,
   kind: string,
   quantity: string,
@@ -59,7 +59,10 @@ const moved = (
   pending: false,
   ...over,
 });
-const page = (movements: unknown[], nextCursor: string | null = null) => ({
+export const page = (
+  movements: unknown[],
+  nextCursor: string | null = null,
+) => ({
   movements,
   usage: { issued: "4", returned: "1", netUsed: "3" },
   nextCursor,
@@ -108,14 +111,14 @@ const movement = (over: Props = {}): Props => ({
   children: null,
   ...over,
 });
-const usage = {
+export const usage = {
   room: id("e", 1),
   from: "2026-09-11",
   through: "2026-12-09",
   start: "2026-09-11T05:00:00.000Z",
   end: "2026-12-10T06:00:00.000Z",
 };
-const onMoves = (over: Props = {}, ...steps: Step[]) =>
+export const onMoves = (over: Props = {}, ...steps: Step[]) =>
   opens(
     "PartMovementActivity",
     "PartMovementActivity",
@@ -1179,7 +1182,7 @@ const place = (over: Props = {}) => ({
   bin_name: "A-01",
   ...over,
 });
-const shipment = (over: Props = {}) => ({
+export const shipment = (over: Props = {}) => ({
   id: id("5", 40),
   sync_id: id("5", 41),
   part_id: filter.id,
@@ -1203,7 +1206,7 @@ const shipment = (over: Props = {}) => ({
 const fails = async () => {
   throw new Error("unreachable");
 };
-const client =
+export const transferClient =
   (over: Props = {}) =>
   () => ({
     retry: () => null,
@@ -1234,7 +1237,10 @@ export const onTransfers = (
     "Transfers",
     "Transfers",
     {
-      api: client({ detail: async () => props.part ?? filter, ...over }),
+      api: transferClient({
+        detail: async () => props.part ?? filter,
+        ...over,
+      }),
       site: SITE,
       session: as("Storekeeper"),
       part: filter,
@@ -1336,12 +1342,20 @@ export const transferShows: Record<string, Show> = {
   "notice: failed": onNotice({ lookup: fails }),
   "notice: no signal": onNotice({}, { online: false }),
 };
-function onNotice(over: Props = {}, props: Props = {}, ...steps: Step[]) {
+export function onNotice(
+  over: Props = {},
+  props: Props = {},
+  ...steps: Step[]
+) {
   return opens(
     "TransferNotice",
     "TransferNotice",
     {
-      api: { lookup: async () => shipment(), transfers: client(), ...over },
+      api: {
+        lookup: async () => shipment(),
+        transfers: transferClient(),
+        ...over,
+      },
       projectionId: id("5", 41),
       site: SITE,
       session: as("Storekeeper"),

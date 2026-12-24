@@ -1,5 +1,9 @@
 // What reads differently on purpose after the redesign (#1356). Everything
 // else in `today` must still be said, in the same order.
+//
+// One change has no line here, for no sample in `today` shows it: under Stock
+// movements `4.000` reads as `4`, the way the same stock reads on Details.
+// `phone-parts-1356-look.test.ts` holds it.
 
 type Lines = string[];
 type Move = (lines: Lines, name: string, platform: string) => Lines;

@@ -6,6 +6,7 @@ import {
 } from "@hum/session";
 import { iconSize, phoneSizes, radius, spacing } from "@hum/tokens";
 import {
+  type ComponentProps,
   type ReactNode,
   useEffect,
   useState,
@@ -137,37 +138,51 @@ function SerialRow({
   );
 }
 
-export function Transfers(
-  props: TransferProps & {
-    history: boolean;
+/** A transfer of one part, open to be filled in or read. */
+export interface OpenTransfer {
+  view: ReturnType<typeof transferView>;
+  part: TransferProps["part"];
+}
+
+const noView = { subscribe: () => () => {}, version: () => 0 };
+
+/**
+ * What a transfer's sheet holds. Nothing while there is no transfer to show
+ * yet, so that the sheet it waits in is the sheet it is shown in.
+ */
+export function useTransferForm(
+  open: OpenTransfer | null,
+  props: {
+    siteName: string;
+    online: boolean;
     revision?: number | undefined;
-    onClose?: () => void;
+    /** No page behind it offers to read it again. */
+    alone?: boolean;
   },
 ) {
   const { colors, type } = useShell();
-  const [model] = useState(() => transferView(props));
-  useSyncExternalStore(model.subscribe, model.version);
+  const view = open?.view;
+  const { subscribe, version } = view ?? noView;
+  useSyncExternalStore(subscribe, version);
   const [scanning, setScanning] = useState(false);
   const [typeSerial, setTypeSerial] = useState(false);
-  const revision = props.revision;
+  const { online, revision } = props;
   useEffect(() => {
-    model.connect(props.online);
-    return () => model.dispose();
-  }, [model, props.online]);
+    view?.connect(online);
+    return () => view?.dispose();
+  }, [view, online]);
   useEffect(() => {
-    if (revision && props.online) void model.load();
-  }, [model, revision, props.online]);
-  const s = model.snapshot();
+    if (revision && online) void view?.load();
+  }, [view, revision, online]);
+  if (!open || !view) return null;
+  const s = view.snapshot();
   const locked = s.saving || s.retry || s.pending;
-  const close = props.onClose ?? (() => model.choose(null));
   const scanner =
     scanning && s.serialPicker && !locked ? (
       <ScanScreen
-        siteName={
-          props.session.sites.find((site) => site.id === props.site)?.name ?? ""
-        }
+        siteName={props.siteName}
         resolve={async (value) => ({
-          outcome: model.scanSerial(value) ? "selected" : "unknown",
+          outcome: view.scanSerial(value) ? "selected" : "unknown",
         })}
         matches={() => []}
         decide={() => ({ outcome: "unknown" })}
@@ -188,154 +203,187 @@ export function Transfers(
   const note = s.note ? (
     <TransferNote pending={s.pending}>{s.note}</TransferNote>
   ) : null;
-  const form = (
+  return {
+    sending: s.saving,
+    footer: button ? (
+      <>
+        {note}
+        <PrimaryButton
+          label={s.retry ? w.retry : s.primary}
+          loadingLabel={w.saving}
+          loading={s.saving}
+          disabled={s.retry ? s.saving : !s.valid}
+          onPress={() => void view.submit()}
+        />
+      </>
+    ) : undefined,
+    camera: scanner,
+    children: (
+      <>
+        <HumText
+          type="body-large"
+          text={type.rowTitle}
+          color={colors.textPrimary}
+        >
+          {open.part.name} · {open.part.code}
+        </HumText>
+        {s.fields.map((f) =>
+          f.options ? (
+            <TransferChoice
+              key={f.key}
+              title={f.label}
+              options={f.options}
+              value={f.value}
+              locked={locked}
+              loading={s.loading}
+              choose={(id) => view.edit(f.key, id)}
+            />
+          ) : (
+            <Field
+              key={f.key}
+              label={f.label}
+              unit={f.key === "quantity" ? open.part.stock_unit : undefined}
+              keyboardType="decimal-pad"
+              editable={!locked}
+              value={f.value}
+              onChangeText={(text) => view.edit(f.key, text)}
+            />
+          ),
+        )}
+        {picker ? (
+          <View style={styles.group}>
+            <SectionTitle title={w.serial} />
+            {picker.reading ? <Quiet live>{w.load}</Quiet> : null}
+            {!picker.reading && picker.options === null ? (
+              <ActionButton
+                tone="secondary"
+                size="list"
+                label={w.retry}
+                disabled={s.saving || s.retry || !s.online}
+                onPress={() => void view.readSerials()}
+              />
+            ) : null}
+            {picker.options?.length === 0 ? <Quiet>{w.noSerials}</Quiet> : null}
+            {picker.options?.length ? (
+              <>
+                <ActionButton
+                  tone="secondary"
+                  size="list"
+                  icon="scan"
+                  label={w.scan}
+                  disabled={locked}
+                  onPress={() => {
+                    setTypeSerial(false);
+                    setScanning(true);
+                  }}
+                />
+                <Field
+                  // Typing in place of scanning puts the cursor here.
+                  key={String(typeSerial)}
+                  label={w.scanSerial}
+                  autoFocus={typeSerial}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  editable={!locked}
+                  maxLength={120}
+                  value={picker.scanDraft}
+                  onChangeText={view.editScan}
+                  onSubmitEditing={() => view.scanSerial()}
+                />
+                <ActionButton
+                  tone="secondary"
+                  size="list"
+                  label={w.addSerial}
+                  disabled={locked || !picker.scanDraft.trim()}
+                  onPress={() => view.scanSerial()}
+                />
+                <Panel>
+                  {picker.options.map((serial) => {
+                    const checked = picker.selected.includes(serial);
+                    return (
+                      <SerialRow
+                        key={serial}
+                        serial={serial}
+                        checked={checked}
+                        locked={locked}
+                        onPress={() =>
+                          view.selectSerials(
+                            checked
+                              ? picker.selected.filter((one) => one !== serial)
+                              : [...picker.selected, serial],
+                          )
+                        }
+                      />
+                    );
+                  })}
+                </Panel>
+              </>
+            ) : null}
+          </View>
+        ) : null}
+        {s.details.length > 0 ? (
+          <Panel>
+            {s.details.map((d) => (
+              <Fact
+                key={d.label + d.value}
+                label={d.label}
+                value={d.serials?.join(", ") ?? d.value}
+              />
+            ))}
+          </Panel>
+        ) : null}
+        {s.loading ? <Quiet live>{w.load}</Quiet> : null}
+        {button ? null : note}
+        {props.alone && online && !s.loaded && !s.loading && !s.retry ? (
+          <ActionButton
+            tone="secondary"
+            size="list"
+            label={w.retry}
+            onPress={() => void view.load()}
+          />
+        ) : null}
+      </>
+    ),
+  };
+}
+
+/** A transfer's sheet. It stays open while the transfer is sent. */
+export function TransferSheet({
+  sending = false,
+  close,
+  ...sheet
+}: Pick<ComponentProps<typeof ScanSheet>, "footer" | "children"> & {
+  camera?: ReactNode;
+  sending?: boolean;
+  close: () => void;
+}) {
+  return (
     <ScanSheet
       title={w.heading}
       dismiss={{ label: w.cancel }}
       onClose={() => {
-        if (!s.saving) close();
+        if (!sending) close();
       }}
-      footer={
-        button ? (
-          <>
-            {note}
-            <PrimaryButton
-              label={s.retry ? w.retry : s.primary}
-              loadingLabel={w.saving}
-              loading={s.saving}
-              disabled={s.retry ? s.saving : !s.valid}
-              onPress={() => void model.submit()}
-            />
-          </>
-        ) : undefined
-      }
-      camera={scanner}
-    >
-      <HumText
-        type="body-large"
-        text={type.rowTitle}
-        color={colors.textPrimary}
-      >
-        {props.part.name} · {props.part.code}
-      </HumText>
-      {s.fields.map((f) =>
-        f.options ? (
-          <TransferChoice
-            key={f.key}
-            title={f.label}
-            options={f.options}
-            value={f.value}
-            locked={locked}
-            loading={s.loading}
-            choose={(id) => model.edit(f.key, id)}
-          />
-        ) : (
-          <Field
-            key={f.key}
-            label={f.label}
-            unit={f.key === "quantity" ? props.part.stock_unit : undefined}
-            keyboardType="decimal-pad"
-            editable={!locked}
-            value={f.value}
-            onChangeText={(text) => model.edit(f.key, text)}
-          />
-        ),
-      )}
-      {picker ? (
-        <View style={styles.group}>
-          <SectionTitle title={w.serial} />
-          {picker.reading ? <Quiet live>{w.load}</Quiet> : null}
-          {!picker.reading && picker.options === null ? (
-            <ActionButton
-              tone="secondary"
-              size="list"
-              label={w.retry}
-              disabled={s.saving || s.retry || !s.online}
-              onPress={() => void model.readSerials()}
-            />
-          ) : null}
-          {picker.options?.length === 0 ? <Quiet>{w.noSerials}</Quiet> : null}
-          {picker.options?.length ? (
-            <>
-              <ActionButton
-                tone="secondary"
-                size="list"
-                icon="scan"
-                label={w.scan}
-                disabled={locked}
-                onPress={() => {
-                  setTypeSerial(false);
-                  setScanning(true);
-                }}
-              />
-              <Field
-                // Typing in place of scanning puts the cursor here.
-                key={String(typeSerial)}
-                label={w.scanSerial}
-                autoFocus={typeSerial}
-                autoCapitalize="none"
-                autoCorrect={false}
-                editable={!locked}
-                maxLength={120}
-                value={picker.scanDraft}
-                onChangeText={model.editScan}
-                onSubmitEditing={() => model.scanSerial()}
-              />
-              <ActionButton
-                tone="secondary"
-                size="list"
-                label={w.addSerial}
-                disabled={locked || !picker.scanDraft.trim()}
-                onPress={() => model.scanSerial()}
-              />
-              <Panel>
-                {picker.options.map((serial) => {
-                  const checked = picker.selected.includes(serial);
-                  return (
-                    <SerialRow
-                      key={serial}
-                      serial={serial}
-                      checked={checked}
-                      locked={locked}
-                      onPress={() =>
-                        model.selectSerials(
-                          checked
-                            ? picker.selected.filter((one) => one !== serial)
-                            : [...picker.selected, serial],
-                        )
-                      }
-                    />
-                  );
-                })}
-              </Panel>
-            </>
-          ) : null}
-        </View>
-      ) : null}
-      {s.details.length > 0 ? (
-        <Panel>
-          {s.details.map((d) => (
-            <Fact
-              key={d.label + d.value}
-              label={d.label}
-              value={d.serials?.join(", ") ?? d.value}
-            />
-          ))}
-        </Panel>
-      ) : null}
-      {s.loading ? <Quiet live>{w.load}</Quiet> : null}
-      {button ? null : note}
-      {props.onClose && props.online && !s.loaded && !s.loading && !s.retry ? (
-        <ActionButton
-          tone="secondary"
-          size="list"
-          label={w.retry}
-          onPress={() => void model.load()}
-        />
-      ) : null}
-    </ScanSheet>
+      camera={null}
+      {...sheet}
+    />
   );
-  if (props.onClose) return form;
+}
+
+export function Transfers(
+  props: TransferProps & { history: boolean; revision?: number | undefined },
+) {
+  const [view] = useState(() => transferView(props));
+  const form = useTransferForm(
+    { view, part: props.part },
+    {
+      siteName:
+        props.session.sites.find((site) => site.id === props.site)?.name ?? "",
+      online: props.online,
+      revision: props.revision,
+    },
+  );
+  const s = view.snapshot();
   const again =
     !s.active && (s.retry || (!s.loaded && !s.loading && props.online)) ? (
       <ActionButton
@@ -344,7 +392,7 @@ export function Transfers(
         label={w.retry}
         style={styles.again}
         disabled={s.saving || !props.online}
-        onPress={() => (s.retry ? void model.submit() : void model.load())}
+        onPress={() => (s.retry ? void view.submit() : void view.load())}
       />
     ) : null;
   return (
@@ -354,7 +402,7 @@ export function Transfers(
           tone="secondary"
           size="list"
           label={w.heading}
-          onPress={() => model.choose("new")}
+          onPress={() => view.choose("new")}
         />
       ) : null}
       {!s.active && s.note ? (
@@ -380,7 +428,7 @@ export function Transfers(
                   figure={r.amount}
                   under={<Quiet>{r.path}</Quiet>}
                   label={spokenText(r.label)}
-                  onPress={s.retry ? undefined : () => model.choose(r.id)}
+                  onPress={s.retry ? undefined : () => view.choose(r.id)}
                 >
                   <Quiet>{r.date}</Quiet>
                 </ListRow>
@@ -389,7 +437,9 @@ export function Transfers(
           )}
         </>
       ) : null}
-      {s.active ? form : null}
+      {s.active && form ? (
+        <TransferSheet close={() => view.choose(null)} {...form} />
+      ) : null}
     </View>
   );
 }

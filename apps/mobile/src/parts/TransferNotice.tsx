@@ -1,14 +1,14 @@
-import {
-  type PartSummary,
-  type Session,
-  type Shipment,
-  transferWords as w,
-} from "@hum/session";
+import { type Session, transferView, transferWords as w } from "@hum/session";
 import { useEffect, useState } from "react";
-import { FormSheet, SecondaryAction } from "../asset-types/ui";
+import { SecondaryAction } from "../asset-types/ui";
 import type { PartsApi } from "./api.ts";
 import { Quiet } from "./facts";
-import { TransferNote, Transfers } from "./Transfers.tsx";
+import {
+  type OpenTransfer,
+  TransferNote,
+  TransferSheet,
+  useTransferForm,
+} from "./Transfers.tsx";
 
 export function TransferNotice({
   api,
@@ -28,10 +28,7 @@ export function TransferNotice({
   onClose: () => void;
 }) {
   const [attempt, setAttempt] = useState(0);
-  const [record, setRecord] = useState<{
-    shipment: Shipment;
-    part: PartSummary;
-  } | null>(null);
+  const [record, setRecord] = useState<OpenTransfer | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
     if (!online || record) return;
@@ -41,7 +38,21 @@ export function TransferNotice({
       try {
         const shipment = await api.lookup(site, projectionId);
         const part = await api.transfers(site, shipment.part_id).detail();
-        if (current) setRecord({ shipment, part });
+        if (!current) return;
+        const view = transferView({
+          api: api.transfers,
+          site,
+          session,
+          part,
+          record: {
+            id: shipment.id,
+            read: () => api.lookup(site, projectionId),
+          },
+          online,
+          signedOut: onSignedOut,
+          updated: () => {},
+        });
+        setRecord({ view, part });
       } catch (cause) {
         if (!current) return;
         const reason = cause instanceof Error ? cause.message : "";
@@ -54,50 +65,31 @@ export function TransferNotice({
     return () => {
       current = false;
     };
-  }, [api, site, projectionId, online, attempt, onSignedOut, record]);
+  }, [api, site, session, projectionId, online, attempt, onSignedOut, record]);
 
-  if (record)
-    return (
-      <Transfers
-        api={api.transfers}
-        site={site}
-        session={session}
-        part={record.part}
-        record={{
-          id: record.shipment.id,
-          read: () => api.lookup(site, projectionId),
-        }}
-        online={online}
-        signedOut={onSignedOut}
-        updated={() => {}}
-        history={false}
-        onClose={onClose}
-      />
-    );
+  const form = useTransferForm(record, {
+    siteName: session.sites.find(({ id }) => id === site)?.name ?? "",
+    online,
+    alone: true,
+  });
   const trouble = online ? error : w.offline;
-  return (
-    <FormSheet
-      androidSystemInsets
-      title={w.heading}
-      dismiss={{ label: w.cancel }}
-      onClose={onClose}
+  const waiting = trouble ? (
+    <TransferNote
+      action={
+        online ? (
+          <SecondaryAction
+            label={w.retry}
+            onPress={() => setAttempt((n) => n + 1)}
+          />
+        ) : undefined
+      }
     >
-      {trouble ? (
-        <TransferNote
-          action={
-            online ? (
-              <SecondaryAction
-                label={w.retry}
-                onPress={() => setAttempt((n) => n + 1)}
-              />
-            ) : undefined
-          }
-        >
-          {trouble}
-        </TransferNote>
-      ) : (
-        <Quiet live>{w.load}</Quiet>
-      )}
-    </FormSheet>
+      {trouble}
+    </TransferNote>
+  ) : (
+    <Quiet live>{w.load}</Quiet>
   );
+  // One sheet from the first moment to the last: an iPhone doesn't open a
+  // second one while the first is still sliding away.
+  return <TransferSheet close={onClose} {...(form ?? { children: waiting })} />;
 }

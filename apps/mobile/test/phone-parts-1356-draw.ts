@@ -107,10 +107,13 @@ const wordsIn = (el: unknown): string =>
             : ""
         : "";
 
+let sheets = 0;
+/** A sheet, with a number of its own for as long as it stays open. */
 function Modal({ visible, children, ...props }: Record<string, unknown>) {
+  const [nativeID] = standInHooks.useState(() => `sheet ${++sheets}`);
   return visible === false
     ? null
-    : h("View", { ...props, testID: "sheet", children });
+    : h("View", { ...props, nativeID, testID: "sheet", children });
 }
 
 /** The one time written the way this machine writes it. */
