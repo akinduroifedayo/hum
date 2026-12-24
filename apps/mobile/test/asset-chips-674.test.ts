@@ -2,14 +2,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
-// #674: asset state chips keep their icons, and Not scored gets its amber
-// triangle with a question mark (DESIGN.md › Asset state pill, Criticality
-// chip). The #678 tab bar icons shipped in #720 and keep their own checks.
+// #674: an asset's state keeps its icon, and Not scored keeps its triangle with
+// a question mark. Since #1363 both are an icon and a word with no fill
+// (DESIGN.md › Phones; Registers and lists): how they draw is in
+// phone-parts-1363.test.ts.
 
 const read = (path: string) =>
   readFileSync(new URL(path, import.meta.url), "utf8");
 
-describe("asset state chips keep their icons (#674)", () => {
+describe("asset states keep their icons (#674)", () => {
   const details = read("../src/assets/AssetDetails.tsx");
 
   it("draws the asset state with the state pill, not a word-only Tag", () => {
@@ -23,12 +24,6 @@ describe("asset state chips keep their icons (#674)", () => {
     assert.match(pill, /out_of_service: "pause-circle"/);
     assert.match(pill, /in_storage: "cube"/);
     assert.match(pill, /retired: "archive"/);
-    assert.match(pill, /size=\{13\}/);
-    // Status icons draw at the brand 1.75 stroke (DESIGN.md › Icons for
-    // every status and reason), not each glyph's own 1.5 or 1.6.
-    assert.match(pill, /strokeWidth=\{1\.75\}/);
-    assert.match(pill, /borderRadius: radius\.sm/);
-    assert.match(pill, /minHeight: 26/);
   });
 
   it("draws power and pause-circle from the web icon paths", () => {
@@ -43,19 +38,7 @@ describe("asset state chips keep their icons (#674)", () => {
   });
 });
 
-describe("Not scored carries the amber triangle and question mark (#674)", () => {
-  it("the phone CritChip draws the not-scored icon at 14", () => {
-    const ui = read("../src/asset-types/ui.tsx");
-    const chip = ui.slice(
-      ui.indexOf("export function CritChip("),
-      ui.indexOf("export function Tag("),
-    );
-    assert.match(
-      chip,
-      /<Icon\s+name="not-scored"\s+size=\{14\}\s+color=\{colors\.amberText\}/,
-    );
-  });
-
+describe("Not scored carries the triangle and question mark (#674)", () => {
   it("draws the same triangle and question mark as the web icon", () => {
     const icons = read("../src/shell/icons.tsx");
     const web = read("../../web/src/shell/Icon.tsx");

@@ -546,7 +546,6 @@ export function LabourSettingsScreen({
             lead={t("mobile.labour.refused")}
             body=""
             inset={ios}
-            stacked
           />
         ) : null}
         {problem === "failed" ? (
@@ -750,7 +749,6 @@ export function LabourSettingsScreen({
                 lead={settingError}
                 body=""
                 inset={ios}
-                stacked
                 action={
                   stale && !offline
                     ? {
@@ -847,13 +845,7 @@ export function LabourSettingsScreen({
               </View>
             ))}
             {exportMessage ? (
-              <Banner
-                icon="alert"
-                lead={exportMessage}
-                body=""
-                inset={ios}
-                stacked
-              />
+              <Banner icon="alert" lead={exportMessage} body="" inset={ios} />
             ) : null}
             <View style={styles.padded}>
               <HumText type="meta" color={colors.textSecondary}>

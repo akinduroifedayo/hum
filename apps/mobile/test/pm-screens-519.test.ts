@@ -51,7 +51,6 @@ const parts = [
   "Footnote",
   "TextButton",
   "RowPill",
-  "StatusPill",
   "SecondaryAction",
   "ContentsSections",
 ];

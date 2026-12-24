@@ -168,6 +168,7 @@ export function MeterPage({
               icon="alert"
               lead={t("mobile.meters.refreshFailed")}
               body=""
+              inset={platform === "ios"}
               action={{
                 label: t("mobile.meters.tryAgain"),
                 onPress: context.retry,
@@ -513,7 +514,7 @@ function HistoryRow({
         ))}
       </View>
       {row.pending ? (
-        <RowPill pill={{ ...stateTag(row.pending), reason: null }} fit />
+        <RowPill pill={{ ...stateTag(row.pending), reason: null }} />
       ) : null}
     </>
   );

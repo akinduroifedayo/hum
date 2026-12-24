@@ -1032,7 +1032,6 @@ export function PurchaseFixtureScreen({
                 />
                 {recordStatus ? (
                   <RowPill
-                    fit
                     pill={{
                       label: w[recordStatus],
                       tone:
@@ -1836,10 +1835,7 @@ function QueueRow({
           {orders ? item.orderId : item.id}
         </HumText>
         {status === "pending" ? (
-          <RowPill
-            fit
-            pill={{ label: w.pending, tone: "amber", reason: null }}
-          />
+          <RowPill pill={{ label: w.pending, tone: "amber", reason: null }} />
         ) : (
           <Note>{w[status]}</Note>
         )}

@@ -23,7 +23,6 @@ export function PmDueLine({ view }: { view: PmDueView }) {
         tone: "slate",
         reason: null,
       }}
-      fit
     />
   ) : null;
   return (

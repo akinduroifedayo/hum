@@ -256,7 +256,6 @@ export function AgentScreen({
             lead={noConnection.title}
             body=""
             inset
-            stacked
           />
         )}
         {failed && !detail ? (
@@ -265,7 +264,6 @@ export function AgentScreen({
             lead={agentScreen.loadFailed}
             body=""
             inset
-            stacked
             action={
               live ? { label: loadError.action, onPress: load } : undefined
             }

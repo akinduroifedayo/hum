@@ -4,7 +4,7 @@ import type {
   SessionView,
 } from "@hum/session";
 import { spokenText } from "@hum/session";
-import { nativeTextStyle, radius, spacing } from "@hum/tokens";
+import { iconSize, nativeTextStyle, radius, spacing } from "@hum/tokens";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Keyboard,
@@ -14,6 +14,7 @@ import {
   View,
 } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import { TypeIconSvg } from "../assets/picture";
 import type { AuditAccess } from "../audit/ui";
 import type { SparePartsAccess } from "../parts/SparePartsSection";
 import { useBack } from "../shell/back-handler.ts";
@@ -24,6 +25,7 @@ import {
   fabFade,
   fabListBottom,
   largeTextScale,
+  rowMark,
   touchTarget,
 } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
@@ -53,7 +55,6 @@ import {
   Section,
   Segments,
   SkeletonRows,
-  TypeTile,
   WideButton,
 } from "./ui";
 
@@ -386,7 +387,6 @@ function ListFrame({
       <TypesEmpty
         title={emptyTypes.noMatchTitle(query.trim())}
         body={emptyTypes.noMatchBody}
-        textOnly
         actions={[
           { label: emptyTypes.resetSearch, onPress: () => onQuery("") },
           ...(showNew
@@ -751,7 +751,13 @@ function Row({ row, onPress }: { row: TypeRow; onPress: () => void }) {
       onPress={onPress}
       style={[styles.row, { minHeight: ios ? 60 : 66 }]}
     >
-      <TypeTile drawing={row.drawing} size={36} muted={row.archived} />
+      <View style={styles.mark}>
+        <TypeIconSvg
+          drawing={row.drawing}
+          size={iconSize.large}
+          color={row.archived ? colors.textMuted : colors.focus}
+        />
+      </View>
       <View style={styles.fill}>
         <HumText
           type="body-large"
@@ -803,23 +809,19 @@ function ArchivedLink({
   );
 }
 
-/** An empty or first-load state: the dashed fallback tile, words and up to two actions. */
+/** An empty or first-load state: words and up to two actions. */
 function TypesEmpty({
   title,
   body,
   actions,
-  textOnly = false,
 }: {
   title: string;
   body: string;
   actions: { label: string; onPress: () => void }[];
-  /** A search with no hits is text only, without the tile (#822). */
-  textOnly?: boolean;
 }) {
   const { colors, platform } = useShell();
   return (
     <View style={[styles.empty, platform === "ios" ? null : styles.margin]}>
-      {textOnly ? null : <TypeTile drawing={null} size={48} />}
       <HumText
         type="title-section"
         color={colors.textPrimary}
@@ -845,6 +847,7 @@ function TypesEmpty({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  mark: { width: rowMark, alignItems: "center" },
   centre: { textAlign: "center" },
   strong: { fontWeight: "600" },
   iosBody: { paddingHorizontal: spacing.lg, gap: spacing.lg },

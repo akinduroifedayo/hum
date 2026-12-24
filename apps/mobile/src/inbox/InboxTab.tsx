@@ -631,9 +631,7 @@ function LateRow({
           {meta}
         </HumText>
         <RowPill
-          icon="warning"
-          pill={{ label: lateLabel(entry), tone: "amber", reason: null }}
-          style={styles.latePill}
+          pill={{ label: lateLabel(entry), tone: "amber", icon: "warning" }}
         />
       </View>
       {platform === "ios" ? (
@@ -834,9 +832,7 @@ function LateSheet({
         >
           <View style={styles.lateOutcomeHeading}>
             <RowPill
-              icon={result.icon}
-              pill={{ label: result.label, tone: "slate", reason: null }}
-              style={{ backgroundColor: colors.surface }}
+              pill={{ label: result.label, tone: "slate", icon: result.icon }}
             />
             <HumText type="meta" color={colors.textSecondary}>
               {[decider, at(entry.resolved_at)].filter(Boolean).join(" · ")}
@@ -852,9 +848,7 @@ function LateSheet({
       <RecordLine record={item.record} actions={actions} />
       <View style={styles.heading}>
         <RowPill
-          icon="warning"
-          pill={{ label: lateLabel(entry), tone: "amber", reason: null }}
-          style={styles.latePill}
+          pill={{ label: lateLabel(entry), tone: "amber", icon: "warning" }}
         />
         <HumText
           type="title-section"
@@ -1394,11 +1388,10 @@ function Heading({
   return (
     <View style={styles.heading}>
       <RowPill
-        icon={neutral ? "history" : "alert"}
         pill={{
           label: pill,
           tone: neutral ? "slate" : "redline",
-          reason: null,
+          icon: neutral ? "history" : "alert",
         }}
       />
       <HumText
@@ -2242,11 +2235,6 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   rowText: { flex: 1, gap: spacing.unit / 2 },
-  latePill: {
-    alignSelf: "flex-start",
-    minHeight: 22,
-    borderRadius: radius.status,
-  },
   tile: {
     width: 32,
     height: 32,

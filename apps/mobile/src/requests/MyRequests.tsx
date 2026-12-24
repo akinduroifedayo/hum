@@ -413,16 +413,12 @@ export function MyRequests({
 }
 
 // Rejected is a neutral decision, so it names its own icon (Inbox's too).
-function decisionIcon(state: SiteRequest["state"] | null) {
-  return state === "rejected" ? ("ban" as const) : undefined;
-}
-
 function decisionPill(state: SiteRequest["state"]): Pill {
   return {
     label: words.state[state],
     tone:
       state === "approved" ? "clear" : state === "rejected" ? "slate" : "focus",
-    reason: null,
+    icon: state === "rejected" ? "ban" : undefined,
   };
 }
 
@@ -499,7 +495,7 @@ function RequestRow({
         {decision ? (
           <View style={styles.decision}>
             {unread ? <UnreadDot /> : null}
-            <RowPill pill={decision} icon={decisionIcon(state)} />
+            <RowPill pill={decision} />
           </View>
         ) : null}
         <RowPill pill={status} />
@@ -908,10 +904,7 @@ function RequestPage({
         </HumText>
         {place?.code ? <LabelCode code={place.code} /> : null}
         <View style={styles.trailingLarge}>
-          <RowPill
-            pill={decisionPill(request.state)}
-            icon={decisionIcon(request.state)}
-          />
+          <RowPill pill={decisionPill(request.state)} />
         </View>
         {status ? (
           <HumText type="body" color={colors.textSecondary}>

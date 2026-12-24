@@ -23,7 +23,6 @@ const note = (w: World) =>
     lead: t("mobile.cost.time.loadFailedTitle"),
     body: "",
     inset: true,
-    stacked: true,
     action: { label: t("mobile.cost.CostReadout.retry"), onPress: noop },
   })).at(-1) as Drawn;
 
@@ -73,7 +72,8 @@ describe("the inset load-failed note at every text size (#734.1)", () => {
 
   it("puts Try again under the message from the large-text threshold", () => {
     const m = measure(note(at(1.5)));
-    assert.ok(m.action.y >= m.lead.y + m.lead.height, "stacked below");
+    // Yoga rounds each box to a third of a point.
+    assert.ok(m.action.y >= m.lead.y + m.lead.height - 0.5, "stacked below");
   });
 
   it("keeps Try again beside a short message at standard size", () => {

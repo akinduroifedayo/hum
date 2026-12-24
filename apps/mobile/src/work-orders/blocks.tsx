@@ -1,13 +1,51 @@
-import { iconSize, phoneSizes, spacing } from "@hum/tokens";
-import { Children, Fragment, isValidElement, type ReactNode } from "react";
-import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
-import { Segments } from "../asset-types/ui";
-import { AssetPicture } from "../assets/picture";
+import { spokenText } from "@hum/session";
+import { type HumColors, iconSize, phoneSizes, spacing } from "@hum/tokens";
+import {
+  Children,
+  type ComponentProps,
+  Fragment,
+  isValidElement,
+  type ReactNode,
+} from "react";
+import {
+  type StyleProp,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type ViewStyle,
+} from "react-native";
 import { dottedText } from "../primitives.ts";
 import { Icon, type IconName } from "../shell/icons";
+import {
+  largeTextScale,
+  recordTextMaxScale,
+  rowMark,
+  screenMargin,
+  wholeWordScale,
+} from "../shell/layout.ts";
+import type { Tone } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 
-// The pieces the work list, the record and its steps share.
+// The pieces every list, record and form on the phones shares.
+
+/** The icon and ink of a state in a row. Slate's icon is its caller's. */
+export function toneLook(
+  colors: HumColors,
+  tone: Tone,
+): { icon: IconName | null; color: string } {
+  switch (tone) {
+    case "amber":
+      return { icon: "clock", color: colors.amberText };
+    case "focus":
+      return { icon: "clock", color: colors.link };
+    case "clear":
+      return { icon: "check", color: colors.clearText };
+    case "redline":
+      return { icon: "alert", color: colors.redlineText };
+    case "slate":
+      return { icon: null, color: colors.textSecondary };
+  }
+}
 
 /** An icon and a word in the state's colour: no pill, no fill. */
 export function StatusLine({
@@ -35,6 +73,7 @@ export function StatusLine({
           name={icon}
           size={line ? phoneSizes.statusIcon : iconSize.compact}
           color={color}
+          strokeWidth={1.75}
         />
       </View>
       <HumText type="body" text={text} color={color} style={styles.statusText}>
@@ -98,6 +137,98 @@ export function Panel({
   );
 }
 
+/**
+ * What a screen tells the person: the icon and title in their tone, the
+ * sentence and today's action, in a card with a line and no fill.
+ */
+export function Notice({
+  icon,
+  color,
+  iconColor = color,
+  chip,
+  title,
+  body,
+  action,
+  side,
+  style,
+}: {
+  icon?: IconName;
+  /** The tone of the title, and of the icon unless it has its own. */
+  color: string;
+  iconColor?: string;
+  /** Words before the title, such as `Queued 3`. */
+  chip?: string;
+  title?: string;
+  body?: string;
+  /** Under the sentence, in line with it. */
+  action?: ReactNode;
+  /** Beside the words. At the largest text it moves above them. */
+  side?: ReactNode;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const { colors, type, fontScale } = useShell();
+  const above = side !== undefined && fontScale >= recordTextMaxScale;
+  const mark = icon ? (
+    <View
+      style={[
+        styles.lineIcon,
+        { height: type.rowTitle.lineHeight * fontScale },
+      ]}
+    >
+      <Icon name={icon} size={iconSize.standard} color={iconColor} />
+    </View>
+  ) : null;
+  return (
+    <View
+      style={[
+        styles.notice,
+        above && styles.noticeStack,
+        { backgroundColor: colors.surface, borderColor: colors.hairline },
+        style,
+      ]}
+    >
+      {above ? mark : null}
+      <View style={[styles.noticeBody, above ? null : styles.fill]}>
+        {above ? null : mark}
+        <View style={styles.fill}>
+          <View
+            accessible
+            accessibilityLiveRegion="polite"
+            style={styles.noticeWords}
+          >
+            {chip ? (
+              <HumText
+                type="body"
+                text={type.rowMeta}
+                color={color}
+                style={styles.strong}
+              >
+                {chip}
+              </HumText>
+            ) : null}
+            {title ? (
+              <HumText type="body-large" text={type.rowTitle} color={color}>
+                {title}
+              </HumText>
+            ) : null}
+            {body ? (
+              <HumText
+                type="body-large"
+                text={type.fact}
+                color={colors.textSecondary}
+              >
+                {body}
+              </HumText>
+            ) : null}
+          </View>
+          {action}
+        </View>
+      </View>
+      {above ? <View style={styles.noticeCorner}>{side}</View> : side}
+    </View>
+  );
+}
+
 /** One row of a `Panel`. With `onPress` it is a button that tints. */
 export function PanelRow({
   label,
@@ -131,53 +262,153 @@ export function PanelRow({
 }
 
 /**
- * A machine's photo, cropped square from the centre, or its type's icon while
- * the photo is missing, broken or not downloaded. Draws nothing with neither,
- * so the row beside it closes up.
+ * One row of a `Panel` that lists things: a mark, the name and its one
+ * figure, then the code and place and one state. At the largest text the mark
+ * stands above the words and the figure and state go under the name, so
+ * nothing is cut.
  */
-export function MachineTile({
-  assetId,
-  name,
-  mainPhoto,
-  type,
-  openable,
-}: Pick<
-  React.ComponentProps<typeof AssetPicture>,
-  "assetId" | "name" | "mainPhoto" | "type" | "openable"
->) {
-  return (
-    <AssetPicture
-      slot="header"
-      assetId={assetId}
-      name={name}
-      mainPhoto={mainPhoto}
-      type={type}
-      openable={openable}
-    />
-  );
-}
-
-/** A tray of tabs with the selected one raised, each with its count. */
-export function Tabs<T extends string>({
+export function ListRow({
+  leading,
+  title,
+  titleLines = 1,
+  quiet = false,
+  figure,
+  figureColor,
+  under,
+  state,
+  children,
   label,
-  tabs,
-  value,
-  onChange,
+  hint,
+  onPress,
+  onLongPress,
+  actions,
 }: {
-  /** What a screen reader says for the set. */
-  label?: string;
-  tabs: readonly { value: T; label: string; count?: number }[];
-  value: T;
-  onChange: (value: T) => void;
+  /** Stands in a `rowMark` square before the words. */
+  leading?: ReactNode;
+  title: string;
+  /** A request's title may take two lines; every other name takes one. */
+  titleLines?: 1 | 2;
+  /** Ended, archived or hidden from most people: the name in quiet text. */
+  quiet?: boolean;
+  /** The one figure people look for. It is never cut. */
+  figure?: string;
+  /** The state's colour, where the figure is late or used up. */
+  figureColor?: string;
+  /** The second line: the code and place. */
+  under?: ReactNode;
+  /** One state, as a `StatusLine` in its `row` size or a quiet tag. */
+  state?: ReactNode;
+  /** Lines below the second. */
+  children?: ReactNode;
+  /** What a screen reader says for the whole row. */
+  label: string;
+  hint?: string;
+  onPress?: () => void;
+  onLongPress?: () => void;
+  actions?: ComponentProps<typeof Press>["actions"];
 }) {
+  const { colors, platform, type, fontScale } = useShell();
+  const { width } = useWindowDimensions();
+  const large = fontScale >= largeTextScale;
+  const row = [
+    styles.listRow,
+    { minHeight: phoneSizes.fact.tappable[platform] },
+  ];
+  const body = (
+    <>
+      <View style={[styles.listBody, large && styles.listStack]}>
+        {leading ? <View style={styles.mark}>{leading}</View> : null}
+        <View
+          style={[
+            styles.listWords,
+            large ? null : styles.fill,
+            leading && !large ? { minHeight: rowMark } : null,
+          ]}
+        >
+          <View style={large ? styles.listStack : styles.titleLine}>
+            <HumText
+              type="body-large"
+              text={type.rowTitle}
+              color={quiet ? colors.textSecondary : colors.textPrimary}
+              lines={{ normal: titleLines, large: "wrap" }}
+              maxScale={wholeWordScale(
+                title,
+                type.rowTitle.fontSize,
+                width - (screenMargin + phoneSizes.panel.padding) * 2 - 26,
+              )}
+              style={large ? undefined : styles.fill}
+            >
+              {title}
+            </HumText>
+            {figure ? (
+              <HumText
+                type="body"
+                text={type.rowMeta}
+                tabular
+                color={figureColor ?? colors.textSecondary}
+                style={[styles.figure, figureColor ? styles.strong : null]}
+              >
+                {figure}
+              </HumText>
+            ) : null}
+          </View>
+          {under || state ? (
+            <View style={large ? styles.listStack : styles.secondLine}>
+              {typeof under === "string" ? (
+                <HumText
+                  type="body"
+                  text={type.rowMeta}
+                  color={colors.textSecondary}
+                  lines={{ normal: 1, large: "wrap" }}
+                  style={large ? undefined : styles.fill}
+                >
+                  {under}
+                </HumText>
+              ) : under ? (
+                <View style={large ? undefined : styles.fill}>{under}</View>
+              ) : null}
+              {state && !large ? (
+                <View style={styles.state}>{state}</View>
+              ) : (
+                state
+              )}
+            </View>
+          ) : null}
+          {children}
+        </View>
+      </View>
+      {platform === "ios" && onPress ? (
+        <Icon
+          name="chevron-right"
+          size={iconSize.compact}
+          color={colors.textMuted}
+        />
+      ) : null}
+    </>
+  );
+  if (!onPress && !onLongPress)
+    return (
+      <View
+        accessible
+        accessibilityRole="text"
+        accessibilityLabel={spokenText(label)}
+        style={row}
+      >
+        {body}
+      </View>
+    );
   return (
-    <Segments
-      tablist
+    <Press
       label={label}
-      choices={tabs}
-      value={value}
-      onChange={onChange}
-    />
+      hint={hint}
+      onPress={onPress}
+      onLongPress={onLongPress}
+      actions={actions}
+      style={row}
+      pressedStyle={{ backgroundColor: colors.surfaceElevated }}
+    >
+      {body}
+    </Press>
   );
 }
 
@@ -238,6 +469,31 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   line: { height: 1 },
+  notice: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    borderRadius: phoneSizes.card.radius,
+    borderWidth: 1,
+    paddingHorizontal: phoneSizes.panel.padding,
+    paddingVertical: phoneSizes.row.paddingVertical,
+  },
+  noticeStack: {
+    flexDirection: "column",
+    alignItems: "stretch",
+    gap: spacing.unit,
+  },
+  noticeBody: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: spacing.md,
+  },
+  noticeWords: { gap: 2 },
+  noticeCorner: {
+    position: "absolute",
+    top: phoneSizes.row.paddingVertical,
+    right: phoneSizes.panel.padding,
+  },
   row: {
     flexDirection: "row",
     alignItems: "center",
@@ -245,6 +501,33 @@ const styles = StyleSheet.create({
     paddingHorizontal: phoneSizes.panel.padding,
     paddingVertical: phoneSizes.row.paddingVertical,
   },
+  fill: { flex: 1 },
+  listRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    paddingHorizontal: phoneSizes.panel.padding,
+    paddingVertical: phoneSizes.row.paddingVertical,
+  },
+  listBody: { flex: 1, flexDirection: "row", gap: spacing.md },
+  listStack: { flexDirection: "column", gap: spacing.unit },
+  listWords: { justifyContent: "center", gap: 2 },
+  mark: {
+    width: rowMark,
+    minHeight: rowMark,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  titleLine: { flexDirection: "row", alignItems: "baseline", gap: spacing.md },
+  figure: { flexShrink: 0 },
+  secondLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.md,
+  },
+  // Its words wrap before they push the place out of the line.
+  state: { flexShrink: 0, maxWidth: "65%" },
   rail: {
     borderRadius: phoneSizes.card.radius,
     borderWidth: 1,

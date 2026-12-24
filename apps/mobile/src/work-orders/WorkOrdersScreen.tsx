@@ -113,11 +113,9 @@ import {
   Modal,
   ScrollView,
   type ScrollViewInstance,
-  type StyleProp,
   StyleSheet,
   useWindowDimensions,
   View,
-  type ViewStyle,
 } from "react-native";
 import {
   type ProvenanceText,
@@ -568,15 +566,9 @@ export type WorkOrderOpen =
 const placeIn = (data: PhoneWorkOrders, w: WorkOrderNode) =>
   placeOf(w, data.assets, data.places);
 
-function SyncTag({
-  order,
-  style,
-}: {
-  order: WorkOrderNode;
-  style?: StyleProp<ViewStyle>;
-}) {
+function SyncTag({ order }: { order: WorkOrderNode }) {
   const pill = workOrderPill(order.sync, order.media);
-  return pill ? <RowPill pill={pill} style={style} /> : null;
+  return pill ? <RowPill pill={pill} /> : null;
 }
 
 function useQueueChoice() {
@@ -4604,7 +4596,7 @@ export function AssetWorkSection({
               {words.quoted(reason)}
             </HumText>
           ) : null}
-          <SyncTag order={w} style={styles.syncLine} />
+          <SyncTag order={w} />
         </Press>
       );
     });
@@ -5157,7 +5149,6 @@ const styles = StyleSheet.create({
     gap: 6,
     maxWidth: "100%",
   },
-  syncLine: { alignSelf: "flex-start", marginTop: spacing.unit },
   warning: {
     flexDirection: "row",
     alignItems: "center",

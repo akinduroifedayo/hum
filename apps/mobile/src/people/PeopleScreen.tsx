@@ -257,7 +257,6 @@ export function PeopleScreen({
         lead={noConnection.title}
         body={list ? noConnection.saved(clock(list.at)) : noConnection.body}
         inset
-        stacked
       />
     ) : notice === "load-error" ? (
       <Banner
@@ -265,7 +264,6 @@ export function PeopleScreen({
         lead={list ? loadError.title : loadError.nothingSaved}
         body={list ? loadError.body(clock(list.at)) : ""}
         inset
-        stacked
         action={
           ios || !list ? { label: loadError.action, onPress: load } : undefined
         }

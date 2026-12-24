@@ -58,7 +58,6 @@ export function ProposalsList({
         ) : null
       ) : rows.length === 0 ? (
         <EmptyState
-          icon="status-approved"
           title={queueCopy.emptyTitle}
           body={queueCopy.emptyBody}
           action={null}

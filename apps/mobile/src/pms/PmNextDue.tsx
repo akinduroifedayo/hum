@@ -104,7 +104,6 @@ function DueRow({ row }: { row: DueRowText }) {
                 tone: "slate",
                 reason: null,
               }}
-              fit
             />
           ) : null}
         </View>

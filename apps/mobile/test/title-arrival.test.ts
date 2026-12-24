@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
+import { assetPicture } from "@hum/tokens";
 import * as typesCopy from "../src/asset-types/copy.ts";
 import * as defaultPms from "../src/asset-types/default-pms.ts";
 import * as typesPage from "../src/asset-types/page.ts";
@@ -1312,6 +1313,8 @@ function typeScreen({
     {
       t,
       ...session,
+      // The sizes, not the session's function of the same name.
+      assetPicture,
       ...typesCopy,
       ...typesPage,
       ...defaultPms,
@@ -1348,10 +1351,10 @@ function typeScreen({
         "InfoRow",
         "OptionSheet",
         "Section",
-        "Tabs",
+        "Segments",
         "Tag",
         "TextAction",
-        "TypeTile",
+        "TypeIconSvg",
         "WideButton",
       ),
     },

@@ -2,8 +2,8 @@ import { t } from "@hum/i18n/mobile";
 import type { CriticalityLevel } from "@hum/session";
 import { spokenText } from "@hum/session";
 import {
-  assetPicture,
   disabledOpacity,
+  iconSize,
   nativeType,
   phoneSizes,
   phoneType,
@@ -14,7 +14,6 @@ import {
 import {
   Children,
   type ComponentProps,
-  Fragment,
   isValidElement,
   type ReactElement,
   type ReactNode,
@@ -33,9 +32,8 @@ import {
   View,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import { TypeIconSvg } from "../assets/picture";
 import { Note } from "../auth/ui";
-import { segmentedLook, segmentsStack } from "../primitives.ts";
+import { choiceLook, segmentedLook, segmentsStack } from "../primitives.ts";
 import { ActionButton } from "../shell/action-button";
 import { useBack } from "../shell/back-handler.ts";
 import { filterOptions } from "../shell/filter-options.ts";
@@ -49,6 +47,7 @@ import { Icon, type IconName } from "../shell/icons";
 import {
   type Lines,
   largeTextScale,
+  rowMark,
   screenMargin,
   touchTarget,
   wholeWordScale,
@@ -56,74 +55,52 @@ import {
 import { HumText, Press, useSegmentStack, useShell } from "../shell/ui";
 import { useDisclosure } from "../shell/useDisclosure";
 import { BackControl, SheetDismiss } from "../sites/ui";
+import { Panel } from "../work-orders/blocks";
 import { fieldForm, saveError, typePage, typesScreen } from "./copy.ts";
 
-export function TypeTile({
-  drawing,
-  size,
-  muted = false,
-}: {
-  drawing: string | null;
-  size: number;
-  muted?: boolean;
-}) {
-  const { colors } = useShell();
-  return (
-    <View
-      accessible={false}
-      importantForAccessibility="no-hide-descendants"
-      style={[
-        styles.tile,
-        {
-          width: size,
-          height: size,
-          borderRadius: size >= 36 ? radius.md : radius.sm,
-          backgroundColor: colors.surfaceElevated,
-          borderColor: colors.hairline,
-          opacity: muted ? 0.6 : 1,
-        },
-      ]}
+/** A quiet word about a thing: its kind, its role, where it came from. No box. */
+export function Tag({ label, icon }: { label: string; icon?: IconName }) {
+  const { colors, type, fontScale } = useShell();
+  const words = (
+    <HumText
+      type="meta"
+      text={type.rowMeta}
+      color={colors.textSecondary}
+      style={styles.shrink}
     >
-      <TypeIconSvg
-        drawing={drawing}
-        size={Math.round(size * assetPicture.iconTileRatio)}
-        color={muted ? colors.textMuted : colors.textSecondary}
-      />
-    </View>
-  );
-}
-
-/** `Crit B` in mono, or the amber `Not scored`. */
-export function CritChip({ level }: { level: CriticalityLevel | null }) {
-  const { colors } = useShell();
-  return level ? (
-    <HumText type="meta" mono color={colors.textPrimary}>
-      {typesScreen.crit(level)}
-    </HumText>
-  ) : (
-    <View style={styles.plainMark}>
-      <Icon name="not-scored" size={14} color={colors.amberText} />
-      <HumText type="meta" color={colors.amberText} style={styles.strong}>
-        {typesScreen.notScored}
-      </HumText>
-    </View>
-  );
-}
-
-export function Tag({ label }: { label: string }) {
-  const { colors } = useShell();
-  return (
-    <HumText type="meta" color={colors.textSecondary}>
       {label}
     </HumText>
   );
+  if (!icon) return words;
+  return (
+    <View style={styles.tag}>
+      <View
+        style={[
+          styles.tagIcon,
+          { height: type.rowMeta.lineHeight * fontScale },
+        ]}
+      >
+        <Icon
+          name={icon}
+          size={iconSize.compact}
+          color={colors.textSecondary}
+        />
+      </View>
+      {words}
+    </View>
+  );
 }
 
-/**
- * A titled block. iOS: an uppercase header over an inset grouped card, rows
- * split by inset hairlines, then a footnote. Android: a flat section with a
- * sentence-case title, an optional text action and full-width hairlines.
- */
+/** `Crit B`, or `Not scored` with its mark. */
+export function CritChip({ level }: { level: CriticalityLevel | null }) {
+  return level ? (
+    <Tag label={typesScreen.crit(level)} />
+  ) : (
+    <Tag label={typesScreen.notScored} icon="not-scored" />
+  );
+}
+
+/** A `Section` whose title opens and closes it. */
 function ReferenceGroup({
   title,
   count,
@@ -179,7 +156,6 @@ function ReferenceGroup({
   );
 }
 
-/** `Section`: one grouped card on both platforms. */
 function CardSection({
   title,
   count,
@@ -231,35 +207,18 @@ function CardSection({
             <View style={styles.fill} />
           )}
           {note ? (
-            <HumText type="meta" color={colors.textSecondary}>
+            <HumText
+              type="meta"
+              color={colors.textSecondary}
+              style={!stackAction && styles.headNote}
+            >
               {note}
             </HumText>
           ) : null}
           {action ? <TextAction {...action} /> : null}
         </View>
       ) : null}
-      {rows.length > 0 ? (
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: colors.surface, borderColor: colors.hairline },
-          ]}
-        >
-          {rows.map((row, i) => (
-            <Fragment key={row.key ?? i}>
-              {i > 0 ? (
-                <View
-                  style={[
-                    styles.cardLine,
-                    { backgroundColor: colors.hairline },
-                  ]}
-                />
-              ) : null}
-              {row}
-            </Fragment>
-          ))}
-        </View>
-      ) : null}
+      {rows.length > 0 ? <Panel>{rows}</Panel> : null}
       {foot ? (
         <HumText
           type="body"
@@ -273,6 +232,10 @@ function CardSection({
   );
 }
 
+/**
+ * A grouped card under its name: a quiet `note` or one action at the name's
+ * end, a line between its rows, and help in `foot`.
+ */
 export function Section({
   foldable = false,
   title,
@@ -350,10 +313,7 @@ export function TextAction({
   );
 }
 
-/**
- * The standard secondary at its `44pt` phone size (DESIGN.md: the secondary
- * fill with a 1px strong border, radius 8; `Mark met`, `Try again`).
- */
+/** An outlined button in the content: `Mark met`, `Try again`. */
 export function SecondaryAction({
   label,
   spoken,
@@ -385,11 +345,7 @@ export function SecondaryAction({
   );
 }
 
-/**
- * A search with no hits (#822): text only on the wash, no panel or tile; the
- * title in the first-use title type, the scope hint as body in secondary,
- * then its reset as the standard secondary.
- */
+/** A search with no hits (#822): words only, then its reset. */
 export function SearchEmpty({
   title,
   body,
@@ -556,44 +512,101 @@ export function InfoRow({
   );
 }
 
-/** `Details | Activity · 8`: iOS segmented control, Android Material primary tabs. */
-export function Tabs<T extends string>({
-  tabs,
-  value,
-  onChange,
-}: {
-  tabs: readonly { value: T; label: string }[];
-  value: T;
-  onChange: (value: T) => void;
-}) {
-  return <Segments tablist choices={tabs} value={value} onChange={onChange} />;
-}
-
-/** Segments in the look of `segmentedLook`: `All · 35 | Starter · 34 | Custom · 1`. */
-export function Segments<T extends string>({
-  choices,
-  value,
-  onChange,
-  label,
-  stackLarge = false,
-  tablist = false,
-}: {
+interface Choices<T extends string> {
   choices: readonly { value: T; label: string; count?: number }[];
   value: T;
   onChange: (value: T) => void;
   label?: string;
+}
+
+/**
+ * Two or three views of one thing. A page's tabs (`tablist`) are a segmented
+ * control on both phones; any other choice is one on iPhone and a row of
+ * chips on Android.
+ */
+export function Segments<T extends string>({
+  stackLarge = false,
+  tablist = false,
+  ...choice
+}: Choices<T> & {
   /** At accessibility sizes, one option per full row: no word breaks. */
   stackLarge?: boolean;
-  /** Read as tabs on Android too, where a choice is otherwise a radio. */
   tablist?: boolean;
 }) {
-  const { colors, platform, scheme, fontScale } = useShell();
+  const { platform, fontScale } = useShell();
+  const stack = stackLarge && fontScale >= largeTextScale;
+  return tablist || platform === "ios" ? (
+    <SegmentTray {...choice} stack={stack} />
+  ) : (
+    <ViewChips {...choice} stack={stack} />
+  );
+}
+
+function choiceWords({ label, count }: { label: string; count?: number }) {
+  return count === undefined ? [label] : [label, count.toLocaleString("en-US")];
+}
+
+function ViewChips<T extends string>({
+  choices,
+  value,
+  onChange,
+  label,
+  stack,
+}: Choices<T> & { stack: boolean }) {
+  const { colors, platform } = useShell();
+  return (
+    <View
+      accessibilityRole="radiogroup"
+      accessibilityLabel={spokenText(label)}
+      style={[styles.chips, stack && styles.trackStacked]}
+    >
+      {choices.map((choice) => {
+        const chosen = choice.value === value;
+        const [name, count] = choiceWords(choice);
+        return (
+          <Press
+            key={choice.value}
+            label={choiceWords(choice).join(", ")}
+            role="radio"
+            state={{ checked: chosen }}
+            onPress={() => onChange(choice.value)}
+            style={[
+              styles.viewChip,
+              { minHeight: phoneSizes.tabs.height[platform] },
+              choiceLook(colors, chosen, { x: spacing.lg, y: spacing.sm }),
+            ]}
+          >
+            <HumText
+              type="body"
+              color={chosen ? colors.link : colors.textPrimary}
+              style={[styles.shrink, chosen ? styles.strong : styles.medium]}
+            >
+              {name}
+              {count === undefined ? null : (
+                <HumText type="body" tabular color={colors.textSecondary}>
+                  {` ${count}`}
+                </HumText>
+              )}
+            </HumText>
+          </Press>
+        );
+      })}
+    </View>
+  );
+}
+
+/** One tray with a raised choice: `All 35 | Starter 34 | Custom 1`. */
+function SegmentTray<T extends string>({
+  choices,
+  value,
+  onChange,
+  label,
+  stack,
+}: Choices<T> & { stack: boolean }) {
+  const { colors, platform, scheme } = useShell();
   const seg = segmentedLook(colors, scheme, platform);
-  const asTabs = tablist || platform === "ios";
   const fit = useSegmentStack({
-    labels: choices.map(({ label, count }) =>
-      count === undefined ? label : `${label} ${count.toLocaleString("en-US")}`,
-    ),
+    labels: choices.map((choice) => choiceWords(choice).join(" ")),
     type: "body",
     style: styles.strong,
     stacks: (track, widest) =>
@@ -606,10 +619,10 @@ export function Segments<T extends string>({
       }),
   });
   // #803: a word that can't fit its segment stacks the list, never splits.
-  const stacked = (stackLarge && fontScale >= largeTextScale) || fit.stacked;
+  const stacked = stack || fit.stacked;
   return (
     <View
-      accessibilityRole={asTabs ? "tablist" : "radiogroup"}
+      accessibilityRole="tablist"
       accessibilityLabel={spokenText(label)}
       onLayout={fit.onTrackLayout}
       style={[
@@ -625,16 +638,13 @@ export function Segments<T extends string>({
     >
       {choices.map((choice) => {
         const chosen = choice.value === value;
+        const [name, count] = choiceWords(choice);
         return (
           <Press
             key={choice.value}
-            label={
-              choice.count === undefined
-                ? choice.label
-                : `${choice.label}, ${choice.count.toLocaleString("en-US")}`
-            }
-            role={asTabs ? "tab" : "radio"}
-            state={asTabs ? { selected: chosen } : { checked: chosen }}
+            label={choiceWords(choice).join(", ")}
+            role="tab"
+            state={{ selected: chosen }}
             onPress={() => onChange(choice.value)}
             style={[
               styles.segment,
@@ -654,10 +664,10 @@ export function Segments<T extends string>({
                 chosen ? styles.strong : styles.medium,
               ]}
             >
-              {choice.label}
-              {choice.count === undefined ? null : (
+              {name}
+              {count === undefined ? null : (
                 <HumText type="body" tabular color={colors.textSecondary}>
-                  {` ${choice.count.toLocaleString("en-US")}`}
+                  {` ${count}`}
                 </HumText>
               )}
             </HumText>
@@ -669,67 +679,45 @@ export function Segments<T extends string>({
   );
 }
 
-/** Geometry-matched placeholders while the first answer is on its way. */
-export function SkeletonRows({ rows = 8 }: { rows?: number }) {
-  const { colors, platform, scheme } = useShell();
-  const fill = scheme === "dark" ? colors.surfaceElevated : colors.hairline;
-  const ios = platform === "ios";
+/** Rows on their way: the card and lanes they will have, without words. */
+export function SkeletonRows({
+  rows = 8,
+  label = typesScreen.loading,
+  flush,
+}: {
+  rows?: number;
+  label?: string;
+  flush?: boolean;
+}) {
+  const { colors } = useShell();
+  const fill = { backgroundColor: colors.skeleton };
   return (
     <View
       accessible
-      accessibilityLabel={spokenText(typesScreen.loading)}
+      accessibilityLabel={spokenText(label)}
       accessibilityState={{ busy: true }}
-      style={
-        ios
-          ? [
-              styles.group,
-              {
-                backgroundColor: colors.surface,
-                borderColor:
-                  scheme === "dark" ? colors.hairline : "transparent",
-              },
-            ]
-          : null
-      }
     >
-      {Array.from({ length: rows }, (_, i) => (
-        <View
-          // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity
-          key={i}
-          style={[
-            styles.row,
-            {
-              minHeight: ios ? 60 : 66,
-              borderTopWidth: i > 0 ? StyleSheet.hairlineWidth : 0,
-              borderTopColor: colors.hairline,
-            },
-          ]}
-        >
+      <Section flush={flush}>
+        {Array.from({ length: rows }, (_, i) => (
           <View
-            style={[
-              styles.bone,
-              { width: 36, height: 36, backgroundColor: fill },
-            ]}
-          />
-          <View style={[styles.fill, styles.boneText]}>
-            <View
-              style={[
-                styles.bone,
-                { width: `${45 + ((i * 17) % 35)}%`, backgroundColor: fill },
-              ]}
-            />
-            <View
-              style={[styles.bone, styles.boneShort, { backgroundColor: fill }]}
-            />
+            // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity
+            key={i}
+            style={[styles.row, styles.boneRow]}
+          >
+            <View style={[styles.boneMark, fill]} />
+            <View style={[styles.fill, styles.boneText]}>
+              <View
+                style={[
+                  styles.bone,
+                  { width: `${45 + ((i * 17) % 35)}%` },
+                  fill,
+                ]}
+              />
+              <View style={[styles.bone, styles.boneShort, fill]} />
+            </View>
           </View>
-          <View
-            style={[
-              styles.bone,
-              { width: 56, height: 24, backgroundColor: fill },
-            ]}
-          />
-        </View>
-      ))}
+        ))}
+      </Section>
     </View>
   );
 }
@@ -1485,12 +1473,9 @@ const styles = StyleSheet.create({
   end: { alignItems: "flex-end" },
   strong: { fontWeight: "600" },
   medium: { fontWeight: "500" },
-  tile: {
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-  },
-  plainMark: { flexDirection: "row", alignItems: "center", gap: 6 },
+  shrink: { flexShrink: 1 },
+  tag: { flexDirection: "row", gap: spacing.sm - 2, flexShrink: 1 },
+  tagIcon: { justifyContent: "center" },
   section: { gap: spacing.sm },
   insetSection: { marginHorizontal: spacing.lg, paddingVertical: spacing.sm },
   actionHead: { alignItems: "center", paddingRight: spacing.sm },
@@ -1499,22 +1484,13 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     gap: spacing.unit,
   },
-  group: {
-    borderRadius: radius.sheet,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: "hidden",
-  },
   cardHead: {
     flexDirection: "row",
     alignItems: "flex-end",
     gap: spacing.sm,
   },
-  card: {
-    borderRadius: phoneSizes.card.radius,
-    borderWidth: 1,
-    overflow: "hidden",
-  },
-  cardLine: { height: 1, marginLeft: spacing.lg },
+  // Its words wrap before they push the name out of the line.
+  headNote: { flexShrink: 1, maxWidth: "48%" },
   cardFoot: { paddingHorizontal: spacing.unit },
   textAction: {
     flexDirection: "row",
@@ -1536,6 +1512,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  viewChip: { justifyContent: "center" },
   track: { flexDirection: "row", overflow: "hidden" },
   segment: {
     flex: 1,
@@ -1557,6 +1535,8 @@ const styles = StyleSheet.create({
   bone: { height: 12, borderRadius: radius.sm },
   boneShort: { width: "40%", height: 10 },
   boneText: { gap: spacing.sm },
+  boneRow: { paddingVertical: phoneSizes.row.paddingVertical },
+  boneMark: { width: rowMark, height: rowMark, borderRadius: radius.lg },
   fab: {
     flexDirection: "row",
     alignItems: "center",

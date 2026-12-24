@@ -481,6 +481,8 @@ function draw(
   };
   // A context provider: no host view of its own.
   if (type === "Inert") return kids();
+  // Nor is a fragment: its children lay out in what holds it.
+  if (type === "Fragment") return kids();
   let node: Node;
   if (typeof type === "function") {
     const leave = drawing?.enter(path);
@@ -493,14 +495,9 @@ function draw(
     const out = draw(world, drawn, parts, `${path}>`);
     // One that has nothing to say draws nothing, as in React.
     if (out.length === 0) return [];
-    assert.equal(out.length, 1, "a component draws one root");
-    node = out[0] as Node;
-  } else if (
-    type === "View" ||
-    type === "Press" ||
-    type === "Pressable" ||
-    type === "Fragment"
-  )
+    // Several roots lay out as a column here, whatever holds the component.
+    node = out.length === 1 ? (out[0] as Node) : box({}, out);
+  } else if (type === "View" || type === "Press" || type === "Pressable")
     node = box(flat(...flatStyle(props.style)), kids());
   else if (type === "Icon") {
     const size = (props.size as number | undefined) ?? 24;
