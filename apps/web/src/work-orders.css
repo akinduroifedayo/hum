@@ -2368,7 +2368,7 @@ td.wo-muted {
   cursor: pointer;
 }
 .triage-chip[aria-pressed="true"] {
-  background: var(--text-primary);
+  background: var(--link-fg);
   box-shadow: none;
   color: var(--bg-sheet);
 }

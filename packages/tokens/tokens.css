@@ -96,7 +96,7 @@
   --space-lg: 16px;
   --space-xl: 20px;
   --space-2xl: 24px;
-  --space-page: 28px;
+  --space-page: 24px;
   --space-3xl: 32px;
   --work-sheet-min: 540px;
   --people-detail-max: 792px;
@@ -136,7 +136,7 @@
   --list-plate-width: 280px;
   --planner-slot-width: 124px;
   --planner-slot-height: 136px;
-  --page-gutter: 28px;
+  --page-gutter: 24px;
   --plate-gap: 16px;
   --opacity-access-ended: 0.6;
   --people-empty-top: 20vh;

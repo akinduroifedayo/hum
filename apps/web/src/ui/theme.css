@@ -68,8 +68,8 @@
   --color-signal-focus: var(--signal-focus);
   --color-signal-focus-bg: var(--signal-focus-bg);
 
-  /* BoardUI's names, on Hum tokens. Selected and on states are Ink
-     (`--text-primary`), not a blue accent (DESIGN.md theme map). */
+  /* BoardUI's names, on Hum tokens. Selected and on states are blue
+     (`--link-fg`), as DESIGN.md's ticks, radios and switches. */
   --color-text-primary: var(--text-primary);
   --color-text-secondary: var(--text-secondary);
   --color-text-tertiary: var(--text-muted);
@@ -95,7 +95,7 @@
   --color-badge-neutral-background: var(--bg-tray);
   --color-segmented-control-background: var(--bg-tray);
   --color-segmented-control-selected-background: var(--ui-raised);
-  --color-control-indicator-background: var(--text-primary);
+  --color-control-indicator-background: var(--link-fg);
   /* The tab underline: a named Violet Rule exception (DESIGN.md, Pass 2). */
   --color-tab-current: var(--tab-current-fg);
   --color-border-button-default: var(--border-strong);

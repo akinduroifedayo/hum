@@ -115,7 +115,7 @@ spacing:
   lg: "16px"
   xl: "20px"
   2xl: "24px"
-  page: "28px"
+  page: "24px"
   3xl: "32px"
 components:
   button-primary:

@@ -32,9 +32,8 @@ import { Label } from "./label.tsx";
  * `--bg-elevated` tag with a `--border-strong` line on `--radius-sm` (6px),
  * 12px / 600 ink, 28px tall (Hum's small control), or 22px with
  * `size="small"` (Hum's chip height). With a `selectionMode`, tags toggle,
- * hover lays the hairline overlay, and a selected tag is an ink fill with
- * sheet-coloured text (the theme map's Ink for selected, not BoardUI's
- * accent blue). With `onRemove`, each tag gets a small `close` button and
+ * hover lays the hairline overlay, and a selected tag is a blue fill with
+ * sheet-coloured text. With `onRemove`, each tag gets a small `close` button and
  * Backspace or Delete removes the focused tag. BoardUI's ten Chip colours
  * are out: a tag is neutral, and a status goes in a Badge with its icon.
  *
@@ -138,7 +137,7 @@ const styles = {
     "box-border inline-flex max-w-full min-w-0 items-center gap-1",
     "rounded-sm border border-solid border-strong bg-elevated",
     "font-sans text-pill text-text-primary outline-none",
-    "data-selected:border-transparent data-selected:bg-text-primary data-selected:text-sheet",
+    "data-selected:border-transparent data-selected:bg-link data-selected:text-sheet",
     "ui-focus:ui-focus-ring ui-disabled",
   ].join(" "),
   size: {

@@ -29,8 +29,8 @@ import { Label } from "./label.tsx";
  * (web)). BoardUI's `sm` size is out (one Hum size).
  *   empty     sheet fill, 1px `--border-control` edge; `--text-secondary` on
  *             hover, `--signal-redline` when the group is invalid
- *   selected  Ink fill (`--text-primary`, never a blue accent) with an 8px
- *             dot in the sheet colour, drawn at once
+ *   selected  blue fill (`--link-fg`) with an 8px dot in the sheet colour,
+ *             drawn at once
  *
  * BoardUI's gradient, inset highlight, crossfade and scaling inner dot are
  * out (no drawn animation, 100+ a day; colour changes are instant).
@@ -63,7 +63,7 @@ const styles = {
   empty: "bg-background-primary-default border-border-checkbox-default",
   emptyHover: "group-ui-hover/radio:border-border-checkbox-hover",
   invalid: "bg-background-primary-default border-border-error-default",
-  selected: "border-text-primary bg-text-primary",
+  selected: "border-link bg-link",
 
   inner: "size-2 rounded-full bg-sheet",
 

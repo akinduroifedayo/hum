@@ -382,9 +382,3 @@ button.ap-source:focus-visible {
 textarea.ap-text {
   padding-block: 8px;
 }
-
-/* The Undo stays reachable above a page toast that is still showing. */
-body:has(.shell-toast-region:not(.inbox-toast-region) > .shell-toast)
-  .ap-undo-region {
-  translate: 0 -60px;
-}

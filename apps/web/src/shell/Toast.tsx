@@ -2,13 +2,12 @@ import { iconSize } from "@hum/tokens";
 import { useEffect, useRef, useState } from "react";
 import { copy } from "../shell-model.ts";
 import { Icon } from "./Icon.tsx";
+import { ToastRegion } from "./ToastRegion.tsx";
 
 /** The toast's one action, such as the ready export's `Download`. */
 export interface ToastAction {
   label: string;
   run: () => void;
-  /** A work-area result stays at the lower left and pauses on interaction. */
-  presentation?: "work-area";
 }
 
 export interface ToastMessage {
@@ -36,7 +35,9 @@ const visibleMs = 4000;
 // Long enough to reach the action, as with Undo (10 seconds).
 const actionMs = 10000;
 
-const workAreaMs = 8000;
+/** What is left of one message's time. It outlives the card, which is drawn
+ *  again when the toast moves into a dialog. */
+type Clock = { current: { id: number; ms: number } | null };
 
 export function Toast({
   message,
@@ -45,69 +46,56 @@ export function Toast({
   message: ToastMessage | null;
   onDone: () => void;
 }) {
-  const workArea = message?.action?.presentation === "work-area";
+  const clock: Clock = useRef(null);
   return (
-    <div
-      className={`shell-toast-region${workArea ? " is-work-area" : ""}`}
-      role="status"
-      aria-live="polite"
-    >
+    <ToastRegion>
       {message ? (
         <ToastCard
           key={message.id}
           message={message}
-          workArea={workArea}
+          clock={clock}
           onDone={onDone}
         />
       ) : null}
-    </div>
+    </ToastRegion>
   );
 }
 
 function ToastCard({
   message,
-  workArea,
+  clock,
   onDone,
 }: {
   message: ToastMessage;
-  workArea: boolean;
+  clock: Clock;
   onDone: () => void;
 }) {
-  const [hovered, setHovered] = useState(false);
-  const [focused, setFocused] = useState(false);
-  const paused = workArea && (hovered || focused);
+  const [held, setHeld] = useState(false);
   const card = useRef<HTMLDivElement>(null);
-  const remainingWorkAreaMs = useRef(workAreaMs);
+  // The time stops while the pointer or the keyboard is on the toast.
   useEffect(() => {
     const element = card.current;
-    if (!workArea || !element) return;
-    const enter = () => setHovered(true);
-    const leave = () => setHovered(false);
-    element.addEventListener("mouseenter", enter);
-    element.addEventListener("mouseleave", leave);
+    if (!element) return;
+    const check = () => setHeld(element.matches(":hover, :focus-within"));
+    const events = ["mouseenter", "mouseleave", "focusin", "focusout"];
+    for (const event of events) element.addEventListener(event, check);
     return () => {
-      element.removeEventListener("mouseenter", enter);
-      element.removeEventListener("mouseleave", leave);
+      for (const event of events) element.removeEventListener(event, check);
     };
-  }, [workArea]);
+  }, []);
+  const fullMs = message.action ? actionMs : visibleMs;
   useEffect(() => {
-    if (paused) return;
+    if (held) return;
+    if (clock.current?.id !== message.id)
+      clock.current = { id: message.id, ms: fullMs };
+    const left = clock.current;
     const startedAt = performance.now();
-    const duration = workArea
-      ? remainingWorkAreaMs.current
-      : message.action
-        ? actionMs
-        : visibleMs;
-    const timer = setTimeout(onDone, duration);
+    const timer = setTimeout(onDone, left.ms);
     return () => {
       clearTimeout(timer);
-      if (workArea)
-        remainingWorkAreaMs.current = Math.max(
-          0,
-          remainingWorkAreaMs.current - (performance.now() - startedAt),
-        );
+      left.ms = Math.max(0, left.ms - (performance.now() - startedAt));
     };
-  }, [message.action, onDone, paused, workArea]);
+  }, [clock, fullMs, held, message.id, onDone]);
 
   return (
     <div ref={card} className="shell-toast" data-theme="dark">
@@ -118,8 +106,6 @@ function ToastCard({
           <button
             type="button"
             className="shell-toast-action"
-            onFocus={workArea ? () => setFocused(true) : undefined}
-            onBlur={workArea ? () => setFocused(false) : undefined}
             onClick={() => {
               message.action?.run();
               onDone();
@@ -131,8 +117,6 @@ function ToastCard({
             type="button"
             className="shell-toast-dismiss is-close"
             aria-label={copy.dismiss}
-            onFocus={workArea ? () => setFocused(true) : undefined}
-            onBlur={workArea ? () => setFocused(false) : undefined}
             onClick={onDone}
           >
             <Icon id="close" size={iconSize.compact} />

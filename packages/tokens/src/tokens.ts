@@ -433,7 +433,7 @@ export const spacing = {
   lg: 16,
   xl: 20,
   "2xl": 24,
-  page: 28,
+  page: 24,
   "3xl": 32,
 } as const;
 
@@ -455,7 +455,7 @@ export const enamelLayout = {
     row: 40,
     listPlate: 280,
     plannerSlot: { width: 124, height: 136 },
-    pageGutter: 28,
+    pageGutter: 24,
     plateGap: 16,
   },
   phone: {

@@ -59,7 +59,7 @@ export interface ButtonLinkProps
 const styles = {
   base: [
     "relative m-0 box-border inline-flex max-w-full items-center justify-center gap-2 py-0 whitespace-nowrap",
-    "border border-solid border-transparent font-sans text-body font-semibold no-underline",
+    "border border-solid border-transparent font-sans text-body font-medium no-underline",
     "cursor-pointer select-none outline-none",
     "button-press-motion ui-focus:ui-focus-ring ui-disabled",
     "data-pending:cursor-progress",
