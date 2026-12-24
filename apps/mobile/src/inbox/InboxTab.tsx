@@ -1092,22 +1092,14 @@ function LateSheet({
                           .toLowerCase()
                           .includes(assetQuery.trim().toLowerCase()),
                     )
-                    .map(({ id, name }) =>
-                      target === id ? (
-                        <ActionButton
-                          key={id}
-                          label={name}
-                          onPress={() => setTarget(id)}
-                        />
-                      ) : (
-                        <TextButton
-                          key={id}
-                          align="stretch"
-                          label={name}
-                          onPress={() => setTarget(id)}
-                        />
-                      ),
-                    )}
+                    .map(({ id, name }) => (
+                      <ActionButton
+                        key={id}
+                        label={name}
+                        tone={target === id ? "primary" : "secondary"}
+                        onPress={() => setTarget(id)}
+                      />
+                    ))}
                 </>
               ) : null}
             </View>

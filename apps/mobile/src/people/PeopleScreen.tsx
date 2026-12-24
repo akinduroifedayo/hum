@@ -546,7 +546,7 @@ function Row({
       leading={<Avatar initials={row.initials} access={row.access} />}
       title={name}
       quiet={row.access === "ended"}
-      under={<Tag label={meta} />}
+      under={meta ? <Tag label={meta} /> : undefined}
       state={
         guest || invited || lockedUntil ? (
           <View style={styles.states}>
