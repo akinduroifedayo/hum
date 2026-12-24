@@ -703,7 +703,7 @@ const today: Record<string, [shows: string[], does: string[]]> = {
       "In service",
       "Location",
       "LOC-0002 Wash line",
-      "Packing hall · Where Marta Reyes said it is.",
+      "Packing hall\nWhere Marta Reyes said it is.",
       "Parent asset",
       "AST-0001 Wash tank",
       "Found on or near it, from the flag.",
@@ -1493,6 +1493,14 @@ describe("the parts they are drawn from", () => {
         );
         assert.doesNotMatch(source, /\bTextInput\b/, `${folder}/${file}`);
       }
+  });
+
+  it("lets a flag's name wrap to its end", () => {
+    for (const whose of ["yours", "handle"])
+      assert.deepEqual(
+        text(draw(list({}, whose, true)), flag().name).props.lines,
+        { normal: "wrap", large: "wrap" },
+      );
   });
 
   it("names a row in the row's own size", () => {

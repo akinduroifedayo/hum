@@ -321,8 +321,8 @@ export function ListRow({
   /** A mark with a press of its own, as a photo that opens: before the row's. */
   beside?: ReactNode;
   title: string;
-  /** A request's title may take two lines; every other name takes one. */
-  titleLines?: 1 | 2;
+  /** A request's title may take two lines and a flag's name all it needs; every other name takes one. */
+  titleLines?: 1 | 2 | "wrap";
   /** Ended, archived or hidden from most people: the name in quiet text. */
   quiet?: boolean;
   /** The one figure people look for. It is never cut. */
