@@ -401,7 +401,11 @@ export function PurchaseDraftScreen({
       retry((current) => current + 1);
     } else {
       if (coveredDraft) setUnanswered(body);
-      setError(t("mobile.purchases.notSaved"));
+      setError(
+        response.kind === "refused"
+          ? w.conflict
+          : t("mobile.purchases.notSaved"),
+      );
     }
   }
 

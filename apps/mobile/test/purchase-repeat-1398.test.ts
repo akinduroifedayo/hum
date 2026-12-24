@@ -30,6 +30,17 @@ const part = {
     { bins: [{ id: BIN, bin_name: "A1", storeroom_name: "Main store" }] },
   ],
 };
+const approved = {
+  id: "request-b",
+  part_id: PART,
+  part_bin_id: BIN,
+  vendor_name: "Northwind Bearings",
+  order: {
+    version: 3,
+    status: "approved",
+    terms: { ...terms, lead_time_days: 5 },
+  },
+};
 const suggestion = (moreToRequest: number) => ({
   part_id: PART,
   storeroom_id: "room-a",
@@ -115,6 +126,10 @@ async function draft(
       sent.push(body);
       return state.answer;
     },
+    amend: async (_record: unknown, body: Body) => {
+      sent.push(body);
+      return state.answer;
+    },
   };
   const parts = {
     listParts: async () => ({ kind: "ok", value: { parts: [part] } }),
@@ -179,7 +194,7 @@ async function draft(
       : session.purchaseCopy.save;
     return frame().find((p) => p.onPress && p.children === words);
   };
-  if (!from.alertId) {
+  if (!from.alertId && !from.record) {
     if (!from.shortage) {
       await choose(part.name);
       const units = frame().find((p) => p.label === session.purchaseCopy.units);
@@ -188,7 +203,7 @@ async function draft(
     }
     await choose("Main store");
   }
-  await choose("Northwind Bearings");
+  if (!from.record) await choose("Northwind Bearings");
   await settle();
   return {
     sent,
@@ -224,6 +239,24 @@ for (const platform of ["ios", "android"] as const)
       await next.press();
       assert.notEqual(next.sent[0]?.operation_id, first.sent[0]?.operation_id);
     });
+
+    for (const [name, from] of [
+      ["a new draft", {}],
+      ["a change to an order", { record: approved }],
+    ] as const)
+      it(`says no when Hum refuses ${name}, and asks to try again only when nobody knows`, async () => {
+        const { results, state, says, press } = await draft(platform, from);
+        state.answer = { kind: "refused" };
+        await press();
+        assert.ok(says(session.purchaseCopy.conflict));
+        assert.ok(!says("That didn’t save. Try again."));
+
+        state.answer = lost;
+        await press();
+        assert.ok(says("That didn’t save. Try again."));
+        assert.ok(!says(session.purchaseCopy.conflict));
+        assert.deepEqual(results, []);
+      });
 
     for (const [name, from] of [
       ["a low-stock alert", { alertId: "alert-a", suggestion: suggestion(8) }],
