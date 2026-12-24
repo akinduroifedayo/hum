@@ -57,3 +57,10 @@ export function PmFigure({
     </div>
   );
 }
+
+/** The open order's window has closed: the word goes before the date. */
+export function LateOpen() {
+  return (
+    <p className="pm-meta is-late">{t("web.pm-compliance.status.lateOpen")}</p>
+  );
+}

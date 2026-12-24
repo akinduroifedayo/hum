@@ -374,6 +374,47 @@ describe("PM page with meter triggers (#519)", () => {
     assert.doesNotMatch(shown, /Opens at/);
   });
 
+  it("says an open order is late once its day or its reading has passed", () => {
+    const shown = (open: object, pm: Partial<Row> = {}) =>
+      render(
+        { kind: "page", id: PM },
+        { detail: detailOf(meterOnlyRow(pm), { open }) },
+      );
+    const late = /WO-0412 .*Late · still open/;
+    // The meter's last confirmed reading is 14,280 hr.
+    assert.doesNotMatch(shown(meterOrder), /still open/);
+    assert.doesNotMatch(
+      shown({ ...meterOrder, reading_through: 14_280 }),
+      /still open/,
+    );
+    const past = { ...meterOrder, reading_through: 14_279 };
+    assert.match(shown(past), late);
+    assert.doesNotMatch(
+      shown(past, { state: "paused" }),
+      /still open/,
+      "a paused asset's cycle waits",
+    );
+    const dated = (through: string) =>
+      render(
+        { kind: "page", id: PM },
+        {
+          detail: detailOf(timeRow(), {
+            open: {
+              ...meterOrder,
+              due_on: through,
+              on_time_from: through,
+              on_time_through: through,
+              due_reading: null,
+              reading_from: null,
+              reading_through: null,
+            },
+          }),
+        },
+      );
+    assert.match(dated("2020-12-14"), late);
+    assert.doesNotMatch(dated("2099-12-14"), /still open/);
+  });
+
   it("with an order open, a combined PM's next due is a date on the time grid and no meter point", () => {
     // The server sends no meter facts while a fixed combined PM's order is open.
     const pm = pmRow({

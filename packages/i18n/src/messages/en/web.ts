@@ -6323,6 +6323,7 @@ export const web = {
   "web.pms.lateNote":
     "A late completion scores its own cycle. The next date counts from that completion.",
   "web.pms.emptyTitle": "No PMs at this site",
+  "web.pms.emptyAssetTitle": "No asset PMs at this site",
   "web.pms.emptyBody": "Set up recurring maintenance for an asset.",
   "web.pms.emptyViewerBody": "PMs will appear after someone sets them up.",
   "web.pms.noMatchesTitle": "No results for “{query}”",
@@ -8501,6 +8502,7 @@ export const web = {
     other: "Also on {count} routes",
   },
   "web.routes.listLoadFailed": "Couldn’t load routes",
+  "web.routes.offlineNoneTitle": "Routes aren’t saved on this device",
   "web.routes.checkpointCount": {
     one: "{count} checkpoint",
     other: "{count} checkpoints",

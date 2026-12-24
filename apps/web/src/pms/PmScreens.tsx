@@ -104,6 +104,7 @@ import {
   pmDueOf,
   pmFailure,
   pmListAsset,
+  pmOrderLate,
   pmRangeText,
   pmRowView,
   pmWeekRange,
@@ -134,7 +135,12 @@ import {
   PmNextDue,
   PmOpensAt,
 } from "./PmNextDue.tsx";
-import { PmFigure, PmFigures, PmRecordHead } from "./PmRecordParts.tsx";
+import {
+  LateOpen,
+  PmFigure,
+  PmFigures,
+  PmRecordHead,
+} from "./PmRecordParts.tsx";
 import { PmStaleList } from "./PmStaleList.tsx";
 import { PmStateNotes, SwitchDialog } from "./PmSwitch.tsx";
 import {
@@ -369,6 +375,18 @@ function PmRegister({ pms, siteName, timeZone, onOpenWorkOrder }: PageProps) {
   const noPms =
     list !== null && routesKnown && list.total + routeViews.length === 0;
   const narrowed = pms.query.trim() !== "" || pms.filter !== "all";
+  // Under Routes alone there is nothing to list until the routes are here.
+  const routesMissing =
+    !showsAssets && !routesKnown && (pms.routes.failed || !pms.online);
+  const clearFilters = (
+    <button
+      type="button"
+      className="hum-btn hum-btn--secondary"
+      onClick={reset}
+    >
+      {t("web.assets.reset")}
+    </button>
+  );
   const shown = (showsAssets ? (list?.shown ?? 0) : 0) + routes.length;
   const [toolsRow, toolsFolded] = useFolded();
   const noMatches =
@@ -380,15 +398,7 @@ function PmRegister({ pms, siteName, timeZone, onOpenWorkOrder }: PageProps) {
             ? t("web.pms.noMatchesTitle", { query: pms.query.trim() })
             : t("web.pms.noFilterTitle")
         }
-        actions={
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            onClick={reset}
-          >
-            {t("web.assets.reset")}
-          </button>
-        }
+        actions={clearFilters}
       />
     ) : null;
 
@@ -535,27 +545,51 @@ function PmRegister({ pms, siteName, timeZone, onOpenWorkOrder }: PageProps) {
       )}
       {list === null ? (
         <PmListMissing pms={pms} />
+      ) : routesMissing ? (
+        <EmptyView
+          className="pm-empty"
+          title={
+            pms.online
+              ? t("web.routes.listLoadFailed")
+              : t("web.routes.offlineNoneTitle")
+          }
+          {...(!pms.online && { body: t("web.pms.offlineNoneBody") })}
+          actions={
+            <>
+              {pms.online ? (
+                <TryAgain onClick={pms.routes.reload} busy={pms.routes.busy} />
+              ) : null}
+              {clearFilters}
+            </>
+          }
+        />
       ) : empty && pms.kind !== "route" ? (
         <EmptyView
           className="pm-empty"
-          title={t("web.pms.emptyTitle")}
+          title={
+            pms.kind === "asset" && !noPms
+              ? t("web.pms.emptyAssetTitle")
+              : t("web.pms.emptyTitle")
+          }
           body={
             pms.may.build
               ? t("web.pms.emptyBody")
               : t("web.pms.emptyViewerBody")
           }
           actions={
-            mayCreate ? (
+            mayCreate || (pms.kind === "asset" && !noPms) ? (
               <>
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--secondary"
-                  onClick={() => pms.openSetup(null)}
-                >
-                  <Icon id="plus" size={14} />
-                  {t("web.pms.newPm")}
-                </button>
-                {noPms ? (
+                {mayCreate ? (
+                  <button
+                    type="button"
+                    className="hum-btn hum-btn--secondary"
+                    onClick={() => pms.openSetup(null)}
+                  >
+                    <Icon id="plus" size={14} />
+                    {t("web.pms.newPm")}
+                  </button>
+                ) : null}
+                {mayCreate && noPms ? (
                   <button
                     type="button"
                     className="hum-btn hum-btn--secondary"
@@ -564,6 +598,7 @@ function PmRegister({ pms, siteName, timeZone, onOpenWorkOrder }: PageProps) {
                     {t("web.routes.newRoute")}
                   </button>
                 ) : null}
+                {pms.kind === "asset" && !noPms ? clearFilters : null}
               </>
             ) : undefined
           }
@@ -979,6 +1014,14 @@ function PmRecord({
       reading: pointFormat(today, cycleUnit(view.last)).reading,
     });
   const openText = detail.open ? pmOpenOrderText(detail.open, points) : null;
+  const late =
+    detail.open !== null &&
+    view.state !== "paused" &&
+    pmOrderLate(detail.open, {
+      today,
+      reading: pm.meter?.last_confirmed?.value,
+    });
+  const openLine = late ? "pm-meta is-late" : "pm-meta";
   const mayEdit = pms.may.build && pms.online && view.state !== "ended";
   const maySkip = pms.may.skip && pms.online && target !== null;
   const offer = pmSwitchOffer(view, pms.may, pms.online);
@@ -1191,8 +1234,9 @@ function PmRecord({
                 {detail.open ? (
                   <>
                     <PmOrderLine open={detail.open} onOpen={onOpenWorkOrder} />
+                    {late ? <LateOpen /> : null}
                     {openText ? (
-                      <p className="pm-meta">
+                      <p className={openLine}>
                         {openText.window
                           ? t("web.pms.openDue", {
                               date: openText.due,
@@ -1201,7 +1245,7 @@ function PmRecord({
                           : openText.due}
                       </p>
                     ) : view.open?.due_on ? (
-                      <p className="pm-meta">
+                      <p className={openLine}>
                         {view.open.on_time_from && view.open.on_time_through
                           ? t("web.pms.openDue", {
                               date: pmDayText(view.open.due_on, today),
