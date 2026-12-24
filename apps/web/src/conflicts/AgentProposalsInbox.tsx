@@ -47,6 +47,7 @@ import {
   startUndo,
   stillHidden,
   trayRows,
+  undoLine,
   whenText,
   withDecided,
 } from "../agent-proposals-model.ts";
@@ -60,8 +61,8 @@ import type { IconId, Layout } from "../shell-model.ts";
 import { age } from "../triage-model.ts";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
 import { type BlockKeys, ProposalBlock } from "./ProposalBlock.tsx";
-import { ProposalUndoToast } from "./ProposalUndoToast.tsx";
 import { RowSecond, SheetHead, SheetTitle } from "./SheetParts.tsx";
+import { UndoToast } from "./UndoToast.tsx";
 import { useProposalUndo } from "./useProposalUndo.ts";
 
 const POLL_MS = 15_000;
@@ -157,13 +158,15 @@ export function AgentProposalsInbox({
   const closed = useRef(new Set<string>());
   const openId = useRef<string | null>(null);
   openId.current = compact && !pushed ? null : (row?.id ?? null);
-  // Null once the page is gone, so a late answer speaks from a toast.
-  useEffect(
-    () => () => {
+  // Once the page is gone, a late answer speaks from a toast that outlives it.
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
       openId.current = null;
-    },
-    [],
-  );
+    };
+  }, []);
   const reloadQueue = useCallback(() => {
     const ask = ++queueAsked.current;
     void api.queue(siteId).then((result) => {
@@ -196,7 +199,11 @@ export function AgentProposalsInbox({
       void api.detail(id).then((result) => {
         if (ask !== detailAsked.current) return;
         if (result.ok) setDetail({ kind: "loaded", id, detail: result.value });
-        else if (!quiet) setDetail({ kind: "failed", id });
+        // This read replaced any before it, so what is still loading has failed.
+        else
+          setDetail((was) =>
+            quiet && was?.kind === "loaded" ? was : { kind: "failed", id },
+          );
       });
     },
     [api],
@@ -299,7 +306,7 @@ export function AgentProposalsInbox({
     const refusal = refusalOf(failure, act);
     // The answer can come after the person opened another proposal or left the
     // page: a toast then names the one it is about.
-    if (openId.current !== shown.id) notify(lateLine(shown, refusal));
+    if (openId.current !== shown.id) notify(lateLine(shown, failure));
     else if (refusal.kind === "toast" || refusal.kind === "barred")
       setUnsaved({ id: shown.id, text: refusal.text });
     else if (refusal.kind === "gone") notify(refusal.text);
@@ -357,7 +364,8 @@ export function AgentProposalsInbox({
         run: () => onOpenRecord(made.target, made.id),
       });
       reloadQueue();
-    } else undoing.start(startUndo(shown.id, text, Date.now()));
+    } else if (here.current) undoing.start(startUndo(shown, text, Date.now()));
+    else notify(text, true);
     counts.current();
     return true;
   };
@@ -375,16 +383,10 @@ export function AgentProposalsInbox({
       reloadQueue();
       counts.current();
     } else {
-      const refusal = refusalOf(result.error, "undo");
-      notify(
-        refusal.kind === "toast"
-          ? refusal.text
-          : refusal.kind === "reload" && refusal.toast
-            ? refusal.toast
-            : copy.notUndone,
-      );
+      notify(undoLine(u.view, result.error));
       closed.current.add(u.id);
       reloadQueue();
+      counts.current();
     }
   };
 
@@ -668,7 +670,7 @@ export function AgentProposalsInbox({
         ? (rail ?? <aside className="shell-rail inbox-rail" />)
         : null}
       {undoing.undo ? (
-        <ProposalUndoToast
+        <UndoToast
           text={undoing.undo.text}
           onUndo={() => void undo()}
           onHold={undoing.hold}
