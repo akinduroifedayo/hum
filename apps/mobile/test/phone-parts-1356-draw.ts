@@ -116,20 +116,21 @@ function Modal({ visible, children, ...props }: Record<string, unknown>) {
 /** The one time written the way this machine writes it. */
 const inspected = () => new Date("2026-12-09T15:30:00Z").toLocaleString();
 
-/** What a screen reader hears: only the newest sheet while one is open. */
-export function said(drawn: Drawn): string[] {
+/** The newest sheet alone while one is open, or the page. */
+export function inFront(drawn: Drawn): Drawn {
   const sheet = drawn.parts.findLast(
     (p) => p.type === "View" && p.props.testID === "sheet",
   );
-  return heard(
-    sheet
-      ? {
-          ...drawn,
-          parts: drawn.parts.filter((p) => holds(sheet.path, p.path)),
-        }
-      : drawn,
-  ).map((line) => line.replace(inspected(), "9 December, 09:30"));
+  return sheet
+    ? { ...drawn, parts: drawn.parts.filter((p) => holds(sheet.path, p.path)) }
+    : drawn;
 }
+
+/** What a screen reader hears: only the newest sheet while one is open. */
+export const said = (drawn: Drawn): string[] =>
+  heard(inFront(drawn)).map((line) =>
+    line.replace(inspected(), "9 December, 09:30"),
+  );
 
 function Switch(props: Record<string, unknown>) {
   return h("Press", {

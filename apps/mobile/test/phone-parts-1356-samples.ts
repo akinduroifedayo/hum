@@ -5,7 +5,7 @@ import {
   sampleSession,
 } from "@hum/session";
 import type { Look } from "./draw-part.ts";
-import type { At } from "./phone-parts-1356-draw.ts";
+import { type At, inFront } from "./phone-parts-1356-draw.ts";
 import { tap } from "./phone-requests-1358-draw.ts";
 import type { Drawn } from "./render-bar.ts";
 
@@ -187,7 +187,9 @@ export const opens =
     const screen = at(file, name, props, look);
     let drawn = await screen.show();
     for (const step of steps) {
-      if (typeof step === "string") tap(drawn, step);
+      // Android's camera is a screen beside the sheet that opened it.
+      if (typeof step === "string")
+        tap(step.startsWith("(") ? drawn : inFront(drawn), step);
       else fill(drawn, ...step);
       drawn = await screen.show();
     }

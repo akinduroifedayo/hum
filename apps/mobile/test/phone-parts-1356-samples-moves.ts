@@ -1048,6 +1048,127 @@ export const spareShows: Record<string, Show> = {
   ),
 };
 
+// A repair job's numbered spares: what is installed, and what was taken off.
+
+const numbered = (
+  n: number,
+  part: string,
+  serial: string,
+  over: Props = {},
+) => ({
+  id: id("6", n),
+  part,
+  serial,
+  ...over,
+});
+export const repair = {
+  asset: pump.name,
+  installed: [
+    numbered(1, kit.name, "MS-0007"),
+    numbered(2, kit.name, "MS-0011"),
+    numbered(3, belt.name, "DB-0102"),
+  ],
+  removed: [
+    numbered(4, kit.name, "MS-0008", { expense: null, can_link: true }),
+    numbered(5, kit.name, "MS-0009", {
+      expense: "Seal shop",
+      can_link: false,
+    }),
+  ],
+  expenses: [
+    { id: id("6", 11), description: "Seal shop" },
+    { id: id("6", 12), description: "Courier" },
+  ],
+};
+/** What the phone keeps about them; `sync` is how far each removal got. */
+export const repairDevice = (over: Props = {}, sync: Props = {}) => ({
+  removalRevision: () => "",
+  repair: () => repair,
+  saveRepair: press,
+  removalStatus: (_site: string, _order: string, issue: string) => sync[issue],
+  canQueue: () => true,
+  queueRemoval: () => true,
+  ...over,
+});
+export const onRepair = (
+  api: Props = {},
+  props: Props = {},
+  ...steps: Step[]
+) =>
+  opens(
+    "SerialRepair",
+    "PhoneSerialRepair",
+    {
+      api: service({
+        serialRepairOrder: ok(repair),
+        serialSparesDevice: repairDevice(),
+        ...api,
+      }),
+      site: SITE,
+      order: job.id,
+      code: job.code,
+      online: true,
+      revision: 0,
+      ...props,
+    },
+    ...steps,
+  );
+const REMOVE = "Record removal";
+const LINK = "Link repair cost";
+const offline = { online: false };
+
+export const repairShows: Record<string, Show> = {
+  "repair: five": onRepair(),
+  "repair: a removal not sent yet, and one refused": onRepair({
+    serialSparesDevice: repairDevice(
+      {},
+      { [id("6", 1)]: "pending", [id("6", 2)]: "needs_review" },
+    ),
+  }),
+  "repair: no access any more": onRepair({
+    serialRepairOrder: refused("not_found"),
+  }),
+  "repair: no signal, may be kept": onRepair({}, offline),
+  "repair: no signal, may not be kept": onRepair(
+    { serialSparesDevice: repairDevice({ canQueue: () => false }) },
+    offline,
+  ),
+  "repair: a removal": onRepair({}, {}, REMOVE),
+  "repair: a removal, saving": onRepair(
+    { serialRepair: never },
+    {},
+    REMOVE,
+    REMOVE,
+  ),
+  "repair: a removal, not saved": onRepair(
+    { serialRepair: lost },
+    {},
+    REMOVE,
+    REMOVE,
+  ),
+  "repair: a removal, no signal": onRepair({}, offline, REMOVE),
+  "repair: a removal, no signal, not kept": onRepair(
+    { serialSparesDevice: repairDevice({ queueRemoval: () => false }) },
+    offline,
+    REMOVE,
+    REMOVE,
+  ),
+  "repair: a cost": onRepair({}, {}, LINK),
+  "repair: a cost, chosen": onRepair({}, {}, LINK, "Courier"),
+  "repair: a cost, saving": onRepair(
+    { serialRepair: never },
+    {},
+    LINK,
+    "Courier",
+    LINK,
+  ),
+  "repair: a cost, none to link": onRepair(
+    { serialRepairOrder: ok({ ...repair, expenses: [] }) },
+    {},
+    LINK,
+  ),
+};
+
 // Moving stock to another bin.
 
 const place = (over: Props = {}) => ({
@@ -1285,6 +1406,7 @@ export const shows: Record<string, Show> = {
   ...fitShows,
   ...issueShows,
   ...spareShows,
+  ...repairShows,
   ...transferShows,
   ...countShows,
 };
