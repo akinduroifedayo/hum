@@ -13,7 +13,12 @@ import { partsCopy } from "./parts-copy.ts";
 
 export type PartsLoad =
   | { kind: "loading" }
-  | { kind: "loaded"; parts: readonly PartSummary[] }
+  | {
+      kind: "loaded";
+      parts: readonly PartSummary[];
+      /** The person may not read parts here, so an empty list is not an empty catalogue. */
+      refused?: true;
+    }
   | { kind: "failed"; error: PartsFailure };
 
 export interface PartsState {
@@ -96,7 +101,7 @@ export function partsReducer(
       // Recheck membership: clear stale rows and totals on lost access.
       return {
         ...initialPartsState(action.siteId),
-        load: { kind: "loaded", parts: [] },
+        load: { kind: "loaded", parts: [], refused: true },
       };
     case "view": {
       if (state.view === action.view || state.load.kind !== "loaded")

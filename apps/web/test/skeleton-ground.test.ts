@@ -615,6 +615,23 @@ const hosts: Record<string, Host[]> = {
       ["bg-ground", "bg-sheet"],
     ),
   ],
+  "parts/PartStock.tsx": [
+    own(
+      "Part record on its way",
+      [
+        [
+          "parts/PartsPage.tsx",
+          /parts-detail-pane part-record"[\s\S]*<PartRecordSkeleton \/>/,
+        ],
+        pageGround("parts-catalogue.css", ".parts-detail-pane"),
+        [
+          "part-record.css",
+          /\.part-record\s+:is\(\s*\.part-panel,[^{}]*\{[^}]*background: var\(--bg-sheet\)/,
+        ],
+      ],
+      ["bg-ground", "bg-sheet"],
+    ),
+  ],
   "people/PeoplePage.tsx": [
     tray("People tray", [
       "people/PeoplePage.tsx",

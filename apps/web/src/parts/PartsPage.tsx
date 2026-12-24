@@ -13,11 +13,17 @@ import {
   type SuggestedUsageScope,
   countRegisterWords as shelf,
   stockList,
-  stockTargetWords,
   stockViewWords,
   transferWords,
 } from "@hum/session";
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { Empty, EmptyContent, EmptyTitle } from "@/empty.tsx";
 import {
   SegmentedControl,
@@ -48,7 +54,6 @@ import {
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { ListDivider } from "../shell/ListDivider.tsx";
-import { QuickView } from "../shell/QuickView.tsx";
 import { RecordSearch } from "../shell/RecordSearch.tsx";
 import { SectionMenu } from "../shell/SectionMenu.tsx";
 import { useMedia } from "../use-media.ts";
@@ -61,11 +66,17 @@ import {
 } from "./PartDialogs.tsx";
 import { PartIssues } from "./PartIssues.tsx";
 import { PartMovementActivity } from "./PartMovementActivity.tsx";
+import {
+  PartFigures,
+  PartRecordSkeleton,
+  PartStorerooms,
+} from "./PartStock.tsx";
 import { SerialSparesSection } from "./SerialSpares.tsx";
 import { StockTargetSuggestion } from "./StockTargetSuggestion.tsx";
 import { Transfers } from "./Transfers.tsx";
 import { VendorOffers } from "./VendorOffers.tsx";
 import "../parts-catalogue.css";
+import "../part-record.css";
 
 export function PartsPage({
   siteId,
@@ -335,7 +346,8 @@ export function PartsPage({
     transferOpening,
   ]);
 
-  // Refresh full detail when selection changes.
+  // Refresh full detail when selection changes, and on Try again.
+  const [detailRead, setDetailRead] = useState(0);
   useEffect(() => {
     if (!state.selectedId || !perms.mayRead) return;
     let active = true;
@@ -357,7 +369,7 @@ export function PartsPage({
     return () => {
       active = false;
     };
-  }, [siteId, state.selectedId, api, perms.mayRead, onSignedOut]);
+  }, [siteId, state.selectedId, api, perms.mayRead, onSignedOut, detailRead]);
 
   // Keep selected result in view.
   useEffect(() => {
@@ -379,6 +391,10 @@ export function PartsPage({
   });
   detailScope.current = { siteId, id: selected?.id, allowed: perms.mayRead };
   const totals = selected ? verifiedSiteTotals(selected) : null;
+  const refused =
+    state.detailError?.error === "not_found" ||
+    state.detailError?.error === "role_refused";
+  const tabs = useId();
   const partActivity = useRecordActivity(
     "part",
     selected?.id ?? "",
@@ -420,8 +436,34 @@ export function PartsPage({
     }
   };
 
+  const wayBack = (
+    <>
+      {originReturn ? (
+        <div className="parts-origin-back">
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            onClick={originReturn.onBack}
+          >
+            ‹ {originReturn.label}
+          </button>
+        </div>
+      ) : null}
+
+      <div className="parts-detail-back">
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          onClick={closePart}
+        >
+          {showCounts ? words.counts : words.backToList}
+        </button>
+      </div>
+    </>
+  );
+
   return (
-    <div
+    <main
       hidden={covered}
       className={`parts-page${showCounts ? " is-counting" : ""}${state.narrowDetailOpen && state.selectedId ? " has-selected" : ""}`}
       data-testid="parts-page"
@@ -686,6 +728,11 @@ export function PartsPage({
               )}
             </Empty>
           ))
+        ) : state.load.refused ? (
+          <div className="parts-empty-state">
+            <h2 className="hum-type-title-section">{words.listRefusedTitle}</h2>
+            <p>{words.listRefusedBody}</p>
+          </div>
         ) : state.load.parts.length === 0 ? (
           <div className="parts-empty-state">
             <h2 className="hum-type-title-section">
@@ -716,130 +763,128 @@ export function PartsPage({
             ) : null}
           </div>
         ) : (
-          <ul
-            className="parts-results"
-            onKeyDown={(e) => {
-              if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-              const rows = Array.from(
-                e.currentTarget.querySelectorAll<HTMLButtonElement>(
-                  ".parts-result-btn",
-                ),
-              );
-              const at = rows.findIndex((row) => row === e.target);
-              if (at < 0) return;
-              e.preventDefault();
-              if (at === 0 && e.key === "ArrowUp") filterRef?.current?.focus();
-              else rows[at + (e.key === "ArrowUp" ? -1 : 1)]?.focus();
-            }}
-          >
-            {stock.rows.length === 0 ? (
-              <li className="parts-empty-state">
-                <p role="status">{stockViewWords.empty}</p>
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--secondary"
-                  onClick={() => dispatch({ type: "view", view: "all" })}
-                >
-                  {stockViewWords.clear}
-                </button>
-              </li>
+          <>
+            {stock.rows.length > 0 ? (
+              <div className="parts-results-head" aria-hidden="true">
+                {words.metricAvailable}
+              </div>
             ) : null}
-            {stock.rows.map(({ part, totals: partTotals, bin }) => {
-              const isCurrent = part.id === state.selectedId;
-              const scope = (
-                <span className="parts-scope-badge">
-                  {part.scope === "shared"
-                    ? words.scopeShared
-                    : words.scopeLocal}
-                </span>
-              );
-              return (
-                <li key={part.id} className="parts-result-item">
+            <ul
+              className="parts-results"
+              onKeyDown={(e) => {
+                if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+                const rows = Array.from(
+                  e.currentTarget.querySelectorAll<HTMLButtonElement>(
+                    ".parts-result-btn",
+                  ),
+                );
+                const at = rows.findIndex((row) => row === e.target);
+                if (at < 0) return;
+                e.preventDefault();
+                if (at === 0 && e.key === "ArrowUp")
+                  filterRef?.current?.focus();
+                else rows[at + (e.key === "ArrowUp" ? -1 : 1)]?.focus();
+              }}
+            >
+              {stock.rows.length === 0 ? (
+                <li className="parts-empty-state">
+                  <p role="status">{stockViewWords.empty}</p>
                   <button
-                    ref={isCurrent ? selectedRowRef : undefined}
                     type="button"
-                    className="parts-result-btn"
-                    aria-current={isCurrent && !oneColumn ? "true" : undefined}
-                    title={part.name}
-                    onClick={(event) => openPart(event.currentTarget, part.id)}
+                    className="hum-btn hum-btn--secondary"
+                    onClick={() => dispatch({ type: "view", view: "all" })}
                   >
-                    <Icon id="part" size={16} />
-                    <span className="parts-result-main">
-                      <span className="parts-result-name">{part.name}</span>
-                      <span className="parts-result-meta">
-                        <span className="parts-stock-id">{part.code}</span>
-                        {scope}
-                        {bin ? (
-                          <span className="parts-result-bin">
-                            {words.colBin} {bin}
-                          </span>
-                        ) : null}
-                      </span>
-                    </span>
-                    <span
-                      className="parts-result-avail"
-                      data-empty={partTotals.available <= 0 || undefined}
+                    {stockViewWords.clear}
+                  </button>
+                </li>
+              ) : null}
+              {stock.rows.map(({ part, totals: partTotals, bin }) => {
+                const isCurrent = part.id === state.selectedId;
+                const scope = (
+                  <span className="parts-scope-badge">
+                    {part.scope === "shared"
+                      ? words.scopeShared
+                      : words.scopeLocal}
+                  </span>
+                );
+                return (
+                  <li key={part.id} className="parts-result-item">
+                    <button
+                      ref={isCurrent ? selectedRowRef : undefined}
+                      type="button"
+                      className="parts-result-btn"
+                      aria-current={
+                        isCurrent && !oneColumn ? "true" : undefined
+                      }
+                      title={part.name}
+                      onClick={(event) =>
+                        openPart(event.currentTarget, part.id)
+                      }
                     >
+                      <Icon id="part" size={16} />
+                      <span className="parts-result-main">
+                        <span className="parts-result-line">
+                          <span className="parts-result-name">{part.name}</span>
+                          <span
+                            className="parts-result-avail"
+                            data-empty={partTotals.available <= 0 || undefined}
+                            aria-hidden="true"
+                          >
+                            {partTotals.available}{" "}
+                            <span className="parts-result-unit">
+                              {part.stock_unit}
+                            </span>
+                          </span>
+                        </span>
+                        <span className="parts-result-line">
+                          <span className="parts-result-meta">
+                            <span className="parts-stock-id">{part.code}</span>
+                            {scope}
+                            {bin ? (
+                              <span className="parts-result-bin">
+                                {words.colBin} {bin}
+                              </span>
+                            ) : null}
+                          </span>
+                          <span
+                            className="parts-result-held"
+                            aria-hidden="true"
+                          >
+                            {words.onHandShort(partTotals.on_hand)}
+                          </span>
+                        </span>
+                      </span>
                       <span className="sr-only">
                         {words.availableShort(
                           partTotals.available,
                           part.stock_unit,
                         )}
+                        {", "}
+                        {words.onHandShort(partTotals.on_hand)}
                       </span>
-                      <span aria-hidden="true">
-                        {partTotals.available}{" "}
-                        <span className="parts-result-unit">
-                          {part.stock_unit}
-                        </span>
-                      </span>
-                      <span aria-hidden="true">{words.metricAvailable}</span>
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
         )}
       </section>
       <ListDivider />
 
       <section
-        className="parts-detail-pane"
+        className="parts-detail-pane part-record"
         aria-label={selected?.name ?? words.pageTitle}
       >
         {selected && totals ? (
           <>
-            {originReturn ? (
-              <div className="parts-origin-back">
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--secondary"
-                  onClick={originReturn.onBack}
-                >
-                  ‹ {originReturn.label}
-                </button>
-              </div>
-            ) : null}
-
-            <div className="parts-detail-back">
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary"
-                onClick={closePart}
-              >
-                {showCounts ? words.counts : words.backToList}
-              </button>
-            </div>
-
+            {wayBack}
             <header className="parts-detail-head">
               <div className="parts-detail-title-group">
-                <h2 className="hum-type-title-page">{selected.name}</h2>
-                <div className="parts-detail-meta">
-                  <span className="parts-code-chip">
-                    <span className="parts-code-dot" aria-hidden="true" />
-                    {selected.code}
-                  </span>
-                  <span className="parts-scope-badge">
+                <h2>{selected.name}</h2>
+                <p className="part-facts">
+                  <span className="parts-stock-id">{selected.code}</span>
+                  <span>
                     {selected.scope === "shared"
                       ? words.scopeShared
                       : words.scopeLocal}
@@ -851,7 +896,7 @@ export function PartsPage({
                   {selected.manufacturer_part_number ? (
                     <span>{selected.manufacturer_part_number}</span>
                   ) : null}
-                </div>
+                </p>
               </div>
 
               <div className="parts-detail-actions">
@@ -874,7 +919,8 @@ export function PartsPage({
             </header>
 
             {qrRetryPart && qrRetryPart.id === selected.id ? (
-              <div className="parts-offline-banner" role="alert">
+              <div className="part-note" role="alert">
+                <Icon id="alert" size={16} />
                 <span>{words.qrLabelUnavailable} </span>
                 <button
                   type="button"
@@ -891,7 +937,7 @@ export function PartsPage({
               data-history={state.railTab === "activity" || undefined}
             >
               <div
-                className="parts-detail-tabs"
+                className="side-tabs-list"
                 role="tablist"
                 aria-label={selected.name}
                 onKeyDown={(e) => {
@@ -916,7 +962,10 @@ export function PartsPage({
                 <button
                   type="button"
                   role="tab"
-                  className="parts-tab-btn"
+                  id={`${tabs}-details`}
+                  aria-controls={
+                    state.railTab === "details" ? `${tabs}-body` : undefined
+                  }
                   tabIndex={state.railTab === "details" ? 0 : -1}
                   aria-selected={state.railTab === "details"}
                   onClick={() => {
@@ -924,19 +973,22 @@ export function PartsPage({
                     dispatch({ type: "rail_tab", tab: "details" });
                   }}
                 >
-                  {words.tabsDetails}
+                  <span>{words.tabsDetails}</span>
                 </button>
                 <button
                   type="button"
                   role="tab"
-                  className="parts-tab-btn"
+                  id={`${tabs}-activity`}
+                  aria-controls={
+                    state.railTab === "activity" ? `${tabs}-body` : undefined
+                  }
                   tabIndex={state.railTab === "activity" ? 0 : -1}
                   aria-selected={state.railTab === "activity"}
                   onClick={() =>
                     dispatch({ type: "rail_tab", tab: "activity" })
                   }
                 >
-                  {words.tabsActivity}
+                  <span>{words.tabsActivity}</span>
                 </button>
               </div>
 
@@ -969,9 +1021,14 @@ export function PartsPage({
                 />
               ) : null}
             </div>
-            {state.railTab === "activity" ? (
-              <div className="parts-detail-body">
-                {perms.mayRead &&
+            <div
+              className="parts-detail-body"
+              role="tabpanel"
+              id={`${tabs}-body`}
+              aria-labelledby={`${tabs}-${state.railTab}`}
+            >
+              {state.railTab === "activity" ? (
+                perms.mayRead &&
                 state.siteId === siteId &&
                 selected.id === state.selectedId ? (
                   <PartMovementActivity
@@ -1002,381 +1059,197 @@ export function PartsPage({
                       onDetailLoaded={onOpeningDetailLoaded}
                     />
                     {partActivity ? (
-                      <RecordActivity activity={partActivity} />
+                      <section
+                        className="part-panel part-activity"
+                        aria-label={words.tabsActivity}
+                      >
+                        <RecordActivity activity={partActivity} />
+                      </section>
                     ) : null}
                   </PartMovementActivity>
-                ) : null}
-              </div>
-            ) : (
-              <div className="parts-detail-body">
-                <section className="parts-totals-section">
-                  <div className="stock-location-head">
-                    <h3>{words.siteTotalsHeading(siteName)}</h3>
-                    {selected.storerooms.some(
-                      (room) => room.bins.length > 0,
-                    ) && (
-                      <QuickView
-                        key={selected.id}
-                        label={selected.name}
-                        trigger={
-                          <>
-                            <Icon id="pin" size={15} />
-                            {t("web.stock.locate")}
-                            <Icon id="chevron-down" size={14} />
-                          </>
-                        }
-                      >
-                        {() => (
-                          <div className="quick-list">
-                            <div className="quick-caption">
-                              {words.metricAvailable} · {selected.stock_unit}
-                            </div>
-                            {selected.storerooms
-                              .flatMap((room) =>
-                                room.bins.map((bin) => ({
-                                  bin,
-                                  room: room.name,
-                                })),
-                              )
-                              .sort((a, b) => b.bin.available - a.bin.available)
-                              .map(({ bin, room }) => (
-                                <div className="quick-line" key={bin.id}>
-                                  <span>
-                                    {room}
-                                    <small>{bin.bin_name}</small>
-                                  </span>
-                                  <strong>{bin.available}</strong>
-                                </div>
-                              ))}
-                          </div>
-                        )}
-                      </QuickView>
-                    )}
-                  </div>
-                  {totals.on_hand > 0 &&
-                  totals.available >= 0 &&
-                  totals.available + totals.reserved === totals.on_hand ? (
-                    <div className="stock-share" aria-hidden="true">
-                      <span
-                        style={{
-                          width: `${(100 * totals.available) / totals.on_hand}%`,
-                        }}
-                      />
-                    </div>
-                  ) : null}
-                  <div className="parts-totals-grid">
-                    <div
-                      className="parts-metric is-available"
-                      data-empty={totals.available <= 0 || undefined}
-                    >
-                      <span className="parts-metric-label">
-                        <Icon id="check" size={14} /> {words.metricAvailable}
-                      </span>
-                      <span className="parts-metric-value">
-                        {totals.available}
-                      </span>
-                    </div>
-                    <div className="parts-metric">
-                      <span className="parts-metric-label">
-                        <Icon id="part" size={14} /> {words.metricOnHand}
-                      </span>
-                      <span className="parts-metric-value">
-                        {totals.on_hand}
-                      </span>
-                    </div>
-                    <div className="parts-metric">
-                      <span className="parts-metric-label">
-                        <Icon id="lock" size={14} /> {words.metricReserved}
-                      </span>
-                      <span className="parts-metric-value">
-                        {totals.reserved}
-                      </span>
-                    </div>
-                    <div className="parts-metric">
-                      <span className="parts-metric-label">
-                        <Icon id="clock" size={14} /> {words.metricOnOrder}
-                      </span>
-                      <span className="parts-metric-value">
-                        {totals.on_order}
-                      </span>
-                    </div>
-                  </div>
-                </section>
-
-                <section>
-                  <div className="parts-bins-head">
-                    <h3>
-                      {words.binsHeading}{" "}
-                      <span className="row-quantity">
-                        {selected.storerooms.reduce(
-                          (total, room) => total + room.bins.length,
-                          0,
-                        )}
-                      </span>
-                    </h3>
-                    {perms.mayAddBin ? (
-                      <button
-                        type="button"
-                        className="hum-btn hum-btn--secondary"
-                        disabled={!online}
-                        onClick={() => setAddBinOpen(true)}
-                      >
-                        <Icon id="plus" size={16} />
-                        {words.addBin}
-                      </button>
-                    ) : null}
-                  </div>
-
-                  {selected.storerooms.length === 0 ? (
-                    <div className="parts-empty-state">
-                      <h4 className="hum-type-title-section">
-                        {words.noBinsTitle}
-                      </h4>
-                      <p>{words.noBinsBody}</p>
-                      {perms.mayAddBin ? (
-                        <button
-                          type="button"
-                          className="hum-btn hum-btn--secondary"
-                          disabled={!online}
-                          onClick={() => setAddBinOpen(true)}
-                        >
-                          <Icon id="plus" size={16} />
-                          {words.addBin}
-                        </button>
-                      ) : null}
-                    </div>
-                  ) : (
-                    <div className="parts-bin-table-wrap">
-                      <table className="parts-bin-table">
-                        <thead>
-                          <tr>
-                            <th scope="col">{words.colStoreroom}</th>
-                            <th scope="col">{words.colBin}</th>
-                            <th scope="col" className="is-num">
-                              {words.metricOnHand}
-                            </th>
-                            <th scope="col" className="is-num">
-                              {words.metricReserved}
-                            </th>
-                            <th scope="col" className="is-num">
-                              {words.metricAvailable}
-                            </th>
-                            <th scope="col" className="is-num">
-                              {words.metricOnOrder}
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {selected.storerooms.flatMap((storeroom) => [
-                            storeroom.bins.length !== 1 && (
-                              <tr
-                                key={`sr-${storeroom.id}`}
-                                className="parts-storeroom-row"
-                              >
-                                <td colSpan={2}>{storeroom.name}</td>
-                                <td className="is-num">
-                                  {storeroom.totals.on_hand}
-                                </td>
-                                <td className="is-num">
-                                  {storeroom.totals.reserved}
-                                </td>
-                                <td className="is-num">
-                                  {storeroom.totals.available}
-                                </td>
-                                <td className="is-num">
-                                  {storeroom.totals.on_order}
-                                </td>
-                              </tr>
-                            ),
-                            ...storeroom.bins.map((bin) => (
-                              <tr key={bin.id}>
-                                <td>{storeroom.name}</td>
-                                <td>{bin.bin_name}</td>
-                                <td className="is-num">{bin.on_hand}</td>
-                                <td className="is-num">{bin.reserved}</td>
-                                <td className="is-num">{bin.available}</td>
-                                <td className="is-num">{bin.on_order}</td>
-                              </tr>
-                            )),
-                            storeroom.stock_targets && (
-                              <tr key={`targets-${storeroom.id}`}>
-                                <td colSpan={6}>
-                                  <div className="parts-stock-target">
-                                    <strong>{stockTargetWords.title()}</strong>
-                                    <span>
-                                      {stockTargetWords.minimum()}{" "}
-                                      {stockTargetWords.value(
-                                        storeroom.stock_targets.minimum,
-                                        selected.stock_unit,
-                                      )}
-                                      {" · "}
-                                      {stockTargetWords.maximum()}{" "}
-                                      {stockTargetWords.value(
-                                        storeroom.stock_targets.maximum,
-                                        selected.stock_unit,
-                                      )}
-                                    </span>
-                                    {online &&
-                                      perms.mayEditLocal &&
-                                      api.updateStockTargets && (
-                                        <button
-                                          type="button"
-                                          className="hum-btn hum-btn--secondary"
-                                          onClick={() =>
-                                            setTargetEdit({
-                                              site: siteId,
-                                              part: selected.id,
-                                              room: storeroom.id,
-                                            })
-                                          }
-                                        >
-                                          {stockTargetWords.edit()}
-                                        </button>
-                                      )}
-                                  </div>
-                                  {maySeeSuggestion && (
-                                    <StockTargetSuggestion
-                                      key={`${siteId}/${selected.id}/${storeroom.id}`}
-                                      site={siteId}
-                                      part={selected.id}
-                                      room={storeroom.id}
-                                      unit={selected.stock_unit}
-                                      zone={zone}
-                                      online={online}
-                                      onSignedOut={onSignedOut}
-                                      onView={(scope) => {
-                                        setUsageOrigin({
-                                          site: siteId,
-                                          part: selected.id,
-                                          scope,
-                                        });
-                                        dispatch({
-                                          type: "rail_tab",
-                                          tab: "activity",
-                                        });
-                                      }}
-                                      onReview={
-                                        perms.mayEditLocal &&
-                                        api.updateStockTargets
-                                          ? (draft) =>
-                                              setTargetEdit({
-                                                site: siteId,
-                                                part: selected.id,
-                                                room: storeroom.id,
-                                                draft,
-                                              })
-                                          : undefined
-                                      }
-                                    />
-                                  )}
-                                </td>
-                              </tr>
-                            ),
-                          ])}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </section>
-
-                {perms.mayRead && state.siteId === siteId && (
-                  <SerialSparesSection
-                    key={`serial-spares/${siteId}/${selected.id}/${session.person.name}`}
-                    api={api}
-                    site={siteId}
+                ) : null
+              ) : (
+                <>
+                  <PartFigures
+                    siteName={siteName}
+                    part={selected}
+                    totals={totals}
+                  />
+                  <PartStorerooms
                     part={selected}
                     online={online}
-                    onOpen={() => {
-                      if (!state.narrowDetailOpen)
-                        dispatch({ type: "select", partId: selected.id });
-                    }}
-                    onOpenRepairOrder={onOpenRepairOrder}
-                    onSignedOut={onSignedOut}
-                    onStockChanged={() => {
-                      void api.detail(siteId, selected.id).then((answer) => {
-                        if (
-                          answer.ok &&
-                          detailScope.current.allowed &&
-                          detailScope.current.id === selected.id &&
-                          detailScope.current.siteId === siteId
-                        )
-                          onOpeningDetailLoaded(answer.value.part);
-                      });
-                    }}
-                  />
-                )}
-                {perms.mayRead && state.siteId === siteId && (
-                  <PartIssues
-                    key={`${siteId}/${selected.id}/${session.person.name}`}
-                    site={siteId}
-                    timeZone={
-                      session.sites.find((site) => site.id === siteId)
-                        ?.time_zone
+                    onAddBin={
+                      perms.mayAddBin ? () => setAddBinOpen(true) : undefined
                     }
-                    part={selected}
-                    api={api}
-                    online={online}
-                    mayIssue={mayHere(session, "issueParts")}
-                    mayReturn={mayHere(session, "returnParts")}
-                    onChanged={() => {
-                      void api.detail(siteId, selected.id).then((answer) => {
-                        if (
-                          answer.ok &&
-                          detailScope.current.allowed &&
-                          detailScope.current.id === selected.id &&
-                          detailScope.current.siteId === siteId
-                        )
-                          onOpeningDetailLoaded(answer.value.part);
-                      });
-                    }}
-                    onSignedOut={onSignedOut}
+                    onEditTargets={
+                      perms.mayEditLocal && api.updateStockTargets
+                        ? (room) =>
+                            setTargetEdit({
+                              site: siteId,
+                              part: selected.id,
+                              room,
+                            })
+                        : undefined
+                    }
+                    suggestionFor={
+                      maySeeSuggestion
+                        ? (room) => (
+                            <StockTargetSuggestion
+                              key={`${siteId}/${selected.id}/${room}`}
+                              site={siteId}
+                              part={selected.id}
+                              room={room}
+                              unit={selected.stock_unit}
+                              zone={zone}
+                              online={online}
+                              onSignedOut={onSignedOut}
+                              onView={(scope) => {
+                                setUsageOrigin({
+                                  site: siteId,
+                                  part: selected.id,
+                                  scope,
+                                });
+                                dispatch({ type: "rail_tab", tab: "activity" });
+                              }}
+                              onReview={
+                                perms.mayEditLocal && api.updateStockTargets
+                                  ? (draft) =>
+                                      setTargetEdit({
+                                        site: siteId,
+                                        part: selected.id,
+                                        room,
+                                        draft,
+                                      })
+                                  : undefined
+                              }
+                            />
+                          )
+                        : undefined
+                    }
                   />
-                )}
-                {documentsApi && state.siteId === siteId ? (
-                  <section
-                    className="parts-documents-section"
-                    data-testid="part-technical-documents"
-                  >
-                    <DocumentsSection
-                      key={`part:${siteId}:${selected.id}`}
-                      api={documentsApi}
-                      owner={{ kind: "part", id: selected.id }}
-                      heading={documentsCopy.technicalCount}
-                      load={async () => {
-                        const r = await documentsApi.forOwner(
-                          "part",
-                          selected.id,
-                        );
-                        return r.ok
-                          ? { ok: true, value: ownerDocumentsList(r.value) }
-                          : r;
-                      }}
+
+                  {perms.mayRead && state.siteId === siteId && (
+                    <SerialSparesSection
+                      key={`serial-spares/${siteId}/${selected.id}/${session.person.name}`}
+                      api={api}
+                      site={siteId}
+                      part={selected}
                       online={online}
-                      notify={notify}
+                      onOpen={() => {
+                        if (!state.narrowDetailOpen)
+                          dispatch({ type: "select", partId: selected.id });
+                      }}
+                      onOpenRepairOrder={onOpenRepairOrder}
+                      onSignedOut={onSignedOut}
+                      onStockChanged={() => {
+                        void api.detail(siteId, selected.id).then((answer) => {
+                          if (
+                            answer.ok &&
+                            detailScope.current.allowed &&
+                            detailScope.current.id === selected.id &&
+                            detailScope.current.siteId === siteId
+                          )
+                            onOpeningDetailLoaded(answer.value.part);
+                        });
+                      }}
                     />
-                  </section>
-                ) : null}
-                {perms.mayRead &&
-                state.siteId === siteId &&
-                state.selectedId === selected.id ? (
-                  <VendorOffers
-                    key={`${siteId}:${selected.id}`}
-                    siteId={siteId}
-                    partId={selected.id}
-                    unit={selected.stock_unit}
-                    session={session}
-                    online={online}
-                    onSignedOut={onSignedOut}
-                  />
-                ) : null}
-              </div>
-            )}
+                  )}
+                  {perms.mayRead && state.siteId === siteId && (
+                    <PartIssues
+                      key={`${siteId}/${selected.id}/${session.person.name}`}
+                      site={siteId}
+                      timeZone={
+                        session.sites.find((site) => site.id === siteId)
+                          ?.time_zone
+                      }
+                      part={selected}
+                      api={api}
+                      online={online}
+                      mayIssue={mayHere(session, "issueParts")}
+                      mayReturn={mayHere(session, "returnParts")}
+                      onChanged={() => {
+                        void api.detail(siteId, selected.id).then((answer) => {
+                          if (
+                            answer.ok &&
+                            detailScope.current.allowed &&
+                            detailScope.current.id === selected.id &&
+                            detailScope.current.siteId === siteId
+                          )
+                            onOpeningDetailLoaded(answer.value.part);
+                        });
+                      }}
+                      onSignedOut={onSignedOut}
+                    />
+                  )}
+                  {documentsApi && state.siteId === siteId ? (
+                    <section
+                      className="part-panel"
+                      data-testid="part-technical-documents"
+                    >
+                      <DocumentsSection
+                        key={`part:${siteId}:${selected.id}`}
+                        api={documentsApi}
+                        owner={{ kind: "part", id: selected.id }}
+                        heading={documentsCopy.technicalCount}
+                        load={async () => {
+                          const r = await documentsApi.forOwner(
+                            "part",
+                            selected.id,
+                          );
+                          return r.ok
+                            ? { ok: true, value: ownerDocumentsList(r.value) }
+                            : r;
+                        }}
+                        online={online}
+                        notify={notify}
+                      />
+                    </section>
+                  ) : null}
+                  {perms.mayRead &&
+                  state.siteId === siteId &&
+                  state.selectedId === selected.id ? (
+                    <VendorOffers
+                      key={`${siteId}:${selected.id}`}
+                      siteId={siteId}
+                      partId={selected.id}
+                      unit={selected.stock_unit}
+                      session={session}
+                      online={online}
+                      onSignedOut={onSignedOut}
+                    />
+                  ) : null}
+                </>
+              )}
+            </div>
+          </>
+        ) : state.selectedId && state.detailError ? (
+          <>
+            {wayBack}
+            <div className="part-missing" role="alert">
+              <h2>
+                {refused ? words.recordRefusedTitle : words.recordFailedTitle}
+              </h2>
+              <p>{refused ? words.recordRefusedBody : words.loadFailedBody}</p>
+              {refused ? null : (
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  onClick={() => setDetailRead(detailRead + 1)}
+                >
+                  {words.tryAgain}
+                </button>
+              )}
+            </div>
+          </>
+        ) : perms.mayRead &&
+          (state.selectedId || state.load.kind === "loading") ? (
+          <>
+            {wayBack}
+            <PartRecordSkeleton />
           </>
         ) : state.load.kind === "loaded" && state.load.parts.length > 0 ? (
-          <div className="parts-empty-state">
-            <h2 className="hum-type-title-section">
-              {words.selectPromptTitle}
-            </h2>
+          <div className="part-missing">
+            <h2>{words.selectPromptTitle}</h2>
             <p>{words.selectPromptBody}</p>
           </div>
         ) : null}
@@ -1479,6 +1352,6 @@ export function PartsPage({
           onClose={() => setAddBinOpen(false)}
         />
       ) : null}
-    </div>
+    </main>
   );
 }

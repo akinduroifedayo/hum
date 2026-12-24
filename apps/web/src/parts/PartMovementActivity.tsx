@@ -32,7 +32,22 @@ function kindName(value: string | null) {
   return t("session.partUsage.activity");
 }
 
-function MovementRow({
+/** `4.000` reads as `4`, as the same stock does on Details. */
+export function plainQuantity(quantity: string) {
+  return quantity.includes(".") ? quantity.replace(/\.?0+$/, "") : quantity;
+}
+
+/** A movement's quantity with its sign: what left stock, or came into it. */
+export function signedQuantity(
+  row: Pick<PartUsageMovement, "kind" | "quantity">,
+) {
+  const quantity = plainQuantity(row.quantity);
+  if (Number(quantity) === 0) return quantity;
+  if (quantity.startsWith("-")) return `−${quantity.slice(1)}`;
+  return `${row.kind === "issue" ? "−" : "+"}${quantity}`;
+}
+
+export function MovementRow({
   row,
   zone,
   unit,
@@ -46,72 +61,79 @@ function MovementRow({
   const original = row.originalIssue;
   const happened = siteDayTime(row.madeAt, zone);
   const posted = siteDayTime(row.postedAt, zone);
-  const signedQuantity =
-    row.kind === "issue" ? `−${row.quantity}` : row.quantity;
+  const { workOrderId } = row;
   return (
-    <details className="opening-balance-row" id={`part-movement-${row.id}`}>
-      <summary>
-        <strong>{t(`session.partUsage.${row.kind}`)}</strong>
-        <time dateTime={row.madeAt}>{happened}</time>
-        <span>
-          {signedQuantity} {unit} · {row.place} / {row.bin}
-        </span>
-      </summary>
-      <div className="opening-balance-detail">
-        {row.workOrderCode &&
-          (row.workOrderId && onOpenWorkOrder ? (
-            <div>
-              <button
-                type="button"
-                className="hum-btn"
-                onClick={(event) => {
-                  if (row.workOrderId)
-                    onOpenWorkOrder(row.workOrderId, event.currentTarget);
-                }}
-              >
-                {row.workOrderCode}
-              </button>
-            </div>
-          ) : (
-            <div>{row.workOrderCode}</div>
-          ))}
-        {row.assetName && <div>{row.assetName}</div>}
-        {row.kind !== "receipt" && row.sourceRef && <div>{row.sourceRef}</div>}
-        {original && (
-          <details>
-            <summary>{t("session.partUsage.originalIssue")}</summary>
-            <div>
-              <time dateTime={original.madeAt}>
-                {siteDayTime(original.madeAt, zone)}
-              </time>
-              {" · "}
-              {original.quantity} {unit}
-            </div>
-            {original.amount !== null && original.currency && (
+    <div className="part-movement">
+      <details className="opening-balance-row" id={`part-movement-${row.id}`}>
+        <summary>
+          <span className="part-movement-line">
+            <span className="part-movement-what">
+              <strong>{t(`session.partUsage.${row.kind}`)}</strong>
+              <span>
+                {row.place} / {row.bin}
+              </span>
+              <time dateTime={row.madeAt}>{happened}</time>
+            </span>
+            <span className="part-movement-quantity">
+              {signedQuantity(row)} <span>{unit}</span>
+            </span>
+          </span>
+        </summary>
+        <div className="opening-balance-detail">
+          {row.assetName && <div>{row.assetName}</div>}
+          {row.kind !== "receipt" && row.sourceRef && (
+            <div>{row.sourceRef}</div>
+          )}
+          {original && (
+            <details>
+              <summary>{t("session.partUsage.originalIssue")}</summary>
               <div>
-                {t("session.partUsage.postedCost")} {original.amount}{" "}
-                {original.currency}
+                <time dateTime={original.madeAt}>
+                  {siteDayTime(original.madeAt, zone)}
+                </time>
+                {" · "}
+                {plainQuantity(original.quantity)} {unit}
               </div>
-            )}
-          </details>
-        )}
-        {row.amount !== null && row.currency && (
-          <dl className="opening-balance-amounts">
-            <div>
-              <dt>{partMovementCostLabel(row)}</dt>
-              <dd>
-                {row.amount} {row.currency}
-              </dd>
-            </div>
-          </dl>
-        )}
-        {happened !== posted && (
-          <div>{t("session.partUsage.posted", { time: posted })}</div>
-        )}
-        {row.countedInId && <div>{t("session.partUsage.counted")}</div>}
-        {row.pending && <div>{t("session.partUsage.pending")}</div>}
-      </div>
-    </details>
+              {original.amount !== null && original.currency && (
+                <div>
+                  {t("session.partUsage.postedCost")} {original.amount}{" "}
+                  {original.currency}
+                </div>
+              )}
+            </details>
+          )}
+          {row.amount !== null && row.currency && (
+            <dl className="opening-balance-amounts">
+              <div>
+                <dt>{partMovementCostLabel(row)}</dt>
+                <dd>
+                  {row.amount} {row.currency}
+                </dd>
+              </div>
+            </dl>
+          )}
+          {happened !== posted && (
+            <div>{t("session.partUsage.posted", { time: posted })}</div>
+          )}
+          {row.countedInId && <div>{t("session.partUsage.counted")}</div>}
+          {row.pending && <div>{t("session.partUsage.pending")}</div>}
+        </div>
+      </details>
+      {row.workOrderCode &&
+        (workOrderId && onOpenWorkOrder ? (
+          <button
+            type="button"
+            className="part-movement-order"
+            onClick={(event) =>
+              onOpenWorkOrder(workOrderId, event.currentTarget)
+            }
+          >
+            {row.workOrderCode}
+          </button>
+        ) : (
+          <span className="part-movement-order">{row.workOrderCode}</span>
+        ))}
+    </div>
   );
 }
 
@@ -218,7 +240,10 @@ export function PartMovementActivity({
 
   return (
     <>
-      <section aria-label={t("session.partUsage.stockMovements")}>
+      <section
+        className="part-activity-filter"
+        aria-label={t("session.partUsage.stockMovements")}
+      >
         <ActivityKindSelect
           kind={mode}
           kinds={["all", "usage"]}
@@ -319,33 +344,42 @@ export function PartMovementActivity({
           {view && (
             <>
               {mode === "usage" && (
-                <dl className="opening-balance-amounts part-usage-totals">
-                  {[
-                    [t("session.partUsage.issued"), view.page.usage.issued],
-                    [t("session.partUsage.returned"), view.page.usage.returned],
-                    [t("session.partUsage.netUsed"), view.page.usage.netUsed],
-                  ].map(([label, value]) => (
-                    <div key={label}>
-                      <dt>{label}</dt>
-                      <dd>
-                        {value} {part.stock_unit}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
+                <div className="part-panel part-figures">
+                  <dl>
+                    {[
+                      [t("session.partUsage.issued"), view.page.usage.issued],
+                      [
+                        t("session.partUsage.returned"),
+                        view.page.usage.returned,
+                      ],
+                      [t("session.partUsage.netUsed"), view.page.usage.netUsed],
+                    ].map(([label, value]) => (
+                      <div key={label}>
+                        <dt>{label}</dt>
+                        <dd>
+                          {plainQuantity(value)} <span>{part.stock_unit}</span>
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
               )}
               {view.page.movements.length === 0 && (
                 <p>{t("session.partUsage.empty")}</p>
               )}
-              {view.page.movements.map((row) => (
-                <MovementRow
-                  key={`${row.kind}/${row.id}`}
-                  row={row}
-                  zone={zone}
-                  unit={part.stock_unit}
-                  onOpenWorkOrder={onOpenWorkOrder}
-                />
-              ))}
+              {view.page.movements.length > 0 && (
+                <div className="part-panel part-movements">
+                  {view.page.movements.map((row) => (
+                    <MovementRow
+                      key={`${row.kind}/${row.id}`}
+                      row={row}
+                      zone={zone}
+                      unit={part.stock_unit}
+                      onOpenWorkOrder={onOpenWorkOrder}
+                    />
+                  ))}
+                </div>
+              )}
               {view.page.nextCursor && online && (
                 <button
                   type="button"
