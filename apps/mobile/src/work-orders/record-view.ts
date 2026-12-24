@@ -63,22 +63,28 @@ export function recordBarFit({
   code,
   pill,
   ask,
+  sections = true,
   more,
 }: {
   platform: NativePlatform;
   fontScale: number;
   /** The width between the safe areas. */
   width: number;
-  /** Null until Hum has given the work order its ID. */
+  /** Null until Hum has given the record its ID. */
   code: string | null;
   pill: { label: string; word: string } | null;
   ask: boolean;
+  /** False where the page has no sections to go to. */
+  sections?: boolean;
   more: boolean;
 }): { id: "bar" | "title"; pill: PillFit } {
   const at = recordBarControls[platform];
-  const { gap, sections } = recordBarControls;
+  const { gap } = recordBarControls;
   const row = width - at.padX * 2 - at.endPad;
-  const controls = (ask ? askTriggerSize : 0) + sections + (more ? at.more : 0);
+  const controls =
+    (ask ? askTriggerSize : 0) +
+    (sections ? recordBarControls.sections : 0) +
+    (more ? at.more : 0);
   const end = (fit: PillFit) =>
     pill === null
       ? controls

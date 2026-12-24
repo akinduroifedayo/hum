@@ -263,6 +263,7 @@ export function PanelRow({
   label,
   hint,
   busy = false,
+  expanded,
   onPress,
   style,
   children,
@@ -272,6 +273,8 @@ export function PanelRow({
   hint?: string;
   /** Its action is running: said, and a tap does nothing. */
   busy?: boolean;
+  /** It opens and closes what stands under it. */
+  expanded?: boolean;
   onPress?: () => void;
   style?: StyleProp<ViewStyle>;
   children: ReactNode;
@@ -284,7 +287,13 @@ export function PanelRow({
     <Press
       label={label}
       hint={hint}
-      state={busy ? { busy: true } : undefined}
+      state={
+        busy
+          ? { busy: true }
+          : expanded === undefined
+            ? undefined
+            : { expanded }
+      }
       onPress={busy ? undefined : onPress}
       style={[styles.row, { minHeight: tappable[platform] }, style]}
       pressedStyle={{ backgroundColor: colors.surfaceElevated }}

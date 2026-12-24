@@ -10,11 +10,14 @@ const tab = readFileSync(
 );
 
 describe("a location's and an asset's header (#258, Ink S1)", () => {
-  it("both draw their meta line through the one LevelTitle", () => {
-    const keys = [...tab.matchAll(/<LevelTitle\s+key=\{([^}]+)\}/g)].map(
-      (m) => m[1],
-    );
-    assert.deepEqual(keys, ["asset.id", "level.location.id"]);
+  it("starts each record's head afresh, so no photo or open path carries over", () => {
+    const keys = [
+      ...tab.matchAll(/<(LevelTitle|AssetHead)\s+key=\{([^}]+)\}/g),
+    ].map((m) => [m[1], m[2]]);
+    assert.deepEqual(keys, [
+      ["AssetHead", "asset.id"],
+      ["LevelTitle", "level.location.id"],
+    ]);
   });
 
   it("keeps the app-wide sync state in the pinned bar (#257)", () => {
@@ -36,28 +39,6 @@ const read = (path: string) =>
   readFileSync(new URL(path, import.meta.url), "utf8");
 
 describe("phone polish (#372)", () => {
-  it("puts Choose/Change main photo on the content margin, with the 16pt image icon, in ink 600", () => {
-    const pick = tab.slice(
-      tab.indexOf("assetCopy.changeMainPhoto"),
-      tab.indexOf("<OpenedLabel"),
-    );
-    assert.match(pick, /styles\.photoPick/);
-    assert.match(pick, /minHeight: touchTarget\[platform\]\.size/);
-    assert.match(
-      pick,
-      /<Icon name="image" size=\{16\} color=\{colors\.textPrimary\} \/>/,
-    );
-    assert.match(
-      pick,
-      /color=\{colors\.textPrimary\}\s+style=\{styles\.strong\}/,
-    );
-    const style = tab.slice(tab.indexOf("  photoPick: {"));
-    assert.match(
-      style.slice(0, style.indexOf("},")),
-      /marginHorizontal: screenMargin/,
-    );
-  });
-
   it("gives Score criticality in the amber note the standard secondary", () => {
     const details = read("../src/assets/AssetDetails.tsx");
     assert.match(

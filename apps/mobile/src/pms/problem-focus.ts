@@ -11,15 +11,15 @@ import { useShell } from "../shell/ui";
 
 type ProblemField = PmField | PmMeterField;
 
-export interface ProblemFocus {
+export interface ProblemFocus<F extends string = ProblemField> {
   /** The form's scroll view: set as its ref. */
   scroll: RefObject<ScrollViewInstance | null>;
   /** A typed field's ref: focus opens the keyboard on it. */
-  input: (field: ProblemField) => (node: TextInputInstance | null) => void;
+  input: (field: F) => (node: TextInputInstance | null) => void;
   /** A choice row's ref: focus is the screen reader's. */
-  choice: (field: ProblemField) => (node: HostInstance | null) => void;
+  choice: (field: F) => (node: HostInstance | null) => void;
   /** Takes focus to the field once the form shows its problem. */
-  focus: (field: ProblemField | undefined) => void;
+  focus: (field: F | undefined) => void;
 }
 
 /**
@@ -28,14 +28,16 @@ export interface ProblemFocus {
  * that opens a list or a date takes no keyboard focus, so it gets the screen
  * reader's.
  */
-export function useProblemFocus(): ProblemFocus {
+export function useProblemFocus<
+  F extends string = ProblemField,
+>(): ProblemFocus<F> {
   const { reduceMotion } = useShell();
   const scroll = useRef<ScrollViewInstance | null>(null);
   const fields = useRef(
-    new Map<ProblemField, { node: HostInstance; focus: () => void }>(),
+    new Map<F, { node: HostInstance; focus: () => void }>(),
   ).current;
   // A new object each time, so a second save moves focus again.
-  const [asked, setAsked] = useState<{ field: ProblemField } | null>(null);
+  const [asked, setAsked] = useState<{ field: F } | null>(null);
 
   useEffect(() => {
     const found = asked && fields.get(asked.field);
@@ -51,11 +53,7 @@ export function useProblemFocus(): ProblemFocus {
     found.focus();
   }, [asked, fields, reduceMotion]);
 
-  const keep = (
-    field: ProblemField,
-    node: HostInstance | null,
-    focus: () => void,
-  ) => {
+  const keep = (field: F, node: HostInstance | null, focus: () => void) => {
     if (node) fields.set(field, { node, focus });
     else fields.delete(field);
   };
