@@ -365,7 +365,10 @@ const goOffline = (shown: Shown) => {
   shown.drawn = shown.show({ online: false });
 };
 
-const receivingShow = (order: object, more: Record<string, unknown> = {}) =>
+export const receivingShow = (
+  order: object,
+  more: Record<string, unknown> = {},
+) =>
   screen("PhonePurchaseReceiving.tsx", "PhonePurchaseReceiving", {
     api: {},
     order,
@@ -377,7 +380,7 @@ const receivingShow = (order: object, more: Record<string, unknown> = {}) =>
     siteName: "Main Plant",
     ...more,
   });
-const splitReceiving = (more: Record<string, unknown> = {}) =>
+export const splitReceiving = (more: Record<string, unknown> = {}) =>
   screen("PhoneAllocatedReceiving.tsx", "PhoneAllocatedReceiving", {
     api: {},
     order: splitOrder(

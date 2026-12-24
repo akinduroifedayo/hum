@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { purchaseCopy, purchaseExceptionCopy } from "@hum/session";
+import {
+  purchaseCopy,
+  purchaseExceptionCopy,
+  receivingCopy as received,
+} from "@hum/session";
 import { platforms } from "./draw-part.ts";
 import {
   allocations,
@@ -13,12 +17,14 @@ import {
   ready,
   receiving,
   receivingOrder,
+  receivingShow,
   request,
   resolution,
   type Shown,
   service,
   settle,
   splitOrder,
+  splitReceiving,
   terms,
   type,
 } from "./phone-purchases-1357-samples.ts";
@@ -332,5 +338,101 @@ for (const platform of platforms)
       const gone = await does(shown, press(w.retry));
       assert.equal(read.calls.length, 2);
       assert.ok(gone.includes(w.denied), gone.join(" | "));
+    });
+
+    it("a delivery whose answer was lost is checked first, and sent again with the same id", async () => {
+      const receive = answers({ kind: "unreachable" }, { kind: "ok" });
+      const read = answers(
+        { kind: "unreachable" },
+        { kind: "ok", value: { receivingOrder: receivingOrder() } },
+      );
+      let saved = 0;
+      const shown = receivingShow(receivingOrder(), {
+        api: { receive: receive.ask, record: read.ask },
+        onSaved: () => {
+          saved += 1;
+        },
+      })(platform);
+      const lines = await does(
+        shown,
+        type(received.packs, "1"),
+        press(received.review),
+        press(received.record),
+      );
+      assert.ok(lines.includes(received.unconfirmed), lines.join(" | "));
+      assert.ok(lines.includes(`[${received.record}] dimmed`));
+      assert.ok(lines.includes(`[${received.back}] dimmed`));
+      await does(shown, press(received.refresh), press(received.record));
+      assert.equal(saved, 1);
+      const ids = receive.calls.map(([, id]) => id);
+      assert.equal(ids.length, 2);
+      assert.equal(ids[0], ids[1]);
+    });
+
+    it("a delivery that was recorded after all is not sent again", async () => {
+      const receive = answers({ kind: "unreachable" });
+      let saved = 0;
+      const shown = receivingShow(receivingOrder(), {
+        api: {
+          receive: receive.ask,
+          record: async () => ({
+            kind: "ok",
+            value: {
+              receivingOrder: receivingOrder({
+                receiving: receiving({
+                  history: [{ operation_id: receive.calls[0]?.[1] }],
+                }),
+              }),
+            },
+          }),
+        },
+        onSaved: () => {
+          saved += 1;
+        },
+      })(platform);
+      await does(
+        shown,
+        type(received.packs, "1"),
+        press(received.review),
+        press(received.record),
+      );
+      assert.equal(receive.calls.length, 1);
+      assert.equal(saved, 1);
+    });
+
+    it("a split order's delivery is checked first, and sent again with the same ids", async () => {
+      const receiveAllocated = answers({ kind: "unreachable" }, { kind: "ok" });
+      const before = splitOrder(
+        { status: "dispatched" },
+        { lines: [line({ receiving: receiving({ history: [], due: 12 }) })] },
+      );
+      const allocatedOrder = answers(
+        { kind: "unreachable" },
+        { kind: "ok", value: before },
+      );
+      let saved = 0;
+      const shown = splitReceiving({
+        order: before,
+        api: {
+          receiveAllocated: receiveAllocated.ask,
+          allocatedOrder: allocatedOrder.ask,
+        },
+        onSaved: () => {
+          saved += 1;
+        },
+      })(platform);
+      const lines = await does(
+        shown,
+        type(received.packs, "2"),
+        press(received.review),
+        press(received.record),
+      );
+      assert.ok(lines.includes(received.unconfirmed), lines.join(" | "));
+      assert.ok(lines.includes(`[${received.record}] dimmed`));
+      await does(shown, press(received.refresh), press(received.record));
+      assert.equal(saved, 1);
+      const sent = receiveAllocated.calls.map(([, , payload]) => payload);
+      assert.equal(sent.length, 2);
+      assert.deepEqual(sent[0], sent[1]);
     });
   });
