@@ -3,6 +3,7 @@
   grid-template-columns: var(--dock-width) minmax(0, 1fr);
 }
 .home-sheet {
+  position: relative;
   overflow: auto;
   color: var(--text-primary);
 }
@@ -147,7 +148,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-unit) var(--space-md);
+  gap: 0 var(--space-md);
   margin-inline: calc(-1 * var(--inset));
   padding: 7px var(--inset);
   border-block-end: 1px solid var(--border-hairline);
@@ -167,6 +168,12 @@
   font-size: 14px;
   font-weight: 600;
   line-height: 20px;
+}
+.home-card-head > h2 {
+  min-height: 32px;
+}
+.home-card-head > .home-actions {
+  gap: 0 var(--space-md);
 }
 .home-count {
   color: var(--text-secondary);
@@ -997,6 +1004,9 @@ button.home-row:disabled {
   background: var(--bg-sheet);
   box-shadow: var(--shadow-float);
 }
+.home-layouts-panel .home-field {
+  flex: 1 1 100%;
+}
 .home-choice {
   display: flex;
   min-height: 56px;
@@ -1304,8 +1314,8 @@ button.home-row:disabled {
   font-size: 18px;
 }
 .home-sheet[data-present] .home-week-scroll {
-  --week-name: 140px;
-  --week-day: 120px;
+  --week-name: 132px;
+  --week-day: 110px;
 }
 .home-sheet[data-present] .home-row.home-age {
   grid-template-columns: 140px minmax(0, 1fr) minmax(24px, auto);
@@ -1364,6 +1374,17 @@ button.home-row:disabled {
   .home-measures,
   .home-summary {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Nobody scrolls a wall display, so the whole week has to fit. */
+@container home (width < 1364px) {
+  .home-sheet[data-present] .home-grid:has(.home-week) {
+    > [data-span="wide"] {
+      grid-column: 1 / -1;
+    }
+    > [data-span="compact"] {
+      grid-column: span 6;
+    }
   }
 }
 /* Wide panels take the row, smaller ones pair up, and one left over fills it. */

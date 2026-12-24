@@ -143,6 +143,8 @@ export function LayoutMenu({
             <label className="home-field">
               <span>{t("web.home.layouts.name")}</span>
               <input
+                // biome-ignore lint/a11y/noAutofocus: the person just asked to type a name.
+                autoFocus
                 className="hum-input"
                 value={name}
                 maxLength={MAX_SAVED_VIEW_NAME}

@@ -409,6 +409,7 @@ function Workspace({
   const sheet = useRef<HTMLElement>(null);
   const { presenting, toggle: present } = usePresent(sheet);
   const customizeButton = useRef<HTMLButtonElement>(null);
+  const resumeButton = useRef<HTMLButtonElement>(null);
   const saveButton = useRef<HTMLButtonElement>(null);
   const editing = edit?.editing ?? null;
   const isEditing = editing !== null;
@@ -416,11 +417,16 @@ function Workspace({
   const [publishing, setPublishing] = useState(false);
   quiet.current = isEditing || widgetAsk !== null || publishing;
   const wasEditing = useRef(false);
+  const wasResuming = useRef(false);
   useEffect(() => {
+    const isFocusLost = document.activeElement === document.body;
     if (isEditing) saveButton.current?.focus();
-    else if (wasEditing.current) customizeButton.current?.focus();
+    else if (resuming) resumeButton.current?.focus();
+    else if (wasEditing.current || (wasResuming.current && isFocusLost))
+      customizeButton.current?.focus();
     wasEditing.current = isEditing;
-  }, [isEditing]);
+    wasResuming.current = resuming;
+  }, [isEditing, resuming]);
 
   const ready =
     shown !== null && state !== null && state.widgets.pins.value !== null;
@@ -758,6 +764,7 @@ function Workspace({
             <p>{t("web.home.resume.body")}</p>
             <div className="home-actions">
               <button
+                ref={resumeButton}
                 type="button"
                 className="hum-btn hum-btn--secondary"
                 disabled={edit?.busy}
