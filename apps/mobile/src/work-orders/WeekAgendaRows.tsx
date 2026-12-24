@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  type DayAgendaCrew,
   type WeekGroupedPmTile,
   type WeekSingleTile,
   weekPmGroupLines,
@@ -9,17 +10,90 @@ import {
   weekPmSharedText,
   workTypeLabels,
 } from "@hum/session";
-import { iconSize, radius, spacing } from "@hum/tokens";
+import { iconSize, phoneSizes, spacing } from "@hum/tokens";
+import { Children, Fragment, isValidElement, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { Icon } from "../shell/icons";
-import { HumText, Press, useShell } from "../shell/ui";
+import { largeTextScale } from "../shell/layout.ts";
+import { HumText, useShell } from "../shell/ui";
+import { Panel, PanelRow, StatusLine } from "./blocks";
 import { codeOf, unbroken } from "./model.ts";
 import { BreakInMarker } from "./WeekParts";
 import { KindLine, NotReadyLine, PmReading } from "./WeekPmParts";
+import { capacityText, excessText } from "./week-hours.ts";
 import { groupRowName, rowName } from "./week-pm-phone.ts";
 
 // The day agenda's rows (#150, #533): each row names its kind and estimate,
-// the title, the ID, then a PM's on-time reading, with a chevron.
+// the title, the ID, then a PM's on-time reading.
+
+/**
+ * A crew on shift: its name, whole, its shift and its hours, then a row for
+ * each piece of work, with lines inset to the text.
+ */
+export function CrewCard({
+  crew,
+  children,
+}: {
+  crew: DayAgendaCrew;
+  children: ReactNode;
+}) {
+  const { colors, type, fontScale } = useShell();
+  const large = fontScale >= largeTextScale;
+  return (
+    <Panel>
+      <View>
+        <PanelRow style={[styles.crewHead, large && styles.stacked]}>
+          <View style={large ? undefined : styles.crewName}>
+            <HumText
+              type="body"
+              text={type.rowTitle}
+              color={colors.textPrimary}
+            >
+              {crew.name}
+            </HumText>
+            <HumText
+              type="meta"
+              text={type.rowMeta}
+              tabular
+              color={colors.textSecondary}
+            >
+              {crew.shiftLabel}
+              {crew.hoursLabel ? ` · ${crew.hoursLabel}` : ""}
+            </HumText>
+          </View>
+          <View style={large ? undefined : styles.crewHours}>
+            <HumText
+              type="meta"
+              text={type.rowMeta}
+              tabular
+              color={crew.overloaded ? colors.amberText : colors.textPrimary}
+            >
+              {capacityText(crew.plannedHours, crew.availableHours)}
+            </HumText>
+            {crew.overloaded ? (
+              <StatusLine
+                icon="warning"
+                label={excessText(crew.excessHours)}
+                color={colors.amberText}
+                size="row"
+              />
+            ) : null}
+          </View>
+        </PanelRow>
+        {Children.toArray(children)
+          .filter(isValidElement)
+          .map((row, i) => (
+            <Fragment key={row.key ?? i}>
+              <View
+                style={[styles.line, { backgroundColor: colors.hairline }]}
+              />
+              {row}
+            </Fragment>
+          ))}
+      </View>
+    </Panel>
+  );
+}
 
 /** One work order on the agenda; a PM carries the reading for `day`. */
 export function AgendaRow({
@@ -35,14 +109,14 @@ export function AgendaRow({
   breakIn: boolean;
   onOpen: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   const { order, pm } = tile;
   const kind = pm
     ? weekPmKindText(weekPmKind(pm))
     : workTypeLabels[order.work_type];
   const lines = pm ? weekPmLines(pm, day, { weekStart }) : null;
   return (
-    <Press
+    <WeekRow
       label={rowName({
         kind,
         title: order.title,
@@ -51,39 +125,28 @@ export function AgendaRow({
         status: lines?.status ?? null,
         reason: lines?.reason ?? null,
         more: [
-          ...(tile.ready
-            ? []
-            : [
-                t("mobile.week-pm.notReadySpoken", {
-                  join: tile.unmetLabels.join(", "),
-                }),
-              ]),
+          ...notReadySpoken(tile),
           ...(breakIn ? [t("mobile.week-pm.breakInSpoken")] : []),
         ],
       })}
       onPress={onOpen}
-      style={[
-        styles.row,
-        {
-          backgroundColor: tile.ready ? colors.surfaceSubtle : colors.amberBg,
-          borderColor: tile.ready ? colors.hairline : colors.amber,
-        },
-      ]}
     >
-      <View style={styles.content}>
-        <KindLine kind={kind} pm={pm !== null} hours={tile.hours} />
-        <HumText type="body" color={colors.textPrimary} style={styles.bold}>
-          {order.title}
-        </HumText>
-        <HumText type="meta" mono color={colors.textSecondary}>
-          {unbroken(codeOf(order))}
-        </HumText>
-        {breakIn ? <BreakInMarker /> : null}
-        {lines ? <PmReading {...lines} /> : null}
-        {!tile.ready ? <NotReadyLine labels={tile.unmetLabels} /> : null}
-      </View>
-      <Chevron />
-    </Press>
+      <KindLine kind={kind} pm={pm !== null} hours={tile.hours} />
+      <HumText type="body" text={type.rowTitle} color={colors.textPrimary}>
+        {order.title}
+      </HumText>
+      <HumText
+        type="meta"
+        text={type.rowMeta}
+        mono
+        color={colors.textSecondary}
+      >
+        {unbroken(codeOf(order))}
+      </HumText>
+      {breakIn ? <BreakInMarker /> : null}
+      {lines ? <PmReading {...lines} /> : null}
+      {!tile.ready ? <NotReadyLine labels={tile.unmetLabels} /> : null}
+    </WeekRow>
   );
 }
 
@@ -102,73 +165,81 @@ export function AgendaGroupRow({
   weekStart: string;
   onOpen: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   const kind = weekPmKindText("group", tile.orders.length, true);
   const group = weekPmGroupLines(tile.pms, tile.shared, day, { weekStart });
   const reason = group?.reason ?? weekPmSharedText(tile.shared, { weekStart });
   return (
-    <Press
+    <WeekRow
       label={groupRowName({
         kind,
         asset: tile.assetName,
         hours: tile.hours,
         status: group?.status ?? null,
         reason,
+        more: notReadySpoken(tile),
       })}
       onPress={onOpen}
-      style={[
-        styles.row,
-        {
-          backgroundColor: colors.surfaceSubtle,
-          borderColor: colors.hairlineStrong,
-        },
-      ]}
     >
-      <View style={styles.content}>
-        <KindLine kind={kind} pm hours={tile.hours} />
-        <HumText type="body" color={colors.textPrimary} style={styles.bold}>
-          {tile.assetName}
-        </HumText>
-        <HumText type="meta" color={colors.textSecondary}>
-          {tile.orders.map((o) => o.title).join(" · ")}
-        </HumText>
-        <PmReading
-          reading={group?.reading ?? null}
-          status={group?.status ?? null}
-          reason={reason}
-          noForecast={false}
-        />
-        {!tile.ready ? <NotReadyLine labels={tile.unmetLabels} /> : null}
-      </View>
-      <Chevron />
-    </Press>
+      <KindLine kind={kind} pm hours={tile.hours} />
+      <HumText type="body" text={type.rowTitle} color={colors.textPrimary}>
+        {tile.assetName}
+      </HumText>
+      <HumText type="meta" text={type.rowMeta} color={colors.textSecondary}>
+        {tile.orders.map((o) => o.title).join(" · ")}
+      </HumText>
+      <PmReading
+        reading={group?.reading ?? null}
+        status={group?.status ?? null}
+        reason={reason}
+        noForecast={false}
+      />
+      {!tile.ready ? <NotReadyLine labels={tile.unmetLabels} /> : null}
+    </WeekRow>
   );
 }
 
-function Chevron() {
-  const { colors } = useShell();
+/** What isn't ready, for the row's label. */
+function notReadySpoken(tile: WeekSingleTile | WeekGroupedPmTile): string[] {
+  return tile.ready
+    ? []
+    : [
+        t("mobile.week-pm.notReadySpoken", {
+          join: tile.unmetLabels.join(", "),
+        }),
+      ];
+}
+
+/** One piece of work on a card: a tap opens it, with iPhone's chevron. */
+export function WeekRow({
+  label,
+  onPress,
+  children,
+}: {
+  label: string;
+  onPress: () => void;
+  children: ReactNode;
+}) {
+  const { colors, platform } = useShell();
   return (
-    <View style={styles.chevron}>
-      <Icon
-        name="chevron-right"
-        size={iconSize.compact}
-        color={colors.textMuted}
-      />
-    </View>
+    <PanelRow label={label} onPress={onPress}>
+      <View style={styles.content}>{children}</View>
+      {platform === "ios" ? (
+        <Icon
+          name="chevron-right"
+          size={iconSize.compact}
+          color={colors.textMuted}
+        />
+      ) : null}
+    </PanelRow>
   );
 }
 
 const styles = StyleSheet.create({
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    borderWidth: 1,
-    borderRadius: radius.sm,
-    padding: spacing.sm,
-    minHeight: 48,
-  },
-  content: { flex: 1, gap: 4 },
-  bold: { fontWeight: "600" },
-  chevron: { alignSelf: "center" },
+  crewHead: { alignItems: "flex-start" },
+  crewName: { flex: 1 },
+  crewHours: { alignItems: "flex-end" },
+  stacked: { flexDirection: "column", gap: spacing.unit },
+  line: { height: 1, marginLeft: phoneSizes.panel.padding },
+  content: { flex: 1, gap: spacing.unit },
 });

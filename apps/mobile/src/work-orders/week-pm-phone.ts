@@ -2,7 +2,6 @@ import { t } from "@hum/i18n/mobile";
 import {
   type BacklogCard,
   dayLabel,
-  estimateText,
   siteClock,
   siteToday,
   spokenParts,
@@ -21,6 +20,7 @@ import {
 import type { Answer } from "../auth/api.ts";
 import { numberText, readingRangeText, readingText } from "../meters/copy.ts";
 import type { IconName } from "../shell/icons.tsx";
+import { estimateText } from "./week-hours.ts";
 import type { SavedWeekPms } from "./week-pms-saved.ts";
 
 /**
@@ -179,6 +179,7 @@ export function groupRowName(group: {
   hours: number;
   status: string | null;
   reason: string | null;
+  more?: readonly string[];
 }): string {
   return spokenParts([
     group.kind,
@@ -186,6 +187,7 @@ export function groupRowName(group: {
     hoursSpoken(group.hours),
     ...(group.status ? [lowerFirst(group.status)] : []),
     ...(group.reason ? [lowerFirst(group.reason)] : []),
+    ...(group.more ?? []),
   ]);
 }
 

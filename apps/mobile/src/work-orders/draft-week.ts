@@ -1,11 +1,8 @@
 import { t } from "@hum/i18n/mobile";
 import {
-  capacityRatioText,
   type DraftRow,
   dayLabel,
   editDraftPlacement,
-  estimateText,
-  formatHours,
   type HeldPm,
   isoWeekNumber,
   type PlacementPreview,
@@ -22,6 +19,12 @@ import {
   weekPmLines,
 } from "@hum/session";
 import type { ConfirmPlacement, DraftRowRefusal } from "./week-api.ts";
+import {
+  capacityText,
+  estimateText,
+  exactHours,
+  overText,
+} from "./week-hours.ts";
 
 /**
  * Draft week on the phone (#175; WO rule 16, AI rules 1 and 11). Hum's
@@ -362,7 +365,7 @@ export function draftViewOf(
   const summary = t("mobile.work-orders.draft-week.draftViewOf.summary", {
     length: proposal.rows.length,
     s: s(proposal.rows.length),
-    formatHours: formatHours(hours),
+    formatHours: exactHours(hours),
   });
   // An edit that moves a PM outside its window recounts this.
   const pmRows = rows.filter((r) => r.reading !== null);
@@ -457,7 +460,7 @@ function placedTogether(
         asset: pm?.asset_id && draftPms ? draftPms.assetName(pm.asset_id) : "",
         count: group.length,
       }),
-      hours: `${formatHours(hours)} h`,
+      hours: `${exactHours(hours)} h`,
     };
     return group.map((member, i) =>
       i === 0 ? { ...member, groupHead: head } : member,
@@ -528,7 +531,7 @@ export function editPreviewOf(
       ],
     };
   const capacity = (planned: number) =>
-    capacityRatioText(planned, preview.availableHours).replace(" h", "\u00a0h");
+    capacityText(planned, preview.availableHours).replace(" h", "\u00a0h");
   return {
     preview,
     reading: pm ? weekPmLines(pm, to.day, { weekStart: ctx.weekStart }) : null,
@@ -558,4 +561,24 @@ export function confirmedText(scheduled: number, left: number): string {
 /** Nothing to draft: no Approved or Planned work waits in the backlog. */
 export function hasDraftableWork(backlog: readonly WorkOrder[]): boolean {
   return backlog.some((o) => o.status === "approved" || o.status === "planned");
+}
+
+/** The crews a proposal puts over their hours, as exact as the hours are. */
+export function overloadsOf(
+  overloads: readonly { key: string; day: string; name: string }[],
+  proposal: Proposal,
+): { key: string; day: string; name: string; hours: string }[] {
+  return overloads.map(({ key, day, name }) => {
+    const cell = proposal.totals.find(
+      (c) => `${c.day}/${c.shiftId}/${c.crewId}` === key,
+    );
+    const planned = cell?.plannedHours ?? 0;
+    const available = cell?.availableHours ?? 0;
+    return {
+      key,
+      day,
+      name,
+      hours: `${capacityText(planned, available)} · ${overText(planned - available)}`,
+    };
+  });
 }
