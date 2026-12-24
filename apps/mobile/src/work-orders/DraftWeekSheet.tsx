@@ -394,7 +394,7 @@ function Placement({
   const { colors, type } = useShell();
   const { code, title } = row.order;
   const actionName = (action: string) =>
-    spokenText([action, code, title].filter(Boolean).join(" · "));
+    [action, code, title].filter(Boolean).join(" · ");
   return (
     <View style={[styles.row, styles.placement]}>
       {groupHead ? (
@@ -473,7 +473,7 @@ function Placement({
       <View style={styles.rowActions}>
         <TextButton
           label={draftCopy.editPlacement}
-          accessibilityLabel={actionName(draftCopy.editPlacement)}
+          accessibilityLabel={spokenText(actionName(draftCopy.editPlacement))}
           disabled={busy}
           align="start"
           onPress={onEdit}
@@ -481,7 +481,7 @@ function Placement({
         {problem ? (
           <TextButton
             label={draftCopy.leave}
-            accessibilityLabel={actionName(draftCopy.leave)}
+            accessibilityLabel={spokenText(actionName(draftCopy.leave))}
             disabled={busy}
             align="start"
             onPress={onLeave}
