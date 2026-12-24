@@ -3,12 +3,12 @@
 import { t } from "@hum/i18n/web-ui";
 import {
   type AriaAttributes,
-  Children,
   type CSSProperties,
   type FocusEvent,
   type KeyboardEvent,
   type ReactNode,
   type Ref,
+  type RefObject,
   useId,
   useImperativeHandle,
   useLayoutEffect,
@@ -187,45 +187,8 @@ export function Select({
   const [wasBlocked, setWasBlocked] = useState(false);
   const saysMissing = isMissing && wasBlocked && !ariaInvalid;
 
-  return (
-    <AriaSelect
-      // The open list takes the field's own name.
-      aria-label={
-        ariaLabel ??
-        (ariaLabelledby
-          ? undefined
-          : (around && labelWords(around, around)) || " ")
-      }
-      aria-labelledby={ariaLabelledby}
-      value={chosen ? String(chosen.index) : null}
-      onChange={(key) => {
-        const next = all[Number(key)];
-        if (!next || next.index === chosen?.index) return;
-        const target = { value: next.value, selectedIndex: next.index };
-        onChange({ target, currentTarget: target });
-      }}
-      isDisabled={disabled}
-      autoFocus={autoFocus}
-      validationBehavior="aria"
-      onFocus={onFocus}
-      onBlur={(event) => {
-        const to = event.relatedTarget;
-        if (
-          to &&
-          (to === triggerRef.current || popoverRef.current?.contains(to))
-        )
-          return;
-        onBlur?.(event);
-      }}
-      isOpen={isOpen}
-      onOpenChange={(next) => allowOpenChange(next) && setOpen(next)}
-      // The field itself is the box its form lays out. React Aria's hidden
-      // native select, second here, serves autofill and named forms only.
-      className="contents"
-      render={({ children: parts, ...root }) => (
-        <div {...root}>{Children.toArray(parts)[0]}</div>
-      )}
-    >
+  const parts = (
+    <>
       <TooltipTrigger
         isOpen={isTipOpen}
         onOpenChange={(next) => setShowsWhole(next && isCut())}
@@ -300,7 +263,13 @@ export function Select({
           cx(selectPanelClassName, MENU_POPOVER_WIDTH, popMotion())
         }
       >
-        <SelectList>
+        <SelectList
+          // The field's own name. Pointed at the field, a browser would read
+          // out the chosen value instead.
+          fieldRef={triggerRef}
+          aria-label={ariaLabel}
+          aria-labelledby={ariaLabelledby}
+        >
           {rows.map((row, at) =>
             "choices" in row ? (
               <AriaListBoxSection
@@ -319,6 +288,43 @@ export function Select({
           )}
         </SelectList>
       </AriaPopover>
+    </>
+  );
+
+  return (
+    <AriaSelect
+      // React Aria points the open panel at the field by this id.
+      id={triggerId}
+      aria-label={ariaLabel ?? (ariaLabelledby ? undefined : " ")}
+      aria-labelledby={ariaLabelledby}
+      value={chosen ? String(chosen.index) : null}
+      onChange={(key) => {
+        const next = all[Number(key)];
+        if (!next || next.index === chosen?.index) return;
+        const target = { value: next.value, selectedIndex: next.index };
+        onChange({ target, currentTarget: target });
+      }}
+      isDisabled={disabled}
+      autoFocus={autoFocus}
+      validationBehavior="aria"
+      onFocus={onFocus}
+      onBlur={(event) => {
+        const to = event.relatedTarget;
+        if (
+          to &&
+          (to === triggerRef.current || popoverRef.current?.contains(to))
+        )
+          return;
+        onBlur?.(event);
+      }}
+      isOpen={isOpen}
+      onOpenChange={(next) => allowOpenChange(next) && setOpen(next)}
+      // The field itself is the box its form lays out. React Aria adds a hidden
+      // native select for autofill and named forms, which Hum has no use for.
+      className="contents"
+      render={({ children: _, ...root }) => <div {...root}>{parts}</div>}
+    >
+      {parts}
     </AriaSelect>
   );
 }
@@ -340,8 +346,20 @@ const choiceRow = (choice: Choice) => (
  * its first). React Aria's own scroll on open does not run for a pointer
  * open here; it still keeps the keyboard's row in view.
  */
-function SelectList({ children }: { children: ReactNode }) {
+function SelectList({
+  children,
+  fieldRef,
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledby,
+}: {
+  children: ReactNode;
+  fieldRef: RefObject<HTMLButtonElement | null>;
+} & Pick<AriaAttributes, "aria-label" | "aria-labelledby">) {
   const listRef = useRef<HTMLDivElement>(null);
+  // Read once, as the list opens: it keeps its name while it closes.
+  const [words] = useState(() =>
+    fieldRef.current ? labelWords(fieldRef.current, fieldRef.current) : "",
+  );
   useLayoutEffect(() => {
     const list = listRef.current;
     const selected = list?.querySelector<HTMLElement>(
@@ -353,7 +371,14 @@ function SelectList({ children }: { children: ReactNode }) {
     list.scrollTop = top - (list.clientHeight - selected.offsetHeight) / 2;
   }, []);
   return (
-    <AriaListBox ref={listRef} className={selectListClassName}>
+    <AriaListBox
+      // The field's own name. Pointed at the field, a browser would read out
+      // the chosen value instead.
+      aria-label={ariaLabelledby ? undefined : (ariaLabel ?? words)}
+      aria-labelledby={ariaLabelledby ?? ""}
+      ref={listRef}
+      className={selectListClassName}
+    >
       {children}
     </AriaListBox>
   );

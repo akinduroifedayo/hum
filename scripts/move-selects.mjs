@@ -28,6 +28,12 @@ const attribute = (node, name) =>
   openOf(node).attributes.properties.find((a) => a.name?.getText() === name);
 const isBlank = (child) => ts.isJsxText(child) && !child.getText().trim();
 
+/** The first component drawn here, at any depth. A fragment is not one. */
+const componentIn = (node) =>
+  /(^|\.)(?!Fragment$)[A-Z]\w*$/.test(nameOf(node) ?? "")
+    ? node
+    : ts.forEachChild(node, componentIn);
+
 /** `{ code, moved, notes }`: a file's text with its selects moved. */
 export function moveSelects(code, file = "screen.tsx") {
   const source = ts.createSourceFile(
@@ -95,9 +101,7 @@ export function moveSelects(code, file = "screen.tsx") {
       if (ts.isJsxElement(node)) {
         const { tagName: end } = node.closingElement;
         cut(end.getStart(), end.end, "Select");
-        const drawn = node.children.find((child) =>
-          /^[A-Z]/.test(nameOf(child) ?? ""),
-        );
+        const drawn = node.children.map(componentIn).find(Boolean);
         if (drawn) note(drawn, "a component draws options: pass them instead");
       }
       dropChevron(node);

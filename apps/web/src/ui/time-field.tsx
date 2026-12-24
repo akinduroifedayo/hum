@@ -68,18 +68,21 @@ export function DateTimeField({
   const rowRef = useRef<HTMLSpanElement>(null);
   const dateRef = useRef<HTMLInputElement>(null);
 
-  // The two halves as they stand; the caller's value has no half-filled form.
+  // The two halves as they stand. The caller's value has no half-filled form,
+  // so one half alone stays until a new value comes from outside.
   const [halves, setHalves] = useState(() => splitDateTime(value));
   const [lastValue, setLastValue] = useState(value);
-  if (value !== lastValue) {
-    setLastValue(value);
-    if (value !== joinDateTime(halves)) setHalves(splitDateTime(value));
-  }
+  const isNew = value !== lastValue;
+  if (isNew) setLastValue(value);
+  const given = splitDateTime(value);
+  const joined = joinDateTime(halves);
+  if (joinDateTime(given) !== joined && (isNew || joined !== ""))
+    setHalves(given);
   const change = (next: Partial<typeof halves>) => {
     const both = { ...halves, ...next };
     setHalves(both);
     const target = { value: joinDateTime(both) };
-    if (target.value === joinDateTime(halves)) return;
+    if (target.value === joined) return;
     onChange({ target, currentTarget: target } satisfies DateChange);
   };
 

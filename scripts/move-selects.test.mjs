@@ -59,6 +59,8 @@ test("a ref points at the button, and what needs a hand is named with its line",
     `const box = useRef<HTMLSelectElement>(null);
 const pick = (e: ChangeEvent<HTMLSelectElement>) => e.target.selectedIndex;
 const a = <select ref={box} onChange={pick}><SiteOptions /></select>;
+const b = <select>{sites.map((site) => <Site key={site.id} {...site} />)}</select>;
+const c = <select>{any && <><option>Any</option></>}{list.map((x) => <React.Fragment key={x}><option>{x}</option></React.Fragment>)}</select>;
 function Select() {}`,
     "a.tsx",
   );
@@ -67,6 +69,7 @@ function Select() {}`,
     "a.tsx:2 reads HTMLSelectElement",
     "a.tsx:2 reads selectedIndex",
     "a.tsx:3 a component draws options: pass them instead",
+    "a.tsx:4 a component draws options: pass them instead",
     "a.tsx has a Select of its own",
   ]);
 });

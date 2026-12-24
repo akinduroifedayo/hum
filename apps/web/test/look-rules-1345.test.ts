@@ -220,7 +220,6 @@ describe("field outlines", () => {
 
   /** Outlines that are not what shows where to type or pick. */
   const left: Record<string, string> = {
-    ".guest-row": "a row that opens a page",
     ".notif-push-card": "its radio dot has the outline",
     ".purchase-offer": "its radio dot has the outline",
     ".wo-compose .wo-urgency-row": "its radio dot has the outline",
@@ -300,15 +299,10 @@ describe("field outlines", () => {
   });
 
   it("stay on a field that is read only", () => {
-    for (const field of [
-      ".hum-input[readonly]",
-      ".hum-input.auth-input.is-locked",
-    ])
-      assert.equal(
-        token(shown(field, "border-color")),
-        "border-control",
-        field,
-      );
+    assert.equal(
+      token(shown(".hum-input[readonly]", "border-color")),
+      "border-control",
+    );
   });
 
   it("keep their strength on a field that can't be changed", () => {

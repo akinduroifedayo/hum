@@ -132,11 +132,6 @@
   flex-wrap: wrap;
   padding: 0 var(--space-2xl) var(--space-md);
 }
-.wo-view-count {
-  color: var(--text-muted);
-  font-family: var(--font-mono);
-  font-size: 11px;
-}
 /* All done (#822): 18px under the search and chips, whose bar already
    leaves 12px; on the header's left edge. */
 .wo-list-sheet > .state-quiet {
@@ -1157,21 +1152,6 @@
   .wo-evidence-open:hover {
     color: var(--tab-current-fg);
   }
-}
-.wo-title-block {
-  flex: 4 1 360px;
-  min-width: 0;
-  display: grid;
-  gap: 6px;
-}
-.wo-meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-sm);
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: 12px;
 }
 .wo-title {
   margin: 0;

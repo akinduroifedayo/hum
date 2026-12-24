@@ -1,11 +1,18 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import { describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 import { siteToday } from "@hum/session";
 import { contrastRatio, contrastThreshold, resolvedColors } from "@hum/tokens";
 import { createElement, Fragment } from "react";
-import { Calendar } from "react-aria-components";
+import {
+  Select as AriaSelect,
+  Calendar,
+  DateInput,
+  DatePicker,
+  ListBox,
+  Popover,
+} from "react-aria-components";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import { keepNumbersFromWheel } from "../src/number-wheel.ts";
@@ -20,6 +27,14 @@ import {
 } from "../src/ui/date-value.ts";
 import { chosenChoice, readChoices } from "../src/ui/select-options.ts";
 import { cssRules } from "./css-rules.ts";
+import {
+  type Drawn,
+  elements,
+  mount,
+  one,
+  type Props,
+  unmountAll,
+} from "./drive-component.ts";
 
 registerHooks({
   resolve(specifier, context, next) {
@@ -50,11 +65,69 @@ registerHooks({
 
 const { DateField, Foot, Month } = await import("../src/ui/date-field.tsx");
 const { CheckboxGlyph } = await import("../src/ui/checkbox-glyph.tsx");
+const { FormCheck } = await import("../src/ui/form-check.tsx");
+const { FieldProblem } = await import("../src/ui/hint-text.tsx");
+const { labelWords } = await import("../src/ui/label.tsx");
 const { NumberField } = await import("../src/ui/number-field.tsx");
 const { RadioDot } = await import("../src/ui/radio.tsx");
-const { Select } = await import("../src/ui/select.tsx");
+const { Select, SelectItem } = await import("../src/ui/select.tsx");
 const { Switch } = await import("../src/ui/switch.tsx");
 const { DateTimeField, TimeField } = await import("../src/ui/time-field.tsx");
+
+/** Mounts one that listens to the window; `afterEach` puts all back. */
+const mountInPage: typeof mount = (...given) => {
+  Object.assign(globalThis, {
+    window: { addEventListener() {}, removeEventListener() {} },
+  });
+  return mount(...given);
+};
+afterEach(() => {
+  unmountAll();
+  for (const name of ["window", "Node", "Element", "getComputedStyle"])
+    Reflect.deleteProperty(globalThis, name);
+});
+
+/** A part of a page as far as its words go. A string is its own text. */
+type Part = {
+  display?: string;
+  visibility?: string;
+  role?: string;
+  ariaHidden?: string;
+  ariaLabel?: string;
+  parts?: readonly (Part | string)[];
+};
+/** The labels of a field that stands where `[]` does in them. */
+function labelsOf(...labels: readonly (readonly (Part | string | [])[])[]) {
+  class Page {
+    nodeType = 1;
+    nodeValue: string | null = null;
+    childNodes: unknown[] = [];
+  }
+  Object.assign(globalThis, {
+    Node: { TEXT_NODE: 3 },
+    Element: Page,
+    getComputedStyle: (node: Part) => ({
+      display: node.display ?? "inline",
+      visibility: node.visibility ?? "visible",
+    }),
+  });
+  const field = Object.assign(new Page(), { display: "inline-block" });
+  field.childNodes = [{ nodeType: 3, nodeValue: "Dallas Plant 02" }];
+  const node = (part: Part | string | []): unknown => {
+    if (typeof part === "string") return { nodeType: 3, nodeValue: part };
+    if (Array.isArray(part)) return field;
+    const { parts = [], ...own } = part;
+    return Object.assign(new Page(), own, { childNodes: parts.map(node) });
+  };
+  return Object.assign(field, {
+    labels: labels.map((parts) =>
+      Object.assign(new Page(), {
+        display: "block",
+        childNodes: parts.map(node),
+      }),
+    ),
+  }) as unknown as HTMLButtonElement;
+}
 
 /** Runs with the browser in a zone, whatever zone the site is in. */
 function inZone<T>(zone: string, run: () => T): T {
@@ -249,6 +322,54 @@ describe("the calendar", () => {
   });
 });
 
+describe("a date field whose caller keeps its own value", () => {
+  const field = (value: string) => {
+    const asked: string[] = [];
+    const around = mountInPage(DateField as Drawn["type"], {
+      value,
+      onChange: (event: { target: { value: string } }) =>
+        asked.push(event.target.value),
+    });
+    const inner = elements(around.tree())[1] as Drawn;
+    const { tree, update } = mountInPage(inner.type, inner.props);
+    const picker = () =>
+      elements(tree()).find(
+        ({ type }) => (type as unknown) === DatePicker,
+      ) as Drawn;
+    const parts = () =>
+      elements(tree())
+        .find(({ type }) => (type as unknown) === DateInput)
+        ?.props.render({}).props as Props;
+    return {
+      asked,
+      type: (day: string, kind = "full") => {
+        picker().props.onChange(readDay(day));
+        parts().report({ kind, day });
+      },
+      shown: () => String(picker().props.value),
+      give: (value: string) => update({ ...inner.props, value }),
+    };
+  };
+
+  it("shows that value again", () => {
+    const { asked, type, shown } = field("2026-03-08");
+    type("2026-04-01");
+    assert.deepEqual(asked, ["2026-04-01"]);
+    assert.equal(shown(), "2026-03-08");
+  });
+
+  it("leaves a half-typed date alone until a new day comes", () => {
+    const { asked, type, shown, give } = field("2026-03-08");
+    type("", "part");
+    assert.deepEqual(asked, [""]);
+    assert.equal(shown(), "null");
+    give("");
+    assert.equal(shown(), "null");
+    give("2026-05-02");
+    assert.equal(shown(), "2026-05-02");
+  });
+});
+
 describe("a date and a time in one row", () => {
   it("keep the native value whole", () => {
     for (const value of ["2026-03-08T02:30", "2028-02-29T00:00"])
@@ -273,6 +394,29 @@ describe("a date and a time in one row", () => {
       assert.match(html, /type="time"[^>]*value="02:30"/, zone);
       assert.match(html, /aria-label="Stopped at, time"/);
     }
+  });
+
+  it("goes back to the caller’s value when a change is not taken", () => {
+    const was = "2026-03-08T02:30";
+    const asked: string[] = [];
+    const field = mount(DateTimeField as Drawn["type"], {
+      value: was,
+      onChange: (event: { target: { value: string } }) =>
+        asked.push(event.target.value),
+    });
+    const halves = () => [
+      one(field.tree(), "DateField").props.value,
+      one(field.tree(), "TimeField").props.value,
+    ];
+    one(field.tree(), "DateField").props.onChange({
+      target: { value: "2026-04-01" },
+    });
+    assert.deepEqual(asked, ["2026-04-01T02:30"]);
+    assert.deepEqual(halves(), ["2026-03-08", "02:30"]);
+    // One half on its way out stays as typed: the caller has no form for it.
+    one(field.tree(), "TimeField").props.onChange({ target: { value: "" } });
+    assert.deepEqual(asked.slice(1), [""]);
+    assert.deepEqual(halves(), ["2026-03-08", ""]);
   });
 
   it("says an end that falls on the next day", () => {
@@ -364,11 +508,96 @@ describe("Select", () => {
   });
 
   it("holds a form only while a wanted choice is missing", () => {
-    const held = (html: string) => /<input[^>]*required/.test(html);
+    // React Aria also draws the parts in a `<template>`, outside any form.
+    const live = (html: string): string => {
+      const less = html.replace(
+        /<template\b[^>]*>(?:(?!<\/?template\b)[\s\S])*<\/template>/g,
+        "",
+      );
+      return less === html ? html : live(less);
+    };
+    const held = (html: string) => /<input[^>]*required/.test(live(html));
     assert.ok(held(field({ value: "", required: true })));
     assert.ok(!held(field({ value: "d", required: true })));
     assert.ok(!held(field({ value: "" })));
     assert.ok(!held(field({ value: "", required: true, disabled: true })));
+  });
+
+  /** What Select puts on the page, whatever React Aria adds beside it. */
+  const onPage = (tree: unknown) =>
+    elements(
+      elements(tree)
+        .find(({ type }) => (type as unknown) === AriaSelect)
+        ?.props.render({ children: "React Aria’s own" }),
+    );
+  const isA = (part: unknown) => (element: Drawn) =>
+    (element.type as unknown) === part;
+
+  it("draws its list on the page, with every option", () => {
+    const { tree } = mountInPage(Select as Drawn["type"], {
+      value: "d",
+      onChange: nothing,
+      children: sites,
+    });
+    const list = onPage(tree()).find(isA(Popover));
+    assert.ok(list);
+    const rows = elements(list).flatMap(({ props }) => props.textValue ?? []);
+    assert.deepEqual(
+      rows,
+      readChoices(sites).all.map(({ text }) => text),
+    );
+  });
+
+  it("names its list as the field is named, until it has closed", () => {
+    const listOf = (given: object, field: unknown) => {
+      const { tree } = mountInPage(
+        Select as Drawn["type"],
+        { value: "d", onChange: nothing, children: sites, ...given },
+        ({ type }) => (type === "button" ? field : null),
+      );
+      const drawn = onPage(tree()).find(({ props }) => props.fieldRef);
+      assert.ok(drawn);
+      const list = mount(drawn.type, {
+        ...drawn.props,
+        fieldRef: { current: field },
+      });
+      return () => {
+        list.update({ ...drawn.props, fieldRef: { current: field } });
+        const box = elements(list.tree()).find(isA(ListBox));
+        return [box?.props["aria-label"], box?.props["aria-labelledby"]];
+      };
+    };
+    const field = labelsOf(["Site", []]);
+    assert.deepEqual(listOf({ "aria-label": "Plant" }, field)(), ["Plant", ""]);
+    assert.deepEqual(listOf({ "aria-labelledby": "site" }, field)(), [
+      undefined,
+      "site",
+    ]);
+    const name = listOf({}, field);
+    assert.deepEqual(name(), ["Site", ""]);
+    // The field may leave its label while the list fades out.
+    Object.assign(field, { labels: [] });
+    assert.deepEqual(name(), ["Site", ""]);
+  });
+
+  it("keeps every row of a list that scrolls as tall as its words", () => {
+    const row = SelectItem({ children: "Site" }) as unknown as Drawn;
+    assert.match(row.props.className({}), /(^| )shrink-0( |$)/);
+  });
+
+  it("says what is missing on the field once its form is stopped", () => {
+    const { tree } = mountInPage(Select as Drawn["type"], {
+      value: "",
+      required: true,
+      onChange: nothing,
+      children: sites,
+    });
+    const said = () =>
+      onPage(tree()).filter(({ type }) => type === FieldProblem);
+    assert.equal(said().length, 0);
+    const check = onPage(tree()).find(({ type }) => type === FormCheck);
+    check?.props.onBlocked();
+    assert.equal(said().length, 1);
   });
 });
 
@@ -540,6 +769,44 @@ describe("how a field looks", () => {
     assert.match(
       set(".hum-choices.is-pair", "grid-template-columns") ?? "",
       /^repeat\(2,/,
+    );
+  });
+});
+
+describe("the words of a field's labels", () => {
+  const words = (...labels: Parameters<typeof labelsOf>) => {
+    const field = labelsOf(...labels);
+    return labelWords(field, field);
+  };
+
+  it("are the label's own, never the field's value", () => {
+    assert.equal(words(["Site", []]), "Site");
+    assert.equal(words([[], " Send it"]), "Send it");
+    assert.equal(words(["Site"], ["Plant"]), "Site Plant");
+    assert.equal(words(), "");
+  });
+
+  it("leave out an error, a status and what nobody sees", () => {
+    const says = { display: "block", parts: ["Choose a site"] };
+    for (const hidden of [
+      { ...says, role: "alert" },
+      { ...says, role: "status" },
+      { ...says, ariaHidden: "true" },
+      { ...says, display: "none" },
+      { ...says, visibility: "hidden" },
+    ])
+      assert.equal(words(["Site", [], hidden]), "Site");
+  });
+
+  it("keep help and what only a screen reader gets, a space apart", () => {
+    const help = { display: "block", parts: ["Where the work is"] };
+    assert.equal(
+      words([{ display: "block", parts: ["Site"] }, [], help]),
+      "Site Where the work is",
+    );
+    assert.equal(
+      words(["Site", { parts: ["s"] }, " ", { ariaLabel: "2 of 3" }]),
+      "Sites 2 of 3",
     );
   });
 });
