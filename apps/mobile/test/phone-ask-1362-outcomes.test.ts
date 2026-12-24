@@ -153,6 +153,24 @@ describe("a work order in an answer", () => {
     assert.deepEqual(on.did, ["sync", "the sheet has gone", "open job-1"]);
   });
 
+  it("is checked once when it comes, though the check takes the answer away and back", async () => {
+    const on = phone();
+    await asked(on, QUESTION);
+    await press(on, jobLabel(1));
+    const checks = () =>
+      questions(on).filter((sent) => sent.includes(QUESTION)).length;
+    const before = checks();
+    // The app draws each change of the conversation as it happens. The cap ends
+    // a check that starts the next one.
+    on.ask().session.subscribe(() => {
+      if (checks() < before + 5) queueMicrotask(() => on.draw());
+    });
+    on.page.holds = ["job-1"];
+    await on.settle();
+    assert.equal(checks(), before + 1);
+    assert.deepEqual(on.did, ["sync", "the sheet has gone", "open job-1"]);
+  });
+
   it("stays shut once the answer no longer lists it", async () => {
     const on = phone();
     await asked(on, QUESTION);

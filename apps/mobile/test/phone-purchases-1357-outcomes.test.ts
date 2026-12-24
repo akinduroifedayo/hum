@@ -606,6 +606,32 @@ for (const platform of platforms)
       assert.ok(!typedOn.includes(received.changed), typedOn.join(" | "));
     });
 
+    it("a delivery someone else moved says so once, not again after its review", async () => {
+      const shown = receivingShow(receivingOrder(), {
+        api: {
+          receive: answers({ kind: "refused", error: "version_changed" }).ask,
+          record: answers({
+            kind: "ok",
+            value: { receivingOrder: receivingOrder() },
+          }).ask,
+        },
+      })(platform);
+      const lines = await does(
+        shown,
+        type(received.packs, "1"),
+        press(received.review),
+        press(received.record),
+      );
+      assert.ok(lines.includes(received.changed), lines.join(" | "));
+      const back = await does(
+        shown,
+        press(received.review),
+        press(received.back),
+      );
+      assert.ok(back.includes(`${received.packs} = 1`), back.join(" | "));
+      assert.ok(!back.includes(received.changed), back.join(" | "));
+    });
+
     for (const [name, open] of [
       [
         "a delivery",
@@ -698,6 +724,7 @@ for (const platform of platforms)
       const after = await does(shown, comesBack);
       assert.equal(record.calls.length, 2);
       assert.ok(after.includes(packs), after.join(" | "));
+      assert.ok(after.includes("[Back to PO-0007]"), after.join(" | "));
       const gone = await does(shown, comesBack);
       assert.equal(record.calls.length, 3);
       assert.ok(!gone.includes(packs), gone.join(" | "));
