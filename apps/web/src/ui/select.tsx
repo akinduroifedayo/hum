@@ -8,6 +8,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
   type Ref,
+  type RefObject,
   useId,
   useImperativeHandle,
   useLayoutEffect,
@@ -265,12 +266,9 @@ export function Select({
         <SelectList
           // The field's own name. Pointed at the field, a browser would read
           // out the chosen value instead.
-          aria-label={
-            ariaLabelledby
-              ? undefined
-              : (ariaLabel ?? (around ? labelWords(around, around) : undefined))
-          }
-          aria-labelledby={ariaLabelledby ?? ""}
+          fieldRef={triggerRef}
+          aria-label={ariaLabel}
+          aria-labelledby={ariaLabelledby}
         >
           {rows.map((row, at) =>
             "choices" in row ? (
@@ -350,12 +348,18 @@ const choiceRow = (choice: Choice) => (
  */
 function SelectList({
   children,
-  ...name
-}: { children: ReactNode } & Pick<
-  AriaAttributes,
-  "aria-label" | "aria-labelledby"
->) {
+  fieldRef,
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledby,
+}: {
+  children: ReactNode;
+  fieldRef: RefObject<HTMLButtonElement | null>;
+} & Pick<AriaAttributes, "aria-label" | "aria-labelledby">) {
   const listRef = useRef<HTMLDivElement>(null);
+  // Read once, as the list opens: it keeps its name while it closes.
+  const [words] = useState(() =>
+    fieldRef.current ? labelWords(fieldRef.current, fieldRef.current) : "",
+  );
   useLayoutEffect(() => {
     const list = listRef.current;
     const selected = list?.querySelector<HTMLElement>(
@@ -367,7 +371,14 @@ function SelectList({
     list.scrollTop = top - (list.clientHeight - selected.offsetHeight) / 2;
   }, []);
   return (
-    <AriaListBox {...name} ref={listRef} className={selectListClassName}>
+    <AriaListBox
+      // The field's own name. Pointed at the field, a browser would read out
+      // the chosen value instead.
+      aria-label={ariaLabelledby ? undefined : (ariaLabel ?? words)}
+      aria-labelledby={ariaLabelledby ?? ""}
+      ref={listRef}
+      className={selectListClassName}
+    >
       {children}
     </AriaListBox>
   );

@@ -41,16 +41,25 @@ export function Label({
   );
 }
 
-/** The words of an element's labels as they are spoken, less the field itself. */
+/**
+ * The words of an element's labels as a browser reads them out for a native
+ * field, less the field itself: a part of its own on the page keeps a space
+ * around it, and what is hidden or announces itself (an error under the field)
+ * is left out.
+ */
 export function labelWords(
   field: HTMLButtonElement | HTMLInputElement,
   within: Element | null,
 ) {
   const read = (node: Node): string => {
-    if (node === within) return "";
-    if (node instanceof Element && node.ariaHidden === "true") return "";
+    if (node === within) return " ";
     if (node.nodeType === Node.TEXT_NODE) return node.nodeValue ?? "";
-    return [...node.childNodes].map(read).join("");
+    if (!(node instanceof Element) || node.ariaHidden === "true") return "";
+    if (node.role === "alert" || node.role === "status") return "";
+    const { display, visibility } = getComputedStyle(node);
+    if (display === "none" || visibility === "hidden") return "";
+    const words = node.ariaLabel || [...node.childNodes].map(read).join("");
+    return display === "inline" ? words : ` ${words} `;
   };
   return [...(field.labels ?? [])]
     .map(read)

@@ -10,6 +10,7 @@ import {
   Calendar,
   DateInput,
   DatePicker,
+  ListBox,
   Popover,
 } from "react-aria-components";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -66,9 +67,10 @@ const { DateField, Foot, Month } = await import("../src/ui/date-field.tsx");
 const { CheckboxGlyph } = await import("../src/ui/checkbox-glyph.tsx");
 const { FormCheck } = await import("../src/ui/form-check.tsx");
 const { FieldProblem } = await import("../src/ui/hint-text.tsx");
+const { labelWords } = await import("../src/ui/label.tsx");
 const { NumberField } = await import("../src/ui/number-field.tsx");
 const { RadioDot } = await import("../src/ui/radio.tsx");
-const { Select } = await import("../src/ui/select.tsx");
+const { Select, SelectItem } = await import("../src/ui/select.tsx");
 const { Switch } = await import("../src/ui/switch.tsx");
 const { DateTimeField, TimeField } = await import("../src/ui/time-field.tsx");
 
@@ -81,8 +83,51 @@ const mountInPage: typeof mount = (...given) => {
 };
 afterEach(() => {
   unmountAll();
-  Reflect.deleteProperty(globalThis, "window");
+  for (const name of ["window", "Node", "Element", "getComputedStyle"])
+    Reflect.deleteProperty(globalThis, name);
 });
+
+/** A part of a page as far as its words go. A string is its own text. */
+type Part = {
+  display?: string;
+  visibility?: string;
+  role?: string;
+  ariaHidden?: string;
+  ariaLabel?: string;
+  parts?: readonly (Part | string)[];
+};
+/** The labels of a field that stands where `[]` does in them. */
+function labelsOf(...labels: readonly (readonly (Part | string | [])[])[]) {
+  class Page {
+    nodeType = 1;
+    nodeValue: string | null = null;
+    childNodes: unknown[] = [];
+  }
+  Object.assign(globalThis, {
+    Node: { TEXT_NODE: 3 },
+    Element: Page,
+    getComputedStyle: (node: Part) => ({
+      display: node.display ?? "inline",
+      visibility: node.visibility ?? "visible",
+    }),
+  });
+  const field = Object.assign(new Page(), { display: "inline-block" });
+  field.childNodes = [{ nodeType: 3, nodeValue: "Dallas Plant 02" }];
+  const node = (part: Part | string | []): unknown => {
+    if (typeof part === "string") return { nodeType: 3, nodeValue: part };
+    if (Array.isArray(part)) return field;
+    const { parts = [], ...own } = part;
+    return Object.assign(new Page(), own, { childNodes: parts.map(node) });
+  };
+  return Object.assign(field, {
+    labels: labels.map((parts) =>
+      Object.assign(new Page(), {
+        display: "block",
+        childNodes: parts.map(node),
+      }),
+    ),
+  }) as unknown as HTMLButtonElement;
+}
 
 /** Runs with the browser in a zone, whatever zone the site is in. */
 function inZone<T>(zone: string, run: () => T): T {
@@ -503,22 +548,41 @@ describe("Select", () => {
     );
   });
 
-  it("names its list as the field is named", () => {
-    const name = (given: object) => {
-      const { tree } = mountInPage(Select as Drawn["type"], {
-        value: "d",
-        onChange: nothing,
-        children: sites,
-        ...given,
-      });
-      const drawn = onPage(tree()).find(
-        ({ props }) =>
-          typeof props["aria-labelledby"] === "string" && !props.id,
+  it("names its list as the field is named, until it has closed", () => {
+    const listOf = (given: object, field: unknown) => {
+      const { tree } = mountInPage(
+        Select as Drawn["type"],
+        { value: "d", onChange: nothing, children: sites, ...given },
+        ({ type }) => (type === "button" ? field : null),
       );
-      return [drawn?.props["aria-label"], drawn?.props["aria-labelledby"]];
+      const drawn = onPage(tree()).find(({ props }) => props.fieldRef);
+      assert.ok(drawn);
+      const list = mount(drawn.type, {
+        ...drawn.props,
+        fieldRef: { current: field },
+      });
+      return () => {
+        list.update({ ...drawn.props, fieldRef: { current: field } });
+        const box = elements(list.tree()).find(isA(ListBox));
+        return [box?.props["aria-label"], box?.props["aria-labelledby"]];
+      };
     };
-    assert.deepEqual(name({ "aria-label": "Site" }), ["Site", ""]);
-    assert.deepEqual(name({ "aria-labelledby": "site" }), [undefined, "site"]);
+    const field = labelsOf(["Site", []]);
+    assert.deepEqual(listOf({ "aria-label": "Plant" }, field)(), ["Plant", ""]);
+    assert.deepEqual(listOf({ "aria-labelledby": "site" }, field)(), [
+      undefined,
+      "site",
+    ]);
+    const name = listOf({}, field);
+    assert.deepEqual(name(), ["Site", ""]);
+    // The field may leave its label while the list fades out.
+    Object.assign(field, { labels: [] });
+    assert.deepEqual(name(), ["Site", ""]);
+  });
+
+  it("keeps every row of a list that scrolls as tall as its words", () => {
+    const row = SelectItem({ children: "Site" }) as unknown as Drawn;
+    assert.match(row.props.className({}), /(^| )shrink-0( |$)/);
   });
 
   it("says what is missing on the field once its form is stopped", () => {
@@ -705,6 +769,44 @@ describe("how a field looks", () => {
     assert.match(
       set(".hum-choices.is-pair", "grid-template-columns") ?? "",
       /^repeat\(2,/,
+    );
+  });
+});
+
+describe("the words of a field's labels", () => {
+  const words = (...labels: Parameters<typeof labelsOf>) => {
+    const field = labelsOf(...labels);
+    return labelWords(field, field);
+  };
+
+  it("are the label's own, never the field's value", () => {
+    assert.equal(words(["Site", []]), "Site");
+    assert.equal(words([[], " Send it"]), "Send it");
+    assert.equal(words(["Site"], ["Plant"]), "Site Plant");
+    assert.equal(words(), "");
+  });
+
+  it("leave out an error, a status and what nobody sees", () => {
+    const says = { display: "block", parts: ["Choose a site"] };
+    for (const hidden of [
+      { ...says, role: "alert" },
+      { ...says, role: "status" },
+      { ...says, ariaHidden: "true" },
+      { ...says, display: "none" },
+      { ...says, visibility: "hidden" },
+    ])
+      assert.equal(words(["Site", [], hidden]), "Site");
+  });
+
+  it("keep help and what only a screen reader gets, a space apart", () => {
+    const help = { display: "block", parts: ["Where the work is"] };
+    assert.equal(
+      words([{ display: "block", parts: ["Site"] }, [], help]),
+      "Site Where the work is",
+    );
+    assert.equal(
+      words(["Site", { parts: ["s"] }, " ", { ariaLabel: "2 of 3" }]),
+      "Sites 2 of 3",
     );
   });
 });
