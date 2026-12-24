@@ -5,28 +5,30 @@ import { buildAssetTree } from "@hum/session";
 import { themeForScheme } from "@hum/tokens";
 import { lifecycleCopy as words } from "../src/assets/copy.ts";
 import type { Look, Part } from "./draw-part.ts";
-import {
-  asset,
-  does,
-  placeRows,
-  type Shown,
-  shows,
-} from "./phone-assets-scene.ts";
+import { does, placeRows, type Shown, shows } from "./phone-assets-scene.ts";
 import {
   as,
+  assets,
   at,
+  button,
   context,
   history,
   hours,
+  inner,
   may,
   meterOf,
   NOW,
   placeRecord,
   reading,
+  spare,
   steady,
   strokes,
   TZ,
+  tank,
+  tap,
+  tankType as type,
   washTank,
+  write,
 } from "./phone-record-scene.ts";
 import type { Drawn } from "./render-bar.ts";
 
@@ -39,28 +41,6 @@ mock.timers.enable({ apis: ["Date"], now: NOW });
 const none = () => {};
 const ok = () => ({ ok: true as const, id: "a1" });
 const refused = () => ({ ok: false as const, problem: "retired" });
-
-const press = (drawn: Drawn) => drawn.parts.filter((p) => p.type === "Press");
-const labelOf = (part: Part) => String(part.props.label);
-const button = (drawn: Drawn, start: string) => {
-  const found = press(drawn).find((p) => labelOf(p).startsWith(start));
-  assert.ok(found, `no ${start} in ${press(drawn).map(labelOf).join(" | ")}`);
-  return found;
-};
-const tap = (drawn: Drawn, start: string) =>
-  (button(drawn, start).props.onPress as (() => void) | undefined)?.();
-const input = (drawn: Drawn, label: string) => {
-  const found = drawn.parts.find(
-    (p) =>
-      typeof p.type === "function" &&
-      p.type.name === "TextInput" &&
-      p.props.accessibilityLabel === label,
-  );
-  assert.ok(found, `no box ${label}`);
-  return found;
-};
-const write = (drawn: Drawn, label: string, text: string) =>
-  (input(drawn, label).props.onChangeText as (text: string) => void)(text);
 
 /** What a screen's props are, and one step a person takes on it. */
 type Scene = [
@@ -211,49 +191,6 @@ const downtimeForm = (
   step,
 ];
 
-const tank = asset({
-  make: "Halden",
-  model: "WT-40",
-  serial_number: "SN-7741",
-  installed_on: "2021-04-06",
-  asset_type_id: "t1",
-  field_values: { f1: 900 },
-  criticality_source: null,
-  criticality_by: {},
-} as never);
-const inner = asset({
-  id: "a2",
-  parent_id: "a1",
-  name: "Spray pump",
-  code: "AST-0002",
-});
-const spare = asset({
-  id: "a3",
-  parent_id: null,
-  location_id: "l4",
-  name: "Old boiler",
-  code: null,
-  state: "retired",
-});
-export const assets = buildAssetTree(placeRows(), [tank, inner, spare]);
-const type = {
-  id: "t1",
-  name: "Tank",
-  drawing: null,
-  archivedAt: null,
-  defaults: null,
-  removedFields: [],
-  fields: [
-    {
-      id: "f1",
-      name: "Volume",
-      kind: "number",
-      unit: "litres",
-      required: true,
-    },
-    { id: "f2", name: "Lined", kind: "boolean", required: false },
-  ],
-};
 const event = (over: object) => ({
   id: "e1",
   site_id: "s1",
@@ -2186,8 +2123,8 @@ const today: Record<string, [shows: string[], does: string[]]> = {
       "Packing hall",
       "LOC-0001",
       "Wash line",
-      "LOC-0002",
       "Here now",
+      "LOC-0002",
       "Bay two",
       "LOC-0003",
       "Dock",
@@ -2209,8 +2146,8 @@ const today: Record<string, [shows: string[], does: string[]]> = {
       "Packing hall",
       "LOC-0001",
       "Wash line",
-      "LOC-0002",
       "Here now",
+      "LOC-0002",
       "Bay two",
       "LOC-0003",
       "Dock",
@@ -2229,15 +2166,19 @@ const today: Record<string, [shows: string[], does: string[]]> = {
     ],
   ],
   "move an asset, nothing found": [
-    ["Move Wash tank", "Wash line", "LOC-0002", "Here now", "Move here"],
-    ["Find a location or asset", "Wash line, LOC-0002, Here now", "Move here"],
+    ["Move Wash tank", "Wash line", "Here now", "LOC-0002", "Move here"],
+    [
+      "Find a location or asset",
+      "Clear search",
+      "Wash line, LOC-0002, Here now",
+      "Move here",
+    ],
   ],
   "move an asset, Android": [
     [
       "Move Wash tank",
       "Lakeside Plant",
       "Packing hall",
-      "Find a location or asset",
       "Wash line",
       "Here now",
       "Bay two",
@@ -2257,7 +2198,6 @@ const today: Record<string, [shows: string[], does: string[]]> = {
       "Move Wash tank",
       "Lakeside Plant",
       "Packing hall",
-      "Find a location or asset",
       "Wash line",
       "Here now",
       "Bay two",
@@ -2279,18 +2219,17 @@ const today: Record<string, [shows: string[], does: string[]]> = {
       "Move Wash tank",
       "Lakeside Plant",
       "Packing hall",
-      "Find a location or asset",
       "Wash line",
       "Here now",
       "Lakeside Plant › Packing hall › Wash line",
       "Dock",
-      "1 asset",
-      "Lakeside Plant › Dock",
+      "1 asset · Lakeside Plant › Dock",
       "Move here",
     ],
     [
       "Open Lakeside Plant",
       "Find a location or asset",
+      "Clear search",
       "Wash line, LOC-0002, Here now, Lakeside Plant › Packing hall › Wash line",
       "Dock, LOC-0004, 1 asset, Lakeside Plant › Dock",
       "Move here",
@@ -2411,7 +2350,7 @@ const today: Record<string, [shows: string[], does: string[]]> = {
       "Moved-out assets show here for 7 days. Their history went with them, and the move stays in Activity.",
     ],
     [
-      "Moved out · 1",
+      "Moved out, 1",
       "Wash tank, → Wash line · 18 Dec 09:41 · Dana Lee · Shows until 25 Dec, AST-0001",
     ],
   ],

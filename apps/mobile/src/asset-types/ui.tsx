@@ -17,6 +17,7 @@ import {
   isValidElement,
   type ReactElement,
   type ReactNode,
+  type Ref,
   useState,
 } from "react";
 import {
@@ -26,6 +27,7 @@ import {
   Modal,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   type StyleProp,
   StyleSheet,
   type TextStyle,
@@ -775,25 +777,33 @@ export function Fab({
  */
 export function PickRow({
   label,
+  hint,
   title,
   tag,
+  code,
   detail,
   figure,
   leading,
   chosen,
+  many = false,
   disabled = false,
   onPress,
 }: {
   /** What a screen reader says for the whole row. */
   label: string;
+  hint?: string;
   title: string;
   /** Quiet words after the name, as `Now here`. */
   tag?: string;
+  /** In the code font, before the detail. */
+  code?: string;
   detail?: string;
   /** How many are inside, at the row's end. */
   figure?: string;
   leading?: ReactNode;
   chosen: boolean;
+  /** Ticked on its own, not one of several. */
+  many?: boolean;
   disabled?: boolean;
   onPress: () => void;
 }) {
@@ -802,13 +812,14 @@ export function PickRow({
   const quiet = disabled ? colors.textMuted : colors.textSecondary;
   const mark = (
     <View style={styles.pickMark}>
-      <ChosenMark chosen={chosen} />
+      <ChosenMark chosen={chosen} many={many} />
     </View>
   );
   return (
     <Press
       label={label}
-      role="radio"
+      hint={hint}
+      role={many ? "checkbox" : "radio"}
       state={{ checked: chosen, disabled }}
       onPress={disabled ? undefined : onPress}
       pressedStyle={{ backgroundColor: colors.surfaceElevated }}
@@ -828,9 +839,14 @@ export function PickRow({
           </HumText>
           {tag ? <Tag label={tag} /> : null}
         </View>
-        {detail ? (
+        {code || detail ? (
           <HumText type="body" text={type.rowMeta} color={quiet}>
-            {detail}
+            {code ? (
+              <HumText type="body" text={type.rowMeta} mono color={quiet}>
+                {code}
+              </HumText>
+            ) : null}
+            {code && detail ? ` · ${detail}` : detail}
           </HumText>
         ) : null}
       </View>
@@ -1223,6 +1239,7 @@ export function FormSheet({
   fullScreenOnIOS = false,
   androidSystemInsets = false,
   scrollBody = true,
+  scroll,
   scrollY,
   footer,
   children,
@@ -1243,6 +1260,8 @@ export function FormSheet({
   androidSystemInsets?: boolean;
   /** A full-screen Android list relies on the modal's native keyboard resize. */
   scrollBody?: boolean;
+  /** The body, for a form that goes to its first wrong field. */
+  scroll?: Ref<ScrollViewInstance>;
   scrollY?: { current: number };
   footer?: ReactNode;
   children: ReactNode;
@@ -1268,6 +1287,7 @@ export function FormSheet({
     >
       {scrollBody ? (
         <ScrollView
+          ref={scroll}
           style={androidBottom ? styles.bottomFormScroll : undefined}
           keyboardShouldPersistTaps="handled"
           contentOffset={

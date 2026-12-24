@@ -10,9 +10,9 @@ import { Platform } from "react-native";
 import { CriticalityQuestions } from "../asset-types/CriticalitySheet";
 import { critSummary } from "../asset-types/page.ts";
 import { LevelBanner } from "../asset-types/TypeScreen";
-import { FormSheet } from "../asset-types/ui";
+import { FormHint, FormSheet } from "../asset-types/ui";
 import { Note } from "../auth/ui";
-import { HumText, useShell } from "../shell/ui";
+import { useShell } from "../shell/ui";
 import { commandProblemText, criticalityCopy as words } from "./copy.ts";
 import { draftOrigin, startLine } from "./criticality.ts";
 import type { AssetCommandResult, AssetNode } from "./store.ts";
@@ -32,7 +32,7 @@ export function ScoreSheet({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { platform } = useShell();
   const [original] = useState(() => asset);
   const [draft, setDraft] = useState<Partial<CriticalityAnswers>>(() => ({
     ...original.criticality,
@@ -72,7 +72,11 @@ export function ScoreSheet({
           title={words.levelTitle(summary.level)}
         />
       ) : (
-        <Note tone="amber" title={words.unscoredTitle} body={words.answerAll} />
+        <Note
+          tone="neutral"
+          title={words.unscoredTitle}
+          body={words.answerAll}
+        />
       )}
       {info ? <Note tone="neutral" icon="info" body={info} /> : null}
       <CriticalityQuestions
@@ -87,9 +91,7 @@ export function ScoreSheet({
         }}
         origin={(q) => draftOrigin(original, draft, q, personName)}
       />
-      <HumText type="meta" color={colors.textMuted}>
-        {words.foot}
-      </HumText>
+      <FormHint>{words.foot}</FormHint>
     </FormSheet>
   );
 }

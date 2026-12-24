@@ -26,7 +26,7 @@ import { RowPill } from "../locations/LocationRow";
 import { type Pill, stateTag } from "../locations/view.ts";
 import { largeTextScale, screenMargin } from "../shell/layout.ts";
 import { HumText, useShell } from "../shell/ui";
-import { ListRow } from "../work-orders/blocks";
+import { ListRow, PanelRow } from "../work-orders/blocks";
 import { AssetStatePill } from "./AssetStatePill";
 import {
   assetRefusal,
@@ -168,7 +168,7 @@ export function AssetDetails({
   const { platform } = useShell();
   const extra = type ? assetFieldsOf(type, asset.field_values) : null;
   const unscored = asset.criticality === null && asset.state !== "retired";
-  // The row's chip already says `Not scored` in amber, so only the body shows.
+  // The row already says `Not scored` at its end, so only the body shows.
   const critDetail = [
     unscored ? criticalityCopy.unscoredBody(asset.name) : null,
     setsLevelText(asset.criticality),
@@ -289,23 +289,18 @@ function NameplateReviewRow({
   value: string;
   children: ReactNode;
 }) {
-  const { colors, platform, fontScale } = useShell();
+  const { colors, fontScale, type } = useShell();
   const stacked = fontScale >= largeTextScale;
   return (
-    <View
-      style={[
-        styles.reviewRow,
-        { minHeight: platform === "ios" ? 56 : 66 },
-        stacked && styles.reviewStack,
-      ]}
-    >
-      <HumText type="body-large" color={colors.textPrimary}>
+    <PanelRow style={stacked && styles.reviewStack}>
+      <HumText type="body-large" text={type.fact} color={colors.textPrimary}>
         {label}
       </HumText>
       <View style={stacked ? styles.reviewStack : styles.reviewValueAndMark}>
         <HumText
-          type={stacked ? "body" : "body-large"}
-          mono={stacked}
+          type="body-large"
+          text={type.fact}
+          tabular
           color={colors.textSecondary}
           style={styles.reviewValue}
         >
@@ -313,7 +308,7 @@ function NameplateReviewRow({
         </HumText>
         {children}
       </View>
-    </View>
+    </PanelRow>
   );
 }
 
@@ -326,13 +321,12 @@ const styles = StyleSheet.create({
   },
   detail: { gap: spacing.md },
   inset: { marginHorizontal: screenMargin },
-  tags: { flexDirection: "row", gap: spacing.sm },
-  reviewRow: {
+  tags: {
     flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
+    flexWrap: "wrap",
+    justifyContent: "flex-end",
+    flexShrink: 1,
+    gap: spacing.sm,
   },
   reviewValueAndMark: {
     flex: 1,

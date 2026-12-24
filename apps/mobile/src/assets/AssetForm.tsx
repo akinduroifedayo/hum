@@ -25,15 +25,28 @@ import {
 import { spacing } from "@hum/tokens";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { CritChip, FormSheet, OptionSheet } from "../asset-types/ui";
+import {
+  CritChip,
+  FormHint,
+  FormSheet,
+  OptionSheet,
+  PickRow,
+  Section,
+  SectionTitle,
+} from "../asset-types/ui";
 import { Picker } from "../auth/Picker";
-import { ChoiceField, Field, FieldGroup, PrimaryButton } from "../auth/ui";
+import {
+  ChoiceField,
+  Field,
+  FieldGroup,
+  Note,
+  PrimaryButton,
+} from "../auth/ui";
 import { useDocumentsApi } from "../documents/DocumentsEntry";
 import { locations } from "../locations/copy.ts";
 import type { LocationNode } from "../locations/store.ts";
 import { SEPARATOR } from "../locations/view.ts";
-import { Icon } from "../shell/icons";
-import { HumText, Press, useShell } from "../shell/ui";
+import { useProblemFocus } from "../pms/problem-focus.ts";
 import {
   assetEditProblem,
   assetCopy as copy,
@@ -83,7 +96,7 @@ export function AssetForm({
   onClose: () => void;
   onSaved: (id: string, photoFailed?: boolean) => void;
 }) {
-  const { colors } = useShell();
+  const wrongField = useProblemFocus<string>();
   const documents = useDocumentsApi();
   const [keepPhoto, setKeepPhoto] = useState(true);
   const [savingPhoto, setSavingPhoto] = useState<{ id: string; uri: string }>();
@@ -247,12 +260,14 @@ export function AssetForm({
     if (submittedOnce.current || pendingRead) return;
     setSubmitted(true);
     setFailure(null);
-    if (
-      nameProblem ||
-      Object.values(nameplateErrors).some(Boolean) ||
-      (errors && Object.keys(errors).length > 0)
-    )
-      return;
+    const wrong = [
+      nameProblem ? "name" : null,
+      ...nameplateFields.filter((key) => nameplateErrors[key]),
+      ...(type?.fields ?? [])
+        .map((field) => field.id)
+        .filter((id) => errors?.[id]),
+    ].find((key) => key !== null);
+    if (wrong) return wrongField.focus(wrong);
 
     const plate = {
       make: nameplateValue(nameplate.make),
@@ -392,6 +407,7 @@ export function AssetForm({
       return (
         <ChoiceField
           key={field.id}
+          ref={wrongField.choice(field.id)}
           label={label}
           value={options.find((o) => o.id === draft)?.label ?? copy.none}
           error={error}
@@ -414,6 +430,7 @@ export function AssetForm({
     return (
       <Field
         key={field.id}
+        ref={wrongField.input(field.id)}
         label={label}
         value={draft}
         onChangeText={setDraft}
@@ -425,7 +442,6 @@ export function AssetForm({
         onFocus={() => setSelected(marker.n)}
         keyboardType={field.kind === "number" ? "numeric" : "default"}
         autoCapitalize={field.kind === "text" ? "sentences" : "none"}
-        mono={field.kind === "number"}
         wraps={field.kind === "text"}
       />
     );
@@ -459,12 +475,11 @@ export function AssetForm({
           />
         )
       }
+      scroll={wrongField.scroll}
       onClose={savingPhoto ? () => {} : onClose}
     >
       {offline ? (
-        <HumText type="body" color={colors.textSecondary}>
-          {copy.offline}
-        </HumText>
+        <Note tone="neutral" icon="no-connection" body={copy.offline} />
       ) : null}
       {!assetAtOpen && nameplateReader ? (
         <NameplatePanel
@@ -492,65 +507,31 @@ export function AssetForm({
         />
       ) : null}
       {!assetAtOpen && plateForm.photo && documents ? (
-        <Press
-          label={t("mobile.assets.AssetForm.AssetForm.label")}
-          hint={
-            offline ? t("mobile.assets.AssetForm.AssetForm.hint") : undefined
-          }
-          role="checkbox"
-          state={{ checked: keepPhoto, disabled: !!savingPhoto }}
-          onPress={
-            savingPhoto ? undefined : () => setKeepPhoto((keep) => !keep)
-          }
-          style={{
-            minHeight: 48,
-            flexDirection: "row",
-            alignItems: "center",
-            gap: spacing.sm,
-          }}
-        >
-          <View
-            style={{
-              width: 20,
-              height: 20,
-              alignItems: "center",
-              justifyContent: "center",
-              borderWidth: 1,
-              borderRadius: 4,
-              borderColor: keepPhoto
-                ? colors.textPrimary
-                : colors.hairlineStrong,
-            }}
-          >
-            {keepPhoto ? (
-              <Icon name="check" size={16} color={colors.textPrimary} />
-            ) : null}
-          </View>
-          <HumText type="body" color={colors.textPrimary} style={{ flex: 1 }}>
-            {t("mobile.assets.AssetForm.AssetForm.2", {
+        <Section flush>
+          <PickRow
+            many
+            label={t("mobile.assets.AssetForm.AssetForm.label")}
+            hint={
+              offline ? t("mobile.assets.AssetForm.AssetForm.hint") : undefined
+            }
+            title={t("mobile.assets.AssetForm.AssetForm.2", {
               value: offline ? t("mobile.assets.AssetForm.AssetForm") : "",
             })}
-          </HumText>
-        </Press>
+            chosen={keepPhoto}
+            disabled={!!savingPhoto}
+            onPress={() => setKeepPhoto((keep) => !keep)}
+          />
+        </Section>
       ) : null}
       {failure ? (
-        <HumText
-          type="body"
-          color={colors.redline}
-          accessibilityLiveRegion="polite"
-        >
-          {failure}
-        </HumText>
+        <View accessibilityLiveRegion="polite">
+          <Note tone="redline" icon="alert" body={failure} />
+        </View>
       ) : null}
-      <HumText
-        type="title-section"
-        color={colors.textPrimary}
-        accessibilityRole="header"
-      >
-        {copy.basics}
-      </HumText>
+      <SectionTitle title={copy.basics} />
       <FieldGroup>
         <Field
+          ref={wrongField.input("name")}
           label={`${copy.name} *`}
           value={name}
           onChangeText={setName}
@@ -659,13 +640,9 @@ export function AssetForm({
           />
         )}
       </FieldGroup>
-      <HumText
-        type="title-section"
-        color={colors.textPrimary}
-        accessibilityRole="header"
-      >
-        {type ? copy.typeFields(type.name) : copy.nameplate}
-      </HumText>
+      <SectionTitle
+        title={type ? copy.typeFields(type.name) : copy.nameplate}
+      />
       <FieldGroup>
         {nameplateFields.map((key) => {
           const label = nameplateLabels[key];
@@ -682,6 +659,7 @@ export function AssetForm({
           return (
             <Field
               key={key}
+              ref={wrongField.input(key)}
               label={marker.label}
               value={nameplate[key]}
               highlighted={marker.n !== undefined && marker.n === selected}
@@ -714,29 +692,15 @@ export function AssetForm({
       {start ? (
         <>
           <View style={styles.chipRow}>
-            <HumText
-              type="title-section"
-              color={colors.textPrimary}
-              accessibilityRole="header"
-            >
-              {criticalityCopy.criticality}
-            </HumText>
+            <SectionTitle title={criticalityCopy.criticality} />
             <CritChip level={criticalityLevel(start.criticality)} />
           </View>
-          <HumText type="body" color={colors.textSecondary}>
-            {previewLine(start.criticality_source)}
-          </HumText>
+          <FormHint>{previewLine(start.criticality_source)}</FormHint>
         </>
       ) : null}
       {editedFields?.removed.length ? (
         <>
-          <HumText
-            type="title-section"
-            color={colors.textPrimary}
-            accessibilityRole="header"
-          >
-            {copy.removedFields}
-          </HumText>
+          <SectionTitle title={copy.removedFields} />
           <FieldGroup>
             {editedFields.removed.map(({ field, text }) => (
               <Field

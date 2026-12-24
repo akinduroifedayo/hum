@@ -1,10 +1,10 @@
-import { t } from "@hum/i18n/mobile";
+import assert from "node:assert/strict";
 import {
+  buildAssetTree,
   type MeterPoint,
   type ReadingDecision,
   type Role,
   sampleSession,
-  siteDateTimeInput,
   withRole,
 } from "@hum/session";
 import * as chartMarks from "@hum/session/chart-marks";
@@ -29,9 +29,9 @@ import {
 } from "../src/meters/data.ts";
 import * as meterView from "../src/meters/view.ts";
 import * as states from "../src/shell/states-model.ts";
-import type { Look } from "./draw-part.ts";
-import { place } from "./phone-assets-scene.ts";
-import { h } from "./render-bar.ts";
+import type { Look, Part } from "./draw-part.ts";
+import { asset, place, placeRows } from "./phone-assets-scene.ts";
+import { type Drawn, h } from "./render-bar.ts";
 
 // An asset and its meters (#1354), drawn from their shipped source with
 // invented data.
@@ -76,7 +76,6 @@ const extra = {
   Platform: { OS: "ios" },
   selectionAsync: () => Promise.resolve(),
   // What these files keep beside their screens.
-  ROW: 48,
   keyOf: (place: { kind: string; id: string }) => `${place.kind}:${place.id}`,
   emptyValues: {},
   sameValues: () => true,
@@ -85,14 +84,6 @@ const extra = {
     blank: assetWords.commandProblemText.reason_blank,
     too_long: assetWords.commandProblemText.reason_too_long,
   },
-  localInput: (at: string, timeZone: string) =>
-    siteDateTimeInput(at, timeZone).replace("T", " "),
-  readingMeta: (one: PhoneReading, timeZone: string) =>
-    t("mobile.meters.readingMeta", {
-      when: meterCopy.meterDate(one.recorded_at, timeZone),
-      name: one.actor_name,
-      source: meterCopy.sourceText(one.source),
-    }),
   ...chartMarks,
   ...plot,
   ...meterApi,
@@ -103,12 +94,9 @@ const extra = {
   newDeviceId: () => "id-1",
   Svg: holder("Svg"),
   G: holder("G"),
-  Defs: holder("Defs"),
-  Pattern: holder("Pattern"),
   drawnOver: 465,
   Path: mark("Path"),
   Rect: mark("Rect"),
-  Line: mark("Line"),
   useScrub: (...given: unknown[]) => ({ onPick: given[3] }),
   GestureDetector: ({
     children,
@@ -119,6 +107,8 @@ const extra = {
   }) => h("View", { children, onScrub: gesture.onPick }),
 };
 const more = [
+  "people/ui.tsx",
+  "pms/problem-focus.ts",
   "meters/MeterPage.tsx",
   "meters/MeterSheets.tsx",
   "meters/RecordReadingsSheet.tsx",
@@ -304,3 +294,70 @@ export const may = (role: Role, online = true, retired = false) =>
   phoneMeterActions(withRole(sampleSession, role), online, retired);
 export const as = (role: Role) => withRole(sampleSession, role);
 export const washTank = { id: "a1", name: "Wash tank", code: "AST-0001" };
+
+export const tank = asset({
+  make: "Halden",
+  model: "WT-40",
+  serial_number: "SN-7741",
+  installed_on: "2021-04-06",
+  asset_type_id: "t1",
+  field_values: { f1: 900 },
+  criticality_source: null,
+  criticality_by: {},
+} as never);
+export const inner = asset({
+  id: "a2",
+  parent_id: "a1",
+  name: "Spray pump",
+  code: "AST-0002",
+});
+export const spare = asset({
+  id: "a3",
+  parent_id: null,
+  location_id: "l4",
+  name: "Old boiler",
+  code: null,
+  state: "retired",
+});
+export const assets = buildAssetTree(placeRows(), [tank, inner, spare]);
+export const tankType = {
+  id: "t1",
+  name: "Tank",
+  drawing: null,
+  archivedAt: null,
+  defaults: null,
+  removedFields: [],
+  fields: [
+    {
+      id: "f1",
+      name: "Volume",
+      kind: "number",
+      unit: "litres",
+      required: true,
+    },
+    { id: "f2", name: "Lined", kind: "boolean", required: false },
+  ],
+};
+
+export const press = (drawn: Drawn) =>
+  drawn.parts.filter((p) => p.type === "Press");
+export const labelOf = (part: Part) => String(part.props.label);
+export const button = (drawn: Drawn, start: string) => {
+  const found = press(drawn).find((p) => labelOf(p).startsWith(start));
+  assert.ok(found, `no ${start} in ${press(drawn).map(labelOf).join(" | ")}`);
+  return found;
+};
+export const tap = (drawn: Drawn, start: string) =>
+  (button(drawn, start).props.onPress as (() => void) | undefined)?.();
+export const input = (drawn: Drawn, label: string) => {
+  const found = drawn.parts.find(
+    (p) =>
+      typeof p.type === "function" &&
+      p.type.name === "TextInput" &&
+      p.props.accessibilityLabel === label,
+  );
+  assert.ok(found, `no box ${label}`);
+  return found;
+};
+export const write = (drawn: Drawn, label: string, text: string) =>
+  (input(drawn, label).props.onChangeText as (text: string) => void)(text);

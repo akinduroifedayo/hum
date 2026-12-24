@@ -77,8 +77,6 @@ export function stylesOf(file: string, name = "styles"): Record<string, Style> {
     STRIP_CELL_PADDING,
     fieldGap,
     skeletonBar,
-    ROW: 48,
-    touch: 48,
     StyleSheet: { hairlineWidth: 0.5, absoluteFill: {} },
   };
   const names = new Proxy(scope, {
