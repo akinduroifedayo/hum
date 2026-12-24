@@ -149,6 +149,10 @@ async function open(props: Props = {}) {
           ? [element.props["data-purchase-row"]]
           : [],
       ),
+    row: (id: string) =>
+      elements(page.tree()).find(
+        (element) => element.props["data-purchase-row"] === id,
+      )?.props,
     /** The parts it draws of this name, by their props. */
     parts: (name: string) =>
       elements(page.tree())
@@ -205,6 +209,22 @@ describe("A purchase opened by its own link (#1353)", () => {
     assert.deepEqual(page.listed(), [WANTED]);
     assert.deepEqual(page.commands(), []);
     assert.deepEqual(writes(), []);
+  });
+
+  it("goes Back to the list as it was searched and filtered", async () => {
+    oneColumn = true;
+    const page = await open({ initialId: undefined });
+    page.parts("RecordSearch")[0]?.onChange("bearing");
+    page
+      .parts("MenuOption")
+      .find((option) => option.id === "pending")
+      ?.onPick();
+    page.row(OTHER)?.onClick({ currentTarget: {} });
+    await page.settle();
+    assert.deepEqual(page.commands(), ["Approve", "Reject"]);
+    await page.press("Back to Purchases");
+    assert.equal(page.parts("RecordSearch")[0]?.query, "bearing");
+    assert.deepEqual(page.parts("ChipMenuRows")[0]?.selected, ["pending"]);
   });
 
   it("offers its commands once a second try loads it", async () => {

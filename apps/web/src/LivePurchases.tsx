@@ -651,7 +651,8 @@ export function LivePurchases({
     purchaseDecisionNote({
       status: quote.status,
       actions: available,
-      sameCurrency: quote.currency === site.currency,
+      siteCurrency: site.currency,
+      currencies: [row?.terms.currency, quote.currency],
     });
   const standby =
     pane === "none" &&

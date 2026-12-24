@@ -54,15 +54,21 @@ export const filledPurchaseAction = (has: readonly PurchaseAction[]) =>
 export function purchaseDecisionNote({
   status,
   actions,
-  sameCurrency,
+  siteCurrency,
+  currencies,
 }: {
   status: PurchaseOrderRecord["status"];
   actions: readonly PurchaseAction[];
-  sameCurrency: boolean;
+  siteCurrency: string;
+  /** What Hum decides on: the first request's currency and the order's. One
+   * the page can't tell is undefined, and then the limit may not be why. */
+  currencies: readonly (string | undefined)[];
 }): string | null {
   if (status !== "pending" || actions.includes("approve")) return null;
   if (!actions.includes("reject")) return w.required;
-  return sameCurrency ? w.over : null;
+  return currencies.every((currency) => currency === siteCurrency)
+    ? w.over
+    : null;
 }
 
 // The isolated purchasing fixture calculates offers from this site calendar day.

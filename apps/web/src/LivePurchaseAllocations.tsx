@@ -20,6 +20,7 @@ import {
   purchaseCopy as w,
 } from "@hum/session";
 import { useEffect, useRef, useState } from "react";
+import { Select } from "@/select.tsx";
 import { createCaller, humFetch } from "./api-call.ts";
 import { Row } from "./asset-types/TypeDialogs.tsx";
 import {
@@ -30,7 +31,9 @@ import {
 } from "./PurchaseRecordParts.tsx";
 import { webPartVendorApi } from "./parts/vendor-api.ts";
 import { purchaseDay, purchaseLine } from "./purchase-record.ts";
+import { changed, focusFirstWrong } from "./shell/field-check.ts";
 import { SkeletonLines, TryAgain } from "./shell/States.tsx";
+import { useLeaveAsk } from "./shell/useLeaveAsk.tsx";
 
 const call = createCaller(humFetch, () => null);
 const empty = (): AllocationLineDraft => ({ offer: "", units: "", jobs: {} });
@@ -59,11 +62,11 @@ function AllocationRow({
     <fieldset className="purchase-entry-row" disabled={locked}>
       <Row label={w.vendor} error={error("offer")}>
         {(control) => (
-          <select
+          <Select
             {...control}
-            className="hum-input at-input"
+            disabled={locked}
             value={row.offer}
-            onChange={(e) => onChange({ ...row, offer: e.currentTarget.value })}
+            onChange={(e) => onChange({ ...row, offer: e.target.value })}
           >
             <option value="">{w.vendor}</option>
             {offers
@@ -76,7 +79,7 @@ function AllocationRow({
                   {offer.vendor_name}
                 </option>
               ))}
-          </select>
+          </Select>
         )}
       </Row>
       <Row label={w.units} error={error("units")}>
@@ -198,12 +201,13 @@ export function LivePurchaseAllocations({
   }, [versions, online]);
   const pane = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (invalid)
-      pane.current
-        ?.querySelector<HTMLElement>('[aria-invalid="true"]')
-        ?.focus();
+    if (invalid) focusFirstWrong(pane.current);
   }, [invalid]);
   const fields = (id: string) => draft[id] ?? [empty()];
+  const leave = useLeaveAsk({
+    dirty: Object.values(draft).some((rows) => changed(rows, [empty()])),
+    onClose: onBack,
+  });
   function setFields(id: string, rows: AllocationLineDraft[]) {
     setDraft((current) => ({ ...current, [id]: rows }));
     setInvalid(undefined);
@@ -299,7 +303,7 @@ export function LivePurchaseAllocations({
                 type="button"
                 className="purchase-back"
                 disabled={busy}
-                onClick={() => (review ? setReview(undefined) : onBack())}
+                onClick={() => (review ? setReview(undefined) : leave.close())}
               >
                 {w.back}
               </button>
@@ -465,6 +469,7 @@ export function LivePurchaseAllocations({
           {review ? w.saveOrders : w.reviewOrders}
         </button>
       </PurchaseFoot>
+      {leave.question}
     </div>
   );
 }

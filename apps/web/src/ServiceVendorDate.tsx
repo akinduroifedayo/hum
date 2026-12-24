@@ -6,6 +6,7 @@ import {
   directPurchaseCopy as words,
 } from "@hum/session";
 import { useEffect, useRef, useState } from "react";
+import { DateField } from "@/date-field.tsx";
 import { createCaller, humFetch } from "./api-call.ts";
 import { Row } from "./asset-types/TypeDialogs.tsx";
 import { PurchaseWarning } from "./PurchaseRecordParts.tsx";
@@ -83,11 +84,9 @@ export function ServiceVendorDate({
         <div className="purchase-entry-row">
           <Row label={words.vendorDate}>
             {(control) => (
-              <input
+              <DateField
                 {...control}
-                className="hum-input at-input"
-                type="date"
-                readOnly={locked}
+                disabled={locked}
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
               />

@@ -15,6 +15,8 @@ import {
   purchaseCopy as w,
 } from "@hum/session";
 import { useEffect, useRef, useState } from "react";
+import { DateField } from "@/date-field.tsx";
+import { Select } from "@/select.tsx";
 import { createCaller, humFetch } from "./api-call.ts";
 import { Row } from "./asset-types/TypeDialogs.tsx";
 import { PurchaseBadge } from "./PurchaseBadge.tsx";
@@ -188,9 +190,9 @@ export function LiveAllocatedOrder({
     purchaseDecisionNote({
       status: record.order.status,
       actions,
-      sameCurrency: record.lines.every(
-        (line) => line.terms.currency === siteCurrency,
-      ),
+      siteCurrency,
+      // An order for several requests doesn't say what the first was in.
+      currencies: [undefined],
     });
   const amendForm = record && draft && (
     <section className="purchase-part">
@@ -203,7 +205,7 @@ export function LiveAllocatedOrder({
                 {...control}
                 className="hum-input at-input"
                 inputMode="numeric"
-                readOnly={!!busy}
+                disabled={!!busy}
                 value={draft.units}
                 onChange={(event) =>
                   changeDraft({ ...draft, units: event.currentTarget.value })
@@ -213,14 +215,12 @@ export function LiveAllocatedOrder({
           </Row>
           <Row label={w.expected}>
             {(control) => (
-              <input
+              <DateField
                 {...control}
-                className="hum-input at-input"
-                type="date"
-                readOnly={!!busy}
+                disabled={!!busy}
                 value={draft.date}
                 onChange={(event) =>
-                  changeDraft({ ...draft, date: event.currentTarget.value })
+                  changeDraft({ ...draft, date: event.target.value })
                 }
               />
             )}
@@ -228,15 +228,14 @@ export function LiveAllocatedOrder({
           {record.vendors.length > 0 && (
             <Row label={w.vendor}>
               {(control) => (
-                <select
+                <Select
                   {...control}
-                  className="hum-input at-input"
                   disabled={!!busy}
                   value={draft.vendor}
                   onChange={(event) =>
                     changeDraft({
                       ...draft,
-                      vendor: event.currentTarget.value,
+                      vendor: event.target.value,
                       date: "",
                     })
                   }
@@ -247,7 +246,7 @@ export function LiveAllocatedOrder({
                       {vendor.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               )}
             </Row>
           )}
@@ -307,7 +306,7 @@ export function LiveAllocatedOrder({
   );
   const dispatch = record?.dispatch;
   return (
-    <div className="purchase-record">
+    <div className="purchase-record" aria-busy={!!busy || undefined}>
       <div className="purchase-scroll">
         <section className="parts-detail-pane purchase-detail">
           <PurchaseHead

@@ -241,7 +241,11 @@ describe("one filled button on a purchase (DESIGN.md Purchase)", () => {
 });
 
 describe("why a purchase can't be decided here (#1357)", () => {
-  const pending = { status: "pending", sameCurrency: true } as const;
+  const pending = {
+    status: "pending",
+    siteCurrency: "USD",
+    currencies: ["USD", "USD"],
+  } as const;
 
   it("names the approval limit to a Manager who may reject but not approve", () => {
     assert.equal(
@@ -250,15 +254,17 @@ describe("why a purchase can't be decided here (#1357)", () => {
     );
   });
 
-  it("does not blame the limit for a price in another currency", () => {
-    assert.equal(
-      purchaseDecisionNote({
-        ...pending,
-        sameCurrency: false,
-        actions: ["reject"],
-      }),
-      null,
-    );
+  it("does not blame the limit when another currency may be why", () => {
+    for (const currencies of [
+      ["USD", "CAD"],
+      ["CAD", "USD"],
+      [undefined, "USD"],
+    ])
+      assert.equal(
+        purchaseDecisionNote({ ...pending, currencies, actions: ["reject"] }),
+        null,
+        String(currencies),
+      );
   });
 
   it("says who decides to anyone who can't", () => {
@@ -275,8 +281,8 @@ describe("why a purchase can't be decided here (#1357)", () => {
     );
     assert.equal(
       purchaseDecisionNote({
+        ...pending,
         status: "dispatched",
-        sameCurrency: true,
         actions: [],
       }),
       null,
