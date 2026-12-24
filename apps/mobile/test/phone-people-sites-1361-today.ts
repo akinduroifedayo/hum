@@ -884,7 +884,7 @@ export const today: Record<string, string[]> = {
   ],
   "roles: a site they have none at": [
     "[Cancel]",
-    "# Change roles at Tulsa Plant 01",
+    "# Give a role at Tulsa Plant 01",
     "[Save] dimmed",
     "# Roles at Tulsa Plant 01",
     "Pick one or more",

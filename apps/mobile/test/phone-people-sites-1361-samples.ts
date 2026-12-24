@@ -33,6 +33,7 @@ import {
   type MoreIn,
   more,
   type Screen,
+  said,
 } from "./phone-people-sites-1361-draw.ts";
 import { tap as press, typeIn as type } from "./phone-requests-1358-draw.ts";
 import type { Drawn } from "./render-bar.ts";
@@ -40,7 +41,7 @@ import type { Drawn } from "./render-bar.ts";
 // Every state the people, sites and More screens can be in, with invented
 // people at two invented plants.
 
-export const server = "https://hum.northfieldfoods.example";
+const server = "https://hum.northfieldfoods.example";
 export const dallas = "3f6c2a8e-4b1d-4e2f-9a7c-1d2e3f4a5b6c";
 export const tulsa = "9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
 const D02 = { id: dallas, code: "D02", name: "Dallas Plant 02" };
@@ -78,7 +79,7 @@ export const companyAdmin = session("Admin", {
   D02: ["Admin"],
   T01: ["Admin"],
 });
-export const siteAdmin = session(null, { D02: ["Admin"], T01: ["Planner"] });
+const siteAdmin = session(null, { D02: ["Admin"], T01: ["Planner"] });
 
 // People --------------------------------------------------------------------
 
@@ -118,7 +119,7 @@ const lena = detail({
   sites: [{ ...D02, roles: [], may_edit: true }],
   addable_sites: [T01],
 });
-const sam = detail({
+export const sam = detail({
   id: "p-2",
   name: "Sam Whitaker",
   email: "sam.whitaker@northfieldfoods.example",
@@ -135,7 +136,7 @@ const invite = {
   expires_at: "2026-12-12T09:00:00.000Z",
   expired: false,
 };
-const grace = detail({
+export const grace = detail({
   id: "p-3",
   name: "Grace Mensah",
   email: "grace.mensah@northfieldfoods.example",
@@ -145,7 +146,7 @@ const grace = detail({
   sites: [{ ...D02, roles: ["Technician"], may_edit: true }],
   addable_sites: [T01],
 });
-const iris = detail({
+export const iris = detail({
   id: "p-6",
   name: "Iris Novak",
   email: "iris.novak@northfieldfoods.example",
@@ -154,7 +155,7 @@ const iris = detail({
   link: { ...invite, expires_at: "2026-12-07T09:00:00.000Z", expired: true },
   sites: [{ ...D02, roles: ["Requester"], may_edit: true }],
 });
-const ruth = detail({
+export const ruth = detail({
   id: "p-4",
   name: "Ruth Adeyemi",
   email: "ruth.adeyemi@northfieldfoods.example",
@@ -168,7 +169,7 @@ const ruth = detail({
   may_end: false,
   may_edit_company_role: false,
 });
-const omar = detail({
+export const omar = detail({
   id: "p-5",
   name: "Omar Haddad",
   email: "omar.haddad@northfieldfoods.example",
@@ -176,7 +177,7 @@ const omar = detail({
   locked_until: "2026-12-10T15:20:00.000Z",
   sites: [{ ...D02, roles: ["Supervisor"], may_edit: true }],
 });
-const nora = detail({
+export const nora = detail({
   id: "p-7",
   name: "Nora Lind",
   email: "nora@lindrefrigeration.example",
@@ -186,7 +187,7 @@ const nora = detail({
   sites: [{ ...D02, roles: ["Technician"], may_edit: false }],
   may_edit_company_role: false,
 });
-const endedGuest = (
+export const endedGuest = (
   reason: "end_date" | "last_work_closed" | "ended_by_person" | null,
 ): PersonDetail => ({
   ...nora,
@@ -212,7 +213,7 @@ const atDallas = (person: PersonDetail): PersonDetail => ({
   sites: person.sites.map((one) => ({ ...one, may_edit: one.id === dallas })),
 });
 
-export const everyone = [lena, sam, grace, iris, omar, nora, ruth];
+const everyone = [lena, sam, grace, iris, omar, nora, ruth];
 const asRow = (person: PersonDetail): PersonRow =>
   row({
     ...person,
@@ -228,7 +229,7 @@ const agent = (over: Partial<AgentRow>): AgentRow => ({
   may_act: true,
   ...over,
 });
-export const listed: PeopleAndAgentsView = {
+const listed: PeopleAndAgentsView = {
   people: everyone.map(asRow),
   agents: [agent({}), agent({ id: "a-2", name: "Parts counter" })],
   may_give_company_role: true,
@@ -244,17 +245,17 @@ const listedAtDallas: PeopleAndAgentsView = {
   may_give_company_role: false,
 };
 
-const ok = <T>(value: T) => ({ kind: "ok" as const, value });
-const no = (error: PeopleError) => ({ kind: "refused" as const, error });
-const away = { kind: "unreachable" as const };
+export const ok = <T>(value: T) => ({ kind: "ok" as const, value });
+export const no = (error: PeopleError) => ({ kind: "refused" as const, error });
+export const away = { kind: "unreachable" as const };
 /** A failure of its own: a request Hum could not read. */
 const failed = {
   kind: "refused" as const,
   error: { error: "bad_request" as const },
 };
-const never = () => new Promise<never>(() => {});
+export const never = () => new Promise<never>(() => {});
 
-const link = (
+export const link = (
   person: PersonDetail,
   emailing: string | null,
   kind: "invite" | "reset" = "invite",
@@ -271,10 +272,7 @@ const link = (
 /** Everything the screens sent, in order. */
 export type Sent = [name: string, ...what: unknown[]][];
 /** Hum's answers for the people screens, each call kept in `sent`. */
-export const peopleApi = (
-  sent: Sent,
-  over: Partial<PeopleApi> = {},
-): PeopleApi => {
+const peopleApi = (sent: Sent, over: Partial<PeopleApi> = {}): PeopleApi => {
   const find = (id: string) =>
     everyone.find((one) => one.id === id) as PersonDetail;
   const answers: PeopleApi = {
@@ -392,7 +390,7 @@ export const person = (
   );
 
 /** The sheet for one place's roles. */
-export const rolesSheet = (
+const rolesSheet = (
   look: Look,
   who: PersonDetail,
   edit: RoleEdit,
@@ -461,8 +459,18 @@ export const added = (
     look,
   );
 
-/** A button to press, the last of its name to press, or words to type. */
-type Step = string | { last: string } | [field: string, text: string];
+/** People & roles' tab for agents, which may carry how many there are. */
+const agentsTab = (front: Drawn) =>
+  said(front)
+    .find((line) => /^\[Agents( · \d+)?\]$/.test(line))
+    ?.slice(1, -1) ?? "Agents";
+
+/** A button to press, the last of its name, words to type, or a pick to make. */
+export type Step =
+  | string
+  | { last: string }
+  | [field: string, text: string]
+  | ((front: Drawn) => void);
 /** The sheet in front, pressed or typed in, and drawn again. */
 export const after = async (
   screen: Screen,
@@ -471,8 +479,10 @@ export const after = async (
   let drawn = await screen.show();
   for (const step of steps) {
     const front = inFront(drawn);
-    if (typeof step === "string") press(front, step);
+    if (typeof step === "string")
+      press(front, step === "Agents" ? agentsTab(front) : step);
     else if (Array.isArray(step)) type(front, ...step);
+    else if (typeof step === "function") step(front);
     else press({ ...front, parts: front.parts.slice().reverse() }, step.last);
     drawn = await screen.show();
   }
@@ -496,7 +506,7 @@ const siteDetails = (over: Partial<SiteDetails>): SiteDetails => ({
   ...over,
 });
 /** What Hum answers about the sites a person may see. */
-export const sitesFor = (view: SessionView): SitesView => ({
+const sitesFor = (view: SessionView): SitesView => ({
   sites: view.sites.map((one) =>
     siteDetails({
       id: one.id,
@@ -578,7 +588,7 @@ const siteNo = (error: SiteError) => ({ kind: "refused" as const, error });
 // More ----------------------------------------------------------------------
 
 /** A person on More: what the shell hands it for the roles they hold. */
-export const morePerson = (
+const morePerson = (
   look: Look,
   role: Role,
   company: Role | null = null,
@@ -604,7 +614,7 @@ export const morePerson = (
   );
 };
 /** More for a guest, whose sign-in is for one job. */
-export const guestAccount = (look: Look): Screen =>
+const guestAccount = (look: Look): Screen =>
   at(
     "shell/GuestAccount",
     "GuestAccount",
@@ -616,31 +626,26 @@ export const guestAccount = (look: Look): Screen =>
   );
 
 /** What a role's row says, and is pressed by. */
-const roleLine = (role: Role) => `${role}, ${ROLE_SUMMARIES[role]}`;
+export const roleLine = (role: Role) => `${role}, ${ROLE_SUMMARIES[role]}`;
 /** Everything the form needs before it may go. */
-const filled: Step[] = [
+export const filled: Step[] = [
   ["Full name", "Grace Mensah"],
   ["Email", "grace.mensah@northfieldfoods.example"],
   roleLine("Technician"),
 ];
 /** Whose email it already is, as the server tells an Admin. */
-const taken = (who: PersonDetail): TakenPerson => ({
+export const taken = (who: PersonDetail): TakenPerson => ({
   id: who.id,
   name: who.name,
   access: who.access,
   ended_at: who.ended?.at ?? null,
   company_role: who.company_role,
-  sites: who.sites.map(({ id, code, name, roles }) => ({
-    id,
-    code,
-    name,
-    roles,
-  })),
+  sites: who.sites,
 });
 
 // Every state ----------------------------------------------------------------
 
-export type Scene = (look: Look) => Promise<Drawn>;
+type Scene = (look: Look) => Promise<Drawn>;
 const offline = { props: { connection: "offline" } };
 /** Someone who opened the list or the page while the phone had a signal. */
 const withSaved = () => {
@@ -794,6 +799,7 @@ export const shows: Record<string, Scene> = {
     rolesSheet(look, omar, {
       scope: "site",
       site_id: dallas,
+      adding: false,
       from: ["Supervisor"],
       roles: ["Supervisor"],
     }).show(),
@@ -801,6 +807,7 @@ export const shows: Record<string, Scene> = {
     rolesSheet(look, omar, {
       scope: "site",
       site_id: dallas,
+      adding: false,
       from: ["Supervisor"],
       roles: ["Planner", "Supervisor"],
     }).show(),
@@ -808,6 +815,7 @@ export const shows: Record<string, Scene> = {
     rolesSheet(look, sam, {
       scope: "site",
       site_id: dallas,
+      adding: false,
       from: ["Planner"],
       roles: ["Planner"],
     }).show(),
@@ -815,6 +823,7 @@ export const shows: Record<string, Scene> = {
     rolesSheet(look, grace, {
       scope: "site",
       site_id: tulsa,
+      adding: true,
       from: [],
       roles: [],
     }).show(),
@@ -831,6 +840,7 @@ export const shows: Record<string, Scene> = {
       {
         scope: "site",
         site_id: dallas,
+        adding: false,
         from: ["Supervisor"],
         roles: ["Planner"],
       },
@@ -843,6 +853,7 @@ export const shows: Record<string, Scene> = {
       {
         scope: "site",
         site_id: dallas,
+        adding: false,
         from: ["Supervisor"],
         roles: ["Planner"],
       },

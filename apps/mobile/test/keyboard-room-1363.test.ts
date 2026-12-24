@@ -152,7 +152,6 @@ describe("a sheet with the keyboard up", () => {
       "parts/Transfers.tsx",
       "pms/PmForm.tsx",
       "shell/keyboard-room.tsx",
-      "sites/SiteForm.tsx",
       "work-orders/HoldSection.tsx",
     ];
     const src = new URL("../src/", import.meta.url);

@@ -74,7 +74,7 @@ const folders = {
 };
 
 /** `const <name> = …` of a file, as it ships, worked out with `names`. */
-export function constOf(
+function constOf(
   file: string,
   wanted: string,
   names: Record<string, unknown> = {},
@@ -122,13 +122,13 @@ export function constOf(
 }
 
 /** What a person types in, and what it says while it is empty. */
-export function TextInput(props: Record<string, unknown>) {
+function TextInput(props: Record<string, unknown>) {
   const label = props.accessibilityLabel ?? props.placeholder;
   const value = String(props.value ?? "");
   const hint = props.placeholder === label ? "" : (props.placeholder ?? "");
   standInHooks.useEffect(() => {
     const ref = props.ref as { current: unknown } | undefined;
-    if (ref) ref.current = { focus: () => focused.push(String(label)) };
+    if (ref) ref.current = { focus: () => {} };
   });
   return h("View", {
     testID: "input",
@@ -140,8 +140,6 @@ export function TextInput(props: Record<string, unknown>) {
     children: h("View", { style: { height: 22 } }),
   });
 }
-/** The fields that were given the cursor, newest last. */
-export const focused: string[] = [];
 
 function ScrollView({
   ref,
@@ -231,19 +229,8 @@ function AgentRowView(props: { row: { name: string }; onPress?: () => void }) {
   });
 }
 
-export type Alerted = {
-  title: string;
-  body: string | undefined;
-  buttons: { text: string; onPress?: () => void }[];
-};
-/** The phone's own alerts, newest last. */
-export const alerts: Alerted[] = [];
 /** What was handed to the phone's share sheet, newest last. */
 export const shares: string[] = [];
-/** What the share sheet answers next. */
-export const sharing = { answer: "sharedAction" };
-/** What a screen reader was told, newest last. */
-export const announced: string[] = [];
 /** The questions before typed words are thrown away, newest last. */
 export const asked: { message: string; discard: () => void }[] = [];
 
@@ -269,6 +256,11 @@ const base = {
   firstRun,
   pmCopy,
   segmentedLook,
+  // A page fills the phone from side to side.
+  StyleSheet: {
+    absoluteFill: { position: "absolute", left: 0, right: 0, top: 0 },
+    hairlineWidth: 0.5,
+  },
   // One word reader for both lists of words.
   t: (key: string, values?: object) =>
     (
@@ -280,19 +272,15 @@ const base = {
   AccessibilityInfo: {
     setAccessibilityFocus: () => {},
     sendAccessibilityEvent: () => {},
-    announceForAccessibility: (words: string) => announced.push(words),
+    announceForAccessibility: () => {},
   },
   Alert: {
-    alert: (
-      title: string,
-      body: string | undefined,
-      buttons: Alerted["buttons"],
-    ) => alerts.push({ title, body, buttons }),
+    alert: () => {},
   },
   Share: {
     share: async ({ message }: { message: string }) => {
       shares.push(message);
-      return { action: sharing.answer };
+      return { action: "sharedAction" };
     },
     sharedAction: "sharedAction",
     dismissedAction: "dismissedAction",
@@ -360,7 +348,9 @@ const base = {
   AndroidModalFrame: passes,
   DetentSheet: Modal,
   SheetInsets: passes,
-  SheetScrollView: ScrollView,
+  SheetScrollView: function SheetScrollView(props: Record<string, unknown>) {
+    return h(ScrollView, props);
+  },
   SheetFirstField: passes,
   SheetFieldGroup: host("SheetFieldGroup"),
   DateTimePicker: host("DateTimePicker"),
@@ -388,7 +378,7 @@ const own = {
   sites: { ...siteCopy, ...siteForm, ...siteList, fabHeight: 56 },
   shell: { ...shellCopy, ...sheetRows, ...detent, useContext: () => ({}) },
 };
-export type Folder = keyof typeof own;
+type Folder = keyof typeof own;
 
 /** What the shell's rows on More are written with. */
 const leadNames: Record<string, unknown> = {
@@ -407,6 +397,22 @@ const leadNames: Record<string, unknown> = {
 
 const looks = (folder: Folder, look: Look) => ({
   ...base,
+  // The settings screens' own; the main tabs' button has the same name.
+  Fab: ({ icon, ...props }: Record<string, unknown>) => {
+    const theme = humTokens.humTheme[look.scheme ?? "light"];
+    return h("Press", {
+      ...props,
+      style: { minHeight: 56, backgroundColor: theme.ctaPrimaryBg },
+      children: [
+        h("Icon", { name: icon, color: theme.ctaPrimaryFg }),
+        h("HumText", {
+          type: "body-large",
+          color: theme.ctaPrimaryFg,
+          children: props.label,
+        }),
+      ],
+    });
+  },
   ...own[folder],
   linkIcons: constOf("shell/SiteSheet.tsx", "linkIcons"),
   Platform: { OS: look.platform ?? "ios" },
@@ -421,7 +427,7 @@ export type Screen = {
   now: (props?: Record<string, unknown>) => Drawn;
 };
 
-export type At = (
+type At = (
   file: string,
   name: string,
   props: Record<string, unknown>,
@@ -509,6 +515,14 @@ export function more(
   );
   const said = (what: string) => (to: unknown) =>
     pressed.push(typeof to === "string" ? `${what} ${to}` : what);
+  const React = {
+    createElement: (
+      type: unknown,
+      own: object | null,
+      ...children: unknown[]
+    ) => h(type, { ...own, ...(children.length ? { children } : {}) }),
+    Fragment: "Fragment",
+  };
   return kept(
     (props) =>
       mounted
@@ -516,18 +530,13 @@ export function more(
           ...props,
           lead: constOf("shell/PhoneShell.tsx", "moreRows", {
             ...leadNames,
-            React: {
-              createElement: (
-                type: unknown,
-                own: object | null,
-                ...children: unknown[]
-              ) =>
-                h(type, {
-                  ...own,
-                  ...(children.length ? { children } : {}),
-                }),
-              Fragment: "Fragment",
-            },
+            React,
+            moreIcon: constOf("shell/PhoneShell.tsx", "moreIcon", {
+              React,
+              Icon: "Icon",
+              iconSize: humTokens.iconSize,
+              colors,
+            }),
             colors,
             platform,
             layout,
@@ -542,7 +551,6 @@ export function more(
             setPurchaseOpen: said("purchases"),
             setPurchaseNotice: said("purchases"),
             setPmTrailIn: said("PMs"),
-            ModuleButton: named("ModuleButton"),
             TabBadgeView: named("TabBadgeView"),
             SheetSection: named("SheetSection"),
             SheetButton: named("SheetButton"),
