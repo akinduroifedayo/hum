@@ -65,6 +65,9 @@ export function openModal(
 
 type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
+/** Hum's Select is a button that opens its own list. */
+const SELECT = 'button[role="combobox"]';
+
 const NOT_FIELDS = new Set(["hidden", "button", "submit", "reset", "image"]);
 
 /**
@@ -75,7 +78,7 @@ const NOT_FIELDS = new Set(["hidden", "button", "submit", "reset", "image"]);
 export function firstField(fields: Iterable<Field>): Field | null {
   const usable = [...fields].filter(
     (f) =>
-      !NOT_FIELDS.has(f.type) &&
+      (!NOT_FIELDS.has(f.type) || f.matches(SELECT)) &&
       !f.matches(":disabled") &&
       !("readOnly" in f && f.readOnly) &&
       f.getClientRects().length > 0,
@@ -100,7 +103,7 @@ export function focusFirstField(
   doc: { activeElement: unknown } = document,
 ): void {
   if (!body || body.contains(doc.activeElement as Node | null)) return;
-  firstField(body.querySelectorAll<Field>("input, select, textarea"))?.focus({
-    preventScroll: true,
-  });
+  firstField(
+    body.querySelectorAll<Field>(`input, select, textarea, ${SELECT}`),
+  )?.focus({ preventScroll: true });
 }

@@ -22,8 +22,7 @@ import { FieldErrorText, hintTextClassName } from "./hint-text.tsx";
 import { Label } from "./label.tsx";
 
 /**
- * Input, in Hum's look (DESIGN.md › Inputs & Segmented Controls; Field
- * labels (web)).
+ * Input, in Hum's look (DESIGN.md › Forms and fields).
  *
  * Architecture (BoardUI's, on React Aria):
  *
@@ -35,20 +34,19 @@ import { Label } from "./label.tsx";
  *   Input       — the composition most screens use: TextField → Label →
  *                 InputBase → error → help.
  *
- * Hum's values replace BoardUI's: a 34px control on `--radius-md`, a 1px
- * `--border-control` edge on the sheet fill, `--text-secondary` edge on
- * hover, `--text-primary` edge plus Hum's focus ring while focused (any
- * focus: a text field always shows where typing goes, as `.hum-input`
- * does), a `--signal-redline` edge while invalid, the 0.45 disabled fade,
- * and the same resting edge on the elevated fill when read-only. Colour
- * changes are instant (no transitions).
+ * Hum's values replace BoardUI's: a 36px control on `--radius-md` (44px
+ * under a finger), a 1px `--border-control` edge on the sheet fill, Hum's
+ * focus ring while focused (any focus: a text field always shows where
+ * typing goes, as `.hum-input` does), a `--signal-redline-text` edge while
+ * invalid, and the same resting edge on the elevated fill, in quiet text,
+ * while it is read-only or disabled. Hover darkens nothing.
  *
- * Field layout follows *Field labels (web)*: label, control, error, help in
+ * Field layout follows *Forms and fields*: label, control, error, help in
  * a 6px stack. Both lines show while invalid (error first; the error does not
  * replace the help), and the control's `aria-describedby` lists the error,
  * then the help. A placeholder never names the field: pass `label`, or
  * `aria-label` where a screen names a hidden label. BoardUI's 32px `small`
- * size is out (Hum's web fields are all 34px) and so is the info-icon
+ * size is out (Hum's web fields are all 36px) and so is the info-icon
  * `tooltip` (Hum's label has none).
  */
 
@@ -175,22 +173,15 @@ const inputStyles = {
     "relative box-border flex w-full min-w-0 items-center gap-2",
     "rounded-md border border-solid border-border-input bg-background-primary-default",
     "font-sans text-body text-text-primary",
-    // Hover: idle only, not while invalid, read-only or disabled.
-    "ui-hover:not-data-invalid:not-data-readonly:not-data-disabled:border-border-button-hover",
-    // Focus wins over hover; invalid keeps its red edge under the ring.
-    "data-focus-within:not-data-invalid:border-text-primary data-focus-within:ui-focus-ring",
-    "ui-focus:not-data-invalid:border-text-primary ui-focus:ui-focus-ring",
+    "data-focus-within:ui-focus-ring ui-focus:ui-focus-ring",
     "data-invalid:border-border-error-default",
-    "data-readonly:bg-input-disabled-background data-readonly:text-text-secondary",
-    "ui-disabled",
-    // A read-only field keeps its 3:1 outline while its form saves.
-    "data-readonly:data-disabled:opacity-100",
+    "ui-locked",
   ].join(" "),
 
-  // 34px tall; 12px to the text (`--space-md`), as `.hum-input`.
-  size: "h-(--height-input) px-3",
+  // 12px to the text (`--space-md`), as `.hum-input`.
+  size: "h-(--height-input) px-3 pointer-coarse:h-11",
 
-  // A trailing button sits 2px inside the edge, centred in the 32px inside.
+  // A trailing button sits 2px inside the edge.
   fieldWithTrailingAddon: "pe-0.5",
 
   content: "flex h-full min-w-0 flex-1 items-center gap-2",
