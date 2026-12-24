@@ -123,7 +123,7 @@ function dayHours(
   return {
     planned: hundredths(planned),
     available: hundredths(available),
-    left: left > 0 && unestimated > 0 ? null : Math.max(0, left),
+    left: left >= 0 && unestimated > 0 ? null : Math.max(0, left),
     over: Math.max(0, -left),
     unestimated,
   };

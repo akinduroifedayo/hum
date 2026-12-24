@@ -274,6 +274,16 @@ it("doesn't know what a day has left while a job has no estimate, unless it is o
     ),
     { planned: 30, available: 24, left: 0, over: 6, unestimated: 1 },
   );
+  // Exactly full: the job without an estimate may already put it over.
+  assert.deepEqual(
+    hoursOn(
+      site({
+        crews,
+        work_orders: [job("WO-1", { estimated_hours: 24 }), unestimated],
+      }),
+    ),
+    { planned: 24, available: 24, left: null, over: 0, unestimated: 1 },
+  );
 });
 
 it("keeps hours with no crew or no shift out of a day's totals", () => {
