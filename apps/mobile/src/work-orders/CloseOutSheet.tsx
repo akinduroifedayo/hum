@@ -38,30 +38,23 @@ import {
   type WorkOrderStatus,
   workTypeLabels,
 } from "@hum/session";
-import {
-  nativeFontFamilies,
-  phoneSizes,
-  phoneType,
-  radius,
-  spacing,
-} from "@hum/tokens";
+import { phoneSizes, phoneType, radius, spacing } from "@hum/tokens";
 import { type ReactNode, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   Alert,
   Modal,
-  ScrollView,
   type ScrollViewInstance,
   StyleSheet,
-  TextInput,
   View,
 } from "react-native";
-import { PrimaryButton, TextButton } from "../auth/ui";
+import { Field, FieldGroup, PrimaryButton, TextButton } from "../auth/ui";
 import { AiMark } from "../requests/AiMark";
 import { useBack } from "../shell/back-handler.ts";
 import {
   DetentSheet,
   type DetentSheetHandle,
+  OverSheet,
   SheetFirstField,
   SheetScrollView,
 } from "../shell/DetentSheet";
@@ -273,7 +266,6 @@ export function CloseOutSheet({
   onClose: () => void;
 }) {
   const { colors, platform, fontScale, reduceMotion } = useShell();
-  const fieldStyle = useFieldStyle();
   const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
   const [base, setBase] = useState(shown);
@@ -319,6 +311,7 @@ export function CloseOutSheet({
     onGoToChecklist?.(firstStep?.step.id, firstStep?.number, requiredSteps);
   };
   const lists = closeOut.listsKnown ? "lists" : online ? "loading" : "typed";
+  const Answers = lists === "typed" ? FieldGroup : Box;
   const local = closeOutGapsOf(
     draft,
     rule,
@@ -834,7 +827,7 @@ export function CloseOutSheet({
                     <View
                       onLayout={(e) => place("box")(e.nativeEvent.layout.y)}
                     >
-                      <Box>
+                      <Answers>
                         {(["problem", "cause", "remedy"] as const).map(
                           (field, i) => (
                             <View
@@ -869,7 +862,7 @@ export function CloseOutSheet({
                             </View>
                           ),
                         )}
-                      </Box>
+                      </Answers>
                     </View>
                   )}
                 </View>
@@ -947,29 +940,16 @@ export function CloseOutSheet({
               ) : null}
 
               {layout.note || draft.note !== "" ? (
-                <View>
-                  <SectionHead title={words.noteOptional} trail={null} />
-                  <TextInput
-                    value={draft.note}
-                    onChangeText={(note) => change({ ...draft, note })}
-                    multiline
-                    placeholder={words.notePlaceholder}
-                    placeholderTextColor={colors.textMuted}
-                    accessibilityLabel={spokenText(words.note)}
-                    style={[
-                      styles.noteInput,
-                      {
-                        color: colors.textPrimary,
-                        backgroundColor: colors.surface,
-                        borderColor: colors.hairlineStrong,
-                      },
-                      fieldStyle,
-                    ]}
-                  />
-                  {saveError?.field === "note" ? (
-                    <FieldError text={saveError.text} />
-                  ) : null}
-                </View>
+                <Field
+                  label={words.noteOptional}
+                  multiline
+                  value={draft.note}
+                  onChangeText={(note) => change({ ...draft, note })}
+                  placeholder={words.notePlaceholder}
+                  error={
+                    saveError?.field === "note" ? saveError.text : undefined
+                  }
+                />
               ) : null}
 
               <View onLayout={(e) => place("time")(e.nativeEvent.layout.y)}>
@@ -1044,18 +1024,6 @@ export function CloseOutSheet({
       {body}
     </DetentSheet>
   );
-}
-
-/** A new-look text field's type, corners and an outline that reads at 3:1. */
-function useFieldStyle() {
-  const { colors, platform } = useShell();
-  return {
-    ...phoneType[platform].fact,
-    lineHeight: undefined,
-    backgroundColor: colors.surface,
-    borderColor: colors.controlLine,
-    borderRadius: phoneSizes.check.buttonRadius,
-  };
 }
 
 /** The line between two rows of a `Box`. */
@@ -1234,25 +1202,15 @@ function PickRow({
   const divider = first ? null : line;
   if (typed)
     return (
-      <View style={[styles.pickRow, divider]}>
-        {label}
-        <TextInput
-          value={pick?.text ?? ""}
-          onChangeText={onType}
-          placeholder={row.placeholder}
-          placeholderTextColor={colors.textSecondary}
-          accessibilityLabel={spokenText(
-            row.label.map((s) => s.text).join(", "),
-          )}
-          multiline
-          style={[
-            styles.typed,
-            { color: colors.textPrimary },
-            { borderColor: colors.controlLine },
-          ]}
-        />
-        {message ? <FieldError text={message} /> : null}
-      </View>
+      <Field
+        label={row.label.map((s) => s.text).join(" · ")}
+        wraps="always"
+        submitBehavior="newline"
+        value={pick?.text ?? ""}
+        onChangeText={onType}
+        placeholder={row.placeholder}
+        error={message ?? undefined}
+      />
     );
   return (
     <Press
@@ -1299,7 +1257,7 @@ function PartsSection({
   large: boolean;
   onChange: (draft: CloseOutDraft) => void;
 }) {
-  const { colors } = useShell();
+  const { colors, platform } = useShell();
   const [adding, setAdding] = useState(false);
   const [text, setText] = useState("");
   const parts = draft.parts ?? [];
@@ -1409,38 +1367,24 @@ function PartsSection({
         ))}
         {adding ? (
           <View style={[styles.addRow, parts.length > 0 && divider]}>
-            <View style={styles.partName}>
-              <Icon name="part" size={20} color={colors.textSecondary} />
-              <TextInput
-                value={text}
-                onChangeText={setText}
-                autoFocus
-                placeholder={words.partNamePlaceholder}
-                placeholderTextColor={colors.textMuted}
-                accessibilityLabel={spokenText(words.addPart)}
-                returnKeyType="done"
-                onSubmitEditing={() => commit(text, false)}
-                style={[
-                  styles.typed,
-                  styles.fill,
-                  { color: colors.textPrimary },
-                  { borderColor: colors.controlLine },
-                ]}
-              />
-              <Press
-                label={words.addThisPart}
-                onPress={() => commit(text, false)}
-                style={styles.step}
-              >
-                <HumText
-                  type="body"
-                  color={colors.textPrimary}
-                  style={styles.strong}
-                >
-                  {words.addThisPart}
-                </HumText>
-              </Press>
-            </View>
+            <Field
+              label={words.addPart}
+              autoFocus
+              value={text}
+              onChangeText={setText}
+              placeholder={words.partNamePlaceholder}
+              returnKeyType="done"
+              onSubmitEditing={() => commit(text, false)}
+              trailing={
+                <View style={{ minWidth: phoneSizes.target[platform] }}>
+                  <TextButton
+                    label={words.addThisPart}
+                    align="stretch"
+                    onPress={() => commit(text, false)}
+                  />
+                </View>
+              }
+            />
             {offered.map((name) => (
               <Press
                 key={name}
@@ -1587,7 +1531,7 @@ function Layer({
             { backgroundColor: colors.canvas, paddingTop: spacing.md },
           ]}
         >
-          {children}
+          <OverSheet>{children}</OverSheet>
         </View>
       </Modal>
     );
@@ -1601,10 +1545,13 @@ function Layer({
         },
       ]}
     >
-      {children}
+      <OverSheet>{children}</OverSheet>
     </View>
   );
 }
+
+/** Room over the keyboard for the line under an empty answer. */
+const emptyLineRoom = spacing["3xl"];
 
 /** P2: a site list in a stacked sheet, ending in Other, which asks for the words. */
 function PickListScreen({
@@ -1627,12 +1574,12 @@ function PickListScreen({
   onBack: () => void;
 }) {
   const { colors, platform } = useShell();
-  const fieldStyle = useFieldStyle();
   const divider = useDivider();
   const bottomInset = useBottomInset();
   const [other, setOther] = useState(value?.key === OTHER_KEY);
   const [text, setText] = useState(value?.key === OTHER_KEY ? value.text : "");
   const [blank, setBlank] = useState(false);
+  const [doneHeight, setDoneHeight] = useState(0);
   useBack(onBack);
   const done = () => {
     if (text.trim() === "") {
@@ -1644,7 +1591,10 @@ function PickListScreen({
   return (
     <Layer over={over} onClose={onBack}>
       <KeyboardRoom>
-        <ScrollView
+        <SheetScrollView
+          obscured={
+            other ? doneHeight + styles.otherBox.gap + emptyLineRoom : 0
+          }
           contentContainerStyle={[
             styles.content,
             { paddingBottom: bottomInset + spacing["3xl"] },
@@ -1688,31 +1638,26 @@ function PickListScreen({
                   />
                   {isOther && other ? (
                     <View style={styles.otherBox}>
-                      <TextInput
+                      <Field
+                        label={words.fieldName[field]}
+                        spoken={`${words.fieldName[field]}, ${words.other}`}
+                        multiline
+                        autoFocus
                         value={text}
                         onChangeText={(next) => {
                           setText(next);
                           setBlank(false);
                         }}
-                        autoFocus
-                        multiline
                         placeholder={words.otherPlaceholder}
-                        placeholderTextColor={colors.textMuted}
-                        accessibilityLabel={spokenText(
-                          `${words.fieldName[field]}, ${words.other}`,
-                        )}
-                        style={[
-                          styles.noteInput,
-                          {
-                            color: colors.textPrimary,
-                            backgroundColor: colors.surface,
-                            borderColor: colors.hairlineStrong,
-                          },
-                          fieldStyle,
-                        ]}
+                        error={blank ? words.otherBlank : undefined}
                       />
-                      {blank ? <FieldError text={words.otherBlank} /> : null}
-                      <PrimaryButton label={words.done} onPress={done} />
+                      <View
+                        onLayout={(e) =>
+                          setDoneHeight(e.nativeEvent.layout.height)
+                        }
+                      >
+                        <PrimaryButton label={words.done} onPress={done} />
+                      </View>
                     </View>
                   ) : null}
                 </View>
@@ -1726,7 +1671,7 @@ function PickListScreen({
               onPress={onLeaveOut}
             />
           ) : null}
-        </ScrollView>
+        </SheetScrollView>
       </KeyboardRoom>
     </Layer>
   );
@@ -1755,7 +1700,6 @@ export function ConfirmForScreen({
   onCancel: () => void;
 }) {
   const { colors, platform } = useShell();
-  const fieldStyle = useFieldStyle();
   const divider = useDivider();
   const [reason, setReason] = useState<ConfirmReason | null>(null);
   const [note, setNote] = useState("");
@@ -1777,6 +1721,14 @@ export function ConfirmForScreen({
               : null) ?? words.confirmChanged),
       );
   };
+  const reasonLabel =
+    reason === "other"
+      ? `${words.reason} · ${words.required}`
+      : words.reasonOptional;
+  const aboutNote =
+    reason !== null &&
+    error !== null &&
+    error === confirmForProblemOf(reason, note, who.first);
   return (
     <Layer over={over} onClose={onCancel}>
       <KeyboardRoom>
@@ -1800,7 +1752,8 @@ export function ConfirmForScreen({
           }
         >
           {(clearance) => (
-            <ScrollView
+            <SheetScrollView
+              obscured={clearance}
               contentContainerStyle={[
                 styles.content,
                 clearance === null ? null : { paddingBottom: clearance },
@@ -1840,40 +1793,23 @@ export function ConfirmForScreen({
                   })}
                 </Box>
               </View>
-              <View style={styles.section}>
-                {reason === "other" ? (
-                  <SectionHead title={words.reason} trail={words.required} />
-                ) : (
-                  <SectionHead title={words.reasonOptional} trail={null} />
-                )}
-                <TextInput
-                  value={note}
-                  onChangeText={(next) => {
-                    setNote(next);
-                    setError(null);
-                  }}
-                  multiline
-                  accessibilityLabel={spokenText(words.reason)}
-                  accessibilityHint={words.reasonHelp(who.first)}
-                  style={[
-                    styles.noteInput,
-                    {
-                      color: colors.textPrimary,
-                      backgroundColor: colors.surface,
-                      borderColor: colors.hairlineStrong,
-                    },
-                    fieldStyle,
-                  ]}
-                />
-                <HumText type="meta" color={colors.textSecondary}>
-                  {words.reasonHelp(who.first)}
-                </HumText>
-              </View>
+              <Field
+                label={reasonLabel}
+                multiline
+                value={note}
+                onChangeText={(next) => {
+                  setNote(next);
+                  setError(null);
+                }}
+                accessibilityHint={words.reasonHelp(who.first)}
+                help={words.reasonHelp(who.first)}
+                error={aboutNote ? (error ?? undefined) : undefined}
+              />
               <HumText type="body" color={colors.textSecondary}>
                 {recordedLineOf(me, who.name, reason, note)}
               </HumText>
-              {error ? <FieldError text={error} /> : null}
-            </ScrollView>
+              {error && !aboutNote ? <FieldError text={error} /> : null}
+            </SheetScrollView>
           )}
         </PinnedBarScope>
       </KeyboardRoom>
@@ -2509,8 +2445,6 @@ function ProposalTextEditor({
   onSave: (value: DraftProposal[ProposalField]) => void;
   onCancel: () => void;
 }) {
-  const { colors, platform } = useShell();
-  const fieldStyle = useFieldStyle();
   const [parts, setParts] = useState<CloseOutDraft>(() => ({
     ...draftOf(null),
     parts: Array.isArray(initial)
@@ -2570,7 +2504,8 @@ function ProposalTextEditor({
           }
         >
           {(clearance) => (
-            <ScrollView
+            <SheetScrollView
+              obscured={clearance}
               contentContainerStyle={[
                 styles.content,
                 clearance === null ? null : { paddingBottom: clearance },
@@ -2592,28 +2527,20 @@ function ProposalTextEditor({
                   }}
                 />
               ) : (
-                <>
-                  <SectionHead
-                    title={proposalFieldLabels[field]}
-                    trail={null}
-                  />
-                  <TextInput
-                    accessibilityLabel={spokenText(proposalFieldLabels[field])}
-                    style={[
-                      styles.noteInput,
-                      {
-                        color: colors.textPrimary,
-                        borderColor: colors.hairlineStrong,
-                      },
-                      fieldStyle,
-                    ]}
-                    value={title}
-                    onChangeText={setTitle}
-                  />
-                </>
+                <Field
+                  label={proposalFieldLabels[field]}
+                  value={title}
+                  onChangeText={(next) => {
+                    setTitle(next);
+                    setError(null);
+                  }}
+                  error={error ?? undefined}
+                />
               )}
-              {error ? <FieldError text={error} /> : null}
-            </ScrollView>
+              {error && field === "parts_used" ? (
+                <FieldError text={error} />
+              ) : null}
+            </SheetScrollView>
           )}
         </PinnedBarScope>
       </KeyboardRoom>
@@ -2694,15 +2621,6 @@ const styles = StyleSheet.create({
     gap: spacing.unit,
   },
   pickLine: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  typed: {
-    fontSize: 17,
-    fontFamily: nativeFontFamilies.sans,
-    minHeight: 48,
-    borderWidth: 1,
-    borderRadius: phoneSizes.check.buttonRadius,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  },
   fieldError: {
     flexDirection: "row",
     alignItems: "flex-start",
@@ -2748,7 +2666,7 @@ const styles = StyleSheet.create({
   suggestion: {
     minHeight: 48,
     justifyContent: "center",
-    paddingLeft: 20 + spacing.md,
+    paddingLeft: spacing.lg,
   },
   radio: {
     width: 24,
@@ -2759,14 +2677,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   radioDot: { width: 8, height: 8, borderRadius: radius.pill },
-  noteInput: {
-    minHeight: 76,
-    borderWidth: 1,
-    borderRadius: radius.sheet,
-    padding: spacing.md,
-    textAlignVertical: "top",
-    fontSize: 17,
-  },
   timeStacked: { flexDirection: "column", alignItems: "flex-start" },
   timeValueStacked: { paddingLeft: 20 + spacing.md },
   skeletonRow: {

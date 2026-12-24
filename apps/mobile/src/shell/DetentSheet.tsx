@@ -654,6 +654,11 @@ export function DetentSheet({
   );
 }
 
+/** A screen over the sheet: its body scrolls by itself, not with the sheet. */
+export function OverSheet({ children }: { children: ReactNode }) {
+  return <SheetScroll.Provider value={null}>{children}</SheetScroll.Provider>;
+}
+
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   sheet: {
