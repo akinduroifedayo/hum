@@ -63,7 +63,7 @@ beforeEach(() => {
     document: {
       addEventListener() {},
       removeEventListener() {},
-      querySelector: () => null,
+      querySelectorAll: () => [],
       visibilityState: "visible",
       activeElement: null,
       body: null,

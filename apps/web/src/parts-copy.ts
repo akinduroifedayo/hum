@@ -12,6 +12,8 @@ export const partsCopy = {
   scopeShared: t("web.parts-copy.partsCopy.scopeShared"),
   availableShort: (count: number, unit: string) =>
     t("web.parts-copy.partsCopy.availableShort", { countText: count, unit }),
+  onHandShort: (count: number) =>
+    t("web.parts-copy.partsCopy.onHandShort", { countText: count }),
   siteTotalsHeading: (siteName: string) =>
     t("web.parts-copy.partsCopy.siteTotalsHeading", { siteName }),
   metricOnHand: t("web.parts-copy.partsCopy.metricOnHand"),
@@ -43,6 +45,12 @@ export const partsCopy = {
   noBinsBody: t("web.parts-copy.partsCopy.noBinsBody"),
   selectPromptTitle: t("web.parts-copy.partsCopy.selectPromptTitle"),
   selectPromptBody: t("web.parts-copy.partsCopy.selectPromptBody"),
+  recordLoading: t("web.parts-copy.partsCopy.recordLoading"),
+  recordFailedTitle: t("web.parts-copy.partsCopy.recordFailedTitle"),
+  listRefusedTitle: t("web.parts-copy.partsCopy.listRefusedTitle"),
+  listRefusedBody: t("web.parts-copy.partsCopy.listRefusedBody"),
+  recordRefusedTitle: t("web.parts-copy.partsCopy.recordRefusedTitle"),
+  recordRefusedBody: t("web.parts-copy.partsCopy.recordRefusedBody"),
   loadFailedTitle: t("web.parts-copy.partsCopy.loadFailedTitle"),
   loadFailedBody: t("web.parts-copy.partsCopy.loadFailedBody"),
   tryAgain: t("web.parts-copy.partsCopy.tryAgain"),
