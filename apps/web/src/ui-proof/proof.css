@@ -126,24 +126,13 @@
   white-space: nowrap;
 }
 
-/* Side by side: the rebuilt Add person form wears today's `add-*` layout,
-   so a copied group's own 6px and 8px stacks give way to RolePicker's
-   spacing, and a role's name sits over its summary. */
-.proof-roles,
-.proof-roles > div {
-  gap: 0;
-}
-.proof-roles .add-role > * {
-  flex: 1 1 auto;
-  min-width: 0;
-}
+/* Side by side: in the rebuilt Add person form a role's name sits over its
+   summary, as RolePicker draws it. */
 .proof-role {
   display: grid;
 }
 .proof-site-value {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-sm);
+  padding-inline-start: var(--select-leading-tile-inset);
 }
 /* The add-more links: ghost Buttons drawn as today's plain links, so the row
    and the footer under it keep today's offsets. */

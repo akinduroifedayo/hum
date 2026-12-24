@@ -48,9 +48,7 @@ import {
  *     {(asset) => <ComboBoxItem textValue={asset.name}>…</ComboBoxItem>}
  *   </ComboBox>
  *
- * The field is Input's own InputBase (34px, 1px `--border-control` edge,
- * Hum's focus ring, `--signal-redline` edge while invalid, the 0.45 disabled
- * fade), with a 28px toggle in its trailing slot whose name ("Show
+ * The field is Input's own InputBase, with a 28px toggle in its trailing slot whose name ("Show
  * suggestions") is React Aria's own, localized. The list is Select's: Hum's
  * menu panel and `motion-pop`, rows lit on hover and keyboard focus, a
  * `check` on the selected one, six and a half rows before it scrolls
@@ -65,7 +63,7 @@ import {
  * top blur (ScrollFade) is out (Hum's motion rules forbid blur), and so is
  * its 32px `small` size.
  *
- * Field layout follows *Field labels (web)*: label, field, error, help.
+ * Field layout follows *Forms and fields*: label, field, error, help.
  */
 
 export interface ComboBoxProps<T extends object>

@@ -17,6 +17,7 @@ import {
   useReducer,
   useState,
 } from "react";
+import { Field } from "../../auth/Field.tsx";
 import { firstName } from "../../device.ts";
 import { peopleCopy, personProblemMessage } from "../../people-copy.ts";
 import {
@@ -30,7 +31,7 @@ import { Button } from "../../ui/button.tsx";
 import { Checkbox, CheckboxGroup } from "../../ui/checkbox.tsx";
 import { Input } from "../../ui/input.tsx";
 import { Radio, RadioGroup } from "../../ui/radio.tsx";
-import { Select, SelectItem } from "../../ui/select.tsx";
+import { Select } from "../../ui/select.tsx";
 import { Skeleton } from "../../ui/skeleton.tsx";
 import { Switch } from "../../ui/switch.tsx";
 import { Size } from "../frame.tsx";
@@ -168,7 +169,7 @@ function RolesBlock({
 function RoleText({ role }: { role: Role }) {
   return (
     <span className="proof-role">
-      <span className="add-role-name">{roleName(role)}</span>
+      <span className="hum-choice-name">{roleName(role)}</span>
       <span className="add-role-summary">{ROLE_SUMMARIES[role]}</span>
     </span>
   );
@@ -301,37 +302,39 @@ function AddPersonForm({
             <div key={row.site_id} className="add-site">
               <div className="add-site-picker-row">
                 <Size as="field">
-                  <Select
-                    label={peopleCopy.site}
-                    selectedKey={row.site_id}
-                    onSelectionChange={(key) =>
-                      change({
-                        type: "site_picked",
-                        index,
-                        siteId: String(key),
-                      })
-                    }
-                    renderValue={
-                      <span className="proof-site-value">
+                  <Field label={peopleCopy.site}>
+                    {(control) => (
+                      <div className="auth-input-wrap add-site-picker">
+                        <Select
+                          {...control}
+                          className="proof-site-value"
+                          value={row.site_id}
+                          onChange={(event) =>
+                            change({
+                              type: "site_picked",
+                              index,
+                              siteId: event.target.value,
+                            })
+                          }
+                        >
+                          {sites
+                            .filter(
+                              (s) =>
+                                s.id === row.site_id ||
+                                left.some((l) => l.id === s.id),
+                            )
+                            .map((s) => (
+                              <option key={s.id} value={s.id}>
+                                {s.name}
+                              </option>
+                            ))}
+                        </Select>
                         <span className="site-tile is-strong" aria-hidden>
                           {tile?.code}
                         </span>
-                        {tile?.name}
-                      </span>
-                    }
-                  >
-                    {sites
-                      .filter(
-                        (s) =>
-                          s.id === row.site_id ||
-                          left.some((l) => l.id === s.id),
-                      )
-                      .map((s) => (
-                        <SelectItem key={s.id} id={s.id}>
-                          {s.name}
-                        </SelectItem>
-                      ))}
-                  </Select>
+                      </div>
+                    )}
+                  </Field>
                 </Size>
               </div>
               <RolesBlock
@@ -353,20 +356,18 @@ function AddPersonForm({
                           role: role as Role,
                         });
                     }}
-                    className={`proof-roles${choiceClassName ? ` ${choiceClassName}` : ""}`}
+                    className={choiceClassName}
                     isInvalid={Boolean(rolesError) && index === 0}
                     errorMessage={index === 0 ? rolesError : undefined}
                   >
-                    {solo ? (
-                      <div className="add-roles-solo">
-                        <div className="add-role">
+                    <div className="hum-choices is-pair">
+                      {solo ? (
+                        <div className="add-role is-wide">
                           <Checkbox value={REQUESTER}>
                             <RoleText role={REQUESTER} />
                           </Checkbox>
                         </div>
-                      </div>
-                    ) : null}
-                    <div className="add-roles-grid">
+                      ) : null}
                       {offered
                         .filter((role) => !solo || role !== REQUESTER)
                         .map((role) => (
@@ -400,13 +401,13 @@ function AddPersonForm({
             group={(ids) => (
               <RadioGroup
                 {...ids}
-                className={`proof-roles${choiceClassName ? ` ${choiceClassName}` : ""}`}
+                className={choiceClassName}
                 value={values.companyRole}
                 onChange={(role) =>
                   change({ type: "company_picked", role: role as Role })
                 }
               >
-                <div className="add-roles-grid">
+                <div className="hum-choices is-pair">
                   {COMPANY_ROLES.map((role) => (
                     <div key={role} className="add-role">
                       <Radio value={role}>
