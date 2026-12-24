@@ -218,8 +218,9 @@ function vendor(
     },
   };
 }
-/** The transfer dialog with the model its section keeps for it. */
-async function transfer() {
+/** A transfer's section and its dialog, over the model the section keeps. */
+async function transfer(answer: (body: object) => unknown = unanswered) {
+  let made = 20;
   const stocked = { ...part, site_id: HERE };
   const room = {
     id: id(7),
@@ -233,13 +234,13 @@ async function transfer() {
   };
   const api = transferClient(
     async (path, body) => {
-      if (body) return unanswered();
+      if (body) return answer(body);
       if (path.includes("part-transfers")) return { transfers: [] };
       return path.endsWith("/storerooms")
         ? { storerooms: [room] }
         : { part: stocked };
     },
-    () => id(9),
+    () => id(++made),
   );
   const session = { ...sampleSession, rolesAt: { D02: ["Storekeeper"] } };
   const props = {
@@ -271,7 +272,7 @@ async function transfer() {
     },
   });
   await settle();
-  return page;
+  return { stock, page };
 }
 /** A work order whose reservations and kit never answer a write. */
 function orderHost() {
@@ -467,7 +468,7 @@ const forms: Record<string, Form> = {
     wrong: ["two", shared("session.part-issue.invalid")],
   },
   "Transfer stock": {
-    open: transfer,
+    open: async () => (await transfer()).page,
     label: transferWords.qty,
     value: "2",
     rest: { [transferWords.bin]: id(3) },
@@ -695,6 +696,172 @@ describe("a wrong value", () => {
         assert.equal(problem(page.tree(), label), says);
       });
   }
+});
+
+/** What a form or its page says is wrong, apart from its fields. */
+const alerts = (tree: unknown) =>
+  elements(tree)
+    .filter(({ props }) => props.role === "alert")
+    .map(({ props }) => props.children);
+
+describe("a dialog whose save isn't taken", () => {
+  const words = partsCopy.addPartDialog;
+  const every = { mayEditLocal: true, mayEditShared: true };
+  const no = (error: string) => ({ ok: false, error: { error } });
+
+  /** Add part, filled in, over a server that gives these answers in turn. */
+  function addPart(...answers: object[]) {
+    const bodies: unknown[] = [];
+    const saved: unknown[] = [];
+    const props = {
+      online: true,
+      siteId: SITE,
+      api: {
+        createPart: async (_site: string, body: object) => {
+          bodies.push(body);
+          return answers.shift();
+        },
+      },
+      perms: every,
+      onSaved: (part: unknown) => saved.push(part),
+      signedOut: 0,
+      onSignedOut: () => {
+        props.signedOut += 1;
+      },
+      onClose,
+    };
+    const page = form(parts.AddPartDialog, props);
+    type(page, words.nameLabel, "Seal");
+    type(page, words.stockUnitLabel, "ea");
+    const name = () => field(page.tree(), words.nameLabel).props;
+    return { page, props, bodies, saved, name };
+  }
+
+  it("keeps what was typed, says why, and sends the same again", async () => {
+    const { page, bodies, saved, name } = addPart(no("server_error"), {
+      ok: true,
+      value: { part },
+    });
+    assert.deepEqual(alerts(page.tree()), []);
+    send(page);
+    await settle();
+    assert.deepEqual(alerts(page.tree()), [words.saveFailed]);
+    assert.deepEqual([name().value, name().disabled], ["Seal", false]);
+    assert.deepEqual([saved, closed], [[], 0]);
+
+    send(page);
+    assert.deepEqual(alerts(page.tree()), [], "not while it is sent again");
+    await settle();
+    assert.equal(bodies.length, 2);
+    assert.deepEqual(bodies[1], bodies[0]);
+    assert.deepEqual(saved, [part]);
+    assert.deepEqual(alerts(page.tree()), []);
+  });
+
+  it("sends nothing once the person may not add parts, and keeps what was typed", async () => {
+    const { page, props, bodies, name } = addPart();
+    const none = { mayEditLocal: false, mayEditShared: false };
+    page.update({ ...props, perms: none });
+    send(page);
+    await settle();
+    assert.deepEqual(bodies, []);
+    const scope = one(page.tree(), "RadioGroup").props;
+    assert.deepEqual(
+      [scope.isInvalid, scope.errorMessage],
+      [true, words.saveFailed],
+    );
+    assert.equal(name().value, "Seal");
+  });
+
+  it("says so when Hum refuses the person's role, and keeps what was typed", async () => {
+    const { page, saved, name } = addPart(no("role_refused"));
+    send(page);
+    await settle();
+    assert.deepEqual(alerts(page.tree()), [words.sharedDenied]);
+    assert.deepEqual([name().value, saved], ["Seal", []]);
+  });
+
+  it("leaves it to the sign-in page once the person is signed out", async () => {
+    for (const error of ["signed_out", "session_ended"]) {
+      const { page, props, saved } = addPart(no(error));
+      send(page);
+      await settle();
+      assert.equal(props.signedOut, 1);
+      assert.deepEqual([alerts(page.tree()), saved], [[], []]);
+    }
+  });
+});
+
+describe("a stock change Hum didn't take", () => {
+  const { bin: spot, qty, retry, unavailable, unknown } = transferWords;
+  /** A transfer that was sent, over a server that gives these answers. */
+  async function dispatched(...answers: (object | Error)[]) {
+    const bodies: object[] = [];
+    const { stock, page } = await transfer(async (body) => {
+      bodies.push(body);
+      const answer = answers.shift();
+      if (answer instanceof Error) throw answer;
+      return answer;
+    });
+    type(page, qty, "2");
+    type(page, spot, id(3));
+    send(page);
+    await settle();
+    return { stock, page, bodies };
+  }
+  const end = {
+    site_id: HERE,
+    site_name: "Plant 1",
+    bin_id: bin.bin_id,
+    bin_name: "B1",
+    storeroom_name: "North",
+  };
+  const shipment = {
+    id: id(9),
+    sync_id: id(9),
+    part_id: part.id,
+    source: end,
+    destination: { ...end, bin_id: id(3), bin_name: "C1" },
+    quantity: 2,
+    status: "received",
+    needs_rate: false,
+    cost: null,
+  };
+
+  it("stays as it was sent, says why, and sends the same again", async () => {
+    const { page, bodies } = await dispatched(
+      new Error("no_connection"),
+      shipment,
+    );
+    assert.equal(bodies.length, 1);
+    assert.deepEqual(alerts(page.tree()), [unknown]);
+    assert.equal(field(page.tree(), qty).props.value, "2");
+    assert.deepEqual(open(page.tree()).map(nameOf), [], "it may be saved");
+    const again = one(page.tree(), "Primary").props;
+    assert.deepEqual([again.label, again.disabled], [retry, false]);
+
+    send(page);
+    await settle();
+    assert.equal(bodies.length, 2);
+    assert.deepEqual(bodies[1], bodies[0]);
+    assert.deepEqual(alerts(page.tree()), []);
+  });
+
+  it("closes, and says so, once the person may not move stock", async () => {
+    for (const error of ["role_refused", "not_found"]) {
+      const { stock } = await dispatched(new Error(error));
+      const props = { online: true, part, history: false };
+      stock.update({ ...props, updated() {}, signedOut() {} });
+      const drawn = elements(stock.tree());
+      assert.ok(!drawn.some((e) => nameOf(e) === "TransferDialog"));
+      assert.deepEqual(
+        drawn
+          .filter(({ props }) => props.role === "status")
+          .map(({ props }) => props.children),
+        [unavailable],
+      );
+    }
+  });
 });
 
 describe("the shared dialog pieces", () => {
