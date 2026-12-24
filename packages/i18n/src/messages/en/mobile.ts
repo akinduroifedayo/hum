@@ -95,6 +95,8 @@ export const mobile = {
   "mobile.charts.due": "Due",
   "mobile.charts.rate": "Rate",
   "mobile.charts.target": "Target {value}",
+  "mobile.charts.noneDue": "None due",
+  "mobile.charts.noData": "No data",
   "mobile.pms.copiedPm": "Copied from {type} defaults",
   "mobile.planning.metrics": "Week summary",
   "mobile.labour.find": "Find a person",

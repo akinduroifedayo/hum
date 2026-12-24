@@ -116,6 +116,9 @@ export function amountText(
 const currencyOf = (result: ReportResult): string | null =>
   result.source === "maintenance_cost" ? result.cost.currency : null;
 
+const noData = () => t("mobile.charts.noData");
+const noneDue = () => t("mobile.charts.noneDue");
+
 export interface PlotSeries {
   key: string;
   label: string;
@@ -191,6 +194,14 @@ function drawnPlot(
   const { options, measure } = result.chart;
   const currency = currencyOf(result);
   const line = options?.view === "line" || options?.view === "area";
+  const compliance = result.source === "pm_compliance";
+  /** A rate of zero is a result. Zero due is nothing due. */
+  const isEmpty = (at: number) =>
+    compliance &&
+    drawing.series.every(({ unit, marks }) => {
+      const value = marks[at]?.value ?? null;
+      return value === null || (value === 0 && unit !== "percent");
+    });
   const seriesOf = (
     { of, marks, unit, color }: (typeof drawing.series)[number],
     key: string,
@@ -212,7 +223,15 @@ function drawnPlot(
       color,
       unit,
       values,
-      texts: values.map((value) => amountText(value, unit, { currency })),
+      texts: values.map((value, at) => {
+        const nothing = before
+          ? compliance && value === null && at < marks.length
+          : isEmpty(at);
+        if (nothing) return noneDue();
+        return value === null
+          ? noData()
+          : amountText(value, unit, { currency });
+      }),
     };
   };
   const series = drawing.series.map((each, at) =>
@@ -253,6 +272,7 @@ function drawnPlot(
 
 function groupPlot(result: ReportResult): Picture {
   const { unit, groups } = projectReportChart(result);
+  const compliance = result.source === "pm_compliance";
   const previous = previousReportResult(result);
   const then = previous && projectReportChart(previous).groups;
   const seriesOf = (
@@ -267,12 +287,13 @@ function groupPlot(result: ReportResult): Picture {
     color: "iris",
     unit,
     values,
-    texts: values.map((value, at) =>
-      amountText(value, unit, {
+    texts: values.map((value, at) => {
+      if (value === null) return compliance && !before ? noneDue() : noData();
+      return amountText(value, unit, {
         currency: currencyOf(result),
         stock: groups[at]?.stock_unit ?? null,
-      }),
-    ),
+      });
+    }),
   });
   return {
     kind: "plot",
@@ -310,13 +331,14 @@ function heatmapRows({ days, shifts, cells }: ReportHeatmap): FactRow[] {
     title: dayLabel(day),
     facts: shifts.map(({ key, label }) => {
       const cell = cells.find((each) => each.day === day && each.shift === key);
+      const shown = cell?.figure?.shown ?? null;
       return factText(
         label ?? t("mobile.customReport.heatmap.offShift"),
         cell && cell.state !== "measured"
           ? t(`mobile.customReport.heatmap.${cell.state}`)
-          : amountText(cell?.figure?.shown ?? null, "hours", {
-              currency: null,
-            }),
+          : shown === null
+            ? noData()
+            : amountText(shown, "hours", { currency: null }),
       );
     }),
   }));

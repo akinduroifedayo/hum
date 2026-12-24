@@ -15,6 +15,7 @@ import {
   type MonitorSlot,
   newReportChart,
   newReportChartOptions,
+  type PmComplianceCycle,
   type ReportBacklogResult,
   type ReportChart,
   type ReportDefinition,
@@ -22,6 +23,7 @@ import {
   type ReportLibraryItem,
   type ReportRun,
   type ReportRunSource,
+  reportComplianceResult,
   reportEvidencePage,
   resolveHomeReportPin,
   resolveReportDefinition,
@@ -1509,6 +1511,82 @@ describe("figures on the phone", () => {
         ["Mon", "0 h"],
       ],
     );
+  });
+
+  it("says None due for a week with no PM due, and never a zero", () => {
+    const cycle = (
+      on: string,
+      outcome: PmComplianceCycle["outcome"],
+    ): PmComplianceCycle => ({
+      pm: {
+        id: uuid(200),
+        number: "PM-1",
+        name: "Sample plan",
+        kind: "asset",
+        mode: "fixed",
+      },
+      asset: null,
+      crew: null,
+      cycle: 1,
+      due_on: on,
+      due_reading: null,
+      on,
+      outcome,
+      still_open: false,
+      work_order: null,
+      done_on: null,
+      window_closed_on: null,
+      days_after_window: null,
+      reason: null,
+      by: null,
+      at: null,
+    });
+    const plain = newReportChart(CHART, "pm_compliance");
+    const rowsOf = (view: "line" | "combo") => {
+      const chart = {
+        ...plain,
+        options: { ...newReportChartOptions(plain, view), interval: "week" },
+      } as ReportChart;
+      assert.ok(chart.measure === "pm_compliance");
+      const picture = pictureOf(
+        reportComplianceResult(chart, AT, {
+          range: { from: "2026-11-30", to: "2026-12-20", today: "2026-12-20" },
+          definition: {
+            metric: "On time over due",
+            target: null,
+            route: "Per stop",
+          },
+          cycles: [
+            cycle("2026-11-30", "overdue"),
+            cycle("2026-12-14", "on_time"),
+          ],
+        }),
+        "UTC",
+      );
+      assert.ok(picture.kind === "plot");
+      return plotRows(picture).map(({ marks }) =>
+        marks.map(({ text, width }) => [text, width]),
+      );
+    };
+    assert.deepEqual(rowsOf("line"), [
+      [["100%", null]],
+      [["None due", null]],
+      [["0%", null]],
+    ]);
+    assert.deepEqual(rowsOf("combo"), [
+      [
+        ["Due: 1 record", 1],
+        ["PM compliance: 0%", null],
+      ],
+      [
+        ["Due: None due", null],
+        ["PM compliance: None due", null],
+      ],
+      [
+        ["Due: 1 record", 1],
+        ["PM compliance: 100%", 1],
+      ],
+    ]);
   });
 
   it("filters only the charts that have the field", () => {
