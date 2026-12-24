@@ -34,6 +34,7 @@ import {
 import { choiceLook, segmentsStack } from "../primitives.ts";
 import { ActionButton } from "../shell/action-button";
 import { header as shellCopy } from "../shell/copy.ts";
+import { RevealField } from "../shell/focus-reveal.ts";
 import { Screen } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale, tipClose, touchTarget } from "../shell/layout.ts";
@@ -64,11 +65,6 @@ const FormBusy = createContext(false);
 export const useFormLook = () => formLook(useContext(FormBusy));
 
 export const BusyForm = FormBusy.Provider;
-
-/** Tells the form which field, with its label and error, to keep in view. */
-const RevealField = createContext<(field: ViewInstance, on: boolean) => void>(
-  () => {},
-);
 
 /** Below the status bar: room for a native navigation bar above the mark tile. */
 const markTop = spacing["3xl"] + spacing.xl;
@@ -368,10 +364,21 @@ export function AuthTitle({ title, help }: { title: string; help?: string }) {
   );
 }
 
-export function Footnote({ children }: { children: ReactNode }) {
+/** Quiet words under a form, or from the `start` edge under a group of rows. */
+export function Footnote({
+  align = "center",
+  children,
+}: {
+  align?: "center" | "start";
+  children: ReactNode;
+}) {
   const { colors } = useShell();
   return (
-    <HumText type="body" color={colors.textMuted} style={styles.center}>
+    <HumText
+      type="body"
+      color={colors.textMuted}
+      style={align === "center" ? styles.center : undefined}
+    >
       {children}
     </HumText>
   );
@@ -726,7 +733,14 @@ function TypedField({
             accessible={false}
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
-            style={[styles.unit, { paddingRight: pad.paddingHorizontal }]}
+            style={[
+              styles.unit,
+              {
+                // `days before` keeps its line; large digits keep half the box.
+                maxWidth: fontScale >= largeTextScale ? "50%" : "66%",
+                paddingRight: pad.paddingHorizontal,
+              },
+            ]}
           >
             {unit}
           </HumText>
@@ -739,11 +753,13 @@ function TypedField({
 
 /** Finds rows in a list: a magnifier, the words, and a button that clears them. */
 export function SearchField({
+  ref,
   label,
   value,
   onChangeText,
   placeholder = label,
   spellCheck = false,
+  close,
   ...input
 }: Pick<
   TextInputProps,
@@ -754,6 +770,9 @@ export function SearchField({
   onChangeText: (value: string) => void;
   /** Only where the words typed can be kept as the answer. */
   spellCheck?: boolean;
+  /** Where the search opens and closes: with nothing typed, the button closes it. */
+  close?: { label: string; onPress: () => void };
+  ref?: Ref<TextInputInstance>;
 }) {
   const { colors, platform, type } = useShell();
   const [focused, setFocused] = useState(false);
@@ -761,6 +780,9 @@ export function SearchField({
   const scale = useContext(TextScaleOverride) ?? 1;
   const target = touchTarget[platform].size;
   const { borderWidth, ...box } = fieldBox(colors, platform, { focused });
+  const end = value
+    ? { label: t("mobile.option.clear"), onPress: () => onChangeText("") }
+    : close;
   return (
     <View
       style={[
@@ -777,6 +799,7 @@ export function SearchField({
       <Icon name="search" size={18} color={colors.textSecondary} />
       <TextInput
         {...input}
+        ref={ref}
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
@@ -808,10 +831,10 @@ export function SearchField({
           },
         ]}
       />
-      {value && form.pressable ? (
+      {end && form.pressable ? (
         <Press
-          label={t("mobile.option.clear")}
-          onPress={() => onChangeText("")}
+          label={end.label}
+          onPress={end.onPress}
           style={[
             styles.clear,
             { width: target, height: target, margin: -borderWidth },
@@ -1115,7 +1138,7 @@ const styles = StyleSheet.create({
   errorIcon: { paddingTop: 1 },
   box: { flexDirection: "row", alignItems: "center" },
   input: { flex: 1, minWidth: 0, alignSelf: "stretch" },
-  unit: { flexShrink: 1, maxWidth: "50%", fontVariant: ["tabular-nums"] },
+  unit: { flexShrink: 1, fontVariant: ["tabular-nums"] },
   clear: { alignItems: "center", justifyContent: "center" },
   searchButton: { gap: spacing.sm, paddingVertical: spacing.sm },
   choice: { gap: spacing.sm },

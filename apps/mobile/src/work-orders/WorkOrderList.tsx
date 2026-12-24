@@ -1,15 +1,15 @@
 import { t } from "@hum/i18n/mobile";
 import { spokenText } from "@hum/session";
-import {
-  iconSize,
-  nativeFontFamilies,
-  phoneSizes,
-  radius,
-  spacing,
-} from "@hum/tokens";
+import { iconSize, phoneSizes, radius, spacing } from "@hum/tokens";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import {
+  StyleSheet,
+  type TextInputInstance,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { Segments } from "../asset-types/ui";
+import { SearchField } from "../auth/ui";
 import { ActionButton } from "../shell/action-button";
 import { Icon, type IconName } from "../shell/icons";
 import {
@@ -87,76 +87,6 @@ function Tool({
         />
       ) : null}
     </Press>
-  );
-}
-
-function Search({
-  query,
-  field,
-  onChange,
-  onClose,
-}: {
-  query: string;
-  field: React.RefObject<React.ComponentRef<typeof TextInput> | null>;
-  onChange: (query: string) => void;
-  onClose: () => void;
-}) {
-  const { colors, platform } = useShell();
-  const [focused, setFocused] = useState(false);
-  const size = phoneSizes.target[platform];
-  return (
-    <View
-      style={[
-        styles.search,
-        {
-          minHeight: size,
-          backgroundColor: colors.surface,
-          borderColor: focused ? colors.focus : colors.hairlineStrong,
-        },
-      ]}
-    >
-      <Icon
-        name="search"
-        size={iconSize.standard}
-        color={colors.textSecondary}
-      />
-      <TextInput
-        ref={field}
-        autoFocus
-        accessibilityLabel={spokenText(t("mobile.workQueue.find"))}
-        placeholder={t("mobile.workQueue.find")}
-        placeholderTextColor={colors.textMuted}
-        autoCorrect={false}
-        autoCapitalize="none"
-        spellCheck={false}
-        returnKeyType="search"
-        value={query}
-        onChangeText={onChange}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        selectionColor={colors.focus}
-        style={[styles.input, { color: colors.textPrimary }]}
-      />
-      <Press
-        label={
-          query
-            ? t("mobile.work-orders.WorkOrdersScreen.clearSearch")
-            : t("mobile.work-orders.list.searchClose")
-        }
-        onPress={() => {
-          if (!query) return onClose();
-          onChange("");
-          field.current?.focus();
-        }}
-        style={[styles.tool, { width: size, height: size }]}
-      >
-        <Icon
-          name="close"
-          size={iconSize.standard}
-          color={colors.textSecondary}
-        />
-      </Press>
-    </View>
   );
 }
 
@@ -429,7 +359,7 @@ export function WorkOrderList({
   const [choice, setChoice] = useState<ListChoice>(startingChoice);
   const [searching, setSearching] = useState(false);
   const [filtering, setFiltering] = useState(false);
-  const field = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const field = useRef<TextInputInstance>(null);
   const now = useClock(60_000);
 
   const list = workListOf(data, choice, now);
@@ -539,12 +469,22 @@ export function WorkOrderList({
         </View>
       </WorkListTitle>
       {searching ? (
-        <Search
-          query={choice.query}
-          field={field}
-          onChange={(text) => setChoice({ ...choice, query: text })}
-          onClose={() => setSearching(false)}
-        />
+        <View style={styles.search}>
+          <SearchField
+            ref={field}
+            autoFocus
+            label={t("mobile.workQueue.find")}
+            value={choice.query}
+            onChangeText={(query) => {
+              setChoice({ ...choice, query });
+              if (!query) field.current?.focus();
+            }}
+            close={{
+              label: t("mobile.work-orders.list.searchClose"),
+              onPress: () => setSearching(false),
+            }}
+          />
+        </View>
       ) : null}
       {loaded ? (
         <>
@@ -691,21 +631,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm - 2,
     paddingHorizontal: spacing.sm,
   },
-  search: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingLeft: spacing.md,
-    borderWidth: 1,
-    borderRadius: phoneSizes.tabs.radius,
-    marginBottom: spacing.md,
-  },
-  input: {
-    flex: 1,
-    fontFamily: nativeFontFamilies.sans,
-    fontSize: 16,
-    paddingVertical: spacing.sm,
-  },
+  search: { marginBottom: spacing.md },
   running: {
     flexDirection: "row",
     alignItems: "center",

@@ -418,6 +418,22 @@ describe("recording when a machine stopped and ran again (#1354)", () => {
       ],
     ]);
   });
+
+  it("goes back to the top, where it says what is missing", () => {
+    for (const mode of ["restart", "correct"]) {
+      const { show } = form(mode);
+      const [sheet] = partOf(show(), "FormSheet");
+      assert.ok(sheet);
+      const went: unknown[] = [];
+      (sheet.props.scroll as { current: unknown }).current = {
+        scrollTo: (to: { y: number }) => went.push(to.y),
+      };
+      tap(show(), save);
+      assert.deepEqual(went, [0], mode);
+      const body = show().parts.find((p) => p.props.ref === sheet.props.scroll);
+      assert.ok(body, "it is the sheet's own scroll");
+    }
+  });
 });
 
 describe("a machine's stops, on its page and a work order (#1354)", () => {
@@ -496,6 +512,24 @@ describe("a machine's stops, on its page and a work order (#1354)", () => {
     assert.ok(!does(panel({ orderId: undefined })).includes(recordStop));
   });
 
+  it("is restarted on the work order it was stopped on, and leads there from another", () => {
+    const [restart, toOrder] = [words("label.2"), words("label")];
+    const here = does(panel({ interval: open }));
+    assert.ok(here.includes(restart));
+    assert.ok(!here.includes(toOrder));
+    for (const orderId of ["w2", undefined]) {
+      const opened: string[] = [];
+      const drawn = panel({
+        interval: open,
+        orderId,
+        onOpenOrder: (id: string) => opened.push(id),
+      });
+      assert.ok(!does(drawn).includes(restart), `on ${orderId}`);
+      tap(drawn, toOrder);
+      assert.deepEqual(opened, ["w1"]);
+    }
+  });
+
   it("corrects a stop once it has reached the server", () => {
     assert.ok(does(panel({ interval: open })).includes(correct));
     const waiting = { ...open, version: 0 };
@@ -521,7 +555,30 @@ describe("a nameplate value to check (#1354)", () => {
       (p) => p.type === "HumText" && p.props.children === "Halden",
     );
     assert.ok(value);
-    assert.equal(value.props.mono, undefined);
+    assert.ok(!value.props.mono);
+  });
+
+  it("is in the code font when it is a serial number, checked or not", () => {
+    // Large text puts the value under its name.
+    for (const fontScale of [1, 2])
+      for (const checked of [false, true]) {
+        const drawn = placeRecord("assets/AssetDetails.tsx", "AssetDetails", {
+          fontScale,
+        })({
+          asset: asset({ make: "Halden", serial_number: "HX-0O1I" }),
+          mark: (field: string) =>
+            checked && field === "serial_number" ? h("View", {}) : null,
+        });
+        const font = (text: string) => {
+          const value = drawn.parts.find(
+            (p) => p.type === "HumText" && p.props.children === text,
+          );
+          assert.ok(value, text);
+          return Boolean(value.props.mono);
+        };
+        assert.equal(font("HX-0O1I"), true);
+        assert.equal(font("Halden"), false);
+      }
   });
 });
 

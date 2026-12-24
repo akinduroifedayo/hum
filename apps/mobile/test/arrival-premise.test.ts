@@ -242,6 +242,7 @@ function documents() {
       copy: model.documentCopy,
       documentEditActions: model.documentEditActions,
       groupTitles: model.groupTitles,
+      sizeOnOneLine: model.sizeOnOneLine,
       ...emptyDocumentCache,
       documentList: (answer: unknown) => answer,
       technicalFileMatches: session.technicalFileMatches,

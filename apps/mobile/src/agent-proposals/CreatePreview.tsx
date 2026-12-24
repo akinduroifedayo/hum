@@ -196,8 +196,9 @@ export function CreatePreview({
         onPress: () => {
           toast(null);
           void api.undo(shown.id).then((answer) => {
-            if (answer.kind === "ok") proposals.undone(shown.id);
-            else toast({ text: undoLine(shown, answer) });
+            // Refused or unanswered, Hum's list says where it stands now.
+            proposals.undone(shown.id);
+            if (answer.kind !== "ok") toast({ text: undoLine(shown, answer) });
           });
         },
       },

@@ -171,6 +171,7 @@ import { RequestPhotos } from "../requests/RequestPhotos";
 import { ActionButton } from "../shell/action-button";
 import { useBack } from "../shell/back-handler.ts";
 import { ActivityLink, BarPrimary, PinnedAction } from "../shell/bar-actions";
+import { SheetScrollView } from "../shell/DetentSheet";
 import { useBottomInset, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { KeyboardRoom } from "../shell/keyboard-room";
@@ -4233,7 +4234,7 @@ function WorkOrderForm({
           </HumText>
           <BarButton label={act} strong align="end" onPress={save} />
         </View>
-        <ScrollView
+        <SheetScrollView
           contentContainerStyle={[
             styles.body,
             { paddingBottom: bottomInset + spacing["3xl"] },
@@ -4422,7 +4423,7 @@ function WorkOrderForm({
           <HumText type="body" color={colors.textSecondary}>
             {editing ? words.editFooter : words.formFooter}
           </HumText>
-        </ScrollView>
+        </SheetScrollView>
       </KeyboardRoom>
     </Modal>
   );

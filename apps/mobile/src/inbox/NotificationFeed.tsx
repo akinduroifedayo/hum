@@ -409,7 +409,12 @@ function FeedRow({
             >
               {text.what}
             </HumText>
-            <View style={styles.byline}>
+            <HumText
+              type="body"
+              text={type.rowMeta}
+              tabular
+              color={colors.textSecondary}
+            >
               {row.unread ? (
                 <HumText
                   type="body"
@@ -417,19 +422,11 @@ function FeedRow({
                   color={colors.textPrimary}
                   style={styles.strong}
                 >
-                  {`${copy.unread} ·`}
+                  {copy.unread}
                 </HumText>
               ) : null}
-              <HumText
-                type="body"
-                text={type.rowMeta}
-                tabular
-                color={colors.textSecondary}
-                style={styles.shrink}
-              >
-                {`${text.who} · ${text.when}`}
-              </HumText>
-            </View>
+              {`${row.unread ? " · " : ""}${text.who} · ${text.when}`}
+            </HumText>
           </View>
         </Press>
         {readable ? (
@@ -726,7 +723,6 @@ export function PushIn({ children }: { children: ReactNode }) {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   strong: { fontWeight: "600" },
-  shrink: { flexShrink: 1 },
   feed: { gap: spacing.sm, marginTop: spacing.lg },
   feedHead: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   feedRow: {
@@ -739,11 +735,6 @@ const styles = StyleSheet.create({
   lane: { width: rowMark, alignItems: "center" },
   rowText: { flex: 1, gap: spacing.unit / 2 },
   tag: { flexDirection: "row", flexShrink: 0 },
-  byline: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    columnGap: spacing.unit,
-  },
   noEnd: { paddingRight: 0 },
   rowMenu: {
     marginRight: spacing.unit,

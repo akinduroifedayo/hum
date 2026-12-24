@@ -721,15 +721,17 @@ function screen({
       Fragment: "Fragment",
       ...Object.fromEntries(
         [
+          "ActionButton",
           "ArrangeSheet",
+          "Chip",
           "InfoRow",
           "LoadFailed",
           "Note",
           "OfflineLines",
           "OptionSheet",
-          "QuietLine",
+          "Panel",
           "ReportLibrarySection",
-          "SearchEmpty",
+          "SecondaryAction",
           "Section",
           "Segments",
           "SkeletonRows",
@@ -740,6 +742,7 @@ function screen({
         ].map((name) => [name, stub(name)]),
       ),
     },
+    ["reports/ReportParts.tsx"],
   );
   const props = {
     overview,
@@ -1124,7 +1127,7 @@ describe("the overview on the phone", () => {
     await page.show();
     const drawn = await page.show();
     const actions = (from: Drawn) =>
-      named(from, "Action").map((action) => action.label);
+      named(from, "ActionButton").map((action) => action.label);
     assert.equal(named(drawn, "Measure").length, 3);
     assert.ok(!named(drawn, "Segments").some((s) => s.label === "Records"));
     assert.deepEqual(actions(drawn), ["Views", "Export CSV", "Edit report"]);
@@ -1135,7 +1138,7 @@ describe("the overview on the phone", () => {
 
   const openSheet = async (page: ReturnType<typeof screen>, label: string) => {
     await page.show();
-    const action = named(await page.show(), "Action").find(
+    const action = named(await page.show(), "ActionButton").find(
       (each) => each.label === label,
     );
     call(action?.onPress);
@@ -1165,7 +1168,7 @@ describe("the overview on the phone", () => {
   it("closes Views offline, and a late press opens no sheet on reconnect", async () => {
     const page = screen({ live });
     const { drawn, press } = await openSheet(page, "Views");
-    const exportPress = named(drawn, "Action").find(
+    const exportPress = named(drawn, "ActionButton").find(
       (each) => each.label === "Export CSV",
     )?.onPress;
     assert.equal(named(drawn, "ViewsSheet").length, 1);

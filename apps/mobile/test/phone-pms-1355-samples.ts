@@ -207,7 +207,8 @@ const pageFrame = {
     bar: unknown;
     children: (clearance: number | null) => unknown;
   }) => [p.children(null), p.bar],
-  ActivityLink: (p: { label: string }) => h("Press", { label: p.label }),
+  ActivityLink: (p: { label: string; iconOnly?: boolean }) =>
+    h("Press", { label: p.label, iconOnly: p.iconOnly }),
   BarPrimary: (p: { label: string; spoken?: string }) =>
     h("Press", { label: p.spoken ?? p.label }),
   ActivityPanel: "ActivityPanel",
@@ -454,7 +455,7 @@ const skipping = entryOf(dated(), {
 });
 const noMay = { build: false, skip: false, apply: false, editTolerance: false };
 const route = routeOf(pmRow_());
-const routeOpen = routeOf(pmRow_(), orderRow(), outcomeRow(3001));
+export const routeOpen = routeOf(pmRow_(), orderRow(), outcomeRow(3001));
 
 /** The open work order as the server says it is: late, or nothing. */
 export const lateDetail = {

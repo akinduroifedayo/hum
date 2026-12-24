@@ -71,7 +71,7 @@ import {
   mayPhoneHold,
   phoneHoldReasonIcon,
 } from "./hold-model.ts";
-import { homeRowOf, leadNameOf, syncItemOf } from "./list.ts";
+import { homeRowOf, leadNameOf, planningWords, syncItemOf } from "./list.ts";
 import { MetaLine } from "./MetaLine";
 import { codeOf, metaLine, placeParts, unbroken } from "./model.ts";
 import { OnTheSpotSheet } from "./OnTheSpotSheet";
@@ -874,6 +874,7 @@ function LaterRow({
     ),
     lead && workOrderCopy.leadMeta(lead),
     order.unplanned ? t("mobile.work-orders.list.unplanned") : null,
+    ...planningWords(order, data),
     facts.carried,
     facts.holdText,
     facts.unmet,

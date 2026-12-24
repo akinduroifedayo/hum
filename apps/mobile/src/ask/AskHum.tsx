@@ -15,8 +15,10 @@ import {
   type Role,
   spokenText,
 } from "@hum/session";
-import { disabledOpacity, radius, spacing } from "@hum/tokens";
+import { nativeFontFamilies, radius, spacing } from "@hum/tokens";
 import {
+  Children,
+  Fragment,
   type ReactNode,
   type RefObject,
   useEffect,
@@ -29,6 +31,8 @@ import {
 import {
   AccessibilityInfo,
   AppState,
+  findNodeHandle,
+  type HostInstance,
   type ScrollViewInstance,
   StyleSheet,
   TextInput,
@@ -36,8 +40,9 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { PrimaryButton, TextButton } from "../auth/ui";
-import { inputLook } from "../primitives.ts";
+import { fieldBox, inputLineHeight } from "../auth/look.ts";
+import { TextButton } from "../auth/ui";
+import { ActionButton } from "../shell/action-button";
 import {
   DetentSheet,
   type DetentSheetHandle,
@@ -55,6 +60,7 @@ import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { SkeletonBars } from "../shell/states";
 import { HumText, Press, useShell } from "../shell/ui";
 import { SheetDismiss } from "../sites/ui";
+import { PanelRow } from "../work-orders/blocks";
 import { askApi } from "./api.ts";
 import type { AskedChart } from "./chart-scope.ts";
 import { chartSource } from "./chart-source.ts";
@@ -316,7 +322,9 @@ export function AskHumTrigger({
       state={{ expanded: ask.place === "sheet" }}
       largeContentTitle={platform === "ios" ? label : undefined}
       onPress={() => {
-        if (ask.state.kind === "closed") ask.setTyped("");
+        // Words typed before a first question wait for the next opening.
+        if (ask.state.kind === "closed" && !ask.session.unasked())
+          ask.setTyped("");
         ask.session.open(here);
       }}
       hitSlop={(touchTarget[platform].size - askTriggerSize) / 2}
@@ -348,10 +356,11 @@ export function AskHumTrigger({
 
 /** The minimized conversation, under the header. Draws nothing otherwise. */
 export function AskHumRestore({ ask }: { ask: AskHum }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, type } = useShell();
   if (ask.place !== "strip") return null;
   const ended = ask.state.kind === "closed";
   const text = askRestoreText(ask.state);
+  const color = ended ? colors.textPrimary : colors.link;
   return (
     <Press
       label={ended ? t("mobile.ask.dismissEnded", { message: text }) : text}
@@ -360,20 +369,16 @@ export function AskHumRestore({ ask }: { ask: AskHum }) {
         styles.strip,
         {
           minHeight: touchTarget[platform].size,
-          backgroundColor: ended ? colors.surfaceSubtle : colors.tabCurrentBg,
+          backgroundColor: ended ? colors.surfaceElevated : colors.focusBg,
         },
       ]}
     >
       <AskIcon
         name="ask"
         size={18}
-        color={ended ? colors.textSecondary : colors.tabCurrentFg}
+        color={ended ? colors.textSecondary : color}
       />
-      <HumText
-        type="body"
-        color={ended ? colors.textPrimary : colors.tabCurrentFg}
-        style={styles.fill}
-      >
+      <HumText type="body" text={type.status} color={color} style={styles.fill}>
         {text}
       </HumText>
       {ended ? (
@@ -421,7 +426,7 @@ function AskSheet({
   onOpenOrder,
   onReviewDraft,
 }: Parameters<typeof AskHumPanel>[0]) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   const { session, state } = ask;
   const cited = useCitedJob({
     session,
@@ -433,12 +438,18 @@ function AskSheet({
   const sheet = useRef<DetentSheetHandle>(null);
   const input = useRef<TextInputInstance>(null);
   const scroll = useRef<ScrollViewInstance>(null);
+  const title = useRef<HostInstance>(null);
   const ending = useRef(false);
   const ready = state.kind === "ready" ? state : null;
   const turns = ready?.turns ?? [];
   const switchTo = askSwitchText(state, here);
   const about = chartNote ?? (switchTo === null ? note : null);
 
+  // A message's button goes once it is pressed; the title stays.
+  const toTitle = () => {
+    const node = findNodeHandle(title.current);
+    if (node) AccessibilityInfo.setAccessibilityFocus(node);
+  };
   const startHere = () => {
     cited.drop();
     ask.setTyped("");
@@ -478,14 +489,16 @@ function AskSheet({
       ref={sheet}
       // Each new answer opens it in full; the grabber shrinks it again.
       full={turns.length > 0}
+      background={colors.surface}
       onClose={() => {
         if (ending.current) session.end();
         else session.leave();
       }}
     >
       <SheetInsets top={0}>
-        <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
+        <View style={[styles.fill, { backgroundColor: colors.surface }]}>
           <AskHeader
+            title={title}
             scope={ready ? askScopeText(ready.scope, ready.names) : null}
             onNew={turns.length > 0 ? startOver : null}
             onMinimize={
@@ -532,7 +545,10 @@ function AskSheet({
                   <Message
                     text={askCopy.unverified}
                     action={t("mobile.ask.tryAgain")}
-                    onPress={session.recheck}
+                    onPress={() => {
+                      toTitle();
+                      session.recheck();
+                    }}
                   />
                 ) : null}
                 {state.kind === "closed" && state.ended !== null ? (
@@ -543,11 +559,18 @@ function AskSheet({
                         ? t("mobile.ask.startHere")
                         : null
                     }
-                    onPress={startHere}
+                    onPress={() => {
+                      toTitle();
+                      startHere();
+                    }}
                   />
                 ) : null}
                 {about && ready ? (
-                  <HumText type="body" color={colors.textSecondary}>
+                  <HumText
+                    type="body"
+                    text={type.rowMeta}
+                    color={colors.textSecondary}
+                  >
                     {about}
                   </HumText>
                 ) : null}
@@ -575,9 +598,12 @@ function AskSheet({
                 {turns.length > 0 && unasked.length > 0 ? (
                   <View style={styles.chips}>
                     {unasked.map((starter) => (
-                      <Chip
+                      <ActionButton
                         key={starter.question}
                         label={starter.label}
+                        tone="secondary"
+                        size="list"
+                        style={styles.chip}
                         onPress={() => pick(starter)}
                       />
                     ))}
@@ -593,17 +619,19 @@ function AskSheet({
 }
 
 function AskHeader({
+  title,
   scope,
   onNew,
   onMinimize,
   onEnd,
 }: {
+  title: RefObject<HostInstance | null>;
   scope: string | null;
   onNew: (() => void) | null;
   onMinimize: (() => void) | null;
   onEnd: () => void;
 }) {
-  const { colors, platform, fontScale } = useShell();
+  const { colors, platform, fontScale, type } = useShell();
   const target = touchTarget[platform].size;
   const button = [styles.iconButton, { width: target, height: target }];
   const large = fontScale >= largeTextScale;
@@ -617,7 +645,9 @@ function AskHeader({
     >
       <View style={large ? styles.titleLarge : styles.fill}>
         <HumText
+          ref={title}
           type="title-section"
+          text={type.barButton}
           color={colors.textPrimary}
           accessibilityRole="header"
         >
@@ -626,6 +656,7 @@ function AskHeader({
         {scope ? (
           <HumText
             type="body"
+            text={{ ...type.rowMeta, lineHeight: type.status.lineHeight }}
             color={colors.textSecondary}
             lines={{ normal: 2, large: "wrap" }}
           >
@@ -665,17 +696,41 @@ function Message({
   action: string | null;
   onPress: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   return (
     <View style={styles.group}>
       <View accessibilityLiveRegion="polite">
-        <HumText type="body-large" color={colors.textPrimary}>
+        <HumText type="body-large" text={type.fact} color={colors.textPrimary}>
           {text}
         </HumText>
       </View>
       {action ? (
-        <PrimaryButton tone="secondary" label={action} onPress={onPress} />
+        <ActionButton
+          tone="secondary"
+          size="list"
+          label={action}
+          onPress={onPress}
+        />
       ) : null}
+    </View>
+  );
+}
+
+/** Rows with a line between them and above and below, and no box round them. */
+function Rows({ children }: { children: ReactNode }) {
+  const { colors } = useShell();
+  const line = (
+    <View style={[styles.line, { backgroundColor: colors.hairline }]} />
+  );
+  return (
+    <View style={styles.rows}>
+      {line}
+      {Children.toArray(children).map((row, i) => (
+        <Fragment key={i}>
+          {row}
+          {line}
+        </Fragment>
+      ))}
     </View>
   );
 }
@@ -687,65 +742,41 @@ function Welcome({
   starters: readonly AskStarter[];
   onPick: (starter: AskStarter) => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, type } = useShell();
   return (
     <View style={styles.group}>
-      <HumText type="title-section" color={colors.textPrimary}>
+      <HumText
+        type="title-section"
+        text={{ ...type.barButton, fontSize: 18, lineHeight: 24 }}
+        color={colors.textPrimary}
+      >
         {t("mobile.ask.welcome")}
       </HumText>
-      <View>
+      <Rows>
         {starters.map((starter) => (
-          <Press
+          <PanelRow
             key={starter.question}
             label={starter.label}
             onPress={() => onPick(starter)}
-            style={[
-              styles.row,
-              {
-                minHeight: touchTarget[platform].size,
-                borderBottomColor: colors.hairline,
-              },
-            ]}
           >
             <HumText
               type="body-large"
+              text={{ ...type.fact, fontWeight: "500" }}
               color={colors.textPrimary}
               style={styles.fill}
             >
               {starter.label}
             </HumText>
             <Icon name="chevron-right" size={16} color={colors.textSecondary} />
-          </Press>
+          </PanelRow>
         ))}
-      </View>
+      </Rows>
       {starters.some(({ fills }) => fills) ? (
-        <HumText type="meta" color={colors.textSecondary}>
+        <HumText type="meta" text={type.rowMeta} color={colors.textSecondary}>
           {askCopy.draftHelp}
         </HumText>
       ) : null}
     </View>
-  );
-}
-
-function Chip({ label, onPress }: { label: string; onPress: () => void }) {
-  const { colors, platform } = useShell();
-  return (
-    <Press
-      label={label}
-      onPress={onPress}
-      style={[
-        styles.chip,
-        {
-          minHeight: touchTarget[platform].size,
-          backgroundColor: colors.surface,
-          borderColor: colors.hairlineStrong,
-        },
-      ]}
-    >
-      <HumText type="body" color={colors.textPrimary}>
-        {label}
-      </HumText>
-    </Press>
   );
 }
 
@@ -766,7 +797,7 @@ function Thread({
   onReview: (index: number) => void;
   onReject: (index: number) => void;
 }) {
-  const { colors, reduceMotion } = useShell();
+  const { colors, reduceMotion, type } = useShell();
   const { turns, as_of } = state;
   const placed = useRef(false);
   const last = turns.at(-1);
@@ -777,14 +808,14 @@ function Thread({
   return (
     <>
       {turns.length === MAX_ASK_QUESTIONS ? (
-        <HumText type="meta" color={colors.textSecondary}>
+        <HumText type="meta" text={type.rowMeta} color={colors.textSecondary}>
           {t("mobile.ask.limit", { count: MAX_ASK_QUESTIONS })}
         </HumText>
       ) : null}
       {turns.map(({ question, answer }, index) => (
         <View
           key={`${index}:${question}`}
-          style={styles.group}
+          style={styles.turn}
           onLayout={
             index === turns.length - 1
               ? (e) => {
@@ -799,11 +830,10 @@ function Thread({
               : undefined
           }
         >
-          <View
-            style={[styles.bubble, { backgroundColor: colors.tabCurrentBg }]}
-          >
+          <View style={[styles.asked, { backgroundColor: colors.focusBg }]}>
             <HumText
               type="body-large"
+              text={type.fact}
               color={colors.textPrimary}
               accessibilityLabel={spokenText(
                 t("mobile.ask.youAsked", { question }),
@@ -812,7 +842,11 @@ function Thread({
               {question}
             </HumText>
           </View>
-          <HumText type="body-large" color={colors.textPrimary}>
+          <HumText
+            type="body-large"
+            text={type.fact}
+            color={colors.textPrimary}
+          >
             {askAnswerText(answer, as_of, timeZone)}
           </HumText>
           <AnswerDetail
@@ -841,39 +875,45 @@ function AnswerDetail({
   onReview: () => void;
   onReject: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   const [all, setAll] = useState(false);
   if (answer.kind === "draft")
     return (
-      <View
-        style={[
-          styles.draft,
-          { backgroundColor: colors.surface, borderColor: colors.hairline },
-        ]}
-      >
-        <HumText type="title-section" color={colors.textPrimary}>
+      <View style={[styles.draft, { borderColor: colors.hairline }]}>
+        <HumText
+          type="title-section"
+          text={type.rowTitle}
+          color={colors.textPrimary}
+        >
           {answer.draft.title}
         </HumText>
-        <PrimaryButton
+        <ActionButton
           tone="secondary"
+          size="list"
           label={t("mobile.ask.review")}
           onPress={onReview}
         />
-        <TextButton label={t("mobile.ask.reject")} onPress={onReject} />
+        <TextButton
+          label={t("mobile.ask.reject")}
+          align="stretch"
+          onPress={onReject}
+        />
       </View>
     );
   if (answer.kind !== "jobs" || answer.orders.length === 0) return null;
   const shown = all ? answer.orders : answer.orders.slice(0, ASK_ROWS);
   return (
     <View>
-      {shown.map((order) => (
-        <JobRow
-          key={order.id}
-          order={order}
-          waiting={waiting?.id === order.id ? waiting : null}
-          onOpen={() => onOpen(order.id)}
-        />
-      ))}
+      <Rows>
+        {shown.map((order) => (
+          <JobRow
+            key={order.id}
+            order={order}
+            waiting={waiting?.id === order.id ? waiting : null}
+            onOpen={() => onOpen(order.id)}
+          />
+        ))}
+      </Rows>
       {answer.orders.length > ASK_ROWS ? (
         <TextButton
           align="start"
@@ -898,7 +938,7 @@ function JobRow({
   waiting: CitedWait | null;
   onOpen: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, type } = useShell();
   const facts = backlogOrderFacts(order).join(" · ");
   const note = waiting
     ? t(waiting.late ? "mobile.ask.jobLate" : "mobile.ask.gettingJob")
@@ -906,39 +946,37 @@ function JobRow({
   useEffect(() => {
     if (note) AccessibilityInfo.announceForAccessibility(spokenText(note));
   }, [note]);
+  const quiet = {
+    type: "meta" as const,
+    text: type.rowMeta,
+    color: colors.textSecondary,
+  };
   return (
-    <Press
+    <PanelRow
       label={[order.title, order.code, facts, note].filter(Boolean).join(" · ")}
       hint={t("mobile.ask.openHint")}
       onPress={onOpen}
-      style={[
-        styles.row,
-        {
-          minHeight: touchTarget[platform].size,
-          borderBottomColor: colors.hairline,
-        },
-      ]}
     >
       <View style={styles.fill}>
-        <HumText type="body-large" color={colors.textPrimary}>
+        <HumText
+          type="body-large"
+          text={type.checkTitle}
+          color={colors.textPrimary}
+        >
           {order.title}
         </HumText>
-        {order.code ? (
-          <HumText type="meta" mono color={colors.focus}>
-            {order.code}
-          </HumText>
-        ) : null}
-        <HumText type="meta" color={colors.textSecondary}>
-          {facts}
+        <HumText {...quiet}>
+          {order.code ? (
+            <HumText {...quiet} text={{ ...type.rowMeta, fontSize: 13 }} mono>
+              {order.code}
+            </HumText>
+          ) : null}
+          {order.code ? ` · ${facts}` : facts}
         </HumText>
-        {note ? (
-          <HumText type="meta" color={colors.textSecondary}>
-            {note}
-          </HumText>
-        ) : null}
+        {note ? <HumText {...quiet}>{note}</HumText> : null}
       </View>
       <Icon name="chevron-right" size={16} color={colors.textSecondary} />
-    </Press>
+    </PanelRow>
   );
 }
 
@@ -955,19 +993,18 @@ function Composer({
   onType: (text: string) => void;
   onSend: (question: string) => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, type } = useShell();
   const [focused, setFocused] = useState(false);
-  const look = inputLook(colors, "default");
   const target = touchTarget[platform].size;
   const sends = ready && typed.trim() !== "";
+  const box = fieldBox(colors, platform, { focused });
   return (
     <View
       style={[
         styles.composer,
-        {
-          backgroundColor: look.backgroundColor,
-          borderColor: focused ? colors.focus : look.borderColor,
-        },
+        box,
+        // Less its outline, so the thicker one in use moves nothing.
+        { padding: spacing.unit + 1 - box.borderWidth },
       ]}
     >
       <TextInput
@@ -987,7 +1024,17 @@ function Composer({
         }}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
-        style={[styles.input, { minHeight: target, color: colors.textPrimary }]}
+        style={[
+          styles.input,
+          {
+            minHeight: target,
+            paddingVertical: (target - type.fact.lineHeight) / 2,
+            fontFamily: nativeFontFamilies.sans,
+            fontSize: type.fact.fontSize,
+            lineHeight: inputLineHeight({ platform, wraps: true }),
+            color: colors.textPrimary,
+          },
+        ]}
       />
       <Press
         label={t("mobile.ask.send")}
@@ -998,12 +1045,16 @@ function Composer({
             width: target,
             height: target,
             borderRadius: radius.md,
-            backgroundColor: colors.ctaPrimaryBg,
-            opacity: sends ? 1 : disabledOpacity,
+            backgroundColor: sends
+              ? colors.ctaPrimaryBg
+              : colors.surfaceElevated,
           },
         ]}
       >
-        <AskIcon name="send" color={colors.ctaPrimaryFg} />
+        <AskIcon
+          name="send"
+          color={sends ? colors.ctaPrimaryFg : colors.textSecondary}
+        />
       </Press>
     </View>
   );
@@ -1038,34 +1089,24 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: screenMargin,
     paddingBottom: spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: 1,
   },
   headerLarge: { flexWrap: "wrap" },
   titleLarge: { width: "100%" },
   iconButton: { alignItems: "center", justifyContent: "center" },
   body: {
-    gap: spacing.xl,
+    gap: spacing["2xl"],
     paddingHorizontal: screenMargin,
     paddingTop: spacing.lg,
   },
   group: { gap: spacing.md },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    paddingVertical: spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
+  // A pressed row's fill reaches the sheet's edges; its lines keep the margins.
+  rows: { marginHorizontal: -screenMargin },
+  line: { height: 1, marginHorizontal: screenMargin },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
-  chip: {
-    justifyContent: "center",
-    maxWidth: "100%",
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderWidth: 1,
-    borderRadius: radius.action,
-  },
-  bubble: {
+  chip: { maxWidth: "100%" },
+  turn: { gap: spacing.lg },
+  asked: {
     alignSelf: "flex-end",
     maxWidth: "85%",
     paddingHorizontal: spacing.md,
@@ -1075,23 +1116,18 @@ const styles = StyleSheet.create({
   draft: {
     gap: spacing.sm,
     padding: spacing.lg,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
     borderRadius: radius.action,
   },
   composer: {
     flexDirection: "row",
     alignItems: "flex-end",
     gap: spacing.sm,
-    padding: spacing.unit,
-    borderWidth: 1,
-    borderRadius: radius.action,
   },
   input: {
     flex: 1,
     maxHeight: 120,
-    fontSize: 16,
     paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.md,
     textAlignVertical: "center",
   },
 });

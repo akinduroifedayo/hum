@@ -5,7 +5,13 @@ import * as notifications from "../src/inbox/notifications.ts";
 import * as swipe from "../src/inbox/swipe-read.ts";
 import * as gestures from "../src/shell/gestures.ts";
 import * as states from "../src/shell/states-model.ts";
-import { type Look, platforms, stage, styleOf } from "./draw-part.ts";
+import {
+  type Look,
+  type Part,
+  platforms,
+  stage,
+  styleOf,
+} from "./draw-part.ts";
 import { emptyInbox, NOW, phone, ZONE } from "./inbox-1352.ts";
 import {
   button,
@@ -232,11 +238,11 @@ describe("the Inbox tab on a phone", () => {
       const drawn = open({}, {}, look).show();
       set(words(drawn, "Boiler low water trip"), "16/22", "600");
       set(words(drawn, "Fan belt"), "16/22", "400");
-      const word = texts(drawn).filter((p) => said(p) === "Unread ·");
-      assert.deepEqual(
-        word.map((p) => styleOf(p).fontWeight),
-        ["600"],
-      );
+      const byline = words(drawn, "Unread · Ola Berg, Planner · 14:10");
+      const [word] = byline.props.children as Part[];
+      assert.ok(word);
+      assert.equal(said(word), "Unread");
+      assert.equal(styleOf(word).fontWeight, "600");
       for (const label of [unreadRow, readRow]) {
         const icons = drawn.parts.filter(
           (p) =>

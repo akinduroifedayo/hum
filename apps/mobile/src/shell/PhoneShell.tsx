@@ -254,7 +254,7 @@ import {
 } from "./layout.ts";
 import { HumMarkTile } from "./mark";
 import { BarPill, BarText } from "./parts";
-import { useKeyboardShown } from "./pinned-bar";
+import { BarInPlaceOfTabs, useKeyboardShown } from "./pinned-bar";
 import {
   closePmAt,
   openPmFrom,
@@ -1418,6 +1418,7 @@ function Frame({
   const homeSiteRank = useSiteRank(phoneHome);
   const homeEditing = useHomeEditing(phoneHome);
   const [saveBarHeight, setSaveBarHeight] = useState(0);
+  const [requestBar, setRequestBar] = useState(0);
   const homeScroll = useRef(0);
   const [homeLeft, setHomeLeft] = useState<HomeLeft | null>(null);
   // Held by its Home, so another site, role or sign-in closes the page.
@@ -2251,6 +2252,10 @@ function Frame({
   const messagesBottom = ios
     ? (saveBar || barHeight + bottomInset) + spacing.md
     : fabBottom + saveBar + (floatingAdd ? fabSize + spacing.lg : 0);
+  // An open request's own bar stands where the tabs were.
+  const noticesBottom = inboxRequest
+    ? (requestBar || bottomInset) + (ios ? spacing.md : spacing.lg)
+    : messagesBottom;
   const pageEnd = pageEndOf({
     platform,
     floating: messagesBottom,
@@ -2259,8 +2264,8 @@ function Frame({
     safeBottom,
   });
   useEffect(() => {
-    if (!ios) onExportNoticeBottom?.(messagesBottom);
-  }, [ios, messagesBottom, onExportNoticeBottom]);
+    if (!ios) onExportNoticeBottom?.(noticesBottom);
+  }, [ios, noticesBottom, onExportNoticeBottom]);
 
   const large = fontScale >= largeTextScale;
   const addFade = addFadeOf({
@@ -3281,7 +3286,9 @@ function Frame({
               />
               {askParts?.strip}
             </View>
-            <KeyboardRoom key={inboxId}>{inboxTab}</KeyboardRoom>
+            <BarInPlaceOfTabs.Provider value={setRequestBar}>
+              <KeyboardRoom key={inboxId}>{inboxTab}</KeyboardRoom>
+            </BarInPlaceOfTabs.Provider>
           </>
         ) : (
           <>
@@ -3331,7 +3338,9 @@ function Frame({
               // view for React Native's responder, so with "never" the first
               // tap on the sheet only put the keyboard away (#930).
               keyboardShouldPersistTaps="handled"
-              automaticallyAdjustKeyboardInsets={tab === "reports"}
+              automaticallyAdjustKeyboardInsets={
+                tab === "reports" || inboxDetail
+              }
               contentOffset={
                 tab === "home" ? homeOffset(homeLeft, site.id) : undefined
               }
@@ -3931,7 +3940,7 @@ function Frame({
       <View
         style={[
           styles.messages,
-          { bottom: rootHidden ? safeBottom + spacing.lg : messagesBottom },
+          { bottom: rootHidden ? safeBottom + spacing.lg : noticesBottom },
         ]}
       >
         {error && !workFailed ? (

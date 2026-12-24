@@ -17,7 +17,7 @@ import {
   workTypes,
 } from "@hum/session";
 import { iconSize, phoneSizes, radius, spacing } from "@hum/tokens";
-import { type ReactNode, type Ref, useRef, useState } from "react";
+import { type ReactNode, type Ref, useContext, useRef, useState } from "react";
 import {
   ScrollView,
   type ScrollViewInstance,
@@ -44,7 +44,11 @@ import { ActionButton } from "../shell/action-button";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { largeTextScale, screenMargin } from "../shell/layout.ts";
-import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
+import {
+  BarInPlaceOfTabs,
+  PinnedActionBar,
+  PinnedBarScope,
+} from "../shell/pinned-bar";
 import { HumText, LargeTitle, Press, useShell } from "../shell/ui";
 import { ListRow, Panel, PanelRow } from "../work-orders/blocks";
 import { PlaceRow } from "../work-orders/RecordTop";
@@ -760,9 +764,10 @@ function Page({
   children: ReactNode;
 }) {
   const bottomInset = useBottomInset();
+  const onBarHeight = useContext(BarInPlaceOfTabs);
   const height = useRef(0);
   return (
-    <PinnedBarScope bar={bar}>
+    <PinnedBarScope bar={bar} onBarHeight={onBarHeight}>
       {(clearance) => (
         <ScrollView
           ref={scroll}
