@@ -15,10 +15,10 @@ export interface CheckboxGlyphState {
  *
  * Hum's look: an empty box is the sheet fill with a 1px `--border-control`
  * edge (`--text-secondary` on hover, `--signal-redline` when invalid). A
- * ticked or mixed box is an Ink fill (`--text-primary`, never a blue
- * accent) with Hum's `check` or `minus` glyph in the sheet colour, drawn at
- * once: BoardUI's gradient, drop shadow, stroke-draw tick and colour fades
- * are out (no drawn tick animation, 100+ a day).
+ * ticked or mixed box is filled blue (`--link-fg`) with Hum's `check` or
+ * `minus` glyph in the sheet colour, drawn at once: BoardUI's gradient, drop
+ * shadow, stroke-draw tick and colour fades are out (no drawn tick
+ * animation, 100+ a day).
  *
  * Hover, press and focus come from the nearest `group/checkbox` ancestor (the
  * Checkbox's label), so the proof page can hold them still; selected, mixed
@@ -43,7 +43,7 @@ export function CheckboxGlyph({
         "group-ui-press/checkbox:shadow-[inset_0_0_0_999px_var(--border-hairline)]",
         "group-ui-focus/checkbox:ui-focus-ring",
         isMarked
-          ? "border-text-primary bg-text-primary text-sheet"
+          ? "border-link bg-link text-sheet"
           : cx(
               "bg-background-primary-default",
               isInvalid

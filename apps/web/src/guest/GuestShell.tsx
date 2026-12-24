@@ -41,6 +41,7 @@ import { useLayout, useNav } from "../shell/Shell.tsx";
 import { LoadFailed, OfflineNote } from "../shell/States.tsx";
 import { StatusBar } from "../shell/StatusBar.tsx";
 import { Toast, type ToastMessage } from "../shell/Toast.tsx";
+import { ToastRegion } from "../shell/ToastRegion.tsx";
 import { statesCopy } from "../states-copy.ts";
 import {
   CloseOutEditor,
@@ -182,6 +183,7 @@ export function GuestShell({
         </div>
       </main>
       {nav === "bar" ? null : statusBar}
+      <ToastRegion />
       <Toast message={toast} onDone={() => setToast(null)} />
     </div>
   );

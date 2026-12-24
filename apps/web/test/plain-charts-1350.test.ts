@@ -344,6 +344,30 @@ describe("PlainTrend", () => {
     );
     assert.equal(draw(1, { height: 0 }), "<g></g>");
   });
+  it("hangs an amount below zero from the zero line", () => {
+    // Recharts gives the column's end as y, and a height below zero.
+    const shape = columnShape("teal", 1, { above: () => "-15" });
+    const draw = (originalDataIndex: number) =>
+      markup(
+        shape({
+          x: 10,
+          y: 150,
+          width: 12,
+          height: -30,
+          fill: "teal",
+          originalDataIndex,
+        } as never),
+      );
+    assert.match(
+      draw(0),
+      /^<g><rect x="10" y="120" width="12" height="30" fill="teal"/,
+    );
+    assert.match(
+      draw(1),
+      /^<g><rect x="10.75" y="120.75" width="10.5" height="28.5" fill="none"/,
+    );
+    assert.match(draw(0), /<text[^>]* y="115"/);
+  });
 
   it("keeps wide-spaced columns 38px and beside their neighbour", () => {
     const slot = { x: 100, y: 20, width: 90, height: 30, fill: "teal" };

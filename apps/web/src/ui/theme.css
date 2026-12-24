@@ -68,8 +68,8 @@
   --color-signal-focus: var(--signal-focus);
   --color-signal-focus-bg: var(--signal-focus-bg);
 
-  /* BoardUI's names, on Hum tokens. Selected and on states are Ink
-     (`--text-primary`), not a blue accent (DESIGN.md theme map). */
+  /* BoardUI's names, on Hum tokens. Selected and on states are blue
+     (`--link-fg`), as DESIGN.md's ticks, radios and switches. */
   --color-text-primary: var(--text-primary);
   --color-text-secondary: var(--text-secondary);
   --color-text-tertiary: var(--text-muted);
@@ -95,7 +95,7 @@
   --color-badge-neutral-background: var(--bg-tray);
   --color-segmented-control-background: var(--bg-tray);
   --color-segmented-control-selected-background: var(--ui-raised);
-  --color-control-indicator-background: var(--text-primary);
+  --color-control-indicator-background: var(--link-fg);
   /* The tab underline: a named Violet Rule exception (DESIGN.md, Pass 2). */
   --color-tab-current: var(--tab-current-fg);
   --color-border-button-default: var(--border-strong);
@@ -193,7 +193,9 @@
 @utility ui-focus-ring {
   outline: var(--focus-width) solid var(--focus-ring);
   outline-offset: 2px;
-  box-shadow: 0 0 0 2px var(--focus-ring-gap);
+  box-shadow:
+    inset 0 0 0 999px var(--btn-shade, transparent),
+    0 0 0 2px var(--focus-ring-gap);
 }
 /* The same ring drawn inside the edge, for menu rows (#870). */
 @utility ui-focus-ring-inset {
@@ -207,8 +209,20 @@
 @utility bg-button-primary {
   background-color: var(--btn-primary-bg);
   color: var(--btn-primary-fg);
+}
+/* The shade over a button's own fill: hover, then one step stronger while held
+   (DESIGN.md › Core Primitives, Pressed shade). Danger has its own reds. */
+@utility button-shade {
+  box-shadow: inset 0 0 0 999px var(--btn-shade, transparent);
   &:is([data-hovered], [data-force~="hover"] *) {
-    box-shadow: inset 0 0 0 999px var(--btn-primary-hover-overlay);
+    --btn-shade: var(--btn-primary-hover-overlay);
+  }
+  &:is(:active, [data-pressed], [data-force~="pressed"] *):not(
+      :disabled,
+      [aria-disabled="true"],
+      [data-pending]
+    ) {
+    --btn-shade: var(--btn-primary-press-overlay);
   }
 }
 @utility bg-button-danger {

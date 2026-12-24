@@ -6,6 +6,7 @@ import { requestsCopy as words } from "../requests-copy.ts";
 import { shownPath } from "../requests-model.ts";
 import { HumMark } from "../shell/HumMark.tsx";
 import { Icon } from "../shell/Icon.tsx";
+import { ToastRegion } from "../shell/ToastRegion.tsx";
 
 export function Frame({
   site,
@@ -36,6 +37,7 @@ export function Frame({
         ) : null}
       </header>
       <main className="req-main">{children}</main>
+      <ToastRegion />
     </div>
   );
 }

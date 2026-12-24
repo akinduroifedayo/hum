@@ -334,6 +334,27 @@ describe("the words on an author's plot", () => {
     ]);
   });
 
+  it("puts an amount below zero under its column, or over the zero line", () => {
+    const at = (value: number) => {
+      const plot = draw({
+        series: [series({ mark: "bar", unit: "work_orders", values: [value] })],
+        places: ["A"],
+        values: true,
+      });
+      const zero = 120;
+      const { labels } = plotLabels(plot, {
+        ...scales(1),
+        up: (_, amount) => zero - amount * 2,
+      });
+      return labels.map(({ box }) => [box.y, box.y + box.height]);
+    };
+    // The column runs from 120 to 160, in a plot that ends at 220.
+    assert.deepEqual(at(-20), [[164, 180]]);
+    // To 216: no room under it.
+    assert.deepEqual(at(-48), [[101, 117]]);
+    assert.deepEqual(at(20), [[61, 77]]);
+  });
+
   it("names stacked parts beside the last column once colours repeat", () => {
     const part = (label: string, at: number, value: number) =>
       series({

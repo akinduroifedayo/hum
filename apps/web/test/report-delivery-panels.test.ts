@@ -62,7 +62,7 @@ registerHooks({
 
 const { createElement } = createRequire(import.meta.url)("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { Toast, toastFor } = await import("../src/shell/Toast.tsx");
+const { ToastCard, toastFor } = await import("../src/shell/Toast.tsx");
 const { DeliveryStatus } = await import(
   "../src/reports/delivery/DeliveryStatus.tsx"
 );
@@ -368,13 +368,21 @@ describe("the report header", () => {
     const action = { label: "Open preview", run: () => {} };
     const scoped = { id: 1, text: "PDF ready", access: from, action };
     const global = { id: 2, text: "Settings saved" };
-    const render = (message: Parameters<typeof toastFor>[0], access: string) =>
-      renderToStaticMarkup(
-        createElement(Toast, {
-          message: toastFor(message, access),
-          onDone: () => {},
-        }),
-      );
+    const render = (
+      message: Parameters<typeof toastFor>[0],
+      access: string,
+    ) => {
+      const shown = toastFor(message, access);
+      return shown
+        ? renderToStaticMarkup(
+            createElement(ToastCard, {
+              message: shown,
+              clock: { current: null },
+              onDone: () => {},
+            }),
+          )
+        : "";
+    };
 
     const ready = render(scoped, from);
     assert.match(ready, /PDF ready/);

@@ -4,6 +4,7 @@ import type { AgentProposalView, SiteRequest } from "@hum/session";
 import { buildTree } from "@hum/session";
 import { parseConflictsView } from "../src/conflicts-api.ts";
 import { conflictsCopy as copy } from "../src/conflicts-copy.ts";
+import { triageCopy } from "../src/triage-copy.ts";
 import {
   button,
   type Drawn,
@@ -34,8 +35,12 @@ const noop = () => {};
 const never = () => new Promise(noop);
 const press = () => ({ preventDefault: noop });
 
-const page = globalThis as { document?: unknown };
+const page = globalThis as {
+  document?: unknown;
+  requestAnimationFrame?: unknown;
+};
 before(() => {
+  page.requestAnimationFrame = (run: () => void) => setImmediate(run);
   page.document = {
     visibilityState: "visible",
     addEventListener: noop,
@@ -45,6 +50,7 @@ before(() => {
 afterEach(unmountAll);
 after(() => {
   delete page.document;
+  delete page.requestAnimationFrame;
 });
 
 /** Lets every answer already given land. */
@@ -166,6 +172,14 @@ const said = (tree: unknown) =>
     .filter((element) => nameOf(element) === "SaveProblem")
     .map((element) => element.props.text ?? null);
 
+/** The line in place of the buttons: who else can decide. */
+const waitingLine = (tree: unknown): string => {
+  const line = elements(tree).find((e) => e.props.className === "ap-line");
+  const text = elements(line).find((e) => typeof e.props.children === "string");
+  assert.ok(text);
+  return text.props.children;
+};
+
 const REFUSED: Answer = { outcome: "refused", reason: "invalid" };
 
 for (const [why, answer, says] of [
@@ -286,7 +300,7 @@ const proposal: AgentProposalView = {
   created_at: "2026-12-09T08:12:00.000Z",
   may_decide: true,
   needs: { roles: ["Planner"], site_code: "D02" },
-  waits_for: { names: [], more: 0 },
+  waits_for: { names: ["Pia Planner"], more: 0 },
   state: "waiting",
   final: false,
   decided: null,
@@ -300,18 +314,28 @@ const proposal: AgentProposalView = {
 const queued = { ...proposal, fields: ["scheduled_day"] };
 
 describe("an agent proposal Hum couldn't save", () => {
-  const open = async (error = "no_connection") => {
+  /** `after` is what a new read of the proposal gives, or null if refused too. */
+  const open = async (
+    error = "no_connection",
+    after: AgentProposalView | null = proposal,
+  ) => {
+    let now: AgentProposalView | null = proposal;
     const failed = { ok: false, error: { error } };
     const asked: unknown[][] = [];
     const toasts: string[] = [];
     const answer = async (...args: unknown[]) => {
       asked.push(args);
+      now = after;
       return failed;
     };
-    const mounted = mount(AgentProposalsInbox as Drawn["type"], {
+    const inbox = {
       api: {
-        queue: async () => ({ ok: true, value: { proposals: [queued] } }),
-        detail: async () => ({ ok: true, value: { proposal, activity: [] } }),
+        queue: async () => ({
+          ok: true,
+          value: { proposals: now ? [queued] : [] },
+        }),
+        detail: async () =>
+          now ? { ok: true, value: { proposal: now, activity: [] } } : failed,
         confirm: answer,
         reject: answer,
         undo: never,
@@ -325,15 +349,22 @@ describe("an agent proposal Hum couldn't save", () => {
       notify: (text: string) => toasts.push(text),
       onOpenRecord: noop,
       onCountsChanged: noop,
-    });
+    };
+    const mounted = mount(AgentProposalsInbox as Drawn["type"], inbox);
     mounted.tree();
     await settle();
     mounted.tree();
     await settle();
     const props = () => one(mounted.tree(), "ProposalBlock").props;
     const block = mount(one(mounted.tree(), "ProposalBlock").type, props());
-    return { asked, toasts, block, props };
+    const goOffline = () => {
+      mounted.update({ ...inbox, online: false });
+      block.update(props());
+    };
+    return { asked, toasts, mounted, block, props, goOffline };
   };
+  const formOpen = (tree: unknown) =>
+    elements(tree).some((e) => nameOf(e) === "RejectProposalDialog");
 
   it("keeps an edited value typed after Save and confirm", async () => {
     const { asked, toasts, block, props } = await open();
@@ -373,16 +404,243 @@ describe("an agent proposal Hum couldn't save", () => {
     assert.equal(props().problem, proposalsCopy.rejectFailed);
     assert.deepEqual(toasts, []);
   });
+
+  it("says why in the open form when the connection drops first", async () => {
+    const { asked, block, props, goOffline } = await open();
+    const { proposalsCopy } = await import("../src/agent-proposals-copy.ts");
+    button(block.tree(), proposalsCopy.reject).props.onClick();
+    goOffline();
+    await rejectKeepsReason(one(block.tree(), "RejectProposalDialog"), () => {
+      block.update(props());
+      return one(block.tree(), "RejectProposalDialog").props;
+    });
+    assert.deepEqual(asked, []);
+    const dialog = one(block.tree(), "RejectProposalDialog").props;
+    assert.match(dialog.unsaved, /connection/i);
+    // With the form away, the note in place of the buttons says it once, and
+    // it goes when the connection is back.
+    dialog.onClose();
+    assert.deepEqual(said(block.tree()), [null]);
+    block.update({ ...props(), online: true });
+    assert.deepEqual(said(block.tree()), [null]);
+  });
+
+  const readAfter: [string, AgentProposalView | null][] = [
+    [
+      "and a new read says so",
+      {
+        ...proposal,
+        may_decide: false,
+        waits_for: { names: ["Lena Okafor"], more: 0 },
+      },
+    ],
+    ["nor read it", null],
+  ];
+  for (const [what, after] of readAfter)
+    it(`closes the form and says why once the person may not decide, ${what}`, async () => {
+      const { block, props } = await open("role_refused", after);
+      const { proposalsCopy } = await import("../src/agent-proposals-copy.ts");
+      button(block.tree(), proposalsCopy.reject).props.onClick();
+      const dialog = one(block.tree(), "RejectProposalDialog").props;
+      assert.equal(await dialog.onReject("Wrong machine"), false);
+      await settle();
+      block.update(props());
+      assert.equal(formOpen(block.tree()), false);
+      assert.deepEqual(said(block.tree()), [proposalsCopy.roleRefused]);
+      // Read before their roles changed, the names could include their own.
+      assert.doesNotMatch(waitingLine(block.tree()), /Pia Planner/);
+      assert.equal(
+        elements(block.tree()).some((e) => e.props.className === "ap-foot"),
+        false,
+      );
+      // Allowed again, the form the person left behind stays away.
+      block.update({ ...props(), view: proposal });
+      assert.equal(formOpen(block.tree()), false);
+    });
+
+  it("takes a proposal that's gone off the list, and says it wasn't rejected", async () => {
+    const { toasts, mounted, block } = await open("not_found", null);
+    const { proposalsCopy } = await import("../src/agent-proposals-copy.ts");
+    button(block.tree(), proposalsCopy.reject).props.onClick();
+    const dialog = one(block.tree(), "RejectProposalDialog").props;
+    assert.equal(await dialog.onReject("Wrong machine"), false);
+    await settle();
+    assert.equal(
+      elements(mounted.tree()).some((e) => nameOf(e) === "ProposalBlock"),
+      false,
+    );
+    assert.deepEqual(toasts, [proposalsCopy.gone]);
+  });
+});
+
+describe("an agent proposal answered late", () => {
+  const other: AgentProposalView = {
+    ...proposal,
+    id: "00000000-0000-4000-8000-0000000000a2",
+    record: {
+      id: "00000000-0000-4000-8000-000000000043",
+      code: "WO-1043",
+      title: "Clean filter",
+      status: "planned",
+    },
+    created_at: "2026-12-09T09:12:00.000Z",
+  };
+
+  /** Two proposals wait; the first is confirmed, and `land` gives the answer. */
+  const confirmFirst = async () => {
+    const { proposalsCopy } = await import("../src/agent-proposals-copy.ts");
+    const toasts: string[] = [];
+    const reads: string[] = [];
+    let answer: (answer: unknown) => void = noop;
+    let hold: (() => void)[] | null = null;
+    const later = () =>
+      new Promise((done) => {
+        answer = done;
+      });
+    const mounted = mount(AgentProposalsInbox as Drawn["type"], {
+      api: {
+        queue: async () => ({
+          ok: true,
+          value: {
+            proposals: [queued, { ...other, fields: ["scheduled_day"] }],
+          },
+        }),
+        detail: async (id: string) => {
+          reads.push(id);
+          if (hold) await new Promise<void>((done) => hold?.push(done));
+          return {
+            ok: true,
+            value: {
+              proposal: id === other.id ? other : proposal,
+              activity: [],
+            },
+          };
+        },
+        confirm: later,
+        reject: later,
+        undo: async () => ({ ok: false, error: { error: "not_found" } }),
+        holdUndo: never,
+      },
+      siteId: SITE,
+      siteName: "North plant",
+      timeZone: "America/Chicago",
+      layout: "wide",
+      online: true,
+      segments: null,
+      notify: (text: string) => toasts.push(text),
+      onOpenRecord: noop,
+      onCountsChanged: noop,
+    });
+    const drain = async () => {
+      mounted.tree();
+      await settle();
+      mounted.tree();
+      await settle();
+    };
+    await drain();
+    const props = () => one(mounted.tree(), "ProposalBlock").props;
+    assert.equal(props().view.id, proposal.id);
+    const block = mount(one(mounted.tree(), "ProposalBlock").type, props());
+    button(block.tree(), proposalsCopy.confirm).props.onClick();
+    return {
+      proposalsCopy,
+      toasts,
+      reads,
+      mounted,
+      props,
+      openOther: async () => {
+        elements(mounted.tree())
+          .find((e) => e.props["data-row-id"] === other.id)
+          ?.props.onClick();
+        await drain();
+      },
+      /** From here on, a read of a proposal waits until it is let go. */
+      holdReads: () => {
+        const held: (() => void)[] = [];
+        hold = held;
+        return async () => {
+          hold = null;
+          for (const done of held) done();
+          await drain();
+        };
+      },
+      land: async (with_: unknown) => {
+        answer(with_);
+        await settle();
+        await settle();
+      },
+    };
+  };
+  const refusal = (error: string) => ({ ok: false, error: { error } });
+  const notSaved =
+    "WO-1042: Hum didn’t save your choice on Plant Copilot’s proposal. If it’s still waiting, try again.";
+
+  for (const [error, says] of [
+    ["internal", notSaved],
+    ["no_connection", notSaved],
+    [
+      "not_found",
+      "WO-1042: Plant Copilot’s proposal isn’t here any more, so nothing was saved.",
+    ],
+  ] as const) {
+    it(`names the proposal a late ${error} is about, and leaves the open one alone`, async () => {
+      const { toasts, props, openOther, land } = await confirmFirst();
+      await openOther();
+      await land(refusal(error));
+      assert.deepEqual(toasts, [says]);
+      assert.equal(props().view.id, other.id);
+      assert.equal(props().problem, null);
+    });
+
+    it(`says a ${error} in a toast when the page is gone before the answer`, async () => {
+      const { toasts, land } = await confirmFirst();
+      unmountAll();
+      await land(refusal(error));
+      assert.deepEqual(toasts, [says]);
+    });
+  }
+
+  it("lets the open proposal finish loading after a late refusal", async () => {
+    const { reads, props, openOther, holdReads, land } = await confirmFirst();
+    const release = holdReads();
+    await openOther();
+    const asked = reads.length;
+    await land(refusal("role_refused"));
+    assert.equal(reads.length, asked);
+    await release();
+    assert.equal(props().view.id, other.id);
+    assert.equal(props().view.may_decide, true);
+  });
+
+  it("leaves the open proposal alone when a late decision is saved", async () => {
+    const { mounted, props, openOther, land } = await confirmFirst();
+    await openOther();
+    await land({ ok: true, value: { proposal } });
+    assert.equal(props().view.id, other.id);
+    assert.equal(
+      elements(mounted.tree()).some(
+        (e) => e.props["data-row-id"] === proposal.id,
+      ),
+      false,
+    );
+  });
 });
 
 describe("an agent proposal on its record's page", () => {
-  it("keeps a failed Reject open, with why inside it", async () => {
-    const { proposalsCopy } = await import("../src/agent-proposals-copy.ts");
+  const onRecord = async (error: string, online = true) => {
     const toasts: string[] = [];
-    const mounted = mount(RecordProposals as Drawn["type"], {
+    let asks = 0;
+    const page = {
       api: {
-        onRecord: async () => ({ ok: true, value: { proposals: [proposal] } }),
-        reject: async () => ({ ok: false, error: { error: "internal" } }),
+        // Once refused, the person can't read the record's proposals either.
+        onRecord: async () =>
+          asks === 0
+            ? { ok: true, value: { proposals: [proposal] } }
+            : { ok: false, error: { error: "not_found" } },
+        reject: async () => {
+          asks++;
+          return { ok: false, error: { error } };
+        },
       },
       target: "work_order",
       recordId: proposal.record?.id,
@@ -394,18 +652,92 @@ describe("an agent proposal on its record's page", () => {
       notify: (text: string) => toasts.push(text),
       onChanged: noop,
       onOpenSource: noop,
-    });
+    };
+    const { proposalsCopy } = await import("../src/agent-proposals-copy.ts");
+    const mounted = mount(RecordProposals as Drawn["type"], page);
     mounted.tree();
     await settle();
     const props = () => one(mounted.tree(), "ProposalBlock").props;
     const block = mount(one(mounted.tree(), "ProposalBlock").type, props());
     button(block.tree(), proposalsCopy.reject).props.onClick();
-    await rejectKeepsReason(one(block.tree(), "RejectProposalDialog"), () => {
+    mounted.update({ ...page, online });
+    block.update(props());
+    const dialog = one(block.tree(), "RejectProposalDialog");
+    return {
+      proposalsCopy,
+      toasts,
+      mounted,
+      props,
+      block,
+      dialog,
+      asks: () => asks,
+    };
+  };
+
+  it("keeps a failed Reject open, with why inside it", async () => {
+    const { proposalsCopy, toasts, props, block, dialog } =
+      await onRecord("internal");
+    await rejectKeepsReason(dialog, () => {
       block.update(props());
       return one(block.tree(), "RejectProposalDialog").props;
     });
     assert.equal(props().problem, proposalsCopy.rejectFailed);
     assert.deepEqual(toasts, []);
+  });
+
+  it("says why in the open form when the connection drops first", async () => {
+    const { props, block, dialog, asks } = await onRecord("internal", false);
+    await rejectKeepsReason(dialog, () => {
+      block.update(props());
+      return one(block.tree(), "RejectProposalDialog").props;
+    });
+    assert.equal(asks(), 0);
+    assert.match(
+      one(block.tree(), "RejectProposalDialog").props.unsaved,
+      /connection/i,
+    );
+  });
+
+  it("names the record in a toast when the page is gone before the answer", async () => {
+    const { toasts, dialog } = await onRecord("internal");
+    const answered = dialog.props.onReject("Wrong machine");
+    unmountAll();
+    assert.equal(await answered, false);
+    assert.deepEqual(toasts, [
+      "WO-1042: Hum didn’t save your choice on Plant Copilot’s proposal. If it’s still waiting, try again.",
+    ]);
+  });
+
+  it("closes the form and says why once the person may not decide", async () => {
+    const { proposalsCopy, toasts, props, block, dialog } =
+      await onRecord("role_refused");
+    assert.equal(await dialog.props.onReject("Wrong machine"), false);
+    await settle();
+    block.update(props());
+    const shown = elements(block.tree());
+    assert.equal(
+      shown.some((e) => nameOf(e) === "RejectProposalDialog"),
+      false,
+    );
+    assert.equal(
+      shown.some((e) => e.props.className === "ap-foot"),
+      false,
+    );
+    assert.deepEqual(toasts, [proposalsCopy.roleRefused]);
+    // Read before their roles changed, the names could include their own.
+    assert.doesNotMatch(waitingLine(block.tree()), /Pia Planner/);
+  });
+
+  it("takes a proposal that's gone away, with a toast that outlives it", async () => {
+    const { proposalsCopy, toasts, mounted, dialog } =
+      await onRecord("not_found");
+    assert.equal(await dialog.props.onReject("Wrong machine"), false);
+    await settle();
+    assert.equal(
+      elements(mounted.tree()).some((e) => nameOf(e) === "ProposalBlock"),
+      false,
+    );
+    assert.deepEqual(toasts, [proposalsCopy.gone]);
   });
 });
 
@@ -476,6 +808,147 @@ describe("a request's choice Hum couldn't save", () => {
     const sheet = await reject("internal", [asked(1), asked(2)]);
     assert.equal(sheet.panel, "reject");
     assert.ok(sheet.problem);
+  });
+
+  /** Rejects the first request and leaves its answer to `land`. */
+  const rejectLate = async () => {
+    const toasts: string[] = [];
+    let answer: (answer: unknown) => void = noop;
+    const mounted = mount(TriagePage as Drawn["type"], {
+      api: {
+        list: async () => ({
+          ok: true,
+          value: [asked(1), asked(2), asked(3)],
+        }),
+        suggest: async () => ({ ok: true, value: null }),
+        decide: () =>
+          new Promise((done) => {
+            answer = done;
+          }),
+      },
+      siteId: SITE,
+      siteName: "North plant",
+      timeZone: "America/Chicago",
+      orders: [],
+      setting: null,
+      assets: [],
+      places: [
+        { id: "00000000-0000-4000-8000-0000000000b1", name: "Bottling hall" },
+      ],
+      online: true,
+      layout: "wide",
+      filterRef: { current: null },
+      drawer: { open: false, onOpen: noop, onClose: noop },
+      notify: (text: string) => toasts.push(text),
+      onDecided: noop,
+      onOpenOrder: noop,
+    });
+    mounted.tree();
+    await settle();
+    const sheet = () => one(mounted.tree(), "RequestSheet").props;
+    sheet().onPanel("reject");
+    sheet().onDecide({ kind: "reject", reason: "Wrong machine" });
+    return {
+      toasts,
+      mounted,
+      sheet,
+      open: (n: number) => {
+        elements(mounted.tree())
+          .filter((element) => nameOf(element) === "RequestCard")
+          .find((card) => card.props.request.id === asked(n).id)
+          ?.props.onOpen();
+        mounted.tree();
+      },
+      land: async (with_: unknown) => {
+        answer(with_);
+        await settle();
+        await settle();
+      },
+    };
+  };
+
+  /** Rejects the first request, opens the second, then lets the answer land. */
+  const rejectThenMove = async (answer: unknown) => {
+    const { toasts, mounted, sheet, open, land } = await rejectLate();
+    open(2);
+    sheet().onPanel("reject");
+    await land(answer);
+    // The second request keeps the form the person opened on it.
+    assert.equal(sheet().request.id, asked(2).id);
+    assert.equal(sheet().panel, "reject");
+    assert.equal(sheet().problem, null);
+    assert.equal(
+      elements(mounted.tree()).some((e) => e.props.role === "alert"),
+      false,
+    );
+    return toasts;
+  };
+
+  for (const error of ["internal", "no_connection", "request_decided"])
+    it(`names the request a late ${error} is about, and leaves the open one alone`, async () => {
+      const toasts = await rejectThenMove({ ok: false, error: { error } });
+      assert.equal(toasts.length, 1);
+      assert.match(toasts[0] ?? "", /Bottling hall/);
+    });
+
+  it("says a late choice's request is gone", async () => {
+    const toasts = await rejectThenMove({
+      ok: false,
+      error: { error: "not_found" },
+    });
+    assert.deepEqual(toasts, [triageCopy.lateGone("Bottling hall")]);
+  });
+
+  it("says a late choice wasn't saved because the person's roles changed", async () => {
+    const toasts = await rejectThenMove({
+      ok: false,
+      error: { error: "role_refused" },
+    });
+    assert.deepEqual(toasts, [triageCopy.lateRoleChanged("Bottling hall")]);
+  });
+
+  it("leaves the open request alone when a late choice is saved", async () => {
+    const toasts = await rejectThenMove({
+      ok: true,
+      value: { request: asked(1, { state: "rejected" }), work_order: null },
+    });
+    assert.equal(toasts.length, 1);
+    assert.match(toasts[0] ?? "", /Bottling hall/);
+  });
+
+  for (const [what, cards] of [
+    ["its own card again", [1]],
+    ["another request and came back", [2, 1]],
+  ] as const) {
+    it(`answers on the page after the person opened ${what}`, async () => {
+      const failed = await rejectLate();
+      for (const card of cards) failed.open(card);
+      await failed.land({ ok: false, error: { error: "internal" } });
+      assert.equal(failed.sheet().request.id, asked(1).id);
+      assert.deepEqual(failed.toasts, []);
+      assert.equal(
+        elements(failed.mounted.tree()).filter((e) => e.props.role === "alert")
+          .length,
+        1,
+      );
+
+      const saved = await rejectLate();
+      for (const card of cards) saved.open(card);
+      await saved.land({
+        ok: true,
+        value: { request: asked(1, { state: "rejected" }), work_order: null },
+      });
+      assert.equal(saved.sheet().request.id, asked(2).id);
+      assert.equal(saved.toasts.length, 1);
+    });
+  }
+
+  it("names the request in a toast when the page is gone before the answer", async () => {
+    const { toasts, land } = await rejectLate();
+    unmountAll();
+    await land({ ok: false, error: { error: "internal" } });
+    assert.equal(toasts.length, 1);
+    assert.match(toasts[0] ?? "", /Bottling hall/);
   });
 
   for (const [what, then] of [

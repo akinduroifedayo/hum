@@ -255,6 +255,7 @@ describe("field outlines", () => {
      * A rating's label holds its own radio, which reads at 3:1 on the sheet. */
     const noField = [
       "btn-primary-bg",
+      "link-fg",
       "text-primary",
       "tab-current-fg",
       "signal-clear",
@@ -780,6 +781,46 @@ describe("a row of Work Orders", () => {
     assert.equal(shown(edge, "inset-block"), "0");
     assert.equal(shown(edge, "inset-inline-end"), "100%");
     assert.equal(shown(edge, "width"), "8px");
+  });
+});
+
+describe("a chosen filter", () => {
+  it("is filled blue, with its words in the sheet colour", () => {
+    for (const chosen of [
+      ".audit-chip-wrap.is-active .audit-chip",
+      '.triage-chip[aria-pressed="true"]',
+      ".inbox-chip.is-on",
+    ]) {
+      assert.equal(shown(chosen, "background"), "var(--link-fg)", chosen);
+      assert.equal(shown(chosen, "color"), "var(--bg-sheet)", chosen);
+    }
+    for (const scheme of ["light", "dark"] as const) {
+      const colour = resolvedColors(scheme);
+      assert.ok(
+        contrastRatio(
+          colour["bg-sheet"],
+          colour["link-fg"],
+          colour["bg-sheet"],
+        ) >= contrastThreshold.AA,
+        scheme,
+      );
+    }
+  });
+});
+
+describe("the headings of a table that stay in place", () => {
+  it("keep their fill, so no row shows through them", () => {
+    const cleared = written.filter(
+      ({ selector, rule }) =>
+        /(^|[ >])th($|[:[.])|thead.* td$/.test(selector) &&
+        !rule.within.some((query) => query.includes("max-width")) &&
+        (says(rule, "background", /^(none|transparent)$/) ||
+          says(rule, "background-color", "transparent")),
+    );
+    assert.deepEqual(
+      cleared.map(({ selector }) => selector),
+      [],
+    );
   });
 });
 
