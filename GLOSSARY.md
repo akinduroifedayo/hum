@@ -51,7 +51,7 @@ _Avoid_: "Parts ready" as a status
 One condition for starting: parts kitted, machine available, permit or lockout in place, tools or contractor booked. Each is switched on only for work orders that need it. Non-stock items count under parts kitted; bought services count under tools or contractor booked.
 
 **On hold**:
-Work has started and stopped for a stated reason. Time on hold is counted separately from working time.
+Work is paused for a stated reason, before or after it has started. Time on hold is counted separately from working time.
 
 **Hold reason**:
 The required reason a work order is on hold, picked from a list that ships with defaults and that an admin can change.
