@@ -141,8 +141,12 @@ export function RecordProposals({
         : was,
     );
 
-  const refused = (view: AgentProposalView, failure: ProposalFailure) => {
-    const refusal = refusalOf(failure);
+  const refused = (
+    view: AgentProposalView,
+    failure: ProposalFailure,
+    rejecting = false,
+  ) => {
+    const refusal = refusalOf(failure, rejecting);
     if (refusal.kind === "replace") {
       put(refusal.view);
       if (refusal.toast) notify(refusal.toast);
@@ -170,7 +174,7 @@ export function RecordProposals({
     setBusy(false);
     if (!result.ok) {
       if (result.error.error === "no_connection") notify(offlineLine());
-      else refused(view, result.error);
+      else refused(view, result.error, decision.kind === "reject");
       return false;
     }
     put(result.value.proposal);

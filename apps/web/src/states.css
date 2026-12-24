@@ -205,3 +205,20 @@
 .notif-settings > .state-offline {
   margin-top: var(--space-lg);
 }
+
+.wo-list-sheet.is-washed:not(.register),
+.wo-list-sheet.is-washed:not(.register) .wash-ground {
+  background: var(--bg-ground);
+}
+/* An empty or restricted page is its words, with no tile and no scene. */
+.wo-list-sheet.is-washed:not(.register) > .wo-empty > .shell-icon {
+  display: none;
+}
+.wo-list-sheet.is-washed:not(.register) > .wo-empty {
+  justify-items: start;
+  margin: var(--space-lg) 0 0;
+  text-align: start;
+}
+.shell.is-narrow .wo-list-sheet.is-washed:not(.register) > .wo-empty {
+  padding-inline: var(--space-lg);
+}

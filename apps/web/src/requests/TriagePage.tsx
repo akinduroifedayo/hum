@@ -53,7 +53,6 @@ import {
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import {
-  EmptyView,
   LoadFailed,
   LongWaitLoader,
   QuietLine,
@@ -519,6 +518,13 @@ export function TriagePage({
   };
   const pending = current?.state === "sent" && !first;
   const showingRequest = list.kind !== "loading" && current !== null && !first;
+  const problemNote = problem ? (
+    <div className="wo-note is-redline" role="alert">
+      <Icon id="alert" size={16} />
+      <p>{problem}</p>
+    </div>
+  ) : null;
+  const problemInPanel = showingRequest && panel !== null;
   const rejectAction = (
     <button
       type="button"
@@ -601,12 +607,6 @@ export function TriagePage({
           ) : (
             <h1 className="hum-type-title-page">{words.requests}</h1>
           )}
-          {!compact && pending ? (
-            <div className="sheet-actions triage-header-actions">
-              {rejectAction}
-              {mergeAction}
-            </div>
-          ) : null}
         </header>
         <div className="wo-body triage-body">
           {!online && !nothingLoaded ? (
@@ -658,12 +658,7 @@ export function TriagePage({
               ) : null}
             </div>
           ) : null}
-          {problem ? (
-            <div className="wo-note is-redline" role="alert">
-              <Icon id="alert" size={16} />
-              <p>{problem}</p>
-            </div>
-          ) : null}
+          {problemInPanel ? null : problemNote}
           {list.kind === "loading" ? (
             <TriageLoading />
           ) : showingRequest ? (
@@ -687,7 +682,7 @@ export function TriagePage({
               }
               place={locationLine(current.location_id, placeById)}
               readAddress={readAddress}
-              compact={compact}
+              problem={problemInPanel ? problemNote : null}
               placeShort={placeName(current, assetById, placeById)}
               proposals={proposals?.(
                 current,
@@ -712,7 +707,7 @@ export function TriagePage({
           )}
           {compact ? rail : null}
         </div>
-        {compact && pending && panel === null ? (
+        {pending && panel === null ? (
           <div className="wo-bar triage-bar">
             <button
               type="button"
@@ -829,6 +824,7 @@ function RequestCard({
         <span className="triage-proposal-labels">
           {suggestion?.urgency ? (
             <span className="triage-ai">
+              <Icon id="flag" size={14} />
               {t("web.requests.TriagePage.RequestCard", {
                 urgencyLabels: urgencyLabels[suggestion.urgency.value],
               })}
@@ -836,6 +832,7 @@ function RequestCard({
           ) : null}
           {duplicate ? (
             <span className="triage-ai">
+              <Icon id="link" size={14} />
               {words.likelyDuplicate(duplicate)}
             </span>
           ) : null}
@@ -849,6 +846,7 @@ function RequestCard({
             {" · "}
           </span>
         ) : null}
+        {request.photos.length > 0 ? <Icon id="image" size={14} /> : null}
         {[
           words.photos(request.photos.length),
           openWork && !duplicate ? words.openWork(codeOf(openWork)) : null,
@@ -868,7 +866,7 @@ function RequestSheet({
   assetType,
   place,
   readAddress,
-  compact,
+  problem,
   placeShort,
   proposals,
   orders,
@@ -889,7 +887,8 @@ function RequestSheet({
   assetType: { drawing: string | null } | null;
   place: string;
   readAddress?: (requestId: string) => Promise<TriageResultOf<string | null>>;
-  compact: boolean;
+  /** Why the open panel's choice wasn't saved. */
+  problem: ReactNode;
   placeShort: string;
   proposals?: ReactNode;
   orders: readonly WorkOrder[];
@@ -1137,22 +1136,7 @@ function RequestSheet({
         </section>
       ) : null}
 
-      {decided ? null : panel === null ? (
-        compact ? null : (
-          <div className="sheet-actions triage-actions">
-            <button
-              type="button"
-              className="hum-btn hum-btn--primary"
-              disabled={!online}
-              aria-keyshortcuts="A"
-              onClick={() => onPanel("approve")}
-            >
-              <Icon id="status-approved" size={16} />
-              {words.approve}
-            </button>
-          </div>
-        )
-      ) : panel === "approve" ? (
+      {decided || panel === null ? null : panel === "approve" ? (
         <form className="triage-panel" onSubmit={onApprove} noValidate>
           <h2 className="hum-type-title-section">{words.approveTitle}</h2>
           <Row
@@ -1265,6 +1249,7 @@ function RequestSheet({
             </div>
           ) : null}
           <p className="at-help">{words.startsApproved}</p>
+          {problem}
           <div className="sheet-actions">
             {cancel}
             <button
@@ -1363,6 +1348,7 @@ function RequestSheet({
               {words.mergeRelated(siteDayTime(related.created_at, timeZone))}
             </Checkbox>
           ) : null}
+          {problem}
           <div className="sheet-actions">
             {cancel}
             <button
@@ -1417,6 +1403,7 @@ function RequestSheet({
               <p>{reason.trim()}</p>
             </section>
           ) : null}
+          {problem}
           <div className="sheet-actions">
             {cancel}
             <button

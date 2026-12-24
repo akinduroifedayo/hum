@@ -44,7 +44,7 @@ import {
   decisionText,
   draftsOf,
   editsOf,
-  isMonoField,
+  isEmptyValue,
   keyOffNote,
   latestStaleRow,
   mergeNote,
@@ -67,6 +67,7 @@ import {
   planPeople,
   shiftChoices,
 } from "../work-orders-model.ts";
+import { SaveProblem } from "./SheetParts.tsx";
 
 /** What the C and E keys reach on the block that shows. */
 export interface BlockKeys {
@@ -93,6 +94,7 @@ export function ProposalBlock({
   offlineSince,
   timeZone,
   busy,
+  problem,
   options,
   orders,
   keys,
@@ -108,6 +110,8 @@ export function ProposalBlock({
   offlineSince: string;
   timeZone: string;
   busy: boolean;
+  /** Why the last confirm wasn't saved. */
+  problem?: string | null;
   /** The site's sub-types, shifts, crews and people, for Edit. */
   options: WorkOrdersView | null;
   /** The site's work orders, when the screen has them: a merge target's priority. */
@@ -190,9 +194,7 @@ export function ProposalBlock({
     );
     if (typed === undefined) {
       const value = (
-        <span
-          className={`ap-proposed${isMonoField(row.field) ? " is-mono" : ""}`}
-        >
+        <span className="ap-proposed">
           {shown(row, row.saved ?? row.proposed)}
         </span>
       );
@@ -344,15 +346,13 @@ export function ProposalBlock({
           <div key={row.field} className="ap-tr-group">
             <div className={`ap-tr${row.changed_since ? " is-changed" : ""}`}>
               <span className="ap-field">{label(row.field)}</span>
-              {kind === "stale" ? (
-                <span className={mono(row.field)}>{shown(row, row.base)}</span>
-              ) : null}
+              {kind === "stale" ? <span>{shown(row, row.base)}</span> : null}
               {kind === "create" ? null : (
                 <span className="ap-now-cell">
                   {kind === "stale" ? (
                     <>
                       <span
-                        className={`${mono(row.field)}${row.changed_since ? " ap-changed" : ""}`}
+                        className={row.changed_since ? "ap-changed" : undefined}
                       >
                         {shown(row, row.now)}
                       </span>
@@ -366,9 +366,10 @@ export function ProposalBlock({
                       )}
                     </>
                   ) : (
-                    <s className={`ap-was ${mono(row.field)}`}>
-                      {shown(row, row.now)}
-                    </s>
+                    <NowValue
+                      text={shown(row, row.now)}
+                      empty={isEmptyValue(row.now)}
+                    />
                   )}
                 </span>
               )}
@@ -476,6 +477,7 @@ export function ProposalBlock({
         )}
       </div>
 
+      <SaveProblem text={rejecting ? null : problem} />
       {mode.kind === "decide" ? (
         <footer className="ap-foot">
           {drafts ? (
@@ -544,6 +546,7 @@ export function ProposalBlock({
       {rejecting ? (
         <RejectProposalDialog
           agent={view.agent.name}
+          unsaved={problem}
           onClose={() => setRejecting(false)}
           onReject={onReject}
         />
@@ -570,8 +573,13 @@ const MONO_INPUTS: readonly AgentProposalField[] = [
   "serial_number",
 ];
 
-function mono(field: AgentProposalField): string {
-  return isMonoField(field) ? "is-mono" : "";
+/** What a field holds now: struck, or plain words when it holds nothing. */
+function NowValue({ text, empty }: { text: string; empty: boolean }) {
+  return empty ? (
+    <span className="ap-was">{text}</span>
+  ) : (
+    <s className="ap-was">{text}</s>
+  );
 }
 
 /** A proposed value as the field's own control, while editing in place. */
@@ -728,24 +736,29 @@ function FieldControl({
 /** `Reject Plant Copilot’s proposal?`: a reason is required; the agent gets it back. */
 function RejectProposalDialog({
   agent,
+  unsaved,
   onClose,
   onReject,
 }: {
   agent: string;
+  unsaved: string | null | undefined;
   onClose: () => void;
   onReject: (reason: string) => Promise<boolean>;
 }) {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   const count = [...reason.trim()].length;
   const tooLong = count > MAX_PROPOSAL_REASON_LENGTH;
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (count === 0 || tooLong) return;
     setBusy(true);
+    setFailed(false);
     const done = await onReject(reason.trim());
     setBusy(false);
     if (done) onClose();
+    else setFailed(true);
   };
   return (
     <Modal
@@ -756,30 +769,33 @@ function RejectProposalDialog({
       onClose={onClose}
       onSubmit={(e) => void onSubmit(e)}
       body={
-        <Row
-          label={copy.rejectReason(agent)}
-          error={tooLong ? copy.rejectTooLong : null}
-        >
-          {(control) => (
-            <>
-              <textarea
-                {...control}
-                className="hum-input at-input asset-reason ap-text"
-                // biome-ignore lint/a11y/noAutofocus: Reject opens a native modal for this required field.
-                autoFocus
-                maxLength={MAX_PROPOSAL_REASON_LENGTH * 2}
-                value={reason}
-                disabled={busy}
-                onChange={(e) => setReason(e.target.value)}
-              />
-              {count >= MAX_PROPOSAL_REASON_LENGTH - 50 ? (
-                <p className="review-reason-count">
-                  {copy.reasonCount(count, MAX_PROPOSAL_REASON_LENGTH)}
-                </p>
-              ) : null}
-            </>
-          )}
-        </Row>
+        <>
+          <Row
+            label={copy.rejectReason(agent)}
+            error={tooLong ? copy.rejectTooLong : null}
+          >
+            {(control) => (
+              <>
+                <textarea
+                  {...control}
+                  className="hum-input at-input asset-reason ap-text"
+                  // biome-ignore lint/a11y/noAutofocus: Reject opens a native modal for this required field.
+                  autoFocus
+                  maxLength={MAX_PROPOSAL_REASON_LENGTH * 2}
+                  value={reason}
+                  disabled={busy}
+                  onChange={(e) => setReason(e.target.value)}
+                />
+                {count >= MAX_PROPOSAL_REASON_LENGTH - 50 ? (
+                  <p className="review-reason-count">
+                    {copy.reasonCount(count, MAX_PROPOSAL_REASON_LENGTH)}
+                  </p>
+                ) : null}
+              </>
+            )}
+          </Row>
+          <SaveProblem text={failed ? unsaved : null} />
+        </>
       }
       note={null}
       actions={
