@@ -1,13 +1,15 @@
-import { radius, spacing } from "@hum/tokens";
-import { Fragment, useState } from "react";
+import { iconSize, spacing } from "@hum/tokens";
+import { useState } from "react";
 import { Modal, ScrollView, StyleSheet, View } from "react-native";
+import { PickRow } from "../asset-types/ui";
 import { PrimaryButton, useBackground } from "../auth/ui";
 import { useTopInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { screenMargin, touchTarget } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
-import { HumText, Press, useShell } from "../shell/ui";
-import { ScreenBar, SheetHeader } from "../sites/ui";
+import { HumText, useShell } from "../shell/ui";
+import { BarIcon, ScreenBar, SheetHeader } from "../sites/ui";
+import { Panel } from "../work-orders/blocks";
 import { movePicker, refusalText } from "./copy.ts";
 import type { EditResult } from "./store.ts";
 import {
@@ -42,7 +44,7 @@ export function MovePicker({
   onCancel: () => void;
   onComplete: () => void;
 }) {
-  const { colors, platform, scheme, reduceMotion } = useShell();
+  const { colors, platform, reduceMotion, type } = useShell();
   const background = useBackground();
   const topInset = useTopInset();
   const ios = platform === "ios";
@@ -106,31 +108,16 @@ export function MovePicker({
           />
         )}
         <View style={styles.nowIn}>
-          <HumText type="meta" color={colors.textSecondary}>
+          <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
             {movePicker.nowIn}
           </HumText>
-          <HumText type="body" color={colors.textPrimary}>
+          <HumText type="body" text={type.fact} color={colors.textPrimary}>
             {nowIn}
           </HumText>
         </View>
-        <View
-          style={[
-            styles.crumbs,
-            {
-              backgroundColor:
-                scheme === "dark" ? colors.surface : colors.surfaceSubtle,
-              borderColor: colors.hairline,
-            },
-          ]}
-        >
+        <View style={styles.crumbs}>
           {level.up !== undefined ? (
-            <Press
-              label={movePicker.up}
-              onPress={back}
-              style={[styles.square, { width: 40, height: 40 }]}
-            >
-              <Icon name="arrow-left" size={22} color={colors.textPrimary} />
-            </Press>
+            <BarIcon icon="arrow-left" label={movePicker.up} onPress={back} />
           ) : null}
           <HumText type="body" color={colors.textSecondary} style={styles.fill}>
             {level.crumbs.slice(0, -1).map((c) => `${c}${SEPARATOR}`)}
@@ -148,7 +135,11 @@ export function MovePicker({
             <PinnedActionBar style={styles.footer}>
               {path ? (
                 <View accessible style={styles.preview}>
-                  <HumText type="meta" color={colors.textSecondary}>
+                  <HumText
+                    type="body"
+                    text={type.rowMeta}
+                    color={colors.textSecondary}
+                  >
                     {movePicker.newPath}
                   </HumText>
                   <HumText type="body" color={colors.textPrimary}>
@@ -167,7 +158,11 @@ export function MovePicker({
                   {movePicker.choose(name)}
                 </HumText>
               )}
-              <HumText type="meta" color={colors.textSecondary}>
+              <HumText
+                type="body"
+                text={type.rowMeta}
+                color={colors.textSecondary}
+              >
                 {movePicker.history(name)}
               </HumText>
               <PrimaryButton
@@ -185,25 +180,18 @@ export function MovePicker({
                 clearance === null ? null : { paddingBottom: clearance }
               }
             >
-              <View accessibilityRole="radiogroup">
-                {level.rows.map((row, i) => (
-                  <Fragment key={row.target ?? "top"}>
-                    {i > 0 ? (
-                      <View
-                        style={[
-                          styles.line,
-                          { backgroundColor: colors.hairline },
-                        ]}
-                      />
-                    ) : null}
+              <View accessibilityRole="radiogroup" style={styles.rows}>
+                <Panel>
+                  {level.rows.map((row) => (
                     <Choice
+                      key={row.target ?? "top"}
                       row={row}
                       selected={picked !== null && picked.target === row.target}
                       onPick={() => setPicked({ target: row.target })}
                       onOpen={() => row.target && setBrowse(row.target)}
                     />
-                  </Fragment>
-                ))}
+                  ))}
+                </Panel>
               </View>
             </ScrollView>
           )}
@@ -225,100 +213,44 @@ function Choice({
   onOpen: () => void;
 }) {
   const { colors, platform } = useShell();
-  const target = touchTarget[platform].size;
-  const tone = row.disabled ? colors.textMuted : colors.textPrimary;
   const note = row.disabled
     ? movePicker.insideItself
     : row.target === null
       ? movePicker.topLevel
-      : null;
+      : undefined;
   return (
-    <View
-      style={[
-        styles.choice,
-        selected ? { backgroundColor: colors.surfaceElevated } : null,
-      ]}
-    >
-      <Press
-        label={[row.name, note, row.here ? movePicker.nowHere : null]
-          .filter(Boolean)
-          .join(", ")}
-        role="radio"
-        state={{ checked: selected, disabled: row.disabled }}
-        onPress={row.disabled ? undefined : onPick}
-        style={[styles.pick, { minHeight: 56 }]}
-      >
-        <View
-          style={[
-            styles.radio,
-            {
-              borderColor: selected
-                ? colors.textPrimary
-                : row.disabled
-                  ? colors.hairlineStrong
-                  : colors.textSecondary,
-            },
-          ]}
-        >
-          {selected ? (
-            <View
-              style={[styles.dot, { backgroundColor: colors.textPrimary }]}
-            />
-          ) : null}
-        </View>
-        {row.target === null ? (
-          <Icon name="building" size={20} color={colors.textSecondary} />
-        ) : null}
-        <View style={styles.fill}>
-          <View style={styles.nameLine}>
-            <HumText type="body-large" color={tone} style={styles.shrink}>
-              {row.name}
-            </HumText>
-            {row.here ? (
-              <View
-                style={[
-                  styles.tag,
-                  {
-                    borderColor: colors.hairlineStrong,
-                    backgroundColor: colors.surface,
-                  },
-                ]}
-              >
-                <HumText type="meta" color={colors.textSecondary}>
-                  {movePicker.nowHere}
-                </HumText>
-              </View>
-            ) : null}
-          </View>
-          {note ? (
-            <HumText type="meta" color={colors.textSecondary}>
-              {note}
-            </HumText>
-          ) : null}
-        </View>
-        {row.inside === null ? null : (
-          <HumText
-            type="meta"
-            mono
-            color={row.disabled ? colors.textMuted : colors.textSecondary}
-          >
-            {row.inside}
-          </HumText>
-        )}
-      </Press>
-      <View style={{ width: target }}>
+    <View style={styles.choice}>
+      <View style={styles.fill}>
+        <PickRow
+          label={[row.name, note, row.here ? movePicker.nowHere : null]
+            .filter(Boolean)
+            .join(", ")}
+          title={row.name}
+          tag={row.here ? movePicker.nowHere : undefined}
+          detail={note}
+          figure={row.inside === null ? undefined : String(row.inside)}
+          leading={
+            row.target === null ? (
+              <Icon
+                name="building"
+                size={iconSize.standard}
+                color={colors.textSecondary}
+              />
+            ) : undefined
+          }
+          chosen={selected}
+          disabled={row.disabled}
+          onPress={onPick}
+        />
+      </View>
+      {/* Its width is kept, so the counts line up. */}
+      <View style={{ width: touchTarget[platform].size }}>
         {row.opens ? (
-          <Press
+          <BarIcon
+            icon="corner-down-right"
             label={movePicker.open(row.name)}
             onPress={onOpen}
-            style={[styles.square, { width: target, height: target }]}
-          >
-            <Icon
-              name="corner-down-right"
-              size={20}
-              color={colors.textSecondary}
-            />
-          </Press>
+          />
         ) : null}
       </View>
     </View>
@@ -328,59 +260,21 @@ function Choice({
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   sheetHead: { paddingHorizontal: spacing.lg },
-  shrink: { flexShrink: 1 },
   strong: { fontWeight: "600" },
-  square: { alignItems: "center", justifyContent: "center" },
   nowIn: {
     gap: 2,
-    paddingHorizontal: screenMargin + spacing.unit,
-    paddingBottom: spacing.md,
+    paddingHorizontal: screenMargin,
+    paddingBottom: spacing.sm,
   },
   crumbs: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.sm,
-    minHeight: 48,
+    minHeight: touchTarget.android.size,
     paddingHorizontal: screenMargin,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  line: { height: StyleSheet.hairlineWidth },
-  choice: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingRight: spacing.unit,
-  },
-  pick: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    paddingLeft: screenMargin + spacing.unit,
-    paddingVertical: spacing.sm,
-  },
-  radio: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    borderWidth: 2,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  dot: { width: 10, height: 10, borderRadius: 5 },
-  nameLine: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    columnGap: spacing.sm,
-    rowGap: 2,
-  },
-  tag: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 1,
-    borderRadius: radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
+  rows: { paddingHorizontal: screenMargin, paddingBottom: spacing.lg },
+  choice: { flexDirection: "row", alignItems: "center" },
   footer: { paddingHorizontal: spacing.unit },
   preview: { gap: 2 },
 });

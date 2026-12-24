@@ -10,9 +10,9 @@ import {
   View,
 } from "react-native";
 import { Field, FieldGroup, Note, useBackground } from "../auth/ui";
+import { ActionButton } from "../shell/action-button";
 import { SheetInsets, useBottomInset, useTopInset } from "../shell/frame";
-import { touchTarget } from "../shell/layout.ts";
-import { HumText, Press, useShell } from "../shell/ui";
+import { HumText, useShell } from "../shell/ui";
 import { BarButton, ScreenBar } from "../sites/ui";
 import { locationForm, renameDialog } from "./copy.ts";
 import type { EditResult } from "./store.ts";
@@ -174,7 +174,6 @@ export function RenameDialog({
     if (answer.ok) onSaved();
     else setResult(answer);
   };
-  const target = touchTarget[platform].size;
   const field = (
     <Field
       label={renameDialog.name}
@@ -227,39 +226,17 @@ export function RenameDialog({
           </HumText>
           {ios ? <FieldGroup>{field}</FieldGroup> : field}
           <View style={styles.buttons}>
-            <Press
+            <ActionButton
               label={renameDialog.cancel}
+              tone="secondary"
+              size="list"
               onPress={onCancel}
-              style={[styles.button, { minHeight: target }]}
-            >
-              <HumText
-                type="body-large"
-                color={colors.textPrimary}
-                style={styles.strong}
-              >
-                {renameDialog.cancel}
-              </HumText>
-            </Press>
-            <Press
+            />
+            <ActionButton
               label={renameDialog.rename}
+              size="list"
               onPress={rename}
-              style={[
-                styles.button,
-                {
-                  minHeight: target,
-                  borderRadius: ios ? radius.lg : radius.pill,
-                  backgroundColor: colors.ctaPrimaryBg,
-                },
-              ]}
-            >
-              <HumText
-                type="body-large"
-                color={colors.ctaPrimaryFg}
-                style={styles.strong}
-              >
-                {renameDialog.rename}
-              </HumText>
-            </Press>
+            />
           </View>
         </View>
       </KeyboardAvoidingView>
@@ -269,7 +246,6 @@ export function RenameDialog({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  strong: { fontWeight: "600" },
   body: {
     gap: spacing.xl,
     paddingTop: spacing.lg,
@@ -282,14 +258,11 @@ const styles = StyleSheet.create({
     padding: spacing.xl,
     borderWidth: StyleSheet.hairlineWidth,
   },
+  // Two long labels at large text sit one above the other.
   buttons: {
     flexDirection: "row",
+    flexWrap: "wrap",
     justifyContent: "flex-end",
     gap: spacing.sm,
-  },
-  button: {
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: spacing.xl,
   },
 });

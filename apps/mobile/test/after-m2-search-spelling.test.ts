@@ -20,7 +20,6 @@ const SEARCH = [
   ["audit/AuditTrailScreen.tsx", "words.search"],
   ["labels/PrintScreen.tsx", "words.findLabel"],
   ["labels/ScanScreen.tsx", "words.typeTitle"],
-  ["locations/AssetsTab.tsx", "searchCopy.label"],
   [
     "parts/StockScreen.tsx",
     "showCounts ? shelf.search : words.searchPlaceholder",
@@ -93,10 +92,9 @@ describe("spelling in search fields (A4)", () => {
     );
     assert.equal(drawn?.autoCorrect, "plain || search ? false : undefined");
     assert.equal(drawn?.spellCheck, "search ? false : undefined");
-    assert.deepEqual(
-      all.filter((f) => f.tag === "SearchField").map(named),
-      ["search"],
-    );
+    assert.deepEqual(all.filter((f) => f.tag === "SearchField").map(named), [
+      "search",
+    ]);
     assert.deepEqual(
       all.filter((f) => "spellCheck" in f || "autoCorrect" in f),
       [],

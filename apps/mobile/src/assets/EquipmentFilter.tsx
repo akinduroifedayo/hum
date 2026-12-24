@@ -4,10 +4,9 @@ import { spacing } from "@hum/tokens";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { OptionSheet } from "../asset-types/ui";
+import { Chip } from "../audit/ui";
 import { rowPill } from "../locations/copy.ts";
-import { Icon } from "../shell/icons";
 import { screenMargin } from "../shell/layout.ts";
-import { HumText, Press, useShell } from "../shell/ui";
 import type { EquipmentFilter } from "./equipment.ts";
 
 const names: Record<EquipmentFilter, string> = {
@@ -27,7 +26,6 @@ export function EquipmentFilters({
   groups: Record<EquipmentFilter, readonly unknown[]>;
   onChange: (next: EquipmentFilter) => void;
 }) {
-  const { colors } = useShell();
   const [show, setShow] = useState(false);
   const options = (Object.keys(names) as EquipmentFilter[]).filter(
     (id) => id === "all" || groups[id].length > 0,
@@ -42,31 +40,20 @@ export function EquipmentFilters({
   const title = t("mobile.equipment.filter");
   return (
     <View style={styles.filters}>
-      <Press
+      <Chip
         label={`${title}, ${label(value)}`}
+        shown={label(value)}
+        icon="sliders"
+        menu
+        chosen={value !== "all"}
         onPress={() => setShow(true)}
-        style={styles.press}
-      >
-        <Icon name="sliders" size={16} color={colors.textSecondary} />
-        <HumText type="body" color={colors.textPrimary} style={styles.label}>
-          {label(value)}
-        </HumText>
-        <Icon name="chevron-down" size={15} color={colors.textSecondary} />
-      </Press>
+      />
       {action ? (
-        <Press
+        <Chip
           label={label(action)}
-          style={styles.press}
+          chosen={false}
           onPress={() => onChange(action)}
-        >
-          <HumText
-            type="meta"
-            color={action === "all" ? colors.textSecondary : colors.amberText}
-            style={styles.label}
-          >
-            {label(action)}
-          </HumText>
-        </Press>
+        />
       ) : null}
       {show ? (
         <OptionSheet
@@ -89,17 +76,7 @@ const styles = StyleSheet.create({
   filters: {
     flexDirection: "row",
     flexWrap: "wrap",
-    alignItems: "center",
-    justifyContent: "space-between",
-    columnGap: spacing.md,
+    gap: spacing.sm,
     paddingHorizontal: screenMargin,
   },
-  press: {
-    minHeight: 48,
-    maxWidth: "100%",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-  },
-  label: { fontWeight: "600", flexShrink: 1 },
 });

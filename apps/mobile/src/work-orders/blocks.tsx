@@ -301,6 +301,7 @@ export function PanelRow({
  */
 export function ListRow({
   leading,
+  beside,
   title,
   titleLines = 1,
   quiet = false,
@@ -317,6 +318,8 @@ export function ListRow({
 }: {
   /** Stands in a `rowMark` square before the words; a site's code may be wider. */
   leading?: ReactNode;
+  /** A mark with a press of its own, as a photo that opens: before the row's. */
+  beside?: ReactNode;
   title: string;
   /** A request's title may take two lines; every other name takes one. */
   titleLines?: 1 | 2;
@@ -345,6 +348,7 @@ export function ListRow({
   const row = [
     styles.listRow,
     { minHeight: phoneSizes.fact.tappable[platform] },
+    beside && !large ? styles.besideWords : null,
   ];
   const body = (
     <>
@@ -354,7 +358,7 @@ export function ListRow({
           style={[
             styles.listWords,
             large ? null : styles.fill,
-            leading && !large ? { minHeight: rowMark } : null,
+            (leading || beside) && !large ? { minHeight: rowMark } : null,
           ]}
         >
           <View style={large ? styles.listStack : styles.titleLine}>
@@ -418,8 +422,8 @@ export function ListRow({
       ) : null}
     </>
   );
-  if (!onPress && !onLongPress)
-    return (
+  const words =
+    !onPress && !onLongPress ? (
       <View
         accessible
         accessibilityRole="text"
@@ -428,19 +432,27 @@ export function ListRow({
       >
         {body}
       </View>
+    ) : (
+      <Press
+        label={label}
+        hint={hint}
+        onPress={onPress}
+        onLongPress={onLongPress}
+        actions={actions}
+        style={row}
+        pressedStyle={{ backgroundColor: colors.surfaceElevated }}
+      >
+        {body}
+      </Press>
     );
+  if (!beside) return words;
   return (
-    <Press
-      label={label}
-      hint={hint}
-      onPress={onPress}
-      onLongPress={onLongPress}
-      actions={actions}
-      style={row}
-      pressedStyle={{ backgroundColor: colors.surfaceElevated }}
-    >
-      {body}
-    </Press>
+    <View style={large ? null : styles.besideRow}>
+      <View style={[styles.mark, styles.beside, large && styles.besideAbove]}>
+        {beside}
+      </View>
+      {words}
+    </View>
   );
 }
 
@@ -565,6 +577,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  besideRow: { flexDirection: "row", alignItems: "center" },
+  beside: { marginLeft: phoneSizes.panel.padding },
+  besideAbove: {
+    alignSelf: "flex-start",
+    marginTop: phoneSizes.row.paddingVertical,
+  },
+  besideWords: { flex: 1, paddingLeft: spacing.md },
   titleLine: { flexDirection: "row", alignItems: "baseline", gap: spacing.md },
   figure: { flexShrink: 0 },
   secondLine: {

@@ -630,7 +630,6 @@ export const mobile = {
     "Connection needed to keep the photo.",
   "mobile.assets.AssetForm.AssetForm": " · Connection needed",
   "mobile.assets.AssetForm.AssetForm.2": "Keep this photo on the asset{value}",
-  "mobile.assets.DowntimePanel.StoppedSignal": "● Stopped",
   "mobile.cost.CostReadout.loading": "Loading cost…",
   "mobile.cost.CostReadout.offline": "Cost needs a connection.",
   "mobile.cost.CostReadout.denied": "Cost isn’t available to you here.",
@@ -2190,7 +2189,6 @@ export const mobile = {
   "mobile.locations.copy.search.placeholder": "Find location, asset or code",
   "mobile.locations.copy.search.label":
     "Find a location or asset by name or code",
-  "mobile.locations.copy.search.clear": "Clear search",
   "mobile.locations.copy.search.cancel": "Cancel",
   "mobile.locations.copy.search.close": "Close search",
   "mobile.locations.copy.search.everywhere": "Searching all of {site}",

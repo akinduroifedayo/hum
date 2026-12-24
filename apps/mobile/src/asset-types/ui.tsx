@@ -26,7 +26,9 @@ import {
   Modal,
   Pressable,
   ScrollView,
+  type StyleProp,
   StyleSheet,
+  type TextStyle,
   useWindowDimensions,
   View,
 } from "react-native";
@@ -162,6 +164,34 @@ function ReferenceGroup({
   );
 }
 
+/** The name over a grouped card, and how many it holds. */
+export function SectionTitle({
+  title,
+  count,
+  style,
+}: {
+  title: string;
+  /** Left off until it is known. */
+  count?: number;
+  style?: StyleProp<TextStyle>;
+}) {
+  const { colors, platform } = useShell();
+  return (
+    <HumText
+      type="body-large"
+      text={phoneType[platform].rowTitle}
+      color={colors.textPrimary}
+      accessibilityRole="header"
+      tabular
+      style={style}
+    >
+      {count === undefined
+        ? title
+        : `${title} · ${count.toLocaleString("en-US")}`}
+    </HumText>
+  );
+}
+
 function CardSection({
   title,
   count,
@@ -197,18 +227,11 @@ function CardSection({
           ]}
         >
           {title ? (
-            <HumText
-              type="body-large"
-              text={phoneType[platform].rowTitle}
-              color={colors.textPrimary}
-              accessibilityRole="header"
-              tabular
+            <SectionTitle
+              title={title}
+              count={count}
               style={!stackAction && styles.fill}
-            >
-              {count === undefined
-                ? title
-                : `${title} · ${count.toLocaleString("en-US")}`}
-            </HumText>
+            />
           ) : (
             <View style={styles.fill} />
           )}
