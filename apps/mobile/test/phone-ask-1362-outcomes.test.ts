@@ -335,6 +335,23 @@ describe("words typed before the first question", () => {
         assert.equal(typed(on), "", `back from ${JSON.stringify(other)}`);
       }
   });
+
+  it("are never shown to someone else who comes in from a chart", async () => {
+    const on = phone();
+    await asked(on);
+    type(on, TYPED);
+    await swipe(on);
+    Object.assign(on.page, {
+      personId: "00000000-0000-4000-8000-0000000000e2",
+    });
+    await on.settle();
+    on.draw();
+    // A chart's own Ask Hum starts it without the button in the bar.
+    on.ask().session.start(ASSET);
+    await on.settle();
+    assert.equal(isOpen(on), true);
+    assert.equal(typed(on), "");
+  });
 });
 
 describe("a screen reader's place", () => {
