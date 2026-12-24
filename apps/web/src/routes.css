@@ -208,19 +208,6 @@ p.route-none {
 .route-picks > li + li {
   border-top: 1px solid var(--border-hairline);
 }
-.route-progress {
-  width: 100%;
-  max-width: 300px;
-  height: 5px;
-  border-radius: var(--radius-pill);
-  overflow: hidden;
-  background: var(--border-hairline);
-}
-.route-progress > span {
-  display: block;
-  height: 100%;
-  background: var(--signal-clear-text);
-}
 .route-instructions summary,
 .route-stop-state {
   display: flex;

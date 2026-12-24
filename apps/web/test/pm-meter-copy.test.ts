@@ -365,10 +365,8 @@ describe("Next due words (#519 Next due on the PM page)", () => {
     const due = view();
     const [meter, time] = due.rows.map((r) => dueRowText(r, today, timeZone));
     assert.deepEqual(meter, {
-      icon: "timer",
       point: "14,520 hr",
       sub: "Run hours · forecast about 29 Dec",
-      bar: { used: 0.52, tick: 0.9 },
       caption: "260 of 500 hr · work order at 14,470 hr",
       help: null,
       likely_first: true,
@@ -516,10 +514,8 @@ describe("Next due words (#519 Next due on the PM page)", () => {
       }),
     );
     assert.deepEqual(dueRowText(rowAt(noReadings, 0), today, timeZone), {
-      icon: "reading",
       point: "500 starts",
       sub: "No readings yet",
-      bar: null,
       caption: "No confirmed reading yet · work order at 450 starts",
       help: null,
       likely_first: false,

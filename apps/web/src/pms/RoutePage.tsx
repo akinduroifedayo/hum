@@ -305,15 +305,6 @@ function RouteReadout({
                 {t("web.routes.orderDue", { date: routeDayText(open.due_on) })}
               </p>
             ) : null}
-            {done && done.of > 0 ? (
-              <div className="route-progress" aria-hidden="true">
-                <span
-                  style={{
-                    width: `${Math.min(100, (100 * done.done) / done.of)}%`,
-                  }}
-                />
-              </div>
-            ) : null}
             {done ? (
               <p className="route-second">
                 {[
