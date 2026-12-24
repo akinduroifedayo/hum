@@ -1,24 +1,14 @@
 import { t } from "@hum/i18n/mobile";
-import {
-  backlogCopy,
-  backlogCountText,
-  backlogJudgement,
-  backlogLabourText,
-  backlogMissingText,
-  backlogShown,
-  backlogTargetLines,
-  backlogTargetText,
-  siteClock,
-  spokenText,
-} from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
-import { Children, Fragment, type ReactNode, useEffect, useState } from "react";
+import { backlogCopy, siteClock, spokenText } from "@hum/session";
+import { iconSize, phoneSizes, radius, spacing } from "@hum/tokens";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { TextButton } from "../auth/ui";
+import { axisText, plotHeight } from "../charts/plot.ts";
 import { complianceCopy } from "../pm-compliance/copy.ts";
 import { OfflineLines } from "../pm-compliance/PmComplianceScreens";
 import type { RequestFilterControl } from "../requests/filter.ts";
-import { RequestFilterSegments, UnreadDot } from "../requests/MyRequests";
+import { RequestFilterSegments } from "../requests/MyRequests";
 import { tabLabels } from "../shell/copy.ts";
 import { Icon } from "../shell/icons";
 import {
@@ -26,19 +16,31 @@ import {
   rootTitleMaxScale,
   touchTarget,
 } from "../shell/layout.ts";
-import { QuietLine } from "../shell/parts";
 import {
   HumText,
   LargeTitle,
   Press,
-  RecordTag,
   useShell,
   useShellStatus,
 } from "../shell/ui";
+import { Panel, StatusLine } from "../work-orders/blocks";
 import { formatPhoneDuration } from "../work-orders/hold-model.ts";
 import { MetaLine } from "../work-orders/MetaLine";
 import { unbroken } from "../work-orders/model.ts";
-import { BacklogCard, ComplianceCard, HomeLink, ReviewCard } from "./HomeCards";
+import {
+  BacklogCard,
+  BacklogLimits,
+  ComplianceCard,
+  ReviewCard,
+} from "./HomeCards";
+import {
+  CardBody,
+  Figure,
+  HomeCard,
+  HomeLink,
+  HomeRow,
+  HomeSection,
+} from "./HomeParts";
 import {
   type CrewMember,
   type CrewStrip,
@@ -50,6 +52,7 @@ import {
   type RoleSection,
   type RoleToday,
   type SectionState,
+  type WeekDayBar,
   type WeekView,
   type WorkRow,
   weekAsChart,
@@ -73,7 +76,7 @@ export interface RoleTodayActions {
   /** Reads the crew's time and jobs again. */
   onRetryCrew?: (() => void) | undefined;
   /** `SiteLeadCard`, where the site's measures are read. */
-  siteLead?: ((lifted: boolean) => ReactNode) | undefined;
+  siteLead?: (() => ReactNode) | undefined;
   /** `RolePanel`, for the groups drawn from Home's own reads. */
   rolePanel?: ((section: PanelSection) => ReactNode) | undefined;
   /** Today's Home content, for a duty with no data on the phone yet. */
@@ -89,6 +92,7 @@ export interface RoleTodayActions {
 }
 
 const words = {
+  openWeek: t("mobile.work-orders.WorkOrdersScreen.WorkOrdersList.label"),
   title: tabLabels.home,
   retry: t("mobile.work-orders.TodayScreen.TodayScreen.label"),
   saved: (savedAt: string | null) =>
@@ -230,8 +234,7 @@ function SectionView({
           before={
             section.note === null ? (actions.backlogBefore ?? null) : null
           }
-          lifted={section.lifted}
-          neutral={section.neutral}
+          tinted={section.note === null}
           onOpenWorkOrder={actions.onOpenWorkOrder}
           onOpenBacklog={actions.onOpenBacklog}
           onAsk={actions.onAskBacklog}
@@ -248,7 +251,7 @@ function SectionView({
         <BacklogGroup section={section} actions={actions} timeZone={timeZone} />
       );
     case "siteLead":
-      return <>{actions.siteLead?.(section.lifted)}</>;
+      return <>{actions.siteLead?.()}</>;
     case "site":
     case "blocked":
     case "stores":
@@ -328,57 +331,17 @@ function Pending({
 const pending = (state: SectionState) =>
   state === "loading" || state === "error" || state === "unavailable";
 
-function Heading({ text, count }: { text: string; count?: number }) {
+/** A group that has nothing waiting says so in one quiet line. */
+function Quiet({ text }: { text: string }) {
   const { colors } = useShell();
   return (
     <HumText
-      type="meta"
+      type="body"
       color={colors.textSecondary}
-      accessibilityRole="header"
-      style={styles.heading}
+      accessibilityLiveRegion="polite"
     >
       {text}
-      {count !== undefined ? (
-        <HumText
-          type="meta"
-          color={colors.textSecondary}
-          style={{ fontVariant: ["tabular-nums"] }}
-        >
-          {" "}
-          · {count}
-        </HumText>
-      ) : null}
     </HumText>
-  );
-}
-
-function Group({ children }: { children: ReactNode }) {
-  const { colors } = useShell();
-  return (
-    <View
-      style={[
-        styles.group,
-        { backgroundColor: colors.surface, borderColor: colors.hairline },
-      ]}
-    >
-      {Children.toArray(children)}
-    </View>
-  );
-}
-
-/** One surface card around a group's own content rather than rows. */
-function Card({ children }: { children: ReactNode }) {
-  const { colors } = useShell();
-  return (
-    <View
-      style={[
-        styles.group,
-        styles.card,
-        { backgroundColor: colors.surface, borderColor: colors.hairline },
-      ]}
-    >
-      {children}
-    </View>
   );
 }
 
@@ -387,26 +350,39 @@ function CrewGroup({
   actions,
   timeZone,
 }: GroupProps<"crew"> & { timeZone: string }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
+  const waits = pending(section.state);
+  const note =
+    section.detailState === "loading"
+      ? t("mobile.home.m5.widgets.loading")
+      : section.staleSince !== null && section.detailState !== "failed"
+        ? t("mobile.home.m5.couldNotRefresh", {
+            time: siteClock(section.staleSince, timeZone),
+          })
+        : null;
   return (
     <>
       {section.crews.map((crew) => (
-        <View key={crew.id} style={styles.section}>
-          <Heading text={crew.name} count={crew.members.length} />
-          <Card>
-            {pending(section.state) ? (
-              <Pending
-                kind="crew"
-                state={section.state}
-                rows={1}
-                onRetry={actions.onRetry}
-              />
+        <HomeSection
+          key={crew.id}
+          title={crew.name}
+          count={crew.members.length}
+        >
+          <Panel>
+            {waits ? (
+              <CardBody>
+                <Pending
+                  kind="crew"
+                  state={section.state}
+                  rows={1}
+                  onRetry={actions.onRetry}
+                />
+              </CardBody>
             ) : (
               <CrewMembers crew={crew} onOpen={actions.onOpenWorkOrder} />
             )}
-            {pending(section.state) ? null : section.detailState ===
-              "failed" ? (
-              <View style={styles.pending}>
+            {waits ? null : section.detailState === "failed" ? (
+              <CardBody>
                 <HumText type="body" color={colors.textSecondary}>
                   {t("mobile.home.m5.blocked.failed")}
                 </HumText>
@@ -417,20 +393,20 @@ function CrewGroup({
                     align="start"
                   />
                 ) : null}
-              </View>
-            ) : section.detailState === "loading" ? (
-              <HumText type="meta" color={colors.textSecondary}>
-                {t("mobile.home.m5.widgets.loading")}
-              </HumText>
-            ) : section.staleSince !== null ? (
-              <HumText type="meta" color={colors.textSecondary}>
-                {t("mobile.home.m5.couldNotRefresh", {
-                  time: siteClock(section.staleSince, timeZone),
-                })}
-              </HumText>
+              </CardBody>
+            ) : note ? (
+              <CardBody>
+                <HumText
+                  type="body"
+                  text={type.rowMeta}
+                  color={colors.textSecondary}
+                >
+                  {note}
+                </HumText>
+              </CardBody>
             ) : null}
-          </Card>
-        </View>
+          </Panel>
+        </HomeSection>
       ))}
     </>
   );
@@ -455,7 +431,7 @@ function CrewMembers({
       {crew.members.map((member, i) => (
         <View
           key={member.id}
-          style={[i > 0 && styles.divided, { borderColor: colors.hairline }]}
+          style={i > 0 && [styles.divided, { borderColor: colors.hairline }]}
         >
           <MemberRow member={member} now={now} onOpen={onOpen} />
         </View>
@@ -478,7 +454,7 @@ function MemberRow({
   now: number;
   onOpen: (id: string) => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, type, platform } = useShell();
   const [open, setOpen] = useState(false);
   const { status, blocked, upcoming } = member;
   const working = status.kind === "working";
@@ -505,26 +481,38 @@ function MemberRow({
       <View style={[styles.initial, { backgroundColor: colors.surfaceSubtle }]}>
         {/* One letter in a fixed circle: it stops growing at large type to stay inside. */}
         <HumText
-          type="row-title"
+          type="body"
+          text={{ ...type.rowMeta, fontWeight: "600" }}
           color={colors.textPrimary}
           maxScale={largeTextScale}
         >
           {member.initial}
         </HumText>
       </View>
-      <View style={styles.rowText}>
-        <HumText type="row-title" color={colors.textPrimary}>
+      <View style={styles.memberWords}>
+        <HumText
+          type="body-large"
+          text={type.rowTitle}
+          color={colors.textPrimary}
+        >
           {member.name}
         </HumText>
         <HumText
-          type="meta"
+          type="body"
+          text={type.rowMeta}
           color={working ? colors.textPrimary : colors.textSecondary}
-          mono={working}
         >
           {member.statusText}
         </HumText>
         {facts.length > 0 ? (
-          <MetaLine parts={facts} type="meta" color={colors.textSecondary} />
+          <HumText
+            type="body"
+            text={type.rowMeta}
+            tabular
+            color={colors.textSecondary}
+          >
+            {facts.join(" · ")}
+          </HumText>
         ) : null}
       </View>
     </>
@@ -537,9 +525,16 @@ function MemberRow({
           label={label}
           onPress={() => onOpen(status.orderId)}
           style={look}
+          pressedStyle={{ backgroundColor: colors.surfaceElevated }}
         >
           {body}
-          <Icon name="chevron-right" size={14} color={colors.textSecondary} />
+          {platform === "ios" ? (
+            <Icon
+              name="chevron-right"
+              size={iconSize.compact}
+              color={colors.textMuted}
+            />
+          ) : null}
         </Press>
       ) : (
         <View accessible accessibilityLabel={spokenText(label)} style={look}>
@@ -547,22 +542,24 @@ function MemberRow({
         </View>
       )}
       {jobs ? (
-        <HomeLink
-          label={jobs}
-          spoken={`${member.name}, ${jobs}`}
-          icon={blocked.length > 0 ? "warning" : undefined}
-          expanded={open}
-          onPress={() => setOpen(!open)}
-        />
+        <View style={styles.jobs}>
+          <HomeLink
+            label={jobs}
+            spoken={`${member.name}, ${jobs}`}
+            icon={blocked.length > 0 ? "warning" : undefined}
+            expanded={open}
+            onPress={() => setOpen(!open)}
+          />
+        </View>
       ) : null}
       {open
-        ? [...blocked, ...upcoming].map((row, i) => (
-            <WorkOrderRow
+        ? [...blocked, ...upcoming].map((row) => (
+            <View
               key={row.id}
-              row={row}
-              first={i === 0}
-              onOpen={onOpen}
-            />
+              style={[styles.divided, { borderColor: colors.hairline }]}
+            >
+              <WorkOrderRow row={row} dated onOpen={onOpen} />
+            </View>
           ))
         : null}
     </View>
@@ -579,35 +576,21 @@ function WeekGroup({ section, actions }: GroupProps<"week">) {
       />
     );
   return (
-    <Card>
-      <WeekTitle />
+    <HomeCard title={words.weekTitle}>
       <Pending
         kind="week"
         state={section.state}
         rows={2}
         onRetry={actions.onRetry}
       />
-    </Card>
-  );
-}
-
-function WeekTitle() {
-  const { colors } = useShell();
-  return (
-    <HumText
-      type="title-section"
-      color={colors.textPrimary}
-      accessibilityRole="header"
-    >
-      {words.weekTitle}
-    </HumText>
+    </HomeCard>
   );
 }
 
 /**
- * The week in one card: its title, seven bars with the count above and the
- * day below (or seven labelled rows where they'd collide), and the total
- * under them. Exceptions, affected rows and later work follow the card.
+ * The week in one card: seven columns with the count over each (or seven rows
+ * where they'd collide), the total, and the days that aren't ready in words.
+ * The work those days wait on, then earlier and later work, follow the card.
  */
 function WeekBody({
   week,
@@ -621,299 +604,235 @@ function WeekBody({
   const { colors, fontScale } = useShell();
   const [width, setWidth] = useState<number | null>(null);
   const [filter, setFilter] = useState<string | null>(null);
-  const [showExceptions, setShowExceptions] = useState(false);
-  const notReady = t("mobile.home.roleToday.notReadyCount", {
-    count: week.notReady,
-  });
   const selected = week.days.find((d) => d.day === filter && d.count > 0);
   const largest = Math.max(0, ...week.days.map((d) => d.count));
   const chart = width !== null && weekAsChart({ width, fontScale, largest });
+  const list = (rows: readonly WorkRow[], dated = false) =>
+    rows.map((row) => (
+      <WorkOrderRow key={row.id} row={row} dated={dated} onOpen={onOpen} />
+    ));
   return (
-    <View style={styles.section}>
-      <Card>
-        <View style={styles.weekFoot}>
-          <WeekTitle />
-          <Press
-            label={t(
-              "mobile.work-orders.WorkOrdersScreen.WorkOrdersList.label",
-            )}
-            onPress={onOpenWeek}
-            style={styles.openWeek}
-          >
-            <Icon name="status-planned" size={16} color={colors.focus} />
-            <HumText type="row-title" color={colors.focus}>
-              {t("mobile.workQueue.week")}
-            </HumText>
-            <Icon name="chevron-right" size={14} color={colors.focus} />
-          </Press>
-        </View>
+    <>
+      <HomeCard title={words.weekTitle}>
         <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-          {width !== null ? (
-            <View style={chart ? styles.chart : undefined}>
-              {week.days.map((day, index) => {
-                const active = selected?.day === day.day;
-                const ink = active
-                  ? colors.focus
-                  : day.today
-                    ? colors.textPrimary
-                    : colors.textSecondary;
-                return (
-                  <Press
-                    key={day.day}
-                    label={day.spoken}
-                    state={{ selected: active, disabled: day.count === 0 }}
-                    onPress={
-                      day.count > 0
-                        ? () => {
-                            setFilter(active ? null : day.day);
-                            setShowExceptions(false);
-                          }
-                        : undefined
-                    }
-                    style={[
-                      chart ? styles.column : styles.dayRow,
-                      !chart &&
-                        index > 0 && [
-                          styles.divided,
-                          { borderColor: colors.hairline },
-                        ],
-                      active && { backgroundColor: colors.focusBg },
-                    ]}
-                  >
-                    {!chart ? (
-                      <HumText
-                        type="body"
-                        color={ink}
-                        style={[styles.fill, day.today && styles.strong]}
-                      >
-                        {day.label}
-                      </HumText>
-                    ) : null}
-                    <HumText
-                      type={chart ? "meta" : "body"}
-                      color={ink}
-                      style={styles.tabular}
-                    >
-                      {String(day.count)}
-                    </HumText>
-                    {chart ? (
-                      <>
-                        <View
-                          style={[
-                            styles.barTrack,
-                            { backgroundColor: colors.surfaceSubtle },
-                          ]}
-                        >
-                          <View
-                            style={[
-                              styles.bar,
-                              {
-                                height: `${largest === 0 ? 0 : (100 * day.count) / largest}%`,
-                                backgroundColor: ink,
-                              },
-                            ]}
-                          >
-                            {day.notReady ? (
-                              <View
-                                style={{
-                                  height: `${(100 * day.notReady) / day.count}%`,
-                                  backgroundColor: colors.amber,
-                                }}
-                              />
-                            ) : null}
-                          </View>
-                        </View>
-                        <HumText
-                          type="meta"
-                          color={ink}
-                          style={day.today && styles.strong}
-                        >
-                          {day.short}
-                        </HumText>
-                      </>
-                    ) : null}
-                  </Press>
-                );
-              })}
+          {width === null ? null : (
+            <View style={chart && styles.chart}>
+              {week.days.map((day, at) => (
+                <WeekDay
+                  key={day.day}
+                  day={day}
+                  share={largest === 0 ? 0 : day.count / largest}
+                  chart={chart}
+                  first={at === 0}
+                  chosen={selected?.day === day.day}
+                  onPress={() =>
+                    setFilter(selected?.day === day.day ? null : day.day)
+                  }
+                />
+              ))}
             </View>
-          ) : null}
+          )}
         </View>
-        <View style={styles.weekFoot}>
+        <View style={styles.weekWords}>
           <HumText type="body" color={colors.textSecondary}>
             {week.footer}
           </HumText>
-          {week.notReady ? (
-            <Press
-              label={notReady}
-              state={{ expanded: showExceptions }}
-              onPress={() => setShowExceptions(!showExceptions)}
-              style={styles.openWeek}
-            >
-              <Icon name="warning" size={15} color={colors.amberText} />
-              <HumText type="row-title" color={colors.amberText}>
-                {notReady}
-              </HumText>
-              <View style={showExceptions ? styles.flip : undefined}>
-                <Icon name="chevron-down" size={14} color={colors.amberText} />
-              </View>
-            </Press>
-          ) : null}
+          {week.quiet ? <Quiet text={week.quiet} /> : null}
+          {week.exceptions.map((text) => (
+            <StatusLine
+              key={text}
+              icon="warning"
+              label={text}
+              color={colors.amberText}
+              size="row"
+            />
+          ))}
         </View>
-        {showExceptions && week.notReady > 0 ? (
-          <View style={styles.weekBreakdown}>
-            {week.exceptions.map((text) => (
-              <HumText
-                key={text}
-                type="body"
-                color={colors.textSecondary}
-                style={styles.tabular}
-              >
-                {text}
-              </HumText>
-            ))}
-          </View>
-        ) : null}
-      </Card>
+        <HomeLink
+          label={t("mobile.workQueue.week")}
+          spoken={words.openWeek}
+          onPress={onOpenWeek}
+        />
+      </HomeCard>
       {selected ? (
-        <View style={styles.section}>
-          <Press
-            label={t("mobile.home.roleToday.clearDay")}
-            onPress={() => setFilter(null)}
-            style={[
-              styles.dayRow,
-              { justifyContent: "space-between", flexWrap: "wrap" },
-            ]}
-          >
-            <Heading text={selected.label} count={selected.rows.length} />
-            <HumText type="row-title" color={colors.focus}>
-              {t("mobile.home.roleToday.clearDay")}
-            </HumText>
-          </Press>
-          <Group>
-            {selected.rows.map((row, i) => (
-              <WorkOrderRow
-                key={row.id}
-                row={row}
-                first={i === 0}
-                onOpen={onOpen}
+        <HomeSection title={selected.label} count={selected.rows.length}>
+          <Panel>
+            {list(selected.rows)}
+            <View style={styles.jobs}>
+              <HomeLink
+                label={t("mobile.home.roleToday.clearDay")}
+                expanded
+                onPress={() => setFilter(null)}
               />
-            ))}
-          </Group>
-        </View>
+            </View>
+          </Panel>
+        </HomeSection>
       ) : (
         <>
-          {week.quiet ? (
-            <QuietLine text={week.quiet} spaceAbove={spacing.sm} />
-          ) : null}
           {week.affected.length > 0 ? (
-            <Group>
-              {week.affected.map((row, i) => (
-                <WorkOrderRow
-                  key={row.id}
-                  row={row}
-                  first={i === 0}
-                  onOpen={onOpen}
-                />
-              ))}
-            </Group>
+            <HomeSection
+              title={t("mobile.home.roleToday.affected")}
+              count={week.affected.length}
+            >
+              <Panel>{list(week.affected, true)}</Panel>
+            </HomeSection>
           ) : null}
           {week.earlier.length > 0 ? (
-            <View style={styles.section}>
-              <Heading text={t("mobile.home.roleToday.beforeWeek")} />
-              <Group>
-                {week.earlier.map((row, i) => (
-                  <WorkOrderRow
-                    key={row.id}
-                    row={row}
-                    first={i === 0}
-                    onOpen={onOpen}
-                  />
-                ))}
-              </Group>
-            </View>
+            <HomeSection title={t("mobile.home.roleToday.beforeWeek")}>
+              <Panel>{list(week.earlier, true)}</Panel>
+            </HomeSection>
           ) : null}
           {week.later.map((day) => (
-            <View key={day.day} style={styles.section}>
-              <Heading text={day.label} count={day.rows.length} />
-              <Group>
-                {day.rows.map((row, i) => (
-                  <WorkOrderRow
-                    key={row.id}
-                    row={row}
-                    first={i === 0}
-                    onOpen={onOpen}
-                  />
-                ))}
-              </Group>
-            </View>
+            <HomeSection
+              key={day.day}
+              title={day.label}
+              count={day.rows.length}
+            >
+              <Panel>{list(day.rows)}</Panel>
+            </HomeSection>
           ))}
         </>
       )}
-    </View>
+    </>
   );
 }
 
-/** A work order's tag, title, then time and reason; the row opens it. */
-function WorkOrderRow({
-  row,
+/** One day of the week. A press lists its work orders; a second one clears. */
+function WeekDay({
+  day,
+  share,
+  chart,
   first,
-  onOpen,
+  chosen,
+  onPress,
 }: {
-  row: WorkRow;
+  day: WeekDayBar;
+  /** Its count against the fullest day's. */
+  share: number;
+  chart: boolean;
   first: boolean;
-  onOpen: (id: string) => void;
+  chosen: boolean;
+  onPress: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, type, fontScale, platform } = useShell();
+  const strong = day.today || chosen;
+  const ink = strong ? colors.textPrimary : colors.textSecondary;
+  const count = (
+    <HumText
+      type="body"
+      text={{ ...type.rowMeta, fontWeight: "600" }}
+      tabular
+      color={colors.textPrimary}
+    >
+      {String(day.count)}
+    </HumText>
+  );
+  const name = (
+    <HumText
+      type="body"
+      text={chart ? axisText : type.rowMeta}
+      color={ink}
+      style={strong && styles.strong}
+    >
+      {chart ? day.short : day.label}
+    </HumText>
+  );
   return (
     <Press
-      label={row.label}
-      onPress={() => onOpen(row.id)}
-      style={[
-        styles.row,
-        !first && styles.divided,
-        { borderColor: colors.hairline },
-      ]}
+      label={day.spoken}
+      state={{ selected: chosen, disabled: day.count === 0 }}
+      onPress={day.count > 0 ? onPress : undefined}
+      pressedStyle={{ backgroundColor: colors.surfaceElevated }}
+      style={
+        chart
+          ? styles.column
+          : [
+              styles.dayRow,
+              { minHeight: touchTarget[platform].size },
+              !first && [styles.divided, { borderColor: colors.hairline }],
+              chosen && { backgroundColor: colors.focusBg },
+            ]
+      }
     >
-      <View style={styles.rowText}>
-        <View style={styles.plannedLine}>
-          <RecordTag code={unbroken(row.code)} />
-          {row.plannedDay ? (
-            <HumText
-              type="meta"
-              color={colors.textSecondary}
-              style={styles.tabular}
-            >
-              {row.plannedDay}
-            </HumText>
-          ) : null}
-        </View>
-        <HumText type="row-title" color={colors.textPrimary}>
-          {unbroken(row.title)}
-        </HumText>
-        {row.meta.length > 0 ? (
-          <MetaLine parts={row.meta} type="meta" color={colors.textSecondary} />
-        ) : null}
-      </View>
-      <Icon name="chevron-right" size={14} color={colors.textSecondary} />
+      {chart ? (
+        <>
+          <View style={[styles.plot, { borderColor: colors.hairlineStrong }]}>
+            {count}
+            <View
+              style={[
+                styles.bar,
+                {
+                  height:
+                    share * (plotHeight - type.rowMeta.lineHeight * fontScale),
+                  backgroundColor: colors.dataSeries1,
+                },
+              ]}
+            />
+          </View>
+          <View
+            style={[
+              styles.dayName,
+              { borderColor: chosen ? colors.dataSeries1 : colors.surface },
+            ]}
+          >
+            {name}
+          </View>
+        </>
+      ) : (
+        <>
+          <View style={styles.fill}>{name}</View>
+          {count}
+        </>
+      )}
     </Press>
   );
 }
 
+/** A work order's title, its day and time, then what stands in its way. */
+function WorkOrderRow({
+  row,
+  dated,
+  onOpen,
+}: {
+  row: WorkRow;
+  /** The list holds more than one day, so each row says its own. */
+  dated: boolean;
+  onOpen: (id: string) => void;
+}) {
+  return (
+    <HomeRow
+      label={row.label}
+      title={row.title}
+      aside={[dated ? row.day : null, row.time].filter(Boolean).join(" · ")}
+      where={[unbroken(row.code), ...row.facts].filter(Boolean).join(" · ")}
+      third={
+        row.waits.length > 0
+          ? [
+              {
+                key: "check",
+                icon: "warning",
+                label: row.waits.join(" · "),
+                tone: "amber",
+              },
+            ]
+          : []
+      }
+      onPress={() => onOpen(row.id)}
+    />
+  );
+}
+
 function RequestsGroup({ section, actions }: GroupProps<"requests">) {
-  const { colors } = useShell();
   if (pending(section.state))
     return (
-      <View style={styles.section}>
-        <Heading text={words.myRequests} />
-        <Card>
-          <Pending
-            kind="requests"
-            state={section.state}
-            rows={3}
-            onRetry={actions.onRetry}
-          />
-        </Card>
-      </View>
+      <HomeCard title={words.myRequests}>
+        <Pending
+          kind="requests"
+          state={section.state}
+          rows={3}
+          onRetry={actions.onRetry}
+        />
+      </HomeCard>
     );
   const { requestFilter } = actions;
   const empty =
@@ -921,107 +840,101 @@ function RequestsGroup({ section, actions }: GroupProps<"requests">) {
       ? t("mobile.requests.mine.noUnread")
       : section.firstUse;
   return (
-    <View style={styles.section}>
-      {section.quiet ? (
-        <QuietLine text={section.quiet} spaceAbove={spacing.sm} />
-      ) : null}
+    <>
+      {section.quiet ? <Quiet text={section.quiet} /> : null}
       {requestFilter ? <RequestFilterSegments filter={requestFilter} /> : null}
-      {empty ? (
-        <HumText
-          type="body"
-          color={colors.textSecondary}
-          accessibilityLiveRegion="polite"
-        >
-          {empty}
-        </HumText>
-      ) : null}
+      {empty ? <Quiet text={empty} /> : null}
       {section.groups.map((group) => (
-        <View key={group.id} style={styles.section}>
-          <Heading text={group.title} count={group.rows.length} />
-          <Group>
-            {group.rows.map((row, i) => (
+        <HomeSection
+          key={group.id}
+          title={group.title}
+          count={group.rows.length}
+        >
+          <Panel>
+            {group.rows.map((row) => (
               <RequestItem
                 key={row.id}
                 row={row}
-                first={i === 0}
                 onOpen={actions.onOpenRequest}
               />
             ))}
-          </Group>
-        </View>
+          </Panel>
+        </HomeSection>
       ))}
-    </View>
+    </>
   );
 }
 
 /**
- * A request in its reading order: description, `Approved · Fri 11 Dec` as
- * plain text, then the
- * linked status or public reason. Every line wraps; the chevron sits
- * outside the text column.
+ * A request in its reading order: its words, its decision and day, then the
+ * linked status or public reason on its own line.
  */
 function RequestItem({
   row,
-  first,
   onOpen,
 }: {
   row: RequestRow;
-  first: boolean;
   onOpen: (id: string) => void;
 }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   return (
-    <Press
+    <HomeRow
       label={row.label}
-      onPress={() => onOpen(row.id)}
-      style={[
-        styles.row,
-        !first && styles.divided,
-        { borderColor: colors.hairline },
+      title={row.description}
+      aside={row.date}
+      third={[
+        {
+          key: "check",
+          icon: row.stateIcon,
+          label: row.stateText,
+          tone: row.state === "approved" ? "clear" : "strong",
+        },
       ]}
+      onPress={() => onOpen(row.id)}
     >
-      <View style={styles.rowText}>
-        <HumText type="row-title" color={colors.textPrimary}>
-          {row.description}
-        </HumText>
-        <MetaLine
-          parts={[row.stateText, row.date]}
-          type="meta"
+      {row.extra ? (
+        <HumText
+          type="body"
+          text={type.rowMeta}
           color={colors.textSecondary}
-        />
-        {row.extra ? (
-          <HumText type="body" color={colors.textSecondary}>
-            {row.extra}
-          </HumText>
-        ) : null}
-      </View>
-      {row.unread ? <UnreadDot /> : null}
-      <Icon name="chevron-right" size={14} color={colors.textSecondary} />
-    </Press>
+          lines={{ normal: "wrap", large: "wrap" }}
+        >
+          {row.extra}
+        </HumText>
+      ) : null}
+      {row.unread ? (
+        <HumText
+          type="body"
+          text={{ ...type.rowMeta, fontWeight: "600" }}
+          color={colors.textPrimary}
+        >
+          {t("mobile.requests.mine.newUpdate")}
+        </HumText>
+      ) : null}
+    </HomeRow>
   );
 }
 
 function ReviewGroup({ section, actions }: GroupProps<"review">) {
-  if (pending(section.state))
+  if (pending(section.state) || section.quiet)
     return (
-      <View style={styles.section}>
-        <Heading text={section.title} />
-        <Card>
+      <HomeCard title={t("mobile.home.m5.review.title")}>
+        {section.quiet ? (
+          <Quiet text={section.quiet} />
+        ) : (
           <Pending
             kind="review"
             state={section.state}
             rows={2}
             onRetry={actions.onRetry}
           />
-        </Card>
-      </View>
+        )}
+      </HomeCard>
     );
-  if (section.quiet)
-    return <QuietLine text={section.quiet} spaceAbove={spacing.lg} />;
   return (
     <ReviewCard
       rows={section.rows}
-      lifted={section.lifted}
+      filled={section.filled}
       onOpen={actions.onOpenWorkOrder}
     />
   );
@@ -1052,103 +965,42 @@ function KeptNote({
   );
 }
 
+/** Backlog without a copy, or without the ages its card needs. */
 function BacklogGroup({
   section,
   actions,
   timeZone,
 }: GroupProps<"backlog"> & { timeZone: string }) {
-  const { colors } = useShell();
   const { answer } = section;
   if (!answer)
     return (
-      <Card>
-        <HumText
-          type="title-section"
-          color={colors.textPrimary}
-          accessibilityRole="header"
-        >
-          {backlogCopy.title}
-        </HumText>
+      <HomeCard title={backlogCopy.title}>
         <Pending
           kind="backlog"
           state={section.state}
           rows={1}
           onRetry={actions.onRetryBacklog}
         />
-      </Card>
+      </HomeCard>
     );
-  const { orders, limits } = answer;
-  const hours =
-    backlogShown(orders, true).length > 0
-      ? [backlogLabourText(orders), backlogMissingText(orders)]
-      : [backlogLabourText(orders)];
-  const lines = backlogTargetLines(
-    backlogJudgement(orders, limits, "whole_site"),
-  ).map((line) => ({
-    ...line,
-    text: [
-      ...(line.measure === "hours" ? hours : [line.label]),
-      backlogTargetText(line),
-    ].join(" · "),
-  }));
   return (
-    <View style={styles.section}>
-      <Group>
-        <Press
-          label={[
-            backlogCopy.title,
-            backlogCountText(answer),
-            ...lines.map((line) => line.text),
-          ].join(", ")}
-          onPress={actions.onOpenBacklog}
-          style={styles.row}
-        >
-          <View style={styles.rowText}>
-            <HumText type="row-title" color={colors.textPrimary}>
-              {backlogCopy.title}
-            </HumText>
-            {lines.map((line) => (
-              <View key={line.measure} style={styles.noticeLine}>
-                {line.tone ? (
-                  <Icon
-                    name={line.tone === "amber" ? "warning" : "check"}
-                    size={16}
-                    color={
-                      line.tone !== "amber"
-                        ? colors.clearText
-                        : section.neutral
-                          ? colors.textSecondary
-                          : colors.amberText
-                    }
-                  />
-                ) : null}
-                <HumText
-                  type="body"
-                  color={colors.textSecondary}
-                  style={styles.fill}
-                >
-                  {line.text}
-                </HumText>
-              </View>
-            ))}
-          </View>
-          <HumText
-            type="title-section"
-            color={colors.textPrimary}
-            style={styles.tabular}
-          >
-            {String(orders.length)}
-          </HumText>
-          <Icon name="chevron-right" size={14} color={colors.textSecondary} />
-        </Press>
-      </Group>
+    <HomeCard title={backlogCopy.title}>
+      <Figure
+        value={String(answer.orders.length)}
+        text={t("mobile.home.m5.backlog.open", { count: answer.orders.length })}
+      />
+      <BacklogLimits {...answer} tinted={section.note === null} />
+      <HomeLink
+        label={t("mobile.home.m5.backlog.report")}
+        onPress={actions.onOpenBacklog}
+      />
       <KeptNote
         section={section}
         timeZone={timeZone}
         failed={backlogCopy.loadFailed}
         onRetry={actions.onRetryBacklog}
       />
-    </View>
+    </HomeCard>
   );
 }
 
@@ -1157,51 +1009,38 @@ function ComplianceGroup({
   actions,
   timeZone,
 }: GroupProps<"pmCompliance"> & { timeZone: string }) {
-  const { colors } = useShell();
   const { answer } = section;
-  const notes = (
-    <KeptNote
-      section={section}
-      timeZone={timeZone}
-      failed={complianceCopy.loadFailed}
-      onRetry={actions.onRetryCompliance}
-    />
-  );
   if (!answer)
     return (
-      <Card>
-        <HumText
-          type="title-section"
-          color={colors.textPrimary}
-          accessibilityRole="header"
-        >
-          {complianceCopy.title}
-        </HumText>
+      <HomeCard title={complianceCopy.title}>
         <Pending
           kind="pmCompliance"
           state={section.state}
           rows={1}
           onRetry={actions.onRetryCompliance}
         />
-      </Card>
+      </HomeCard>
     );
   return (
     <ComplianceCard
-      site={answer.site}
-      definition={answer.definition}
+      answer={answer}
       period={section.period}
       tone={section.tone}
-      lifted={section.lifted}
       onOpen={actions.onOpenCompliance}
-      notes={notes}
+      notes={
+        <KeptNote
+          section={section}
+          timeZone={timeZone}
+          failed={complianceCopy.loadFailed}
+          onRetry={actions.onRetryCompliance}
+        />
+      }
     />
   );
 }
 
 const styles = StyleSheet.create({
-  // 16 between groups, 12 within (DESIGN.md *Fit and feedback*).
   stack: { gap: spacing.lg },
-  section: { gap: spacing.md },
   title: { gap: spacing.unit },
   titleLine: {
     flexDirection: "row",
@@ -1212,7 +1051,6 @@ const styles = StyleSheet.create({
   },
   fill: { flex: 1 },
   strong: { fontWeight: "600" },
-  tabular: { fontVariant: ["tabular-nums"] },
   notice: {
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderTopWidth: StyleSheet.hairlineWidth,
@@ -1224,36 +1062,16 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   pending: { gap: spacing.sm },
-  card: { gap: spacing.md, padding: spacing.md },
-  heading: {
-    paddingHorizontal: spacing.unit,
-    fontWeight: "600",
-    fontSize: 15,
-    lineHeight: 21,
-    letterSpacing: -0.2,
-  },
-  group: {
-    borderRadius: radius.sheet,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: "hidden",
-  },
   skeleton: { height: 44, borderRadius: radius.md },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    minHeight: 60,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.md,
-  },
-  divided: { borderTopWidth: StyleSheet.hairlineWidth },
-  rowText: { flex: 1, gap: 2 },
+  divided: { borderTopWidth: 1 },
   memberRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingHorizontal: phoneSizes.panel.padding,
+    paddingVertical: phoneSizes.row.paddingVertical,
   },
+  memberWords: { flex: 1, gap: 2 },
   initial: {
     width: 40,
     height: 40,
@@ -1261,48 +1079,27 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  jobs: { paddingHorizontal: phoneSizes.panel.padding },
   chart: { flexDirection: "row" },
-  column: {
-    flex: 1,
+  column: { flex: 1 },
+  plot: {
+    height: plotHeight,
+    paddingHorizontal: 1,
+    borderBottomWidth: 1,
     alignItems: "center",
-    gap: spacing.unit,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.md,
-  },
-  weekFoot: {
-    flexDirection: "row",
-    alignItems: "center",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-    columnGap: spacing.sm,
-    marginVertical: -spacing.sm,
-  },
-  openWeek: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.unit,
-    minHeight: 48,
-  },
-  plannedLine: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    flexWrap: "wrap",
-  },
-  flip: { transform: [{ rotate: "180deg" }] },
-  weekBreakdown: { gap: spacing.sm },
-  barTrack: {
-    height: 72,
-    borderRadius: radius.sm,
-    width: "58%",
     justifyContent: "flex-end",
   },
-  bar: { width: "100%", borderRadius: radius.sm, overflow: "hidden" },
+  bar: { width: "100%", maxWidth: 38 },
+  dayName: {
+    alignSelf: "center",
+    borderBottomWidth: 2,
+    paddingVertical: spacing.unit,
+  },
   dayRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.md,
-    minHeight: 44,
     paddingVertical: spacing.sm,
   },
+  weekWords: { gap: spacing.unit },
 });

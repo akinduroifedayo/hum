@@ -51,6 +51,7 @@ export function BarButton({
   icon,
   strong = false,
   disabled = false,
+  link = false,
   align = "start",
   onPress,
 }: {
@@ -58,11 +59,14 @@ export function BarButton({
   icon?: IconName;
   strong?: boolean;
   disabled?: boolean;
+  /** Words that act, in the colour of every other text button. */
+  link?: boolean;
   align?: "start" | "end";
   onPress: () => void;
 }) {
   const { colors, platform, fontScale } = useShell();
-  const fg = disabled ? colors.textMuted : colors.textPrimary;
+  const ink = link ? colors.link : colors.textPrimary;
+  const fg = disabled ? colors.textMuted : ink;
   const back = icon === "chevron-left" && chevronOnly(platform, fontScale);
   return (
     <Press

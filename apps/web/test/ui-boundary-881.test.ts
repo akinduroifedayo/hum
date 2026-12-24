@@ -14,8 +14,9 @@ import ts from "typescript";
 // (Badge, SegmentedControl and Checkbox so far), and #870 moves the web
 // menus and action pop-ups onto Menu, Popover and ContextMenu, and #871
 // builds the command menu on CommandPalette. Permission search and request
-// photos adopt CloseButton. Work orders adopt ComboBox. Those parts ship, with the
-// modules they import, and react-aria-components with them. Every other
+// photos adopt CloseButton. Work orders adopt ComboBox. The forms take Select,
+// DateField and TimeField (#1360). Those parts ship, with the modules they
+// import, and react-aria-components with them. Every other
 // part, the proof page and the motion package stay out until their own
 // screens.
 
@@ -27,6 +28,7 @@ const PART_DIRS = ["src/ui/", "src/ui-proof/"];
 const SHIPPED_PARTS = [
   "src/ui/badge.tsx",
   "src/ui/button-group.tsx",
+  "src/ui/button.tsx",
   "src/ui/chart.tsx",
   "src/ui/checkbox-glyph.tsx",
   "src/ui/checkbox.tsx",
@@ -36,8 +38,11 @@ const SHIPPED_PARTS = [
   "src/ui/context-menu.tsx",
   "src/ui/counter.tsx",
   "src/ui/cx.ts",
+  "src/ui/date-field.tsx",
+  "src/ui/date-value.ts",
   "src/ui/direction.tsx",
   "src/ui/empty.tsx",
+  "src/ui/form-check.tsx",
   "src/ui/glyph.tsx",
   "src/ui/hint-text.tsx",
   "src/ui/icon-button.tsx",
@@ -51,11 +56,15 @@ const SHIPPED_PARTS = [
   "src/ui/popover.tsx",
   "src/ui/radio.tsx",
   "src/ui/segmented-control.tsx",
+  "src/ui/select-options.ts",
+  "src/ui/select.tsx",
   "src/ui/spinner.tsx",
   "src/ui/switch.tsx",
   "src/ui/table.tsx",
   "src/ui/tabs.tsx",
   "src/ui/theme.css",
+  "src/ui/time-field.tsx",
+  "src/ui/tooltip.tsx",
   "src/ui/use-dismiss-on-outside-press.ts",
 ];
 /** Screens reach the parts through `@/badge.tsx` and the like, not directly. */
@@ -69,6 +78,7 @@ const SCREEN_PARTS = new Set([
   "@/combobox.tsx",
   "@/command-palette.tsx",
   "@/context-menu.tsx",
+  "@/date-field.tsx",
   "@/empty.tsx",
   "@/input-group.tsx",
   "@/item.tsx",
@@ -77,9 +87,11 @@ const SCREEN_PARTS = new Set([
   "@/popover.tsx",
   "@/radio.tsx",
   "@/segmented-control.tsx",
+  "@/select.tsx",
   "@/switch.tsx",
   "@/table.tsx",
   "@/tabs.tsx",
+  "@/time-field.tsx",
 ]);
 const PART_PACKAGES =
   /^(react-aria-components|react-aria|@react-aria\/|react-stately|@react-stately\/|@internationalized\/|motion|framer-motion|tailwind-merge|tailwindcss|@tailwindcss\/)/;

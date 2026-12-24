@@ -257,8 +257,8 @@ const handDrawn: {
   ground: (scheme: Scheme, platform: World["platform"]) => ThemeKey[];
 }[] = [
   {
-    // The shared loading rows, in a card: people, types, both documents lists
-    // and the notifications.
+    // The shared loading rows, in a card: people, types, assets, both documents
+    // lists and the notifications.
     file: "asset-types/ui.tsx",
     name: "Loading rows",
     fill: /function SkeletonRows[\s\S]*?const fill = \{ backgroundColor: ([^}]+?) \}/,
@@ -268,14 +268,7 @@ const handDrawn: {
     // Today's first-sync groups, on the PhoneShell page ground.
     file: "work-orders/TodayScreen.tsx",
     name: "Today loading groups",
-    fill: /height,\s*backgroundColor: ([^,]+),\s*borderColor/,
-    ground: () => ["canvas"],
-  },
-  {
-    // Assets first download, on the PhoneShell page ground. Static (Ink, #790).
-    file: "locations/AssetsTab.tsx",
-    name: "Assets first-download rows",
-    fill: /First download:[\s\S]*?const fill = ([^;]+);/,
+    fill: /height,\s*backgroundColor: ([^}]+?) \}/,
     ground: () => ["canvas"],
   },
   {
@@ -354,11 +347,12 @@ describe("Work order screens that load with those rows (#1345)", () => {
 });
 
 describe("Skeletons are static (DESIGN.md: never pulse; Ink on #790)", () => {
-  it("the Assets first-download skeleton has no animated opacity", () => {
-    const body = read("locations/AssetsTab.tsx").match(
-      /First download:[\s\S]*?\nfunction Skeleton\(\)[\s\S]*?\n}\n/,
+  it("the Assets first download draws the shared rows, which don't move", () => {
+    assert.match(read("locations/AssetsTab.tsx"), /<SkeletonRows flush \/>/);
+    const body = read("asset-types/ui.tsx").match(
+      /\nexport function SkeletonRows\([\s\S]*?\n}\n/,
     )?.[0];
-    assert.ok(body, "Skeleton is in locations/AssetsTab.tsx");
+    assert.ok(body, "SkeletonRows is in asset-types/ui.tsx");
     assert.doesNotMatch(body, /Animated\.|opacity:/);
   });
 });

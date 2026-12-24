@@ -20,8 +20,8 @@ import {
   type ReasonProblem,
   spokenText,
 } from "@hum/session";
-import { nativeLift, radius, spacing } from "@hum/tokens";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { spacing } from "@hum/tokens";
+import { useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   Alert,
@@ -39,10 +39,12 @@ import {
 import { Field, FieldGroup, Note, TextButton } from "../auth/ui";
 import { ActionButton } from "../shell/action-button";
 import { Icon } from "../shell/icons";
+import { touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
+import { Panel } from "../work-orders/blocks";
 import type { PmDetail, PmIntervalWaiting } from "./api.ts";
 import { pmCopy } from "./copy.ts";
-import { AiChip, DraftCard, RowButton } from "./drafts/ui";
+import { AiMark, DraftCard, RowButton } from "./drafts/ui";
 import {
   decideInterval,
   type IntervalDecided,
@@ -228,16 +230,16 @@ function WaitingCard({
   onOpen: (row: IntervalShortRow) => void;
   onAsk: (move: Move) => void;
 }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors } = useShell();
   const { evidence } = proposal;
   const heading = intervalHeading(proposal);
   const next = intervalNextDue(proposal, entry, data);
   const buttons = intervalDecisionButtons();
   return (
-    <View style={[styles.card, nativeLift(platform, scheme)]}>
+    <Panel>
       <View style={styles.text}>
         <View style={styles.head}>
-          <AiChip label={pmDraftReviewCopy.aiChip} />
+          <AiMark label={pmDraftReviewCopy.aiChip} />
           <HumText
             type="body"
             color={colors.textSecondary}
@@ -271,19 +273,15 @@ function WaitingCard({
           {intervalWhy(proposal)}
         </HumText>
       </View>
-      <View>
-        {intervalShortRows(evidence).map((row) => (
-          <Fragment key={row.kind}>
-            <View style={[styles.line, { backgroundColor: colors.hairline }]} />
-            <InfoRow
-              label={intervalRowLabel(row)}
-              value={row.short}
-              onPress={row.count > 0 ? () => onOpen(row) : undefined}
-              plain={row.count === 0}
-            />
-          </Fragment>
-        ))}
-      </View>
+      {intervalShortRows(evidence).map((row) => (
+        <InfoRow
+          key={row.kind}
+          label={intervalRowLabel(row)}
+          value={row.short}
+          onPress={row.count > 0 ? () => onOpen(row) : undefined}
+          plain={row.count === 0}
+        />
+      ))}
       {proposal.may_decide ? (
         <View style={styles.text}>
           <View style={styles.row}>
@@ -306,7 +304,7 @@ function WaitingCard({
           </HumText>
         </View>
       ) : null}
-    </View>
+    </Panel>
   );
 }
 
@@ -541,13 +539,13 @@ function ApprovalSchedule({
   const { colors, fontScale } = useShell();
   const stacked = fontScale >= 1.3;
   return (
-    <View style={[styles.comparison, { backgroundColor: colors.surface }]}>
+    <Panel>
       {stacked ? (
-        <HumText type="body" color={colors.textSecondary}>
+        <HumText type="body" color={colors.textSecondary} style={styles.cells}>
           {approval.schedule}
         </HumText>
       ) : (
-        <View style={styles.columns}>
+        <View style={[styles.cells, styles.columns]}>
           {[approval.schedule, approval.current, approval.version].map(
             (label) => (
               <HumText
@@ -569,11 +567,7 @@ function ApprovalSchedule({
           accessibilityLabel={spokenText(
             `${label}, ${approval.current} ${from}, ${approval.version} ${to}`,
           )}
-          style={[
-            styles.comparisonRow,
-            stacked ? styles.stacked : styles.columns,
-            { borderTopColor: colors.hairline },
-          ]}
+          style={[styles.cells, stacked ? styles.stacked : styles.columns]}
         >
           <HumText
             type="body"
@@ -598,7 +592,7 @@ function ApprovalSchedule({
           </HumText>
         </View>
       ))}
-    </View>
+    </Panel>
   );
 }
 
@@ -611,7 +605,7 @@ function ReadingRows({
   onOpen: (id: string) => void;
   focusId: string | null;
 }) {
-  const { colors, fontScale } = useShell();
+  const { colors, platform, fontScale } = useShell();
   const focused = useRef<HostInstance | null>(null);
   useEffect(() => {
     if (!focusId) return;
@@ -635,50 +629,45 @@ function ReadingRows({
       <HumText type="body" color={colors.textSecondary}>
         {readings.summary}
       </HumText>
-      <View style={[styles.readings, { backgroundColor: colors.surface }]}>
-        {readings.records.map(
-          ({ id, day, value, order, outside, label }, i) => (
-            <Press
-              key={id}
-              ref={focusId === id ? focused : undefined}
-              label={label}
-              role="link"
-              onPress={() => onOpen(id)}
-              style={[
-                styles.reading,
-                stacked ? styles.stacked : styles.columns,
-                {
-                  borderTopWidth: i === 0 ? 0 : StyleSheet.hairlineWidth,
-                  borderTopColor: colors.hairline,
-                },
-              ]}
+      <Panel>
+        {readings.records.map(({ id, day, value, order, outside, label }) => (
+          <Press
+            key={id}
+            ref={focusId === id ? focused : undefined}
+            label={label}
+            role="link"
+            onPress={() => onOpen(id)}
+            style={[
+              styles.cells,
+              stacked ? styles.stacked : styles.columns,
+              { minHeight: touchTarget[platform].size },
+            ]}
+          >
+            <HumText
+              type="body"
+              color={colors.textSecondary}
+              style={stacked ? undefined : styles.fill}
             >
-              <HumText
-                type="body"
-                color={colors.textSecondary}
-                style={stacked ? undefined : styles.fill}
-              >
-                {day}
-              </HumText>
-              <HumText
-                type="body-large"
-                color={outside ? colors.amberText : colors.textPrimary}
-                style={stacked ? styles.strong : [styles.fill, styles.strong]}
-              >
-                {value}
-              </HumText>
-              <HumText
-                type="body"
-                color={colors.textPrimary}
-                style={stacked ? undefined : styles.fill}
-              >
-                {order}
-              </HumText>
-              <Icon name="chevron-right" size={16} color={colors.textMuted} />
-            </Press>
-          ),
-        )}
-      </View>
+              {day}
+            </HumText>
+            <HumText
+              type="body-large"
+              color={outside ? colors.amberText : colors.textPrimary}
+              style={stacked ? styles.strong : [styles.fill, styles.strong]}
+            >
+              {value}
+            </HumText>
+            <HumText
+              type="body"
+              color={colors.textPrimary}
+              style={stacked ? undefined : styles.fill}
+            >
+              {order}
+            </HumText>
+            <Icon name="chevron-right" size={16} color={colors.textMuted} />
+          </Press>
+        ))}
+      </Panel>
     </View>
   );
 }
@@ -686,29 +675,12 @@ function ReadingRows({
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   strong: { fontWeight: "600" },
-  card: {
-    borderRadius: radius.sheet,
-    paddingVertical: spacing.lg,
-    gap: spacing.md,
-  },
-  text: { paddingHorizontal: spacing.lg, gap: spacing.md },
+  text: { padding: spacing.lg, gap: spacing.md },
   head: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   row: { flexDirection: "row" },
-  line: { height: StyleSheet.hairlineWidth, marginLeft: spacing.lg },
   sheet: { gap: spacing.lg },
   sheetHead: { gap: spacing.unit },
-  comparison: {
-    borderRadius: radius.sheet,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    gap: spacing.sm,
-  },
-  comparisonRow: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingVertical: spacing.md,
-  },
+  cells: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   columns: { flexDirection: "row", gap: spacing.sm, alignItems: "flex-start" },
   stacked: { gap: spacing.unit },
-  readings: { borderRadius: radius.sheet, paddingHorizontal: spacing.lg },
-  reading: { paddingVertical: spacing.md, minHeight: 44 },
 });

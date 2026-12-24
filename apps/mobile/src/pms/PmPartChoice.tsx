@@ -8,8 +8,9 @@ import { spacing } from "@hum/tokens";
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { FormSheet, InfoRow, SecondaryAction } from "../asset-types/ui";
-import { Field, Note, TextButton } from "../auth/ui";
+import { Field, Note, SearchField } from "../auth/ui";
 import { HumText, useShell } from "../shell/ui";
+import { Panel } from "../work-orders/blocks";
 import type { PhonePms } from "./PmsScreen";
 
 export function PmPartChoice({
@@ -108,13 +109,11 @@ export function PmPartChoice({
           <Note tone="neutral" icon="no-connection" body={copy.offline} />
         ) : searching ? (
           <>
-            <Field label={copy.search} value={query} onChangeText={setQuery} />
-            {query ? (
-              <TextButton
-                label={copy.clearSearch}
-                onPress={() => setQuery("")}
-              />
-            ) : null}
+            <SearchField
+              label={copy.search}
+              value={query}
+              onChangeText={setQuery}
+            />
             {items === undefined ? (
               <HumText
                 type="body"
@@ -136,22 +135,26 @@ export function PmPartChoice({
                 {copy.noResults}
               </HumText>
             ) : (
-              items.map((item) => (
-                <InfoRow
-                  key={item.part_id}
-                  label={item.name}
-                  detail={[item.part_code, item.stock_unit].join(" · ")}
-                  onPress={() => {
-                    setChoice(item);
-                    setSearching(false);
-                  }}
-                />
-              ))
+              <Panel>
+                {items.map((item) => (
+                  <InfoRow
+                    key={item.part_id}
+                    label={item.name}
+                    detail={[item.part_code, item.stock_unit].join(" · ")}
+                    onPress={() => {
+                      setChoice(item);
+                      setSearching(false);
+                    }}
+                  />
+                ))}
+              </Panel>
             )}
           </>
         ) : choice ? (
           <>
-            <InfoRow label={choice.name} detail={choice.part_code} plain />
+            <Panel>
+              <InfoRow label={choice.name} detail={choice.part_code} plain />
+            </Panel>
             <Field
               label={[copy.quantity, choice.stock_unit].join(" · ")}
               value={quantity}

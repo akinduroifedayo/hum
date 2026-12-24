@@ -268,7 +268,7 @@ describe("the sheets that open where a first field shows (#824 G1)", () => {
 
   it("Report a problem: What's wrong? is its first field, a kept draft opens full", () => {
     const report = read("../src/requests/ReportProblemSheet.tsx");
-    assert.match(report, /<SheetFirstField[\s\S]*?<TextInput/);
+    assert.match(report, /<SheetFirstField[\s\S]*?<Field\b/);
     assert.match(report, /kept=\{/);
   });
 

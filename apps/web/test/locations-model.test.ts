@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { LocationRow } from "@hum/session";
 import {
+  draftColumns,
   type LocationsEvent,
   type LocationsState,
   locationsReducer,
@@ -538,5 +539,15 @@ describe("a large site", () => {
     assert.equal(drawn.length, 1 + 10 + 10 + 99);
     assert.ok(found.some((r) => r.name === "Cell 7.7.9"));
     assert.ok(elapsed < 500, `took ${elapsed.toFixed(0)} ms`);
+  });
+});
+
+describe("a place's form row", () => {
+  it("spans the columns its table shows, so the name keeps its width", () => {
+    assert.equal(draftColumns(true, false, false), 3);
+    assert.equal(draftColumns(true, true, true), 3);
+    assert.equal(draftColumns(false, false, false), 5);
+    assert.equal(draftColumns(false, true, false), 4);
+    assert.equal(draftColumns(false, true, true), 3);
   });
 });

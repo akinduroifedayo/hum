@@ -39,7 +39,7 @@ function bottomInsetPads(code: string): number {
   );
   if (names.length === 0) return 0;
   const pad = new RegExp(
-    `paddingBottom:[^,\\n}]*\\b(${names.join("|")})\\b`,
+    `paddingBottom:\\s*[^,\\n}]*\\b(${names.join("|")})\\b`,
     "g",
   );
   const spans = contentStyleSpans(code);

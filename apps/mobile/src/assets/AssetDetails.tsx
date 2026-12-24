@@ -24,9 +24,9 @@ import { withLabelNote } from "../labels/refused.ts";
 import { locations, rowPill } from "../locations/copy.ts";
 import { RowPill } from "../locations/LocationRow";
 import { type Pill, stateTag } from "../locations/view.ts";
-import { Icon } from "../shell/icons";
 import { largeTextScale, screenMargin } from "../shell/layout.ts";
-import { HumText, Press, useShell } from "../shell/ui";
+import { HumText, useShell } from "../shell/ui";
+import { ListRow } from "../work-orders/blocks";
 import { AssetStatePill } from "./AssetStatePill";
 import {
   assetRefusal,
@@ -69,127 +69,78 @@ export function AssetRow({
   hasLateEntry: boolean;
   onOpen: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, type: text } = useShell();
   const pill: Pill | null = hasLateEntry
     ? { label: inboxCopy.lateEntry, tone: "amber", reason: null }
     : assetPill(asset);
   const muted = asset.state !== "in_service";
-  const state = assetStateLabels[asset.state];
   const stopped = asset.downtime?.restarted_at === null;
   const children = childCount > 0 ? copy.childCount(childCount) : null;
   const level = criticalityLevel(asset.criticality);
-  const crit = level ? typesScreen.crit(level) : typesScreen.notScored;
 
   return (
-    <View
-      style={[
-        styles.row,
-        { paddingHorizontal: platform === "ios" ? spacing.lg : screenMargin },
-      ]}
-    >
-      <AssetPicture
-        assetId={asset.id}
-        name={asset.name}
-        mainPhoto={asset.main_photo}
-        type={type ?? null}
-        slot="row"
-        lane={lane}
-        muted={muted}
-        openable
-      />
-      <Press
-        label={[
-          asset.name,
-          asset.code ?? locations.codeLater,
-          state,
-          stopped ? t("mobile.assets.AssetDetails.AssetRow.label") : null,
-          level ? criticalityCopy.levelTitle(level) : typesScreen.notScored,
-          children,
-          openHere
-            ? t("mobile.equipment.openSpoken", { count: openHere })
-            : null,
-          path,
-          pill?.label,
-        ]
-          .filter(Boolean)
-          .join(", ")}
-        onPress={onOpen}
-        style={styles.rowAction}
-      >
-        <View style={styles.rowText}>
-          <View style={styles.facts}>
-            <HumText
-              type="meta"
-              mono={asset.code !== null}
-              color={colors.textSecondary}
-            >
-              {asset.code ?? locations.noCode}
-            </HumText>
-            <HumText type="meta" color={colors.textSecondary}>
-              {crit}
-            </HumText>
-          </View>
+    <ListRow
+      beside={
+        <AssetPicture
+          assetId={asset.id}
+          name={asset.name}
+          mainPhoto={asset.main_photo}
+          type={type ?? null}
+          slot="row"
+          lane={lane}
+          muted={muted}
+          openable
+        />
+      }
+      title={asset.name}
+      quiet={muted}
+      figure={
+        openHere ? t("mobile.equipment.open", { count: openHere }) : undefined
+      }
+      under={
+        <HumText
+          type="meta"
+          text={text.rowMeta}
+          color={colors.textSecondary}
+          // The place is cut first; the asset's page shows it whole.
+          lines={{ normal: 1, large: "wrap" }}
+        >
           <HumText
-            type="body-large"
-            style={{ fontWeight: "600" }}
-            color={muted ? colors.textSecondary : colors.textPrimary}
-            lines={{ normal: 2, large: "wrap" }}
+            type="meta"
+            text={text.rowMeta}
+            mono={asset.code !== null}
+            color={colors.textSecondary}
           >
-            {asset.name}
+            {asset.code ?? locations.noCode}
           </HumText>
-          {path ? (
-            <HumText
-              type="meta"
-              color={colors.textMuted}
-              lines={{ normal: 2, large: "wrap" }}
-            >
-              {path}
-            </HumText>
-          ) : null}
-          <View style={styles.facts}>
-            <HumText
-              type="meta"
-              color={muted ? colors.amberText : colors.textSecondary}
-            >
-              {state}
-            </HumText>
-            {stopped ? <StoppedSignal /> : null}
-            {children ? (
-              <HumText type="meta" color={colors.textSecondary}>
-                {children}
-              </HumText>
-            ) : null}
-            {openHere ? (
-              <View
-                style={[
-                  styles.facts,
-                  {
-                    backgroundColor: colors.focusBg,
-                    paddingVertical: 3,
-                    paddingHorizontal: 6,
-                    borderRadius: 6,
-                    gap: 4,
-                  },
-                ]}
-              >
-                <Icon name="work-order" size={14} color={colors.focus} />
-                <HumText
-                  type="meta"
-                  color={colors.focus}
-                  style={{ fontWeight: "600" }}
-                >
-                  {t("mobile.equipment.open", { count: openHere })}
-                </HumText>
-              </View>
-            ) : null}
-          </View>
-        </View>
-        {pill ? <RowPill pill={pill} /> : null}
-        {platform === "ios" ? (
-          <Icon name="chevron-right" size={14} color={colors.textMuted} />
-        ) : null}
-      </Press>
-    </View>
+          {path ? ` · ${path}` : null}
+        </HumText>
+      }
+      state={
+        stopped ? <StoppedSignal /> : pill ? <RowPill pill={pill} /> : null
+      }
+      label={[
+        asset.name,
+        asset.code ?? locations.codeLater,
+        assetStateLabels[asset.state],
+        stopped ? t("mobile.assets.AssetDetails.AssetRow.label") : null,
+        level ? criticalityCopy.levelTitle(level) : typesScreen.notScored,
+        children,
+        openHere ? t("mobile.equipment.openSpoken", { count: openHere }) : null,
+        path,
+        pill?.label,
+      ]
+        .filter(Boolean)
+        .join(", ")}
+      onPress={onOpen}
+    >
+      <View style={styles.facts}>
+        <AssetStatePill state={asset.state} />
+        <CritChip level={level} />
+        {children ? <Tag label={children} /> : null}
+        {stopped && pill ? <RowPill pill={pill} /> : null}
+      </View>
+    </ListRow>
   );
 }
 
@@ -367,27 +318,12 @@ function NameplateReviewRow({
 }
 
 const styles = StyleSheet.create({
-  row: {
-    minHeight: 56,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  rowAction: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    minHeight: 48,
-  },
   facts: {
     flexDirection: "row",
     flexWrap: "wrap",
     alignItems: "center",
-    gap: 8,
+    columnGap: spacing.md,
   },
-  rowText: { flex: 1, gap: 5, paddingVertical: 5 },
   detail: { gap: spacing.md },
   inset: { marginHorizontal: screenMargin },
   tags: { flexDirection: "row", gap: spacing.sm },

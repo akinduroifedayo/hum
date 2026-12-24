@@ -15,11 +15,11 @@ import {
 } from "@hum/sync/device";
 import { radius, spacing } from "@hum/tokens";
 import { type ReactNode, useState } from "react";
-import { Image, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Image, ScrollView, StyleSheet, View } from "react-native";
 import type { AskParts } from "../ask/AskHum";
-import { Segments } from "../asset-types/ui";
+import { InfoRow, Segments } from "../asset-types/ui";
 import { noSite } from "../auth/copy.ts";
-import { TextButton } from "../auth/ui";
+import { Field, TextButton } from "../auth/ui";
 import { PhoneRequesterMessages } from "../comments/Thread";
 import { flagCopy } from "../flags/copy.ts";
 import { inboxCopy } from "../inbox/copy.ts";
@@ -29,18 +29,12 @@ import { ActionButton } from "../shell/action-button";
 import { useBack } from "../shell/back-handler.ts";
 import { tabLabels } from "../shell/copy.ts";
 import { useBottomInset } from "../shell/frame";
-import { Icon } from "../shell/icons";
 import { LocalList } from "../shell/LocalList";
-import {
-  barShowsTitle,
-  fabSize,
-  largeTextScale,
-  screenMargin,
-  touchTarget,
-} from "../shell/layout.ts";
-import { HumText, Press, useShell, useShellStatus } from "../shell/ui";
+import { barShowsTitle, fabSize, screenMargin } from "../shell/layout.ts";
+import { HumText, useShell, useShellStatus } from "../shell/ui";
 import { ScreenBar } from "../sites/ui";
 import { PhotoCamera } from "../work-orders/Attachments";
+import { ListRow, Panel, toneLook } from "../work-orders/blocks";
 import { workOrderCopy } from "../work-orders/copy.ts";
 import { deleteFile } from "../work-orders/media-files.ts";
 import type { RequestFilterControl } from "./filter.ts";
@@ -57,7 +51,7 @@ const words = {
   title: t("mobile.requests.mine.title"),
   empty: t("mobile.requests.mine.empty"),
   thisLabel: t("mobile.requests.mine.thisLabel"),
-  unread: t("mobile.requests.mine.unread"),
+  unread: t("mobile.requests.mine.newUpdate"),
   labelPaused: t("mobile.requests.mine.labelPaused"),
   labelRefused: t("mobile.requests.mine.labelRefused"),
   edit: t("mobile.requests.mine.edit"),
@@ -139,27 +133,15 @@ export function MyRequestsEntry({
   unread: boolean;
   onOpen: () => void;
 }) {
-  const { colors, platform } = useShell();
   return (
-    <Press
-      label={unread ? [words.title, words.unread].join(". ") : words.title}
-      onPress={onOpen}
-      style={[
-        styles.row,
-        styles.entry,
-        {
-          minHeight: touchTarget[platform].size,
-          backgroundColor: colors.surface,
-          borderColor: colors.hairline,
-        },
-      ]}
-    >
-      <HumText type="body-large" color={colors.textPrimary} style={styles.fill}>
-        {words.title}
-      </HumText>
-      {unread ? <UnreadDot /> : null}
-      <Icon name="chevron-right" color={colors.textMuted} />
-    </Press>
+    <Panel>
+      <InfoRow
+        label={words.title}
+        spoken={unread ? [words.title, words.unread].join(". ") : words.title}
+        trailing={unread ? <UnreadDot /> : undefined}
+        onPress={onOpen}
+      />
+    </Panel>
   );
 }
 
@@ -345,30 +327,32 @@ export function MyRequests({
             name={words.title}
             text={(row) => [row.request.description, row.place?.name].join(" ")}
           >
-            {(visible) =>
-              visible.map((row) => (
-                <RequestRow
-                  key={row.request.id}
-                  description={row.request.description}
-                  state={row.kind === "confirmed" ? row.request.state : null}
-                  place={row.place}
-                  sync={
-                    row.kind === "queued"
-                      ? row.request.sync
-                      : store.recordSyncState("request", row.request.id)
-                  }
-                  unread={
-                    row.kind === "confirmed" &&
-                    row.source.unread.has(row.request.id)
-                  }
-                  onOpen={() => {
-                    if (row.kind === "confirmed")
-                      row.source.onRead(row.request.id);
-                    setOpened(row.request.id);
-                  }}
-                />
-              ))
-            }
+            {(visible) => (
+              <Panel>
+                {visible.map((row) => (
+                  <RequestRow
+                    key={row.request.id}
+                    description={row.request.description}
+                    state={row.kind === "confirmed" ? row.request.state : null}
+                    place={row.place}
+                    sync={
+                      row.kind === "queued"
+                        ? row.request.sync
+                        : store.recordSyncState("request", row.request.id)
+                    }
+                    unread={
+                      row.kind === "confirmed" &&
+                      row.source.unread.has(row.request.id)
+                    }
+                    onOpen={() => {
+                      if (row.kind === "confirmed")
+                        row.source.onRead(row.request.id);
+                      setOpened(row.request.id);
+                    }}
+                  />
+                ))}
+              </Panel>
+            )}
           </LocalList>
         )}
       </ScrollView>
@@ -438,15 +422,49 @@ function RequestRow({
   unread: boolean;
   onOpen: () => void;
 }) {
-  const { colors, fontScale } = useShell();
+  const { colors, type } = useShell();
   const name = place?.name ?? words.thisLabel;
   const decision = state ? decisionPill(state) : null;
-  const status = recordPill(
-    sync && sync !== "synced" ? { ...stateTag(sync), reason: null } : null,
-  );
-  const large = fontScale >= largeTextScale;
+  const unsent = sync && sync !== "synced" ? stateTag(sync) : null;
+  const status = recordPill(unsent && { ...unsent, reason: null });
+  // One coloured word a row: what Hum doesn't have yet, else the decision.
+  const quietly = (pill: Pill): Pill => ({
+    ...pill,
+    icon: pill.icon ?? toneLook(colors, pill.tone).icon ?? undefined,
+    tone: "slate",
+  });
   return (
-    <Press
+    <ListRow
+      title={description}
+      titleLines={2}
+      under={
+        <HumText
+          type="body"
+          text={type.rowMeta}
+          color={colors.textSecondary}
+          lines={{ normal: 1, large: "wrap" }}
+        >
+          {place?.code ? (
+            <HumText
+              type="body"
+              text={type.rowMeta}
+              mono
+              color={colors.textSecondary}
+            >
+              {place.code}
+            </HumText>
+          ) : null}
+          {place?.code ? ` · ${name}` : name}
+        </HumText>
+      }
+      state={
+        decision ? (
+          <View style={styles.decision}>
+            {unread ? <UnreadDot /> : null}
+            <RowPill pill={unsent ? quietly(decision) : decision} />
+          </View>
+        ) : undefined
+      }
       label={[
         name,
         place?.code,
@@ -458,50 +476,9 @@ function RequestRow({
         .filter(Boolean)
         .join(". ")}
       onPress={onOpen}
-      style={[
-        styles.row,
-        large && styles.stacked,
-        { borderColor: colors.hairline },
-      ]}
     >
-      <View style={large ? styles.rowText : [styles.fill, styles.rowText]}>
-        <View
-          style={{
-            flexDirection: "row",
-            gap: 6,
-            flexWrap: "wrap",
-            alignItems: "center",
-          }}
-        >
-          {place?.code ? <LabelCode code={place.code} /> : null}
-          <HumText
-            type="meta"
-            color={colors.textSecondary}
-            style={{ flexShrink: 1 }}
-            lines={{ normal: 2, large: "wrap" }}
-          >
-            {name}
-          </HumText>
-        </View>
-        <HumText
-          type="body-large"
-          color={colors.textPrimary}
-          style={{ fontWeight: unread ? "600" : "500" }}
-          lines={{ normal: 3, large: "wrap" }}
-        >
-          {description}
-        </HumText>
-      </View>
-      <View style={[styles.trailing, large && styles.trailingLarge]}>
-        {decision ? (
-          <View style={styles.decision}>
-            {unread ? <UnreadDot /> : null}
-            <RowPill pill={decision} />
-          </View>
-        ) : null}
-        <RowPill pill={status} />
-      </View>
-    </Press>
+      <RowPill pill={decision && !unsent ? quietly(status) : status} />
+    </ListRow>
   );
 }
 
@@ -527,12 +504,7 @@ function QueuedRequestPage({
     sync === "synced" ? null : { ...stateTag(sync), reason: null },
   );
   return (
-    <View
-      style={[
-        styles.card,
-        { backgroundColor: colors.surface, borderColor: colors.hairline },
-      ]}
-    >
+    <Panel kind="lead">
       <HumText
         type="title-section"
         color={colors.textPrimary}
@@ -541,9 +513,7 @@ function QueuedRequestPage({
         {place?.name ?? words.thisLabel}
       </HumText>
       {place?.code ? <LabelCode code={place.code} /> : null}
-      <View style={styles.trailingLarge}>
-        <RowPill pill={status} />
-      </View>
+      <RowPill pill={status} />
       {refusal ? (
         <HumText type="body" color={colors.textPrimary}>
           {refusal.detail === "request_paused"
@@ -563,24 +533,40 @@ function QueuedRequestPage({
       <HumText selectable type="body" color={colors.textPrimary}>
         {request.description}
       </HumText>
-      <View style={styles.photos}>
-        {paths.map((path) => (
-          <Image
-            key={path}
-            accessibilityLabel={spokenText(workOrderCopy.aPhoto)}
-            source={{ uri: path }}
-            style={styles.thumbnail}
-          />
-        ))}
-      </View>
-      {refusal || copyPaths ? (
-        <TextButton
-          align="stretch"
-          label={inboxCopy.discard}
-          onPress={onDiscard}
-        />
+      {paths.length > 0 ? (
+        <View style={styles.photos}>
+          {paths.map((path) => (
+            <Image
+              key={path}
+              accessibilityLabel={spokenText(workOrderCopy.aPhoto)}
+              source={{ uri: path }}
+              style={styles.thumbnail}
+            />
+          ))}
+        </View>
       ) : null}
-    </View>
+      {refusal || copyPaths ? <Discard onPress={onDiscard} /> : null}
+    </Panel>
+  );
+}
+
+function Discard({ onPress }: { onPress: () => void }) {
+  return (
+    <ActionButton
+      size="list"
+      tone="danger"
+      label={inboxCopy.discard}
+      onPress={onPress}
+    />
+  );
+}
+
+/** A change Hum didn't take, said over why. */
+function NeedsReview() {
+  return (
+    <RowPill
+      pill={{ label: inboxCopy.needsReview, tone: "redline", reason: null }}
+    />
   );
 }
 
@@ -595,10 +581,11 @@ export function UnreadDot() {
 }
 
 function LabelCode({ code }: { code: string }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   return (
     <HumText
-      type="meta"
+      type="body"
+      text={type.rowMeta}
       mono
       color={colors.textSecondary}
       ellipsizeMode="middle"
@@ -635,7 +622,7 @@ function RequestPage({
   request: SiteRequest;
   place: RequestPlace | null;
 }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   const [edit, setEdit] = useState<{ id?: string; text: string } | null>(null);
   const [editingPhotos, setEditingPhotos] = useState<Set<string> | null>(null);
   const [camera, setCamera] = useState(false);
@@ -683,10 +670,17 @@ function RequestPage({
     setNotice(inboxCopy.discardedKept);
     onWrite();
   };
-  const palette = {
-    backgroundColor: colors.surface,
-    borderColor: colors.hairline,
-  };
+  const mayCorrect = ({ change, detail }: RefusedChange) =>
+    mayEdit &&
+    detail === "request_description_invalid" &&
+    typeof change.fields.description === "string";
+  // One filled button a view: what is open for editing, else the first of them.
+  const filled = edit
+    ? "edit"
+    : editingPhotos
+      ? "photos"
+      : (refused.find(mayCorrect)?.change.change_id ?? "photos");
+  const correctTone = (id: string) => (id === filled ? "primary" : "secondary");
   const label = request.asset_id
     ? { kind: "asset" as const, id: request.asset_id }
     : { kind: "location" as const, id: request.location_id };
@@ -703,11 +697,11 @@ function RequestPage({
         </HumText>
       ) : null}
       {pending.map(({ change }) => (
-        <View key={change.change_id} style={[styles.card, palette]}>
-          <HumText type="body" color={colors.textPrimary}>
-            {words.waiting}
-          </HumText>
-          <HumText type="meta" color={colors.textSecondary}>
+        <Panel key={change.change_id} kind="lead">
+          <RowPill
+            pill={{ label: words.waiting, tone: "amber", reason: null }}
+          />
+          <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
             {words.canClose}
           </HumText>
           {typeof change.fields.description === "string" ? (
@@ -716,71 +710,72 @@ function RequestPage({
             </HumText>
           ) : null}
           {change.resends ? (
-            <TextButton
-              align="stretch"
-              label={inboxCopy.discard}
+            <Discard
               onPress={() =>
                 discard(change.resends as string, change.change_id)
               }
             />
           ) : null}
-        </View>
+        </Panel>
       ))}
       {refused
         .filter(
           ({ change }) => !mayCorrectPhotos || !photoIds.has(change.change_id),
         )
-        .map(({ change, detail }) => (
-          <View key={change.change_id} style={[styles.card, palette]}>
-            <HumText type="meta" color={colors.textPrimary}>
-              {inboxCopy.needsReview}
-            </HumText>
-            <HumText type="body" color={colors.textPrimary}>
-              {request.state === "sent"
-                ? detail === "request_description_invalid"
-                  ? words.badText
-                  : words.unavailable
-                : words.decided[request.state]}
-            </HumText>
-            <HumText type="meta" color={colors.textSecondary}>
-              {words.entered}
-            </HumText>
-            <HumText selectable type="body" color={colors.textPrimary}>
-              {typeof change.fields.description === "string"
-                ? change.fields.description
-                : workOrderCopy.aPhoto}
-            </HumText>
-            <HumText type="meta" color={colors.textSecondary}>
-              {words.current}
-            </HumText>
-            <HumText selectable type="body" color={colors.textPrimary}>
-              {request.description}
-            </HumText>
-            {mayEdit &&
-            detail === "request_description_invalid" &&
-            typeof change.fields.description === "string" ? (
-              <ActionButton
-                label={inboxCopy.correctAndResend}
-                onPress={() =>
-                  setEdit({
-                    id: change.change_id,
-                    text: String(change.fields.description),
-                  })
-                }
-              />
-            ) : null}
-            <TextButton
-              align="stretch"
-              label={inboxCopy.discard}
-              onPress={() => discard(change.change_id)}
-            />
-          </View>
-        ))}
+        .map((entry) => {
+          const { change, detail } = entry;
+          return (
+            <Panel key={change.change_id} kind="lead">
+              <NeedsReview />
+              <HumText type="body" color={colors.textPrimary}>
+                {request.state === "sent"
+                  ? detail === "request_description_invalid"
+                    ? words.badText
+                    : words.unavailable
+                  : words.decided[request.state]}
+              </HumText>
+              <HumText
+                type="body"
+                text={type.rowMeta}
+                color={colors.textSecondary}
+              >
+                {words.entered}
+              </HumText>
+              <HumText selectable type="body" color={colors.textPrimary}>
+                {typeof change.fields.description === "string"
+                  ? change.fields.description
+                  : workOrderCopy.aPhoto}
+              </HumText>
+              <HumText
+                type="body"
+                text={type.rowMeta}
+                color={colors.textSecondary}
+              >
+                {words.current}
+              </HumText>
+              <HumText selectable type="body" color={colors.textPrimary}>
+                {request.description}
+              </HumText>
+              {mayCorrect(entry) ? (
+                <ActionButton
+                  size="list"
+                  tone={correctTone(change.change_id)}
+                  label={inboxCopy.correctAndResend}
+                  onPress={() =>
+                    setEdit({
+                      id: change.change_id,
+                      text: String(change.fields.description),
+                    })
+                  }
+                />
+              ) : null}
+              <Discard onPress={() => discard(change.change_id)} />
+            </Panel>
+          );
+        })}
       {mayCorrectPhotos && photos.length > 0 ? (
-        <View style={[styles.card, palette]}>
-          <HumText type="meta" color={colors.textPrimary}>
-            {inboxCopy.needsReview}
-          </HumText>
+        <Panel kind="lead">
+          <NeedsReview />
           <HumText type="body" color={colors.textPrimary}>
             {words.photoLimit(
               used + (editingPhotos?.size ?? photos.length),
@@ -821,6 +816,8 @@ function RequestPage({
                   })}
               </View>
               <ActionButton
+                size="list"
+                tone={editingPhotos.size ? correctTone("photos") : "danger"}
                 disabled={used + editingPhotos.size > photoLimit}
                 label={
                   editingPhotos.size
@@ -840,6 +837,7 @@ function RequestPage({
               />
               <TextButton
                 align="start"
+                tone="neutral"
                 label={workOrderCopy.cancel}
                 onPress={() => setEditingPhotos(null)}
               />
@@ -847,12 +845,12 @@ function RequestPage({
           ) : (
             <>
               <ActionButton
+                size="list"
+                tone={correctTone("photos")}
                 label={inboxCopy.correctAndResend}
                 onPress={() => setEditingPhotos(new Set(photoIds))}
               />
-              <TextButton
-                align="stretch"
-                label={inboxCopy.discard}
+              <Discard
                 onPress={() => {
                   for (const { change } of photos)
                     store.discard(change.change_id);
@@ -862,22 +860,19 @@ function RequestPage({
               />
             </>
           )}
-        </View>
+        </Panel>
       ) : null}
       {edit && mayEdit ? (
-        <View style={[styles.card, palette]}>
-          <TextInput
-            accessibilityLabel={spokenText(words.description)}
+        <Panel kind="lead">
+          <Field
+            label={words.description}
             multiline
             value={edit.text}
             onChangeText={(text) => setEdit({ ...edit, text })}
-            style={[
-              styles.input,
-              { color: colors.textPrimary, borderColor: colors.hairline },
-            ]}
           />
           {requestDescriptionProblem(edit.text) === null ? (
             <ActionButton
+              size="list"
               label={edit.id ? inboxCopy.correctAndResend : words.edit}
               onPress={() => {
                 const fields = { description: edit.text.trim() };
@@ -890,12 +885,13 @@ function RequestPage({
           ) : null}
           <TextButton
             align="start"
+            tone="neutral"
             label={workOrderCopy.cancel}
             onPress={() => setEdit(null)}
           />
-        </View>
+        </Panel>
       ) : null}
-      <View style={[styles.card, palette]}>
+      <Panel kind="lead">
         <HumText
           type="title-section"
           color={colors.textPrimary}
@@ -904,9 +900,7 @@ function RequestPage({
           {place?.name ?? words.thisLabel}
         </HumText>
         {place?.code ? <LabelCode code={place.code} /> : null}
-        <View style={styles.trailingLarge}>
-          <RowPill pill={decisionPill(request.state)} />
-        </View>
+        <RowPill pill={decisionPill(request.state)} />
         {status ? (
           <HumText type="body" color={colors.textSecondary}>
             {t("mobile.requests.mine.linkedStatus", {
@@ -942,7 +936,7 @@ function RequestPage({
             onPress={() => onRequest(label)}
           />
         ) : null}
-      </View>
+      </Panel>
       <PhoneRequesterMessages record={{ table: "request", id: request.id }} />
       {camera ? (
         <PhotoCamera
@@ -964,37 +958,9 @@ const styles = StyleSheet.create({
   listTitle: { marginBottom: spacing.md },
   filter: { marginBottom: spacing.md },
   rootBody: { paddingTop: 0 },
-  row: {
-    alignItems: "center",
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    flexDirection: "row",
-    gap: spacing.md,
-    paddingVertical: spacing.md,
-  },
-  entry: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-  },
-  rowText: { gap: spacing.unit },
   decision: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   unreadDot: { width: 6, height: 6, borderRadius: radius.pill },
-  stacked: { alignItems: "stretch", flexDirection: "column" },
-  trailing: { alignItems: "flex-end", flexShrink: 1, gap: spacing.unit },
-  trailingLarge: { alignItems: "flex-start" },
   list: { gap: spacing.md },
-  card: {
-    gap: spacing.sm,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.md,
-    padding: spacing.md,
-  },
-  input: {
-    minHeight: 96,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.sm,
-    padding: spacing.sm,
-  },
   photos: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   thumbnail: { width: 96, height: 96, borderRadius: radius.sm },
 });

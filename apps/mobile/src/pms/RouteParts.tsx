@@ -5,7 +5,7 @@ import {
   routeDayText,
   spokenText,
 } from "@hum/session";
-import { spacing } from "@hum/tokens";
+import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import type { AskParts } from "../ask/AskHum";
@@ -20,14 +20,26 @@ import { RowPill } from "../locations/LocationRow";
 import { stateTag } from "../locations/view.ts";
 import { useBack } from "../shell/back-handler.ts";
 import { ActivityLink, BarPrimary } from "../shell/bar-actions";
-import { Icon } from "../shell/icons";
-import { barShowsTitle } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
-import { HumText, Press, RecordTag, useShell } from "../shell/ui";
+import { HumText, Press, useShell } from "../shell/ui";
 import { ScreenBar } from "../sites/ui";
-import { stepLine } from "./contents.ts";
+import { ListRow } from "../work-orders/blocks";
+import { Lane } from "../work-orders/step-blocks";
 import { pmCopy } from "./copy.ts";
-import { refusalText, skipUndoable, statePill } from "./model.ts";
+import {
+  missedWhileOff,
+  refusalText,
+  skipUndoable,
+  statePill,
+} from "./model.ts";
+import {
+  PmFact,
+  PmHead,
+  RowNote,
+  RowNumber,
+  StepRow,
+  usePillInk,
+} from "./PmFacts";
 import { Layer, PushedPage } from "./PmPages";
 import type { PhonePms } from "./PmsScreen";
 import { SkipSheet } from "./parts";
@@ -36,11 +48,13 @@ import {
   type RouteEntry,
   type RouteStopLine,
   routeLineText,
+  routeListLine,
   routeNextDetail,
   routeNextText,
   routeOrderDetail,
   routeOutcomeText,
   routePageLine,
+  routePathText,
   routeRetiredNotes,
   routeRowFlag,
   routeRowNext,
@@ -61,8 +75,6 @@ export function RouteListRow({
   entry: RouteEntry;
   onPress: () => void;
 }) {
-  const { colors, platform } = useShell();
-  const ios = platform === "ios";
   const { view, node } = entry;
   const { pm } = view;
   const line = routeLineText(pm);
@@ -72,19 +84,28 @@ export function RouteListRow({
   const last = pm.last_outcome
     ? routeOutcomeText(pm.last_outcome, pm.stops)
     : null;
+  const result = missedWhileOff(view.next, pm.last_outcome)
+    ? null
+    : (last?.pill.label ?? routeCopy.noOutcome);
   const flag = routeRowFlag(view);
   const pill =
     node.sync === "synced" ? null : { ...stateTag(node.sync), reason: null };
+  const dated = view.next.kind === "date";
   return (
-    <Press
+    <ListRow
+      title={pm.title}
+      quiet={view.state === "ended"}
+      figure={dated ? next : undefined}
+      under={[pm.code, routePathText(pm)].filter(Boolean).join(" · ")}
+      state={<RowPill pill={state} />}
       label={[
         pm.title,
         pm.code,
         line,
-        next,
+        next === state.label ? null : next,
         order,
         state.label,
-        last?.pill.label ?? routeCopy.noOutcome,
+        result,
         last?.detail,
         flag,
         pill?.label,
@@ -92,64 +113,15 @@ export function RouteListRow({
         .filter(Boolean)
         .join(", ")}
       onPress={onPress}
-      style={[styles.row, { minHeight: ios ? 60 : 72, paddingVertical: 16 }]}
     >
-      <View style={[styles.fill, { gap: 6 }]}>
-        <View style={styles.wrap}>
-          <HumText
-            type="body-large"
-            color={colors.textPrimary}
-            lines={{ normal: 2, large: "wrap" }}
-            style={[styles.strong, styles.shrink]}
-          >
-            {pm.title}
-          </HumText>
-          {pm.code ? <RecordTag code={pm.code} /> : null}
-        </View>
-        <HumText type="body" color={colors.textSecondary}>
-          {line}
-        </HumText>
-        <View style={styles.wrap}>
-          <Icon name="calendar" size={16} color={colors.focus} />
-          <HumText
-            type="body"
-            style={[styles.strong, styles.shrink]}
-            color={colors.textPrimary}
-          >
-            {next}
-          </HumText>
-        </View>
-        {order ? (
-          <HumText type="body" color={colors.textSecondary}>
-            {order}
-          </HumText>
-        ) : null}
-        <View style={styles.wrap}>
-          <RowPill pill={state} />
-          {last ? (
-            <RowPill pill={last.pill} />
-          ) : (
-            <HumText type="meta" color={colors.textSecondary}>
-              {routeCopy.noOutcome}
-            </HumText>
-          )}
-        </View>
-        {last?.detail ? (
-          <HumText type="meta" color={colors.textSecondary}>
-            {last.detail}
-          </HumText>
-        ) : null}
-        {flag ? (
-          <HumText type="meta" color={colors.textSecondary}>
-            {flag}
-          </HumText>
-        ) : null}
-        {pill ? <RowPill pill={pill} /> : null}
-      </View>
-      {ios ? (
-        <Icon name="chevron-right" size={14} color={colors.textMuted} />
-      ) : null}
-    </Press>
+      <RowNote text={routeListLine(pm)} />
+      {dated || next === state.label ? null : <RowNote text={next} />}
+      {order ? <RowNote icon="work-order" text={order} /> : null}
+      {result ? <RowNote icon={last?.pill.icon} text={result} /> : null}
+      {last?.detail ? <RowNote text={last.detail} /> : null}
+      {flag ? <RowNote text={flag} /> : null}
+      {pill ? <RowPill pill={pill} /> : null}
+    </ListRow>
   );
 }
 
@@ -200,7 +172,7 @@ export function RoutePage({
   onUndo: (changeId: string) => void;
   onMessage: (text: string) => void;
 }) {
-  const { colors, platform, fontScale } = useShell();
+  const { platform } = useShell();
   const background = useBackground();
   const ios = platform === "ios";
   const [skipping, setSkipping] = useState<PmRowSkipTarget | null>(null);
@@ -253,7 +225,8 @@ export function RoutePage({
       <Layer covered={reading}>
         <ScreenBar
           kind="screen"
-          title={ios ? null : (pm.code ?? pmCopy.title)}
+          title={pm.code ?? pmCopy.title}
+          titleIsLabel
           back={{
             label: backLabel,
             onPress: onBackPress ?? onBack,
@@ -270,26 +243,12 @@ export function RoutePage({
                 { paddingBottom: (clearance ?? 0) + spacing["3xl"] },
               ]}
             >
-              <View style={[styles.titleBlock, ios ? null : styles.margin]}>
-                <HumText
-                  type={
-                    ios || !barShowsTitle(platform, fontScale)
-                      ? "title-page"
-                      : "title-section"
-                  }
-                  color={colors.textPrimary}
-                  accessibilityRole="header"
-                >
-                  {pm.title}
-                </HumText>
-                <View style={styles.wrap}>
-                  {pm.code ? <RecordTag code={pm.code} /> : null}
-                  <RowPill pill={statePill(view)} />
-                </View>
-                <HumText type="body" color={colors.textSecondary}>
-                  {routePageLine(pm)}
-                </HumText>
-              </View>
+              <PmHead
+                title={pm.title}
+                code={pm.code}
+                pill={statePill(view)}
+                line={[routePageLine(pm)]}
+              />
               <RouteBody
                 data={data}
                 entry={entry}
@@ -361,12 +320,24 @@ function RouteBody({
   const last = pm.last_outcome && routeOutcomeText(pm.last_outcome, pm.stops);
   const lastDay = pm.last_outcome?.due_on;
   const stops = routeStopLines(pm);
+  const lastInk = usePillInk(last?.pill ?? { label: "", tone: "slate" });
+  const lastLine =
+    last &&
+    [lastDay && routeDayText(lastDay), last.detail].filter(Boolean).join(" · ");
+  const fact = (label: string, value: string, detail?: string | null) => ({
+    label,
+    value,
+    lines: [detail],
+    spoken: [label, value, detail].filter(Boolean).join(", "),
+  });
   const nextDue = (
-    <InfoRow
-      label={routeCopy.nextDue}
-      value={routeNextText(view.next)}
-      detail={routeNextDetail(view, data.today) ?? undefined}
-      plain
+    <PmFact
+      icon="calendar"
+      {...fact(
+        routeCopy.nextDue,
+        routeNextText(view.next),
+        routeNextDetail(view, data.today),
+      )}
     />
   );
   return (
@@ -420,36 +391,37 @@ function RouteBody({
       ) : null}
       <Section>
         {open ? null : nextDue}
-        <InfoRow
-          label={routeCopy.openOrder}
-          value={open ? (open.code ?? routeCopy.openOrder) : routeCopy.noOrder}
-          detail={routeOrderDetail(view) ?? undefined}
+        <PmFact
+          icon="work-order"
+          {...fact(
+            routeCopy.openOrder,
+            open ? (open.code ?? routeCopy.openOrder) : routeCopy.noOrder,
+            routeOrderDetail(view),
+          )}
           onPress={open ? () => onOpenWorkOrder(open.id) : undefined}
-          plain={!open}
         />
         {open ? nextDue : null}
-        <InfoRow
-          label={routeCopy.lastOutcome}
-          value={last ? undefined : routeCopy.noOutcome}
-          detail={
-            last
-              ? [lastDay && routeDayText(lastDay), last.detail]
-                  .filter(Boolean)
-                  .join(" · ")
-              : undefined
-          }
-          trailing={last ? <RowPill pill={last.pill} /> : undefined}
-          spoken={
-            last
-              ? [routeCopy.lastOutcome, last.pill.label, last.detail]
-                  .filter(Boolean)
-                  .join(", ")
-              : undefined
-          }
-          plain
-        />
+        {last ? (
+          <PmFact
+            {...lastInk}
+            label={routeCopy.lastOutcome}
+            value={last.pill.label}
+            lines={[lastLine]}
+            spoken={[routeCopy.lastOutcome, last.pill.label, last.detail]
+              .filter(Boolean)
+              .join(", ")}
+          />
+        ) : (
+          <PmFact
+            icon="history"
+            {...fact(routeCopy.lastOutcome, routeCopy.noOutcome)}
+          />
+        )}
         {open?.assigned_to ? (
-          <InfoRow label={routeCopy.assigned} value={open.assigned_to} plain />
+          <PmFact
+            icon="person"
+            {...fact(routeCopy.assigned, open.assigned_to)}
+          />
         ) : null}
       </Section>
       {routeRetiredNotes(pm, data.timeZone).map((note) => (
@@ -475,9 +447,9 @@ function RouteBody({
   );
 }
 
+/** One checkpoint: its number in the walk, the asset, then its code and place. */
 function StopRow({ stop }: { stop: RouteStopLine }) {
-  const { colors } = useShell();
-  const ink = stop.paused ? colors.textSecondary : colors.textPrimary;
+  const { colors, platform, type } = useShell();
   const [expanded, setExpanded] = useState(false);
   const label = [
     stop.number,
@@ -488,52 +460,26 @@ function StopRow({ stop }: { stop: RouteStopLine }) {
   ]
     .filter(Boolean)
     .join(" · ");
+  const row = [styles.stop, { minHeight: phoneSizes.fact.tappable[platform] }];
   const content = (
     <>
-      <HumText
-        type="body"
-        mono
-        color={colors.textSecondary}
-        style={styles.number}
-      >
-        {String(stop.number)}
-      </HumText>
-      <View style={styles.fill}>
-        <View style={styles.wrap}>
-          <HumText
-            type="body-large"
-            color={ink}
-            style={[styles.strong, styles.shrink]}
-          >
-            {stop.name}
-          </HumText>
-          {stop.code ? <RecordTag code={stop.code} /> : null}
-        </View>
-        <HumText type="body" color={colors.textSecondary}>
-          {stop.work}
+      <RowNumber value={stop.number} text={type.rowTitle} />
+      <View style={styles.stopWords}>
+        <HumText
+          type="body-large"
+          text={type.rowTitle}
+          color={stop.paused ? colors.textSecondary : colors.textPrimary}
+        >
+          {stop.name}
         </HumText>
-        {stop.paused ? (
-          <View style={styles.iconLine}>
-            <Icon name="pause" size={14} color={colors.textSecondary} />
-            <HumText
-              type="meta"
-              color={colors.textSecondary}
-              style={styles.shrink}
-            >
-              {routeCopy.leftOut}
-            </HumText>
-          </View>
-        ) : null}
+        <RowNote text={[stop.code, stop.work].filter(Boolean).join(" · ")} />
+        {stop.paused ? <RowNote icon="pause" text={routeCopy.leftOut} /> : null}
       </View>
     </>
   );
   if (!stop.steps.length)
     return (
-      <View
-        accessible
-        accessibilityLabel={spokenText(label)}
-        style={styles.stop}
-      >
+      <View accessible accessibilityLabel={spokenText(label)} style={row}>
         {content}
       </View>
     );
@@ -542,40 +488,26 @@ function StopRow({ stop }: { stop: RouteStopLine }) {
       <Press
         label={label}
         state={{ expanded }}
-        style={styles.stop}
+        style={row}
         onPress={() => setExpanded((v) => !v)}
       >
         {content}
-        <View
-          style={[
-            styles.stopChevron,
-            expanded && { transform: [{ rotate: "180deg" }] },
-          ]}
-        >
-          <Icon name="chevron-down" size={16} color={colors.textSecondary} />
+        <View style={expanded ? { transform: [{ rotate: "180deg" }] } : null}>
+          <Lane
+            icon="chevron-down"
+            size={iconSize.compact}
+            line={type.rowTitle.lineHeight}
+          />
         </View>
       </Press>
       {expanded ? (
-        <View
-          style={[
-            styles.stopInstructions,
-            { backgroundColor: colors.surfaceSubtle },
-          ]}
-        >
+        <View style={{ backgroundColor: colors.surfaceSubtle }}>
           {stop.steps.map((step, index) => (
-            <View key={`${step.title}-${index}`} style={styles.stopInstruction}>
-              <HumText type="meta" mono color={colors.textSecondary}>
-                {String(index + 1)}
-              </HumText>
-              <View style={styles.fill}>
-                <HumText type="body" color={colors.textPrimary}>
-                  {step.title}
-                </HumText>
-                <HumText type="meta" color={colors.textSecondary}>
-                  {stepLine(step)}
-                </HumText>
-              </View>
-            </View>
+            <StepRow
+              key={`${step.title}-${index}`}
+              number={index + 1}
+              step={step}
+            />
           ))}
         </View>
       ) : null}
@@ -656,51 +588,23 @@ function RouteHistory({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  shrink: { flexShrink: 1 },
-  strong: { fontWeight: "600" },
   centre: { textAlign: "center" },
   margin: { marginHorizontal: spacing.lg },
   bleed: { marginHorizontal: -spacing.lg },
   iosBody: { paddingHorizontal: spacing.lg, gap: spacing.lg },
   androidBody: { paddingTop: spacing.sm, gap: spacing.md },
-  titleBlock: { gap: spacing.sm, paddingHorizontal: spacing.unit },
   pad: { padding: spacing.lg, gap: spacing.unit },
   empty: {
     alignItems: "center",
     gap: spacing.sm,
     paddingVertical: spacing["2xl"],
   },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-  },
-  wrap: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: spacing.sm,
-  },
-  stopChevron: { justifyContent: "center" },
-  stopInstructions: { gap: spacing.md, padding: spacing.lg },
-  stopInstruction: {
-    flexDirection: "row",
-    gap: spacing.sm,
-    alignItems: "baseline",
-  },
   stop: {
     flexDirection: "row",
     gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
+    paddingHorizontal: phoneSizes.panel.padding,
+    paddingVertical: phoneSizes.row.paddingVertical,
   },
-  number: { minWidth: 20, textAlign: "right" },
-  iconLine: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.unit,
-  },
+  stopWords: { flex: 1, gap: 2 },
   bar: { flexDirection: "row", alignItems: "center", gap: spacing.md },
 });

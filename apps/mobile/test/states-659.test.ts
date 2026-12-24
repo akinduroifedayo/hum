@@ -241,14 +241,14 @@ describe("whole-view empties (#659)", () => {
       flags,
       /<QuietLine text=\{words\.emptyTitle\} spaceAbove=\{screenMargin\} \/>/,
     );
-    // The way onwards is the screen's own row in an inset group: Row title
-    // name, chevron, the whole row one target.
+    // The way onwards is the screen's own list row: one shared row, alone in
+    // its card.
     const next = flags.slice(
       flags.indexOf("<QuietLine text={words.emptyTitle}"),
     );
     assert.match(
       next.slice(0, 900),
-      /<Group>\s*<Press\s+label=\{words\.showHandled\}\s+onPress=\{onToggleAll\}\s+style=\{styles\.row\}\s*>\s*<HumText\s+type="row-title"[\s\S]*name="chevron-right"/,
+      /<Section flush>\s*<InfoRow\s+label=\{words\.showHandled\}\s+onPress=\{onToggleAll\}\s*\/>\s*<\/Section>/,
     );
     assert.doesNotMatch(flags, /NextPlaceRow/);
   });

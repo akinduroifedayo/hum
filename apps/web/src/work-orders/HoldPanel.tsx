@@ -405,6 +405,7 @@ export function PutOnHoldDialog({
             type="submit"
             className="hum-btn hum-btn--primary"
             disabled={!online || busy}
+            aria-busy={busy || undefined}
           >
             {busy
               ? words.saving
@@ -682,6 +683,7 @@ export function TimeEntryDialog({
             type="submit"
             className="hum-btn hum-btn--primary"
             disabled={!canSave}
+            aria-busy={busy || undefined}
           >
             {busy
               ? words.saving

@@ -41,11 +41,14 @@ export function Label({
   );
 }
 
+const CONTROL = /^(button|input|select|textarea)$/;
+
 /**
  * The words of an element's labels as a browser reads them out for a native
  * field, less the field itself: a part of its own on the page keeps a space
  * around it, and what is hidden or announces itself (an error under the field)
- * is left out.
+ * is left out. So is any other control in the label, native or a drawn date
+ * (a `group`): its name and value are its own, not this field's.
  */
 export function labelWords(
   field: HTMLButtonElement | HTMLInputElement,
@@ -56,6 +59,7 @@ export function labelWords(
     if (node.nodeType === Node.TEXT_NODE) return node.nodeValue ?? "";
     if (!(node instanceof Element) || node.ariaHidden === "true") return "";
     if (node.role === "alert" || node.role === "status") return "";
+    if (node.role === "group" || CONTROL.test(node.localName)) return "";
     const { display, visibility } = getComputedStyle(node);
     if (display === "none" || visibility === "hidden") return "";
     const words = node.ariaLabel || [...node.childNodes].map(read).join("");

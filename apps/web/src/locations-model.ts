@@ -648,3 +648,14 @@ export function locationsReducer(
         : state;
   }
 }
+
+/** How many columns a place's form row spans from the name on: the ones the
+ *  place table still shows (locations.css, assets.css). */
+export function draftColumns(
+  locationsOnly: boolean,
+  compact: boolean,
+  phone: boolean,
+): number {
+  if (locationsOnly) return 3;
+  return 5 - (compact ? 1 : 0) - (phone ? 1 : 0);
+}

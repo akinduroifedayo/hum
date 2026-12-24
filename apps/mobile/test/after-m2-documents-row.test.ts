@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { t } from "@hum/i18n/mobile";
 import { nativeType, phoneSizes } from "@hum/tokens";
+import { formLook } from "../src/auth/look.ts";
 import * as model from "../src/documents/model.ts";
 import { workOrderDocumentsCopy } from "../src/documents/work-order-documents.ts";
 import { recordTextMaxScale, screenMargin } from "../src/shell/layout.ts";
@@ -19,12 +20,12 @@ const width = 412;
 const extra = {
   t,
   copy: model.documentCopy,
+  useFormLook: () => formLook(false),
   documentEditActions: () => ({ add: false, edit: false }),
   documentPowersIn: () => ({ open: true, edit: false, note: false }),
   ...emptyDocumentCache,
   documentList: (answer: unknown) => answer,
   useArrivalFocus: () => ({ title: null, pending: false, skip: () => {} }),
-  DocumentMeta: "HumText",
 };
 const files = [
   "documents/DocumentsEntry.tsx",

@@ -35,6 +35,7 @@ import {
   type MaintenanceCostPosting,
   withoutLabourCost,
 } from "@hum/session/report-cost";
+import { authorColor } from "../src/charts/author-color.ts";
 import { isCompact } from "../src/home/arrange.ts";
 import { widgetFace } from "../src/home/figures.ts";
 import type { HomePinsApi } from "../src/home/pins-api.ts";
@@ -1807,6 +1808,7 @@ describe("a pinned report chart on Home", () => {
           ...session,
           t,
           isCompact,
+          authorColor,
           useSyncExternalStore: (_: unknown, read: () => unknown) => read(),
           PLAIN_LAYOUT: {
             layout_id: null,

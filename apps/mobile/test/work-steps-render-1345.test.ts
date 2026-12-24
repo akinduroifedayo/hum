@@ -677,7 +677,7 @@ describe("other cost", () => {
         ...Object.fromEntries(
           [
             "Modal",
-            "KeyboardAvoidingView",
+            "KeyboardRoom",
             "ScrollView",
             "SheetHeader",
             "PinnedActionBar",

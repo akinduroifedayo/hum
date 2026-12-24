@@ -24,6 +24,7 @@ import {
 } from "@hum/session";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { Checkbox } from "@/checkbox.tsx";
+import { Select } from "@/select.tsx";
 import {
   createJobTimer,
   type HomeJobDetail,
@@ -590,7 +591,7 @@ function JobDetail({
                 {categories.length > 1 ? (
                   <label className="home-inline">
                     <span>{t("web.home.timer.category")}</span>
-                    <select
+                    <Select
                       className="hum-input"
                       value={chosen}
                       onChange={(event) => setCategory(event.target.value)}
@@ -600,7 +601,7 @@ function JobDetail({
                           {name}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </label>
                 ) : null}
                 <button

@@ -6,7 +6,7 @@ import {
 } from "@hum/session";
 import { phoneType } from "@hum/tokens";
 import { Edge, type Node } from "yoga-layout";
-import * as authLook from "../src/auth/look.ts";
+import * as fieldLook from "../src/auth/look.ts";
 import { flagCopy } from "../src/flags/copy.ts";
 import * as primitives from "../src/primitives.ts";
 import { detentSheet } from "../src/shell/copy.ts";
@@ -284,9 +284,6 @@ export function reportScene({
   // view's focus reveal (what a field group registers with), #824 G1.
   const SheetOpening = context<unknown>(null);
   const FieldReveal = context<unknown>(null);
-  // auth/ui.tsx's: a shared field outside a sign-in screen.
-  const RevealField = context<unknown>(() => {});
-  const TextScaleOverride = context<unknown>(undefined);
   const contexts = [
     SheetScroll,
     BarScope,
@@ -345,11 +342,9 @@ export function reportScene({
   const extra: Record<string, unknown> = {
     ...primitives,
     ...detentModel,
+    ...fieldLook,
     followSheetKeyboardTop,
     formSheetKeyboardInset,
-    ...authLook,
-    RevealField,
-    TextScaleOverride,
     pinnedBar,
     t,
     spokenText,
@@ -360,15 +355,16 @@ export function reportScene({
     copy: detentSheet,
     landingOf,
     reportDrafts: drafts,
-    useFormLook: () => ({ opacity: 1, pressable: true }),
+    useFormLook: () => fieldLook.formLook(false),
+    BusyForm: passThrough("BusyForm"),
     useShell: () => ({
       colors: new Proxy({}, { get: () => "#000" }),
       platform,
       fontScale,
       scheme,
       reduceMotion,
-      motion: { pressScale: 1 },
       type: phoneType[platform],
+      motion: { pressScale: 1 },
     }),
     useBack: () => {},
     // frame.tsx's hooks, read from the safe-area context SheetInsets sets.
@@ -387,6 +383,9 @@ export function reportScene({
     BarScope,
     SheetOpening,
     FieldReveal,
+    // The auth screens' own reveal and text cap: a sheet sets neither.
+    RevealField: { current: () => {} },
+    TextScaleOverride: { current: undefined },
     ...(firstFieldMeasures
       ? {}
       : { SheetFirstField: ({ children }: { children: unknown }) => children }),
@@ -642,7 +641,9 @@ export function reportScene({
     // padding, border) around one 17pt line per typed line (at least one),
     // each scaling with the text size, so it grows as lines are typed, as a
     // multiline field with no height does. TextInput.State answers the
-    // focused one, as React Native's TextInputState does.
+    // focused one, as React Native's TextInputState does. Once it is as tall
+    // as its style lets it be, its text scrolls inside it and the last line,
+    // where the caret is, stays in view, as on both platforms.
     TextInput: Object.assign(
       function TextInput(props: {
         style: unknown;
@@ -662,8 +663,9 @@ export function reportScene({
           testID: "input",
           ref: host,
           accessibilityLabel: props.accessibilityLabel,
-          style: props.style,
+          style: [props.style, { justifyContent: "flex-end" }],
           children: h("View", {
+            style: { flexGrow: 1, flexShrink: 0 },
             children: Array.from({ length: lines }, (_, i) =>
               h("HumText", {
                 key: i,
@@ -704,6 +706,7 @@ export function reportScene({
     "shell/pinned-bar.tsx",
     "shell/frame.tsx",
     "shell/focus-reveal.ts",
+    "work-orders/blocks.tsx",
   ]);
   const props = given ?? {
     origin: "qr",
@@ -842,7 +845,7 @@ const said = (children: unknown): string =>
 
 /** The last typed line of What's wrong?, in window coordinates. */
 export function lastLineOf(drawn: Drawn): Frame {
-  const lines = partsOf(drawn).field.node.getChild(0);
+  const lines = partsOf(drawn).input.node.getChild(0);
   return frame(lines.getChild(lines.getChildCount() - 1));
 }
 
@@ -855,6 +858,11 @@ export function partsOf(drawn: Drawn) {
   };
   const named = (name: string) => (p: Drawn["parts"][number]) =>
     typeof p.type === "function" && p.type.name === name;
+  const input = find(
+    (p) =>
+      p.props.testID === "input" && p.props.accessibilityLabel === fieldLabel,
+    "What's wrong? input",
+  );
   return {
     header: find(named("ScreenBar"), "sheet header"),
     bar: find(named("PinnedActionBar"), "pinned bar"),
@@ -864,9 +872,10 @@ export function partsOf(drawn: Drawn) {
     ),
     scroll: find((p) => p.props.testID === "scroll", "scroll view"),
     content: find((p) => p.props.testID === "content", "scroll content"),
+    input,
+    // The box around it: the field's outline is what a person sees.
     field: find(
-      (p) =>
-        p.props.testID === "input" && p.props.accessibilityLabel === fieldLabel,
+      (p) => p.type === "View" && p !== input && input.path.startsWith(p.path),
       "What's wrong? field",
     ),
     label: find(

@@ -674,10 +674,10 @@
   grid-template-rows: subgrid;
   align-items: end;
 }
-.purchase-entry-row:has(.at-error) > .at-row-field {
+.purchase-entry-row:has(.hum-field-error) > .at-row-field {
   grid-row: span 3;
 }
-.purchase-entry-row .at-error {
+.purchase-entry-row .hum-field-error {
   align-self: start;
 }
 .purchase-entry-row + .purchase-entry-row {

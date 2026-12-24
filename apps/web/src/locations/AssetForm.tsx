@@ -1,7 +1,6 @@
 import {
   type AssetTypeField,
   assetFieldsOf,
-  assetNameProblem,
   assetStateLabels,
   creatableAssetStates,
   fieldDraftOf,
@@ -13,6 +12,7 @@ import {
   startingCriticality,
 } from "@hum/session";
 import {
+  type FocusEvent,
   type FormEvent,
   type ReactNode,
   type SetStateAction,
@@ -23,6 +23,9 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
+import { DateField } from "@/date-field.tsx";
+import { Select } from "@/select.tsx";
 import type { AssetsFailure } from "../assets-api.ts";
 import {
   criticalityCopy,
@@ -33,6 +36,7 @@ import {
   type AssetFormTarget,
   type AssetProblems,
   answerProblems,
+  assetDraftValue,
   assetWrite,
   availableAssetParents,
   changeAssetDraftLocation,
@@ -50,6 +54,7 @@ import {
   boxesOf,
   type FieldMark,
   fieldMarkOf,
+  fieldState,
   marksOf,
   nameplateInputOf,
   nameplateReducer,
@@ -59,7 +64,11 @@ import {
   readValueText,
 } from "../nameplate-model.ts";
 import { platePhotoOf } from "../nameplate-photo.ts";
+import { FieldValue } from "../shell/FieldValue.tsx";
+import { focusFirstWrong } from "../shell/field-check.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { UnitInput } from "../shell/UnitInput.tsx";
+import { useFieldCheck } from "../shell/useFieldCheck.ts";
 import { CritChip } from "./AssetPage.tsx";
 import { NameplatePanel } from "./NameplatePanel.tsx";
 import type { Assets } from "./useAssets.ts";
@@ -130,14 +139,17 @@ export function AssetForm({
   const photoSeq = useRef(0);
   const reader = useRef<AbortController | null>(null);
   const [parentQuery, setParentQuery] = useState("");
-  const [problems, setProblems] = useState<AssetProblems>({});
+  const [refused, setRefused] = useState({
+    problems: {} as AssetProblems,
+    draft,
+  });
+  const [listsProblems, setListsProblems] = useState(false);
   const [failure, setFailure] = useState<AssetsFailure | null>(null);
   const [saving, setSaving] = useState(false);
   const sending = useRef(false);
   const title = useRef<HTMLHeadingElement>(null);
   const name = useRef<HTMLInputElement>(null);
-  const summary = useRef<HTMLDivElement>(null);
-  const focusSummary = useRef(false);
+  const form = useRef<HTMLFormElement>(null);
   const base = useId();
   const fieldId = (field: string) => `${base}-${field}`;
   const original = target.kind === "edit" ? target.detail : null;
@@ -219,11 +231,6 @@ export function AssetForm({
     if (name.current) name.current.focus();
     else title.current?.focus();
   }, []);
-  useEffect(() => {
-    if (!focusSummary.current || Object.keys(problems).length === 0) return;
-    focusSummary.current = false;
-    summary.current?.focus();
-  }, [problems]);
   useEffect(() => {
     if (assets.online)
       setFailure((was) => (was?.error === "no_connection" ? null : was));
@@ -323,17 +330,33 @@ export function AssetForm({
     dispatch({ kind: "remove" });
   };
 
-  const reportProblems = (next: AssetProblems) => {
-    focusSummary.current = true;
-    setProblems(next);
+  const write = assetWrite(target, draft, type);
+  const check = useFieldCheck({
+    ...(write.ok ? {} : write.problems),
+    ...(mayChooseParent && draft.parentId && !selectedParent
+      ? { parent: words.parentGone }
+      : {}),
+  });
+  // What the server refused stands until that field is changed.
+  const problems: AssetProblems = {
+    ...Object.fromEntries(
+      Object.entries(refused.problems).filter(
+        ([field]) =>
+          assetDraftValue(draft, field) ===
+          assetDraftValue(refused.draft, field),
+      ),
+    ),
+    ...check.problems,
   };
-  const updateName = (value: string) => {
-    setDraft((was) => ({ ...was, name: value }));
-    if (problems.name && assetNameProblem(value) === null) {
-      const next = { ...problems };
-      delete next.name;
-      setProblems(next);
-    }
+  if (listsProblems && Object.keys(problems).length === 0)
+    setListsProblems(false);
+  const reportProblems = (next?: AssetProblems) => {
+    flushSync(() => {
+      check.askAll();
+      if (next) setRefused({ problems: next, draft });
+      setListsProblems(true);
+    });
+    focusFirstWrong(form.current);
   };
 
   const updateField = (id: string, value: string) => {
@@ -350,16 +373,13 @@ export function AssetForm({
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (sending.current || !assets.online || !assets.mayEdit) return;
-    const write = assetWrite(target, draft, type);
     if (!write.ok || (mayChooseParent && draft.parentId && !selectedParent)) {
-      const next = write.ok ? {} : write.problems;
-      if (mayChooseParent && draft.parentId && !selectedParent)
-        next.parent = words.parentGone;
-      reportProblems(next);
+      reportProblems();
       return;
     }
     sending.current = true;
-    setProblems({});
+    setRefused({ problems: {}, draft });
+    setListsProblems(false);
     setFailure(null);
     setSaving(true);
     onSaving(true);
@@ -413,7 +433,7 @@ export function AssetForm({
       onMouseEnter?: () => void;
       onMouseLeave?: () => void;
       onFocus?: () => void;
-      onBlur?: () => void;
+      onBlur: (event: FocusEvent) => void;
     }) => ReactNode,
     help?: string,
     required = false,
@@ -430,7 +450,6 @@ export function AssetForm({
           onMouseEnter: () => setPaired(mark.n),
           onMouseLeave: () => setPaired(null),
           onFocus: () => setPaired(mark.n),
-          onBlur: () => setPaired(null),
         }
       : {};
     return (
@@ -438,7 +457,7 @@ export function AssetForm({
         className={`hum-field asset-control${mark && paired === mark.n ? " is-paired" : ""}`}
         key={field}
       >
-        <label htmlFor={id} className="plate-label">
+        <label htmlFor={id} className="hum-label plate-label">
           <span>
             {label}
             {required ? (
@@ -468,12 +487,20 @@ export function AssetForm({
             ? { placeholder: plateWords.notReadPlaceholder }
             : {}),
           ...pairHandlers,
+          onBlur: (event) => {
+            if (mark) setPaired(null);
+            check.leave(field, event, assetDraftValue(draft, field));
+          },
         })}
         {note ? (
           <div id={`${id}-note`}>
-            {problem ? <p className="hum-field-error">{problem}</p> : null}
-            {markNote ? <p className="asset-field-note">{markNote}</p> : null}
-            {help ? <p className="asset-field-note">{help}</p> : null}
+            {problem ? (
+              <p className="hum-field-error" role="alert">
+                {problem}
+              </p>
+            ) : null}
+            {markNote ? <p className="hum-field-help">{markNote}</p> : null}
+            {help ? <p className="hum-field-help">{help}</p> : null}
           </div>
         ) : null}
       </div>
@@ -514,22 +541,24 @@ export function AssetForm({
       field.options?.some(
         (option) => option.id === originalValue && option.removed,
       );
+    if (removedChoice && originalValue !== undefined)
+      return (
+        <FieldValue
+          key={field.id}
+          label={field.name}
+          help={words.removedChoice}
+        >
+          {formatAssetValue(field, originalValue)}
+        </FieldValue>
+      );
     const value = draft.fields[field.id] ?? fieldDraftOf(originalValue);
     return control(
       field.id,
       field.name,
       (props) => {
-        if (removedChoice && originalValue !== undefined)
-          return (
-            <input
-              {...props}
-              readOnly
-              value={formatAssetValue(field, originalValue)}
-            />
-          );
         if (field.kind === "boolean" || field.kind === "choice")
           return (
-            <select
+            <Select
               {...props}
               value={value}
               aria-required={field.required}
@@ -550,12 +579,22 @@ export function AssetForm({
                     </option>
                   ))
               )}
-            </select>
+            </Select>
+          );
+        if (field.kind === "date")
+          return (
+            <DateField
+              {...props}
+              className={fieldState(props.className)}
+              aria-required={field.required}
+              value={value}
+              onChange={(event) => updateField(field.id, event.target.value)}
+            />
           );
         return (
-          <input
+          <UnitInput
             {...props}
-            type={field.kind === "date" ? "date" : "text"}
+            unit={field.unit}
             inputMode={field.kind === "number" ? "decimal" : undefined}
             aria-required={field.required}
             value={value}
@@ -563,14 +602,20 @@ export function AssetForm({
           />
         );
       },
-      removedChoice ? words.removedChoice : field.unit,
+      undefined,
       field.required,
       creating ? `field:${field.id}` : undefined,
     );
   };
 
   const formView = (
-    <form id={formId} className="asset-form" onSubmit={submit} noValidate>
+    <form
+      ref={form}
+      id={formId}
+      className="asset-form form-page"
+      onSubmit={submit}
+      noValidate
+    >
       <h1 className="hum-type-title-page loc-name" ref={title} tabIndex={-1}>
         {heading}
       </h1>
@@ -603,13 +648,8 @@ export function AssetForm({
           {failureMessage(failure)}
         </p>
       ) : null}
-      {Object.keys(problems).length > 0 ? (
-        <div
-          role="alert"
-          tabIndex={-1}
-          ref={summary}
-          className="asset-form-problem"
-        >
+      {listsProblems ? (
+        <div className="asset-form-problem">
           <p>{words.problems}</p>
           <ul>
             {Object.entries(problems).map(([id, problem]) => (
@@ -674,8 +714,8 @@ export function AssetForm({
         </div>
       ) : null}
       <fieldset disabled={saving}>
-        <section className="asset-form-section">
-          <h2 className="hum-type-title-section">{words.basics}</h2>
+        <section className="form-panel">
+          <h2>{words.basics}</h2>
           <div className="asset-form-grid">
             {control(
               "name",
@@ -686,25 +726,27 @@ export function AssetForm({
                   ref={name}
                   aria-required="true"
                   value={draft.name}
-                  onChange={(event) => updateName(event.target.value)}
+                  onChange={(event) => {
+                    const { value } = event.target;
+                    setDraft((was) => ({ ...was, name: value }));
+                  }}
                 />
               ),
               undefined,
               true,
             )}
-            {control("code", words.code, (props) => (
-              <input
-                {...props}
-                className="hum-input loc-code"
-                readOnly
-                value={original?.code ?? words.codeGiven}
-              />
-            ))}
+            <FieldValue label={words.code}>
+              {original ? (
+                <span className="loc-code">{original.code}</span>
+              ) : (
+                words.codeGiven
+              )}
+            </FieldValue>
             {control(
               "type",
               words.type,
               (props) => (
-                <select
+                <Select
                   {...props}
                   disabled={!assets.catalog}
                   value={draft.typeId}
@@ -728,7 +770,7 @@ export function AssetForm({
                       {item.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               ),
               words.typeHelp,
               false,
@@ -736,7 +778,7 @@ export function AssetForm({
             )}
             {creating
               ? control("state", words.state, (props) => (
-                  <select
+                  <Select
                     {...props}
                     value={draft.state}
                     onChange={(event) => {
@@ -749,21 +791,22 @@ export function AssetForm({
                         {assetStateLabels[state]}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 ))
               : null}
-            {control(
-              "location",
-              words.place,
-              (props) =>
-                !creating || parent ? (
-                  <input
-                    {...props}
-                    readOnly
-                    value={locationPath(draft.locationId)}
-                  />
-                ) : (
-                  <select
+            {!creating || parent ? (
+              <FieldValue
+                label={words.place}
+                help={creating ? undefined : words.placeHelp}
+              >
+                {locationPath(draft.locationId)}
+              </FieldValue>
+            ) : (
+              control(
+                "location",
+                words.place,
+                (props) => (
+                  <Select
                     {...props}
                     aria-required="true"
                     value={draft.locationId}
@@ -781,13 +824,10 @@ export function AssetForm({
                         {locationPath(row.id)}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 ),
-              !creating
-                ? words.placeHelp
-                : places.length === 0
-                  ? words.formLocationFirst
-                  : undefined,
+                places.length === 0 ? words.formLocationFirst : undefined,
+              )
             )}
             <div className="hum-field asset-control">
               {mayChooseParent && choices.length > parentOptionLimit ? (
@@ -805,50 +845,48 @@ export function AssetForm({
                   }}
                 />
               ) : null}
-              {mayChooseParent
-                ? control(
-                    "parent",
-                    words.optionalParent,
-                    (props) => (
-                      <select
-                        {...props}
-                        disabled={!draft.locationId}
-                        value={draft.parentId ?? ""}
-                        onChange={(event) => {
-                          const parentId = event.target.value || null;
-                          setDraft((was) => ({ ...was, parentId }));
-                        }}
-                      >
-                        <option value="">{words.noParent}</option>
-                        {draft.parentId && !selectedParent ? (
-                          <option disabled value={draft.parentId}>
-                            {words.parentGone}
-                          </option>
-                        ) : null}
-                        {visibleParents.map((row) => {
-                          const above = row.parent_id
-                            ? assets.tree.get(row.parent_id)
-                            : undefined;
-                          return (
-                            <option key={row.id} value={row.id}>
-                              {above ? `${above.name} › ` : ""}
-                              {row.name} · {row.code}
-                            </option>
-                          );
-                        })}
-                      </select>
-                    ),
-                    parentQuery.trim() && visibleParents.length === 0
-                      ? words.noParentMatches
-                      : words.parentHelp,
-                  )
-                : control("parent", words.parent, (props) => (
-                    <input
+              {mayChooseParent ? (
+                control(
+                  "parent",
+                  words.optionalParent,
+                  (props) => (
+                    <Select
                       {...props}
-                      readOnly
-                      value={parent?.name ?? words.noParent}
-                    />
-                  ))}
+                      disabled={!draft.locationId}
+                      value={draft.parentId ?? ""}
+                      onChange={(event) => {
+                        const parentId = event.target.value || null;
+                        setDraft((was) => ({ ...was, parentId }));
+                      }}
+                    >
+                      <option value="">{words.noParent}</option>
+                      {draft.parentId && !selectedParent ? (
+                        <option disabled value={draft.parentId}>
+                          {words.parentGone}
+                        </option>
+                      ) : null}
+                      {visibleParents.map((row) => {
+                        const above = row.parent_id
+                          ? assets.tree.get(row.parent_id)
+                          : undefined;
+                        return (
+                          <option key={row.id} value={row.id}>
+                            {above ? `${above.name} › ` : ""}
+                            {row.name} · {row.code}
+                          </option>
+                        );
+                      })}
+                    </Select>
+                  ),
+                  parentQuery.trim() && visibleParents.length === 0
+                    ? words.noParentMatches
+                    : words.parentHelp,
+                )
+              ) : (
+                <FieldValue label={words.parent}>
+                  {parent?.name ?? words.noParent}
+                </FieldValue>
+              )}
             </div>
           </div>
           {places.length === 0 && onAddLocation ? (
@@ -861,11 +899,9 @@ export function AssetForm({
             </button>
           ) : null}
         </section>
-        <section className="asset-form-section">
-          <div className="asset-section-title">
-            <h2 className="hum-type-title-section">
-              {type ? words.typeFields(type.name) : words.nameplate}
-            </h2>
+        <section className="form-panel">
+          <div className="form-panel-head">
+            <h2>{type ? words.typeFields(type.name) : words.nameplate}</h2>
             {type ? <p>{words.fromType(type.name)}</p> : null}
           </div>
           <div className="asset-form-grid">
@@ -873,20 +909,27 @@ export function AssetForm({
               control(
                 field,
                 nameplateLabels[field],
-                (props) => (
-                  <input
-                    {...props}
-                    type={field === "installed_on" ? "date" : "text"}
-                    value={draft.nameplate[field]}
-                    onChange={(event) => {
-                      const value = event.target.value;
+                (props) => {
+                  const shared = {
+                    value: draft.nameplate[field],
+                    onChange: (event: { target: { value: string } }) => {
+                      const { value } = event.target;
                       setDraft((was) => ({
                         ...was,
                         nameplate: { ...was.nameplate, [field]: value },
                       }));
-                    }}
-                  />
-                ),
+                    },
+                  };
+                  return field === "installed_on" ? (
+                    <DateField
+                      {...props}
+                      className={fieldState(props.className)}
+                      {...shared}
+                    />
+                  ) : (
+                    <input {...props} {...shared} />
+                  );
+                },
                 undefined,
                 false,
                 creating && field !== "installed_on" ? field : undefined,
@@ -905,11 +948,9 @@ export function AssetForm({
           ) : null}
         </section>
         {start ? (
-          <section className="asset-form-section">
-            <div className="asset-section-title">
-              <h2 className="hum-type-title-section">
-                {criticalityCopy.criticality}
-              </h2>
+          <section className="form-panel">
+            <div className="form-panel-head">
+              <h2>{criticalityCopy.criticality}</h2>
             </div>
             <ul className="at-chips asset-chips">
               <li>

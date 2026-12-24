@@ -15,6 +15,7 @@ export interface StoreRow {
   key: string;
   code: string;
   title: string;
+  where: string | null;
   facts: string[];
   /** What the row opens, when this person may open it. */
   target: ShortageTarget | null;
@@ -23,7 +24,6 @@ export interface StoreRow {
 export interface StoreGroup {
   id: "stockouts" | "low" | "short" | "kits" | "receipts";
   title: string;
-  urgent: boolean;
   rows: StoreRow[];
 }
 
@@ -47,8 +47,8 @@ const stockRow = (row: ShortageRow): StoreRow => ({
   key: row.key,
   code: row.part.code,
   title: row.part.name,
+  where: row.storeroom?.name ?? null,
   facts: present([
-    row.storeroom?.name ?? null,
     [
       t("mobile.home.m5.stores.available", {
         amount: row.available,
@@ -71,6 +71,7 @@ const receiptRow = (order: ShortageOrder): StoreRow => ({
   key: order.id,
   code: order.code,
   title: order.vendor,
+  where: null,
   facts: [
     order.expected_date === null
       ? t("mobile.home.m5.stores.undated")
@@ -88,29 +89,26 @@ export function storeGroups(
     {
       id: "stockouts",
       title: t("mobile.home.m5.stores.stockouts"),
-      urgent: true,
       rows: view.stockouts.map(stockRow),
     },
     {
       id: "low",
       title: t("mobile.home.m5.stores.low"),
-      urgent: true,
       rows: view.low_stock.map(stockRow),
     },
     {
       id: "short",
       title: t("mobile.home.m5.stores.short"),
-      urgent: true,
       rows: view.job_short.map(stockRow),
     },
     {
       id: "kits",
       title: t("mobile.home.m5.stores.kits"),
-      urgent: false,
       rows: view.kits.map((kit) => ({
         key: kit.work_order_id,
         code: codeOf(kit),
         title: kit.title,
+        where: null,
         facts: present([
           t("mobile.home.m5.stores.lines", { count: kit.lines }),
           kit.short > 0 &&
@@ -122,7 +120,6 @@ export function storeGroups(
     {
       id: "receipts",
       title: t("mobile.home.m5.stores.receipts"),
-      urgent: false,
       rows: [
         ...(view.receipts?.due ?? []),
         ...(view.receipts?.undated ?? []),

@@ -109,7 +109,6 @@ import {
   Alert,
   findNodeHandle,
   Keyboard,
-  KeyboardAvoidingView,
   Modal,
   ScrollView,
   type ScrollViewInstance,
@@ -174,6 +173,7 @@ import { useBack } from "../shell/back-handler.ts";
 import { ActivityLink, BarPrimary, PinnedAction } from "../shell/bar-actions";
 import { useBottomInset, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
+import { KeyboardRoom } from "../shell/keyboard-room";
 import {
   barText,
   largeTextScale,
@@ -2020,12 +2020,13 @@ function WorkOrderPage({
       <Group title={words.followUps} target={stops.followUps}>
         {followUps.length ? (
           followUps.map((other) => (
-            <TextButton
-              key={other.id}
-              align="start"
-              label={`${codeOf(other)} · ${other.title} · ${workOrderStatusLabels[other.status]}`}
-              onPress={() => onOpen({ kind: "page", id: other.id })}
-            />
+            <View key={other.id} style={styles.linkRow}>
+              <TextButton
+                align="start"
+                label={`${codeOf(other)} · ${other.title} · ${workOrderStatusLabels[other.status]}`}
+                onPress={() => onOpen({ kind: "page", id: other.id })}
+              />
+            </View>
           ))
         ) : (
           <View style={styles.none}>
@@ -2035,11 +2036,13 @@ function WorkOrderPage({
           </View>
         )}
         {mayPlan && order.status !== "cancelled" ? (
-          <TextButton
-            align="start"
-            label={words.raiseFollowUp}
-            onPress={() => onOpen({ kind: "new", source: order })}
-          />
+          <View style={styles.linkRow}>
+            <TextButton
+              align="start"
+              label={words.raiseFollowUp}
+              onPress={() => onOpen({ kind: "new", source: order })}
+            />
+          </View>
         ) : null}
       </Group>
       {asset ? (
@@ -3485,8 +3488,7 @@ function ReasonFrame({
   const topInset = useTopInset();
   const ios = platform === "ios";
   const dialog = (
-    <KeyboardAvoidingView
-      behavior="padding"
+    <KeyboardRoom
       style={[
         styles.fill,
         {
@@ -3525,7 +3527,7 @@ function ReasonFrame({
           </ScrollView>
         )}
       </PinnedBarScope>
-    </KeyboardAvoidingView>
+    </KeyboardRoom>
   );
   if (!ios) return <View style={StyleSheet.absoluteFill}>{dialog}</View>;
   return (
@@ -4204,8 +4206,7 @@ function WorkOrderForm({
       presentationStyle={ios ? "formSheet" : "fullScreen"}
       onRequestClose={onCancel}
     >
-      <KeyboardAvoidingView
-        behavior="padding"
+      <KeyboardRoom
         style={[
           styles.fill,
           {
@@ -4422,7 +4423,7 @@ function WorkOrderForm({
             {editing ? words.editFooter : words.formFooter}
           </HumText>
         </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardRoom>
     </Modal>
   );
 }
@@ -5124,11 +5125,10 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   assetRow: { paddingHorizontal: spacing.lg },
-  // In line with the text buttons that share its card.
   none: {
     minHeight: 48,
     justifyContent: "center",
-    paddingHorizontal: spacing.sm,
+    paddingHorizontal: spacing.md,
   },
   orderRow: {
     padding: spacing.lg,

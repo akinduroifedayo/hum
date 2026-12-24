@@ -413,7 +413,7 @@ function EditSheet({
           onChangeText={(lead) => change({ ...form, lead })}
           error={errorFor("lead")}
           keyboardType="number-pad"
-          unit={defaultPmFormText.daysBefore()}
+          unit={defaultPmFormText.leadUnit()}
         />
       </FieldPair>
       {ios ? (

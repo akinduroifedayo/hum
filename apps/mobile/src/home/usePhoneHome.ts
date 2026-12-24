@@ -10,7 +10,7 @@ import { AppState } from "react-native";
 import { backlogApi } from "../backlog/api.ts";
 import type { InsightChoice } from "../backlog/insight-choice.ts";
 import { complianceApi } from "../pm-compliance/api.ts";
-import type { ArrangeLoss } from "./arrange.ts";
+import type { ArrangeLoss, HomeEditing } from "./arrange.ts";
 import { homeDefaultsApi } from "./defaults-api.ts";
 import { homeLayoutApi } from "./layout-api.ts";
 import { monitorApi, shortagesRead } from "./monitor-api.ts";
@@ -64,6 +64,15 @@ export function useHomeLayout(home: PhoneHome | null): HomeLayout | null {
   return useSyncExternalStore<HomeLayout | null>(
     arrange?.subscribe ?? nothing.subscribe,
     arrange ? () => arrange.state().saved : nothing.state,
+  );
+}
+
+/** The edit under way on Home; null while nobody arranges it. */
+export function useHomeEditing(home: PhoneHome | null): HomeEditing | null {
+  const arrange = home?.arrange;
+  return useSyncExternalStore<HomeEditing | null>(
+    arrange?.subscribe ?? nothing.subscribe,
+    arrange ? () => arrange.state().editing : nothing.state,
   );
 }
 

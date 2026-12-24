@@ -5,25 +5,24 @@
   justify-items: start;
   min-width: 0;
 }
-.pm-item-choice > p {
+.pm-item-choice > p,
+.pm-item-results > p {
   margin: 0;
   overflow-wrap: anywhere;
 }
+.pm-item-results,
+.pm-item-search,
+.pm-item-results > .hum-pick-list {
+  width: 100%;
+}
 
-.pm-item-actions,
-.pm-item-quantity {
+.pm-item-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-sm);
 }
 
-.pm-item-result {
-  text-align: start;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.pm-item-quantity input {
-  max-width: 8rem;
+.pm-item-quantity {
+  width: min(100%, 240px);
 }

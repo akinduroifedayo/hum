@@ -12,7 +12,6 @@ import {
 import { radius, spacing } from "@hum/tokens";
 import { useEffect, useRef, useState } from "react";
 import {
-  KeyboardAvoidingView,
   Modal,
   Platform,
   ScrollView,
@@ -24,6 +23,7 @@ import {
 } from "react-native";
 import { switchLook } from "../primitives.ts";
 import { useBottomInset } from "../shell/frame";
+import { KeyboardRoom } from "../shell/keyboard-room";
 import { HumText, useShell } from "../shell/ui";
 import {
   VendorButton,
@@ -134,8 +134,8 @@ export function VendorEditor({
       presentationStyle={ios ? "formSheet" : "fullScreen"}
       onRequestClose={owner.closeEditor}
     >
-      <KeyboardAvoidingView
-        behavior={ios ? "padding" : undefined}
+      <KeyboardRoom
+        enabled={ios}
         style={[styles.fill, { backgroundColor: colors.surface }]}
       >
         <View style={[styles.header, { borderBottomColor: colors.hairline }]}>
@@ -286,7 +286,7 @@ export function VendorEditor({
             </VendorButton>
           ) : null}
         </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardRoom>
     </Modal>
   );
 }

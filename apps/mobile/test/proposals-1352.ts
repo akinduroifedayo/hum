@@ -180,6 +180,7 @@ export const stands = {
   fieldForm: { close: "Close" },
   Modal: slot({ width: 390, height: 800 }),
   KeyboardAvoidingView: slot(),
+  KeyboardRoom: slot(),
   SafeAreaProvider: slot({ flex: 1 }),
   SafeAreaView: slot(),
   SkeletonBars: function SkeletonBars() {

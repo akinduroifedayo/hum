@@ -8,7 +8,8 @@ import {
 } from "@hum/session";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Badge } from "@/badge.tsx";
-import { RadioChoice, RadioDot, RadioGroup } from "@/radio.tsx";
+import { RadioGroup } from "@/radio.tsx";
+import { Choice } from "../../shell/Choice.tsx";
 import { Icon } from "../../shell/Icon.tsx";
 import { SkeletonLines, TryAgain } from "../../shell/States.tsx";
 import type { Pms } from "../usePms.ts";
@@ -142,24 +143,10 @@ export function PmDraftPanelView({
       name="pmd-document"
       value={pick.document}
       onChange={(id) => onPick(pickDocument(id))}
-      optionsClassName="pmd-documents"
+      optionsClassName="hum-choices"
     >
       {rows.map((row) => (
-        <RadioChoice
-          key={row.id}
-          value={row.id}
-          className={`pmd-document${pick.document === row.id ? " is-picked" : ""}`}
-        >
-          {({ isSelected }) => (
-            <>
-              <RadioDot selected={isSelected} />
-              <span>
-                <span className="pmd-document-title">{row.title}</span>
-                <span className="pmd-document-place">{row.place}</span>
-              </span>
-            </>
-          )}
-        </RadioChoice>
+        <Choice key={row.id} value={row.id} name={row.title} help={row.place} />
       ))}
     </RadioGroup>
   );
@@ -255,7 +242,7 @@ export function PmDraftPanelView({
             onChange={(e) => onPick(pickWords(pick, e.target.value))}
           />
           {tooLong ? (
-            <p id="pmd-words-error" className="at-error">
+            <p id="pmd-words-error" className="hum-field-error" role="alert">
               {t("web.pm-drafts.wordsTooLong")}
             </p>
           ) : null}

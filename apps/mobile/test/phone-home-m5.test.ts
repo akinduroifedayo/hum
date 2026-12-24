@@ -29,17 +29,18 @@ import {
   type SiteMeasure,
 } from "@hum/session/site-performance";
 import {
+  ageRows,
   backlogAges,
-  barShare,
-  complianceTiles,
-  TILES_MAX,
-  tileRows,
+  homeAges,
+  listedBacklog,
 } from "../src/home/backlog-ages.ts";
 import {
   definitionText,
+  figureLines,
   figureRow,
   leadRow,
   measureRows,
+  sharedNotes,
   widgetFace,
 } from "../src/home/figures.ts";
 import {
@@ -105,28 +106,113 @@ describe("work order ages on Home", () => {
         ["new", 2],
       ],
     );
-    assert.equal(unknown, 1);
-  });
-
-  it("keeps a bar visible for a job made today", () => {
-    assert.ok(barShare(0, 0) > 0);
-    assert.ok(barShare(0, 30) > 0);
-    assert.equal(barShare(30, 30), 1);
+    assert.deepEqual(
+      unknown.map(({ id }) => id),
+      ["missing"],
+    );
   });
 });
 
-describe("PM tiles", () => {
-  it("draws one tile per due PM and pads the last row", () => {
-    const tiles = complianceTiles(10, 12);
-    assert.ok(tiles);
-    assert.equal(tiles.filter(Boolean).length, 10);
-    const rows = tileRows(tiles, 10);
+describe("the four ages on Home", () => {
+  const TODAY = "2026-12-31";
+  const daysAgo = (days: number) =>
+    new Date(Date.parse(`${TODAY}T18:00:00.000Z`) - days * 86_400_000);
+  const ages = backlogAges(
+    [
+      job("today", 1),
+      job("week", 3),
+      job("eight", 2),
+      job("fortnight", 4),
+      job("fifteen", 3),
+      job("month", 3),
+      job("older", 2),
+      job("oldest", 3),
+      job("extra", 3),
+      job("missing", 1),
+    ],
+    (
+      [
+        ["today", 0],
+        ["week", 7],
+        ["eight", 8],
+        ["fortnight", 14],
+        ["fifteen", 15],
+        ["month", 30],
+        ["older", 31],
+        ["oldest", 90],
+        ["extra", 40],
+      ] as const
+    ).map(([id, days]) => ({ id, created_at: daysAgo(days).toISOString() })),
+    TODAY,
+    TZ,
+  );
+  const counted = (split: Parameters<typeof ageRows>[1]) =>
+    ageRows(ages.jobs, split).map(({ age, jobs }) => [
+      age.id,
+      jobs.map(({ id }) => id),
+    ]);
+
+  it("puts every dated work order in exactly one age, oldest first", () => {
+    assert.deepEqual(counted("all"), [
+      ["week", ["week", "today"]],
+      ["fortnight", ["fortnight", "eight"]],
+      ["month", ["month", "fifteen"]],
+      ["older", ["oldest", "extra", "older"]],
+    ]);
+  });
+
+  it("keeps an empty age as a row with no bar", () => {
+    const rows = ageRows(ages.jobs.slice(0, 1), "all");
     assert.deepEqual(
-      rows.map(({ cells }) => cells.length),
-      [10, 10],
+      rows.map(({ age, jobs, highShare, otherShare }) => [
+        age.id,
+        jobs.length,
+        highShare + otherShare,
+      ]),
+      [
+        ["week", 0, 0],
+        ["fortnight", 0, 0],
+        ["month", 0, 0],
+        ["older", 1, 1],
+      ],
     );
-    assert.equal(rows[1]?.cells.filter(({ met }) => met === null).length, 8);
-    assert.equal(complianceTiles(1, TILES_MAX + 1), null);
+    assert.equal(ageRows([], "all").length, homeAges.length);
+  });
+
+  it("measures each bar against the longest, and a split keeps the scale", () => {
+    const shares = (split: Parameters<typeof ageRows>[1]) =>
+      ageRows(ages.jobs, split).map(({ highShare, otherShare }) => [
+        highShare,
+        otherShare,
+      ]);
+    assert.deepEqual(shares("all"), [
+      [1 / 3, 1 / 3],
+      [1 / 3, 1 / 3],
+      [0, 2 / 3],
+      [1 / 3, 2 / 3],
+    ]);
+    assert.deepEqual(shares("high"), [
+      [1 / 3, 0],
+      [1 / 3, 0],
+      [0, 0],
+      [1 / 3, 0],
+    ]);
+  });
+
+  it("lists the work orders a row counts, or all with unknown ages last", () => {
+    const ids = (...given: Parameters<typeof listedBacklog>) =>
+      listedBacklog(...given).map(({ id, days }) => [id, days]);
+    assert.deepEqual(ids(ages, "all", "fortnight"), [
+      ["fortnight", 14],
+      ["eight", 8],
+    ]);
+    assert.deepEqual(ids(ages, "high", null), [
+      ["older", 31],
+      ["eight", 8],
+      ["today", 0],
+      ["missing", null],
+    ]);
+    assert.equal(listedBacklog(ages, "all", null).length, 10);
   });
 });
 
@@ -209,7 +295,7 @@ it("puts Home's Insight after each role's main work", () => {
 });
 
 describe("a Supervisor's Home", () => {
-  it("leads with the lifted review, then the measures", () => {
+  it("leads with the filled review, then the measures", () => {
     const today = roleTodayOf(input(["Supervisor"]));
     assert.deepEqual(
       today.sections.map(({ kind }) => kind),
@@ -219,7 +305,7 @@ describe("a Supervisor's Home", () => {
     const [review, measure] = today.sections;
     assert.partialDeepStrictEqual(review, {
       kind: "review",
-      lifted: true,
+      filled: true,
       rows: [
         {
           place: "Filler F-1",
@@ -230,18 +316,21 @@ describe("a Supervisor's Home", () => {
       ],
     });
     assert.partialDeepStrictEqual(measure, {
-      ages: { jobs: [{ id: "1", days: 10 }], unknown: 0 },
+      ages: { jobs: [{ id: "1", days: 10 }], unknown: [] },
     });
   });
 
-  it("gives the lift to running personal work", () => {
+  it("leaves the one filled button to the plate that has one", () => {
     const today = roleTodayOf(
-      input(["Technician", "Supervisor"], { plateInProgress: true }),
+      input(["Technician", "Supervisor"], {
+        plateInProgress: true,
+        plateFilled: true,
+      }),
     );
     assert.equal(today.lift, "personalWork");
     assert.partialDeepStrictEqual(
       today.sections.find(({ kind }) => kind === "review"),
-      { lifted: false },
+      { filled: false },
     );
   });
 
@@ -298,6 +387,7 @@ describe("site measures on Home", () => {
       id: "downtime",
       label: "Downtime",
       value: "12 h",
+      read: true,
       target: "Target at most 8 h",
       state: "Off target",
       tone: "amber",
@@ -309,7 +399,7 @@ describe("site measures on Home", () => {
     assert.equal(old.tone, null);
   });
 
-  it("tells missing history from no change, and no data from zero", () => {
+  it("tells missing history from no change, and no reading from zero", () => {
     const change = (given: ReadSiteFigure["change"]) =>
       figureRow(read({ change: given }), true).change;
     const none = change({
@@ -320,8 +410,12 @@ describe("site measures on Home", () => {
     });
     const missing = change({ state: "missing_history", recorded_from: null });
     assert.notEqual(none, missing);
-    assert.equal(figureRow(read({ value: null }), true).value, "No data");
-    assert.equal(figureRow(read({ value: 0 }), true).value, "0 h");
+    const said = (value: number | null) => {
+      const row = figureRow(read({ value }), true);
+      return [row.value, row.read];
+    };
+    assert.deepEqual(said(null), ["No reading", false]);
+    assert.deepEqual(said(0), ["0 h", true]);
   });
 
   it("keeps a hidden cost target hidden", () => {
@@ -561,20 +655,18 @@ describe("a Supervisor's crew", () => {
       );
     });
 
-    it("gives the lift to a miss, then to a waiting review", () => {
-      for (const [state, lift, lifted] of [
-        ["below_target", "offTarget", "pmCompliance"],
-        ["on_target", "approval", "review"],
+    it("follows a miss first, then a waiting review with the filled button", () => {
+      for (const [state, lift] of [
+        ["below_target", "offTarget"],
+        ["on_target", "approval"],
       ] as const) {
         const today = crewed(["Viewer", "Supervisor"], {
           pmCompliance: pmCompliance(state),
         });
         assert.equal(today.lift, lift);
-        assert.deepEqual(
-          today.sections.flatMap((each) =>
-            "lifted" in each && each.lifted ? [each.kind] : [],
-          ),
-          [lifted],
+        assert.partialDeepStrictEqual(
+          today.sections.find(({ kind }) => kind === "review"),
+          { filled: true },
         );
       }
     });
@@ -655,11 +747,11 @@ describe("a Supervisor's crew", () => {
     assert.equal(member.startedAt, NOW.getTime() - 45 * 60_000);
     assert.equal(member.place, "Filler F-1 · Line 3");
     assert.deepEqual(
-      member.blocked.map(({ id, meta }) => [id, meta]),
-      [["held", ["On hold: Waiting for parts", "Filler F-1 · Line 3"]]],
+      member.blocked.map(({ id, waits, facts }) => [id, waits, facts]),
+      [["held", ["On hold: Waiting for parts"], ["Filler F-1 · Line 3"]]],
     );
     assert.deepEqual(
-      member.upcoming.map(({ id, plannedDay }) => [id, plannedDay]),
+      member.upcoming.map(({ id, day }) => [id, day]),
       [["next", "Fri 4 Dec"]],
     );
     assert.equal(crew.staleSince, null);
@@ -719,29 +811,21 @@ describe("a Manager's one ranking", () => {
         ...more,
       }),
     );
-  const lifted = (today: ReturnType<typeof roleTodayOf>) =>
+  const complianceTone = (today: ReturnType<typeof roleTodayOf>) =>
     today.sections.flatMap((section) =>
-      "lifted" in section && section.lifted ? [section.kind] : [],
-    );
-  const amber = (today: ReturnType<typeof roleTodayOf>) =>
-    today.sections.flatMap((section) =>
-      (section.kind === "pmCompliance" && section.tone === "amber") ||
-      (section.kind === "backlog" && !section.neutral)
-        ? [section.kind]
-        : [],
+      section.kind === "pmCompliance" ? [section.tone] : [],
     );
 
   it("leads with the largest miss, wherever its card comes from", () => {
-    for (const [lead, first, ambers] of [
-      ["pm_compliance", "pmCompliance", ["pmCompliance"]],
-      ["backlog", "backlog", ["backlog"]],
-      ["downtime", "siteLead", []],
+    for (const [lead, first] of [
+      ["pm_compliance", "pmCompliance"],
+      ["backlog", "backlog"],
+      ["downtime", "siteLead"],
     ] as const) {
       const today = ranked(lead);
       assert.equal(today.sections[0]?.kind, first);
       assert.equal(today.lift, "offTarget");
-      assert.deepEqual(lifted(today), [first]);
-      assert.deepEqual(amber(today), ambers);
+      assert.deepEqual(complianceTone(today), ["amber"]);
     }
   });
 
@@ -756,10 +840,7 @@ describe("a Manager's one ranking", () => {
         assert.deepEqual(today.sections[0], {
           kind: "siteLead",
           measure,
-          lifted: true,
         });
-        assert.deepEqual(lifted(today), ["siteLead"]);
-        assert.deepEqual(amber(today), []);
         assert.ok(!today.sections.some(({ kind }) => kind === dedicated));
       }
     }
@@ -780,7 +861,7 @@ describe("a Manager's one ranking", () => {
     }
   });
 
-  it("keeps the fallback neutral under active work or offline", () => {
+  it("keeps the fallback first under active work or offline", () => {
     const backlog = { status: "loading", saved: null } as const;
     const running = ranked("backlog", { backlog, plateInProgress: true }, [
       "Technician",
@@ -796,10 +877,8 @@ describe("a Manager's one ranking", () => {
       assert.deepEqual(today.sections[0], {
         kind: "siteLead",
         measure: "backlog",
-        lifted: false,
       });
-      assert.deepEqual(lifted(today), []);
-      assert.deepEqual(amber(today), []);
+      assert.deepEqual(complianceTone(today), ["amber"]);
     }
   });
 
@@ -813,8 +892,6 @@ describe("a Manager's one ranking", () => {
       assert.ok(!today.sections.some(({ kind }) => kind === "siteLead"));
       const site = today.sections.find(({ kind }) => kind === "site");
       assert.ok(site?.kind === "site" && site.above.includes(measure));
-      assert.deepEqual(lifted(today), []);
-      assert.deepEqual(amber(today), []);
     }
   });
 
@@ -825,10 +902,10 @@ describe("a Manager's one ranking", () => {
     ]);
     assert.equal(today.lift, "personalWork");
     assert.equal(today.sections[0]?.kind, "backlog");
-    assert.deepEqual([lifted(today), amber(today)], [[], []]);
+    assert.deepEqual(complianceTone(today), ["amber"]);
   });
 
-  it("lifts nothing from an old ranking or offline", () => {
+  it("counts no miss from an old ranking or offline", () => {
     const old = ranked("downtime", {
       site: { lead: "downtime", lifts: false },
     });
@@ -838,7 +915,6 @@ describe("a Manager's one ranking", () => {
     for (const today of [old, offline]) {
       assert.equal(today.lift, null);
       assert.equal(today.sections[0]?.kind, "siteLead");
-      assert.deepEqual(lifted(today), []);
     }
   });
 
@@ -878,7 +954,7 @@ describe("a Manager's one ranking", () => {
     returnTo: null,
   });
 
-  it("keeps its lead in place through a refresh, but lifts only a current one", () => {
+  it("keeps its lead in place through a refresh, but only a current one is a miss", () => {
     assert.deepEqual(siteRank(state("manager", "ready", "backlog_hours")), {
       lead: "backlog",
       lifts: true,
@@ -892,7 +968,7 @@ describe("a Manager's one ranking", () => {
   });
 });
 
-it("colors only the leading figure, and not while something else is lifted", () => {
+it("colors every current miss, and none from an old read", () => {
   const lead = {
     measure: "backlog" as const,
     leading: "backlog_hours" as const,
@@ -908,16 +984,87 @@ it("colors only the leading figure, and not while something else is lifted", () 
       figures.map(({ id, tone, state }) => [id, tone, state]),
     ),
     [
-      ["backlog_count", null, "Off target"],
+      ["backlog_count", "amber", "Off target"],
       ["backlog_hours", "amber", "Off target"],
-      ["downtime", null, "Off target"],
+      ["downtime", "amber", "Off target"],
     ],
   );
   assert.deepEqual(
-    leadRow(view, false)?.figures.map(({ tone }) => tone),
+    leadRow(view)?.figures.map(({ tone }) => tone),
+    ["amber", "amber"],
+  );
+  assert.deepEqual(
+    leadRow({ ...view, status: "loading" })?.figures.map(({ tone }) => tone),
     [null, null],
   );
-  assert.equal(leadRow({ ...view, lead: null }, true), null);
+  assert.equal(leadRow({ ...view, lead: null }), null);
+});
+
+describe("the site figures' grid", () => {
+  const viewOf = (...given: [SiteMeasure, Partial<ReadSiteFigure>][]) => ({
+    status: "ready" as const,
+    lead: null,
+    measures: given.map(([measure, over]) => ({
+      measure,
+      figures: [read(over)],
+    })),
+  });
+  const rowsOf = (...given: Parameters<typeof viewOf>) =>
+    measureRows(viewOf(...given), []);
+  const names = (lines: ReturnType<typeof figureLines>) =>
+    lines.map((line) => line.map(({ measure }) => measure));
+  const three = rowsOf(
+    ["downtime", {}],
+    ["time_to_repair", { id: "time_to_repair", value: 3 }],
+    ["time_between_stops", { id: "time_between_stops", value: 40 }],
+  );
+
+  it("stands two across and gives a lone last one the full width", () => {
+    assert.deepEqual(names(figureLines(three, 361, 1)), [
+      ["downtime", "time_to_repair"],
+      ["time_between_stops"],
+    ]);
+  });
+
+  it("goes one to a line when narrow, at large text or with a wide figure", () => {
+    const alone = [["downtime"], ["time_to_repair"], ["time_between_stops"]];
+    assert.deepEqual(names(figureLines(three, 290, 1)), alone);
+    assert.deepEqual(names(figureLines(three, 361, 2)), alone);
+    const wide = rowsOf(
+      ["downtime", {}],
+      [
+        "cost",
+        {
+          id: "cost",
+          value: 123_456_789_012,
+          money: { currency: "USD", excludes_labour: false },
+        },
+      ],
+    );
+    assert.deepEqual(names(figureLines(wide, 361, 1)), [
+      ["downtime"],
+      ["cost"],
+    ]);
+  });
+
+  it("says once what every figure shares, and nothing that only some do", () => {
+    const missing = { state: "missing_history", recorded_from: null } as const;
+    const bare: Partial<ReadSiteFigure> = {
+      target: { state: "no_target_set" },
+      change: missing,
+    };
+    const none = { state: null, change: null };
+    const both = viewOf(["downtime", bare], ["cost", bare]);
+    assert.deepEqual(sharedNotes(both, []), {
+      state: "No targets set",
+      change: "Not enough history to compare",
+    });
+    // Without the one Home already shows, only one is left to speak for.
+    assert.deepEqual(sharedNotes(both, ["cost"]), none);
+    const one = viewOf(["downtime", bare], ["cost", {}]);
+    assert.deepEqual(sharedNotes(one, []), none);
+    assert.deepEqual(sharedNotes(viewOf(["downtime", bare]), []), none);
+  });
 });
 
 it("says each sentence of a definition once", () => {
