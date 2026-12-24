@@ -137,8 +137,8 @@ export const labelWords = (label: string) => label.match(/\S+/g) ?? [];
  * Whether a row of `count` segments would split a word (#803). `track` is
  * the control's measured width and `widest` the widest label word measured
  * on one line. Each segment gets an equal share inside the track's padding
- * and the gaps, less its own side padding `padX`. When the widest word is wider than that,
- * the segments stack into a list.
+ * and the gaps, less its own side padding `padX`. When the widest word is
+ * wider than that, the segments stack into a list.
  */
 export function segmentsStack({
   track,

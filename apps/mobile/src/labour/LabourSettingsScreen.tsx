@@ -534,7 +534,6 @@ export function LabourSettingsScreen({
               {draft.name}
             </HumText>
             <View style={pad}>
-              {" "}
               <FieldGroup>
                 <Field
                   label={t("mobile.labour.hourly")}
@@ -619,7 +618,6 @@ export function LabourSettingsScreen({
             ) : (
               <>
                 <View style={pad}>
-                  {" "}
                   <FieldGroup>
                     <Field
                       label={t("mobile.labour.categoryName")}
@@ -809,11 +807,13 @@ export function LabourSettingsScreen({
               />
             </SheetSection>
             {labour.people.length > 0 ? (
-              <SearchField
-                label={t("mobile.labour.find")}
-                value={personQuery}
-                onChangeText={setPersonQuery}
-              />
+              <View style={pad}>
+                <SearchField
+                  label={t("mobile.labour.find")}
+                  value={personQuery}
+                  onChangeText={setPersonQuery}
+                />
+              </View>
             ) : null}
             <SheetSection title={t("mobile.labour.rates")}>
               {labour.people.length === 0 ? (

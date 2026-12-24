@@ -1855,8 +1855,8 @@ function SearchBox({
           color={colors.textMuted}
           style={styles.shrink}
         >
-          {searchCopy.placeholder}{" "}
-        </HumText>{" "}
+          {searchCopy.placeholder}
+        </HumText>
       </Press>
       {scan ? (
         <Press

@@ -24,6 +24,7 @@ import { useDocumentsAccess } from "../../documents/DocumentsEntry";
 import { SheetButton, SheetSection } from "../../shell/SiteSheet";
 import { SkeletonBars } from "../../shell/states";
 import { HumText, useShell } from "../../shell/ui";
+import { PanelRow } from "../../work-orders/blocks";
 import type { PmDetail } from "../api.ts";
 import { pmCopy } from "../copy.ts";
 import { PushedPage, usePad } from "../PmPages";
@@ -361,11 +362,9 @@ function SourcePage({
   const ready = online && sourceBody(source) !== null;
   const list = Array.isArray(documents) ? documents : null;
   const say = (text: string) => (
-    <View style={pad}>
-      <HumText type="body" color={colors.textSecondary}>
-        {text}
-      </HumText>
-    </View>
+    <HumText type="body" color={colors.textSecondary}>
+      {text}
+    </HumText>
   );
   return (
     <PushedPage
@@ -385,12 +384,12 @@ function SourcePage({
       )}
       {!assetPicked ? (
         <SheetSection title={copy.fromDocument}>
-          {say(copy.pickAsset)}
+          <PanelRow>{say(copy.pickAsset)}</PanelRow>
         </SheetSection>
       ) : documents === "loading" ? (
         <SkeletonBars shape="lines" label={draftsCopy.loadingDocuments} />
       ) : documents === "failed" ? (
-        say(draftsCopy.documentsFailed)
+        <View style={pad}>{say(draftsCopy.documentsFailed)}</View>
       ) : list && list.length > 0 ? (
         <SheetSection title={copy.fromDocument} radioGroup>
           {list.map((document) => {
@@ -411,7 +410,7 @@ function SourcePage({
         </SheetSection>
       ) : (
         <SheetSection title={copy.fromDocument}>
-          {say(copy.noDocuments)}
+          <PanelRow>{say(copy.noDocuments)}</PanelRow>
         </SheetSection>
       )}
       <View style={[styles.words, pad]}>
