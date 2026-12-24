@@ -1093,9 +1093,6 @@
     display: none;
   }
 }
-.asset-col-crit .at-chip svg {
-  display: none;
-}
 @media (min-width: 768px) {
   /* Asset register: name and place share one line. */
   .asset-register .loc-content-row td {

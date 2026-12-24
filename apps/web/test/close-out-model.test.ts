@@ -147,6 +147,14 @@ describe("close-out draft", () => {
     assert.equal(isCloseOutDirty(saved, d), true);
     assert.equal(isCloseOutDirty(saved, draftOfCloseOut(saved, newId)), false);
   });
+
+  it("counts a quantity typed before its part has a name", () => {
+    const saved = emptyCloseOut(ORDER, SITE);
+    const d = addPartRow(draftOfCloseOut(saved, newId), "p1");
+    assert.equal(isCloseOutDirty(saved, d), false);
+    const parts = d.parts.map((part) => ({ ...part, quantity: "3" }));
+    assert.equal(isCloseOutDirty(saved, { ...d, parts }), true);
+  });
 });
 
 describe("close-out layout", () => {

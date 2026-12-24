@@ -1,4 +1,5 @@
 import { t } from "@hum/i18n/session";
+import { t as words } from "@hum/i18n/web";
 import {
   pendingReservations,
   type ReservationClient,
@@ -19,9 +20,20 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/table.tsx";
 import { writeSignal } from "../api-call.ts";
 import { useModalDialog } from "../modal-dialog.ts";
+import { partsPulled } from "../readiness-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { TryAgain } from "../shell/States.tsx";
 
 import { PartKit } from "./PartKit.tsx";
 import { liveSource, savingSignal } from "./saving-signal.ts";
@@ -49,18 +61,12 @@ export function PartsRequired(
   const recovered = draft?.recover(host);
   const editor = recovered ?? draft;
   if (recovered) setEditor(recovered);
-  const failure = host.source.failed ? (
-    <div role="alert">
-      {t("session.reservations.failed")}
-      <button
-        type="button"
-        className="hum-btn hum-btn--secondary"
-        onClick={host.source.refresh}
-      >
-        {t("session.reservations.refresh")}
-      </button>
+  const failure = !host.source.failed ? null : (
+    <div className="nq-panel-failed" role="alert">
+      <p>{t("session.reservations.failed")}</p>
+      {host.online ? <TryAgain onClick={host.source.refresh} /> : null}
     </div>
-  ) : null;
+  );
   const rows = reservationRows(access);
   const link = reservationResultLink(host, saved);
   return (
@@ -72,19 +78,25 @@ export function PartsRequired(
           ref={heading}
           tabIndex={-1}
         >
-          {t("session.reservations.title")}
+          {words("web.orderPage.parts")}
         </h2>
+        {access.rows?.length ? (
+          <span className="nq-count">{partsPulled(access.rows)}</span>
+        ) : null}
         {access.reserve && (
           <button
             className="hum-btn hum-btn--secondary"
             type="button"
             onClick={() => setEditor(new ReservationEditor(host, null))}
           >
+            <Icon id="plus" size={16} />
             {t("session.reservations.reserve")}
           </button>
         )}
       </div>
-      {!host.online && <p>{t("session.reservations.offline")}</p>}
+      {!host.online && !!rows && (
+        <p className="nq-synced">{t("session.reservations.offline")}</p>
+      )}
       {failure ??
         (!rows && !host.online ? (
           <p>{t("session.part-kit.noOfflineCopy")}</p>
@@ -100,70 +112,13 @@ export function PartsRequired(
             />
           </div>
         ) : rows.length === 0 ? (
-          <p>{t("session.reservations.empty")}</p>
+          <p className="nq-none">{words("web.orderPage.noneYet")}</p>
         ) : (
-          rows.map((row) => (
-            <div key={row.id} className="wo-required-part">
-              <div className="wo-required-identity">
-                <strong>{row.part}</strong>
-                <span>
-                  <span className="wo-code">{row.code}</span> · {row.unit} ·{" "}
-                  {row.cover}
-                </span>
-                {row.allocations.map((a) => (
-                  <span className="wo-required-place" key={a.id}>
-                    <Icon id="pin" size={14} />
-                    {row.allocations.length === 1 ? a.place : a.text}
-                  </span>
-                ))}
-              </div>
-              <dl className="wo-stock-figures" aria-live="polite">
-                {row.quantities.map((q) => (
-                  <div
-                    key={q.label}
-                    className={q.warning ? "is-low" : undefined}
-                  >
-                    <dt>{q.label}</dt>
-                    <dd>
-                      {q.warning && <Icon id="warning" size={15} />}
-                      {q.value}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-              {row.purchase && host.renderPurchase && (
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--secondary"
-                  onClick={() => row.purchase && openPurchase(row.purchase)}
-                >
-                  {shortagePurchaseWords.open()}
-                </button>
-              )}
-              {row.allocations.some((a) => a.move) && (
-                <details>
-                  <summary style={{ minHeight: 44 }}>
-                    {t("session.reservations.actions", { part: row.name })}
-                  </summary>
-                  {row.allocations.map(
-                    (a) =>
-                      a.move && (
-                        <button
-                          type="button"
-                          className="hum-btn hum-btn--secondary"
-                          key={a.id}
-                          onClick={() =>
-                            setEditor(new ReservationEditor(host, a.id))
-                          }
-                        >
-                          {a.move}
-                        </button>
-                      ),
-                  )}
-                </details>
-              )}
-            </div>
-          ))
+          <PartsTable
+            rows={rows}
+            onOrder={host.renderPurchase ? openPurchase : undefined}
+            onMove={(id) => setEditor(new ReservationEditor(host, id))}
+          />
         ))}
       {host.source.kit && (
         <PartKit host={host} focusParts={() => heading.current?.focus()} />
@@ -196,6 +151,118 @@ export function PartsRequired(
         host.may("preparePurchases") &&
         host.renderPurchase?.(purchase, () => setPurchase(null))}
     </section>
+  );
+}
+
+/** The parts table: one line per part, so the figures read down the column. */
+function PartsTable({
+  rows,
+  onOrder,
+  onMove,
+}: {
+  rows: NonNullable<ReturnType<typeof reservationRows>>;
+  onOrder: ((part: { partId: string; units: number }) => void) | undefined;
+  onMove: (allocationId: string) => void;
+}) {
+  const actions = rows.some(
+    (row) => (row.purchase && onOrder) || row.allocations.some((a) => a.move),
+  );
+  return (
+    <Table role="table" className="nq-parts" aria-live="polite">
+      <TableHeader role="rowgroup">
+        <TableRow role="row">
+          <TableHead role="columnheader">
+            {words("web.orderPage.part")}
+          </TableHead>
+          <TableHead role="columnheader">
+            {words("web.orderPage.bin")}
+          </TableHead>
+          {rows[0]?.quantities.map((q) => (
+            <TableHead role="columnheader" className="is-number" key={q.label}>
+              {q.label}
+            </TableHead>
+          ))}
+          {actions ? (
+            <TableHead role="columnheader">
+              <span className="sr-only">{words("web.orderPage.actions")}</span>
+            </TableHead>
+          ) : null}
+        </TableRow>
+      </TableHeader>
+      <TableBody role="rowgroup">
+        {rows.map((row) => {
+          const moves = row.allocations.filter((a) => a.move);
+          return (
+            <TableRow role="row" key={row.id}>
+              <TableHead role="rowheader" scope="row">
+                <span className="nq-part-name">{row.part}</span>
+                <span className="nq-part-meta">
+                  <span className="nq-code">{row.code}</span> · {row.unit}
+                </span>
+              </TableHead>
+              <TableCell role="cell" className="nq-bin">
+                {row.allocations.length === 0
+                  ? "—"
+                  : row.allocations.map((a) => (
+                      <span key={a.id}>
+                        {row.allocations.length === 1 ? a.place : a.text}
+                      </span>
+                    ))}
+              </TableCell>
+              {row.quantities.map((q) => (
+                <TableCell
+                  role="cell"
+                  key={q.label}
+                  data-label={q.label}
+                  className={`is-number${q.warning ? " is-short" : ""}`}
+                >
+                  {q.warning ? <Icon id="warning" size={14} /> : null}
+                  {q.value}
+                </TableCell>
+              ))}
+              {actions ? (
+                <TableCell role="cell" className="nq-part-actions">
+                  {row.purchase && onOrder ? (
+                    <button
+                      type="button"
+                      className="hum-btn hum-btn--secondary"
+                      onClick={() => row.purchase && onOrder(row.purchase)}
+                    >
+                      {shortagePurchaseWords.open()}
+                    </button>
+                  ) : null}
+                  {moves.length > 0 ? (
+                    <MenuTrigger>
+                      <button
+                        type="button"
+                        className="nq-icon-button"
+                        aria-label={words("web.orderPage.partActions", {
+                          part: row.name,
+                        })}
+                      >
+                        <Icon id="more" size={18} />
+                      </button>
+                      <Menu
+                        aria-label={words("web.orderPage.partActions", {
+                          part: row.name,
+                        })}
+                        placement="bottom end"
+                      >
+                        {moves.map((a) => (
+                          <MenuItem key={a.id} onAction={() => onMove(a.id)}>
+                            {a.move}
+                          </MenuItem>
+                        ))}
+                      </Menu>
+                    </MenuTrigger>
+                  ) : null}
+                </TableCell>
+              ) : null}
+            </TableRow>
+          );
+        })}
+      </TableBody>
+    </Table>
   );
 }
 
@@ -259,12 +326,15 @@ function ReservationDialog({
             {view.title}
           </h2>
         </header>
-        <div className="at-dialog-body" style={{ overflowWrap: "anywhere" }}>
+        <div
+          className={`at-dialog-body${locked ? " is-busy" : ""}`}
+          style={{ overflowWrap: "anywhere" }}
+        >
           {view.options.length > 0 && (
             <label>
               {view.field}
               <select
-                style={{ width: "100%", minHeight: 44 }}
+                className="hum-input"
                 disabled={locked}
                 value={editor.choice}
                 onChange={(e) => {
@@ -285,6 +355,7 @@ function ReservationDialog({
             <label>
               {t("session.reservations.qty", { unit: view.unit })}
               <input
+                className="hum-input"
                 inputMode="decimal"
                 disabled={locked}
                 value={editor.quantity}

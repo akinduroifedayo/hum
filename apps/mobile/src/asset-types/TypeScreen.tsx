@@ -535,7 +535,6 @@ export function TypeScreen({
           : typePage.extraFieldsShort
       }
       count={type.fields.length}
-      bare
       action={
         !ios && editable
           ? {
@@ -661,7 +660,6 @@ export function TypeScreen({
   ) : (
     <Section
       title={typePage.criticalityGroup}
-      bare
       action={
         editable
           ? {
@@ -768,7 +766,7 @@ export function TypeScreen({
       <>
         {critSection}
         {crit && type.defaults ? (
-          <Section bare>
+          <Section>
             {criticalityQuestions.map((q) => {
               const score = type.defaults?.[q];
               if (score === undefined) return null;
@@ -836,12 +834,12 @@ export function TypeScreen({
           ios ? (
             <Section title={typePage.drawingGroup}>{drawingRow}</Section>
           ) : (
-            <Section bare>{drawingRow}</Section>
+            <Section>{drawingRow}</Section>
           )
         ) : null}
         {aboutSection}
         {archived ? null : (
-          <Section bare>
+          <Section>
             <DocumentsEntry
               owner={{ kind: "asset_type", id, name: type.name }}
             />
@@ -885,7 +883,7 @@ export function TypeScreen({
         {typePage.noActivity}
       </HumText>
     ) : (
-      <Section bare>
+      <Section>
         {detail.activity.map((entry) => {
           const changes = activityChanges(entry);
           const meta = activityCopy.meta(
@@ -1149,27 +1147,39 @@ export function TypeScreen({
       }
     >
       {nameplate}
-      <View style={ios ? null : styles.tabsEdge}>
-        <Tabs
-          value={tab}
-          onChange={setTab}
-          tabs={[
-            { value: "details", label: typePage.details },
-            {
-              value: "activity",
-              label: trailActivity
-                ? activityTabLabel(activity)
-                : activityCount === undefined
-                  ? typePage.activity
-                  : typePage.activityCount(activityCount),
-            },
-          ]}
-        />
-      </View>
+      <TypePageTabs
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { value: "details", label: typePage.details },
+          {
+            value: "activity",
+            label: trailActivity
+              ? activityTabLabel(activity)
+              : activityCount === undefined
+                ? typePage.activity
+                : typePage.activityCount(activityCount),
+          },
+        ]}
+      />
       {banners}
       {tab === "details" ? details : activityList}
       {overlays}
     </Frame>
+  );
+}
+
+/** `Details / Activity · N`. Android's page has no side margin of its own. */
+function TypePageTabs<T extends string>(props: {
+  tabs: readonly { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  const { platform } = useShell();
+  return (
+    <View style={platform === "ios" ? null : styles.androidTabs}>
+      <Tabs {...props} />
+    </View>
   );
 }
 
@@ -1196,11 +1206,10 @@ function Frame({
   bottomPad?: number;
   children: React.ReactNode;
 }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors, platform } = useShell();
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
-  const background =
-    ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
+  const background = colors.canvas;
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
       <ScreenBar
@@ -1314,7 +1323,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     columnGap: spacing.sm,
   },
-  tabsEdge: { marginTop: spacing.sm },
+  androidTabs: { marginTop: spacing.sm, paddingHorizontal: screenMargin },
   readOnly: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   addRow: {
     flexDirection: "row",

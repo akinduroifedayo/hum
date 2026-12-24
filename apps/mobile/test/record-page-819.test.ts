@@ -15,10 +15,10 @@ import {
   type LeadState,
   leadStateOf,
   nextStepSentence,
+  pageOrder,
   pinnedAt,
   type RecordBar,
   recordBarOf,
-  WORK_ORDER_PAGE,
 } from "../src/work-orders/record-page.ts";
 
 const SITE = "6f1c2a52-0d0e-4b65-9a57-1f0d7c3b9a01";
@@ -106,35 +106,34 @@ function bar(state: LeadState, over: Partial<BarInput> = {}): RecordBar {
 }
 
 describe("the work order page order (#819)", () => {
-  it("leads with status and execution before costs and history", () => {
-    assert.deepEqual(
-      [...WORK_ORDER_PAGE],
-      [
-        "nameplate",
-        "exceptions",
-        "status",
-        "lead",
-        "checklist",
-        "execution",
-        "strip",
-        "history",
-        "rest",
-      ],
-    );
+  it("leads with what to do before costs and history, whatever the status", () => {
+    for (const status of [
+      "planned",
+      "approved",
+      "scheduled",
+      "in_progress",
+      "on_hold",
+    ] as const)
+      for (const unmet of [0, 2]) {
+        const page = pageOrder({ status, unmet });
+        const lead = page.findIndex((part) =>
+          ["nextStep", "readiness", "hold"].includes(part),
+        );
+        assert.deepEqual(page.slice(0, 3), ["title", "exceptions", "machine"]);
+        assert.equal(lead, 3, `${status}, ${unmet} unmet`);
+        assert.ok(lead < page.indexOf("checklist"));
+        assert.ok(page.indexOf("checklist") < page.indexOf("cost"));
+        assert.deepEqual(page.slice(-3), ["cost", "history", "rest"]);
+      }
   });
 
-  it("the screen draws its parts from that table, and the status card has no history", () => {
+  it("the screen draws its parts from that order", () => {
     const screen = readFileSync(
       new URL("../src/work-orders/WorkOrdersScreen.tsx", import.meta.url),
       "utf8",
     );
-    assert.match(screen, /WORK_ORDER_PAGE\.map\(\(part\) =>/);
-    assert.match(screen, /const parts: Record<WorkOrderPagePart, ReactNode>/);
-    const card = screen.slice(
-      screen.indexOf("function StatusCard("),
-      screen.indexOf("function StatusHistory("),
-    );
-    assert.doesNotMatch(card, /stepRows|historyLine/);
+    assert.match(screen, /const page: Record<PagePart, ReactNode>/);
+    assert.match(screen, /pageOrder\(\{[^}]+\}\)\.map\(\(part\) =>/);
   });
 });
 

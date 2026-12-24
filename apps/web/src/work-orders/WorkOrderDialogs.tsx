@@ -2016,7 +2016,8 @@ export function StatusPopover({
           {label}
         </button>
         <Menu
-          placement="bottom start"
+          // i18n-ignore: Menu placements.
+          placement="bottom end"
           popoverClassName="wo-status-menu"
           aria-label={head}
         >

@@ -131,6 +131,8 @@ function PersonListRow({
   selected: boolean;
   onPick: () => void;
 }) {
+  const guest = row.login === "guest";
+  const invited = row.access === "invited";
   return (
     <li>
       <button
@@ -150,15 +152,19 @@ function PersonListRow({
           </span>
           <span className="person-row-meta">{rowMeta(row)}</span>
         </span>
-        {row.login === "guest" ? <Badge>{peopleCopy.guestBadge}</Badge> : null}
-        {row.access === "invited" ? <AccessPill access="invited" /> : null}
-        {lockedTime ? (
-          <Badge icon="lock">
-            <span aria-hidden="true">{peopleCopy.lockedBadge}</span>
-            <span className="sr-only">
-              {peopleCopy.lockedUntil(lockedTime)}
-            </span>
-          </Badge>
+        {guest || invited || lockedTime ? (
+          <span className="person-row-badges">
+            {guest ? <Badge>{peopleCopy.guestBadge}</Badge> : null}
+            {invited ? <AccessPill access="invited" /> : null}
+            {lockedTime ? (
+              <Badge icon="lock">
+                <span aria-hidden="true">{peopleCopy.lockedBadge}</span>
+                <span className="sr-only">
+                  {peopleCopy.lockedUntil(lockedTime)}
+                </span>
+              </Badge>
+            ) : null}
+          </span>
         ) : null}
       </button>
     </li>
@@ -529,9 +535,6 @@ function OnlyYou({
 }) {
   return (
     <div className="only-you">
-      <span className="only-you-tile" aria-hidden="true">
-        <Icon id="person-plus" size={iconSize.prominent} />
-      </span>
       <h1 className="only-you-title">{peopleCopy.onlyYouTitle}</h1>
       <p className="hum-type-body only-you-body">
         {peopleCopy.onlyYouBody(siteName)}
@@ -561,8 +564,7 @@ function OnlyYou({
 /** No agents yet (DESIGN.md "States"): the header's `Add agent` stays the one primary. */
 function AgentsEmpty() {
   return (
-    <Empty className="agents-empty">
-      <SourceTile source="Agent" />
+    <Empty>
       <EmptyTitle>{agentsCopy.emptyTitle}</EmptyTitle>
       <EmptyDescription>{agentsCopy.emptyBody}</EmptyDescription>
     </Empty>

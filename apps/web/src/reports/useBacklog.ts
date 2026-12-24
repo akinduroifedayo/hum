@@ -1,8 +1,9 @@
 import { type BacklogView, openingBacklogView } from "@hum/session";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { createBacklogApi } from "../backlog-api.ts";
 import { pmComplianceRefused } from "../pm-compliance-model.ts";
 import { usePmRead } from "../pms/usePms.ts";
+import type { RecordPlace } from "./record-place.ts";
 
 export function useBacklog({
   may,
@@ -21,7 +22,9 @@ export function useBacklog({
   const load = useCallback(() => api.read(siteId), [api, siteId]);
   const read = usePmRead(siteId, active && may, online, load, onSignedOut);
   const [chosen, setChosen] = useState({ siteId, view: openingBacklogView });
+  const place = useRef<RecordPlace | null>(null);
   return {
+    place,
     view: chosen.siteId === siteId ? chosen.view : openingBacklogView,
     show: (view: BacklogView) => setChosen({ siteId, view }),
     may: may && !pmComplianceRefused(read.failed),

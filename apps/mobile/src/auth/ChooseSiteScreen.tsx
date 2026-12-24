@@ -36,7 +36,7 @@ export function ChooseSiteScreen({
     <Screen style={[styles.fill, { backgroundColor: background }]}>
       <PinnedBarScope
         bar={
-          <PinnedActionBar background={background} style={styles.footer}>
+          <PinnedActionBar style={styles.footer}>
             <HumText type="body" color={colors.textMuted} style={styles.centre}>
               {chooseSite.signedInAs(profile.view.person.email)}
             </HumText>

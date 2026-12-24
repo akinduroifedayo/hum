@@ -55,6 +55,15 @@ describe("People and Agents rows (#1352)", () => {
     );
   });
 
+  it("leaves room for the name, with the badges together under it when they don't fit", () => {
+    assert.match(body(css, ".person-row"), /flex-wrap: wrap;/);
+    assert.match(
+      body(css, ".person-row .person-row-text"),
+      /flex-basis: 120px;/,
+    );
+    assert.match(body(css, ".person-row-badges"), /flex: none;/);
+  });
+
   it("sets the agent's times and counts in Geist", () => {
     const figures = body(css, ".agent-activity dd");
     assert.match(figures, /font-variant-numeric: tabular-nums;/);

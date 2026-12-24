@@ -244,28 +244,6 @@ export function heldRefreshKey(
   return next ?? held;
 }
 
-/**
- * Whether Cost may sit busy (#767). With a key it reads the cost itself.
- * With none, the work order's own read is what it waits on: busy while
- * that read loads or Cost has asked for it again, but a failed read Cost
- * hasn't asked about needs Try again. `attempt` is the failed detail state
- * itself, a new object per failure: `tried` repeats within a clock tick.
- */
-export function costWaitsOnDetail({
-  key,
-  attempt,
-  online,
-  asked,
-}: {
-  key: string | null;
-  attempt: object | null;
-  online: boolean;
-  asked: object | null;
-}): boolean {
-  if (key !== null || attempt === null) return true;
-  return online && attempt === asked;
-}
-
 /** One kind at a time: the same tile again clears it. */
 export function toggledKind(
   current: CostKindId | null,

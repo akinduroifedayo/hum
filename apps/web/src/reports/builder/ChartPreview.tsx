@@ -1,169 +1,29 @@
 import { t } from "@hum/i18n/web";
 import {
   chartExplanationFacts,
-  dayLabel,
   explainFormula,
   explainReportChart,
   formulaOutcomeText,
   pivotPathId,
   REPORT_MEASURES,
-  type ReportHeatmap,
   type ReportPivot,
   type ReportResult,
   reportChartDetails,
   reportFormulaInputs,
   visiblePivotHeaders,
 } from "@hum/session";
-import { lazy, Suspense, useId, useMemo, useState } from "react";
-import { ChartLegendContent } from "@/chart.tsx";
+import { useMemo, useState } from "react";
 import { Icon } from "../../shell/Icon.tsx";
+import { AuthorChart, AuthorHeatmap } from "./AuthorChart.tsx";
 import { amountText } from "./builder-words.ts";
 import { inOrder } from "./fields.tsx";
-import {
-  type ChartPicture,
-  colorOf,
-  headlineOf,
-  type Plot,
-  pictureOf,
-} from "./plot-model.ts";
+import { type ChartPicture, headlineOf, pictureOf } from "./plot-model.ts";
 
 const TONE_ICONS = {
   good: "check-circle",
   attention: "warning",
   critical: "alert",
 } as const;
-
-const ChartPlot = lazy(() => import("./ChartPlot.tsx"));
-
-function FigureTable({ plot, caption }: { plot: Plot; caption: string }) {
-  return (
-    <div className="rb-table-scroll">
-      <table className="hum-data-table">
-        <caption className="sr-only">{caption}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{t("web.report-builder.table.place")}</th>
-            {plot.series.map(({ key, label }) => (
-              <th scope="col" key={key}>
-                {label}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {inOrder(plot.places).map(({ item: place, at, key }) => (
-            <tr key={key}>
-              <th scope="row">{place}</th>
-              {plot.series.map((series) => (
-                <td key={series.key}>{plot.text(series, at)}</td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-export function PlotView({ plot, caption }: { plot: Plot; caption: string }) {
-  const id = useId();
-  const slices = plot.series[0]?.mark === "slice";
-  const legend = !slices && (plot.series.length > 1 || plot.legend !== "none");
-  const side = plot.legend === "none" ? "top" : plot.legend;
-  return (
-    <>
-      <div className={`rb-plot is-legend-${side}`}>
-        {legend ? (
-          <ChartLegendContent
-            config={Object.fromEntries(
-              plot.series.map(({ key, label, color }) => [
-                key,
-                { label, color: colorOf(color) },
-              ]),
-            )}
-          />
-        ) : null}
-        <div className="rb-plot-area">
-          {plot.axes.y || plot.axes.bars ? (
-            <p className="rb-axis-title">
-              <span>{plot.axes.y}</span>
-              <span>{plot.axes.bars}</span>
-            </p>
-          ) : null}
-          <Suspense
-            fallback={<div className="rb-chart rb-chart-wait" aria-hidden />}
-          >
-            <ChartPlot plot={plot} gradientId={`rb-area-${id}`} />
-          </Suspense>
-          {plot.axes.x ? (
-            <p className="rb-axis-title is-below">{plot.axes.x}</p>
-          ) : null}
-        </div>
-      </div>
-      <details className="rb-more">
-        <summary>{t("web.report-builder.table.show")}</summary>
-        <FigureTable plot={plot} caption={caption} />
-      </details>
-    </>
-  );
-}
-
-function Heatmap({
-  heatmap: { days, shifts, cells },
-  caption,
-}: {
-  heatmap: ReportHeatmap;
-  caption: string;
-}) {
-  const most = Math.max(0, ...cells.map(({ figure }) => figure?.shown ?? 0));
-  return (
-    <div className="rb-table-scroll">
-      <table className="hum-data-table rb-heatmap">
-        <caption className="sr-only">{caption}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{t("web.report-builder.field.day")}</th>
-            {shifts.map(({ key, label }) => (
-              <th scope="col" key={key ?? "none"}>
-                {label ?? t("web.report-builder.heatmap.offShift")}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {days.map((day) => (
-            <tr key={day}>
-              <th scope="row">{dayLabel(day)}</th>
-              {shifts.map(({ key }) => {
-                const cell = cells.find(
-                  (each) => each.day === day && each.shift === key,
-                );
-                const shown = cell?.figure?.shown ?? null;
-                const heat =
-                  shown === null || most === 0
-                    ? 0
-                    : Math.round((shown / most) * 60);
-                return (
-                  <td
-                    key={key ?? "none"}
-                    style={{
-                      // i18n-ignore: a CSS colour, not words
-                      background: `color-mix(in oklab, var(--signal-focus) ${heat}%, var(--bg-sheet))`,
-                    }}
-                  >
-                    {cell && cell.state !== "measured"
-                      ? t(`web.report-builder.heatmap.${cell.state}`)
-                      : amountText(shown, "hours", { currency: null })}
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
 
 function PivotView({
   pivot,
@@ -270,10 +130,10 @@ function Picture({
       return picture.places.length === 0 ? (
         <p className="rb-note">{t("web.report-builder.preview.empty")}</p>
       ) : (
-        <PlotView plot={picture} caption={caption} />
+        <AuthorChart plot={picture} caption={caption} />
       );
     case "heatmap":
-      return <Heatmap heatmap={picture.heatmap} caption={caption} />;
+      return <AuthorHeatmap heatmap={picture.heatmap} caption={caption} />;
     case "pivot":
       return (
         <PivotView pivot={picture.pivot} result={result} caption={caption} />

@@ -3,12 +3,14 @@ import {
   type BacklogMeasure,
   type BacklogOrder,
   type BacklogTarget,
+  backlogChoices,
   backlogHoursText,
   backlogMissingText,
   backlogPriorityText,
   backlogReportCopy,
   backlogTargetLine,
   backlogTargetText,
+  filterBacklog,
   judgePmCompliance,
   labourTotal,
   type PmComplianceAnswer,
@@ -25,6 +27,7 @@ import {
   type OverviewGroup,
   type OverviewOpenedOn,
   type OverviewReading,
+  type OverviewView,
   overviewAges,
 } from "./overview-model.ts";
 
@@ -38,14 +41,6 @@ export function overviewReadingText(reading: OverviewReading): string {
       return t("web.reports-overview.pointUnread");
   }
 }
-
-export const overviewPreviousText = ({ day, reading }: OverviewDay): string =>
-  reading.kind === "count"
-    ? t("web.reports-overview.pointPrevious", {
-        count: reading.count,
-        date: pmDayText(day),
-      })
-    : overviewReadingText(reading);
 
 /** Beside the count; null until the earlier reading is in. */
 export function overviewChangeText(
@@ -106,6 +101,60 @@ export function overviewPmText(
   if (!judged) return backlogReportCopy.targetSubset;
   const { target, state } = pmComplianceJudgement(judged.target, judged.state);
   return [state, target].filter(Boolean).join(", ");
+}
+
+/** What every figure's target line says, when they all say the same. */
+export function overviewSharedTarget(
+  notes: readonly (string | null)[],
+): string | null {
+  const [first = null] = notes;
+  if (first === null || notes.some((note) => note !== first)) return null;
+  return first === backlogReportCopy.targetSubset
+    ? first
+    : t("web.reports-overview.noTargets");
+}
+
+export interface OverviewFilterChip {
+  key: string;
+  text: string;
+  /** The view without this one filter. */
+  without: OverviewView;
+}
+
+// i18n-ignore: filter fields, not words
+const CHIP_FIELDS = ["assignee", "asset", "location"] as const;
+
+/** The filters that have no control of their own in the row. */
+export function overviewFilterChips(
+  view: OverviewView,
+  orders: readonly BacklogOrder[],
+): OverviewFilterChip[] {
+  const { filters } = view.backlog;
+  const choices = backlogChoices(orders, filters);
+  const chips = CHIP_FIELDS.flatMap((field) => {
+    const chosen = choices[field].find(({ id }) => id === filters[field]);
+    return chosen
+      ? {
+          key: field,
+          text: chosen.name,
+          without: {
+            ...view,
+            backlog: filterBacklog(view.backlog, field, null),
+          },
+        }
+      : [];
+  });
+  return view.age === null
+    ? chips
+    : [
+        {
+          // i18n-ignore: a key, not words
+          key: "age",
+          text: overviewAgeText(view.age),
+          without: { ...view, age: null },
+        },
+        ...chips,
+      ];
 }
 
 export const overviewTrendTitle = ({
@@ -183,6 +232,14 @@ export const overviewOpenedDayText = (opened: OverviewOpenedOn | null) =>
 
 export const overviewDaysOpenText = ({ days }: OverviewOpenedOn): string =>
   t("web.reports-overview.daysOpen", { count: days });
+
+/** The day a work order was opened, where no column heading says so. */
+export const overviewOpenedLineText = (opened: OverviewOpenedOn | null) =>
+  opened
+    ? t("web.reports-overview.openedOn", {
+        date: overviewOpenedDayText(opened),
+      })
+    : t("web.reports-overview.openedOnUnknown");
 
 export function overviewDueText(cycle: PmComplianceCycle): string {
   const { due } = pmComplianceCycleLine(cycle);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { nativeType, spacing } from "@hum/tokens";
+import { nativeType, phoneType, spacing } from "@hum/tokens";
 import { largeTextScale } from "../src/shell/layout.ts";
 import type { SyncState } from "../src/shell/sync.ts";
 import { workOrderCopy } from "../src/work-orders/copy.ts";
@@ -17,10 +17,7 @@ import { advance, frame } from "./yoga-style.ts";
 // fit, otherwise on its own line under it. The pill is never truncated.
 
 const SYNCED: SyncState = { kind: "synced" } as SyncState;
-// Every state word a recording shows. Queued and Uploading draw the bar
-// pill's dot, whose size the harness can't read from LocationRow's
-// stylesheet (it imports `pill as barPill`), so they are drawn with the
-// clear tone's 14pt icon instead: wider than the dot, so a harder fit.
+// Every state word a recording shows.
 const PILLS = [
   { label: "Synced", tone: "clear" },
   { label: "Queued", tone: "clear" },
@@ -56,9 +53,15 @@ function draw(
       MissingLines: ({ row }: { row: { missing?: string } }) =>
         h("View", { style: { height: row.missing ? 40 : 0 } }),
       locations: { reasonHint: "" },
-      rowPillIcons: { redline: "alert", clear: "check" },
+      toneIcons: {
+        amber: "clock",
+        focus: "clock",
+        clear: "check",
+        redline: "alert",
+        slate: "image-off",
+      },
     },
-    ["locations/LocationRow.tsx"],
+    ["work-orders/Timeline.tsx", "work-orders/blocks.tsx"],
   ).show(() => ({
     row: {
       id: "a1",
@@ -96,6 +99,16 @@ const named = (d: Drawn, name: string) => {
   return frame((found[0] as Drawn["parts"][number]).node);
 };
 
+/** The words in a text, nested runs included. */
+const said = (children: unknown): string =>
+  Array.isArray(children)
+    ? children.map(said).join("")
+    : typeof children === "string"
+      ? children
+      : children && typeof children === "object" && "props" in children
+        ? said((children.props as { children?: unknown }).children)
+        : "";
+
 const LABEL = "Voice note";
 const CLOCK = playbackText("0:40", {
   currentTime: 39,
@@ -114,10 +127,12 @@ const label = (d: Drawn) => {
 const wide = (
   said: string,
   scale: number,
-  type: "body-large" | "meta" = "body-large",
+  type: "body-large" | "meta" | "state" = "body-large",
 ) =>
   [...said].reduce((sum, g) => sum + advance(g), 0) *
-  nativeType.ios[type].size *
+  (type === "state"
+    ? phoneType.ios.rowMeta.fontSize
+    : nativeType.ios[type].size) *
   scale;
 
 // An iPhone SE, an iPhone 17 and a Pro Max, less the card's 16pt margins.
@@ -147,7 +162,10 @@ describe("recording row at large text (#802)", () => {
     each((d, at) => {
       const track = named(d, "Waveform");
       const bottom = track.y + track.height - 0.5;
-      assert.ok(named(d, "RowPill").y >= bottom, `${at}: pill under the track`);
+      assert.ok(
+        named(d, "SyncState").y >= bottom,
+        `${at}: pill under the track`,
+      );
       assert.ok(label(d).y >= bottom, `${at}: label under the track`);
     });
   });
@@ -175,7 +193,7 @@ describe("recording row at large text (#802)", () => {
   it("never cuts the pill off, beside the label when both fit, else under it", () => {
     const seen = { beside: 0, under: 0 };
     each((d, at, scale, width) => {
-      const pill = named(d, "RowPill");
+      const pill = named(d, "SyncState");
       const track = named(d, "Waveform");
       const words = label(d);
       assert.ok(
@@ -220,15 +238,13 @@ describe("recording row at large text (#802)", () => {
         const width = WIDTHS[0] as number;
         const d = draw(width, scale, p);
         const at = `${p.label} at ${scale}x, ${width}pt`;
-        const pill = named(d, "RowPill");
+        const pill = named(d, "SyncState");
         assert.ok(
           pill.x >= PAD - 0.5 && pill.x + pill.width <= width - PAD + 0.5,
           `${at}: pill spans ${pill.x}..${pill.x + pill.width}`,
         );
         const text = d.parts.find(
-          (q) =>
-            q.type === "HumText" &&
-            [q.props.children].flat().join("") === p.label,
+          (q) => q.type === "HumText" && said(q.props.children) === p.label,
         ) as Drawn["parts"][number];
         const t = frame(text.node);
         assert.ok(
@@ -237,7 +253,7 @@ describe("recording row at large text (#802)", () => {
         );
         for (const word of p.label.split(" "))
           assert.ok(
-            t.width + 0.5 >= wide(word, scale, "meta"),
+            t.width + 0.5 >= wide(word, scale, "state"),
             `${at}: "${word}" whole`,
           );
       }
@@ -277,7 +293,7 @@ describe("recording row at large text (#802)", () => {
         });
         const at = `${scale}x, ${width}pt`;
         const lines = named(d, "MissingLines");
-        const pill = named(d, "RowPill");
+        const pill = named(d, "SyncState");
         const words = label(d);
         assert.ok(
           lines.y >=
@@ -317,7 +333,7 @@ describe("recording row at large text (#802)", () => {
             words.x + words.width <= width - PAD + 0.5,
             `${at}: label inside the row`,
           );
-          const pill = named(d, "RowPill");
+          const pill = named(d, "SyncState");
           assert.ok(
             pill.x + pill.width <= width - PAD + 0.5,
             `${at}: pill spans ${pill.x}..${pill.x + pill.width}`,
@@ -346,7 +362,7 @@ describe("recording row at large text (#802)", () => {
           peaks: null,
         });
         const words = label(d);
-        const pill = named(d, "RowPill");
+        const pill = named(d, "SyncState");
         assert.ok(
           pill.x >= words.x + words.width - 0.5,
           `${p.label} at 1x: pill beside the label`,
@@ -358,7 +374,7 @@ describe("recording row at large text (#802)", () => {
     for (const width of WIDTHS)
       for (const p of PILLS) {
         const d = draw(width, 1, p);
-        const pill = named(d, "RowPill");
+        const pill = named(d, "SyncState");
         const track = named(d, "Waveform");
         assert.ok(
           pill.x > track.x + track.width,

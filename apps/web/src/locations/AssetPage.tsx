@@ -74,8 +74,11 @@ const dateText = (value: string, timeZone = "UTC") =>
 
 export function CritChip({
   answers,
+  wordsOnly = false,
 }: {
   answers: CriticalityAnswers | null | undefined;
+  /** In a column of chips the words say it, with no icon. */
+  wordsOnly?: boolean;
 }) {
   const chip = critChip(answers);
   return (
@@ -84,7 +87,7 @@ export function CritChip({
       role="img"
       aria-label={chip.label}
     >
-      {chip.level ? null : <Icon id="not-scored" size={14} />}
+      {chip.level || wordsOnly ? null : <Icon id="not-scored" size={14} />}
       {chip.text}
     </span>
   );
@@ -352,7 +355,7 @@ export function AssetRowView({
         <ReviewBadge table="asset" id={row.id} />
       </td>
       <td className="asset-col-crit">
-        <CritChip answers={row.criticality} />
+        <CritChip answers={row.criticality} wordsOnly />
       </td>
       {register?.counts ? (
         <td className="register-work" title={t("web.assets.direct")}>

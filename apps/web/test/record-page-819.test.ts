@@ -10,7 +10,6 @@ import {
 } from "@hum/session";
 import {
   barPrimaryOf,
-  crumbOf,
   focusAfterResume,
   headerOf,
   type LeadInput,
@@ -216,7 +215,6 @@ describe("work order lead slot (#819)", () => {
       b?.blockedReason,
       "Permit or lockout isn’t met. A person must meet it before work starts. Also not met: Parts kitted.",
     );
-    assert.equal(b?.lifted, false);
   });
 
   it("not started, one other check unmet: names it; Start work", () => {
@@ -263,15 +261,13 @@ describe("work order lead slot (#819)", () => {
     const b = block(state, { myTimer: stopped });
     assert.equal(b?.sentence, "Step 2 of 3: Drain the casing");
     assert.equal(b?.button, "startTimer");
-    assert.equal(b?.lifted, false);
   });
 
-  it("in progress with your timer running: the sentence alone, lifted", () => {
+  it("in progress with your timer running: the sentence alone", () => {
     const state = lead("in_progress", { myTimer: running });
     const b = block(state, { myTimer: running });
     assert.equal(b?.sentence, "Complete the work order when the job is done.");
     assert.equal(b?.button, null);
-    assert.equal(b?.lifted, true);
   });
 
   it("in progress with every step done or no checklist: Complete when done", () => {
@@ -490,33 +486,7 @@ describe("strip columns (#819)", () => {
   });
 });
 
-describe("breadcrumb and pager (#819)", () => {
-  const counts = { open: 58, closed: 112 };
-
-  it("from the list: the view the person came from, with its count", () => {
-    assert.deepEqual(
-      crumbOf({ from: "list", view: "open", counts, status: "in_progress" }),
-      { view: "open", label: "Open · 58" },
-    );
-    assert.deepEqual(
-      crumbOf({ from: "list", view: "closed", counts, status: "closed" }),
-      { view: "closed", label: "Closed and cancelled · 112" },
-    );
-  });
-
-  it("from elsewhere: the view that holds it by status; on hold is in Open", () => {
-    assert.equal(
-      crumbOf({ from: "elsewhere", view: "closed", counts, status: "on_hold" })
-        .label,
-      "Open · 58",
-    );
-    assert.equal(
-      crumbOf({ from: "elsewhere", view: "open", counts, status: "cancelled" })
-        .label,
-      "Closed and cancelled · 112",
-    );
-  });
-
+describe("pager (#819)", () => {
   it("reads the work order again once Hum settles a late entry on it (#1121)", () => {
     const two = { id: "wo-1109", open: 2 };
     assert.equal(lateSettled(two, { id: "wo-1109", open: 1 }), true);

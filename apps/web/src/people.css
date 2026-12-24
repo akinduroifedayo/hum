@@ -115,8 +115,9 @@
 }
 .person-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--compact-gutter);
+  gap: 2px var(--compact-gutter);
   width: 100%;
   min-height: 42px;
   box-sizing: border-box;
@@ -889,17 +890,6 @@
   padding: var(--people-empty-top) var(--people-empty-padding-end)
     var(--space-3xl) var(--people-empty-padding-start);
 }
-.only-you-tile {
-  display: grid;
-  place-items: center;
-  width: var(--action-tile);
-  height: var(--action-tile);
-  box-sizing: border-box;
-  border-radius: var(--radius-md);
-  background: var(--bg-elevated);
-  border: var(--hairline-width) solid var(--border-hairline);
-  color: var(--text-primary);
-}
 .only-you-title {
   margin: var(--space-sm) 0 0;
   font-size: var(--type-title-page-size);
@@ -1352,10 +1342,6 @@
 .people-offline .auth-note {
   background: var(--bg-sheet);
 }
-/* An empty or restricted page is its words, with no tile and no scene. */
-.only-you > .only-you-tile {
-  display: none;
-}
 .person-page {
   row-gap: var(--space-lg);
 }
@@ -1405,9 +1391,17 @@
   border-top: 0;
   padding-top: 0;
 }
-/* One line. A role that doesn't fit beside the name goes under it, whole. */
+/* One line. A role that doesn't fit beside the name goes under it, whole.
+   Badges that would squeeze the name go under it too. */
+.person-row-badges {
+  display: flex;
+  flex: none;
+  gap: var(--space-sm);
+  margin-left: auto;
+}
 .person-row .person-row-text {
   display: flex;
+  flex-basis: 120px;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0 var(--space-sm);

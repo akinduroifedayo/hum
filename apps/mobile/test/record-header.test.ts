@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { phoneSizes } from "@hum/tokens";
+import { touchTarget } from "../src/shell/layout.ts";
 
 const tab = readFileSync(
   new URL("../src/locations/AssetsTab.tsx", import.meta.url),
@@ -64,8 +66,9 @@ describe("phone polish (#372)", () => {
     );
     const ui = read("../src/asset-types/ui.tsx");
     const action = ui.slice(ui.indexOf("export function SecondaryAction("));
-    assert.match(action, /buttonLook\(colors, scheme, "secondary"/);
-    assert.match(action, /minHeight: touchTarget\[platform\]\.size/);
+    assert.match(action, /<ActionButton[\s\S]*?tone="secondary"\s+size="list"/);
+    // The shared list button is a full touch target on both phones.
+    assert.ok(phoneSizes.check.buttonHeight >= touchTarget.android.size);
   });
 
   it("gives the iOS toast one outlined action, the standard secondary", () => {

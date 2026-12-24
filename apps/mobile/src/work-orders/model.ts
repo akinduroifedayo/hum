@@ -226,10 +226,7 @@ export function planRefusalText(code: string): string | null {
   return why ? whyText(why, null) : null;
 }
 
-/** Keeps `WO-0041` and `AST-0001` whole on screen: a line wraps at spaces only. */
-export function unbroken(text: string): string {
-  return text.replace(/-/g, "\u2011");
-}
+export { unbroken } from "../primitives.ts";
 
 export const codeOf = (w: { code: string | null }) =>
   w.code ?? words.codeOnUpload;

@@ -10,13 +10,14 @@ const read = (path: string) =>
   readFileSync(new URL(path, import.meta.url), "utf8");
 
 describe("Not scored carries its icon (#674)", () => {
-  it("the asset list and asset page chip draws the icon at 14", () => {
+  it("the asset page chip draws the icon at 14, a list column asks for words only", () => {
     const page = read("../src/locations/AssetPage.tsx");
     const chip = page.slice(page.indexOf("export function CritChip("));
     assert.match(
       chip.slice(0, 600),
-      /\{chip\.level \? null : <Icon id="not-scored" size=\{14\} \/>\}/,
+      /\{chip\.level \|\| wordsOnly \? null : <Icon id="not-scored" size=\{14\} \/>\}/,
     );
+    assert.equal(page.match(/<CritChip [^>]*wordsOnly/g)?.length, 1);
   });
 
   it("the type rail and type nameplate chips draw it too", () => {

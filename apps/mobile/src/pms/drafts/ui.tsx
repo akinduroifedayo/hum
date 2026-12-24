@@ -2,21 +2,13 @@ import { disabledOpacity, radius, spacing } from "@hum/tokens";
 import type { ReactNode, Ref } from "react";
 import type { HostInstance } from "react-native";
 import { StyleSheet, View } from "react-native";
-import { buttonLook } from "../../primitives.ts";
+import { buttonLook, filledFieldLook, withAlpha } from "../../primitives.ts";
 import { Icon } from "../../shell/icons";
 import { touchTarget } from "../../shell/layout.ts";
 import { HumText, Press, useShell } from "../../shell/ui";
 
 // The parts of Hum's draft review (#525): the AI chip and tinted value of
 // #154, the dashed empty field, a row's buttons and its source link.
-
-/** `#2563EB` at `alpha`, for the AI chip's border and field outline. */
-function withAlpha(hex: string, alpha: number): string {
-  const [r, g, b] = [1, 3, 5].map((i) =>
-    Number.parseInt(hex.slice(i, i + 2), 16),
-  );
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
 
 /** `AI` or `AI · 10`: spoken as part of the field's name, never alone. */
 export function AiChip({ label }: { label: string }) {
@@ -121,16 +113,13 @@ export function DraftValue({
       borderWidth: 1,
       paddingHorizontal: spacing.md,
     },
-    look === "ai" && {
-      backgroundColor: colors.focusBg,
-      borderColor: withAlpha(colors.focus, 0.4),
-    },
+    look === "ai" && filledFieldLook(colors),
     look === "plain" && {
       backgroundColor: colors.surface,
-      borderColor: colors.hairlineStrong,
+      borderColor: colors.controlLine,
     },
     look === "empty" && {
-      borderColor: colors.hairlineStrong,
+      borderColor: colors.controlLine,
       borderStyle: "dashed" as const,
     },
   ];

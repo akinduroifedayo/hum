@@ -133,7 +133,7 @@ export function PersonScreen({
   /** Hum's audit trail at this site: the person's Activity. */
   audit?: AuditAccess | null;
 }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors, platform } = useShell();
   const activity = useRecordActivity(audit, "person", id);
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
@@ -329,8 +329,7 @@ export function PersonScreen({
 
   const shown = detail ?? row;
   const first = shown ? firstName(shown.name) : "";
-  const background =
-    ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
+  const background = colors.canvas;
   const ended = detail?.access === "ended";
   const mayRestore = live && ended && detail.may_act;
   const today = siteToday(new Date(), site.time_zone);
@@ -351,7 +350,6 @@ export function PersonScreen({
               helper={personScreen.ended.restoreHelp(first, mailOn)}
               label={personScreen.ended.restore}
               busy={working === "restore"}
-              background={background}
               onPress={restore}
             />
           ) : null

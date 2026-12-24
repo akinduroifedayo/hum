@@ -71,7 +71,12 @@ export function unmountAll() {
   mounted.clear();
 }
 
-export function mount(type: Drawn["type"], first: Props): Mounted {
+/** `nodeOf` stands in for the DOM: the node an element's ref gets. */
+export function mount(
+  type: Drawn["type"],
+  first: Props,
+  nodeOf?: (element: Drawn) => unknown,
+): Mounted {
   let props = first;
   let stale = true;
   let drawn: unknown;
@@ -152,6 +157,9 @@ export function mount(type: Drawn["type"], first: Props): Mounted {
         } finally {
           internals.H = was;
         }
+        if (nodeOf)
+          for (const element of elements(drawn))
+            if (element.props.ref) element.props.ref.current = nodeOf(element);
         for (const run of pending) run();
       }
       return drawn;

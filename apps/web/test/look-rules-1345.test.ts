@@ -102,6 +102,8 @@ interface Tag {
   name: string;
   classes: string[];
   type: string | null;
+  /** Whether the page can turn it off. */
+  locks: boolean;
 }
 
 /** Every element written in the pages, with each class its `className` can have. */
@@ -137,6 +139,10 @@ const tags: Tag[] = filesOf("tsx").flatMap((file) => {
         name: node.tagName.getText(),
         classes: className ? words(className) : [],
         type: type && ts.isStringLiteral(type) ? type.text : null,
+        locks: node.attributes.properties.some(
+          (each) =>
+            ts.isJsxAttribute(each) && each.name.getText() === "disabled",
+        ),
       });
     }
     ts.forEachChild(node, visit);
@@ -219,6 +225,7 @@ describe("field outlines", () => {
     ".pm-mode": "its radio dot has the outline",
     ".purchase-offer": "its radio dot has the outline",
     ".wo-compose .wo-urgency-row": "its radio dot has the outline",
+    ".wo-hold-reason-option": "its radio dot has the outline",
     ".wo-card.is-selected": "a selected row",
     ".wo-evidence-preview": "the frame of a photo",
   };
@@ -319,7 +326,17 @@ describe("field outlines", () => {
   });
 
   it("keep their strength, and so do the words, while a form is sent", () => {
-    const forms = [".auth-fields", ".add-fields", ".at-dialog-body"];
+    const forms = [
+      ".auth-fields",
+      ".add-fields",
+      ".at-dialog-body",
+      ".cl-section",
+      ".cl-editor",
+      ".cl-panel",
+      ".co-section",
+      ".comment-compose",
+      ".part-issue-form",
+    ];
     assert.ok(tags.some(({ classes }) => classes.includes("is-busy")));
     for (const form of forms) {
       assert.equal(shown(`${form}.is-busy`, "opacity") ?? "1", "1", form);
@@ -344,7 +361,32 @@ describe("field outlines", () => {
         );
     }
     assert.equal(shown(".auth-link.auth-back:disabled", "opacity"), "1");
-    // A form that marks itself as sending is one of these three.
+    // Each form that locks its fields on the Work Orders page marks itself, or is
+    // a shared dialog, which does it.
+    const page = new Set(
+      tags
+        .filter(({ file }) =>
+          /^(work-orders|comments)\/|^parts\/PartIssues/.test(file),
+        )
+        .filter(
+          ({ name, type, locks }) =>
+            locks && typedIn.includes(name) && !notTyped.includes(type ?? ""),
+        )
+        .map(({ file }) => file),
+    );
+    assert.ok(page.size >= 6, [...page].join());
+    assert.deepEqual(
+      [...page].filter(
+        (file) =>
+          !tags.some(
+            (tag) =>
+              tag.file === file &&
+              (tag.name === "Modal" || tag.classes.includes("is-busy")),
+          ),
+      ),
+      [],
+    );
+    // A form that marks itself as sending is one of these.
     assert.deepEqual(
       tags
         .filter(({ classes }) => classes.includes("is-busy"))
@@ -427,6 +469,7 @@ describe("menus opened from the keyboard", () => {
     ".site-switcher",
     ".tsp-menu",
     ".wo-status-sheet",
+    ".audit-rail",
   ])
     it(`${menu} is instant, under reduced motion too`, () => {
       const named = new RegExp(`\\${menu}(?![\\w-])`);
@@ -697,6 +740,71 @@ describe("what a held mouse shows", () => {
   });
 });
 
+describe("a row of Work Orders", () => {
+  it("shows a press that differs from the hover", () => {
+    for (const [row, hover] of [
+      [".wo-table tbody tr:has(.wo-row-open:active)", ".wo-table tbody tr"],
+      [".wo-tray.is-beside .wo-card.nq-row:active", ".wo-tray .wo-card.nq-row"],
+      [".wo-narrow-row:active", ".wo-narrow-row"],
+      [".wo-set-heading button:active", ".wo-set-heading button"],
+      [".nq-icon-button:enabled:active", ".nq-icon-button"],
+      [".wo-toggle:not([data-pressed]):active", ".wo-toggle"],
+      [".wo-preview-button:active", ".wo-preview-button"],
+    ] as const) {
+      const pressed = written.findLastIndex(({ selector }) => selector === row);
+      assert.ok(
+        written[pressed] &&
+          says(written[pressed].rule, "background", "var(--bg-tray)"),
+        row,
+      );
+      const last = written.findLastIndex(
+        ({ selector }) => selector.startsWith(hover) && /:hover/.test(selector),
+      );
+      assert.ok(pressed > last, `${row} comes after its hover`);
+    }
+  });
+
+  it("keeps its own button away from its tools, under the headings", () => {
+    const tools = '.register .wo-table td[data-column="actions"]';
+    const layer = (selector: string) => Number(shown(selector, "z-index"));
+    assert.equal(shown(tools, "position"), "relative");
+    assert.ok(layer(tools) > 0);
+    assert.equal(shown(".wo-row-open::after", "z-index"), undefined);
+    assert.ok(layer(".wo-table thead th") > layer(tools));
+  });
+
+  it("keeps a press just before the first tool off its own button", () => {
+    // The cell starts at the preview arrow, so its edge reaches back a little.
+    const edge = '.register .wo-table td[data-column="actions"]::before';
+    assert.equal(shown(edge, "position"), "absolute");
+    assert.equal(shown(edge, "inset-block"), "0");
+    assert.equal(shown(edge, "inset-inline-end"), "100%");
+    assert.equal(shown(edge, "width"), "8px");
+  });
+});
+
+describe("the cross on a chosen filter", () => {
+  it("takes the colour of the words beside it", () => {
+    // The base chip is dark with a pale cross, a register's is pale with a blue one.
+    const chosen = written
+      .map(({ selector }) => selector)
+      .filter((one) => /\.is-active \.audit-chip$/.test(one));
+    assert.ok(chosen.length > 1);
+    for (const chip of chosen)
+      assert.equal(
+        shown(
+          `${chip.replace(" .is-active", " .audit-chip-wrap.is-active")}-clear`,
+          "color",
+        ),
+        shown(
+          chip.replace(" .is-active", " .audit-chip-wrap.is-active"),
+          "color",
+        ),
+        chip,
+      );
+  });
+});
+
 describe("the label box in the tree of places", () => {
   /** How far a tap reaches past the drawing: top, right, bottom, left. */
   const reach = (within = "") => {
@@ -789,12 +897,53 @@ describe("links under a finger", () => {
     assert.deepEqual(small, []);
   });
 
+  it("lie over the words they reach past, so the whole of it takes the tap", () => {
+    const reaching = written.filter(
+      ({ rule }) =>
+        rule.within.join() === coarse && says(rule, "margin-block", /^-/),
+    );
+    assert.ok(reaching.length > 1);
+    for (const { selector } of reaching)
+      assert.equal(shown(selector, "position", coarse), "relative", selector);
+  });
+
+  it("stop short of each other in the details of a work order", () => {
+    // Edit is centred in the heading; Status history is in the first row under it.
+    const px = (value = "") => Number.parseFloat(value);
+    const under =
+      (px(shown(".nq-details > .nq-details-head", "min-height")) - 44) / 2;
+    const padding = px(shown(".nq-facts > div", "padding"));
+    const past = px(
+      shown(".nq-fact-status > .nq-link", "margin-block", coarse),
+    );
+    assert.ok(under + padding + past >= 0, `${under} ${padding} ${past}`);
+  });
+
+  it("keep a short name level with the edge of the details", () => {
+    assert.equal(
+      shown(".nq-details-head > .nq-link", "text-align", coarse),
+      "end",
+    );
+  });
+
   it("include the picture in a row of assets", () => {
     for (const side of ["min-width", "min-height"])
       assert.equal(
         shown(".asset-row-open .asset-picture", side, coarse),
         "44px",
       );
+  });
+});
+
+describe("the menu on a comment under a finger", () => {
+  it("doesn't reach over the link below it", () => {
+    const menu = ".nq-activity .hum-btn.comment-actions-trigger";
+    const coarse = "@media (pointer: coarse)";
+    assert.equal(shown(menu, "margin-block", coarse), undefined);
+    assert.equal(
+      shown(".hum-btn.comment-actions-trigger", "height", coarse),
+      "44px",
+    );
   });
 });
 
@@ -809,6 +958,29 @@ describe("a crowded row under a finger", () => {
       "1 0 auto",
     );
     assert.equal(shown(".pm-setup-actions", "flex-wrap", phone), "wrap");
+  });
+
+  it("wraps the two buttons at the foot of a work order on a phone", () => {
+    assert.equal(shown(".wo-bar-row", "flex-wrap"), "wrap");
+    for (const button of [".hum-btn", ".wo-status-anchor"])
+      assert.equal(
+        shown(`.wo-bar-row > ${button}`, "min-width"),
+        "max-content",
+        button,
+      );
+  });
+
+  it("keeps a button whole beside words that wrap", () => {
+    for (const button of [
+      ".register .register-tabs button",
+      ".wo-note > .hum-btn",
+      ".wo-dialog-error > .hum-btn",
+      ".nq-list-note > .hum-btn",
+      ".nq-tool-count > .nq-link",
+      ".nq-details-head > .nq-link",
+      ".wo-override > .audit-link",
+    ])
+      assert.equal(shown(button, "flex"), "none", button);
   });
 });
 
@@ -844,7 +1016,7 @@ describe("motion", () => {
         )
         .flatMap(({ selector }) => subject(selector).match(/^\.[\w-]+/) ?? []),
     );
-    for (const row of [".parts-result-btn", ".inbox-row"])
+    for (const row of [".parts-result-btn", ".inbox-row", ".pw-day-head"])
       assert.ok(held.has(row), row);
     // A row can go by a second name, with a fade of its own.
     const names = new Set(
@@ -867,6 +1039,43 @@ describe("motion", () => {
         .map(({ selector }) => selector),
       [],
     );
+  });
+
+  it("keeps the words of a chosen day readable while its heading is held", () => {
+    const named = (value = "") => value.match(/^var\(--([\w-]+)\)$/)?.[1] ?? "";
+    const press = named(shown(".pw-day-head:active", "background"));
+    const chosen = named(shown(".pw-grid thead [data-selected]", "background"));
+    for (const scheme of ["light", "dark"] as const) {
+      const colour = resolvedColors(scheme);
+      const [red, green, blue, share] = (
+        colour[press as ColorTokenName].match(/[\d.]+/g) ?? []
+      ).map(Number);
+      const under = colour[chosen as ColorTokenName];
+      const ground = [red, green, blue]
+        .map((channel = 0, at) => {
+          const below = Number.parseInt(
+            under.slice(1 + at * 2, 3 + at * 2),
+            16,
+          );
+          return Math.round(channel * (share ?? 1) + below * (1 - (share ?? 1)))
+            .toString(16)
+            .padStart(2, "0");
+        })
+        .join("");
+      for (const word of [
+        ".pw-day-title",
+        ".pw-day-title.is-over",
+        ".pw-day-ratio",
+      ]) {
+        const ink = named(shown(word, "color"));
+        const held = named(shown(".pw-day-head:active", `--${ink}`)) || ink;
+        assert.ok(
+          contrastRatio(colour[held as ColorTokenName], `#${ground}`) >=
+            contrastThreshold.AA,
+          `${word} in --${held} on #${ground}, ${scheme}`,
+        );
+      }
+    }
   });
 
   it("has no keyframes that change a size", () => {
@@ -920,4 +1129,104 @@ describe("fields on a narrow page", () => {
       [],
     );
   });
+});
+
+/** Every class the parts of a page can carry. */
+const classesOf = (...files: string[]) =>
+  new Set(
+    tags
+      .filter(({ file }) => files.includes(file))
+      .flatMap(({ classes }) => classes),
+  );
+/** Rules for something on a page, by nothing but names that page has. */
+const reachingOnly = (page: Set<string>) =>
+  written.filter(({ selector }) => {
+    const whole = withoutNot(selector).replace(/:where\(([^()]*)\)/g, "$1");
+    const names = (whole.match(/\.[\w-]+/g) ?? []).map((name) => name.slice(1));
+    return names.length > 0 && names.every((name) => page.has(name));
+  });
+
+// An asset's page has a job's columns, and its sections fail the same way.
+describe("the panels of a job's record", () => {
+  const onAsset = classesOf("locations/AssetPage.tsx", "shell/States.tsx");
+  const reaching = reachingOnly(onAsset);
+
+  it("stay off the asset's page, which has none", () => {
+    assert.ok(onAsset.has("wo-record-left") && !onAsset.has("wo-job"));
+    assert.deepEqual(
+      reaching
+        .filter(({ rule }) =>
+          rule.declarations.some(([, value]) => value.includes("var(--nq-")),
+        )
+        .map(({ selector }) => selector),
+      [],
+    );
+  });
+
+  it("leave its sections in panels of their own, with room between them", () => {
+    assert.ok(
+      !reaching.some(({ selector }) => /section \+ section/.test(selector)),
+    );
+    for (const side of ["left", "right"]) {
+      const column = `.asset-page .wo-record-${side}`;
+      assert.equal(
+        shown(`${column} > .asset-section`, "border"),
+        "1px solid var(--border-hairline)",
+      );
+      assert.equal(shown(column, "gap"), "16px");
+    }
+  });
+
+  it("leave a section that didn't load there as on any other page", () => {
+    assert.ok(onAsset.has("state-failed"));
+    assert.deepEqual(
+      reaching
+        .filter(
+          ({ selector }) =>
+            /\.wo-record\b.*\.state-(failed|section)/.test(selector) &&
+            // The asset's page draws its own (#1354).
+            !selector.startsWith(".asset-page "),
+        )
+        .map(({ selector }) => selector),
+      [],
+    );
+  });
+});
+
+// A PM's setup lists its steps in a job's rows, under headings of its own.
+describe("the sections of a job's checklist", () => {
+  const onPm = classesOf("pms/PmContents.tsx");
+  const drawn = (part: RegExp) =>
+    reachingOnly(onPm).filter(
+      ({ selector, rule }) =>
+        part.test(selector) &&
+        rule.declarations.some(([name]) => /^border(-top)?$/.test(name)),
+    );
+
+  it("keep their line between them off a PM's setup", () => {
+    assert.ok(onPm.has("cl-group") && !onPm.has("cl-section"));
+    assert.deepEqual(drawn(/\.cl-group$/), []);
+  });
+
+  it("leave a PM's line under the name of each section", () => {
+    const [line, ...others] = drawn(/\.cl-step(:first-child)?$/);
+    assert.ok(line && says(line.rule, "border-top", /^1px solid/));
+    assert.deepEqual(others, []);
+  });
+
+  it("leave the row that adds to a PM without a line", () => {
+    assert.ok(onPm.has("cl-add"));
+    assert.deepEqual(drawn(/\.cl-add$/), []);
+  });
+});
+
+it("lets a step's minimum, maximum and unit shrink to their thirds", () => {
+  for (const each of [".cl-limits > .co-field", ".cl-limits .hum-input"])
+    assert.ok(
+      written.some(
+        ({ selector, rule }) =>
+          selector === each && says(rule, "min-width", "0"),
+      ),
+      each,
+    );
 });

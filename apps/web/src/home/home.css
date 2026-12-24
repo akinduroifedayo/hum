@@ -722,17 +722,13 @@ button.home-row:disabled {
   height: 100%;
 }
 .home-pin[data-color="teal"] {
-  --data-series-1: var(--data-series-2, var(--home-iris));
+  --data-series-1: var(--data-series-2);
 }
 .home-pin[data-color="rose"] {
-  --data-series-1: var(--data-series-3, var(--home-iris));
+  --data-series-1: var(--data-series-3);
 }
-/* The builder's charts draw in the focus colour, so the card's colour goes there. */
-.home-pin[data-color="teal"] .rb-preview {
-  --signal-focus: var(--data-series-2, var(--home-iris));
-}
-.home-pin[data-color="rose"] .rb-preview {
-  --signal-focus: var(--data-series-3, var(--home-iris));
+.home-pin [data-own-colors] {
+  --data-series-1: var(--home-iris);
 }
 .home-board[data-editing] .home-widget {
   border: 1px solid var(--border-strong);

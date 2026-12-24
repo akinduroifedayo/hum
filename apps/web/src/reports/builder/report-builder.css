@@ -1,6 +1,6 @@
 .rb-builder {
   display: grid;
-  gap: var(--space-md);
+  gap: var(--space-lg);
   min-width: 0;
 }
 .rb-builder-head {
@@ -149,12 +149,12 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;
   align-items: start;
-  gap: 20px;
+  gap: var(--space-lg);
 }
 .rb-main,
 .rb-canvas {
   display: grid;
-  gap: var(--space-md);
+  gap: var(--space-lg);
   min-width: 0;
 }
 .rb-side {
@@ -164,7 +164,7 @@
   gap: var(--space-md);
   box-sizing: border-box;
   max-height: calc(100dvh - 32px);
-  padding: var(--space-md);
+  padding: var(--space-lg);
   overflow-y: auto;
   overscroll-behavior: contain;
   border: 1px solid var(--border-hairline);
@@ -174,7 +174,7 @@
 
 .rb-block-group {
   display: grid;
-  gap: var(--space-md);
+  gap: var(--space-lg);
   min-width: 0;
   border-radius: var(--radius-sheet);
 }
@@ -194,7 +194,7 @@
 .rb-grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: var(--space-md);
+  gap: var(--space-lg);
 }
 .rb-block {
   display: flex;
@@ -204,7 +204,7 @@
   gap: var(--space-sm);
   min-width: 0;
   min-height: calc(var(--rb-rows, 4) * 72px);
-  padding: var(--space-md);
+  padding: var(--space-lg);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-sheet);
   background: var(--bg-sheet);
@@ -398,7 +398,7 @@
 }
 .rb-chart {
   width: 100%;
-  height: 252px;
+  height: 240px;
   min-width: 0;
 }
 .rb-chart-wait {
@@ -421,48 +421,149 @@
 .rb-plot.is-legend-right > .rb-plot-area {
   order: -1;
 }
-.rb-tip {
+
+/* Charts whose type the report's author chose */
+.author-chart {
+  container: author-chart / inline-size;
   display: grid;
-  gap: 4px;
-  padding: var(--space-sm) var(--space-md);
-  border: 1px solid var(--border-hairline);
-  border-radius: 10px;
-  background: var(--bg-sheet);
-  box-shadow: var(--shadow-float);
-  color: var(--text-primary);
-  font-size: 12px;
+  gap: var(--space-md);
+  min-width: 0;
 }
-.rb-tip > span {
+@container author-chart (max-width: 560px) {
+  .rb-chart {
+    height: 220px;
+  }
+}
+.author-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+  list-style: none;
+}
+.author-legend li {
   display: flex;
   align-items: center;
-  gap: var(--space-sm);
+  gap: 7px;
 }
-.rb-tip i {
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
+.author-legend b {
+  white-space: nowrap;
 }
-.rb-tip b {
-  margin-inline-start: auto;
-  font-variant-numeric: tabular-nums;
+.rb-plot.is-legend-right > .author-legend {
+  flex-direction: column;
+  max-width: 180px;
 }
-.rb-gauge {
+.author-key {
+  flex: none;
+  width: 18px;
+  border-top: 1.75px solid;
+}
+.author-key.is-previous {
+  border-top-style: dashed;
+}
+.author-key.is-trend {
+  border-top-width: 1px;
+}
+.author-key.is-own {
+  border-top: 1px solid var(--border-control);
+}
+.author-key.is-column {
+  width: 10px;
+  height: 10px;
+  border: 0;
+  background: currentcolor;
+}
+@container author-chart (max-width: 760px) {
+  .author-chart .is-wide .chart-figures,
+  .author-chart .is-wide .chart-figures :is(tbody, tr, th, td) {
+    display: block;
+  }
+  .author-chart .is-wide .chart-figures thead {
+    display: none;
+  }
+  .author-chart .is-wide .chart-figures tr {
+    padding-block: 6px;
+    border-bottom: 1px solid var(--border-hairline);
+  }
+  .author-chart .is-wide .chart-figures tr > * {
+    height: auto;
+    padding-block: 3px;
+    border: 0;
+  }
+  .author-chart .is-wide .chart-figures th {
+    font-weight: 600;
+  }
+  .author-chart .is-wide .chart-figures td {
+    display: flex;
+  }
+  .author-chart .is-wide .chart-figures td::before {
+    content: attr(data-name);
+    margin-inline-end: auto;
+    padding-inline-end: 12px;
+    color: var(--text-secondary);
+    text-align: start;
+  }
+}
+
+.author-gauge {
   display: grid;
-  place-items: center;
-  width: 164px;
-  height: 164px;
-  margin-inline: auto;
-  border-radius: 50%;
-  background:
-    radial-gradient(closest-side, var(--bg-sheet) 78%, transparent 79%),
-    conic-gradient(
-      var(--rb-gauge-color, var(--signal-focus))
-        calc(var(--rb-gauge, 0) * 360deg),
-      var(--bg-tray) 0
-    );
-  font-size: 20px;
-  font-weight: 600;
+  justify-items: center;
+  gap: 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 16px;
 }
+.author-gauge > div {
+  position: relative;
+  width: 180px;
+}
+.author-gauge svg {
+  display: block;
+  fill: none;
+  stroke-width: 10px;
+}
+.author-gauge strong {
+  position: absolute;
+  inset: 48px 20px auto;
+  color: var(--text-primary);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 32px;
+  text-align: center;
+}
+.author-gauge p {
+  margin: 0;
+}
+.author-gauge > div > p {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+.author-heat {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 18px;
+}
+.author-heat :is(th, td) {
+  height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--border-hairline);
+  font-weight: 400;
+  text-align: end;
+}
+.author-heat :is(th, td):first-child {
+  text-align: start;
+}
+.author-heat .is-words {
+  color: var(--text-secondary);
+}
+
 .rb-more > summary {
   min-height: 32px;
   color: var(--text-secondary);

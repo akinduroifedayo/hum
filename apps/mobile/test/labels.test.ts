@@ -368,16 +368,13 @@ describe("a refused record a label may have been printed for", () => {
   });
 });
 
-describe("QR actions on Assets and a location (#245)", () => {
+describe("QR actions on Assets, an asset and a location (#245)", () => {
   it("sit at the search field's screen inset, wrapped rows included", () => {
     const source = readFileSync(
       new URL("../src/labels/LabelActions.tsx", import.meta.url),
       "utf8",
     );
-    assert.match(
-      source,
-      /<View style=\{\[styles\.row, scan && styles\.actions\]\}>/,
-    );
+    assert.match(source, /<View style=\{\[styles\.row, styles\.actions\]\}>/);
     assert.match(source, /actions: \{ marginHorizontal: screenMargin \}/);
     assert.match(source, /maxWidth: "100%"/);
   });

@@ -36,6 +36,7 @@ import {
   SendHorizontal,
   Settings,
   Sparkles,
+  Star,
   Table2,
   Unlink,
   UserRound,
@@ -87,6 +88,7 @@ const actions = {
   filter: ListFilter,
   send: SendHorizontal,
   sparkles: Sparkles,
+  star: Star,
   person: UserRound,
 };
 const paths: Record<Exclude<IconId, keyof typeof actions>, ReactNode> = {

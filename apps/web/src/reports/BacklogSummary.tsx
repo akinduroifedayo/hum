@@ -25,7 +25,6 @@ export function BacklogSummary({
   measure,
   onMeasure,
   online,
-  fresh,
   timeZone,
 }: {
   backlog: Backlog;
@@ -33,14 +32,12 @@ export function BacklogSummary({
   measure: BacklogMeasure;
   onMeasure: (measure: BacklogMeasure) => void;
   online: boolean;
-  fresh: boolean;
   timeZone: string;
 }) {
   const [first, second] = backlogMeasureTexts(shown, measure);
   const judgement = judgeBacklogSelection(shown, backlog.limits);
-  const lifted = fresh && Boolean(judgement?.lead);
   return (
-    <section className={`pmc-card wash-card${lifted ? " lift is-lifted" : ""}`}>
+    <section className="pmc-card">
       <SegmentedControl
         className="pmc-measure"
         aria-label={backlogCopy.measure}

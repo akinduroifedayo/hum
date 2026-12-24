@@ -11,7 +11,7 @@ import {
 } from "@hum/session";
 import { useEffect, useRef, useState } from "react";
 import { TryAgain } from "../../shell/States.tsx";
-import { PlotView } from "../builder/ChartPreview.tsx";
+import { AuthorChart } from "../builder/AuthorChart.tsx";
 import { inOrder, SelectField } from "../builder/fields.tsx";
 import { canRetry, type Loaded } from "./combined-loader.ts";
 import {
@@ -113,7 +113,7 @@ function Groups({
       {inOrder(words.measures).map(({ item: measure, at, key }) => (
         <section key={key}>
           <h4 className="hum-type-row-title">{measure}</h4>
-          <PlotView
+          <AuthorChart
             plot={measurePlot(measure, at, figures.groups)}
             caption={t("web.report-combined.byGroup", {
               measures: measure,

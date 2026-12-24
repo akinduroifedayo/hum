@@ -142,7 +142,7 @@ const cssPaint = (
 ): [string, RegExp] => [
   css,
   new RegExp(
-    `${selector.replace(/[.-]/g, "\\$&")}\\s*\\{[^}]*?background:\\s*var\\(--${token}\\)`,
+    `${escapeRe(selector)}\\s*\\{[^}]*?background:\\s*var\\(--${token}\\)`,
   ),
 ];
 
@@ -157,10 +157,19 @@ const pageGround = (css: string, selector: string): [string, RegExp] => [
 const RECORD_PAGE_PAINT = cssPaint(
   "work-orders.css",
   ".shell-sheet.wo-record-sheet",
+  "bg-ground",
+);
+const RECORD_PANEL_PAINT = cssPaint(
+  "work-orders.css",
+  ":where(.wo-job)\n  :is(.wo-record-left, .wo-job-main)\n  > :is(section, .wo-cancelled)",
   "bg-sheet",
 );
+/** A panel on the record page's ground. */
+const recordPanel = (name: string): Host =>
+  own(name, [RECORD_PAGE_PAINT, RECORD_PANEL_PAINT], ["bg-sheet"]);
+/** Details and activity: on the ground beside the panels. */
 const recordPage = (name: string): Host =>
-  own(name, [RECORD_PAGE_PAINT], ["bg-sheet"]);
+  own(name, [RECORD_PAGE_PAINT], ["bg-ground"]);
 const ASSET_RECORD_PAINT = cssPaint(
   "assets.css",
   ".shell-sheet.asset-record-sheet",
@@ -353,7 +362,7 @@ const hosts: Record<string, Host[]> = {
   ],
   "cost/CostLedger.tsx": [
     sheet("Cost ledger", ["cost/CostLedger.tsx", /CostLedgerSkeleton/]),
-    recordPage("Cost ledger on the record page"),
+    recordPanel("Cost ledger on the record page"),
     assetRecordPage("Cost ledger on the asset's record page"),
   ],
   "cost/CostReadout.tsx": [
@@ -678,16 +687,6 @@ const hosts: Record<string, Host[]> = {
       ["bg-sheet"],
     ),
   ],
-  "reports/BacklogReport.tsx": [
-    own(
-      "Backlog report, in its card on the wash",
-      [
-        paint(".wash-card", "bg-sheet"),
-        ["reports/BacklogReport.tsx", /pmc-card wash-card">\s*<SkeletonLines/],
-      ],
-      ["bg-sheet"],
-    ),
-  ],
   "reports/CyclesSheet.tsx": [
     own(
       "PM compliance cycles sheet",
@@ -697,7 +696,7 @@ const hosts: Record<string, Host[]> = {
   ],
   "reports/PmComplianceLoading.tsx": [
     own(
-      "PM compliance report, in its card on the wash",
+      "PM compliance and Backlog reports, in their panels on the ground",
       [
         paint(".wash-card", "bg-sheet"),
         ["reports/PmComplianceLoading.tsx", /pmc-skeleton wash-card/],
@@ -722,6 +721,22 @@ const hosts: Record<string, Host[]> = {
       ["bg-sheet"],
     ),
   ],
+  "reports/library/ReportList.tsx": [
+    own(
+      "Reports table loads in the library's dialog",
+      [
+        [
+          "reports/library/report-library.css",
+          /\.rl-dialog\s*\{[^}]*background: var\(--bg-sheet\)/,
+        ],
+        [
+          "reports/library/ReportList.tsx",
+          /<td>\s*<span className="hum-skeleton"/,
+        ],
+      ],
+      ["bg-sheet"],
+    ),
+  ],
   "reports/library/pieces.tsx": [
     own(
       "Report library loads in its dialog",
@@ -737,12 +752,12 @@ const hosts: Record<string, Host[]> = {
   ],
   "reports/overview/ReportsOverview.tsx": [
     own(
-      "Reports overview, in its card on the wash",
+      "Reports overview, in its panels on the wash",
       [
         paint(".wash-card", "bg-sheet"),
         [
           "reports/overview/ReportsOverview.tsx",
-          /pmc-card wash-card">\s*<SkeletonLines/,
+          /rov-stats wash-card" aria-hidden="true">[\s\S]*?<Bars[\s\S]*?rov-card wash-card">\s*<Bars[\s\S]*?rov-card wash-card is-records" aria-hidden="true">\s*<Bars/,
         ],
       ],
       ["bg-sheet"],
@@ -1064,7 +1079,7 @@ const hosts: Record<string, Host[]> = {
   ],
   "work-orders/ChecklistSection.tsx": [
     sheet("Checklist", ["work-orders/ChecklistSection.tsx", /cl-skeleton/]),
-    recordPage("Checklist on the record page"),
+    recordPanel("Checklist on the record page"),
   ],
   "work-orders/CloseOutProposal.tsx": [
     own(
@@ -1081,7 +1096,7 @@ const hosts: Record<string, Host[]> = {
       "work-orders/CloseOutSection.tsx",
       /co-skeleton/,
     ]),
-    recordPage("Close-out section on the record page"),
+    recordPanel("Close-out section on the record page"),
   ],
   "work-orders/HoldPanel.tsx": [
     own(
@@ -1091,19 +1106,20 @@ const hosts: Record<string, Host[]> = {
     ),
   ],
   "work-orders/PartsRequired.tsx": [
-    recordPage("Parts required on the work order record page"),
+    recordPanel("Parts required on the work order record page"),
   ],
   "work-orders/RecordSkeleton.tsx": [
     own(
       "Record page",
       [
         RECORD_PAGE_PAINT,
+        cssPaint("work-orders.css", ".nq-skeleton-panel", "bg-sheet"),
         [
           "work-orders/WorkOrdersPage.tsx",
           /shell-sheet wo-sheet wo-record-sheet/,
         ],
       ],
-      ["bg-sheet"],
+      ["bg-sheet", "bg-ground"],
     ),
   ],
   "work-orders/WorkOrdersPage.tsx": [
@@ -1111,7 +1127,7 @@ const hosts: Record<string, Host[]> = {
     own(
       "Next step slot on the record page",
       [
-        RECORD_PAGE_PAINT,
+        RECORD_PANEL_PAINT,
         ["work-orders/WorkOrdersPage.tsx", /hum-skeleton wo-skel-lead/],
       ],
       ["bg-sheet"],

@@ -3,11 +3,8 @@ import { readFileSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
 import { describe, it } from "node:test";
 import ts from "typescript";
-import {
-  colorOf,
-  type Plot,
-  type PlotSeries,
-} from "../src/reports/builder/plot-model.ts";
+import { hueOf, withDetail } from "../src/reports/builder/author-words.ts";
+import type { Plot, PlotSeries } from "../src/reports/builder/plot-model.ts";
 
 const src = new URL("../src/", import.meta.url);
 registerHooks({
@@ -39,10 +36,17 @@ registerHooks({
   },
 });
 
-const { Children } = createRequire(import.meta.url)("react");
-const { default: ChartPlot } = await import(
-  "../src/reports/builder/ChartPlot.tsx"
+const require = createRequire(import.meta.url);
+const { Children, createElement } = require("react");
+const { renderToStaticMarkup } = require("react-dom/server");
+const { default: AuthorPlot } = await import(
+  "../src/reports/builder/AuthorPlot.tsx"
 );
+
+/** More than eight readings, so only the ones a line can't show get a dot. */
+const GAPS = [null, 0, null, 100, null, 40, 60, 50, 40, 60, 50, 40, 60];
+const ALONE = GAPS.map((value, at) => (at === 1 || at === 3 ? value : null));
+const SOLID = [10, 20, 30, 40, 50, 60, 70, 80, 90];
 
 const series = (over: Partial<PlotSeries> = {}): PlotSeries => ({
   key: "s0",
@@ -50,7 +54,7 @@ const series = (over: Partial<PlotSeries> = {}): PlotSeries => ({
   mark: "line",
   unit: "percent",
   color: "iris",
-  values: [null, 0, null, 100, null, 40, 60],
+  values: GAPS,
   trend: null,
   ...over,
 });
@@ -67,21 +71,40 @@ const plotOf = (...all: PlotSeries[]): Plot => ({
   text: () => "",
 });
 
-interface Drawn {
+interface Part {
+  type: unknown;
   props: {
+    children?: unknown;
+    data?: Record<string, number | null>[];
     dataKey?: string;
     yAxisId?: string;
     connectNulls?: boolean;
     dot?: boolean | { fill: string; r: number; clipDot: boolean };
+    allowDecimals?: boolean;
   };
 }
 
+/** The element a component returns, hooks allowed. */
+function returned({ type, props }: Part): Part {
+  let found: unknown;
+  renderToStaticMarkup(
+    createElement(() => {
+      found = (type as (given: unknown) => unknown)(props);
+      return null;
+    }),
+  );
+  return found as Part;
+}
+const all = (element: unknown): Part[] =>
+  Children.toArray(element).flatMap((child: Part) =>
+    child.props ? [child, ...all(child.props.children)] : [],
+  );
+
 // Recharts draws its lines only in a browser, so this reads what it is given.
 function drawn(plot: Plot) {
-  const chart = Children.only(ChartPlot({ plot, gradientId: "area" })).props
-    .children;
-  const rows: Record<string, number | null>[] = chart.props.data;
-  const parts: Drawn[] = Children.toArray(chart.props.children);
+  const picture = { plot: withDetail(plot), onNumbered: () => {} };
+  const parts = all(returned(returned(createElement(AuthorPlot, picture))));
+  const rows = parts.find(({ props }) => props.data)?.props.data ?? [];
   const valuesOf = (key = "") => rows.map((row) => row[key] ?? null);
   return {
     dots: parts.flatMap(({ props: { dot, dataKey, yAxisId } }) =>
@@ -89,59 +112,74 @@ function drawn(plot: Plot) {
         ? [{ ...dot, axis: yAxisId, values: valuesOf(dataKey) }]
         : [],
     ),
-    series: parts.filter(({ props }) => props.dataKey === "s0"),
-    values: valuesOf("s0"),
+    joined: parts.some(({ props }) => props.connectNulls),
+    decimals: parts.flatMap(({ props: { allowDecimals, yAxisId } }) =>
+      allowDecimals === undefined ? [] : [[yAxisId, allowDecimals]],
+    ),
   };
 }
 
 describe("readings with a gap on both sides", () => {
   for (const mark of ["line", "area"] as const)
     it(`marks them on the ${mark} view, 0 and the maximum included`, () => {
-      const { dots, series: own, values } = drawn(plotOf(series({ mark })));
+      const { dots, joined } = drawn(plotOf(series({ mark })));
       assert.equal(dots.length, 1);
       const [dot] = dots;
-      assert.deepEqual(dot?.values, [null, 0, null, 100, null, null, null]);
-      assert.equal(dot?.fill, colorOf("iris"));
+      assert.deepEqual(dot?.values, [...ALONE.slice(0, -1), 60]);
+      assert.equal(dot?.fill, hueOf(series()));
       assert.ok((dot?.r ?? 0) > 0);
       assert.equal(dot?.clipDot, false, "whole at the edge of a fixed scale");
-      assert.deepEqual(values, [null, 0, null, 100, null, 40, 60]);
-      assert.equal(own[0]?.props.connectNulls, false);
-      assert.equal(own[0]?.props.dot, false);
+      assert.equal(joined, false);
     });
 
   it("marks the rate of a bar and line chart on the rate's own scale", () => {
+    const rate = series({ color: "rose" });
     const { dots } = drawn(
       plotOf(
         series({ key: "bars", mark: "bar", unit: "cycles", color: "teal" }),
-        series({ color: "rose" }),
+        rate,
       ),
     );
     assert.deepEqual(
       dots.map(({ fill, axis }) => [fill, axis]),
-      [[colorOf("rose"), "main"]],
+      [[hueOf(rate), "main"]],
     );
   });
 
   it("marks the period before in its own colour", () => {
-    const { dots } = drawn(
-      plotOf(
-        series({ key: "previous", color: null, values: [50, null, 70, 80] }),
-        series({ values: [10, 20, 30, 40] }),
-      ),
-    );
-    assert.deepEqual(
-      dots.map(({ fill, values }) => [fill, values]),
-      [[colorOf(null), [50, null, null, null]]],
-    );
+    const before = series({ key: "previous", color: null });
+    const { dots } = drawn(plotOf(before, series()));
+    assert.deepEqual(dots[0]?.values, ALONE);
+    assert.equal(dots[0]?.fill, hueOf(before));
+    assert.notEqual(dots[0]?.fill, dots[1]?.fill);
   });
 
-  it("adds none to an unbroken line, an empty one, bars or a single date", () => {
-    for (const plain of [
-      series({ values: [0, 50, 100] }),
-      series({ values: [null, null, null] }),
-      series({ mark: "bar" }),
-      series({ values: [100] }),
-    ])
-      assert.deepEqual(drawn(plotOf(plain)).dots, []);
+  it("marks only the end of an unbroken line, and no bars", () => {
+    const marked = (plain: PlotSeries) =>
+      drawn(plotOf(plain)).dots.flatMap(({ values }) =>
+        values.filter((value) => value !== null),
+      );
+    assert.deepEqual(marked(series({ values: SOLID })), [90]);
+    assert.deepEqual(marked(series({ values: [null, null, null] })), []);
+    assert.deepEqual(marked(series({ mark: "bar" })), []);
   });
+});
+
+it("steps in whole work orders and cycles, and lets rates and hours split", () => {
+  const steps = (...given: PlotSeries[]) => drawn(plotOf(...given)).decimals;
+  const bar: Partial<PlotSeries> = { mark: "bar", values: [1, 2] };
+  assert.deepEqual(steps(series({ ...bar, unit: "work_orders" })), [
+    ["main", false],
+  ]);
+  assert.deepEqual(steps(series({ ...bar, unit: "hours" })), [["main", true]]);
+  assert.deepEqual(
+    steps(
+      series({ key: "bars", ...bar, unit: "cycles" }),
+      series({ values: [50, 60] }),
+    ),
+    [
+      ["main", true],
+      ["bars", false],
+    ],
+  );
 });

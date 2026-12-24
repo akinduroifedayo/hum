@@ -11,7 +11,7 @@ import { buttonLook } from "../src/primitives.ts";
 import { formatPhoneDuration } from "../src/work-orders/hold-model.ts";
 import type { StartOffer } from "../src/work-orders/today.ts";
 import { type Drawn, h, mount, type World } from "./render-bar.ts";
-import { frame, stylesOf } from "./yoga-style.ts";
+import { frame } from "./yoga-style.ts";
 
 // The Now plate (#820, DESIGN.md *Now plate and Later today*), rendered as
 // shipped and laid out by Yoga with TodayScreen's own stylesheet: the lift
@@ -96,7 +96,6 @@ function draw(
       priority: "priority",
       estimate: "estimate",
     },
-    recordTag: stylesOf("shell/ui.tsx", "recordTag"),
     StatusChip,
     NotReadyChip: StatusChip,
     HumText,

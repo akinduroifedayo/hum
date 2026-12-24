@@ -55,9 +55,6 @@
                   "withSafeAreaInsets"
                 ],
                 "message": "Use apps/mobile/src/shell/frame.tsx: Screen pads the status bar on a screen's frame (never inside a ScrollView), useBottomInset() pads a scroll view's end or a footer, useTopInset() places a bar or overlay at the top edge (#234)."
-              },
-              "expo-blur": {
-                "message": "Use PinnedActionBar inside a PinnedBarScope from apps/mobile/src/shell/pinned-bar.tsx: expo-blur is approved only for phone pinned action bars, and that file owns it (#382)."
               }
             },
             "patterns": [
@@ -127,9 +124,6 @@
                       "withSafeAreaInsets"
                     ],
                     "message": "Use apps/mobile/src/shell/frame.tsx: Screen pads the status bar on a screen's frame (never inside a ScrollView), useBottomInset() pads a scroll view's end or a footer, useTopInset() places a bar or overlay at the top edge (#234)."
-                  },
-                  "expo-blur": {
-                    "message": "Use PinnedActionBar inside a PinnedBarScope from apps/mobile/src/shell/pinned-bar.tsx: expo-blur is approved only for phone pinned action bars, and that file owns it (#382)."
                   }
                 },
                 "patterns": [
@@ -165,9 +159,6 @@
                       "withSafeAreaInsets"
                     ],
                     "message": "Use apps/mobile/src/shell/frame.tsx: Screen pads the status bar on a screen's frame (never inside a ScrollView), useBottomInset() pads a scroll view's end or a footer, useTopInset() places a bar or overlay at the top edge (#234)."
-                  },
-                  "expo-blur": {
-                    "message": "Use PinnedActionBar inside a PinnedBarScope from apps/mobile/src/shell/pinned-bar.tsx: expo-blur is approved only for phone pinned action bars, and that file owns it (#382)."
                   }
                 },
                 "patterns": [
@@ -194,9 +185,6 @@
                   "react-native": {
                     "importNames": ["BackHandler", "Text"],
                     "message": "BackHandler: Use useBack() from apps/mobile/src/shell/back-handler.ts; only that file owns BackHandler, so the screen on top gets Android Back (#192, #246, #248). Text: Use HumText from apps/mobile/src/shell/ui.tsx: its lines prop says what a clamped text does at large text sizes (#242)."
-                  },
-                  "expo-blur": {
-                    "message": "Use PinnedActionBar inside a PinnedBarScope from apps/mobile/src/shell/pinned-bar.tsx: expo-blur is approved only for phone pinned action bars, and that file owns it (#382)."
                   }
                 },
                 "patterns": [
@@ -232,9 +220,6 @@
                       "withSafeAreaInsets"
                     ],
                     "message": "Use apps/mobile/src/shell/frame.tsx: Screen pads the status bar on a screen's frame (never inside a ScrollView), useBottomInset() pads a scroll view's end or a footer, useTopInset() places a bar or overlay at the top edge (#234)."
-                  },
-                  "expo-blur": {
-                    "message": "Use PinnedActionBar inside a PinnedBarScope from apps/mobile/src/shell/pinned-bar.tsx: expo-blur is approved only for phone pinned action bars, and that file owns it (#382)."
                   }
                 },
                 "patterns": [

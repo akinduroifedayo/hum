@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
 import { describe, it } from "node:test";
+import { humMarkTiles } from "@hum/session";
 import { nativeType } from "@hum/tokens";
 import ts from "typescript";
 import { labelCopy } from "../src/labels/copy.ts";
@@ -10,10 +11,14 @@ import {
   barShowsTitle,
   barText,
   chevronOnly,
+  chip,
+  headerGap,
   headerLayout,
   iconBarLayout,
   scanBarLayout,
   screenBarPillLayout,
+  screenMargin,
+  syncPillWidth,
   touchTarget,
 } from "../src/shell/layout.ts";
 import { type SyncState, syncPill } from "../src/shell/sync.ts";
@@ -108,6 +113,56 @@ describe("the sync pill at every text size (#263)", () => {
       "full",
       "the site chip holds at its cap, leaving the pill room",
     );
+
+    // Offline on the Work list the bar holds Ask Hum and + as well: the site
+    // chip's arrow gives way before the pill covers it, then its initials.
+    const work = (pillLabel: string | null, more = {}) => {
+      const { chevron, initials } = headerLayout({
+        platform: "ios",
+        fontScale: ios.large,
+        windowWidth: 402,
+        siteCode: "D02",
+        pillLabel,
+        pillWord: pillLabel ?? undefined,
+        ask: true,
+        add: true,
+        scan: false,
+        ...more,
+      });
+      return [chevron, initials];
+    };
+    const whole = [true, true];
+    assert.deepEqual(work(null), whole);
+    assert.deepEqual(work("Queued"), whole);
+    assert.deepEqual(work("No connection"), [false, true]);
+    assert.deepEqual(work("Saved on device"), [false, false]);
+    assert.deepEqual(work("No connection", { scan: true }), [false, false]);
+    assert.deepEqual(work("Saved on device", { add: false }), whole);
+
+    // With both gone the longest pill clears the code, at any text size.
+    for (const [platform, windowWidth] of [
+      ["ios", 402],
+      ["android", 412],
+    ] as const)
+      for (const fontScale of [1, 2, ios.ax5]) {
+        const end = touchTarget[platform].size + headerGap;
+        const code =
+          chip.padEnd * 2 +
+          3 *
+            nativeType[platform].telemetry.size *
+            0.6 *
+            Math.min(fontScale, barMaxScale(platform, "siteChip"));
+        const used =
+          screenMargin * 2 +
+          humMarkTiles.rootBar.tile +
+          headerGap * 2 +
+          code +
+          syncPillWidth(platform, fontScale, "Saved on device") +
+          chip.height +
+          headerGap +
+          end;
+        assert.ok(used <= windowWidth, `${platform} ${fontScale}: ${used}`);
+      }
 
     const screen = {
       platform: "android",
@@ -209,6 +264,7 @@ describe("every full screen shows the sync pill in its bar (#241, #263)", () => 
     "shell/PhoneShell.tsx": ["HeaderBar", "InboxBar"],
     "locations/AssetsTab.tsx": ["LevelBar"],
     "labels/ScanScreen.tsx": ["ScannerBar"],
+    "work-orders/RecordBar.tsx": ["RecordBar"],
   };
   /** What SignedIn lays over the shell that isn't a screen. */
   const NOT_SCREENS: Record<string, string> = {

@@ -86,17 +86,26 @@ describe("the asset's head: title, then one line under it (#821, #1354)", () => 
 });
 
 describe("work order and request title facts (#821)", () => {
-  it("shows the work order ID and priority above the title and scheduling facts below", () => {
-    const page = read("work-orders/WorkOrdersPage.tsx");
-    const start = page.indexOf('<div className="wo-title-block">');
-    const end = page.indexOf("{assetPlate}", start);
-    const block = page.slice(start, end);
-    const title = block.indexOf('<h1 className="wo-title">');
-    const id = block.indexOf("{codeOf(order)}");
-    const priority = block.indexOf("{header.chip}");
-    assert.ok(id >= 0 && priority > id && title > priority, block);
-    assert.ok(block.indexOf("{workTypeLine(order, subTypes)}") > title, block);
-    assert.ok(block.indexOf("{header.finish}") > title, block);
+  it("shows the work order's title, then its ID, status, priority and finish on one line", () => {
+    const panels = read("work-orders/RecordPanels.tsx");
+    const start = panels.indexOf('<div className="nq-record-title">');
+    const block = panels.slice(start, panels.indexOf("</div>", start));
+    const at = [
+      '<h1 className="wo-title"',
+      '<p className="nq-record-meta">',
+      "{codeOf(order)}",
+      "<StatusPill status={order.status}",
+      "{header.chip}",
+      ": header.finish}",
+    ].map((part) => block.indexOf(part));
+    assert.ok(
+      at.every((place) => place >= 0),
+      block,
+    );
+    assert.deepEqual(
+      at,
+      at.toSorted((a, b) => a - b),
+    );
   });
 
   it("uses the page title role for Requests until a selected request has the title", () => {

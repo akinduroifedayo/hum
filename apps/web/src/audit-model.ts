@@ -1,9 +1,14 @@
 import { t } from "@hum/i18n/web";
 import {
   auditActivityKinds,
+  auditDisplayFields,
+  auditDisplayWords,
+  auditEntryTitle,
   mayHere,
+  readinessCheckLabels,
   roleName,
   type Session,
+  workOrderStatusLabels,
 } from "@hum/session";
 import {
   type AuditEntryView,
@@ -618,6 +623,41 @@ export function changeSummary(entry: AuditEntryView): {
         ? null
         : words.moreFields(rest.length, rest[0].name),
   };
+}
+
+const BRIEF_CHANGES = 2;
+
+/**
+ * What a work order's short entry leaves unsaid: the check and its state, the
+ * new status, or the step and its result. Names two changes, then `N more`.
+ */
+export function briefChange(entry: AuditEntryView): string | null {
+  const fields = auditDisplayFields(entry);
+  if (entry.table === "checklist_result")
+    return (
+      fields
+        .filter(({ name }) => name !== auditDisplayWords.note)
+        .flatMap(({ after }) => after ?? [])
+        .join(" · ") || null
+    );
+  if (entry.table !== "work_order" || entry.created) return null;
+  const checks = Object.values(readinessCheckLabels);
+  const statuses = Object.values(workOrderStatusLabels);
+  const title = auditEntryTitle(entry).toLowerCase();
+  const changes = fields.flatMap(({ name, after }) => {
+    if (after === null) return [];
+    const said = title.includes(after.toLowerCase());
+    if (checks.includes(name))
+      return said ? name : t("web.orderPage.change", { name, value: after });
+    return statuses.includes(after) && !said ? after : [];
+  });
+  const more = changes.length - BRIEF_CHANGES;
+  return (
+    [
+      ...changes.slice(0, BRIEF_CHANGES),
+      ...(more > 0 ? [t("web.orderPage.moreChanges", { count: more })] : []),
+    ].join(" · ") || null
+  );
 }
 
 const LONG_VALUE = 180;

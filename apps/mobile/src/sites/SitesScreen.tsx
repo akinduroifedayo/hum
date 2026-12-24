@@ -131,8 +131,7 @@ export function SitesScreen({
     auditSite.current = undefined;
     setForm(editSiteForm(row));
   };
-  const background =
-    ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
+  const background = colors.canvas;
   const onlySite = list.rows.length === 1 ? list.rows[0] : undefined;
   const showHistory =
     onlySite?.current && audit?.maySee && audit.scope.siteId === onlySite.id;

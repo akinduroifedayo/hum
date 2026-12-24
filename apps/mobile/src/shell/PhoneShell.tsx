@@ -213,6 +213,7 @@ import {
 } from "../work-orders/model.ts";
 import { assetWorkOf } from "../work-orders/store.ts";
 import { TodayScreen } from "../work-orders/TodayScreen";
+import { WorkListTitle, WorkOrderList } from "../work-orders/WorkOrderList";
 import {
   AssetWorkSection,
   NoWorkOrders,
@@ -220,7 +221,6 @@ import {
   type PhoneWorkOrders,
   type WorkOrderOpen,
   WorkOrderScreens,
-  WorkOrdersList,
 } from "../work-orders/WorkOrdersScreen";
 import { useBack } from "./back-handler.ts";
 import { addSheet, header, syncError, tabLabels, toast } from "./copy.ts";
@@ -478,7 +478,10 @@ function HeaderBar({
     windowWidth: width,
     siteCode: site.code,
     pillLabel: sync?.label ?? null,
+    pillWord: sync?.word,
     ask: !!ask,
+    add: !!registerAdd,
+    scan: !!onScan,
   });
   const target = touchTarget[platform];
   const dark = scheme === "dark";
@@ -502,15 +505,18 @@ function HeaderBar({
             backgroundColor: dark ? colors.canvas : colors.surface,
             borderColor: dark ? colors.hairlineStrong : colors.hairline,
           },
+          !layout.initials && styles.chipCodeOnly,
         ]}
       >
-        <View
-          style={[styles.avatar, { backgroundColor: colors.surfaceElevated }]}
-        >
-          <HumText type="meta" color={colors.textPrimary} maxScale={1}>
-            {session.person.initials}
-          </HumText>
-        </View>
+        {layout.initials ? (
+          <View
+            style={[styles.avatar, { backgroundColor: colors.surfaceElevated }]}
+          >
+            <HumText type="meta" color={colors.textPrimary} maxScale={1}>
+              {session.person.initials}
+            </HumText>
+          </View>
+        ) : null}
         <BarText
           label="siteChip"
           color={colors.textPrimary}
@@ -518,11 +524,13 @@ function HeaderBar({
         >
           {site.code}
         </BarText>
-        <Icon
-          name="chevron-down"
-          size={chip.chevron[platform]}
-          color={colors.textSecondary}
-        />
+        {layout.chevron ? (
+          <Icon
+            name="chevron-down"
+            size={chip.chevron[platform]}
+            color={colors.textSecondary}
+          />
+        ) : null}
       </Press>
       <View style={styles.topRowEnd}>
         {sync ? (
@@ -1783,7 +1791,6 @@ function Frame({
   const rail = !ios && width >= railFrom && layout.bar.length > 0;
   /** Room the bottom bar takes: none with no bar, or with the rail. */
   const barHeight = ios || (layout.bar.length > 0 && !rail) ? measuredBar : 0;
-  const pageColor = ios || dark ? colors.canvas : colors.surfaceElevated;
 
   const laterBody =
     status.connection === "offline" ? (later?.offlineBody ?? null) : null;
@@ -2536,13 +2543,6 @@ function Frame({
         };
       })()
     : null;
-  const workList = workOrders ? (
-    <WorkOrdersList
-      data={workOrders}
-      onOpen={(id) => setWorkOrderOpen({ kind: "page", id })}
-      onOpenWeek={() => setWorkOrderOpen({ kind: "week" })}
-    />
-  ) : null;
   // Today by role (#861): each duty's groups, from what the phone holds.
   const homeNow = new Date();
   const roleInput: RoleTodayInput | null =
@@ -2611,6 +2611,52 @@ function Frame({
   const roleFrame = roleToday?.frame === "role" ? roleToday : null;
   const existingSections =
     roleToday?.frame === "existing" ? roleToday.sections : [];
+  // Before the first load the list says so itself, in place of the card below.
+  const workLoaded = syncedAt !== null || (workOrders?.orders.length ?? 0) > 0;
+  const listShown =
+    tab === "work" ||
+    (tab === "home" &&
+      !todaySource &&
+      (!roleFrame ||
+        roleFrame.sections.some(({ kind }) => kind === "existing")));
+  const workFailed = listShown && workOrders && !workLoaded ? error : null;
+  const workList = !listShown ? null : workOrders ? (
+    <WorkOrderList
+      titled={tab === "work"}
+      data={workOrders}
+      loaded={workLoaded}
+      offline={status.connection === "offline"}
+      failure={
+        workFailed && {
+          body: syncError.body(workFailed.queued),
+          label: syncError.action,
+          retry: () => {
+            setDismissedError(workFailed.failureId);
+            onRetrySync();
+          },
+        }
+      }
+      add={
+        ready["work-order"] && addActions(who).includes("work-order")
+          ? {
+              label: plans
+                ? workOrderCopy.newWorkOrder
+                : addSheet["work-order"],
+              onPress: () => runAdd("work-order"),
+            }
+          : null
+      }
+      onOpen={(id) => setWorkOrderOpen({ kind: "page", id })}
+      onOpenWeek={() => setWorkOrderOpen({ kind: "week" })}
+    />
+  ) : tab === "work" ? (
+    <>
+      <WorkListTitle />
+      {noRead ? <NoWorkOrders icon="work-order" {...noRead} /> : null}
+    </>
+  ) : noRead && !ownRequests ? (
+    <NoWorkOrders icon="today" {...noRead} />
+  ) : null;
   // Hum can list a job before its record reaches this phone.
   const openHeldOrder = (open: WorkOrderPageOpen) => jobWait.ask(open, tab);
   const openHomeOrder = (id: string) =>
@@ -2967,7 +3013,7 @@ function Frame({
       style={[
         styles.fill,
         {
-          backgroundColor: pageColor,
+          backgroundColor: colors.canvas,
         },
       ]}
     >
@@ -3244,7 +3290,7 @@ function Frame({
                         ? queueCopy.title
                         : undefined
                     }
-                    background={pageColor}
+                    background={colors.canvas}
                     onBack={inboxPop}
                     pill={fetchingPill}
                     ask={askParts}
@@ -3299,7 +3345,10 @@ function Frame({
                 },
               ]}
             >
-              {inboxPushed || todaySource || roleFrame ? null : (
+              {inboxPushed ||
+              todaySource ||
+              roleFrame ||
+              tab === "work" ? null : (
                 <View
                   style={
                     tab === "reports"
@@ -3307,23 +3356,7 @@ function Frame({
                       : styles.scrolledTitle
                   }
                 >
-                  {register ? (
-                    <HumText
-                      accessibilityRole="header"
-                      type="body-large"
-                      color={colors.textPrimary}
-                      style={{
-                        fontSize: ios ? 34 : 26,
-                        lineHeight: ios ? 42 : 34,
-                        letterSpacing: ios ? -1.1 : -0.55,
-                        fontWeight: "700",
-                      }}
-                    >
-                      {workOrderCopy.workOrders}
-                    </HumText>
-                  ) : (
-                    <HeaderTitle {...headerProps} />
-                  )}
+                  <HeaderTitle {...headerProps} />
                 </View>
               )}
               {/* Home draws its own title, and this under it (#821). */}
@@ -3351,74 +3384,55 @@ function Frame({
                   edit={editHome(false)}
                   panels={homePanels(roleFrame.sections)}
                   insight={homeInsight}
-                  existing={
-                    workOrders ? (
-                      workList
-                    ) : noRead && !ownRequests ? (
-                      <NoWorkOrders icon="today" {...noRead} />
-                    ) : null
-                  }
+                  existing={workList}
                   {...roleActions}
                 />
-              ) : tab === "home" ? (
-                workOrders ? (
-                  todaySource ? (
-                    <TodayScreen
-                      underTitle={myRequests}
-                      underPlate={(plateInProgress) => {
-                        const under = roleInput
-                          ? roleTodayOf({ ...roleInput, plateInProgress })
-                          : null;
-                        return under &&
-                          (under.sections.length > 0 || phoneHome) ? (
-                          <RoleSections
-                            key={under.key}
-                            sections={under.sections}
-                            timeZone={site.time_zone}
-                            existing={null}
-                            plate
-                            panels={homePanels(
-                              under.sections,
-                              editHome(true),
-                              true,
-                            )}
-                            insight={homeInsight}
-                            {...roleActions}
-                          />
-                        ) : null;
-                      }}
-                      contractIdle={
-                        roleInput !== null && contractsIdlePlate(roleInput)
-                      }
-                      data={workOrders}
-                      source={todaySource}
-                      starting={startingAtSite === site.id}
-                      onStartOnSpot={() => setStartingAtSite(site.id)}
-                      onCloseOnSpot={() => setStartingAtSite(null)}
-                      showOnSpotLink={plans}
-                      onOpen={(id, action) =>
-                        setWorkOrderOpen({
-                          kind: "page",
-                          id,
-                          fromToday: true,
-                          ...(action ? { action } : {}),
-                        })
-                      }
-                      onRetrySync={refreshToday}
-                      refreshCount={todayRefreshCount}
-                    />
-                  ) : (
-                    workList
-                  )
-                ) : noRead && !ownRequests ? (
-                  <NoWorkOrders icon="today" {...noRead} />
-                ) : null
-              ) : tab === "work" ? (
-                workOrders ? (
-                  workList
-                ) : noRead ? (
-                  <NoWorkOrders icon="work-order" {...noRead} />
-                ) : null
+              ) : tab === "home" && workOrders && todaySource ? (
+                <TodayScreen
+                  underTitle={myRequests}
+                  underPlate={(plateInProgress) => {
+                    const under = roleInput
+                      ? roleTodayOf({ ...roleInput, plateInProgress })
+                      : null;
+                    return under && (under.sections.length > 0 || phoneHome) ? (
+                      <RoleSections
+                        key={under.key}
+                        sections={under.sections}
+                        timeZone={site.time_zone}
+                        existing={null}
+                        plate
+                        panels={homePanels(
+                          under.sections,
+                          editHome(true),
+                          true,
+                        )}
+                        insight={homeInsight}
+                        {...roleActions}
+                      />
+                    ) : null;
+                  }}
+                  contractIdle={
+                    roleInput !== null && contractsIdlePlate(roleInput)
+                  }
+                  data={workOrders}
+                  source={todaySource}
+                  starting={startingAtSite === site.id}
+                  onStartOnSpot={() => setStartingAtSite(site.id)}
+                  onCloseOnSpot={() => setStartingAtSite(null)}
+                  showOnSpotLink={plans}
+                  onOpen={(id, action) =>
+                    setWorkOrderOpen({
+                      kind: "page",
+                      id,
+                      fromToday: true,
+                      ...(action ? { action } : {}),
+                    })
+                  }
+                  onRetrySync={refreshToday}
+                  refreshCount={todayRefreshCount}
+                />
+              ) : tab === "home" || tab === "work" ? (
+                workList
               ) : tab === "more" ? (
                 guest ? (
                   <GuestAccount
@@ -3531,10 +3545,10 @@ function Frame({
                   x2="0%"
                   y2="100%"
                 >
-                  <Stop offset="0%" stopColor={pageColor} stopOpacity="0" />
+                  <Stop offset="0%" stopColor={colors.canvas} stopOpacity="0" />
                   <Stop
                     offset={ios ? "45%" : "55%"}
-                    stopColor={pageColor}
+                    stopColor={colors.canvas}
                     stopOpacity="1"
                   />
                 </LinearGradient>
@@ -3903,7 +3917,7 @@ function Frame({
           { bottom: rootHidden ? safeBottom + spacing.lg : messagesBottom },
         ]}
       >
-        {error ? (
+        {error && !workFailed ? (
           <MessageCard
             message={{ kind: "sync-error", queued: error.queued }}
             onAction={() => {
@@ -4050,6 +4064,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   chipCode: { fontWeight: "600" },
+  chipCodeOnly: { paddingLeft: chip.padEnd },
   scan: {
     alignItems: "center",
     justifyContent: "center",

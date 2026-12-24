@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import * as tokens from "@hum/tokens";
 import ts from "typescript";
 import type { Node } from "yoga-layout";
+import * as primitives from "../src/primitives.ts";
 import * as layout from "../src/shell/layout.ts";
+import * as pinnedBarSurface from "../src/shell/pinned-bar-surface.ts";
 import {
   type SyncPill,
   type SyncState,
@@ -12,6 +14,8 @@ import {
 } from "../src/shell/sync.ts";
 import * as backStep from "../src/sites/back-step.ts";
 import { bar } from "../src/sites/copy.ts";
+import { statusColor } from "../src/work-orders/status-color.ts";
+import * as stepModel from "../src/work-orders/step-model.ts";
 import { box, flat, frame, type Style, stylesOf, text } from "./yoga-style.ts";
 
 // Renders a bar component as shipped, hooks and all, and lays the elements it
@@ -222,6 +226,20 @@ const files = [
   "shell/ui.tsx",
 ];
 
+/** The shared pieces screens draw. A screen's own files keep first claim on a name. */
+const shared = [
+  "shell/action-button.tsx",
+  "work-orders/blocks.tsx",
+  "work-orders/step-blocks.tsx",
+  "work-orders/PartCards.tsx",
+];
+
+/** React's list helpers: a flat array, with nothing for null and false. */
+const Children = {
+  toArray: (c: unknown): unknown[] =>
+    Array.isArray(c) ? c.flatMap(Children.toArray) : c ? [c] : [],
+};
+
 function compiler(
   world: World,
   hooks: Tree,
@@ -231,7 +249,7 @@ function compiler(
   const compiled = new Map<string, unknown>();
   const owner = new Map<string, string>();
   const sources = new Map<string, Map<string, ts.Node>>();
-  for (const file of [...files, ...more]) {
+  for (const file of [...files, ...more, ...shared]) {
     const fns = functionsOf(file);
     sources.set(file, fns);
     for (const name of fns.keys()) if (!owner.has(name)) owner.set(name, file);
@@ -241,10 +259,19 @@ function compiler(
     platform: world.platform,
     fontScale: world.fontScale,
     scheme: "light",
+    motion: tokens.motionFor(false),
   };
   const fakes: Record<string, unknown> = {
     ...tokens,
     ...layout,
+    ...primitives,
+    ...stepModel,
+    statusColor,
+    Children,
+    isValidElement: (c: unknown) => typeof c === "object" && c !== null,
+    Fragment: "Fragment",
+    TextScaleCap: { Provider: (p: { children: unknown }) => p.children },
+    ...pinnedBarSurface,
     ...backStep,
     bar,
     syncPill: (state: SyncState) => world.pill ?? syncPill(state),
@@ -273,6 +300,7 @@ function compiler(
     useShell: () => ({
       ...shell,
       platform: world.platform,
+      type: tokens.phoneType[world.platform],
       fontScale: world.fontScale,
     }),
     useDisclosure: (open: boolean) => (open ? 1 : 0),
@@ -287,6 +315,7 @@ function compiler(
     HumText: "HumText",
     Icon: "Icon",
     Inert: "Inert",
+    ActivityIndicator: () => h("View", { style: { width: 20, height: 20 } }),
     StyleSheet: {
       absoluteFill: { position: "absolute", left: 0, top: 0 },
       hairlineWidth: 0.5,
@@ -372,7 +401,10 @@ const words = (children: unknown): string =>
     ? children.map(words).join("")
     : typeof children === "string" || typeof children === "number"
       ? String(children)
-      : "";
+      : children && typeof children === "object" && element in children
+        ? // Text nested in text: one run, as both platforms set it.
+          words((children as Element).props.children)
+        : "";
 
 const typeName = (type: unknown) =>
   typeof type === "function" ? type.name : String(type);
@@ -459,6 +491,8 @@ function draw(
       leave?.();
     }
     const out = draw(world, drawn, parts, `${path}>`);
+    // One that has nothing to say draws nothing, as in React.
+    if (out.length === 0) return [];
     assert.equal(out.length, 1, "a component draws one root");
     node = out[0] as Node;
   } else if (
@@ -479,10 +513,13 @@ function draw(
         props.maxScale as number | undefined,
         tokens.nativeTitleMaxScale(world.platform, role),
       ) ?? world.fontScale;
-    node = text(flat(...flatStyle(props.style)), {
+    // As HumText does: `text` is the size and weight, and `style` goes over it.
+    node = text(flat(...flatStyle([props.text, props.style])), {
       said: words(props.children),
       mono: Boolean(props.mono),
-      size: tokens.nativeType[world.platform][role].size,
+      size:
+        (props.text as tokens.PhoneTextStyle | undefined)?.fontSize ??
+        tokens.nativeType[world.platform][role].size,
       scale: Math.min(world.fontScale, max),
       // A clamp holds its line; `"wrap"` at this size wraps (`linesAt`).
       ...(layout.linesAt(
@@ -551,7 +588,8 @@ export function mount(
           drawing = null;
         }
         hooks.sweep();
-        const root = box({ width: world.width }, [top as Node]);
+        assert.ok(top, "the screen draws nothing");
+        const root = box({ width: world.width }, [top]);
         root.calculateLayout(world.width, undefined);
         frames.push({ root, parts });
         const before = hooks.snapshot();

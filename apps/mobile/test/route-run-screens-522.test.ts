@@ -390,26 +390,32 @@ describe("one checkpoint", () => {
     const show = checkpoint(2);
     const field = only(show(), "TextInput");
     (field.onChangeText as (text: string) => void)("14,352");
-    const save = named(show(), "TextButton").find(
+    const save = named(show(), "StepButton").find(
       (b) => b.label === checklistCopy.saveReading,
     );
     assert.ok(save);
     press(save);
     assert.equal(stop(2).readings[0]?.value?.value, 14352);
     const after = show();
-    assert.ok(said(after).includes("14,352 hr"));
+    const lines = said(after);
+    const kept = lines.indexOf("14,352 hr");
+    assert.ok(kept >= 0);
+    assert.equal(lines[kept + 1], checklistCopy.required, "still Required");
     assert.equal(named(after, "TextInput").length, 0);
     assert.equal(only(after, "BarPrimary").dimmed, false);
-    assert.deepEqual(
-      named(after, "TextButton").map((b) => b.label),
-      ["Change reading"],
-    );
+    // The saved row itself opens the reading again.
+    const row = presses(after).find((b) => b.hint === "Change reading");
+    assert.ok(row);
+    press(row);
+    const again = show();
+    assert.equal(named(again, "TextInput").length, 1);
+    assert.equal(stop(2).readings[0]?.value?.value, 14352);
   });
 
   it("refuses a reading that isn't a number and keeps what was typed", () => {
     const show = checkpoint(2);
     (only(show(), "TextInput").onChangeText as (text: string) => void)("abc");
-    const save = named(show(), "TextButton").find(
+    const save = named(show(), "StepButton").find(
       (b) => b.label === checklistCopy.saveReading,
     );
     assert.ok(save);

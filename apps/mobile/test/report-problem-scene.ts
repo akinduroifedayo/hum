@@ -12,10 +12,7 @@ import { detentSheet } from "../src/shell/copy.ts";
 import * as detentModel from "../src/shell/detent-sheet.ts";
 import { type SheetDrafts, sheetDrafts } from "../src/shell/detent-sheet.ts";
 import { landingOf } from "../src/shell/gestures.ts";
-import {
-  pinnedBar,
-  pinnedBarSurface,
-} from "../src/shell/pinned-bar-surface.ts";
+import { pinnedBar } from "../src/shell/pinned-bar-surface.ts";
 import {
   followSheetKeyboardTop,
   formSheetKeyboardInset,
@@ -29,7 +26,7 @@ import { type Frame, frame } from "./yoga-style.ts";
 // buttons and the pinned bar (PinnedBarScope, PinnedActionBar,
 // useKeyboardShown) are the files' own code. React Native's Modal,
 // ScrollView, TextInput, Keyboard, Image, the gesture handler, Reanimated,
-// safe-area context and the blur views are stand-ins, each said below. The
+// and safe-area context are stand-ins, each said below. The
 // Keyboard and ScrollView stand-ins are on-the-spot-scene.ts's (#930),
 // copied because that scene keeps them inside `sheetScene`; the TextInput
 // here is multiline and grows a line per typed line. Frames come back in
@@ -349,7 +346,6 @@ export function reportScene({
     look,
     revealOffset,
     pinnedBar,
-    pinnedBarSurface,
     t,
     spokenText,
     MAX_REQUEST_TEXT,
@@ -388,6 +384,7 @@ export function reportScene({
     ...(firstFieldMeasures
       ? {}
       : { SheetFirstField: ({ children }: { children: unknown }) => children }),
+    TextScaleCap: { Provider: (p: { children: unknown }) => p.children },
     ...more,
     useContext: (ctx: { current: unknown }) => ctx.current,
     useImperativeHandle: (ref: unknown, make: () => unknown) => {
@@ -438,13 +435,6 @@ export function reportScene({
     withTiming: animate,
     scheduleOnRN: (run: (...a: unknown[]) => void, ...args: unknown[]) =>
       run(...args),
-    BlurTargetView: function BlurTargetView(props: {
-      style: unknown;
-      children: unknown;
-    }) {
-      return h("View", { style: props.style, children: props.children });
-    },
-    BlurView: () => h("View", { style: { position: "absolute" } }),
     Svg: () => h("View"),
     Defs: () => h("View"),
     LinearGradient: () => h("View"),

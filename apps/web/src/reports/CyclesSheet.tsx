@@ -36,6 +36,7 @@ import {
   pmComplianceGroupTotals,
   pmComplianceRefused,
   pmComplianceScopeKey,
+  pmComplianceSheetKey,
 } from "../pm-compliance-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, SkeletonLines } from "../shell/States.tsx";
@@ -48,6 +49,26 @@ import {
   ItemTitle,
 } from "../ui/item.tsx";
 import { CountedRows } from "./CountedRows.tsx";
+import {
+  openerPlace,
+  recordPlace,
+  returnToOpener,
+  returnToRecord,
+} from "./record-place.ts";
+import type { PmCompliance } from "./usePmCompliance.ts";
+
+const pageOf = (dialog: HTMLElement | null) => dialog?.closest("main") ?? null;
+
+/** The page's heading, for an opener that is gone, without leaving the place. */
+function headingInPlace() {
+  const heading = pageHeading();
+  return (
+    heading && {
+      isConnected: heading.isConnected,
+      focus: () => heading.focus({ preventScroll: true }),
+    }
+  );
+}
 
 interface SheetCycles {
   scope: PmComplianceScope;
@@ -73,6 +94,7 @@ export function CyclesSheet({
   onClose,
   onOpenOrder,
   onOpenPm,
+  place,
 }: {
   sheet: { list: PmComplianceGroup | null; cycles: SheetCycles | null } | null;
   value: PmComplianceAnswer;
@@ -83,6 +105,7 @@ export function CyclesSheet({
   onClose: () => void;
   onOpenOrder?: ((id: string) => void) | undefined;
   onOpenPm: (id: string) => void;
+  place: PmCompliance["place"];
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
@@ -98,6 +121,31 @@ export function CyclesSheet({
       timeZone !== last.timeZone)
   )
     setLast({ sheet, value, online, timeZone });
+  const leaving =
+    (open: (id: string) => void) => (id: string, cycle: string) => {
+      if (sheet) {
+        const state = {
+          list: sheet.list,
+          cycles: sheet.cycles && {
+            scope: sheet.cycles.scope,
+            count: sheet.cycles.count,
+          },
+        };
+        place.current.sheet = {
+          state,
+          // A sheet a record came back to was opened before this page was drawn.
+          opener:
+            place.current.sheet?.opener ??
+            openerPlace(
+              pageOf(ref.current),
+              pmComplianceSheetKey(state),
+              opener.current,
+            ),
+          cycle: recordPlace(ref.current, cycle),
+        };
+      }
+      open(id);
+    };
   const current = sheet ?? last.sheet;
   const list = current?.list;
   const cycles = current?.cycles;
@@ -107,8 +155,8 @@ export function CyclesSheet({
         sheet ? value : last.value,
         sheet ? online : last.online,
         sheet ? timeZone : last.timeZone,
-        onOpenPm,
-        onOpenOrder,
+        leaving(onOpenPm),
+        onOpenOrder && leaving(onOpenOrder),
       )
     : list
       ? listStep(list, sheet ? value : last.value, onCycles)
@@ -122,10 +170,21 @@ export function CyclesSheet({
       title.current?.focus();
     } else if (dialog?.open) {
       dialog.close();
-      restoreFocus(opener.current, document, () => pageHeading());
+      // The page was drawn again behind a sheet a record came back to.
+      const { sheet: left } = place.current;
+      if (left) opener.current = returnToOpener(pageOf(dialog), left.opener);
+      restoreFocus(opener.current, document, headingInPlace);
       opener.current = null;
+      place.current.sheet = null;
     }
-  }, [active, step]);
+  }, [active, step, place]);
+  const ready = active && !!cycles?.saved;
+  useEffect(() => {
+    const { sheet: left } = place.current;
+    if (!ready || !left) return;
+    returnToRecord(ref.current, left.cycle);
+    left.cycle = null;
+  }, [ready, place]);
   useEffect(
     () => () => {
       if (opener.current)
@@ -259,8 +318,8 @@ function cyclesStep(
   value: PmComplianceAnswer,
   online: boolean,
   timeZone: string,
-  onOpenPm: (id: string) => void,
-  onOpenOrder: ((id: string) => void) | undefined,
+  onOpenPm: OpenRecord,
+  onOpenOrder: OpenRecord | undefined,
 ): Step {
   const { number, group } = loaded.scope;
   const cycles = loaded.saved
@@ -286,10 +345,10 @@ function cyclesStep(
         <ItemGroup className="pmc-cycle-rows">
           {cycles.map((c) => (
             <CycleRow
-              key={`${c.pm.id}/${c.asset.id}/${c.cycle}`}
+              key={cycleKey(c)}
               cycle={c}
               timeZone={timeZone}
-              onOpen={() => onOpenPm(c.pm.id)}
+              onOpenPm={onOpenPm}
               onOpenOrder={onOpenOrder}
             />
           ))}
@@ -313,23 +372,32 @@ function cyclesStep(
   };
 }
 
+type OpenRecord = (id: string, cycle: string) => void;
+
+const cycleKey = (c: PmComplianceCycle) =>
+  `${c.pm.id}/${c.asset.id}/${c.cycle}`;
+
 function CycleRow({
   cycle,
   timeZone,
-  onOpen,
+  onOpenPm,
   onOpenOrder,
 }: {
-  onOpenOrder: ((id: string) => void) | undefined;
+  onOpenPm: OpenRecord;
+  onOpenOrder: OpenRecord | undefined;
   cycle: PmComplianceCycle;
   timeZone: string;
-  onOpen: () => void;
 }) {
   const line = pmComplianceCycleLine(cycle);
   const status = line.status;
   const reason = status.kind === "act" ? status.reason : null;
   return (
-    <Item className="pmc-cycle-record">
-      <button type="button" className="pmc-cycle" onClick={onOpen}>
+    <Item className="pmc-cycle-record" data-record={cycleKey(cycle)}>
+      <button
+        type="button"
+        className="pmc-cycle"
+        onClick={() => onOpenPm(cycle.pm.id, cycleKey(cycle))}
+      >
         <ItemContent>
           <span className="pmc-off-title">
             <ItemTitle className="hum-type-row-title">
@@ -366,7 +434,10 @@ function CycleRow({
             aria-label={t("web.pm-compliance.sheet.openOrder", {
               code: cycle.work_order.number,
             })}
-            onClick={() => cycle.work_order && onOpenOrder(cycle.work_order.id)}
+            onClick={() =>
+              cycle.work_order &&
+              onOpenOrder(cycle.work_order.id, cycleKey(cycle))
+            }
           >
             <Icon id="work-order" size={15} /> {cycle.work_order.number}
           </button>
