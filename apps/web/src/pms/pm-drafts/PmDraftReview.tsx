@@ -27,6 +27,7 @@ import { LeaveDialog } from "../../priority/PrioritySettingsPage.tsx";
 import { Icon } from "../../shell/Icon.tsx";
 import { OfflineNote } from "../../shell/States.tsx";
 import type { Pms } from "../usePms.ts";
+import { AiMark } from "./AiMark.tsx";
 import { PmDraftPartChoice } from "./PmDraftPartChoice.tsx";
 import { PmDraftRejectDialog } from "./PmDraftReject.tsx";
 import {
@@ -245,7 +246,13 @@ export function PmDraftReview({
   // Offline the buttons stay, switched off, until the connection returns.
   const shownActions = view.state === "ready" && view.may_decide;
   const actions = shownActions ? (
-    <div className="pmd-actions">
+    <div className="pmd-foot">
+      <div className="pmd-approving">
+        <p aria-live="polite">{partMessage ?? approving.line}</p>
+        {!partMessage && approving.missingLine ? (
+          <p className="at-error">{approving.missingLine}</p>
+        ) : null}
+      </div>
       <div className="pmd-buttons">
         <button
           type="button"
@@ -265,12 +272,6 @@ export function PmDraftReview({
           {filled || narrow ? null : <Icon id="check" size={16} />}
           {busy === "approve" ? t("web.pm-drafts.approving") : copy.approve}
         </button>
-      </div>
-      <div className="pmd-approving">
-        <p aria-live="polite">{partMessage ?? approving.line}</p>
-        {!partMessage && approving.missingLine ? (
-          <p className="at-error">{approving.missingLine}</p>
-        ) : null}
       </div>
     </div>
   ) : null;
@@ -293,13 +294,10 @@ export function PmDraftReview({
       </header>
       <div className="pm-body pmd-body">
         <div className="pmd-head">
-          <div className="pmd-head-text">
-            <h1 className="hum-type-title-page" tabIndex={-1} ref={heading}>
-              {narrow ? copy.reviewTitleShort : copy.reviewTitle}
-            </h1>
-            <p className="pm-list-site">{pmDraftSubtitle(view, narrow)}</p>
-          </div>
-          {narrow ? null : actions}
+          <h1 className="hum-type-title-page" tabIndex={-1} ref={heading}>
+            {narrow ? copy.reviewTitleShort : copy.reviewTitle}
+          </h1>
+          <p className="pm-list-site">{pmDraftSubtitle(view, narrow)}</p>
         </div>
         {note ? (
           <div className="pm-form-note is-alert" role="alert">
@@ -310,13 +308,10 @@ export function PmDraftReview({
         {online ? null : (
           <OfflineNote className="pmd-offline" body={copy.offlineBody} />
         )}
-        <section
-          className="plate-banner pmd-banner"
-          aria-labelledby="pmd-banner"
-        >
+        <section className="pm-card pmd-banner" aria-labelledby="pmd-banner">
           <div>
-            <p id="pmd-banner" className="plate-banner-title pmd-banner-title">
-              <span className="plate-chip">{banner.chip}</span>
+            <p id="pmd-banner" className="pmd-banner-title">
+              <AiMark>{banner.chip}</AiMark>
               {narrow ? banner.titleShort : banner.title}
             </p>
             {narrow ? null : <p>{banner.body}</p>}
@@ -421,7 +416,7 @@ export function PmDraftReview({
             </aside>
           ) : null}
         </div>
-        {narrow && actions ? <div className="pmd-foot">{actions}</div> : null}
+        {actions}
       </div>
       <p className="sr-only" aria-live="polite">
         {announce}

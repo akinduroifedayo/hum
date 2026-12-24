@@ -95,21 +95,23 @@ describe("Asset register rows (#1353)", () => {
 });
 
 describe("A part's storerooms and bins (#1353)", () => {
-  const css = read("../src/parts-catalogue.css");
+  const css = read("../src/part-record.css");
 
   it("sets the stock columns in Geist, aligned right", () => {
-    const at = css.indexOf(".parts-bin-table td.is-num {");
-    const figures = css.slice(at, css.indexOf("}", at));
-    assert.match(figures, /text-align: right;/);
+    const figures = body(css, ".part-record .part-bins .is-num");
+    assert.match(figures, /text-align: end;/);
     assert.match(figures, /font-variant-numeric: tabular-nums;/);
     assert.doesNotMatch(figures, /font-family/);
   });
 
-  it("keeps a bin code on one line", () => {
+  it("keeps a bin code on one line until it would take the figures' room", () => {
     assert.match(
-      body(css, ".parts-bin-table td:nth-child(2):not(.is-num)"),
+      body(css, ".part-record .part-bins :is(th, td)"),
       /white-space: nowrap;/,
     );
+    const label = body(css, ".part-record .part-bins :is(th, td) > span");
+    assert.match(label, /width: max-content;/);
+    assert.match(label, /max-width: 40cqi;/);
   });
 });
 

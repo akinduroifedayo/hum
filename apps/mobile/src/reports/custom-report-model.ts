@@ -25,6 +25,7 @@ import {
   projectReportChart,
   REPORT_MEASURES,
   type ReportChart,
+  type ReportChartColor,
   type ReportChartPlace,
   type ReportChartUnit,
   type ReportDefinition,
@@ -45,6 +46,7 @@ import {
   reportMeasureLabel,
   reportReferenceText,
   sitePhotoTime,
+  siteToday,
   workOrderStatusLabels,
 } from "@hum/session";
 import { outcomeText } from "../pm-compliance/copy.ts";
@@ -114,11 +116,15 @@ export function amountText(
 const currencyOf = (result: ReportResult): string | null =>
   result.source === "maintenance_cost" ? result.cost.currency : null;
 
+const noData = () => t("mobile.charts.noData");
+const noneDue = () => t("mobile.charts.noneDue");
+
 export interface PlotSeries {
   key: string;
   label: string;
   /** The period before is the quiet line. */
   before: boolean;
+  color: ReportChartColor;
   unit: ReportChartUnit;
   values: (number | null)[];
   texts: string[];
@@ -137,7 +143,10 @@ export type Picture =
       kind: "plot";
       /** Drawn as lines over its dates, not as bars. */
       line: boolean;
-      places: string[];
+      /** Null is all the chart counts, so its rows are its series. */
+      places: (string | null)[];
+      /** The last place's dates include the day the figures were read. */
+      unfinished: boolean;
       series: PlotSeries[];
       notes: string[];
     }
@@ -145,7 +154,11 @@ export type Picture =
   | { kind: "pivot"; pivot: Extract<ReportPivot, { state: "ready" }> }
   | { kind: "none"; why: string | null };
 
-const placeText = ({ label, period }: ReportChartPlace): string =>
+/** Null when the place is all the chart counts, as in a pie or a gauge. */
+const placeText = (
+  { label, period }: ReportChartPlace,
+  whole: boolean,
+): string | null =>
   period
     ? period.from === period.to
       ? dayLabel(period.from)
@@ -153,7 +166,22 @@ const placeText = ({ label, period }: ReportChartPlace): string =>
           from: dayLabel(period.from),
           to: dayLabel(period.to),
         })
-    : groupText(label);
+    : whole
+      ? null
+      : groupText(label);
+
+const asOf = (result: ReportResult): string | null => {
+  switch (result.source) {
+    case "backlog":
+      return result.backlog.as_of;
+    case "asset_stops":
+      return result.reliability.as_of;
+    case "pm_compliance":
+      return result.as_of;
+    default:
+      return null;
+  }
+};
 
 function drawnPlot(
   result: ReportResult,
@@ -161,12 +189,21 @@ function drawnPlot(
     NonNullable<ReturnType<typeof reportChartDetails>["drawing"]>,
     { state: "drawn" }
   >,
+  timeZone: string,
 ): Picture {
   const { options, measure } = result.chart;
   const currency = currencyOf(result);
   const line = options?.view === "line" || options?.view === "area";
+  const compliance = result.source === "pm_compliance";
+  /** A rate of zero is a result. Zero due is nothing due. */
+  const isEmpty = (at: number) =>
+    compliance &&
+    drawing.series.every(({ unit, marks }) => {
+      const value = marks[at]?.value ?? null;
+      return value === null || (value === 0 && unit !== "percent");
+    });
   const seriesOf = (
-    { of, marks, unit }: (typeof drawing.series)[number],
+    { of, marks, unit, color }: (typeof drawing.series)[number],
     key: string,
     before: boolean,
   ): PlotSeries => {
@@ -183,9 +220,18 @@ function drawnPlot(
               ? outcomeText(of.outcome)
               : groupText(of.label),
       before,
+      color,
       unit,
       values,
-      texts: values.map((value) => amountText(value, unit, { currency })),
+      texts: values.map((value, at) => {
+        const nothing = before
+          ? compliance && value === null && at < marks.length
+          : isEmpty(at);
+        if (nothing) return noneDue();
+        return value === null
+          ? noData()
+          : amountText(value, unit, { currency });
+      }),
     };
   };
   const series = drawing.series.map((each, at) =>
@@ -197,10 +243,18 @@ function drawnPlot(
     then && then.state === "drawn" && then.series.length === 1
       ? then.series
       : [];
+  const now = asOf(result);
+  const until = drawing.places.at(-1)?.period?.to;
   return {
     kind: "plot",
     line,
-    places: drawing.places.map(placeText),
+    places: drawing.places.map((place) =>
+      placeText(place, options?.view !== "stacked_bar"),
+    ),
+    unfinished:
+      now !== null &&
+      until !== undefined &&
+      until >= siteToday(new Date(now), timeZone),
     series: only ? [...series, seriesOf(only, "previous", true)] : series,
     notes:
       options && "references" in options
@@ -218,6 +272,7 @@ function drawnPlot(
 
 function groupPlot(result: ReportResult): Picture {
   const { unit, groups } = projectReportChart(result);
+  const compliance = result.source === "pm_compliance";
   const previous = previousReportResult(result);
   const then = previous && projectReportChart(previous).groups;
   const seriesOf = (
@@ -229,19 +284,22 @@ function groupPlot(result: ReportResult): Picture {
     key,
     label,
     before,
+    color: "iris",
     unit,
     values,
-    texts: values.map((value, at) =>
-      amountText(value, unit, {
+    texts: values.map((value, at) => {
+      if (value === null) return compliance && !before ? noneDue() : noData();
+      return amountText(value, unit, {
         currency: currencyOf(result),
         stock: groups[at]?.stock_unit ?? null,
-      }),
-    ),
+      });
+    }),
   });
   return {
     kind: "plot",
     line: false,
     places: groups.map(({ label }) => groupText(label)),
+    unfinished: false,
     series: [
       seriesOf(
         "s0",
@@ -273,13 +331,14 @@ function heatmapRows({ days, shifts, cells }: ReportHeatmap): FactRow[] {
     title: dayLabel(day),
     facts: shifts.map(({ key, label }) => {
       const cell = cells.find((each) => each.day === day && each.shift === key);
+      const shown = cell?.figure?.shown ?? null;
       return factText(
         label ?? t("mobile.customReport.heatmap.offShift"),
         cell && cell.state !== "measured"
           ? t(`mobile.customReport.heatmap.${cell.state}`)
-          : amountText(cell?.figure?.shown ?? null, "hours", {
-              currency: null,
-            }),
+          : shown === null
+            ? noData()
+            : amountText(shown, "hours", { currency: null }),
       );
     }),
   }));
@@ -439,7 +498,7 @@ export function pictureOf(result: ReportResult, timeZone: string): Picture {
   const { drawing, pivot } = reportChartDetails(result);
   switch (drawing?.state) {
     case "drawn":
-      return drawnPlot(result, drawing);
+      return drawnPlot(result, drawing, timeZone);
     case "heatmap":
       return { kind: "rows", rows: heatmapRows(drawing), notes: [] };
     case "pareto":
@@ -447,11 +506,13 @@ export function pictureOf(result: ReportResult, timeZone: string): Picture {
         kind: "plot",
         line: false,
         places: drawing.bars.map(({ label }) => groupText(label)),
+        unfinished: false,
         series: [
           {
             key: "s0",
             label: reportMeasureLabel(chart.measure),
             before: false,
+            color: "iris",
             unit: "hours",
             values: drawing.bars.map(({ figure }) => figure.shown),
             texts: drawing.bars.map(({ figure, cumulative }) =>
@@ -502,64 +563,94 @@ export type PlotPicture = Extract<Picture, { kind: "plot" }>;
 export interface PlotRow {
   key: string;
   label: string;
+  unfinished: boolean;
   marks: {
     key: string;
     text: string;
     before: boolean;
-    /** Its share of the longest bar in the same unit; null draws none. */
+    color: ReportChartColor;
+    /** Where its bar starts, as a share of the plot. */
+    from: number;
+    /** Its share of the plot, on either side of zero; null draws none. */
     width: number | null;
   }[];
 }
 
-/** Each place's figures in words, with the length of each bar. */
-export function plotRows({ line, places, series }: PlotPicture): PlotRow[] {
-  const most = (unit: ReportChartUnit) =>
-    Math.max(
-      ...series
-        .filter((each) => each.unit === unit)
-        .flatMap(({ values }) => values.map((value) => Math.abs(value ?? 0))),
+/**
+ * Each figure as a percentage of the plot, with gaps kept. Every unit is sized
+ * by its own furthest amount, and all of them share the one zero.
+ */
+export function plotRates({ series }: PlotPicture): {
+  zero: number;
+  rates: (number | null)[][];
+} {
+  const furthest = new Map<ReportChartUnit, number>();
+  for (const { unit, values } of series)
+    furthest.set(
+      unit,
+      Math.max(
+        furthest.get(unit) ?? 0,
+        ...values.map((value) => Math.abs(value ?? 0)),
+      ),
     );
-  const longest = new Map(series.map(({ unit }) => [unit, most(unit)]));
-  const rows = places.map((label, at) => ({
-    key: `${at}/${label}`,
-    label,
-    marks: series.map(({ key, label: name, before, unit, values, texts }) => {
-      const value = values[at] ?? null;
-      const top = longest.get(unit) ?? 0;
-      const text = texts[at] ?? "";
-      return {
-        key,
-        text: series.length > 1 ? factText(name, text) : text,
-        before,
-        width: line || !value || top === 0 ? null : Math.abs(value) / top,
-      };
-    }),
-  }));
-  return line ? rows.reverse() : rows;
+  const sizes = series.map(({ unit, values }) =>
+    values.map((value) =>
+      value === null ? null : value / (furthest.get(unit) || 1),
+    ),
+  );
+  const all = sizes.flat().map((size) => size ?? 0);
+  const low = Math.min(0, ...all);
+  const range = Math.max(0, ...all) - low || 1;
+  const rateOf = (size: number) => (100 * (size - low)) / range;
+  return {
+    zero: rateOf(0),
+    rates: sizes.map((each) =>
+      each.map((size) => (size === null ? null : rateOf(size))),
+    ),
+  };
 }
 
-/** Each line as percentages of its own unit's range, with gaps kept. */
-export function lineRates({ series }: PlotPicture): {
-  key: string;
-  label: string;
-  before: boolean;
-  rates: (number | null)[];
-}[] {
-  return series.map(({ key, label, before, unit, values }) => {
-    const all = series
-      .filter((each) => each.unit === unit)
-      .flatMap((each) => each.values.filter((value) => value !== null));
-    const low = Math.min(0, ...all);
-    const range = Math.max(0, ...all) - low || 1;
+/** Each place's figures in words, with the length of each bar. */
+export function plotRows(plot: PlotPicture): PlotRow[] {
+  const { line, places, unfinished, series } = plot;
+  const { zero, rates } = plotRates(plot);
+  const markOf = (
+    { key, label: name, before, color, values, texts }: PlotSeries,
+    of: number,
+    at: number,
+    named: boolean,
+  ): PlotRow["marks"][number] => {
+    const rate = rates[of]?.[at] ?? zero;
+    const text = texts[at] ?? "";
     return {
       key,
-      label,
+      text: named ? factText(name, text) : text,
       before,
-      rates: values.map((value) =>
-        value === null ? null : (100 * (value - low)) / range,
-      ),
+      color,
+      from: Math.min(rate, zero) / 100,
+      width: line || !values[at] ? null : Math.abs(rate - zero) / 100,
     };
-  });
+  };
+  const rows = places.flatMap((label, at): PlotRow[] =>
+    label === null
+      ? series.map((each, of) => ({
+          key: each.key,
+          label: each.label,
+          unfinished: false,
+          marks: [markOf(each, of, at, false)],
+        }))
+      : [
+          {
+            key: `${at}/${label}`,
+            label,
+            unfinished: unfinished && at === places.length - 1,
+            marks: series.map((each, of) =>
+              markOf(each, of, at, series.length > 1),
+            ),
+          },
+        ],
+  );
+  return line ? rows.reverse() : rows;
 }
 
 /** One summary row, with a figure for each of its columns and measures. */
