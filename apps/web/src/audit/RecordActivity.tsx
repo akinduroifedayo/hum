@@ -276,7 +276,10 @@ export function useRecordActivity(
       dispatch({ type: "more", key });
       fetchPage(true);
     },
-    retry: () => setReloads((n) => n + 1),
+    retry: () => {
+      setReloads((n) => n + 1);
+      if (thread?.failed) thread.reload();
+    },
     onOpenTrail:
       onOpenTrail && table !== "pm"
         ? () => onOpenTrail({ id: recordId, table, label })
@@ -481,8 +484,17 @@ export function RecordActivity({
   landing = null,
   onDraftChange,
   requestSource,
+  limit,
+  composing,
+  onComposed,
 }: {
   activity: RecordActivityState;
+  /** Shows only this many of the latest lines, until a Kind is chosen. */
+  limit?: number | undefined;
+  /** Whether the comment field is open; left out, it always is. */
+  composing?: boolean | undefined;
+  /** The open field posted, or its edit was given up. */
+  onComposed?: (() => void) | undefined;
   /** The request view's crumb word for this record: its code or its name (#764). */
   requestSource?: string;
   /** A muted line the record adds under an entry, such as `Hum gave Priority 2`. */
@@ -502,13 +514,27 @@ export function RecordActivity({
   const resizeLabel = t(wide ? "web.activity.narrow" : "web.activity.wide");
   const headRef = useRef<HTMLDivElement>(null);
   const thread = activity.thread;
-  const showComments = thread && (kind === null || kind === "Comments");
+  // When both reads fail, one failure shows, with one Try again for both.
+  const bothFailed =
+    state.status === "failed" && !!thread?.failed && !thread.rows;
+  const showComments =
+    thread && !bothFailed && (kind === null || kind === "Comments");
   const combined = commentActivity(
     kind === "Comments" ? [] : state.entries,
     showComments ? thread.comments : [],
     shownTime,
   );
-  const days = groupBySiteDay(combined, activity.timeZone, now, (line) =>
+  const composerOpen = composing !== false || controls.editing !== null;
+  useEffect(() => {
+    if (composing !== undefined && composerOpen)
+      headRef.current?.parentElement
+        ?.querySelector<HTMLElement>(".comment-compose textarea")
+        ?.focus();
+  }, [composing, composerOpen]);
+  const short =
+    limit !== undefined && kind === null && activity.returning === null;
+  const listed = short ? combined.slice(0, limit) : combined;
+  const days = groupBySiteDay(listed, activity.timeZone, now, (line) =>
     line.kind === "entry"
       ? shownTime(line.entry)
       : line.kind === "comment"
@@ -516,7 +542,11 @@ export function RecordActivity({
         : (line.comments[0]?.madeAt ?? ""),
   );
   const head = (
-    <div ref={headRef} className="audit-activity-head">
+    <div
+      ref={headRef}
+      className="audit-activity-head"
+      data-short={short || undefined}
+    >
       <KindMenu
         activity={activity}
         onChange={(next) => {
@@ -659,18 +689,23 @@ export function RecordActivity({
       withdraw={controls.withdraw(comment)}
       landed={comment.id === landing?.id}
       tinted={comment.id === landing?.id && landing.tinted}
+      brief={short}
     />
   );
-  const composerBox = thread ? (
-    <CommentComposer
-      key={`${thread.key}:${controls.editing?.id ?? "new"}:${controls.revision}`}
-      thread={thread}
-      label={label}
-      edit={controls.editing}
-      closeEdit={controls.clear}
-      onDraftChange={onDraftChange}
-    />
-  ) : null;
+  const composerBox =
+    thread && composerOpen ? (
+      <CommentComposer
+        key={`${thread.key}:${controls.editing?.id ?? "new"}:${controls.revision}`}
+        thread={thread}
+        label={label}
+        edit={controls.editing}
+        closeEdit={() => {
+          controls.clear();
+          onComposed?.();
+        }}
+        onDraftChange={onDraftChange}
+      />
+    ) : null;
   // The helper sits under the composer, and the two pin together (#706).
   const composer =
     thread && helper && thread.rows?.viewer.may_comment ? (
@@ -703,6 +738,7 @@ export function RecordActivity({
             <span key={w} className="hum-skeleton" style={{ width: w }} />
           ))}
         </div>
+        {composer}
       </>
     );
   const entriesFailure = entriesFailed ? (
@@ -798,8 +834,10 @@ export function RecordActivity({
                   timeZone={activity.timeZone}
                   now={now}
                   related={
-                    entry.table !== activity.table ||
-                    entry.recordId !== activity.recordId
+                    short && entry.code === requestSource
+                      ? false
+                      : entry.table !== activity.table ||
+                        entry.recordId !== activity.recordId
                   }
                   note={noteOf?.(entry) ?? null}
                   link={
@@ -807,13 +845,14 @@ export function RecordActivity({
                       ? { name, onOpen: openRequest(line) }
                       : null
                   }
+                  brief={short}
                 />
               );
             })}
           </ol>
         </section>
       ))}
-      {kind !== "Comments" && state.nextCursor !== null ? (
+      {!short && kind !== "Comments" && state.nextCursor !== null ? (
         state.more === "failed" ? (
           <div className="audit-activity-more" role="alert">
             <p>{words.olderFailed}</p>

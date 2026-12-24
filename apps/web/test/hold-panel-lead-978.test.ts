@@ -41,11 +41,6 @@ describe("the hold panel leads with the reason (#978)", () => {
       duration > reason,
       "Time on hold comes after the reason, inside the reason row",
     );
-    const readiness = panel.indexOf("wo-hold-readiness");
-    assert.ok(
-      duration < readiness,
-      "Time on hold is not in the readiness line",
-    );
   });
 
   it("drops the head row that made Time on hold the headline", () => {

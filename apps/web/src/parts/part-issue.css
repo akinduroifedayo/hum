@@ -11,9 +11,6 @@
 }
 .wo-record .part-issues {
   margin: 0;
-  padding-block-start: var(--space-lg);
-  border-block-start: 1px solid var(--border-hairline);
-  gap: var(--space-sm);
 }
 .wo-record .part-issues > :is(h3, p) {
   margin: 0;

@@ -281,7 +281,9 @@ function timer(answer: { error: "work_order_timer_running" } | null = null) {
           state.input = home([working], { [id]: loaded(detail) });
           return { ok: true, value: detail };
         },
-        loadDetail: (id) => read.push(id),
+        loadDetail: async (id) => {
+          read.push(id);
+        },
         reload: () => read.push("list"),
       },
     }),

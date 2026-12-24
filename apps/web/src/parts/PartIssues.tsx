@@ -794,7 +794,7 @@ function MovementDialog({
     >
       <form
         ref={form}
-        className="part-issue-form"
+        className={`part-issue-form${busy || retry ? " is-busy" : ""}`}
         onSubmit={(event) => void submit(event)}
       >
         <h2 id={title}>
