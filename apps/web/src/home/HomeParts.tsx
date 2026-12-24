@@ -70,6 +70,7 @@ export function HomeCard({
       className="home-card"
       data-span={span}
       data-lifted={lifted || undefined}
+      // i18n-ignore: a CSS value, not words
       style={rows ? { gridRow: `span ${rows}` } : undefined}
       aria-labelledby={heading}
     >
