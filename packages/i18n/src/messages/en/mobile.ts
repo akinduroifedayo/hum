@@ -2972,10 +2972,13 @@ export const mobile = {
     "Nothing needs you right now",
   "mobile.work-orders.TodayScreen.lastShift":
     "Done · {shift} · {day} · {length}",
-  "mobile.work-orders.TodayScreen.Readout.myTime": "my time",
-  "mobile.work-orders.TodayScreen.Readout.steps": "steps",
-  "mobile.work-orders.TodayScreen.Readout.priority": "priority",
-  "mobile.work-orders.TodayScreen.Readout.estimate": "estimate",
+  "mobile.work-orders.TodayScreen.fact.myTime": "My time",
+  "mobile.work-orders.TodayScreen.fact.myTimeIs": "My time {time}",
+  "mobile.work-orders.TodayScreen.fact.steps": {
+    one: "{done} of {count} step",
+    other: "{done} of {count} steps",
+  },
+  "mobile.work-orders.TodayScreen.fact.estimate": "Estimate {time}",
   "mobile.work-orders.TodayScreen.TodayCard.unmet":
     "Not ready · {readinessCheckLabels}",
   "mobile.work-orders.TodayScreen.TodayCard.carried": "Scheduled {dayLabel}",

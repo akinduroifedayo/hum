@@ -33,8 +33,11 @@ export function ActionButton({
 }: {
   label: string;
   spoken?: string;
-  /** `danger` is outlined, with its words in red. */
-  tone?: "primary" | "secondary" | "danger" | "destructive";
+  /**
+   * `danger` is outlined, with its words in red. `rail` is the outlined button
+   * on the running job's navy card.
+   */
+  tone?: "primary" | "secondary" | "danger" | "destructive" | "rail";
   /** `bar` is 56 high for a screen's main action, `list` 48 for one inside it. */
   size?: "bar" | "list";
   icon?: IconName;
@@ -59,7 +62,13 @@ export function ActionButton({
   const off = locked || disabled || (!onPress && !busy);
   const paint = off
     ? lockedButton(colors)
-    : buttonLook(colors, scheme, tone, "default", motion);
+    : tone === "rail"
+      ? {
+          backgroundColor: "transparent",
+          borderColor: colors.railTextQuiet,
+          color: colors.railText,
+        }
+      : buttonLook(colors, scheme, tone, "default", motion);
   const bar = size === "bar";
   const { barButton, check } = phoneSizes;
   const minHeight = bar ? barButton.height : check.buttonHeight;
