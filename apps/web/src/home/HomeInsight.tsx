@@ -13,13 +13,8 @@ import {
 import { useState } from "react";
 import { createBacklogApi } from "../backlog-api.ts";
 import { Icon } from "../shell/Icon.tsx";
-import {
-  HomeCard,
-  type HomeContext,
-  JobRow,
-  Quiet,
-  SlotBody,
-} from "./HomeParts.tsx";
+import { HomeCard, type HomeContext, Quiet, SlotBody } from "./HomeParts.tsx";
+import { WorkRow } from "./HomeRow.tsx";
 import {
   type HomeInsightShown,
   type InsightChoice,
@@ -172,7 +167,7 @@ export function HomeInsight({
               ) : (
                 <ul className="home-rows">
                   {joined.map((order) => (
-                    <JobRow
+                    <WorkRow
                       key={order.id}
                       order={order}
                       facts={[order.asset && backlogAssetText(order.asset)]}

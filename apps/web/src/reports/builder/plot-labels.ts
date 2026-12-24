@@ -25,6 +25,8 @@ const FILLED = 0.48;
 const COLOURS = 3;
 /** Between a column and the words beside it. */
 const BESIDE = 6;
+/** Between two amounts, whose letters can be wider than counted. */
+const APART = 8;
 
 export interface PlotLabel {
   text: string;
@@ -162,8 +164,9 @@ function besideColumns(
 
 /**
  * The words drawn on a plot, each clear of the others: the author's own lines
- * first, then parts, then amounts with the latest first. Amounts that don't fit
- * are only in the figures, and a line's whole name is under the plot.
+ * first, then parts, then amounts with the latest first. A line's amounts keep
+ * off the columns too. Amounts that don't fit are only in the figures, and a
+ * line's whole name is under the plot.
  */
 export function plotLabels(
   plot: AuthorDrawing,
@@ -180,10 +183,11 @@ export function plotLabels(
     const said = name.length > most ? cutTo(Math.floor(most / 2), name) : name;
     return { text: `${said} ${amount}`, y: up(read, value) };
   });
+  const columns = columnsOf(plot).flatMap((series) =>
+    plot.places.flatMap((_, place) => boxAt(series, place) ?? []),
+  );
   const marks = [
-    ...columnsOf(plot).flatMap((series) =>
-      plot.places.flatMap((_, place) => boxAt(series, place) ?? []),
-    ),
+    ...columns,
     ...plot.series
       .filter(({ mark }) => mark !== "bar")
       .flatMap((series) =>
@@ -198,7 +202,7 @@ export function plotLabels(
   const room = {
     x: area.x,
     y: 0,
-    width: area.width + scales.right,
+    width: area.width + scales.right - APART / 2,
     height: area.y + area.height,
   };
   const { labels, numbered } = plot.stacked
@@ -208,6 +212,7 @@ export function plotLabels(
     text: string,
     quiet: boolean,
     spots: readonly (readonly [number, number])[],
+    off: readonly Box[] = [],
   ) => {
     const box = clearSpot(
       spots.map(([x, y]) => ({
@@ -217,7 +222,14 @@ export function plotLabels(
         height: LINE,
       })),
       room,
-      labels.map((label) => label.box),
+      [
+        ...off,
+        ...labels.map((label) => ({
+          ...label.box,
+          x: label.box.x - APART,
+          width: label.box.width + 2 * APART,
+        })),
+      ],
       marks,
     );
     if (box) labels.push({ text, box, quiet });
@@ -250,16 +262,31 @@ export function plotLabels(
       const half = wordsWidth(text) / 2;
       const y = up(series, value);
       const box = bar ? boxAt(series, place) : null;
-      const x = (box ? box.x + box.width / 2 : middle(place)) - half;
+      const quiet = series.color === null;
+      if (box) {
+        say(text, quiet, [[box.x + box.width / 2 - half, y - LINE - 3]]);
+        continue;
+      }
+      const at = middle(place);
+      const edge = Math.max(
+        0,
+        ...columnsOf(plot).map((column) => {
+          const own = boxAt(column, place);
+          return own ? own.x + own.width - at : 0;
+        }),
+      );
+      // Past its own column, an amount stays short of the next one's.
+      const side = edge + BESIDE + half;
+      const next = area.width / plot.places.length - edge;
+      const beside = edge === 0 || side + half <= next ? [side, -side] : [];
       say(
         text,
-        series.color === null,
-        box
-          ? [[x, y - LINE - 3]]
-          : [x, x + half + 6, x - half - 6].flatMap((from) => [
-              [from, y - LINE - 6] as const,
-              [from, y + 6] as const,
-            ]),
+        quiet,
+        [0, ...beside].flatMap((from) => [
+          [at + from - half, y - LINE - 6] as const,
+          [at + from - half, y + 6] as const,
+        ]),
+        columns,
       );
     }
   return { labels, numbered };

@@ -227,6 +227,106 @@ it("tells a day off from missing shift and crew details", () => {
   );
 });
 
+const hoursOn = (work: PlannerWork, day = TUE) => jobsOn(work, day)?.hours;
+
+it("adds a day up over its crews, and says when one is over", () => {
+  const crews = [CREW_A, CREW_B];
+  assert.deepEqual(
+    hoursOn(
+      site({
+        crews,
+        work_orders: [
+          job("WO-1", { estimated_hours: 14 }),
+          job("WO-2", { crew_id: CREW_B.id, estimated_hours: 3.5 }),
+        ],
+      }),
+    ),
+    { planned: 17.5, available: 24, left: 6.5, over: 0, unestimated: 0 },
+  );
+  assert.deepEqual(
+    hoursOn(
+      site({ work_orders: [job("WO-1", { estimated_hours: 18 })], crews }),
+    ),
+    { planned: 18, available: 24, left: 6, over: 0, unestimated: 0 },
+  );
+  assert.deepEqual(
+    hoursOn(site({ work_orders: [job("WO-1", { estimated_hours: 18 })] })),
+    { planned: 18, available: 12, left: 0, over: 6, unestimated: 0 },
+  );
+});
+
+it("doesn't know what a day has left while a job has no estimate, unless it is over", () => {
+  const unestimated = job("WO-2", {
+    crew_id: CREW_B.id,
+    estimated_hours: null,
+  });
+  const crews = [CREW_A, CREW_B];
+  assert.deepEqual(
+    hoursOn(site({ crews, work_orders: [job("WO-1"), unestimated] })),
+    { planned: 4, available: 24, left: null, over: 0, unestimated: 1 },
+  );
+  assert.deepEqual(
+    hoursOn(
+      site({
+        crews,
+        work_orders: [job("WO-1", { estimated_hours: 30 }), unestimated],
+      }),
+    ),
+    { planned: 30, available: 24, left: 0, over: 6, unestimated: 1 },
+  );
+  // Exactly full: the job without an estimate may already put it over.
+  assert.deepEqual(
+    hoursOn(
+      site({
+        crews,
+        work_orders: [job("WO-1", { estimated_hours: 24 }), unestimated],
+      }),
+    ),
+    { planned: 24, available: 24, left: null, over: 0, unestimated: 1 },
+  );
+});
+
+it("keeps hours with no crew or no shift out of a day's totals", () => {
+  const work = site({
+    crews: [CREW_A, crew("crew-x", null)],
+    work_orders: [
+      job("WO-1"),
+      job("WO-2", { crew_id: null }),
+      job("WO-3", { crew_id: null, estimated_hours: null }),
+      job("WO-4", { crew_id: "crew-x", scheduled_shift_id: null }),
+    ],
+  });
+  assert.deepEqual(hoursOn(work), {
+    planned: 4,
+    available: 12,
+    left: 8,
+    over: 0,
+    unestimated: 0,
+  });
+  assert.deepEqual(
+    plannerCapacity(work, TUE).rows.map(({ id, counted }) => [id, counted]),
+    [
+      ["crew:crew-a", true],
+      ["crew:crew-x", false],
+      ["shift:shift-day", false],
+    ],
+  );
+});
+
+it("counts work planned on a crew's day off as over", () => {
+  assert.deepEqual(
+    hoursOn(site({ work_orders: [job("WO-1", { scheduled_day: SUN })] }), SUN),
+    { planned: 4, available: 0, left: 0, over: 4, unestimated: 0 },
+  );
+  assert.deepEqual(hoursOn(site(), SUN), {
+    planned: 0,
+    available: 0,
+    left: 0,
+    over: 0,
+    unestimated: 0,
+  });
+});
+
 it("lists a day's jobs with unready ones first, then by start, priority and code", () => {
   const day = jobsOn(
     site({
