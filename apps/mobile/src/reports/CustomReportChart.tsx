@@ -63,7 +63,7 @@ export function CustomReportChart({
   );
   const [how, setHow] = useState(false);
   const effect = effectText(chart);
-  const { now, note, tone } = headlineOf(result);
+  const { now, note, tone } = useMemo(() => headlineOf(result), [result]);
   const unavailable = result.source === "unavailable";
   const facts =
     unavailable || how ? explanationOf(result, timeZone, choice) : [];

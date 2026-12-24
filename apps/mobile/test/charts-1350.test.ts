@@ -1015,6 +1015,32 @@ describe("a chart an author chose, on the phone", () => {
     );
   });
 
+  it("works its figures out once, however often the page around it changes", () => {
+    const pictureOf = mock.fn(reportModel.pictureOf);
+    const headlineOf = mock.fn(reportModel.headlineOf);
+    const result = session.reportBacklogResult(
+      session.newReportChart("c1", "backlog_count"),
+      {
+        site_id: "s1",
+        as_of: "2026-12-14T15:00:00.000Z",
+        orders: [],
+        definition: { metric: "Open work orders.", ages: "Since reported." },
+      },
+    );
+    const show = draw(
+      "reports/CustomReportChart.tsx",
+      "CustomReportChart",
+      { chart: { result, effect: "none" }, timeZone: "America/Chicago" },
+      {},
+      { pictureOf, headlineOf, usePad: () => ({}), FIRST_ROWS: 10 },
+    );
+    show();
+    show({ insight: "Reading" });
+    show({ insight: "Ready" });
+    assert.equal(pictureOf.mock.callCount(), 1);
+    assert.equal(headlineOf.mock.callCount(), 1);
+  });
+
   it("keeps the names in the key inside the card at the largest text", () => {
     const names = ["PM compliance", "Previous period"];
     const Svg = ({ width, height }: { width: number; height: number }) =>
