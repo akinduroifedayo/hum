@@ -14,6 +14,7 @@ import {
   useState,
 } from "react";
 import { Badge } from "@/badge.tsx";
+import { Select } from "@/select.tsx";
 import { AiMark } from "./AiMark.tsx";
 import { pmDraftControlText, pmDraftControlValue } from "./pm-drafts-model.ts";
 import type { PmDraftWidth } from "./use-width.ts";
@@ -112,7 +113,7 @@ export function PmDraftRowView({
   }
 
   const onKey = (event: KeyboardEvent) => {
-    if (event.key === "Enter" && !(event.target instanceof HTMLSelectElement)) {
+    if (event.key === "Enter" && event.target instanceof HTMLInputElement) {
       event.preventDefault();
       void save();
     } else if (event.key === "Escape") {
@@ -121,11 +122,13 @@ export function PmDraftRowView({
       cancel();
     }
   };
-  // A part has two inputs: it saves once focus leaves both.
+  // A part has two inputs: it saves once focus leaves both. A picker's open
+  // list sits outside the row and is still part of its field.
   const onLeave = (event: FocusEvent<HTMLDivElement>) => {
     if (state === "ai") return;
-    if (event.currentTarget.contains(event.relatedTarget as Node | null))
-      return;
+    const next = event.relatedTarget;
+    if (event.currentTarget.contains(next)) return;
+    if (next?.closest('[role="listbox"]')) return;
     void save();
   };
 
@@ -235,7 +238,11 @@ export function PmDraftRowView({
           </p>
         ) : null}
         {error ? (
-          <p id={`${rowId(key)}-error`} className="at-error" role="alert">
+          <p
+            id={`${rowId(key)}-error`}
+            className="hum-field-error"
+            role="alert"
+          >
             {error}
           </p>
         ) : null}
@@ -327,7 +334,7 @@ function Control({
           }))
         : urgencies.map((u) => ({ value: u, text: urgencyLabels[u] }));
     return (
-      <select
+      <Select
         {...common}
         value={typed.text}
         onChange={(e) => onPicked({ text: e.target.value, quantity: "" })}
@@ -340,7 +347,7 @@ function Control({
             {o.text}
           </option>
         ))}
-      </select>
+      </Select>
     );
   }
   if (at.startsWith("parts."))

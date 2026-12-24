@@ -9,14 +9,19 @@ import {
   urgencyLabels,
 } from "@hum/session";
 import type { ReactNode } from "react";
-import { RadioChoice, RadioDot, RadioGroup } from "@/radio.tsx";
+import { DateField } from "@/date-field.tsx";
+import { RadioGroup } from "@/radio.tsx";
+import { Select } from "@/select.tsx";
 import { Row } from "../asset-types/TypeDialogs.tsx";
 import { modeHelp } from "../pm-meter-copy.ts";
 import { toleranceText } from "../pms-copy.ts";
 import { routeOpensText, routePathText } from "../routes-copy.ts";
 import type { RouteDraft, RouteField } from "../routes-model.ts";
+import { Choice } from "../shell/Choice.tsx";
+import { FieldValue } from "../shell/FieldValue.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { TryAgain } from "../shell/States.tsx";
+import { UnitInput } from "../shell/UnitInput.tsx";
 import type { Pms } from "./usePms.ts";
 
 /** What a field's control is called, so an error in the summary can open it. */
@@ -82,7 +87,7 @@ export function RouteFields({
             error={errorOf("location_id")}
           >
             {(control) => (
-              <select
+              <Select
                 {...control}
                 className="hum-input"
                 value={draft.location_id}
@@ -98,7 +103,7 @@ export function RouteFields({
                     {routePathText(location)}
                   </option>
                 ))}
-              </select>
+              </Select>
             )}
           </Row>
           {lookups?.locationsFailed ? (
@@ -125,10 +130,8 @@ export function RouteFields({
           error={errorOf("start_on")}
         >
           {(control) => (
-            <input
+            <DateField
               {...control}
-              type="date"
-              className="hum-input"
               value={draft.start_on}
               onChange={(e) => set("start_on", e.target.value)}
               onBlur={() => touch("start_on")}
@@ -187,20 +190,14 @@ function DaysRow({
   return (
     <Row id={id} label={label} error={errorOf(field)}>
       {(control) => (
-        <div className="route-days">
-          <input
-            {...control}
-            className="hum-input"
-            inputMode="numeric"
-            aria-describedby={[control["aria-describedby"], `${id}-unit`]
-              .filter(Boolean)
-              .join(" ")}
-            value={draft[field]}
-            onChange={(e) => set(field, e.target.value)}
-            onBlur={() => touch(field)}
-          />
-          <span id={`${id}-unit`}>{unit}</span>
-        </div>
+        <UnitInput
+          {...control}
+          unit={unit}
+          inputMode="numeric"
+          value={draft[field]}
+          onChange={(e) => set(field, e.target.value)}
+          onBlur={() => touch(field)}
+        />
       )}
     </Row>
   );
@@ -263,43 +260,29 @@ function MoreFields({
   const { lookups } = pms;
   return (
     <div className="route-more-fields">
-      <div className="pm-field">
-        <span id="route-mode-label" className="hum-label">
-          {t("web.pms.fieldMode")}
-        </span>
-        <RadioGroup
-          aria-labelledby="route-mode-label"
-          value={draft.mode}
-          onChange={(mode) =>
-            set("mode", mode === "floating" ? "floating" : "fixed")
-          }
-          isDisabled={disabled}
-          orientation="horizontal"
-          optionsClassName="pm-mode-options"
-        >
-          {(["fixed", "floating"] as const).map((mode) => (
-            <RadioChoice
-              key={mode}
-              value={mode}
-              className={`pm-mode${draft.mode === mode ? " is-chosen" : ""}`}
-            >
-              {({ isSelected }) => (
-                <>
-                  <RadioDot selected={isSelected} />
-                  <span>
-                    <span className="pm-mode-title">
-                      {mode === "fixed"
-                        ? t("web.pms.mode.fixed")
-                        : t("web.pms.mode.floating")}
-                    </span>
-                    <span className="at-help">{modeHelp(mode, "time")}</span>
-                  </span>
-                </>
-              )}
-            </RadioChoice>
-          ))}
-        </RadioGroup>
-      </div>
+      <RadioGroup
+        label={t("web.pms.fieldMode")}
+        value={draft.mode}
+        onChange={(mode) =>
+          set("mode", mode === "floating" ? "floating" : "fixed")
+        }
+        isDisabled={disabled}
+        orientation="horizontal"
+        optionsClassName="hum-choices is-pair"
+      >
+        {(["fixed", "floating"] as const).map((mode) => (
+          <Choice
+            key={mode}
+            value={mode}
+            name={
+              mode === "fixed"
+                ? t("web.pms.mode.fixed")
+                : t("web.pms.mode.floating")
+            }
+            help={modeHelp(mode, "time")}
+          />
+        ))}
+      </RadioGroup>
       {lookups?.workFailed ? (
         <p className="pm-form-inline-note">
           {t("web.pms.lookupsFailed")} <TryAgain onClick={pms.reloadLookups} />
@@ -313,7 +296,7 @@ function MoreFields({
               help={t("web.pms.fieldToleranceHelp")}
             >
               {(control) => (
-                <select
+                <Select
                   {...control}
                   className="hum-input"
                   value={draft.tolerance}
@@ -327,7 +310,7 @@ function MoreFields({
                     })}
                   </option>
                   <option value="pm">{t("web.pms.toleranceSetPm")}</option>
-                </select>
+                </Select>
               )}
             </Row>
             {draft.tolerance === "pm" ? (
@@ -350,17 +333,16 @@ function MoreFields({
             ) : null}
           </>
         ) : (
-          <div className="at-row-field">
-            <p className="hum-label">{t("web.pms.fieldTolerance")}</p>
-            <p className="pm-readout-line">
-              {toleranceText({
-                share: ownShare ?? siteShare,
-                source: ownShare === null ? "site" : "pm",
-                days: 0,
-              })}
-            </p>
-            <p className="at-help">{t("web.pms.toleranceReadoutHelp")}</p>
-          </div>
+          <FieldValue
+            label={t("web.pms.fieldTolerance")}
+            help={t("web.pms.toleranceReadoutHelp")}
+          >
+            {toleranceText({
+              share: ownShare ?? siteShare,
+              source: ownShare === null ? "site" : "pm",
+              days: 0,
+            })}
+          </FieldValue>
         )}
         <Row
           id={routeFieldId("default_crew_id")}
@@ -368,7 +350,7 @@ function MoreFields({
           error={errorOf("default_crew_id")}
         >
           {(control) => (
-            <select
+            <Select
               {...control}
               className="hum-input"
               value={draft.default_crew_id}
@@ -387,7 +369,7 @@ function MoreFields({
                     {crew.name}
                   </option>
                 ))}
-            </select>
+            </Select>
           )}
         </Row>
         <Row
@@ -395,7 +377,7 @@ function MoreFields({
           help={t("web.pms.fieldUrgencyHelp")}
         >
           {(control) => (
-            <select
+            <Select
               {...control}
               className="hum-input"
               value={draft.urgency}
@@ -411,7 +393,7 @@ function MoreFields({
                   {urgencyLabels[urgency]}
                 </option>
               ))}
-            </select>
+            </Select>
           )}
         </Row>
         <Row
@@ -420,7 +402,7 @@ function MoreFields({
           error={errorOf("sub_type_id")}
         >
           {(control) => (
-            <select
+            <Select
               {...control}
               className="hum-input"
               value={draft.sub_type_id}
@@ -433,7 +415,7 @@ function MoreFields({
                   {subType.name}
                 </option>
               ))}
-            </select>
+            </Select>
           )}
         </Row>
         <Row

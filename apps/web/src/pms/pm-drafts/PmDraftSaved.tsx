@@ -144,7 +144,7 @@ export function PmDraftSaved({
         </ul>
       ) : null}
       {failed ? (
-        <p className="at-error" role="alert">
+        <p className="hum-field-error" role="alert">
           {t("web.pm-drafts.unlinkFailed")}
         </p>
       ) : null}

@@ -42,7 +42,7 @@ function useDayPicker({
   disabled = false,
   onChange,
 }: DayProps) {
-  const { platform } = useShell();
+  const { colors, platform } = useShell();
   const form = useFormLook();
   const [opened, setOpened] = useState(false);
   // A day chosen while its form is being sent would be lost.
@@ -68,7 +68,11 @@ function useDayPicker({
         : () => setOpened(!open),
     calendar: open ? (
       <View>
-        <DateTimePicker {...picker} display="inline" />
+        <DateTimePicker
+          {...picker}
+          display="inline"
+          accentColor={colors.link}
+        />
         {value ? null : (
           // The iPhone calendar marks this day already, so a tap on it says nothing.
           <TextButton

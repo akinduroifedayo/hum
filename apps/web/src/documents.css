@@ -861,8 +861,15 @@
     min-width: 0;
     padding-inline-end: calc(44px + var(--space-sm));
   }
-  :is(.doc-page-actions, .doc-zoom, .doc-dialog-actions, .doc-viewer-error)
+  :is(
+      .doc-page-actions,
+      .doc-zoom,
+      .doc-dialog-actions,
+      .doc-viewer-error,
+      .doc-add-dialog
+    )
     .hum-btn,
+  .doc-add-dialog .site-form-close,
   .doc-download-only .hum-btn {
     min-width: 44px;
     min-height: 44px;

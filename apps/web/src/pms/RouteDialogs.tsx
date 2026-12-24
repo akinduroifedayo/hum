@@ -6,6 +6,11 @@ import {
 } from "@hum/session";
 import { type FormEvent, useState } from "react";
 import { Checkbox } from "@/checkbox.tsx";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/input-group.tsx";
 import { Modal } from "../asset-types/TypeDialogs.tsx";
 import { routePathText, stopLabel, stopLeavingText } from "../routes-copy.ts";
 import { type RouteDraftStop, routeAssetChoices } from "../routes-model.ts";
@@ -72,21 +77,22 @@ export function AddAssetsDialog({
       onSubmit={submit}
       body={
         <>
-          <label className="tray-filter route-add-search">
-            <Icon id="search" size={14} />
-            <span className="sr-only">
-              {t("web.routes.addSearch", { location: location.name })}
-            </span>
-            <input
+          <InputGroup>
+            <InputGroupAddon>
+              <Icon id="search" size={14} />
+            </InputGroupAddon>
+            <InputGroupInput
               type="search"
-              className="hum-input"
+              aria-label={t("web.routes.addSearch", {
+                location: location.name,
+              })}
               placeholder={t("web.routes.addSearch", {
                 location: location.name,
               })}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
-          </label>
+          </InputGroup>
           {failed ? (
             <div className="pm-form-note is-alert" role="alert">
               <Icon id="alert" size={16} />

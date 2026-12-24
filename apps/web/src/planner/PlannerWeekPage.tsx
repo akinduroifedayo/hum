@@ -45,11 +45,14 @@ import {
 } from "react";
 import { Badge } from "@/badge.tsx";
 import { ButtonGroup } from "@/button-group.tsx";
+import { DateField } from "@/date-field.tsx";
 import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
 import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
+import { Select } from "@/select.tsx";
+import { TimeField } from "@/time-field.tsx";
 import { Modal } from "../asset-types/TypeDialogs.tsx";
 import {
   ChipMenu,
@@ -1053,38 +1056,7 @@ export function PlannerWeekPage({
                     if (!narrow) setBoard("day");
                   };
                   return (
-                    <form
-                      className="pw-jump"
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        jump(
-                          String(new FormData(event.currentTarget).get("day")),
-                        );
-                      }}
-                    >
-                      <input
-                        type="date"
-                        aria-label={t("web.planner.jump")}
-                        name="day"
-                        required
-                        min="1900-01-01"
-                        max="9999-12-31"
-                        defaultValue={selectedDay}
-                      />
-                      <button
-                        className="hum-btn hum-btn--secondary"
-                        type="button"
-                        onClick={() => jump(today)}
-                      >
-                        {words.today}
-                      </button>
-                      <button
-                        className="hum-btn hum-btn--secondary"
-                        type="submit"
-                      >
-                        {t("web.planner.go")}
-                      </button>
-                    </form>
+                    <JumpForm from={selectedDay} today={today} onJump={jump} />
                   );
                 }}
               </QuickView>
@@ -1933,21 +1905,22 @@ export function PlannerWeekPage({
 
               <label className="hum-field">
                 <span className="hum-label">{words.dayLabel}</span>
-                <input
-                  type="date"
-                  className="hum-input"
+                <DateField
                   value={placement.day}
+                  today={today}
                   onChange={(e) =>
                     setPlacement((p) => (p ? { ...p, day: e.target.value } : p))
                   }
                   required
+                  disabled={saving}
                 />
               </label>
 
               <label className="hum-field">
                 <span className="hum-label">{words.shiftLabel}</span>
-                <select
+                <Select
                   className="hum-input"
+                  disabled={saving}
                   value={placement.shiftId}
                   onChange={(e) =>
                     setPlacement((p) =>
@@ -1961,13 +1934,14 @@ export function PlannerWeekPage({
                       {s.name} ({shiftHoursLabel(s)})
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
 
               <label className="hum-field">
                 <span className="hum-label">{words.crewLabel}</span>
-                <select
+                <Select
                   className="hum-input"
+                  disabled={saving}
                   value={placement.crewId}
                   onChange={(e) => {
                     const nextCrewId = e.target.value;
@@ -1989,13 +1963,14 @@ export function PlannerWeekPage({
                       {c.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
 
               <label className="hum-field">
                 <span className="hum-label">{words.leadLabel}</span>
-                <select
+                <Select
                   className="hum-input"
+                  disabled={saving}
                   value={placement.leadId}
                   onChange={(e) =>
                     setPlacement((p) =>
@@ -2009,14 +1984,13 @@ export function PlannerWeekPage({
                       {w.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
 
               <label className="hum-field">
                 <span className="hum-label">{words.startTimeLabel}</span>
-                <input
-                  type="time"
-                  className="hum-input"
+                <TimeField
+                  disabled={saving}
                   value={placement.startTime}
                   onChange={(e) =>
                     setPlacement((p) =>
@@ -2124,20 +2098,32 @@ export function PlannerWeekPage({
                   <textarea
                     className="hum-input wk-textarea"
                     value={placement.reason}
+                    readOnly={saving}
                     maxLength={500}
                     aria-invalid={reasonMissing}
-                    aria-describedby="pw-reason-help"
+                    aria-describedby={
+                      reasonMissing
+                        ? "pw-reason-error pw-reason-help"
+                        : "pw-reason-help"
+                    }
                     onChange={(e) => {
                       const reason = e.target.value;
                       setPlacement((p) => (p ? { ...p, reason } : p));
                       if (reason.trim() !== "") setReasonMissing(false);
                     }}
                   />
-                  <span id="pw-reason-help" className="hum-type-meta">
-                    {reasonMissing
-                      ? weekCopy.changeReasonMissing
-                      : weekCopy.changeReasonHelper}
+                  <span id="pw-reason-help" className="hum-field-help">
+                    {weekCopy.changeReasonHelper}
                   </span>
+                  {reasonMissing ? (
+                    <span
+                      id="pw-reason-error"
+                      className="hum-field-error"
+                      role="alert"
+                    >
+                      {weekCopy.changeReasonMissing}
+                    </span>
+                  ) : null}
                 </label>
               ) : null}
 
@@ -2309,6 +2295,48 @@ function WeekLoading({ compact }: { compact: boolean }) {
 type WeekAction = "draft" | "lock" | "unlock" | "changes";
 
 /** The same icon in the wide header and in Week options; Draft week has none. */
+/** `Go to a date` in the week's quick view: any day, typed or picked. */
+function JumpForm({
+  from,
+  today,
+  onJump,
+}: {
+  from: string;
+  today: string;
+  onJump: (day: string) => void;
+}) {
+  const [day, setDay] = useState(from);
+  return (
+    <form
+      className="pw-jump"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onJump(day);
+      }}
+    >
+      <DateField
+        aria-label={t("web.planner.jump")}
+        required
+        min="1900-01-01"
+        max="9999-12-31"
+        today={today}
+        value={day}
+        onChange={(event) => setDay(event.target.value)}
+      />
+      <button
+        className="hum-btn hum-btn--secondary"
+        type="button"
+        onClick={() => onJump(today)}
+      >
+        {words.today}
+      </button>
+      <button className="hum-btn hum-btn--secondary" type="submit">
+        {t("web.planner.go")}
+      </button>
+    </form>
+  );
+}
+
 function WeekFilter({
   name,
   all,

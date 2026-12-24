@@ -1,13 +1,16 @@
+import { useMemo, useRef } from "react";
 import {
-  type CSSProperties,
-  type FormEvent,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-} from "react";
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/input-group.tsx";
+import { Modal } from "../asset-types/TypeDialogs.tsx";
 import { locationsCopy as words } from "../locations-copy.ts";
-import { moveRows, type NodeId } from "../locations-model.ts";
+import {
+  type LocationsState,
+  moveRows,
+  type NodeId,
+} from "../locations-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { Locations } from "./useLocations.ts";
 
@@ -19,221 +22,202 @@ export function MoveDialog({
   locations: Locations;
   siteName: string;
 }) {
-  const { state, dispatch, online, submit } = locations;
-  const { edit, load } = state;
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const returnTo = useRef<HTMLElement | null>(null);
-  const findRef = useRef<HTMLInputElement>(null);
-  const titleId = useId();
-  const moving = edit.kind === "moving" ? edit : null;
-  const tree = load.kind === "loaded" ? load.tree : null;
-  const movingId = moving?.id ?? null;
-  const choice = moving?.choice ? moving.choice.parent : undefined;
-  const query = moving?.query ?? "";
-
-  const rows = useMemo(
-    () =>
-      tree && movingId !== null
-        ? moveRows(tree, siteName, movingId, choice, query)
-        : [],
-    [tree, siteName, movingId, choice, query],
+  const { edit, load } = locations.state;
+  if (edit.kind !== "moving" || load.kind !== "loaded") return null;
+  return (
+    <MovePlace
+      key={edit.id}
+      locations={locations}
+      siteName={siteName}
+      moving={edit}
+      tree={load.tree}
+    />
   );
+}
 
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (movingId !== null && !dialog.open) {
-      returnTo.current =
-        document.activeElement instanceof HTMLElement
-          ? document.activeElement
-          : null;
-      dialog.showModal();
-    } else if (movingId === null && dialog.open) {
-      dialog.close();
-      returnTo.current?.focus();
-    }
-  }, [movingId]);
-
-  const self = movingId !== null ? tree?.get(movingId) : undefined;
-  const saving = moving?.phase === "saving";
-  const cancel = () => {
-    if (!saving) dispatch({ type: "cancelled" });
-  };
-
-  const onSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    submit();
-  };
+function MovePlace({
+  locations,
+  siteName,
+  moving,
+  tree,
+}: {
+  locations: Locations;
+  siteName: string;
+  moving: Extract<LocationsState["edit"], { kind: "moving" }>;
+  tree: Extract<LocationsState["load"], { kind: "loaded" }>["tree"];
+}) {
+  const { dispatch, online, submit } = locations;
+  const findRef = useRef<HTMLInputElement>(null);
+  const { id, query, problem } = moving;
+  const choice = moving.choice ? moving.choice.parent : undefined;
+  const rows = useMemo(
+    () => moveRows(tree, siteName, id, choice, query),
+    [tree, siteName, id, choice, query],
+  );
+  const self = tree.get(id);
+  if (!self) return null;
+  const saving = moving.phase === "saving";
+  const search = (next: string) =>
+    dispatch({ type: "move_query_changed", query: next });
 
   const choiceName =
     choice === undefined
       ? null
       : choice === null
         ? siteName
-        : (tree?.get(choice)?.name ?? null);
+        : (tree.get(choice)?.name ?? null);
   const preview =
-    self && tree && choice !== undefined
-      ? [
+    choice === undefined
+      ? null
+      : [
           siteName,
           ...(choice === null
             ? []
             : [...tree.path(choice), tree.get(choice)].map(
                 (r) => r?.name ?? "",
               )),
-        ]
-      : null;
+        ];
   const here = rows.find((r) => r.here)?.parent;
   const unchanged = choice === undefined || choice === here;
-  const offline = !online || moving?.problem?.kind === "no_connection";
+  const offline = !online || problem?.kind === "no_connection";
 
   return (
-    <dialog
-      ref={dialogRef}
-      className="loc-move"
-      aria-labelledby={titleId}
-      onCancel={(e) => {
-        e.preventDefault();
-        cancel();
-      }}
-    >
-      {moving && self && tree ? (
-        <form onSubmit={onSubmit}>
-          <header className="loc-move-head">
-            <h2 id={titleId} className="hum-type-title-section">
-              {words.moveTitle(self.name)}
-            </h2>
-            <p className="loc-move-intro">
-              {words.moveIntro(self.name, tree.countBelow(self.id))}
-            </p>
-            <div className="tray-filter loc-move-find">
+    <Modal
+      width={480}
+      title={words.moveTitle(self.name)}
+      intro={words.moveIntro(self.name, tree.countBelow(self.id))}
+      busy={saving}
+      onClose={() => dispatch({ type: "cancelled" })}
+      onSubmit={submit}
+      body={
+        <>
+          <InputGroup>
+            <InputGroupAddon>
               <Icon id="search" size={14} />
-              <input
-                ref={findRef}
-                type="search"
-                className="hum-input"
-                aria-label={words.findMoveTarget}
-                placeholder={words.findMoveTarget}
-                value={moving.query}
-                onChange={(e) =>
-                  dispatch({
-                    type: "move_query_changed",
-                    query: e.target.value,
-                  })
-                }
-              />
-            </div>
-          </header>
-          <fieldset className="loc-move-list">
-            <legend className="sr-only">{words.moveTargets}</legend>
-            {rows.length === 0 ? (
-              <div className="loc-move-none">
-                <p>{words.noMoveMatches(query.trim())}</p>
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--secondary"
-                  onClick={() => {
-                    dispatch({ type: "move_query_changed", query: "" });
-                    findRef.current?.focus();
-                  }}
-                >
-                  {words.resetSearch}
-                </button>
-              </div>
-            ) : null}
-            {rows.map((row) => {
-              const chosen = row.parent === choice;
-              const blocked = row.blocked !== null;
-              return (
-                <button
-                  key={row.parent ?? ""}
-                  type="button"
-                  aria-pressed={chosen}
-                  aria-disabled={blocked || undefined}
-                  className={`loc-move-row${chosen ? " is-chosen" : ""}${blocked ? " is-blocked" : ""}`}
-                  style={{ "--indent": row.indent } as CSSProperties}
-                  title={row.code ? `${row.code} · ${row.name}` : row.name}
-                  onClick={() => {
-                    if (!blocked)
-                      dispatch({
-                        type: "move_chosen",
-                        parent: row.parent as NodeId,
-                      });
-                  }}
-                >
-                  <Icon
-                    id={row.parent === null ? "building" : "pin"}
-                    size={14}
-                  />
-                  <span className="loc-move-name">{row.name}</span>
-                  {row.code ? (
-                    <span className="loc-code">{row.code}</span>
-                  ) : null}
-                  <span className="loc-move-note">
-                    {row.blocked === "self"
-                      ? words.cannotMoveIntoItself
-                      : row.blocked === "inside"
-                        ? words.insideItself(self.name)
-                        : row.here
-                          ? words.nowHere
-                          : null}
-                  </span>
-                  {chosen ? <Icon id="check" size={14} /> : null}
-                </button>
-              );
-            })}
-          </fieldset>
-          <footer className="loc-move-foot">
-            {preview ? (
-              <div className="loc-move-preview">
-                <p className="loc-move-label">{words.afterMove}</p>
-                <p className="loc-move-path">
-                  {words.fullPath(preview)} › <strong>{self.name}</strong>
-                </p>
-              </div>
-            ) : null}
-            <p className="loc-move-note-line" aria-live="polite">
-              {offline ? (
-                <>
-                  <strong>{words.noConnection}</strong> {words.moveOffline}
-                </>
-              ) : moving.problem?.kind === "cycle" ? (
-                <span className="hum-field-error">
-                  {words.cycle(self.name)}
-                </span>
-              ) : moving.problem?.kind === "server_error" ? (
-                <>
-                  <strong>{words.serverErrorTitle}.</strong>{" "}
-                  {words.serverErrorBody}
-                </>
-              ) : (
-                words.historyStays(self.name)
-              )}
-            </p>
-            <div className="loc-move-actions">
+            </InputGroupAddon>
+            <InputGroupInput
+              ref={findRef}
+              type="search"
+              aria-label={words.findMoveTarget}
+              placeholder={words.findMoveTarget}
+              value={query}
+              onChange={(e) => search(e.target.value)}
+            />
+          </InputGroup>
+          {rows.length === 0 ? (
+            <div className="loc-move-none">
+              <p>{words.noMoveMatches(query.trim())}</p>
               <button
                 type="button"
                 className="hum-btn hum-btn--secondary"
-                disabled={saving}
-                onClick={cancel}
+                onClick={() => {
+                  search("");
+                  findRef.current?.focus();
+                }}
               >
-                {words.cancel}
-              </button>
-              <button
-                type="submit"
-                className="hum-btn hum-btn--primary"
-                disabled={unchanged || !online}
-                aria-busy={saving || undefined}
-              >
-                {saving
-                  ? words.moving
-                  : choiceName && !unchanged
-                    ? words.moveTo(choiceName)
-                    : words.moveHere}
+                {words.resetSearch}
               </button>
             </div>
-          </footer>
-        </form>
-      ) : null}
-    </dialog>
+          ) : (
+            <fieldset className="hum-pick-list" aria-label={words.moveTargets}>
+              {rows.map((row) => {
+                const chosen = row.parent === choice;
+                const blocked = row.blocked !== null;
+                const note =
+                  row.blocked === "self"
+                    ? words.cannotMoveIntoItself
+                    : row.blocked === "inside"
+                      ? words.insideItself(self.name)
+                      : row.here
+                        ? words.nowHere
+                        : null;
+                return (
+                  <button
+                    key={row.parent ?? ""}
+                    type="button"
+                    aria-pressed={chosen}
+                    aria-disabled={blocked || saving || undefined}
+                    className="hum-pick-row"
+                    style={{ paddingInlineStart: 12 + 20 * row.indent }}
+                    title={row.code ? `${row.code} · ${row.name}` : row.name}
+                    onClick={() => {
+                      if (!blocked && !saving)
+                        dispatch({
+                          type: "move_chosen",
+                          parent: row.parent as NodeId,
+                        });
+                    }}
+                  >
+                    <Icon
+                      id={row.parent === null ? "building" : "pin"}
+                      size={14}
+                    />
+                    <span className="hum-pick-name">{row.name}</span>
+                    {row.code ? (
+                      <span className="loc-code">{row.code}</span>
+                    ) : null}
+                    {note ? (
+                      <span className="hum-pick-note">{note}</span>
+                    ) : null}
+                    {chosen ? (
+                      <span className="hum-pick-tick">
+                        <Icon id="check" size={16} />
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </fieldset>
+          )}
+          {preview ? (
+            <div className="loc-move-preview">
+              <p className="loc-move-label">{words.afterMove}</p>
+              <p>
+                {words.fullPath(preview)} › <strong>{self.name}</strong>
+              </p>
+            </div>
+          ) : null}
+        </>
+      }
+      note={
+        offline ? (
+          <>
+            <strong>{words.noConnection}</strong> {words.moveOffline}
+          </>
+        ) : problem?.kind === "cycle" ? (
+          <span className="hum-field-error">{words.cycle(self.name)}</span>
+        ) : problem?.kind === "server_error" ? (
+          <>
+            <strong>{words.serverErrorTitle}.</strong> {words.serverErrorBody}
+          </>
+        ) : (
+          words.historyStays(self.name)
+        )
+      }
+      actions={
+        <>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            disabled={saving}
+            onClick={() => dispatch({ type: "cancelled" })}
+          >
+            {words.cancel}
+          </button>
+          <button
+            type="submit"
+            className="hum-btn hum-btn--primary"
+            disabled={unchanged || !online}
+            aria-busy={saving || undefined}
+          >
+            {saving
+              ? words.moving
+              : choiceName && !unchanged
+                ? words.moveTo(choiceName)
+                : words.moveHere}
+          </button>
+        </>
+      }
+    />
   );
 }

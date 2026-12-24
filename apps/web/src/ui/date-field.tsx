@@ -111,8 +111,11 @@ export interface DateFieldProps
   id?: string;
   className?: string;
   autoFocus?: boolean;
-  /** Focus left both the field and its calendar. */
+  /** Focus came to the field, or left both it and its calendar. */
+  onFocus?: (event: FocusEvent<Element>) => void;
   onBlur?: (event: FocusEvent<Element>) => void;
+  onMouseEnter?: () => void;
+  onMouseLeave?: () => void;
   ref?: Ref<HTMLInputElement>;
 }
 
@@ -183,7 +186,10 @@ function Field({
   id,
   className,
   autoFocus,
+  onFocus,
   onBlur,
+  onMouseEnter,
+  onMouseLeave,
   ref,
   "aria-label": ariaLabel,
   "aria-labelledby": ariaLabelledby,
@@ -329,6 +335,12 @@ function Field({
         // biome-ignore lint/a11y/useKeyWithClickEvents: only keeps a label around it from acting
         <div
           {...root}
+          onMouseEnter={onMouseEnter}
+          onMouseLeave={onMouseLeave}
+          onFocus={(event) => {
+            root.onFocus?.(event);
+            onFocus?.(event);
+          }}
           onBlur={(event) => {
             const next = event.relatedTarget;
             const panel = popoverRef.current;

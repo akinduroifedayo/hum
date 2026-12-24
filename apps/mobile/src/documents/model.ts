@@ -132,7 +132,6 @@ export function technicalRowAvailability(
 ): {
   text: string;
   icon?: "phone" | "no-connection";
-  mono?: boolean;
   quiet?: boolean;
 } {
   switch (phone.kind) {
@@ -149,7 +148,6 @@ export function technicalRowAvailability(
           "mobile.documents.work-order-documents.workOrderDocumentsCopy.saving",
           { percent: phone.percent },
         ),
-        mono: true,
         quiet: true,
       };
     case "failed":

@@ -2839,6 +2839,21 @@ export function createPurchasingService({
     submit(person: string, site: string, input: NewPurchaseRequest) {
       return transact(person, site, true, async (tx, actor) => {
         authority(actor, "submit", null);
+        const operation = input.operation_id ?? null;
+        // The site's purchasing lock is held, so a draft sent twice at once
+        // meets here too: the second finds what the first saved.
+        const {
+          rows: [sent],
+        } = await tx.client.query<RequestRow>(
+          "SELECT * FROM purchase_request WHERE site_id = $1 AND operation_id = $2",
+          [site, operation],
+        );
+        if (sent) {
+          requirePurchase(sent.created_by === tx.actor, "receipt_conflict");
+          const order = (await getOrder(tx.client, site, sent.id)) ?? null;
+          authority(actor, "read", subjectOf(sent, order));
+          return { request: await viewFor(tx.client, actor, sent, order) };
+        }
         const destination = input.destination;
         const bin = input.part_bin_id
           ? requirePurchase(
@@ -2925,6 +2940,7 @@ export function createPurchasingService({
         });
         const row = await createRecord<RequestRow>(tx, "purchase_request", {
           site_id: site,
+          operation_id: operation,
           part_bin_id: bin?.id ?? null,
           part_id: part,
           line_kind: destination?.line_kind ?? "stock",

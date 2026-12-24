@@ -31,6 +31,7 @@ export const labelCopy = {
   printMany: t("mobile.labels.copy.labelCopy.printMany"),
   printTitle: t("mobile.labels.copy.labelCopy.printTitle"),
   back: t("mobile.labels.copy.labelCopy.back"),
+  labelSize: t("mobile.labels.copy.labelCopy.labelSize"),
   sizes: {
     small: t("mobile.labels.copy.labelCopy.sizes.small"),
     standard: t("mobile.labels.copy.labelCopy.sizes.standard"),
@@ -43,6 +44,7 @@ export const labelCopy = {
   addMore: t("mobile.labels.copy.labelCopy.addMore"),
   doneChoosing: t("mobile.labels.copy.labelCopy.doneChoosing"),
   findLabel: t("mobile.labels.copy.labelCopy.findLabel"),
+  paperStock: t("mobile.labels.copy.labelCopy.paperStock"),
   stock: {
     avery_5163: t("mobile.labels.copy.labelCopy.stock.avery_5163"),
     avery_l7173: t("mobile.labels.copy.labelCopy.stock.avery_l7173"),

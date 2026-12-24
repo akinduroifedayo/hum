@@ -263,15 +263,10 @@ export interface DueRowText {
   caption: string | null;
   /** The #517 sentence on why there is no forecast. */
   help: string | null;
-  /** Shares of the interval: use so far and the lead tick. Null: no bar progress. */
-  bar: { used: number; lead: number } | null;
   likely: boolean;
   /** The row as one sentence for VoiceOver and TalkBack. */
   spoken: string;
 }
-
-const share = (n: number, of: number) =>
-  of > 0 ? Math.min(1, Math.max(0, n / of)) : 0;
 
 /** The `Next due` rows on the PM page, in the order `pmDueView` gives. */
 export function nextDueRows(
@@ -303,7 +298,7 @@ function rowText(
     return {
       key: "time",
       // i18n-ignore: a Hum icon ID
-      icon: "clock",
+      icon: "calendar",
       point: dayWithYear(row.due_on),
       sub: sessionText(
         row.only_date
@@ -321,10 +316,6 @@ function rowText(
             interval: row.interval,
           }),
       help: null,
-      bar: {
-        used: share(row.used, row.interval),
-        lead: share(row.lead_after, row.interval),
-      },
       likely: row.likely_first,
     };
   if (row.kind === "meter_later")
@@ -335,7 +326,6 @@ function rowText(
       sub: sessionText("session.pm-meter.meter"),
       caption: null,
       help: null,
-      bar: null,
       likely: false,
     };
   const { unit, name } = row.meter;
@@ -380,13 +370,6 @@ function rowText(
     sub,
     caption,
     help: f.kind === "no_forecast" ? whyNoForecast(f.reason) : null,
-    bar:
-      row.used === null
-        ? null
-        : {
-            used: share(row.used, row.interval),
-            lead: share(row.lead_after, row.interval),
-          },
     likely: row.likely_first,
   };
 }

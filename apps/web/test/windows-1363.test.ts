@@ -318,6 +318,21 @@ describe("Add a document (#1363)", () => {
     ]);
   });
 
+  it("gives its buttons and its close button a finger's size in a narrow window", () => {
+    for (const version of [undefined, { id: "d1", title: "Pump manual" }]) {
+      const { className } = one(add({ version }).tree(), "Modal").props;
+      for (const button of [".hum-btn", ".site-form-close"]) {
+        const size = styleOf(
+          "documents.css",
+          `.${className} ${button}`,
+          "@media (max-width: 767px)",
+        );
+        assert.equal(size["min-height"], "44px", button);
+        assert.equal(size["min-width"], "44px", button);
+      }
+    }
+  });
+
   it("draws the upload as a thin blue bar with its words beside it", () => {
     const css = "documents.css";
     assert.equal(styleOf(css, ".doc-progress").display, "flex");

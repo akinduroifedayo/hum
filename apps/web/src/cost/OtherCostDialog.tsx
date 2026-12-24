@@ -6,6 +6,7 @@ import {
   parseOtherCostInput,
 } from "@hum/session";
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import { Select } from "@/select.tsx";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
 import type {
   CostApi,
@@ -18,6 +19,7 @@ import { preparePhoto } from "../requests/photo.ts";
 import type { DraftPhoto } from "../requests-model.ts";
 import { reconnectWatch } from "../shell/reconnect.ts";
 import { TryAgain } from "../shell/States.tsx";
+import { useFieldCheck } from "../shell/useFieldCheck.ts";
 import { mediaContentPath } from "../work-orders-api.ts";
 
 export function OtherCostDialog({
@@ -65,7 +67,6 @@ export function OtherCostDialog({
   const [preview, setPreview] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [tried, setTried] = useState(false);
   const [failure, setFailure] = useState<OtherCostFailure["error"] | null>(
     null,
   );
@@ -105,6 +106,12 @@ export function OtherCostDialog({
     (!reason.trim() || [...reason.trim()].length > MAX_OTHER_COST_REASON)
       ? words.reasonInvalid(MAX_OTHER_COST_REASON)
       : null;
+  const check = useFieldCheck({
+    description: descriptionError ?? undefined,
+    amount: amountError ?? undefined,
+    category: categoryError ?? undefined,
+    reason: reasonError || undefined,
+  });
   const busy = picking || saving;
   const disabled = busy || !allowed || retryingSameAdd;
   const refused =
@@ -157,7 +164,7 @@ export function OtherCostDialog({
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy || blocked || !online) return;
-    setTried(true);
+    check.askAll();
     if (
       !retryingSameAdd &&
       (categoryError || descriptionError || amountError || reasonError)
@@ -247,7 +254,7 @@ export function OtherCostDialog({
         <>
           <Row
             label={words.description}
-            error={tried ? descriptionError : null}
+            error={check.problems.description ?? null}
           >
             {(control) => (
               <input
@@ -257,13 +264,16 @@ export function OtherCostDialog({
                 disabled={disabled}
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
+                onBlur={(event) =>
+                  check.leave("description", event, description)
+                }
               />
             )}
           </Row>
           <div className="cost-form-columns">
             <Row
               label={words.amount(currency)}
-              error={tried ? amountError : null}
+              error={check.problems.amount ?? null}
             >
               {(control) => (
                 <input
@@ -274,22 +284,21 @@ export function OtherCostDialog({
                   disabled={disabled}
                   value={amount}
                   onChange={(event) => setAmount(event.target.value)}
+                  onBlur={(event) => check.leave("amount", event, amount)}
                 />
               )}
             </Row>
             <Row
               label={words.category}
               error={
-                tried
-                  ? (categoryError ??
-                    (failure === "other_cost_category_invalid"
-                      ? words.categoryInvalid
-                      : null))
-                  : null
+                check.problems.category ??
+                (failure === "other_cost_category_invalid"
+                  ? words.categoryInvalid
+                  : null)
               }
             >
               {(control) => (
-                <select
+                <Select
                   {...control}
                   className="hum-input at-input"
                   required
@@ -308,12 +317,12 @@ export function OtherCostDialog({
                         : item.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               )}
             </Row>
           </div>
           {current ? (
-            <Row label={words.reason} error={tried ? reasonError : null}>
+            <Row label={words.reason} error={check.problems.reason ?? null}>
               {(control) => (
                 <textarea
                   {...control}
@@ -322,6 +331,7 @@ export function OtherCostDialog({
                   disabled={disabled}
                   value={reason}
                   onChange={(event) => setReason(event.target.value)}
+                  onBlur={(event) => check.leave("reason", event, reason)}
                 />
               )}
             </Row>
@@ -407,8 +417,12 @@ export function OtherCostDialog({
             <button
               type="submit"
               className="hum-btn hum-btn--primary"
+              aria-busy={saving || undefined}
               disabled={busy || blocked || !online}
             >
+              {saving ? (
+                <span className="hum-spinner" aria-hidden="true" />
+              ) : null}
               {saving ? words.saving : current ? words.save : words.addOther}
             </button>
           )}

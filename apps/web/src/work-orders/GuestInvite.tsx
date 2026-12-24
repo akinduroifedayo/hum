@@ -9,6 +9,7 @@ import {
 } from "@hum/session";
 import { iconSize } from "@hum/tokens";
 import { useState } from "react";
+import { DateField } from "@/date-field.tsx";
 import type { Result } from "../api-call.ts";
 import { Row } from "../asset-types/TypeDialogs.tsx";
 import { guestEmailingLine, guestInvitedNote } from "../guest-model.ts";
@@ -120,7 +121,7 @@ export function GuestInvite({
         </>
       ) : (
         <>
-          <Row label={words.guestName} error={errorFor("name")} errorIcon>
+          <Row label={words.guestName} error={errorFor("name")}>
             {(control) => (
               <input
                 {...control}
@@ -131,7 +132,7 @@ export function GuestInvite({
               />
             )}
           </Row>
-          <Row label={words.guestEmail} error={errorFor("email")} errorIcon>
+          <Row label={words.guestEmail} error={errorFor("email")}>
             {(control) => (
               <input
                 {...control}
@@ -147,14 +148,12 @@ export function GuestInvite({
             label={words.guestEndsOn}
             help={words.guestEndsOnHelp}
             error={errorFor("ends_on")}
-            errorIcon
           >
             {(control) => (
-              <input
+              <DateField
                 {...control}
-                type="date"
                 min={today}
-                className="hum-input at-input"
+                today={today}
                 value={form.ends_on}
                 onChange={(e) => setForm({ ...form, ends_on: e.target.value })}
               />

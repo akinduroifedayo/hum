@@ -33,7 +33,6 @@ import {
   FlatList,
   Image,
   Keyboard,
-  KeyboardAvoidingView,
   Linking,
   Modal,
   ScrollView,
@@ -74,6 +73,7 @@ import {
   useTopInset,
 } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
+import { KeyboardRoom } from "../shell/keyboard-room";
 import { screenMargin } from "../shell/layout.ts";
 import { QuietLine } from "../shell/parts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
@@ -334,10 +334,7 @@ export function FlagsScreen({
       onRequestClose={back}
     >
       <View style={[styles.fill, { backgroundColor: ground }]}>
-        <KeyboardAvoidingView
-          behavior={ios ? "padding" : undefined}
-          style={styles.fill}
-        >
+        <KeyboardRoom enabled={ios}>
           <SheetInsets top={ios ? spacing.sm : topInset}>
             <ScreenBar
               kind="sheet"
@@ -352,7 +349,7 @@ export function FlagsScreen({
             />
             {body}
           </SheetInsets>
-        </KeyboardAvoidingView>
+        </KeyboardRoom>
         {formSheet}
       </View>
     </Modal>
@@ -1185,37 +1182,38 @@ function FlagForm({
       presentationStyle={ios ? "formSheet" : "fullScreen"}
       onRequestClose={onCancel}
     >
-      <KeyboardAvoidingView
+      <View
         accessibilityViewIsModal
-        behavior={ios ? "padding" : undefined}
         style={[styles.fill, { backgroundColor: ground }]}
       >
-        <SheetInsets top={ios ? spacing.sm : topInset}>
-          <ScreenBar
-            kind="sheet"
-            title={editing ? words.editTitle : words.formTitle}
-            dismiss={{
-              cancel: words.cancel,
-              close: words.close,
-              onPress: onCancel,
-            }}
-          />
-          <StepPage
-            bar={
-              <>
-                <SaveProblem text={problem} />
-                <PrimaryButton
-                  label={editing ? words.saveChanges : words.submit}
-                  onPress={save}
-                />
-              </>
-            }
-          >
-            {fields}
-          </StepPage>
-        </SheetInsets>
-        {overlays}
-      </KeyboardAvoidingView>
+        <KeyboardRoom enabled={ios}>
+          <SheetInsets top={ios ? spacing.sm : topInset}>
+            <ScreenBar
+              kind="sheet"
+              title={editing ? words.editTitle : words.formTitle}
+              dismiss={{
+                cancel: words.cancel,
+                close: words.close,
+                onPress: onCancel,
+              }}
+            />
+            <StepPage
+              bar={
+                <>
+                  <SaveProblem text={problem} />
+                  <PrimaryButton
+                    label={editing ? words.saveChanges : words.submit}
+                    onPress={save}
+                  />
+                </>
+              }
+            >
+              {fields}
+            </StepPage>
+          </SheetInsets>
+          {overlays}
+        </KeyboardRoom>
+      </View>
     </Modal>
   );
 }

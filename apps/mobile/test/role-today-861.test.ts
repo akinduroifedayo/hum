@@ -592,7 +592,6 @@ describe("Supervisor: crew and review", () => {
         ["WO-1", "Complete"],
       ],
     );
-    assert.equal(review.title, "Your turn");
     const clear = section(
       roleTodayOf(input(["Supervisor"])).sections,
       "review",
@@ -637,7 +636,7 @@ describe("Admin: work to review", () => {
       review.rows.map((r) => [r.code, r.reason]),
       [["WO-1", "Complete"]],
     );
-    assert.equal(review.lifted, true);
+    assert.equal(review.filled, true);
     assert.equal(today.lift, "approval");
     const quiet = roleTodayOf(input(["Admin"]));
     assert.equal(
@@ -652,10 +651,13 @@ describe("Admin: work to review", () => {
       "crew",
       "review",
     ]);
-    const running = home(["Admin", "Technician"], { plateInProgress: true });
+    const running = home(["Admin", "Technician"], {
+      plateInProgress: true,
+      plateFilled: true,
+    });
     assert.equal(running.frame, "plate");
     assert.equal(running.lift, "personalWork");
-    assert.equal(section(running.sections, "review").lifted, false);
+    assert.equal(section(running.sections, "review").filled, false);
   });
 
   it("lifts nothing from a saved copy", () => {
@@ -755,15 +757,13 @@ describe("Planner: the week", () => {
     );
     assert.deepEqual(week.exceptions, ["Friday · 2 of 4 not ready"]);
     assert.equal(week.notReady, 2);
-    assert.equal(week.affected[1]?.plannedDay, "Fri 4 Dec");
     assert.match(week.affected[1]?.label ?? "", /Fri 4 Dec/);
-    assert.equal(week.affected[0]?.plannedDay, undefined);
     assert.deepEqual(
-      week.affected.map((r) => [r.id, r.meta]),
+      week.affected.map((r) => [r.id, r.day, r.time, r.waits]),
       [
-        ["late", ["07:00", "Scheduled Mon 30 Nov"]],
-        ["f1", ["Not ready · Parts kitted"]],
-        ["f2", ["Not ready · Parts kitted"]],
+        ["late", null, "07:00", ["Scheduled Mon 30 Nov"]],
+        ["f1", "Fri 4 Dec", null, ["Not ready · Parts kitted"]],
+        ["f2", "Fri 4 Dec", null, ["Not ready · Parts kitted"]],
       ],
     );
     assert.deepEqual(
@@ -872,8 +872,8 @@ describe("states", () => {
   });
 });
 
-describe("one lift at most", () => {
-  it("lifts personal work first, then by DESIGN.md's order", () => {
+describe("what leads", () => {
+  it("puts personal work first, then by DESIGN.md's order", () => {
     assert.equal(
       liftOf(["approval", "personalWork", "stockout"]),
       "personalWork",
@@ -882,7 +882,7 @@ describe("one lift at most", () => {
     assert.equal(liftOf([]), null);
   });
 
-  it("lifts the plate only while its work is in progress", () => {
+  it("leads with the plate only while its work is in progress", () => {
     assert.equal(
       roleTodayOf(
         input(["Technician", "Supervisor"], { plateInProgress: true }),

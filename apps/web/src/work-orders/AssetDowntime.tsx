@@ -13,8 +13,10 @@ import {
   spokenText,
 } from "@hum/session";
 import { useState } from "react";
+import { DateTimeField } from "@/time-field.tsx";
 import { createCaller, humFetch } from "../api-call.ts";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
+import { FieldValue } from "../shell/FieldValue.tsx";
 import { Icon } from "../shell/Icon.tsx";
 
 const call = createCaller(humFetch, (body) =>
@@ -205,6 +207,10 @@ function DowntimeDialog({
   const [reason, setReason] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const today = siteDateTimeInput(new Date().toISOString(), timeZone).slice(
+    0,
+    10,
+  );
   const submit = async () => {
     const stoppedAt =
       stop === siteDateTimeInput(initialStop, timeZone)
@@ -288,21 +294,32 @@ function DowntimeDialog({
       }}
       body={
         <>
-          <Row
-            label={t("web.work-orders.AssetDowntime.DowntimeDialog.body.label")}
-          >
-            {(control) => (
-              <input
-                {...control}
-                className="hum-input"
-                type="datetime-local"
-                value={stop}
-                onChange={(event) => setStop(event.target.value)}
-                readOnly={mode === "restart"}
-                required
-              />
-            )}
-          </Row>
+          {mode === "restart" ? (
+            <FieldValue
+              label={t(
+                "web.work-orders.AssetDowntime.DowntimeDialog.body.label",
+              )}
+            >
+              {siteStepTime(initialStop, timeZone)}
+            </FieldValue>
+          ) : (
+            <Row
+              label={t(
+                "web.work-orders.AssetDowntime.DowntimeDialog.body.label",
+              )}
+            >
+              {(control) => (
+                <DateTimeField
+                  {...control}
+                  today={today}
+                  value={stop}
+                  onChange={(event) => setStop(event.target.value)}
+                  disabled={busy}
+                  required
+                />
+              )}
+            </Row>
+          )}
           <Row
             label={t(
               "web.work-orders.AssetDowntime.DowntimeDialog.body.label.2",
@@ -314,21 +331,22 @@ function DowntimeDialog({
             }
           >
             {(control) => (
-              <input
+              <DateTimeField
                 {...control}
-                className="hum-input"
-                type="datetime-local"
+                today={today}
                 value={restart}
                 onChange={(event) => {
                   setRestart(event.target.value);
                   setRestartNow(null);
                 }}
+                disabled={busy}
               />
             )}
           </Row>
           <button
             type="button"
             className="wo-link"
+            disabled={busy}
             onClick={() => {
               const now = new Date().toISOString();
               setRestart(siteDateTimeInput(now, timeZone));
@@ -351,6 +369,7 @@ function DowntimeDialog({
                   className="hum-input"
                   value={reason}
                   onChange={(event) => setReason(event.target.value)}
+                  readOnly={busy}
                   required
                 />
               )}
@@ -383,6 +402,7 @@ function DowntimeDialog({
             type="submit"
             className="hum-btn hum-btn--primary"
             disabled={busy}
+            aria-busy={busy || undefined}
           >
             {busy
               ? t("web.work-orders.AssetDowntime.DowntimeDialog.actions.2")

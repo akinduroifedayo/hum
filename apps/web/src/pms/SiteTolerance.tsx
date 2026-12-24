@@ -134,7 +134,7 @@ export function SiteTolerance({
         </button>
       </div>
       {error ? (
-        <p id={errorId} className="hum-field-error at-error" role="alert">
+        <p id={errorId} className="hum-field-error" role="alert">
           {error}
         </p>
       ) : null}

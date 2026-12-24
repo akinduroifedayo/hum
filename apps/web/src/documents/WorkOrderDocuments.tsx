@@ -390,6 +390,7 @@ export function Instruction({
       {confirm ? (
         <Modal
           width={480}
+          className="at-confirm-sheet"
           title={words.useTitle(code, confirm.to.number)}
           intro={words.useBody(code, confirm.from, confirm.to.number)}
           busy={confirm.busy}
