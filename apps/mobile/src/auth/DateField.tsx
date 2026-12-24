@@ -13,7 +13,7 @@ import { HumText, Press, useShell } from "../shell/ui";
 import { PanelRow } from "../work-orders/blocks";
 import { atNoon, type DayLimits, openingDay } from "./date-field.ts";
 import { fieldBox, fieldPadding } from "./look.ts";
-import { FieldFrame, TextButton } from "./ui";
+import { FieldFrame, TextButton, useFormLook } from "./ui";
 
 interface DayProps extends DayLimits {
   label: string;
@@ -43,8 +43,11 @@ function useDayPicker({
   onChange,
 }: DayProps) {
   const { platform } = useShell();
+  const form = useFormLook();
   const [opened, setOpened] = useState(false);
-  const open = opened && !disabled;
+  // A day chosen while its form is being sent would be lost.
+  const off = disabled || !form.pressable;
+  const open = opened && !off;
   const day = openingDay({ value, today, minimum, maximum });
   const picker = {
     mode: "date" as const,
@@ -54,9 +57,11 @@ function useDayPicker({
     onValueChange: (_: unknown, date: Date) => onChange(calendarDay(date)),
   };
   return {
+    off,
+    opacity: form.opacity,
     open,
     close: () => setOpened(false),
-    press: disabled
+    press: off
       ? undefined
       : platform === "android"
         ? () => void DateTimePickerAndroid.open(picker)
@@ -91,24 +96,35 @@ function useDayWords({ label, value, empty = "" }: DayProps, open: boolean) {
   };
 }
 
-function ClearDay({ day, close }: { day: DayProps; close: () => void }) {
+function ClearDay({
+  day: { value, label, disabled, onClear },
+  off,
+  close,
+}: {
+  day: DayProps;
+  off: boolean;
+  close: () => void;
+}) {
   const { colors, platform, type } = useShell();
-  const { value, label, disabled, onClear } = day;
-  if (!value || !onClear || disabled) return null;
+  if (!value || !onClear) return null;
   const target = phoneSizes.fact.tappable[platform];
   return (
     <Press
       label={t("mobile.date.clearSpoken", { label })}
-      onPress={() => {
-        onClear();
-        close();
-      }}
+      onPress={
+        off
+          ? undefined
+          : () => {
+              onClear();
+              close();
+            }
+      }
       style={[styles.clear, { minWidth: target, minHeight: target }]}
     >
       <HumText
         type="body-large"
         text={type.fact}
-        color={colors.link}
+        color={disabled ? colors.textMuted : colors.link}
         style={styles.strong}
       >
         {t("mobile.date.clear")}
@@ -168,7 +184,7 @@ export function DateField({
             {words}
           </HumText>
         </Press>
-        <ClearDay day={day} close={picker.close} />
+        <ClearDay day={day} off={picker.off} close={picker.close} />
       </View>
       {picker.calendar}
     </FieldFrame>
@@ -182,7 +198,7 @@ export function DateRow(day: DayProps) {
   const picker = useDayPicker(day);
   const { words, ...spoken } = useDayWords(day, picker.open);
   return (
-    <PanelRow style={styles.range}>
+    <PanelRow style={[styles.range, { opacity: picker.opacity }]}>
       <View style={styles.line}>
         <Press
           {...spoken}
@@ -221,7 +237,7 @@ export function DateRow(day: DayProps) {
             </HumText>
           </View>
         </Press>
-        <ClearDay day={day} close={picker.close} />
+        <ClearDay day={day} off={picker.off} close={picker.close} />
       </View>
       {picker.calendar}
     </PanelRow>

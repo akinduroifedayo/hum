@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { t } from "@hum/i18n/mobile";
 import { dayWithYear, spokenText } from "@hum/session";
@@ -816,22 +817,22 @@ describe("a date", () => {
     return h("View", { style: { height: 330 } });
   }
   const opened: Picker[] = [];
-  const day = (name: "DateField" | "DateRow", look: Look = {}) =>
-    stage(dates, name, {
-      ...look,
-      extra: {
-        ...form(),
-        openingDay,
-        atNoon,
-        dayWithYear,
-        calendarDay,
-        DateTimePicker,
-        DateTimePickerAndroid: {
-          open: (picker: Picker) => opened.push(picker),
-        },
-      },
-      more: [auth],
-    });
+  const parts = (busy?: boolean) => ({
+    ...form(busy),
+    openingDay,
+    atNoon,
+    dayWithYear,
+    calendarDay,
+    DateTimePicker,
+    DateTimePickerAndroid: {
+      open: (picker: Picker) => opened.push(picker),
+    },
+  });
+  const day = (
+    name: "DateField" | "DateRow",
+    look: Look = {},
+    extra: Record<string, unknown> = parts(),
+  ) => stage(dates, name, { ...look, extra, more: [auth] });
   const props = {
     label: "Due",
     value: "2026-12-23",
@@ -971,11 +972,7 @@ describe("a date", () => {
         assert.ok(right(box) <= 390.5);
         tap(clear);
         assert.equal(cleared, 1);
-        for (const other of [
-          props,
-          { ...optional, value: "" },
-          { ...optional, disabled: true },
-        ])
+        for (const other of [props, { ...optional, value: "" }])
           assert.ok(
             !pressable(show(other)).some((p) => p.props.label === "Clear, Due"),
           );
@@ -984,14 +981,54 @@ describe("a date", () => {
 
   it("is quiet and takes no press while it is off", () => {
     for (const name of ["DateField", "DateRow"] as const) {
-      const drawn = day(name)({ ...props, disabled: true });
+      const drawn = day(name)({ ...props, onClear: press, disabled: true });
       const value = words(drawn, dayWithYear("2026-12-23"));
       assert.equal(value.props.color, humTheme.light.textSecondary);
-      assert.equal(
-        button(drawn, `Due, ${said(value)}`).props.onPress,
-        undefined,
-      );
+      assert.equal(words(drawn, "Clear").props.color, humTheme.light.textMuted);
+      assert.equal(pressable(drawn).length, 2);
+      assert.ok(pressable(drawn).every((p) => !p.props.onPress));
     }
+  });
+
+  it("dims, closes its calendar and takes no press while the form is sent", () => {
+    for (const name of ["DateField", "DateRow"] as const)
+      for (const platform of platforms) {
+        let busy = false;
+        const show = day(
+          name,
+          { platform },
+          { ...parts(), useFormLook: () => fieldLook.formLook(busy) },
+        );
+        const at = { ...props, onClear: press };
+        const label = `Due, ${dayWithYear("2026-12-23")}`;
+        tap(button(show(at), label));
+        busy = true;
+        const sent = show(at);
+        noCalendar(sent);
+        words(sent, dayWithYear("2026-12-23"));
+        assert.equal(pressable(sent).length, 2);
+        assert.ok(pressable(sent).every((p) => !p.props.onPress));
+        const dimmed = hosts(sent).filter((p) => styleOf(p).opacity === 0.6);
+        assert.equal(dimmed.length, 1, "dimmed once");
+      }
+  });
+
+  it("lets nobody end a guest's stay, or start a rate, before today", () => {
+    opened.length = 0;
+    const guest = stage("people/GuestEndDate.tsx", "GuestEndDate", {
+      platform: "android",
+      extra: parts(),
+      more: [dates, auth],
+    })({ today: "2026-12-24", value: "", onChange: press });
+    tap(button(guest, "Access ends after, Choose an end date"));
+    assert.equal(calendarDay(opened[0]?.minimumDate as Date), "2026-12-24");
+    const labour = readFileSync(
+      new URL("../src/labour/LabourSettingsScreen.tsx", import.meta.url),
+      "utf8",
+    );
+    const from = labour.split("<DateField")[1]?.split("/>")[0] ?? "";
+    assert.match(from, /mobile\.labour\.appliesFrom/);
+    assert.match(from, /minimum=\{today\}/);
   });
 
   it("says what is wrong with an end before its start", () => {
