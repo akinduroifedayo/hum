@@ -1,0 +1,111 @@
+import { type ReactNode, useEffect, useRef, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
+
+/** The open modal dialog, the last one in the page when one sits in another. */
+const openDialog = () =>
+  [...document.querySelectorAll<HTMLDialogElement>("dialog:modal")].at(-1) ??
+  null;
+
+/** Watches `open` on every dialog, and a dialog that leaves while open. */
+function watchDialogs(changed: () => void) {
+  let dialog = openDialog();
+  const watch = new MutationObserver((records) => {
+    if (
+      records.some((record) => record.type === "attributes") ||
+      dialog?.isConnected === false
+    ) {
+      dialog = openDialog();
+      changed();
+    }
+  });
+  watch.observe(document, {
+    subtree: true,
+    childList: true,
+    attributeFilter: ["open"],
+  });
+  return () => watch.disconnect();
+}
+
+/** The region toasts go in now. None for a moment after a dialog opens or closes. */
+let region: HTMLElement | null = null;
+const toasts = new Set<() => void>();
+function takeToasts(next: HTMLElement | null) {
+  region = next;
+  for (const moved of toasts) moved();
+}
+function watchRegion(moved: () => void) {
+  toasts.add(moved);
+  return () => {
+    toasts.delete(moved);
+  };
+}
+
+/** A screen reader speaks only words added to a region it already knows, so a
+ *  region is in the page this long before it takes a toast. */
+const knownMs = 100;
+
+/** Shows the region over everything, and again over any popover opened later. */
+function show(element: HTMLElement) {
+  const lift = () => {
+    if (element.matches(":popover-open")) element.hidePopover();
+    element.showPopover();
+  };
+  const opened = ({ target, newState }: ToggleEvent) => {
+    if (newState !== "open" || !(target instanceof HTMLElement)) return;
+    // i18n-ignore: a CSS selector
+    if (target.matches(".shell-toast-region, dialog")) return;
+    if (!element.contains(document.activeElement)) lift();
+  };
+  lift();
+  document.addEventListener("toggle", opened, true);
+  return () => document.removeEventListener("toggle", opened, true);
+}
+
+/**
+ * Where every toast shows: lower left, above every layer, so its `Undo` is
+ * never hidden. Each page root has one. It is a manual popover, which the
+ * browser draws over any z-index. An open modal dialog makes everything outside
+ * itself inert, so the dialog gets a region of its own while it is open. React
+ * Aria's dialogs leave `data-react-aria-top-layer` alone.
+ */
+export function ToastRegion() {
+  const dialog = useSyncExternalStore(watchDialogs, openDialog, () => null);
+  const inPage = useRef<HTMLDivElement>(null);
+  const inDialog = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = (dialog ? inDialog : inPage).current;
+    if (!element) return;
+    const stop = show(element);
+    const known = setTimeout(() => takeToasts(element), knownMs);
+    return () => {
+      clearTimeout(known);
+      stop();
+      takeToasts(null);
+    };
+  }, [dialog]);
+  const place = {
+    popover: "manual",
+    "data-react-aria-top-layer": "true",
+    className: "shell-toast-region",
+    role: "status",
+    "aria-live": "polite",
+    // A second toast is read alone, not with the one before it.
+    "aria-atomic": false,
+  } as const;
+  return (
+    <>
+      <div ref={inPage} {...place} />
+      {dialog ? createPortal(<div ref={inDialog} {...place} />, dialog) : null}
+    </>
+  );
+}
+
+/** Puts one toast in the region. It moves along when a dialog opens or closes. */
+export function InToastRegion({ children }: { children: ReactNode }) {
+  const place = useSyncExternalStore(
+    watchRegion,
+    () => region,
+    () => null,
+  );
+  return place ? createPortal(children, place) : null;
+}
