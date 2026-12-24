@@ -146,7 +146,6 @@ describe("a sheet with the keyboard up", () => {
       "assets/DowntimePanel.tsx",
       "auth/ui.tsx",
       "cost/TimeEntries.tsx",
-      "flags/FlagsScreen.tsx",
       "labels/ScanScreen.tsx",
       "locations/LocationForm.tsx",
       "parts/PartIssues.tsx",
