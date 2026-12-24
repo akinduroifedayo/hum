@@ -12,6 +12,7 @@ import {
   proposalNeedsUrgency,
   proposedLine,
   siteClock,
+  siteToday,
   staleLine,
   triageDecisionOf,
   type Urgency,
@@ -26,16 +27,20 @@ import {
   type FormEvent,
   type Ref,
   useEffect,
+  useId,
   useImperativeHandle,
   useRef,
   useState,
 } from "react";
 import { Badge } from "@/badge.tsx";
 import { Checkbox } from "@/checkbox.tsx";
+import { DateField } from "@/date-field.tsx";
 import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
+import { Select } from "@/select.tsx";
+import { TimeField } from "@/time-field.tsx";
 import { proposalsCopy as copy } from "../agent-proposals-copy.ts";
 import {
   blockMode,
@@ -60,6 +65,9 @@ import { agentsCopy } from "../agents-copy.ts";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { useFieldCheck } from "../shell/useFieldCheck.ts";
+import { useLeftCheck } from "../shell/useLeftCheck.ts";
+import { useSender } from "../shell/useSender.ts";
 import type { IconId } from "../shell-model.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
 import {
@@ -130,6 +138,7 @@ export function ProposalBlock({
   /** The proposal as it was when the person picked the urgency. */
   const [pickedOn, setPickedOn] = useState(view);
   const [rejecting, setRejecting] = useState(false);
+  const { sending, sends } = useSender(busy);
   const mode = blockMode(view, online, timeZone);
   const pick: ProposalPick = { choices, drafts, urgency };
   const kind = tableKind(view);
@@ -183,11 +192,11 @@ export function ProposalBlock({
   useEffect(() => {
     if (!editing || rejecting) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setDrafts(null);
+      if (e.key === "Escape" && !busy) setDrafts(null);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [editing, rejecting]);
+  }, [editing, rejecting, busy]);
 
   const stale = latestStaleRow(view);
   const at = (iso: string) => siteClock(iso, timeZone);
@@ -233,6 +242,7 @@ export function ProposalBlock({
           typed={typed}
           drafts={drafts ?? {}}
           options={options}
+          today={siteToday(new Date(), timeZone)}
           busy={busy}
           onChange={(next) => setDraft(row.field, next)}
         />
@@ -498,7 +508,11 @@ export function ProposalBlock({
                 type="button"
                 className="hum-btn hum-btn--secondary"
                 disabled={!mayConfirm}
-                onClick={confirm}
+                aria-busy={sending || undefined}
+                onClick={(event) => {
+                  sends(event.currentTarget);
+                  confirm();
+                }}
               >
                 {copy.saveAndConfirm}
               </button>
@@ -517,7 +531,11 @@ export function ProposalBlock({
                 type="button"
                 className="hum-btn hum-btn--secondary"
                 disabled={!mayConfirm}
-                onClick={confirm}
+                aria-busy={sending || undefined}
+                onClick={(event) => {
+                  sends(event.currentTarget);
+                  confirm();
+                }}
               >
                 {confirmLabel}
               </button>
@@ -603,6 +621,7 @@ function FieldControl({
   typed,
   drafts,
   options,
+  today,
   busy,
   onChange,
 }: {
@@ -611,27 +630,31 @@ function FieldControl({
   typed: Typed;
   drafts: Drafts;
   options: WorkOrdersView | null;
+  today: string;
   busy: boolean;
   onChange: (typed: Typed) => void;
 }) {
-  const invalid = typedProblem(field, typed) || undefined;
+  // Its button is off while a value is wrong, so leaving the field says why.
+  const { error, leave } = useLeftCheck(typedProblem(field, typed));
+  const errorId = useId();
   const text = Array.isArray(typed) ? "" : typed;
-  const input = (type: "text" | "date" | "time") => (
-    <input
-      type={type}
-      aria-label={label}
-      aria-invalid={invalid}
-      className={`hum-input at-input${type === "text" && !MONO_INPUTS.includes(field) ? "" : " wo-mono"}`}
-      value={text}
-      disabled={busy}
-      onChange={(e) => onChange(e.target.value)}
-    />
-  );
+  const control = {
+    "aria-label": label,
+    "aria-invalid": error ? true : undefined,
+    "aria-describedby": error ? errorId : undefined,
+    value: text,
+    disabled: busy,
+  };
+  const problem = error ? (
+    <span id={errorId} className="hum-field-error" role="alert">
+      {error}
+    </span>
+  ) : null;
   const select = (
     choices: readonly { id: string; name: string }[],
     empty: string | null,
   ) => (
-    <select
+    <Select
       aria-label={label}
       className="hum-input at-input"
       value={text}
@@ -644,7 +667,7 @@ function FieldControl({
           {c.name}
         </option>
       ))}
-    </select>
+    </Select>
   );
   switch (field) {
     case "title":
@@ -654,22 +677,42 @@ function FieldControl({
     case "model":
     case "serial_number":
     case "estimated_hours":
-      return input("text");
+      return (
+        <>
+          <input
+            {...control}
+            className={`hum-input at-input${MONO_INPUTS.includes(field) ? " wo-mono" : ""}`}
+            onChange={(e) => onChange(e.target.value)}
+            onBlur={leave}
+          />
+          {problem}
+        </>
+      );
     case "scheduled_day":
     case "installed_on":
-      return input("date");
+      return (
+        <DateField
+          {...control}
+          today={today}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      );
     case "scheduled_start_time":
-      return input("time");
+      return (
+        <TimeField {...control} onChange={(e) => onChange(e.target.value)} />
+      );
     case "description":
     case "requester_reason":
       return (
-        <textarea
-          aria-label={label}
-          className="hum-input at-input asset-reason ap-text"
-          value={text}
-          disabled={busy}
-          onChange={(e) => onChange(e.target.value)}
-        />
+        <>
+          <textarea
+            {...control}
+            className="hum-input at-input asset-reason ap-text"
+            onChange={(e) => onChange(e.target.value)}
+            onBlur={leave}
+          />
+          {problem}
+        </>
       );
     case "work_type":
       return select(
@@ -764,9 +807,12 @@ function RejectProposalDialog({
   const [failed, setFailed] = useState(false);
   const count = [...reason.trim()].length;
   const tooLong = count > MAX_PROPOSAL_REASON_LENGTH;
+  const { problems, leave, askAll } = useFieldCheck({
+    reason: tooLong ? copy.rejectTooLong : undefined,
+  });
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (count === 0 || tooLong) return;
+    if (askAll() || count === 0) return;
     setBusy(true);
     setFailed(false);
     const done = await onReject(reason.trim());
@@ -784,10 +830,7 @@ function RejectProposalDialog({
       onSubmit={(e) => void onSubmit(e)}
       body={
         <>
-          <Row
-            label={copy.rejectReason(agent)}
-            error={tooLong ? copy.rejectTooLong : null}
-          >
+          <Row label={copy.rejectReason(agent)} error={problems.reason}>
             {(control) => (
               <>
                 <textarea
@@ -799,6 +842,7 @@ function RejectProposalDialog({
                   value={reason}
                   disabled={busy}
                   onChange={(e) => setReason(e.target.value)}
+                  onBlur={(e) => leave("reason", e, reason)}
                 />
                 {count >= MAX_PROPOSAL_REASON_LENGTH - 50 ? (
                   <p className="review-reason-count">
@@ -825,7 +869,8 @@ function RejectProposalDialog({
           <button
             type="submit"
             className="hum-btn"
-            disabled={busy || count === 0 || tooLong}
+            disabled={busy || count === 0}
+            aria-busy={busy || undefined}
           >
             {copy.rejectProposal}
           </button>

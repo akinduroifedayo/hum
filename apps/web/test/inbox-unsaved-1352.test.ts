@@ -33,7 +33,17 @@ const SITE = "6f1c2a52-0d0e-4b65-9a57-1f0d7c3b9a01";
 const ME = "11111111-2222-4333-8444-555555555555";
 const noop = () => {};
 const never = () => new Promise(noop);
-const press = () => ({ preventDefault: noop });
+/** The event of a pressed button, or of the form it sends. */
+const press = () => {
+  const by = {
+    ownerDocument: { activeElement: null },
+    contains: () => false,
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    isConnected: false,
+  };
+  return { preventDefault: noop, currentTarget: by, target: by };
+};
 
 const page = globalThis as {
   CSS?: unknown;
@@ -231,7 +241,7 @@ for (const [why, answer, says] of [
       });
       const sheet = () => one(mounted.tree(), "ReviewSheet");
       const body = mount(sheet().type, sheet().props);
-      button(body.tree(), copy.rejectWithReason).props.onClick();
+      button(body.tree(), copy.rejectWithReason).props.onClick(press());
       const dialog = one(body.tree(), "RejectDialog");
       await rejectKeepsReason(dialog, () => {
         body.update(sheet().props);
@@ -373,9 +383,9 @@ describe("an agent proposal Hum couldn't save", () => {
   it("keeps an edited value typed after Save and confirm", async () => {
     const { asked, toasts, block, props } = await open();
     const { proposalsCopy } = await import("../src/agent-proposals-copy.ts");
-    button(block.tree(), proposalsCopy.edit).props.onClick();
+    button(block.tree(), proposalsCopy.edit).props.onClick(press());
     one(block.tree(), "FieldControl").props.onChange("2026-12-10");
-    button(block.tree(), proposalsCopy.saveAndConfirm).props.onClick();
+    button(block.tree(), proposalsCopy.saveAndConfirm).props.onClick(press());
     await settle();
     block.update(props());
     assert.equal(asked.length, 1);
@@ -388,7 +398,7 @@ describe("an agent proposal Hum couldn't save", () => {
   it("keeps Reject open with its reason", async () => {
     const { asked, toasts, block, props } = await open();
     const { proposalsCopy } = await import("../src/agent-proposals-copy.ts");
-    button(block.tree(), proposalsCopy.reject).props.onClick();
+    button(block.tree(), proposalsCopy.reject).props.onClick(press());
     await rejectKeepsReason(one(block.tree(), "RejectProposalDialog"), () => {
       block.update(props());
       return one(block.tree(), "RejectProposalDialog").props;
@@ -400,7 +410,7 @@ describe("an agent proposal Hum couldn't save", () => {
   it("says a rejection the server didn't take wasn't saved", async () => {
     const { toasts, block, props } = await open("internal");
     const { proposalsCopy } = await import("../src/agent-proposals-copy.ts");
-    button(block.tree(), proposalsCopy.reject).props.onClick();
+    button(block.tree(), proposalsCopy.reject).props.onClick(press());
     await rejectKeepsReason(one(block.tree(), "RejectProposalDialog"), () => {
       block.update(props());
       return one(block.tree(), "RejectProposalDialog").props;
@@ -412,7 +422,7 @@ describe("an agent proposal Hum couldn't save", () => {
   it("says why in the open form when the connection drops first", async () => {
     const { asked, block, props, goOffline } = await open();
     const { proposalsCopy } = await import("../src/agent-proposals-copy.ts");
-    button(block.tree(), proposalsCopy.reject).props.onClick();
+    button(block.tree(), proposalsCopy.reject).props.onClick(press());
     goOffline();
     await rejectKeepsReason(one(block.tree(), "RejectProposalDialog"), () => {
       block.update(props());
@@ -444,7 +454,7 @@ describe("an agent proposal Hum couldn't save", () => {
     it(`closes the form and says why once the person may not decide, ${what}`, async () => {
       const { block, props } = await open("role_refused", after);
       const { proposalsCopy } = await import("../src/agent-proposals-copy.ts");
-      button(block.tree(), proposalsCopy.reject).props.onClick();
+      button(block.tree(), proposalsCopy.reject).props.onClick(press());
       const dialog = one(block.tree(), "RejectProposalDialog").props;
       assert.equal(await dialog.onReject("Wrong machine"), false);
       await settle();
@@ -465,7 +475,7 @@ describe("an agent proposal Hum couldn't save", () => {
   it("takes a proposal that's gone off the list, and says it wasn't rejected", async () => {
     const { toasts, mounted, block } = await open("not_found", null);
     const { proposalsCopy } = await import("../src/agent-proposals-copy.ts");
-    button(block.tree(), proposalsCopy.reject).props.onClick();
+    button(block.tree(), proposalsCopy.reject).props.onClick(press());
     const dialog = one(block.tree(), "RejectProposalDialog").props;
     assert.equal(await dialog.onReject("Wrong machine"), false);
     await settle();
@@ -550,7 +560,7 @@ describe("an agent proposal answered late", () => {
     const props = () => one(mounted.tree(), "ProposalBlock").props;
     assert.equal(props().view.id, proposal.id);
     const block = mount(one(mounted.tree(), "ProposalBlock").type, props());
-    button(block.tree(), proposalsCopy.confirm).props.onClick();
+    button(block.tree(), proposalsCopy.confirm).props.onClick(press());
     return {
       proposalsCopy,
       toasts,
@@ -561,7 +571,7 @@ describe("an agent proposal answered late", () => {
       openOther: async () => {
         elements(mounted.tree())
           .find((e) => e.props["data-row-id"] === other.id)
-          ?.props.onClick();
+          ?.props.onClick(press());
         await drain();
       },
       stopReading: () => {
@@ -635,7 +645,7 @@ describe("an agent proposal answered late", () => {
     const release = holdReads();
     elements(mounted.tree())
       .find((e) => e.props["data-row-id"] === proposal.id)
-      ?.props.onClick();
+      ?.props.onClick(press());
     mounted.tree();
     // The refusal reads the proposal again while it is still loading.
     await land(refusal("work_order_locked"));
@@ -716,7 +726,7 @@ describe("an agent proposal on its record's page", () => {
     await settle();
     const props = () => one(mounted.tree(), "ProposalBlock").props;
     const block = mount(one(mounted.tree(), "ProposalBlock").type, props());
-    button(block.tree(), proposalsCopy.reject).props.onClick();
+    button(block.tree(), proposalsCopy.reject).props.onClick(press());
     mounted.update({ ...page, online });
     block.update(props());
     const dialog = one(block.tree(), "RejectProposalDialog");

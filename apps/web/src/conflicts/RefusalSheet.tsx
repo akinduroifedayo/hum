@@ -1,11 +1,15 @@
-import { t } from "@hum/i18n/web";
 import {
   conflictFieldLabel,
   correctedValue,
   correctionFor,
+  isAssetDate,
   type LocationTree,
 } from "@hum/session";
-import { useState } from "react";
+import { type FormEvent, useState } from "react";
+import { flushSync } from "react-dom";
+import { DateField } from "@/date-field.tsx";
+import { Select } from "@/select.tsx";
+import { Row } from "../asset-types/TypeDialogs.tsx";
 import type { InboxChange, InboxRefusal } from "../conflicts-api.ts";
 import { conflictsCopy as copy } from "../conflicts-copy.ts";
 import {
@@ -15,7 +19,10 @@ import {
   refusalReason,
   TOP_LEVEL,
 } from "../conflicts-model.ts";
+import { focusFirstWrong } from "../shell/field-check.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { useFieldCheck } from "../shell/useFieldCheck.ts";
+import { useSender } from "../shell/useSender.ts";
 import {
   NeedsReviewPill,
   SaveProblem,
@@ -28,7 +35,9 @@ export function RefusalSheet({
   discardOnly = false,
   locationTree,
   siteName,
+  today,
   online,
+  busy,
   headless = false,
   problem: unsaved,
   show,
@@ -40,7 +49,11 @@ export function RefusalSheet({
   discardOnly?: boolean;
   locationTree: LocationTree;
   siteName: string;
+  /** Today at the site. */
+  today: string;
   online: boolean;
+  /** An answer is on its way: nothing here can change until it is in. */
+  busy: boolean;
   /** A compact pushed detail: the page draws the `‹ Inbox` header instead. */
   headless?: boolean;
   /** Why the last resend or discard wasn't saved. */
@@ -52,7 +65,7 @@ export function RefusalSheet({
   const { table_name, record_id, site_id, change_id, op, fields, record } =
     refusal;
   const [edit, setEdit] = useState<Record<string, string> | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+  const { sending, sends } = useSender(busy);
   // A location goes only where its tree allows: never itself or inside it.
   const places =
     table_name === "location" && op !== "command"
@@ -87,19 +100,44 @@ export function RefusalSheet({
     (op === "create" || op === "update") &&
     editable.length > 0;
   const change = { table: table_name, record_id, site_id };
-  const resend = () => {
-    if (!edit || (op !== "create" && op !== "update")) return;
+  /** A field's new value, or null while it can't be kept. */
+  const correctedTo = (field: string, text: string) => {
+    const kind = correctionFor(table_name, field);
+    if (kind === "location")
+      return places.some((place) => place.value === text)
+        ? correctedValue(table_name, field, parentOf(text))
+        : null;
+    // A date that was refused for not being one can't be shown as one.
+    if (kind === "date" && text !== "" && !isAssetDate(text)) return null;
+    return correctedValue(table_name, field, text);
+  };
+  const { problems, leave, askAll } = useFieldCheck(
+    Object.fromEntries(
+      Object.entries(edit ?? {}).flatMap(([field, text]) =>
+        correctedTo(field, text)
+          ? []
+          : [
+              [
+                field,
+                correctionFor(table_name, field) === "location"
+                  ? copy.choosePlace
+                  : copy.correctedProblem,
+              ],
+            ],
+      ),
+    ),
+  );
+  const resend = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (busy || !edit || (op !== "create" && op !== "update")) return;
     const corrected = { ...fields };
     for (const [field, text] of Object.entries(edit)) {
-      const place = correctionFor(table_name, field) === "location";
-      if (place && !places.some((p) => p.value === text))
-        return setProblem(field);
-      const answer = correctedValue(
-        table_name,
-        field,
-        place ? parentOf(text) : text,
-      );
-      if (!answer) return setProblem(field);
+      const answer = correctedTo(field, text);
+      if (!answer) {
+        flushSync(askAll);
+        focusFirstWrong(event.currentTarget);
+        return;
+      }
       corrected[field] = answer.value;
     }
     const base =
@@ -113,6 +151,7 @@ export function RefusalSheet({
                 : record?.field_versions[field]) ?? 0,
             ]),
           );
+    sends(event.currentTarget);
     onAction({ ...change, op, fields: corrected, base, resends: change_id });
   };
   return (
@@ -173,76 +212,74 @@ export function RefusalSheet({
         </p>
       ) : null}
       {online && edit ? (
-        <form
-          className="inbox-correct"
-          onSubmit={(event) => {
-            event.preventDefault();
-            resend();
-          }}
-        >
-          {editable.map((field) => (
-            <label
-              key={field}
-              className="hum-field"
-              htmlFor={`refusal-${change_id}-${field}`}
-            >
-              <span>{conflictFieldLabel(table_name, field)}</span>
-              {correctionFor(table_name, field) === "location" ? (
-                <select
-                  id={`refusal-${change_id}-${field}`}
-                  className="hum-input"
-                  value={edit[field] ?? ""}
-                  aria-invalid={problem === field}
-                  onChange={(event) => {
-                    setEdit({ ...edit, [field]: event.target.value });
-                    setProblem(null);
-                  }}
-                >
-                  <option value="" disabled>
-                    {copy.choosePlace}
-                  </option>
-                  {places.map(({ value, label }) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  id={`refusal-${change_id}-${field}`}
-                  className="hum-input"
-                  value={edit[field] ?? ""}
-                  aria-invalid={problem === field}
-                  placeholder={
-                    correctionFor(table_name, field) === "date"
-                      ? t("web.conflicts.RefusalSheet.RefusalSheet.placeholder")
-                      : undefined
-                  }
-                  onChange={(event) => {
-                    setEdit({ ...edit, [field]: event.target.value });
-                    setProblem(null);
-                  }}
-                />
-              )}
-            </label>
-          ))}
-          {problem ? (
-            <p className="inbox-problem">
-              {correctionFor(table_name, problem) === "location"
-                ? copy.choosePlace
-                : copy.correctedProblem}
-            </p>
-          ) : null}
+        <form className="inbox-correct" onSubmit={resend}>
+          {editable.map((field) => {
+            const kind = correctionFor(table_name, field);
+            const text = edit[field] ?? "";
+            const change = (event: { target: { value: string } }) =>
+              setEdit({ ...edit, [field]: event.target.value });
+            return (
+              <Row
+                key={field}
+                label={conflictFieldLabel(table_name, field)}
+                error={problems[field]}
+              >
+                {(control) =>
+                  kind === "location" ? (
+                    <Select
+                      {...control}
+                      className="hum-input"
+                      value={text}
+                      disabled={busy}
+                      onChange={change}
+                    >
+                      <option value="" disabled>
+                        {copy.choosePlace}
+                      </option>
+                      {places.map(({ value, label }) => (
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
+                      ))}
+                    </Select>
+                  ) : kind === "date" ? (
+                    <DateField
+                      {...control}
+                      value={text}
+                      today={today}
+                      disabled={busy}
+                      onChange={change}
+                    />
+                  ) : (
+                    <input
+                      {...control}
+                      className="hum-input"
+                      value={text}
+                      disabled={busy}
+                      onChange={change}
+                      onBlur={(event) => leave(field, event, text)}
+                    />
+                  )
+                }
+              </Row>
+            );
+          })}
           <SaveProblem text={unsaved} />
           <div className="inbox-actions">
             <button
               type="button"
               className="hum-btn hum-btn--secondary"
+              disabled={busy}
               onClick={() => setEdit(null)}
             >
               {copy.cancel}
             </button>
-            <button type="submit" className="hum-btn">
+            <button
+              type="submit"
+              className="hum-btn"
+              disabled={busy}
+              aria-busy={sending || undefined}
+            >
               {copy.resend}
             </button>
           </div>
@@ -257,6 +294,7 @@ export function RefusalSheet({
               <button
                 type="button"
                 className="hum-btn"
+                disabled={busy}
                 onClick={() =>
                   setEdit(
                     Object.fromEntries(
@@ -274,14 +312,17 @@ export function RefusalSheet({
             <button
               type="button"
               className="hum-btn hum-btn--secondary"
-              onClick={() =>
+              disabled={busy}
+              aria-busy={sending || undefined}
+              onClick={(event) => {
+                sends(event.currentTarget);
                 onAction({
                   ...change,
                   op: "discard",
                   fields: { change_id },
                   base: {},
-                })
-              }
+                });
+              }}
             >
               {copy.discard}
             </button>
