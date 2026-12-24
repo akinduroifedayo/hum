@@ -75,12 +75,18 @@ export function RolePicker({
   const headId = useId();
   const text = (role: Role) => (
     <span className="add-role-text">
-      <span className="add-role-name">{roleName(role)}</span>
+      <span className="hum-choice-name">{roleName(role)}</span>
       <span className="add-role-summary">{ROLE_SUMMARIES[role]}</span>
     </span>
   );
+  // Requester stands alone at its site, so it gets its own row above the
+  // member roles (DESIGN.md › Requester in the role picker).
+  const solo = pick === "many" && roles.includes(REQUESTER);
   const choice = (role: Role) => (
-    <div key={role} className="add-role">
+    <div
+      key={role}
+      className={`add-role${solo && role === REQUESTER ? " is-wide" : ""}`}
+    >
       {pick === "many" ? (
         <Checkbox value={role}>{text(role)}</Checkbox>
       ) : (
@@ -88,16 +94,11 @@ export function RolePicker({
       )}
     </div>
   );
-  // Requester stands alone at its site, so it gets its own row above the
-  // member roles (DESIGN.md › Requester in the role picker).
-  const solo = pick === "many" && roles.includes(REQUESTER);
   const rows = (
-    <>
-      {solo ? <div className="add-roles-solo">{choice(REQUESTER)}</div> : null}
-      <div className="add-roles-grid">
-        {roles.filter((role) => !solo || role !== REQUESTER).map(choice)}
-      </div>
-    </>
+    <div className="hum-choices is-pair">
+      {solo ? choice(REQUESTER) : null}
+      {roles.filter((role) => !solo || role !== REQUESTER).map(choice)}
+    </div>
   );
   const head = (
     <>
@@ -119,7 +120,6 @@ export function RolePicker({
       <div className="add-roles">
         <div className="add-roles-head">{head}</div>
         <CheckboxGroup
-          className="add-roles-group"
           aria-labelledby={`${headId}-title`}
           aria-describedby={`${headId}-aside`}
           name={name}
@@ -145,7 +145,6 @@ export function RolePicker({
     <div className="add-roles">
       <div className="add-roles-head">{head}</div>
       <RadioGroup
-        className="add-roles-group"
         aria-labelledby={`${headId}-title ${headId}-aside`}
         name={name}
         value={picked[0] ?? null}

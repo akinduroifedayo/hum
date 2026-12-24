@@ -221,7 +221,7 @@ export function PrintLabels({
       onClick={closePrint}
       disabled={preparing}
     >
-      <Icon id="close" size={18} />
+      <Icon id="close" size={16} />
     </button>
   );
 
@@ -232,6 +232,7 @@ export function PrintLabels({
       ) : null}
       {banner ? (
         <div className="lst-banner" role="alert">
+          <Icon id="alert" size={16} />
           <p>{banner}</p>
           {retry && canPrint ? (
             <button
@@ -314,25 +315,36 @@ export function PrintLabels({
               onChange={(size) => setSize(size as LabelSize)}
               optionsClassName=""
             >
-              <fieldset role="presentation" className="lst-size-rows">
-                <legend id={`${titleId}-size-legend`}>{words.size}</legend>
-                {labelSizes.map((size) => (
-                  <RadioChoice key={size} className="lst-size-row" value={size}>
-                    {({ isSelected }) => (
-                      <>
-                        <span className="lst-size-name">
-                          {words.sizes[size].name}
-                          {isSelected ? <Icon id="check" size={16} /> : null}
-                        </span>
-                        <span className="lst-measure lst-row-measure">
-                          {size === "sheet"
-                            ? words.sheetRow(state.options.stock, record.copies)
-                            : words.rollMeasure[size].metric}
-                        </span>
-                      </>
-                    )}
-                  </RadioChoice>
-                ))}
+              <fieldset role="presentation" className="lst-sizes">
+                <legend id={`${titleId}-size-legend`} className="lst-section">
+                  {words.size}
+                </legend>
+                <div className="lst-size-box">
+                  {labelSizes.map((size) => (
+                    <RadioChoice
+                      key={size}
+                      className="lst-size-row"
+                      value={size}
+                    >
+                      {({ isSelected }) => (
+                        <>
+                          <span className="lst-size-name">
+                            {words.sizes[size].name}
+                            {isSelected ? <Icon id="check" size={16} /> : null}
+                          </span>
+                          <span className="lst-measure">
+                            {size === "sheet"
+                              ? words.sheetRow(
+                                  state.options.stock,
+                                  record.copies,
+                                )
+                              : words.rollMeasure[size].metric}
+                          </span>
+                        </>
+                      )}
+                    </RadioChoice>
+                  ))}
+                </div>
               </fieldset>
             </RadioGroup>
             <div className="lst-copies-row">
@@ -596,24 +608,26 @@ export function PrintLabels({
             <legend id={`${titleId}-sizes-legend`} className="lst-section">
               {words.labelSize}
             </legend>
-            {labelSizes.map((size) => (
-              <RadioChoice key={size} className="lst-size" value={size}>
-                {({ isSelected }) => (
-                  <>
-                    <span className="lst-size-name">
-                      {words.sizes[size].name}
-                      {isSelected ? <Icon id="check" size={16} /> : null}
-                    </span>
-                    <span className="lst-mono lst-measure">
-                      {size === "sheet"
-                        ? words.sheetMeasure[state.options.stock]
-                        : words.rollMeasure[size].both}
-                    </span>
-                    <span className="lst-muted">{words.sizes[size].use}</span>
-                  </>
-                )}
-              </RadioChoice>
-            ))}
+            <div className="lst-size-box">
+              {labelSizes.map((size) => (
+                <RadioChoice key={size} className="lst-size" value={size}>
+                  {({ isSelected }) => (
+                    <>
+                      <span className="lst-size-name">
+                        {words.sizes[size].name}
+                        {isSelected ? <Icon id="check" size={16} /> : null}
+                      </span>
+                      <span className="lst-muted">{words.sizes[size].use}</span>
+                      <span className="lst-measure">
+                        {size === "sheet"
+                          ? words.sheetMeasure[state.options.stock]
+                          : words.rollMeasure[size].both}
+                      </span>
+                    </>
+                  )}
+                </RadioChoice>
+              ))}
+            </div>
           </fieldset>
         </RadioGroup>
         {state.options.size === "sheet" ? (
@@ -653,7 +667,7 @@ export function PrintLabels({
         <div className="lst-rail-foot">
           <p className="lst-total">
             <span>{words.batchTotal}</span>
-            <span className="lst-mono">
+            <span className="lst-total-count">
               {words.total(summary.labels, summary.pages)}
             </span>
           </p>

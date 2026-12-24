@@ -306,18 +306,26 @@ describe("field outlines", () => {
     );
   });
 
-  it("keep their strength on a read-only field while its form saves", () => {
-    assert.equal(
-      shown(".hum-input:disabled", "opacity"),
-      "var(--opacity-disabled)",
-    );
-    assert.equal(shown(".hum-input[readonly]:disabled", "opacity"), "1");
-    for (const file of ["ui/input.tsx", "ui/textarea.tsx"])
-      assert.match(
-        read(file),
-        /"data-readonly:data-disabled:opacity-100"/,
-        file,
+  it("keep their strength on a field that can't be changed", () => {
+    // A browser fades its own disabled list, so ours says it doesn't.
+    assert.equal(shown(".hum-input:disabled", "opacity"), "1");
+    for (const field of [
+      ".hum-input[readonly]",
+      ".hum-input:disabled",
+      ".hum-input[readonly]:disabled",
+    ]) {
+      assert.equal(token(shown(field, "border-color")), "border-control");
+      assert.equal(
+        token(shown(field, "background-color")),
+        "bg-elevated",
+        field,
       );
+      assert.equal(token(shown(field, "color")), "text-secondary", field);
+    }
+    for (const file of ["ui/input.tsx", "ui/textarea.tsx", "ui/select.tsx"]) {
+      assert.match(read(file), /"ui-locked"/, file);
+      assert.doesNotMatch(read(file), /"ui-disabled"/, file);
+    }
   });
 
   it("keep their strength, and so do the words, while a form is sent", () => {

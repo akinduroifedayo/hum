@@ -82,7 +82,7 @@ const SCREEN_PARTS = new Set([
   "@/tabs.tsx",
 ]);
 const PART_PACKAGES =
-  /^(react-aria-components|react-aria|@react-aria\/|react-stately|@react-stately\/|motion|framer-motion|tailwind-merge|tailwindcss|@tailwindcss\/)/;
+  /^(react-aria-components|react-aria|@react-aria\/|react-stately|@react-stately\/|@internationalized\/|motion|framer-motion|tailwind-merge|tailwindcss|@tailwindcss\/)/;
 
 function specifiers(file: string, text: string): string[] {
   if (file.endsWith(".css"))
