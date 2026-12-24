@@ -21,10 +21,10 @@ import {
 } from "react-native";
 import { Section } from "../asset-types/ui";
 import { SheetInsets, useBottomInset } from "../shell/frame";
-import { Icon } from "../shell/icons";
+import { screenMargin } from "../shell/layout.ts";
 import { HumText, ShellProvider, useShell } from "../shell/ui";
 import { Banner, BarButton, ScreenBar } from "../sites/ui";
-import { Panel } from "../work-orders/blocks";
+import { Notice, Panel } from "../work-orders/blocks";
 import { RoleList } from "./AddPersonSheet";
 import { addPerson, noConnection, roleSheet } from "./copy.ts";
 import { companyRequesterNote, companyRequesterText } from "./model.ts";
@@ -91,21 +91,12 @@ export function RolesSheet({
     if (refusal) AccessibilityInfo.announceForAccessibility(refusal);
   }, [refusal]);
   const refusalText = refusal ? (
-    <View
-      style={[
-        styles.note,
-        {
-          backgroundColor: colors.surfaceSubtle,
-          padding: spacing.md,
-          borderRadius: radius.md,
-        },
-      ]}
-    >
-      <Icon name="info" size={16} color={colors.textSecondary} />
-      <HumText type="meta" color={colors.textSecondary} style={styles.fill}>
-        {refusal}
-      </HumText>
-    </View>
+    <Notice
+      icon="info"
+      color={colors.textPrimary}
+      iconColor={colors.textSecondary}
+      body={refusal}
+    />
   ) : null;
   const changed =
     !refused &&
@@ -116,6 +107,7 @@ export function RolesSheet({
     <BarButton
       label={roleSheet.save}
       strong
+      link
       align="end"
       disabled={!live || busy || !changed}
       onPress={() => saveEdit(edit)}
@@ -223,7 +215,7 @@ export function RolesSheet({
               </Panel>
             )}
             {person.company_role && edit.from.length > 0 ? (
-              <HumText type="meta" color={colors.textMuted}>
+              <HumText type="body" color={colors.textSecondary}>
                 {roleSheet.companyRoleStillApplies}
               </HumText>
             ) : null}
@@ -258,9 +250,8 @@ const styles = StyleSheet.create({
   },
   body: {
     gap: spacing.xl,
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: screenMargin,
     paddingTop: spacing.lg,
   },
   section: { gap: spacing.sm },
-  note: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm },
 });

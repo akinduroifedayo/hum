@@ -9,37 +9,41 @@ import {
   type SessionView,
   signInLockedUntil,
   siteClock,
-  spokenText,
   withPerson,
 } from "@hum/session";
-import {
-  iconSize,
-  nativeTextStyle,
-  peopleStyle,
-  radius,
-  shadows,
-  spacing,
-} from "@hum/tokens";
+import { spacing } from "@hum/tokens";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Alert, StyleSheet, View } from "react-native";
 import { AgentScreen } from "../agents/AgentScreen";
 import { agentsApi } from "../agents/api.ts";
 import { kindFilter } from "../agents/copy.ts";
 import { filterAgents, type Kind, mayOpenAgent } from "../agents/model.ts";
 import { AgentRowView, AgentsEmpty } from "../agents/ui";
-import { SearchEmpty, Segments, Tag } from "../asset-types/ui";
+import {
+  Fab,
+  SearchEmpty,
+  SectionTitle,
+  Segments,
+  SkeletonRows,
+  Tag,
+} from "../asset-types/ui";
 import type { AuditAccess } from "../audit/ui";
+import { SearchField } from "../auth/ui";
 import { Layer as PageLayer } from "../pms/PmPages";
 import { useBack } from "../shell/back-handler.ts";
+import { SheetScrollView } from "../shell/DetentSheet";
 import { useBottomInset } from "../shell/frame";
-import { Icon } from "../shell/icons";
-import { barShowsTitle, fabSize, largeTextScale } from "../shell/layout.ts";
+import {
+  barShowsTitle,
+  largeTextScale,
+  screenMargin,
+} from "../shell/layout.ts";
 import { PinnedBarScope } from "../shell/pinned-bar";
 import type { Connection } from "../shell/sync.ts";
-import { HumText, LargeTitle, Press, useShell } from "../shell/ui";
+import { HumText, LargeTitle, useShell } from "../shell/ui";
 import { refused } from "../sites/copy.ts";
 import { RETRY_MS, type Reach, sitesStatus } from "../sites/list.ts";
-import { Banner, BarIcon, Snackbar } from "../sites/ui";
+import { Banner, Snackbar } from "../sites/ui";
 import { ListRow, Panel } from "../work-orders/blocks";
 import { AddPersonSheet } from "./AddPersonSheet";
 import { peopleApi } from "./api.ts";
@@ -284,7 +288,8 @@ export function PeopleScreen({
           }
         >
           {(clearance) => (
-            <ScrollView
+            <SheetScrollView
+              obscured={clearance}
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={[
                 styles.body,
@@ -298,12 +303,8 @@ export function PeopleScreen({
               ]}
             >
               {ios || !barShowsTitle(platform, fontScale) ? (
-                <View style={ios ? styles.titleBlock : styles.inset}>
-                  <LargeTitle
-                    text={peopleScreen.title}
-                    kind="record"
-                    margin={ios ? spacing.lg + spacing.unit : spacing.lg}
-                  />
+                <View style={ios ? styles.title : styles.inset}>
+                  <LargeTitle text={peopleScreen.title} kind="record" />
                   {large || !ios ? null : (
                     <HumText type="body" color={colors.textSecondary}>
                       {site.name}
@@ -323,7 +324,12 @@ export function PeopleScreen({
                         ? `${roleMatrixCopy.people} · ${list.view.people.length}`
                         : roleMatrixCopy.people,
                     },
-                    { value: "agents", label: kindFilter.agents },
+                    {
+                      value: "agents",
+                      label: list
+                        ? `${kindFilter.agents} · ${list.view.agents.length}`
+                        : kindFilter.agents,
+                    },
                     { value: "roles", label: roleMatrixCopy.roles },
                   ]}
                   value={tab}
@@ -332,7 +338,7 @@ export function PeopleScreen({
                 />
               </View>
               {tab === "roles" ? (
-                <View style={[styles.filterGroup, !ios && styles.inset]}>
+                <View style={[styles.roles, ios ? null : styles.inset]}>
                   <Filter
                     label={peopleScreen.findPermission}
                     value={permission}
@@ -344,32 +350,31 @@ export function PeopleScreen({
                 <>
                   {(list || (!notice && reach === "asking")) &&
                   (!showAgents || list?.view.agents.length) ? (
-                    <View style={!ios ? styles.inset : null}>
+                    <View style={ios ? null : styles.inset}>
                       {showAgents ? (
                         <Filter
                           value={agentQuery}
                           onChange={setAgentQuery}
                           label={t("mobile.people.findAgent")}
-                          count={list ? agentRows.length : undefined}
+                          found={
+                            list
+                              ? leftOf(agentRows, list.view.agents)
+                              : undefined
+                          }
                         />
                       ) : (
                         <Filter
                           value={query}
                           onChange={setQuery}
-                          count={list ? rows.length : undefined}
+                          found={
+                            list ? leftOf(rows, list.view.people) : undefined
+                          }
                         />
                       )}
                     </View>
                   ) : null}
                   {ios || large ? null : (
-                    <HumText
-                      type="meta"
-                      color={colors.textSecondary}
-                      accessibilityRole="header"
-                      style={[styles.inset, styles.medium]}
-                    >
-                      {site.name}
-                    </HumText>
+                    <SectionTitle title={site.name} style={styles.inset} />
                   )}
                   {list && showAgents ? (
                     agentRows.length > 0 ? (
@@ -388,11 +393,11 @@ export function PeopleScreen({
                         ))}
                       </Panel>
                     ) : list.view.agents.length === 0 ? (
-                      <View style={styles.inset}>
+                      <View style={ios ? null : styles.inset}>
                         <AgentsEmpty />
                       </View>
                     ) : (
-                      <View style={styles.inset}>
+                      <View style={ios ? null : styles.inset}>
                         <SearchEmpty
                           title={peopleScreen.noMatch(agentQuery.trim())}
                           body={null}
@@ -421,7 +426,7 @@ export function PeopleScreen({
                         ))}
                       </Panel>
                     ) : (
-                      <View style={styles.inset}>
+                      <View style={ios ? null : styles.inset}>
                         <SearchEmpty
                           title={peopleScreen.noMatch(query.trim())}
                           body={peopleScreen.searchScope(site.name)}
@@ -433,16 +438,20 @@ export function PeopleScreen({
                       </View>
                     )
                   ) : reach === "asking" ? (
-                    <Skeleton />
+                    <SkeletonRows label={peopleScreen.loading} />
                   ) : null}
                 </>
               )}
-            </ScrollView>
+            </SheetScrollView>
           )}
         </PinnedBarScope>
         {mayAdd && !ios ? (
           <View style={[styles.fabSlot, { bottom: bottomInset + spacing.lg }]}>
-            <AddFab onPress={() => push({ kind: "add" })} />
+            <Fab
+              label={peopleScreen.addPerson}
+              icon="plus"
+              onPress={() => push({ kind: "add" })}
+            />
           </View>
         ) : null}
         {!ios && notice === "load-error" && list ? (
@@ -574,183 +583,50 @@ function Row({
   );
 }
 
+/** How many rows a search left, of how many. */
+function leftOf(left: readonly unknown[], all: readonly unknown[]) {
+  return `${left.length} / ${all.length}`;
+}
+
+/** The search box over a list and, while it holds words, how many rows are left. */
 function Filter({
   label = peopleScreen.filter,
-  count,
+  found,
   value,
   onChange,
 }: {
   label?: string;
-  count?: number;
+  /** `2 / 7`. */
+  found?: string;
   value: string;
   onChange: (v: string) => void;
 }) {
-  const { colors, platform, fontScale } = useShell();
-  const ios = platform === "ios";
-  const large = fontScale >= largeTextScale;
+  const { colors, type } = useShell();
   return (
-    <View style={styles.filterGroup}>
-      {large ? (
-        <HumText type="body" color={colors.textSecondary} accessible={false}>
-          {label}
+    <View style={styles.filter}>
+      <SearchField label={label} value={value} onChangeText={onChange} />
+      {found && value.trim() ? (
+        <HumText
+          type="body"
+          text={type.rowMeta}
+          tabular
+          color={colors.textSecondary}
+          accessibilityLiveRegion="polite"
+        >
+          {found}
         </HumText>
       ) : null}
-      <View
-        style={[
-          styles.filter,
-          {
-            minHeight: peopleStyle.native.filterHeight[platform],
-            borderRadius: ios ? radius.md : radius.pill,
-            backgroundColor: colors.surface,
-            borderColor: ios ? colors.hairline : "transparent",
-          },
-        ]}
-      >
-        <Icon
-          name="people-search"
-          size={iconSize.standard}
-          color={colors.textSecondary}
-        />
-        <TextInput
-          value={value}
-          onChangeText={onChange}
-          placeholder={large ? undefined : label}
-          placeholderTextColor={colors.textMuted}
-          selectionColor={colors.focus}
-          accessibilityLabel={spokenText(label)}
-          autoCapitalize="none"
-          autoCorrect={false}
-          spellCheck={false}
-          returnKeyType="search"
-          style={[
-            styles.filterInput,
-            nativeTextStyle(platform, "body-large"),
-            { color: colors.textPrimary },
-          ]}
-        />
-        {count !== undefined && !large ? (
-          <HumText
-            type="meta"
-            color={colors.textSecondary}
-            style={{ fontVariant: ["tabular-nums"] }}
-          >
-            {count}
-          </HumText>
-        ) : null}
-        {value ? (
-          <BarIcon
-            label={peopleScreen.clearFilter}
-            icon="close"
-            onPress={() => onChange("")}
-          />
-        ) : null}
-      </View>
     </View>
-  );
-}
-
-function Skeleton() {
-  const { colors, scheme } = useShell();
-  const fill = scheme === "dark" ? colors.surfaceElevated : colors.hairline;
-  return (
-    <View
-      accessible
-      accessibilityLabel={spokenText(peopleScreen.loading)}
-      style={styles.skeleton}
-    >
-      {peopleStyle.native.skeleton.widths.map((width, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: fixed placeholder rows
-        <View key={i} style={styles.skeletonRow}>
-          <View style={[styles.skeletonAvatar, { backgroundColor: fill }]} />
-          <View style={styles.skeletonLines}>
-            <View
-              style={[styles.skeletonLine, { width, backgroundColor: fill }]}
-            />
-            <View
-              style={[
-                styles.skeletonLine,
-                { width: width * 0.5, backgroundColor: fill },
-              ]}
-            />
-          </View>
-        </View>
-      ))}
-    </View>
-  );
-}
-
-function AddFab({ onPress }: { onPress: () => void }) {
-  const { colors, scheme } = useShell();
-  return (
-    <Press
-      label={peopleScreen.addPerson}
-      onPress={onPress}
-      style={[
-        styles.fab,
-        {
-          minHeight: fabSize,
-          backgroundColor: colors.ctaPrimaryBg,
-          boxShadow: scheme === "dark" ? undefined : shadows.light.float,
-        },
-      ]}
-    >
-      <Icon
-        name="plus"
-        size={iconSize.large}
-        strokeWidth={peopleStyle.native.fabIconStroke}
-        color={colors.ctaPrimaryFg}
-      />
-      <HumText
-        type="body-large"
-        color={colors.ctaPrimaryFg}
-        style={styles.strong}
-      >
-        {peopleScreen.addPerson}
-      </HumText>
-    </Press>
   );
 }
 
 const styles = StyleSheet.create({
-  strong: { fontWeight: "600" },
-  medium: { fontWeight: "500" },
   states: { flexDirection: "row", flexWrap: "wrap", columnGap: spacing.md },
   body: { gap: spacing.lg, paddingTop: spacing.sm },
-  iosBody: { paddingHorizontal: spacing.lg },
-  inset: { marginHorizontal: spacing.lg },
-  titleBlock: { gap: spacing.unit / 2, paddingHorizontal: spacing.unit },
-  filterGroup: { gap: spacing.unit },
-  filter: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  filterInput: { flex: 1, paddingVertical: spacing.sm },
-  skeleton: {
-    gap: spacing.xl,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
-  },
-  skeletonRow: { flexDirection: "row", alignItems: "center", gap: spacing.lg },
-  skeletonAvatar: {
-    width: peopleStyle.native.avatar.row,
-    height: peopleStyle.native.avatar.row,
-    borderRadius: peopleStyle.native.avatar.row / 2,
-  },
-  skeletonLines: { gap: spacing.sm },
-  skeletonLine: {
-    height: peopleStyle.native.skeleton.lineHeight,
-    borderRadius: radius.sm,
-  },
+  iosBody: { paddingHorizontal: screenMargin },
+  inset: { marginHorizontal: screenMargin },
+  title: { gap: spacing.unit / 2 },
+  filter: { gap: spacing.sm },
+  roles: { gap: spacing.lg },
   fabSlot: { position: "absolute", right: spacing.lg },
-  fab: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingLeft: spacing.lg,
-    paddingRight: spacing.xl,
-    borderRadius: peopleStyle.native.fabRadius,
-  },
 });
