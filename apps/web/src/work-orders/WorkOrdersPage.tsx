@@ -368,7 +368,10 @@ export interface WorkOrdersPageProps {
   documents?: DocumentsApi;
   /** Outside agents' waiting proposals, shown on the record (#572). */
   proposals?: AgentProposalsApi;
-  onProposalCountsChanged?: () => void;
+  /** Requests waiting at this site, as the inbox counts them. */
+  requestsWaiting: number | null;
+  /** A choice here moved a waiting count. */
+  onCountsChanged: () => void;
   /** Ask Hum's checked draft, open in the create form until closed or saved (M5). */
   review?: { draft: AskDraft; saved: () => void; onClose: () => void };
   /** Asks Hum about the open work order. */
@@ -412,7 +415,8 @@ export function WorkOrdersPage({
   onCrews,
   documents,
   proposals,
-  onProposalCountsChanged,
+  requestsWaiting,
+  onCountsChanged,
   review,
   onAsk,
 }: WorkOrdersPageProps) {
@@ -431,6 +435,7 @@ export function WorkOrdersPage({
   );
   const [board, setBoard] = useState<Board>(restored?.board ?? "work_orders");
   const [requestOpening, setRequestOpening] = useState<string | null>(null);
+  const [requestsHere, setRequestsHere] = useState<number | null>(null);
   const [recovery, setRecovery] = useState<{
     week: string;
     started: boolean;
@@ -1315,25 +1320,24 @@ export function WorkOrdersPage({
       </main>
     );
 
-  const boardSwitch = (waiting: number | null, navigation = false) => (
-    <BoardSwitch
-      navigation={navigation}
-      board={board}
-      requests={waiting}
-      workOrders={orders.filter((w) => !isLocked(w.status)).length}
-      showRequests={triages}
-      onBoard={(next) =>
-        leaveRecord(() => {
-          setRequestOpening(null);
-          setBoard(next);
-        })
-      }
-    />
-  );
-
   const boardBar = (
     <header className="work-board-bar">
-      {boardSwitch(null, true)}
+      <BoardSwitch
+        board={board}
+        requests={requestsHere ?? requestsWaiting}
+        workOrders={
+          list.kind === "loading" || view === null
+            ? null
+            : orders.filter((w) => !isLocked(w.status)).length
+        }
+        showRequests={triages}
+        onBoard={(next) =>
+          leaveRecord(() => {
+            setRequestOpening(null);
+            setBoard(next);
+          })
+        }
+      />
       {board === "work_orders" && mayCreate ? (
         <button
           type="button"
@@ -1418,10 +1422,15 @@ export function WorkOrdersPage({
           places={places}
           online={online}
           layout={layout}
+          narrow={recordWidth === "narrow" || recordWidth === "phone"}
           filterRef={filterRef}
           drawer={drawer}
           notify={notify}
-          onDecided={reload}
+          onWaiting={setRequestsHere}
+          onDecided={() => {
+            void reload();
+            onCountsChanged();
+          }}
           onOpenOrder={openFromRequest}
           proposals={
             proposals
@@ -1439,7 +1448,7 @@ export function WorkOrdersPage({
                     orders={orders}
                     notify={notify}
                     onChanged={refresh}
-                    onCountsChanged={onProposalCountsChanged}
+                    onCountsChanged={onCountsChanged}
                     onOpenSource={(s) =>
                       s.kind === "asset"
                         ? onOpenAsset(s.id)
@@ -1594,7 +1603,6 @@ export function WorkOrdersPage({
       search={
         <Search query={query} filterRef={filterRef} onQuery={searchQueue} />
       }
-      boards={boardSwitch(null)}
       skeleton={<QueueSkeleton />}
       filterRef={filterRef}
       tabsAsMenu={recordWidth === "mid"}
@@ -2226,7 +2234,7 @@ export function WorkOrdersPage({
                         options={view}
                         notify={notify}
                         onChanged={() => loadDetail(order.id)}
-                        onCountsChanged={onProposalCountsChanged}
+                        onCountsChanged={onCountsChanged}
                         onOpenSource={(s) =>
                           s.kind === "asset" ? onOpenAsset(s.id) : open(s.id)
                         }

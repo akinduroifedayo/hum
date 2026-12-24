@@ -65,8 +65,6 @@ export const triageCopy = {
   } satisfies Record<RequestState, string>,
   waitingSince: (at: string, ago: string) =>
     t("web.triage-copy.triageCopy.waitingSince", { at, ago }),
-  fromLabel: t("web.triage-copy.triageCopy.fromLabel"),
-  fromPerson: t("web.triage-copy.triageCopy.signedIn"),
   requesterSees: t("web.triage-copy.triageCopy.requesterSees"),
   photo: (n: number) => t("web.triage-copy.triageCopy.photo", { n }),
   openPhoto: (n: number) => t("web.triage-copy.triageCopy.openPhoto", { n }),
@@ -139,6 +137,7 @@ export const triageCopy = {
     rejected: () => t("web.triage-copy.triageCopy.decidedWhat.rejected"),
   },
   decidedNote: t("web.triage-copy.triageCopy.decidedNote"),
+  youTyped: t("web.triage-copy.triageCopy.youTyped"),
   nextRequest: t("web.triage-copy.triageCopy.nextRequest"),
 
   noConnection: t("web.triage-copy.triageCopy.noConnection"),

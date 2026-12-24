@@ -267,6 +267,8 @@ export function drawPage({
       onHome: nothing,
       onOpenAsset: nothing,
       onDowntimeChanged: nothing,
+      requestsWaiting: null,
+      onCountsChanged: nothing,
     }),
     width,
     uses,

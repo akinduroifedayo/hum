@@ -18,6 +18,9 @@ export const requestViewCopy = {
     t("web.requestView.mergedLine", { code, name, time }),
   rejectedLine: (name: string, time: string) =>
     t("web.requestView.rejectedLine", { name, time }),
+  decision: t("web.requestView.decision"),
+  decidedBy: (name: string, time: string) =>
+    t("web.requestView.decidedBy", { name, time }),
   whereItStands: t("web.requestView.whereItStands"),
   nextStep: t("web.requestView.nextStep"),
   nextStepBody: t("web.requestView.nextStepBody"),
@@ -26,7 +29,6 @@ export const requestViewCopy = {
   noOtherOpenWork: t("web.requestView.noOtherOpenWork"),
   whereItWent: t("web.requestView.whereItWent"),
   workOrder: t("web.requestView.workOrder"),
-  openOrder: (code: string) => t("web.requestView.openOrder", { code }),
   alsoOpenOn: (place: string) => t("web.requestView.alsoOpenOn", { place }),
   carryPhotoAndComments: (count: number) =>
     t("web.requestView.carryPhotoAndComments", { count }),

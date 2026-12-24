@@ -71,7 +71,6 @@ export function QueuePane({
   searching,
   clear,
   search,
-  boards,
   skeleton,
   filterRef,
   tabsAsMenu,
@@ -95,7 +94,6 @@ export function QueuePane({
   searching: boolean;
   clear: () => void;
   search: ReactNode;
-  boards: ReactNode;
   skeleton: ReactNode;
   filterRef: RefObject<HTMLInputElement | null>;
   /** The narrowest list has no room for four tabs. */
@@ -207,7 +205,6 @@ export function QueuePane({
       {tools ? (
         <div id={toolsId} className="nq-tools">
           {search}
-          {boards}
           <div className="nq-tool-chips">
             <ChipMenu
               label={priorityChipText(chosen)}

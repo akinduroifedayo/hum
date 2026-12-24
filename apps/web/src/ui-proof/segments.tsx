@@ -1,8 +1,8 @@
 import { t } from "@hum/i18n/web-ui";
 import { mayHere, sampleSession } from "@hum/session";
-import { type ReactElement, type ReactNode, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { ToggleButton, ToggleButtonGroup } from "react-aria-components";
-import { BoardSwitch } from "../requests/TriagePage.tsx";
+import { boardTabs } from "../requests/TriagePage.tsx";
 import { Counter } from "../ui/counter.tsx";
 import {
   SegmentedControl,
@@ -77,16 +77,10 @@ export function counted(word: ReactNode, count: number | null): ReactNode {
   );
 }
 
-type BoardItem = ReactElement<{
-  id: string;
-  "aria-label"?: string;
-  children: [ReactNode, ReactElement | null];
-}>;
-
 /**
  * The Work orders view switcher with the segments the shipped page gives
- * this person: read from the shipped `BoardSwitch` (a pure function), so the
- * count of segments follows `147` and `#174` rather than being written here.
+ * this person: read from the shipped `boardTabs`, so the count of segments
+ * follows `147` and `#174` rather than being written here.
  * `showRequests` defaults to whether the sample person triages, as the
  * shipped page decides it.
  */
@@ -97,22 +91,13 @@ export function BoardSegments({
   showRequests?: boolean;
   workOrders?: number | null;
 }) {
-  const control = BoardSwitch({
-    board: "work_orders",
-    requests: null,
-    workOrders,
-    showRequests,
-    onBoard: () => {},
-  });
-  const segments = control.props.children as BoardItem[];
-  const items = segments.map((segment): Segment => {
-    const [word, count] = segment.props.children;
-    return [
-      String(segment.props.id),
-      count ? counted(word, workOrders) : word,
-      segment.props["aria-label"],
-    ];
-  });
+  const items = boardTabs({ requests: null, workOrders, showRequests }).map(
+    ({ id, label, count, spoken }): Segment => [
+      id,
+      count === null ? label : counted(label, count),
+      spoken,
+    ],
+  );
   return (
     <Segmented
       label={t("web-ui.picks.boards")}

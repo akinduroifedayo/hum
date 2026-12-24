@@ -1,6 +1,5 @@
 import type { RequestPlace } from "@hum/session";
 import type { ReactNode } from "react";
-import { Badge } from "@/badge.tsx";
 import { AssetPicture } from "../locations/AssetPicture.tsx";
 import { requestsCopy as words } from "../requests-copy.ts";
 import { shownPath } from "../requests-model.ts";
@@ -30,7 +29,7 @@ export function Frame({
           <>
             <span className="req-site">{site}</span>
             {showNoAccount ? (
-              <Badge color="outline">{words.noAccount}</Badge>
+              <span className="req-muted">{words.noAccount}</span>
             ) : null}
           </>
         ) : null}
@@ -55,8 +54,8 @@ export function Guard({
 }) {
   return (
     <section className="req-guard" aria-labelledby="req-guard-title">
-      <span className="req-guard-tile" aria-hidden="true">
-        <Icon id={icon} size={24} />
+      <span className="req-guard-icon" aria-hidden="true">
+        <Icon id={icon} size={20} />
       </span>
       <h1 id="req-guard-title" className="req-guard-title">
         {title}
@@ -69,7 +68,7 @@ export function Guard({
       {action ? (
         <button
           type="button"
-          className="hum-btn hum-btn--primary req-guard-action"
+          className="hum-btn hum-btn--primary"
           onClick={action.onClick}
         >
           {action.label}
@@ -91,22 +90,24 @@ export function PlaceCard({
   return (
     <div className="req-place">
       {place.kind === "location" ? (
-        <span className="req-place-tile" aria-hidden="true">
-          <Icon id="pin" size={32} />
+        <span className="req-place-picture" aria-hidden="true">
+          <Icon id="pin" size={24} />
         </span>
       ) : (
-        <AssetPicture
-          src={picture.kind === "photo" ? photoSrc : null}
-          name={place.name}
-          type={
-            picture.kind === "icon"
-              ? { drawing: picture.drawing }
-              : picture.kind === "photo"
-                ? (picture.fallback ?? null)
-                : null
-          }
-          slot="plate"
-        />
+        <span className="req-place-picture">
+          <AssetPicture
+            src={picture.kind === "photo" ? photoSrc : null}
+            name={place.name}
+            type={
+              picture.kind === "icon"
+                ? { drawing: picture.drawing }
+                : picture.kind === "photo"
+                  ? (picture.fallback ?? null)
+                  : null
+            }
+            slot="work"
+          />
+        </span>
       )}
       <div className="req-place-text">
         <span className="req-place-name">{place.name}</span>

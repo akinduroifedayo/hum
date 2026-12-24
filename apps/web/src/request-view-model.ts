@@ -7,6 +7,7 @@ import {
   type SitePerson,
   type SiteRequest,
   siteClock,
+  siteDayTime,
   type WorkOrder,
 } from "@hum/session";
 import { requestViewCopy as words } from "./request-view-copy.ts";
@@ -111,6 +112,17 @@ export function decidedLine(
   return request.state === "approved"
     ? words.approvedLine(code, name, time)
     : words.mergedLine(code, name, time);
+}
+
+/** `By Priya Nair · Tue 23 Dec, 07:52`: who decided and when, beside the state. */
+export function decidedBy(
+  request: Pick<SiteRequest, "decided_by_name" | "decided_at">,
+  timeZone: string,
+): string {
+  return words.decidedBy(
+    request.decided_by_name ?? "—",
+    request.decided_at ? siteDayTime(request.decided_at, timeZone) : "—",
+  );
 }
 
 /**

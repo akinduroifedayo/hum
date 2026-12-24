@@ -892,6 +892,7 @@ describe("links under a finger", () => {
     "asset-types/DefaultPmDialog.tsx": ".at-summary a",
     "asset-types/TypeDialogs.tsx": ".at-summary a",
     "locations/AssetForm.tsx": ".asset-form-problem a",
+    "requests/RequestRecord.tsx": ".rq-photos a",
   };
 
   it("are 44px, or are listed with where the room comes from", () => {
