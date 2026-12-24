@@ -152,7 +152,10 @@ export function SettingsTray({
     const term = query.trim().toLocaleLowerCase();
     for (const item of nav.querySelectorAll<HTMLElement>(".settings-item")) {
       item.hidden =
-        !!term && !item.textContent?.toLocaleLowerCase().includes(term);
+        !!term &&
+        !`${item.textContent} ${item.dataset.find ?? ""}`
+          .toLocaleLowerCase()
+          .includes(term);
     }
   });
   const typeahead = useRef({ text: "", at: 0 });
@@ -169,13 +172,24 @@ export function SettingsTray({
       | "crews",
     onOpen: (() => void) | undefined,
     content: ReactNode,
+    /** More words Find settings answers to; the row itself stays one line. */
+    find?: string,
   ) =>
     current === page ? (
-      <span className="settings-item is-current" aria-current="page">
+      <span
+        className="settings-item is-current"
+        aria-current="page"
+        data-find={find}
+      >
         {content}
       </span>
     ) : (
-      <button type="button" className="settings-item" onClick={onOpen}>
+      <button
+        type="button"
+        className="settings-item"
+        data-find={find}
+        onClick={onOpen}
+      >
         {content}
       </button>
     );
@@ -325,13 +339,9 @@ export function SettingsTray({
               onPriority,
               <>
                 <Icon id="bars" size={iconSize.small} />
-                <span className="settings-item-text">
-                  {priorityCopy.priority}
-                  <span className="settings-item-help">
-                    {priorityCopy.trayHelp}
-                  </span>
-                </span>
+                {priorityCopy.priority}
               </>,
+              priorityCopy.trayHelp,
             )
           : null}
         {onHoldReasons || current === "hold-reasons"
@@ -340,13 +350,9 @@ export function SettingsTray({
               onHoldReasons,
               <>
                 <Icon id="hold" size={iconSize.small} />
-                <span className="settings-item-text">
-                  {holdReasonsCopy.navLabel}
-                  <span className="settings-item-help">
-                    {holdReasonsCopy.navHelper}
-                  </span>
-                </span>
+                {holdReasonsCopy.navLabel}
               </>,
+              holdReasonsCopy.navHelper,
             )
           : null}
         {onCloseOut || current === "close-out"
@@ -355,13 +361,9 @@ export function SettingsTray({
               onCloseOut,
               <>
                 <Icon id="check-circle" size={iconSize.small} />
-                <span className="settings-item-text">
-                  {closeOutSettingsCopy.navLabel}
-                  <span className="settings-item-help">
-                    {closeOutSettingsCopy.navHelper}
-                  </span>
-                </span>
+                {closeOutSettingsCopy.navLabel}
               </>,
+              closeOutSettingsCopy.navHelper,
             )
           : null}
         {onRequestLinks || current === "request-links"
@@ -390,13 +392,9 @@ export function SettingsTray({
               onCrews,
               <>
                 <Icon id="calendar" size={iconSize.small} />
-                <span className="settings-item-text">
-                  {scheduleCopy.crewsAndShifts}
-                  <span className="settings-item-help">
-                    {scheduleCopy.trayHelp}
-                  </span>
-                </span>
+                {scheduleCopy.crewsAndShifts}
               </>,
+              scheduleCopy.trayHelp,
             )
           : null}
         {onPurchasing || current === "purchase-approval-settings"
@@ -524,7 +522,7 @@ function SitePanel({
         </div>
         <div>
           <dt>{sitesCopy.rows.people}</dt>
-          <dd className="is-mono">{site.people}</dd>
+          <dd className="is-number">{site.people}</dd>
         </div>
         <div>
           <dt>{sitesCopy.rows.yourRole}</dt>
@@ -945,7 +943,9 @@ export function SitesPage({
                           </td>
                           <td>
                             <span className="sites-name">
-                              <span className="site-name">{s.name}</span>
+                              <span className="site-name" title={s.name}>
+                                {s.name}
+                              </span>
                               {tag === "current" ? (
                                 <span className="sites-tag is-current">
                                   {sitesCopy.current}
@@ -955,6 +955,15 @@ export function SitesPage({
                                   {sitesCopy.createdToday}
                                 </span>
                               ) : null}
+                            </span>
+                            <span className="sites-narrow">
+                              <span className="sites-zone-narrow">
+                                {timeZoneLabel(
+                                  s.time_zone,
+                                  choices().timeZones,
+                                )}
+                              </span>
+                              <span>{s.currency}</span>
                             </span>
                           </td>
                           <td>

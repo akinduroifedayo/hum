@@ -604,8 +604,8 @@ const hosts: Record<string, Host[]> = {
   "notifications/NotificationList.tsx": [
     own(
       "Notifications page",
-      [cssPaint("notifications.css", ".notif-page", "bg-sheet")],
-      ["bg-sheet"],
+      [pageGround("notifications.css", ".notif-page")],
+      ["bg-ground", "bg-sheet"],
     ),
     own(
       "Notifications panel (elevated in dark, so the skeleton has an inset sheet)",
@@ -622,8 +622,8 @@ const hosts: Record<string, Host[]> = {
   "notifications/NotificationSettingsPage.tsx": [
     own(
       "Notification settings",
-      [cssPaint("notifications.css", ".notif-page", "bg-sheet")],
-      ["bg-sheet"],
+      [pageGround("notifications.css", ".notif-page")],
+      ["bg-ground", "bg-sheet"],
     ),
   ],
   "people/PeoplePage.tsx": [
@@ -904,10 +904,10 @@ const hosts: Record<string, Host[]> = {
     own(
       "Request view",
       [
-        cssPaint("request-view.css", ".rv-page", "bg-sheet"),
+        pageGround("request-view.css", ".rv-page"),
         ["requests/RequestViewPage.tsx", /<div className="rv-page">/],
       ],
-      ["bg-sheet"],
+      ["bg-ground", "bg-sheet"],
     ),
   ],
   "requests/TriagePage.tsx": [
