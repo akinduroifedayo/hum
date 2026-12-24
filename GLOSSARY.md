@@ -538,13 +538,14 @@ Something that happens to a record that notifications, webhooks and automation r
 _Avoid_: Trigger (that word is for PMs and condition triggers)
 
 **Webhook**:
-A message Hum sends to an address an admin set up, when an event they chose happens. It runs as a service account and sends only what that role may see.
+A standing setup by an admin: an address outside Hum and the events to send to it. It runs as a service account and sends only what that role may see. It can be paused, and is switched off after repeated failures. One send is a webhook delivery.
 
-**Delivery**:
+**Webhook delivery**:
 One send of one event to one webhook, with its result. Retries of it share one delivery ID.
+_Avoid_: Delivery on its own (notifications have deliveries too)
 
-**Delivery log**:
-The list of a site's deliveries and their results, kept 30 days, from which an admin can send one again.
+**Webhook delivery log**:
+The list of a site's webhook deliveries and their results, kept 30 days, from which an admin can send one again. Not the notification delivery log, which is kept 90 days.
 
 **Comment**:
 A note a person adds to a record's discussion. It is only ever added, never changes the record, and is never deleted; its author can edit it for a short time or withdraw it.
