@@ -28,6 +28,7 @@ import {
   type RefObject,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -259,6 +260,8 @@ export function TriagePage({
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
+  /** The request on screen, so a late answer can tell. Null once the page is gone. */
+  const onScreen = useRef<string | null>(null);
   const searchRef = filterRef;
   const drawerId = useId();
 
@@ -285,6 +288,13 @@ export function TriagePage({
       ? undefined
       : shown[0]);
   const current = request ?? null;
+  const currentId = current?.id ?? null;
+  useLayoutEffect(() => {
+    onScreen.current = currentId;
+    return () => {
+      onScreen.current = null;
+    };
+  }, [currentId]);
   const suggestion = current ? suggestions[current.id] : null;
   const pending = current?.state === "sent" && !first;
   const panel = openForm(opened, current);
@@ -314,14 +324,26 @@ export function TriagePage({
     });
     sending.current = false;
     setBusy(false);
+    // The answer can come after the person opened another request or left the
+    // page: what is on screen then stays theirs, and the toast names the
+    // request it is about.
+    const moved = onScreen.current !== current.id;
     if (result.ok) {
-      setOpened(null);
       notify(decisionToast(result.value, place), true);
-      setSelected(following?.id ?? null);
+      if (!moved) {
+        setOpened(null);
+        setSelected(following?.id ?? null);
+      }
       onDecided();
       return;
     }
-    if (result.error.error === "request_decided") {
+    if (moved)
+      notify(
+        result.error.error === "not_found"
+          ? words.lateGone(place)
+          : words.lateNotSaved(place),
+      );
+    else if (result.error.error === "request_decided") {
       setOpened(null);
       setFirst(
         result.error.current ?? {

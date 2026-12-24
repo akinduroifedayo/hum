@@ -17,6 +17,7 @@ import {
   decisionToast,
   madeRecord,
   makesRecord,
+  type ProposalAct,
   type ProposalPick,
   refusalOf,
   startUndo,
@@ -145,20 +146,33 @@ export function RecordProposals({
         : was,
     );
 
+  const drop = (id: string) =>
+    setLoad((was) =>
+      was.kind === "loaded"
+        ? { ...was, proposals: was.proposals.filter((p) => p.id !== id) }
+        : was,
+    );
+
   const refused = (
     view: AgentProposalView,
     failure: ProposalFailure,
-    rejecting = false,
+    act: ProposalAct,
     say: (text: string) => void = notify,
   ) => {
-    const refusal = refusalOf(failure, rejecting);
+    const refusal = refusalOf(failure, act);
     if (refusal.kind === "replace") {
       put(refusal.view);
       if (refusal.toast) notify(refusal.toast);
     } else if (refusal.kind === "decided")
       put(withDecided(view, refusal.state, refusal.decided));
     else if (refusal.kind === "toast") say(refusal.text);
-    else if (refusal.toast) notify(refusal.toast);
+    else if (refusal.kind === "barred") {
+      put({ ...view, may_decide: false });
+      notify(refusal.text);
+    } else if (refusal.kind === "gone") {
+      drop(view.id);
+      notify(refusal.text);
+    } else if (refusal.toast) notify(refusal.toast);
     reload();
     changed.current();
     onCountsChanged?.();
@@ -181,7 +195,7 @@ export function RecordProposals({
     setBusy(false);
     if (!result.ok) {
       if (result.error.error === "no_connection") say(offlineLine());
-      else refused(view, result.error, decision.kind === "reject", say);
+      else refused(view, result.error, decision.kind, say);
       return false;
     }
     put(result.value.proposal);
@@ -218,7 +232,7 @@ export function RecordProposals({
         load.kind === "loaded"
           ? load.proposals.find((p) => p.id === u.id)
           : undefined;
-      if (view) refused(view, result.error);
+      if (view) refused(view, result.error, "undo");
     }
   };
 

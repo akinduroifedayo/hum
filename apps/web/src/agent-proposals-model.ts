@@ -420,12 +420,18 @@ export type Refusal =
       decided: AgentProposalDecided;
     }
   | { kind: "reload"; toast: string | null }
+  // The person may not decide it any more, or it isn't here any more. The
+  // answer itself says so: a new read of either can be refused too.
+  | { kind: "barred"; text: string }
+  | { kind: "gone"; text: string }
   | { kind: "toast"; text: string };
 
-/** `rejecting` when the decision was Reject, whose dialog stays open. */
+/** What the person asked for when Hum refused. Reject's dialog stays open. */
+export type ProposalAct = "confirm" | "reject" | "undo";
+
 export function refusalOf(
   failure: ProposalFailure,
-  rejecting = false,
+  act: ProposalAct = "confirm",
 ): Refusal {
   switch (failure.error) {
     case "proposal_changed":
@@ -461,8 +467,11 @@ export function refusalOf(
         decided: failure.decided,
       };
     case "role_refused":
+      if (act !== "undo") return { kind: "barred", text: copy.roleRefused };
+      return { kind: "reload", toast: conflictsCopy.tooLateToUndo };
     case "not_found":
-      return { kind: "reload", toast: null };
+      if (act !== "undo") return { kind: "gone", text: copy.gone };
+      return { kind: "reload", toast: conflictsCopy.tooLateToUndo };
     case "undo_too_late":
     case "undo_unavailable":
       return { kind: "reload", toast: conflictsCopy.tooLateToUndo };
@@ -478,7 +487,7 @@ export function refusalOf(
     default:
       return {
         kind: "toast",
-        text: rejecting ? copy.rejectFailed : conflictsCopy.failed,
+        text: act === "reject" ? copy.rejectFailed : conflictsCopy.failed,
       };
   }
 }

@@ -465,6 +465,10 @@ export const web = {
     "Use 500 characters or fewer.",
   "web.agent-proposals-copy.proposalsCopy.rejectFailed":
     "Hum couldn’t reject this proposal. Your reason is still here. Try again.",
+  "web.agent-proposals-copy.proposalsCopy.roleRefused":
+    "Your roles here changed, so nothing was saved.",
+  "web.agent-proposals-copy.proposalsCopy.gone":
+    "This proposal isn’t here any more, so nothing was saved.",
   "web.agent-proposals-copy.proposalsCopy.keepProposal": "Keep proposal",
   "web.agent-proposals-copy.proposalsCopy.rejectProposal": "Reject proposal",
   "web.agent-proposals-copy.proposalsCopy.emptyTitle": "Nothing to review",
@@ -4371,6 +4375,10 @@ export const web = {
   "web.triage-copy.triageCopy.retired":
     "The asset is Retired, so it can’t take new work. Reject or merge instead.",
   "web.triage-copy.triageCopy.failed": "Hum couldn’t save that. Try again.",
+  "web.triage-copy.triageCopy.lateNotSaved":
+    "Hum didn’t save your choice on the {place} request. If it’s still waiting, try again.",
+  "web.triage-copy.triageCopy.lateGone":
+    "The {place} request isn’t at this site any more, so your choice wasn’t saved.",
   "web.triage-copy.triageCopy.railAsset": "Asset",
   "web.triage-copy.triageCopy.railPlace": "Place",
   "web.triage-copy.triageCopy.railOpenWork": "Open work on this asset",
