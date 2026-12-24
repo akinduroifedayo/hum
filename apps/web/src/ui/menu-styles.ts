@@ -27,7 +27,8 @@ export const MENU_ITEMS_CONTAINER =
   "m-0 flex w-full list-none flex-col gap-0.5 p-0 outline-none";
 
 export const MENU_ITEM = [
-  "box-border flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-start",
+  // A list that scrolls keeps each row as tall as its words.
+  "box-border flex min-h-8 w-full shrink-0 cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-start",
   "font-sans text-body text-text-primary no-underline outline-none",
   "ui-disabled",
 ].join(" ");

@@ -10,6 +10,7 @@ import {
   type Scheme,
   themeForScheme,
 } from "@hum/tokens";
+import { authorColor } from "../src/charts/author-color.ts";
 import * as plot from "../src/charts/plot.ts";
 import * as comparisonCopy from "../src/pm-compliance/comparison-copy.ts";
 import * as copy from "../src/pm-compliance/copy.ts";
@@ -103,6 +104,7 @@ function draw(
       ...overviewCopy,
       ...reportModel,
       ...constants,
+      authorColor,
       useShell: () => ({ ...shell, type: phoneType[platform] }),
       HumText: ({ text, style, ...rest }: Record<string, unknown>) =>
         h("HumText", { ...rest, style: [text, style] }),

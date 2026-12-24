@@ -709,59 +709,22 @@
   padding: 0 0 var(--space-sm);
 }
 .add-roles-title {
-  font-weight: 500;
+  font: 600 13px / 18px var(--font-sans);
 }
 .add-roles-aside {
   color: var(--text-muted);
   font-size: var(--helper-size);
 }
-.add-roles-grid {
-  display: grid;
-  grid-template-columns: var(--people-pair-columns);
-  border-top: var(--hairline-width) solid var(--border-hairline);
-}
 .add-role {
-  display: flex;
-  align-items: center;
-  gap: var(--space-md);
   min-height: var(--role-choice-height);
-  box-sizing: border-box;
-  padding: var(--compact-space) var(--space-md) var(--compact-space) 0;
-  border-bottom: var(--hairline-width) solid var(--border-hairline);
-  cursor: pointer;
 }
 .add-role-text {
   display: grid;
-}
-/* A tick box's or radio's own field fills the row, so the whole row takes
-   the click. */
-.add-roles-group,
-.add-roles-group > div {
-  gap: 0;
-}
-.add-role > div {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.add-role-name {
-  font-weight: 600;
 }
 .add-role-summary {
   color: var(--text-secondary);
   font-size: var(--helper-size);
   line-height: var(--helper-line-height);
-}
-/* Requester's own row, then the hairline before the member roles (#287). */
-.add-roles-solo {
-  padding-bottom: var(--space-sm);
-  border-top: var(--hairline-width) solid var(--border-hairline);
-}
-.add-roles-solo .add-role {
-  padding-right: 0;
-  border-bottom: 0;
-}
-.add-roles-solo + .add-roles-grid {
-  padding-top: var(--space-sm);
 }
 .add-roles-notice {
   margin: 0;

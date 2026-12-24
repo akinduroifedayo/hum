@@ -38,7 +38,7 @@ describe("the fade under a location's add button (A2)", () => {
     assert.deepEqual(addFadeOf(location), {
       bottom: barHeight,
       height: 96,
-      listEnd: barHeight + 88,
+      listEnd: 88,
     });
   });
 
@@ -60,7 +60,7 @@ describe("the fade under a location's add button (A2)", () => {
     assert.match(shell, /const assetsBottom =\s*addFade\?\.listEnd \?\?/);
     assert.match(
       shell,
-      /styles\.androidFab, \{ bottom: fabBottom \}\]\}>\s*\{add\.icon === "flag" \|\| add\.request \? \(\s*<ExtendedFab/,
+      /styles\.androidFab, \{ bottom: fabBottom \}\]\}>\s*\{floatingAdd\.icon === "flag" \|\| floatingAdd\.request \? \(\s*<ExtendedFab/,
     );
     assert.match(shell, /extendedFab: \{ height: fabSize,/);
   });

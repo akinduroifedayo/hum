@@ -213,8 +213,7 @@
   color: var(--text-primary);
 }
 .cost-row,
-.co-time-row,
-.lst-copies-row {
+.co-time-row {
   font-variant-numeric: tabular-nums;
 }
 .part-vendors-column-heads {
@@ -443,7 +442,6 @@
 .asset-section-title,
 .doc-section-head,
 .meter-actions,
-.lst-modal-foot,
 .wo-plan-head,
 .co-actions,
 .co-part-actions {
@@ -457,7 +455,6 @@
 .wo-plan,
 .wo-media,
 .wo-upload,
-.doc-page-body .doc-section,
 .pm-contents-panel .pm-card {
   scroll-margin-block-start: 18px;
 }
@@ -466,13 +463,9 @@
 .asset-section .asset-section-title h2,
 .wo-record-left h2,
 .co-section h2,
-.pm-contents-head h2,
-.doc-page-title {
+.pm-contents-head h2 {
   font-weight: 620;
   line-height: 1.4;
-}
-.doc-page-title {
-  letter-spacing: -0.02em;
 }
 .pm-row-open .pm-row-title,
 .dpm-row-title,
@@ -484,7 +477,6 @@
 }
 .pm-body .pm-section-empty,
 .at-body .at-section-note,
-.doc-page-body .doc-muted,
 .co-panel .co-muted,
 .pm-row-open .pm-row-notes {
   line-height: 1.5;
@@ -501,16 +493,13 @@
 .doc-trail {
   padding-block: 14px;
 }
-.doc-page-head .doc-page-actions,
-.asset-section-title .meter-actions,
-.lst-modal-foot {
+.asset-section-title .meter-actions {
   align-items: center;
   gap: 8px;
 }
 .doc-group .doc-row,
 .cost-row,
 .co-part-row,
-.lst-copies-row,
 .dpm-row,
 .at-row-field {
   padding-block: 12px;
@@ -524,14 +513,12 @@
 .meter-input-head,
 .wo-upload,
 .wo-recording,
-.cost-day-head,
-.lst-note {
+.cost-day-head {
   font-variant-numeric: tabular-nums;
 }
 .wo-record-left .wo-media,
 .doc-row .doc-title,
 .wo-recording .wo-recording-name,
-.lst-rail .lst-note,
 .plate-drop-body,
 .flg-body .flg-muted {
   overflow-wrap: anywhere;
@@ -539,7 +526,6 @@
 .asset-form-grid,
 .sch-form,
 .parts-form,
-.doc-note-form,
 .wo-hold-add-form,
 .site-form,
 .labour-form,
@@ -549,25 +535,16 @@
 .lbl-card-head,
 .plate-card .plate-card-title,
 .flg-body h2,
-.lst-rail h2,
-.doc-page-head .doc-page-title,
 .at-dialog .at-dialog-title {
   line-height: 1.3;
 }
 .lbl-card-head,
-.plate-card .plate-card-title,
-.doc-page-head .doc-page-title {
+.plate-card .plate-card-title {
   letter-spacing: -0.02em;
 }
-.lst-modal-body .lst-size-row,
-.lst-group,
 .plate-card-actions,
 .flg-body .flg-actions {
   gap: 8px;
-}
-.lst-rail .lst-group,
-.lst-modal-body .lst-copies-row {
-  font-size: 14px;
 }
 :is(
     .parts-field,
@@ -642,8 +619,6 @@
 :is(
     .at-dialog-foot,
     .parts-dialog-actions,
-    .doc-dialog-actions,
-    .lst-modal-foot,
     .add-foot,
     .co-actions,
     .notif-settings-actions
@@ -652,23 +627,14 @@
   min-height: 36px;
 }
 @media (min-width: 768px) {
-  :is(
-    .at-dialog,
-    .parts-dialog,
-    .doc-dialog,
-    .lst-modal,
-    .wk-dialog,
-    .mail-dialog
-  ) {
+  :is(.at-dialog, .parts-dialog, .wk-dialog, .mail-dialog) {
     border-radius: 15px;
   }
   .at-dialog:has(.asset-form, .sch-form, .labour-form, .dpm-form),
   .at-dialog.wo-compose {
     width: min(640px, calc(100vw - 40px));
   }
-  .at-dialog-foot,
-  .doc-dialog-actions,
-  .lst-modal-foot {
+  .at-dialog-foot {
     padding-block: 16px;
   }
 }
@@ -1134,8 +1100,7 @@
 
 .purchase-approval-settings :is(input, select),
 .parts-dialog .parts-field input,
-.cost-form-columns input,
-.lst-stepper {
+.cost-form-columns input {
   font-variant-numeric: tabular-nums;
 }
 .parts-dialog .parts-form {
@@ -1162,17 +1127,11 @@
 .dlog-ledger .dlog-person-ref {
   overflow-wrap: anywhere;
 }
-.tsp-rows .tsp-row,
-.lst-rows .lst-row {
+.tsp-rows .tsp-row {
   min-height: 44px;
 }
-.lst-row .lst-row-name,
 .lbl-code .loc-code {
   overflow-wrap: anywhere;
-}
-.lst-modal-foot .lst-total {
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
 }
 .lbl-code .lbl-code-actions {
   gap: 8px;
@@ -1228,8 +1187,7 @@
   .loc-move .loc-move-actions,
   .parts-dialog .parts-dialog-actions,
   .wk-dialog-actions,
-  .wk-row-actions,
-  .lst-modal-foot {
+  .wk-row-actions {
     flex-wrap: wrap;
   }
   .wo-hold-panel .wo-hold-duration {
@@ -1253,7 +1211,6 @@
   .lbl-code-actions .hum-btn {
     min-height: 44px;
   }
-  .lst-row .lst-row-text,
   .wk-draft-row .wk-figures {
     min-width: 0;
     overflow-wrap: anywhere;

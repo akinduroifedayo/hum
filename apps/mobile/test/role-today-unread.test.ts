@@ -1,18 +1,15 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { describe, it, type TestContext } from "node:test";
-import {
-  labelToken,
-  type Session,
-  siteRequestOf,
-  spokenParts,
-} from "@hum/session";
+import { t } from "@hum/i18n/mobile";
+import { labelToken, type Session, siteRequestOf } from "@hum/session";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
+import * as tokens from "@hum/tokens";
 import { roleTodayOf } from "../src/home/role-today.ts";
 import { queuedRequests } from "../src/requests/offline.ts";
 import { requestUpdates } from "../src/requests/unread.ts";
-import { metaLine, metaStacks } from "../src/work-orders/model.ts";
+import { unbroken } from "../src/work-orders/model.ts";
 import { type Drawn, mount, type World } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
@@ -124,17 +121,15 @@ function home(platform: World["platform"] = "ios", fontScale = 1) {
     {
       useShell: () => ({
         colors: new Proxy({}, { get: (_, name) => String(name) }),
+        type: tokens.phoneType[platform],
         platform,
         fontScale,
         scheme: "light",
       }),
-      Children: { toArray: (children: unknown) => children },
+      t,
+      unbroken,
       pending: () => false,
-      metaLine,
-      metaStacks,
-      spokenParts,
     },
-    ["requests/MyRequests.tsx", "work-orders/MetaLine.tsx"],
   );
   return {
     opened,
@@ -158,9 +153,9 @@ const rowOf = (drawn: Drawn, description: string): Part => {
 };
 const inside = (drawn: Drawn, row: Part) =>
   drawn.parts.filter((p) => p !== row && p.path.startsWith(row.path));
-const isDot = (p: Part) =>
-  typeof p.type === "function" && p.type.name === "UnreadDot";
-const dotsIn = (drawn: Drawn, row: Part) => inside(drawn, row).filter(isDot);
+const isMark = (p: Part) =>
+  p.type === "HumText" && p.props.children === "New update";
+const marksIn = (drawn: Drawn, row: Part) => inside(drawn, row).filter(isMark);
 
 describe("unread updates on a Requester's Home", () => {
   it("marks and announces only the request with an unread update", (t) => {
@@ -168,44 +163,34 @@ describe("unread updates on a Requester's Home", () => {
     const drawn = home().show(homeRequests(store, unreadIn(store)));
     const unread = rowOf(drawn, "Leak by the door");
     const read = rowOf(drawn, "Light flickers");
-    assert.equal(dotsIn(drawn, unread).length, 1);
+    assert.equal(marksIn(drawn, unread).length, 1);
     assert.equal(
       unread.props.label,
-      "Leak by the door. Approved · Wed 2 Dec. Unread update",
+      "Leak by the door. Approved · Wed 2 Dec. New update",
     );
-    assert.equal(dotsIn(drawn, read).length, 0);
+    assert.equal(marksIn(drawn, read).length, 0);
     assert.equal(read.props.label, "Light flickers. Sent · Thu 3 Dec");
   });
 
   for (const platform of ["ios", "android"] as const)
     for (const fontScale of [1, 2])
-      it(`${platform} at ${fontScale}x text: an ink dot between the words and the chevron`, (t) => {
+      it(`${platform} at ${fontScale}x text: words on a line of their own, inside the row`, (t) => {
         const store = phone(t);
         const drawn = home(platform, fontScale).show(
           homeRequests(store, unreadIn(store)),
         );
         const row = rowOf(drawn, "Leak by the door");
         const parts = inside(drawn, row);
-        const [dot] = dotsIn(drawn, row);
-        assert.ok(dot);
-        const ink = parts.find((p) => p.node === dot.node && p !== dot);
-        assert.ok(
-          [ink?.props.style]
-            .flat()
-            .some(
-              (s) =>
-                (s as { backgroundColor?: string })?.backgroundColor ===
-                "textPrimary",
-            ),
-        );
-        const chevron = parts.find((p) => p.type === "Icon");
-        assert.ok(chevron);
-        const at = frame(dot.node);
+        const [mark] = marksIn(drawn, row);
+        assert.ok(mark);
+        assert.equal(mark.props.color, "textPrimary");
+        const at = frame(mark.node);
         assert.ok(at.width > 0 && at.height > 0);
-        assert.ok(at.x + at.width <= frame(chevron.node).x);
+        const edge = frame(row.node);
         for (const words of parts.filter((p) => p.type === "HumText")) {
           const text = frame(words.node);
-          assert.ok(text.x + text.width <= at.x);
+          assert.ok(text.x + text.width <= edge.x + edge.width);
+          if (words !== mark) assert.ok(text.y + text.height <= at.y + 1);
         }
       });
 
@@ -221,8 +206,8 @@ describe("unread updates on a Requester's Home", () => {
 
     const after = show(homeRequests(store, new Set()));
     const row = rowOf(after, "Leak by the door");
-    assert.equal(dotsIn(after, row).length, 0);
-    assert.doesNotMatch(String(row.props.label), /Unread/);
+    assert.equal(marksIn(after, row).length, 0);
+    assert.doesNotMatch(String(row.props.label), /New update/);
   });
 
   it("never marks a request still waiting to send", (t) => {
@@ -241,7 +226,7 @@ describe("unread updates on a Requester's Home", () => {
     const section = homeRequests(store, new Set([...unread, record_id]));
     assert.equal(section.unread, 1);
     const drawn = home().show(section);
-    assert.equal(drawn.parts.filter(isDot).length, 1);
+    assert.equal(drawn.parts.filter(isMark).length, 1);
     assert.ok(
       drawn.parts.every(
         (p) => !String(p.props.label).includes("The guard is loose"),

@@ -112,6 +112,22 @@ describe("arranging Home", () => {
     assert.equal(arrange.state().editing, null);
   });
 
+  it("tells Home how an edit ended until the next one starts", async () => {
+    const { server, arrange } = await open();
+    arrange.start();
+    arrange.move(B, "earlier");
+    server.refuseWith("database_unavailable");
+    assert.equal(await arrange.save(), false);
+    assert.equal(arrange.state().ended, null);
+    server.refuseWith(null);
+    assert.equal(await arrange.save(), true);
+    assert.equal(arrange.state().ended, "saved");
+    arrange.start();
+    assert.equal(arrange.state().ended, null);
+    assert.equal(await arrange.discard(), true);
+    assert.equal(arrange.state().ended, "discarded");
+  });
+
   it("sends nothing for a move past the end or a size it already has", async () => {
     const { server, arrange } = await open();
     arrange.start();
@@ -203,6 +219,7 @@ describe("arranging Home", () => {
         status: "lost",
         saved: null,
         editing: null,
+        ended: null,
       });
       assert.deepEqual(lost, told);
     }

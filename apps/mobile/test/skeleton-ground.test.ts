@@ -268,7 +268,7 @@ const handDrawn: {
     // Today's first-sync groups, on the PhoneShell page ground.
     file: "work-orders/TodayScreen.tsx",
     name: "Today loading groups",
-    fill: /height,\s*backgroundColor: ([^,]+),\s*borderColor/,
+    fill: /height,\s*backgroundColor: ([^}]+?) \}/,
     ground: () => ["canvas"],
   },
   {

@@ -22,7 +22,8 @@ import { useShell } from "./ui";
 /**
  * Every phone pinned action bar is a PinnedActionBar inside a PinnedBarScope,
  * so the page scrolls under the bar and its last row still clears it
- * (DESIGN.md *Phone pinned action bar* and *Phones*, #382).
+ * (DESIGN.md *Phone pinned action bar* and *Phones*, #382). Home's `Save` is
+ * the one outside a scope: it is over the tabs, so the shell docks it.
  */
 const BarScope = createContext({ keyboard: false });
 
@@ -101,10 +102,13 @@ export function PinnedBarScope({
  */
 export function PinnedActionBar({
   style,
+  inset,
   children,
 }: {
   /** The content's layout: a column with an 8pt gap unless set. */
   style?: StyleProp<ViewStyle>;
+  /** What the bar's end lies under, where that isn't the home indicator. */
+  inset?: number | undefined;
   children: ReactNode;
 }) {
   const { colors } = useShell();
@@ -117,7 +121,8 @@ export function PinnedActionBar({
         {
           backgroundColor: colors.surface,
           borderTopColor: colors.hairline,
-          paddingBottom: (keyboard ? 0 : bottomInset) + pinnedBar.paddingBottom,
+          paddingBottom:
+            (keyboard ? 0 : (inset ?? bottomInset)) + pinnedBar.paddingBottom,
         },
       ]}
     >
