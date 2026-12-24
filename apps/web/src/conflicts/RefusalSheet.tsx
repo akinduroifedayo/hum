@@ -111,7 +111,7 @@ export function RefusalSheet({
     if (kind === "date" && text !== "" && !isAssetDate(text)) return null;
     return correctedValue(table_name, field, text);
   };
-  const { problems, leave, askAll } = useFieldCheck(
+  const { problems, askAll } = useFieldCheck(
     Object.fromEntries(
       Object.entries(edit ?? {}).flatMap(([field, text]) =>
         correctedTo(field, text)
@@ -257,7 +257,6 @@ export function RefusalSheet({
                       value={text}
                       disabled={busy}
                       onChange={change}
-                      onBlur={(event) => leave(field, event, text)}
                     />
                   )
                 }

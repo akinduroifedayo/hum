@@ -1162,12 +1162,11 @@ function ClashSheet({
     c.field,
     kind === "location" ? parentOf(text) : text,
   );
-  const { problems, leave, askAll } = useFieldCheck({
+  const { problems, askAll } = useFieldCheck({
     value: corrected ? undefined : copy.correctedProblem,
   });
   const save = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (busy) return;
     if (!corrected) {
       flushSync(askAll);
       focusFirstWrong(event.currentTarget);
@@ -1331,7 +1330,6 @@ function ClashSheet({
                     value={text}
                     disabled={busy}
                     onChange={(e) => setText(e.target.value)}
-                    onBlur={(e) => leave("value", e, text)}
                   />
                 )
               }

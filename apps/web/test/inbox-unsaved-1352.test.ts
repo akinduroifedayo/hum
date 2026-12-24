@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, describe, it } from "node:test";
+import { t } from "@hum/i18n/session";
 import type { AgentProposalView, SiteRequest } from "@hum/session";
-import { buildTree } from "@hum/session";
+import { buildTree, conflictFieldLabel } from "@hum/session";
 import { parseConflictsView } from "../src/conflicts-api.ts";
 import { conflictsCopy as copy } from "../src/conflicts-copy.ts";
 import { triageCopy } from "../src/triage-copy.ts";
@@ -15,6 +16,15 @@ import {
   type Props,
   unmountAll,
 } from "./drive-component.ts";
+import {
+  field,
+  leave,
+  open,
+  pressed,
+  problem,
+  send,
+  type,
+} from "./drive-form.ts";
 
 // A choice Hum didn't take stays open: what the person typed is still there,
 // and the reason sits on the item instead of in a toast that leaves (#1352).
@@ -33,18 +43,6 @@ const SITE = "6f1c2a52-0d0e-4b65-9a57-1f0d7c3b9a01";
 const ME = "11111111-2222-4333-8444-555555555555";
 const noop = () => {};
 const never = () => new Promise(noop);
-/** The event of a pressed button, or of the form it sends. */
-const press = () => {
-  const by = {
-    ownerDocument: { activeElement: null },
-    contains: () => false,
-    querySelector: () => null,
-    querySelectorAll: () => [],
-    isConnected: false,
-  };
-  return { preventDefault: noop, currentTarget: by, target: by };
-};
-
 const page = globalThis as {
   CSS?: unknown;
   document?: unknown;
@@ -209,7 +207,7 @@ for (const [why, answer, says] of [
       one(form.tree(), "input").props.onChange({
         target: { value: "Pump Room 2" },
       });
-      one(form.tree(), "form").props.onSubmit(press());
+      one(form.tree(), "form").props.onSubmit(pressed());
       await settle();
       assert.equal(sent.length, 1);
       assert.equal(sheet().props.correcting, true);
@@ -241,7 +239,7 @@ for (const [why, answer, says] of [
       });
       const sheet = () => one(mounted.tree(), "ReviewSheet");
       const body = mount(sheet().type, sheet().props);
-      button(body.tree(), copy.rejectWithReason).props.onClick(press());
+      button(body.tree(), copy.rejectWithReason).props.onClick(pressed());
       const dialog = one(body.tree(), "RejectDialog");
       await rejectKeepsReason(dialog, () => {
         body.update(sheet().props);
@@ -267,7 +265,7 @@ async function rejectKeepsReason(dialog: Drawn, next: () => Props) {
   reasonField(shown.tree()).props.onChange({
     target: { value: "Wrong machine" },
   });
-  one(shown.tree(), "Modal").props.onSubmit(press());
+  one(shown.tree(), "Modal").props.onSubmit(pressed());
   await settle();
   shown.update({ ...next(), onClose });
   assert.equal(closed, false);
@@ -383,9 +381,9 @@ describe("an agent proposal Hum couldn't save", () => {
   it("keeps an edited value typed after Save and confirm", async () => {
     const { asked, toasts, block, props } = await open();
     const { proposalsCopy } = await import("../src/agent-proposals-copy.ts");
-    button(block.tree(), proposalsCopy.edit).props.onClick(press());
+    button(block.tree(), proposalsCopy.edit).props.onClick(pressed());
     one(block.tree(), "FieldControl").props.onChange("2026-12-10");
-    button(block.tree(), proposalsCopy.saveAndConfirm).props.onClick(press());
+    button(block.tree(), proposalsCopy.saveAndConfirm).props.onClick(pressed());
     await settle();
     block.update(props());
     assert.equal(asked.length, 1);
@@ -398,7 +396,7 @@ describe("an agent proposal Hum couldn't save", () => {
   it("keeps Reject open with its reason", async () => {
     const { asked, toasts, block, props } = await open();
     const { proposalsCopy } = await import("../src/agent-proposals-copy.ts");
-    button(block.tree(), proposalsCopy.reject).props.onClick(press());
+    button(block.tree(), proposalsCopy.reject).props.onClick(pressed());
     await rejectKeepsReason(one(block.tree(), "RejectProposalDialog"), () => {
       block.update(props());
       return one(block.tree(), "RejectProposalDialog").props;
@@ -410,7 +408,7 @@ describe("an agent proposal Hum couldn't save", () => {
   it("says a rejection the server didn't take wasn't saved", async () => {
     const { toasts, block, props } = await open("internal");
     const { proposalsCopy } = await import("../src/agent-proposals-copy.ts");
-    button(block.tree(), proposalsCopy.reject).props.onClick(press());
+    button(block.tree(), proposalsCopy.reject).props.onClick(pressed());
     await rejectKeepsReason(one(block.tree(), "RejectProposalDialog"), () => {
       block.update(props());
       return one(block.tree(), "RejectProposalDialog").props;
@@ -422,7 +420,7 @@ describe("an agent proposal Hum couldn't save", () => {
   it("says why in the open form when the connection drops first", async () => {
     const { asked, block, props, goOffline } = await open();
     const { proposalsCopy } = await import("../src/agent-proposals-copy.ts");
-    button(block.tree(), proposalsCopy.reject).props.onClick(press());
+    button(block.tree(), proposalsCopy.reject).props.onClick(pressed());
     goOffline();
     await rejectKeepsReason(one(block.tree(), "RejectProposalDialog"), () => {
       block.update(props());
@@ -454,7 +452,7 @@ describe("an agent proposal Hum couldn't save", () => {
     it(`closes the form and says why once the person may not decide, ${what}`, async () => {
       const { block, props } = await open("role_refused", after);
       const { proposalsCopy } = await import("../src/agent-proposals-copy.ts");
-      button(block.tree(), proposalsCopy.reject).props.onClick(press());
+      button(block.tree(), proposalsCopy.reject).props.onClick(pressed());
       const dialog = one(block.tree(), "RejectProposalDialog").props;
       assert.equal(await dialog.onReject("Wrong machine"), false);
       await settle();
@@ -475,7 +473,7 @@ describe("an agent proposal Hum couldn't save", () => {
   it("takes a proposal that's gone off the list, and says it wasn't rejected", async () => {
     const { toasts, mounted, block } = await open("not_found", null);
     const { proposalsCopy } = await import("../src/agent-proposals-copy.ts");
-    button(block.tree(), proposalsCopy.reject).props.onClick(press());
+    button(block.tree(), proposalsCopy.reject).props.onClick(pressed());
     const dialog = one(block.tree(), "RejectProposalDialog").props;
     assert.equal(await dialog.onReject("Wrong machine"), false);
     await settle();
@@ -560,7 +558,7 @@ describe("an agent proposal answered late", () => {
     const props = () => one(mounted.tree(), "ProposalBlock").props;
     assert.equal(props().view.id, proposal.id);
     const block = mount(one(mounted.tree(), "ProposalBlock").type, props());
-    button(block.tree(), proposalsCopy.confirm).props.onClick(press());
+    button(block.tree(), proposalsCopy.confirm).props.onClick(pressed());
     return {
       proposalsCopy,
       toasts,
@@ -571,7 +569,7 @@ describe("an agent proposal answered late", () => {
       openOther: async () => {
         elements(mounted.tree())
           .find((e) => e.props["data-row-id"] === other.id)
-          ?.props.onClick(press());
+          ?.props.onClick(pressed());
         await drain();
       },
       stopReading: () => {
@@ -645,7 +643,7 @@ describe("an agent proposal answered late", () => {
     const release = holdReads();
     elements(mounted.tree())
       .find((e) => e.props["data-row-id"] === proposal.id)
-      ?.props.onClick(press());
+      ?.props.onClick(pressed());
     mounted.tree();
     // The refusal reads the proposal again while it is still loading.
     await land(refusal("work_order_locked"));
@@ -726,7 +724,7 @@ describe("an agent proposal on its record's page", () => {
     await settle();
     const props = () => one(mounted.tree(), "ProposalBlock").props;
     const block = mount(one(mounted.tree(), "ProposalBlock").type, props());
-    button(block.tree(), proposalsCopy.reject).props.onClick(press());
+    button(block.tree(), proposalsCopy.reject).props.onClick(pressed());
     mounted.update({ ...page, online });
     block.update(props());
     const dialog = one(block.tree(), "RejectProposalDialog");
@@ -1055,4 +1053,399 @@ describe("a request's choice Hum couldn't save", () => {
       assert.equal(sheet.problem, null);
     });
   }
+});
+
+/** The buttons that show they are working, by their words. */
+const working = (tree: unknown) =>
+  elements(tree)
+    .filter((e) => e.type === "button" && e.props["aria-busy"])
+    .map((e) => [e.props.children].flat(9).filter((w) => typeof w === "string"))
+    .map((words) => words.join("").trim());
+/** Every button of the form that still answers a press. */
+const pressable = (tree: unknown) =>
+  elements(tree).filter(
+    (e) =>
+      e.type === "button" &&
+      /hum-btn/.test(e.props.className) &&
+      !e.props.disabled,
+  );
+
+describe("a clash's form while its choice is sent (#1360)", () => {
+  const name = conflictFieldLabel("location", "name");
+  /** The inbox, whose sends never get an answer, and its clash. */
+  function clash() {
+    const sent: unknown[] = [];
+    const shown = { ...view, review: [late] };
+    const { mounted } = inbox(null, {
+      conflicts: {
+        load: { kind: "loaded", view: shown, at: 0 },
+        view: shown,
+        reload: noop,
+        send: (change: unknown) => {
+          sent.push(change);
+          return never();
+        },
+        holdUndo: never,
+      },
+    });
+    const props = () => one(mounted.tree(), "ClashSheet").props;
+    const sheet = mount(one(mounted.tree(), "ClashSheet").type, props());
+    const tree = () => {
+      sheet.update(props());
+      return sheet.tree();
+    };
+    return { sent, props, sheet: { ...sheet, tree } };
+  }
+
+  it("stays there, locked, with one button working", () => {
+    const { sent, props, sheet } = clash();
+    props().setCorrecting(true);
+    type(sheet, name, "Pump Room 2");
+    send(sheet);
+    assert.equal(props().correcting, true);
+    assert.equal(field(sheet.tree(), name).props.value, "Pump Room 2");
+    assert.deepEqual(open(sheet.tree()), []);
+    assert.deepEqual(pressable(sheet.tree()), []);
+    assert.deepEqual(working(sheet.tree()), [copy.saveCorrected]);
+    send(sheet);
+    assert.equal(sent.length, 1);
+    one(sheet.tree(), "form").props.onKeyDown({ key: "Escape" });
+    assert.equal(props().correcting, true, "Escape waits for the answer too");
+  });
+
+  it("closes on Escape before that", () => {
+    const { props, sheet } = clash();
+    props().setCorrecting(true);
+    one(sheet.tree(), "form").props.onKeyDown({ key: "Escape" });
+    assert.equal(props().correcting, false);
+  });
+
+  it("names a blank value under it, and sends nothing", () => {
+    const { sent, props, sheet } = clash();
+    props().setCorrecting(true);
+    type(sheet, name, " ");
+    assert.equal(problem(sheet.tree(), name), undefined);
+    send(sheet);
+    assert.equal(problem(sheet.tree(), name), copy.correctedProblem);
+    assert.equal(sent.length, 0);
+    type(sheet, name, "Pump Room 2");
+    assert.equal(problem(sheet.tree(), name), undefined);
+  });
+
+  it("keeping a value shows on the button that was pressed", () => {
+    const { sent, sheet } = clash();
+    const cards = () =>
+      elements(sheet.tree()).filter((e) => nameOf(e) === "KeepButton");
+    const [first, second] = cards().map(({ type, props }) =>
+      mount(type, props),
+    );
+    assert.ok(first && second);
+    one(first.tree(), "button").props.onClick(pressed());
+    assert.equal(sent.length, 1);
+    cards().forEach(({ props }, at) => {
+      [first, second][at]?.update(props);
+    });
+    assert.deepEqual(
+      [first, second].map((card) => {
+        const { props } = one(card.tree(), "button");
+        return [props.disabled, props["aria-busy"]];
+      }),
+      [
+        [true, true],
+        [true, undefined],
+      ],
+    );
+  });
+});
+
+describe("a change Hum didn't take, sent again (#1360)", () => {
+  const HALL = "0d1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d6";
+  const ROOM = "0d1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d7";
+  /** The sheet, and its page, which is busy from the first send on. */
+  async function refused(over: Props) {
+    const { RefusalSheet } = await import("../src/conflicts/RefusalSheet.tsx");
+    const sent: Props[] = [];
+    const props = {
+      refusal: {
+        change_id: "c-1",
+        site_id: SITE,
+        table_name: "asset",
+        record_id: "44444444-4444-4444-8444-444444444444",
+        op: "update",
+        base: { name: 2 },
+        fields: { name: "Filler 3" },
+        reason: "invalid",
+        received_at: "2026-12-20T07:08:00.000Z",
+        record: {
+          code: "AST-0003",
+          name: "Filler",
+          field_versions: { name: 4 },
+        },
+        ...over,
+      },
+      locationTree: buildTree([
+        { id: HALL, parent_id: null, name: "Bottling hall", code: "LOC-0002" },
+        { id: ROOM, parent_id: null, name: "Pump Room", code: "LOC-0001" },
+      ] as never),
+      siteName: "North plant",
+      today: "2026-12-24",
+      online: true,
+      busy: false,
+      show: String,
+      onAction: (change: Props) => {
+        sent.push(change);
+        sheet.update({ ...props, busy: true });
+      },
+      onOpenRecord: noop,
+    };
+    const sheet = mount(RefusalSheet as Drawn["type"], props);
+    return { sheet, sent };
+  }
+  const correct = (sheet: { tree(): unknown }) =>
+    button(sheet.tree(), copy.correctAndResend).props.onClick(pressed());
+
+  it("can't be changed or sent twice", async () => {
+    const { sheet, sent } = await refused({});
+    const name = conflictFieldLabel("asset", "name");
+    correct(sheet);
+    type(sheet, name, "Filler 3 north");
+    send(sheet);
+    send(sheet);
+    assert.deepEqual(
+      sent.map(({ fields, base, resends }) => [fields, base, resends]),
+      [[{ name: "Filler 3 north" }, { name: 4 }, "c-1"]],
+    );
+    assert.equal(field(sheet.tree(), name).props.value, "Filler 3 north");
+    assert.deepEqual(open(sheet.tree()), []);
+    assert.deepEqual(pressable(sheet.tree()), []);
+    assert.deepEqual(working(sheet.tree()), [copy.resend]);
+  });
+
+  it("names what can't be sent under it, and sends nothing", async () => {
+    for (const [refusal, label, right, says, sends] of [
+      [
+        { fields: { name: " " } },
+        conflictFieldLabel("asset", "name"),
+        "Filler 3 north",
+        copy.correctedProblem,
+        { name: "Filler 3 north" },
+      ],
+      [
+        { fields: { installed_on: "2026-02-31" } },
+        conflictFieldLabel("asset", "installed_on"),
+        "2026-02-28",
+        copy.correctedProblem,
+        { installed_on: "2026-02-28" },
+      ],
+      [
+        { table_name: "location", record_id: ROOM, fields: { parent_id: ME } },
+        conflictFieldLabel("location", "parent_id"),
+        HALL,
+        copy.choosePlace,
+        { parent_id: HALL },
+      ],
+    ] as const) {
+      const { sheet, sent } = await refused(refusal);
+      correct(sheet);
+      send(sheet);
+      assert.deepEqual(sent, []);
+      assert.equal(problem(sheet.tree(), label), says);
+      type(sheet, label, right);
+      assert.equal(problem(sheet.tree(), label), undefined);
+      send(sheet);
+      assert.deepEqual(
+        sent.map(({ fields }) => fields),
+        [sends],
+      );
+    }
+  });
+
+  it("shows Discard working, and nothing else to press", async () => {
+    const { sheet, sent } = await refused({});
+    button(sheet.tree(), copy.discard).props.onClick(pressed());
+    assert.deepEqual(
+      sent.map(({ op, fields }) => [op, fields]),
+      [["discard", { change_id: "c-1" }]],
+    );
+    assert.deepEqual(working(sheet.tree()), [copy.discard]);
+    assert.deepEqual(pressable(sheet.tree()), []);
+  });
+});
+
+describe("an entry that is decided (#1360)", () => {
+  const reviewed = (over: Props = {}) => {
+    const { mounted } = inbox(null, { opening: late.entry.id });
+    const { type: sheet, props } = one(mounted.tree(), "ReviewSheet");
+    return mount(sheet, { ...props, ...over });
+  };
+  /** Its Reject dialog, on an entry whose stock is charged to something. */
+  function reject(over: Props = {}) {
+    const body = reviewed();
+    button(body.tree(), copy.rejectWithReason).props.onClick(pressed());
+    const dialog = one(body.tree(), "RejectDialog");
+    const sent: unknown[][] = [];
+    const onReject = (...what: unknown[]) => {
+      sent.push(what);
+      return never();
+    };
+    const page = mount(dialog.type, { ...dialog.props, onReject, ...over });
+    const label = `${copy.rejectReason} ${copy.rejectReasonHint(dialog.props.name)}`;
+    return { page, sent, label };
+  }
+
+  it("shows Accept working, and can't be decided twice", () => {
+    const body = reviewed();
+    const [accept] = pressable(body.tree());
+    accept?.props.onClick(pressed());
+    const { props } = one(
+      inbox(null, { opening: late.entry.id }).mounted.tree(),
+      "ReviewSheet",
+    );
+    body.update({ ...props, busy: true });
+    assert.equal(working(body.tree()).length, 1);
+    assert.deepEqual(pressable(body.tree()), []);
+  });
+
+  it("says a missing or long reason at the right time", () => {
+    const { page, sent, label } = reject();
+    leave(page, label, "keyboard");
+    assert.equal(problem(page.tree(), label), undefined, "left empty");
+    type(page, label, "x".repeat(501));
+    assert.equal(problem(page.tree(), label), undefined);
+    leave(page, label, "keyboard");
+    assert.equal(problem(page.tree(), label), copy.rejectTooLong);
+    type(page, label, "");
+    send(page);
+    assert.equal(problem(page.tree(), label), copy.rejectProblem);
+    assert.deepEqual(sent, []);
+  });
+
+  it("asks what stock is charged to, and locks while it is sent", () => {
+    const network = globalThis.fetch;
+    globalThis.fetch = never as unknown as typeof fetch;
+    try {
+      const { page, sent, label } = reject({ movementSite: SITE });
+      const target = t("session.part-issue.rechargeTarget");
+      const centre = t("session.part-issue.centre");
+      const missing = t("session.part-issue.rechargeRequired");
+      type(page, label, "Wrong machine");
+      const [submit] = elements(page.tree()).filter(
+        (e) => e.props.type === "submit",
+      );
+      assert.equal(submit?.props.disabled, false, "it says what is missing");
+      send(page);
+      assert.equal(problem(page.tree(), target), missing);
+      type(page, target, "centre");
+      assert.equal(problem(page.tree(), target), undefined);
+      send(page);
+      assert.equal(problem(page.tree(), centre), missing);
+      assert.deepEqual(sent, []);
+      type(page, centre, "Line 2");
+      send(page);
+      assert.equal(sent.length, 1);
+      assert.deepEqual(open(page.tree()), []);
+      assert.deepEqual(working(page.tree()), [copy.rejectEntry]);
+      assert.deepEqual(pressable(page.tree()), []);
+    } finally {
+      globalThis.fetch = network;
+    }
+  });
+});
+
+describe("an agent's proposal while it is edited (#1360)", () => {
+  async function editing() {
+    const { proposalsCopy } = await import("../src/agent-proposals-copy.ts");
+    const { ProposalBlock } = await import(
+      "../src/conflicts/ProposalBlock.tsx"
+    );
+    const sent: unknown[][] = [];
+    const props = {
+      view: proposal,
+      offlineSince: "",
+      timeZone: "America/Chicago",
+      online: true,
+      busy: false,
+      problem: null,
+      options: null,
+      onConfirm: (...what: unknown[]) => {
+        sent.push(what);
+        block.update({ ...props, busy: true });
+        return never();
+      },
+      onReject: never,
+    };
+    const block = mount(ProposalBlock as unknown as Drawn["type"], props);
+    button(block.tree(), proposalsCopy.edit).props.onClick(pressed());
+    return { block, sent, proposalsCopy };
+  }
+  const controls = (block: { tree(): unknown }, over: Props = {}) => {
+    const { type: control, props } = one(block.tree(), "FieldControl");
+    return mount(control, { ...props, ...over });
+  };
+
+  it("is locked while it is sent, with one button working", async () => {
+    const { block, sent, proposalsCopy } = await editing();
+    one(block.tree(), "FieldControl").props.onChange("2026-12-10");
+    assert.equal(open(controls(block).tree()).length, 1);
+    const save = () => button(block.tree(), proposalsCopy.saveAndConfirm).props;
+    save().onClick(pressed());
+    assert.equal(sent.length, 1);
+    assert.equal(one(block.tree(), "FieldControl").props.typed, "2026-12-10");
+    assert.deepEqual(open(controls(block).tree()), []);
+    assert.deepEqual(working(block.tree()), [proposalsCopy.saveAndConfirm]);
+    assert.deepEqual(pressable(block.tree()), []);
+  });
+
+  it("uses Hum's own date and time", async () => {
+    const { block } = await editing();
+    for (const [name, control] of [
+      ["scheduled_day", "DateField"],
+      ["installed_on", "DateField"],
+      ["scheduled_start_time", "TimeField"],
+    ]) {
+      const chosen: unknown[] = [];
+      const page = controls(block, {
+        field: name,
+        typed: "",
+        onChange: (next: unknown) => chosen.push(next),
+      });
+      one(page.tree(), control ?? "").props.onChange({
+        target: { value: "entered" },
+      });
+      assert.deepEqual(chosen, ["entered"]);
+    }
+  });
+
+  it("says why a value can't be used once it is left", async () => {
+    const { block } = await editing();
+    const over = { field: "estimated_hours", typed: "many" };
+    const page = controls(block, over);
+    const says = () =>
+      elements(page.tree())
+        .filter((e) => e.props.role === "alert")
+        .map((e) => e.props.children);
+    assert.deepEqual(says(), []);
+    one(page.tree(), "input").props.onBlur({ relatedTarget: null });
+    assert.equal(says().length, 1);
+    assert.equal(one(page.tree(), "input").props["aria-invalid"], true);
+    page.update({
+      ...one(block.tree(), "FieldControl").props,
+      ...over,
+      typed: "2",
+    });
+    assert.deepEqual(says(), []);
+  });
+
+  it("says a long reason to reject is too long once it is left", async () => {
+    const { block, proposalsCopy } = await editing();
+    button(block.tree(), proposalsCopy.cancel).props.onClick(pressed());
+    button(block.tree(), proposalsCopy.reject).props.onClick(pressed());
+    const dialog = one(block.tree(), "RejectProposalDialog");
+    const page = mount(dialog.type, dialog.props);
+    const label = proposalsCopy.rejectReason(proposal.agent.name);
+    type(page, label, "x".repeat(501));
+    assert.equal(problem(page.tree(), label), undefined);
+    leave(page, label, "keyboard");
+    assert.equal(problem(page.tree(), label), proposalsCopy.rejectTooLong);
+  });
 });

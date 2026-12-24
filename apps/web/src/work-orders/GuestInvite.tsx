@@ -68,7 +68,6 @@ export function GuestInvite({
       : null;
 
   const send = async () => {
-    if (sending) return;
     setTried(true);
     if (problem) return;
     setSending(true);
