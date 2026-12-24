@@ -502,9 +502,9 @@ describe("the route page (#522)", () => {
     assert.equal(shown.split("Infeed end").length, 2);
   });
 
-  it("says an open order is late once its window has closed", () => {
+  it("says an open order is late when the server does and a checkpoint waits", () => {
     const at = (
-      due: string,
+      late: boolean,
       progress = {},
       more: Record<string, unknown> = {},
     ) =>
@@ -514,24 +514,19 @@ describe("the route page (#522)", () => {
           {
             open_work_order: {
               ...openOrder,
-              pm_due_on: due,
-              pm_tolerance_days: 1,
+              late,
               progress: { ...openOrder.progress, ...progress },
             },
             ...more,
           },
         ),
       );
-    const late = /WO-2531 .*Late · still open Due /;
-    assert.match(at("2020-12-14"), late);
-    assert.doesNotMatch(at("2099-12-14"), /still open/);
+    assert.match(at(true), /WO-2531 .*Late · still open Due /);
+    assert.doesNotMatch(at(false), /still open/);
     // Every checkpoint is walked: nothing is late, whoever closes the order.
-    assert.doesNotMatch(at("2020-12-14", { done: 7, to_do: 0 }), /still open/);
+    assert.doesNotMatch(at(true, { done: 7, to_do: 0 }), /still open/);
     // Every asset is paused, so its cycle waits.
-    assert.doesNotMatch(
-      at("2020-12-14", {}, { stops: [stopBody(3)] }),
-      /still open/,
-    );
+    assert.doesNotMatch(at(true, {}, { stops: [stopBody(3)] }), /still open/);
   });
 
   it("shows four cycles, then offers the rest", () => {

@@ -267,6 +267,10 @@ async function orderOf(pm: string): Promise<string> {
   return open_work_order.id;
 }
 
+/** What the PM's own record says of its open order. */
+const lateOf = async (pm: string) =>
+  (await api("Viewer", "GET", pmPath(pm))).open_work_order.late;
+
 async function sweep(day: number) {
   clock = date(day);
   await runPmSweep(h.appPool, clock);
@@ -384,8 +388,10 @@ it("rule 1: an open order past its window is due and late once, fixed and floati
 
   clock = date(11);
   assert.deepEqual(await cyclesOf(), [], "inside its window: not due yet");
+  for (const pm of [fixed, floating]) assert.equal(await lateOf(pm), false);
 
   clock = date(12);
+  for (const pm of [fixed, floating]) assert.equal(await lateOf(pm), true);
   let s = await checked();
   assert.equal(s.site.counts.late, 2);
   assert.equal(s.site.due, 2);
@@ -509,6 +515,7 @@ it("rule 3: route checkpoints count on their own asset by the day done, with the
   });
   const lineOrder = await orderOf(line3);
   const boilerOrder = await orderOf(boiler);
+  assert.equal(await lateOf(boiler), false);
 
   await setState(fan, "in_service", "out_of_service", 8);
   clock = date(8);
@@ -521,6 +528,7 @@ it("rule 3: route checkpoints count on their own asset by the day done, with the
   await setState(valve, "in_service", "out_of_service", 13);
 
   clock = date(14);
+  assert.equal(await lateOf(boiler), true, "the report's still-open late row");
   const { pm: before } = await api("Viewer", "GET", routePath(line3));
   await api("Planner", "PATCH", routePath(line3), {
     version: before.version,

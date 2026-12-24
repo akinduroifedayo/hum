@@ -1,17 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import {
-  type Pm,
-  type PmOutcome,
-  pmIsoDay,
-  pmMeterWindow,
-  pmOpenCycle,
-  pmTimeWindow,
-  readPm,
-  readPmRowOpenOrder,
-  startPm,
-  stepPm,
-} from "@hum/session";
+import { type Pm, type PmOutcome, readPm } from "@hum/session";
 import { readPmDetail } from "../src/pms-api.ts";
 import {
   countText,
@@ -29,7 +18,6 @@ import {
   pmFailure,
   pmHappened,
   pmListAsset,
-  pmOrderLate,
   pmRangeText,
   pmRowView,
   pmWeekRange,
@@ -300,62 +288,4 @@ it("reads the detail with its open order and newest outcome", () => {
   assert.equal(view.open?.on_time_through, "2026-12-17");
   assert.equal(view.last?.outcome, "on_time");
   assert.equal(detail.version?.number, 2);
-});
-
-it("calls an open combined order late on the same days and readings as the scheduler", () => {
-  const seen = { late: 0, open: 0, readingWaits: 0 };
-  for (const mode of ["fixed", "floating"] as const)
-    for (const interval_days of [7, 9, 10, 14, 90])
-      for (const tolerance_share of [0, 0.1, 0.2]) {
-        const start = 20_000;
-        const time = { interval_days, lead_days: 2, start_day: start };
-        const meter = { interval: 500, lead_share: 0.1, start_reading: 0 };
-        const { state } = startPm(
-          {
-            kind: "asset",
-            asset_ids: [ASSET],
-            mode,
-            time: { ...time, tolerance_share },
-            meter: { ...meter, tolerance_share },
-          },
-          { day: start, reading: 0, assets: { [ASSET]: "in_service" } },
-        );
-        const raised = stepPm(state, {
-          type: "advance",
-          day: start + interval_days - 1,
-          reading: 460,
-        }).state;
-        const { open: order, plan } = raised;
-        assert.ok(order?.due_day && plan.time && plan.meter);
-        const window_days = pmTimeWindow(plan.time);
-        const open = readPmRowOpenOrder({
-          id: ORDER,
-          pm_due_on: pmIsoDay(order.due_day),
-          pm_tolerance_days: window_days,
-          pm_due_reading: order.due_reading,
-          pm_tolerance_reading: pmMeterWindow(plan.meter),
-        });
-        assert.ok(open?.on_time_through && open.reading_through);
-        for (let day = order.due_day - 1; day <= order.due_day + 20; day++)
-          for (let reading = 460; reading <= 1200; reading += 10) {
-            const today = pmIsoDay(day);
-            const late = pmOrderLate(
-              open,
-              { interval_days, meter_interval: meter.interval },
-              { today, reading },
-            );
-            const scored = pmOpenCycle(
-              { ...raised, day, reading },
-              { day, window_days },
-            );
-            assert.equal(
-              late,
-              scored !== null,
-              `${mode}, ${interval_days} days at ${tolerance_share}: ${today}, ${reading} hr`,
-            );
-            seen[late ? "late" : "open"]++;
-            if (!late && reading > open.reading_through) seen.readingWaits++;
-          }
-      }
-  assert.ok(seen.late && seen.open && seen.readingWaits, JSON.stringify(seen));
 });

@@ -49,6 +49,7 @@ import {
   pmNextCheck,
   pmNextDue,
   pmNoForecast,
+  pmOpenCycle,
   pmOpensAt,
   pmReadingAt,
   pmShownState,
@@ -1016,13 +1017,23 @@ async function detail(db: Db, pm: PmRow, now: Date) {
     ]);
   const found = work.rows[0];
   const { snapshot, ...version } = latest;
+  const today = localDay(now, pm);
   const route =
     pm.kind === "route" ? await routeView(db, pm, found?.id ?? null) : null;
   let open: Record<string, unknown> | null = null;
   if (found) {
     const { pm_due_reading, pm_tolerance_reading, ...dated } = found;
+    const { schedule } = pm;
+    const window_days = found.pm_tolerance_days;
     open = {
       ...dated,
+      // Scored on the plan the order was raised under, not on a later edit's.
+      late:
+        schedule?.open?.cycle === found.pm_cycle_index &&
+        pmOpenCycle(schedule, {
+          day: today,
+          ...(window_days !== null && { window_days }),
+        }) !== null,
       group_key: found.pm_due_on
         ? pmGroupKey(pm.asset_id ?? pm.location_id, found.pm_due_on)
         : null,
@@ -1030,7 +1041,7 @@ async function detail(db: Db, pm: PmRow, now: Date) {
     };
   }
   return {
-    pm: view(pm, localDay(now, pm), meter),
+    pm: view(pm, today, meter),
     version,
     instructions: snapshot.instructions,
     linked_procedures: linked,
