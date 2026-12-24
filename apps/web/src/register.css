@@ -1376,13 +1376,23 @@ button.quick-line:enabled:is(:hover, :focus-visible) {
   border-bottom: 1px solid var(--border-hairline);
 }
 /* The boards, as underline tabs on the ground (DESIGN.md, Tabs). */
-.work-board-bar .work-board-tabs {
+:is(.work-board-bar, .nq-tools) .work-board-tabs {
   flex: 0 1 auto;
   gap: 20px;
   height: 48px;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
+}
+/* The same tabs among a work order list's tools, while a work order is open. */
+.nq-tools .work-board-tabs {
+  height: 40px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+@media (pointer: coarse) {
+  .nq-tools .work-board-tabs {
+    height: 44px;
+  }
 }
 .work-board-tabs > button {
   flex: none;

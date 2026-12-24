@@ -54,7 +54,7 @@ describe("The list beside the record", () => {
   });
 
   it("keeps the boards, search, filters and New work order in reach", () => {
-    assert.match(page, /boards=\{boardSwitch\(null\)\}/);
+    assert.match(page, /boards=\{boardSwitch\}/);
     assert.match(page, /onNew=\{\s*mayCreate/);
     for (const part of ["{search}", "{boards}", "<QueueControls", "<SortMenu"])
       assert.ok(pane.includes(part), part);

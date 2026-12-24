@@ -79,12 +79,17 @@ describe("Request Triage loading (#813)", () => {
   });
 
   it("draws no skeleton bar in the frame phase", () => {
-    const gate = loading.indexOf('phase !== "frame"');
-    assert.ok(gate > 0);
-    for (const bar of loading.matchAll(/className="hum-skeleton/g))
-      assert.ok(bar.index > gate, "a bar before the delay");
-    const bars = page.match(/className="hum-skeleton/g) ?? [];
-    assert.equal(bars.length, 3, "a skeleton bar outside TriageLoading");
+    assert.match(
+      loading,
+      /\{phase !== "frame" \? <RequestSkeleton \/> : null\}/,
+    );
+    assert.equal(page.match(/<RequestSkeleton/g)?.length, 1);
+    assert.doesNotMatch(page, /hum-skeleton/, "a bar outside RequestSkeleton");
+    const bars = fn(
+      read("requests/RequestRecord.tsx"),
+      "function RequestSkeleton(",
+    ).match(/className="hum-skeleton/g);
+    assert.equal(bars?.length, 4);
   });
 
   it("puts the long-wait loader over the still skeleton only in long-wait", () => {

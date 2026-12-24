@@ -890,8 +890,15 @@ const hosts: Record<string, Host[]> = {
       ["bg-ground", "bg-sheet"],
     ),
   ],
-  "requests/TriagePage.tsx": [
-    sheet("Triage", ["requests/TriagePage.tsx", /shell-sheet|wo-sheet/]),
+  "requests/RequestRecord.tsx": [
+    own(
+      "Request record",
+      [
+        cssPaint("request-view.css", ".rq-panel", "bg-sheet"),
+        ["requests/RequestRecord.tsx", /className="rq-panel rq-skeleton"/],
+      ],
+      ["bg-sheet"],
+    ),
   ],
   "schedule/CrewsShiftsPage.tsx": [
     sheet("Crews and shifts", ["schedule/CrewsShiftsPage.tsx", /shell-sheet/]),

@@ -1320,24 +1320,28 @@ export function WorkOrdersPage({
       </main>
     );
 
+  const boardSwitch = (
+    <BoardSwitch
+      board={board}
+      requests={requestsHere ?? requestsWaiting}
+      workOrders={
+        list.kind === "loading" || view === null
+          ? null
+          : orders.filter((w) => !isLocked(w.status)).length
+      }
+      showRequests={triages}
+      onBoard={(next) =>
+        leaveRecord(() => {
+          setRequestOpening(null);
+          setBoard(next);
+        })
+      }
+    />
+  );
+
   const boardBar = (
     <header className="work-board-bar">
-      <BoardSwitch
-        board={board}
-        requests={requestsHere ?? requestsWaiting}
-        workOrders={
-          list.kind === "loading" || view === null
-            ? null
-            : orders.filter((w) => !isLocked(w.status)).length
-        }
-        showRequests={triages}
-        onBoard={(next) =>
-          leaveRecord(() => {
-            setRequestOpening(null);
-            setBoard(next);
-          })
-        }
-      />
+      {boardSwitch}
       {board === "work_orders" && mayCreate ? (
         <button
           type="button"
@@ -1603,6 +1607,7 @@ export function WorkOrdersPage({
       search={
         <Search query={query} filterRef={filterRef} onQuery={searchQueue} />
       }
+      boards={boardSwitch}
       skeleton={<QueueSkeleton />}
       filterRef={filterRef}
       tabsAsMenu={recordWidth === "mid"}
