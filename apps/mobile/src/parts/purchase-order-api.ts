@@ -33,48 +33,43 @@ export type PhonePurchaseRecord = PurchaseRequestRecord & {
 
 export type PhonePurchaseAction = Parameters<typeof purchaseCommand>[1];
 
+/**
+ * Hum's no, with the one word a screen acts on. Only an answer below 500 is a
+ * no: after a server error, or no answer, nobody knows whether a change was
+ * saved, and that is `unreachable`.
+ */
+const refusal =
+  <Known extends string = never>(known?: Known) =>
+  (body: unknown): Known | "unavailable" =>
+    known !== undefined &&
+    body &&
+    typeof body === "object" &&
+    "error" in body &&
+    body.error === known
+      ? known
+      : "unavailable";
+
 export function phonePurchases(
   baseUrl: string,
   token: string,
   options?: ApiOptions,
 ) {
-  const call = apiCaller(baseUrl, () => null, options);
-  const receiptCall = apiCaller(
-    baseUrl,
-    (body) =>
-      body &&
-      typeof body === "object" &&
-      "error" in body &&
-      body.error === "version_changed"
-        ? ("version_changed" as const)
-        : null,
-    options,
-  );
-
+  const call = apiCaller(baseUrl, refusal(), options);
+  const receiptCall = apiCaller(baseUrl, refusal("version_changed"), options);
   const exceptionCall = apiCaller(
     baseUrl,
-    (body) =>
-      body &&
-      typeof body === "object" &&
-      "error" in body &&
-      body.error === "amendment_pending"
-        ? ("amendment_pending" as const)
-        : null,
+    refusal("amendment_pending"),
     options,
   );
-
-  const submitCall = apiCaller(baseUrl, () => "refused" as const, options);
-
   const get = (signal: AbortSignal) => ({
     method: "GET" as const,
     secret: true,
     token,
     signal,
-    fallbackHttpError: "unavailable" as const,
   });
   const write = (
     signal: AbortSignal,
-    method: "POST" | "PATCH",
+    method: "POST" | "PATCH" | "PUT",
     body: object,
   ) => ({
     ...get(signal),
@@ -100,7 +95,7 @@ export function phonePurchases(
       body: { vendor_date: string | null; version: number },
       signal: AbortSignal,
     ) {
-      return call(path, { ...get(signal), method: "PUT", body }, () => null);
+      return call(path, write(signal, "PUT", body), () => null);
     },
     allocatedOrder(site: string, id: string, signal: AbortSignal) {
       return call(
@@ -193,11 +188,10 @@ export function phonePurchases(
         parsePurchasePreview,
       );
     },
-    /** Refused only when Hum said no. Unreachable may still have been saved. */
     submit(site: string, body: NewPurchaseRequest, signal: AbortSignal) {
-      return submitCall(
+      return call(
         purchaseRequestsPath(site),
-        { method: "POST", secret: true, token, body, signal },
+        write(signal, "POST", body),
         (value) => parsePurchaseResponse(value, site),
       );
     },
@@ -297,7 +291,7 @@ export function phonePurchases(
         } as const);
       return call(
         command.path,
-        { ...get(signal), method: "POST", body: command.body },
+        write(signal, "POST", command.body),
         (body) => parsePurchaseResponse(body, record.site_id, record.id),
       );
     },
