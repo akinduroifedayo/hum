@@ -45,7 +45,6 @@ import { locationsCopy as words } from "../locations-copy.ts";
 import type { NodeId, Tree } from "../locations-model.ts";
 import {
   AssetMeters,
-  MeterHeaderActions,
   MeterPage,
   MeterTasks,
   meterTitle,
@@ -217,6 +216,7 @@ export function WorkSheet({
     ? { asset, meters, timeZone: assets.timeZone }
     : null;
   const assetRecord = !!asset && !meter && !form;
+  const meterRecord = !!asset && !!meter && !form;
   // The report form stands in for the asset page until the person leaves it
   // or anything else opens in the sheet.
   const [reportFor, setReportFor] = useState<string | null>(null);
@@ -278,9 +278,13 @@ export function WorkSheet({
           ?.focus();
     }
   }, [recordId]);
-  const compactTab = rail && meter ? meters.tab : undefined;
+  // Under 1280 a meter's tabs change the page itself: start it at the top.
+  const compactTab =
+    rail && meter && recordWidth !== "wide" ? meters.tab : undefined;
   useLayoutEffect(() => {
-    if (compactTab) sheet.current?.scrollTo(0, 0);
+    if (!compactTab) return;
+    sheet.current?.scrollTo(0, 0);
+    body.current?.scrollTo(0, 0);
   }, [compactTab]);
   const mayEditAsset =
     assets.editable &&
@@ -472,7 +476,7 @@ export function WorkSheet({
   return (
     <main
       ref={sheet}
-      className={`shell-sheet loc-sheet${assetRecord ? " asset-record-sheet" : ""}`}
+      className={`shell-sheet loc-sheet${assetRecord || meterRecord ? " asset-record-sheet" : ""}`}
     >
       <header className={`sheet-head${asset && !meter ? " asset-head" : ""}`}>
         {drawer ? (
@@ -623,9 +627,7 @@ export function WorkSheet({
                   : assetWords.save}
             </button>
           </div>
-        ) : meter ? (
-          <MeterHeaderActions meters={meters} />
-        ) : reporting ? (
+        ) : meter ? null : reporting ? (
           <div
             key="asset-report-actions"
             className="loc-actions asset-header-actions"
@@ -678,13 +680,7 @@ export function WorkSheet({
           </div>
         ) : null}
       </header>
-      {meter && rail ? rail : null}
-      <div
-        className="loc-body"
-        ref={body}
-        key={recordId}
-        hidden={!!(meter && rail && meters.tab !== "overview")}
-      >
+      <div className="loc-body" ref={body} key={recordId}>
         {notice ? (
           <div className="sites-banner loc-banner" role="alert">
             <div>
@@ -765,7 +761,7 @@ export function WorkSheet({
             }
           />
         ) : meter && meterProps ? (
-          <MeterPage {...meterProps} />
+          <MeterPage {...meterProps} rail={rail} />
         ) : reportAsset && report ? (
           <AssetReport
             key={reportAsset.id}

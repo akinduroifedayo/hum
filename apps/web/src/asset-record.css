@@ -207,6 +207,7 @@
     .wo-record-right > .asset-section,
     .wo-record-left > :is(.state-failed, .loc-failed),
     .wo-record-right > :is(.state-failed, .loc-failed),
+    .wo-record-left > .meter-skeleton,
     .side-panel
   ) {
   box-sizing: border-box;
@@ -222,7 +223,8 @@
     .asset-section > .asset-section-title,
     .asset-cost-head,
     .doc-section-head,
-    .parts-fit-head
+    .parts-fit-head,
+    .meter-chart-head
   ) {
   display: flex;
   flex-wrap: wrap;
@@ -239,7 +241,8 @@
     .asset-section > .asset-section-title h2,
     .asset-cost-head h2,
     .doc-section-head h2,
-    .parts-fit-head h2
+    .parts-fit-head h2,
+    .meter-chart-head h2
   ) {
   flex: none;
   max-width: 100%;
@@ -266,7 +269,8 @@
   font-variant-numeric: tabular-nums;
   line-height: 18px;
 }
-.asset-section-title > :is(.hum-btn, .wo-toggle, .meter-actions),
+.asset-section-title
+  > :is(.hum-btn, .wo-toggle, .meter-actions, .meter-segments),
 .asset-page .doc-add {
   margin-inline-start: auto;
 }
@@ -1092,6 +1096,185 @@
   font-weight: 400;
 }
 
+/* Figures: two or more share one panel, split by lines. */
+.record-figures {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+  box-sizing: border-box;
+  margin: 0;
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+  background: var(--border-hairline);
+  overflow: clip;
+}
+.record-figures > div {
+  min-width: 0;
+  padding: 12px var(--record-pad);
+  background: var(--bg-sheet);
+}
+.record-figures :is(dt, dd) {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.record-figures .record-figure {
+  margin-block: 2px;
+  color: var(--text-primary);
+  font-size: 24px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 32px;
+  letter-spacing: -0.022em;
+}
+.record-figure > small {
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.record-figures.is-words .record-figure {
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: 0;
+}
+.record-figures.is-words .record-figure > small {
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+}
+.record-figures .meter-plans {
+  margin-block-start: 4px;
+  color: var(--text-primary);
+}
+
+/* A meter: its readings, and from 1280 its details beside them. */
+.meter-page .wo-record-left {
+  container-type: inline-size;
+}
+.meter-page .wo-record-left[hidden] {
+  display: none;
+}
+@container (width >= 440px) {
+  .record-figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .record-figures > div:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+@container (width >= 680px) {
+  .record-figures {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .record-figures > div:last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+}
+.asset-page .meter-mono {
+  font-family: var(--font-sans);
+  word-spacing: normal;
+}
+.asset-page :is(.meter-meta, .meter-source, .meter-chart figcaption) {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.asset-page .meter-signal {
+  font-weight: 500;
+}
+.asset-page h2.meter-signal {
+  gap: 8px;
+  font-weight: 600;
+}
+.asset-page .meter-check-note p {
+  max-width: 72ch;
+  font-size: 13px;
+  line-height: 20px;
+}
+.asset-page .meter-chart-head {
+  justify-content: space-between;
+}
+.asset-page .meter-empty {
+  padding-block: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+.asset-page .meter-empty strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.asset-page .meter-empty .hum-btn {
+  margin-block-start: 4px;
+}
+.asset-page .meter-skeleton {
+  gap: 8px;
+}
+.wo-record-left > .meter-skeleton {
+  padding-block: var(--record-pad);
+}
+.asset-page .meter-load-note {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+.asset-page .meter-section > .meter-load-note {
+  margin-block-end: 24px;
+}
+.asset-page .meter-table {
+  width: calc(100% + 2 * var(--record-pad));
+  margin: -12px calc(-1 * var(--record-pad)) calc(-1 * var(--record-pad));
+  font-size: 13px;
+  line-height: 20px;
+}
+.asset-page .meter-table tbody tr:last-child td {
+  border-block-end: 0;
+}
+@media (width >= 768px) {
+  .asset-page .meter-table th {
+    height: 32px;
+    padding-block: 0;
+  }
+  .asset-page .meter-table :is(th, td) {
+    padding-inline: 8px;
+  }
+  .asset-page .meter-table :is(th, td):first-child {
+    padding-inline-start: var(--record-pad);
+  }
+  .asset-page .meter-table :is(th, td):last-child {
+    padding-inline-end: var(--record-pad);
+  }
+  .asset-page .meter-history-table td {
+    height: 40px;
+    padding-block: 4px;
+  }
+  .asset-page .asset-meter-table td {
+    height: var(--record-row);
+    padding-block: 7px;
+  }
+}
+.asset-page .meter-name-text strong {
+  font-size: 14px;
+  line-height: 20px;
+}
+.asset-page .meter-name-button:focus-visible {
+  outline: none;
+}
+.asset-page .meter-name-button:focus-visible::after {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -3px;
+}
+.asset-page .meter-ghost:not(.meter-overflow-button) {
+  color: var(--link-fg);
+}
+
 /* A row has no fill of its own until the pointer is on it. */
 @media (hover: hover) and (pointer: fine) {
   .asset-page
@@ -1118,5 +1301,9 @@
   }
   .asset-facts .asset-inline-action {
     margin-block: -12px;
+  }
+  .asset-page .meter-overflow-button {
+    width: 44px;
+    height: 44px;
   }
 }

@@ -2447,7 +2447,15 @@ export function Shell({
     !!assets.activeAsset &&
     !meters.selected &&
     !assets.form;
-  const treeDrawer = compact || assetRecord;
+  const meterRecord =
+    settings === "assets" &&
+    !flagList &&
+    !!assets.activeAsset &&
+    !!meters.selected &&
+    !assets.form;
+  // An open record holds its own side column, so the tree opens over it.
+  const recordOpen = assetRecord || meterRecord;
+  const treeDrawer = compact || recordOpen;
   const drawerOpen = treeDrawer && trayOpen;
 
   // Ask Hum (M5): one conversation for the shell, about the page on screen.
@@ -2725,7 +2733,6 @@ export function Shell({
       asset={meterAsset}
       meters={meters}
       timeZone={site.time_zone}
-      compact={inSheet}
     />
   ) : assets.activeAsset ? (
     <AssetRail
@@ -4035,7 +4042,7 @@ export function Shell({
                     }
                   : undefined
               }
-              rail={inSheet || assetRecord ? rail : null}
+              rail={inSheet || recordOpen ? rail : null}
               labels={{
                 print: labelActions.print,
                 editCode: labelActions.editCode,
@@ -4240,7 +4247,7 @@ export function Shell({
               }
             />
           )}
-          {settings !== "assets" || restrictedAssets || inSheet || assetRecord
+          {settings !== "assets" || restrictedAssets || inSheet || recordOpen
             ? null
             : rail}
           {nav === "sidebar" ? statusBar : null}

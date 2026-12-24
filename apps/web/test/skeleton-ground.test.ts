@@ -594,7 +594,11 @@ const hosts: Record<string, Host[]> = {
     sheet("Mail service", ["mail-service/MailServicePage.tsx", /shell-sheet/]),
   ],
   "meters/MeterScreens.tsx": [
-    sheet("Meters", ["meters/MeterScreens.tsx", /meter-skeleton/]),
+    own(
+      "Meter page",
+      [ASSET_PANEL_PAINT, ["meters/MeterScreens.tsx", /meter-skeleton/]],
+      ["bg-sheet"],
+    ),
     assetRecordPage("Meters N on the asset's record page"),
   ],
   "notifications/NotificationList.tsx": [
