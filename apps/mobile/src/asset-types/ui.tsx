@@ -17,6 +17,7 @@ import {
   isValidElement,
   type ReactElement,
   type ReactNode,
+  type Ref,
   useState,
 } from "react";
 import {
@@ -26,6 +27,7 @@ import {
   Modal,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   type StyleProp,
   StyleSheet,
   type TextStyle,
@@ -113,10 +115,12 @@ export function CritChip({ level }: { level: CriticalityLevel | null }) {
 function ReferenceGroup({
   title,
   count,
+  flush,
   children,
 }: {
   title: string;
   count?: number;
+  flush: boolean;
   children: ReactNode;
 }) {
   const { colors, platform } = useShell();
@@ -133,25 +137,11 @@ function ReferenceGroup({
           alignItems: "center",
           minHeight: touchTarget[platform].size,
           gap: spacing.sm,
-          paddingHorizontal: platform === "ios" ? 0 : spacing.lg,
+          // The card below stands this far in, so the name starts with it.
+          paddingHorizontal: platform === "android" && !flush ? spacing.lg : 0,
         }}
       >
-        <HumText
-          type="row-title"
-          color={colors.textPrimary}
-          style={{ flex: 1 }}
-        >
-          {title}
-        </HumText>
-        {count !== undefined ? (
-          <HumText
-            type="meta"
-            color={colors.textSecondary}
-            style={{ fontVariant: ["tabular-nums"] }}
-          >
-            {count.toLocaleString("en-US")}
-          </HumText>
-        ) : null}
+        <SectionTitle title={title} count={count} style={styles.fill} />
         <Icon
           name={expanded ? "chevron-down" : "chevron-right"}
           size={16}
@@ -292,7 +282,7 @@ export function Section({
   const rows = Children.toArray(children).filter(isValidElement);
   if (foldable && title && !action && !note && rows.length > 0) {
     return (
-      <ReferenceGroup key={title} title={title} count={count}>
+      <ReferenceGroup key={title} title={title} count={count} flush={flush}>
         <Section flush={flush} foot={foot}>
           {children}
         </Section>
@@ -586,6 +576,20 @@ function ViewChips<T extends string>({
       {choices.map((choice) => {
         const chosen = choice.value === value;
         const [name, count] = choiceWords(choice);
+        const words = (picked: boolean) => (
+          <HumText
+            type="body"
+            color={picked ? colors.link : colors.textPrimary}
+            style={[styles.shrink, picked ? styles.strong : styles.medium]}
+          >
+            {name}
+            {count === undefined ? null : (
+              <HumText type="body" tabular color={colors.textSecondary}>
+                {` ${count}`}
+              </HumText>
+            )}
+          </HumText>
+        );
         return (
           <Press
             key={choice.value}
@@ -595,22 +599,20 @@ function ViewChips<T extends string>({
             onPress={() => onChange(choice.value)}
             style={[
               styles.viewChip,
+              !stack && styles.viewChipMiddle,
               { minHeight: phoneSizes.tabs.height[platform] },
               choiceLook(colors, chosen, { x: spacing.lg, y: spacing.sm }),
             ]}
           >
-            <HumText
-              type="body"
-              color={chosen ? colors.link : colors.textPrimary}
-              style={[styles.shrink, chosen ? styles.strong : styles.medium]}
+            {words(chosen)}
+            {/* The bolder words hold the width, so choosing moves nothing. */}
+            <View
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              style={styles.widthOnly}
             >
-              {name}
-              {count === undefined ? null : (
-                <HumText type="body" tabular color={colors.textSecondary}>
-                  {` ${count}`}
-                </HumText>
-              )}
-            </HumText>
+              {words(true)}
+            </View>
           </Press>
         );
       })}
@@ -790,25 +792,33 @@ export function Fab({
  */
 export function PickRow({
   label,
+  hint,
   title,
   tag,
+  code,
   detail,
   figure,
   leading,
   chosen,
+  many = false,
   disabled = false,
   onPress,
 }: {
   /** What a screen reader says for the whole row. */
   label: string;
+  hint?: string;
   title: string;
   /** Quiet words after the name, as `Now here`. */
   tag?: string;
+  /** In the code font, before the detail. */
+  code?: string;
   detail?: string;
   /** How many are inside, at the row's end. */
   figure?: string;
   leading?: ReactNode;
   chosen: boolean;
+  /** Ticked on its own, not one of several. */
+  many?: boolean;
   disabled?: boolean;
   onPress: () => void;
 }) {
@@ -817,13 +827,14 @@ export function PickRow({
   const quiet = disabled ? colors.textMuted : colors.textSecondary;
   const mark = (
     <View style={styles.pickMark}>
-      <ChosenMark chosen={chosen} />
+      <ChosenMark chosen={chosen} many={many} />
     </View>
   );
   return (
     <Press
       label={label}
-      role="radio"
+      hint={hint}
+      role={many ? "checkbox" : "radio"}
       state={{ checked: chosen, disabled }}
       onPress={disabled ? undefined : onPress}
       pressedStyle={{ backgroundColor: colors.surfaceElevated }}
@@ -843,9 +854,14 @@ export function PickRow({
           </HumText>
           {tag ? <Tag label={tag} /> : null}
         </View>
-        {detail ? (
+        {code || detail ? (
           <HumText type="body" text={type.rowMeta} color={quiet}>
-            {detail}
+            {code ? (
+              <HumText type="body" text={type.rowMeta} mono color={quiet}>
+                {code}
+              </HumText>
+            ) : null}
+            {code && detail ? ` · ${detail}` : detail}
           </HumText>
         ) : null}
       </View>
@@ -1213,6 +1229,16 @@ export function OfflineFormNote() {
   );
 }
 
+/** Quiet words about the form, on the ground. */
+export function FormHint({ children }: { children: string }) {
+  const { colors, type } = useShell();
+  return (
+    <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+      {children}
+    </HumText>
+  );
+}
+
 /**
  * A form over the type page. iOS: a form sheet with Cancel, title and the
  * confirm in its bar. Android: a full-screen dialog (close, title, filled
@@ -1228,6 +1254,7 @@ export function FormSheet({
   fullScreenOnIOS = false,
   androidSystemInsets = false,
   scrollBody = true,
+  scroll,
   scrollY,
   footer,
   children,
@@ -1248,6 +1275,8 @@ export function FormSheet({
   androidSystemInsets?: boolean;
   /** A full-screen Android list relies on the modal's native keyboard resize. */
   scrollBody?: boolean;
+  /** The body, for a form that goes to its first wrong field. */
+  scroll?: Ref<ScrollViewInstance>;
   scrollY?: { current: number };
   footer?: ReactNode;
   children: ReactNode;
@@ -1272,6 +1301,7 @@ export function FormSheet({
     >
       {scrollBody ? (
         <ScrollView
+          ref={scroll}
           style={androidBottom ? styles.bottomFormScroll : undefined}
           keyboardShouldPersistTaps="handled"
           contentOffset={
@@ -1527,6 +1557,8 @@ const styles = StyleSheet.create({
   },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   viewChip: { justifyContent: "center" },
+  viewChipMiddle: { alignItems: "center" },
+  widthOnly: { height: 0, overflow: "hidden" },
   track: { flexDirection: "row", overflow: "hidden" },
   segment: {
     flex: 1,

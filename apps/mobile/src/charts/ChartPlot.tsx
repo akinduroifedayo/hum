@@ -32,6 +32,7 @@ export function ChartPlot({
   columns = false,
   picked,
   onPick,
+  onStep,
   names,
   foot,
   children,
@@ -47,6 +48,8 @@ export function ChartPlot({
   columns?: boolean;
   picked: number;
   onPick: (at: number) => void;
+  /** A screen reader's step, where the next mark is not the next place. */
+  onStep?: (delta: -1 | 1) => void;
   /** Most important first. */
   names: (width: number) => AxisName[];
   /** Under the names, for words the plot is too narrow to hold. */
@@ -58,6 +61,7 @@ export function ChartPlot({
   const pickAt = (at: number) => {
     if (at >= 0 && at < count) onPick(at);
   };
+  const step = onStep ?? ((delta) => pickAt(picked + delta));
   const gesture = useScrub(count, width, columns, pickAt);
   const large = fontScale >= largeTextScale;
   const yOf = heightOf(ticks[0] ?? 1, fontScale);
@@ -111,8 +115,8 @@ export function ChartPlot({
             ]}
             onAccessibilityAction={(e) => {
               const action = e.nativeEvent.actionName;
-              if (action === "increment") pickAt(picked + 1);
-              if (action === "decrement") pickAt(picked - 1);
+              if (action === "increment") step(1);
+              if (action === "decrement") step(-1);
             }}
             onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
             style={{ height: plotHeight }}

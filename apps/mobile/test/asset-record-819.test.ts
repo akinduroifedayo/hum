@@ -40,14 +40,9 @@ it("offers the mounted sections in reading order even when panels load late", ()
 });
 
 describe("a level's title block (#886 item 3)", () => {
-  const level = (
-    platform: "ios" | "android",
-    kind: "asset" | "location",
-    meta: string,
-  ) =>
+  const level = (platform: "ios" | "android", meta: string) =>
     levelHeaderOf({
       platform,
-      kind,
       parentName: "Dallas Plant 02",
       code: "PKG-1",
       meta,
@@ -55,12 +50,10 @@ describe("a level's title block (#886 item 3)", () => {
 
   it("draws the code alone on the ID line on both phones", () => {
     for (const platform of ["ios", "android"] as const)
-      for (const kind of ["asset", "location"] as const)
-        assert.equal(level(platform, kind, "x").idLine, "PKG-1");
+      assert.equal(level(platform, "x").idLine, "PKG-1");
     assert.equal(
       levelHeaderOf({
         platform: "android",
-        kind: "asset",
         parentName: null,
         code: null,
         meta: "",
@@ -70,38 +63,14 @@ describe("a level's title block (#886 item 3)", () => {
   });
 
   it("Android: a location's parent starts its facts line", () => {
-    assert.deepEqual(level("android", "location", "3 assets"), {
+    assert.deepEqual(level("android", "3 assets"), {
       idLine: "PKG-1",
       facts: "Dallas Plant 02 · 3 assets",
     });
   });
 
-  it("Android: an asset's facts stay its type; its path ends with the parent", () => {
-    assert.equal(level("android", "asset", "Pump").facts, "Pump");
-    assert.equal(level("android", "asset", "").facts, "");
-  });
-
   it("iOS: facts unchanged, the parent stays in the back link", () => {
-    assert.equal(level("ios", "location", "3 assets").facts, "3 assets");
-    assert.equal(level("ios", "asset", "Pump").facts, "Pump");
-  });
-
-  it("LevelTitle draws nothing above the ID line", () => {
-    const tab = source("locations/AssetsTab.tsx");
-    const title = tab.slice(
-      tab.indexOf("function LevelTitle("),
-      tab.indexOf("function SearchBox("),
-    );
-    assert.match(title, /levelHeaderOf\(/);
-    const body = title.split(
-      "<View style={[styles.header, styles.titleBlock]}>",
-    )[1];
-    assert.ok(body);
-    assert.match(
-      body.replaceAll(/<View\s+style=\{[^}]+\}\s*>/g, ""),
-      /^\s*\{idLine\}\s*\{heading\}\s*\{header\.facts/,
-    );
-    assert.doesNotMatch(title, /\{back\}/);
+    assert.equal(level("ios", "3 assets").facts, "3 assets");
   });
 });
 

@@ -4445,7 +4445,8 @@ export function PhoneWorkOrderDowntime({
     mayRecordDowntimeOn(data.roles, order, data.personId, data.schedule.crews);
   if (!asset.downtime && !mayRecord) return null;
   return (
-    <Group
+    <Section
+      flush
       title={t(
         "mobile.work-orders.WorkOrdersScreen.PhoneWorkOrderDowntime.title",
       )}
@@ -4462,7 +4463,7 @@ export function PhoneWorkOrderDowntime({
         actions={data.downtime}
         onOpenOrder={onOpenOrder}
       />
-    </Group>
+    </Section>
   );
 }
 
