@@ -28,6 +28,7 @@ import { useState } from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
 import { ChoiceField, Field, FieldGroup, FieldPair, Note } from "../auth/ui";
 import { pmCopy } from "../pms/copy.ts";
+import { ActionButton } from "../shell/action-button";
 import { Icon } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
@@ -45,7 +46,6 @@ import {
   SecondaryAction,
   Section,
   TextAction,
-  WideButton,
 } from "./ui";
 
 export function DefaultPmSheet({
@@ -446,7 +446,7 @@ function EditSheet({
   );
 
   const footer = steps ? undefined : ios ? (
-    <WideButton
+    <ActionButton
       label={online ? saveLabel : defaultPmFormText.connectToSave()}
       disabled={!canSave}
       busy={saving}

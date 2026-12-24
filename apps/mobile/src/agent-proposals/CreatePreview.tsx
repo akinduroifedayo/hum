@@ -7,9 +7,9 @@ import {
 import { spacing } from "@hum/tokens";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { Tag } from "../asset-types/ui";
 import { Note, TextButton } from "../auth/ui";
 import { SKELETON_DELAY_MS } from "../inbox/notifications.ts";
-import { Badge } from "../people/ui";
 import { SkeletonBars } from "../shell/states";
 import { HumText, RecordTag, useShell } from "../shell/ui";
 import { blockCopy, decisionCopy, queueCopy } from "./copy.ts";
@@ -207,7 +207,7 @@ export function CreatePreview({
       <View style={styles.head}>
         <View style={styles.chipLine}>
           {isCreateProposal(view.kind) ? (
-            <Badge label={queueCopy.newChip} />
+            <Tag label={queueCopy.newChip} />
           ) : view.record ? (
             <RecordTag code={view.record.code} />
           ) : null}

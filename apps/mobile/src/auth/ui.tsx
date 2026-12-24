@@ -19,6 +19,7 @@ import {
   useState,
 } from "react";
 import {
+  ActivityIndicator,
   type HostInstance,
   KeyboardAvoidingView,
   ScrollView,
@@ -124,52 +125,76 @@ export function PrimaryButton({
   );
 }
 
+/**
+ * An action drawn as words alone: blue, or quiet for `Back`. Every text button
+ * on the phones is this one.
+ */
 export function TextButton({
   label,
   onPress,
   align = "center",
   tone = "link",
+  icon,
+  busy = false,
   accessibilityLabel = label,
   disabled = false,
   ref,
 }: {
   label: string;
   onPress: () => void;
+  icon?: IconName;
   accessibilityLabel?: string;
   disabled?: boolean;
+  busy?: boolean;
   ref?: Ref<HostInstance>;
-  align?: "center" | "start" | "end";
+  /**
+   * `stretch` fills the width, under a filled button. `row` takes the place
+   * its row gives it, such as beside a heading.
+   */
+  align?: "center" | "start" | "end" | "stretch" | "row";
   /** `neutral` for `Back`, which leaves rather than acts. */
   tone?: "link" | "neutral";
 }) {
   const { colors, platform } = useShell();
   const form = useFormLook();
   const fg = tone === "neutral" || disabled ? colors.textMuted : colors.link;
+  const off = disabled || busy;
+  const centred = align === "center" || align === "stretch";
+  const place = {
+    center: styles.middle,
+    start: styles.start,
+    end: styles.end,
+    stretch: styles.stretch,
+    row: null,
+  }[align];
   return (
     <Press
       label={accessibilityLabel}
       ref={ref}
-      state={disabled ? { disabled: true } : undefined}
-      onPress={form.pressable && !disabled ? onPress : undefined}
+      state={off ? { disabled: true, busy } : undefined}
+      onPress={form.pressable && !off ? onPress : undefined}
       style={[
         styles.textButton,
+        centred && styles.centred,
         {
           minHeight: touchTarget[platform].size,
           opacity: form.opacity,
         },
-        align === "center"
-          ? styles.middle
-          : align === "start"
-            ? styles.start
-            : styles.end,
+        place,
       ]}
     >
+      {busy ? (
+        <ActivityIndicator size="small" color={fg} />
+      ) : icon ? (
+        <Icon name={icon} size={18} color={fg} />
+      ) : null}
       <HumText
         type="body"
         color={fg}
         style={[
+          styles.shrink,
           tone !== "neutral" && styles.medium,
-          align === "center" && styles.center,
+          centred && styles.center,
         ]}
       >
         {label}
@@ -875,7 +900,8 @@ export function SegmentedField<T extends string>({
 }: Omit<FieldMessages, "invalid"> & {
   label: string;
   choices: readonly { value: T; label: string }[];
-  value: T;
+  /** `null` until one is chosen. */
+  value: T | null;
   onChange: (value: T) => void;
 }) {
   const { colors, type } = useShell();
@@ -1021,15 +1047,19 @@ const styles = StyleSheet.create({
   middle: { alignSelf: "center", marginVertical: -spacing.md },
   start: { alignSelf: "flex-start", marginLeft: -spacing.sm },
   end: { alignSelf: "flex-end", marginRight: -spacing.sm },
+  stretch: { alignSelf: "stretch" },
   strong: { fontWeight: "600" },
   medium: { fontWeight: "500" },
   scroll: { paddingBottom: spacing["2xl"], gap: spacing.md },
   titleBlock: { gap: spacing.sm },
   bar: { gap: spacing.md },
   textButton: {
-    justifyContent: "center",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.unit,
     paddingHorizontal: spacing.sm,
   },
+  centred: { justifyContent: "center" },
   noteClose: {
     alignSelf: "flex-start",
     width: tipClose,

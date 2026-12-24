@@ -34,6 +34,7 @@ import {
   AssetTypeSparePartsSection,
   type SparePartsAccess,
 } from "../parts/SparePartsSection";
+import { ActionButton } from "../shell/action-button";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
@@ -94,7 +95,6 @@ import {
   SkeletonRows,
   Tag,
   TextAction,
-  WideButton,
 } from "./ui";
 
 /** What a write came back with, for the sheet that sent it. */
@@ -1117,7 +1117,7 @@ export function TypeScreen({
       bar={
         bringBack && ios ? (
           <PinnedActionBar>
-            <WideButton
+            <ActionButton
               label={typePage.bringBack}
               icon="history"
               busy={busy}
@@ -1132,7 +1132,7 @@ export function TypeScreen({
               onPress={() => setOverlay({ kind: "edit-type" })}
             />
             {onNewType ? (
-              <WideButton
+              <ActionButton
                 label={typesScreen.newType}
                 icon="plus"
                 onPress={onNewType}

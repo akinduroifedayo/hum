@@ -24,7 +24,6 @@ import {
 } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Panel } from "./blocks";
-import { initialsOf } from "./step-model.ts";
 
 // The pieces the work step screens share. Every row, note and card keeps its
 // icon in one column and its words in the next, so the words line up down the
@@ -595,30 +594,6 @@ export function ChoiceRow({
   );
 }
 
-/** A name's circle beside what the person did. */
-export function PersonMark({ name }: { name: string }) {
-  const { colors, type } = useShell();
-  return (
-    <View
-      style={[
-        styles.person,
-        { backgroundColor: colors.surface, borderColor: colors.hairline },
-      ]}
-      accessible={false}
-    >
-      <HumText
-        type="meta"
-        text={{ ...type.rowMeta, fontWeight: "600" }}
-        color={colors.textSecondary}
-        // A circle of a fixed size: the name beside it grows.
-        maxScale={1}
-      >
-        {initialsOf(name)}
-      </HumText>
-    </View>
-  );
-}
-
 /** A button inside a screen's content. The bar keeps the one filled button. */
 export function StepButton(
   props: Omit<React.ComponentProps<typeof ActionButton>, "size" | "tone">,
@@ -805,14 +780,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   dot: { width: 10, height: 10, borderRadius: 5 },
-  person: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   boneRow: {
     flexDirection: "row",
     gap: spacing.md,

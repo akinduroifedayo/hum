@@ -40,10 +40,17 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import { FormSheet, OptionSheet, Tag, WideButton } from "../../asset-types/ui";
-import { Field, FieldGroup, Note, useBackground } from "../../auth/ui";
+import { FormSheet, OptionSheet, Tag } from "../../asset-types/ui";
+import {
+  Field,
+  FieldGroup,
+  Note,
+  TextButton,
+  useBackground,
+} from "../../auth/ui";
 import { useDocumentsAccess } from "../../documents/DocumentsEntry";
 import { DocumentViewer } from "../../documents/DocumentViewer";
+import { ActionButton } from "../../shell/action-button";
 import { useBack } from "../../shell/back-handler.ts";
 import { useBottomInset } from "../../shell/frame";
 import { Icon } from "../../shell/icons";
@@ -919,15 +926,15 @@ function RejectSheet({
       bottom
       footer={
         <>
-          <WideButton
+          <ActionButton
             label={copy.reject}
             busy={busy}
             disabled={!online || reason.trim() === ""}
             onPress={() => void confirm()}
           />
-          <WideButton
+          <TextButton
             label={copy.keepReviewing}
-            tone="text"
+            align="stretch"
             disabled={busy}
             onPress={onClose}
           />

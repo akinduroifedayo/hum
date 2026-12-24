@@ -1292,7 +1292,7 @@ describe("the overview on the phone", () => {
           "OptionSheet",
           "Section",
           "SkeletonRows",
-          "WideButton",
+          "ActionButton",
         ].map((name) => [name, stub(name)]),
       ),
     });
@@ -1368,7 +1368,7 @@ describe("the overview on the phone", () => {
     });
     const labels = () => named(draw(), "InfoRow").map(({ label }) => label);
     const save = async () => {
-      call(named(draw(), "WideButton")[0]?.onPress);
+      call(named(draw(), "ActionButton")[0]?.onPress);
       await settle();
     };
     draw();
@@ -1413,7 +1413,7 @@ describe("the overview on the phone", () => {
     await settle();
     call(named(draw(), "Field")[0]?.onChangeText, "Night shift");
     const drawn = draw();
-    const save = named(drawn, "WideButton")[0]?.onPress;
+    const save = named(drawn, "ActionButton")[0]?.onPress;
     await pick("Line 3", "delete");
     assert.equal(confirms.length, 1);
     unmount();

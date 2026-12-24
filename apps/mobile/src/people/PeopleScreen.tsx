@@ -20,21 +20,14 @@ import {
   shadows,
   spacing,
 } from "@hum/tokens";
-import {
-  Fragment,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { AgentScreen } from "../agents/AgentScreen";
 import { agentsApi } from "../agents/api.ts";
 import { kindFilter } from "../agents/copy.ts";
 import { filterAgents, type Kind, mayOpenAgent } from "../agents/model.ts";
 import { AgentRowView, AgentsEmpty } from "../agents/ui";
-import { SearchEmpty, Segments } from "../asset-types/ui";
+import { SearchEmpty, Segments, Tag } from "../asset-types/ui";
 import type { AuditAccess } from "../audit/ui";
 import { Layer as PageLayer } from "../pms/PmPages";
 import { useBack } from "../shell/back-handler.ts";
@@ -47,6 +40,7 @@ import { HumText, LargeTitle, Press, useShell } from "../shell/ui";
 import { refused } from "../sites/copy.ts";
 import { RETRY_MS, type Reach, sitesStatus } from "../sites/list.ts";
 import { Banner, BarIcon, Snackbar } from "../sites/ui";
+import { ListRow, Panel } from "../work-orders/blocks";
 import { AddPersonSheet } from "./AddPersonSheet";
 import { peopleApi } from "./api.ts";
 import {
@@ -68,7 +62,7 @@ import {
 import { PersonAdded } from "./PersonAdded";
 import { PersonScreen, useLockExpiry } from "./PersonScreen";
 import { RolesMatrix } from "./RolesMatrix";
-import { Avatar, Badge, PeopleHeader, PinnedPrimary } from "./ui";
+import { Avatar, PeopleHeader, PinnedPrimary } from "./ui";
 
 /** What sits over the list, last on top. */
 type Layer =
@@ -111,7 +105,7 @@ export function PeopleScreen({
   /** Manage › Agents opens the list with Kind set to Agents (#552). */
   initialKind?: Kind;
 }) {
-  const { colors, platform, scheme, fontScale } = useShell();
+  const { colors, platform, fontScale } = useShell();
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
@@ -379,45 +373,20 @@ export function PeopleScreen({
                   )}
                   {list && showAgents ? (
                     agentRows.length > 0 ? (
-                      <View
-                        style={
-                          ios
-                            ? [
-                                styles.group,
-                                {
-                                  backgroundColor: colors.surface,
-                                  borderColor:
-                                    scheme === "dark"
-                                      ? colors.hairline
-                                      : "transparent",
-                                },
-                              ]
-                            : null
-                        }
-                      >
-                        {agentRows.map((row, i) => (
-                          <Fragment key={row.id}>
-                            {i > 0 && ios ? (
-                              <View
-                                style={[
-                                  styles.divider,
-                                  { backgroundColor: colors.hairline },
-                                ]}
-                              />
-                            ) : null}
-                            <AgentRowView
-                              row={row}
-                              timeZone={site.time_zone}
-                              onPress={
-                                mayOpenAgent(row.id, live, memory.agents)
-                                  ? () =>
-                                      push({ kind: "agent", id: row.id, row })
-                                  : undefined
-                              }
-                            />
-                          </Fragment>
+                      <Panel style={ios ? undefined : styles.inset}>
+                        {agentRows.map((row) => (
+                          <AgentRowView
+                            key={row.id}
+                            row={row}
+                            timeZone={site.time_zone}
+                            onPress={
+                              mayOpenAgent(row.id, live, memory.agents)
+                                ? () => push({ kind: "agent", id: row.id, row })
+                                : undefined
+                            }
+                          />
                         ))}
-                      </View>
+                      </Panel>
                     ) : list.view.agents.length === 0 ? (
                       <View style={styles.inset}>
                         <AgentsEmpty />
@@ -436,45 +405,21 @@ export function PeopleScreen({
                     )
                   ) : list ? (
                     rows.length > 0 ? (
-                      <View
-                        style={
-                          ios
-                            ? [
-                                styles.group,
-                                {
-                                  backgroundColor: colors.surface,
-                                  borderColor:
-                                    scheme === "dark"
-                                      ? colors.hairline
-                                      : "transparent",
-                                },
-                              ]
-                            : null
-                        }
-                      >
-                        {rows.map((row, i) => (
-                          <Fragment key={row.id}>
-                            {i > 0 && ios ? (
-                              <View
-                                style={[
-                                  styles.divider,
-                                  { backgroundColor: colors.hairline },
-                                ]}
-                              />
-                            ) : null}
-                            <Row
-                              row={row}
-                              timeZone={site.time_zone}
-                              onPress={
-                                mayOpenPerson(row.id, live, memory)
-                                  ? () =>
-                                      push({ kind: "person", id: row.id, row })
-                                  : undefined
-                              }
-                            />
-                          </Fragment>
+                      <Panel style={ios ? undefined : styles.inset}>
+                        {rows.map((row) => (
+                          <Row
+                            key={row.id}
+                            row={row}
+                            timeZone={site.time_zone}
+                            onPress={
+                              mayOpenPerson(row.id, live, memory)
+                                ? () =>
+                                    push({ kind: "person", id: row.id, row })
+                                : undefined
+                            }
+                          />
                         ))}
-                      </View>
+                      </Panel>
                     ) : (
                       <View style={styles.inset}>
                         <SearchEmpty
@@ -591,20 +536,33 @@ function Row({
   timeZone: string;
   onPress?: () => void;
 }) {
-  const { colors, platform, fontScale } = useShell();
-  const ios = platform === "ios";
-  const large = fontScale >= largeTextScale;
   const meta = rowMeta(row);
-  const ended = row.access === "ended";
-  const invited = row.access === "invited";
   const lockedUntil = signInLockedUntil(row, new Date());
   const name = row.you ? `${row.name} ${peopleScreen.you}` : row.name;
+  const guest = row.login === "guest" ? peopleScreen.guest : null;
+  const invited = row.access === "invited" ? peopleScreen.invited : null;
   return (
-    <Press
+    <ListRow
+      leading={<Avatar initials={row.initials} access={row.access} />}
+      title={name}
+      quiet={row.access === "ended"}
+      under={meta ? <Tag label={meta} /> : undefined}
+      state={
+        guest || invited || lockedUntil ? (
+          <View style={styles.states}>
+            {guest ? <Tag label={guest} /> : null}
+            {invited ? <Tag label={invited} /> : null}
+            {lockedUntil ? (
+              <Tag icon="lock" label={personScreen.locked.badge} />
+            ) : null}
+          </View>
+        ) : undefined
+      }
       label={[
         name,
         meta,
-        invited ? peopleScreen.invited : null,
+        guest,
+        invited,
         lockedUntil
           ? personScreen.locked.title(siteClock(lockedUntil, timeZone))
           : null,
@@ -612,47 +570,7 @@ function Row({
         .filter(Boolean)
         .join(", ")}
       onPress={onPress}
-      style={[
-        styles.row,
-        { minHeight: peopleStyle.native.rowHeight[platform] },
-        large && styles.rowTop,
-      ]}
-    >
-      {large ? null : <Avatar initials={row.initials} access={row.access} />}
-      <View style={styles.rowText}>
-        <HumText
-          type="body-large"
-          color={ended ? colors.textSecondary : colors.textPrimary}
-          lines={{ normal: ios ? 1 : 2, large: "wrap" }}
-          style={styles.strong}
-        >
-          {name}
-        </HumText>
-        <HumText type="body" color={colors.textSecondary}>
-          {meta}
-        </HumText>
-        {invited || lockedUntil || row.login === "guest" ? (
-          <View style={[styles.start, styles.badges, { flexWrap: "wrap" }]}>
-            {row.login === "guest" ? (
-              <Badge label={peopleScreen.guest} />
-            ) : null}
-            {invited ? <Badge label={peopleScreen.invited} /> : null}
-            {lockedUntil ? (
-              <Badge icon="lock" label={personScreen.locked.badge} />
-            ) : null}
-          </View>
-        ) : null}
-      </View>
-      {ios && onPress ? (
-        <View style={styles.centred}>
-          <Icon
-            name="chevron-right"
-            size={iconSize.compact}
-            color={colors.textMuted}
-          />
-        </View>
-      ) : null}
-    </Press>
+    />
   );
 }
 
@@ -796,28 +714,11 @@ function AddFab({ onPress }: { onPress: () => void }) {
 const styles = StyleSheet.create({
   strong: { fontWeight: "600" },
   medium: { fontWeight: "500" },
-  start: { alignItems: "flex-start" },
-  badges: { flexDirection: "row", gap: spacing.sm },
-  centred: { alignSelf: "center" },
+  states: { flexDirection: "row", flexWrap: "wrap", columnGap: spacing.md },
   body: { gap: spacing.lg, paddingTop: spacing.sm },
   iosBody: { paddingHorizontal: spacing.lg },
   inset: { marginHorizontal: spacing.lg },
   titleBlock: { gap: spacing.unit / 2, paddingHorizontal: spacing.unit },
-  group: {
-    borderRadius: radius.sheet,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: "hidden",
-  },
-  divider: { height: StyleSheet.hairlineWidth, marginLeft: spacing.lg },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-  },
-  rowTop: { alignItems: "flex-start", paddingVertical: spacing.md },
-  rowText: { flex: 1, gap: spacing.unit / 2 },
   filterGroup: { gap: spacing.unit },
   filter: {
     flexDirection: "row",

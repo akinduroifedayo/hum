@@ -17,6 +17,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { TypeIconSvg } from "../assets/picture";
 import type { AuditAccess } from "../audit/ui";
 import type { SparePartsAccess } from "../parts/SparePartsSection";
+import { ActionButton } from "../shell/action-button";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
@@ -55,7 +56,6 @@ import {
   Section,
   Segments,
   SkeletonRows,
-  WideButton,
 } from "./ui";
 
 export interface TypesSite {
@@ -430,7 +430,7 @@ function ListFrame({
         bar={
           showNew && ios ? (
             <PinnedActionBar>
-              <WideButton
+              <ActionButton
                 label={typesScreen.newType}
                 icon="plus"
                 onPress={() => onNew("")}

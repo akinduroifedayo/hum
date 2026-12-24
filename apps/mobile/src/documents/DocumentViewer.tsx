@@ -13,17 +13,13 @@ import {
 } from "react-native";
 import { WebView } from "react-native-webview";
 import { newDeviceId } from "../auth/device-id.ts";
+import { ActionButton } from "../shell/action-button";
 import { HumText, useShell } from "../shell/ui";
 import { fileDigest } from "../work-orders/media.ts";
 import { readPart } from "../work-orders/media-files.ts";
 import type { DocumentsApi } from "./api.ts";
 import { documentCopy as copy, documentPreviewHeight } from "./model.ts";
-import {
-  DocumentAction,
-  DocumentMeta,
-  DocumentProblem,
-  documentStyles,
-} from "./ui";
+import { DocumentMeta, DocumentProblem, documentStyles } from "./ui";
 import { type RenderedCopy, shownCopy } from "./work-order-documents.ts";
 
 const pdfAsset: number = require("./pdf-viewer.html");
@@ -232,7 +228,9 @@ export function DocumentViewer({
   }
 
   const downloadAction = (
-    <DocumentAction
+    <ActionButton
+      tone="secondary"
+      size="list"
       label={
         sharing
           ? t(
@@ -250,19 +248,25 @@ export function DocumentViewer({
       <View style={documentStyles.actions}>
         {view !== "download" ? (
           <>
-            <DocumentAction
+            <ActionButton
+              tone="secondary"
+              size="list"
               label={t("mobile.documents.DocumentViewer.DocumentViewer.label")}
               onPress={() => zoom(-0.5)}
               disabled={!loaded || error}
             />
-            <DocumentAction
+            <ActionButton
+              tone="secondary"
+              size="list"
               label={t(
                 "mobile.documents.DocumentViewer.DocumentViewer.label.2",
               )}
               onPress={() => zoom(0.5)}
               disabled={!loaded || error}
             />
-            <DocumentAction
+            <ActionButton
+              tone="secondary"
+              size="list"
               label={t(
                 "mobile.documents.DocumentViewer.DocumentViewer.label.3",
               )}
@@ -383,7 +387,10 @@ export function DocumentViewer({
       {pages && !error ? (
         <View style={styles.pager}>
           {pages.pages > 1 ? (
-            <DocumentAction
+            <ActionButton
+              tone="secondary"
+              size="list"
+              iconOnly
               icon="chevron-left"
               label={t(
                 "mobile.documents.DocumentViewer.DocumentViewer.label.4",
@@ -407,7 +414,10 @@ export function DocumentViewer({
             </DocumentMeta>
           </View>
           {pages.pages > 1 ? (
-            <DocumentAction
+            <ActionButton
+              tone="secondary"
+              size="list"
+              iconOnly
               icon="chevron-right"
               label={t(
                 "mobile.documents.DocumentViewer.DocumentViewer.label.5",

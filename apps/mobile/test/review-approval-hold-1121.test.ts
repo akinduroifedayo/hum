@@ -84,7 +84,7 @@ const stands = {
   RowPill: "View",
   RecordLine: "View",
   DecisionBar: "View",
-  WideButton: "View",
+  ActionButton: "View",
   SecondaryButton: "View",
   TextInput: "View",
   RecordTag: "View",
@@ -94,7 +94,6 @@ const stands = {
   Footer: "View",
   QuietLine: "View",
   MovePicker: "View",
-  DocumentField: "View",
 };
 
 function row(reason: string, table?: string) {

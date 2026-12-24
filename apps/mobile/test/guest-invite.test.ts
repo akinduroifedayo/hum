@@ -164,7 +164,7 @@ describe("a guest invite with the site's mail on (#759)", () => {
       !("shareGuestInvite" in workOrderCopy),
       "no Share invite link label",
     );
-    assert.match(panel, /emailing \? \(\s*<OutlineButton/);
+    assert.match(panel, /emailing \? \(\s*<ActionButton\s+tone="secondary"/);
     assert.match(
       panel,
       /\) : \(\s*<PrimaryButton[\s\S]*?words\.copyGuestInvite/,

@@ -59,19 +59,21 @@ export function lockedButton(colors: HumColors) {
 /**
  * Colours, size and state treatment for a core button, all from tokens:
  * Primary `ctaPrimaryBg`, Secondary `surface` with a 1px strong border,
- * Destructive `redline`. AI confirms use Secondary. `50` tall in a list; the pinned action bar uses
+ * Destructive `redline`, Danger a Secondary with red words. AI confirms use
+ * Secondary. `50` tall in a list; the pinned action bar uses
  * `controlHeight.native.buttonPinned`.
  */
 export function buttonLook(
   colors: HumColors,
   scheme: Scheme,
-  variant: ButtonVariant | "destructive",
+  variant: ButtonVariant | "danger" | "destructive",
   state: PhoneButtonState,
   motion: MotionSettings,
 ): ButtonLook {
   const [fill, ink] = {
     primary: [colors.ctaPrimaryBg, colors.ctaPrimaryFg],
     secondary: [colors.surface, colors.textPrimary],
+    danger: [colors.surface, colors.redlineText],
     destructive: [
       colors.redline,
       scheme === "dark" ? colors.inverseBg : colors.textOnFill,
@@ -80,7 +82,10 @@ export function buttonLook(
   return {
     backgroundColor: fill,
     color: ink,
-    borderColor: variant === "secondary" ? colors.hairlineStrong : fill,
+    borderColor:
+      variant === "secondary" || variant === "danger"
+        ? colors.hairlineStrong
+        : fill,
     borderWidth: 1,
     borderRadius: radius.action,
     minHeight: controlHeight.native.button,

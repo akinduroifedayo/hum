@@ -120,6 +120,7 @@ import {
   useArrivalFocus,
   useBackStep,
 } from "../sites/ui";
+import { Panel } from "../work-orders/blocks";
 import {
   AssetSection,
   AssetSectionSheet,
@@ -1225,13 +1226,15 @@ export function AssetsTab({
                     />
                   ) : null}
                   {level.location ? (
-                    <DocumentsEntry
-                      owner={{
-                        kind: "location",
-                        id: level.location.id,
-                        name: level.location.name,
-                      }}
-                    />
+                    <Panel style={styles.cellInset}>
+                      <DocumentsEntry
+                        owner={{
+                          kind: "location",
+                          id: level.location.id,
+                          name: level.location.name,
+                        }}
+                      />
+                    </Panel>
                   ) : null}
                   {level.location ? (
                     <LabelActions
