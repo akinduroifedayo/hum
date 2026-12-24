@@ -27,7 +27,6 @@ import {
   OptionSheet,
   Section,
   SkeletonRows,
-  WideButton,
 } from "../asset-types/ui";
 import type { Answer } from "../auth/api.ts";
 import { newDeviceId } from "../auth/device-id.ts";
@@ -38,6 +37,7 @@ import type { HomePinsApi } from "../home/pins-api.ts";
 import { LoadFailed } from "../pm-compliance/PmComplianceScreens";
 import type { ComplianceViewsApi } from "../pm-compliance/views-api.ts";
 import { readStatus } from "../pms/contents.ts";
+import { ActionButton } from "../shell/action-button";
 import {
   deleteViewText,
   pinDetail,
@@ -395,7 +395,7 @@ export function ViewsSheet({
               returnKeyType="done"
             />
           </FieldGroup>
-          <WideButton
+          <ActionButton
             label={viewsCopy.save}
             busy={busy}
             onPress={() => void save()}

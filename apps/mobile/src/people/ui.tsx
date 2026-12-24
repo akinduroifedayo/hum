@@ -5,7 +5,6 @@ import { Children, Fragment, isValidElement, type ReactNode } from "react";
 import { ActivityIndicator, Share, StyleSheet, View } from "react-native";
 import { ActionButton } from "../shell/action-button";
 import { Icon, type IconName } from "../shell/icons";
-import { touchTarget } from "../shell/layout.ts";
 import { PinnedActionBar } from "../shell/pinned-bar";
 import { codeTile, HumText, Press, useShell } from "../shell/ui";
 import { ScreenBar } from "../sites/ui";
@@ -380,58 +379,6 @@ export function PinnedPrimary({
       <ActionButton label={label} icon={icon} busy={busy} onPress={onPress} />
       {below}
     </PinnedActionBar>
-  );
-}
-
-/**
- * A full-width secondary outline under a pinned primary, at the primary's
- * height: `Copy invite link` once Hum is emailing the link (#413).
- */
-export function OutlineButton({
-  label,
-  icon,
-  disabled = false,
-  busy = false,
-  onPress,
-}: {
-  label: string;
-  icon?: IconName;
-  /** Shown but not offered, as a key action with no connection. */
-  disabled?: boolean;
-  busy?: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <ActionButton
-      label={label}
-      tone="secondary"
-      icon={icon}
-      disabled={disabled}
-      busy={busy}
-      onPress={onPress}
-    />
-  );
-}
-
-/** A centred text button under a primary: `Add another person`. */
-export function QuietButton({
-  label,
-  onPress,
-}: {
-  label: string;
-  onPress: () => void;
-}) {
-  const { colors, platform } = useShell();
-  return (
-    <Press
-      label={label}
-      onPress={onPress}
-      style={[styles.quiet, { minHeight: touchTarget[platform].size }]}
-    >
-      <HumText type="body" color={colors.link} style={styles.strong}>
-        {label}
-      </HumText>
-    </Press>
   );
 }
 

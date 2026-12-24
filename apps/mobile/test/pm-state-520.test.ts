@@ -578,7 +578,7 @@ describe("where the state controls are drawn (#520)", () => {
       source("pms/PmStaleList.tsx"),
       /spoken=\{pmStaleText\.raiseFor\(pmNamed\(pm\)\)\}/,
     );
-    assert.match(source("asset-types/ui.tsx"), /label=\{spoken \?\? label\}/);
+    assert.match(source("asset-types/ui.tsx"), /accessibilityLabel=\{spoken\}/);
   });
 
   it("offers no pause or resume anywhere", () => {

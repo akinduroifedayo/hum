@@ -31,7 +31,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import { Note, SearchField } from "../auth/ui";
+import { Note, SearchField, TextButton } from "../auth/ui";
 import { choiceLook, segmentedLook, segmentsStack } from "../primitives.ts";
 import { ActionButton } from "../shell/action-button";
 import { useBack } from "../shell/back-handler.ts";
@@ -282,6 +282,7 @@ export function Section({
   );
 }
 
+/** The text button beside a heading or in a row, such as `Edit`. */
 export function TextAction({
   label,
   spoken,
@@ -293,23 +294,14 @@ export function TextAction({
   icon?: IconName;
   onPress: () => void;
 }) {
-  const { colors, platform } = useShell();
-  const fg = colors.link;
   return (
-    <Press
-      label={spoken ?? label}
+    <TextButton
+      align="row"
+      label={label}
+      accessibilityLabel={spoken}
+      icon={icon}
       onPress={onPress}
-      style={[styles.textAction, { minHeight: touchTarget[platform].size }]}
-    >
-      {icon ? <Icon name={icon} size={18} color={fg} /> : null}
-      <HumText
-        type="body"
-        color={fg}
-        style={[styles.strong, { flexShrink: 1 }]}
-      >
-        {label}
-      </HumText>
-    </Press>
+    />
   );
 }
 
@@ -754,62 +746,6 @@ export function Fab({
         color={colors.ctaPrimaryFg}
         style={styles.strong}
       >
-        {label}
-      </HumText>
-    </Press>
-  );
-}
-
-/** A full-width filled button: iOS `50pt` pinned, the primary fill, never red. */
-export function WideButton({
-  label,
-  icon,
-  busy = false,
-  disabled = false,
-  tone = "primary",
-  onPress,
-}: {
-  label: string;
-  icon?: IconName;
-  busy?: boolean;
-  disabled?: boolean;
-  tone?: "primary" | "text";
-  onPress: () => void;
-}) {
-  const { colors, platform } = useShell();
-  const ios = platform === "ios";
-  if (tone === "primary")
-    return (
-      <ActionButton
-        label={label}
-        icon={icon}
-        disabled={disabled}
-        busy={busy}
-        style={styles.stretch}
-        onPress={onPress}
-      />
-    );
-  const fg = colors.link;
-  return (
-    <Press
-      label={label}
-      state={{ disabled: disabled || busy, busy }}
-      onPress={disabled || busy ? undefined : onPress}
-      style={[
-        styles.wide,
-        {
-          minHeight: ios ? 50 : touchTarget.android.size,
-          borderRadius: ios ? radius.lg : radius.pill,
-          opacity: disabled ? disabledOpacity : 1,
-        },
-      ]}
-    >
-      {busy ? (
-        <ActivityIndicator size="small" color={fg} />
-      ) : icon ? (
-        <Icon name={icon} size={20} strokeWidth={2} color={fg} />
-      ) : null}
-      <HumText type="body-large" color={fg} style={styles.strong}>
         {label}
       </HumText>
     </Press>
@@ -1454,12 +1390,6 @@ const styles = StyleSheet.create({
   // Its words wrap before they push the name out of the line.
   headNote: { flexShrink: 1, maxWidth: "48%" },
   cardFoot: { paddingHorizontal: spacing.unit },
-  textAction: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.unit,
-    paddingHorizontal: spacing.sm,
-  },
   searchEmpty: { gap: spacing.unit },
   rowWrap: { flexDirection: "row", alignItems: "stretch" },
   row: {
@@ -1506,15 +1436,6 @@ const styles = StyleSheet.create({
     paddingLeft: spacing.lg,
     paddingRight: spacing.xl,
     borderRadius: 16,
-  },
-  stretch: { alignSelf: "stretch" },
-  wide: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    alignSelf: "stretch",
   },
   grabber: {
     alignSelf: "center",

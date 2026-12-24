@@ -424,7 +424,7 @@ for (const platform of ["ios", "android"] as const)
               "LoadFailed",
               "Section",
               "SkeletonRows",
-              "WideButton",
+              "ActionButton",
             ].map((name) => [name, stub(name)]),
           ),
         },
@@ -457,7 +457,7 @@ for (const platform of ["ios", "android"] as const)
         const type = named(await show(), "Field")[0]?.onChangeText;
         assert.ok(typeof type === "function");
         type(question);
-        const send = named(await show(), "WideButton")[0]?.onPress;
+        const send = named(await show(), "ActionButton")[0]?.onPress;
         assert.ok(typeof send === "function");
         send();
         return show();
@@ -502,7 +502,7 @@ for (const platform of ["ios", "android"] as const)
       for (const label of ["View jobs", "By priority", "Show Insights"])
         assert.ok(labels.includes(label), label);
       const offline = await page.show({ online: false });
-      assert.equal(named(offline, "WideButton")[0]?.disabled, true);
+      assert.equal(named(offline, "ActionButton")[0]?.disabled, true);
     });
 
     it("states the change, opens the dated jobs and keeps them open on return", async () => {

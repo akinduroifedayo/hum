@@ -34,6 +34,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Section } from "../asset-types/ui";
 import { switchLook } from "../primitives.ts";
+import { ActionButton } from "../shell/action-button";
 import { SkeletonBars } from "../shell/states";
 import { HumText, useShell } from "../shell/ui";
 import { PageTitle, ScreenBar, useArrivalFocus } from "../sites/ui";
@@ -70,7 +71,6 @@ import {
   usePhoneCopy,
 } from "./phone-copies.ts";
 import {
-  DocumentAction,
   DocumentMeta,
   DocumentProblem,
   DocumentRow,
@@ -630,10 +630,9 @@ function RecordDocuments({
               </Section>
             ))}
           {actions.add ? (
-            <DocumentAction
+            <ActionButton
               label={copy.add}
               onPress={() => push({ kind: "add" })}
-              primary
             />
           ) : null}
         </>
@@ -796,12 +795,16 @@ function RecordDocuments({
           local={localFileFor(file.id)}
         />
         <View style={documentStyles.actions}>
-          <DocumentAction
+          <ActionButton
+            tone="secondary"
+            size="list"
             label={copy.history}
             onPress={() => push({ kind: "history", id: current.id })}
           />
           {canNote ? (
-            <DocumentAction
+            <ActionButton
+              tone="secondary"
+              size="list"
               label={copy.needsUpdate}
               onPress={() =>
                 push({ kind: "note", id: current.id, version: file.id })
@@ -867,7 +870,9 @@ function RecordDocuments({
                     {item.note}
                   </HumText>
                   <View style={documentStyles.actions}>
-                    <DocumentAction
+                    <ActionButton
+                      tone="secondary"
+                      size="list"
                       label={offlineNoteCopy.editRetry}
                       onPress={() =>
                         push({
@@ -879,14 +884,15 @@ function RecordDocuments({
                         })
                       }
                     />
-                    <DocumentAction
+                    <ActionButton
+                      tone="danger"
+                      size="list"
                       label={offlineNoteCopy.discard}
                       onPress={() =>
                         void discardOfflineDocumentNote(item.noteId).catch(() =>
                           setDiscardFailed(true),
                         )
                       }
-                      destructive
                     />
                   </View>
                 </View>
@@ -934,15 +940,18 @@ function RecordDocuments({
             ) : null}
             {actions.edit ? (
               <View style={documentStyles.actions}>
-                <DocumentAction
+                <ActionButton
+                  tone="secondary"
+                  size="list"
                   label={copy.replace}
                   onPress={() => push({ kind: "replace", id: current.id })}
                 />
-                <DocumentAction
+                <ActionButton
+                  tone="danger"
+                  size="list"
                   label={copy.archive}
                   onPress={() => archive(current.id)}
                   disabled={busy}
-                  destructive
                 />
               </View>
             ) : null}

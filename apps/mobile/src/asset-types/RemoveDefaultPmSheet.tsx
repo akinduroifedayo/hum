@@ -9,12 +9,13 @@ import {
 import { radius, spacing } from "@hum/tokens";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { Note } from "../auth/ui";
+import { Note, TextButton } from "../auth/ui";
+import { ActionButton } from "../shell/action-button";
 import { HumText, useShell } from "../shell/ui";
 import { saveError } from "./copy.ts";
 import { useFailedSave } from "./failed-save.ts";
 import type { Outcome } from "./TypeScreen";
-import { FormSheet, OfflineFormNote, WideButton } from "./ui";
+import { FormSheet, OfflineFormNote } from "./ui";
 
 export function RemoveDefaultPmSheet({
   type,
@@ -56,15 +57,15 @@ export function RemoveDefaultPmSheet({
       onClose={onClose}
       footer={
         <>
-          <WideButton
+          <ActionButton
             label={defaultPmText.remove()}
             disabled={!online}
             busy={saving}
             onPress={remove}
           />
-          <WideButton
+          <TextButton
             label={defaultPmText.keep()}
-            tone="text"
+            align="stretch"
             disabled={saving}
             onPress={onClose}
           />

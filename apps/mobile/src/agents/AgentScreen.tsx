@@ -28,11 +28,11 @@ import {
   Chips,
   CodeTile,
   IconTile,
-  OutlineButton,
   PeopleHeader,
   SectionTitle,
 } from "../people/ui";
 import { switchLook } from "../primitives.ts";
+import { ActionButton } from "../shell/action-button";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
@@ -457,7 +457,8 @@ function Sections({
                   </HumText>
                 </View>
                 {detail.may_act ? (
-                  <OutlineButton
+                  <ActionButton
+                    tone="secondary"
                     label={agentScreen.revoke}
                     disabled={!mayRevoke(detail, key.id, live)}
                     busy={revoking === key.id}

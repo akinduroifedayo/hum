@@ -29,6 +29,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Section } from "../asset-types/ui";
 import { switchLook } from "../primitives.ts";
+import { ActionButton } from "../shell/action-button";
 import { Icon } from "../shell/icons";
 import { screenMargin, wholeWordScale } from "../shell/layout.ts";
 import { SkeletonBars } from "../shell/states";
@@ -49,7 +50,6 @@ import {
   usePhoneCopy,
 } from "./phone-copies.ts";
 import {
-  DocumentAction,
   DocumentMeta,
   DocumentProblem,
   DocumentRow,
@@ -577,7 +577,16 @@ function ReadingListScreen({
           ))}
         </Section>
       ))}
-      {canAdd ? <DocumentAction label={copy.add} onPress={onAdd} /> : null}
+      {canAdd ? (
+        <View style={documentStyles.actions}>
+          <ActionButton
+            tone="secondary"
+            size="list"
+            label={copy.add}
+            onPress={onAdd}
+          />
+        </View>
+      ) : null}
     </>
   );
 }
@@ -627,10 +636,14 @@ function ReadingRowView({
         onPress={() => onPress()}
       />
       {entry?.kind === "review" ? (
-        <DocumentAction
-          label={copy.review(entry.version.number)}
-          onPress={() => onPress(entry.version.version_id)}
-        />
+        <View style={[documentStyles.actions, styles.rowAction]}>
+          <ActionButton
+            tone="secondary"
+            size="list"
+            label={copy.review(entry.version.number)}
+            onPress={() => onPress(entry.version.version_id)}
+          />
+        </View>
       ) : null}
       {availability?.kind === "failed" ? (
         <RetryLine text={availability.text} />
@@ -919,11 +932,15 @@ function RowScreen({
               {change.issued}
             </HumText>
           </View>
-          <DocumentAction
-            label={copy.use(change.target.number)}
-            onPress={() => useVersion(change.target)}
-            disabled={working}
-          />
+          <View style={documentStyles.actions}>
+            <ActionButton
+              tone="secondary"
+              size="list"
+              label={copy.use(change.target.number)}
+              onPress={() => useVersion(change.target)}
+              disabled={working}
+            />
+          </View>
         </View>
       ) : null}
       {problem ? <DocumentProblem text={problem} /> : null}
@@ -946,11 +963,10 @@ function RowScreen({
         </HumText>
       ) : null}
       {actions.approve ? (
-        <DocumentAction
+        <ActionButton
           label={copy.approve(actions.approve.number)}
           onPress={() => actions.approve && approve(actions.approve)}
           disabled={working}
-          primary
         />
       ) : null}
       {waiting?.kind === "review" ? (
@@ -992,18 +1008,21 @@ function RowScreen({
       {actions.replace || actions.archive ? (
         <View style={documentStyles.actions}>
           {actions.replace ? (
-            <DocumentAction
+            <ActionButton
+              tone="secondary"
+              size="list"
               label={documentCopy.replace}
               onPress={onReplace}
               disabled={working}
             />
           ) : null}
           {actions.archive ? (
-            <DocumentAction
+            <ActionButton
+              tone="danger"
+              size="list"
               label={documentCopy.archive}
               onPress={archive}
               disabled={working}
-              destructive
             />
           ) : null}
         </View>
@@ -1024,6 +1043,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
     paddingHorizontal: spacing.lg,
   },
+  rowAction: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md },
   statusLine: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   chip: {
     alignSelf: "flex-start",
