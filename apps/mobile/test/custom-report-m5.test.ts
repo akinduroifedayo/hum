@@ -14,6 +14,8 @@ import {
   type MonitorPin,
   type MonitorSlot,
   newReportChart,
+  newReportChartOptions,
+  type PmComplianceCycle,
   type ReportBacklogResult,
   type ReportChart,
   type ReportDefinition,
@@ -21,6 +23,7 @@ import {
   type ReportLibraryItem,
   type ReportRun,
   type ReportRunSource,
+  reportComplianceResult,
   reportEvidencePage,
   resolveHomeReportPin,
   resolveReportDefinition,
@@ -48,9 +51,9 @@ import {
   amountText,
   effectText,
   explanationOf,
-  lineRates,
   type PlotPicture,
   pictureOf,
+  plotRates,
   plotRows,
   rangeProblem,
   recordRows,
@@ -1464,16 +1467,34 @@ describe("figures on the phone", () => {
     );
   });
 
+  it("names each part of a pie", () => {
+    const options = newReportChartOptions(byPriority, "pie");
+    const picture = pictureOf(resultOf({ ...byPriority, options }), "UTC");
+    assert.ok(picture.kind === "plot");
+    assert.deepEqual(
+      plotRows(picture).map(({ label, marks }) => [
+        label,
+        marks.map(({ text }) => text),
+      ]),
+      [
+        ["P1", ["2 work orders"]],
+        ["P2", ["1 work order"]],
+      ],
+    );
+  });
+
   it("leaves a gap in a line where a figure is missing", () => {
     const plot: PlotPicture = {
       kind: "plot",
       line: true,
       places: ["Mon", "Tue", "Wed"],
+      unfinished: false,
       series: [
         {
           key: "s0",
           label: "Hours",
           before: false,
+          color: "iris",
           unit: "hours",
           values: [0, null, 10],
           texts: ["0 h", "No data", "10 h"],
@@ -1481,7 +1502,8 @@ describe("figures on the phone", () => {
       ],
       notes: [],
     };
-    assert.deepEqual(lineRates(plot)[0]?.rates, [0, null, 100]);
+    assert.deepEqual(plotRates(plot).rates[0], [0, null, 100]);
+    assert.equal(plotRates(plot).zero, 0);
     assert.deepEqual(
       plotRows(plot).map(({ label, marks }) => [label, marks[0]?.text]),
       [
@@ -1490,6 +1512,113 @@ describe("figures on the phone", () => {
         ["Mon", "0 h"],
       ],
     );
+  });
+
+  it("shares one zero between two units, with a return below it", () => {
+    const line = (key: string, unit: "hours" | "money", values: number[]) => ({
+      key,
+      label: key,
+      before: false,
+      color: "iris" as const,
+      unit,
+      values,
+      texts: values.map(String),
+    });
+    const { zero, rates } = plotRates({
+      kind: "plot",
+      line: true,
+      places: ["Mon", "Tue", "Wed"],
+      unfinished: false,
+      series: [
+        line("cost", "money", [-50, 0, 100]),
+        line("time", "hours", [0, 1, 2]),
+      ],
+      notes: [],
+    });
+    assert.equal(Math.round(zero), 33);
+    assert.deepEqual(
+      rates.map((line) => line.map((rate) => Math.round(rate ?? -1))),
+      [
+        [0, 33, 100],
+        [33, 67, 100],
+      ],
+    );
+  });
+
+  it("says None due for a week with no PM due, and never a zero", () => {
+    const cycle = (
+      on: string,
+      outcome: PmComplianceCycle["outcome"],
+    ): PmComplianceCycle => ({
+      pm: {
+        id: uuid(200),
+        number: "PM-1",
+        name: "Sample plan",
+        kind: "asset",
+        mode: "fixed",
+      },
+      asset: { id: uuid(201), name: "Sample pump", code: null },
+      crew: null,
+      cycle: 1,
+      due_on: on,
+      due_reading: null,
+      on,
+      outcome,
+      still_open: false,
+      work_order: null,
+      done_on: null,
+      window_closed_on: null,
+      days_after_window: null,
+      reason: null,
+      by: null,
+      at: null,
+    });
+    const plain = newReportChart(CHART, "pm_compliance");
+    const rowsOf = (view: "line" | "combo") => {
+      const chart = {
+        ...plain,
+        options: { ...newReportChartOptions(plain, view), interval: "week" },
+      } as ReportChart;
+      assert.ok(chart.measure === "pm_compliance");
+      const picture = pictureOf(
+        reportComplianceResult(chart, AT, {
+          range: { from: "2026-11-30", to: "2026-12-20", today: "2026-12-20" },
+          definition: {
+            metric: "On time over due",
+            target: null,
+            route: "Per stop",
+          },
+          cycles: [
+            cycle("2026-11-30", "overdue"),
+            cycle("2026-12-14", "on_time"),
+          ],
+        }),
+        "UTC",
+      );
+      assert.ok(picture.kind === "plot");
+      return plotRows(picture).map(({ marks }) =>
+        marks.map(({ text, width }) => [text, width]),
+      );
+    };
+    assert.deepEqual(rowsOf("line"), [
+      [["100%", null]],
+      [["None due", null]],
+      [["0%", null]],
+    ]);
+    assert.deepEqual(rowsOf("combo"), [
+      [
+        ["Due: 1 record", 1],
+        ["PM compliance: 0%", null],
+      ],
+      [
+        ["Due: None due", null],
+        ["PM compliance: None due", null],
+      ],
+      [
+        ["Due: 1 record", 1],
+        ["PM compliance: 100%", 1],
+      ],
+    ]);
   });
 
   it("filters only the charts that have the field", () => {

@@ -173,6 +173,9 @@ function apply(node: Node, style: Style) {
     else if (key === "maxWidth" && typeof value === "string") {
       assert.match(value, /^\d+%$/, `yoga-style: maxWidth: ${value}`);
       node.setMaxWidth(value as `${number}%`);
+    } else if (key === "marginLeft" && typeof value === "string") {
+      assert.match(value, /^\d+%$/, `yoga-style: marginLeft: ${value}`);
+      node.setMargin(Edge.Left, value as `${number}%`);
     } else if (key === "width" && typeof value === "string") {
       assert.match(value, /^\d+%$/, `yoga-style: width: ${value}`);
       node.setWidth(value as `${number}%`);
