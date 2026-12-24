@@ -4250,6 +4250,7 @@ Every change to a work order, asset, part, PM, role or setting records who, when
     - `Sensor feed`: a dot with two pairs of arcs.
     - `Agent`: a chamfered square with two linked nodes. Never sparkles.
     - `Integration` (from M6): a plug. In the `Who` cell its badge is its mark, as for an agent.
+    - `Automation rule` (from M6): a dot whose line forks to two dots.
     - `Hum`: the monochrome Hum mark (*Hum mark: files and sizes*). Hum acts only as the system (the sign-in lock), never as a person.
   - **Table `Who` cell (web):** 14px glyph in `#4C5059` (`#D2D4DA` dark) + label at 13/400 `#14161C` + ` · <name>` muted `#636A75` (`Import · assets-dallas-02.csv`, `Sensor feed · Line 3 PLC`). With no name, the label stands alone. An agent uses the existing `Agent` audit badge (AI rule 7) + the agent's name, with no glyph: the badge is its mark.
   - **Source tile (entry panel, Run panel, phone rows):** a square, never a circle. `28px`, `6px` radius on web; `36px`, `8px` radius on phones. Tray fill `#ECEEF2` with an inset 1px hairline `rgba(20,22,28,0.08)` and the glyph in `#14161C`; dark `#1B1E24`, `rgba(255,255,255,0.08)`, `#F3F4F8`.
@@ -6021,7 +6022,7 @@ Each uses the proposal block as it is: badge and name, `proposed 07:52, acting a
 | Meter reading | `Meter`, `Last reading` → `New reading`, each with its unit and the date it was read | On the asset and in the queue | `New reading, Run hours` |
 | Request | `On` (asset or place), `What’s wrong`, photos when there are any | In the queue only: there is no record yet | `New request on M-304` |
 
-- **Who can confirm:** only a person whose own role could make that change at that site. Others who can read the record see the block with the usual line naming who can. Requesters and Viewers never see the queue.
+- **Who can confirm:** only a person whose own role could make that change at that site (a program's edit of its own comment: see *Comment* below). Others who can read the record see the block with the usual line naming who can. Requesters and Viewers never see the queue.
 - **The queue** lists all kinds together, oldest first. The filter chips per program give way to one select, `From: everyone`, because a site can now have many programs.
 - **`Edit`** opens the usual controls in place. A comment, reading or request a person changed before confirming still reads as the program's, and says `Edited and confirmed by Priya Nair`.
 - **Undo.** After `Confirm` on a status move, a comment or a reading, the toast offers `Undo` for 10 seconds. Nothing is saved and nobody is told until those seconds end. Hum then checks once more and saves once; if a check now fails, a toast gives the reason and the proposal comes back to the queue. The wait runs in Hum, so closing the page doesn't cancel it. A confirmed request has made a record, so it has no Undo: `Request sent to triage` with `Open request`.
@@ -6041,9 +6042,10 @@ Each uses the proposal block as it is: badge and name, `proposed 07:52, acting a
 - On a Closed or Cancelled work order it can still be confirmed, as a person's comment could be posted.
 - Mentions tell people as any comment does. The notification names the program with its badge: `Plant Copilot mentioned you on WO-1042`.
 - **The program's own edit or withdrawal** (Comments rule 6). It can edit its comment for 15 minutes after it is posted, not after it was proposed, and withdraw it at any time. Nobody else edits it once it is posted.
-  - With the comment grant, both happen directly.
-  - Without it, each is a proposal of its own on the work order and in the queue. An edit shows `Comment`, `Now` → `Proposed`, both in full, and the row reads `Edit a comment`. A withdrawal shows the comment as it stands under `Withdraw this comment`, and the row reads the same.
-  - An edit has to be confirmed inside the same 15 minutes, and the block says until when: `Can be confirmed until 08:35`. After that it closes, and the program gets the reason. A withdrawal has no time limit.
+  - A withdrawal goes ahead at once, with or without the grant, because a withdrawal is always accepted. It is never a proposal. Any edit of that comment still waiting closes with it.
+  - With the comment grant, an edit happens directly too. Without it, the edit is a proposal of its own on the work order and in the queue. It shows `Comment`, `Now` → `Proposed`, both in full, and the row reads `Edit a comment`.
+  - Anyone whose own role can comment on that work order can confirm the edit, the same people who can confirm a new comment. They let the program's own edit through; they aren't editing it. So the block has `Confirm` and `Reject` and no `Edit`.
+  - It has to be confirmed inside the same 15 minutes, and the block says until when: `Can be confirmed until 08:35`. After that it closes, and the program gets the reason.
   - An edited comment names whoever confirmed the words now shown, or ends `Written under grant`. So nobody's name stands beside words they didn't confirm.
 
 **Meter reading**
@@ -6067,10 +6069,11 @@ Each uses the proposal block as it is: badge and name, `proposed 07:52, acting a
 | Audit trail | A comment, request or reading is recorded as made by the program, with `confirmed by …`. The decision is recorded as the person's, as today | Recorded as made by the program, with the grant it used |
 
 - **Never a person's words.** Everywhere a program's comment or request is read (a work order made from the request, an export, a print, a notification, search, a phone with no signal), the badge and name come with it.
-- **Audit trail source.** `Integration` is a source of its own, after `Agent`: `Person`, `Import`, `Sensor feed`, `Agent`, `Integration`, `Automation rule`, `Hum` (Foundation rule 13). `Automation rule` arrives with the automation rules (#412) and joins the same filter and export. The `Who` cell shows the badge and name, with no glyph. The filter, the grouped lines and the export carry it too. Older entries don't change.
+- **Audit trail source.** `Integration` is a source of its own, after `Agent`: `Person`, `Import`, `Sensor feed`, `Agent`, `Integration`, `Automation rule`, `Hum` (Foundation rule 13). The `Who` cell shows an integration's badge and name, with no glyph. The filter, the grouped lines and the export carry it too. Older entries don't change.
+- **`Automation rule` as a source** (Automation rules 5 and 10). It uses the anatomy of the other automatic sources. The glyph is a dot whose line forks to two dots. The `Who` cell reads `Automation rule · Hot bearing on Line 3`: the glyph, the label, then the rule's name. The entry panel adds `Rule by Priya Nair, Planner` under the source, as an import's panel adds `Started by`; that person isn't the author of the change. On the record's Activity the meta line is `Automation rule · Hot bearing on Line 3 · 08:05`. Everything else about rules is designed with #412. An import keeps its file name and `Started by`, as in *Sources*.
 
 **On the phone (board 6; iPhone and Android)**
-- `Agent proposals` holds all four kinds beside the older ones, oldest first. A row has the record's icon, the record's name, what would change, then the program's glyph and name, and the age.
+- `Agent proposals` holds all four kinds beside the older ones, oldest first. Its sub-line becomes `What agents and integrations want to change at Dallas Plant 02. Nothing is saved until a person confirms.`, on the web queue as well. A row has the record's icon, the record's name, what would change, then the program's glyph and name, and the age.
 - A status, comment or reading row opens the record, scrolled to the proposal block, as today. A request row opens its preview page. Both show the same block.
 - The block, top to bottom: the program's tile, badge and name with `Proposed 07:52, acting as Planner at D02`; any amber note; what would change; `Why`; its sources. A status move shows `Scheduled → In progress` on one line and stacks when it doesn't fit.
 - `Confirm`, `Edit` and `Reject` stack at full width at the end of the block, outlined, with `Nothing saved until you confirm` under them. They scroll with the block; nothing is pinned to the foot of the screen. A `Confirm` that can't be used shows a lock, and that line says what it waits for.
@@ -6082,7 +6085,7 @@ Each uses the proposal block as it is: badge and name, `proposed 07:52, acting a
 | State | What shows |
 |---|---|
 | No programs yet | `No agents or integrations connected`, `Add one to give it a role and a key. It can read what that role can and propose changes for a person to confirm.` and `Add agent or integration` |
-| Nothing waiting | `Nothing to review`, as today |
+| Nothing waiting | `Nothing to review`, with `When an agent or integration proposes a change you could make yourself, it waits here and in your Inbox.` On the phone, `New proposals show up here and in your Inbox.` |
 | Loading, couldn't load, someone decided first | As *Outside agents* |
 | Add fails | The sheet stays open with everything typed, and the message above the buttons: `Couldn’t add Meter Bridge. Nothing was saved.` No key was issued |
 | Read-only, key revoked, person's access ended | As *Outside agents*. The four new switches pause with the rest |
