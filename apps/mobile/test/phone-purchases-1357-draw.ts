@@ -1,8 +1,10 @@
 import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
+import { fieldForm, typePage } from "../src/asset-types/copy.ts";
 import * as fieldLook from "../src/auth/look.ts";
 import * as purchaseLook from "../src/parts/purchase-look.ts";
 import { sheetDrafts } from "../src/shell/detent-sheet.ts";
+import { filterOptions } from "../src/shell/filter-options.ts";
 import { rowMark, screenMargin, touchTarget } from "../src/shell/layout.ts";
 import * as states from "../src/shell/states-model.ts";
 import * as siteCopy from "../src/sites/copy.ts";
@@ -107,21 +109,6 @@ const unlock = setLock(false);
 const BusyForm = ({ value, children }: { value: boolean; children: unknown }) =>
   h("Fragment", { children: [h(value ? lock : unlock), children, h(unlock)] });
 
-/** The two controls the purchase files had of their own before #1357. */
-const Button = ({
-  children,
-  onPress,
-  disabled = false,
-}: Record<string, unknown>) =>
-  h(Pressable, {
-    accessibilityRole: "button",
-    disabled,
-    onPress,
-    children: h("HumText", { type: "row-title", children }),
-  });
-const Note = ({ children, body }: { children?: unknown; body?: unknown }) =>
-  h("HumText", { type: "meta", children: children ?? body });
-
 const base = {
   ...session,
   ...fieldLook,
@@ -132,10 +119,6 @@ const base = {
   w: session.purchaseCopy,
   words: { ...session.directPurchaseCopy, ...session.purchaseExceptionCopy },
   direct: session.directPurchaseCopy,
-  ui: {},
-  vendorStyles: {},
-  Button,
-  Note,
   unbroken,
   rowMark,
   screenMargin,
@@ -164,6 +147,9 @@ const base = {
   useBack: () => {},
   useKeyboardShown: () => false,
   sheetDrafts,
+  filterOptions,
+  fieldForm,
+  typePage,
   TextInput,
   DateField,
   Pressable,

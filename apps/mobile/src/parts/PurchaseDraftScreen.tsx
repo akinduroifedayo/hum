@@ -13,84 +13,95 @@ import {
   purchaseProjectionText,
   purchaseTerms,
   type ReplenishmentSuggestion,
+  receivingCopy,
   replenishmentRows,
   replenishmentWords,
   type ShortagePurchase,
   shortagePurchaseWords,
   siteToday,
+  spokenParts,
   stockTargetWords,
   type WorkOrder,
   purchaseCopy as w,
 } from "@hum/session";
+import { spacing } from "@hum/tokens";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { View } from "react-native";
-import { InfoRow, OptionSheet, type SheetOption } from "../asset-types/ui";
+import { StyleSheet, View } from "react-native";
+import { OptionSheet, type SheetOption } from "../asset-types/ui";
 import { DateField } from "../auth/DateField";
 import { newDeviceId } from "../auth/device-id.ts";
-import { Icon } from "../shell/icons";
-import { useShell } from "../shell/ui";
+import {
+  ChoiceField,
+  FieldFrame,
+  FieldGroup,
+  Note,
+  PlainField,
+  SegmentedField,
+} from "../auth/ui";
+import { ActionButton } from "../shell/action-button";
+import { ListRow, Panel } from "../work-orders/blocks";
 import type { PartsApi } from "./api.ts";
+import { type PurchaseLeave, PurchasePage } from "./PurchasePage.tsx";
 import {
   PurchaseChoice,
+  PurchaseFact,
   PurchaseField,
   PurchaseQuoteView,
+  PurchaseWords,
 } from "./PurchaseParts.tsx";
+import { changeProblem } from "./purchase-look.ts";
 import type { PhonePurchases } from "./purchase-order-api.ts";
-import {
-  VendorButton as Button,
-  VendorNote as Note,
-  vendorStyles as ui,
-} from "./vendor-controls.tsx";
 
+/** One of a few in a card. More than four stand in a sheet of their own. */
 function PurchasePicker({
   title,
   options,
   selected,
   disabled,
+  busy = false,
+  empty,
   choose,
 }: {
   title: string;
   options: readonly SheetOption[];
   selected: string;
+  /** Settled already, so there is nothing to choose. */
   disabled: boolean;
+  busy?: boolean;
+  /** Why there is nothing to choose from. */
+  empty?: string | false | undefined;
   choose: (id: string) => void;
 }) {
-  const { platform, colors } = useShell();
   const [open, setOpen] = useState(false);
   const current = options.find((option) => option.id === selected);
+  const chosen = current
+    ? [current.label, current.detail].filter(Boolean).join(" · ")
+    : t("mobile.option.choose");
   if (options.length <= 4)
     return (
-      <>
-        <Note>{title}</Note>
-        {options.map((option) => (
-          <PurchaseChoice
-            key={option.id}
-            label={[option.label, option.detail].filter(Boolean).join(" · ")}
-            selected={option.id === selected}
-            disabled={disabled}
-            choose={() => choose(option.id)}
-          />
-        ))}
-      </>
+      <FieldFrame label={title} named={false}>
+        {options.length > 0 ? (
+          <Panel>
+            {options.map((option) => (
+              <PurchaseChoice
+                key={option.id}
+                label={option.label}
+                detail={option.detail || undefined}
+                selected={option.id === selected}
+                disabled={disabled || busy}
+                choose={() => choose(option.id)}
+              />
+            ))}
+          </Panel>
+        ) : null}
+        {empty ? <PurchaseWords>{empty}</PurchaseWords> : null}
+      </FieldFrame>
     );
+  if (disabled) return <PlainField label={title} value={chosen} />;
   return (
     <>
-      <InfoRow
-        label={title}
-        detail={
-          current
-            ? [current.label, current.detail].filter(Boolean).join(" · ")
-            : t("mobile.option.choose")
-        }
-        onPress={disabled ? undefined : () => setOpen(true)}
-        plain={disabled}
-        trailing={
-          platform === "android" && !disabled ? (
-            <Icon name="chevron-down" color={colors.textSecondary} size={18} />
-          ) : undefined
-        }
-      />
-      {open && !disabled && (
+      <ChoiceField label={title} value={chosen} onPress={() => setOpen(true)} />
+      {open && !busy ? (
         <OptionSheet
           title={title}
           options={options}
@@ -101,19 +112,25 @@ function PurchasePicker({
             choose(id);
           }}
         />
-      )}
+      ) : null}
     </>
   );
 }
+
+/** What went wrong: a read, a refusal, or a save nobody knows the end of. */
+type DraftProblem = "load" | "refused" | "notSaved" | "unknown";
 
 export function PurchaseDraftScreen({
   api,
   parts,
   jobs,
+  leave,
   site,
   record,
   onSave,
   onCancel,
+  onUnknown,
+  onMoved,
   suggestion,
   alertId,
   shortage,
@@ -125,10 +142,15 @@ export function PurchaseDraftScreen({
   api: PhonePurchases;
   parts: PartsApi;
   jobs: readonly Pick<WorkOrder, "id" | "code" | "title">[];
-  site: { id: string; timeZone: string };
+  leave: PurchaseLeave;
+  site: { id: string; name: string; timeZone: string };
   record: PurchaseRequestRecord | null;
   onSave: (next: PurchaseRequestRecord) => void;
   onCancel: () => void;
+  /** Nobody knows whether the change to an order was saved. */
+  onUnknown?: () => void;
+  /** Read again, the order is no longer the version being changed. */
+  onMoved?: () => void;
   suggestion?: ReplenishmentSuggestion | undefined;
   alertId?: string | undefined;
   shortage?: ShortagePurchase;
@@ -179,7 +201,7 @@ export function PurchaseDraftScreen({
     value: PurchaseRequestPreview;
   }>();
   const [attempt, retry] = useState(0);
-  const [error, setError] = useState("");
+  const [problem, setProblem] = useState<DraftProblem | null>(null);
   const [refreshRequired, setRefreshRequired] = useState(false);
   const [busy, setBusy] = useState(false);
   const writing = useRef<AbortController | null>(null);
@@ -205,7 +227,7 @@ export function PurchaseDraftScreen({
       if (result.kind === "ok") {
         setCatalogue(result.value.parts);
         setCatalogueReady(true);
-      } else setError(w.conflict);
+      } else setProblem("load");
     });
     return () => {
       current = false;
@@ -220,7 +242,7 @@ export function PurchaseDraftScreen({
       .then((result) => {
         if (controller.signal.aborted) return;
         if (result.ok) setOffers({ part, rows: result.value.vendors });
-        else setError(w.conflict);
+        else setProblem("load");
       });
     return () => controller.abort();
   }, [parts, siteId, part, attempt]);
@@ -278,8 +300,9 @@ export function PurchaseDraftScreen({
         );
     void read.then((answer) => {
       if (controller.signal.aborted) return;
-      if (answer.kind === "ok") setPreview({ key, value: answer.value });
-      else setError(w.conflict);
+      if (answer.kind !== "ok") return setProblem("load");
+      setPreview({ key, value: answer.value });
+      setProblem((now) => (now === "load" ? null : now));
     });
     return () => controller.abort();
   }, [
@@ -362,6 +385,7 @@ export function PurchaseDraftScreen({
   const ready =
     !offline &&
     !busy &&
+    problem !== "unknown" &&
     Boolean(
       resend ||
         (terms &&
@@ -375,7 +399,7 @@ export function PurchaseDraftScreen({
     const controller = new AbortController();
     writing.current = controller;
     setBusy(true);
-    setError("");
+    setProblem(null);
     const body = resend ?? request;
     const response =
       before && record
@@ -402,79 +426,187 @@ export function PurchaseDraftScreen({
       retry((current) => current + 1);
     } else {
       if (coveredDraft) setUnanswered(body);
-      setError(
-        response.kind === "refused"
-          ? w.conflict
-          : t("mobile.purchases.notSaved"),
-      );
+      if (response.kind === "refused") return setProblem("refused");
+      if (!before) return setProblem("notSaved");
+      setProblem("unknown");
+      onUnknown?.();
     }
   }
 
+  /** Reads the order again, before anyone sends the same change twice. */
+  async function check() {
+    if (!before || writing.current) return;
+    const controller = new AbortController();
+    writing.current = controller;
+    setBusy(true);
+    const answer = await api.record(
+      siteId,
+      { id: before.id, kind: "order" },
+      controller.signal,
+    );
+    if (controller.signal.aborted) return;
+    writing.current = null;
+    setBusy(false);
+    if (answer.kind !== "ok") return;
+    if (answer.value.order?.version === before.version) setProblem("notSaved");
+    else onMoved?.();
+  }
+
+  const covered = currentSuggestion?.moreToRequest === 0;
+  const stockUnit = partRow?.stock_unit ?? "";
+  const unitsWrong =
+    !coveredDraft && (before || units !== "") && !validUnits
+      ? t("mobile.purchases.unitsInvalid")
+      : undefined;
+  const incomplete =
+    !before &&
+    !covered &&
+    (!hasDestination || !vendor || (!coveredDraft && units === ""));
+  const loadingOffers = part && offers?.part !== part && !problem && !offline;
   return (
-    <View style={ui.body}>
-      {refreshRequired && <Note>{replenishmentWords.refresh()}</Note>}
-      {shortage && !currentSuggestion && <Note>{shortage.job}</Note>}
-      {shortage && catalogueReady && placements.length === 0 && (
-        <>
-          <Note>{shortagePurchaseWords.noBin()}</Note>
-          {partRow && renderAddBin ? (
-            renderAddBin(partRow, () => retry((n) => n + 1))
-          ) : (
-            <Note>{shortagePurchaseWords.askForBin()}</Note>
-          )}
-          <Button
-            disabled={offline || busy}
-            onPress={() => retry((n) => n + 1)}
-          >
-            {shortagePurchaseWords.refreshBins()}
-          </Button>
-        </>
-      )}
-      {currentSuggestion &&
-        replenishmentRows(currentSuggestion).map(([label, amount]) => (
-          <Note key={label}>
-            {label}{" "}
-            {stockTargetWords.value(amount ?? null, partRow?.stock_unit ?? "")}
-          </Note>
-        ))}
-      {currentSuggestion?.moreToRequest === 0 && (
-        <Note>{replenishmentWords.covered()}</Note>
-      )}
-      {matchingRequest && onOpenRequest && (
-        <Button
+    <PurchasePage
+      leave={leave}
+      name={before ? w.edit : w.newRequest}
+      site={site.name}
+      offline={offline ? replenishmentWords.offline() : undefined}
+      busy={busy}
+      notes={[
+        !offline && incomplete ? t("mobile.purchases.draftIncomplete") : null,
+        !destination && !validJobs
+          ? t("mobile.purchases.jobUnitsInvalid")
+          : null,
+      ]}
+      foot={
+        problem ? (
+          <Note
+            tone="redline"
+            icon="alert"
+            body={
+              problem === "load"
+                ? t("mobile.purchases.optionsFailed")
+                : problem === "refused"
+                  ? t("mobile.purchases.draftRefused")
+                  : problem === "notSaved"
+                    ? t("mobile.purchases.notSaved")
+                    : changeProblem("unreachable")
+            }
+            action={
+              <ActionButton
+                size="list"
+                label={problem === "unknown" ? receivingCopy.refresh : w.retry}
+                disabled={busy || (problem === "unknown" && offline)}
+                onPress={() => {
+                  if (problem === "unknown") return void check();
+                  setProblem(null);
+                  retry((n) => n + 1);
+                }}
+              />
+            }
+          />
+        ) : null
+      }
+      actions={[
+        ...(resend || !covered
+          ? [
+              {
+                id: "save",
+                label: before ? w.save : w.submit,
+                filled: true,
+                disabled: !ready,
+                busy,
+                onPress: () => void save(),
+              },
+            ]
+          : []),
+        { id: "cancel", label: w.cancel, disabled: busy, onPress: onCancel },
+      ]}
+    >
+      {refreshRequired ? (
+        <Note tone="amber" icon="alert" body={replenishmentWords.refresh()} />
+      ) : null}
+      {shortage && !currentSuggestion ? (
+        <PurchaseWords>{shortage.job}</PurchaseWords>
+      ) : null}
+      {shortage && catalogueReady && placements.length === 0 ? (
+        <Note
+          tone="amber"
+          icon="alert"
+          body={
+            partRow && renderAddBin
+              ? shortagePurchaseWords.noBin()
+              : `${shortagePurchaseWords.noBin()} ${shortagePurchaseWords.askForBin()}`
+          }
+          action={
+            <View style={styles.actions}>
+              {partRow && renderAddBin
+                ? renderAddBin(partRow, () => retry((n) => n + 1))
+                : null}
+              <ActionButton
+                size="list"
+                label={shortagePurchaseWords.refreshBins()}
+                disabled={offline || busy}
+                onPress={() => retry((n) => n + 1)}
+              />
+            </View>
+          }
+        />
+      ) : null}
+      {currentSuggestion ? (
+        <Panel>
+          {replenishmentRows(currentSuggestion).map(([label, amount]) => (
+            <PurchaseFact
+              key={label}
+              label={label}
+              value={stockTargetWords.value(amount ?? null, stockUnit)}
+            />
+          ))}
+        </Panel>
+      ) : null}
+      {covered ? (
+        <PurchaseWords>{replenishmentWords.covered()}</PurchaseWords>
+      ) : null}
+      {matchingRequest && onOpenRequest ? (
+        <ActionButton
+          size="list"
+          label={replenishmentWords.matchingRequest()}
           disabled={offline}
           onPress={() => onOpenRequest(matchingRequest)}
-        >
-          {replenishmentWords.matchingRequest()}
-        </Button>
-      )}
-      {currentSuggestion?.jobs.map((job) => (
-        <Button
-          key={job.work_order_id}
-          disabled={offline || !onOpenJob}
-          onPress={() => onOpenJob?.(job.work_order_id)}
-        >
-          {`${job.label} · ${stockTargetWords.value(job.units, partRow?.stock_unit ?? "")}`}
-        </Button>
-      ))}
-      {!before && (
-        <>
-          {!coveredDraft && (
-            <View style={ui.body}>
-              <Note>{direct.lineKind}</Note>
-              <View style={ui.actions}>
-                {purchaseLineKinds.map((value) => (
-                  <PurchaseChoice
-                    key={value}
-                    label={direct.label(value)}
-                    selected={kind === value}
-                    disabled={offline || busy}
-                    choose={() => setKind(value)}
-                  />
-                ))}
-              </View>
-            </View>
-          )}
+        />
+      ) : null}
+      {currentSuggestion?.jobs.length ? (
+        <Panel>
+          {currentSuggestion.jobs.map((job) => {
+            const amount = stockTargetWords.value(job.units, stockUnit);
+            return (
+              <ListRow
+                key={job.work_order_id}
+                title={job.label}
+                titleLines="wrap"
+                figure={amount}
+                label={spokenParts([job.label, amount])}
+                onPress={
+                  offline || !onOpenJob
+                    ? undefined
+                    : () => onOpenJob(job.work_order_id)
+                }
+              />
+            );
+          })}
+        </Panel>
+      ) : null}
+      <FieldGroup>
+        {!before && !coveredDraft ? (
+          <SegmentedField
+            label={direct.lineKind}
+            choices={purchaseLineKinds.map((value) => ({
+              value,
+              label: direct.label(value),
+            }))}
+            value={kind}
+            onChange={setKind}
+          />
+        ) : null}
+        {before ? null : (
           <PurchasePicker
             title={w.part}
             options={catalogue.map((item) => ({
@@ -483,116 +615,136 @@ export function PurchaseDraftScreen({
               detail: item.code,
             }))}
             selected={part}
-            disabled={
-              busy || suggestion !== undefined || shortage !== undefined
-            }
+            disabled={suggestion !== undefined || shortage !== undefined}
+            busy={busy}
             choose={(id) => {
               setPart(id);
               setBin("");
               setVendor("");
             }}
           />
-          {destination ? (
-            <PurchasePicker
-              title={direct.workDestination}
-              options={jobs.map((job) => ({
-                id: job.id,
-                label: job.title,
-                detail: job.code ?? "",
-              }))}
-              selected={destinationWork}
-              disabled={busy}
-              choose={setDestinationWork}
-            />
-          ) : (
-            <PurchasePicker
-              key={part}
-              title={w.bin}
-              options={placements.map((item) => ({
-                id: item.id,
-                label: item.storeroom_name,
-                detail: item.bin_name,
-              }))}
-              selected={bin}
-              disabled={busy || suggestion !== undefined}
-              choose={setBin}
-            />
-          )}
-        </>
-      )}
-      <PurchasePicker
-        title={w.vendor}
-        options={[
-          ...(before ? [{ id: "", label: record.vendor_name }] : []),
-          ...offerRows.map((item) => ({
-            id: item.id,
-            label: item.vendor_name,
-            detail: item.is_preferred ? w.preferred : "",
-          })),
-        ]}
-        selected={vendor}
-        disabled={busy}
-        choose={setVendor}
-      />
-      <PurchaseField
-        label={w.units}
-        value={
-          reviewed
-            ? String(reviewed.units)
-            : shortage
-              ? String(shortage.units)
-              : units
-        }
-        change={setUnits}
-        disabled={busy || coveredDraft}
-        numeric
-      />
-      {before ? (
-        <DateField
-          label={w.date}
-          value={date}
-          empty={w.unknown}
-          today={siteToday(new Date(), timeZone)}
-          disabled={busy}
-          onChange={setDate}
-          onClear={() => setDate("")}
+        )}
+        {before ? null : destination ? (
+          <PurchasePicker
+            title={direct.workDestination}
+            options={jobs.map((job) => ({
+              id: job.id,
+              label: job.title,
+              detail: job.code ?? "",
+            }))}
+            selected={destinationWork}
+            disabled={false}
+            busy={busy}
+            choose={setDestinationWork}
+          />
+        ) : (
+          <PurchasePicker
+            key={part}
+            title={w.bin}
+            options={placements.map((item) => ({
+              id: item.id,
+              label: item.storeroom_name,
+              detail: item.bin_name,
+            }))}
+            selected={bin}
+            disabled={suggestion !== undefined}
+            busy={busy}
+            choose={setBin}
+          />
+        )}
+        <PurchasePicker
+          title={w.vendor}
+          options={[
+            ...(before ? [{ id: "", label: record.vendor_name }] : []),
+            ...offerRows.map((item) => ({
+              id: item.id,
+              label: item.vendor_name,
+              detail: item.is_preferred ? w.preferred : "",
+            })),
+          ]}
+          selected={vendor}
+          disabled={false}
+          busy={busy}
+          empty={
+            loadingOffers
+              ? w.loadingOffers
+              : offers?.part === part &&
+                !offerRows.some(({ last_price }) => last_price !== null) &&
+                w.noOffers
+          }
+          choose={setVendor}
         />
-      ) : (
-        !coveredDraft &&
-        !destination &&
-        jobs.length > 0 && (
-          <>
-            <Button onPress={() => setShowJobs(!showJobs)} disabled={busy}>
-              {w.job}
-            </Button>
-            {showJobs &&
-              jobs.map((job) => (
-                <PurchaseField
-                  key={job.id}
-                  label={`${job.code ?? job.title} · ${w.jobUnits}`}
-                  value={links[job.id] ?? ""}
-                  change={(value) =>
-                    setLinks((current) => ({ ...current, [job.id]: value }))
-                  }
-                  disabled={busy}
-                  numeric
-                />
-              ))}
-          </>
-        )
-      )}
-      {verified?.demand && (
-        <Note>{`${w.need} · ${verified.demand.needed} / ${w.pending} · ${verified.demand.pending} / ${w.remaining} · ${verified.demand.remaining}`}</Note>
-      )}
-      {verified?.projection && (
-        <Note>
+        <PurchaseField
+          label={w.units}
+          value={
+            reviewed
+              ? String(reviewed.units)
+              : shortage
+                ? String(shortage.units)
+                : units
+          }
+          change={setUnits}
+          disabled={busy || coveredDraft}
+          error={unitsWrong}
+          numeric
+        />
+        {before ? (
+          <DateField
+            label={w.date}
+            value={date}
+            empty={w.unknown}
+            today={siteToday(new Date(), timeZone)}
+            disabled={busy}
+            onChange={setDate}
+            onClear={() => setDate("")}
+          />
+        ) : null}
+        {!before && !coveredDraft && !destination && jobs.length > 0 ? (
+          <ActionButton
+            size="list"
+            label={w.job}
+            expanded={showJobs}
+            disabled={busy}
+            onPress={() => setShowJobs(!showJobs)}
+          />
+        ) : null}
+        {!before && !coveredDraft && !destination && showJobs
+          ? jobs.map((job) => (
+              <PurchaseField
+                key={job.id}
+                label={`${job.code ?? job.title} · ${w.jobUnits}`}
+                value={links[job.id] ?? ""}
+                change={(value) =>
+                  setLinks((current) => ({ ...current, [job.id]: value }))
+                }
+                disabled={busy}
+                numeric
+              />
+            ))
+          : null}
+      </FieldGroup>
+      {verified?.demand ? (
+        <Panel>
+          <PurchaseFact label={w.need} value={String(verified.demand.needed)} />
+          <PurchaseFact
+            label={w.pending}
+            value={String(verified.demand.pending)}
+          />
+          <PurchaseFact
+            label={w.remaining}
+            value={String(verified.demand.remaining)}
+          />
+        </Panel>
+      ) : null}
+      {verified?.projection ? (
+        <PurchaseWords>
           {purchaseProjectionText(
             verified.projection,
             verified.replenishment?.suggestion.maximum,
           )}
-        </Note>
-      )}
-      {terms && (
+        </PurchaseWords>
+      ) : null}
+      {terms ? (
         <PurchaseQuoteView
           quote={{
             terms,
@@ -612,29 +764,11 @@ export function PurchaseDraftScreen({
               : undefined
           }
         />
-      )}
-      {error && (
-        <>
-          <Note error>{error}</Note>
-          <Button
-            onPress={() => {
-              setError("");
-              retry((n) => n + 1);
-            }}
-            disabled={busy}
-          >
-            {w.retry}
-          </Button>
-        </>
-      )}
-      {(resend || currentSuggestion?.moreToRequest !== 0) && (
-        <Button onPress={() => void save()} disabled={!ready}>
-          {coveredDraft ? w.submit : w.save}
-        </Button>
-      )}
-      <Button onPress={onCancel} disabled={busy}>
-        {w.cancel}
-      </Button>
-    </View>
+      ) : null}
+    </PurchasePage>
   );
 }
+
+const styles = StyleSheet.create({
+  actions: { gap: spacing.sm },
+});

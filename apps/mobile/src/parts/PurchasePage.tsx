@@ -1,10 +1,10 @@
 import { transferWords } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import type { ReactNode } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { Modal, ScrollView, StyleSheet, View } from "react-native";
 import { BusyForm, Note } from "../auth/ui";
 import { ActionButton } from "../shell/action-button";
-import { useBottomInset } from "../shell/frame";
+import { AndroidModalFrame, SheetInsets, useBottomInset } from "../shell/frame";
 import { KeyboardRoom } from "../shell/keyboard-room";
 import { largeTextScale, screenMargin } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
@@ -142,6 +142,40 @@ export function PurchasePage({
         </BusyForm>
       </KeyboardRoom>
     </View>
+  );
+}
+
+/** The window the pages stand in: a sheet, or the whole display. */
+export function PurchaseWindow({
+  whole = false,
+  onBack,
+  children,
+}: {
+  whole?: boolean;
+  onBack: () => void;
+  children: ReactNode;
+}) {
+  const { colors, platform, reduceMotion } = useShell();
+  const android = platform === "android";
+  return (
+    <Modal
+      visible
+      animationType={reduceMotion ? "none" : "slide"}
+      presentationStyle={whole ? "fullScreen" : "pageSheet"}
+      statusBarTranslucent={android}
+      navigationBarTranslucent={android}
+      onRequestClose={onBack}
+    >
+      {android ? (
+        <AndroidModalFrame style={{ backgroundColor: colors.canvas }}>
+          {children}
+        </AndroidModalFrame>
+      ) : whole ? (
+        children
+      ) : (
+        <SheetInsets top={0}>{children}</SheetInsets>
+      )}
+    </Modal>
   );
 }
 

@@ -71,6 +71,13 @@ const swappedIn: Record<string, Record<string, string>> = {
     "The requester and editors of pending terms cannot decide.": failedRecord,
   },
   "split order, loading": { Purchases: "Order" },
+  // A new request is submitted, as on web. Only a change is saved.
+  "draft, new": { "Save changes": "Submit request" },
+  "draft, parts did not load": {
+    "Save changes": "Submit request",
+    "The requester and editors of pending terms cannot decide.":
+      "The parts, vendors or prices didn’t load. Try again.",
+  },
   "split order, no signal": { Purchases: "Order" },
   ...Object.fromEntries(
     [
@@ -152,6 +159,9 @@ const added: Record<string, readonly string[]> = Object.fromEntries([
     `receive a split order, ${state}`,
     ["Back to PO-0009"],
   ]),
+  ...["new", "amend", "from a low stock alert", "parts did not load"].map(
+    (state) => [`draft, ${state}`, ["Back to Purchases"]],
+  ),
 ]);
 /** How a control stands, where it says it better now. */
 const stands: Record<string, Record<string, string>> = {
@@ -160,7 +170,7 @@ const stands: Record<string, Record<string, string>> = {
 };
 
 const now = (state: string, fact: string) =>
-  swappedIn[state]?.[fact] ?? swapped[fact] ?? fact;
+  plain(swappedIn[state]?.[fact] ?? swapped[fact] ?? fact);
 
 for (const platform of platforms)
   for (const state of Object.keys(shows))

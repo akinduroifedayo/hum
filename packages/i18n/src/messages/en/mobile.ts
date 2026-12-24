@@ -221,6 +221,10 @@ export const mobile = {
   "mobile.purchases.dateFailed": "The date didn’t save. Try again.",
   "mobile.purchases.optionsFailed":
     "The parts, vendors or prices didn’t load. Try again.",
+  "mobile.purchases.draftIncomplete":
+    "Choose a part, where it goes, a vendor and the units first.",
+  "mobile.purchases.draftRefused":
+    "This change didn’t go through. Check what you entered and try again.",
   "mobile.purchases.settingsFailed": "The purchasing settings didn’t load.",
   "mobile.purchases.leftOver": "Held and still due",
   "mobile.purchases.madeFor": "What it is for",

@@ -10,9 +10,8 @@ import {
   purchaseCopy as w,
 } from "@hum/session";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { AppState, Modal } from "react-native";
+import { AppState } from "react-native";
 import { SkeletonRows } from "../asset-types/ui";
-import { AndroidModalFrame, SheetInsets } from "../shell/frame";
 import { useShell } from "../shell/ui";
 import { Panel } from "../work-orders/blocks";
 import type { PartsApi } from "./api.ts";
@@ -21,7 +20,11 @@ import { PhonePurchaseAllocations } from "./PhonePurchaseAllocations.tsx";
 import { PhonePurchaseReceiving } from "./PhonePurchaseReceiving.tsx";
 import { PurchaseDraftScreen } from "./PurchaseDraftScreen.tsx";
 import { PurchaseList, type PurchaseOpened } from "./PurchaseList.tsx";
-import { type PurchaseMessage, PurchasePage } from "./PurchasePage.tsx";
+import {
+  type PurchaseMessage,
+  PurchasePage,
+  PurchaseWindow,
+} from "./PurchasePage.tsx";
 import {
   PurchaseFact,
   PurchaseLoadProblem,
@@ -76,8 +79,7 @@ export function PurchaseOrderNotice({
   onClose: () => void;
   onOpenJob?: (id: string) => void;
 }) {
-  const { colors, platform, reduceMotion } = useShell();
-  const android = platform === "android";
+  const android = useShell().platform === "android";
   const [selection, select] = useState(target);
   const [receiving, setReceiving] = useState(false);
   const [pickingReceipt, setPickingReceipt] = useState(false);
@@ -306,27 +308,21 @@ export function PurchaseOrderNotice({
   function page(): ReactNode {
     if (selection?.kind === "stockAlert")
       return suggestion && prepare ? (
-        <PurchasePage
+        <PurchaseDraftScreen
+          api={api}
+          parts={prepare}
+          jobs={jobs}
           leave={leaveSelection}
-          name={w.newRequest}
-          site={siteName}
-          offline={online ? undefined : replenishmentWords.offline()}
-        >
-          <PurchaseDraftScreen
-            api={api}
-            parts={prepare}
-            jobs={jobs}
-            site={{ id: siteId, timeZone }}
-            record={null}
-            suggestion={suggestion}
-            alertId={selection.id}
-            offline={!online}
-            onOpenRequest={(id) => select({ id, kind: "request" })}
-            onOpenJob={onOpenJob}
-            onCancel={onClose}
-            onSave={onClose}
-          />
-        </PurchasePage>
+          site={{ id: siteId, name: siteName, timeZone }}
+          record={null}
+          suggestion={suggestion}
+          alertId={selection.id}
+          offline={!online}
+          onOpenRequest={(id) => select({ id, kind: "request" })}
+          onOpenJob={onOpenJob}
+          onCancel={onClose}
+          onSave={onClose}
+        />
       ) : (
         <PurchasePage
           leave={leaveSelection}
@@ -425,30 +421,33 @@ export function PurchaseOrderNotice({
       );
     if (editor && prepare && online)
       return (
-        <PurchasePage
-          leave={leaveForm}
-          name={editor === "new" ? w.newRequest : w.edit}
-          site={siteName}
-        >
-          <PurchaseDraftScreen
-            api={api}
-            parts={prepare}
-            jobs={jobs}
-            site={{ id: siteId, timeZone }}
-            record={editor === "new" ? null : editor}
-            onCancel={() => setEditor(null)}
-            onSave={(updated) => {
-              const order = updated.order;
-              select({
-                kind: order ? "order" : "request",
-                id: order?.id ?? updated.id,
-              });
-              setEditor(null);
-              setMessage({ text: w.saved });
-              reload();
-            }}
-          />
-        </PurchasePage>
+        <PurchaseDraftScreen
+          api={api}
+          parts={prepare}
+          jobs={jobs}
+          leave={leave(
+            editor === "new" ? w.title : (editor.order?.code ?? w.order),
+          )}
+          site={{ id: siteId, name: siteName, timeZone }}
+          record={editor === "new" ? null : editor}
+          onCancel={() => setEditor(null)}
+          onUnknown={reload}
+          onMoved={() => {
+            setEditor(null);
+            setMessage({ text: w.sendAgain });
+            reload();
+          }}
+          onSave={(updated) => {
+            const order = updated.order;
+            select({
+              kind: order ? "order" : "request",
+              id: order?.id ?? updated.id,
+            });
+            setEditor(null);
+            setMessage({ text: w.saved });
+            reload();
+          }}
+        />
       );
     if (current?.kind === "list") {
       const { rows, next } = current;
@@ -551,30 +550,12 @@ export function PurchaseOrderNotice({
     );
   }
 
-  const shown = (
-    <>
+  return (
+    <PurchaseWindow onBack={back}>
       {page()}
       {receiptShortcut && android
         ? renderReceiptFab(openReceiptPicker, receivingCopy.open)
         : null}
-    </>
-  );
-  return (
-    <Modal
-      visible
-      animationType={reduceMotion ? "none" : "slide"}
-      presentationStyle="pageSheet"
-      statusBarTranslucent={android}
-      navigationBarTranslucent={android}
-      onRequestClose={back}
-    >
-      {android ? (
-        <AndroidModalFrame style={{ backgroundColor: colors.canvas }}>
-          {shown}
-        </AndroidModalFrame>
-      ) : (
-        <SheetInsets top={0}>{shown}</SheetInsets>
-      )}
-    </Modal>
+    </PurchaseWindow>
   );
 }
