@@ -292,6 +292,8 @@ export function PurchaseOrderNotice({
     if (inner.current) return inner.current();
     if (receiving) {
       setReceiving(null);
+      // A delivery can be refused because the order moved on.
+      reload();
     } else if (allocation) {
       setAllocation(null);
       setSources([]);

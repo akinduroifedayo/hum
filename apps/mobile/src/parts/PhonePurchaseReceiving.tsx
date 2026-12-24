@@ -30,7 +30,7 @@ import {
   PurchaseField,
   PurchaseWords,
 } from "./PurchaseParts.tsx";
-import { changeProblem } from "./purchase-look.ts";
+import { changeProblem, nothingDue } from "./purchase-look.ts";
 import type { PhonePurchases } from "./purchase-order-api.ts";
 
 /** Where a delivery's units go: the request behind them, and its jobs. */
@@ -140,7 +140,8 @@ export function PhonePurchaseReceiving({
     ? directPurchaseCopy.completeService
     : receivingCopy.open;
   const data = live?.receiving;
-  if (!live || !data || !online || !data.enabled)
+  const over = nothingDue(data);
+  if (!live || !data || !online || !(data.enabled || over))
     return (
       <PurchasePage
         leave={leave}
@@ -269,51 +270,53 @@ export function PhonePurchaseReceiving({
     setBusy(true);
     void reconcile(live, controller);
   };
-  const actions: PurchaseBarAction[] = reviewing
-    ? [
-        ...(failure && !checked
-          ? [
-              {
-                id: "refresh",
-                label: receivingCopy.refresh,
-                disabled: busy,
-                onPress: check,
-              },
-            ]
-          : []),
-        {
-          id: "back",
-          label: receivingCopy.back,
-          disabled: busy || failure !== null,
-          onPress: () => {
-            setReview(null);
-            setFailure(null);
-            setChecked(false);
-            if (changed) operation.current = null;
+  const actions: PurchaseBarAction[] = over
+    ? []
+    : reviewing
+      ? [
+          ...(failure && !checked
+            ? [
+                {
+                  id: "refresh",
+                  label: receivingCopy.refresh,
+                  disabled: busy,
+                  onPress: check,
+                },
+              ]
+            : []),
+          {
+            id: "back",
+            label: receivingCopy.back,
+            disabled: busy || failure !== null,
+            onPress: () => {
+              setReview(null);
+              setFailure(null);
+              setChecked(false);
+              if (changed) operation.current = null;
+            },
           },
-        },
-        {
-          id: "record",
-          label: service
-            ? directPurchaseCopy.completeService
-            : receivingCopy.record,
-          filled: true,
-          disabled: busy || (failure ? !checked : changed),
-          onPress: () => void record(),
-        },
-      ]
-    : [
-        {
-          id: "review",
-          label: receivingCopy.review,
-          filled: true,
-          disabled: !quantities,
-          onPress: () => {
-            setMoved(false);
-            setReview(data.due);
+          {
+            id: "record",
+            label: service
+              ? directPurchaseCopy.completeService
+              : receivingCopy.record,
+            filled: true,
+            disabled: busy || (failure ? !checked : changed),
+            onPress: () => void record(),
           },
-        },
-      ];
+        ]
+      : [
+          {
+            id: "review",
+            label: receivingCopy.review,
+            filled: true,
+            disabled: !quantities,
+            onPress: () => {
+              setMoved(false);
+              setReview(data.due);
+            },
+          },
+        ];
   return (
     <PurchasePage
       leave={leave}
@@ -327,25 +330,29 @@ export function PhonePurchaseReceiving({
       site={siteName}
       busy={busy}
       message={
-        reviewing
-          ? failure && !sending
-            ? {
-                text: changed
-                  ? receivingCopy.changed
-                  : failure === "refused"
-                    ? changeProblem("refused")
-                    : receivingCopy.unconfirmed,
-                problem: true,
-              }
-            : null
-          : moved
-            ? { text: receivingCopy.changed, problem: true }
-            : !quantities && typed
-              ? { text: receivingCopy.invalid, problem: true }
+        over
+          ? { text: t("mobile.purchases.nothingDue"), problem: true }
+          : reviewing
+            ? failure && !sending
+              ? {
+                  text: changed
+                    ? receivingCopy.changed
+                    : failure === "refused"
+                      ? changeProblem("refused")
+                      : receivingCopy.unconfirmed,
+                  problem: true,
+                }
               : null
+            : moved
+              ? { text: receivingCopy.changed, problem: true }
+              : !quantities && typed
+                ? { text: receivingCopy.invalid, problem: true }
+                : null
       }
       notes={[
-        !reviewing && !typed ? t("mobile.purchases.enterDelivery") : null,
+        !over && !reviewing && !typed
+          ? t("mobile.purchases.enterDelivery")
+          : null,
       ]}
       actions={actions}
     >
@@ -363,7 +370,7 @@ export function PhonePurchaseReceiving({
         />
         <PurchaseFact label={receivingCopy.due} value={String(data.due)} />
       </Panel>
-      {reviewing ? (
+      {over ? null : reviewing ? (
         <>
           <Section flush title={receivingCopy.review}>
             <PurchaseFact

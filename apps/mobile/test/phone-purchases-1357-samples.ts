@@ -93,7 +93,7 @@ export const receiving = (more: object = {}) => ({
   receiving_bin: "Main store · A1",
   ...more,
 });
-const dispatch = {
+export const dispatch = {
   at: "2026-12-16T15:30:00.000Z",
   actor_name: "Sample Buyer",
   actor_role: "Storekeeper",

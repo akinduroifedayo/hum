@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { t } from "@hum/i18n/mobile";
 import { receivingCopy as received, purchaseCopy as w } from "@hum/session";
 import { humTheme } from "@hum/tokens";
 import { contrastRatio } from "../../../packages/tokens/src/contrast.ts";
@@ -11,11 +12,13 @@ import {
   styleOf,
 } from "./draw-part.ts";
 import {
+  dispatch,
   line,
   list,
   notice,
   opened,
   ordered,
+  press,
   receiving,
   receivingOrder,
   rows,
@@ -339,6 +342,57 @@ describe("the buttons of a purchase", () => {
       const word = texts(drawn).find((p) => has(reject, p));
       assert.equal(word && inkOf(word), colors.redlineText);
     }
+  });
+
+  it("stay on a split order while a line is amended: the bar has the amendment's own", async () => {
+    for (const look of plain)
+      for (const may of [["approve", "reject"], ["dispatch"], ["reject"], []]) {
+        const shown = split(
+          splitOrder(
+            { status: may[0] === "dispatch" ? "approved" : "pending" },
+            {
+              available_actions: may,
+              can_edit: true,
+              dispatch,
+              lines: [
+                line({ receiving: receiving({ history: [], due: 12 }) }),
+                secondLine(),
+              ],
+            },
+          ),
+        )(look.platform, look);
+        await settle(shown);
+        press(w.edit)(shown);
+        const { drawn } = await settle(shown);
+        const bar = barOf(drawn);
+        const buttons = presses(drawn);
+        const barred = buttons.filter((part) => has(bar, part)).map(nameOf);
+        const said = `${look.platform}, ${may.join(" and ")}`;
+        assert.deepEqual(barred, [w.review, w.cancel], said);
+        assert.deepEqual(filled(drawn, look.scheme), [w.review], said);
+        const labels: Record<string, string> = w;
+        const top = (part: Part) => frame(part.node).y;
+        const lines = top(wordsOf(drawn, "60.00 USD"));
+        const activity = top(wordsOf(drawn, w.activity));
+        const page = [
+          ...may.map((action) => pressed(drawn, String(labels[action]))),
+          ...(may.length > 0 ? [wordsOf(drawn, w.decisionReason)] : []),
+        ];
+        for (const part of page)
+          assert.ok(
+            top(part) > lines && top(part) < activity && !has(bar, part),
+            `${nameOf(part)}: ${said}`,
+          );
+        // What can be received still can, from the page.
+        assert.ok(!has(bar, pressed(drawn, received.open)), said);
+        if (may.includes("reject"))
+          wordsOf(drawn, t("mobile.purchases.rejectReason"));
+        // Why nobody can approve it here stands with the decision.
+        if (may.length === 1 && may[0] === "reject")
+          assert.ok(
+            top(wordsOf(drawn, w.over)) < top(pressed(drawn, w.reject)),
+          );
+      }
   });
 
   it("say above them why a decision is off, in web's words", async () => {

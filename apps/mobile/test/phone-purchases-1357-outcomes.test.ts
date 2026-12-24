@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  directPurchaseCopy,
   purchaseCopy,
   purchaseExceptionCopy,
   receivingCopy as received,
@@ -40,6 +41,8 @@ import { heard } from "./phone-requests-1358-draw.ts";
 const ok = (value: unknown) => ready({ kind: "ok", value });
 const unknown =
   "Hum didn’t answer, so it isn’t known whether this change was saved. Check the recorded status before you try again.";
+const nothingDue =
+  "Nothing is due any more: the rest was received or closed first. This delivery wasn’t recorded.";
 const refused =
   "This change didn’t go through. Check the latest version before you try again.";
 type Call = unknown[];
@@ -681,6 +684,237 @@ for (const platform of platforms)
         assert.ok(!again.includes(refused), again.join(" | "));
         assert.ok(!again.includes(received.unconfirmed), again.join(" | "));
       });
+
+    // Nothing is left to receive: `enabled` is off, and that isn't a refusal.
+    const over = (more: object = {}) =>
+      receiving({ history: [], due: 0, enabled: false, ...more });
+    const splitDue = (first: object, second: object) =>
+      splitOrder(
+        { status: "dispatched" },
+        {
+          lines: [
+            line({ receiving: receiving({ history: [], due: 12, ...first }) }),
+            secondLine({
+              receiving: receiving({ history: [], due: 8, ...second }),
+            }),
+          ],
+        },
+      );
+    for (const answer of [
+      { kind: "refused", error: "version_changed" },
+      { kind: "unreachable" },
+    ]) {
+      it(`a delivery of what is no longer due says what happened, ${answer.kind}`, async () => {
+        const shown = receivingShow(receivingOrder(), {
+          api: {
+            receive: answers(answer).ask,
+            record: () =>
+              ok({ receivingOrder: receivingOrder({ receiving: over() }) }),
+          },
+        })(platform);
+        const lines = await does(
+          shown,
+          type(received.packs, "1"),
+          press(received.review),
+          press(received.record),
+        );
+        assert.ok(lines.includes(nothingDue), lines.join(" | "));
+        assert.ok(!lines.includes(w.denied), lines.join(" | "));
+        assert.ok(lines.includes(`${received.due}, 0`), lines.join(" | "));
+        assert.ok(
+          !lines.some((said) => said.startsWith(`${received.packs} =`)),
+        );
+        assert.ok(!lines.some((said) => said.includes(received.record)));
+      });
+
+      it(`a split order's delivery of what is no longer due says so too, ${answer.kind}`, async () => {
+        const held: boolean[] = [];
+        const shown = splitReceiving({
+          onUnconfirmed: (unconfirmed: boolean) => held.push(unconfirmed),
+          api: {
+            receiveAllocated: answers(answer).ask,
+            allocatedOrder: () =>
+              ok(
+                splitDue(
+                  { due: 0, enabled: false },
+                  { due: 0, enabled: false },
+                ),
+              ),
+          },
+        })(platform);
+        const lines = await does(
+          shown,
+          type(received.packs, "2"),
+          press(received.nextItem("Conveyor bearing")),
+          press(received.review),
+          press(received.record),
+        );
+        assert.ok(lines.includes(nothingDue), lines.join(" | "));
+        assert.ok(!lines.includes(w.denied), lines.join(" | "));
+        assert.ok(!lines.some((said) => said.includes(received.record)));
+        // Nothing hangs on this delivery any more, so it can be left.
+        assert.equal(held.at(-1), false);
+      });
+    }
+
+    it("a delivery this person may no longer record isn't called received", async () => {
+      const off = { enabled: false };
+      const single = receivingShow(receivingOrder(), {
+        api: {
+          receive: answers({ kind: "refused" }).ask,
+          record: () =>
+            ok({
+              receivingOrder: receivingOrder({ receiving: receiving(off) }),
+            }),
+        },
+      })(platform);
+      const several = splitReceiving({
+        api: {
+          receiveAllocated: answers({ kind: "refused" }).ask,
+          allocatedOrder: () => ok(splitDue(off, { due: 0, ...off })),
+        },
+      })(platform);
+      for (const [shown, ...steps] of [
+        [single, type(received.packs, "1")],
+        [
+          several,
+          type(received.packs, "2"),
+          press(received.nextItem("Conveyor bearing")),
+        ],
+      ] as const) {
+        const lines = await does(
+          shown,
+          ...steps,
+          press(received.review),
+          press(received.record),
+        );
+        assert.ok(lines.includes(w.denied), lines.join(" | "));
+        assert.ok(!lines.includes(nothingDue), lines.join(" | "));
+      }
+    });
+
+    it("a split order's delivery whose first line was received says that the balance changed", async () => {
+      const shown = splitReceiving({
+        api: {
+          receiveAllocated: answers({
+            kind: "refused",
+            error: "version_changed",
+          }).ask,
+          allocatedOrder: () => ok(splitDue({ due: 0, enabled: false }, {})),
+        },
+      })(platform);
+      const lines = await does(
+        shown,
+        type(received.packs, "2"),
+        press(received.nextItem("Conveyor bearing")),
+        press(received.review),
+        press(received.record),
+      );
+      assert.ok(lines.includes(received.changed), lines.join(" | "));
+      assert.ok(!lines.includes(received.invalid), lines.join(" | "));
+      const typedOn = await does(shown, type(received.packs, "3"));
+      assert.ok(typedOn.includes(received.invalid), typedOn.join(" | "));
+      assert.ok(!typedOn.includes(received.changed), typedOn.join(" | "));
+    });
+
+    it("the way back from a delivery shows the order as it is now", async () => {
+      const single = (due: number) =>
+        ordered(
+          {
+            receivingOrder: receivingOrder({
+              receiving: receiving({ due, enabled: due > 0 }),
+            }),
+          },
+          { status: "dispatched" },
+        );
+      const read = answers(
+        { kind: "ok", value: single(12) },
+        { kind: "ok", value: single(0) },
+        { kind: "ok", value: single(0) },
+      );
+      const one = notice(
+        {
+          record: read.ask,
+          receive: answers({ kind: "refused", error: "version_changed" }).ask,
+        },
+        { kind: "order", id: "order-1" },
+      )(platform);
+      const several = answers(
+        { kind: "ok", value: splitDue({}, {}) },
+        { kind: "ok", value: splitDue({}, { due: 3 }) },
+        { kind: "ok", value: splitDue(over(), over()) },
+      );
+      const two = notice(
+        {
+          allocatedOrder: several.ask,
+          receiveAllocated: answers({
+            kind: "refused",
+            error: "version_changed",
+          }).ask,
+        },
+        { kind: "allocation", id: "split-1" },
+      )(platform);
+      const open = `[${received.open}]`;
+      for (const [shown, reads, back, ...steps] of [
+        [one, read, "Back to PO-0007"],
+        [two, several, w.back, press(received.nextItem("Conveyor bearing"))],
+      ] as const) {
+        const before = await does(
+          shown,
+          press(received.open),
+          type(received.packs, "1"),
+          ...steps,
+          press(received.review),
+          press(received.record),
+        );
+        assert.equal(reads.calls.length, 2, before.join(" | "));
+        const after = await does(shown, press(back));
+        assert.equal(reads.calls.length, 3, after.join(" | "));
+        assert.ok(!after.includes(open), after.join(" | "));
+      }
+    });
+
+    it("a service line's delivery closes when its order may no longer be read", async () => {
+      const order = splitOrder(
+        { status: "dispatched" },
+        {
+          lines: [
+            line({
+              destination: service,
+              jobs: [],
+              receiving: receiving({ history: [], due: 1 }),
+            }),
+          ],
+        },
+      );
+      const read = answers(
+        { kind: "ok", value: order },
+        { kind: "unreachable" },
+        { kind: "refused" },
+      );
+      const shown = notice(
+        { allocatedOrder: read.ask },
+        { kind: "allocation", id: "split-1" },
+      )(platform);
+      const packs = `${received.packs} = 1`;
+      const lines = await does(
+        shown,
+        press(directPurchaseCopy.completeService),
+        type(received.packs, "1"),
+      );
+      assert.ok(lines.includes(packs), lines.join(" | "));
+      const signal = (online: boolean) => () => {
+        shown.show({ online });
+      };
+      // No answer leaves what was typed; a no does not.
+      const after = await does(shown, signal(false), signal(true));
+      assert.equal(read.calls.length, 2);
+      assert.ok(after.includes(packs), after.join(" | "));
+      const gone = await does(shown, signal(false), signal(true));
+      assert.equal(read.calls.length, 3);
+      assert.ok(!gone.includes(packs), gone.join(" | "));
+      assert.ok(!gone.includes(`[Back to PO-0009]`), gone.join(" | "));
+    });
 
     it("a delivery outlives a new read of its order, unless that is refused", async () => {
       const order = request({
