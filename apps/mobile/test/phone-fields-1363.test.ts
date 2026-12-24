@@ -920,6 +920,20 @@ describe("a date", () => {
     }
   });
 
+  it("is Hum's blue in light, and the phone's own in dark, where today's number is white on it", () => {
+    for (const [scheme, blue] of [
+      ["light", humTheme.light.link],
+      ["dark", undefined],
+    ] as const) {
+      const show = day("DateField", { scheme });
+      tap(button(show(props), `Due, ${dayWithYear("2026-12-23")}`));
+      const picker = named(show(props), "DateTimePicker").props;
+      assert.equal(picker.accentColor, blue);
+      if (blue) assert.ok(contrastRatio("#FFFFFF", blue) >= 4.5);
+    }
+    assert.ok(contrastRatio("#FFFFFF", humTheme.dark.link) < 3);
+  });
+
   it("opens Android's own dialog, with the same limits", () => {
     opened.length = 0;
     const picked: string[] = [];
