@@ -384,6 +384,27 @@ describe("the route page (#522)", () => {
     assert.match(loading, /^PM compliance/);
   });
 
+  it("keeps due, open order and last outcome in one group, and the due day in the head of a one-column page", () => {
+    const route = routeDetail({}, { open_work_order: openOrder });
+    const head = (shown: string) =>
+      shown.slice(0, shown.indexOf("Checkpoints"));
+    const wide = page(route);
+    assert.doesNotMatch(head(wide), /Next due/);
+    assert.match(
+      wide,
+      /Due and last outcome Open work order .*Next due .*Last outcome .*Schedule Repeats /,
+    );
+    narrow = true;
+    try {
+      const shown = page(route);
+      assert.match(head(shown), /Next due Mon 21 Dec/);
+      for (const word of ["Open work order", "Last outcome"])
+        assert.equal(shown.split(word).length, 2, word);
+    } finally {
+      narrow = false;
+    }
+  });
+
   it("counts the open order without what was left out", () => {
     const shown = page(routeDetail({}, { open_work_order: openOrder }));
     assert.match(shown, /Next due Mon 21 Dec/);
