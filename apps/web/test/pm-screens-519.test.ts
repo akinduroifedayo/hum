@@ -53,6 +53,17 @@ react.useSyncExternalStore = (
   server?: () => unknown,
 ) => store(subscribe, get, server ?? get);
 const { createElement } = react;
+// The PM's page reads the window's width; a static render has none.
+let oneColumn = false;
+Object.assign(globalThis, {
+  window: {
+    matchMedia: () => ({
+      matches: oneColumn,
+      addEventListener() {},
+      removeEventListener() {},
+    }),
+  },
+});
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { PmsPage } = await import("../src/pms/PmScreens.tsx");
 const { SwitchDialog } = await import("../src/pms/PmSwitch.tsx");
@@ -401,18 +412,36 @@ describe("PM page with meter triggers (#519)", () => {
       next(render(page, { detail: detailOf(floating, { open: meterOrder }) })),
       /After completion/,
     );
-    assert.match(
-      next(
-        render(page, {
-          detail: detailOf(meterOnlyRow({ state: "ended", triggers: null })),
-        }),
-      ),
-      /Ended/,
-    );
+    const ended = render(page, {
+      detail: detailOf(meterOnlyRow({ state: "ended", triggers: null })),
+    });
+    assert.match(next(ended), /No more cycles/);
+    assert.match(ended.slice(0, ended.indexOf("PM contents")), / Ended /);
     assert.match(
       render({ kind: "list" }, { list: [floating] }),
       /After completion/,
     );
+  });
+
+  it("keeps due, open order and last outcome together, and the next due point in the head of a one-column page", () => {
+    const page = { kind: "page", id: PM } as const;
+    const detail = detailOf(pmRow(), { outcomes: [metered] });
+    const head = (shown: string) =>
+      shown.slice(0, shown.indexOf("PM contents"));
+    const wide = render(page, { detail });
+    assert.doesNotMatch(head(wide), /Next due/);
+    assert.match(
+      wide,
+      /Due and last outcome Next due .*Open work order .*Last outcome .*Schedule and work defaults /,
+    );
+    oneColumn = true;
+    try {
+      const narrow = render(page, { detail });
+      assert.match(head(narrow), /Next due 14,520 hr /);
+      assert.equal(narrow.split("Open work order").length, 2);
+    } finally {
+      oneColumn = false;
+    }
   });
 
   it("says why there is no forecast and gives no chip", () => {

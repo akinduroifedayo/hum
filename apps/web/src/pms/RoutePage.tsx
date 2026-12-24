@@ -30,6 +30,7 @@ import {
 import { Icon } from "../shell/Icon.tsx";
 import { PmAfterSave } from "./PmAfterSave.tsx";
 import { SkipDialog } from "./PmDialogs.tsx";
+import { PmFigure, PmFigures, PmRecordHead } from "./PmRecordParts.tsx";
 import {
   Crumbs,
   DetailNotes,
@@ -40,6 +41,7 @@ import {
 } from "./PmScreens.tsx";
 import { PmStateNotes, SwitchDialog } from "./PmSwitch.tsx";
 import { stepMeta } from "./PmVersions.tsx";
+import { useWidth } from "./pm-drafts/use-width.ts";
 import { RouteOutcomeView } from "./RouteRows.tsx";
 import { type RouteMeters, useRouteMeters } from "./useRouteMeters.ts";
 
@@ -64,6 +66,7 @@ export function RoutePage({
   const skipButton = useRef<HTMLButtonElement>(null);
   const switchButton = useRef<HTMLButtonElement>(null);
   const [switching, setSwitching] = useState<PmSwitchMove | null>(null);
+  const beside = useWidth() === "wide";
   const stops = routeLiveStops(pm);
   const meters = useRouteMeters({
     siteId: pms.siteId,
@@ -79,25 +82,38 @@ export function RoutePage({
   const offer = pmSwitchOffer(view, pms.may, pms.online);
 
   return (
-    <section className="shell-sheet pm-sheet route-page">
+    <section className="shell-sheet pm-sheet pm-record route-page">
       <Crumbs pms={pms} current={pm.title} onBack={onBack} />
       <div className="pm-body">
-        <div className="pm-nameplate">
-          <div className="pm-nameplate-text">
-            <div className="route-title-line">
-              <h1 className="pm-title" tabIndex={-1} ref={heading}>
-                {pm.title}
-              </h1>
-              {pm.code ? <span className="hum-tag-id">{pm.code}</span> : null}
-            </div>
-            <p className="route-line">
-              {t("web.routes.line", {
-                location: routePathText(pm.location),
-                checkpoints: checkpointsText(stops.length),
-                interval: intervalText(pm.interval_days),
-              })}
-            </p>
-          </div>
+        <PmRecordHead
+          title={pm.title}
+          headingRef={heading}
+          facts={[
+            [
+              "code",
+              pm.code ? <span className="hum-tag-id">{pm.code}</span> : null,
+            ],
+            ["state", <StateBadge key="state" view={view} />],
+            [
+              "line",
+              <span key="line">
+                {t("web.routes.line", {
+                  location: routePathText(pm.location),
+                  checkpoints: checkpointsText(stops.length),
+                  interval: intervalText(pm.interval_days),
+                })}
+              </span>,
+            ],
+            [
+              "due",
+              beside || view.next.kind !== "date"
+                ? null
+                : t("web.routes.nextDueNarrow", {
+                    date: routeNextText(view.next, today),
+                  }),
+            ],
+          ]}
+        >
           {mayEdit || maySkip || offer ? (
             <div className="pm-actions route-actions">
               {offer ? (
@@ -131,7 +147,7 @@ export function RoutePage({
               ) : null}
             </div>
           ) : null}
-        </div>
+        </PmRecordHead>
         <DetailNotes pms={pms} timeZone={timeZone} />
         {/* The readout says it when every asset is paused. */}
         <PmStateNotes
@@ -139,25 +155,17 @@ export function RoutePage({
           timeZone={timeZone}
           onOpenWorkOrder={onOpenWorkOrder}
         />
-        <RouteReadout
-          detail={detail}
-          today={today}
-          onOpenWorkOrder={onOpenWorkOrder}
-        />
         <div className="pm-columns">
           <div className="pm-main">
             <RouteStops detail={detail} timeZone={timeZone} meters={meters} />
-            {activity ? (
-              <section className="pm-section" aria-labelledby="pm-activity">
-                <h2 id="pm-activity" className="hum-type-title-section">
-                  {t("web.pms.activity")}
-                </h2>
-                <RecordActivity activity={activity} />
-              </section>
-            ) : null}
-          </div>
-          <div className="pm-main">
             <RouteHistory detail={detail} onOpenWorkOrder={onOpenWorkOrder} />
+          </div>
+          <div className="pm-side-column">
+            <RouteReadout
+              detail={detail}
+              today={today}
+              onOpenWorkOrder={onOpenWorkOrder}
+            />
             <RouteSchedule
               detail={detail}
               today={today}
@@ -167,6 +175,17 @@ export function RoutePage({
               onVersions={() => pms.openVersions(pm.id)}
             />
           </div>
+          {activity ? (
+            <section
+              className="pm-section pm-activity"
+              aria-labelledby="pm-activity"
+            >
+              <h2 id="pm-activity" className="hum-type-title-section">
+                {t("web.pms.activity")}
+              </h2>
+              <RecordActivity activity={activity} />
+            </section>
+          ) : null}
         </div>
       </div>
       {pms.afterSave ? (
@@ -280,9 +299,8 @@ function RouteReadout({
   const paused = view.state === "paused";
   const done = open?.progress ? routeDoneOf(open.progress) : null;
   const nextDue = (
-    <div className="pm-readout-cell">
-      <p className="pm-eyebrow">{t("web.routes.nextDue")}</p>
-      <p className="route-readout-value">{routeNextText(view.next, today)}</p>
+    <PmFigure label={t("web.routes.nextDue")}>
+      <p className="pm-readout-words">{routeNextText(view.next, today)}</p>
       {view.next.kind === "date" ? (
         <p className="route-second">
           {routeDueDayText(view.next.due_on, pm, today)}
@@ -290,13 +308,12 @@ function RouteReadout({
       ) : paused ? (
         <p className="route-second">{t("web.routes.resumes")}</p>
       ) : null}
-    </div>
+    </PmFigure>
   );
   return (
-    <div className="pm-readout route-readout">
+    <PmFigures>
       {open ? null : nextDue}
-      <div className="pm-readout-cell">
-        <p className="pm-eyebrow">{t("web.routes.openOrder")}</p>
+      <PmFigure label={t("web.routes.openOrder")}>
         {open ? (
           <>
             <PmOrderLine open={open} onOpen={onOpenWorkOrder} />
@@ -318,7 +335,7 @@ function RouteReadout({
           </>
         ) : (
           <>
-            <p className="route-readout-value">{t("web.routes.noOrder")}</p>
+            <p className="pm-readout-words">{t("web.routes.noOrder")}</p>
             {paused && last?.outcome === "paused" && last.work_order_code ? (
               <p className="route-second">
                 {t("web.routes.wasCancelled", { code: last.work_order_code })}
@@ -326,11 +343,9 @@ function RouteReadout({
             ) : null}
           </>
         )}
-      </div>
-
+      </PmFigure>
       {open ? nextDue : null}
-      <div className="pm-readout-cell">
-        <p className="pm-eyebrow">{t("web.routes.lastOutcome")}</p>
+      <PmFigure label={t("web.routes.lastOutcome")}>
         {last ? (
           <RouteOutcomeView
             outcome={last}
@@ -340,8 +355,8 @@ function RouteReadout({
         ) : (
           <p className="pm-muted">{t("web.routes.noOutcome")}</p>
         )}
-      </div>
-    </div>
+      </PmFigure>
+    </PmFigures>
   );
 }
 
@@ -592,7 +607,15 @@ function RouteSchedule({
   const crew = crews.find((c) => c.id === pm.default_crew_id)?.name;
   const subType = subTypes.find((s) => s.id === pm.sub_type_id)?.name;
   const rows: [string, ReactNode][] = [
-    [t("web.pms.colState"), <StateBadge key="state" view={view} />],
+    // The route page says its state in the head.
+    ...(onVersions
+      ? []
+      : [
+          [
+            t("web.pms.colState"),
+            <StateBadge key="state" view={view} />,
+          ] satisfies [string, ReactNode],
+        ]),
     [
       t("web.routes.repeats"),
       t("web.routes.byTime", { interval: intervalText(pm.interval_days) }),

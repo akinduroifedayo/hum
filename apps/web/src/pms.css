@@ -260,13 +260,29 @@
 .pm-skeleton-page {
   max-width: 720px;
 }
+/* The record page: its head and notes sit on the ground (DESIGN.md, Record
+   pages). */
+.pm-record {
+  --pm-inset: 24px;
+}
+.pm-record > .sheet-head {
+  border-bottom: 0;
+  box-shadow: none;
+}
+.pm-record > .pm-body {
+  padding: 0 var(--pm-inset) var(--pm-inset);
+}
 .pm-nameplate {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-lg);
+  gap: var(--space-md);
+  margin-inline: calc(-1 * var(--pm-inset));
+  padding: 14px var(--pm-inset) 12px;
+  border-block-end: 1px solid var(--header-rule);
 }
 .pm-nameplate-text {
+  flex: 1 1 min(320px, 100%);
   min-width: 0;
 }
 .pm-title {
@@ -277,21 +293,43 @@
   letter-spacing: var(--type-title-page-tracking);
   overflow-wrap: anywhere;
 }
-.pm-asset-line {
-  margin: var(--space-unit) 0 0;
+.pm-body > .pm-nameplate .pm-title {
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 32px;
+  letter-spacing: -0.022em;
+  text-wrap: pretty;
 }
-.pm-ids {
+.pm-facts {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-sm);
-  margin: var(--space-md) 0 0;
+  gap: 2px 14px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+.pm-facts > li {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .pm-actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-sm);
   flex-shrink: 0;
+}
+.pm-nameplate > .pm-actions {
+  justify-content: flex-end;
+  max-width: 100%;
+  margin-inline-start: auto;
 }
 .pm-body > .pm-note {
   margin: var(--space-lg) 0 0;
@@ -317,24 +355,57 @@
 .pm-state-note strong {
   color: var(--text-primary);
 }
+.pm-record > .pm-body > .pm-state-note {
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 12px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 13px;
+  line-height: 20px;
+}
+/* Figures: one panel, every value on the same type so they line up. */
 .pm-readout {
+  position: relative;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin: var(--space-xl) 0 0;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
-  background: var(--bg-elevated);
+  border-radius: var(--radius-sheet);
+  background: var(--bg-sheet);
 }
 .pm-readout-cell {
   display: grid;
   align-content: start;
   justify-items: start;
-  gap: var(--space-sm);
-  padding: var(--space-lg);
+  gap: 2px;
+  padding: 12px 16px;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .pm-readout-cell + .pm-readout-cell {
-  border-left: 1px solid var(--border-hairline);
+  border-top: 1px solid var(--border-hairline);
+}
+.pm-readout .pm-eyebrow {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.pm-readout
+  :is(
+    .pm-readout-value,
+    .pm-readout-words,
+    .route-outcome-title,
+    .pm-readout-cell > [data-badge]
+  ) {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.pm-readout :is(.pm-meta, .pm-muted, .route-second) {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
 }
 .pm-eyebrow,
 .pm-meta {
@@ -373,11 +444,21 @@
     min-height: 44px;
   }
 }
+/* Beside the record from 1280, and under it when there is no room. */
 .pm-columns {
   display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(260px, 2fr);
-  gap: var(--space-2xl);
-  margin: var(--space-2xl) 0 0;
+  grid-template-columns: minmax(0, 1fr) 274px;
+  grid-template-rows: auto 1fr;
+  gap: var(--space-lg);
+  margin: var(--space-lg) 0 0;
+}
+.pm-side-column {
+  display: grid;
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  align-content: start;
+  gap: var(--space-lg);
+  min-width: 0;
 }
 .pm-main {
   display: grid;
@@ -649,9 +730,6 @@
   margin-top: var(--space-xl);
   border-radius: var(--radius-lg);
 }
-.pm-interval + .pm-readout {
-  margin-top: var(--space-lg);
-}
 .pm-interval-notice {
   margin-top: var(--space-xl);
 }
@@ -886,18 +964,16 @@
   .pm-body {
     padding: var(--space-lg);
   }
-  .pm-nameplate {
-    flex-direction: column;
+  .pm-record {
+    --pm-inset: 16px;
   }
-  .pm-readout,
-  .pm-columns,
+  .pm-nameplate > .pm-actions {
+    justify-content: flex-start;
+    width: 100%;
+  }
   .pm-grid,
   .pm-mode-options {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .pm-readout-cell + .pm-readout-cell {
-    border-left: 0;
-    border-top: 1px solid var(--border-hairline);
   }
   /* A phone stacks each cycle: due point and outcome, then what happened.
      The column heads stay for screen readers. */
@@ -1374,7 +1450,6 @@ button.pm-asset-head:hover .pm-asset-name {
 }
 .pm-sheet
   :is(
-    .pm-readout,
     .pm-form-note:not(.pm-card *),
     .pm-interval.is-plain,
     .pm-order-card,
@@ -1385,11 +1460,8 @@ button.pm-asset-head:hover .pm-asset-name {
   border-color: var(--border-hairline);
   border-radius: var(--radius-sheet);
 }
-.pm-sheet :is(.pm-columns, .pm-main, .pm-versions) {
+.pm-sheet :is(.pm-main, .pm-versions) {
   gap: var(--space-lg);
-}
-.pm-sheet .pm-columns {
-  margin-top: var(--space-lg);
 }
 .pm-sheet :is(.pm-section, .pm-side) > h2 {
   align-content: center;
@@ -1460,6 +1532,43 @@ button.pm-asset-head:hover .pm-asset-name {
 }
 .pm-sheet .pm-settings > div:last-child {
   border-bottom: 0;
+}
+.pm-side-column :is(.pm-settings, .route-settings) > div {
+  align-content: center;
+  box-sizing: border-box;
+  min-height: 34px;
+  padding-block: 6px;
+  font-size: 13px;
+  line-height: 20px;
+}
+.pm-side-column .route-settings > div {
+  grid-template-columns: 84px minmax(0, 1fr);
+}
+@media (width < 1280px) {
+  .pm-columns {
+    grid-template: none / minmax(0, 1fr);
+  }
+  .pm-side-column {
+    grid-area: auto;
+  }
+  .pm-side-column :is(.pm-settings, .route-settings) > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
+@media (768px <= width < 1280px) {
+  .pm-readout {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .pm-readout-cell + .pm-readout-cell {
+    border-top: 0;
+    border-inline-start: 1px solid var(--border-hairline);
+  }
+  .pm-side-column :is(.pm-settings, .route-settings) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-lg);
+  }
 }
 .pm-contents > legend + .pm-contents-rows {
   border-top: 0;

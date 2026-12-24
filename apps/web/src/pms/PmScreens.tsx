@@ -134,6 +134,7 @@ import {
   PmNextDue,
   PmOpensAt,
 } from "./PmNextDue.tsx";
+import { PmFigure, PmFigures, PmRecordHead } from "./PmRecordParts.tsx";
 import { PmStaleList } from "./PmStaleList.tsx";
 import { PmStateNotes, SwitchDialog } from "./PmSwitch.tsx";
 import {
@@ -154,6 +155,7 @@ import {
 } from "./PmVersions.tsx";
 import { PmDraftHost, type PmSetupEntry } from "./pm-drafts/PmDraftHost.tsx";
 import { PmDraftSaved } from "./pm-drafts/PmDraftSaved.tsx";
+import { useWidth } from "./pm-drafts/use-width.ts";
 import { RouteBuilder } from "./RouteBuilder.tsx";
 import { RoutePage } from "./RoutePage.tsx";
 import { RouteGroup } from "./RouteRows.tsx";
@@ -946,6 +948,7 @@ function PmRecord({
   const skipButton = useRef<HTMLButtonElement>(null);
   const switchButton = useRef<HTMLButtonElement>(null);
   const [switching, setSwitching] = useState<PmSwitchMove | null>(null);
+  const beside = useWidth() === "wide";
   if (!detail)
     return (
       <section className="shell-sheet pm-sheet">
@@ -960,6 +963,11 @@ function PmRecord({
   const due = pmDueOf(pm, new Date(), today);
   const unit = pm.meter?.unit ?? "";
   const points = pointFormat(today, unit);
+  const nextPoint = due
+    ? registerDue(due, today)?.lead
+    : view.next.kind === "date"
+      ? nextText(view.next, today)
+      : null;
   const target =
     pmHasTime(pm) && !pm.meter_id
       ? pmSkipTarget({ ...view, pm })
@@ -976,35 +984,47 @@ function PmRecord({
   const offer = pmSwitchOffer(view, pms.may, pms.online);
 
   return (
-    <section className="shell-sheet pm-sheet">
+    <section className="shell-sheet pm-sheet pm-record">
       <Crumbs pms={pms} current={t("web.pms.crumbRecord")} onBack={onBack} />
       <div className="pm-body">
-        <div className="pm-nameplate">
-          <div className="pm-nameplate-text">
-            <h1 className="pm-title" tabIndex={-1} ref={heading}>
-              {pm.title}
-            </h1>
-            {pm.asset_name ? (
-              <p className="pm-asset-line">
-                <button
-                  type="button"
-                  className="audit-link pm-asset-link"
-                  onClick={() => onOpenAsset(pm.asset_id)}
-                >
-                  {pm.asset_name}
-                </button>
-              </p>
-            ) : null}
-            <p className="pm-ids">
-              {pm.code ? <span className="hum-tag-id">{pm.code}</span> : null}
-              {pm.asset_code ? (
-                <span className="hum-tag-id">{pm.asset_code}</span>
-              ) : null}
-              {pm.location_name ? (
-                <span className="pm-muted">{pm.location_name}</span>
-              ) : null}
-            </p>
-          </div>
+        <PmRecordHead
+          title={pm.title}
+          headingRef={heading}
+          facts={[
+            [
+              "code",
+              pm.code ? <span className="hum-tag-id">{pm.code}</span> : null,
+            ],
+            ["state", <StateBadge key="state" view={view} />],
+            ["interval", pmIntervalText(pm)],
+            [
+              "asset",
+              pm.asset_name || pm.asset_code ? (
+                <>
+                  {pm.asset_name ? (
+                    <button
+                      type="button"
+                      className="audit-link pm-asset-link"
+                      onClick={() => onOpenAsset(pm.asset_id)}
+                    >
+                      {pm.asset_name}
+                    </button>
+                  ) : null}
+                  {pm.asset_code ? (
+                    <span className="hum-tag-id">{pm.asset_code}</span>
+                  ) : null}
+                </>
+              ) : null,
+            ],
+            ["location", pm.location_name],
+            [
+              "due",
+              beside || !nextPoint
+                ? null
+                : t("web.routes.nextDueNarrow", { date: nextPoint }),
+            ],
+          ]}
+        >
           <div className="pm-actions">
             <SectionMenu scope=".pm-sheet" headings=".pm-body h2" />
 
@@ -1039,7 +1059,7 @@ function PmRecord({
               </button>
             ) : null}
           </div>
-        </div>
+        </PmRecordHead>
         <DetailNotes pms={pms} timeZone={timeZone} />
         <PmStateNotes
           view={view}
@@ -1062,92 +1082,6 @@ function PmRecord({
             timeZone={timeZone}
           />
         ) : null}
-        <div className="pm-readout">
-          <div className="pm-readout-cell">
-            <p className="pm-eyebrow">{t("web.pms.cardNext")}</p>
-            {due ? (
-              <PmNextDue
-                view={due}
-                today={today}
-                timeZone={timeZone}
-                openCode={detail.open?.code ?? null}
-                noPoint={nextText(view.next, today)}
-              />
-            ) : (
-              <p
-                className={
-                  view.next.kind === "date"
-                    ? "pm-readout-value"
-                    : "pm-readout-words"
-                }
-              >
-                {nextText(view.next, today)}
-              </p>
-            )}
-            <StateBadge view={view} />
-          </div>
-          <div className="pm-readout-cell">
-            <p className="pm-eyebrow">{t("web.pms.cardOpen")}</p>
-            {detail.open ? (
-              <>
-                <PmOrderLine open={detail.open} onOpen={onOpenWorkOrder} />
-                {openText ? (
-                  <p className="pm-meta">
-                    {openText.window
-                      ? t("web.pms.openDue", {
-                          date: openText.due,
-                          range: openText.window,
-                        })
-                      : openText.due}
-                  </p>
-                ) : view.open?.due_on ? (
-                  <p className="pm-meta">
-                    {view.open.on_time_from && view.open.on_time_through
-                      ? t("web.pms.openDue", {
-                          date: pmDayText(view.open.due_on, today),
-                          range: pmRangeText(
-                            view.open.on_time_from,
-                            view.open.on_time_through,
-                          ),
-                        })
-                      : pmDayText(view.open.due_on, today)}
-                  </p>
-                ) : null}
-                {openText?.caption ? (
-                  <p className="pm-muted">{openText.caption}</p>
-                ) : null}
-              </>
-            ) : (
-              <>
-                <p className="pm-muted">{t("web.pms.noOpenOrder")}</p>
-                {due ? (
-                  <PmOpensAt view={due} unit={unit} today={today} />
-                ) : null}
-              </>
-            )}
-          </div>
-          <div className="pm-readout-cell">
-            <p className="pm-eyebrow">{t("web.pms.colLast")}</p>
-            {failed ? (
-              <>
-                <p className="pm-readout-words">{failed.title}</p>
-                <p className="pm-meta">{failed.line}</p>
-              </>
-            ) : (
-              <>
-                <OutcomeBadge outcome={view.last} />
-                {view.last ? (
-                  <p className="pm-meta">
-                    {cycleHappenedText(view.last, today, cycleUnit(view.last))}
-                  </p>
-                ) : null}
-              </>
-            )}
-            {view.last ? (
-              <Governed className="pm-meta" outcome={view.last} today={today} />
-            ) : null}
-          </div>
-        </div>
         <div className="pm-columns">
           <div className="pm-main">
             {detail.ai_drafted ? (
@@ -1224,33 +1158,135 @@ function PmRecord({
                 </div>
               )}
             </section>
-            {activity ? (
-              <section className="pm-section" aria-labelledby="pm-activity">
-                <h2 id="pm-activity" className="hum-type-title-section">
-                  {t("web.pms.activity")}
-                </h2>
-                <RecordActivity activity={activity} />
-              </section>
-            ) : null}
           </div>
-          <aside className="pm-side" aria-labelledby="pm-settings">
-            <h2 id="pm-settings" className="hum-type-title-section">
-              {t("web.pms.settings")}
-            </h2>
-            {detail.version ? (
-              <PmVersionRow
-                version={detail.version}
-                timeZone={timeZone}
-                onOpen={() => pms.openVersions(pm.id)}
+          <div className="pm-side-column">
+            <PmFigures>
+              <PmFigure label={t("web.pms.cardNext")}>
+                {due ? (
+                  <PmNextDue
+                    view={due}
+                    today={today}
+                    timeZone={timeZone}
+                    openCode={detail.open?.code ?? null}
+                    noPoint={nextText(view.next, today)}
+                  />
+                ) : (
+                  <>
+                    <p
+                      className={
+                        view.next.kind === "date"
+                          ? "pm-readout-value"
+                          : "pm-readout-words"
+                      }
+                    >
+                      {nextText(view.next, today)}
+                    </p>
+                    {view.next.kind === "date" ? (
+                      <p className="pm-meta">{pmIntervalText(pm)}</p>
+                    ) : null}
+                  </>
+                )}
+              </PmFigure>
+              <PmFigure label={t("web.pms.cardOpen")}>
+                {detail.open ? (
+                  <>
+                    <PmOrderLine open={detail.open} onOpen={onOpenWorkOrder} />
+                    {openText ? (
+                      <p className="pm-meta">
+                        {openText.window
+                          ? t("web.pms.openDue", {
+                              date: openText.due,
+                              range: openText.window,
+                            })
+                          : openText.due}
+                      </p>
+                    ) : view.open?.due_on ? (
+                      <p className="pm-meta">
+                        {view.open.on_time_from && view.open.on_time_through
+                          ? t("web.pms.openDue", {
+                              date: pmDayText(view.open.due_on, today),
+                              range: pmRangeText(
+                                view.open.on_time_from,
+                                view.open.on_time_through,
+                              ),
+                            })
+                          : pmDayText(view.open.due_on, today)}
+                      </p>
+                    ) : null}
+                    {openText?.caption ? (
+                      <p className="pm-muted">{openText.caption}</p>
+                    ) : null}
+                  </>
+                ) : (
+                  <>
+                    <p className="pm-readout-words">
+                      {t("web.pms.noOpenOrder")}
+                    </p>
+                    {due ? (
+                      <PmOpensAt view={due} unit={unit} today={today} />
+                    ) : null}
+                  </>
+                )}
+              </PmFigure>
+              <PmFigure label={t("web.pms.colLast")}>
+                {failed ? (
+                  <>
+                    <p className="pm-readout-words">{failed.title}</p>
+                    <p className="pm-meta">{failed.line}</p>
+                  </>
+                ) : (
+                  <>
+                    <OutcomeBadge outcome={view.last} />
+                    {view.last ? (
+                      <p className="pm-meta">
+                        {cycleHappenedText(
+                          view.last,
+                          today,
+                          cycleUnit(view.last),
+                        )}
+                      </p>
+                    ) : null}
+                  </>
+                )}
+                {view.last ? (
+                  <Governed
+                    className="pm-meta"
+                    outcome={view.last}
+                    today={today}
+                  />
+                ) : null}
+              </PmFigure>
+            </PmFigures>
+            <aside className="pm-side" aria-labelledby="pm-settings">
+              <h2 id="pm-settings" className="hum-type-title-section">
+                {t("web.pms.settings")}
+              </h2>
+              {detail.version ? (
+                <PmVersionRow
+                  version={detail.version}
+                  timeZone={timeZone}
+                  onOpen={() => pms.openVersions(pm.id)}
+                />
+              ) : null}
+              <SettingsReadout
+                pm={pm}
+                tolerance={toleranceText(view.tolerance)}
+                today={today}
+                pms={pms}
               />
-            ) : null}
-            <SettingsReadout
-              pm={pm}
-              tolerance={toleranceText(view.tolerance)}
-              today={today}
-              pms={pms}
-            />
-          </aside>
+            </aside>
+          </div>
+          {activity ? (
+            <section
+              className="pm-section pm-activity"
+              aria-labelledby="pm-activity"
+            >
+              <h2 id="pm-activity" className="hum-type-title-section">
+                {t("web.pms.activity")}
+              </h2>
+              <RecordActivity activity={activity} />
+            </section>
+          ) : null}
         </div>
       </div>
       {pms.afterSave ? (

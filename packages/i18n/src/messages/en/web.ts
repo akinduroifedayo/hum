@@ -6263,6 +6263,7 @@ export const web = {
   "web.pms.crumbSetup": "Setup",
   "web.pms.editPm": "Edit PM",
   "web.pms.skipCycle": "Skip cycle",
+  "web.pms.dueGroup": "Due and last outcome",
   "web.pms.cardNext": "Next due",
   "web.pms.cardOpen": "Open work order",
   "web.pms.openOrder": "Open work order",

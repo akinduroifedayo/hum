@@ -20,8 +20,7 @@
   overflow-wrap: anywhere;
 }
 .route-stop-name,
-.route-name-line,
-.route-title-line {
+.route-name-line {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -153,26 +152,12 @@ p.route-none {
   color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
-.route-readout-value,
-.route-readout .route-outcome-title {
-  margin: 0;
-  color: var(--text-primary);
-  font-size: var(--type-title-section-size);
-  font-weight: 600;
-}
-.route-readout .route-outcome-title.is-clear {
-  color: var(--signal-clear-text);
-}
-.route-readout .route-outcome-title.is-amber {
-  color: var(--signal-amber-text);
-}
 .route-retired {
   display: flex;
   align-items: baseline;
   gap: var(--space-sm);
   padding: var(--space-md) var(--space-lg);
   border-bottom: 1px solid var(--border-hairline);
-  background: var(--bg-elevated);
 }
 .route-retired > .shell-icon {
   flex-shrink: 0;
@@ -651,16 +636,8 @@ p.route-none {
   .route-fields > .route-grid > :nth-child(-n + 2) {
     grid-column: auto;
   }
-  .route-builder-columns,
-  .route-page .pm-columns {
+  .route-builder-columns {
     grid-template-columns: minmax(0, 1fr);
-  }
-  /* One column: the checkpoints, the cycles, the schedule, then Activity. */
-  .route-page .pm-main {
-    display: contents;
-  }
-  .route-page .pm-main > .pm-section {
-    order: 1;
   }
   .route-arrows > .co-icon-button {
     width: 44px;
@@ -695,7 +672,6 @@ p.route-none {
   .route-none-row .route-none {
     padding: var(--space-md) var(--space-lg);
   }
-  .route-page .pm-nameplate,
   .route-builder-head {
     flex-direction: column;
     align-items: stretch;
