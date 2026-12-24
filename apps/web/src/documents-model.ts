@@ -28,6 +28,24 @@ export function showsSend(online: boolean, sending: boolean): boolean {
   return online || sending;
 }
 
+export type FilledAction = "note" | "approve" | "download";
+
+/**
+ * The one filled button in a document (DESIGN.md › Document, web): Send note
+ * while the note form offers it, else Approve vN while that version waits for
+ * this person, else Download where Hum can't show the file. Any other of the
+ * three is outlined.
+ */
+export function filledAction(shown: {
+  note: boolean;
+  approve: boolean;
+  download: boolean;
+}): FilledAction | null {
+  if (shown.note) return "note";
+  if (shown.approve) return "approve";
+  return shown.download ? "download" : null;
+}
+
 /** Lower-case hex of some bytes. */
 export function hexOf(bytes: Uint8Array): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
