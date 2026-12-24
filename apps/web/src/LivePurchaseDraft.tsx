@@ -4,6 +4,7 @@ import {
   dayIn,
   directPurchaseCopy as direct,
   MAX_PURCHASE_UNITS,
+  type NewPurchaseRequest,
   type PartSummary,
   type PartVendorSummary,
   type PurchaseLineKind,
@@ -198,6 +199,10 @@ export function LivePurchaseDraft({
     value: PurchaseRequestPreview;
   }>();
   const [write, setWrite] = useState<AbortController | null>(null);
+  // One per draft, so a second Submit finds what a lost answer already saved.
+  const [operation] = useState(() => crypto.randomUUID());
+  // The covered draft sent last, while nobody knows whether it was saved.
+  const [unanswered, setUnanswered] = useState<NewPurchaseRequest>();
   useEffect(() => () => write?.abort(), [write]);
   useEffect(() => {
     if (before) return;
@@ -375,22 +380,45 @@ export function LivePurchaseDraft({
       },
     } satisfies PurchaseOrderRecord);
 
+  const request: NewPurchaseRequest = {
+    operation_id: operation,
+    part_bin_id: destination ? null : bin,
+    ...(destination && { destination }),
+    part_vendor_id: vendor,
+    units: reviewed?.units ?? quantity,
+    jobs: destination || coveredDraft ? [] : links,
+    ...(coverageSource &&
+      reviewed?.review_token && {
+        replenishment: {
+          ...coverageSource,
+          review_token: reviewed.review_token,
+        },
+      }),
+  };
+  // Once such a draft is saved its need reads as covered and can't be reviewed
+  // again, so it goes out as it was sent and Hum answers with the saved request.
+  const resend =
+    coveredDraft && !reviewed?.review_token ? unanswered : undefined;
+  const ready =
+    !offline &&
+    !busy &&
+    Boolean(
+      resend ||
+        (preview &&
+          hasDestination &&
+          (destination || validJobs) &&
+          (!coveredDraft || reviewed?.review_token)),
+    );
+
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (
-      offline ||
-      !preview ||
-      !hasDestination ||
-      (!destination && !validJobs) ||
-      busy ||
-      (coveredDraft && !reviewed?.review_token)
-    )
-      return;
+    if (!ready) return;
     const abort = new AbortController();
     setWrite(abort);
     setBusy(true);
     setFailed(undefined);
     const root = purchaseRequestsPath(site.id);
+    const body = resend ?? request;
     const answer =
       before && record
         ? await call(
@@ -411,33 +439,25 @@ export function LivePurchaseDraft({
           )
         : await call(
             root,
-            {
-              method: "POST",
-              signal: abort.signal,
-              body: {
-                ...(destination ? { destination } : { part_bin_id: bin }),
-                part_vendor_id: vendor,
-                units: reviewed?.units ?? quantity,
-                jobs: destination || coveredDraft ? [] : links,
-                ...(coverageSource &&
-                  reviewed?.review_token && {
-                    replenishment: {
-                      ...coverageSource,
-                      review_token: reviewed.review_token,
-                    },
-                  }),
-              },
-            },
+            { method: "POST", signal: abort.signal, body },
             (value) => parsePurchaseResponse(value, site.id),
           );
     if (abort.signal.aborted) return;
     setWrite(null);
     setBusy(false);
-    if (answer.ok) onSave(answer.value);
-    else if (coveredDraft) {
+    if (answer.ok) return onSave(answer.value);
+    const refused =
+      answer.error?.error === "server_error" &&
+      answer.error.status >= 400 &&
+      answer.error.status < 500;
+    if (coveredDraft && refused) {
+      setUnanswered(undefined);
       setRefreshRequired(true);
       retry((current) => current + 1);
-    } else setFailed("save");
+    } else {
+      if (coveredDraft) setUnanswered(body);
+      setFailed("save");
+    }
   }
 
   const incomplete =
@@ -925,19 +945,12 @@ export function LivePurchaseDraft({
         >
           {w.cancel}
         </button>
-        {currentSuggestion?.moreToRequest !== 0 && (
+        {(resend || currentSuggestion?.moreToRequest !== 0) && (
           <button
             type="submit"
             className="hum-btn"
             aria-busy={busy || undefined}
-            disabled={
-              offline ||
-              busy ||
-              !preview ||
-              !hasDestination ||
-              (!destination && !validJobs) ||
-              (coveredDraft && !reviewed?.review_token)
-            }
+            disabled={!ready}
           >
             {busy && <span className="hum-spinner" aria-hidden="true" />}
             {before ? w.save : w.submit}

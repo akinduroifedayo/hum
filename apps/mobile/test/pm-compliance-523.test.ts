@@ -176,7 +176,7 @@ function compliance(sections: readonly RoleSection[]) {
 const kinds = (sections: readonly RoleSection[]) => sections.map((s) => s.kind);
 
 describe("PM compliance on a Manager's Home", () => {
-  it("leads with the lifted card when fresh numbers are below target", () => {
+  it("leads when fresh numbers are below target", () => {
     const today = roleTodayOf(
       input(["Manager"], { pmCompliance: slot(answer("below_target")) }),
     );
@@ -188,13 +188,12 @@ describe("PM compliance on a Manager's Home", () => {
     assert.deepEqual(today.facts, ["Sample Plant 02", "Last 30 days"]);
     assert.equal(today.lift, "offTarget");
     const group = compliance(today.sections);
-    assert.equal(group.lifted, true);
     assert.equal(group.tone, "amber");
     assert.equal(group.state, "ready");
     assert.equal(group.period, null);
   });
 
-  it("stays a flat row on target or with no target, toned only on target", () => {
+  it("is no miss on target or with no target, toned only on target", () => {
     for (const [state, tone] of [
       ["on_target", "clear"],
       ["no_target_set", null],
@@ -204,13 +203,12 @@ describe("PM compliance on a Manager's Home", () => {
         input(["Manager"], { pmCompliance: slot(answer(state)) }),
       );
       const group = compliance(today.sections);
-      assert.equal(group.lifted, false, state);
       assert.equal(group.tone, tone, state);
       assert.equal(today.lift, null, state);
     }
   });
 
-  it("gives the lift to a work order in progress and turns the number neutral", () => {
+  it("follows a work order in progress, its miss still amber", () => {
     const today = roleTodayOf(
       input(["Manager", "Technician"], {
         plateInProgress: true,
@@ -220,12 +218,11 @@ describe("PM compliance on a Manager's Home", () => {
     assert.equal(today.frame, "plate");
     assert.equal(today.lift, "personalWork");
     const group = compliance(today.sections);
-    assert.equal(group.lifted, false);
-    assert.equal(group.tone, null);
+    assert.equal(group.tone, "amber");
     assert.equal(today.sections[0]?.kind, "pmCompliance");
   });
 
-  it("keeps the last numbers offline, flat and still amber, with when they loaded", () => {
+  it("keeps the last numbers offline, still amber, with when they loaded", () => {
     const today = roleTodayOf(
       input(["Manager"], {
         sync: { syncedAt: NOW.getTime(), online: false, syncError: false },
@@ -234,7 +231,6 @@ describe("PM compliance on a Manager's Home", () => {
     );
     const group = compliance(today.sections);
     assert.equal(group.state, "offline-cached");
-    assert.equal(group.lifted, false);
     assert.equal(group.tone, "amber");
     assert.equal(group.note, "offline");
     assert.equal(group.savedAt, NOW.getTime() - 60_000);
@@ -242,14 +238,14 @@ describe("PM compliance on a Manager's Home", () => {
     assert.equal(today.lift, null);
   });
 
-  it("keeps a copy flat with a failed refresh, and says so", () => {
+  it("keeps a copy with a failed refresh, leads with nothing, and says so", () => {
     const today = roleTodayOf(
       input(["Manager"], {
         pmCompliance: slot(answer("below_target"), "failed"),
       }),
     );
     const group = compliance(today.sections);
-    assert.equal(group.lifted, false);
+    assert.equal(today.lift, null);
     assert.equal(group.note, "failed");
   });
 

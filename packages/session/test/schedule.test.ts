@@ -163,6 +163,29 @@ describe("shift rotations (#157, Sites rule 10)", () => {
     assert.equal(siteToday(late, "America/Chicago"), "2026-12-03");
     assert.equal(siteToday(late, "Europe/London"), "2026-12-04");
   });
+
+  it("builds one formatter for a time zone, however many days it reads", () => {
+    const real = Intl.DateTimeFormat;
+    const zones: (string | undefined)[] = [];
+    Intl.DateTimeFormat = new Proxy(real, {
+      construct(target, args: ConstructorParameters<typeof real>) {
+        zones.push(args[1]?.timeZone);
+        return new target(...args);
+      },
+    });
+    try {
+      const read = (zone: string) =>
+        Array.from({ length: 40 }, (_, hour) =>
+          siteToday(new Date(Date.UTC(2026, 11, 3, hour)), zone),
+        );
+      assert.equal(read("Asia/Kolkata")[39], "2026-12-04");
+      assert.equal(read("Pacific/Auckland")[39], "2026-12-05");
+      assert.equal(read("Asia/Kolkata")[0], "2026-12-03");
+      assert.deepEqual(zones, ["Asia/Kolkata", "Pacific/Auckland"]);
+    } finally {
+      Intl.DateTimeFormat = real;
+    }
+  });
 });
 
 describe("shift and crew setup", () => {

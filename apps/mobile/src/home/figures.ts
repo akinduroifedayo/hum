@@ -16,7 +16,7 @@ import {
   type ReportProjection,
   type ReportResult,
 } from "@hum/session";
-import type { SiteHomeView } from "@hum/session/site-home";
+import { type SiteHomeView, sharedSiteNotes } from "@hum/session/site-home";
 import {
   SITE_FIGURES,
   type SiteBreakdown,
@@ -25,6 +25,7 @@ import {
   type SiteFigureId,
   type SiteMeasure,
 } from "@hum/session/site-performance";
+import { figureWidth } from "../charts/plot.ts";
 import {
   complianceCopy,
   homeDetail,
@@ -33,6 +34,7 @@ import {
   targetText,
 } from "../pm-compliance/copy.ts";
 import type { PinnedChart } from "../reports/custom-report-store.ts";
+import { largeTextScale } from "../shell/layout.ts";
 
 export type Tone = "amber" | "clear" | null;
 
@@ -43,6 +45,8 @@ export interface FigureRow {
   id: SiteFigureId;
   label: string;
   value: string;
+  /** False where `value` is words, because there is no figure. */
+  read: boolean;
   target: string | null;
   state: string | null;
   tone: Tone;
@@ -75,7 +79,7 @@ function siteValue(
   value: number | null,
   currency: string | null,
 ): string {
-  if (value === null) return t("mobile.home.m5.noData");
+  if (value === null) return t("mobile.home.m5.noReading");
   switch (SITE_FIGURES[id].unit) {
     case "percent":
       return rateText(value);
@@ -139,6 +143,7 @@ export function figureRow(figure: SiteFigure, fresh: boolean): FigureRow {
       id,
       label,
       value: t("mobile.home.m5.site.figureFailed"),
+      read: false,
       target: null,
       state: null,
       tone: null,
@@ -154,6 +159,7 @@ export function figureRow(figure: SiteFigure, fresh: boolean): FigureRow {
     id,
     label,
     value: siteValue(id, figure.value, money?.currency ?? null),
+    read: figure.value !== null,
     target: limit
       ? limitText(SITE_FIGURES[id].direction, show(limit.applied))
       : null,
@@ -173,41 +179,68 @@ export function figureRow(figure: SiteFigure, fresh: boolean): FigureRow {
   };
 }
 
-/**
- * The largest miss first, without the measures Home already shows above.
- * Where one figure leads, it alone is amber.
- */
-export function measureRows(
+/** The largest miss first, without the measures Home already shows above. */
+const measuresBelow = (
+  { lead, measures }: Pick<SiteHomeView, "lead" | "measures">,
+  shown: readonly SiteMeasure[],
+) =>
+  [...(lead ? [lead] : []), ...measures].filter(
+    ({ measure }) => !shown.includes(measure),
+  );
+
+export const measureRows = (
   view: Pick<SiteHomeView, "lead" | "measures" | "status">,
   shown: readonly SiteMeasure[],
-): MeasureRow[] {
-  const { lead, measures, status } = view;
-  return [...(lead ? [lead] : []), ...measures]
-    .filter(({ measure }) => !shown.includes(measure))
-    .map(({ measure, figures }) => ({
-      measure,
-      figures: figures.map((each) => {
-        const row = figureRow(each, status === "ready");
-        return lead && lead.leading !== row.id && row.tone === "amber"
-          ? { ...row, tone: null }
-          : row;
-      }),
-    }));
+): MeasureRow[] =>
+  measuresBelow(view, shown).map(({ measure, figures }) => ({
+    measure,
+    figures: figures.map((each) => figureRow(each, view.status === "ready")),
+  }));
+
+/** The leading measure on its own. */
+export const leadRow = (
+  view: Pick<SiteHomeView, "lead" | "status">,
+): MeasureRow | null => measureRows({ ...view, measures: [] }, [])[0] ?? null;
+
+/** What none of those figures has, said once under their title. */
+export function sharedNotes(
+  view: Pick<SiteHomeView, "lead" | "measures">,
+  shown: readonly SiteMeasure[],
+): { state: string | null; change: string | null } {
+  const { noTargets, noEarlier } = sharedSiteNotes(
+    measuresBelow(view, shown).flatMap(({ figures }) => figures),
+  );
+  return {
+    state: noTargets ? t("mobile.home.m5.site.noTargets") : null,
+    change: noEarlier ? t("mobile.home.m5.change.noHistory") : null,
+  };
 }
 
-/** The leading measure on its own; neutral while something else has the lift. */
-export function leadRow(
-  view: Pick<SiteHomeView, "lead" | "status">,
-  lifted: boolean,
-): MeasureRow | null {
-  const [row] = measureRows({ ...view, measures: [] }, []);
-  if (!row) return null;
-  return lifted
-    ? row
-    : {
-        ...row,
-        figures: row.figures.map((figure) => ({ ...figure, tone: null })),
-      };
+/** The least room a figure has beside another. */
+const FIGURE_ROOM = 150;
+export const figureSize = 24;
+export const figurePadding = 16;
+
+/** The figures two across, or one across where one has too little room. */
+export function figureLines(
+  rows: readonly MeasureRow[],
+  width: number,
+  scale: number,
+): MeasureRow[][] {
+  const words = rows.flatMap(({ figures }) =>
+    figures.flatMap(({ value }) => value.split(/\s+/)),
+  );
+  const room = Math.max(
+    FIGURE_ROOM,
+    ...words.map(
+      (word) => figureWidth(word, figureSize) * scale + 2 * figurePadding,
+    ),
+  );
+  if (scale >= largeTextScale || width / 2 < room)
+    return rows.map((row) => [row]);
+  return rows.flatMap((_, at) =>
+    at % 2 === 0 ? [rows.slice(at, at + 2)] : [],
+  );
 }
 
 /** How a measure is worked out, each sentence once. */

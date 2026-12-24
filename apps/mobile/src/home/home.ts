@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import { openToday, type TodaySection } from "@hum/session";
 import { formatPhoneDuration } from "../work-orders/hold-model.ts";
 import type { StartOffer, TodayRow } from "../work-orders/today.ts";
@@ -167,14 +168,12 @@ export function laterTodayOf(
 }
 
 /**
- * The plate's card and buttons, by the featured job (DESIGN.md's three-row
- * table). Lifted only while the job is in progress. The primary is the
- * shipped start offer: `Start work`, `Start my timer`, or none while the
- * person's timer runs. The secondary is `Put on hold…` on a job in progress
- * for someone who may hold it, otherwise `More`.
+ * The plate's buttons, by the featured job (DESIGN.md's three-row table). The
+ * primary is the shipped start offer: `Start work`, `Start my timer`, or none
+ * while the person's timer runs. The secondary is `Put on hold…` on a job in
+ * progress for someone who may hold it, otherwise `More`.
  */
 export interface PlateActions {
-  lifted: boolean;
   primary: StartOffer;
   secondary: "hold" | "more";
 }
@@ -189,14 +188,13 @@ export function plateActionsOf({
   mayHold: boolean;
 }): PlateActions {
   return {
-    lifted: inProgress,
     primary: start,
     secondary: inProgress && mayHold ? "hold" : "more",
   };
 }
 
-/** The meta row's pill: `In progress`, else `Not ready` when a check is unmet. */
-export function platePillOf({
+/** The first line's state: `In progress`, else `Not ready` when a check is unmet. */
+export function plateStateOf({
   inProgress,
   unmet,
 }: {
@@ -206,19 +204,18 @@ export function platePillOf({
   return inProgress ? "inProgress" : unmet ? "notReady" : null;
 }
 
-export type ReadoutKind = "myTime" | "steps" | "priority" | "estimate";
-
-export interface ReadoutCell {
-  kind: ReadoutKind;
-  value: string;
+export interface PlateFacts {
+  /** The person's own time on the job, only while it is in progress. */
+  myTime: string | null;
+  /** Steps done, priority and estimate, in that order. */
+  words: string[];
 }
 
 /**
- * The plate's readout strip, left to right: `my time` while the job is in
- * progress, otherwise `steps` done over total when it has a checklist; then
- * `priority` and `estimate`. A cell with no data is left out.
+ * The plate's facts in words: `3 of 8 steps`, `Priority 2`, `Estimate 1.5 h`.
+ * A fact with no data is left out, and with none the line goes. No bar.
  */
-export function plateReadoutOf({
+export function plateFactsOf({
   inProgress,
   myTimeMs,
   steps,
@@ -231,24 +228,31 @@ export function plateReadoutOf({
   steps: { done: number; total: number } | null;
   priority: number | null;
   estimatedHours: number | null;
-}): ReadoutCell[] {
-  const first: ReadoutCell | null = inProgress
-    ? { kind: "myTime", value: formatPhoneDuration(myTimeMs) }
-    : steps && steps.total > 0
-      ? { kind: "steps", value: `${steps.done}/${steps.total}` }
-      : null;
-  return [
-    first,
-    priority === null ? null : { kind: "priority", value: String(priority) },
-    estimatedHours === null
-      ? null
-      : { kind: "estimate", value: hoursText(estimatedHours) },
-  ].filter((cell): cell is ReadoutCell => cell !== null);
+}): PlateFacts {
+  return {
+    myTime: inProgress ? formatPhoneDuration(myTimeMs) : null,
+    words: [
+      steps && steps.total > 0
+        ? t("mobile.work-orders.TodayScreen.fact.steps", {
+            count: steps.total,
+            done: steps.done,
+          })
+        : null,
+      priority === null
+        ? null
+        : t("mobile.work-orders.TodayScreen.TodayCard.meta.2", { priority }),
+      estimatedHours === null
+        ? null
+        : t("mobile.work-orders.TodayScreen.fact.estimate", {
+            time: hoursText(estimatedHours),
+          }),
+    ].filter((fact): fact is string => fact !== null),
+  };
 }
 
 /**
- * A `Later today` row's time column: the start time, else the planned
- * duration, else nothing.
+ * A `Later today` row's time, where the work list has the finish day: the
+ * start time, else the planned duration, else nothing.
  */
 export function laterTimeOf({
   startTime,

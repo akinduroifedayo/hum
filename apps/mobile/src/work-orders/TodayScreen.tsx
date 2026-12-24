@@ -9,20 +9,14 @@ import {
   workOrderStatusLabels,
 } from "@hum/session";
 import {
-  nativeLift,
-  radius,
-  shadows,
+  iconSize,
+  nativeFontFamilies,
+  type PhoneTextStyle,
+  phoneSizes,
   spacing,
   workOrderStatusIcon,
 } from "@hum/tokens";
-import {
-  Children,
-  type ReactNode,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   AppState,
   type StyleProp,
@@ -36,8 +30,8 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import { look } from "../auth/look.ts";
 import { TextButton } from "../auth/ui";
+import { HomeSection } from "../home/HomeParts";
 import {
   type FrozenOrder,
   type HandOff,
@@ -49,40 +43,42 @@ import {
   laterTodayOf,
   onSpotRowShows,
   plateActionsOf,
-  platePillOf,
-  plateReadoutOf,
+  plateFactsOf,
+  plateStateOf,
   quietLineOf,
-  type ReadoutCell,
-  type ReadoutKind,
 } from "../home/home.ts";
-import { RowPill } from "../locations/LocationRow";
-import { buttonLook } from "../primitives.ts";
+import { ActionButton } from "../shell/action-button";
 import { crossFadeOf, tapsAllowed } from "../shell/gestures.ts";
 import { Icon } from "../shell/icons";
-import { largeTextScale, rootTitleMaxScale } from "../shell/layout.ts";
+import {
+  largeTextScale,
+  recordTextMaxScale,
+  rootTitleMaxScale,
+} from "../shell/layout.ts";
 import { QuietLine } from "../shell/parts";
 import {
   HumText,
   LargeTitle,
   Press,
-  RecordTag,
   useShell,
   useShellStatus,
 } from "../shell/ui";
+import { Panel, PanelRow, StatusLine } from "./blocks";
 import { checklistCopy } from "./copy.ts";
 import {
   formatPhoneDuration,
   mayPhoneHold,
   phoneHoldReasonIcon,
 } from "./hold-model.ts";
+import { homeRowOf, syncItemOf } from "./list.ts";
 import { MetaLine } from "./MetaLine";
-import { workOrderPill } from "./media.ts";
 import { codeOf, metaLine, placeParts, unbroken } from "./model.ts";
 import { OnTheSpotSheet } from "./OnTheSpotSheet";
 import { firstUnrecordedStep } from "./record-page.ts";
-import { NotReadyChip, ReadinessPreview, StatusChip } from "./StatusChip";
+import { NotReadyChip, StatusChip } from "./StatusChip";
 import { promptTodayStart, todayStartChanged } from "./TodayStart";
 import { type TodayRow, todaySummaryParts } from "./today.ts";
+import { ThirdItems, WorkOrderRow } from "./WorkOrderRow";
 import type { PhoneWorkOrders } from "./WorkOrdersScreen";
 
 // The technician's Home (#820, DESIGN.md *Now plate and Later today*): the
@@ -106,7 +102,7 @@ export function TodayScreen({
   /** The shell's entry that sits under the title and its facts (#821). */
   underTitle?: ReactNode;
   /** A duty's own groups, between the Now plate and Later today (#861). */
-  underPlate?: (plateInProgress: boolean) => ReactNode;
+  underPlate?: (plateInProgress: boolean, plateFilled: boolean) => ReactNode;
   /** `contractsIdlePlate`: a next job shows as a summary in the same place. */
   contractIdle: boolean;
   data: PhoneWorkOrders;
@@ -244,12 +240,8 @@ export function TodayScreen({
             <View
               key={height + i}
               style={[
-                styles.group,
-                {
-                  height,
-                  backgroundColor: colors.skeleton,
-                  borderColor: colors.hairline,
-                },
+                styles.block,
+                { height, backgroundColor: colors.skeleton },
               ]}
             />
           ))}
@@ -298,22 +290,28 @@ export function TodayScreen({
           ) : null}
         </View>
       ) : null}
-      {underPlate?.(home.featured?.inProgress ?? false)}
+      {underPlate?.(
+        home.featured?.inProgress ?? false,
+        Boolean(featured?.start),
+      )}
       {later.length > 0 ? (
-        <Section title={t("mobile.work-orders.TodayScreen.TodayScreen.later")}>
-          {later.map((row, i) => (
-            <LaterRow
-              key={row.order.id}
-              row={row}
-              data={data}
-              first={i === 0}
-              onOpen={onOpen}
-            />
-          ))}
-        </Section>
+        <HomeSection
+          title={t("mobile.work-orders.TodayScreen.TodayScreen.later")}
+        >
+          <Panel>
+            {later.map((row) => (
+              <LaterRow
+                key={row.order.id}
+                row={row}
+                data={data}
+                onOpen={onOpen}
+              />
+            ))}
+          </Panel>
+        </HomeSection>
       ) : null}
       {done.length > 0 ? (
-        <Section
+        <HomeSection
           title={
             shift && !shift.active
               ? t("mobile.work-orders.TodayScreen.lastShift", {
@@ -326,10 +324,17 @@ export function TodayScreen({
                 })
           }
         >
-          {done.map((row) => (
-            <DoneRow key={row.order.id} row={row} data={data} onOpen={onOpen} />
-          ))}
-        </Section>
+          <Panel>
+            {done.map((row) => (
+              <DoneRow
+                key={row.order.id}
+                row={row}
+                data={data}
+                onOpen={onOpen}
+              />
+            ))}
+          </Panel>
+        </HomeSection>
       ) : null}
       {onSpotRowShows({
         onTheSpot: source.onTheSpot !== undefined,
@@ -352,14 +357,7 @@ const quietWords: Record<HomeQuietLine, string> = {
   ),
 };
 
-const readoutWords: Record<ReadoutKind, string> = {
-  myTime: t("mobile.work-orders.TodayScreen.Readout.myTime"),
-  steps: t("mobile.work-orders.TodayScreen.Readout.steps"),
-  priority: t("mobile.work-orders.TodayScreen.Readout.priority"),
-  estimate: t("mobile.work-orders.TodayScreen.Readout.estimate"),
-};
-
-/** A `Later today` or `Done today` row's least height (DESIGN.md: 60pt). */
+/** A row's least height on Home (DESIGN.md: 60pt). */
 const rowHeight = 60;
 /** The loading block in the plate's place. */
 const plateBlock = 176;
@@ -439,8 +437,8 @@ function useHandOff(
 
 /**
  * Fades its content in (`enter`) or out (`leave`) once, as it mounts; else
- * still. Opacity only: the plate's ring, shadow and Android elevation are
- * drawn inside it and never animate.
+ * still. Opacity only: the plate's line and fill are drawn inside it and
+ * never animate.
  */
 function Fade({
   enter = false,
@@ -495,9 +493,9 @@ function rowFacts(row: TodayRow, data: PhoneWorkOrders) {
     title: unbroken(order.title),
     place: placeParts(order, data.assets, data.places),
     hold,
+    /** Why, who and since when. */
     holdText: hold
       ? [
-          workOrderStatusLabels.on_hold,
           hold.reason,
           hold.held_by_name,
           siteDayTime(hold.started_at, data.timeZone),
@@ -527,11 +525,11 @@ function rowFacts(row: TodayRow, data: PhoneWorkOrders) {
         ?.restarted_at === null
         ? t("mobile.work-orders.TodayScreen.TodayCard.accessibilityLabel")
         : null,
-    sync: workOrderPill(row.sync, order.media),
+    sync: syncItemOf(row.sync, order.media),
   };
 }
 
-/** The person's timer in words, for the spoken label (the plate shows `my time`). */
+/** The person's timer in words, for the spoken label (the plate shows `My time`). */
 function timerWords({ timer, my_time_ms }: TodayRow): string {
   return [
     timer.state === "stopped" && timer.reason === "switched"
@@ -547,12 +545,35 @@ function timerWords({ timer, my_time_ms }: TodayRow): string {
   ].join(" · ");
 }
 
+/** The Now plate's colours: navy while the person's timer runs, else white. */
+function usePlateInk(running: boolean) {
+  const { colors, scheme } = useShell();
+  return running
+    ? {
+        fill: colors.railBg,
+        edge: scheme === "dark" ? colors.railOutline : colors.railBg,
+        text: colors.railText,
+        quiet: colors.railTextQuiet,
+        warning: colors.railText,
+        line: colors.railLine,
+      }
+    : {
+        fill: colors.surface,
+        edge: colors.hairline,
+        text: colors.textPrimary,
+        quiet: colors.textSecondary,
+        warning: colors.amberText,
+        line: colors.hairline,
+      };
+}
+
 /**
- * The Now plate: meta row, title, place, readout strip, not-ready line and
- * buttons. Lifted only while its job is in progress, never animated; a tap
- * anywhere outside the buttons opens the work order. Contracted, a next job
- * keeps its warnings and buttons, takes a row's title and has no readout; its
- * priority joins the place, as in `Later today`.
+ * The Now plate: the ID, start time and state, the title, the place, the
+ * person's time while it runs, the facts in words, the not-ready line and the
+ * buttons. Dark only while the person's own timer runs, never lifted or
+ * animated; a tap anywhere outside the buttons opens the work order.
+ * Contracted, a next job keeps its warnings and buttons, takes a row's title
+ * and has no facts line; its priority joins the place.
  */
 function NowPlate({
   row,
@@ -569,9 +590,11 @@ function NowPlate({
   onOpen: (id: string, action?: "hold" | { checklistStep: string }) => void;
   onStart: (id: string) => void;
 }) {
-  const { colors, fontScale, platform, scheme } = useShell();
+  const { type, fontScale } = useShell();
   const large = fontScale >= largeTextScale;
   const { order } = row;
+  const running = row.timer.state === "running";
+  const ink = usePlateInk(running);
   const facts = rowFacts(row, data);
   const checklist = data.checklist?.read(order);
   const next =
@@ -579,15 +602,19 @@ function NowPlate({
       ? firstUnrecordedStep(checklist.state)
       : null;
   const compact = contractIdle && !inProgress;
-  const cells = compact
-    ? []
-    : plateReadoutOf({
-        inProgress,
-        myTimeMs: row.my_time_ms,
-        steps: checklist?.known ? checklist.state : null,
-        priority: order.priority,
-        estimatedHours: order.estimated_hours,
-      });
+  const { myTime, words } = plateFactsOf({
+    inProgress,
+    myTimeMs: row.my_time_ms,
+    steps: checklist?.known ? checklist.state : null,
+    priority: order.priority,
+    estimatedHours: order.estimated_hours,
+  });
+  // The time leads the words of a job whose timer isn't running.
+  const line =
+    myTime && !running
+      ? [t("mobile.work-orders.TodayScreen.fact.myTimeIs", { time: myTime })]
+      : [];
+  if (!compact) line.push(...words);
   const place = metaLine(
     compact && order.priority !== null
       ? [
@@ -609,7 +636,7 @@ function NowPlate({
       data.schedule.crews,
     ),
   });
-  const pill = platePillOf({ inProgress, unmet: facts.unmet !== null });
+  const state = plateStateOf({ inProgress, unmet: facts.unmet !== null });
   const open = () => onOpen(order.id);
   const label = [
     facts.code,
@@ -617,7 +644,7 @@ function NowPlate({
     facts.title,
     workOrderStatusLabels[order.status],
     place,
-    ...cells.map((cell) => `${readoutWords[cell.kind]} ${cell.value}`),
+    ...(compact ? [] : words),
     facts.carried,
     facts.unmet,
     facts.stopped,
@@ -630,143 +657,137 @@ function NowPlate({
     <View
       style={[
         styles.plate,
-        compact && styles.plateCompact,
-        actions.lifted
-          ? [nativeLift(platform, scheme), styles.lifted]
-          : // A plain group: the sheet surface and its normal shadow.
-            {
-              backgroundColor: colors.surface,
-              borderColor:
-                scheme === "dark" || platform !== "ios"
-                  ? colors.hairline
-                  : "transparent",
-              boxShadow: scheme === "dark" ? undefined : shadows.light.sheet,
-            },
+        { backgroundColor: ink.fill, borderColor: ink.edge },
       ]}
     >
       <Press label={label} onPress={open} style={styles.plateMain}>
         <View style={[styles.plateMeta, large && styles.plateMetaStacked]}>
           <View style={styles.inline}>
-            {facts.code ? <RecordTag code={facts.code} /> : null}
+            {facts.code ? (
+              <HumText
+                type="meta"
+                mono
+                color={ink.quiet}
+                maxScale={recordTextMaxScale}
+              >
+                {facts.code}
+              </HumText>
+            ) : null}
             {order.scheduled_start_time ? (
-              <HumText type="meta" mono color={colors.textSecondary}>
+              <HumText
+                type="body"
+                text={type.rowMeta}
+                tabular
+                color={ink.quiet}
+              >
                 {order.scheduled_start_time}
               </HumText>
             ) : null}
           </View>
-          {pill === "notReady" ? (
+          {state === "notReady" ? (
             <NotReadyChip />
+          ) : running ? (
+            <StatusLine
+              size="row"
+              icon={workOrderStatusIcon.in_progress}
+              label={workOrderStatusLabels.in_progress}
+              color={ink.text}
+            />
           ) : (
             <StatusChip status={order.status} />
           )}
         </View>
         <HumText
-          type={compact ? "row-title" : "body-large"}
-          color={colors.textPrimary}
-          style={compact ? undefined : styles.plateTitle}
+          type="body-large"
+          text={compact ? type.rowTitle : plateTitle}
+          color={ink.text}
         >
           {facts.title}
         </HumText>
-        <View style={styles.notice}>
-          <Icon name="asset" size={16} color={colors.textSecondary} />
-          <HumText type="meta" color={colors.textSecondary} style={styles.flex}>
-            {place}
-          </HumText>
-        </View>
-        {cells.length > 0 ? <Readout cells={cells} large={large} /> : null}
-        {facts.unmet ? (
-          <View style={styles.notice}>
-            <Icon
-              name={facts.blocked ? "lock" : "warning"}
-              size={16}
-              color={colors.amberText}
-            />
-            <HumText type="meta" color={colors.amberText} style={styles.flex}>
-              {facts.unmet}
+        <HumText type="body" text={type.rowMeta} color={ink.quiet}>
+          {place}
+        </HumText>
+        {running && myTime ? (
+          <View style={[styles.time, large && styles.timeStacked]}>
+            <HumText
+              type="body-large"
+              text={plateTime}
+              tabular
+              color={ink.text}
+            >
+              {myTime}
+            </HumText>
+            <HumText type="body" text={type.rowMeta} color={ink.quiet}>
+              {t("mobile.work-orders.TodayScreen.fact.myTime")}
             </HumText>
           </View>
+        ) : null}
+        {line.length > 0 ? (
+          <HumText type="body" text={type.rowMeta} tabular color={ink.quiet}>
+            {metaLine(line, large)}
+          </HumText>
+        ) : null}
+        {facts.unmet ? (
+          <StatusLine
+            size="row"
+            icon={facts.blocked ? "lock" : "warning"}
+            label={facts.unmet}
+            color={ink.warning}
+          />
         ) : null}
       </Press>
       {next && checklist ? (
         <Press
           label={`${checklistCopy.goToStep(next.number)}. ${next.step.title}`}
           onPress={() => onOpen(order.id, { checklistStep: next.step.id })}
-          style={styles.resume}
+          style={[styles.resume, { borderColor: ink.line }]}
         >
-          <View
-            style={{
-              padding: 8,
-              borderRadius: 10,
-              backgroundColor: colors.focusBg,
-            }}
-          >
-            <Icon name="checklist" size={20} color={colors.focus} />
-          </View>
           <View style={styles.flex}>
-            <HumText type="meta" color={colors.textSecondary}>
+            <HumText type="body" text={type.rowMeta} tabular color={ink.quiet}>
               {t("mobile.today.continue", {
                 number: next.number,
                 total: checklist.state.total,
               })}
             </HumText>
-            <HumText type="row-title" color={colors.textPrimary}>
+            <HumText type="body-large" text={type.rowTitle} color={ink.text}>
               {next.step.title}
             </HumText>
-            <View
-              accessible={false}
-              style={{
-                marginTop: 6,
-                borderRadius: 2,
-                height: 4,
-                backgroundColor: colors.hairline,
-                overflow: "hidden",
-              }}
-            >
-              <View
-                style={{
-                  height: 4,
-                  backgroundColor: colors.focus,
-                  width: `${(100 * checklist.state.sections.reduce((sum, section) => sum + section.steps.filter((step) => step.counted !== null).length, 0)) / checklist.state.total}%`,
-                }}
-              />
-            </View>
           </View>
-          <Icon name="chevron-right" size={18} color={colors.textSecondary} />
+          <Icon
+            name="chevron-right"
+            size={iconSize.compact}
+            color={ink.quiet}
+          />
         </Press>
       ) : null}
-      <View
-        style={[
-          styles.actions,
-          compact && styles.actionsCompact,
-          large && styles.actionsStacked,
-        ]}
-      >
+      <View style={[styles.actions, large && styles.actionsStacked]}>
         {actions.primary ? (
-          <PlateButton
-            kind="primary"
+          <ActionButton
+            size="list"
+            locked={actions.primary === "start_work" && facts.blocked}
             label={
               actions.primary === "start_work"
                 ? t("mobile.work-orders.TodayScreen.TodayCard.label")
                 : t("mobile.work-orders.TodayScreen.TodayCard.label.2")
             }
             onPress={() => onStart(order.id)}
-            fill
+            style={large ? undefined : styles.flex}
           />
         ) : null}
         {actions.secondary === "hold" ? (
-          <PlateButton
-            kind="secondary"
-            label={t("mobile.work-orders.TodayScreen.TodayCard.label.3")}
-            text={t("mobile.work-orders.TodayScreen.TodayCard.2")}
+          <ActionButton
+            size="list"
+            tone={running ? "rail" : "secondary"}
+            spoken={t("mobile.work-orders.TodayScreen.TodayCard.label.3")}
+            label={t("mobile.work-orders.TodayScreen.TodayCard.2")}
             onPress={() => onOpen(order.id, "hold")}
-            fill={!actions.primary || large}
+            style={actions.primary || large ? undefined : styles.flex}
           />
         ) : (
-          <PlateButton
-            kind="secondary"
-            label={t("mobile.work-orders.TodayScreen.TodayCard.label.4")}
+          <MoreButton
+            running={running}
+            wide={!actions.primary && !large}
             onPress={open}
-            fill={!actions.primary || large}
           />
         )}
       </View>
@@ -774,278 +795,109 @@ function NowPlate({
   );
 }
 
-/**
- * The readout strip between two hairlines: each cell a mono value over its
- * label, split by hairlines. At the largest sizes, one cell per line, label
- * then value. Plain values, not Readings: no bar.
- */
-function Readout({
-  cells,
-  large,
+/** `…` opens the work order. Outlined, and square beside a primary. */
+function MoreButton({
+  running,
+  wide,
+  onPress,
 }: {
-  cells: readonly ReadoutCell[];
-  large: boolean;
+  running: boolean;
+  wide: boolean;
+  onPress: () => void;
 }) {
   const { colors } = useShell();
   return (
-    <View
-      style={[
-        styles.readout,
-        large && styles.readoutStacked,
-        { borderColor: colors.hairline },
-      ]}
-    >
-      {cells.map((cell, i) => (
-        <View
-          key={cell.kind}
-          style={[
-            large ? styles.cellStacked : styles.cell,
-            i > 0 &&
-              (large
-                ? {
-                    borderTopWidth: StyleSheet.hairlineWidth,
-                    borderColor: colors.hairline,
-                  }
-                : {
-                    borderLeftWidth: StyleSheet.hairlineWidth,
-                    borderColor: colors.hairline,
-                  }),
-          ]}
-        >
-          {large ? (
-            <>
-              <HumText
-                type="meta"
-                color={colors.textSecondary}
-                style={styles.cellLabel}
-              >
-                {readoutWords[cell.kind]}
-              </HumText>
-              <HumText type="telemetry" mono color={colors.textPrimary}>
-                {cell.value}
-              </HumText>
-            </>
-          ) : (
-            <>
-              <HumText type="telemetry" mono color={colors.textPrimary}>
-                {cell.value}
-              </HumText>
-              <HumText
-                type="meta"
-                color={colors.textSecondary}
-                style={styles.cellLabel}
-              >
-                {readoutWords[cell.kind]}
-              </HumText>
-            </>
-          )}
-        </View>
-      ))}
-    </View>
-  );
-}
-
-/**
- * The plate's buttons: `50pt` on iOS at `--radius-action`; Material's `48dp`
- * full-round button on Android. The primary is the screen's one Marigold
- * (Porcelain in dark); `More` is the `…` icon button.
- */
-function PlateButton({
-  kind,
-  label,
-  text,
-  onPress,
-  fill,
-}: {
-  kind: "primary" | "secondary";
-  /** The accessible name. */
-  label: string;
-  /** The words shown, when not the name; none on `More`, which shows `…`. */
-  text?: string;
-  onPress: () => void;
-  fill: boolean;
-}) {
-  const { colors, platform, scheme, motion } = useShell();
-  const button = buttonLook(colors, scheme, kind, "default", motion);
-  const shown = kind === "primary" ? label : text;
-  return (
     <Press
-      label={label}
+      label={t("mobile.work-orders.TodayScreen.TodayCard.label.4")}
       onPress={onPress}
       style={[
-        styles.button,
-        fill && styles.flex,
-        {
-          backgroundColor: button.backgroundColor,
-          borderColor: button.borderColor,
-          borderWidth: button.borderWidth,
-          borderRadius: platform === "ios" ? button.borderRadius : radius.pill,
-          minHeight: look[platform].primary,
-        },
+        styles.more,
+        wide && styles.flex,
+        running
+          ? { borderColor: colors.railTextQuiet }
+          : {
+              backgroundColor: colors.surface,
+              borderColor: colors.hairlineStrong,
+            },
       ]}
     >
-      {shown ? (
-        <HumText type="body-large" color={button.color} style={styles.strong}>
-          {shown}
-        </HumText>
-      ) : (
-        <Icon name="more-horizontal" size={20} color={button.color} />
-      )}
+      <Icon
+        name="more-horizontal"
+        size={iconSize.prominent}
+        color={running ? colors.railText : colors.textPrimary}
+      />
     </Press>
   );
 }
 
-/** A heading and its rows in one group (Later today, Done today). */
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  const { colors } = useShell();
-  return (
-    <View style={styles.section}>
-      <HumText
-        type="meta"
-        color={colors.textSecondary}
-        accessibilityRole="header"
-        style={[
-          styles.groupTitle,
-          {
-            fontWeight: "600",
-            fontSize: 15,
-            lineHeight: 21,
-            letterSpacing: -0.2,
-            textTransform: "none",
-          },
-        ]}
-      >
-        {title}
-      </HumText>
-      <View
-        style={[
-          styles.group,
-          { backgroundColor: colors.surface, borderColor: colors.hairline },
-        ]}
-      >
-        {Children.toArray(children)}
-      </View>
-    </View>
-  );
-}
-
 /**
- * A `Later today` row: the time column, the rail and its dot (a hollow ring;
- * filled ink for a job in progress; never violet or a status colour), the
- * title and a meta line with the status in words. No buttons; the row opens
- * the work order. At the largest sizes the time moves above the title.
+ * A `Later today` row: the work list's row with the start time, or the planned
+ * time, where that has the finish day. A held row says why, who and since when
+ * on its third line. No buttons; the row opens the work order.
  */
 function LaterRow({
   row,
   data,
-  first,
   onOpen,
 }: {
   row: TodayRow;
   data: PhoneWorkOrders;
-  first: boolean;
   onOpen: (id: string) => void;
 }) {
-  const { colors, fontScale } = useShell();
-  const large = fontScale >= largeTextScale;
+  const { fontScale } = useShell();
   const { order } = row;
   const facts = rowFacts(row, data);
-  const inProgress = row.section === "active";
   const time = laterTimeOf({
     startTime: order.scheduled_start_time,
     estimatedHours: order.estimated_hours,
   });
-  const meta = [
-    ...facts.place,
-    t("mobile.work-orders.TodayScreen.TodayCard.meta.2", {
-      priority: order.priority,
-    }),
-  ];
-  const label = [
+  const spoken = [
     facts.code,
     time,
     facts.title,
     workOrderStatusLabels[order.status],
-    metaLine(meta, false),
+    metaLine(
+      [
+        ...facts.place,
+        t("mobile.work-orders.TodayScreen.TodayCard.meta.2", {
+          priority: order.priority,
+        }),
+      ],
+      false,
+    ),
     facts.carried,
     facts.holdText,
     facts.unmet,
     facts.stopped,
-    inProgress ? timerWords(row) : null,
+    row.section === "active" ? timerWords(row) : null,
     facts.sync?.label,
   ]
     .filter(Boolean)
     .join(", ");
-  const timeText = time ? (
-    <HumText type="meta" mono color={colors.textSecondary}>
-      {time}
-    </HumText>
-  ) : null;
   return (
-    <Press label={label} onPress={() => onOpen(order.id)} style={styles.row}>
-      <View
-        style={[
-          styles.rowBody,
-          !first && {
-            borderTopWidth: StyleSheet.hairlineWidth,
-            borderColor: colors.hairline,
-          },
-        ]}
-      >
-        <View style={styles.plateMeta}>
-          <View style={styles.inline}>
-            {facts.code ? <RecordTag code={facts.code} /> : null}
-            {timeText}
-          </View>
-          {!inProgress && !facts.hold ? (
-            <StatusChip status={order.status} />
-          ) : null}
-        </View>
-        <HumText type="row-title" color={colors.textPrimary}>
-          {facts.title}
-        </HumText>
-        <HumText type="meta" color={colors.textSecondary}>
-          {metaLine(meta, large)}
-        </HumText>
-        {inProgress ? (
-          <View style={styles.notice}>
-            <Icon
-              name={workOrderStatusIcon.in_progress}
-              size={14}
-              color={colors.textSecondary}
-            />
-            <HumText
-              type="meta"
-              color={colors.textSecondary}
-              style={styles.flex}
-            >
-              {workOrderStatusLabels.in_progress}
-            </HumText>
-          </View>
-        ) : null}
-        {facts.hold && facts.holdText ? (
-          <View style={styles.notice}>
-            <Icon
-              name={phoneHoldReasonIcon(
-                data.holdReasons,
-                facts.hold.reason_key,
-              )}
-              size={14}
-              color={colors.amberText}
-            />
-            <HumText type="meta" color={colors.amberText} style={styles.flex}>
-              {facts.holdText}
-            </HumText>
-          </View>
-        ) : null}
-        {facts.unmet ? <ReadinessPreview start={row.readiness} /> : null}
-        {facts.sync ? <RowPill pill={facts.sync} /> : null}
-      </View>
-    </Press>
+    <WorkOrderRow
+      inCard
+      row={homeRowOf({ ...order, sync: row.sync }, data, {
+        time,
+        held:
+          facts.hold && facts.holdText
+            ? {
+                icon: phoneHoldReasonIcon(
+                  data.holdReasons,
+                  facts.hold.reason_key,
+                ),
+                label: facts.holdText,
+              }
+            : null,
+        spoken,
+        large: fontScale >= largeTextScale,
+      })}
+      onPress={() => onOpen(order.id)}
+    />
   );
 }
 
-/** A `Done today` row: quiet, with its own sync state at the trailing edge. */
+/** A `Done today` row: quiet, with when and its own sync state in words. */
 function DoneRow({
   row,
   data,
@@ -1055,8 +907,7 @@ function DoneRow({
   data: PhoneWorkOrders;
   onOpen: (id: string) => void;
 }) {
-  const { colors, fontScale } = useShell();
-  const large = fontScale >= largeTextScale;
+  const { colors, type } = useShell();
   const { order } = row;
   const facts = rowFacts(row, data);
   const complete = row.completed_at
@@ -1068,57 +919,75 @@ function DoneRow({
     .filter(Boolean)
     .join(", ");
   return (
-    <Press
+    <PanelRow
       label={label}
       onPress={() => onOpen(order.id)}
-      style={[
-        styles.doneRow,
-        large && styles.doneStacked,
-        { borderColor: colors.hairline },
-      ]}
+      style={styles.doneRow}
     >
-      <View style={styles.flex}>
+      <View style={styles.doneWords}>
         <HumText
-          type="row-title"
+          type="body-large"
+          text={{ ...type.rowTitle, fontWeight: "500" }}
           color={colors.textSecondary}
           lines={{ normal: 2, large: "wrap" }}
         >
           {facts.title}
         </HumText>
         {complete ? (
-          <HumText type="meta" color={colors.textSecondary}>
+          <HumText
+            type="body"
+            text={type.rowMeta}
+            tabular
+            color={colors.textSecondary}
+          >
             {complete}
           </HumText>
         ) : null}
+        {facts.sync ? <ThirdItems items={[facts.sync]} /> : null}
       </View>
-      {facts.sync ? <RowPill pill={facts.sync} /> : null}
-    </Press>
+    </PanelRow>
   );
 }
 
-/** The screen's own plain list row, in an inset group (*Quiet and empty states*). */
+/** The screen's own plain list row, in its own card (*Quiet and empty states*). */
 function PlainRow({ label, onPress }: { label: string; onPress: () => void }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   return (
-    <View
-      style={[
-        styles.group,
-        { backgroundColor: colors.surface, borderColor: colors.hairline },
-      ]}
-    >
-      <Press label={label} onPress={onPress} style={styles.plainRow}>
+    <Panel>
+      <PanelRow label={label} onPress={onPress}>
         <HumText
-          type="row-title"
+          type="body-large"
+          text={type.rowTitle}
           color={colors.textPrimary}
           style={styles.flex}
         >
           {label}
         </HumText>
-        <Icon name="chevron-right" size={14} color={colors.textSecondary} />
-      </Press>
-    </View>
+        <Icon
+          name="chevron-right"
+          size={iconSize.compact}
+          color={colors.textSecondary}
+        />
+      </PanelRow>
+    </Panel>
   );
 }
+
+/** The plate's title and time, which no other phone text is as large as. */
+const plateTitle = {
+  fontFamily: nativeFontFamilies.sans,
+  fontSize: 20,
+  lineHeight: 26,
+  fontWeight: "600",
+  letterSpacing: -0.3,
+} as const satisfies PhoneTextStyle;
+const plateTime = {
+  fontFamily: nativeFontFamilies.sans,
+  fontSize: 28,
+  lineHeight: 34,
+  fontWeight: "600",
+  letterSpacing: -0.4,
+} as const satisfies PhoneTextStyle;
 
 const styles = StyleSheet.create({
   stack: { gap: spacing.lg },
@@ -1136,33 +1005,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.sm,
   },
-  section: { gap: spacing.unit },
-  groupTitle: {
-    paddingHorizontal: spacing.unit,
-    fontWeight: "600",
-    textTransform: "uppercase",
-  },
-  group: {
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
+  block: { borderRadius: phoneSizes.card.radius },
+  plate: {
+    borderRadius: phoneSizes.panel.radius,
+    borderWidth: 1,
     overflow: "hidden",
   },
-  plate: {
-    borderRadius: radius.sheet,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: spacing.xl,
-    paddingBottom: spacing.xl,
-  },
-  plateCompact: { paddingBottom: spacing.md },
-  lifted: { borderWidth: 0 },
-  resume: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    minHeight: 56,
-    paddingVertical: spacing.sm,
-  },
-  plateMain: { paddingTop: spacing.lg, gap: spacing.sm },
+  // The padding is the button's, so the card opens on a tap up to its edge.
+  plateMain: { padding: phoneSizes.panel.padding, gap: spacing.sm },
   plateMeta: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -1171,81 +1021,39 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   plateMetaStacked: { flexDirection: "column", alignItems: "flex-start" },
-  plateTitle: {
-    fontSize: 22,
-    lineHeight: 27,
-    letterSpacing: -0.4,
-    fontWeight: "600",
-  },
-  readout: {
-    flexDirection: "row",
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    marginVertical: spacing.unit,
-  },
-  readoutStacked: { flexDirection: "column" },
-  // Each cell grows from its own width, so a time keeps to one line while
-  // the strip has room, and the cells share what's left.
-  cell: {
-    flexGrow: 1,
-    flexShrink: 1,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
-    gap: 2,
-  },
-  cellStacked: {
+  time: {
     flexDirection: "row",
     flexWrap: "wrap",
-    justifyContent: "space-between",
     alignItems: "baseline",
-    columnGap: spacing.md,
-    paddingVertical: spacing.sm,
+    columnGap: spacing.sm,
   },
-  cellLabel: { fontSize: 13 },
+  timeStacked: { flexDirection: "column", alignItems: "flex-start" },
+  resume: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    marginHorizontal: phoneSizes.panel.padding,
+    marginBottom: spacing.sm,
+    minHeight: rowHeight,
+    paddingVertical: spacing.sm,
+    borderTopWidth: 1,
+  },
   actions: {
     flexDirection: "row-reverse",
     gap: spacing.sm,
-    paddingTop: spacing.lg,
+    paddingHorizontal: phoneSizes.panel.padding,
+    paddingBottom: phoneSizes.panel.padding,
   },
-  actionsCompact: { paddingTop: spacing.md },
   actionsStacked: { flexDirection: "column" },
-  button: {
+  more: {
     alignItems: "center",
     justifyContent: "center",
-    minWidth: 56,
-    paddingHorizontal: spacing.lg,
+    minWidth: phoneSizes.check.buttonHeight,
+    minHeight: phoneSizes.check.buttonHeight,
+    borderRadius: phoneSizes.check.buttonRadius,
+    borderWidth: 1,
   },
-  strong: { fontWeight: "600" },
   flex: { flex: 1 },
-  row: {
-    flexDirection: "row",
-    alignItems: "stretch",
-    minHeight: rowHeight,
-    paddingLeft: spacing.md,
-  },
-  rowBody: {
-    flex: 1,
-    gap: spacing.sm,
-    paddingVertical: spacing.md,
-    paddingRight: spacing.md,
-  },
-  doneRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    minHeight: rowHeight,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    marginTop: -StyleSheet.hairlineWidth,
-  },
-  doneStacked: { flexDirection: "column", alignItems: "flex-start" },
-  plainRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    minHeight: 52,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  },
+  doneRow: { minHeight: rowHeight },
+  doneWords: { flex: 1, gap: spacing.unit },
 });

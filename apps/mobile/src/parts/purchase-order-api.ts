@@ -63,6 +63,8 @@ export function phonePurchases(
     options,
   );
 
+  const submitCall = apiCaller(baseUrl, () => "refused" as const, options);
+
   const get = (signal: AbortSignal) => ({
     method: "GET" as const,
     secret: true,
@@ -191,10 +193,11 @@ export function phonePurchases(
         parsePurchasePreview,
       );
     },
+    /** Refused only when Hum said no. Unreachable may still have been saved. */
     submit(site: string, body: NewPurchaseRequest, signal: AbortSignal) {
-      return call(
+      return submitCall(
         purchaseRequestsPath(site),
-        write(signal, "POST", body),
+        { method: "POST", secret: true, token, body, signal },
         (value) => parsePurchaseResponse(value, site),
       );
     },

@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { createElement } from "react";
 import { spokenLabel } from "../src/shell/spoken.ts";
+import { h, mount } from "./render-bar.ts";
 
 // Screen-reader text for every ·-joined line (#547; DESIGN.md Plan block ›
 // Screen-reader text for Day and shift): the visible text stays, and the
@@ -39,6 +40,45 @@ describe("screen-reader text for ·-joined lines (#547)", () => {
       spokenLabel("Stopped 06:02 · Restarted –", "x"),
       "Stopped 06:02, Restarted none",
     );
+  });
+
+  it("draws a new text when its label goes, since Android goes on speaking the old one", () => {
+    const text = mount(
+      {
+        platform: "android",
+        fontScale: 1,
+        width: 375,
+        sync: { kind: "synced", ago: "just-now" },
+      },
+      "shell/ui.tsx",
+      "HumText",
+      {
+        useContext: () => null,
+        TextScaleOverride: null,
+        TextScaleCap: null,
+        spokenLabel,
+        Text: (props: Record<string, unknown>) => h("View", { text: props }),
+      },
+    );
+    const show = (children: string) => {
+      const drawn = text
+        .show(() => ({ type: "meta", color: "ink", children }))
+        .at(-1)
+        ?.parts.find((part) => part.props.text)?.props.text as {
+        key: string;
+        accessibilityLabel?: string;
+      };
+      return { key: drawn.key, label: drawn.accessibilityLabel };
+    };
+    const said = show("6 of 6 on time · 100%");
+    assert.equal(said.label, "6 of 6 on time, 100%");
+    // Words that change under a label stay the same text, so focus stays.
+    const next = show("5 of 6 on time · 83%");
+    assert.deepEqual(next, { key: said.key, label: "5 of 6 on time, 83%" });
+    const plain = show("No cycles due");
+    assert.equal(plain.label, undefined);
+    assert.notEqual(plain.key, said.key);
+    assert.deepEqual(show("None due"), plain);
   });
 
   it("puts every text through HumText, which applies the helper", () => {

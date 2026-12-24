@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
 import { firstRun } from "../src/auth/copy.ts";
 import { choices, timeZoneLabel } from "../src/auth/first-run.ts";
@@ -318,9 +319,10 @@ describe("both Backlog limits on a Manager's phone Home", () => {
       "BacklogGroup",
       {
         ...session,
-        Group: stub("Group"),
+        t,
         KeptNote: stub("KeptNote"),
       },
+      ["home/HomeCards.tsx"],
     )
       .show(() => ({
         section: { kind: "backlog", state: "ready", answer, note, savedAt: 1 },
@@ -333,13 +335,21 @@ describe("both Backlog limits on a Manager's phone Home", () => {
       drawn.parts.filter((p) => p.type === type).map((p) => p.props);
     return {
       kept: named(drawn, "KeptNote")[0]?.section,
-      spoken: props("Press")[0]?.label,
+      read: props("View")
+        .map((view) => view.accessibilityLabel)
+        .filter(Boolean),
       icons: props("Icon").map((icon) => icon.name),
       lines: props("HumText")
         .filter((text) => text.type === "body")
         .map((text) => text.children),
     };
   };
+  const card = (count: number, limits: string[]) => [
+    "Backlog",
+    t("mobile.home.m5.backlog.open", { count }),
+    ...limits,
+    "Open Backlog",
+  ];
   const labourOver = backlog([5, 5, 5], { count: 3, hours: 5 });
   const labourFirst = [
     "Labour hours: 15.0 h · target at most 5.0 h · Over target",
@@ -348,27 +358,27 @@ describe("both Backlog limits on a Manager's phone Home", () => {
 
   for (const platform of ["ios", "android"] as const) {
     it(`${platform}: shows labour over its limit before a count that meets its own`, () => {
-      const { lines, icons, spoken } = home(platform, labourOver);
-      assert.deepEqual(lines, labourFirst);
+      const { lines, icons, read } = home(platform, labourOver);
+      assert.deepEqual(lines, card(3, labourFirst));
       assert.deepEqual(icons, ["warning", "check", "chevron-right"]);
-      assert.equal(
-        spoken,
-        ["Backlog", "3 work orders", ...labourFirst].join(", "),
-      );
+      assert.deepEqual(read, ["3 open work orders"]);
     });
 
     it(`${platform}: puts the count first when both are over by the same share`, () => {
       const { lines } = home(platform, backlog([5, 5], { count: 1, hours: 5 }));
-      assert.deepEqual(lines, [
-        "Work orders · target at most 1 · Over target",
-        "Labour hours: 10.0 h · target at most 5.0 h · Over target",
-      ]);
+      assert.deepEqual(
+        lines,
+        card(2, [
+          "Work orders · target at most 1 · Over target",
+          "Labour hours: 10.0 h · target at most 5.0 h · Over target",
+        ]),
+      );
     });
 
     it(`${platform}: keeps both states beside the offline and failed notes`, () => {
       for (const note of ["offline", "failed"] as const) {
         const { lines, kept } = home(platform, labourOver, note);
-        assert.deepEqual(lines, labourFirst);
+        assert.deepEqual(lines, card(3, labourFirst));
         assert.partialDeepStrictEqual(kept, { note, savedAt: 1 });
       }
     });
@@ -379,10 +389,13 @@ describe("both Backlog limits on a Manager's phone Home", () => {
       "ios",
       backlog([4, null], { count: null, hours: 10 }),
     );
-    assert.deepEqual(lines, [
-      "Work orders · No target set",
-      "Labour hours: 4.0 h · 1 missing estimate · target at most 10.0 h · No data",
-    ]);
+    assert.deepEqual(
+      lines,
+      card(2, [
+        "Work orders · No target set",
+        "Labour hours: 4.0 h · 1 missing estimate · target at most 10.0 h · No data",
+      ]),
+    );
     assert.deepEqual(icons, ["chevron-right"]);
   });
 });
