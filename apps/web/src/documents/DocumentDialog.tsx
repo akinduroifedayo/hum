@@ -892,7 +892,15 @@ function NoteForm({
           {words.cancel}
         </button>
         {showsSend(online, sending) ? (
-          <button type="submit" className="hum-btn" disabled={sending}>
+          <button
+            type="submit"
+            className="hum-btn"
+            aria-busy={sending}
+            disabled={sending}
+          >
+            {sending ? (
+              <span className="hum-spinner" aria-hidden="true" />
+            ) : null}
             {words.sendNote}
           </button>
         ) : null}

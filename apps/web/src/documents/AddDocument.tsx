@@ -263,6 +263,7 @@ export function AddDocument({
             <button
               type="submit"
               className="hum-btn"
+              aria-busy={sending}
               disabled={!file || tooLarge || sending}
             >
               {phase.kind === "failed" ? words.tryAgain : words.upload}
