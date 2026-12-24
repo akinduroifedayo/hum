@@ -717,7 +717,9 @@ export function PeoplePage({
   const selectedRow = view?.people.find((p) => p.id === selectedId) ?? null;
   const selectedAgent = view?.agents.find((a) => a.id === selectedId) ?? null;
   const railAgent =
-    shown?.kind === "agent" && agentShown?.id === shown.id ? agentShown : null;
+    tab !== "roles" && shown?.kind === "agent" && agentShown?.id === shown.id
+      ? agentShown
+      : null;
 
   const show = (next: SheetView) => {
     setSheet(next);

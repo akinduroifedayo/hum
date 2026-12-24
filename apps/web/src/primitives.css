@@ -700,6 +700,10 @@ input.hum-input[type="search"] {
   flex-shrink: 0;
   color: var(--text-muted);
 }
+/* The tick of the box itself keeps the box's ink. */
+.hum-choices label > span[aria-hidden="true"] .shell-icon {
+  color: inherit;
+}
 /* A row that opens something else lines up with the options, without a circle. */
 .hum-choices .hum-choice-link {
   padding-inline-start: calc(

@@ -75,6 +75,7 @@ export function AddAgent({
   const { values, status } = form;
   const editing = status.kind === "editing" ? status : null;
   const problem = editing?.problem ?? null;
+  const note = editing?.note ?? null;
   const busy = status.kind === "adding";
 
   useEffect(() => {
@@ -87,6 +88,14 @@ export function AddAgent({
         ?.querySelector<HTMLElement>('[aria-invalid="true"], input')
         ?.focus();
   }, [problem]);
+
+  // Add stands at the foot of a long form and the note at its head.
+  useEffect(() => {
+    if (note)
+      formRef.current
+        ?.querySelector(".auth-note")
+        ?.scrollIntoView({ block: "center" });
+  }, [note]);
 
   // The one line under a site's roles saying what the last pick cleared
   // (#287); it goes at the next change or submit.
@@ -160,14 +169,14 @@ export function AddAgent({
           {agentsCopy.addAgent}
         </h1>
       </header>
-      {editing?.note === "no_connection" ? (
+      {note === "no_connection" ? (
         <SheetNote
           tone="neutral"
           icon="wifi-off"
           title={peopleCopy.offlineTitle}
           body={peopleCopy.offlineChange}
         />
-      ) : editing?.note === "server_error" ? (
+      ) : note === "server_error" ? (
         <SheetNote
           tone="neutral"
           title={authCopy.serverErrorTitle}

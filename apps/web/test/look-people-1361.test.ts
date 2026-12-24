@@ -21,11 +21,13 @@ const rules: CssRule[] = globSync("**/*.css", { cwd: src })
   .flatMap((file) => cssRules(readFileSync(new URL(file, src), "utf8")))
   .filter((rule) => !inKeyframes(rule));
 
-/** Every rule, wherever it stands, that paints an element with this class. */
+/** Every rule, wherever it stands, that paints an element with this class
+    while nothing is being sent. */
 const paints = (name: string) =>
   rules.filter((rule) =>
     rule.selectors
       .flatMap(spelledOut)
+      .filter((selector) => !selector.includes(".is-busy"))
       .some((selector) =>
         new RegExp(`\\.${name}(?![\\w-])`).test(subject(withoutNot(selector))),
       ),
@@ -71,7 +73,6 @@ describe("People, Agents and Sites in the new look (#1361)", () => {
   it("writes roles, codes and the current site as plain words", () => {
     for (const name of [
       "role-words",
-
       "role-site",
       "sites-tag",
       "panel-code",
@@ -155,6 +156,37 @@ describe("People, Agents and Sites in the new look (#1361)", () => {
         "",
       /"name" auto "help" auto "control"/,
     );
+  });
+
+  it("keeps the white tick in a box that is ticked", () => {
+    assert.equal(
+      says(
+        '.hum-choices label > span[aria-hidden="true"] .shell-icon',
+        "color",
+      ),
+      "inherit",
+    );
+  });
+
+  it("quiets the roles that were not picked while it is sent", () => {
+    const cell =
+      ":is(.add-fields, .role-editor).is-busy .add-role:not(:has(input:checked))";
+    assert.equal(says(cell, "background"), "var(--bg-elevated)");
+    assert.equal(
+      says(`${cell} .hum-choice-name`, "color"),
+      "var(--text-secondary)",
+    );
+    reads("text-secondary", "bg-elevated", "AA");
+  });
+
+  it("scrolls the hidden words with the page, never the whole app", () => {
+    assert.equal(says(".people-body", "position"), "relative");
+  });
+
+  it("lines things up: Change last, no second line, panels under the title", () => {
+    assert.equal(says(".site-role-change", "grid-column-end"), "-1");
+    assert.equal(says(".can-do > details", "border-block-start"), undefined);
+    assert.equal(says(".site-profile", "margin-inline"), undefined);
   });
 
   it("writes why Save is off in quiet words that read", () => {

@@ -143,6 +143,11 @@ const heads = (html: string) =>
   [...html.matchAll(/<h[12]\b[^>]*>([\s\S]*?)<\/h[12]>/g)].map(([, inside]) =>
     words(inside ?? ""),
   );
+/** The sentences on the screen: who may change this, and why not now. */
+const notes = (html: string) =>
+  [...html.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/g)].map(([, inside = ""]) =>
+    words(inside),
+  );
 /** Parts drawn by the screen itself, opened to press what is inside. */
 const OPEN = new Set([
   "RolesSection",
@@ -362,6 +367,17 @@ describe("a person's page: who sees and may do what (#1361)", () => {
       });
     });
 
+  // Each right on its own: every other test takes them away together.
+  for (const right of ["may_end", "may_edit_company_role"])
+    it(`without ${right}`, async () => {
+      const over = { company_role: "Viewer", [right]: false };
+      const html = await ready(personPage(person(over)));
+      held(`person, without ${right}`, {
+        buttons: buttons(html),
+        heads: heads(html),
+      });
+    });
+
   it("an Admin at one of their sites", async () => {
     const shown = person({
       sites: [site(HERE), site(FAR, { may_edit: false })],
@@ -536,6 +552,21 @@ describe("what a person's page sends (#1361)", () => {
   });
 });
 
+/** A form's node that keeps what was brought into view. */
+const watched = () => {
+  const seen: string[] = [];
+  const node = {
+    querySelector: (selector: string) => ({
+      focus: noop,
+      scrollIntoView: () => seen.push(selector),
+    }),
+  };
+  return {
+    seen,
+    nodeOf: (element: Drawn) => (element.type === "form" ? node : null),
+  };
+};
+
 describe("adding a person (#1361)", () => {
   const taken = (access: string) => ({
     person: {
@@ -547,9 +578,13 @@ describe("adding a person (#1361)", () => {
       sites: [site(HERE)],
     },
   });
-  function adding(over: Any = {}, add: () => unknown = never) {
+  function adding(
+    over: Any = {},
+    add: () => unknown = never,
+    nodeOf?: (element: Drawn) => unknown,
+  ) {
     const calls: unknown[] = [];
-    const page = mount(AddPerson as Drawn["type"], {
+    const props = {
       site: HERE,
       sites: [HERE, THERE, FAR],
       organisation: "Quarry Works",
@@ -571,7 +606,8 @@ describe("adding a person (#1361)", () => {
           return never();
         },
       },
-    });
+    };
+    const page = mount(AddPerson as Drawn["type"], props, nodeOf);
     return { page, calls };
   }
   const typed = (page: Mounted) => {
@@ -617,6 +653,20 @@ describe("adding a person (#1361)", () => {
     submit(page);
     submit(page);
     held("add person, sent", { before, calls, during: names(draw(page)) });
+  });
+
+  it("brings the note into view when it was not added", async () => {
+    for (const code of ["no_connection", "server_error"]) {
+      const { seen, nodeOf } = watched();
+      const { page } = adding({}, () => no(code), nodeOf);
+      typed(page);
+      submit(page);
+      draw(page);
+      assert.deepEqual(seen, []);
+      await settle();
+      draw(page);
+      assert.deepEqual(seen, [".auth-note"], code);
+    }
   });
 
   it("locks every field, list, tick and button while it sends", () => {
@@ -693,6 +743,12 @@ describe("the link shown once (#1361)", () => {
         shown: html.includes("https://hum.example/"),
       });
     });
+
+  it("not for someone who may not make one", async () => {
+    const shown = reader(states.invited);
+    const page = personPage(shown, { issued: answer({ person: shown }) });
+    assert.doesNotMatch(await ready(page), /https:\/\/hum\.example\//);
+  });
 
   it("on the person's own page after restoring", async () => {
     const html = await ready(
@@ -925,10 +981,50 @@ const list = (over: Any = {}) =>
     ...over,
   }) as unknown as PeopleAndAgentsView;
 
+describe("a page says who may, and why not now (#1361)", () => {
+  for (const [state, over] of Object.entries(states))
+    it(`a person, ${state}`, async () => {
+      const see = async (shown: PersonDetail, now: Any = {}) =>
+        notes(await ready(personPage(shown, now)));
+      held(`person says, ${state}`, {
+        admin: await see(person(over)),
+        read: await see(reader(over)),
+        offline: await see(person(over), { online: false }),
+        readOffline: await see(reader(over), { online: false }),
+      });
+    });
+  for (const [state, over] of Object.entries(agentStates))
+    it(`an agent, ${state}`, async () => {
+      const see = async (shown: AgentDetail, now: Any = {}) =>
+        notes(await ready(agentPage(shown, now)));
+      const read = agent({ ...agentReader, ...over });
+      held(`agent says, ${state}`, {
+        admin: await see(agent(over)),
+        read: await see(read),
+        offline: await see(agent(over), { online: false }),
+        readOffline: await see(read, { online: false }),
+      });
+    });
+
+  it("an agent without the company-level role", async () => {
+    const html = await ready(
+      agentPage(agent({ may_edit_company_role: false })),
+    );
+    held("agent, without may_edit_company_role", {
+      buttons: buttons(html),
+      says: says(html),
+    });
+  });
+});
+
 describe("adding an agent (#1361)", () => {
-  function adding(add: () => unknown = never) {
+  function adding(
+    add: () => unknown = never,
+    nodeOf?: (element: Drawn) => unknown,
+    over: Any = {},
+  ) {
     const calls: unknown[] = [];
-    const page = mount(AddAgent as Drawn["type"], {
+    const props = {
       site: HERE,
       sites: [HERE, THERE],
       people: [
@@ -942,15 +1038,32 @@ describe("adding an agent (#1361)", () => {
       online: true,
       onDone: (outcome: unknown) => calls.push(["done", outcome]),
       onCancel: () => calls.push(["cancel"]),
+      ...over,
       api: {
         add: (...args: unknown[]) => {
           calls.push(["add", ...args]);
           return add();
         },
       },
-    });
+    };
+    const page = mount(AddAgent as Drawn["type"], props, nodeOf);
     return { page, calls };
   }
+  it("brings the note into view when it was not added", async () => {
+    for (const code of ["no_connection", "server_error"]) {
+      const { seen, nodeOf } = watched();
+      const { page } = adding(() => no(code), nodeOf);
+      fill(page, "Name", "Shift Helper");
+      pickRole(page, "Planner");
+      submit(page);
+      draw(page);
+      assert.deepEqual(seen, []);
+      await settle();
+      draw(page);
+      assert.deepEqual(seen, [".auth-note"], code);
+    }
+  });
+
   it("locks every field, list, tick and button while it sends", () => {
     const { page } = adding();
     fill(page, "Name", "Shift Helper");
@@ -958,6 +1071,11 @@ describe("adding an agent (#1361)", () => {
     assert.ok(free(draw(page)).some((e) => e.includes('type="checkbox"')));
     submit(page);
     assert.deepEqual(free(draw(page)), []);
+  });
+
+  it("offers a company-level role only to who may give one", () => {
+    const { page } = adding(never, undefined, { mayGiveCompanyRole: false });
+    held("add agent, no company-level role", buttons(draw(page)));
   });
 
   it("offers, sends once and keeps what was typed when it fails", async () => {
@@ -1082,6 +1200,33 @@ describe("the People page (#1361)", () => {
     pick("Role:", "all");
     pick("Access:", "ended");
     assert.deepEqual(shown(), ["Ended Row"]);
+  });
+
+  it("lets only who may give a company-level role give one", async () => {
+    for (const may of [true, false])
+      for (const [kind, add, form] of [
+        ["people", "Add person", "AddPerson"],
+        ["agents", "Add agent", "AddAgent"],
+      ] as const) {
+        const page = people(
+          () => ok(list({ agents: [agentRow()], may_give_company_role: may })),
+          { kind },
+        );
+        await ready(page);
+        press(page, add);
+        assert.equal(named(page, form)[0]?.props.mayGiveCompanyRole, may);
+      }
+  });
+
+  it("keeps an agent's activity off the roles table", async () => {
+    const page = people(() => ok(list({ agents: [agentRow()] })), {
+      kind: "agents",
+    });
+    await ready(page);
+    named(page, "AgentPage")[0]?.props.onShown(agentRow());
+    assert.equal(named(page, "AgentActivity").length, 1);
+    named(page, "PeopleTray")[0]?.props.onTab("roles");
+    assert.equal(named(page, "AgentActivity").length, 0);
   });
 
   it("the roles table", async () => {

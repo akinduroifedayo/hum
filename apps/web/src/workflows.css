@@ -159,7 +159,6 @@
 }
 .can-do > details {
   min-width: 0;
-  border-block-start: 1px solid var(--border-hairline);
 }
 .can-do > details > ul {
   gap: 0;

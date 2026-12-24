@@ -159,6 +159,7 @@ export function AddPerson({
   const { values, status } = form;
   const editing = status.kind === "editing" ? status : null;
   const problem = editing?.problem ?? null;
+  const note = editing?.note ?? null;
   const taken = editing?.taken ?? null;
   const busy = status.kind === "adding" || status.kind === "restoring";
   const mailOn = useMailOn(api, site.id);
@@ -178,6 +179,14 @@ export function AddPerson({
         ?.querySelector<HTMLElement>('[aria-invalid="true"], input')
         ?.focus();
   }, [problem]);
+
+  // Add stands at the foot of a long form and the note at its head.
+  useEffect(() => {
+    if (note)
+      formRef.current
+        ?.querySelector(".auth-note")
+        ?.scrollIntoView({ block: "center" });
+  }, [note]);
 
   const send = (event: Parameters<typeof addFormReducer>[1]) => {
     const next = addFormReducer(form, event);
@@ -269,14 +278,14 @@ export function AddPerson({
         </h1>
         <p className="hum-type-body add-intro">{peopleCopy.addIntro(mailOn)}</p>
       </header>
-      {editing?.note === "no_connection" ? (
+      {note === "no_connection" ? (
         <SheetNote
           tone="neutral"
           icon="wifi-off"
           title={peopleCopy.offlineTitle}
           body={peopleCopy.offlineChange}
         />
-      ) : editing?.note === "server_error" ? (
+      ) : note === "server_error" ? (
         <SheetNote
           tone="neutral"
           title={authCopy.serverErrorTitle}

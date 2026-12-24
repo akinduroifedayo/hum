@@ -190,7 +190,10 @@
   height: var(--person-avatar-row);
 }
 
+/* It holds the words only a screen reader gets, so they scroll with it and a
+   jump to a section never moves the whole app. */
 .people-body {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow: auto;
@@ -237,8 +240,7 @@
   color: var(--text-secondary);
 }
 .person-head-pill {
-  align-self: flex-start;
-  margin-top: var(--space-sm);
+  align-self: center;
 }
 
 .person-section {
@@ -332,6 +334,7 @@
   grid-template-columns: var(--people-role-columns) auto;
 }
 .site-role-change {
+  grid-column-end: -1;
   justify-self: end;
 }
 .role-editor {
@@ -430,7 +433,8 @@
   place-items: center;
   flex-shrink: 0;
   width: var(--icon-compact-size);
-  align-self: center;
+  height: 1lh;
+  align-self: flex-start;
 }
 .can-do-mark.is-may {
   color: var(--signal-clear);
@@ -519,6 +523,7 @@
 }
 .link-card-copy {
   display: flex;
+  align-items: center;
   gap: var(--compact-gutter);
   margin-top: var(--space-sm);
 }
@@ -641,7 +646,7 @@
   display: grid;
   gap: var(--space-2xl);
 }
-.add-places > h2:first-child {
+.add-fields > .add-places > h2:first-child {
   margin-block-end: calc(-1 * var(--space-sm));
 }
 .add-site {
@@ -681,6 +686,15 @@
 }
 .add-role {
   min-height: var(--role-choice-height);
+}
+/* While it is sent, what is not picked goes quiet like the fields above it. */
+:is(.add-fields, .role-editor).is-busy .add-role:not(:has(input:checked)) {
+  background: var(--bg-elevated);
+}
+:is(.add-fields, .role-editor).is-busy
+  .add-role:not(:has(input:checked))
+  .hum-choice-name {
+  color: var(--text-secondary);
 }
 .add-role-text {
   display: grid;
@@ -864,7 +878,7 @@
 
 .people-tabs {
   display: flex;
-  margin: 0 var(--space-sm) var(--space-sm);
+  margin: 0 var(--filter-gutter) var(--space-sm);
 }
 
 .people-tabs button {
@@ -904,6 +918,11 @@
   height: 100%;
   min-height: 22rem;
   padding: var(--space-lg) var(--people-page-side) var(--space-2xl);
+}
+
+.people-role-matrix .person-section-head {
+  padding-bottom: 0;
+  border-bottom: 0;
 }
 
 .people-role-matrix h1 {
@@ -1099,7 +1118,7 @@
 }
 .agent-key-actions {
   display: flex;
-  padding-top: var(--space-sm);
+  padding-block: var(--space-sm);
 }
 .agent-keybox {
   display: flex;

@@ -942,7 +942,7 @@ hr.list-divider {
   font-weight: 620;
 }
 .shell .can-do li {
-  line-height: 1.4;
+  line-height: 20px;
   padding-block: 3px;
 }
 .shell .can-do > div {
