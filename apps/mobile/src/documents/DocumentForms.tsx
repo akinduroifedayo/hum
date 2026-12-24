@@ -16,6 +16,7 @@ import { File } from "expo-file-system";
 import { useEffect, useRef, useState } from "react";
 import { Switch, View } from "react-native";
 import { newDeviceId } from "../auth/device-id.ts";
+import { Field } from "../auth/ui";
 import { switchLook } from "../primitives.ts";
 import { HumText, useShell } from "../shell/ui";
 import { readPart } from "../work-orders/media-files.ts";
@@ -36,7 +37,6 @@ import {
 } from "./offline-notes.ts";
 import {
   DocumentAction,
-  DocumentField,
   DocumentMeta,
   DocumentProblem,
   documentStyles,
@@ -231,10 +231,10 @@ export function UploadDocumentForm({
         disabled={sending || picking}
       />
       {target.kind === "new" ? (
-        <DocumentField
+        <Field
           label={t("mobile.documents.DocumentForms.UploadDocumentForm.label.5")}
           value={title}
-          setValue={setTitle}
+          onChangeText={setTitle}
           maxLength={MAX_DOCUMENT_TITLE}
           editable={!sending && !submitted}
         />
@@ -414,10 +414,10 @@ export function DocumentNoteForm({
 
   return (
     <View style={documentStyles.stack}>
-      <DocumentField
+      <Field
         label={t("mobile.documents.DocumentForms.DocumentNoteForm.label")}
         value={note}
-        setValue={changeNote}
+        onChangeText={changeNote}
         maxLength={MAX_DOCUMENT_NOTE}
         multiline
         editable={!busy}

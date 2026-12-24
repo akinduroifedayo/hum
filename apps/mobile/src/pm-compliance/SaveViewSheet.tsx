@@ -105,7 +105,6 @@ export function SaveViewSheet({
           help={[viewsCopy.scope, complianceCopy.saves].join(" ")}
           autoCapitalize="sentences"
           returnKeyType="done"
-          stacked
         />
       </FieldGroup>
     </FormSheet>

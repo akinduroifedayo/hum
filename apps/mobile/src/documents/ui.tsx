@@ -1,11 +1,10 @@
 import { t } from "@hum/i18n/mobile";
-import { spokenText } from "@hum/session";
-import { disabledOpacity, nativeTextStyle, radius, spacing } from "@hum/tokens";
+import { disabledOpacity, radius, spacing } from "@hum/tokens";
 import { requireOptionalNativeModule } from "expo";
 import { Asset } from "expo-asset";
 import { type ComponentProps, useEffect, useState } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
-import { Field } from "../auth/ui";
+import { StyleSheet, View } from "react-native";
+import { SearchField } from "../auth/ui";
 import { Icon, type IconName } from "../shell/icons";
 import { HumText, Press, useShell } from "../shell/ui";
 
@@ -349,13 +348,9 @@ export function DocumentSearch({
   if (total < 4 && !query) return null;
   return (
     <>
-      <Field
+      <SearchField
         label={t("mobile.documents.findFile")}
         value={query}
-        autoCapitalize="none"
-        autoCorrect={false}
-        returnKeyType="search"
-        clearButtonMode="while-editing"
         onChangeText={setQuery}
       />
       {empty ? (
@@ -368,49 +363,6 @@ export function DocumentSearch({
         </HumText>
       ) : null}
     </>
-  );
-}
-
-export function DocumentField({
-  label,
-  value,
-  setValue,
-  maxLength,
-  multiline = false,
-  editable = true,
-}: {
-  label: string;
-  value: string;
-  setValue: (value: string) => void;
-  maxLength: number;
-  multiline?: boolean;
-  editable?: boolean;
-}) {
-  const { platform, colors } = useShell();
-  return (
-    <View style={styles.rowText}>
-      <HumText type="title-section" color={colors.textPrimary}>
-        {label}
-      </HumText>
-      <TextInput
-        accessibilityLabel={spokenText(label)}
-        value={value}
-        onChangeText={setValue}
-        editable={editable}
-        multiline={multiline}
-        maxLength={maxLength}
-        style={[
-          nativeTextStyle(platform, "body-large"),
-          styles.input,
-          multiline && styles.multiline,
-          {
-            borderColor: colors.controlLine,
-            backgroundColor: colors.surface,
-            color: colors.textPrimary,
-          },
-        ]}
-      />
-    </View>
   );
 }
 
@@ -471,11 +423,4 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     gap: spacing.sm,
   },
-  input: {
-    minHeight: 50,
-    padding: spacing.sm,
-    borderWidth: 1,
-    borderRadius: radius.md,
-  },
-  multiline: { minHeight: 110, textAlignVertical: "top" },
 });

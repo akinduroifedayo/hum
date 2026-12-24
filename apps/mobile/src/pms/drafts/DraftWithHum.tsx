@@ -21,8 +21,7 @@ import {
   TextButton,
 } from "../../auth/ui";
 import { useDocumentsAccess } from "../../documents/DocumentsEntry";
-import { Icon } from "../../shell/icons";
-import { Radio, SheetButton, SheetSection } from "../../shell/SiteSheet";
+import { SheetButton, SheetSection } from "../../shell/SiteSheet";
 import { SkeletonBars } from "../../shell/states";
 import { HumText, useShell } from "../../shell/ui";
 import type { PmDetail } from "../api.ts";
@@ -328,7 +327,6 @@ function EntryRow({
       <ChoiceField
         label={copy.draftWithHum}
         value={online ? copy.entryHead : copy.offlineBody}
-        stacked
         onPress={onOpen}
       />
     </FieldGroup>
@@ -357,7 +355,7 @@ function SourcePage({
   onClose: () => void;
 }) {
   const { colors, platform } = useShell();
-  const ios = platform === "ios";
+  const _ios = platform === "ios";
   const pad = usePad();
   const copy = pmDraftReviewCopy;
   const words = source?.kind === "words" ? source.text : "";
@@ -407,15 +405,6 @@ function SourcePage({
                 radio
                 selected={chosen}
                 chevron={false}
-                trailing={
-                  ios ? (
-                    chosen ? (
-                      <Icon name="check" size={22} color={colors.textPrimary} />
-                    ) : null
-                  ) : (
-                    <Radio chosen={chosen} />
-                  )
-                }
                 onPress={() => onSource({ kind: "document", id: document.id })}
               />
             );
@@ -430,7 +419,6 @@ function SourcePage({
         <FieldGroup>
           <Field
             label={copy.fromWords}
-            stacked
             wraps="always"
             value={words}
             placeholder={copy.wordsPlaceholder}

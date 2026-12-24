@@ -23,7 +23,6 @@ import {
   readingText,
 } from "./copy.ts";
 import { type MeterView, readingDraft, recordReadings } from "./data.ts";
-import { Unit } from "./MeterSheets";
 import {
   noneConfirmed,
   readingSource,
@@ -270,21 +269,13 @@ function MeterInput({
         <FieldGroup>
           <Field
             label={meter.name}
-            labelIcon={
-              <Icon
-                name={meterIcon(meter.kind)}
-                size={14}
-                color={colors.textSecondary}
-              />
-            }
-            labelUp
             mono
             keyboardType="decimal-pad"
             value={value}
             onChangeText={onChange}
             onBlur={blur}
             placeholder={t("mobile.meters.skip")}
-            trailing={<Unit unit={meter.unit} />}
+            unit={meter.unit}
             help={delta ? `${lastLine} · ${delta}` : lastLine}
             error={error}
           />

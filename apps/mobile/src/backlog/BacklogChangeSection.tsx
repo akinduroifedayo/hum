@@ -289,7 +289,6 @@ function AskHum({
             autoCapitalize="none"
             autoCorrect={false}
             returnKeyType="send"
-            stacked
           />
         </FieldGroup>
         <WideButton

@@ -1,5 +1,5 @@
 import { currentSite, roleName, type Session, spokenText } from "@hum/session";
-import { radius, shadows, spacing } from "@hum/tokens";
+import { iconSize, peopleStyle, radius, shadows, spacing } from "@hum/tokens";
 import {
   Children,
   Fragment,
@@ -146,7 +146,6 @@ export function SheetButton({
   radio = false,
   lines,
   stacked = false,
-  tinted = false,
   onPress,
 }: {
   label: string;
@@ -158,13 +157,13 @@ export function SheetButton({
   strong?: boolean;
   chevron?: boolean;
   selected?: boolean;
+  /** One of a set. The chosen row has its mark, unless `trailing` is set. */
   radio?: boolean;
   lines?: Lines;
   stacked?: boolean;
-  tinted?: boolean;
   onPress?: () => void;
 }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors, platform } = useShell();
   const text = (
     <View style={stacked ? styles.stackText : styles.rowText}>
       <HumText
@@ -194,18 +193,7 @@ export function SheetButton({
             : { selected }
       }
       onPress={onPress}
-      style={[
-        styles.row,
-        {
-          minHeight: touchTarget[platform].size + 8,
-          // Neutral selection: never a signal tint.
-          backgroundColor: tinted
-            ? scheme === "dark"
-              ? colors.surfaceElevated
-              : colors.surfaceSubtle
-            : undefined,
-        },
-      ]}
+      style={[styles.row, { minHeight: touchTarget[platform].size + 8 }]}
     >
       {stacked ? (
         <View style={styles.stack}>
@@ -218,7 +206,7 @@ export function SheetButton({
           {text}
         </>
       )}
-      {trailing}
+      {trailing ?? (radio ? <ChosenMark chosen={!!selected} /> : null)}
       {chevron && platform === "ios" ? (
         <Icon name="chevron-right" size={14} color={colors.textMuted} />
       ) : null}
@@ -243,15 +231,45 @@ export function IconTile({ name }: { name: IconName }) {
   );
 }
 
-/** Android's radio mark at the end of a sheet row. */
-export function Radio({ chosen }: { chosen: boolean }) {
-  const { colors } = useShell();
-  const color = chosen ? colors.textPrimary : colors.textSecondary;
+/**
+ * The mark on a row of choices: a blue tick on the chosen one on iPhone, a
+ * radio or, where `many` can be chosen, a tick box on every row on Android.
+ */
+export function ChosenMark({
+  chosen,
+  many = false,
+}: {
+  chosen: boolean;
+  many?: boolean;
+}) {
+  const { colors, platform } = useShell();
+  if (platform === "ios")
+    return chosen ? (
+      <Icon name="check" size={iconSize.prominent} color={colors.link} />
+    ) : null;
+  const { mark } = peopleStyle.native;
+  const color = chosen ? colors.link : colors.controlLine;
   return (
-    <View style={[styles.radio, { borderColor: color }]}>
-      {chosen ? (
+    <View
+      style={[
+        styles.mark,
+        {
+          borderColor: color,
+          borderRadius: many ? mark.squareRadius : mark.roundRadius,
+          backgroundColor: many && chosen ? color : undefined,
+        },
+      ]}
+    >
+      {!chosen ? null : many ? (
+        <Icon
+          name="check"
+          size={iconSize.small}
+          strokeWidth={mark.checkStroke}
+          color={colors.surface}
+        />
+      ) : (
         <View style={[styles.radioDot, { backgroundColor: color }]} />
-      ) : null}
+      )}
     </View>
   );
 }
@@ -332,7 +350,6 @@ function Row({
       chevron={false}
       lines={{ normal: 2, large: "wrap" }}
       stacked={large}
-      tinted={android && choosing && row.current}
       icon={
         <View style={[styles.codeTile, tile.style]}>
           <HumText type="meta" mono color={tile.fg} style={styles.code}>
@@ -340,15 +357,7 @@ function Row({
           </HumText>
         </View>
       }
-      trailing={
-        android ? (
-          choosing ? (
-            <Radio chosen={row.current} />
-          ) : null
-        ) : row.current ? (
-          <Icon name="check" size={22} color={colors.textPrimary} />
-        ) : null
-      }
+      trailing={!android && row.current ? <ChosenMark chosen /> : undefined}
       onPress={() => onSelectSite(row.site.code)}
     />
   );
@@ -635,15 +644,18 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, flexShrink: 1 },
   stack: { flex: 1, gap: spacing.sm, alignItems: "flex-start" },
   stackText: { alignSelf: "stretch" },
-  radio: {
-    width: 20,
-    height: 20,
-    borderRadius: radius.pill,
-    borderWidth: 2,
+  mark: {
+    width: peopleStyle.native.mark.size,
+    height: peopleStyle.native.mark.size,
+    borderWidth: peopleStyle.native.mark.stroke,
     alignItems: "center",
     justifyContent: "center",
   },
-  radioDot: { width: 10, height: 10, borderRadius: radius.pill },
+  radioDot: {
+    width: peopleStyle.native.mark.size / 2,
+    height: peopleStyle.native.mark.size / 2,
+    borderRadius: radius.pill,
+  },
   iconTile: {
     width: 32,
     height: 32,

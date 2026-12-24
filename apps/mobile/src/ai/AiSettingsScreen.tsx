@@ -39,9 +39,8 @@ import {
 import { switchLook } from "../primitives.ts";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
-import { Icon } from "../shell/icons";
 import { barShowsTitle, largeTextScale, touchTarget } from "../shell/layout.ts";
-import { Radio, SheetButton, SheetSection } from "../shell/SiteSheet";
+import { SheetButton, SheetSection } from "../shell/SiteSheet";
 import { SkeletonBars } from "../shell/states";
 import type { Connection } from "../shell/sync.ts";
 import { HumText, LargeTitle, useShell } from "../shell/ui";
@@ -477,19 +476,6 @@ export function AiSettingsScreen({
                     radio
                     selected={chosen}
                     chevron={false}
-                    trailing={
-                      ios ? (
-                        chosen ? (
-                          <Icon
-                            name="check"
-                            size={22}
-                            color={colors.textPrimary}
-                          />
-                        ) : null
-                      ) : (
-                        <Radio chosen={chosen} />
-                      )
-                    }
                     onPress={
                       recordingsEditable
                         ? () => edit({ ...draft, keep })
@@ -519,7 +505,6 @@ export function AiSettingsScreen({
                   label={aiCopy.language}
                   value={languageLabel(draft.language)}
                   help={aiCopy.languageHelp}
-                  stacked={large}
                   onPress={() => {
                     if (recordingsEditable) setPicking(true);
                   }}

@@ -393,7 +393,6 @@ export function ViewsSheet({
               help={viewsCopy.saves}
               autoCapitalize="sentences"
               returnKeyType="done"
-              stacked
             />
           </FieldGroup>
           <WideButton
