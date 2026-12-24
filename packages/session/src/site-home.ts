@@ -616,3 +616,25 @@ export function siteHomeView({
     lifts,
   };
 }
+
+/** What every figure would say the same, so Home says it once under the panel's title. */
+export function sharedSiteNotes(figures: readonly SiteFigure[]): {
+  /** No figure has a target. */
+  noTargets: boolean;
+  /** No figure has an earlier period, and all for the same reason. */
+  noEarlier: { since: string | null } | null;
+} {
+  const read = figures.filter((figure) => figure.state === "read");
+  if (read.length < 2 || read.length < figures.length)
+    return { noTargets: false, noEarlier: null };
+  const [first, ...others] = read.map(({ change }) =>
+    change.state === "missing_history" ? { since: change.recorded_from } : null,
+  );
+  return {
+    noTargets: read.every(({ target }) => target?.state === "no_target_set"),
+    noEarlier:
+      first && others.every((each) => each?.since === first.since)
+        ? first
+        : null,
+  };
+}
