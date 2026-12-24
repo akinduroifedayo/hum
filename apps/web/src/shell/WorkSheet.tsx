@@ -614,6 +614,7 @@ export function WorkSheet({
               form={formId}
               className={`hum-btn ${confirmAi ? "hum-btn--secondary" : "hum-btn--primary"}`}
               disabled={saving || !assets.mayEdit || !assets.online}
+              aria-busy={saving || undefined}
             >
               {confirmAi && !saving ? <Icon id="check" size={14} /> : null}
               {form.kind === "create"

@@ -341,6 +341,9 @@ button.hum-tag-id:focus-visible {
 .hum-input-group > [data-align="inline-end"] {
   margin-inline-end: var(--space-sm);
 }
+.hum-input-group:has(> input:is([readonly], :disabled)) {
+  background: var(--bg-elevated);
+}
 .hum-input-group > input.hum-input {
   flex: 1;
   width: 100%;
@@ -544,7 +547,90 @@ input.hum-input[type="search"] {
 /* Error and help under a field, and its label above (DESIGN.md › Forms and
    fields). */
 .hum-field-error {
+  margin: 0;
   color: var(--signal-redline-text);
+  font-size: var(--type-meta-size);
+  line-height: 18px;
+}
+/* The alert icon, for the lines that don't draw their own. */
+.hum-field-error:not(:has(svg)) {
+  position: relative;
+  padding-inline-start: 20px;
+}
+.hum-field-error:not(:has(svg))::before {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 0;
+  width: 14px;
+  height: 14px;
+  background: currentcolor;
+  mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='gray' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7.5v5.5M12 16.5v.01'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  content: "";
+}
+/* A field that can't be changed is its value in words, on the line a field
+   beside it would take. */
+.hum-field > p {
+  margin: 0;
+}
+.hum-field-value {
+  display: flex;
+  align-items: center;
+  min-height: var(--height-input);
+  color: var(--text-primary);
+  font: 14px / 20px var(--font-sans);
+  overflow-wrap: anywhere;
+}
+/* A form on a page: white panels on the ground. */
+.shell-sheet:has(.form-page),
+.shell-sheet:has(.form-page) .sheet-head {
+  background: var(--bg-ground);
+}
+.form-page {
+  box-sizing: border-box;
+  max-width: calc(720px + 2 * var(--space-lg));
+  padding: var(--space-lg);
+}
+.form-page fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.form-panel {
+  padding: 0 var(--space-lg) var(--space-lg);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet);
+  background: var(--bg-sheet);
+}
+.form-panel + .form-panel {
+  margin-block-start: var(--space-lg);
+}
+.form-panel > :is(h2, .form-panel-head):first-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  align-content: center;
+  gap: 0 var(--space-sm);
+  box-sizing: border-box;
+  min-height: 48px;
+  margin: 0 calc(-1 * var(--space-lg)) var(--space-lg);
+  padding: var(--space-sm) var(--space-lg);
+  border-block-end: 1px solid var(--border-hairline);
+}
+.form-panel > h2:first-child,
+.form-panel-head h2 {
+  color: var(--text-primary);
+  font: 600 14px / 20px var(--font-sans);
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
+}
+.form-panel-head :is(h2, p) {
+  margin: 0;
+}
+.form-panel-head p {
+  color: var(--text-secondary);
   font-size: var(--type-meta-size);
   line-height: 18px;
 }
@@ -564,8 +650,9 @@ input.hum-input[type="search"] {
 
 /* Choices in a box: options with a line of help share one outlined box, split
    by 1px lines, and the chosen cell is filled. A cell holds one Checkbox or
-   Radio whose label is the whole cell. `is-pair` is two columns, one below
-   900px; `is-wide` is a row of its own. */
+   Radio whose label is the whole cell, or one button that leads elsewhere.
+   `is-pair` is two columns, one below 900px, and `is-trio` three, one below
+   1024px; `is-wide` is a row of its own. */
 .hum-choices {
   display: grid;
   gap: 1px;
@@ -588,17 +675,60 @@ input.hum-input[type="search"] {
     grid-column: 1 / -1;
   }
 }
+@media (min-width: 1024px) {
+  .hum-choices.is-trio {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 .hum-choices > * > div {
   display: flex;
   flex: 1;
 }
-.hum-choices label {
+.hum-choices :is(label, .hum-choice-link) {
   display: flex;
   flex: 1;
   align-items: center;
   box-sizing: border-box;
+  gap: var(--space-sm);
   min-height: 44px;
   padding: var(--space-sm) var(--space-md);
+}
+.hum-choices .shell-icon {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+/* A row that opens something else lines up with the options, without a circle. */
+.hum-choice-link {
+  padding-inline-start: calc(
+    var(--space-md) +
+    var(--checkbox-size) +
+    var(--space-sm)
+  );
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.hum-choice-link:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+.hum-choice-link:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+.hum-choice-text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.hum-choices label:has(input:enabled),
+.hum-choice-tile:has(input:enabled) {
+  cursor: pointer;
 }
 .hum-choices label::before {
   inset: 0;
@@ -607,18 +737,136 @@ input.hum-input[type="search"] {
   background: var(--signal-focus-bg);
 }
 .hum-choice-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--space-sm);
   font-weight: 500;
 }
 .hum-choices > :has(input:checked) .hum-choice-name {
   font-weight: 600;
 }
 @media (hover: hover) and (pointer: fine) {
-  .hum-choices > :has(input:enabled):hover {
+  .hum-choices > :has(input:enabled, .hum-choice-link:enabled):hover {
     background-image: linear-gradient(var(--nav-hover-bg) 0 0);
   }
 }
-.hum-choices > :has(input:enabled):active {
+.hum-choices > :has(input:enabled, .hum-choice-link:enabled):active {
   background-image: linear-gradient(var(--nav-press-bg) 0 0);
+}
+
+/* A choice drawn as a tile, without a circle: a drawing, a number on a scale.
+   The chosen one is blue in its outline, its fill and its weight. */
+.hum-choice-tile {
+  box-sizing: border-box;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-md);
+  background: var(--bg-sheet);
+  color: var(--text-primary);
+  font-weight: 500;
+}
+.hum-choice-tile:has(input:checked) {
+  border-color: var(--link-fg);
+  background: var(--signal-focus-bg);
+  box-shadow: inset 0 0 0 1px var(--link-fg);
+  font-weight: 600;
+}
+.hum-choice-tile:has(input:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .hum-choice-tile:has(input:enabled):hover {
+    background-image: linear-gradient(var(--nav-hover-bg) 0 0);
+  }
+}
+.hum-choice-tile:has(input:enabled):active {
+  background-image: linear-gradient(var(--nav-press-bg) 0 0);
+}
+
+/* A long list to pick one place from: one outlined box that scrolls, a line
+   under each row, the chosen row filled and ticked. */
+.hum-pick-list {
+  max-height: 320px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-md);
+  background: var(--bg-sheet);
+  overflow-y: auto;
+  scroll-padding-block: var(--space-unit);
+}
+.hum-pick-row {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  box-sizing: border-box;
+  gap: 2px var(--space-sm);
+  width: 100%;
+  min-height: 40px;
+  padding: 7px 36px 7px var(--space-md);
+  border: 0;
+  background: transparent;
+  box-shadow: 0 1px 0 var(--border-hairline);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.hum-pick-row:is(:focus-visible, :has(input:focus-visible)) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+.hum-pick-row:is(:disabled, [aria-disabled="true"], :has(input:disabled)) {
+  color: var(--text-muted);
+  cursor: default;
+}
+.hum-pick-row:is([aria-pressed="true"], :has(input:checked)) {
+  background-color: var(--signal-focus-bg);
+  font-weight: 600;
+}
+.hum-pick-row > .shell-icon {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+.hum-pick-tick {
+  position: absolute;
+  display: flex;
+  inset-inline-end: var(--space-md);
+  color: var(--link-fg);
+}
+.hum-pick-name {
+  flex: 1 1 12ch;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.hum-pick-note {
+  color: var(--text-muted);
+  font-size: var(--type-meta-size);
+  font-weight: 400;
+}
+@media (hover: hover) and (pointer: fine) {
+  .hum-pick-row:is(
+    button:enabled:not([aria-disabled="true"]),
+    :has(input:enabled)
+  ):hover {
+    background-image: linear-gradient(var(--nav-hover-bg) 0 0);
+  }
+}
+.hum-pick-row:is(
+  button:enabled:not([aria-disabled="true"]),
+  :has(input:enabled)
+):active {
+  background-image: linear-gradient(var(--nav-press-bg) 0 0);
+}
+@media (pointer: coarse) {
+  .hum-pick-row {
+    min-height: 44px;
+  }
+}
+@media (max-width: 767px) {
+  .hum-pick-list {
+    max-height: none;
+  }
 }
 
 /* Where a status pill (the Badge part) sits in a grid cell. Layout only: the
