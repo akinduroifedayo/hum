@@ -206,7 +206,7 @@ Start with *Hum's look*, below. It is the one current look, and it wins over eve
 
 Ife approved this direction on 2026-12-22, including that it replaces four earlier picks: the full-page work order, the filled status pill, the shaded report trend and the tiled PM count. It is Hum's one look on web, iPhone and Android, and it replaces the old one directly (Ife, 2026-12-23, relayed by the product lead). Where an older section differs, this one wins. The token blocks below hold its values.
 
-The shared values and shared parts below apply to every web page and phone screen. A page's layout changes only once this section sets its rules and the page is built to them. Work orders ([#1345](https://github.com/akinduroifedayo/hum/issues/1345)) and Reports have theirs below, for web, iPhone and Android. So do the pages in *Pages and panels*, *Registers and lists* and *Inbox and requests to decide*, the forms and settings in *Forms and fields* and *Dates and times*, *Home*, the records in *Asset, PM, part, purchase and request records*, *Planner's week*, *Ask Hum*, *Signed-out, report and contractor pages* and *Command menu, labels, scanning, documents and the audit trail*. *Phones*, below, covers the apps. Nothing here adds a feature, a field or a permission.
+The shared values and shared parts below apply to every web page and phone screen. A page's layout changes only once this section sets its rules and the page is built to them. Work orders ([#1345](https://github.com/akinduroifedayo/hum/issues/1345)) and Reports have theirs below, for web, iPhone and Android. So do the pages in *Pages and panels*, *Registers and lists* and *Inbox and requests to decide*, the forms and settings in *Forms and fields* and *Dates and times*, *Home*, the records in *Asset, PM, part, purchase and request records*, *Planner's week*, *Ask Hum*, *Signed-out, report and contractor pages*, *Command menu, labels, scanning, documents and the audit trail* and *Import*. *Phones*, below, covers the apps. Nothing here adds a feature, a field or a permission.
 
 **While screens are converted.** A screen not converted yet keeps its built layout and picks up shared component changes as they land, on phone screens outside Work orders too. Hum's emails keep their own small set of values and don't change with the screens. A mixed look between screens is accepted until its group is done. No screen carries both looks.
 
@@ -1147,6 +1147,123 @@ These rules finish the screens without a section of their own. *Command menu*, *
 - **Audit trail.** The search field, then the filters as today's scrolling row, `44` high with radius `12`; one in use has the `2` `--link-fg` outline and `--signal-focus-bg`. Entries are rows in a grouped card for each day, under today's day heading. Each keeps its icon, without a tile, and today's order: the record where it shows today, the name of the change in `16/21` 600 with its marks, the person and time, any line on who proposed it, `Was` and `Now`, then the reason. `Made offline` and `Company-wide` are quiet words with no outline. The `Entry` screen uses the fact rows in *Phones*.
 
 **Left out of the boards.** The solid blue row in the command menu, drawings of labels or machines, a scanning line, and any count, date, source or action Hum doesn't show today.
+
+### Import
+
+Import is one sheet from file to result (Ife, 2026-12-24, picked from the [#1424](https://github.com/akinduroifedayo/hum/issues/1424) prototype). The file's own grid stays open while Hum reads it, while the Admin decides, and after the import. There are no numbered steps, no separate preview page and no before and after switch. What an import does to records is set in the spec, under *Import, export and restore rules*. This section sets how it looks and behaves. It is web only, for Admins, and it lives in `Settings › Import`.
+
+| Part | Size |
+|---|---|
+| Bar under the top bar | `56px`, `24px` sides, `16px` below 1280. Tabs `22px` apart |
+| Sheet header | `64px`, two lines |
+| Sheet row | `40px`, one line, `12px` cell sides |
+| Column | `112px` to `280px` |
+| Row number column | `56px` |
+| `On import` column | `112px`. With reasons, `492px` from 1280 and `380px` below |
+| Footer | `48px`, `32px` buttons |
+| Question | `424px` wide, radius `10px`, `--shadow-float`, `6px` under the column head |
+| List of what is left | `384px` wide, at most `600px` high, rows `36px` |
+
+**Start.** The page is titled `Import` and names the one site the records go to. A drop area takes every file at once, CSV or Excel, with a filled `Choose files`. Beside it are what is sent to the AI provider, with a link to the full list column by column, and past imports. Below 1024 these go under the drop area.
+
+**Records, not rows.** Every count of what comes in is records, as in the spec. Several lines that describe one purchase order are one record. They stand together in the sheet and share one `On import`. The same row in two files is one record and shows once. If the rows differ, both are errors. Rows are counted in two places only: while Hum reads the files, because it can't tell the records yet, and under `Empty` and `Repeated` for the identifying column.
+
+**Bar.** On the left are tabs: `Whole import`, then one for each kind of record found in the files. On the right are the button for what is left and `Import N records`, where N is new plus refreshed. A tab shows the number of decisions left in amber, a green tick once its last one is made, and nothing if it never had any. The amber number is read out as `3 decisions left`.
+
+**The one filled button.** `Import N records` is disabled until every decision is made and every match Hum is sure of is confirmed, with the reason beside it, and then it is the filled button. Until then the filled button is the next step: `Decide the first one`, `Confirm` in an open question, or `Confirm all 35` on `Whole import` when only matches Hum is sure of are left. After an import it is `Import the next files`, or `Done` when there are none.
+
+**Sheet.** It fills the page from edge to edge under the bar, on `--bg-sheet`, with `1px` `--border-hairline` lines between rows and between columns. The row number, `On import` and the old system's number stay in place while the rest scrolls sideways. The header stays in view. The page itself never scrolls sideways.
+
+**Column head.** The first line is Hum's field in `14/20` 600. The second is the file's own column name in JetBrains Mono `12px`, quiet, then what is left there in amber, such as `4 values`. A decided column shows a green tick with `Decided` for screen readers. A column with no place in Hum says `Left out` in quiet text. A column with something to decide or to check is a button across its whole head. The open column fills with `--signal-focus-bg` from head to foot.
+
+**Cells.** A cell shows what Hum will save. Where that differs from the file, the file's value comes first in quiet JetBrains Mono, then an arrow, then Hum's value in `--text-primary`. Until a match is confirmed, only the file's value shows, except where Hum is sure. Values here are data, not status, so they never take a state colour. A value with no match is amber and says `No match`. Numbers align right. A cut value shows in full on hover and focus.
+
+**Question.** A question opens under the column it is about and does not block the sheet. It has, in order:
+
+1. `1 of 12`, the group (`Needs a look` or `Can't place`), back, next and close.
+2. What Hum proposes, as the title in `18/24` 600: `Use STAT_CD as Status`.
+3. Why, in one or two sentences.
+4. The values in a plain table: `In the file`, `Records`, `Proposed by Hum`. A `Select` stands only where Hum is unsure. Nothing is chosen in it for the Admin, and `Confirm` is disabled until every one has a choice. Its last choice is `Leave these records out`.
+5. `Confirm for 10,394 work orders`, filled, then `Edit` and `Reject`. The count is always in the button. These three stay in sight when the question scrolls.
+
+It opens to the right of its column, or to the left if there is no room, or else at the lower right. The first rows and the column itself stay in sight. A value that can't be placed asks a question of its own under the same column, and the first question links to it.
+
+**Rejecting.** `Reject` leaves the proposal unused and the column still needs an answer: another field, or `Leave out`. That leaves out the column, not its records. Records left out on purpose are counted under `Left out`. Nothing is dropped silently.
+
+**What is left.** One button, on every tab, says `12 to decide`. It opens a list in three groups, `Needs a look`, `Can't place` and `Hum is sure`, each line with its kind of record and how many it covers. A line goes to its tab and opens its question. With only sure ones left, the button says `35 to confirm`. At the end it says `Everything is decided` with a tick. The foot of the list confirms every match Hum is sure of at once, with the number in the button (Ife, 2026-12-24). It never touches the other two groups, and the audit trail still records each match by itself.
+
+**Footer.** On the left are filters with counts: `All`, `New`, `Refreshed`, `No change`, `Skipped`, `Left out` and `Errors`. After a `1px` line comes `Not in this file`, which `All` does not include. `All` and `Errors` always show, and the others only above zero. If they don't fit, they scroll sideways in the footer. The chosen one is in 600 on `--signal-focus-bg`. On the right is how many are shown, such as `32 of 10,412 records shown`. `Only the 5 columns to decide` hides the rest of the columns. `Errors` adds `Download the error rows`. After a confirm, the footer says what was confirmed, with `Undo`, until the next action. Screen readers hear the same line.
+
+**Reasons.** Under every filter but `All` and `New`, `On import` widens to say why: what changes, that Hum already has the same values, what differs and that Hum's stays, what the Admin chose to leave out, or why the record can't come in. Two errors name the other side: rows that differ between two files name both files, and a row that matches two records names both records. `Not in this file` shows Hum's own values and says the record is left alone. An error is the alert icon in red with its sentence in `--text-primary`. The value that caused it is in 600, not in a second red. In `All` it is the icon and `Error`, both red.
+
+**Whole import.** The first tab is the preview, and later the report. A line in `24/32` 600 says where things stand: `12 decisions left, then 13,788 records come in.` Under it is a table with a row for each kind of record and `Total` last. Its columns are `What it is`, `Where it is`, `Records`, `Left for you`, `New`, `Refreshed`, `No change`, `Skipped`, `Left out`, `Errors` and `Not in this file`. All of them always show, zeros too. If they don't fit, the table scrolls sideways in its own box and `What it is` stays in place. Every count above zero opens that sheet with that filter on. New, refreshed, no change, skipped, left out and errors add up to the records in the files, and the page shows that sum in words. A record with a decision left is already in that sum, counted as it would come in once the decision is made. `Left for you` counts decisions, not records, and is not part of it. `Not in this file` stands apart after a `1px` line, because those records are only in Hum. `Not this?` changes what a file is taken for. White panels below say what else the Admin should know: people arrive `Not invited`, PMs arrive `Switched off`, new locations, people who may be the same person, columns and attachments left out, and what went to the AI provider.
+
+**The identifying column.** Hum matches a later import by the old system's number. When a file has no clear one, Hum asks `Which column identifies each asset?`, as a question on that tab. It sits under `Old system number`, whose head says `Not in the file`.
+
+- The choices are radios, one row for each column that could work. Each shows the file's column name, two real values under it, and how many rows are `Empty` and `Repeated`. Hum counts those over every row. They don't come from the AI.
+- Nothing is chosen for the Admin. `Confirm for 661 assets` is disabled until something is. There is no `Edit` or `Reject`, because Hum proposed nothing.
+- The chosen column's values show in `Old system number` straight away.
+- If the chosen column has empty or repeated values, a line under it says how many records can't be matched next time.
+- `None of these` is last. Its line says `These files can't be imported a second time.` and why. The column then stays empty, and the import dialog says it again in a panel of its own, with the alert icon and the file's name. `Import` stays available.
+
+**Importing.** `Import` opens a dialog that lists what will come in, what will not, and what stays switched off or not invited, with `Not yet` and a filled `Import`. While it runs, the same table shows `In`, `Coming in now` or `Next` for each kind, and the page says it can be left. If anything fails, Hum puts everything back and the page says so.
+
+**Result and undo.** The same table is the report, without `Left for you`, with `Import 1 is done.` above it and a short summary marked as written by Hum. `What to do next` lists the PMs to switch on, the people to invite and the records to fix. `Undo Import 1` is outlined on the page. Its dialog says what goes, what goes back to its old values and what stays, with a count and the reason for each: refreshed records changed in Hum since, people since invited or signed in or that something else depends on, and Retired assets and Cancelled work orders with the records they link to, which are kept but hidden from everyday lists. `Keep it` comes first, then a red `Undo Import 1`.
+
+**When undo is blocked.** If something made since depends on the import, `Undo Import 1` opens a dialog titled `Import 1 can't be undone`. It has one line for each kind, with its count and what it depends on, such as `23 work orders` and `On 9 imported assets`. Each line opens that list. Under them it says that nothing has changed and how to fix a mistake instead. The only button is `Close`, outlined. If a later import has to be undone first, `Undo Import 1` is disabled and `Undo Import 2 first` stands beside it as a link to that import.
+
+**After a restore.** An import made before the export has no `Undo` at all, not a disabled one. In its place a line says `Hum was restored from an export since Import 1, so this import can't be undone.` Its report still opens.
+
+**Second import.** Saved matches are reused, and the page says how many. Only what is new is asked. Skipped records show Hum's value and the file's value side by side. Records missing from the newer file are under `Not in this file`, and nothing happens to them.
+
+**A file Hum refuses.** The first time a kind of record comes in, a file with no identifying column is accepted (`None of these`, above). Once records of that kind from an import are in Hum, a file of them with no identifying column is refused, because it can't be imported a second time. Hum says so once it has read the file, before any question about it. The file's line has the alert icon, `assets.csv can't be imported again`, and why: it has no column that identifies each asset, so Hum can't tell which ones are already here. `Leave it out` is its only action, and nothing from it is counted. The other files carry on. If it was the only file, there is no `Import`, and the filled button is `Choose files`.
+
+**Checklists and steps.** Hum proposes nothing here. Each column head has `Choose a field`, and one button uses the choice for every step. The words come in as they are in the file.
+
+**AI off, or not answering.** With AI off the Admin says what each file is, then matches each column with a `Select` in its head. A column whose values need matching, such as status, opens the same table without `Proposed by Hum`: every value has a `Select` with nothing chosen, and `Confirm` works as in any question. The groups, proposals and Ask Hum are absent, the page says nothing is sent, and the summary gives only the counts and is not marked as written by Hum. If the provider stops answering, one line above the sheet says so, with `Try again`. Decisions made so far stay, and the rest can be matched by hand in the same way. A model that is not tested never shows `Hum is sure`.
+
+**Ask Hum** follows *Ask Hum*: it floats at the lower right. From 1280 the sheet leaves it `412px`, so it covers no column. Its answers link to records, which open in the sheet. It sends the AI provider no more than the page says is sent, also while it answers (AI in the import, rule 24). If that is not enough for an answer, it says so and links to the filter that shows the records. Opening them sends nothing.
+
+**Keyboard.** Tab reaches the tabs, the column heads, the rows and the footer in that order. Left and right arrows move between tabs and between column heads. Enter opens a question, and focus goes to its title. Escape closes it, and focus returns to the column head. After a confirm, focus goes to the next question's title. In the rows, the arrow keys move from cell to cell. While focus is inside a question, `C`, `E` and `R` do what the three buttons do, but not while a field has focus.
+
+**Motion.** Two things move, on the Settle tokens. While Hum reads the files, columns it is sure of change to Hum's values from left to right, each starting `105ms` after the one before. When a question is confirmed by pointer, its column changes in place: the file's value leaves and Hum's value arrives on `--duration-morph` with `--ease-out`, `150ms` out then `200ms` in, by opacity and `8px` of vertical travel. The next question opens after it. From the keyboard, and with reduced motion, values change at once. Questions and lists open and close on `--duration-popover`. Widths, rows, tabs and counts don't animate.
+
+| Width | Import |
+|---|---|
+| 1280 and up | One bar. The question sits beside its column |
+| 1024 to 1279 | One bar with `16px` sides. Reasons are `380px`. Ask Hum covers part of the sheet |
+| 768 to 1023 | Two rows: actions `48px`, then tabs `44px`, which scroll sideways in their own row. The old system's number scrolls with the rest. The footer scrolls sideways in its own row |
+| Below 768 | No sheet. The page says `Make this window wider, or zoom out, to import.` and lists past imports |
+
+| State | What shows |
+|---|---|
+| Nothing imported yet | The drop area, and what is sent to the AI provider |
+| Reading | The sheet with raw values, and `Reading 10 files, 13,808 rows.` The page can be left |
+| A file won't open | Its line says why and that the other files are fine, with `Choose it again` and `Leave it out` |
+| A file Hum can't tell | `Import` has no number, and the page asks what the file is |
+| A file that can't come in again | Its line says why, with `Leave it out`. The other files carry on |
+| Many columns to leave out | They fold into one head, `31 more to leave out`, that opens them |
+| No records under a filter | The header stays, with one line: `No errors.` |
+| No connection | What was read stays, under the offline note. Decisions made are kept. `Import` and `Confirm` can't be pressed |
+| Someone without permission | Import is absent from Settings |
+| Import made before a restore | The report, and a line that says why there is no `Undo` |
+| Undone | `Import 1 is undone.`, what was left alone, and that the matches are still saved |
+
+**Different from the general rules, only here:**
+
+- The sheet is not a panel on the ground. It is the page.
+- Its header is `64px`, not `32px`, and it has lines between columns.
+- A whole column can be selected, in the fill a selected row has.
+- Three columns stay in place, not one.
+- Values may change in place with motion. *Registers and lists* keeps rows still, and *Settle motion tokens* changes values at `0ms`. An import is rare, and the change shows which column an answer touched.
+- With reduced motion a column's values change at once, with no fade.
+- Tab numbers are amber, because they count work left and not records.
+- A row may hold more than one amber `No match`, one for each value left to place.
+- `Confirm` is filled. In *Inbox* it stays outlined, because many proposals share that page. Here only one question is open.
+
+**Phones.** Import is web only. A phone says `Import is done on a computer`, shows how a running import is going, and lists past imports. Undo is on the web too.
+
+**Left out:** a source and Hum split view, a page per step, colour fills for changed cells, a confidence percentage, and column resizing.
 
 ### Done when
 

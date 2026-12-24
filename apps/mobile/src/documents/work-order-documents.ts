@@ -15,7 +15,7 @@ import {
   type WorkOrderDocumentsView,
 } from "@hum/session";
 import type { Answer } from "../auth/api.ts";
-import { documentCopy, groupTitles } from "./model.ts";
+import { documentCopy, groupTitles, sizeOnOneLine } from "./model.ts";
 import type { PhoneCopy } from "./phone-copies.ts";
 
 /**
@@ -158,7 +158,7 @@ function instructionRow(row: InstructionRow): ReadingRow {
     id: row.id,
     kind: "instruction",
     title: row.title,
-    detail: documentFileLine(row.open),
+    detail: sizeOnOneLine(documentFileLine(row.open)),
     open: row.open,
     safety: row.safety,
     muted: row.state.kind === "unapproved",
@@ -187,7 +187,7 @@ export function readingList(
         id: document.id,
         kind: "technical",
         title: document.title,
-        detail: documentProvenance(document, group.source),
+        detail: sizeOnOneLine(documentProvenance(document, group.source)),
         open: document.newest,
         safety: false,
         muted: false,

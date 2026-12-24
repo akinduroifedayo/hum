@@ -47,6 +47,7 @@ const DAY = "8c9d0e1f-2a3b-4c5d-8e6f-7a8b9c0d1e2f";
 const CREW_A = "a0e1f2a3-b4c5-4d6e-8f70-9c0d1e2f3a4b";
 const CREW_B = "a1e1f2a3-b4c5-4d6e-8f70-9c0d1e2f3a4b";
 const PRIYA = "0d9c8b7a-6f5e-4d3c-8b2a-1f0e9d8c7b6a";
+const MARCUS = "0d9c8b7a-6f5e-4d3c-8b2a-1f0e9d8c7b6b";
 const WEEK = "2026-12-07";
 const TZ = "America/Chicago";
 const WEEK_ID = "5a000000-0000-4000-8000-000000000001";
@@ -336,6 +337,10 @@ const view = (
     times: [worked],
     shifts,
     crews,
+    people: [
+      { id: PRIYA, name: "Priya Nair" },
+      { id: MARCUS, name: "Marcus Cole" },
+    ],
     ...over,
   });
 
@@ -565,6 +570,71 @@ describe("a locked week on the phone (#175)", () => {
       ],
     );
     assert.equal(v.changeCount, 8);
+  });
+
+  it("names the lead when nothing else changed, and only then", () => {
+    const wed = "Wed 9 · Day shift · Crew A";
+    const saved = (
+      from: string | null,
+      to: string | null,
+      day = "2026-12-09",
+    ) => {
+      const move = change(
+        C1,
+        A,
+        "2026-12-05T17:40:00.000Z",
+        "2026-12-09",
+        day,
+        "Lead is away",
+      );
+      const v = view({
+        rows: {
+          ...rows,
+          changes: [{ ...move, from_lead_id: from, to_lead_id: to }],
+        },
+      });
+      return v.changes.find((c) => c.id === C1)?.line;
+    };
+    assert.equal(
+      saved(PRIYA, MARCUS),
+      `${wed} · Priya Nair → ${wed} · Marcus Cole`,
+    );
+    assert.equal(
+      saved(null, MARCUS),
+      `${wed} · No lead → ${wed} · Marcus Cole`,
+    );
+    assert.equal(
+      saved(MARCUS, null),
+      `${wed} · Marcus Cole → ${wed} · No lead`,
+    );
+    assert.equal(
+      saved(F, PRIYA),
+      `${wed} → ${wed} · Priya Nair`,
+      "someone who has left the site has no name here",
+    );
+    assert.equal(
+      saved(PRIYA, MARCUS, "2026-12-10"),
+      `${wed} → Thu 10 · Day shift · Crew A`,
+    );
+    assert.equal(saved(PRIYA, PRIYA), `${wed} → ${wed}`);
+  });
+
+  it("names the lead of a move still on the device in the same way", () => {
+    const placed = { scheduled_day: "2026-12-09" };
+    const v = view({
+      pending: new Map([[D, { sync: "queued", reason: "Lead is away" }]]),
+      confirmedOrders: orders.map((o) =>
+        o.id === D ? { ...o, ...placed } : o,
+      ),
+      orders: orders.map((o) =>
+        o.id === D ? { ...o, ...placed, lead_id: MARCUS } : o,
+      ),
+    });
+    const wed = "Wed 9 · Day shift · Crew A";
+    assert.deepEqual(
+      v.changes.filter((c) => c.sync !== null).map((c) => c.line),
+      [`${wed} · No lead → ${wed} · Marcus Cole`],
+    );
   });
 
   it("puts a lock answer on top of the synced rows until the pull brings a newer one", () => {

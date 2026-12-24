@@ -16,7 +16,6 @@ const src = new URL("../src/", import.meta.url);
 const SEARCH = [
   ["labels/ScanScreen.tsx", "words.code"],
   ["people/PeopleScreen.tsx", "label"],
-  ["work-orders/WorkOrderList.tsx", 't("mobile.workQueue.find")'],
 ];
 
 /** Every text field's props, by name, as written in its JSX. */
@@ -96,6 +95,7 @@ describe("spelling in search fields (A4)", () => {
   for (const [file, label] of [
     ["audit/AuditTrailScreen.tsx", "words.search"],
     ["labels/PrintScreen.tsx", "words.findLabel"],
+    ["work-orders/WorkOrderList.tsx", 't("mobile.workQueue.find")'],
   ] as [string, string][])
     it(`is off through the shared search field: ${file}`, () => {
       const [find] = fields(file).filter((f) => named(f) === label);

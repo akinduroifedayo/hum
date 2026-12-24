@@ -192,7 +192,8 @@ export function RoutePage({
           {data.audit?.maySee ? (
             <ActivityLink
               label={activityTabLabel(activity)}
-              iconOnly={!ios}
+              // Beside two buttons its words would break theirs.
+              iconOnly={!ios || Boolean(skipTarget && open)}
               onPress={() => setReading(true)}
             />
           ) : null}
@@ -407,7 +408,7 @@ function RouteBody({
             label={routeCopy.lastOutcome}
             value={last.pill.label}
             lines={[lastLine]}
-            spoken={[routeCopy.lastOutcome, last.pill.label, last.detail]
+            spoken={[routeCopy.lastOutcome, last.pill.label, lastLine]
               .filter(Boolean)
               .join(", ")}
           />

@@ -239,19 +239,22 @@ function MeterRow({
           </HumText>
         ) : null}
       </HumText>
-      {[...plans.map((plan) => plan.text), row.forecast]
-        .filter((line) => line !== null)
-        .map((line) => (
-          <HumText
-            key={line}
-            type="body"
-            text={type.rowMeta}
-            tabular
-            color={colors.textSecondary}
-          >
-            {line}
-          </HumText>
-        ))}
+      {[
+        ...plans,
+        ...(row.forecast === null
+          ? []
+          : [{ id: "forecast", text: row.forecast }]),
+      ].map((line) => (
+        <HumText
+          key={line.id}
+          type="body"
+          text={type.rowMeta}
+          tabular
+          color={colors.textSecondary}
+        >
+          {line.text}
+        </HumText>
+      ))}
       {row.toCheck ? (
         <StatusLine
           size="row"
