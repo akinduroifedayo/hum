@@ -1179,23 +1179,29 @@ describe("a plan for overdue PMs", () => {
   /** The sheet with its rota there, and one of its parts as it is now. */
   async function planned() {
     const setup = { shifts: [DAY_SHIFT], crews: [CREW_A], people: [] };
+    const told: string[] = [];
     const props = {
       planning: {
         siteId: SITE,
         schedule: { setup: async () => ({ ok: true, value: setup }) },
-        onSaved: noop,
-        onRefused: noop,
+        onSaved: () => told.push("saved"),
+        onRefused: () => told.push("refused"),
       },
       ids: [uuid(1)],
       online: true,
       onChanged: noop,
-      onClose: noop,
+      onClose: () => told.push("closed"),
     };
     const page = form(RecoveryPlan, props);
     page.tree();
     await settle();
-    const part = (name: string) => {
+    /** The sheet as it stands now. */
+    const now = () => {
       page.update(props);
+      return page.tree();
+    };
+    const part = (name: string) => {
+      now();
       return mountPart(page, name);
     };
     one(part("Form").tree(), "DateField").props.onChange({
@@ -1204,10 +1210,15 @@ describe("a plan for overdue PMs", () => {
     one(part("Form").tree(), "Select").props.onChange({
       target: { value: DAY_SHIFT.id },
     });
-    return { page, part };
+    return { now, part, told };
   }
   const buttons = (part: Mounted) =>
     elements(part.tree()).filter((element) => element.type === "button");
+  /** What the sheet, or a part of it, says is wrong. */
+  const says = (tree: unknown) =>
+    elements(tree)
+      .filter(({ props }) => props.role === "alert")
+      .map(({ props }) => props.children);
 
   it("can't be changed or sent again while it is checked", async () => {
     const { part } = await planned();
@@ -1223,22 +1234,64 @@ describe("a plan for overdue PMs", () => {
   });
 
   it("asks for a missing reason under its field, and nowhere else", async () => {
-    const { page, part } = await planned();
+    const { now, part } = await planned();
     buttons(part("Actions"))[1]?.props.onClick();
     answer?.(review);
     await settle();
     buttons(part("Actions"))[1]?.props.onClick();
     assert.equal(sent.length, 1, "nothing is saved without it");
-    const says = (tree: unknown) =>
-      elements(tree)
-        .filter(({ props }) => props.role === "alert")
-        .map(({ props }) => props.children);
     const { reason_blank } = pmRecoveryNotices;
     assert.deepEqual(says(part("Review").tree()), [reason_blank]);
     const reason = one(part("Review").tree(), "textarea").props;
     assert.equal(reason["aria-invalid"], true);
     assert.match(reason["aria-describedby"], /pmc-recovery-reason-error/);
-    assert.deepEqual(says(page.tree()), []);
+    assert.deepEqual(says(now()), []);
+  });
+
+  it("keeps the plan and its reason when Hum doesn't answer, and sends the same again", async () => {
+    const { now, part, told } = await planned();
+    const { review_failed, save_unknown } = pmRecoveryNotices;
+    const next = () => buttons(part("Actions"))[1]?.props.onClick();
+    const body = (n: number) =>
+      String((sent[n]?.[1] as RequestInit | undefined)?.body);
+    const reply = async (of: unknown, status?: number) => {
+      answer?.(of, status);
+      await settle();
+      return says(now());
+    };
+    next();
+    assert.deepEqual(await reply(null, 502), [review_failed]);
+    const fields = part("Form").tree();
+    assert.equal(one(fields, "DateField").props.value, "2026-12-28");
+    assert.equal(one(fields, "Select").props.value, DAY_SHIFT.id);
+    next();
+    assert.equal(body(1), body(0));
+    assert.deepEqual(await reply(review), []);
+
+    const reason = () => one(part("Review").tree(), "textarea").props;
+    reason().onChange({ target: { value: "The line is down on Monday" } });
+    next();
+    assert.match(body(2), /The line is down on Monday/);
+    assert.deepEqual(await reply(null, 502), [save_unknown]);
+    // Nobody knows if it was saved, so it is checked before it is sent again.
+    next();
+    assert.equal(body(3), body(0));
+    assert.deepEqual(await reply(review), []);
+    assert.equal(reason().value, "The line is down on Monday");
+    next();
+    assert.equal(body(4), body(2));
+    assert.deepEqual(told, []);
+    await reply({ saved: 1 });
+    assert.deepEqual(told, ["saved", "closed"]);
+  });
+
+  it("closes and tells the page once the person may not plan", async () => {
+    const { part, told } = await planned();
+    buttons(part("Actions"))[1]?.props.onClick();
+    answer?.({ error: "role_refused" }, 403);
+    await settle();
+    assert.equal(sent.length, 1);
+    assert.deepEqual(told, ["closed", "refused"]);
   });
 });
 

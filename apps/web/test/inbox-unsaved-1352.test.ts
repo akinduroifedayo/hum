@@ -19,6 +19,7 @@ import {
 import {
   field,
   leave,
+  mountPart,
   open,
   pressed,
   problem,
@@ -858,32 +859,38 @@ describe("a request's choice Hum couldn't save", () => {
     ...over,
   });
 
-  /** Rejects the first request; the list read next holds `then`. */
-  const reject = async (error: string, then: SiteRequest[]) => {
-    let list = [asked(1), asked(2)];
-    const mounted = mount(TriagePage as Drawn["type"], {
-      api: {
-        list: async () => ({ ok: true, value: list }),
-        suggest: async () => ({ ok: true, value: null }),
-        decide: async () => {
-          list = then;
-          return { ok: false, error: { error } };
-        },
-      },
+  /** The triage page with its answers. */
+  const triage = (api: Props, notify: (text: string) => void = noop) =>
+    mount(TriagePage as Drawn["type"], {
+      api,
       siteId: SITE,
       siteName: "North plant",
       timeZone: "America/Chicago",
       orders: [],
       setting: null,
       assets: [],
-      places: [],
+      places: [
+        { id: "00000000-0000-4000-8000-0000000000b1", name: "Bottling hall" },
+      ],
       online: true,
       layout: "wide",
       filterRef: { current: null },
       drawer: { open: false, onOpen: noop, onClose: noop },
-      notify: noop,
+      notify,
       onDecided: noop,
       onOpenOrder: noop,
+    });
+
+  /** Rejects the first request; the list read next holds `then`. */
+  const reject = async (error: string, then: SiteRequest[]) => {
+    let list = [asked(1), asked(2)];
+    const mounted = triage({
+      list: async () => ({ ok: true, value: list }),
+      suggest: async () => ({ ok: true, value: null }),
+      decide: async () => {
+        list = then;
+        return { ok: false, error: { error } };
+      },
     });
     mounted.tree();
     await settle();
@@ -908,12 +915,92 @@ describe("a request's choice Hum couldn't save", () => {
     assert.ok(sheet.problem);
   });
 
+  /** Approves the first request as filled in here. Its sends get these answers in turn. */
+  const approving = async (...answers: unknown[]) => {
+    const sent: unknown[] = [];
+    const told: string[] = [];
+    const mounted = triage(
+      {
+        list: async () => {
+          told.push("list read");
+          return { ok: true, value: [asked(1), asked(2)] };
+        },
+        suggest: async () => ({ ok: true, value: null }),
+        decide: async (...what: unknown[]) => {
+          sent.push(what);
+          return answers.shift();
+        },
+      },
+      () => told.push("toast"),
+    );
+    mounted.tree();
+    await settle();
+    one(mounted.tree(), "RequestSheet").props.onPanel("approve");
+    const sheet = mountPart(mounted, "RequestSheet", { redraw: true });
+    type(sheet, triageCopy.title, "Belt 1: new roller");
+    type(sheet, triageCopy.workType, "inspection");
+    one(sheet.tree(), "RadioGroup").props.onChange("high");
+    told.length = 0;
+    return {
+      sent,
+      told,
+      panel: () => one(mounted.tree(), "RequestSheet").props.panel,
+      send: async () => {
+        send(sheet);
+        await settle();
+        await settle();
+      },
+      now: () => {
+        const tree = sheet.tree();
+        const [says] = elements(tree).filter((e) => e.props.role === "alert");
+        return [
+          field(tree, triageCopy.title).props.value,
+          field(tree, triageCopy.workType).props.value,
+          one(tree, "RadioGroup").props.value,
+          elements(says).find((e) => e.type === "p")?.props.children,
+        ];
+      },
+    };
+  };
+  const filled = ["Belt 1: new roller", "inspection", "high"];
+
+  it("keeps an approval as filled in, says why, and sends the same again", async () => {
+    const saved = {
+      request: asked(1, { state: "approved" }),
+      work_order: null,
+    };
+    const form = await approving(
+      { ok: false, error: { error: "no_connection" } },
+      { ok: true, value: saved },
+    );
+    await form.send();
+    assert.deepEqual(form.now(), [...filled, triageCopy.noConnection]);
+    assert.equal(form.panel(), "approve");
+    assert.deepEqual(form.told, []);
+    await form.send();
+    assert.equal(form.sent.length, 2);
+    assert.deepEqual(form.sent[1], form.sent[0]);
+    assert.equal(form.panel(), null);
+    assert.deepEqual(form.told, ["toast"]);
+  });
+
+  it("says so once the person's role no longer allows it, and keeps the approval as filled in", async () => {
+    const form = await approving({
+      ok: false,
+      error: { error: "role_refused" },
+    });
+    await form.send();
+    assert.deepEqual(form.now(), [...filled, triageCopy.roleChanged]);
+    assert.equal(form.panel(), "approve");
+    assert.deepEqual(form.told, ["list read"]);
+  });
+
   /** Rejects the first request and leaves its answer to `land`. */
   const rejectLate = async () => {
     const toasts: string[] = [];
     let answer: (answer: unknown) => void = noop;
-    const mounted = mount(TriagePage as Drawn["type"], {
-      api: {
+    const mounted = triage(
+      {
         list: async () => ({
           ok: true,
           value: [asked(1), asked(2), asked(3)],
@@ -924,23 +1011,8 @@ describe("a request's choice Hum couldn't save", () => {
             answer = done;
           }),
       },
-      siteId: SITE,
-      siteName: "North plant",
-      timeZone: "America/Chicago",
-      orders: [],
-      setting: null,
-      assets: [],
-      places: [
-        { id: "00000000-0000-4000-8000-0000000000b1", name: "Bottling hall" },
-      ],
-      online: true,
-      layout: "wide",
-      filterRef: { current: null },
-      drawer: { open: false, onOpen: noop, onClose: noop },
-      notify: (text: string) => toasts.push(text),
-      onDecided: noop,
-      onOpenOrder: noop,
-    });
+      (text: string) => toasts.push(text),
+    );
     mounted.tree();
     await settle();
     const sheet = () => one(mounted.tree(), "RequestSheet").props;
@@ -1146,6 +1218,19 @@ describe("a clash's form while its choice is sent (#1360)", () => {
     assert.equal(sent.length, 3);
     assert.deepEqual([sent[1], sent[2]], [sent[0], sent[0]]);
     assert.deepEqual([props().correcting, props().unsaved], [false, null]);
+  });
+
+  it("stays, unsaved and as typed, once the person's role no longer allows it", async () => {
+    const lost = { outcome: "refused", reason: "not_allowed" };
+    const { sent, props, sheet } = clash(lost);
+    props().setCorrecting(true);
+    type(sheet, name, "Pump Room 2");
+    send(sheet);
+    await settle();
+    assert.equal(sent.length, 1);
+    assert.equal(props().correcting, true);
+    assert.deepEqual(said(sheet.tree()), [copy.failed]);
+    assert.equal(field(sheet.tree(), name).props.value, "Pump Room 2");
   });
 
   it("closes on Escape before that", () => {
