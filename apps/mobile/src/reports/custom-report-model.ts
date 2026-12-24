@@ -143,6 +143,8 @@ export type Picture =
       kind: "plot";
       /** Drawn as lines over its dates, not as bars. */
       line: boolean;
+      /** Its places are dates, so its rows read newest first. */
+      dated?: boolean;
       /** Null is all the chart counts, so its rows are its series. */
       places: (string | null)[];
       /** The last place's dates include the day the figures were read. */
@@ -248,6 +250,7 @@ function drawnPlot(
   return {
     kind: "plot",
     line,
+    dated: line || drawing.places.some(({ period }) => period),
     places: drawing.places.map((place) =>
       placeText(place, options?.view !== "stacked_bar"),
     ),
@@ -612,7 +615,7 @@ export function plotRates({ series }: PlotPicture): {
 
 /** Each place's figures in words, with the length of each bar. */
 export function plotRows(plot: PlotPicture): PlotRow[] {
-  const { line, places, unfinished, series } = plot;
+  const { line, dated = line, places, unfinished, series } = plot;
   const { zero, rates } = plotRates(plot);
   const markOf = (
     { key, label: name, before, color, values, texts }: PlotSeries,
@@ -650,7 +653,7 @@ export function plotRows(plot: PlotPicture): PlotRow[] {
           },
         ],
   );
-  return line ? rows.reverse() : rows;
+  return dated ? rows.reverse() : rows;
 }
 
 /** One summary row, with a figure for each of its columns and measures. */

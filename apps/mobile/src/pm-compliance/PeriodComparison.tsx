@@ -15,12 +15,13 @@ import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { InfoRow, Section } from "../asset-types/ui";
 import { LineChart } from "../charts/LineChart";
+import { NothingRow } from "../reports/ReportParts";
 import {
   comparisonChangeText,
   comparisonCopy,
   comparisonCountsText,
 } from "./comparison-copy.ts";
-import { datesText, dayText, rateText } from "./copy.ts";
+import { complianceCopy, datesText, dayText, rateText } from "./copy.ts";
 import { periodDates, soFar } from "./history-copy.ts";
 import { PeriodFigures } from "./PeriodFigures";
 
@@ -77,12 +78,16 @@ export function PeriodComparison({
       {rows.length > 1
         ? both.map((series) => (
             <Section key={series} title={comparisonCopy.byDate[series]}>
-              <TrendFigures
-                points={rows.map((row) => row[series])}
-                today={value.range.today}
-                picked={picked}
-                onOpen={onOpen}
-              />
+              {rows.some((row) => row[series].rate !== null) ? (
+                <TrendFigures
+                  points={rows.map((row) => row[series])}
+                  today={value.range.today}
+                  picked={picked}
+                  onOpen={onOpen}
+                />
+              ) : (
+                <NothingRow text={complianceCopy.nothingDue} />
+              )}
             </Section>
           ))
         : null}
@@ -145,8 +150,8 @@ function TrendLines({
       <LineChart
         label={comparisonCopy.title}
         names={comparisonCopy}
-        days={rows.map(({ current }, at) =>
-          when(dayText(current.period.from, false), at),
+        days={rows.map(({ current: { period } }, at) =>
+          when(dayText(at === end ? period.to : period.from, false), at),
         )}
         current={rows.map(({ current }) => current.rate)}
         previous={rows.map(({ previous }) => previous.rate)}

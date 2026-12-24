@@ -34,18 +34,14 @@ import {
   pmRecoveryPlanCopy as words,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import DateTimePicker, {
-  DateTimePickerAndroid,
-} from "@react-native-community/datetimepicker";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
 import { FormSheet, OptionSheet, SecondaryAction } from "../asset-types/ui";
+import { DateField } from "../auth/DateField";
 import { ChoiceField, Field, FieldGroup, Note } from "../auth/ui";
 import { Icon } from "../shell/icons";
 import { HumText, useShell } from "../shell/ui";
 import { ReasonField } from "../work-orders/WeekLockSheets";
-import { dayText } from "./copy.ts";
-import { calendarDay } from "./model.ts";
 
 export interface RecoveryPlanning {
   api: PmRecoveryPlanApi;
@@ -188,10 +184,9 @@ function PlanForm({
   schedule: PmRecoveryNames;
   timeZone: string;
 }) {
-  const { platform } = useShell();
-  const [picking, setPicking] = useState<
-    "lead" | "crew" | "day" | "shift" | null
-  >(null);
+  const [picking, setPicking] = useState<"lead" | "crew" | "shift" | null>(
+    null,
+  );
   const { form } = state;
   const shifts = pmRecoveryShifts(form, schedule.shifts);
   const options = {
@@ -221,11 +216,6 @@ function PlanForm({
   };
   const shown = (field: keyof typeof options, none: string) =>
     options[field].find((option) => option.id === chosen[field])?.label ?? none;
-  const pickDay = (date: Date) =>
-    planner.edit(withPmRecoveryDay(form, calendarDay(date), schedule));
-  const day = new Date(
-    `${form.day || siteToday(new Date(), timeZone)}T12:00:00`,
-  );
   const pick = (id: string) => {
     if (picking === "lead") planner.edit({ ...form, lead: choiceOf(id) });
     if (picking === "crew")
@@ -246,28 +236,16 @@ function PlanForm({
           value={shown("crew", words.unlisted)}
           onPress={() => setPicking("crew")}
         />
-        <ChoiceField
+        <DateField
           label={words.day}
-          value={form.day ? dayText(form.day) : words.keep}
-          onPress={() => {
-            if (platform === "android")
-              DateTimePickerAndroid.open({
-                mode: "date",
-                value: day,
-                onValueChange: (_, date) => pickDay(date),
-              });
-            else setPicking((was) => (was === "day" ? null : "day"));
-          }}
+          value={form.day}
+          empty={words.keep}
+          today={siteToday(new Date(), timeZone)}
+          onChange={(day) =>
+            planner.edit(withPmRecoveryDay(form, day, schedule))
+          }
         />
       </FieldGroup>
-      {platform === "ios" && picking === "day" ? (
-        <DateTimePicker
-          mode="date"
-          display="inline"
-          value={day}
-          onValueChange={(_, date) => pickDay(date)}
-        />
-      ) : null}
       {form.day === "" ? null : (
         <>
           {shifts.length === 0 ? (
@@ -296,7 +274,7 @@ function PlanForm({
           />
         </>
       )}
-      {picking && picking !== "day" ? (
+      {picking ? (
         <OptionSheet
           title={words[picking]}
           options={options[picking]}
