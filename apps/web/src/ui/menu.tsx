@@ -95,13 +95,34 @@ export const markMotion = (panel: Element | null) => {
   panel?.toggleAttribute("data-instant", byKeyboard);
 };
 
+// i18n-ignore: Tailwind classes, not words
+const DIALOG_LAYER =
+  "pointer-events-none fixed inset-0 m-0 size-full overflow-visible border-0 bg-transparent p-0 text-inherit *:pointer-events-auto";
+
 /**
  * Hum's dialogs are native `<dialog>`s in the top layer, where a panel in
  * `document.body` would sit underneath, inert. A trigger inside one portals
- * its panel into the dialog instead.
+ * its panel into the dialog instead: into a manual popover the size of the
+ * window, so a small dialog cuts no panel off at its own edge.
  */
-export const dialogAround = (trigger: Element | null | undefined) =>
-  trigger?.closest("dialog") ?? undefined;
+export const dialogAround = (trigger: Element | null | undefined) => {
+  const dialog = trigger?.closest("dialog");
+  if (!dialog) return undefined;
+  let layer = dialog.querySelector<HTMLElement>(":scope > [data-panels]");
+  if (!layer) {
+    layer = document.createElement("div");
+    layer.dataset.panels = "";
+    layer.className = DIALOG_LAYER;
+    layer.popover = "manual";
+    dialog.append(layer);
+  }
+  // A dialog that was shut and opened again is above its old layer.
+  if (!layer.hasChildNodes()) {
+    layer.hidePopover();
+    layer.showPopover();
+  }
+  return layer;
+};
 
 /**
  * A trigger in a region drawn in the other theme (the document page's dark

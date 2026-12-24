@@ -12,14 +12,18 @@ import { cx } from "./cx.ts";
 
 /**
  * Single-select segmented control (`Details | Activity`, `US | Metric`,
- * `Unlocked | Locked`), in Hum's look (DESIGN.md › Inputs & Segmented
- * Controls; it replaced `.hum-segmented`):
- *   track    recessed tray fill, 1px hairline, 2px padding, 2px gap,
- *            `--radius-md`, 30px tall overall (design lead's #881 target)
- *   segment  12px across, `--radius-sm`, Geist 13px / 600, tabular figures
- *     selected    raised thumb (sheet in light, elevated fill with its
- *                 hairline in dark), `--shadow-sheet`, `--text-primary`
- *     unselected  transparent, `--text-secondary`; hover lifts the text
+ * `Unlocked | Locked`), in Hum's look (DESIGN.md › Forms and fields):
+ *   track    `--bg-elevated` with a 1px line, 2px padding, 2px gap,
+ *            `--radius-md`; 32px tall in a toolbar, 36px in a form
+ *            (`isField`), 44px under a finger
+ *   segment  12px across, `--radius-sm`, body type, tabular figures
+ *     selected    `--bg-sheet` with its own `--border-control` outline,
+ *                 600 in `--text-primary`
+ *     unselected  transparent, 500 in `--text-secondary`; hover lifts it
+ *
+ * A segment keeps the width of its 600 text, so none moves when the choice
+ * does: `data-text` sets that width without drawing. Contents that aren't
+ * plain words stay 600 either way.
  *
  * The thumb is React Aria's SelectionIndicator: it moves by the `translate`
  * property only, on `motion-thumb` timing (`--duration-morph`,
@@ -35,19 +39,20 @@ import { cx } from "./cx.ts";
 // i18n-ignore: Tailwind classes, not words
 const styles = {
   navigation: [
-    "h-auto gap-6 rounded-none border-0 bg-transparent p-0 max-[960px]:gap-4 max-[381px]:gap-3",
-    "[&>button]:rounded-none [&>button]:p-0 [&>button]:text-base max-[960px]:[&>button]:text-sm max-[381px]:[&>button]:text-[13px]",
-    "[&_.motion-thumb]:top-auto [&_.motion-thumb]:h-0.5 [&_.motion-thumb]:rounded-[1px] [&_.motion-thumb]:bg-text-primary [&_.motion-thumb]:shadow-none",
+    "h-auto pointer-coarse:h-auto gap-6 rounded-none border-0 bg-transparent p-0 max-[960px]:gap-4 max-[381px]:gap-3",
+    "[&>button]:rounded-none [&>button]:p-0 [&>button]:text-base [&>button]:font-semibold max-[960px]:[&>button]:text-sm max-[381px]:[&>button]:text-[13px]",
+    "[&_.motion-thumb]:top-auto [&_.motion-thumb]:h-0.5 [&_.motion-thumb]:rounded-[1px] [&_.motion-thumb]:border-0 [&_.motion-thumb]:bg-text-primary",
   ].join(" "),
   track: [
-    "relative m-0 box-border inline-flex h-7.5 max-w-full min-w-0 items-stretch gap-0.5 p-0.5",
+    "relative m-0 box-border inline-flex h-8 max-w-full min-w-0 items-stretch gap-0.5 p-0.5",
     "rounded-md border border-solid border-hairline bg-segmented-control-background",
-    "data-disabled:cursor-not-allowed",
+    "pointer-coarse:h-11 data-disabled:cursor-not-allowed",
   ].join(" "),
+  field: "h-(--height-input)",
 
   segment: [
     "relative m-0 box-border inline-flex min-w-0 items-center justify-center px-3 py-0 whitespace-nowrap",
-    "rounded-sm border-0 bg-transparent font-sans text-body font-semibold text-text-secondary tabular-nums",
+    "rounded-sm border-0 bg-transparent font-sans text-body text-text-secondary tabular-nums",
     "cursor-pointer select-none outline-none",
     "ui-hover:text-text-primary data-selected:text-text-primary",
     "ui-press:shadow-[inset_0_0_0_999px_var(--border-hairline)]",
@@ -56,12 +61,17 @@ const styles = {
   ].join(" "),
 
   thumb: [
-    "pointer-events-none absolute inset-0 rounded-sm bg-segmented-control-selected-background shadow-sheet",
+    "pointer-events-none absolute inset-0 box-border rounded-sm border border-solid border-control bg-segmented-control-selected-background",
     "motion-thumb",
   ].join(" "),
 
+  words: "font-medium data-selected:font-semibold",
+  other: "font-semibold",
   label: "relative min-w-0 truncate",
   fitLabel: "relative min-w-0 whitespace-normal [overflow-wrap:anywhere]",
+  // The width of the words at 600, whichever segment is chosen.
+  width:
+    "after:invisible after:block after:h-0 after:overflow-hidden after:font-semibold after:content-[attr(data-text)]",
 } as const;
 
 export interface SegmentedControlProps
@@ -73,10 +83,13 @@ export interface SegmentedControlProps
   className?: string;
   ref?: Ref<HTMLDivElement>;
   presentation?: "navigation" | "segments";
+  /** A field in a form: as tall as the fields beside it. */
+  isField?: boolean;
 }
 
 export function SegmentedControl({
   presentation = "segments",
+  isField = false,
   className,
   children,
   ref,
@@ -90,6 +103,7 @@ export function SegmentedControl({
       {...props}
       className={cx(
         styles.track,
+        isField && styles.field,
         presentation === "navigation" && styles.navigation,
         className,
       )}
@@ -114,14 +128,26 @@ export function SegmentedControlItem({
   ref,
   ...props
 }: SegmentedControlItemProps) {
+  const words = typeof children === "string" ? children : undefined;
   return (
     <AriaToggleButton
       ref={ref}
       {...props}
-      className={cx(styles.segment, fitLabel && "px-2", className)}
+      className={cx(
+        styles.segment,
+        words ? styles.words : styles.other,
+        fitLabel && "px-2",
+        className,
+      )}
     >
       <SelectionIndicator className={styles.thumb} />
-      <span className={fitLabel ? styles.fitLabel : styles.label}>
+      <span
+        data-text={words}
+        className={cx(
+          fitLabel ? styles.fitLabel : styles.label,
+          words && styles.width,
+        )}
+      >
         {children}
       </span>
     </AriaToggleButton>

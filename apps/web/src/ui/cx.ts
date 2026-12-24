@@ -12,6 +12,7 @@ import { extendTailwindMerge } from "tailwind-merge";
 const TEXT_STEPS = [
   "body",
   "row-title",
+  "label",
   "title-section",
   "meta",
   "pill",

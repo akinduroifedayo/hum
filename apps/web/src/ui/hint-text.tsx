@@ -15,10 +15,9 @@ import { Glyph } from "./glyph.tsx";
  * `slot="description"` joins the control's `aria-describedby`; FieldError
  * shows when the field is invalid and joins it too.
  *
- * Hum's look (DESIGN.md › Field labels (web)): both 12px / 17px; help in
- * `--text-muted`, error in `--signal-redline`, error first, then help. An
- * error line leads with the 14px `alert` icon (shipped `.at-error-icon`: 6px
- * gap, the icon 1px down on the 17px line).
+ * Hum's look (DESIGN.md › Forms and fields): both `12.5/18`; help in
+ * `--text-muted`, error in `--signal-redline-text`, error first, then help.
+ * An error line leads with the 14px `alert` icon, 6px before its words.
  */
 export interface HintTextProps extends AriaTextProps {
   children: ReactNode;
@@ -29,7 +28,7 @@ export interface HintTextProps extends AriaTextProps {
 /** HintText's classes. A field's error line reuses the invalid look. */
 export function hintTextClassName(isInvalid: boolean, className?: string) {
   return cx(
-    "m-0 font-sans text-help text-text-tertiary",
+    "m-0 font-sans text-meta text-text-tertiary",
     isInvalid && "flex items-start gap-1.5 text-text-error-primary",
     className,
   );
@@ -39,7 +38,7 @@ export function hintTextClassName(isInvalid: boolean, className?: string) {
 function ErrorWords({ children }: { children: ReactNode }) {
   return (
     <>
-      <Glyph id="alert" size={14} className="mt-px" />
+      <Glyph id="alert" size={14} className="mt-0.5" />
       <span className="min-w-0">{children}</span>
     </>
   );
@@ -85,5 +84,23 @@ export function FieldErrorText({
         return <ErrorWords>{words}</ErrorWords>;
       }}
     </AriaFieldError>
+  );
+}
+
+/**
+ * The same error line for a part that finds its own fault (nothing chosen, a
+ * date half typed) and points at the line by `id`.
+ */
+export function FieldProblem({
+  id,
+  children,
+}: {
+  id: string;
+  children: ReactNode;
+}) {
+  return (
+    <p id={id} role="alert" className={hintTextClassName(true)}>
+      <ErrorWords>{children}</ErrorWords>
+    </p>
   );
 }
