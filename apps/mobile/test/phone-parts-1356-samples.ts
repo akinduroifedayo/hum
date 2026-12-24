@@ -193,7 +193,7 @@ export const opens =
     }
     return drawn;
   };
-const onStock = (over: Props = {}, ...steps: Step[]) =>
+export const onStock = (over: Props = {}, ...steps: Step[]) =>
   opens("StockScreen", "StockScreen", stock(over), ...steps);
 
 /** Types into the field with this label, alone or before its unit. */
@@ -371,7 +371,7 @@ const targets = (
   part: kept,
   api: service({ updateStockTargets: save }),
 });
-const rooms = {
+export const rooms = {
   listStorerooms: ok({
     storerooms: [
       {

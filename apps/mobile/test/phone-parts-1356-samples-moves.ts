@@ -327,7 +327,11 @@ const vendor = (n: number, name: string, over: Props = {}) => ({
 });
 const good = (value: unknown) => async () => ({ ok: true, value });
 const bad = (error: string) => async () => ({ ok: false, error: { error } });
-const onVendors = (over: Props = {}, props: Props = {}, ...steps: Step[]) =>
+export const onVendors = (
+  over: Props = {},
+  props: Props = {},
+  ...steps: Step[]
+) =>
   opens(
     "VendorOffers",
     "VendorOffers",
@@ -464,7 +468,7 @@ const access = (api: Props, over: Props = {}) => ({
   onSignedOut: press,
   ...over,
 });
-const onAsset = (
+export const onAsset = (
   api: Props = {},
   over: Props = {},
   props: Props = {},
@@ -669,9 +673,14 @@ const four = [
     variance: "-4.0000",
   }),
 ];
-const kit = part(5, "Mechanical seal", [room(1, "Main store", [bin(7, 2)])], {
-  tracks_serial_spares: true,
-});
+export const kit = part(
+  5,
+  "Mechanical seal",
+  [room(1, "Main store", [bin(7, 2)])],
+  {
+    tracks_serial_spares: true,
+  },
+);
 const moves = (over: Props = {}) => ({
   detail: ok({ returns: [brought] }),
   list: ok({ issues: four }),
@@ -689,7 +698,7 @@ const moves = (over: Props = {}) => ({
   queue: () => false,
   ...over,
 });
-const job = {
+export const job = {
   id: id("9", 1),
   code: "WO-2041",
   assetName: pump.name,
@@ -972,7 +981,11 @@ const spares = [
   }),
   spare(14, "MS-0011", { inspection_pending: true }),
 ];
-const onSpares = (api: Props = {}, props: Props = {}, ...steps: Step[]) =>
+export const onSpares = (
+  api: Props = {},
+  props: Props = {},
+  ...steps: Step[]
+) =>
   opens(
     "SerialSpares",
     "PhoneSerialSpares",
