@@ -112,18 +112,11 @@
   color: var(--text-secondary);
 }
 .rov-select {
-  position: relative;
   display: inline-flex;
   min-width: 0;
 }
-.rov-select select {
-  appearance: none;
-  width: 100%;
-  padding-inline-end: 32px;
-  text-overflow: ellipsis;
-}
 @media not all and (pointer: coarse) {
-  .rov-filters .rov-select > select {
+  .rov-select .hum-input {
     height: 32px;
     min-height: 32px;
   }
@@ -133,14 +126,6 @@
   .rov-filters > .rov-text {
     min-height: 44px;
   }
-}
-.rov-select svg {
-  position: absolute;
-  inset-inline-end: 10px;
-  top: 50%;
-  translate: 0 -50%;
-  color: var(--text-secondary);
-  pointer-events: none;
 }
 
 .rov-stats {
@@ -636,8 +621,8 @@ button.rov-title::after {
     height: 44px;
     padding-inline: 8px;
   }
-  .rov-select select,
-  .rov-filters .rov-select > select {
+  .rov-fields button.hum-input,
+  .rov-select .hum-input {
     height: 44px;
     font-size: 16px;
   }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
-import { describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 import {
   type HomeFilters,
   type HomeWidget,
@@ -39,6 +39,7 @@ import {
 } from "../src/reports/builder/builder-edits.ts";
 import { newCalculation } from "../src/reports/builder/formula-edits.ts";
 import { createFormulaLibrary } from "../src/reports/builder/formula-library.ts";
+import { choices, deep, unmountAll } from "./drive-component.ts";
 
 const src = new URL("../src/", import.meta.url);
 registerHooks({
@@ -607,6 +608,8 @@ const buttonNamed = (html: string, words: string) =>
     ?.find((button) => button.replace(/<[^>]*>/g, "").trim() === words) ?? "";
 const isOff = (button: string) => /<button[^>]* disabled=""/.test(button);
 
+afterEach(unmountAll);
+
 describe("the widget panel", () => {
   const mine = { ...newCalculation("My count"), id: uuid(40), revision: 1 };
   const library = () =>
@@ -614,30 +617,30 @@ describe("the widget panel", () => {
       list: async () => ({ ok: true, value: [mine] }),
       save: async () => ({ ok: false, error: { error: "no_connection" } }),
     });
-  const panel = (
+  const given = (
     start: WidgetStart,
     mayFollow = true,
     formulas = library(),
   ) => {
     const { author } = open(server(), start);
-    return renderToStaticMarkup(
-      createElement(HomeWidgetEditor, {
-        author,
-        now: author.current(),
-        records: {
-          current: () => ({ state: "loading" }),
-          load: () => {},
-          subscribe: () => () => {},
-        },
-        formulas,
-        timeZone: "America/Chicago",
-        mayFollow,
-        onClose: () => {},
-        onSaved: () => {},
-        onRemoved: () => {},
-      }),
-    );
+    return {
+      author,
+      now: author.current(),
+      records: {
+        current: () => ({ state: "loading" }),
+        load: () => {},
+        subscribe: () => () => {},
+      },
+      formulas,
+      timeZone: "America/Chicago",
+      mayFollow,
+      onClose: () => {},
+      onSaved: () => {},
+      onRemoved: () => {},
+    };
   };
+  const panel = (...start: Parameters<typeof given>) =>
+    renderToStaticMarkup(createElement(HomeWidgetEditor, given(...start)));
 
   it("offers the builder's chart settings, without a report's connections", () => {
     const html = panel(newHomeWidget(uuid(1)));
@@ -658,9 +661,13 @@ describe("the widget panel", () => {
       calculation: newCalculation("Open jobs"),
     });
     assert.ok(chart);
-    const html = panel({ ...newHomeWidget(uuid(1)), chart }, true, formulas);
-    assert.match(html, /Start from a formula/);
-    assert.ok(html.includes(`value="personal:${mine.id}"`));
+    const start = { ...newHomeWidget(uuid(1)), chart };
+    const html = panel(start, true, formulas);
+    const offered = choices(
+      deep(HomeWidgetEditor, given(start, true, formulas)),
+      "Start from a formula",
+    );
+    assert.ok(offered.some(({ value }) => value === `personal:${mine.id}`));
     assert.equal(isOff(buttonNamed(html, "Save to my formulas")), false);
   });
 

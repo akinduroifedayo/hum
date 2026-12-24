@@ -255,7 +255,7 @@ describe("the forms on the shared fields", () => {
   const having = (rule: RegExp) =>
     screens.filter(({ text }) => rule.test(text)).map(({ name }) => name);
 
-  it("leave a browser's own list only where the next pages move it", () => {
+  it("leave a browser's own list only in the settings, which move next", () => {
     assert.deepEqual(having(/<select\b/).filter(moved), []);
   });
 
@@ -272,7 +272,7 @@ describe("the forms on the shared fields", () => {
       .flatMap(({ name, text }) =>
         [...text.matchAll(/<(?:p|span|div)\s[^>]*?hum-field-error[^>]*>/g)]
           .map(([tag]) => tag)
-          .filter((tag) => !/role="alert"|aria-live=/.test(tag))
+          .filter((tag) => !/role=(\{[^}]*)?"alert"|aria-live=/.test(tag))
           .map((tag) => `${name}: ${tag.replace(/\s+/g, " ")}`),
       );
     assert.deepEqual(
@@ -328,9 +328,9 @@ describe("the forms on the shared fields", () => {
   });
 });
 
-/** Screens moved so far. Settings are #1361. */
+/** Every screen but the settings, which are #1361, and the colour sample. */
 function moved(name: string): boolean {
-  return !/^(ai|audit|conflicts|labour|mail-service|notifications|people|priority|reports|requests|schedule|sites)\/|^work-orders\/(ChecklistSection|CloseOut|TimeCategoryControl|WorkOrderDialogs)|^(PurchaseApprovalSettings|TokensSample)/.test(
+  return !/^(ai|labour|mail-service|notifications|people|priority|schedule|sites)\/|^(PurchaseApprovalSettings|TokensSample)/.test(
     name,
   );
 }

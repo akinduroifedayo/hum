@@ -10,9 +10,14 @@ import {
   type SitePerson,
 } from "@hum/session";
 import { useCallback, useId, useState } from "react";
+import { flushSync } from "react-dom";
+import { Select } from "@/select.tsx";
 import { usePmRead } from "../../pms/usePms.ts";
 import { createReportBuilderApi } from "../../report-builder-api.ts";
 import { createReportLibraryApi } from "../../report-library-api.ts";
+import { focusFirstWrong } from "../../shell/field-check.ts";
+import { useLeftCheck } from "../../shell/useLeftCheck.ts";
+import { useSender } from "../../shell/useSender.ts";
 import {
   ActionNotice,
   AddPerson,
@@ -58,6 +63,14 @@ export function OrganizeReport({
   const action = useLibraryAction(onSignedOut);
   const read = readTags(text);
   const problem = "problem" in read ? read.problem : null;
+  const { error, leave } = useLeftCheck(
+    problem === "too_many"
+      ? t("web.report-library.tags.tooMany")
+      : problem === "too_long"
+        ? t("web.report-library.tags.tooLong")
+        : null,
+  );
+  const { sending, sends } = useSender(action.busy);
   const locked = !online || action.busy;
   return (
     <div className="rl-stack">
@@ -65,8 +78,14 @@ export function OrganizeReport({
         className="rl-form"
         onSubmit={(event) => {
           event.preventDefault();
-          if (locked || !("tags" in read)) return;
+          if (locked) return;
+          if (!("tags" in read)) {
+            flushSync(leave);
+            focusFirstWrong(event.currentTarget);
+            return;
+          }
           const { tags } = read;
+          sends(event.currentTarget);
           void action.run(
             () => library.change(siteId, report.report_id, { tags }),
             () => {
@@ -84,27 +103,27 @@ export function OrganizeReport({
             id={id}
             className="hum-input"
             value={text}
-            aria-invalid={problem !== null || undefined}
+            disabled={action.busy}
+            aria-invalid={error ? true : undefined}
             aria-describedby={`${id}-help`}
             onChange={(event) => setText(event.target.value)}
+            onBlur={leave}
           />
           <button
             type="submit"
             className="hum-btn hum-btn--secondary"
-            disabled={locked || problem !== null}
+            disabled={locked}
+            aria-busy={sending || undefined}
           >
             {t("web.report-library.tags.save")}
           </button>
         </div>
         <p
           id={`${id}-help`}
-          className={problem ? "rl-notice is-failed" : "rl-help"}
+          className={error ? "hum-field-error" : "rl-help"}
+          role={error ? "alert" : undefined}
         >
-          {problem === "too_many"
-            ? t("web.report-library.tags.tooMany")
-            : problem === "too_long"
-              ? t("web.report-library.tags.tooLong")
-              : t("web.report-library.tags.help")}
+          {error ?? t("web.report-library.tags.help")}
         </p>
       </form>
       <ActionNotice action={action} />
@@ -137,6 +156,7 @@ function MoveReport({
   const [target, setTarget] = useState(current);
   const [choices, setChoices] = useState<ReportRightsChoice[]>([]);
   const action = useLibraryAction(onSignedOut);
+  const { sending, sends } = useSender(action.busy);
   const locked = !online || action.busy;
   const asks = report.access === "owner" && target !== "";
   const rights = usePmRead(
@@ -216,7 +236,9 @@ function MoveReport({
               locked ||
               (asks && shared && (!rights.saved || rights.failed !== null))
             }
-            onClick={() =>
+            aria-busy={sending || undefined}
+            onClick={(event) => {
+              sends(event.currentTarget);
               void action.run(
                 () =>
                   library.change(siteId, report.report_id, {
@@ -226,8 +248,8 @@ function MoveReport({
                   onChanged();
                   return t("web.report-library.folder.moved");
                 },
-              )
-            }
+              );
+            }}
           >
             {t("web.report-library.folder.move")}
           </button>
@@ -275,7 +297,7 @@ export function FolderRights({
                 </small>
               </span>
               {blocked ? null : (
-                <select
+                <Select
                   className="hum-input"
                   aria-label={t("web.report-library.folder.accessFor", {
                     name,
@@ -311,7 +333,7 @@ export function FolderRights({
                   <option value="none">
                     {t("web.report-library.folder.removeOwn")}
                   </option>
-                </select>
+                </Select>
               )}
             </li>
           );
@@ -400,6 +422,7 @@ export function ManageFolders({
         label={t("web.report-library.folder.new")}
         submit={t("web.report-library.folder.create")}
         max={MAX_REPORT_NAME}
+        busy={action.busy}
         disabled={locked}
         taken={taken}
         onSubmit={(name, clear) =>
@@ -427,6 +450,7 @@ export function ManageFolders({
         <Choice
           label={t("web.report-library.folder.manage")}
           value={folder?.id ?? ""}
+          disabled={action.busy}
           onChange={setChosen}
         >
           <option value="">{t("web.report-library.folder.choose")}</option>
@@ -445,6 +469,7 @@ export function ManageFolders({
             submit={t("web.report-library.renameSave")}
             initial={folder.name}
             max={MAX_REPORT_NAME}
+            busy={action.busy}
             disabled={locked}
             taken={(name) => taken(name, folder.id)}
             onSubmit={(name) =>
@@ -560,11 +585,13 @@ function FolderPeople({
                 personId,
                 ...shared.map(({ person_id }) => person_id),
               ])}
+              busy={action.busy}
               disabled={locked}
-              onAdd={(person) =>
+              onAdd={(person, clear) =>
                 void action.run(
                   () => library.share(siteId, folder.id, person),
                   (now) => {
+                    clear();
                     read.put(now);
                     onChanged();
                     return t("web.report-library.folder.shareChanged");

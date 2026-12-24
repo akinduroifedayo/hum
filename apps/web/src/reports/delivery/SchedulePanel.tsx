@@ -19,10 +19,13 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
+import { Select } from "@/select.tsx";
+import { TimeField } from "@/time-field.tsx";
 import { momentText } from "../../audit-model.ts";
 import { onChoice } from "../../segments.ts";
 import { Icon } from "../../shell/Icon.tsx";
 import { SectionLoadFailed, SkeletonLines } from "../../shell/States.tsx";
+import { useLeftCheck } from "../../shell/useLeftCheck.ts";
 import { statesCopy } from "../../states-copy.ts";
 import type { DeliverableReport } from "./delivery-session.ts";
 import {
@@ -165,6 +168,26 @@ function ScheduleEditor({
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => title.current?.focus(), []);
   const { problems } = readScheduleForm(form);
+  const busy = state.busy !== null;
+  const day = useLeftCheck(
+    problems.includes("day")
+      ? t("web.report-delivery.schedule.dayProblem")
+      : null,
+  );
+  const time = useLeftCheck(
+    problems.includes("time")
+      ? t("web.report-delivery.schedule.timeProblem")
+      : null,
+  );
+  const recipients = useLeftCheck(
+    problems.includes("recipients")
+      ? t("web.report-delivery.schedule.noRecipients")
+      : problems.includes("too_many")
+        ? t("web.report-delivery.schedule.tooMany", {
+            max: MAX_REPORT_RECIPIENTS,
+          })
+        : null,
+  );
   const preview = currentPreview(state);
   const known = new Set(state.people.map(({ person_id }) => person_id));
   const lost = form.recipients.filter((each) => !known.has(each));
@@ -189,6 +212,7 @@ function ScheduleEditor({
         </span>
         <SegmentedControl
           aria-labelledby={`${id}-cadence`}
+          isDisabled={busy}
           selectedKeys={[form.cadence]}
           onSelectionChange={onChoice<ScheduleForm["cadence"]>((cadence) =>
             session.change({ cadence }),
@@ -211,9 +235,10 @@ function ScheduleEditor({
             <label className="hum-label" htmlFor={`${id}-weekday`}>
               {t("web.report-delivery.schedule.weekday")}
             </label>
-            <select
+            <Select
               id={`${id}-weekday`}
               className="hum-input"
+              disabled={busy}
               value={form.weekday}
               onChange={(event) => {
                 const weekday = WEEKDAYS.find(
@@ -227,7 +252,7 @@ function ScheduleEditor({
                   {weekdayName(weekday)}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         ) : null}
         {form.cadence === "monthly" ? (
@@ -240,14 +265,22 @@ function ScheduleEditor({
               className="hum-input"
               inputMode="numeric"
               autoComplete="off"
+              disabled={busy}
               value={form.day}
-              aria-invalid={problems.includes("day") || undefined}
-              aria-describedby={`${id}-day-help`}
+              aria-invalid={day.error !== null || undefined}
+              aria-describedby={
+                day.error ? `${id}-day-error ${id}-day-help` : `${id}-day-help`
+              }
               onChange={(event) => session.change({ day: event.target.value })}
+              onBlur={day.leave}
             />
-            {problems.includes("day") ? (
-              <p className="hum-field-error">
-                {t("web.report-delivery.schedule.dayProblem")}
+            {day.error ? (
+              <p
+                id={`${id}-day-error`}
+                className="hum-field-error"
+                role="alert"
+              >
+                {day.error}
               </p>
             ) : null}
             <p id={`${id}-day-help`} className="hum-field-help">
@@ -259,18 +292,22 @@ function ScheduleEditor({
           <label className="hum-label" htmlFor={`${id}-time`}>
             {t("web.report-delivery.schedule.time")}
           </label>
-          <input
+          <TimeField
             id={`${id}-time`}
-            type="time"
-            className="hum-input"
+            disabled={busy}
             value={form.time}
-            aria-invalid={problems.includes("time") || undefined}
-            aria-describedby={`${id}-time-help`}
+            aria-invalid={time.error !== null || undefined}
+            aria-describedby={
+              time.error
+                ? `${id}-time-error ${id}-time-help`
+                : `${id}-time-help`
+            }
             onChange={(event) => session.change({ time: event.target.value })}
+            onBlur={time.leave}
           />
-          {problems.includes("time") ? (
-            <p className="hum-field-error">
-              {t("web.report-delivery.schedule.timeProblem")}
+          {time.error ? (
+            <p id={`${id}-time-error`} className="hum-field-error" role="alert">
+              {time.error}
             </p>
           ) : null}
           <p id={`${id}-time-help`} className="hum-field-help">
@@ -281,19 +318,11 @@ function ScheduleEditor({
       <CheckboxGroup
         label={t("web.report-delivery.schedule.recipients")}
         value={[...form.recipients]}
+        isDisabled={busy}
         onChange={(recipients) => session.change({ recipients })}
-        isInvalid={
-          problems.includes("recipients") || problems.includes("too_many")
-        }
-        errorMessage={
-          problems.includes("recipients")
-            ? t("web.report-delivery.schedule.noRecipients")
-            : problems.includes("too_many")
-              ? t("web.report-delivery.schedule.tooMany", {
-                  max: MAX_REPORT_RECIPIENTS,
-                })
-              : undefined
-        }
+        onBlur={recipients.leave}
+        isInvalid={recipients.error !== null}
+        errorMessage={recipients.error ?? undefined}
         hint={t("web.report-delivery.schedule.recipientsHelp")}
       >
         {state.people.map(({ person_id, name }) => (
@@ -309,6 +338,7 @@ function ScheduleEditor({
       </CheckboxGroup>
       <Checkbox
         isSelected={form.aiSummary}
+        isDisabled={busy}
         onChange={(aiSummary) => session.change({ aiSummary })}
         hint={t("web.report-delivery.schedule.summaryHelp")}
       >
@@ -348,7 +378,8 @@ function ScheduleEditor({
         <button
           type="button"
           className="hum-btn hum-btn--secondary"
-          disabled={!online || state.busy !== null || problems.length > 0}
+          disabled={!online || busy || problems.length > 0}
+          aria-busy={state.busy === "preview" || undefined}
           onClick={() => void session.preview()}
         >
           {t("web.report-delivery.schedule.preview")}
@@ -356,7 +387,8 @@ function ScheduleEditor({
         <button
           type="button"
           className="hum-btn hum-btn--primary"
-          disabled={!online || state.busy !== null || !canSaveSchedule(state)}
+          disabled={!online || busy || !canSaveSchedule(state)}
+          aria-busy={state.busy === "save" || undefined}
           onClick={() => void session.save()}
         >
           {t("web.report-delivery.schedule.save")}
