@@ -901,7 +901,7 @@ function RequestItem({
           text={{ ...type.rowMeta, fontWeight: "600" }}
           color={colors.textPrimary}
         >
-          {t("mobile.requests.mine.unread")}
+          {t("mobile.requests.mine.newUpdate")}
         </HumText>
       ) : null}
     </HomeRow>

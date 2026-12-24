@@ -167,7 +167,7 @@ function listScreen(
         title: t("mobile.requests.mine.title"),
         empty: t("mobile.requests.mine.empty"),
         thisLabel: t("mobile.requests.mine.thisLabel"),
-        unread: t("mobile.requests.mine.unread"),
+        unread: t("mobile.requests.mine.newUpdate"),
         state: {
           sent: t("mobile.requests.mine.sent"),
           approved: t("mobile.requests.mine.approved"),

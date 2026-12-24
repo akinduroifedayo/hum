@@ -4164,7 +4164,7 @@ export const mobile = {
   "mobile.requests.mine.title": "My requests",
   "mobile.requests.mine.empty": "Your sent requests appear here.",
   "mobile.requests.mine.thisLabel": "This label",
-  "mobile.requests.mine.unread": "New update",
+  "mobile.requests.mine.newUpdate": "New update",
   "mobile.requests.mine.filterLabel": "Requests to show",
   "mobile.requests.mine.filterAll": "All",
   "mobile.requests.mine.filterUnread": "Unread · {count}",

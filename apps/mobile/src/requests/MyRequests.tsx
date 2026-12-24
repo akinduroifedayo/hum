@@ -57,7 +57,7 @@ const words = {
   title: t("mobile.requests.mine.title"),
   empty: t("mobile.requests.mine.empty"),
   thisLabel: t("mobile.requests.mine.thisLabel"),
-  unread: t("mobile.requests.mine.unread"),
+  unread: t("mobile.requests.mine.newUpdate"),
   labelPaused: t("mobile.requests.mine.labelPaused"),
   labelRefused: t("mobile.requests.mine.labelRefused"),
   edit: t("mobile.requests.mine.edit"),

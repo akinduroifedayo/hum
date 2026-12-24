@@ -376,7 +376,7 @@ export interface RoleTodayInput {
 const words = {
   myRequests: t("mobile.requests.mine.title"),
   firstUse: t("mobile.requests.mine.empty"),
-  unread: t("mobile.requests.mine.unread"),
+  unread: t("mobile.requests.mine.newUpdate"),
   linkedStatus: (status: string) =>
     t("mobile.requests.mine.linkedStatus", { status }),
   state: {
