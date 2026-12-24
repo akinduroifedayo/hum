@@ -205,8 +205,6 @@
 .person-page .person-head {
   flex-wrap: wrap;
   gap: 12px;
-  padding-bottom: 18px;
-  border-bottom: 1px solid var(--border-hairline);
 }
 .person-head .person-head-text {
   min-width: min(180px, 100%);
@@ -289,17 +287,6 @@
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.035em;
 }
-.purchase-live .purchase-queue .purchase-row {
-  padding-block: 14px;
-  padding-inline-end: 12px;
-  gap: 6px;
-}
-.purchase-row .parts-result-name,
-.parts-result-btn .parts-result-name {
-  font-weight: 600;
-  line-height: 1.35;
-  letter-spacing: -0.01em;
-}
 .purchase-filter .audit-chip {
   border-radius: 8px;
 }
@@ -313,14 +300,6 @@
 .cost-ledger-head h2 {
   font: 620 16px / 1.35 var(--font-sans);
   color: var(--text-primary);
-}
-.purchase-detail .purchase-facts section {
-  border-top: 1px solid var(--border-hairline);
-  padding-top: 15px;
-}
-.purchase-facts .purchase-term-row {
-  padding-block: 10px;
-  align-items: baseline;
 }
 .purchase-facts dd,
 .parts-bin-table .is-num,
@@ -369,7 +348,6 @@
 }
 .parts-detail-body .parts-metric-value {
   letter-spacing: -0.028em;
-  font-variant-numeric: tabular-nums;
 }
 .parts-detail-body .parts-documents-section {
   padding-top: 18px;
@@ -578,16 +556,12 @@
 .dlog-body .audit-foot {
   font-variant-numeric: tabular-nums;
 }
-.audit-body .audit-day th {
-  padding-block: 9px;
-}
 .audit-body .audit-row .audit-when {
   white-space: nowrap;
 }
 @media (min-width: 1100px) {
   .audit-body .audit-day th {
     position: sticky;
-    top: 0;
     z-index: 1;
     background: var(--bg-tray);
   }
@@ -1002,9 +976,6 @@
   .loc-content-row:is(:hover, :focus-within)
   :is(.asset-col-type, .register-path, .loc-col-code .quick-trigger) {
   color: var(--text-primary);
-}
-.asset-register .loc-content-row:is(:hover, :focus-within) .loc-open {
-  color: var(--tab-current-fg);
 }
 .people-role-matrix table {
   border-spacing: 0;

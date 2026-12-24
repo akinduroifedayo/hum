@@ -23,7 +23,7 @@
   flex-direction: column;
   min-width: 0;
   border-right: 1px solid var(--border-hairline);
-  background: var(--bg-ground);
+  background: var(--bg-sheet);
 }
 
 .parts-list-head {
@@ -109,18 +109,20 @@
 
 .parts-result-item {
   position: relative;
-  margin: var(--space-unit) var(--space-sm);
+  border-bottom: 1px solid var(--border-hairline);
 }
 
+/* Parts and Purchases, 56px: a type icon, the name and its figure, then the
+   facts on one line. The selected fill runs edge to edge. */
 .parts-result-btn {
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-md);
+  box-sizing: border-box;
   width: 100%;
-  min-height: 60px;
-  padding: var(--space-md);
-  border-radius: var(--radius-md);
+  min-height: 56px;
+  padding: var(--space-sm) var(--space-lg);
   border: 0;
   background: transparent;
   color: var(--text-primary);
@@ -136,12 +138,8 @@
 .parts-result-btn:active {
   background: var(--nav-press-bg);
 }
-
 .parts-result-btn[aria-current="true"] {
   background: var(--signal-focus-bg);
-}
-.parts-result-btn[aria-current="true"] .parts-result-name {
-  font-weight: 700;
 }
 
 .parts-result-btn:focus-visible {
@@ -150,25 +148,77 @@
   box-shadow: none;
 }
 
+.parts-result-btn > .shell-icon {
+  flex: none;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  padding: var(--space-sm);
+  border-radius: var(--radius-md);
+  background: var(--bg-ground);
+  color: var(--text-secondary);
+}
+.parts-result-btn[aria-current="true"] > .shell-icon {
+  background: var(--bg-sheet);
+}
+
 .parts-result-main {
+  flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
 }
 
 .parts-result-name {
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.parts-result-btn[aria-current="true"] .parts-result-name {
   font-weight: 600;
-  overflow-wrap: anywhere;
 }
 
 .parts-result-meta {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-sm);
-  font-size: var(--type-meta-size);
   color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.parts-result-meta > * {
+  flex-shrink: 0;
+}
+/* Whole or not at all: a fact that doesn't fit its line wraps out of sight. */
+.parts-result-meta > :is(.parts-result-bin, .purchase-item) {
+  display: flex;
+  flex-shrink: 1;
+  flex-wrap: wrap;
+  min-width: 0;
+  height: 18px;
+  overflow: hidden;
+}
+.parts-result-bin::before {
+  height: 100%;
+  content: "";
+}
+.purchase-item > span {
+  white-space: pre;
+}
+/* Only a part's name may end in dots. The row opens to all of it. */
+.purchase-item > :first-child {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.parts-result-meta :is(.parts-stock-id, .wo-code, .part-vendors-number) {
+  font-family: var(--font-mono);
+  font-size: 12px;
 }
 
 .parts-scope-badge {
@@ -187,23 +237,21 @@
 }
 .parts-result-avail {
   display: grid;
-  gap: 2px;
-  max-width: 42%;
-  overflow-wrap: anywhere;
   flex-shrink: 0;
-  text-align: right;
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 13px;
-  font-weight: 600;
   color: var(--text-primary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 20px;
+  text-align: right;
+  white-space: nowrap;
 }
 
-.parts-result-avail > span:last-child {
-  font-family: var(--font-sans);
+.parts-result-main ~ .parts-result-avail > span:last-child {
+  color: var(--text-secondary);
   font-size: var(--type-meta-size);
   font-weight: 400;
-  color: var(--text-secondary);
+  line-height: 18px;
 }
 .parts-result-avail[data-empty],
 .parts-metric[data-empty] .parts-metric-value {
@@ -211,7 +259,8 @@
 }
 
 .parts-skeleton-row {
-  height: 60px;
+  box-sizing: border-box;
+  height: 56px;
   padding: var(--space-md) var(--space-lg);
   border-bottom: 1px solid var(--border-hairline);
   display: flex;
@@ -256,7 +305,6 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  background: var(--bg-sheet);
 }
 
 .parts-detail-back {
@@ -370,9 +418,6 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-sm);
-  padding-top: var(--space-lg);
-  border-top: 1px solid var(--border-hairline);
-  margin-block: 0;
 }
 .parts-detail-pane .part-issues > :is(h3, p) {
   margin: 0;
@@ -458,12 +503,13 @@
 }
 
 .parts-metric-value {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
+  font-family: var(--font-sans);
   font-size: 22px;
+  font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
   font-weight: 600;
   color: var(--text-primary);
+  word-spacing: normal;
 }
 
 .parts-bins-head {
@@ -506,7 +552,6 @@
 .parts-bin-table th.is-num,
 .parts-bin-table td.is-num {
   text-align: right;
-  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -524,6 +569,7 @@
 }
 .parts-bin-table td:nth-child(2):not(.is-num) {
   font-family: var(--font-mono);
+  white-space: nowrap;
 }
 .parts-bin-table td:nth-child(5).is-num {
   font-weight: 600;
@@ -1004,10 +1050,9 @@
 
 .parts-page.is-counting {
   grid-template-columns: minmax(0, 1fr);
-  background: var(--bg-sheet);
 }
 .is-counting .parts-list-pane {
-  background: var(--bg-sheet);
+  background: transparent;
   border: 0;
 }
 .is-counting.has-selected .parts-list-pane,
@@ -1041,7 +1086,14 @@
 .count-register {
   overflow: auto;
   min-height: 0;
-  flex: 1;
+  flex: 0 1 auto;
+  margin: 0 var(--space-lg) var(--space-lg);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet);
+  background: var(--bg-sheet);
+}
+.count-register tbody tr:last-child td {
+  border-bottom: 0;
 }
 .count-register table {
   border-spacing: 0;
@@ -1129,6 +1181,12 @@
   .count-register :is(th, td) {
     padding: var(--space-md) var(--space-sm);
   }
+  .count-register :is(th, td):first-child {
+    padding-left: var(--space-lg);
+  }
+  .count-register :is(th, td):last-child {
+    padding-right: var(--space-lg);
+  }
   .count-link {
     min-height: 44px;
   }
@@ -1162,28 +1220,160 @@
   gap: 6px;
   font-weight: 550;
 }
-.parts-totals-section .parts-metric-value {
-  font: 650 25px / 1.25 var(--font-sans);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.04em;
-}
 .parts-totals-section .parts-metric:first-child .shell-icon {
   color: var(--tab-current-fg);
 }
 .stock-share + .parts-totals-grid .parts-metric:nth-child(3) .shell-icon {
   color: var(--signal-amber-text);
 }
-.shell .parts-result-btn[aria-current="true"] {
-  background: var(--signal-focus-bg);
-  border-color: transparent;
+
+.parts-detail-pane,
+.parts-detail-pane .state-long-wait {
+  background: var(--bg-ground);
 }
-.parts-result-btn[aria-current="true"] .parts-result-name {
-  color: var(--tab-current-fg);
+.parts-detail-body > section {
+  background: var(--bg-sheet);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet);
 }
-.shell .parts-result-btn {
-  padding-block: 13px;
-  border-radius: 9px;
+.parts-detail-body > section > :is(.stock-location-head, .parts-bins-head, h3),
+.parts-documents-section .doc-section-head {
+  align-content: center;
+  border-bottom: 1px solid var(--border-hairline);
+  box-sizing: border-box;
+  margin: calc(-1 * var(--space-lg)) calc(-1 * var(--space-lg)) 0;
+  min-height: 48px;
+  padding: var(--space-sm) var(--space-lg);
 }
-.shell .parts-result-meta {
-  row-gap: 4px;
+/* Rows start right under the line; anything else keeps a gap. */
+.parts-detail-body
+  > section:not(.part-issues)
+  > :is(.stock-location-head, .parts-bins-head, h3):not(
+    :has(+ :is(.parts-bin-table-wrap, .serial-spare-row))
+  ),
+.parts-documents-section .doc-section-head:not(:has(+ .doc-rows)) {
+  margin-bottom: var(--space-md);
+}
+.parts-detail-body > section :is(h3, .doc-section-head h2) {
+  color: var(--text-primary);
+  font: 600 14px / 20px var(--font-sans);
+  text-transform: none;
+}
+.parts-detail-pane .parts-detail-body {
+  gap: var(--space-lg);
+}
+.parts-detail-pane .parts-detail-body > section {
+  margin: 0;
+  padding: var(--space-lg);
+}
+.parts-detail-body > section > :is(.parts-totals-grid, .parts-bin-table-wrap) {
+  border: 0;
+  border-radius: 0;
+}
+.parts-detail-body > section > .parts-bin-table-wrap {
+  margin-inline: calc(-1 * var(--space-lg));
+}
+.parts-detail-body > section > .parts-bin-table-wrap:last-child {
+  margin-bottom: calc(-1 * var(--space-lg));
+}
+.parts-detail-body .parts-bin-table :is(th, td):first-child {
+  padding-left: var(--space-lg);
+}
+.parts-detail-body .parts-bin-table :is(th, td):last-child {
+  padding-right: var(--space-lg);
+}
+.parts-documents-section .doc-section-head + .doc-rows {
+  border-top: 0;
+}
+.parts-documents-section .doc-section {
+  border-top: 0;
+  padding-block: 0;
+}
+.parts-documents-section .doc-rows > :last-child {
+  border-bottom: 0;
+}
+/* Nothing matches, nothing yet: one quiet line and one action. */
+.parts-list-pane .parts-empty-state h2 {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 20px;
+}
+@media (pointer: fine) {
+  .parts-list-pane .parts-availability button {
+    min-height: 26px;
+  }
+}
+.parts-list-pane .parts-scope-badge {
+  padding: 0;
+  border: 0;
+  font-size: inherit;
+  font-weight: 400;
+}
+.parts-result-unit {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+@media (min-width: 1024px) {
+  /* Where the list starts. A width the person dragged is --list-width. */
+  .parts-page:not(.is-counting) {
+    grid-template-columns: 300px minmax(0, 1fr);
+  }
+}
+@media (min-width: 1200px) {
+  .parts-page:not(.is-counting) {
+    grid-template-columns: var(--list-width, 300px) 0 minmax(0, 1fr);
+  }
+}
+@media (min-width: 1280px) {
+  .parts-page:not(.is-counting) {
+    grid-template-columns: var(--list-width, 340px) 0 minmax(0, 1fr);
+  }
+}
+@media (min-width: 1440px) {
+  .parts-page:not(.is-counting) {
+    grid-template-columns: var(--list-width, 376px) 0 minmax(0, 1fr);
+  }
+}
+@media (min-width: 768px) {
+  .count-register tbody td {
+    box-sizing: border-box;
+    height: 56px;
+    padding-block: var(--space-unit);
+    line-height: 18px;
+  }
+  .count-register .count-link {
+    font-weight: 500;
+    line-height: 20px;
+  }
+  .count-register .count-meta {
+    font-size: 12.5px;
+  }
+  .count-register .count-code {
+    font-size: 12px;
+  }
+  .parts-bin-table > tbody > tr > td:not([colspan="6"]) {
+    padding-block: var(--space-unit);
+  }
+  .parts-bin-table td:nth-child(2):not(.is-num) {
+    font-size: 12px;
+  }
+}
+@media (min-width: 768px) and (pointer: fine) {
+  .count-register .count-link {
+    min-height: 20px;
+  }
+}
+@media (max-width: 767px) {
+  /* A bin's code is read whole. */
+  .count-register .count-code {
+    white-space: nowrap;
+  }
+  .count-register :is(th, td):first-child {
+    width: 72px;
+  }
+}
+.count-register .count-room {
+  width: 140px;
+  white-space: nowrap;
 }

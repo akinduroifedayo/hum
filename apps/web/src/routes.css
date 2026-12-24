@@ -70,9 +70,6 @@ p.route-none {
   flex-shrink: 0;
   gap: var(--space-sm);
 }
-.route-filter-toggle {
-  display: none;
-}
 .route-also-on {
   margin-left: auto;
   color: var(--text-secondary);
@@ -123,7 +120,6 @@ p.route-none {
 .route-count {
   margin-left: var(--space-unit);
   color: var(--text-muted);
-  font-family: var(--font-mono);
   font-size: var(--type-meta-size);
   font-weight: 400;
 }
@@ -294,7 +290,6 @@ p.route-none {
   flex-shrink: 0;
   width: 20px;
   color: var(--text-secondary);
-  font-family: var(--font-mono);
 }
 .route-stop-text {
   display: grid;
@@ -694,14 +689,6 @@ p.route-none {
   .pm-list-actions > .hum-btn,
   .route-actions > .hum-btn {
     flex: 1;
-    min-height: 44px;
-  }
-  .route-filter-toggle {
-    display: inline-flex;
-    min-height: 44px;
-  }
-  .pm-list-tools > .pm-filter:not(.is-open) {
-    display: none;
   }
   .route-wide {
     display: none;
@@ -782,5 +769,98 @@ p.route-none {
   }
   .route-none {
     flex-wrap: wrap;
+  }
+}
+
+.pm-sheet .route-plate {
+  background: var(--bg-sheet);
+  border-color: var(--border-hairline);
+  border-radius: var(--radius-sheet);
+}
+/* A count, a time or a reading is Geist with level digits. Codes stay mono. */
+.route-count,
+.route-stop-number {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  word-spacing: normal;
+}
+@media (min-width: 768px) {
+  .pm-table .pm-row:not(.route-row) :is(.pm-row-title, .pm-row-notes),
+  .pm-table .route-name {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  @media (max-width: 999px) {
+    /* The name has the first line to itself; the code and the interval share
+       the second. */
+    .pm-table .pm-row:not(.route-row) .pm-row-open {
+      flex-wrap: wrap;
+    }
+    .pm-table
+      .pm-row:not(.route-row)
+      .pm-row-open
+      > :is(.pm-row-title, .pm-row-notes) {
+      flex: 0 0 100%;
+      width: auto;
+    }
+    .pm-table .pm-row:not(.route-row) .pm-row-notes {
+      white-space: normal;
+    }
+    .pm-table .pm-row:not(.route-row) .pm-row-open > .pm-row-interval-line {
+      flex: 1 1 0;
+      width: auto;
+      min-width: 0;
+    }
+    .pm-table .pm-row:not(.route-row) > td {
+      padding-block: 5px;
+    }
+    .pm-table .route-second > .route-narrow {
+      display: inline;
+    }
+  }
+  @media (min-width: 1000px) {
+    /* Beside the name each note shows whole or wraps out of sight. */
+    .pm-table .pm-row:not(.route-row) .pm-row-notes {
+      display: flex;
+      flex-wrap: wrap;
+      height: 18px;
+    }
+    .pm-table .pm-row:not(.route-row) .pm-row-notes::before {
+      height: 100%;
+      content: "";
+    }
+    .pm-table .pm-row-notes > span {
+      white-space: pre;
+    }
+    .pm-table .pm-row:not(.route-row) .pm-row-schedule {
+      flex-wrap: nowrap;
+    }
+  }
+  .pm-table .route-row > td {
+    height: 56px;
+    padding-block: var(--space-unit);
+  }
+  .pm-table .route-row .pm-row-open {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: stretch;
+    gap: 0;
+  }
+  .pm-table .route-name-line {
+    flex-wrap: nowrap;
+  }
+  .route-name-line > .hum-tag-id {
+    flex-shrink: 0;
+  }
+  .pm-table .route-row :is(.route-second, .pm-row-notes, .route-outcome > *) {
+    font-size: 12.5px;
+    line-height: 18px;
+  }
+  .pm-table .route-row :is(.pm-row-due > p, .route-outcome) {
+    gap: 0;
+    margin: 0;
   }
 }

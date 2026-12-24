@@ -29,9 +29,6 @@ export const peopleCopy = {
   noMatches: (query: string) =>
     t("web.people-copy.peopleCopy.noMatches", { query }),
   noFilterMatches: t("web.people-copy.peopleCopy.noFilterMatches"),
-  searchScope: (site: string) =>
-    t("web.people-copy.peopleCopy.searchScope", { site }),
-  resetSearch: t("web.people-copy.peopleCopy.resetSearch"),
   clearFilters: t("web.people-copy.peopleCopy.clearFilters"),
   openPeopleTray: t("web.people-copy.peopleCopy.openPeopleTray"),
   closePeopleTray: t("web.people-copy.peopleCopy.closePeopleTray"),

@@ -119,3 +119,14 @@
     display: block;
   }
 }
+
+@media (min-width: 768px) {
+  .part-vendors-row .part-vendors-number {
+    font-family: var(--font-sans);
+  }
+  @container (width >= 48rem) {
+    .part-vendors-row > :is(th, td):not(:first-child) {
+      text-align: right;
+    }
+  }
+}

@@ -31,6 +31,7 @@ export const web = {
   "web.sidebar.resize": "Resize list. Arrow keys adjust width, Enter resets.",
   "web.pms.fold": "Collapse asset groups",
   "web.pms.unfold": "Expand asset groups",
+  "web.pms.search": "Search PMs",
   "web.sidebar.find": "Find an action",
   "web.sidebar.shortcuts": "Quick access",
   "web.settings.find": "Find a setting",
@@ -142,6 +143,9 @@ export const web = {
     "Enter a positive whole quantity that fits the offer.",
   "web.purchases.invalidJobUnits":
     "Enter whole job units within the requested quantity.",
+  "web.purchases.loadFailed": "Couldn’t load purchases",
+  "web.purchases.moreFailed": "Couldn’t load more purchases.",
+  "web.purchases.recordFailed": "This purchase didn’t load.",
   "web.documents-copy.words.partFile": "Part · {name} · {file}",
   "web.comments.photo": "Comment photo",
   "web.comments.uploading": "Uploading",

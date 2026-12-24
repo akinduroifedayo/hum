@@ -71,23 +71,19 @@
   line-height: 16px;
   overflow-wrap: anywhere;
 }
-.at-chip.is-mono {
-  color: var(--text-primary);
-  font-family: var(--font-mono);
-  font-weight: 600;
+/* Quiet criticality: a level, or that none is set, is never a warning. */
+.at-chip.is-mono,
+.at-chip.is-amber {
+  min-height: 18px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: 400 13px / 18px var(--font-sans);
 }
 .at-chip.is-amber {
   gap: 4px;
   white-space: nowrap;
-  background: transparent;
-  color: var(--signal-amber-text);
-  font-weight: 500;
-  min-height: 18px;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  font-size: 13px;
-  line-height: 18px;
 }
 .at-chip-note {
   color: var(--text-muted);

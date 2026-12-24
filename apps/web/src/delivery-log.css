@@ -9,7 +9,6 @@
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
-  background: var(--bg-sheet);
 }
 .shell.is-narrow .dlog-page {
   grid-column: 1;
@@ -408,4 +407,43 @@
   .dlog-row {
     animation: none;
   }
+}
+
+.dlog-page,
+.dlog-page .state-long-wait {
+  background: var(--bg-ground);
+}
+.dlog-page .audit-ledger {
+  background: var(--bg-sheet);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet);
+  border-collapse: separate;
+  border-spacing: 0;
+}
+/* Audit trail and delivery log. A collapsed table can't round its corners, so
+   the row line moves from the row to its cells. */
+.audit-ledger tbody > .dlog-row > td {
+  border-top: 1px solid var(--border-hairline);
+}
+.dlog-page .audit-ledger :is(th, td):first-child {
+  padding-left: var(--space-lg);
+}
+.dlog-page .audit-ledger :is(th, td):last-child {
+  padding-right: var(--space-lg);
+}
+/* This head counts padding in its width, so the wider first cell needs 8px. */
+.audit-ledger .dlog-col-when {
+  width: 72px;
+}
+.dlog-page .audit-foot {
+  border-top: 0;
+}
+/* A count, a time or a reading is Geist with level digits. Codes stay mono. */
+.dlog-count,
+.dlog-match,
+.dlog-when,
+.dlog-tried {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  word-spacing: normal;
 }

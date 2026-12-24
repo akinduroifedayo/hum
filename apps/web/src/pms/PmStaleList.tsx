@@ -39,6 +39,7 @@ function StaleRow({
         <button
           type="button"
           className="pm-row-open"
+          title={pm.title}
           onClick={() => onOpenPm(pm.id)}
         >
           <span className="pm-row-title">{pm.title}</span>

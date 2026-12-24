@@ -105,6 +105,13 @@ describe("tick boxes are the copied Checkbox part (#881)", () => {
     assert.match(choice, /isIndeterminate=/);
   });
 
+  it("keeps the hidden input in its own row (#1353)", () => {
+    // Without a positioned row the browser scrolls the whole page to the
+    // hidden input when a box far down a long list takes focus.
+    const part = readFileSync(join(src, "ui/checkbox.tsx"), "utf8");
+    assert.match(part, /"group\/checkbox relative /);
+  });
+
   it("removes the screen rules that drew or sized the native box", () => {
     const gone: [string, RegExp][] = [
       ["labour/labour-settings.css", /\.tsp-row input\[type="checkbox"\]/],

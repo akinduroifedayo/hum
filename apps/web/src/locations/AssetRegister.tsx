@@ -1,4 +1,5 @@
 import { t } from "@hum/i18n/web";
+import { t as part } from "@hum/i18n/web-ui";
 import { type AssetRow, assetStateLabels, assetStates } from "@hum/session";
 import { useMemo, useState } from "react";
 import { Empty, EmptyContent, EmptyTitle } from "@/empty.tsx";
@@ -28,9 +29,13 @@ import {
   SelectAllLabels,
 } from "../labels/LabelChoice.tsx";
 import type { NodeId } from "../locations-model.ts";
+import { useFolded } from "../shell/FilterFold.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { AssetRowView, TablePager, tablePageSize } from "./AssetPage.tsx";
 import type { Assets } from "./useAssets.ts";
+
+/** Narrower than this, the state filters and the sort become two menus. */
+const chipsWidth = 785;
 
 export function AssetRegister({
   initial,
@@ -60,6 +65,7 @@ export function AssetRegister({
   );
   const [page, setPage] = useState(initial?.page ?? 0);
   const [focused, setFocused] = useState(initial?.assetId);
+  const [head, compact] = useFolded(chipsWidth);
   const { rows, counts } = useMemo(
     () =>
       assetRegister(assets.tree, assets.rows, location, query, filter, sort),
@@ -78,10 +84,6 @@ export function AssetRegister({
   const focusAt = Math.max(
     0,
     visible.findIndex((row) => row.id === focused),
-  );
-  const mostOpen = rows.reduce(
-    (max, row) => Math.max(max, row.open_work_count ?? 0),
-    1,
   );
   const hasWorkCounts = assets.rows.some(
     (row) => row.open_work_count !== undefined,
@@ -103,7 +105,6 @@ export function AssetRegister({
     setFilter(id);
     setPage(0);
   };
-  const selected = filters.find(([id]) => id === filter)?.[1];
   const sortBy = (column: RegisterColumn) => {
     setSort({
       column,
@@ -165,156 +166,160 @@ export function AssetRegister({
     );
   };
   const title = t("web.assets.register");
+  const noMatches = (
+    <Empty>
+      <EmptyTitle>{t("web.assets.empty")}</EmptyTitle>
+      <EmptyContent>
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          onClick={() => {
+            setFilter("all");
+            setPage(0);
+            onClear();
+          }}
+        >
+          {t("web.assets.reset")}
+        </button>
+      </EmptyContent>
+    </Empty>
+  );
+
   return (
     <section className="asset-register" aria-label={title}>
-      <div className="register-head">
+      <div className="register-head" ref={head}>
         {location ? <h2 className="hum-type-title-section">{title}</h2> : null}
-        <div className="register-filters">
-          {filters.map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={filter === id}
-              onClick={() => apply(filter === id ? "all" : id)}
+        {compact ? (
+          <div className="register-compact">
+            <ChipMenu
+              name={t("web.assets.filter")}
+              label={`${t("web.activity.filter")}${filter === "all" ? "" : " · 1"}`}
+              active={filter !== "all"}
+              onClear={() => apply("all")}
+              choice="single"
             >
-              {id === "readings" ? <Icon id="warning" size={14} /> : null}
-              {label}
-              <span>{counts[id]}</span>
-            </button>
-          ))}
-        </div>
-        <div className="register-compact">
-          <ChipMenu
-            name={t("web.assets.filter")}
-            label={`${selected} · ${counts[filter]}`}
-            active={filter !== "all"}
-            onClear={() => apply("all")}
-            choice="single"
-          >
-            <ChipMenuRows selected={[filter]}>
-              {filters.map(([id, label]) => (
-                <MenuOption
-                  key={id}
-                  id={id}
-                  label={label}
-                  count={counts[id]}
-                  onPick={() => apply(id)}
-                />
-              ))}
-            </ChipMenuRows>
-          </ChipMenu>
-          <ChipMenu
-            name={t("web.assets.sort")}
-            label={columns[sort.column]}
-            active={false}
-            onClear={() => sortBy("code")}
-            choice="single"
-          >
-            <ChipMenuRows selected={[sort.column]}>
-              {(Object.keys(columns) as RegisterColumn[])
-                .filter((col) => col !== "open_work_count" || hasWorkCounts)
-                .map((col) => (
+              <ChipMenuRows selected={[filter]}>
+                {filters.map(([id, label]) => (
                   <MenuOption
-                    key={col}
-                    id={col}
-                    label={columns[col]}
-                    onPick={() => sortBy(col)}
+                    key={id}
+                    id={id}
+                    label={label}
+                    count={counts[id]}
+                    onPick={() => apply(id)}
                   />
                 ))}
-            </ChipMenuRows>
-          </ChipMenu>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            aria-label={
-              sort.descending
-                ? t("web.assets.sortAscending")
-                : t("web.assets.sortDescending")
-            }
-            onClick={() => sortBy(sort.column)}
-          >
-            <Icon id={sort.descending ? "arrow-down" : "arrow-up"} size={16} />
-          </button>
-        </div>
+              </ChipMenuRows>
+            </ChipMenu>
+            <ChipMenu
+              name={t("web.assets.sort")}
+              label={part("web-ui.gallery.overlays.sort")}
+              active={false}
+              onClear={() => sortBy("code")}
+              choice="single"
+            >
+              <ChipMenuRows selected={[sort.column]}>
+                {(Object.keys(columns) as RegisterColumn[])
+                  .filter((col) => col !== "open_work_count" || hasWorkCounts)
+                  .map((col) => (
+                    <MenuOption
+                      key={col}
+                      id={col}
+                      label={columns[col]}
+                      onPick={() => sortBy(col)}
+                    />
+                  ))}
+              </ChipMenuRows>
+            </ChipMenu>
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              aria-label={
+                sort.descending
+                  ? t("web.assets.sortAscending")
+                  : t("web.assets.sortDescending")
+              }
+              onClick={() => sortBy(sort.column)}
+            >
+              <Icon
+                id={sort.descending ? "arrow-down" : "arrow-up"}
+                size={16}
+              />
+            </button>
+          </div>
+        ) : (
+          <div className="register-filters">
+            {filters.map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={filter === id}
+                onClick={() => apply(filter === id ? "all" : id)}
+              >
+                {id === "readings" ? <Icon id="warning" size={14} /> : null}
+                {label}
+                <span>{counts[id]}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
       <span role="status" className="sr-only">
         {words.count(rows.length)}
       </span>
-      {rows.length ? (
-        <Table className="loc-table asset-table" aria-label={title}>
-          <TableHeader>
-            <TableRow>
-              {selection ? (
-                <TableHead className="lbl-choice-cell">
-                  <SelectAllLabels
-                    label={t("web.assets.chooseVisible")}
-                    selection={selection}
-                    records={visible.map((row) => ({
-                      kind: "asset" as const,
-                      id: row.id,
-                    }))}
-                  />
-                </TableHead>
-              ) : null}
-              {heading("code", words.code, "loc-col-code")}
-              {heading("name", words.name)}
-              <TableHead className="asset-col-type">
-                {words.typeColumn}
+      <Table className="loc-table asset-table" aria-label={title}>
+        <TableHeader>
+          <TableRow>
+            {selection ? (
+              <TableHead className="lbl-choice-cell">
+                <SelectAllLabels
+                  label={t("web.assets.chooseVisible")}
+                  selection={selection}
+                  records={visible.map((row) => ({
+                    kind: "asset" as const,
+                    id: row.id,
+                  }))}
+                />
               </TableHead>
-              {heading("state", words.stateColumn, "asset-col-state")}
-              {heading("criticality", criticalityCopy.column, "asset-col-crit")}
-              {hasWorkCounts
-                ? heading(
-                    "open_work_count",
-                    t("web.assets.openWork"),
-                    "register-work",
-                  )
-                : null}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {visible.map((row, index) => (
-              <AssetRowView
-                key={row.id}
-                row={row}
-                lane={lane}
-                path={assets.tree
-                  .locationPath(row.id)
-                  .map((p) => p.name)
-                  .join(" › ")}
-                type={assets.assetTypes.get(row.asset_type_id ?? "")}
-                childrenBelow={assets.tree.children(row.id).length}
-                onOpen={() => openRow(row)}
-                register={{
-                  onDirect: () => openRow(row, true),
-                  counts: hasWorkCounts,
-                  mostOpen,
-                  tabIndex: index === focusAt ? 0 : -1,
-                  onFocus: () => setFocused(row.id),
-                }}
-                labelSelection={selection}
-              />
-            ))}
-          </TableBody>
-        </Table>
-      ) : (
-        <Empty>
-          <EmptyTitle>{t("web.assets.empty")}</EmptyTitle>
-          <EmptyContent>
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              onClick={() => {
-                setFilter("all");
-                setPage(0);
-                onClear();
+            ) : null}
+            {heading("code", words.code, "loc-col-code")}
+            {heading("name", words.name)}
+            <TableHead className="asset-col-type">{words.typeColumn}</TableHead>
+            {heading("state", words.stateColumn, "asset-col-state")}
+            {heading("criticality", criticalityCopy.column, "asset-col-crit")}
+            {hasWorkCounts
+              ? heading(
+                  "open_work_count",
+                  t("web.assets.openWork"),
+                  "register-work",
+                )
+              : null}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {visible.map((row, index) => (
+            <AssetRowView
+              key={row.id}
+              row={row}
+              lane={lane}
+              path={assets.tree
+                .locationPath(row.id)
+                .map((p) => p.name)
+                .join(" › ")}
+              type={assets.assetTypes.get(row.asset_type_id ?? "")}
+              childrenBelow={assets.tree.children(row.id).length}
+              onOpen={() => openRow(row)}
+              register={{
+                onDirect: () => openRow(row, true),
+                counts: hasWorkCounts,
+                tabIndex: index === focusAt ? 0 : -1,
+                onFocus: () => setFocused(row.id),
               }}
-            >
-              {t("web.assets.reset")}
-            </button>
-          </EmptyContent>
-        </Empty>
-      )}
+              labelSelection={selection}
+            />
+          ))}
+        </TableBody>
+      </Table>
+      {rows.length === 0 ? noMatches : null}
       <TablePager page={current} count={rows.length} onPage={setPage} />
     </section>
   );

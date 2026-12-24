@@ -321,9 +321,7 @@
 }
 .chip-menu-count {
   color: var(--text-muted);
-  font-family: var(--font-mono);
   font-size: 12px;
-  font-variant-numeric: tabular-nums;
 }
 .audit-link {
   padding: 0;
@@ -359,21 +357,6 @@
 .audit-col-when {
   width: 56px;
 }
-.audit-col-who {
-  width: min(17%, 176px);
-}
-.audit-col-record {
-  width: min(27%, 340px);
-}
-.audit-col-diff {
-  width: min(25%, 250px);
-}
-.audit-ledger.is-narrow .audit-col-who {
-  width: 140px;
-}
-.audit-ledger.is-narrow .audit-col-record {
-  width: 180px;
-}
 .audit-ledger .audit-day th {
   height: 30px;
   padding: var(--space-md) var(--space-sm) var(--space-unit);
@@ -400,19 +383,13 @@
     background-color: var(--bg-elevated);
   }
 }
-.audit-row:focus-within td {
-  background-color: var(--tab-current-bg);
-}
 .audit-row-select:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
   border-radius: var(--radius-xs);
 }
-.audit-row.is-selected td:first-child {
-  border-radius: 6px 0 0 6px;
-}
-.audit-row.is-selected td:last-child {
-  border-radius: 0 6px 6px 0;
+.audit-row.is-selected td {
+  background: var(--signal-focus-bg);
 }
 .audit-row.is-skeleton {
   cursor: default;
@@ -752,7 +729,10 @@ dl.audit-dismissal > div {
 }
 .audit-state-title {
   margin: 0;
-  font-weight: 600;
+  font-weight: 500;
+  font-size: 13px;
+  letter-spacing: 0;
+  line-height: 20px;
 }
 .audit-state-body {
   margin: 0;
@@ -1359,8 +1339,6 @@ button.audit-activity-more {
   overflow-wrap: anywhere;
 }
 .audit-time {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .audit-activity-entry > .audit-activity-icon {
@@ -1372,9 +1350,6 @@ button.audit-activity-more {
 .audit-activity .audit-activity-title {
   font-size: 14px;
   letter-spacing: -0.012em;
-}
-.audit-activity .audit-time {
-  font-family: var(--font-sans);
 }
 .audit-activity-skeleton {
   display: grid;
@@ -1451,6 +1426,221 @@ button.audit-activity-more {
     animation: audit-fade var(--duration-popover) linear;
   }
 }
+
+.shell-sheet.audit-sheet,
+.audit-sheet .sheet-head,
+.audit-sheet .state-long-wait {
+  background: var(--bg-ground);
+}
+.audit-sheet .audit-ledger,
+.audit-sheet .audit-phone-list {
+  background: var(--bg-sheet);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet);
+}
+.audit-sheet :is(.audit-strip, .audit-preparing) {
+  background: var(--bg-sheet);
+}
+.audit-ledger tbody tr:last-child > :first-child {
+  border-end-start-radius: calc(var(--radius-sheet) - 1px);
+}
+.audit-ledger tbody tr:last-child > :last-child {
+  border-end-end-radius: calc(var(--radius-sheet) - 1px);
+}
+/* Audit trail and delivery log. A collapsed table can't round its corners, so
+   the row line moves from the row to its cells. */
+.audit-sheet .audit-ledger {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.audit-ledger tbody > .audit-row > td {
+  border-top: 1px solid var(--border-hairline);
+}
+.audit-ledger tbody > tr:first-child > td {
+  border-top: 0;
+}
+.audit-sheet .audit-ledger :is(th, td):first-child {
+  padding-left: var(--space-lg);
+}
+.audit-sheet .audit-ledger :is(th, td):last-child {
+  padding-right: var(--space-lg);
+}
+.audit-ledger thead th:first-child {
+  border-start-start-radius: calc(var(--radius-sheet) - 1px);
+}
+.audit-ledger thead th:last-child {
+  border-start-end-radius: calc(var(--radius-sheet) - 1px);
+}
+.audit-sheet .audit-foot {
+  border-top: 0;
+}
+.audit-sheet .audit-phone-list {
+  overflow: clip;
+}
+.audit-phone-list .audit-phone-entry {
+  border-radius: 0;
+  padding-inline: var(--space-lg);
+}
+.audit-phone-list > .audit-phone-entry:first-child,
+.audit-phone-list > li:first-child > .audit-phone-entry {
+  border-top: 0;
+}
+.audit-phone-entry .audit-phone-title::after {
+  border-radius: 0;
+}
+/* A count, a time or a reading is Geist with level digits. Codes stay mono. */
+.chip-menu-count,
+.audit-count,
+.audit-when,
+.audit-time,
+.audit-phone-time {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  word-spacing: normal;
+}
+/* The keyboard ring sits inside the row, alone; the fill stays for the selected row. */
+.audit-row:has(.audit-row-select:focus-visible) {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+.audit-row .audit-row-select:focus-visible {
+  outline: none;
+  text-decoration: none;
+}
+/* Both searches keep their width until the row folds, then fill it. */
+.audit-filters .audit-search {
+  flex: 0 1 248px;
+  width: auto;
+  min-width: 0;
+}
+/* The line sits in the ledger's own panel, under the header it keeps. */
+.audit-ledger + .audit-state {
+  justify-items: start;
+  max-width: none;
+  margin: -1px 0 0;
+  padding: var(--space-lg);
+  border: 1px solid var(--border-hairline);
+  border-radius: 0 0 var(--radius-sheet) var(--radius-sheet);
+  background: var(--bg-sheet);
+}
+/* The field around it already draws the ring. */
+.audit-filters .audit-search input:focus-visible {
+  outline: 0;
+}
+@media (pointer: fine) {
+  .register-compact .audit-chip,
+  .register-compact .audit-chip-clear,
+  .audit-filters :is(.audit-search, .audit-chip, .audit-chip-clear),
+  .purchase-filter .audit-chip {
+    min-height: 32px;
+  }
+}
+/* Audit trail: one line a row. The row opens the whole entry. */
+.audit-sheet .audit-col-when {
+  width: 72px;
+}
+/* Plain shares: a fixed table ignores a width that mixes them with pixels. */
+.audit-sheet .audit-col-who {
+  width: 19%;
+}
+.audit-sheet .audit-col-record {
+  width: 27%;
+}
+/* Wide enough for the longest change. The value takes what is left. */
+.audit-sheet .audit-ledger:not(.is-narrow) .audit-col-change {
+  width: 220px;
+}
+.audit-sheet .is-narrow .audit-col-who {
+  width: 24%;
+}
+.audit-sheet .is-narrow .audit-col-record {
+  width: 34%;
+}
+.audit-sheet :is(.audit-row, .audit-phone-entry) {
+  animation: none;
+}
+/* A day's heading stops under the table's header, not over it. */
+.audit-body .audit-day th {
+  box-sizing: border-box;
+  top: 32px;
+  height: 30px;
+  padding-block: 0;
+}
+.audit-row > td {
+  box-sizing: border-box;
+  height: 40px;
+  padding-block: 0;
+}
+.audit-row .audit-change-cell {
+  flex-wrap: nowrap;
+  padding-block: 0;
+  white-space: nowrap;
+}
+.audit-row .audit-row-select {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.audit-row .audit-marks {
+  flex: none;
+  flex-wrap: nowrap;
+}
+/* The role, and what else changed, show whole or not at all: words that don't
+   fit beside the name or the value wrap out of sight. */
+.audit-row :is(.audit-who > .audit-muted, .audit-inline-more) {
+  display: flex;
+  flex: 0 9999 auto;
+  flex-wrap: wrap;
+  min-width: 0;
+  height: 18px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.audit-row :is(.audit-who > .audit-muted, .audit-inline-more)::before {
+  height: 100%;
+  content: "";
+}
+.audit-row .audit-inline {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.audit-row .audit-inline-line {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+/* Where both values don't fit, the new one stays and the old one wraps out of
+   sight above it. */
+.audit-row .audit-inline-line:has(> .audit-inline-was) {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-end;
+  height: 18px;
+  line-height: 18px;
+}
+.audit-row .audit-inline-was {
+  margin-right: 0.25em;
+}
+.audit-row .audit-inline-next {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.audit-row .audit-inline-more > span {
+  white-space: pre;
+}
+.audit-row .audit-inline-more {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}
+@media (min-width: 768px) and (pointer: coarse) {
+  .audit-row > td {
+    height: 44px;
+  }
+}
+
 /* From the keyboard it is instant, reduced motion or not. */
 .audit-rail.is-overlay[data-instant] {
   animation: none;

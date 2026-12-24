@@ -88,11 +88,6 @@
   /* 12px lead + the 94px "Not scored" chip with its icon */
   width: 112px;
 }
-.asset-col-crit .at-chip:not(.is-amber),
-.asset-chips .at-chip:not(.is-amber) {
-  min-height: 20px;
-  font-size: 11px;
-}
 .asset-chips {
   margin: 0;
 }
@@ -114,6 +109,7 @@
   padding: var(--space-md) var(--space-3xl);
   color: var(--text-muted);
   font-size: var(--type-meta-size);
+  padding-inline: var(--space-lg);
 }
 .asset-pager .hum-btn {
   height: var(--height-btn-secondary);
@@ -823,8 +819,10 @@
 .locations-only .asset-col-state.loc-count {
   color: var(--text-secondary);
 }
-.locations-only .loc-open {
-  min-height: 39px;
+@media (pointer: fine) {
+  .locations-only .loc-open {
+    min-height: 39px;
+  }
 }
 .asset-register {
   --register-margin: var(--space-3xl);
@@ -949,6 +947,15 @@
   gap: var(--space-lg);
   flex-wrap: wrap;
 }
+/* The locations button stands before the name, so the name needs only its own
+   width and the actions stay on its row. */
+.sheet-head > .sheet-tray-button + .register-site {
+  min-inline-size: 170px;
+}
+.sheet-tray-button .loc-total {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
 .sheet-head:has(.register-site) .loc-actions {
   margin-inline-start: auto;
 }
@@ -965,15 +972,13 @@
   margin-block-start: var(--space-lg);
 }
 @media (max-width: 767px) {
-  .sheet-head > .register-site {
+  .sheet-head > .register-site,
+  .sheet-head > .sheet-tray-button + .register-site {
     order: 3;
     flex-basis: 100%;
     min-inline-size: 0;
     padding: var(--space-unit) 0 0;
   }
-}
-.register-compact {
-  display: none;
 }
 .loc-table :is(th, td).lbl-choice-cell:first-child {
   width: 46px;
@@ -985,24 +990,19 @@
   vertical-align: middle;
   justify-content: center;
 }
-@container (width < 785px) {
-  .register-filters {
-    display: none;
-  }
-  .register-compact {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-    flex-wrap: wrap;
-    padding-bottom: var(--space-md);
-  }
-  .register-compact > * {
-    min-width: 0;
-    max-width: 100%;
-  }
-  .register-compact .audit-chip-clear {
-    min-height: 44px;
-  }
+.register-compact {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+  padding-bottom: var(--space-md);
+}
+.register-compact > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.register-compact .audit-chip-clear {
+  min-height: 44px;
 }
 @media not all and (pointer: coarse) {
   @container (width < 600px) {
@@ -1075,14 +1075,23 @@
 }
 .asset-register .loc-open {
   scroll-margin-top: 54px;
+  position: relative;
 }
-.asset-register .loc-open:focus-visible {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+/* The other columns take what their words need, so the name gets the rest. */
+@container (width < 1100px) {
+  .asset-register .asset-col-crit {
+    width: 106px;
+  }
+  .asset-register .register-work {
+    width: 122px;
+  }
 }
 @container (width < 890px) {
   .asset-register .asset-col-type {
     display: none;
+  }
+  .asset-register .asset-col-state {
+    width: 130px;
   }
 }
 @container (width < 695px) {
@@ -1108,15 +1117,6 @@
   .register-site h1 {
     font-size: 23px;
   }
-  .register-site .hum-btn {
-    padding-inline: var(--space-sm);
-  }
-  .register-site .hum-btn span {
-    display: none;
-  }
-}
-.asset-register tr:focus-within td {
-  background: var(--tree-selected-bg);
 }
 @media (hover: hover) and (pointer: fine) {
   .register-filters button[aria-pressed="false"]:hover {
@@ -1277,9 +1277,7 @@
 }
 @media (min-width: 1150px) {
   .asset-register .asset-row-open {
-    display: grid;
     grid-template-columns: auto minmax(0, 1fr);
-    gap: 2px 10px;
   }
   .asset-register .asset-row-open .asset-picture {
     grid-row: 1 / span 2;
@@ -1307,4 +1305,189 @@
 }
 .asset-register .asset-table .loc-open {
   text-align: start;
+}
+
+/* A count, a time or a reading is Geist with level digits. Codes stay mono. */
+.asset-register .loc-count {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  word-spacing: normal;
+}
+/* Nothing matches, nothing yet: one quiet line and one action. */
+.asset-register .hum-empty [data-slot="empty-title"] {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 20px;
+}
+@media (pointer: fine) {
+  .asset-register .register-filters button {
+    min-height: 32px;
+  }
+}
+.asset-pager > [role="status"] {
+  margin-inline-end: auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@media (min-width: 768px) and (not (pointer: coarse)) {
+  .asset-table .asset-picture {
+    width: 28px;
+    height: 28px;
+  }
+  .asset-table .asset-picture-tile > svg {
+    width: 18px;
+    height: 18px;
+  }
+}
+.asset-register .register-work-narrow {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+.asset-register .loc-content-row:is(:hover, :focus-within) .loc-open {
+  color: var(--text-primary);
+}
+@container (width >= 890px) {
+  .asset-register .register-type-said {
+    display: none;
+  }
+}
+@container (width >= 585px) {
+  .asset-register .register-crit-said {
+    display: none;
+  }
+}
+@media (min-width: 768px) {
+  /* Asset register: name and place share one line. */
+  .asset-register .loc-content-row td {
+    height: var(--web-row-height);
+    padding-block: 0;
+  }
+  .asset-register .asset-row-open {
+    display: flex;
+    gap: var(--space-sm);
+  }
+  .asset-register .loc-open {
+    font-weight: 500;
+    line-height: 18px;
+  }
+  .asset-register .loc-open > span {
+    overflow-wrap: normal;
+    white-space: nowrap;
+  }
+  .asset-register .register-path {
+    display: inline;
+    margin: 0 0 0 var(--space-sm);
+    font-weight: 400;
+  }
+  .asset-register :is(.register-id-narrow, .register-work-narrow) {
+    margin-top: 0;
+    line-height: 16px;
+  }
+  /* Whole or not at all: a count that doesn't fit wraps out of sight. */
+  .asset-register .asset-child-meta {
+    display: flex;
+    flex: 0 9999 auto;
+    flex-wrap: wrap;
+    min-width: 0;
+    height: 18px;
+    overflow: hidden;
+    line-height: 18px;
+    white-space: nowrap;
+  }
+  .asset-register .asset-child-meta::before {
+    height: 100%;
+    content: "";
+  }
+  .asset-register .asset-col-state > :is(.register-alert, .review-chip) {
+    display: flex;
+    width: fit-content;
+    margin-block-start: 0;
+    margin-inline-start: 0;
+    line-height: 16px;
+    white-space: nowrap;
+  }
+  @container (width < 890px) {
+    /* The flag sits under the state, so the row grows. */
+    .asset-register
+      .loc-content-row:has(
+        .asset-col-state > :is(.register-alert, .review-chip)
+      )
+      td {
+      padding-block: 7px;
+    }
+  }
+  @container (width >= 585px) {
+    .asset-register
+      .asset-table:has(.register-alert, .review-chip)
+      .asset-col-state {
+      width: 130px;
+    }
+  }
+  @container (width >= 890px) {
+    .asset-register
+      .asset-table:has(.register-alert, .review-chip)
+      .asset-col-state {
+      width: 210px;
+    }
+    .asset-register .asset-col-state > :is(.register-alert, .review-chip) {
+      display: inline-flex;
+      margin-inline-start: var(--space-sm);
+      vertical-align: middle;
+    }
+  }
+  @container (width >= 1100px) {
+    .asset-register
+      .asset-table:has(.register-alert, .review-chip)
+      .asset-col-state {
+      width: 232px;
+    }
+  }
+  @container (width < 695px) {
+    /* The open work line makes a second line, so the row grows. */
+    .asset-register .loc-content-row:has(.register-work-narrow) td {
+      padding-block: 7px;
+    }
+  }
+}
+@media (min-width: 768px) and (pointer: coarse) {
+  .asset-register .loc-content-row td {
+    height: 44px;
+  }
+  .asset-table .asset-picture {
+    width: 44px;
+    height: 44px;
+  }
+}
+@media (max-width: 767px) {
+  .asset-register .asset-col-state > :is(.register-alert, .review-chip) {
+    display: flex;
+    width: fit-content;
+    margin-inline-start: 0;
+  }
+  .asset-register
+    .asset-table:has(.register-alert, .review-chip)
+    .asset-col-state {
+    width: 122px;
+  }
+  /* Open work moves under the name before the name has to break. */
+  .asset-register .register-work {
+    display: none;
+  }
+  .asset-register .register-work-narrow {
+    display: block;
+    font-size: 12px;
+  }
+  .asset-register .asset-row-open {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0;
+  }
+  .asset-register .asset-row-open > .asset-picture {
+    grid-row: 1 / span 2;
+    margin-inline-end: var(--space-sm);
+  }
+  .asset-register .asset-row-open > :not(.asset-picture) {
+    grid-column: 2;
+  }
 }
