@@ -1,4 +1,4 @@
-import { phoneSizes } from "@hum/tokens";
+import { type PhoneTextStyle, phoneSizes, spacing } from "@hum/tokens";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Animated, StyleSheet, View, type ViewInstance } from "react-native";
 import { Tag } from "../asset-types/ui";
@@ -40,6 +40,51 @@ export function RowPill({
       style={styles.reason}
     >
       {line}
+    </Press>
+  );
+}
+
+/** Where something is. A deep place is short until it is pressed. */
+export function PlacePath({
+  short,
+  full,
+  text,
+}: {
+  short: string;
+  full: string;
+  text: PhoneTextStyle;
+}) {
+  const { colors, platform, fontScale } = useShell();
+  const [open, setOpen] = useState(false);
+  const path = open ? full : short;
+  const lineHeight = text.lineHeight * fontScale;
+  const spare = phoneSizes.target[platform] - lineHeight;
+  return (
+    <Press
+      label={path}
+      hint={open ? locations.hidePath : locations.showPath}
+      state={{ expanded: open }}
+      onPress={() => setOpen(!open)}
+      hitSlop={Math.max(0, Math.ceil(spare / 2))}
+      style={styles.path}
+    >
+      <HumText
+        type="body"
+        text={text}
+        color={colors.textSecondary}
+        // A deep path truncates at every size; pressing it shows the full path.
+        lines={open ? undefined : { normal: 2, large: 2 }}
+        style={styles.pathText}
+      >
+        {path}
+      </HumText>
+      <View style={[styles.chevron, { height: lineHeight }]}>
+        <Icon
+          name={open ? "chevron-down" : "chevron-right"}
+          size={14}
+          color={colors.textMuted}
+        />
+      </View>
     </Press>
   );
 }
@@ -167,4 +212,7 @@ export function LocationRow({
 
 const styles = StyleSheet.create({
   reason: { flexShrink: 1 },
+  path: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm },
+  pathText: { flexShrink: 1 },
+  chevron: { justifyContent: "center" },
 });

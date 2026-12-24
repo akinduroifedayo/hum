@@ -26,11 +26,13 @@ const world: World = {
 const EDGE = { start: 16, end: 375 - 16 };
 const noop = () => {};
 
-const levelProps = (back: string) => () => ({
-  back,
-  onBack: noop,
-  onActions: noop,
-});
+/** A control stands at the level bar's end, as Ask Hum does. */
+const levelProps =
+  (back: string) => (component: (name: string) => unknown) => ({
+    back,
+    onBack: noop,
+    ask: h(component("MoreControl"), { label: "Ask Hum", onPress: noop }),
+  });
 const levelBar = (back: string, w = world) =>
   render(w, "locations/AssetsTab.tsx", "LevelBar", levelProps(back));
 const inboxBar = (back: string, w = world) =>
@@ -83,7 +85,7 @@ function outside(d: Drawn, edge = EDGE) {
 }
 
 const bars = {
-  "asset level bar": (back: string) => levelBar(back),
+  "place level bar": (back: string) => levelBar(back),
   "inbox bar": (back: string) => inboxBar(back),
   "screen bar": (back: string) => screenBar(back, "Notifications"),
 };
@@ -104,8 +106,8 @@ describe("the iPhone back pill as the bars render (#717 round 3)", () => {
   });
 
   it("shortens the sync pill to its word before the back label steps down", () => {
-    // Asset level bar at 375pt, uploading: `Main Pump Bay` fits beside
-    // `Uploading` and More, not beside `Uploading · 0 of 2`.
+    // A place's bar at 375pt, uploading: `Main Pump Bay` fits beside
+    // `Uploading` and Ask Hum, not beside `Uploading · 0 of 2`.
     const asset = levelBar("Main Pump Bay").at(-1) as Drawn;
     assert.equal(one(asset, "BarPill").props.fit, "word");
     assert.equal(shownBack(asset), "Main Pump Bay");
@@ -207,7 +209,7 @@ describe("the iPhone back pill never steps from a guess (#717 round 4)", () => {
     const w: World = { ...world, pill: translated };
     const out: string[] = [];
     for (const back of ["Main Pump Bay", "Plant", "Mechanical Services Area"]) {
-      out.push(...everyFrame(`asset level bar, ${back}`, levelBar(back, w)));
+      out.push(...everyFrame(`place level bar, ${back}`, levelBar(back, w)));
       out.push(
         ...everyFrame(
           `inbox bar, ${back}`,

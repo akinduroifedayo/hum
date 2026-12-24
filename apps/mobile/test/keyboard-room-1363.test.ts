@@ -143,7 +143,6 @@ describe("a sheet with the keyboard up", () => {
     // their own screen's redesign.
     const known = [
       "asset-types/ui.tsx",
-      "assets/DowntimePanel.tsx",
       "auth/ui.tsx",
       "cost/TimeEntries.tsx",
       "labels/ScanScreen.tsx",
@@ -154,7 +153,6 @@ describe("a sheet with the keyboard up", () => {
       "shell/keyboard-room.tsx",
       "sites/SiteForm.tsx",
       "work-orders/HoldSection.tsx",
-      "work-orders/WeekParts.tsx",
     ];
     const src = new URL("../src/", import.meta.url);
     const using = readdirSync(src, { recursive: true, encoding: "utf8" })

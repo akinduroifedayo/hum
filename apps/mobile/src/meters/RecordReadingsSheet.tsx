@@ -4,24 +4,18 @@ import {
   forecastAt,
   numberInput,
   previewPoint,
-  spokenText,
 } from "@hum/session";
-import { nativeMonoFallback, nativeTextStyle, spacing } from "@hum/tokens";
+import { iconSize, spacing } from "@hum/tokens";
 import { NotificationFeedbackType, notificationAsync } from "expo-haptics";
 import { useEffect, useRef, useState } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
-import { FormSheet, Section } from "../asset-types/ui";
+import { StyleSheet, View } from "react-native";
+import { FormSheet } from "../asset-types/ui";
 import { Field, FieldGroup, Note } from "../auth/ui";
-import { Icon } from "../shell/icons";
 import { HumText, RecordTag, useShell } from "../shell/ui";
+import { StatusLine } from "../work-orders/blocks";
+import { Lane } from "../work-orders/step-blocks";
 import type { MeterAsset, MetersContext } from "./context.ts";
-import {
-  deltaText,
-  flagText,
-  meterDate,
-  meterIcon,
-  readingText,
-} from "./copy.ts";
+import { deltaText, flagText, meterDate, readingText } from "./copy.ts";
 import { type MeterView, readingDraft, recordReadings } from "./data.ts";
 import {
   noneConfirmed,
@@ -41,7 +35,7 @@ export function RecordReadingsSheet({
   views: readonly MeterView[];
   onClose: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, type } = useShell();
   const [at] = useState(() => new Date());
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [tried, setTried] = useState(false);
@@ -98,18 +92,23 @@ export function RecordReadingsSheet({
       ) : null}
       <View style={styles.assetHead}>
         <View style={styles.assetName}>
-          <HumText type="title-section" color={colors.textPrimary}>
+          <HumText type="body" text={type.rowTitle} color={colors.textPrimary}>
             {asset.name}
           </HumText>
           {asset.code ? <RecordTag code={asset.code} /> : null}
         </View>
         <View style={styles.line}>
-          <Icon
-            name={source.source === "scanned" ? "scan" : "pencil"}
-            size={14}
-            color={colors.textSecondary}
+          <Lane
+            icon={source.source === "scanned" ? "scan" : "pencil"}
+            size={iconSize.compact}
+            line={type.rowMeta.lineHeight}
           />
-          <HumText type="meta" style={styles.fill} color={colors.textSecondary}>
+          <HumText
+            type="body"
+            text={type.rowMeta}
+            style={styles.fill}
+            color={colors.textSecondary}
+          >
             {source.label}
           </HumText>
         </View>
@@ -117,7 +116,9 @@ export function RecordReadingsSheet({
       {views.length > 1 ? (
         <View style={styles.assetHead}>
           <HumText
-            type="meta"
+            type="body"
+            text={type.rowMeta}
+            tabular
             color={colors.textSecondary}
             accessibilityLiveRegion="polite"
           >
@@ -126,18 +127,18 @@ export function RecordReadingsSheet({
               total: views.length,
             })}
           </HumText>
-          <View style={{ flexDirection: "row", gap: spacing.unit }}>
+          <View style={styles.bars}>
             {views.map(({ meter }) => (
               <View
                 key={meter.id}
-                style={{
-                  flex: 1,
-                  height: 4,
-                  borderRadius: 2,
-                  backgroundColor: typed[meter.id]?.trim()
-                    ? colors.focus
-                    : colors.hairline,
-                }}
+                style={[
+                  styles.bar,
+                  {
+                    backgroundColor: typed[meter.id]?.trim()
+                      ? colors.focus
+                      : colors.hairline,
+                  },
+                ]}
               />
             ))}
           </View>
@@ -156,7 +157,7 @@ export function RecordReadingsSheet({
           tried={tried}
         />
       ))}
-      <HumText type="meta" color={colors.textSecondary}>
+      <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
         {t("mobile.meters.taken", { when: meterDate(at.toISOString(), tz) })}
       </HumText>
     </FormSheet>
@@ -178,7 +179,7 @@ function MeterInput({
   onChange: (value: string) => void;
   tried: boolean;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, type } = useShell();
   const { meter, summary } = view;
   const [paused, setPaused] = useState("");
   const [blurred, setBlurred] = useState(false);
@@ -216,15 +217,30 @@ function MeterInput({
           date: meterDate(last.at, timeZone, false),
         })
       : null;
-  const preview =
-    flag && previewValue !== null ? (
-      <View
-        style={[styles.preview, platform === "android" && styles.androidInset]}
-      >
-        <View style={styles.line}>
-          <Icon name="warning" size={16} color={colors.amberText} />
-          <HumText type="body" color={colors.amberText} style={styles.fill}>
-            {flagText(
+  const blur = () => {
+    setBlurred(true);
+    setPaused(value);
+  };
+  return (
+    <View style={styles.block}>
+      <FieldGroup>
+        <Field
+          label={meter.name}
+          keyboardType="decimal-pad"
+          value={value}
+          onChangeText={onChange}
+          onBlur={blur}
+          placeholder={t("mobile.meters.skip")}
+          unit={meter.unit}
+          help={delta ? `${lastLine} · ${delta}` : lastLine}
+          error={error}
+        />
+      </FieldGroup>
+      {flag && previewValue !== null ? (
+        <View style={styles.preview}>
+          <StatusLine
+            icon="warning"
+            label={flagText(
               flag,
               meter,
               last,
@@ -232,131 +248,44 @@ function MeterInput({
               previewValue,
               at,
             )}
-          </HumText>
-        </View>
-        {flag === "lower" && meter.kind === "counter" ? (
-          <HumText
-            type="body"
-            color={colors.textSecondary}
-            style={styles.underHeading}
-          >
-            {t("mobile.meters.counterNext")}
-          </HumText>
-        ) : null}
-        <HumText
-          type="body"
-          color={colors.textSecondary}
-          style={styles.underHeading}
-        >
-          {t("mobile.meters.flagStillSaves")}
-        </HumText>
-        <View style={[styles.line, styles.underHeading]}>
-          <Icon name="sync" size={14} color={colors.textSecondary} />
-          <HumText type="meta" color={colors.textSecondary} style={styles.fill}>
-            {t("mobile.meters.provisional")}
-          </HumText>
-        </View>
-      </View>
-    ) : null;
-  const blur = () => {
-    setBlurred(true);
-    setPaused(value);
-  };
-
-  if (platform === "android")
-    return (
-      <View style={styles.androidBlock}>
-        <FieldGroup>
-          <Field
-            label={meter.name}
-            mono
-            keyboardType="decimal-pad"
-            value={value}
-            onChangeText={onChange}
-            onBlur={blur}
-            placeholder={t("mobile.meters.skip")}
-            unit={meter.unit}
-            help={delta ? `${lastLine} · ${delta}` : lastLine}
-            error={error}
+            color={colors.amberText}
           />
-        </FieldGroup>
-        {preview}
-      </View>
-    );
-
-  const readout = nativeTextStyle(
-    "ios",
-    value ? "readout-total" : "body-large",
-  );
-  return (
-    <Section>
-      <View style={styles.iosBlock}>
-        <View style={styles.line}>
-          <Icon
-            name={meterIcon(meter.kind)}
-            size={16}
-            color={colors.textSecondary}
-          />
-          <HumText
-            type="body-large"
-            color={colors.textPrimary}
-            lines={{ normal: 2, large: "wrap" }}
-            style={styles.fill}
-          >
-            {meter.name}
+          {flag === "lower" && meter.kind === "counter" ? (
+            <HumText
+              type="body"
+              text={type.rowMeta}
+              color={colors.textSecondary}
+            >
+              {t("mobile.meters.counterNext")}
+            </HumText>
+          ) : null}
+          <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+            {t("mobile.meters.flagStillSaves")}
           </HumText>
+          <View style={styles.line}>
+            <Lane
+              icon="sync"
+              size={iconSize.compact}
+              line={type.rowMeta.lineHeight}
+            />
+            <HumText
+              type="body"
+              text={type.rowMeta}
+              color={colors.textSecondary}
+              style={styles.fill}
+            >
+              {t("mobile.meters.provisional")}
+            </HumText>
+          </View>
         </View>
-        <View style={styles.valueLine}>
-          <TextInput
-            accessibilityLabel={spokenText(meter.name)}
-            keyboardType="decimal-pad"
-            value={value}
-            onChangeText={onChange}
-            onBlur={blur}
-            placeholder={t("mobile.meters.skip")}
-            placeholderTextColor={colors.textMuted}
-            selectionColor={colors.focus}
-            style={[
-              styles.fill,
-              {
-                color: colors.textPrimary,
-                fontSize: readout.fontSize,
-                fontWeight: readout.fontWeight,
-              },
-              value
-                ? {
-                    fontFamily: nativeMonoFallback.ios,
-                    fontVariant: ["tabular-nums"],
-                  }
-                : { fontFamily: readout.fontFamily },
-            ]}
-          />
-          <HumText type="body-large" mono color={colors.textMuted}>
-            {meter.unit}
-          </HumText>
-        </View>
-        <HumText type="meta" color={colors.textSecondary}>
-          {lastLine}
-        </HumText>
-        {delta ? (
-          <HumText type="meta" mono color={colors.textSecondary}>
-            {delta}
-          </HumText>
-        ) : null}
-        {error ? (
-          <HumText type="meta" color={colors.redlineText}>
-            {error}
-          </HumText>
-        ) : null}
-      </View>
-      {preview ? <View style={styles.iosBlock}>{preview}</View> : null}
-    </Section>
+      ) : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  line: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm },
+  line: { flexDirection: "row", alignItems: "flex-start", gap: spacing.unit },
   assetHead: { gap: spacing.unit },
   assetName: {
     flexDirection: "row",
@@ -364,14 +293,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.sm,
   },
-  androidBlock: { gap: spacing.sm },
-  iosBlock: {
-    gap: spacing.unit,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-  },
-  valueLine: { flexDirection: "row", alignItems: "baseline", gap: spacing.sm },
+  bars: { flexDirection: "row", gap: spacing.unit },
+  bar: { flex: 1, height: 4, borderRadius: 2 },
+  block: { gap: spacing.sm },
   preview: { gap: spacing.unit },
-  androidInset: { paddingHorizontal: spacing.lg },
-  underHeading: { paddingLeft: 16 + spacing.sm },
 });

@@ -29,6 +29,7 @@ import {
   rowMark,
   touchTarget,
 } from "../shell/layout.ts";
+import { EmptyState } from "../shell/parts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import type { Connection } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
@@ -52,6 +53,7 @@ import {
   CritChip,
   Fab,
   fabHeight,
+  SearchEmpty,
   SecondaryAction,
   Section,
   Segments,
@@ -338,6 +340,8 @@ function ListFrame({
   const { colors, platform, fontScale } = useShell();
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
+  // The iPhone's list keeps its own side space.
+  const margin = ios ? null : styles.margin;
   const inArchive = browsing === "archived";
   const title = inArchive ? typesScreen.archived : typesScreen.title;
   const background = colors.canvas;
@@ -368,53 +372,55 @@ function ListFrame({
   if (loading) body = <SkeletonRows />;
   else if (!types || !list)
     body = (
-      <TypesEmpty
+      <EmptyState
+        style={margin}
         title={emptyTypes.firstTitle}
         body={emptyTypes.firstBody}
-        actions={[{ label: loadError.action, onPress: onRetry }]}
+        action={{ label: loadError.action, onPress: onRetry }}
       />
     );
   else if (inArchive && rows.length === 0)
     body = (
-      <TypesEmpty
+      <EmptyState
+        style={margin}
         title={emptyTypes.archivedTitle}
         body={emptyTypes.archivedBody}
-        actions={[]}
+        action={null}
       />
     );
   else if (!inArchive && rows.length === 0 && query.trim() !== "")
     body = (
-      <TypesEmpty
-        title={emptyTypes.noMatchTitle(query.trim())}
-        body={emptyTypes.noMatchBody}
-        actions={[
-          { label: emptyTypes.resetSearch, onPress: () => onQuery("") },
-          ...(showNew
-            ? [
-                {
-                  label: emptyTypes.newNamed(query.trim()),
-                  onPress: () => onNew(query.trim()),
-                },
-              ]
-            : []),
-        ]}
-      />
+      <View style={margin}>
+        <SearchEmpty
+          title={emptyTypes.noMatchTitle(query.trim())}
+          body={emptyTypes.noMatchBody}
+          reset={{ label: emptyTypes.resetSearch, onPress: () => onQuery("") }}
+        >
+          {showNew ? (
+            <SecondaryAction
+              label={emptyTypes.newNamed(query.trim())}
+              onPress={() => onNew(query.trim())}
+            />
+          ) : null}
+        </SearchEmpty>
+      </View>
     );
   else if (!inArchive && rows.length === 0 && filter === "custom")
     body = (
-      <TypesEmpty
+      <EmptyState
+        style={margin}
         title={emptyTypes.customTitle}
         body={emptyTypes.customBody}
         // One action (#822): an editor starts a type; anyone else
         // browses the starter types.
-        actions={[
+        action={
           showNew
             ? { label: typesScreen.newType, onPress: () => onNew("") }
             : {
                 label: emptyTypes.browseStarter(list.counts.starter),
                 onPress: () => onFilter("starter"),
-              },
-        ]}
+              }
+        }
       />
     );
   else body = <TypeList rows={rows} onOpen={onOpen} />;
@@ -809,46 +815,9 @@ function ArchivedLink({
   );
 }
 
-/** An empty or first-load state: words and up to two actions. */
-function TypesEmpty({
-  title,
-  body,
-  actions,
-}: {
-  title: string;
-  body: string;
-  actions: { label: string; onPress: () => void }[];
-}) {
-  const { colors, platform } = useShell();
-  return (
-    <View style={[styles.empty, platform === "ios" ? null : styles.margin]}>
-      <HumText
-        type="title-section"
-        color={colors.textPrimary}
-        accessibilityRole="header"
-        style={styles.centre}
-      >
-        {title}
-      </HumText>
-      <HumText type="body" color={colors.textSecondary} style={styles.centre}>
-        {body}
-      </HumText>
-      {actions.map((a) => (
-        <SecondaryAction
-          key={a.label}
-          label={a.label}
-          onPress={a.onPress}
-          align="center"
-        />
-      ))}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   mark: { width: rowMark, alignItems: "center" },
-  centre: { textAlign: "center" },
   strong: { fontWeight: "600" },
   iosBody: { paddingHorizontal: spacing.lg, gap: spacing.lg },
   androidBody: { paddingTop: spacing.sm, gap: spacing.md },
@@ -897,11 +866,6 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
-  },
-  empty: {
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingVertical: spacing["2xl"],
   },
   fabFade: {
     position: "absolute",

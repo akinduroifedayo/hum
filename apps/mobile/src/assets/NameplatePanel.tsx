@@ -12,9 +12,12 @@ import { File, Paths } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
 import { useEffect, useRef, useState } from "react";
 import { Image, Linking, StyleSheet, View } from "react-native";
+import { SectionTitle } from "../asset-types/ui";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { FullScreenTask, Screen, useBottomInset } from "../shell/frame";
 import { HumText, Press, useShell } from "../shell/ui";
+import { Panel } from "../work-orders/blocks";
+import { StepNote } from "../work-orders/step-blocks";
 import type { PlateForm, PlatePhoto } from "./nameplate.ts";
 
 const notReadReason: Record<NotReadReason, string> = {
@@ -216,12 +219,7 @@ export function NameplatePanel({
     : [];
 
   return (
-    <View
-      style={[
-        styles.card,
-        { borderColor: colors.hairlineStrong, backgroundColor: colors.surface },
-      ]}
-    >
+    <Panel kind="lead">
       {photo ? (
         <>
           <View
@@ -352,13 +350,9 @@ export function NameplatePanel({
         </>
       ) : (
         <>
-          <HumText
-            type="title-section"
-            accessibilityRole="header"
-            color={colors.textPrimary}
-          >
-            {t("mobile.assets.NameplatePanel.NameplatePanel.2")}
-          </HumText>
+          <SectionTitle
+            title={t("mobile.assets.NameplatePanel.NameplatePanel.2")}
+          />
           <HumText type="body" color={colors.textSecondary}>
             {t("mobile.assets.NameplatePanel.NameplatePanel.3")}
           </HumText>
@@ -372,9 +366,9 @@ export function NameplatePanel({
         </>
       )}
       {problem ? (
-        <HumText type="body" color={colors.textSecondary}>
+        <StepNote icon="alert" color={colors.redlineText}>
           {t("mobile.assets.NameplatePanel.NameplatePanel.4")}
-        </HumText>
+        </StepNote>
       ) : null}
       {camera ? (
         <NameplateCamera
@@ -384,7 +378,7 @@ export function NameplatePanel({
           libraryLabel={libraryLabel}
         />
       ) : null}
-    </View>
+    </Panel>
   );
 }
 
@@ -569,12 +563,6 @@ function CameraAction({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  card: {
-    padding: spacing.md,
-    borderWidth: 1,
-    borderRadius: radius.lg,
-    gap: spacing.sm,
-  },
   actions: {
     flexDirection: "row",
     flexWrap: "wrap",

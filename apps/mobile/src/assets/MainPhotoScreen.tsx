@@ -4,17 +4,17 @@ import {
   type MainPhoto,
   parseAssetPhotos,
 } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { spacing } from "@hum/tokens";
 import { useEffect, useMemo, useState } from "react";
 import { Modal, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { PickRow, Section } from "../asset-types/ui";
 import { apiCaller } from "../auth/api.ts";
 import { UploadDocumentForm } from "../documents/DocumentForms";
 import { useDocumentsApi } from "../documents/DocumentsEntry";
 import { DocumentProblem, documentStyles } from "../documents/ui";
 import { ActionButton } from "../shell/action-button";
-import { Icon } from "../shell/icons";
-import { HumText, Press, useShell } from "../shell/ui";
+import { HumText, useShell } from "../shell/ui";
 import { BarButton, ScreenBar } from "../sites/ui";
 import { assetCopy as words } from "./copy.ts";
 import { usePictureAccess } from "./picture";
@@ -184,55 +184,40 @@ export function MainPhotoScreen({
                 <HumText type="body" color={colors.textSecondary}>
                   {words.noMainPhotoSources}
                 </HumText>
-              ) : null}
-              {list.photos.map((choice) => {
-                const selected = samePhoto(choice.photo, picked);
-                // A work photo reads `WO-12 · Photo 2`, a document image `Version 3` (#298).
-                const meta = [
-                  choice.code,
-                  choice.number === null
-                    ? null
-                    : t(
-                        choice.code === null
-                          ? "mobile.assets.MainPhotoScreen.MainPhotoScreen.meta"
-                          : "mobile.assets.MainPhotoScreen.MainPhotoScreen.photo",
-                        { number: choice.number },
-                      ),
-                  date.format(new Date(choice.added_at)),
-                ]
-                  .filter(Boolean)
-                  .join(" · ");
-                return (
-                  <Press
-                    key={`${choice.photo.kind}:${choice.photo.id}`}
-                    label={`${choice.title}. ${meta}`}
-                    role="radio"
-                    state={{ checked: selected, disabled: busy }}
-                    onPress={busy ? undefined : () => setPicked(choice.photo)}
-                    style={[
-                      styles.row,
-                      {
-                        backgroundColor: selected
-                          ? colors.focusBg
-                          : colors.surface,
-                        borderColor: selected ? colors.focus : colors.hairline,
-                      },
-                    ]}
-                  >
-                    <View style={styles.label}>
-                      <HumText type="body-large" color={colors.textPrimary}>
-                        {choice.title}
-                      </HumText>
-                      <HumText type="meta" color={colors.textSecondary}>
-                        {meta}
-                      </HumText>
-                    </View>
-                    {selected ? (
-                      <Icon name="check" size={18} color={colors.focus} />
-                    ) : null}
-                  </Press>
-                );
-              })}
+              ) : (
+                <Section flush>
+                  {list.photos.map((choice) => {
+                    const selected = samePhoto(choice.photo, picked);
+                    // A work photo reads `WO-12 · Photo 2`, a document image `Version 3` (#298).
+                    const detail = [
+                      choice.number === null
+                        ? null
+                        : t(
+                            choice.code === null
+                              ? "mobile.assets.MainPhotoScreen.MainPhotoScreen.meta"
+                              : "mobile.assets.MainPhotoScreen.MainPhotoScreen.photo",
+                            { number: choice.number },
+                          ),
+                      date.format(new Date(choice.added_at)),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ");
+                    const code = choice.code ?? undefined;
+                    return (
+                      <PickRow
+                        key={`${choice.photo.kind}:${choice.photo.id}`}
+                        label={`${choice.title}. ${[code, detail].filter(Boolean).join(" · ")}`}
+                        title={choice.title}
+                        code={code}
+                        detail={detail}
+                        chosen={selected}
+                        disabled={busy}
+                        onPress={() => setPicked(choice.photo)}
+                      />
+                    );
+                  })}
+                </Section>
+              )}
               <ActionButton
                 label={words.useMainPhoto}
                 disabled={busy || !picked || samePhoto(picked, list.main_photo)}
@@ -271,14 +256,4 @@ export function MainPhotoScreen({
 
 const styles = StyleSheet.create({
   body: { gap: spacing.md, padding: spacing.lg },
-  row: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: spacing.md,
-    minHeight: 48,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderRadius: radius.md,
-  },
-  label: { flex: 1, gap: spacing.unit },
 });

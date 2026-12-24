@@ -4666,8 +4666,8 @@ export const mobile = {
   "mobile.meters.later": "Next reading on chart",
   "mobile.meters.excluded": "Flagged · Excluded from forecast",
   "mobile.meters.chartAverage": "avg {value} a day",
-  "mobile.meters.chartFlagged":
-    "Hatched: the flagged reading. Not counted until someone checks it.",
+  "mobile.meters.chartFlaggedOutline":
+    "The flagged reading. Not counted until someone checks it.",
   "mobile.meters.readings": "Readings",
   "mobile.meters.filters": "Reading filters",
   "mobile.meters.all": "All",
@@ -5845,6 +5845,15 @@ export const mobile = {
     "A required step or reading was still missing.",
   "mobile.inbox.copy.notAppliedReason.checkpointLocked":
     "The work order was already closed or cancelled.",
+  "mobile.week-hours.none": "No estimate",
+  "mobile.week-hours.estimate": "{count} h",
+  "mobile.week-hours.spokenEstimate": {
+    one: "{count} hour",
+    other: "{count} hours",
+  },
+  "mobile.week-hours.capacity": "{planned} / {available} h",
+  "mobile.week-hours.excess": "+{hours} h",
+  "mobile.week-hours.over": "{hours} h over",
   "mobile.week-pm.meta": { one: "{count} PM due", other: "{count} PMs due" },
   "mobile.week-pm.metaNoForecast": "{due} · {count} with no forecast",
   "mobile.week-pm.emptyTitle": "Nothing planned for week {week}",
