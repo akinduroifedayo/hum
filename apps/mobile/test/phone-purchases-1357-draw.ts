@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
 import { fieldForm, typePage } from "../src/asset-types/copy.ts";
+import { newDeviceId } from "../src/auth/device-id.ts";
 import * as fieldLook from "../src/auth/look.ts";
 import * as purchaseLook from "../src/parts/purchase-look.ts";
 import { sheetDrafts } from "../src/shell/detent-sheet.ts";
@@ -123,7 +124,7 @@ const base = {
   rowMark,
   screenMargin,
   touchTarget,
-  newDeviceId: () => "d0000000-0000-4000-8000-000000000001",
+  newDeviceId,
   AbortController,
   AppState: { addEventListener: () => ({ remove: () => {} }) },
   usePhoneComments: (thread: unknown) => (thread ? { views: [] } : null),

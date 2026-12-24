@@ -21,6 +21,7 @@ import {
   request,
   resolution,
   type Shown,
+  secondLine,
   service,
   settle,
   splitOrder,
@@ -58,6 +59,9 @@ const does = async (shown: Shown, ...steps: ((shown: Shown) => void)[]) => {
   }
   return heard(shown.drawn);
 };
+/** The id the first line of a split order's delivery went out with. */
+const sentFirst = ([call = []]: Call[]) =>
+  (call[2] as { receipt: { operation_id: string } }[])[0]?.receipt.operation_id;
 const w = purchaseCopy;
 const returns = purchaseExceptionCopy;
 
@@ -451,5 +455,304 @@ for (const platform of platforms)
       const sent = receiveAllocated.calls.map(([, , payload]) => payload);
       assert.equal(sent.length, 2);
       assert.deepEqual(sent[0], sent[1]);
+    });
+
+    it("a split order's delivery can't be left while nobody knows if it was recorded", async () => {
+      const shown = splitReceiving({
+        api: {
+          receiveAllocated: answers({ kind: "unreachable" }).ask,
+          allocatedOrder: answers({ kind: "unreachable" }).ask,
+        },
+      })(platform);
+      const before = await does(
+        shown,
+        type(received.packs, "2"),
+        press(received.nextItem("Conveyor bearing")),
+        press(received.review),
+      );
+      assert.ok(before.includes(`[${received.back}]`), before.join(" | "));
+      const lines = await does(shown, press(received.record));
+      assert.ok(lines.includes(`[${received.back}] dimmed`));
+    });
+
+    it("a split order's delivery that was only half recorded is not sent again", async () => {
+      const receiveAllocated = answers({ kind: "unreachable" });
+      const due = (id: string, history: object[] = []) =>
+        (id === "line-1" ? line : secondLine)({
+          receiving: receiving({ history, due: id === "line-1" ? 12 : 8 }),
+        });
+      const order = (...lines: object[]) =>
+        splitOrder({ status: "dispatched" }, { lines });
+      const shown = splitReceiving({
+        order: order(due("line-1"), due("line-2")),
+        api: {
+          receiveAllocated: receiveAllocated.ask,
+          // Damaged units stay due, so the numbers alone look untouched.
+          allocatedOrder: async () => ({
+            kind: "ok",
+            value: order(
+              due("line-1", [
+                {
+                  operation_id: sentFirst(receiveAllocated.calls),
+                },
+              ]),
+              due("line-2"),
+            ),
+          }),
+        },
+      })(platform);
+      const lines = await does(
+        shown,
+        type(received.packs, "1"),
+        type(received.damaged, "4"),
+        press(received.nextItem("Conveyor bearing")),
+        type(received.packs, "1"),
+        press(received.review),
+        press(received.record),
+      );
+      assert.equal(receiveAllocated.calls.length, 1);
+      assert.ok(lines.includes(received.unconfirmed), lines.join(" | "));
+      assert.ok(lines.includes(`[${received.record}] dimmed`));
+    });
+
+    it("an amendment for held units is decided again only once the order was read", async () => {
+      const waiting = receiving({
+        can_decide_amendment: true,
+        history: [
+          {
+            id: "receipt-1",
+            received_at: "2026-12-18T15:30:00.000Z",
+            accepted: 6,
+            damaged: 1,
+            held: 2,
+            due: 4,
+            amendment: {
+              id: "amendment-1",
+              version: 1,
+              status: "pending",
+              units: 2,
+              created_at: "2026-12-19T15:30:00.000Z",
+              created_by: "Sample Buyer",
+              order_total_minor: "7000",
+              request_total_minor: "7000",
+            },
+          },
+        ],
+      });
+      const save = answers({ kind: "unreachable" });
+      const read = answers(
+        { kind: "unreachable" },
+        {
+          kind: "ok",
+          value: { receivingOrder: receivingOrder({ receiving: waiting }) },
+        },
+      );
+      const shown = resolution(waiting, {
+        api: { resolveDelivery: save.ask, record: read.ask },
+      })(platform);
+      const lines = await does(shown, press(w.approve));
+      assert.equal(save.calls.length, 1);
+      assert.ok(lines.includes(received.unconfirmed), lines.join(" | "));
+      for (const action of [w.approve, w.reject])
+        assert.ok(lines.includes(`[${action}] dimmed`), lines.join(" | "));
+      const after = await does(shown, press(received.refresh));
+      for (const action of [w.approve, w.reject])
+        assert.ok(after.includes(`[${action}]`), after.join(" | "));
+    });
+
+    it("a close whose numbers have moved since can't be sent", async () => {
+      const save = answers({ kind: "unreachable" });
+      const shown = resolution(
+        {},
+        {
+          api: {
+            resolveDelivery: save.ask,
+            record: answers({
+              kind: "ok",
+              value: {
+                receivingOrder: receivingOrder({
+                  receiving: receiving({ can_close: true, due: 2 }),
+                }),
+              },
+            }).ask,
+          },
+        },
+      )(platform);
+      const lines = await does(
+        shown,
+        press(returns.close),
+        type(returns.reason, "Discontinued"),
+        press("Close 4 units"),
+      );
+      assert.equal(save.calls.length, 1);
+      assert.ok(lines.includes(received.changed), lines.join(" | "));
+      assert.ok(lines.includes("[Close 4 units] dimmed"));
+    });
+
+    it("an amendment that did not load says so, and nothing about a change", async () => {
+      const lines = await does(
+        resolution(
+          {},
+          {
+            api: {
+              previewHeldAmendment: answers({ kind: "unreachable" }).ask,
+            },
+          },
+        )(platform),
+        press(returns.reviewAmendment),
+      );
+      assert.ok(
+        lines.includes("This purchase didn’t load."),
+        lines.join(" | "),
+      );
+      assert.ok(!lines.includes(received.unconfirmed));
+    });
+
+    it("requests of which one was refused say that they aren't available", async () => {
+      const open = (id: string, part_name: string) =>
+        request({ id, part_name, status: "approved", allocation_remaining: 4 });
+      const shown = notice({
+        ...list({
+          rows: [open("request-1", "Gear oil"), open("request-2", "V-belt")],
+        }),
+        record: answers({ kind: "unreachable" }, { kind: "refused" }).ask,
+      })(platform);
+      const lines = await does(
+        shown,
+        press("Gear oil"),
+        press("V-belt"),
+        press("Combine requests · 2 · 8 Stock units"),
+      );
+      assert.ok(lines.includes(w.denied), lines.join(" | "));
+      assert.ok(!lines.includes("Couldn’t load purchases"));
+    });
+
+    it("split orders that were changed get a new id, and no total over two currencies", async () => {
+      const order = (vendor_id: string, currency: string) => ({
+        vendor_id,
+        total_minor: "6000",
+        total_cost: "60.00",
+        currency,
+        status: "approved",
+        lines: [
+          {
+            request_id: "request-1",
+            part_vendor_id: "offer-1",
+            units: 6,
+            jobs: [],
+            terms: terms(),
+          },
+        ],
+      });
+      const preview = answers(
+        ...["EUR", "USD"].map((currency) => ({
+          kind: "ok",
+          value: {
+            token: `review-${currency}`,
+            preview: [order("vendor-1", "USD"), order("vendor-2", currency)],
+          },
+        })),
+      );
+      const shown = allocations({
+        api: { previewAllocation: preview.ask },
+        catalogue: catalogue({
+          partVendors: () => ({
+            offers: () =>
+              ready({
+                ok: true,
+                value: {
+                  vendors: [
+                    {
+                      id: "offer-1",
+                      part_id: "part-1",
+                      vendor_id: "vendor-1",
+                      vendor_name: "Example Seal Supply",
+                      last_price: "5.00",
+                      lead_time_days: 9,
+                    },
+                  ],
+                },
+              }),
+          }),
+        }),
+      })(platform);
+      const overall = (lines: string[]) =>
+        lines.filter((said) => said.startsWith(`${w.total} · `));
+      const two = await does(
+        shown,
+        press("Example Seal Supply"),
+        type(w.units, "12"),
+        press(w.reviewOrders),
+      );
+      assert.ok(two.includes(`[${w.saveOrders}]`), two.join(" | "));
+      assert.deepEqual(overall(two), []);
+      const one = await does(
+        shown,
+        press(w.back),
+        type(w.units, "8"),
+        press(w.reviewOrders),
+      );
+      assert.deepEqual(overall(one), [`${w.total} · 120.00 USD`]);
+      const ids = preview.calls.map(
+        ([, body]) => (body as { batch_id: string }).batch_id,
+      );
+      assert.equal(ids.length, 2);
+      assert.notEqual(ids[0], ids[1]);
+    });
+
+    it("a new request says what is missing while it can't be sent", async () => {
+      const lines = await does(notice(list())(platform), press(w.newRequest));
+      const missing =
+        "Choose a part, where it goes, a vendor and the units first.";
+      assert.ok(lines.includes(missing), lines.join(" | "));
+    });
+
+    it("an order is received only with a signal", async () => {
+      const shown = notice(
+        {
+          record: () =>
+            ok(
+              request({
+                status: "approved",
+                order: {
+                  id: "order-1",
+                  code: "PO-0007",
+                  version: 2,
+                  status: "dispatched",
+                  terms: terms(),
+                },
+                receivingOrder: receivingOrder(),
+              }),
+            ),
+        },
+        { kind: "order", id: "order-1" },
+      )(platform);
+      const lines = await does(shown);
+      assert.ok(lines.includes(`[${received.open}]`), lines.join(" | "));
+      shown.drawn = shown.show({ online: false });
+      const without = await does(shown);
+      assert.ok(!without.some((said) => said.startsWith(`[${received.open}]`)));
+      assert.ok(without.some((said) => said.includes(w.live)));
+    });
+
+    it("a request whose order waits is listed as waiting under orders only", async () => {
+      const amended = request({
+        ...decisions,
+        status: "approved",
+        order: {
+          id: "order-1",
+          code: "PO-0007",
+          version: 2,
+          status: "pending",
+          terms: terms(),
+        },
+      });
+      const shown = notice(list({ rows: [amended] }))(platform);
+      const waiting = "# Waiting for you · 1";
+      const requests = await does(shown);
+      assert.ok(requests.some((said) => said.includes("PR-0012")));
+      assert.ok(!requests.includes(waiting), requests.join(" | "));
+      const orders = await does(shown, press(w.orders));
+      assert.ok(orders.includes(waiting), orders.join(" | "));
     });
   });
