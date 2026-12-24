@@ -143,6 +143,8 @@ export function LayoutMenu({
             <label className="home-field">
               <span>{t("web.home.layouts.name")}</span>
               <input
+                // biome-ignore lint/a11y/noAutofocus: the person just asked to type a name.
+                autoFocus
                 className="hum-input"
                 value={name}
                 maxLength={MAX_SAVED_VIEW_NAME}
@@ -152,7 +154,7 @@ export function LayoutMenu({
             </label>
             <button
               type="submit"
-              className="hum-btn"
+              className="hum-btn hum-btn--secondary"
               disabled={!online || busy || !name.trim()}
             >
               {t("web.home.layouts.save")}
@@ -173,7 +175,7 @@ export function LayoutMenu({
             <p>{t("web.home.layouts.removeAsk", { name: own.name })}</p>
             <button
               type="button"
-              className="hum-btn"
+              className="hum-btn hum-btn--secondary"
               disabled={!online || busy}
               onClick={() =>
                 void run(
@@ -340,7 +342,7 @@ export function ChooseHome({
               </button>
               <button
                 type="button"
-                className="hum-btn"
+                className="hum-btn hum-btn--secondary"
                 aria-label={t("web.home.choose.useName", { name: card.name })}
                 disabled={!context.online}
                 onClick={() =>
@@ -482,7 +484,6 @@ export function HomeFilterBar({
           ? t("web.home.filters.used", { count: used })
           : t("web.home.filters.title")}
       </summary>
-      <p className="home-sub">{t("web.home.filters.hint")}</p>
       <div className="home-actions">
         {fields.map(({ field, label, options }) => {
           const value = filters[field] ?? "";
@@ -530,6 +531,7 @@ export function HomeFilterBar({
           </button>
         ) : null}
       </div>
+      <p className="home-sub">{t("web.home.filters.hint")}</p>
       {failed ? (
         <p className="home-problem" role="alert">
           {t("web.home.filters.failed")}

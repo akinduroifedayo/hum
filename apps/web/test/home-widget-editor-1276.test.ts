@@ -745,7 +745,7 @@ describe("a standalone widget's card", () => {
     );
   const both = { onEditWidget: () => {}, onStartReport: () => {} };
 
-  const board = (editing: boolean) => {
+  const board = (editing: boolean, placed: readonly string[] = []) => {
     const source = newReportChart(uuid(31), "backlog_count");
     const reportPin = pinOf(uuid(2), {
       report_pin: homeReportPinFrom(
@@ -756,7 +756,10 @@ describe("a standalone widget's card", () => {
       home: {},
       result: null,
     });
-    const content = { placements: [], design: plainHomeDesign };
+    const content = {
+      placements: placed.map((pin_id) => ({ pin_id, size: "medium" })),
+      design: plainHomeDesign,
+    };
     return renderToStaticMarkup(
       createElement(PinBoard, {
         editor: { change: () => {} },
@@ -787,6 +790,20 @@ describe("a standalone widget's card", () => {
     const html = board(true);
     assert.match(html, /Mine/);
     assert.doesNotMatch(html, /Edit widget|Duplicate widget|Copy to a report/);
+  });
+
+  it("keeps its content and gains a handle and move buttons while arranged", () => {
+    const html = board(true, [uuid(1), uuid(2)]);
+    assert.equal(
+      html.match(
+        /<li class="home-widget"[^>]*data-home-widget="[^"]+"[^>]*><div class="home-widget-frame"><fieldset class="home-tools">/g,
+      )?.length,
+      2,
+    );
+    assert.equal(html.match(/data-home-move="/g)?.length, 4);
+    assert.match(html, /<div inert="">[\s\S]*?<strong>1 /);
+    assert.doesNotMatch(html, /data-dragging|data-moving|draggable/);
+    assert.doesNotMatch(board(false), /home-tools|data-home-widget/);
   });
 
   it("draws the chart as the report builder does", () => {

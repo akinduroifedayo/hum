@@ -1,3 +1,4 @@
+import type { ReportChartUnit } from "@hum/session";
 import { currentDots, previousDots, splitLine } from "@hum/session/chart-marks";
 import {
   type RefObject,
@@ -20,8 +21,10 @@ import {
   usePlotArea,
   useXAxisScale,
   useYAxisScale,
+  useYAxisTicks,
   XAxis,
   YAxis,
+  type YAxisTickContentProps,
   ZIndexLayer,
 } from "recharts";
 import { ChartContainer } from "@/chart.tsx";
@@ -34,7 +37,7 @@ import {
   hueOf,
   markText,
   placeName,
-  shortAmount,
+  scaleAmounts,
 } from "./author-words.ts";
 import { inOrder } from "./fields.tsx";
 import {
@@ -161,6 +164,30 @@ function RoundPlot({ plot, onNumbered }: PlotProps) {
         ) : null}
       </svg>
     </div>
+  );
+}
+
+/** An amount on a scale, told apart from the scale's others. */
+function ScaleAmount({
+  tick: { x, y, textAnchor, verticalAnchor, payload },
+  id,
+  unit,
+}: {
+  tick: YAxisTickContentProps;
+  id: "main" | "bars";
+  unit: ReportChartUnit;
+}) {
+  const values = (useYAxisTicks(id) ?? [payload]).map(({ value }) => value);
+  return (
+    <Text
+      {...plain.axis.tick}
+      x={x}
+      y={y}
+      textAnchor={textAnchor}
+      verticalAnchor={verticalAnchor}
+    >
+      {scaleAmounts(values, unit)[values.indexOf(payload.value)]}
+    </Text>
   );
 }
 
@@ -312,10 +339,15 @@ function PlacesPlot({ plot, onNumbered }: PlotProps) {
       allowDecimals: units.some(
         (each) => each !== "work_orders" && each !== "cycles",
       ),
-      tickFormatter: (value: number) => shortAmount(value, unit ?? "hours"),
+      tick: (tick: YAxisTickContentProps) => (
+        <ScaleAmount tick={tick} id={id} unit={unit ?? "hours"} />
+      ),
     };
   };
   const zeroBased = plot.series.some(({ mark }) => mark !== "line");
+  const belowZero = columns.some(({ values }) =>
+    values.some((value) => value !== null && value < 0),
+  );
   return (
     <div ref={frame}>
       <ChartContainer config={{}} className="rb-chart" aria-hidden="true">
@@ -328,12 +360,18 @@ function PlacesPlot({ plot, onNumbered }: PlotProps) {
           accessibilityLayer={false}
         >
           <CartesianGrid {...plain.grid} yAxisId="main" />
+          {belowZero ? (
+            <ReferenceLine
+              {...plain.baseline}
+              yAxisId={split ? "bars" : "main"}
+            />
+          ) : null}
           <XAxis
             dataKey="at"
             height={28}
             tick={false}
             tickLine={false}
-            axisLine={{ stroke: "var(--border-strong)" }}
+            axisLine={belowZero ? false : { stroke: "var(--border-strong)" }}
           />
           <YAxis
             {...scaleOf("main")}

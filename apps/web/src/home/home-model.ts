@@ -72,6 +72,20 @@ export function homeSections(session: Session): HomeSectionId[] {
   return duties;
 }
 
+/** Home's one filled button, if the page has it. Every other button is outlined. */
+export type FilledButton = "timer" | "review" | "report";
+
+/** The first the page can have; while it is customized only `Save` is filled. */
+export function filledButton(
+  sections: readonly HomeSectionId[],
+  customizing: boolean,
+): FilledButton | null {
+  if (customizing) return null;
+  if (sections.includes("my_shift")) return "timer";
+  if (sections.includes("crew")) return "review";
+  return sections[0] === "requests" ? "report" : null;
+}
+
 export interface AgedOrder {
   order: BacklogOrder;
   days: number;
@@ -105,32 +119,6 @@ export function agedBacklog(
   return { aged, unknown };
 }
 
-const SHORTEST_BAR = 0.08;
-
-/** A job's share of the oldest job's age, never too short to see or press. */
-export const ageBar = (days: number, oldest: number): number =>
-  Math.max(SHORTEST_BAR, oldest > 0 ? days / oldest : 0);
-
-/** The bar an arrow, Home or End key moves to; null for any other key. */
-export function barAfterKey(
-  key: string,
-  at: number,
-  count: number,
-): number | null {
-  switch (key) {
-    case "ArrowLeft":
-      return Math.max(0, at - 1);
-    case "ArrowRight":
-      return Math.min(count - 1, at + 1);
-    case "Home":
-      return 0;
-    case "End":
-      return count - 1;
-    default:
-      return null;
-  }
-}
-
 export type BacklogSplit = "all" | "high" | "other";
 
 export const isHighPriority = ({
@@ -145,19 +133,73 @@ export const splitBacklog = <T extends Pick<BacklogOrder, "priority">>(
     (order) => split === "all" || isHighPriority(order) === (split === "high"),
   );
 
-const MAX_SINGLE_TILES = 60;
-const SHARE_TILES = 20;
+/** The four ages Home sorts a backlog into, in whole days. */
+export const homeAges = [
+  { id: "week", from: 0, to: 7 },
+  { id: "fortnight", from: 8, to: 14 },
+  { id: "month", from: 15, to: 30 },
+  { id: "older", from: 31, to: null },
+] as const;
+export type HomeAge = (typeof homeAges)[number]["id"];
 
-/** One tile for each due PM, or twentieths once there are too many to count by eye. */
-export function pmTiles(
-  onTime: number,
-  due: number,
-): { on: number; off: number; each: "pm" | "share" } {
-  if (due <= MAX_SINGLE_TILES)
-    return { on: onTime, off: Math.max(0, due - onTime), each: "pm" };
-  // Rounded down, so any miss leaves a tile open.
-  const on = Math.floor((onTime / due) * SHARE_TILES);
-  return { on, off: SHARE_TILES - on, each: "share" };
+export interface AgeRow {
+  age: (typeof homeAges)[number];
+  /** The work orders this row counts and opens, oldest first. */
+  jobs: AgedOrder[];
+  /** Shares of the longest bar in the whole backlog, so a split keeps the scale. */
+  highShare: number;
+  otherShare: number;
+}
+
+const inAge =
+  ({ from, to }: AgeRow["age"]) =>
+  ({ days }: AgedOrder) =>
+    days >= from && (to === null || days <= to);
+
+/** Every age in order, an empty one included. */
+export function ageRows(
+  aged: readonly AgedOrder[],
+  split: BacklogSplit,
+): AgeRow[] {
+  const longest = Math.max(
+    1,
+    ...homeAges.map((age) => aged.filter(inAge(age)).length),
+  );
+  const kept = new Set(
+    splitBacklog(
+      aged.map(({ order }) => order),
+      split,
+    ),
+  );
+  return homeAges.map((age) => {
+    const jobs = aged.filter((job) => inAge(age)(job) && kept.has(job.order));
+    const high = jobs.filter(({ order }) => isHighPriority(order)).length;
+    return {
+      age,
+      jobs,
+      highShare: high / longest,
+      otherShare: (jobs.length - high) / longest,
+    };
+  });
+}
+
+/** The work orders beside the ages: one age's own, or every one, unknown ages last. */
+export function listedBacklog(
+  { aged, unknown }: ReturnType<typeof agedBacklog>,
+  split: BacklogSplit,
+  age: HomeAge | null,
+): { order: BacklogOrder; days: number | null }[] {
+  const open = ageRows(aged, split).find((row) => row.age.id === age);
+  if (open) return open.jobs;
+  const kept = new Set(
+    splitBacklog([...aged.map(({ order }) => order), ...unknown], split),
+  );
+  return [
+    ...aged.filter(({ order }) => kept.has(order)),
+    ...unknown
+      .filter((order) => kept.has(order))
+      .map((order) => ({ order, days: null })),
+  ];
 }
 
 /** Attention rows, with those waiting to be reviewed taken out for whoever may close them. */
@@ -171,24 +213,6 @@ export function splitAttention(
     reviews: rows.filter(waits),
     attention: rows.filter((row) => !waits(row)),
   };
-}
-
-export type HomeLift = "job" | "review" | "target" | "approval" | null;
-
-/** Home lifts one thing at most, and a running job wins it. */
-export function homeLift({
-  running,
-  reviews,
-  site,
-}: {
-  running: boolean;
-  reviews: number;
-  site: readonly ("offTarget" | "approval")[];
-}): HomeLift {
-  if (running) return "job";
-  if (reviews > 0) return "review";
-  if (site.includes("offTarget")) return "target";
-  return site.includes("approval") ? "approval" : null;
 }
 
 /** Where the person's own job stands, or null for someone without personal work. */

@@ -23,7 +23,10 @@ import {
   shadeStep,
   sharesOf,
 } from "../src/charts/parts.ts";
-import { withDetail } from "../src/reports/builder/author-words.ts";
+import {
+  scaleAmounts,
+  withDetail,
+} from "../src/reports/builder/author-words.ts";
 import {
   type PlotScales,
   plotLabels,
@@ -331,6 +334,27 @@ describe("the words on an author's plot", () => {
     ]);
   });
 
+  it("puts an amount below zero under its column, or over the zero line", () => {
+    const at = (value: number) => {
+      const plot = draw({
+        series: [series({ mark: "bar", unit: "work_orders", values: [value] })],
+        places: ["A"],
+        values: true,
+      });
+      const zero = 120;
+      const { labels } = plotLabels(plot, {
+        ...scales(1),
+        up: (_, amount) => zero - amount * 2,
+      });
+      return labels.map(({ box }) => [box.y, box.y + box.height]);
+    };
+    // The column runs from 120 to 160, in a plot that ends at 220.
+    assert.deepEqual(at(-20), [[164, 180]]);
+    // To 216: no room under it.
+    assert.deepEqual(at(-48), [[101, 117]]);
+    assert.deepEqual(at(20), [[61, 77]]);
+  });
+
   it("names stacked parts beside the last column once colours repeat", () => {
     const part = (label: string, at: number, value: number) =>
       series({
@@ -356,6 +380,131 @@ describe("the words on an author's plot", () => {
     const tight = plotLabels(stack(5), scales(3));
     assert.equal(tight.numbered, true);
     assert.ok(tight.labels.every(({ text }) => /^\d$/.test(text)));
+  });
+
+  /** Three crews' twelve weeks, close together, in a Home card's room. */
+  const crews = [
+    [88.5, 90.1, 91.2, 87.5, 92.3, 94.4, 95.1, 93.2, 90.8, 91.7, 96.2, 97.1],
+    [86.2, 89.4, 90.6, 88.8, 91.4, 93.9, 94.2, 92.6, 91.9, 90.2, 95.4, 96.8],
+    [70.1, 75.3, 78.8, 80.2, 79.4, 84.6, 85.7, 83.3, 86.1, 87.9, 88.2, 89.5],
+  ];
+
+  it("keeps the amounts of several lines apart and inside the plot", () => {
+    const plot = draw({
+      places: crews[0]?.map((_, at) => `Week ${at + 1}`),
+      values: true,
+      series: crews.map((values, at) => series({ key: `s${at}`, values })),
+    });
+    const width = 328;
+    const edge = (at: number) => (width / 11) * at;
+    const { labels } = plotLabels(plot, {
+      ...scales(12, width),
+      middle: edge,
+      up: (_, value) => 220 - (value - 60) * 4,
+    });
+    assert.ok(labels.length > 6, `${labels.length} amounts`);
+    const near = labels.flatMap((one, at) =>
+      labels.slice(at + 1).flatMap((other) => {
+        const [a, b] = [one.box, other.box];
+        const level = a.y < b.y + b.height && b.y < a.y + a.height;
+        const gap = Math.max(b.x - a.x - a.width, a.x - b.x - b.width);
+        return level && gap < 8 ? [`${one.text} ${other.text} ${gap}`] : [];
+      }),
+    );
+    assert.deepEqual(near, []);
+    for (const { text, box } of labels)
+      assert.ok(box.x + box.width < width + 16, `${text} is cut`);
+  });
+
+  /** Columns with a line whose readings are inside them. */
+  const both = (columns: number[], line: number[]) =>
+    draw({
+      places: columns.map((_, at) => `${at}`),
+      values: true,
+      detail: { ...plainDetail("", text), dated: false },
+      series: [
+        series({ key: "s0", mark: "bar", unit: "hours", values: columns }),
+        series({ key: "s1", values: line }),
+      ],
+    });
+  /** Where the line's amounts are, and the columns they must keep off. */
+  const beside = (plot: ReturnType<typeof draw>, width: number) => {
+    const at = scales(plot.places.length, width);
+    const [bars] = plot.series;
+    assert.ok(bars);
+    const half =
+      Math.min(38, Math.floor((width / bars.values.length) * 0.48)) / 2;
+    const columns = bars.values.map((value, place) => {
+      const [middle, y] = [at.middle(place), at.up(bars, value ?? 0)];
+      return { left: middle - half, right: middle + half, y };
+    });
+    const said = plotLabels(plot, at).labels.filter(({ text }) =>
+      text.endsWith("%"),
+    );
+    for (const { text, box } of said)
+      for (const { left, right, y } of columns)
+        assert.ok(
+          box.x >= right ||
+            box.x + box.width <= left ||
+            box.y + box.height <= y,
+          `${text} is over a column`,
+        );
+    return { said, columns };
+  };
+
+  it("puts a line's amount beside its column, never over one", () => {
+    const { said, columns } = beside(both([90, 80, 70], [40, 50, 60]), 480);
+    assert.deepEqual(
+      said.map(({ text }) => text),
+      ["40%", "50%", "60%"],
+    );
+    for (const [at, { text, box }] of said.entries()) {
+      const next = columns[at + 1]?.left ?? 480;
+      assert.ok(box.x + box.width <= next, `${text} reads as the next one's`);
+    }
+  });
+
+  it("leaves a line's amount to the figures when no gap is wide enough", () => {
+    const pareto = both(
+      [90, 70, 50, 30, 20, 10],
+      [35.4, 59.5, 75.7, 87.7, 96, 100],
+    );
+    assert.deepEqual(
+      beside(pareto, 328).said.map(({ text }) => text),
+      ["75.7%", "87.7%", "96%", "100%"],
+    );
+  });
+
+  it("never says two amounts on a scale the same way", () => {
+    assert.deepEqual(scaleAmounts([0, 750, 1500, 2250, 3000], "hours"), [
+      "0",
+      "750",
+      "1.5K",
+      "2.3K",
+      "3K",
+    ]);
+    assert.deepEqual(scaleAmounts([0, 25, 50, 75, 100], "percent"), [
+      "0%",
+      "25%",
+      "50%",
+      "75%",
+      "100%",
+    ]);
+    assert.deepEqual(scaleAmounts([1211, 1218, 1225, 1232, 1239], "hours"), [
+      "1,211",
+      "1,218",
+      "1,225",
+      "1,232",
+      "1,239",
+    ]);
+    assert.deepEqual(
+      scaleAmounts([95.02, 95.04, 95.06, 95.08, 95.1], "percent"),
+      ["95.02%", "95.04%", "95.06%", "95.08%", "95.1%"],
+    );
+    assert.deepEqual(scaleAmounts([1250000, 1250100], "hours"), [
+      "1.25M",
+      "1.2501M",
+    ]);
   });
 });
 
