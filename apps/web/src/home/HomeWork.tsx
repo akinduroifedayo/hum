@@ -249,7 +249,7 @@ function MyWork({
             </p>
           </div>
           <p className="home-running-time">
-            <span>{t("web.home.myWork.running")}</span>{" "}
+            <span>{t("web.home.myWork.timerRunning")}</span>{" "}
             <strong>{formatDuration(work.elapsed_ms)}</strong>
           </p>
           {open ? (

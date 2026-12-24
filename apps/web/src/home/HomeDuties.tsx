@@ -102,7 +102,7 @@ export function figureValue(
 
 const noEarlierText = (since: string | null) =>
   since
-    ? t("web.home.change.missingSince", {
+    ? t("web.home.change.noneBefore", {
         day: dayWithYear(since.slice(0, 10)),
       })
     : t("web.home.change.missing");
