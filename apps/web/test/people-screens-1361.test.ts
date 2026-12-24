@@ -11,7 +11,13 @@ import type {
   Site,
   SiteDetails,
 } from "@hum/session";
-import { cloneElement, createElement, Fragment, isValidElement } from "react";
+import {
+  cloneElement,
+  createElement,
+  Fragment,
+  isValidElement,
+  type ReactNode,
+} from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   type Drawn,
@@ -36,6 +42,7 @@ const { PersonPage } = await import("../src/people/PersonPage.tsx");
 const { LimitField } = await import("../src/sites/SiteBacklogLimits.tsx");
 const { SiteForm } = await import("../src/sites/SiteForm.tsx");
 const { SitesPage } = await import("../src/sites/SitesPage.tsx");
+const { SiteTolerance } = await import("../src/pms/SiteTolerance.tsx");
 
 const HERE: Site = {
   id: "site-1",
@@ -80,7 +87,11 @@ const plain = (node: unknown): unknown =>
       ? node
       : /^(Agent)?Activity(Panel)?$/.test(nameOf(node as Drawn))
         ? null
-        : cloneElement(node, {}, ...[node.props.children].flat().map(plain));
+        : cloneElement(
+            node,
+            {},
+            ...([node.props.children].flat().map(plain) as ReactNode[]),
+          );
 /** One screen, drawn whole: its own hooks run, and every part inside it is drawn. */
 const draw = (page: Mounted) =>
   renderToStaticMarkup(plain(tree(page)) as never);
@@ -109,12 +120,16 @@ const says = (html: string) =>
 const attr = (attrs: string, name: string) =>
   new RegExp(`(?:^|\\s)${name}="([^"]*)"`).exec(attrs)?.[1];
 
-/** Every button on the screen in reading order; a list's own button isn't one. */
+/**
+ * Every button on the screen in reading order. The button that only opens a
+ * field's own list, a filter's choices or a date's calendar isn't one.
+ */
 function buttons(html: string): string[] {
   return [...html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)]
     .filter(
       ([, attrs = ""]) =>
         !/role="(combobox|switch|radio)"|aria-haspopup="listbox"/.test(attrs) &&
+        !/class="audit-chip"|aria-label="Calendar"/.test(attrs) &&
         !attrs.includes("index-trigger"),
     )
     .map(([, attrs = "", inside = ""]) => {
@@ -178,6 +193,14 @@ const fill = (page: Mounted, label: string, value: string) => {
     nameOf(input) === "TimeZoneInput" ? value : { target: { value } },
   );
 };
+/** The choices a field offers in its list, by its label. */
+const offered = (page: Mounted, label: string): string[] => {
+  const field = named(page, "Field").find((e) => e.props.label === label);
+  assert.ok(field, `no ${label} field`);
+  return elements(field.props.children({ id: "x" }))
+    .filter((e) => e.type === "option")
+    .map((e) => words([e.props.children].flat().join("")));
+};
 const pickSite = (page: Mounted, at: Site, i = 0) =>
   named(page, "SitePicker")[i]?.props.onPick(at.id);
 const pickRole = (page: Mounted, role: string, i = 0) =>
@@ -193,6 +216,20 @@ const submit = (page: Mounted) =>
 /** Names only: which of them wait while a form is sending is the new look's. */
 const names = (html: string) =>
   buttons(html).map((b) => b.replace(" (off)", ""));
+/**
+ * Every field, list, tick, choice and button that still answers. The button
+ * that was pressed keeps the focus and says it is busy; pressed again, it
+ * sends nothing, as the forms' own tests hold.
+ */
+const free = (html: string): string[] =>
+  [...html.matchAll(/<(input|select|textarea|button)\b([^>]*)>/g)]
+    .filter(
+      ([, , attrs = ""]) =>
+        !/(?:^|\s)(disabled|readonly|aria-(disabled|busy)="true"|type="hidden")/i.test(
+          attrs.replace(/="(?!true"|hidden")[^"]*"/g, ""),
+        ),
+    )
+    .map(([, tag, attrs = ""]) => `${tag} ${attrs.trim()}`);
 const ok = (value: unknown) => Promise.resolve({ ok: true, value });
 const no = (error: string, more: Any = {}) =>
   Promise.resolve({ ok: false, error: { error, ...more } });
@@ -400,6 +437,32 @@ describe("changing roles on a person's page (#1361)", () => {
     held("company-level role", { ...seen, calls });
   });
 
+  it("locks while it saves, and says why Save is off beside it", async () => {
+    const reason = (page: Mounted) =>
+      /<p class="role-editor-reason" role="status">([^<]*)<\/p>/.exec(
+        draw(page),
+      )?.[1];
+    const { page } = await open();
+    press(page, "Change roles at Quarry Yard");
+    assert.equal(reason(page), "");
+    pickRole(page, "Technician");
+    assert.equal(reason(page), "Pick at least one role.");
+    pickRole(page, "Planner");
+    assert.equal(reason(page), "");
+    const ticks = (html: string) =>
+      free(html).filter((e) => e.includes('type="checkbox"')).length;
+    assert.ok(ticks(draw(page)) > 4);
+    press(page, "Save roles");
+    assert.equal(ticks(draw(page)), 0);
+    assert.equal(reason(page), "");
+
+    const company = (await open(person({ company_role: "Manager" }))).page;
+    press(company, "Change company-level role");
+    assert.equal(reason(company), "Nothing to save yet.");
+    pickRole(company, "Admin");
+    assert.equal(reason(company), "");
+  });
+
   it("keeps the edit when the save fails, and says no without a connection", async () => {
     const failures: unknown[] = [];
     const { page } = await open(person(), {
@@ -554,6 +617,19 @@ describe("adding a person (#1361)", () => {
     submit(page);
     submit(page);
     held("add person, sent", { before, calls, during: names(draw(page)) });
+  });
+
+  it("locks every field, list, tick and button while it sends", () => {
+    const { page } = adding();
+    assert.ok(free(draw(page)).some((e) => e.includes('type="checkbox"')));
+    typed(page);
+    press(page, "Give a role at another site");
+    pickSite(page, FAR, 1);
+    pickRole(page, "Planner", 1);
+    press(page, "Give a company-level role");
+    pickRole(page, "Viewer", 2);
+    submit(page);
+    assert.deepEqual(free(draw(page)), []);
   });
 
   it("asks for what is missing before it sends", () => {
@@ -875,9 +951,19 @@ describe("adding an agent (#1361)", () => {
     });
     return { page, calls };
   }
+  it("locks every field, list, tick and button while it sends", () => {
+    const { page } = adding();
+    fill(page, "Name", "Shift Helper");
+    pickRole(page, "Planner");
+    assert.ok(free(draw(page)).some((e) => e.includes('type="checkbox"')));
+    submit(page);
+    assert.deepEqual(free(draw(page)), []);
+  });
+
   it("offers, sends once and keeps what was typed when it fails", async () => {
     const { page, calls } = adding(() => no("no_connection"));
     const opened = draw(page);
+    const people = offered(page, "Acts for");
     submit(page);
     const missing = says(draw(page));
     fill(page, "Name", " Shift Helper ");
@@ -890,7 +976,7 @@ describe("adding an agent (#1361)", () => {
     held("add agent", {
       opened: buttons(opened),
       people: ["Tomasz Lind", "Imani Okello", "Guest Row", "Ended Row"].filter(
-        (name) => opened.includes(name),
+        (name) => people.includes(name),
       ),
       missing,
       during,
@@ -948,6 +1034,55 @@ describe("the People page (#1361)", () => {
         says: says(html),
       });
     });
+
+  it("narrows the list with the app's own filter chips", async () => {
+    const page = people(() =>
+      ok(
+        list({
+          people: [
+            you,
+            row(),
+            row({ id: "person-2", name: "Ended Row", access: "ended" }),
+            row({
+              id: "person-3",
+              name: "Planning Row",
+              roles: ["Planner"],
+            }),
+          ],
+        }),
+      ),
+    );
+    await ready(page);
+    const tray = () => {
+      const [drawn] = named(page, "PeopleTray");
+      assert.ok(drawn);
+      return elements(mount(drawn.type, drawn.props).tree());
+    };
+    const pick = (label: string, value: string) => {
+      const filter = tray().find(
+        (e) => nameOf(e) === "ListFilter" && e.props.label === label,
+      );
+      assert.ok(filter, `no ${label} filter`);
+      filter.props.onChange(value);
+    };
+    const shown = () =>
+      tray()
+        .filter((e) => nameOf(e) === "PersonListRow")
+        .map((e) => e.props.row.name);
+    const chips = () =>
+      [
+        ...draw(page).matchAll(
+          /<button\b[^>]*class="audit-chip"[^>]*>([\s\S]*?)<\/button>/g,
+        ),
+      ].map(([, inside = ""]) => words(inside));
+    assert.deepEqual(chips(), ["Role: All", "Access: All"]);
+    pick("Role:", "Planner");
+    assert.deepEqual(shown(), ["Planning Row"]);
+    assert.deepEqual(chips(), ["Role: Planner", "Access: All"]);
+    pick("Role:", "all");
+    pick("Access:", "ended");
+    assert.deepEqual(shown(), ["Ended Row"]);
+  });
 
   it("the roles table", async () => {
     const page = people(() => ok(list()));
@@ -1090,6 +1225,14 @@ describe("a site's form (#1361)", () => {
     held("site form, new", { opened, calls, during: names(inside(page)) });
   });
 
+  it("locks every field, list and button while it sends", () => {
+    const { page } = form({ kind: "new" });
+    fill(page, "Name", "Hill Works");
+    fill(page, "Short code", "QX3");
+    submit(page);
+    assert.deepEqual(free(inside(page)), []);
+  });
+
   it("sends only what changed", () => {
     const { page, calls } = form({ kind: "edit", site: details(HERE) });
     fill(page, "Name", "Quarry Yard North");
@@ -1114,6 +1257,56 @@ describe("a site's form (#1361)", () => {
       missing,
       failed: { buttons: buttons(inside(page)), says: says(inside(page)) },
     });
+  });
+});
+
+/** The words beside a limit's Save, or `null` when the line isn't there. */
+const limitReason = (page: Mounted) =>
+  /<p class="site-limit-reason" role="status">([^<]*)<\/p>/.exec(
+    draw(page),
+  )?.[1] ?? null;
+
+describe("why a limit's Save is off, beside it (#1361)", () => {
+  it("a backlog limit", async () => {
+    const props = { measure: "count", saved: 40, online: true, save: never };
+    const page = mount(LimitField as Drawn["type"], props);
+    assert.equal(limitReason(page), "Nothing to save yet.");
+    page.update({ ...props, online: false });
+    assert.equal(limitReason(page), "Sites need a connection to change.");
+    page.update(props);
+    elements(tree(page))
+      .find((e) => e.type === "input")
+      ?.props.onChange({ target: { value: "55" } });
+    assert.equal(limitReason(page), "");
+    submit(page);
+    assert.equal(limitReason(page), "");
+  });
+
+  it("the PM tolerance", async (test) => {
+    test.mock.method(globalThis, "fetch", async () =>
+      Response.json({ pm_tolerance_share: 0.1 }),
+    );
+    const props = {
+      siteId: HERE.id,
+      online: true,
+      mayEdit: true,
+      onSignedOut: noop,
+      notify: noop,
+    };
+    const page = mount(SiteTolerance as Drawn["type"], props);
+    tree(page);
+    await new Promise((done) => setTimeout(done, 20));
+    const type = (value: string) =>
+      elements(tree(page))
+        .find((e) => e.type === "input")
+        ?.props.onChange({ target: { value } });
+    assert.equal(limitReason(page), "Nothing to save yet.");
+    type("abc");
+    assert.equal(limitReason(page), "Enter a percent from 0 to 99.99.");
+    type("20");
+    assert.equal(limitReason(page), "");
+    page.update({ ...props, online: false });
+    assert.equal(limitReason(page), "Sites need a connection to change.");
   });
 });
 

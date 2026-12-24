@@ -1136,7 +1136,7 @@
       "Edit site"
     ],
     "heads": ["Settings", "Sites", "Quarry Yard"],
-    "says": "Settings No matching settings Quarry Works Sites 2 Asset types Quarry Works 2 sites Settings Sites New site Sites 2 Code Name Time zone Currency People QX1 Quarry Yard Current America/Chicago USD America/Chicago USD 4 QX2 River Depot America/Chicago USD America/Chicago USD 4 Quarry Yard Current site Edit site Short code QX1 Time zone America/Chicago Currency US dollar (USD) People 4 Your role Admin",
+    "says": "Settings No matching settings Quarry Works Sites 2 Asset types Quarry Works 2 sites Settings Sites Sites need a connection to change. New site Sites 2 Code Name Time zone Currency People QX1 Quarry Yard Current America/Chicago USD America/Chicago USD 4 QX2 River Depot America/Chicago USD America/Chicago USD 4 Quarry Yard Current site Edit site Short code QX1 Time zone America/Chicago Currency US dollar (USD) People 4 Your role Admin",
     "parts": [["SiteTolerance", true], ["SiteBacklogLimits", true]]
   },
   "sites page, may not add": {
@@ -1164,14 +1164,14 @@
   },
   "sites page, failed, no connection": {
     "buttons": ["Asset types", "Try again"],
-    "heads": ["Settings", "Sites"],
-    "says": "Settings No matching settings Quarry Works Sites Asset types Quarry Works Settings Sites Sites No connection. Sites need a connection to load. Check Wi-Fi or the network, then try again. Try again",
+    "heads": ["Settings", "Sites", "No connection."],
+    "says": "Settings No matching settings Quarry Works Sites Asset types Quarry Works Settings Sites Sites Load failed No connection. Sites need a connection to load. Check Wi-Fi or the network, then try again. Try again",
     "parts": []
   },
   "sites page, failed, server error": {
     "buttons": ["Asset types", "Try again"],
-    "heads": ["Settings", "Sites"],
-    "says": "Settings No matching settings Quarry Works Sites Asset types Quarry Works Settings Sites Sites Hum’s server didn’t answer Try again in a moment. If it keeps happening, tell your admin. Try again",
+    "heads": ["Settings", "Sites", "Hum’s server didn’t answer"],
+    "says": "Settings No matching settings Quarry Works Sites Asset types Quarry Works Settings Sites Sites Load failed Hum’s server didn’t answer Try again in a moment. If it keeps happening, tell your admin. Try again",
     "parts": []
   },
   "site form, new": {

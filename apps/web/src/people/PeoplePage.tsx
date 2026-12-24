@@ -49,6 +49,11 @@ import {
   rowKeyEnding,
 } from "../agents-model.ts";
 import { SourceTile } from "../audit/AuditEntry.tsx";
+import {
+  ChipMenu,
+  ChipMenuRows,
+  MenuOption,
+} from "../audit/AuditTrailPage.tsx";
 import { ActivityPanel } from "../audit/RecordActivity.tsx";
 import { SheetNote } from "../auth/Field.tsx";
 import { authCopy } from "../auth-copy.ts";
@@ -223,11 +228,11 @@ function AgentListRow({
   );
 }
 
-function Select<T extends string>({
+/** One of the list's filters, on the chip every other list filters with. */
+function ListFilter<T extends string>({
   label,
   value,
   options,
-
   onChange,
 }: {
   label: string;
@@ -235,26 +240,30 @@ function Select<T extends string>({
   options: readonly { value: T; label: string }[];
   onChange: (value: T | "all") => void;
 }) {
-  const shown = options.find((o) => o.value === value)?.label ?? peopleCopy.all;
+  const choices = [
+    { value: "all" as const, label: peopleCopy.all },
+    ...options,
+  ];
+  const shown = choices.find((o) => o.value === value)?.label ?? peopleCopy.all;
   return (
-    <label className="people-select">
-      <span className="people-select-text" aria-hidden="true">
-        {label} <strong>{shown}</strong>
-      </span>
-      <select
-        aria-label={label}
-        value={value}
-        onChange={(e) => onChange(e.target.value as T | "all")}
-      >
-        <option value="all">{peopleCopy.all}</option>
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
+    <ChipMenu
+      label={`${label} ${shown}`}
+      name={label}
+      active={value !== "all"}
+      onClear={() => onChange("all")}
+      choice="single"
+    >
+      <ChipMenuRows selected={[value]}>
+        {choices.map((o) => (
+          <MenuOption
+            key={o.value}
+            id={o.value}
+            label={o.label}
+            onPick={() => onChange(o.value)}
+          />
         ))}
-      </select>
-      <Icon id="chevron-down" size={iconSize.compact} />
-    </label>
+      </ChipMenuRows>
+    </ChipMenu>
   );
 }
 
@@ -382,7 +391,7 @@ function PeopleTray({
                 >
                   <div className="people-selects">
                     {agentsShown ? (
-                      <Select<Role>
+                      <ListFilter<Role>
                         label={peopleCopy.role}
                         value={filter.role === "guest" ? "all" : filter.role}
                         options={agentFilterRoles(view.agents).map((r) => ({
@@ -393,7 +402,7 @@ function PeopleTray({
                       />
                     ) : (
                       <>
-                        <Select<Role | "guest">
+                        <ListFilter<Role | "guest">
                           label={peopleCopy.role}
                           value={filter.role}
                           options={[
@@ -408,7 +417,7 @@ function PeopleTray({
                           ]}
                           onChange={(role) => onFilter({ ...filter, role })}
                         />
-                        <Select<PersonAccess>
+                        <ListFilter<PersonAccess>
                           label={peopleCopy.access}
                           value={filter.access}
                           options={accessStates.map((a) => ({

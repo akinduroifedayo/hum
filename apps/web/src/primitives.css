@@ -536,7 +536,8 @@ input.hum-input[type="search"] {
     .cl-panel,
     .co-section,
     .comment-compose,
-    .part-issue-form
+    .part-issue-form,
+    .role-editor
   ).is-busy
   :is(:disabled, [data-disabled]),
 :is(form, dialog):has(button[aria-busy="true"])
