@@ -86,14 +86,15 @@ function columnBoxes(
           .slice(0, at)
           .reduce((sum, { values }) => sum + (values[place] ?? 0), 0)
       : 0;
-    const y = up(series, under + value);
+    const foot = up(series, under);
+    const end = up(series, under + value);
     const from =
       across === 1 ? -width / 2 : at === 0 ? -width - GAP / 2 : GAP / 2;
     return {
       x: middle(place) + from,
-      y,
+      y: Math.min(end, foot),
       width,
-      height: up(series, under) - y,
+      height: Math.abs(foot - end),
     };
   };
 }
@@ -264,7 +265,10 @@ export function plotLabels(
       const box = bar ? boxAt(series, place) : null;
       const quiet = series.color === null;
       if (box) {
-        say(text, quiet, [[box.x + box.width / 2 - half, y - LINE - 3]]);
+        const x = box.x + box.width / 2 - half;
+        // Below zero: under the column's end, or over the zero line it hangs from.
+        const spots: [number, number][] = value < 0 ? [[x, y + 4]] : [];
+        say(text, quiet, [...spots, [x, box.y - LINE - 3]]);
         continue;
       }
       const at = middle(place);

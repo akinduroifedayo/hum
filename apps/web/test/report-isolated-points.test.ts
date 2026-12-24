@@ -81,6 +81,9 @@ interface Part {
     connectNulls?: boolean;
     dot?: boolean | { fill: string; r: number; clipDot: boolean };
     allowDecimals?: boolean;
+    y?: number;
+    stroke?: string;
+    axisLine?: false | { stroke: string };
   };
 }
 
@@ -115,6 +118,12 @@ function drawn(plot: Plot) {
     joined: parts.some(({ props }) => props.connectNulls),
     decimals: parts.flatMap(({ props: { allowDecimals, yAxisId } }) =>
       allowDecimals === undefined ? [] : [[yAxisId, allowDecimals]],
+    ),
+    zero: parts.flatMap(({ props: { y, stroke } }) =>
+      y === 0 && stroke ? [stroke] : [],
+    ),
+    foot: parts.flatMap(({ props: { axisLine } }) =>
+      axisLine ? [axisLine.stroke] : [],
     ),
   };
 }
@@ -182,4 +191,18 @@ it("steps in whole work orders and cycles, and lets rates and hours split", () =
       ["bars", false],
     ],
   );
+});
+
+describe("the line columns stand on", () => {
+  const strong = ["var(--border-strong)"];
+  const lines = (values: (number | null)[]) => {
+    const { zero, foot } = drawn(plotOf(series({ mark: "bar", values })));
+    return { zero, foot };
+  };
+  it("is the foot of the plot while no amount is below zero", () => {
+    assert.deepEqual(lines([4, null, 0]), { zero: [], foot: strong });
+  });
+  it("is the zero line once one is", () => {
+    assert.deepEqual(lines([4, null, -2]), { zero: strong, foot: [] });
+  });
 });
