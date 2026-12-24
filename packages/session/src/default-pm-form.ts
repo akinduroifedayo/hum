@@ -35,6 +35,8 @@ export const defaultPmFormText = {
   titlePlaceholder: () => t("session.default-pm-form.titlePlaceholder"),
   days: () => t("session.default-pm-form.days"),
   daysBefore: () => t("session.default-pm-form.daysBefore"),
+  /** Beside the number while it is typed, where a longer unit would wrap. */
+  leadUnit: () => t("session.default-pm-form.leadUnit"),
   addStep: () => t("session.default-pm-form.addStep"),
   stepPlace: (place: number) =>
     t("session.default-pm-form.stepPlace", { place }),

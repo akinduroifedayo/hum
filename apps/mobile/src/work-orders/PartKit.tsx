@@ -17,7 +17,6 @@ import { type ReactNode, useReducer, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   type HostInstance,
-  KeyboardAvoidingView,
   Modal,
   ScrollView,
   StyleSheet,
@@ -27,6 +26,7 @@ import {
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { useTopInset } from "../shell/frame";
 import type { IconName } from "../shell/icons";
+import { KeyboardRoom } from "../shell/keyboard-room";
 import { screenMargin } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell } from "../shell/ui";
@@ -351,8 +351,7 @@ function KitSheet({
           AccessibilityInfo.sendAccessibilityEvent(title.current, "focus");
       }}
     >
-      <KeyboardAvoidingView
-        behavior="padding"
+      <KeyboardRoom
         style={{
           flex: 1,
           backgroundColor: colors.canvas,
@@ -437,7 +436,7 @@ function KitSheet({
             </ScrollView>
           )}
         </PinnedBarScope>
-      </KeyboardAvoidingView>
+      </KeyboardRoom>
     </Modal>
   );
 }

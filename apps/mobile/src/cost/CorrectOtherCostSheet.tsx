@@ -1,16 +1,10 @@
 import { t } from "@hum/i18n/mobile";
 import { spacing } from "@hum/tokens";
 import { useLayoutEffect, useRef, useState } from "react";
-import {
-  Keyboard,
-  KeyboardAvoidingView,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Keyboard, Modal, ScrollView, StyleSheet, View } from "react-native";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { useTopInset } from "../shell/frame";
+import { KeyboardRoom } from "../shell/keyboard-room";
 import { screenMargin } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell } from "../shell/ui";
@@ -141,8 +135,7 @@ export function CorrectOtherCostSheet({
       presentationStyle={ios ? "formSheet" : "fullScreen"}
       onRequestClose={cancel}
     >
-      <KeyboardAvoidingView
-        behavior="padding"
+      <KeyboardRoom
         style={[
           styles.fill,
           {
@@ -253,7 +246,7 @@ export function CorrectOtherCostSheet({
             </ScrollView>
           )}
         </PinnedBarScope>
-      </KeyboardAvoidingView>
+      </KeyboardRoom>
     </Modal>
   );
 }
