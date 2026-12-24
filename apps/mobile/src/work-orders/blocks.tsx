@@ -10,6 +10,7 @@ import {
 import {
   type StyleProp,
   StyleSheet,
+  type TextStyle,
   useWindowDimensions,
   View,
   type ViewStyle,
@@ -304,6 +305,7 @@ export function ListRow({
   beside,
   title,
   titleLines = 1,
+  titleStyle,
   quiet = false,
   figure,
   figureColor,
@@ -323,6 +325,8 @@ export function ListRow({
   title: string;
   /** A request's title may take two lines and a flag's name all it needs; every other name takes one. */
   titleLines?: 1 | 2 | "wrap";
+  /** Only where the title is a figure: its digits, or a line through it. */
+  titleStyle?: StyleProp<TextStyle>;
   /** Ended, archived or hidden from most people: the name in quiet text. */
   quiet?: boolean;
   /** The one figure people look for. It is never cut. */
@@ -372,7 +376,7 @@ export function ListRow({
                 type.rowTitle.fontSize,
                 width - (screenMargin + phoneSizes.panel.padding) * 2 - 26,
               )}
-              style={large ? undefined : styles.fill}
+              style={[large ? null : styles.fill, titleStyle]}
             >
               {title}
             </HumText>

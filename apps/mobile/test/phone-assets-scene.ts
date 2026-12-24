@@ -43,16 +43,22 @@ function FlatList(props: {
   data: readonly unknown[];
   keyExtractor?: (item: unknown) => string;
   renderItem: (row: { item: unknown; index: number }) => unknown;
+  ListHeaderComponent?: unknown;
+  ListEmptyComponent?: unknown;
   contentContainerStyle?: unknown;
 }) {
+  const rows = props.data.map((item, index) =>
+    h("View", {
+      key: props.keyExtractor?.(item) ?? String(index),
+      children: props.renderItem({ item, index }),
+    }),
+  );
   return h("View", {
     style: props.contentContainerStyle,
-    children: props.data.map((item, index) =>
-      h("View", {
-        key: props.keyExtractor?.(item) ?? String(index),
-        children: props.renderItem({ item, index }),
-      }),
-    ),
+    children: [
+      props.ListHeaderComponent,
+      ...(rows.length > 0 ? rows : [props.ListEmptyComponent]),
+    ],
   });
 }
 
@@ -195,7 +201,12 @@ export const place = (
   name: string,
   look: Look = {},
   extra: Record<string, unknown> = {},
-) => stage(file, name, { ...look, more, extra: { ...phone, ...extra } });
+) =>
+  stage(file, name, {
+    ...look,
+    more: [...more, ...(look.more ?? [])],
+    extra: { ...phone, ...extra },
+  });
 
 export type Shown = (props: Record<string, unknown>) => Drawn;
 
@@ -319,22 +330,21 @@ export const asset = (over: Partial<AssetNode> = {}): AssetNode =>
   }) as AssetNode;
 
 /** One hall with a wash line and a bay in it, and a dock beside it. */
-export const tree = () =>
-  session.buildTree(
-    [
-      ["l1", "Packing hall", null, "LOC-0001"],
-      ["l2", "Wash line", "l1", "LOC-0002"],
-      ["l3", "Bay two", "l1", "LOC-0003"],
-      ["l4", "Dock", null, "LOC-0004"],
-    ].map(([id, name, parent_id, code]) => ({
-      id: id as string,
-      name: name as string,
-      parent_id: parent_id ?? null,
-      code: code ?? null,
-      sync: "synced" as const,
-      refusal: null,
-    })),
-  );
+export const placeRows = () =>
+  [
+    ["l1", "Packing hall", null, "LOC-0001"],
+    ["l2", "Wash line", "l1", "LOC-0002"],
+    ["l3", "Bay two", "l1", "LOC-0003"],
+    ["l4", "Dock", null, "LOC-0004"],
+  ].map(([id, name, parent_id, code]) => ({
+    id: id as string,
+    name: name as string,
+    parent_id: parent_id ?? null,
+    code: code ?? null,
+    sync: "synced" as const,
+    refusal: null,
+  }));
+export const tree = () => session.buildTree(placeRows());
 
 export const menuOf = () => locationView.rowActions("Packing hall", true, true);
 
