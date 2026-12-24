@@ -180,6 +180,8 @@
   overscroll-behavior-x: contain;
 }
 :is(.asset-panes-list, .side-tabs-list) [role="tab"] {
+  /* Holds its own hidden spoken words, which are placed absolutely. */
+  position: relative;
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
@@ -220,9 +222,12 @@
   display: inline-flex;
   color: var(--signal-amber-text);
 }
+.asset-record-sheet > .loc-body:has(.asset-page) {
+  scroll-padding-block-end: 8px;
+}
 @media (width >= 768px) and (height >= 520px) {
   .asset-record-sheet > .loc-body:has(.asset-page) {
-    scroll-padding-block-start: 56px;
+    scroll-padding-block: 56px 8px;
   }
   .asset-panes-list {
     position: sticky;
@@ -552,7 +557,7 @@
     );
     overflow: auto;
     padding: 0;
-    scroll-padding-block-start: 56px;
+    scroll-padding-block: 56px 8px;
     scrollbar-width: thin;
   }
   .asset-page.is-two .wo-record-right .side-tabs-list {
@@ -1453,9 +1458,6 @@
 .asset-page .meter-name-button:focus-visible::after {
   outline: 2px solid var(--focus-ring);
   outline-offset: -3px;
-}
-.asset-page .meter-ghost:not(.meter-overflow-button) {
-  color: var(--link-fg);
 }
 
 /* A row has no fill of its own until the pointer is on it. */

@@ -212,6 +212,11 @@
   overflow: hidden;
   white-space: nowrap;
 }
+/* Room for a focus ring inside the edge that cuts a long trail. */
+.sheet-crumbs.loc-crumbs {
+  margin: calc(-1 * var(--space-unit));
+  padding: var(--space-unit);
+}
 .loc-crumbs li {
   display: flex;
   align-items: center;

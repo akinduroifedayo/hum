@@ -227,6 +227,10 @@
   background: var(--bg-skeleton);
 }
 
+/* Under the list, the opened flag stops below the bar that stays in place. */
+.is-compact .flg-rail {
+  scroll-margin-top: var(--sheet-head-height);
+}
 .flg-rail-body {
   display: grid;
   gap: var(--space-md);
@@ -502,6 +506,7 @@
   .flg-table:not(.flg-next) tbody td:first-child {
     grid-area: 1 / 1 / auto / 4;
     contain: inline-size;
+    overflow: visible;
     color: var(--text-primary);
     font-size: 14px;
     line-height: 20px;
