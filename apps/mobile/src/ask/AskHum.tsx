@@ -250,8 +250,17 @@ export function useCitedJob({
 } {
   const [waiting, setWaiting] = useState<CitedWait | null>(null);
   const asked = useRef(0);
+  const checking = useRef(false);
+  // The check takes the answers away and brings them back, so the job arrives
+  // again while it runs.
   const follow = async (id: string) => {
-    if (await session.follow(id)) onOpenOrder(id);
+    if (checking.current) return;
+    checking.current = true;
+    const cited = await session.follow(id);
+    checking.current = false;
+    if (!cited) return;
+    drop();
+    onOpenOrder(id);
   };
   const latest = useRef(follow);
   useEffect(() => {
@@ -428,14 +437,17 @@ function AskSheet({
 }: Parameters<typeof AskHumPanel>[0]) {
   const { colors, type } = useShell();
   const { session, state } = ask;
+  const sheet = useRef<DetentSheetHandle>(null);
+  // The sheet stands over the page it was asked from, and either may be a
+  // window: what opens next takes its place only once it has gone.
+  const leaveFor = (open: () => void) => sheet.current?.dismiss(open);
   const cited = useCitedJob({
     session,
     state,
     hasOrder,
     onFetchOrder,
-    onOpenOrder,
+    onOpenOrder: (id) => leaveFor(() => onOpenOrder(id)),
   });
-  const sheet = useRef<DetentSheetHandle>(null);
   const input = useRef<TextInputInstance>(null);
   const scroll = useRef<ScrollViewInstance>(null);
   const title = useRef<HostInstance>(null);
@@ -476,7 +488,7 @@ function AskSheet({
   const review = async (index: number) => {
     cited.drop();
     const reviewed = await session.review(index);
-    if (reviewed) onReviewDraft(reviewed);
+    if (reviewed) leaveFor(() => onReviewDraft(reviewed));
   };
 
   const starters = ready ? askStarters(ready.scope, ask.mayDraft) : [];

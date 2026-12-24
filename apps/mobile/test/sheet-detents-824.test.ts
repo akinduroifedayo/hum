@@ -218,12 +218,17 @@ describe("detent sheet buttons and keyboard (#824 G1)", () => {
     );
     assert.match(sheet, /platform === "android" && styles\.androidCorners/);
     // An app-drawn Modal, no new dependency.
-    assert.match(sheet, /<Modal\s+visible\s+transparent/);
+    assert.match(
+      sheet,
+      /<Modal\s+visible=\{!away\}\s+onDismiss=\{over\}\s+transparent/,
+    );
     assert.doesNotMatch(sheet, /@expo\/ui/);
   });
 
   it("keeps the draft on every close: Back, the scrim, a drag and Cancel all end in onClose", () => {
-    assert.match(sheet, /const finish = \(\) => onClose\(\);/);
+    // Drawn and closed in sheet-leaves-first-1362.test.ts.
+    assert.match(sheet, /const over = \(\) => \{\s+onClose\(\);/);
+    assert.match(sheet, /else over\(\);/);
     assert.match(sheet, /land\(tops\.closed, finish\);/);
   });
 

@@ -199,6 +199,8 @@ export interface Scene {
   grabber(): Drawn;
   /** Presses the element with this label (`label` or accessibilityLabel). */
   press(label: string): Drawn;
+  /** An iPhone says a window told to go has gone; Android never says so. */
+  windowGone(): Drawn;
   /** Scrolls the body to `y`, as a person's drag does; never at half. */
   scrollTo(y: number): Drawn;
   /**
@@ -267,6 +269,7 @@ export function reportScene({
 }): Scene {
   let activatePan: () => void;
   let panTouch: (down: boolean) => void;
+  let window: { visible?: boolean; onDismiss?: () => void } = {};
   const keyboard = keyboardOf(platform, phone);
   const ios = platform === "ios";
   let closes = 0;
@@ -454,8 +457,15 @@ export function reportScene({
     Stop: () => h("View"),
     Rect: () => h("View"),
     Image: (props: { style: unknown }) => h("View", { style: props.style }),
-    // The DetentSheet's transparent Modal fills the window.
-    Modal: function Modal(props: { children: unknown }) {
+    // The DetentSheet's transparent Modal fills the window. Told to go, an
+    // iPhone's stays until `windowGone`; Android's goes at once.
+    Modal: function Modal(props: {
+      visible?: boolean;
+      onDismiss?: () => void;
+      children: unknown;
+    }) {
+      window = props;
+      if (props.visible === false && !ios) return null;
       return h("View", {
         style: { width: phone.width, height: phone.height },
         children: props.children,
@@ -792,6 +802,13 @@ export function reportScene({
       );
       if (!part) throw new Error(`no press ${label}`);
       (part.props.onPress as () => void)();
+      return show();
+    },
+    windowGone() {
+      current();
+      if (!ios || window.visible !== false)
+        throw new Error("the window is still up");
+      window.onDismiss?.();
       return show();
     },
     scrollTo(y) {
