@@ -160,6 +160,7 @@ const then = (from: string, to: string) => ({
 export function resultOf(
   chart: session.ReportChart,
   list: session.BacklogOrder[] = manyMachines,
+  alone = false,
 ): session.ReportResult {
   if (chart.measure === "pm_compliance") {
     const now = session.reportComplianceResult(
@@ -168,7 +169,9 @@ export function resultOf(
       compliance(
         "2026-11-23",
         "2026-12-22",
-        weeks(Date.parse("2026-11-23"), 1, 0, null, 2, 1),
+        alone
+          ? weeks(Date.parse("2026-11-23"), null, 1)
+          : weeks(Date.parse("2026-11-23"), 1, 0, null, 2, 1),
       ),
     );
     const before = session.reportComplianceResult(
@@ -188,9 +191,9 @@ export function resultOf(
           time_zone: ZONE,
           as_of: AT,
           current: { ...then("2026-11-23", "2026-12-22"), ended: false },
-          previous: then("2026-10-24", "2026-11-22"),
+          previous: alone ? null : then("2026-10-24", "2026-11-22"),
         },
-        previous: before,
+        previous: alone ? null : before,
       },
     } as unknown as session.ReportResult;
   }
@@ -297,6 +300,8 @@ export interface Net {
   pins: HomePinsApi["reportPins"];
   addPin: () => Promise<unknown>;
   orders: session.BacklogOrder[];
+  /** PM compliance has one week with cycles, and nothing before it. */
+  alone: boolean;
   /** What Hum adds to a chart: nothing, its observation, or no answer. */
   insight: "none" | "said" | "lost";
   combined: CombinedReportSource["answer"];
@@ -337,6 +342,7 @@ export function customProps({
     pins: async () => ok([]),
     addPin: async () => down,
     orders: manyMachines,
+    alone: false,
     insight: "none",
     combined: async () => ({ kind: "ok", value: combinedAnswer }),
     asked: [],
@@ -362,7 +368,7 @@ export function customProps({
           ? (kept?.results?.length
               ? kept.results.map(({ chart }) => chart)
               : shown.charts
-            ).map((chart) => resultOf(chart, net.orders))
+            ).map((chart) => resultOf(chart, net.orders, net.alone))
           : null,
       ...(net.runs === "failed" ? { problem: "server_error" } : {}),
     } as unknown as session.ReportRun;
@@ -410,13 +416,15 @@ export function customProps({
       if (net.down || net.evidenceDown) return down;
       const given = shownFor.get(run)?.charts.find(({ id }) => id === chart);
       assert.ok(given);
-      return ok(session.reportEvidencePage(resultOf(given, net.orders), ask));
+      return ok(
+        session.reportEvidencePage(resultOf(given, net.orders, net.alone), ask),
+      );
     },
-    explanation: async (_: string, chart: string) => {
-      const given = charts.find(({ id }) => id === chart);
+    explanation: async (run: string, chart: string) => {
+      const given = shownFor.get(run)?.charts.find(({ id }) => id === chart);
       if (net.insight === "lost") return down;
       assert.ok(given);
-      const result = resultOf(given, net.orders);
+      const result = resultOf(given, net.orders, net.alone);
       const explanation = session.explainReportChart(result);
       const observation =
         net.insight === "said"

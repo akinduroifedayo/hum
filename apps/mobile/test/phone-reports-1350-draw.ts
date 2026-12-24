@@ -148,6 +148,11 @@ function Switch(props: Record<string, unknown>) {
 
 let made = 0;
 const base = {
+  // A pushed page is as wide as the phone.
+  StyleSheet: {
+    absoluteFill: { position: "absolute", left: 0, right: 0, top: 0 },
+    hairlineWidth: 0.5,
+  },
   ...session,
   ...chartMarks,
   ...typeCopy,

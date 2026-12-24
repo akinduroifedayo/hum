@@ -247,7 +247,7 @@ const lineView = {
     sort: { field: "labour", direction: "desc" },
   }),
 } as unknown as session.SavedBacklogView;
-const crewView = {
+export const crewView = {
   id: uuid(302),
   revision: 1,
   name: "Packaging crew, 90 days",
