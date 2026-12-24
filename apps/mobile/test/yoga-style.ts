@@ -4,6 +4,7 @@ import * as tokens from "@hum/tokens";
 import ts from "typescript";
 import Yoga, {
   Align,
+  Display,
   Edge,
   FlexDirection,
   Gutter,
@@ -116,6 +117,10 @@ const overflow: Record<string, Overflow> = {
   visible: Overflow.Visible,
   hidden: Overflow.Hidden,
 };
+const display: Record<string, Display> = {
+  flex: Display.Flex,
+  none: Display.None,
+};
 const edges: Record<string, Edge> = {
   Left: Edge.Left,
   Right: Edge.Right,
@@ -172,6 +177,7 @@ function apply(node: Node, style: Style) {
       node.setPositionType(pick(position, value, key));
     else if (key === "flexWrap") node.setFlexWrap(pick(wrap, value, key));
     else if (key === "overflow") node.setOverflow(pick(overflow, value, key));
+    else if (key === "display") node.setDisplay(pick(display, value, key));
     else if (key === "maxWidth" && typeof value === "string") {
       assert.match(value, /^\d+%$/, `yoga-style: maxWidth: ${value}`);
       node.setMaxWidth(value as `${number}%`);
@@ -210,6 +216,8 @@ function apply(node: Node, style: Style) {
       else if (key === "bottom") node.setPosition(Edge.Bottom, n);
       else if (key === "maxWidth") node.setMaxWidth(n);
       else if (key === "maxHeight") node.setMaxHeight(n);
+      else if (key === "aspectRatio") node.setAspectRatio(n);
+      else if (key === "paddingEnd") node.setPadding(Edge.End, n);
       else if (key === "rowGap") node.setGap(Gutter.Row, n);
       else if (key === "columnGap") node.setGap(Gutter.Column, n);
       else if (/^border(Left|Right|Top|Bottom|)Width$/.test(key))
