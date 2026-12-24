@@ -527,6 +527,19 @@
   }
 }
 
+/* No room for one line here: the sheet's facts take the bar's second line. */
+@media (max-width: 1023px) {
+  .lst-head {
+    flex-wrap: wrap;
+    row-gap: var(--space-sm);
+    padding-block: var(--space-sm);
+  }
+  .lst-head-meta {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
+
 @media (max-width: 640px) {
   .lst-studio[open] {
     grid-template-columns: minmax(0, 1fr);
@@ -538,9 +551,9 @@
       "rail";
     overflow-y: auto;
   }
+  /* The rows scroll here, and a set height would cut the bar's lines. */
   .lst-head {
-    flex-wrap: wrap;
-    row-gap: var(--space-sm);
+    min-height: auto;
   }
   .lst-crumb {
     flex-basis: calc(100% - 44px);
@@ -554,6 +567,7 @@
   }
   .lst-head-meta {
     order: 4;
+    flex-basis: auto;
     margin-left: auto;
   }
   .lst-studio.is-picking .lst-picker {

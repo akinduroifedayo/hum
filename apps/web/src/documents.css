@@ -399,10 +399,12 @@
   grid-template-columns: minmax(0, 1fr) 320px;
 }
 
+/* The file's row is never less than the file's own height, so the parts
+   under it start below it. */
 @media (max-width: 960px) {
   .doc-page-body {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(280px, 1fr) auto;
+    grid-template-rows: minmax(320px, 1fr) auto;
     overflow: auto;
   }
 }

@@ -201,13 +201,13 @@ describe("the one filled button in a document (#1363)", () => {
   });
 });
 
-/** What a sheet's plain rules (outside any at-rule) set on this selector. */
-const styleOf = (file: string, selector: string) =>
+/** What a sheet's rules set on this selector, in one at-rule or outside any. */
+const styleOf = (file: string, selector: string, within = "") =>
   Object.fromEntries(
     cssRules(src(file))
       .filter(
         (rule) =>
-          rule.within.length === 0 &&
+          rule.within.join(" ") === within &&
           rule.selectors.flatMap(spelledOut).includes(selector),
       )
       .flatMap((rule) => rule.declarations),
@@ -241,6 +241,15 @@ describe("a document's parts (#1363)", () => {
       words.archived,
     ]);
     assert.doesNotMatch(src("documents/DocumentDialog.tsx"), /badge\.tsx/);
+  });
+
+  it("start under the file in one column, never over its foot", () => {
+    const css = "documents.css";
+    const rows = styleOf(css, ".doc-page-body", "@media (max-width: 960px)");
+    assert.equal(
+      rows["grid-template-rows"],
+      `minmax(${styleOf(css, ".doc-pdf")["min-height"]}, 1fr) auto`,
+    );
   });
 
   it("fill the row of the version on screen, at a finger's height", async () => {
@@ -335,6 +344,15 @@ describe("print labels and the command menu (#1363)", () => {
     const paper = styleOf("labels.css", ".lbl-page");
     assert.equal(paper["box-shadow"], "0 0 0 1px var(--border-hairline)");
     assert.equal(paper["border-radius"], undefined);
+  });
+
+  it("gives the studio's bar a second line where one has no room, never a cut one", () => {
+    const narrow = "@media (max-width: 1023px)";
+    assert.equal(styleOf(css, ".lst-head", narrow)["flex-wrap"], "wrap");
+    assert.equal(styleOf(css, ".lst-head-meta", narrow)["flex-basis"], "100%");
+    const phone = "@media (max-width: 640px)";
+    assert.equal(styleOf(css, ".lst-head", phone)["min-height"], "auto");
+    assert.equal(styleOf(css, ".lst-head-meta", phone)["flex-basis"], "auto");
   });
 
   it("writes captions and section names in ordinary letters", () => {
