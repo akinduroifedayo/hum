@@ -200,7 +200,7 @@ components:
 
 Start with *Hum's look*, below. It is the one current look, and it wins over every older section. [`BRAND.md`](BRAND.md) sets the mark, tag and lockup. The generated token blocks, the contrast matrix and the installed components hold the exact values.
 
-**Drawn version.** [Hum · Design system](https://app.paper.design/file/01MAJ71CMXRBNHP2DEWVV9XJJ3) in Paper draws this look: values, icons, layers, every shared part in its states in light and dark, the web and phone layouts, and a short "use this, not that" beside each part. Copy parts from there for a new board. It adds no new look. Where it differs from this file, this file wins and the drawing gets fixed. Two things in it are proposals, not rules, until Ife picks: the pressed shade of the filled button, and everything on its *Shaders* page.
+**Drawn version.** [Hum · Design system](https://app.paper.design/file/01MAJ71CMXRBNHP2DEWVV9XJJ3) in Paper draws this look: values, icons, layers, every shared part in its states in light and dark, the web and phone layouts, and a short "use this, not that" beside each part. Copy parts from there for a new board. It adds no new look. Where it differs from this file, this file wins and the drawing gets fixed. When a value, part or pattern changes here, the design lead updates the drawing in the same piece of work. One thing in the drawing is a proposal, not a rule, until Ife confirms it: the pressed shade of buttons, drawn slightly darker in light mode and slightly lighter in dark mode. Hum uses no shaders (Ife, 2026-12-23: "we can leave shaders out"); the drawing's *Shaders* page is only a record of what was tried.
 
 ## Hum's look (2026-12-22)
 
