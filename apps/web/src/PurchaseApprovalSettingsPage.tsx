@@ -9,10 +9,20 @@ import {
   purchaseCopy as words,
 } from "@hum/session";
 import { type ComponentProps, useEffect, useId, useRef, useState } from "react";
+import { Select } from "@/select.tsx";
 import { AiSwitch } from "./ai/AiSettingsPage.tsx";
 import { createCaller, humFetch } from "./api-call.ts";
+import { SheetNote } from "./auth/Field.tsx";
+import { limitKinds, wrongLimits } from "./purchase-limits.ts";
+import { SettingsFoot } from "./settings/SettingsFoot.tsx";
+import { Icon } from "./shell/Icon.tsx";
+import { LoadFailed, SkeletonLines } from "./shell/States.tsx";
+import { UnitInput } from "./shell/UnitInput.tsx";
+import { useFieldCheck } from "./shell/useFieldCheck.ts";
+import { copy } from "./shell-model.ts";
 import { SettingsTray } from "./sites/SitesPage.tsx";
 import { sitesCopy } from "./sites-copy.ts";
+import { statesCopy } from "./states-copy.ts";
 
 const call = createCaller<never>(humFetch, () => null);
 
@@ -22,12 +32,17 @@ export function PurchaseApprovalSettingsPage({
   compact,
   tray,
   onDirty,
+  notify,
 }: {
   siteId: string;
   online: boolean;
   compact: boolean;
-  tray: Omit<ComponentProps<typeof SettingsTray>, "current" | "onClose">;
+  tray: Omit<
+    ComponentProps<typeof SettingsTray>,
+    "current" | "notify" | "onClose"
+  >;
   onDirty: (dirty: boolean) => void;
+  notify: (message: string, done?: boolean) => void;
 }) {
   const drawer = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -39,7 +54,6 @@ export function PurchaseApprovalSettingsPage({
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<"error" | "stale" | "denied">();
-  const [saved, setSaved] = useState(false);
   const path = purchaseApprovalSettingsPath(siteId);
   const input = view && draft ? purchaseApprovalInput(view, draft) : null;
   const dirty = Boolean(
@@ -88,7 +102,6 @@ export function PurchaseApprovalSettingsPage({
     const request = new AbortController();
     pending.current = request;
     setBusy(true);
-    setSaved(false);
     setProblem(undefined);
     const answer = await call(
       path,
@@ -101,7 +114,7 @@ export function PurchaseApprovalSettingsPage({
     if (answer.ok) {
       setView(answer.value);
       setDraft(purchaseApprovalDraft(answer.value));
-      setSaved(true);
+      notify(words.saved, true);
     } else {
       const status =
         answer.error.error === "server_error" ? answer.error.status : 0;
@@ -113,6 +126,24 @@ export function PurchaseApprovalSettingsPage({
     }
   }
 
+  const escalationGone = Boolean(
+    view &&
+      draft?.escalation &&
+      !view.managers.some(({ id }) => id === draft.escalation),
+  );
+  const check = useFieldCheck(
+    view && draft?.enabled
+      ? Object.fromEntries(
+          view.managers.flatMap(({ id }) =>
+            wrongLimits(view, draft, id).map((kind) => [
+              `${id}-${kind}`,
+              t("web.purchase-approval.invalid"),
+            ]),
+          ),
+        )
+      : {},
+  );
+  const placeLine = [tray.siteName, view?.currency].filter(Boolean).join(" · ");
   return (
     <>
       {compact && (
@@ -137,159 +168,250 @@ export function PurchaseApprovalSettingsPage({
         >
           <SettingsTray
             {...tray}
+            notify={notify}
             current="purchase-approval-settings"
             onClose={compact ? closeDrawer : undefined}
           />
         </aside>
       )}
-      <main className="shell-sheet sites-sheet">
+      <main
+        className="shell-sheet sites-sheet"
+        aria-label={t("web.purchase-approval.section")}
+      >
         <header className="sheet-head">
           {compact && (
             <button
               ref={trigger}
               type="button"
-              className="hum-btn hum-btn--secondary"
+              className="hum-btn hum-btn--secondary sites-tray-button"
+              aria-label={sitesCopy.openSettingsTray}
               aria-expanded={open}
               aria-controls={open ? drawer : undefined}
               onClick={() => setOpen(!open)}
             >
-              {sitesCopy.settings}
+              <Icon id="sidebar" size={16} />
             </button>
           )}
-          <h1>{t("web.purchase-approval.section")}</h1>
+          <nav aria-label={copy.breadcrumb}>
+            <ol className="sheet-crumbs is-chevron">
+              <li>{tray.siteName}</li>
+              <li aria-current="page">{t("web.purchase-approval.section")}</li>
+            </ol>
+          </nav>
         </header>
-        <section
-          className="purchase-approval-settings"
-          aria-label={t("web.purchase-approval.title")}
-        >
-          <h2>{t("web.purchase-approval.title")}</h2>
-          <p>{[tray.siteName, view?.currency].filter(Boolean).join(" · ")}</p>
-          {!online && <p role="status">{words.live}</p>}
-          {problem && (
-            <p role="alert">
-              {problem === "stale"
+        <div className="sites-body">
+          <div className="sites-title">
+            <h1 className="hum-type-title-page">
+              {t("web.purchase-approval.section")}
+            </h1>
+            <p className="hum-type-body">{placeLine}</p>
+          </div>
+          <div className="settings-page">
+            {!online && view ? (
+              <SheetNote
+                tone="neutral"
+                icon="wifi-off"
+                title={statesCopy.noConnection}
+                body={words.live}
+              />
+            ) : null}
+            {problem === "denied" ? (
+              <p className="hum-type-body" role="alert">
+                {words.denied}
+              </p>
+            ) : view && draft ? (
+              <section
+                className="form-panel"
+                aria-labelledby={`${drawer}-title`}
+              >
+                <h2 id={`${drawer}-title`}>
+                  {t("web.purchase-approval.title")}
+                </h2>
+                <div className="ai-row ai-switch-row">
+                  <label className="ai-row-text" htmlFor={`${drawer}-limits`}>
+                    <span className="ai-row-label">
+                      {t("web.purchase-approval.limits")}
+                    </span>
+                  </label>
+                  <div className="ai-lane">
+                    <AiSwitch
+                      id={`${drawer}-limits`}
+                      label={t("web.purchase-approval.limits")}
+                      checked={draft.enabled}
+                      disabled={busy}
+                      onChange={(enabled) => setDraft({ ...draft, enabled })}
+                    />
+                  </div>
+                </div>
+                {draft.enabled &&
+                  view.managers.map(({ id, name }) => {
+                    const problem = limitKinds
+                      .map((kind) => check.problems[`${id}-${kind}`])
+                      .find(Boolean);
+                    const problemId = `${drawer}-${id}-problem`;
+                    return (
+                      <fieldset key={id} className="ai-row is-dependent">
+                        <legend className="sr-only">{name}</legend>
+                        <div className="ai-row-text">
+                          <span className="ai-row-label" aria-hidden="true">
+                            {name}
+                          </span>
+                          {problem ? (
+                            <p
+                              id={problemId}
+                              className="hum-field-error"
+                              role="alert"
+                            >
+                              {problem}
+                            </p>
+                          ) : null}
+                        </div>
+                        <div className="pur-limits">
+                          {limitKinds.map((kind) => {
+                            const field = `${id}-${kind}`;
+                            return (
+                              <div key={kind} className="pur-limit">
+                                <label
+                                  className="hum-label"
+                                  htmlFor={`${drawer}-${field}`}
+                                >
+                                  {kind === "request"
+                                    ? t("web.purchase-approval.request")
+                                    : t("web.purchase-approval.order")}
+                                </label>
+                                <UnitInput
+                                  id={`${drawer}-${field}`}
+                                  unit={view.currency}
+                                  inputMode="decimal"
+                                  type="text"
+                                  disabled={busy}
+                                  aria-invalid={
+                                    check.problems[field] ? true : undefined
+                                  }
+                                  aria-describedby={
+                                    check.problems[field]
+                                      ? problemId
+                                      : undefined
+                                  }
+                                  value={draft.limits[id]?.[kind] ?? ""}
+                                  onBlur={(event) =>
+                                    check.leave(
+                                      field,
+                                      event,
+                                      event.target.value,
+                                    )
+                                  }
+                                  onChange={(event) =>
+                                    setDraft({
+                                      ...draft,
+                                      limits: {
+                                        ...draft.limits,
+                                        [id]: {
+                                          request: "",
+                                          order: "",
+                                          ...draft.limits[id],
+                                          [kind]: event.target.value,
+                                        },
+                                      },
+                                    })
+                                  }
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </fieldset>
+                    );
+                  })}
+                <div className="ai-row">
+                  <label
+                    className="ai-row-text"
+                    htmlFor={`${drawer}-escalation`}
+                  >
+                    <span className="ai-row-label">{words.escalation}</span>
+                  </label>
+                  <div className="ai-lane is-field">
+                    <Select
+                      id={`${drawer}-escalation`}
+                      className="pur-escalation"
+                      value={draft.escalation}
+                      disabled={busy}
+                      aria-invalid={escalationGone || undefined}
+                      onChange={(event) =>
+                        setDraft({ ...draft, escalation: event.target.value })
+                      }
+                    >
+                      <option value="">
+                        {t("web.purchase-approval.no-escalation")}
+                      </option>
+                      {escalationGone && (
+                        <option value={draft.escalation} disabled>
+                          {words.denied}
+                        </option>
+                      )}
+                      {view.managers.map(({ id, name }) => (
+                        <option key={id} value={id}>
+                          {name}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                </div>
+              </section>
+            ) : (
+              <section className="form-panel">
+                {problem === "error" || !online ? (
+                  <LoadFailed
+                    title={t("web.purchase-approval.loadFailed")}
+                    body={online ? statesCopy.serverBody : words.live}
+                    offline={!online}
+                    onRetry={() => setAttempt(attempt + 1)}
+                  />
+                ) : (
+                  <>
+                    <h2>{t("web.purchase-approval.title")}</h2>
+                    <SkeletonLines label={t("web.purchase-approval.loading")} />
+                  </>
+                )}
+              </section>
+            )}
+          </div>
+        </div>
+        <SettingsFoot
+          words={{
+            save: sitesCopy.saveChanges,
+            saving: sitesCopy.saving,
+            discard: words.discard,
+          }}
+          dirty={dirty}
+          saving={busy}
+          blocked={
+            !online
+              ? statesCopy.noConnection
+              : problem === "stale"
                 ? t("web.purchase-approval.stale")
-                : problem === "denied"
-                  ? words.denied
-                  : words.conflict}
-            </p>
-          )}
-          {(problem === "stale" || (problem === "error" && !view)) && (
+                : !input
+                  ? t("web.purchase-approval.invalid")
+                  : undefined
+          }
+          failed={problem === "error" ? statesCopy.serverBody : undefined}
+          onSave={() => void save()}
+          onDiscard={() => {
+            if (view) setDraft(purchaseApprovalDraft(view));
+            if (problem === "error") setProblem(undefined);
+          }}
+        >
+          {problem === "stale" ? (
             <button
               type="button"
               className="hum-btn hum-btn--secondary"
               disabled={!online}
               onClick={() => setAttempt(attempt + 1)}
             >
-              {problem === "stale"
-                ? t("web.purchase-approval.reload")
-                : words.retry}
+              {t("web.purchase-approval.reload")}
             </button>
-          )}
-          {view && draft && (
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                void save();
-              }}
-            >
-              <fieldset disabled={busy || !online}>
-                <div>
-                  <label htmlFor={`${drawer}-limits`}>
-                    {t("web.purchase-approval.limits")}
-                  </label>
-                  <AiSwitch
-                    id={`${drawer}-limits`}
-                    label={t("web.purchase-approval.limits")}
-                    checked={draft.enabled}
-                    disabled={busy || !online}
-                    onChange={(enabled) => setDraft({ ...draft, enabled })}
-                  />
-                </div>
-                {draft.enabled &&
-                  view.managers.map(({ id, name }) => (
-                    <fieldset key={id}>
-                      <legend>{name}</legend>
-                      {(["request", "order"] as const).map((kind) => (
-                        <label key={kind}>
-                          {kind === "request"
-                            ? t("web.purchase-approval.request")
-                            : t("web.purchase-approval.order")}
-                          <input
-                            className="hum-input"
-                            inputMode="decimal"
-                            type="text"
-                            value={draft.limits[id]?.[kind] ?? ""}
-                            onChange={(event) =>
-                              setDraft({
-                                ...draft,
-                                limits: {
-                                  ...draft.limits,
-                                  [id]: {
-                                    request: "",
-                                    order: "",
-                                    ...draft.limits[id],
-                                    [kind]: event.target.value,
-                                  },
-                                },
-                              })
-                            }
-                          />
-                        </label>
-                      ))}
-                    </fieldset>
-                  ))}
-                <label>
-                  {words.escalation}
-                  <select
-                    value={draft.escalation}
-                    onChange={(event) =>
-                      setDraft({ ...draft, escalation: event.target.value })
-                    }
-                  >
-                    <option value="">
-                      {t("web.purchase-approval.no-escalation")}
-                    </option>
-                    {draft.escalation &&
-                      !view.managers.some(
-                        ({ id }) => id === draft.escalation,
-                      ) && (
-                        <option value={draft.escalation} disabled>
-                          {words.denied}
-                        </option>
-                      )}
-                    {view.managers.map(({ id, name }) => (
-                      <option key={id} value={id}>
-                        {name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </fieldset>
-              {dirty && !input && (
-                <p role="status">{t("web.purchase-approval.invalid")}</p>
-              )}
-              {saved && <p role="status">{words.saved}</p>}
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary"
-                disabled={!dirty || busy}
-                onClick={() => setDraft(purchaseApprovalDraft(view))}
-              >
-                {words.discard}
-              </button>
-              <button
-                type="submit"
-                className="hum-btn hum-btn--primary"
-                disabled={
-                  !dirty || !online || !input || busy || problem === "stale"
-                }
-              >
-                {sitesCopy.saveChanges}
-              </button>
-            </form>
-          )}
-        </section>
+          ) : null}
+        </SettingsFoot>
       </main>
     </>
   );

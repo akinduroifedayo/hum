@@ -7,6 +7,7 @@ import {
   type LabourSettingInput,
   mayHere,
   type OtherCostCategoryInput,
+  parseLabourRateInput,
   roleName,
   type Session,
   type TimeCategoryInput,
@@ -153,6 +154,38 @@ export function draftChanged(opened: unknown, current: unknown): boolean {
   const keys = new Set([...Object.keys(was), ...Object.keys(now)]);
   for (const key of keys) if (draftChanged(was[key], now[key])) return true;
   return false;
+}
+
+export type WrongField = "rate" | "from" | "name" | "multiplier";
+
+/**
+ * The field of a labour dialog that a refused save is about, so its sentence
+ * sits under it. `null` leaves the answer to the dialog's foot.
+ */
+export function wrongField(
+  issue: string,
+  draft:
+    | { kind: "rate"; target: LabourRateTarget; rate: string; clear: boolean }
+    | { kind: "time" | "other"; category: { name: string } },
+): WrongField | null {
+  if (draft.kind === "rate") {
+    if (issue === "labour_rate_backdated") return "from";
+    if (issue !== "rate") return null;
+    // Asked with a day that is always one, only the rate can be refused.
+    return parseLabourRateInput({
+      target: draft.target,
+      rate: draft.clear ? null : draft.rate.trim(),
+      from: "2000-01-01",
+    })
+      ? "from"
+      : "rate";
+  }
+  if (issue.endsWith("_category_name_taken")) return "name";
+  if (issue !== "invalid") return null;
+  const name = draft.category.name.trim();
+  return draft.kind === "time" && name && name.length <= 120
+    ? "multiplier"
+    : "name";
 }
 
 /** Whether a refusal means the person may no longer do this here (#411 rule). */

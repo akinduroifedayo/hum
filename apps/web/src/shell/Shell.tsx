@@ -3923,12 +3923,12 @@ export function Shell({
               online={sites.online}
               compact={layout === "compact"}
               onDirty={dirtyFor["purchase-approval-settings"]}
+              notify={notify}
               tray={{
                 ...settingsLinks,
                 organisation: sites.organisation,
                 siteName: site.name,
                 count: null,
-                notify,
               }}
             />
           ) : settings === "sites" ? (
