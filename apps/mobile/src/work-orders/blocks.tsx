@@ -138,6 +138,34 @@ export function Panel({
 }
 
 /**
+ * One cell of a `Panel` too long to draw at once: a virtualised list gives
+ * each row its part of the card's outline, and the line under it.
+ */
+export function CardCell({
+  first,
+  last,
+  children,
+}: {
+  first: boolean;
+  last: boolean;
+  children: ReactNode;
+}) {
+  const { colors } = useShell();
+  return (
+    <View
+      style={[
+        styles.cell,
+        first && styles.cellFirst,
+        last && styles.cellLast,
+        { backgroundColor: colors.surface, borderColor: colors.hairline },
+      ]}
+    >
+      {children}
+    </View>
+  );
+}
+
+/**
  * What a screen tells the person: the icon and title in their tone, the
  * sentence and today's action, in a card with a line and no fill.
  */
@@ -465,6 +493,21 @@ const styles = StyleSheet.create({
     borderRadius: phoneSizes.card.radius,
     borderWidth: 1,
     overflow: "hidden",
+  },
+  cell: {
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderBottomWidth: 1,
+    overflow: "hidden",
+  },
+  cellFirst: {
+    borderTopWidth: 1,
+    borderTopLeftRadius: phoneSizes.card.radius,
+    borderTopRightRadius: phoneSizes.card.radius,
+  },
+  cellLast: {
+    borderBottomLeftRadius: phoneSizes.card.radius,
+    borderBottomRightRadius: phoneSizes.card.radius,
   },
   lead: {
     borderRadius: phoneSizes.panel.radius,

@@ -758,6 +758,81 @@ export function Fab({
   );
 }
 
+/**
+ * One of several places or assets to pick, in a card: the phone's own mark,
+ * the name in full, then what tells two of the same name apart.
+ */
+export function PickRow({
+  label,
+  title,
+  tag,
+  detail,
+  figure,
+  leading,
+  chosen,
+  disabled = false,
+  onPress,
+}: {
+  /** What a screen reader says for the whole row. */
+  label: string;
+  title: string;
+  /** Quiet words after the name, as `Now here`. */
+  tag?: string;
+  detail?: string;
+  /** How many are inside, at the row's end. */
+  figure?: string;
+  leading?: ReactNode;
+  chosen: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  const { colors, platform, type } = useShell();
+  const ios = platform === "ios";
+  const quiet = disabled ? colors.textMuted : colors.textSecondary;
+  const mark = (
+    <View style={styles.pickMark}>
+      <ChosenMark chosen={chosen} />
+    </View>
+  );
+  return (
+    <Press
+      label={label}
+      role="radio"
+      state={{ checked: chosen, disabled }}
+      onPress={disabled ? undefined : onPress}
+      pressedStyle={{ backgroundColor: colors.surfaceElevated }}
+      style={[styles.pick, { minHeight: phoneSizes.fact.tappable[platform] }]}
+    >
+      {ios ? null : mark}
+      {leading}
+      <View style={styles.fill}>
+        <View style={styles.pickName}>
+          <HumText
+            type="body-large"
+            text={type.rowTitle}
+            color={disabled ? colors.textMuted : colors.textPrimary}
+            style={styles.shrink}
+          >
+            {title}
+          </HumText>
+          {tag ? <Tag label={tag} /> : null}
+        </View>
+        {detail ? (
+          <HumText type="body" text={type.rowMeta} color={quiet}>
+            {detail}
+          </HumText>
+        ) : null}
+      </View>
+      {figure ? (
+        <HumText type="body" text={type.rowMeta} tabular color={quiet}>
+          {figure}
+        </HumText>
+      ) : null}
+      {ios ? mark : null}
+    </Press>
+  );
+}
+
 export interface SheetOption {
   id: string;
   label: string;
@@ -1404,6 +1479,21 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
+  },
+  pick: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    paddingHorizontal: phoneSizes.panel.padding,
+    paddingVertical: phoneSizes.row.paddingVertical,
+  },
+  // Kept free on iPhone too, so a name doesn't move when it is chosen.
+  pickMark: { minWidth: iconSize.prominent, alignItems: "center" },
+  pickName: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "baseline",
+    columnGap: spacing.sm,
   },
   menuButton: {
     width: 48,
