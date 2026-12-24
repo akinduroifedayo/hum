@@ -787,7 +787,7 @@ describe("PM form on a meter PM", () => {
       api: {
         update: async (_id: string, body: unknown) => {
           sent.push(body);
-          return over.answer ?? { kind: "ok", value: {} };
+          return (await over.answer) ?? { kind: "ok", value: {} };
         },
         create: async () => ({ kind: "unreachable" }),
         detail: async () => ({ kind: "unreachable" }),
@@ -839,6 +839,24 @@ describe("PM form on a meter PM", () => {
       [pmCopy.savePm],
     );
     assert.equal(named(drawn, "ScreenBar")[0]?.trailing, undefined);
+  });
+
+  it("shows that it is saving, and saves once however often it is pressed", async () => {
+    let answer: (value: unknown) => void = () => {};
+    const f = form({
+      answer: new Promise((done) => {
+        answer = done;
+      }),
+    });
+    const button = () => named(f.show(), "PrimaryButton")[0];
+    assert.equal(button()?.loading, false);
+    const first = savePm(f.show());
+    assert.equal(button()?.loading, true);
+    await savePm(f.show());
+    assert.equal(f.sent.length, 1);
+    answer({ kind: "ok", value: {} });
+    await first;
+    assert.equal(button()?.loading, false);
   });
 
   it("posts the meter trigger's settings and no time fields", async () => {

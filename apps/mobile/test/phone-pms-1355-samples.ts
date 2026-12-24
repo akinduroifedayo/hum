@@ -61,7 +61,7 @@ export const dated = (over: Partial<PmRow> = {}): PmRow =>
 export const metered = (over: Partial<PmRow> = {}): PmRow =>
   synced({ ...noTime, ...over });
 
-const ORDER = "e0000000-0000-4000-8000-000000000001";
+export const ORDER = "e0000000-0000-4000-8000-000000000001";
 /** The open work order of the PM's current cycle, as this phone holds it. */
 export const order = (over: Record<string, unknown> = {}) =>
   ({
@@ -169,6 +169,7 @@ export const page =
       data?: Record<string, unknown>;
       detail?: unknown;
       offer?: string;
+      onOpenWorkOrder?: (id: string) => void;
     } = {},
   ) =>
   (at: Draw, look = {}) =>
@@ -183,7 +184,7 @@ export const page =
       data: data(over.data),
       entry,
       synced: false,
-      onOpenWorkOrder: press,
+      onOpenWorkOrder: over.onOpenWorkOrder ?? press,
       onSkip: press,
       onEdit: press,
       onUndo: press,

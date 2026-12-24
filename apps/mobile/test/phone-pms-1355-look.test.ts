@@ -13,12 +13,15 @@ import {
 } from "./draw-part.ts";
 import { at, saidBy } from "./phone-pms-1355-draw.ts";
 import {
+  draftReview,
   entries,
   lateDetail,
+  ORDER,
   page,
   shows,
   wholes,
 } from "./phone-pms-1355-samples.ts";
+import { draftJson } from "./pm-draft-samples.ts";
 import { now, pmRow } from "./pm-meter-519-samples.ts";
 import type { Drawn } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
@@ -198,6 +201,22 @@ describe("a PM's page", () => {
       assert.equal(iconBeside(drawn, "Late · still open").props.name, "alert");
     }
   });
+  it("speaks late with its open work order, and opens that work order", () => {
+    const opened: string[] = [];
+    const drawn = page(entries.open, {
+      detail: lateDetail,
+      onOpenWorkOrder: (id) => opened.push(id),
+    })(at);
+    const row = drawn.parts.find(
+      (p) =>
+        p.type === "Press" &&
+        String(p.props.label).startsWith("Open work order, "),
+    );
+    assert.ok(row, "the open work order is a button");
+    assert.match(String(row.props.label), /, Late · still open, /);
+    (row.props.onPress as () => void)();
+    assert.deepEqual(opened, [ORDER]);
+  });
   it("doesn't say late on a paused PM, or before the server has said so", () => {
     for (const drawn of [late("pausedOpen")(at), shows.pageOpen(at)])
       assert.ok(!texts(drawn).some((p) => saidBy(p).startsWith("Late")));
@@ -228,7 +247,32 @@ describe("where a PM's and a route's code stands", () => {
     });
 });
 
+describe("a route's checkpoints", () => {
+  it("shows each one's number, in walk order", () => {
+    for (const look of plain) {
+      const numbers = texts(shows.routePageOpen(at, look))
+        .filter((p) => /^\d$/.test(saidBy(p)))
+        .sort((a, b) => frame(a.node).y - frame(b.node).y)
+        .map(saidBy);
+      assert.deepEqual(numbers, ["1", "2", "3", "4"]);
+    }
+  });
+});
+
 describe("the PM list", () => {
+  it("shows each PM's state as an icon and a word with no plate", () => {
+    for (const look of plain)
+      for (const [show, state] of [
+        [shows.rowDated, "On"],
+        [shows.rowPaused, "Paused"],
+        [shows.rowEnded, "Ended"],
+      ] as const) {
+        const drawn = show(at, look);
+        iconBeside(drawn, state);
+        assert.deepEqual(plates(drawn, words(drawn, state), look.scheme), []);
+      }
+  });
+
   it("names readings to check in amber beside the warning icon", () => {
     const meter = pmRow().meter;
     assert.ok(meter);
@@ -265,17 +309,33 @@ describe("a PM draft", () => {
     }
   });
 
-  it("puts Reject draft first, outlined, then Approve and save PM", () => {
+  it("puts Reject draft first, outlined, and fills Approve once no value is still marked AI", () => {
+    // Every value decided, the required ones there, and no part to link.
+    const decided = {
+      counts: { drafted: 5, ai: 0, confirmed: 5, edited: 1, cleared: 1 },
+      fields: draftJson()
+        .fields.filter((f) => !f.key.startsWith("parts."))
+        .map((f) => ({
+          ...f,
+          state: f.state === "ai" ? "confirmed" : f.state,
+          value: f.key === "lead_days" ? 5 : f.value,
+        })),
+    };
     for (const look of plain) {
-      const drawn = wholes.draft(at, look);
-      const foot = drawn.parts
-        .filter((p) => p.type === "Press")
-        .slice(-2)
-        .map((p) => p.props.label);
-      assert.deepEqual(foot, [
-        pmDraftReviewCopy.reject,
-        pmDraftReviewCopy.approve,
-      ]);
+      const { ctaPrimaryBg, surface } = humTheme[look.scheme];
+      const foot = (drawn: Drawn) =>
+        drawn.parts
+          .filter((p) => p.type === "Press")
+          .slice(-2)
+          .map((p) => [p.props.label, styleOf(p).backgroundColor ?? surface]);
+      for (const [drawn, fill] of [
+        [wholes.draft(at, look), surface],
+        [draftReview(decided)(at, look), ctaPrimaryBg],
+      ] as const)
+        assert.deepEqual(foot(drawn), [
+          [pmDraftReviewCopy.reject, surface],
+          [pmDraftReviewCopy.approve, fill],
+        ]);
     }
   });
 
