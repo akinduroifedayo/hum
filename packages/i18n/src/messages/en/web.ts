@@ -8814,6 +8814,7 @@ export const web = {
   "web.parts-copy.partsCopy.scopeLocal": "Local",
   "web.parts-copy.partsCopy.scopeShared": "Shared",
   "web.parts-copy.partsCopy.availableShort": "{countText} {unit} available",
+  "web.parts-copy.partsCopy.onHandShort": "{countText} on hand",
   "web.parts-copy.partsCopy.siteTotalsHeading": "{siteName} totals",
   "web.parts-copy.partsCopy.metricOnHand": "On hand",
   "web.parts-copy.partsCopy.metricReserved": "Reserved",
@@ -8848,6 +8849,15 @@ export const web = {
   "web.parts-copy.partsCopy.selectPromptTitle": "Select a part",
   "web.parts-copy.partsCopy.selectPromptBody":
     "Choose a part from the list to inspect its site totals, bins, and activity.",
+  "web.parts-copy.partsCopy.recordLoading": "Loading part",
+  "web.parts-copy.partsCopy.recordFailedTitle": "Could not load this part",
+  "web.parts-copy.partsCopy.listRefusedTitle": "You can't open Parts here",
+  "web.parts-copy.partsCopy.listRefusedBody":
+    "Your access at this site doesn't include parts. A Manager or Admin can help.",
+  "web.parts-copy.partsCopy.recordRefusedTitle":
+    "You can't open this part here",
+  "web.parts-copy.partsCopy.recordRefusedBody":
+    "It may be kept at another site, or your access may have changed. A Manager or Admin can help.",
   "web.parts-copy.partsCopy.loadFailedTitle": "Could not load parts",
   "web.parts-copy.partsCopy.loadFailedBody":
     "Check your connection and try again.",
