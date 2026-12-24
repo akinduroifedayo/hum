@@ -4261,7 +4261,7 @@ Every change to a work order, asset, part, PM, role or setting records who, when
   - A `Source: All` chip right after `Change`, same chip as the others.
   - Web menu: 248px popover in the shared menu shell (*Menus and action pop-ups (web) (#870)*, which replaces the older `6px` padding, `8px` radius and inset strong border here). Rows are 32px: checkbox, 14px glyph, label, and a mono count on the right that respects the other filters. `All sources` sits on top, then a hairline, then `Person`, `Import`, `Sensor feed`, `Agent`, `Hum` (Hum after Agent).
   - Several sources can be picked. The chip reads `Source: Import`, `Source: Import, Sensor feed`, or `Source: 3 sources`. An active chip uses the selection ring + `×`, like the others.
-  - All five options are always listed, including those with a `0` count. Picking an empty one shows the filtered empty state with a source sentence, for example `No sensor feed has sent readings to Dallas Plant 02 in the last 30 days.`
+  - Every option is always listed, including those with a `0` count. Picking an empty one shows the filtered empty state with a source sentence, for example `No sensor feed has sent readings to Dallas Plant 02 in the last 30 days.`
   - Phones: the `Source` chip opens the platform bottom sheet with the same rows (44pt/48dp tall). An active Source chip moves to the front of the chip row and shows its glyph, label and `×` (`56-24`).
 - **Run groups (Foundation rule 13, `56-22`, `56-24`):** entries that one automatic source made in one run are grouped into one line. A run of one entry is shown as a normal entry. Runs never mix sources. People's entries are never grouped.
   - **Collapsed row (web):**
@@ -5968,7 +5968,7 @@ This section adds to *Outside agents: proposals and agent settings (#229, #554)*
 
 **How a program is marked, everywhere**
 - An integration gets an `Integration` badge in exactly the style of the `Agent` badge, then its name. Its glyph is a plug, in the same square tile an agent's glyph sits in. Never an avatar, initials, sparkles or an AI chip.
-- `Integration` never appears without the program's name. Wherever a person reads who did or wrote something, the name comes with its badge, or with its glyph where a row has no room for the badge (the queue, a triage row); there a screen reader says `Integration Line Watch`. A name stands without either only inside a sentence on a screen that already shows the badge: a toast, a switch's promise, a line such as `Proposed by Line Watch · confirmed by Priya Nair`.
+- `Integration` never appears without the program's name. Wherever a person reads who did or wrote something, the name comes with its badge, or with its glyph where a row has no room for the badge (the queue, a triage row); there a screen reader says `Integration Line Watch`. A name stands without either only inside a sentence on a screen that already shows the badge: a toast or a switch's promise.
 - Copy that names the kind follows the kind: `About this integration`, `Added by Priya Natarajan`, `Revoke Shift Log’s key?`. Copy that covers both says `agent or integration`. The queue keeps its name, `Agent proposals`: one queue, one name.
 - The kind is chosen once and can't be changed, so an old entry always reads as it did. Every program added before M6 stays an agent.
 
@@ -6042,8 +6042,8 @@ Each uses the proposal block as it is: badge and name, `proposed 07:52, acting a
 - On a Closed or Cancelled work order it can still be confirmed, as a person's comment could be posted.
 - Mentions tell people as any comment does. The notification names the program with its badge: `Plant Copilot mentioned you on WO-1042`.
 - **The program's own edit or withdrawal** (Comments rule 6). It can edit its comment for 15 minutes after it is posted, not after it was proposed, and withdraw it at any time. Nobody else edits it once it is posted.
-  - A withdrawal goes ahead at once, with or without the grant, because a withdrawal is always accepted. It is never a proposal. Any edit of that comment still waiting closes with it.
-  - With the comment grant, an edit happens directly too. Without it, the edit is a proposal of its own on the work order and in the queue. It shows `Comment`, `Now` → `Proposed`, both in full, and the row reads `Edit a comment`.
+  - A withdrawal goes ahead at once, with or without the grant, because a withdrawal is always accepted. It is never a proposal. A program set to read only can't withdraw either, because read only stops every write. Any edit of that comment still waiting closes with it.
+  - With the comment grant, an edit happens directly too. Without it, the edit is a proposal of its own on the work order and in the queue. It shows `Comment`, `Now` → `Proposed`, both in full, and the row reads `Edit a comment`. If the edit adds a mention, `Tells` names only the people the edit adds.
   - Anyone whose own role can comment on that work order can confirm the edit, the same people who can confirm a new comment. They let the program's own edit through; they aren't editing it. So the block has `Confirm` and `Reject` and no `Edit`.
   - It has to be confirmed inside the same 15 minutes, and the block says until when: `Can be confirmed until 08:35`. After that it closes, and the program gets the reason.
   - An edited comment names whoever confirmed the words now shown, or ends `Written under grant`. So nobody's name stands beside words they didn't confirm.
@@ -6063,13 +6063,13 @@ Each uses the proposal block as it is: badge and name, `proposed 07:52, acting a
 | Place | Confirmed by a person | Written under a grant |
 |---|---|---|
 | Comment in Activity | Program tile in the avatar's place, badge and name, time, the text, then `Confirmed by Priya Nair` | The same, ending `Written under grant` |
-| Status move in Activity | The person who confirmed made the change, with `Proposed by Line Watch · confirmed by Priya Nair` under it, as any confirmed proposal | Program tile, badge and name, time, `Moved the work order to On hold. Reason: Waiting for parts.`, `Written under grant` |
-| Meter history | Badge and name with the source word `API`, then `Confirmed by Marco Vélez` | Badge and name, `API` |
+| Status move in Activity | The person who confirmed made the change, with `Proposed by`, the badge, then `Line Watch · confirmed by Priya Nair` under it | Program tile, badge and name, time, `Moved the work order to On hold. Reason: Waiting for parts.`, `Written under grant` |
+| Meter history | Badge and name with the source word `API`, then `Accepted by Marco Vélez` under them, so it isn't read as the flag's `Flagged, confirmed by …` in the status column | Badge and name, `API` |
 | Triage row and request | Row: `Raised by`, glyph, name. Request: `Raised by`, badge, name, time, `confirmed by Lena Okafor` | The same, without the person |
 | Audit trail | A comment, request or reading is recorded as made by the program, with `confirmed by …`. The decision is recorded as the person's, as today | Recorded as made by the program, with the grant it used |
 
 - **Never a person's words.** Everywhere a program's comment or request is read (a work order made from the request, an export, a print, a notification, search, a phone with no signal), the badge and name come with it.
-- **Audit trail source.** `Integration` is a source of its own, after `Agent`: `Person`, `Import`, `Sensor feed`, `Agent`, `Integration`, `Automation rule`, `Hum` (Foundation rule 13). The `Who` cell shows an integration's badge and name, with no glyph. The filter, the grouped lines and the export carry it too. Older entries don't change.
+- **Audit trail source.** `Integration` is a source of its own, after `Agent`: `Person`, `Import`, `Sensor feed`, `Agent`, `Integration`, `Automation rule`, `Hum` (Foundation rule 13). The `Who` cell shows an integration's badge and name, with no glyph. The filter, the grouped lines and the export carry it too. Older entries don't change. With nothing to show, the filter says `No integration has changed anything at Dallas Plant 02 in the last 30 days.`, and the same for `No automation rule`.
 - **`Automation rule` as a source** (Automation rules 5 and 10). It uses the anatomy of the other automatic sources. The glyph is a dot whose line forks to two dots. The `Who` cell reads `Automation rule · Hot bearing on Line 3`: the glyph, the label, then the rule's name. The entry panel adds `Rule by Priya Nair, Planner` under the source, as an import's panel adds `Started by`; that person isn't the author of the change. On the record's Activity the meta line is `Automation rule · Hot bearing on Line 3 · 08:05`. Everything else about rules is designed with #412. An import keeps its file name and `Started by`, as in *Sources*.
 
 **On the phone (board 6; iPhone and Android)**
@@ -6109,7 +6109,7 @@ Each uses the proposal block as it is: badge and name, `proposed 07:52, acting a
 - **Do:** put the kind and the name on everything a program wrote; say what a switch allows and what it still can't; give the reason a move is held, with the name of who it waits for; show who a comment will tell before it is confirmed.
 - **Don't:** use *Connector*, *bot* or *API user* on screen; make a separate list or a different set of rules for integrations; choose a kind for the Admin; switch on a new grant because an older one was on; put a program's comment under the name of the person who confirmed it; show a refused call as a proposal; let one confirmation both save a reading and clear its flag.
 - **References (Mobbin):** [Figma, connector settings](https://mobbin.com/screens/7bd717fe-d815-4484-bec4-da5c1a081cd5) (one row for each thing it may do, asking first by default), [incident.io on Slack, app permissions](https://mobbin.com/screens/2f1ac8d9-baab-40e2-83b3-bd82d4a66dbd) (groups with plain verbs), [ClickUp, choosing permissions](https://mobbin.com/screens/cdcbf8d3-e0e7-4634-b98d-b7f4b0e05481) (two cards with one line each before any detail), [Base44, comments](https://mobbin.com/screens/2a85a34f-951a-4bc4-b602-6ea764c7a28a) (a badge beside the author's name), [Linear, issue activity](https://mobbin.com/screens/f00cc4fb-4083-43fc-a0fb-703a6c4ef771) (comments and changes in one stream). Patterns only.
-- **Design lead's calls:** one list for both kinds; nothing preselected; one switch for all status moves; `Undo` holding the save for 10 seconds; the filter as a select; keeping the queue's name.
+- **Design lead's calls:** one list for both kinds; nothing preselected; one switch for all status moves; `Undo` holding the save for 10 seconds; the filter as a select; keeping the queue's name; the kind that can't be changed; a program's own edit confirmed by anyone who can comment there, inside the same 15 minutes; its withdrawal always direct.
 
 ### Complete State Matrix (Mandatory for Every Surface)
 
