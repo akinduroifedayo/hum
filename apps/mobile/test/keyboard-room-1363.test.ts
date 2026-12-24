@@ -149,7 +149,6 @@ describe("a sheet with the keyboard up", () => {
       "labels/ScanScreen.tsx",
       "locations/LocationForm.tsx",
       "parts/PartIssues.tsx",
-      "parts/PurchaseFixtureScreen.tsx",
       "parts/Transfers.tsx",
       "pms/PmForm.tsx",
       "shell/keyboard-room.tsx",

@@ -15,7 +15,7 @@ import { Modal, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { newDeviceId } from "../auth/device-id.ts";
 import { useShell } from "../shell/ui";
-import { PurchaseField } from "./PurchaseFixtureScreen.tsx";
+import { PurchaseField } from "./PurchaseParts.tsx";
 import { withCode } from "./purchase-code.tsx";
 import type { PhonePurchases } from "./purchase-order-api.ts";
 import {

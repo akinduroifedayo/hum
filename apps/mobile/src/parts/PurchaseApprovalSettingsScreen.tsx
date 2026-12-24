@@ -20,7 +20,7 @@ import { useBottomInset } from "../shell/frame";
 import { touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { ScreenBar } from "../sites/ui";
-import { PurchaseChoice } from "./PurchaseFixtureScreen.tsx";
+import { PurchaseChoice } from "./PurchaseParts.tsx";
 
 export function PurchaseApprovalSettingsScreen({
   server,

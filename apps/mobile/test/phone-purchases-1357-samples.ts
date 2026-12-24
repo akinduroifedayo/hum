@@ -346,8 +346,18 @@ const then =
     }
     return shown;
   };
-export const press = (label: string) => (shown: Shown) =>
-  tap(shown.drawn, label);
+/** Presses what is called this, or what has more behind that name. */
+export const press = (label: string) => (shown: Shown) => {
+  const named = heard(shown.drawn).flatMap(
+    (line) => /^\[(.*)\]/.exec(line)?.[1] ?? [],
+  );
+  tap(
+    shown.drawn,
+    named.includes(label)
+      ? label
+      : (named.find((name) => name.startsWith(`${label}, `)) ?? label),
+  );
+};
 export const type = (label: string, text: string) => (shown: Shown) =>
   typeIn(shown.drawn, label, text);
 const goOffline = (shown: Shown) => {
@@ -355,57 +365,49 @@ const goOffline = (shown: Shown) => {
 };
 
 const receivingShow = (order: object, more: Record<string, unknown> = {}) =>
-  screen(
-    "PhonePurchaseReceiving.tsx",
-    "PhonePurchaseReceiving",
-    {
-      api: {},
-      order,
-      online: true,
-      onOpenRequest: nothing,
-      onOpenJob: nothing,
-      onSaved: nothing,
-      ...more,
-    },
-    { w: session.receivingCopy },
-  );
+  screen("PhonePurchaseReceiving.tsx", "PhonePurchaseReceiving", {
+    api: {},
+    order,
+    online: true,
+    onOpenRequest: nothing,
+    onOpenJob: nothing,
+    onSaved: nothing,
+    leave: { to: "PO-0007", onPress: nothing },
+    siteName: "Main Plant",
+    ...more,
+  });
 const splitReceiving = (more: Record<string, unknown> = {}) =>
-  screen(
-    "PhoneAllocatedReceiving.tsx",
-    "PhoneAllocatedReceiving",
-    {
-      api: {},
-      order: splitOrder(
-        { status: "dispatched" },
-        {
-          lines: [
-            line({ receiving: receiving({ history: [], due: 12 }) }),
-            secondLine({
-              receiving: receiving({
-                history: [],
-                due: 8,
-                request_id: "request-2",
-                request_code: "PR-0010",
-                job_names: [],
-                jobs: [],
-              }),
+  screen("PhoneAllocatedReceiving.tsx", "PhoneAllocatedReceiving", {
+    api: {},
+    order: splitOrder(
+      { status: "dispatched" },
+      {
+        lines: [
+          line({ receiving: receiving({ history: [], due: 12 }) }),
+          secondLine({
+            receiving: receiving({
+              history: [],
+              due: 8,
+              request_id: "request-2",
+              request_code: "PR-0010",
+              job_names: [],
+              jobs: [],
             }),
-          ],
-        },
-      ),
-      online: true,
-      onOpenRequest: nothing,
-      onOpenJob: nothing,
-      onUnconfirmed: nothing,
-      onBack: nothing,
-      onSaved: nothing,
-      ...more,
-    },
-    {
-      w: session.receivingCopy,
-      empty: { packs: "", looseUnits: "", damagedUnits: "" },
-    },
-  );
+          }),
+        ],
+      },
+    ),
+    online: true,
+    onOpenRequest: nothing,
+    onOpenJob: nothing,
+    onUnconfirmed: nothing,
+    onBack: nothing,
+    onSaved: nothing,
+    leave: { to: "PO-0009", onPress: nothing },
+    siteName: "Main Plant",
+    instead: null,
+    ...more,
+  });
 const resolution = (more: object = {}, props: Record<string, unknown> = {}) =>
   screen("PhoneDeliveryResolution.tsx", "PhoneDeliveryResolution", {
     api: {
@@ -430,23 +432,19 @@ const sources = (more: object = {}) => [
   request({ status: "approved", allocation_remaining: 12, ...more }),
 ];
 const allocations = (props: Record<string, unknown> = {}) =>
-  screen(
-    "PhonePurchaseAllocations.tsx",
-    "PhonePurchaseAllocations",
-    {
-      api: {},
-      catalogue: catalogue(),
-      site,
-      sources: sources({ allocation_jobs: [job] }),
-      online: true,
-      loading: false,
-      onBack: nothing,
-      onSaved: nothing,
-      refresh: nothing,
-      ...props,
-    },
-    { empty: () => ({ offer: "", units: "", jobs: {} }) },
-  );
+  screen("PhonePurchaseAllocations.tsx", "PhonePurchaseAllocations", {
+    api: {},
+    catalogue: catalogue(),
+    leave: { to: "PR-0012", onPress: nothing },
+    site,
+    siteName: "Main Plant",
+    sources: sources({ allocation_jobs: [job] }),
+    online: true,
+    loading: false,
+    onSaved: nothing,
+    refresh: nothing,
+    ...props,
+  });
 const drafting = (props: Record<string, unknown> = {}) =>
   screen("PurchaseDraftScreen.tsx", "PurchaseDraftScreen", {
     api: { preview, previewDirect: preview },
@@ -492,7 +490,7 @@ export const shows: Record<string, Screen> = {
     prepare: undefined,
     canReceive: false,
   }),
-  "list, one request picked": then(notice(list()), press("○ Conveyor bearing")),
+  "list, one request picked": then(notice(list()), press("Conveyor bearing")),
   "list, orders": then(notice(list()), press(w.orders)),
   "list, orders, may only read": then(
     notice(list(), null, { prepare: undefined, canReceive: false }),

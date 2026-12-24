@@ -289,10 +289,8 @@ export function phonePurchases(
           kind: "refused",
           error: "unavailable",
         } as const);
-      return call(
-        command.path,
-        write(signal, "POST", command.body),
-        (body) => parsePurchaseResponse(body, record.site_id, record.id),
+      return call(command.path, write(signal, "POST", command.body), (body) =>
+        parsePurchaseResponse(body, record.site_id, record.id),
       );
     },
   };

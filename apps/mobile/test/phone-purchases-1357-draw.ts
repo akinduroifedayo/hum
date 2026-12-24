@@ -1,8 +1,11 @@
 import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
 import * as fieldLook from "../src/auth/look.ts";
+import * as purchaseLook from "../src/parts/purchase-look.ts";
 import { sheetDrafts } from "../src/shell/detent-sheet.ts";
 import { rowMark, screenMargin, touchTarget } from "../src/shell/layout.ts";
+import * as states from "../src/shell/states-model.ts";
+import * as siteCopy from "../src/sites/copy.ts";
 import { unbroken } from "../src/work-orders/model.ts";
 import { type Look, stage } from "./draw-part.ts";
 import { type Drawn, h } from "./render-bar.ts";
@@ -21,12 +24,19 @@ const more = [
   "parts/PhoneAllocatedReceiving.tsx",
   "parts/PhonePurchaseAllocations.tsx",
   "parts/PurchaseDraftScreen.tsx",
-  "parts/PurchaseFixtureScreen.tsx",
+  "parts/PurchaseParts.tsx",
+  "parts/PurchasePage.tsx",
+  "parts/PurchaseList.tsx",
+  "parts/PurchaseRecord.tsx",
+  "parts/PurchaseReceiptPicker.tsx",
+  "work-orders/blocks.tsx",
+  "shell/action-button.tsx",
   "parts/purchase-code.tsx",
   "asset-types/ui.tsx",
   "auth/ui.tsx",
   "shell/pinned-bar.tsx",
   "shell/states.tsx",
+  "sites/ui.tsx",
   "shell/SiteSheet.tsx",
   "locations/LocationRow.tsx",
 ];
@@ -109,12 +119,15 @@ const Button = ({
     onPress,
     children: h("HumText", { type: "row-title", children }),
   });
-const Note = ({ children }: { children?: unknown }) =>
-  h("HumText", { type: "meta", children });
+const Note = ({ children, body }: { children?: unknown; body?: unknown }) =>
+  h("HumText", { type: "meta", children: children ?? body });
 
 const base = {
   ...session,
   ...fieldLook,
+  ...purchaseLook,
+  ...states,
+  ...siteCopy,
   t,
   w: session.purchaseCopy,
   words: { ...session.directPurchaseCopy, ...session.purchaseExceptionCopy },

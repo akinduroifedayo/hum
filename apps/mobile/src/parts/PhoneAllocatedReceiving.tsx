@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type AllocatedOrderRecord,
   directPurchaseCopy,
@@ -6,27 +7,36 @@ import {
   purchaseReceiptInput,
   receiptQuantities,
   receivedTotalText,
-  receivingCopy as w,
+  receivingCopy,
 } from "@hum/session";
-import { useEffect, useRef, useState } from "react";
-import { View } from "react-native";
+import { spacing } from "@hum/tokens";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { StyleSheet, View } from "react-native";
+import { Section } from "../asset-types/ui";
 import { newDeviceId } from "../auth/device-id.ts";
-import { useShell } from "../shell/ui";
 import { PhoneReceiptSources } from "./PhonePurchaseReceiving.tsx";
-import { PurchaseField } from "./PurchaseFixtureScreen.tsx";
-import { withCode } from "./purchase-code.tsx";
-import type { PhonePurchases } from "./purchase-order-api.ts";
 import {
-  VendorButton as Button,
-  VendorNote as Note,
-} from "./vendor-controls.tsx";
+  type PurchaseBarAction,
+  type PurchaseLeave,
+  PurchasePage,
+} from "./PurchasePage.tsx";
+import {
+  PurchaseCodeLine,
+  PurchaseFact,
+  PurchaseField,
+  PurchaseWords,
+} from "./PurchaseParts.tsx";
+import { nothingEntered } from "./purchase-look.ts";
+import type { PhonePurchases } from "./purchase-order-api.ts";
 
-const empty = { packs: "", looseUnits: "", damagedUnits: "" };
-
+/** One delivery of an order with several lines: each in turn, then all of it. */
 export function PhoneAllocatedReceiving({
   api,
+  leave,
+  siteName,
   order,
   online,
+  instead,
   onSaved,
   onOpenRequest,
   onOpenJob,
@@ -34,8 +44,12 @@ export function PhoneAllocatedReceiving({
   onUnconfirmed,
 }: {
   api: PhonePurchases;
+  leave: PurchaseLeave;
+  siteName: string;
   order: AllocatedOrderRecord;
   online: boolean;
+  /** Stands here while the order is read again. What is entered is kept. */
+  instead: ReactNode;
   onSaved: () => void;
   onOpenRequest: (id: string) => void;
   onOpenJob?: ((id: string) => void) | undefined;
@@ -43,9 +57,10 @@ export function PhoneAllocatedReceiving({
   onUnconfirmed: (unconfirmed: boolean) => void;
 }) {
   const [live, setLive] = useState<AllocatedOrderRecord | null>(order);
-  const { colors } = useShell();
   const [entry, setEntry] = useState(0);
-  const [drafts, setDrafts] = useState<Record<string, typeof empty>>({});
+  const [drafts, setDrafts] = useState<Record<string, typeof nothingEntered>>(
+    {},
+  );
   const [review, setReview] = useState<Record<string, number>>();
   const [submitted, setSubmitted] =
     useState<
@@ -69,7 +84,7 @@ export function PhoneAllocatedReceiving({
       receiving: live?.lines.find(({ id }) => id === line.id)?.receiving,
     }));
   const planned = lines.map(({ id, terms, receiving }) => {
-    const draft = drafts[id] ?? empty;
+    const draft = drafts[id] ?? nothingEntered;
     const due = review?.[id] ?? receiving?.due ?? 0;
     const delivery = {
       packs: Number(draft.packs),
@@ -148,7 +163,7 @@ export function PhoneAllocatedReceiving({
   }
 
   async function operate(refresh: boolean) {
-    if (abort.current || !online || !review) return;
+    if (abort.current || !online || instead || !review) return;
     if (refresh !== (status === "check") || (refresh && !submitted)) return;
     const payload =
       submitted ??
@@ -199,12 +214,24 @@ export function PhoneAllocatedReceiving({
 
   if (
     !online ||
+    instead ||
     !live ||
     !current ||
     !plan ||
     !lines.some(({ receiving }) => receiving?.enabled)
   )
-    return <Note>{online ? purchaseCopy.denied : purchaseCopy.live}</Note>;
+    return (
+      <PurchasePage
+        leave={leave}
+        name={receivingCopy.open}
+        site={siteName}
+        offline={online ? undefined : purchaseCopy.live}
+      >
+        {!online
+          ? null
+          : instead || <PurchaseWords>{purchaseCopy.denied}</PurchaseWords>}
+      </PurchasePage>
+    );
 
   const totals = planned.reduce(
     (sum, { quantities }) => ({
@@ -215,71 +242,152 @@ export function PhoneAllocatedReceiving({
     { accepted: 0, held: 0, due: 0 },
   );
 
+  const entered = planned.some(({ blank }) => !blank);
+  const actions: PurchaseBarAction[] = review
+    ? [
+        ...(status === "check"
+          ? [
+              {
+                id: "refresh",
+                label: receivingCopy.refresh,
+                disabled: busy,
+                onPress: () => void operate(true),
+              },
+            ]
+          : []),
+        {
+          id: "back",
+          label: receivingCopy.back,
+          disabled: busy || Boolean(submitted),
+          onPress: () => setReview(undefined),
+        },
+        {
+          id: "record",
+          label: receivingCopy.record,
+          filled: true,
+          disabled: busy || status === "check",
+          onPress: () => void operate(false),
+        },
+      ]
+    : [
+        {
+          id: "back",
+          label: entry ? receivingCopy.previousItem : purchaseCopy.back,
+          onPress: () => (entry ? setEntry(entry - 1) : onBack()),
+        },
+        {
+          id: "next",
+          label: next
+            ? receivingCopy.nextItem(name(next))
+            : receivingCopy.review,
+          filled: true,
+          disabled: next ? !plan.quantities : !canReview,
+          onPress: () => {
+            if (next) setEntry(entry + 1);
+            else
+              setReview(
+                Object.fromEntries(planned.map(({ id, due }) => [id, due])),
+              );
+          },
+        },
+      ];
+  const problem = review
+    ? submitted && receivingCopy.unconfirmed
+    : !plan.quantities
+      ? receivingCopy.invalid
+      : status === "changed" && receivingCopy.changed;
   return (
-    <>
-      <Note>
-        {withCode(
-          [w.open, order.order.code, order.vendor_name]
-            .filter(Boolean)
-            .join(" · "),
-          order.order.code,
-          { type: "meta", color: colors.textSecondary },
-        )}
-      </Note>
+    <PurchasePage
+      leave={leave}
+      name={receivingCopy.open}
+      title={order.vendor_name}
+      state={
+        order.order.code ? (
+          <PurchaseCodeLine text={order.order.code} code={order.order.code} />
+        ) : null
+      }
+      site={siteName}
+      busy={busy}
+      message={problem ? { text: problem, problem: true } : null}
+      notes={[
+        !review && !next && !entered
+          ? t("mobile.purchases.enterDelivery")
+          : null,
+      ]}
+      actions={actions}
+    >
       {review ? (
         <>
-          <Note>{w.review}</Note>
+          <PurchaseWords strong>{receivingCopy.review}</PurchaseWords>
           {lines.map((line, index) => {
             const quantities = planned[index]?.quantities;
-            return (
-              quantities && (
-                <View key={line.id}>
-                  <Note>{name(line)}</Note>
-                  <Note>{`${w.accepted} ${quantities.accepted} · ${w.damaged} ${quantities.damaged} · ${w.held} ${quantities.held} · ${w.due} ${quantities.due}`}</Note>
-                  {line.receiving && (
-                    <PhoneReceiptSources
-                      source={line.receiving}
-                      part={line.part_name}
-                      onOpenRequest={onOpenRequest}
-                      onOpenJob={onOpenJob}
-                      disabled={Boolean(submitted)}
-                    />
-                  )}
-                </View>
-              )
-            );
+            return quantities ? (
+              <View key={line.id} style={styles.line}>
+                <Section flush title={name(line)}>
+                  <PurchaseFact
+                    label={receivingCopy.accepted}
+                    value={String(quantities.accepted)}
+                  />
+                  <PurchaseFact
+                    label={receivingCopy.damaged}
+                    value={String(quantities.damaged)}
+                    warning={quantities.damaged > 0}
+                  />
+                  <PurchaseFact
+                    label={receivingCopy.held}
+                    value={String(quantities.held)}
+                  />
+                  <PurchaseFact
+                    label={receivingCopy.due}
+                    value={String(quantities.due)}
+                  />
+                </Section>
+                {line.receiving ? (
+                  <PhoneReceiptSources
+                    source={line.receiving}
+                    part={line.part_name}
+                    onOpenRequest={onOpenRequest}
+                    onOpenJob={onOpenJob}
+                    disabled={Boolean(submitted)}
+                  />
+                ) : null}
+              </View>
+            ) : null;
           })}
-          <Note>{`${w.receiptTotals} · ${w.accepted} ${totals.accepted} · ${w.held} ${totals.held} · ${w.due} ${totals.due}`}</Note>
-          {submitted && <Note error>{w.unconfirmed}</Note>}
-          {status === "check" && (
-            <Button disabled={busy} onPress={() => void operate(true)}>
-              {w.refresh}
-            </Button>
-          )}
-          <Button
-            disabled={busy || Boolean(submitted)}
-            onPress={() => setReview(undefined)}
-          >
-            {w.back}
-          </Button>
-          <Button
-            disabled={busy || status === "check"}
-            onPress={() => void operate(false)}
-          >
-            {w.record}
-          </Button>
+          <Section flush title={receivingCopy.receiptTotals}>
+            <PurchaseFact
+              label={receivingCopy.accepted}
+              value={String(totals.accepted)}
+            />
+            <PurchaseFact
+              label={receivingCopy.held}
+              value={String(totals.held)}
+            />
+            <PurchaseFact
+              label={receivingCopy.due}
+              value={String(totals.due)}
+            />
+          </Section>
         </>
       ) : (
         <>
-          <Note>{name(current)}</Note>
-          <Note>{`${w.packSize} ${current.terms.pack_size} · ${w.due} ${current.receiving?.due ?? 0}`}</Note>
+          <Section flush title={name(current)}>
+            <PurchaseFact
+              label={receivingCopy.packSize}
+              value={String(current.terms.pack_size)}
+            />
+            <PurchaseFact
+              label={receivingCopy.due}
+              value={String(current.receiving?.due ?? 0)}
+            />
+          </Section>
           {(
             [
-              ["packs", w.packs],
+              ["packs", receivingCopy.packs],
               ...(!current.terms.whole_pack_only
-                ? [["looseUnits", w.loose] as const]
+                ? [["looseUnits", receivingCopy.loose] as const]
                 : []),
-              ["damagedUnits", w.damaged],
+              ["damagedUnits", receivingCopy.damaged],
             ] as const
           ).map(([key, label]) => (
             <PurchaseField
@@ -295,30 +403,17 @@ export function PhoneAllocatedReceiving({
               }
             />
           ))}
-          {plan.quantities && !plan.blank && (
-            <Note>
+          {plan.quantities && !plan.blank ? (
+            <PurchaseWords>
               {receivedTotalText(plan.quantities, Boolean(current.destination))}
-            </Note>
-          )}
-          {!plan.quantities && <Note error>{w.invalid}</Note>}
-          {status === "changed" && <Note error>{w.changed}</Note>}
-          <Button onPress={() => (entry ? setEntry(entry - 1) : onBack())}>
-            {entry ? w.previousItem : purchaseCopy.back}
-          </Button>
-          <Button
-            disabled={next ? !plan.quantities : !canReview}
-            onPress={() => {
-              if (next) setEntry(entry + 1);
-              else
-                setReview(
-                  Object.fromEntries(planned.map(({ id, due }) => [id, due])),
-                );
-            }}
-          >
-            {next ? w.nextItem(name(next)) : w.review}
-          </Button>
+            </PurchaseWords>
+          ) : null}
         </>
       )}
-    </>
+    </PurchasePage>
   );
 }
+
+const styles = StyleSheet.create({
+  line: { gap: spacing.md },
+});

@@ -4040,6 +4040,7 @@ function Frame({
           siteId={site.id}
           siteName={site.name}
           timeZone={site.time_zone}
+          currency={site.currency}
           prepare={
             held.some((role) => can(role, "preparePurchases"))
               ? parts?.api

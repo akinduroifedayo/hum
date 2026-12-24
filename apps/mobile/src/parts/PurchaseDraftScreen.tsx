@@ -34,7 +34,7 @@ import {
   PurchaseChoice,
   PurchaseField,
   PurchaseQuoteView,
-} from "./PurchaseFixtureScreen.tsx";
+} from "./PurchaseParts.tsx";
 import type { PhonePurchases } from "./purchase-order-api.ts";
 import {
   VendorButton as Button,
