@@ -38,6 +38,11 @@
   gap: var(--space-xl);
 }
 
+/* Rates, dates and multipliers are Geist with level digits. */
+.labour-figures {
+  font-variant-numeric: tabular-nums;
+}
+
 .labour-rate-table {
   overflow: auto;
 }
@@ -555,4 +560,103 @@
 }
 .labour-body .labour-rate-table tbody tr:hover {
   background: var(--bg-elevated);
+}
+
+.shell-sheet.labour-sheet,
+.labour-sheet .sheet-head,
+.labour-sheet .state-long-wait {
+  background: var(--bg-ground);
+}
+.labour-columns > section,
+.labour-settings > section {
+  background: var(--bg-sheet);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet);
+  min-width: 0;
+  padding: var(--space-lg);
+}
+:is(.labour-columns, .labour-settings) > section > h2 {
+  align-content: center;
+  border-bottom: 1px solid var(--border-hairline);
+  box-sizing: border-box;
+  margin: calc(-1 * var(--space-lg)) calc(-1 * var(--space-lg)) 0;
+  min-height: 48px;
+  padding: var(--space-sm) var(--space-lg);
+}
+/* These panels have no gap of their own. Rows start right under the line. */
+:is(
+  .site-profile .pm-site-tolerance > .hum-label,
+  :is(.labour-columns, .labour-settings) > section > h2,
+  .ai-section.ai-modes > legend,
+  .ai-settings-grid .ai-group,
+  .ai-overview > .ai-group:first-child,
+  .wo-hold-settings-group > h2,
+  .at-page .at-section > .at-section-head,
+  .notif-settings-hours > h2
+):not(
+  :has(
+    + :is(
+        .labour-list,
+        .labour-rate-table,
+        .ai-row,
+        .ai-features,
+        .wo-hold-settings-list,
+        .at-fields,
+        .dpm-rows
+      )
+  )
+) {
+  margin-bottom: var(--space-md);
+}
+.labour-columns h2 {
+  color: var(--text-primary);
+  font: 600 14px / 20px var(--font-sans);
+  text-transform: none;
+}
+.labour-sheet .audit-strip {
+  background: var(--bg-sheet);
+}
+.labour-body .labour-columns,
+.labour-columns > .labour-settings {
+  gap: var(--space-lg);
+}
+.labour-columns > .labour-settings {
+  border-inline-start: 0;
+  padding-inline-start: 0;
+}
+.labour-columns .labour-search {
+  margin-bottom: var(--space-md);
+}
+.labour-columns .labour-rate-table {
+  margin-inline: calc(-1 * var(--space-lg));
+}
+.labour-columns .labour-rate-table :is(th, td):first-child {
+  padding-inline-start: var(--space-lg);
+}
+.labour-columns .labour-rate-table :is(th, td):last-child {
+  padding-inline-end: var(--space-lg);
+}
+.labour-settings .labour-list:last-child {
+  margin-bottom: 0;
+}
+.labour-settings .labour-list:last-child > li:last-child {
+  border-bottom: 0;
+}
+.labour-rate-table :is(th, td):is(:nth-child(3), :nth-child(4), :nth-child(5)) {
+  text-align: end;
+}
+@media (min-width: 768px) {
+  .labour-rate-table tbody > tr > td {
+    padding-block: var(--space-unit);
+    height: var(--web-row-height);
+  }
+  /* Its own scroller would keep the header from staying in view. */
+  .labour-rate-table {
+    overflow: visible;
+  }
+  .labour-rate-table thead :is(th, td) {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
 }

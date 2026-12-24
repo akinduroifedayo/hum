@@ -55,7 +55,7 @@ function MarkText({ mark }: { mark: FieldMark }) {
   return (
     <>
       {mark.text}
-      {mark.time ? <span className="agent-mono">{mark.time}</span> : null}
+      {mark.time ? <span className="agent-mark-time">{mark.time}</span> : null}
     </>
   );
 }

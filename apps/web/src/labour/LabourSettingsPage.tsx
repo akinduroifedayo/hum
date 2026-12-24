@@ -446,7 +446,7 @@ export function LabourSettingsPage({
               </span>
             ) : (
               <>
-                <span className="wo-mono-reading">
+                <span className="labour-figures">
                   {money(currentRate ?? person.rate)}
                 </span>
                 {currentRate !== null && usesDefault ? (
@@ -482,11 +482,11 @@ export function LabourSettingsPage({
                 </div>
                 <div>
                   <dt>{t("web.labour.from")}</dt>
-                  <dd className="wo-mono-reading">{from}</dd>
+                  <dd className="labour-figures">{from}</dd>
                 </div>
                 <div className="labour-rate-card-next">
                   <dt>{t("web.labour.next")}</dt>
-                  <dd className="wo-mono-reading">{upcoming}</dd>
+                  <dd className="labour-figures">{upcoming}</dd>
                 </div>
               </dl>
             </li>
@@ -495,8 +495,8 @@ export function LabourSettingsPage({
               <th scope="row">{person.name}</th>
               <td>{role}</td>
               <td>{rate}</td>
-              <td className="wo-mono-reading">{from}</td>
-              <td className="wo-mono-reading">{upcoming}</td>
+              <td className="labour-figures">{from}</td>
+              <td className="labour-figures">{upcoming}</td>
               {action ? <td>{action}</td> : null}
             </tr>
           );
@@ -659,7 +659,7 @@ export function LabourSettingsPage({
                   return (
                     <div key={kind}>
                       <h3>{name}</h3>
-                      <p className="wo-mono-reading">
+                      <p className="labour-figures">
                         {current?.rate != null
                           ? t("web.labour.scheduled", {
                               rate: money(current.rate),
@@ -710,7 +710,7 @@ export function LabourSettingsPage({
                           </small>
                         ) : null}
                       </span>
-                      <span className="wo-mono-reading">
+                      <span className="labour-figures">
                         {t("web.labour.multiplierValue", {
                           value: row.multiplier,
                         })}

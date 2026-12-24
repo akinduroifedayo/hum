@@ -1993,9 +1993,6 @@
   color: var(--text-secondary);
   white-space: nowrap;
 }
-.triage-header-actions {
-  margin-inline-start: auto;
-}
 .triage-bar .hum-btn {
   height: auto;
   min-height: 50px;
@@ -2168,7 +2165,6 @@
   padding-top: var(--space-lg);
   border-top: 1px solid var(--border-hairline);
 }
-.triage-actions,
 .triage-panel .sheet-actions {
   flex-wrap: wrap;
 }

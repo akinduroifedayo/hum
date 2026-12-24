@@ -17,6 +17,7 @@ import {
   earlierWord,
   editsOf,
   inboxBadge,
+  isEmptyValue,
   keepOpen,
   keyOffNote,
   latestStaleRow,
@@ -401,6 +402,15 @@ describe("values in the record's own words", () => {
       "Nobody else yet",
     );
     assert.equal(valueText("scheduled_day", null), "Not scheduled");
+    for (const empty of [
+      null,
+      { value: null, names: [] },
+      { value: [], names: [] },
+      { value: "{}", names: [], parts: [] },
+    ])
+      assert.equal(isEmptyValue(empty), true);
+    assert.equal(isEmptyValue({ value: 0, names: [] }), false);
+    assert.equal(isEmptyValue(shift.proposed), false);
   });
 });
 
@@ -519,6 +529,17 @@ describe("refused decisions", () => {
       kind: "toast",
       text: "Hum couldn’t apply that choice.",
     });
+  });
+
+  it("says a rejection wasn't saved, and that its reason is kept", () => {
+    for (const refusal of [
+      { error: "no_connection" },
+      { error: "server_error", status: 500 },
+    ] as const)
+      assert.deepEqual(refusalOf(refusal, true), {
+        kind: "toast",
+        text: "Hum couldn’t reject this proposal. Your reason is still here. Try again.",
+      });
   });
 });
 

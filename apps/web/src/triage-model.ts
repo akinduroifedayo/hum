@@ -308,15 +308,32 @@ export function failureReloads(failure: TriageFailure): boolean {
   );
 }
 
+// The open form -------------------------------------------------------------------
+
+export type TriageForm = "approve" | "merge" | "reject";
+
+/** A decision's form and the request it was opened for. */
+export interface OpenedForm {
+  form: TriageForm;
+  request: string;
+}
+
+/**
+ * The form to show: only on the request it was opened for, and only while that
+ * request waits. A list read again can decide it, or put another in its place.
+ */
+export function openForm(
+  opened: OpenedForm | null,
+  request: Pick<SiteRequest, "id" | "state"> | null,
+): TriageForm | null {
+  return opened && request?.state === "sent" && request.id === opened.request
+    ? opened.form
+    : null;
+}
+
 // Keys ---------------------------------------------------------------------------
 
-export type TriageKey =
-  | "next"
-  | "previous"
-  | "approve"
-  | "merge"
-  | "reject"
-  | "search";
+export type TriageKey = "next" | "previous" | TriageForm | "search";
 
 /**
  * The workbench's keys (`147`, Keyboard): never while typing in a field, and
