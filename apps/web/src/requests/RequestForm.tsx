@@ -598,7 +598,7 @@ function EmailField({
 }
 
 /** `Request sent` and the link to keep (146-08). */
-function SentCard({
+export function SentCard({
   site,
   token,
   email,
@@ -610,13 +610,15 @@ function SentCard({
   onAnother: () => void;
 }) {
   const url = requestLink(window.location.origin, token);
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => title.current?.focus(), []);
   return (
-    <section className="req-card req-sent" aria-labelledby="req-sent-title">
+    <section className="req-card" aria-labelledby="req-sent-title">
       <div className="req-sent-head">
         <span className="req-sent-tick" aria-hidden="true">
           <Icon id="check" size={24} />
         </span>
-        <h1 id="req-sent-title" className="req-title">
+        <h1 id="req-sent-title" ref={title} tabIndex={-1} className="req-title">
           {words.sentTitle}
         </h1>
       </div>

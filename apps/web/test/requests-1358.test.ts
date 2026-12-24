@@ -1,4 +1,3 @@
-import "./drive-component.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -7,6 +6,7 @@ import type { RequestStatus, SiteRequest, WorkOrder } from "@hum/session";
 import { decidedBy, requestCard } from "../src/request-view-model.ts";
 import type { RequestsApi } from "../src/requests-api.ts";
 import { liftToast } from "../src/shell/lift-toast.ts";
+import { type Drawn, mount, unmountAll } from "./drive-component.ts";
 
 // Deciding a request and tracking its outcome on web (#1358): the decision
 // and the work are two facts, on the staff page and on the requester's.
@@ -19,6 +19,7 @@ const { boardTabs, BoardSwitch, typedIn, wholeCodes } = await import(
 const { RequestOutcome } = await import("../src/requests/RequestRecord.tsx");
 const { Status } = await import("../src/requests/StatusPage.tsx");
 const { Frame, Guard } = await import("../src/requests/Frame.tsx");
+const { SentCard } = await import("../src/requests/RequestForm.tsx");
 
 const ZONE = "America/Chicago";
 const text = (html: string) =>
@@ -259,6 +260,32 @@ describe("the requester's own page", () => {
     );
     assert.doesNotMatch(html, /No account needed/);
     assert.equal(html.match(/<h1/g)?.length, 1);
+  });
+});
+
+describe("the page after a report is sent", () => {
+  it("moves to its heading, so it is read out and Tab goes on from there", () => {
+    const before = Object.getOwnPropertyDescriptor(globalThis, "window");
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      value: { location: { origin: "https://hum.example" } },
+    });
+    const focused: unknown[] = [];
+    try {
+      mount(
+        SentCard as Drawn["type"],
+        { site: "Site", token: "t", email: null, onAnother: () => {} },
+        (element) => ({ focus: () => focused.push(element.props) }),
+      ).tree();
+    } finally {
+      unmountAll();
+      if (before) Object.defineProperty(globalThis, "window", before);
+      else Reflect.deleteProperty(globalThis, "window");
+    }
+    assert.equal(focused.length, 1);
+    const [heading] = focused as { id: string; tabIndex: number }[];
+    assert.equal(heading?.id, "req-sent-title");
+    assert.equal(heading?.tabIndex, -1);
   });
 });
 

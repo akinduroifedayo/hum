@@ -421,9 +421,6 @@
 }
 
 /* Sent, and the link to keep. */
-.req-sent {
-  justify-items: start;
-}
 .req-sent-head {
   display: flex;
   gap: var(--space-sm);
