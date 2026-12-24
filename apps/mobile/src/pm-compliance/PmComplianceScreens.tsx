@@ -30,7 +30,7 @@ import {
   siteToday,
   spokenText,
 } from "@hum/session";
-import { iconSize, nativeLift, radius, spacing } from "@hum/tokens";
+import { iconSize, radius, spacing } from "@hum/tokens";
 import DateTimePicker, {
   DateTimePickerAndroid,
 } from "@react-native-community/datetimepicker";
@@ -54,6 +54,7 @@ import {
   SkeletonRows,
 } from "../asset-types/ui";
 import { ChoiceField, FieldGroup, Note, PrimaryButton } from "../auth/ui";
+import { chartCard } from "../charts/plot.ts";
 import { EmptyBlock, Layer, PushedPage, usePad } from "../pms/PmPages";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
@@ -184,7 +185,6 @@ export function NumberCard({
   historyFirst = false,
   onOpenOutcome,
   tone,
-  lifted,
   sentence,
   more,
   children,
@@ -197,12 +197,11 @@ export function NumberCard({
   historyFirst?: boolean;
   onOpenOutcome?: (outcome: PmCycleOutcome) => void;
   tone: "amber" | "clear" | null;
-  lifted: boolean;
   sentence: string;
   more: string | null;
   children?: ReactNode;
 }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors } = useShell();
   const target = part ? null : site.target;
   const subset = part ? (
     <HumText type="meta" color={colors.textSecondary}>
@@ -213,13 +212,7 @@ export function NumberCard({
     <View
       style={[
         styles.card,
-        lifted
-          ? nativeLift(platform, scheme)
-          : {
-              backgroundColor: colors.surface,
-              borderColor: colors.hairline,
-              borderWidth: StyleSheet.hairlineWidth,
-            },
+        { backgroundColor: colors.surface, borderColor: colors.hairline },
       ]}
     >
       {historyFirst ? history : null}
@@ -437,11 +430,7 @@ export function LoadFailed({
       accessibilityLiveRegion="polite"
       style={[
         styles.card,
-        {
-          backgroundColor: colors.surface,
-          borderColor: colors.hairline,
-          borderWidth: StyleSheet.hairlineWidth,
-        },
+        { backgroundColor: colors.surface, borderColor: colors.hairline },
       ]}
     >
       {onRetry ? (
@@ -517,11 +506,7 @@ function ReportSkeleton() {
         <View
           style={[
             styles.card,
-            {
-              backgroundColor: colors.surface,
-              borderColor: colors.hairline,
-              borderWidth: StyleSheet.hairlineWidth,
-            },
+            { backgroundColor: colors.surface, borderColor: colors.hairline },
           ]}
         >
           <SkeletonBars shape="lines" label={complianceCopy.loading} />
@@ -1194,8 +1179,10 @@ function ReportBody({
   const lead = pmComplianceLead(presentation, copy);
   const comparison = copy.comparison ? (
     <PeriodComparison
+      key={copy.range.from + copy.range.to}
       value={copy}
       comparison={copy.comparison}
+      target={judged?.target ?? null}
       onOpen={(period) =>
         onOpenCycles({ number: "due", group: siteGroup, period })
       }
@@ -1214,6 +1201,7 @@ function ReportBody({
               <CycleTimeline
                 key={copy.range.from + copy.range.to}
                 periods={copy.periods}
+                today={copy.range.today}
                 open={(period) =>
                   onOpenCycles({ number: "due", group: siteGroup, period })
                 }
@@ -1222,7 +1210,6 @@ function ReportBody({
           }
           onOpenOutcome={(number) => onOpenCycles({ number, group: siteGroup })}
           tone={shows.tone}
-          lifted={shows.lifted}
           sentence={
             site.rate === null
               ? nothingDueText(site, copy.range)
@@ -2189,11 +2176,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
     paddingVertical: 2,
   },
-  card: {
-    borderRadius: radius.sheet,
-    padding: spacing.lg,
-    gap: spacing.md,
-  },
+  card: { ...chartCard, padding: spacing.lg, gap: spacing.md },
   range: {
     flexDirection: "row",
     alignItems: "center",
