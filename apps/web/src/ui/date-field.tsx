@@ -203,18 +203,18 @@ function Field({
   const today = siteDay ?? todayIn(getLocalTimeZone()).toString();
   const mustFill = required || ariaRequired === true || ariaRequired === "true";
 
-  // The parts as they stand, and the day React Aria holds. A new `value` from
-  // outside fills both; the field's own `""` for a half-typed date does not.
+  // The parts as they stand, and the day React Aria holds. Both follow `value`,
+  // also when the caller keeps its own after a change. Half-typed parts stay
+  // until a new day comes from outside.
   const [typed, setTyped] = useState(() => typedFrom(value));
   const [shown, setShown] = useState(() => readDay(value));
   const [lastValue, setLastValue] = useState(value);
-  if (value !== lastValue) {
-    setLastValue(value);
-    const next = typedFrom(value);
-    if (next.day !== typed.day) {
-      setTyped(next);
-      setShown(readDay(value));
-    }
+  const isNew = value !== lastValue;
+  if (isNew) setLastValue(value);
+  const given = typedFrom(value);
+  if (given.day !== typed.day && (isNew || typed.kind !== "part")) {
+    setTyped(given);
+    setShown(readDay(value));
   }
   const report = (next: Typed) => {
     if (next.kind === typed.kind && next.day === typed.day) return;

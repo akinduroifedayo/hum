@@ -1,11 +1,17 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import { describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 import { siteToday } from "@hum/session";
 import { contrastRatio, contrastThreshold, resolvedColors } from "@hum/tokens";
 import { createElement, Fragment } from "react";
-import { Calendar } from "react-aria-components";
+import {
+  Select as AriaSelect,
+  Calendar,
+  DateInput,
+  DatePicker,
+  Popover,
+} from "react-aria-components";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import { keepNumbersFromWheel } from "../src/number-wheel.ts";
@@ -20,6 +26,14 @@ import {
 } from "../src/ui/date-value.ts";
 import { chosenChoice, readChoices } from "../src/ui/select-options.ts";
 import { cssRules } from "./css-rules.ts";
+import {
+  type Drawn,
+  elements,
+  mount,
+  one,
+  type Props,
+  unmountAll,
+} from "./drive-component.ts";
 
 registerHooks({
   resolve(specifier, context, next) {
@@ -50,11 +64,25 @@ registerHooks({
 
 const { DateField, Foot, Month } = await import("../src/ui/date-field.tsx");
 const { CheckboxGlyph } = await import("../src/ui/checkbox-glyph.tsx");
+const { FormCheck } = await import("../src/ui/form-check.tsx");
+const { FieldProblem } = await import("../src/ui/hint-text.tsx");
 const { NumberField } = await import("../src/ui/number-field.tsx");
 const { RadioDot } = await import("../src/ui/radio.tsx");
 const { Select } = await import("../src/ui/select.tsx");
 const { Switch } = await import("../src/ui/switch.tsx");
 const { DateTimeField, TimeField } = await import("../src/ui/time-field.tsx");
+
+/** Mounts one that listens to the window; `afterEach` puts all back. */
+const mountInPage: typeof mount = (...given) => {
+  Object.assign(globalThis, {
+    window: { addEventListener() {}, removeEventListener() {} },
+  });
+  return mount(...given);
+};
+afterEach(() => {
+  unmountAll();
+  Reflect.deleteProperty(globalThis, "window");
+});
 
 /** Runs with the browser in a zone, whatever zone the site is in. */
 function inZone<T>(zone: string, run: () => T): T {
@@ -249,6 +277,54 @@ describe("the calendar", () => {
   });
 });
 
+describe("a date field whose caller keeps its own value", () => {
+  const field = (value: string) => {
+    const asked: string[] = [];
+    const around = mountInPage(DateField as Drawn["type"], {
+      value,
+      onChange: (event: { target: { value: string } }) =>
+        asked.push(event.target.value),
+    });
+    const inner = elements(around.tree())[1] as Drawn;
+    const { tree, update } = mountInPage(inner.type, inner.props);
+    const picker = () =>
+      elements(tree()).find(
+        ({ type }) => (type as unknown) === DatePicker,
+      ) as Drawn;
+    const parts = () =>
+      elements(tree())
+        .find(({ type }) => (type as unknown) === DateInput)
+        ?.props.render({}).props as Props;
+    return {
+      asked,
+      type: (day: string, kind = "full") => {
+        picker().props.onChange(readDay(day));
+        parts().report({ kind, day });
+      },
+      shown: () => String(picker().props.value),
+      give: (value: string) => update({ ...inner.props, value }),
+    };
+  };
+
+  it("shows that value again", () => {
+    const { asked, type, shown } = field("2026-03-08");
+    type("2026-04-01");
+    assert.deepEqual(asked, ["2026-04-01"]);
+    assert.equal(shown(), "2026-03-08");
+  });
+
+  it("leaves a half-typed date alone until a new day comes", () => {
+    const { asked, type, shown, give } = field("2026-03-08");
+    type("", "part");
+    assert.deepEqual(asked, [""]);
+    assert.equal(shown(), "null");
+    give("");
+    assert.equal(shown(), "null");
+    give("2026-05-02");
+    assert.equal(shown(), "2026-05-02");
+  });
+});
+
 describe("a date and a time in one row", () => {
   it("keep the native value whole", () => {
     for (const value of ["2026-03-08T02:30", "2028-02-29T00:00"])
@@ -273,6 +349,29 @@ describe("a date and a time in one row", () => {
       assert.match(html, /type="time"[^>]*value="02:30"/, zone);
       assert.match(html, /aria-label="Stopped at, time"/);
     }
+  });
+
+  it("goes back to the caller’s value when a change is not taken", () => {
+    const was = "2026-03-08T02:30";
+    const asked: string[] = [];
+    const field = mount(DateTimeField as Drawn["type"], {
+      value: was,
+      onChange: (event: { target: { value: string } }) =>
+        asked.push(event.target.value),
+    });
+    const halves = () => [
+      one(field.tree(), "DateField").props.value,
+      one(field.tree(), "TimeField").props.value,
+    ];
+    one(field.tree(), "DateField").props.onChange({
+      target: { value: "2026-04-01" },
+    });
+    assert.deepEqual(asked, ["2026-04-01T02:30"]);
+    assert.deepEqual(halves(), ["2026-03-08", "02:30"]);
+    // One half on its way out stays as typed: the caller has no form for it.
+    one(field.tree(), "TimeField").props.onChange({ target: { value: "" } });
+    assert.deepEqual(asked.slice(1), [""]);
+    assert.deepEqual(halves(), ["2026-03-08", ""]);
   });
 
   it("says an end that falls on the next day", () => {
@@ -364,11 +463,77 @@ describe("Select", () => {
   });
 
   it("holds a form only while a wanted choice is missing", () => {
-    const held = (html: string) => /<input[^>]*required/.test(html);
+    // React Aria also draws the parts in a `<template>`, outside any form.
+    const live = (html: string): string => {
+      const less = html.replace(
+        /<template\b[^>]*>(?:(?!<\/?template\b)[\s\S])*<\/template>/g,
+        "",
+      );
+      return less === html ? html : live(less);
+    };
+    const held = (html: string) => /<input[^>]*required/.test(live(html));
     assert.ok(held(field({ value: "", required: true })));
     assert.ok(!held(field({ value: "d", required: true })));
     assert.ok(!held(field({ value: "" })));
     assert.ok(!held(field({ value: "", required: true, disabled: true })));
+  });
+
+  /** What Select puts on the page, whatever React Aria adds beside it. */
+  const onPage = (tree: unknown) =>
+    elements(
+      elements(tree)
+        .find(({ type }) => (type as unknown) === AriaSelect)
+        ?.props.render({ children: "React Aria’s own" }),
+    );
+  const isA = (part: unknown) => (element: Drawn) =>
+    (element.type as unknown) === part;
+
+  it("draws its list on the page, with every option", () => {
+    const { tree } = mountInPage(Select as Drawn["type"], {
+      value: "d",
+      onChange: nothing,
+      children: sites,
+    });
+    const list = onPage(tree()).find(isA(Popover));
+    assert.ok(list);
+    const rows = elements(list).flatMap(({ props }) => props.textValue ?? []);
+    assert.deepEqual(
+      rows,
+      readChoices(sites).all.map(({ text }) => text),
+    );
+  });
+
+  it("names its list as the field is named", () => {
+    const name = (given: object) => {
+      const { tree } = mountInPage(Select as Drawn["type"], {
+        value: "d",
+        onChange: nothing,
+        children: sites,
+        ...given,
+      });
+      const drawn = onPage(tree()).find(
+        ({ props }) =>
+          typeof props["aria-labelledby"] === "string" && !props.id,
+      );
+      return [drawn?.props["aria-label"], drawn?.props["aria-labelledby"]];
+    };
+    assert.deepEqual(name({ "aria-label": "Site" }), ["Site", ""]);
+    assert.deepEqual(name({ "aria-labelledby": "site" }), [undefined, "site"]);
+  });
+
+  it("says what is missing on the field once its form is stopped", () => {
+    const { tree } = mountInPage(Select as Drawn["type"], {
+      value: "",
+      required: true,
+      onChange: nothing,
+      children: sites,
+    });
+    const said = () =>
+      onPage(tree()).filter(({ type }) => type === FieldProblem);
+    assert.equal(said().length, 0);
+    const check = onPage(tree()).find(({ type }) => type === FormCheck);
+    check?.props.onBlocked();
+    assert.equal(said().length, 1);
   });
 });
 
