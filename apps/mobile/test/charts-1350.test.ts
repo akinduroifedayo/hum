@@ -217,6 +217,20 @@ describe("the phone plot's rules", () => {
       }
   });
 
+  it("lets a name too wide for the plot run on under the scale", () => {
+    for (const x of [8, 100, 192]) {
+      const [name] = placeNames(
+        [{ x, text: "21 Dec so far", weight: "chosen" }],
+        200,
+        3.1,
+      );
+      assert.deepEqual(
+        [name?.left, name?.width, name?.align],
+        [0, 200, "flex-end"],
+      );
+    }
+  });
+
   it("keeps the last reading and a limit's name clear of each other", () => {
     for (const scale of [1, 2])
       for (const near of [38, 40, 42, 45]) {

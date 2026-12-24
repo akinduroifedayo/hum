@@ -63,14 +63,13 @@ export function ChartPlot({
   const yOf = heightOf(ticks[0] ?? 1, fontScale);
   const line = LINE * fontScale;
   const scale = large ? ticks.filter((_, at) => at !== 1) : ticks;
+  const scaleWidth = Math.max(
+    ...ticks.map((tick) => figureWidth(tickText(tick)) * fontScale),
+  );
   return (
     <View style={styles.graph}>
       <View
-        style={{
-          width: Math.max(
-            ...ticks.map((tick) => figureWidth(tickText(tick)) * fontScale),
-          ),
-        }}
+        style={{ width: scaleWidth }}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
       >
@@ -147,7 +146,8 @@ export function ChartPlot({
                     key={x}
                     style={[
                       styles.name,
-                      { maxWidth: width },
+                      // One too wide for the plot runs on under the scale.
+                      { maxWidth: width + spacing.sm + scaleWidth },
                       // Counted, not measured, so a name may run a little wider.
                       align === "flex-start"
                         ? { left }

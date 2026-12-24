@@ -110,15 +110,21 @@ export function placeNames(
     height: 1,
   });
   for (const name of names) {
-    const wide = Math.min(roomFor(name.text) * scale, width);
+    const full = roomFor(name.text) * scale;
+    const wide = Math.min(full, width);
     const middle = name.x - wide / 2;
     const left = Math.min(Math.max(0, middle), width - wide);
     const placed: PlacedName = {
       ...name,
       left,
       width: wide,
+      // One too wide for the plot keeps its end in it.
       align:
-        middle < left ? "flex-start" : middle > left ? "flex-end" : "center",
+        full > width || middle > left
+          ? "flex-end"
+          : middle < left
+            ? "flex-start"
+            : "center",
     };
     if (!kept.some((other) => touch(box(placed), box(other))))
       kept.push(placed);

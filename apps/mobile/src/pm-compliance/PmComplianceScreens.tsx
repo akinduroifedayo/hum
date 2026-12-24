@@ -171,7 +171,7 @@ export function StateLine({
   return (
     <View style={styles.inline}>
       {icon ? <Icon name={icon} size={16} color={color} /> : null}
-      <HumText type="body" color={color} style={styles.strong}>
+      <HumText type="body" color={color} style={[styles.strong, styles.shrink]}>
         {words}
       </HumText>
     </View>
@@ -2127,6 +2127,7 @@ const styles = StyleSheet.create({
   strong: { fontWeight: "600" },
   tabular: { fontVariant: ["tabular-nums"] },
   inline: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  shrink: { flexShrink: 1 },
   section: { gap: spacing.sm },
   explainer: { borderTopWidth: StyleSheet.hairlineWidth },
   lines: { gap: spacing.unit },
