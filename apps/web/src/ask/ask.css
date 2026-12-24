@@ -638,20 +638,6 @@
     padding-top: var(--space-unit);
   }
 }
-@media (max-height: 600px) and (pointer: fine) {
-  .is-sheet .ask-icon,
-  .is-sheet .ask-send {
-    width: 32px;
-    height: 32px;
-  }
-  .is-sheet .ask-scope button {
-    min-height: 28px;
-  }
-  .is-sheet .ask-composer textarea {
-    min-height: 42px;
-    padding-block: 10px;
-  }
-}
 .shell:is(.is-narrow, .has-touch-targets) .ask-restore {
   min-height: 44px;
 }

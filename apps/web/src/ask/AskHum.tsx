@@ -13,7 +13,6 @@ import {
   askScopeText,
   type BacklogOrder,
   backlogAssetText,
-  backlogPriorityText,
   MAX_ASK_QUESTION_LENGTH,
 } from "@hum/session";
 import {
@@ -27,6 +26,7 @@ import {
 } from "react";
 import { Icon } from "../shell/Icon.tsx";
 import { OfflineNote, SkeletonLines, TryAgain } from "../shell/States.tsx";
+import { workOrdersCopy } from "../work-orders-copy.ts";
 import { codeOf } from "../work-orders-model.ts";
 import { AskWindow } from "./AskWindow.tsx";
 import "./ask.css";
@@ -522,7 +522,7 @@ function Records({
                 <span className="ask-record-title">{order.title}</span>
                 <span className="ask-record-meta">
                   <span className="ask-code">{codeOf(order)}</span>
-                  <span>{backlogPriorityText(order.priority)}</span>
+                  <span>{workOrdersCopy.priority(order.priority)}</span>
                   {order.asset ? (
                     <span>{backlogAssetText(order.asset)}</span>
                   ) : null}
