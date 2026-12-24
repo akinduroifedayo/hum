@@ -30,6 +30,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { Select } from "@/select.tsx";
 import { checklistCopy as words } from "../checklist-copy.ts";
 import { kindIcons, offeredTemplates } from "../checklist-model.ts";
 import { AddDocument } from "../documents/AddDocument.tsx";
@@ -425,7 +426,7 @@ export function ChecklistPanel({
                     </p>
                     <p className="cl-meta">{stepMeta(step)}</p>
                     {problem?.index === index ? (
-                      <p className="co-error" role="alert">
+                      <p className="hum-field-error" role="alert">
                         {pmStepProblemText(problem.problem)}
                       </p>
                     ) : null}
@@ -495,7 +496,7 @@ export function ChecklistPanel({
         </div>
       ))}
       {problem && problem.index === undefined ? (
-        <p className="co-error" role="alert">
+        <p className="hum-field-error" role="alert">
           {pmStepProblemText(problem.problem)}
         </p>
       ) : null}
@@ -595,7 +596,7 @@ function UseTemplate({
   const [load, setLoad] = useState<TemplatesLoad>({ kind: "loading" });
   const [chosen, setChosen] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
-  const selectRef = useRef<HTMLSelectElement>(null);
+  const selectRef = useRef<HTMLButtonElement>(null);
 
   const read = useCallback(() => {
     setLoad({ kind: "loading" });
@@ -647,7 +648,7 @@ function UseTemplate({
           <label htmlFor={`${base}-template`} className="hum-label">
             {words.template}
           </label>
-          <select
+          <Select
             id={`${base}-template`}
             ref={selectRef}
             className="hum-input co-select"
@@ -663,11 +664,11 @@ function UseTemplate({
                 {words.templateOption(x.name, x.steps.length)}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
       )}
       {problem ? (
-        <p className="co-error" role="alert">
+        <p className="hum-field-error" role="alert">
           {problem}
         </p>
       ) : null}
@@ -765,7 +766,7 @@ function SaveTemplate({
           }}
         />
         {error ? (
-          <p id={`${base}-error`} className="co-error" role="alert">
+          <p id={`${base}-error`} className="hum-field-error" role="alert">
             {error}
           </p>
         ) : null}

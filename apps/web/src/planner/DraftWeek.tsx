@@ -12,6 +12,8 @@ import {
 } from "@hum/session";
 import { Fragment, useEffect, useReducer, useRef, useState } from "react";
 import { Badge } from "@/badge.tsx";
+import { Select } from "@/select.tsx";
+import { TimeField } from "@/time-field.tsx";
 import { plannerWeekCopy } from "../planner-week-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { WeekApi } from "../week-api.ts";
@@ -287,7 +289,7 @@ function PlacementEditor({
   const set = (change: Partial<DraftEditor>) =>
     dispatch({ type: "edit", editor: { ...editor, ...change } });
   const id = `wk-edit-${editor.workOrderId}`;
-  const firstField = useRef<HTMLSelectElement>(null);
+  const firstField = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const field = firstField.current;
     field?.focus({ preventScroll: true });
@@ -301,7 +303,7 @@ function PlacementEditor({
     <div className="wk-editor">
       <label className="hum-field">
         <span className="hum-label">{words.dayLabel}</span>
-        <select
+        <Select
           className="hum-input"
           ref={firstField}
           value={editor.day}
@@ -312,11 +314,11 @@ function PlacementEditor({
               {shortDay(day)}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       <label className="hum-field">
         <span className="hum-label">{words.shiftAndCrew}</span>
-        <select
+        <Select
           className="hum-input"
           value={`${editor.shiftId}|${editor.crewId ?? ""}`}
           onChange={(e) => {
@@ -332,11 +334,11 @@ function PlacementEditor({
               {c.label}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       <label className="hum-field">
         <span className="hum-label">{plannerWeekCopy.leadLabel}</span>
-        <select
+        <Select
           className="hum-input"
           value={editor.leadId ?? ""}
           onChange={(e) => set({ leadId: e.target.value || null })}
@@ -350,13 +352,11 @@ function PlacementEditor({
               {worker.name}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       <label className="hum-field">
         <span className="hum-label">{plannerWeekCopy.startTimeLabel}</span>
-        <input
-          type="time"
-          className="hum-input"
+        <TimeField
           value={editor.startTime ?? ""}
           onChange={(e) => set({ startTime: e.target.value || null })}
         />

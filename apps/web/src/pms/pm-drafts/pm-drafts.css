@@ -92,51 +92,10 @@
 .pmd-panel-state {
   border-top: 1px solid var(--border-hairline);
 }
-.pmd-panel-group:has(.pmd-documents) {
-  padding-inline: 0;
-}
 .pmd-group-title {
   margin: 0;
   font-size: var(--type-body-size);
   font-weight: 600;
-}
-.pmd-panel-group:has(.pmd-documents) > .pmd-group-title {
-  padding-inline: var(--space-lg);
-}
-.pmd-documents {
-  display: grid;
-}
-.pmd-document {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-md);
-  padding: var(--space-md) var(--space-lg);
-  cursor: pointer;
-}
-.pmd-document:has(input:focus-visible) {
-  outline: var(--focus-width) solid var(--focus-ring);
-  outline-offset: -2px;
-}
-.pmd-document > span {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-.pmd-document.is-picked {
-  background: var(--bg-tray);
-}
-.pmd-document-title {
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-.pmd-document-place {
-  color: var(--text-secondary);
-  font-size: var(--type-meta-size);
-}
-.modal .pmd-documents,
-.meter-dialog .pmd-documents {
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
 }
 .pmd-words {
   width: 100%;

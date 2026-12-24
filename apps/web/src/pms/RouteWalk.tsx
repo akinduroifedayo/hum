@@ -204,7 +204,7 @@ export function RouteWalk({
                   </span>
                 </div>
                 {errorAt?.asset === stop.asset_id ? (
-                  <p className="hum-field-error route-walk-error">
+                  <p className="hum-field-error route-walk-error" role="alert">
                     {errorAt.text}
                   </p>
                 ) : null}
@@ -223,6 +223,7 @@ export function RouteWalk({
         <p
           id={`${ADD_ASSET_ID}-error`}
           className="hum-field-error route-walk-error"
+          role="alert"
         >
           {error}
         </p>

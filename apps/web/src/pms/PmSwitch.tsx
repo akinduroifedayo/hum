@@ -163,7 +163,7 @@ export function PmControlDialog({
     return (
       <Modal
         width={520}
-        className="meter-dialog pm-control-dialog"
+        className="meter-dialog pm-control-dialog at-confirm-sheet"
         title={words.title}
         intro={pmNamed(pm)}
         busy={false}
@@ -199,7 +199,7 @@ export function PmControlDialog({
   return (
     <Modal
       width={520}
-      className="meter-dialog pm-control-dialog"
+      className={`meter-dialog pm-control-dialog ${control === "off" ? "" : "at-confirm-sheet"}`}
       title={words.title}
       intro={pmNamed(pm)}
       busy={busy}

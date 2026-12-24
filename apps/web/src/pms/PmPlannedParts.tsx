@@ -45,7 +45,7 @@ export function PmPlannedParts({
                 {part.part_code ?? copy.original} ·{pmPartLine(part)}
               </p>
               {problem?.index === index ? (
-                <p className="co-error" role="alert">
+                <p className="hum-field-error" role="alert">
                   {problem.problem === "part_not_found"
                     ? copy.stale
                     : pmPartProblemText(problem.problem)}
@@ -105,7 +105,7 @@ export function PmPlannedParts({
         })}
       </ol>
       {problem && problem.index === undefined ? (
-        <p className="co-error" role="alert">
+        <p className="hum-field-error" role="alert">
           {pmPartProblemText(problem.problem)}
         </p>
       ) : null}

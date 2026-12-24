@@ -1521,15 +1521,8 @@
   padding: 8px 0;
   font-variant-numeric: tabular-nums;
 }
-.pw-jump input {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 10px;
-  border: 1px solid var(--border-control);
-  border-radius: 8px;
-  background: var(--bg-elevated);
-  font: inherit;
-  color: inherit;
+.pw-jump [role="group"] {
+  flex: 1 0 100%;
 }
 .quick-panel .pw-tile {
   padding: 12px;

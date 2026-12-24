@@ -13,7 +13,9 @@ import {
   pmPickMeter,
 } from "@hum/session";
 import { useEffect, useRef, useState } from "react";
-import { RadioChoice, RadioDot, RadioGroup } from "@/radio.tsx";
+import { DateField } from "@/date-field.tsx";
+import { RadioGroup } from "@/radio.tsx";
+import { Select } from "@/select.tsx";
 import { Row } from "../asset-types/TypeDialogs.tsx";
 import { EditMeterDialog } from "../meters/MeterDialogs.tsx";
 import type { Meters } from "../meters/useMeters.ts";
@@ -35,8 +37,10 @@ import {
   pmShowsMeter,
   pmShowsTime,
 } from "../pm-meter-model.ts";
+import { Choice } from "../shell/Choice.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { EmptyView, TryAgain } from "../shell/States.tsx";
+import { UnitInput } from "../shell/UnitInput.tsx";
 import "../pm-meter.css";
 
 const TRIGGERS = ["time", "meter", "both"] as const;
@@ -77,42 +81,26 @@ export function PmTriggerFields(props: PmTriggerFieldsProps) {
   const picked = draft.trigger ?? "time";
   return (
     <>
-      <div className="pm-field">
-        <span id="pm-trigger-label" className="hum-label">
-          {t("web.pms.fieldTrigger")}
-        </span>
-        <RadioGroup
-          aria-labelledby="pm-trigger-label"
-          value={picked}
-          onChange={(value) => {
-            const trigger = TRIGGERS.find((v) => v === value);
-            if (trigger) onDraft((was) => pmPickTrigger(was, trigger));
-          }}
-          isDisabled={disabled}
-          orientation="horizontal"
-          optionsClassName="pm-trigger-options"
-        >
-          {TRIGGERS.map((trigger) => (
-            <RadioChoice
-              key={trigger}
-              value={trigger}
-              className={`pm-mode${picked === trigger ? " is-chosen" : ""}`}
-            >
-              {({ isSelected }) => (
-                <>
-                  <RadioDot selected={isSelected} />
-                  <span>
-                    <span className="pm-mode-title">
-                      {triggerTitle(trigger)}
-                    </span>
-                    <span className="at-help">{triggerHelp(trigger)}</span>
-                  </span>
-                </>
-              )}
-            </RadioChoice>
-          ))}
-        </RadioGroup>
-      </div>
+      <RadioGroup
+        label={t("web.pms.fieldTrigger")}
+        value={picked}
+        onChange={(value) => {
+          const trigger = TRIGGERS.find((v) => v === value);
+          if (trigger) onDraft((was) => pmPickTrigger(was, trigger));
+        }}
+        isDisabled={disabled}
+        orientation="horizontal"
+        optionsClassName="hum-choices is-trio"
+      >
+        {TRIGGERS.map((trigger) => (
+          <Choice
+            key={trigger}
+            value={trigger}
+            name={triggerTitle(trigger)}
+            help={triggerHelp(trigger)}
+          />
+        ))}
+      </RadioGroup>
       {pmShowsTime(picked) ? <TimeBlock {...props} /> : null}
       {pmShowsMeter(picked) ? <MeterBlock {...props} /> : null}
     </>
@@ -159,10 +147,8 @@ function TimeBlock({
           error={errorOf("start_on")}
         >
           {(control) => (
-            <input
+            <DateField
               {...control}
-              type="date"
-              className="hum-input"
               value={draft.start_on}
               disabled={disabled}
               onChange={(e) => set("start_on", e.target.value)}
@@ -216,7 +202,7 @@ function MeterSelect({
       error={error}
     >
       {(control) => (
-        <select
+        <Select
           {...control}
           className="hum-input"
           value={value}
@@ -232,7 +218,7 @@ function MeterSelect({
               {meterOptionText(choice)}
             </option>
           ))}
-        </select>
+        </Select>
       )}
     </Row>
   );
@@ -369,19 +355,16 @@ function MeterFields({
           error={errorOf("meter_interval")}
         >
           {(control) => (
-            <span className="pm-unit-input">
-              <input
-                {...control}
-                aria-label={t("web.pm-meter.intervalName", { unit })}
-                className="hum-input"
-                inputMode="decimal"
-                value={draft.meter_interval ?? ""}
-                disabled={disabled}
-                onChange={(e) => set("meter_interval", e.target.value)}
-                onBlur={() => touch("meter_interval")}
-              />
-              <span aria-hidden="true">{unit}</span>
-            </span>
+            <UnitInput
+              {...control}
+              unit={unit}
+              aria-label={t("web.pm-meter.intervalName", { unit })}
+              inputMode="decimal"
+              value={draft.meter_interval ?? ""}
+              disabled={disabled}
+              onChange={(e) => set("meter_interval", e.target.value)}
+              onBlur={() => touch("meter_interval")}
+            />
           )}
         </Row>
         <Row
@@ -391,19 +374,16 @@ function MeterFields({
           error={errorOf("start_reading")}
         >
           {(control) => (
-            <span className="pm-unit-input">
-              <input
-                {...control}
-                aria-label={t("web.pm-meter.startName", { unit })}
-                className="hum-input"
-                inputMode="decimal"
-                value={draft.start_reading ?? ""}
-                disabled={disabled}
-                onChange={(e) => set("start_reading", e.target.value)}
-                onBlur={() => touch("start_reading")}
-              />
-              <span aria-hidden="true">{unit}</span>
-            </span>
+            <UnitInput
+              {...control}
+              unit={unit}
+              aria-label={t("web.pm-meter.startName", { unit })}
+              inputMode="decimal"
+              value={draft.start_reading ?? ""}
+              disabled={disabled}
+              onChange={(e) => set("start_reading", e.target.value)}
+              onBlur={() => touch("start_reading")}
+            />
           )}
         </Row>
         <Row
@@ -413,22 +393,19 @@ function MeterFields({
           error={errorOf("meter_lead_percent")}
         >
           {(control) => (
-            <span className="pm-unit-input">
-              <input
-                {...control}
-                aria-label={t("web.pm-meter.leadName")}
-                className="hum-input"
-                type="number"
-                min={lead_percent.min}
-                max={lead_percent.max}
-                step={1}
-                value={draft.meter_lead_percent ?? ""}
-                disabled={disabled}
-                onChange={(e) => set("meter_lead_percent", e.target.value)}
-                onBlur={() => touch("meter_lead_percent")}
-              />
-              <span aria-hidden="true">{t("web.pm-meter.percent")}</span>
-            </span>
+            <UnitInput
+              {...control}
+              unit={t("web.pm-meter.percent")}
+              aria-label={t("web.pm-meter.leadName")}
+              type="number"
+              min={lead_percent.min}
+              max={lead_percent.max}
+              step={1}
+              value={draft.meter_lead_percent ?? ""}
+              disabled={disabled}
+              onChange={(e) => set("meter_lead_percent", e.target.value)}
+              onBlur={() => touch("meter_lead_percent")}
+            />
           )}
         </Row>
       </div>

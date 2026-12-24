@@ -4,8 +4,18 @@ import {
   type LinkedPlannedPart,
   pmPartChoice,
 } from "@hum/session";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/input-group.tsx";
 import { createPartsApi } from "../parts-api.ts";
+import { focusFirstWrong } from "../shell/field-check.ts";
+import { Icon } from "../shell/Icon.tsx";
+import { UnitInput } from "../shell/UnitInput.tsx";
+import { useFieldCheck } from "../shell/useFieldCheck.ts";
 import type { Pms } from "./usePms.ts";
 import "./pm-part-choice.css";
 
@@ -42,6 +52,11 @@ export function PmPartChoice({
   const id = useId();
   const value = choice && pmPartChoice(choice, quantity);
   const items = result?.key === key ? result.items : undefined;
+  const check = useFieldCheck({
+    quantity: value ? undefined : copy.invalidQuantity,
+  });
+  const problem = check.problems.quantity;
+  const quantityRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!online || !searching) return;
@@ -79,19 +94,25 @@ export function PmPartChoice({
         <p role="status">{copy.offline}</p>
       ) : searching ? (
         <>
-          <label className="hum-label" htmlFor={`${id}-search`}>
-            {copy.search}
-          </label>
-          <input
-            id={`${id}-search`}
-            className="hum-input"
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") event.preventDefault();
-            }}
-          />
+          <div className="hum-field pm-item-search">
+            <label className="hum-label" htmlFor={`${id}-search`}>
+              {copy.search}
+            </label>
+            <InputGroup>
+              <InputGroupAddon>
+                <Icon id="search" size={14} />
+              </InputGroupAddon>
+              <InputGroupInput
+                id={`${id}-search`}
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") event.preventDefault();
+                }}
+              />
+            </InputGroup>
+          </div>
           {query ? (
             <button
               type="button"
@@ -118,23 +139,27 @@ export function PmPartChoice({
             ) : items.length === 0 ? (
               <p>{copy.noResults}</p>
             ) : (
-              items.map((item) => (
-                <button
-                  key={item.part_id}
-                  type="button"
-                  className="hum-btn hum-btn--secondary pm-item-result"
-                  disabled={busy}
-                  onClick={() => {
-                    setChoice(item);
-                    setSearching(false);
-                    requestAnimationFrame(() =>
-                      document.getElementById(`${id}-quantity`)?.focus(),
-                    );
-                  }}
-                >
-                  {item.part_code} · {item.name} · {item.stock_unit}
-                </button>
-              ))
+              <div className="hum-pick-list">
+                {items.map((item) => (
+                  <button
+                    key={item.part_id}
+                    type="button"
+                    className="hum-pick-row"
+                    disabled={busy}
+                    onClick={() => {
+                      setChoice(item);
+                      setSearching(false);
+                      requestAnimationFrame(() =>
+                        document.getElementById(`${id}-quantity`)?.focus(),
+                      );
+                    }}
+                  >
+                    <span className="hum-pick-name">
+                      {item.part_code} · {item.name} · {item.stock_unit}
+                    </span>
+                  </button>
+                ))}
+              </div>
             )}
           </div>
         </>
@@ -143,32 +168,42 @@ export function PmPartChoice({
           <p>
             {choice.part_code} · {choice.name}
           </p>
-          <div className="pm-item-quantity">
+          <div className="hum-field pm-item-quantity" ref={quantityRef}>
             <label className="hum-label" htmlFor={`${id}-quantity`}>
               {copy.quantity}
             </label>
-            <input
+            <UnitInput
               id={`${id}-quantity`}
-              className="hum-input wo-mono"
+              unit={choice.stock_unit}
               inputMode="decimal"
               value={quantity}
-              aria-describedby={`${id}-unit`}
-              aria-invalid={!value}
+              aria-describedby={problem ? `${id}-quantity-error` : undefined}
+              aria-invalid={problem ? true : undefined}
               onChange={(event) => setQuantity(event.target.value)}
+              onBlur={(event) => check.leave("quantity", event, quantity)}
               onKeyDown={(event) => {
                 if (event.key === "Enter") event.preventDefault();
               }}
             />
-            <span id={`${id}-unit`}>{choice.stock_unit}</span>
+            {problem ? (
+              <p
+                id={`${id}-quantity-error`}
+                className="hum-field-error"
+                role="alert"
+              >
+                {problem}
+              </p>
+            ) : null}
           </div>
-          {!value ? <p className="co-error">{copy.invalidQuantity}</p> : null}
           <div className="pm-item-actions">
             <button
               type="button"
               className="hum-btn hum-btn--secondary"
-              disabled={!value || busy}
+              disabled={busy}
               onClick={() => {
-                if (value) onConfirm(value);
+                if (value) return onConfirm(value);
+                flushSync(check.askAll);
+                focusFirstWrong(quantityRef.current);
               }}
             >
               {copy.confirm}
