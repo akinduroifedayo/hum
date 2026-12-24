@@ -250,7 +250,9 @@ export function PmDraftReview({
       <div className="pmd-approving">
         <p aria-live="polite">{partMessage ?? approving.line}</p>
         {!partMessage && approving.missingLine ? (
-          <p className="at-error">{approving.missingLine}</p>
+          <p className="hum-field-error" role="alert">
+            {approving.missingLine}
+          </p>
         ) : null}
       </div>
       <div className="pmd-buttons">

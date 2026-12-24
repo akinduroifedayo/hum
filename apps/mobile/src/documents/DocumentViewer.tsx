@@ -1,6 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import { type DocumentFile, documentViewOf, spokenText } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { phoneSizes, radius, spacing } from "@hum/tokens";
 import { Asset } from "expo-asset";
 import { Directory, File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
@@ -137,7 +137,7 @@ export function DocumentViewer({
         html.write(`<!doctype html><html lang="en">
           <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5">
           <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src file:">
-          <style>body{margin:0;background:${colors.surfaceSubtle}}img{display:block;width:100%;height:auto}</style>
+          <style>body{margin:0;background:${colors.canvas}}img{display:block;width:100%;height:auto}</style>
           <img alt="${t("mobile.documents.DocumentViewer.imageAlt").replace(/"/g, "&quot;")}">
           <script>
             const image = document.querySelector('img');
@@ -168,7 +168,7 @@ export function DocumentViewer({
     api,
     approving,
     attempt,
-    colors.surfaceSubtle,
+    colors.canvas,
     file.byte_size,
     file.id,
     file.mime_type,
@@ -272,6 +272,7 @@ export function DocumentViewer({
               )}
               onPress={() => zoom(0)}
               disabled={!loaded || error}
+              style={styles.fit}
             />
           </>
         ) : null}
@@ -310,7 +311,7 @@ export function DocumentViewer({
                 fontScale,
                 pageRatio,
               ),
-              backgroundColor: colors.surfaceSubtle,
+              backgroundColor: colors.canvas,
               borderColor: colors.hairline,
             },
           ]}
@@ -367,7 +368,7 @@ export function DocumentViewer({
                   setError(true);
                 }
               }}
-              style={{ backgroundColor: colors.surfaceSubtle }}
+              style={{ backgroundColor: colors.canvas }}
             />
           ) : null}
           {!loaded ? (
@@ -402,11 +403,7 @@ export function DocumentViewer({
             />
           ) : null}
           <View style={styles.pageNumber}>
-            <DocumentMeta
-              type="meta"
-              color={colors.textSecondary}
-              accessibilityLiveRegion="polite"
-            >
+            <DocumentMeta accessibilityLiveRegion="polite">
               {t("mobile.documents.DocumentViewer.DocumentViewer.2", {
                 page: pages.page,
                 pages: pages.pages,
@@ -437,10 +434,12 @@ export function DocumentViewer({
 const styles = StyleSheet.create({
   pager: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   pageNumber: { flex: 1, alignItems: "center" },
+  // One short word, as wide as it is high so it can be tapped.
+  fit: { minWidth: phoneSizes.check.buttonHeight },
   preview: {
-    borderRadius: radius.md,
+    borderRadius: radius.action,
     overflow: "hidden",
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
   },
   loading: {
     ...StyleSheet.absoluteFill,

@@ -6,9 +6,10 @@ import {
   pmDraftSafety,
 } from "@hum/session";
 import { type FormEvent, useEffect, useState } from "react";
-import { RadioChoice, RadioDot, RadioGroup } from "@/radio.tsx";
+import { RadioGroup } from "@/radio.tsx";
 import { Modal } from "../../asset-types/TypeDialogs.tsx";
 import { DocumentDialog, Viewer } from "../../documents/DocumentDialog.tsx";
+import { Choice } from "../../shell/Choice.tsx";
 import { Icon } from "../../shell/Icon.tsx";
 import { SkeletonLines } from "../../shell/States.tsx";
 import type { Pms } from "../usePms.ts";
@@ -197,29 +198,18 @@ function PickProcedure({
           name="pmd-procedure"
           value={chosen}
           onChange={setChosen}
-          optionsClassName="pmd-documents"
+          optionsClassName="hum-choices"
         >
           {view.procedures.map((p) => (
-            <RadioChoice
+            <Choice
               key={p.document_id}
               value={p.document_id}
-              className={`pmd-document${chosen === p.document_id ? " is-picked" : ""}`}
-            >
-              {({ isSelected }) => (
-                <>
-                  <RadioDot selected={isSelected} />
-                  <span>
-                    <span className="pmd-document-title">{p.title}</span>
-                    <span className="pmd-document-place">
-                      {t("web.pm-drafts.pickPlace", {
-                        asset: p.asset_name,
-                        number: p.number,
-                      })}
-                    </span>
-                  </span>
-                </>
-              )}
-            </RadioChoice>
+              name={p.title}
+              help={t("web.pm-drafts.pickPlace", {
+                asset: p.asset_name,
+                number: p.number,
+              })}
+            />
           ))}
         </RadioGroup>
       }

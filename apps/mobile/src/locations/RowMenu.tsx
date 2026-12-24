@@ -1,5 +1,5 @@
 import { spokenText } from "@hum/session";
-import { radius, shadows, spacing } from "@hum/tokens";
+import { phoneSizes, radius, shadows, spacing } from "@hum/tokens";
 import { Fragment } from "react";
 import {
   Modal,
@@ -43,7 +43,7 @@ export function RowMenu({
   onPick: (action: ActionId) => void;
   onClose: () => void;
 }) {
-  const { colors, platform, scheme, reduceMotion } = useShell();
+  const { colors, platform, scheme, reduceMotion, type } = useShell();
   const topInset = useTopInset();
   const bottomInset = useBottomInset();
   const { height } = useWindowDimensions();
@@ -176,7 +176,8 @@ export function RowMenu({
             {row.name}
           </HumText>
           <HumText
-            type="meta"
+            type="body"
+            text={type.rowMeta}
             mono={row.code !== null}
             color={colors.textSecondary}
           >
@@ -223,14 +224,14 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   iosCard: {
-    borderRadius: radius.sheet,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: phoneSizes.card.radius,
+    borderWidth: 1,
     overflow: "hidden",
   },
   iosMenu: {
     width: "78%",
-    borderRadius: radius.sheet,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: phoneSizes.card.radius,
+    borderWidth: 1,
     overflow: "hidden",
   },
   iosItem: {
@@ -241,7 +242,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   groupGap: { height: spacing.sm },
-  itemLine: { height: StyleSheet.hairlineWidth },
+  itemLine: { height: 1 },
   sheet: {
     position: "absolute",
     left: 0,

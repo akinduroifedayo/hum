@@ -127,7 +127,7 @@ export function PmIntervalDialog({
   return (
     <Modal
       width={520}
-      className="meter-dialog pm-control-dialog"
+      className={`meter-dialog pm-control-dialog ${dismissal ? "" : "at-confirm-sheet"}`}
       title={approval?.title ?? dismissal?.title ?? ""}
       intro={approval ? pmName : (dismissal?.body ?? "")}
       busy={busy}

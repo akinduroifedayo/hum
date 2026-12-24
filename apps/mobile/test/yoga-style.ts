@@ -148,10 +148,12 @@ const paint = new Set([
   // Text styles: a View or a Press drawn with an input's style ignores them.
   "fontFamily",
   "fontSize",
+  "fontStyle",
   "fontVariant",
   "letterSpacing",
   "lineHeight",
   "textAlignVertical",
+  "textDecorationLine",
 ]);
 
 function pick<T>(table: Record<string, T>, value: unknown, key: string): T {
@@ -162,6 +164,8 @@ function pick<T>(table: Record<string, T>, value: unknown, key: string): T {
 
 function apply(node: Node, style: Style) {
   for (const [key, value] of Object.entries(style)) {
+    // A style left undefined is no style, as in React Native.
+    if (value === undefined) continue;
     if (paint.has(key) || /Color$|Radius$/.test(key)) continue;
     const spaced =
       /^(padding|margin)(Left|Right|Top|Bottom|Horizontal|Vertical|)$/.exec(
@@ -176,8 +180,8 @@ function apply(node: Node, style: Style) {
     else if (key === "position")
       node.setPositionType(pick(position, value, key));
     else if (key === "flexWrap") node.setFlexWrap(pick(wrap, value, key));
-    else if (key === "overflow") node.setOverflow(pick(overflow, value, key));
     else if (key === "display") node.setDisplay(pick(display, value, key));
+    else if (key === "overflow") node.setOverflow(pick(overflow, value, key));
     else if (key === "maxWidth" && typeof value === "string") {
       assert.match(value, /^\d+%$/, `yoga-style: maxWidth: ${value}`);
       node.setMaxWidth(value as `${number}%`);
@@ -185,8 +189,8 @@ function apply(node: Node, style: Style) {
       assert.match(value, /^\d+%$/, `yoga-style: maxHeight: ${value}`);
       node.setMaxHeight(value as `${number}%`);
     } else if (key === "marginLeft" && typeof value === "string") {
-      assert.match(value, /^\d+%$/, `yoga-style: marginLeft: ${value}`);
-      node.setMargin(Edge.Left, value as `${number}%`);
+      assert.match(value, /^(auto|\d+%)$/, `yoga-style: marginLeft: ${value}`);
+      node.setMargin(Edge.Left, value as "auto" | `${number}%`);
     } else if (key === "width" && typeof value === "string") {
       assert.match(value, /^\d+(\.\d+)?%$/, `yoga-style: width: ${value}`);
       node.setWidth(value as `${number}%`);

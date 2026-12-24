@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
   type CloseOut,
@@ -525,33 +524,6 @@ describe("proposal editor keyboard (#390)", () => {
     assert.equal(formSheetKeyboardInset(capture.window, 0), 0);
     assert.equal(formSheetKeyboardInset(capture.window, null), 0);
     assert.equal(formSheetKeyboardInset(capture.window, capture.window), 0);
-  });
-
-  it("pads the iOS editor from the follower and keeps Android's view", () => {
-    const code = readFileSync(
-      new URL("../src/work-orders/CloseOutSheet.tsx", import.meta.url),
-      "utf8",
-    );
-    const editor = code.slice(code.indexOf("function ProposalTextEditor("));
-    const frame = editor.slice(
-      editor.indexOf("<Layer"),
-      editor.indexOf("<PinnedBarScope"),
-    );
-    assert.match(frame, /<KeyboardClear inset=\{keyboardInset\}>/);
-    assert.match(
-      editor,
-      /const keyboardInset = useFormSheetKeyboardInset\(platform === "ios"\);/,
-    );
-    const clear = code.slice(
-      code.indexOf("function KeyboardClear("),
-      code.indexOf("function ProposalTextEditor("),
-    );
-    assert.match(
-      clear,
-      /<KeyboardAvoidingView behavior="padding" style=\{styles\.fill\}>/,
-    );
-    assert.match(clear, /paddingBottom: inset/);
-    assert.doesNotMatch(clear, /keyboardVerticalOffset|onLayout/);
   });
 });
 

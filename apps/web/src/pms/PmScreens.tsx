@@ -51,11 +51,12 @@ import {
   useState,
 } from "react";
 import { Badge } from "@/badge.tsx";
-import { RadioChoice, RadioDot, RadioGroup } from "@/radio.tsx";
+import { RadioGroup } from "@/radio.tsx";
 import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
+import { Select } from "@/select.tsx";
 import { Row } from "../asset-types/TypeDialogs.tsx";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
 import {
@@ -112,6 +113,8 @@ import {
   stateChips,
 } from "../pms-model.ts";
 import { LeaveDialog } from "../priority/PrioritySettingsPage.tsx";
+import { Choice } from "../shell/Choice.tsx";
+import { FieldValue } from "../shell/FieldValue.tsx";
 import { FilterFold, useFolded } from "../shell/FilterFold.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { QuickView } from "../shell/QuickView.tsx";
@@ -488,7 +491,7 @@ function PmRegister({ pms, siteName, timeZone, onOpenWorkOrder }: PageProps) {
             </SegmentedControl>
             <label className="pm-filter">
               <span className="sr-only">{t("web.pms.stateFilter")}</span>
-              <select
+              <Select
                 className="hum-input"
                 value={pms.filter}
                 onChange={(e) => pms.setFilter(e.target.value as PmStateFilter)}
@@ -498,7 +501,7 @@ function PmRegister({ pms, siteName, timeZone, onOpenWorkOrder }: PageProps) {
                     {filterText(f)}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
           </FilterFold>
           {showsAssets && (
@@ -1879,7 +1882,7 @@ function PmSetupForm({
                 error={errorOf("asset_id")}
               >
                 {(control) => (
-                  <select
+                  <Select
                     {...control}
                     className="hum-input"
                     value={draft.asset_id}
@@ -1898,7 +1901,7 @@ function PmSetupForm({
                           })}
                         </option>
                       ))}
-                  </select>
+                  </Select>
                 )}
               </Row>
             </div>
@@ -1925,45 +1928,29 @@ function PmSetupForm({
               onAddMeter={() => pmMeters.meters.showTask({ kind: "add" })}
               onRetryMeters={pmMeters.meters.list.reload}
             />
-            <div className="pm-field">
-              <span id="pm-mode-label" className="hum-label">
-                {t("web.pms.fieldMode")}
-              </span>
-              <RadioGroup
-                aria-labelledby="pm-mode-label"
-                value={draft.mode}
-                onChange={(mode) =>
-                  set("mode", mode === "floating" ? "floating" : "fixed")
-                }
-                isDisabled={busy || !mayBuild}
-                orientation="horizontal"
-                optionsClassName="pm-mode-options"
-              >
-                {(["fixed", "floating"] as const).map((mode) => (
-                  <RadioChoice
-                    key={mode}
-                    value={mode}
-                    className={`pm-mode${draft.mode === mode ? " is-chosen" : ""}`}
-                  >
-                    {({ isSelected }) => (
-                      <>
-                        <RadioDot selected={isSelected} />
-                        <span>
-                          <span className="pm-mode-title">
-                            {mode === "fixed"
-                              ? t("web.pms.mode.fixed")
-                              : t("web.pms.mode.floating")}
-                          </span>
-                          <span className="at-help">
-                            {modeHelp(mode, trigger)}
-                          </span>
-                        </span>
-                      </>
-                    )}
-                  </RadioChoice>
-                ))}
-              </RadioGroup>
-            </div>
+            <RadioGroup
+              label={t("web.pms.fieldMode")}
+              value={draft.mode}
+              onChange={(mode) =>
+                set("mode", mode === "floating" ? "floating" : "fixed")
+              }
+              isDisabled={busy || !mayBuild}
+              orientation="horizontal"
+              optionsClassName="hum-choices is-pair"
+            >
+              {(["fixed", "floating"] as const).map((mode) => (
+                <Choice
+                  key={mode}
+                  value={mode}
+                  name={
+                    mode === "fixed"
+                      ? t("web.pms.mode.fixed")
+                      : t("web.pms.mode.floating")
+                  }
+                  help={modeHelp(mode, trigger)}
+                />
+              ))}
+            </RadioGroup>
             {pms.may.editTolerance ? (
               <div className="pm-grid">
                 <Row
@@ -1974,7 +1961,7 @@ function PmSetupForm({
                   }
                 >
                   {(control) => (
-                    <select
+                    <Select
                       {...control}
                       className="hum-input"
                       value={draft.tolerance}
@@ -1991,7 +1978,7 @@ function PmSetupForm({
                         })}
                       </option>
                       <option value="pm">{t("web.pms.toleranceSetPm")}</option>
-                    </select>
+                    </Select>
                   )}
                 </Row>
                 {draft.tolerance === "pm" ? (
@@ -2016,24 +2003,29 @@ function PmSetupForm({
                 ) : null}
               </div>
             ) : (
-              <div className="at-row-field">
-                <p className="hum-label">{t("web.pms.fieldTolerance")}</p>
-                <p className="pm-readout-line">
-                  {toleranceText({
-                    share:
-                      draft.tolerance === "pm" &&
-                      base?.pm.tolerance_share != null
-                        ? base.pm.tolerance_share
-                        : siteShare,
-                    source: draft.tolerance,
-                    days: 0,
-                  })}
-                </p>
-                <p className="at-help">{t("web.pms.toleranceReadoutHelp")}</p>
-                {toleranceHelp(trigger, false) ? (
-                  <p className="at-help">{toleranceHelp(trigger, false)}</p>
-                ) : null}
-              </div>
+              <FieldValue
+                label={t("web.pms.fieldTolerance")}
+                help={
+                  <>
+                    {t("web.pms.toleranceReadoutHelp")}
+                    {toleranceHelp(trigger, false) ? (
+                      <>
+                        <br />
+                        {toleranceHelp(trigger, false)}
+                      </>
+                    ) : null}
+                  </>
+                }
+              >
+                {toleranceText({
+                  share:
+                    draft.tolerance === "pm" && base?.pm.tolerance_share != null
+                      ? base.pm.tolerance_share
+                      : siteShare,
+                  source: draft.tolerance,
+                  days: 0,
+                })}
+              </FieldValue>
             )}
             {preview.kind === "triggers" &&
             toleranceReadout(preview.tolerance, unit) ? (
@@ -2085,19 +2077,12 @@ function PmSetupForm({
               </p>
             ) : null}
             <div className="pm-grid">
-              <Row label={t("web.pms.workType")}>
-                {(control) => (
-                  <input
-                    {...control}
-                    className="hum-input pm-readonly"
-                    readOnly
-                    value={t("web.pms.workTypePreventive")}
-                  />
-                )}
-              </Row>
+              <FieldValue label={t("web.pms.workType")}>
+                {t("web.pms.workTypePreventive")}
+              </FieldValue>
               <Row label={t("web.pms.fieldSubType")}>
                 {(control) => (
-                  <select
+                  <Select
                     {...control}
                     className="hum-input"
                     value={draft.sub_type_id}
@@ -2110,7 +2095,7 @@ function PmSetupForm({
                         {s.name}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 )}
               </Row>
               <Row
@@ -2131,7 +2116,7 @@ function PmSetupForm({
               </Row>
               <Row label={t("web.pms.fieldCrew")}>
                 {(control) => (
-                  <select
+                  <Select
                     {...control}
                     className="hum-input"
                     value={draft.default_crew_id}
@@ -2150,7 +2135,7 @@ function PmSetupForm({
                           {c.name}
                         </option>
                       ))}
-                  </select>
+                  </Select>
                 )}
               </Row>
               <Row
@@ -2158,7 +2143,7 @@ function PmSetupForm({
                 help={t("web.pms.fieldUrgencyHelp")}
               >
                 {(control) => (
-                  <select
+                  <Select
                     {...control}
                     className="hum-input"
                     value={draft.urgency}
@@ -2174,7 +2159,7 @@ function PmSetupForm({
                         {urgencyLabels[u]}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 )}
               </Row>
             </div>

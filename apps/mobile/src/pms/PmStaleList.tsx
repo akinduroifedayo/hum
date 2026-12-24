@@ -8,18 +8,18 @@ import {
   pmStaleText,
   spokenParts,
 } from "@hum/session";
-import { spacing } from "@hum/tokens";
+import { phoneSizes } from "@hum/tokens";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import type { AskParts } from "../ask/AskHum";
 import { SecondaryAction, Section } from "../asset-types/ui";
 import { TextButton } from "../auth/ui";
 import { RowPill } from "../locations/LocationRow";
-import { Icon } from "../shell/icons";
-import { HumText, Press, useShell } from "../shell/ui";
+import { ListRow } from "../work-orders/blocks";
 import type { PmRaised } from "./api.ts";
 import { pmCopy } from "./copy.ts";
 import { statePill } from "./model.ts";
+import { RowNote } from "./PmFacts";
 import {
   EmptyBlock,
   PushedPage,
@@ -162,58 +162,40 @@ function StaleRow({
   onOpenWorkOrder: (order: PmOrderLink) => void;
   onRaise: () => void;
 }) {
-  const { colors, platform } = useShell();
   const { pm, action } = row;
   const line = staleLine(row, today);
   const pill = row.state === "on" ? null : statePill(row);
-  const parts = [pm.title, line, ...(pill ? [pill.label] : [])];
-  const facts = (
-    <>
-      <View style={styles.fill}>
-        <HumText type="body-large" color={colors.textPrimary}>
-          {pm.title}
-        </HumText>
-        <HumText type="body" color={colors.textSecondary}>
-          {line}
-        </HumText>
-        {pill ? <RowPill pill={pill} /> : null}
-      </View>
-      {onOpen && platform === "ios" ? (
-        <Icon name="chevron-right" size={14} color={colors.textMuted} />
-      ) : null}
-    </>
-  );
   return (
-    <View style={styles.row}>
-      {onOpen ? (
-        <Press label={spokenParts(parts)} onPress={onOpen} style={styles.facts}>
-          {facts}
-        </Press>
-      ) : (
-        <View
-          accessible
-          accessibilityLabel={spokenParts(parts)}
-          style={styles.facts}
-        >
-          {facts}
-        </View>
-      )}
+    <View>
+      <ListRow
+        title={pm.title}
+        quiet={row.state === "ended"}
+        label={spokenParts([pm.title, line, ...(pill ? [pill.label] : [])])}
+        onPress={onOpen}
+      >
+        <RowNote text={line} />
+        {pill ? <RowPill pill={pill} /> : null}
+      </ListRow>
       {action.kind === "open_order" ? (
-        <TextButton
-          align="start"
-          label={
-            action.order.code
-              ? pmStaleText.openOrder(action.order.code)
-              : pmStaleText.openOrderNoCode()
-          }
-          onPress={() => onOpenWorkOrder(action.order)}
-        />
+        <View style={styles.action}>
+          <TextButton
+            align="start"
+            label={
+              action.order.code
+                ? pmStaleText.openOrder(action.order.code)
+                : pmStaleText.openOrderNoCode()
+            }
+            onPress={() => onOpenWorkOrder(action.order)}
+          />
+        </View>
       ) : action.kind === "raise" ? (
-        <SecondaryAction
-          label={pmStaleText.raise()}
-          spoken={pmStaleText.raiseFor(pmNamed(pm))}
-          onPress={onRaise}
-        />
+        <View style={styles.action}>
+          <SecondaryAction
+            label={pmStaleText.raise()}
+            spoken={pmStaleText.raiseFor(pmNamed(pm))}
+            onPress={onRaise}
+          />
+        </View>
       ) : null}
     </View>
   );
@@ -283,16 +265,8 @@ function RaiseSheet({
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  row: {
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-  },
-  facts: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    minHeight: 48,
+  action: {
+    paddingHorizontal: phoneSizes.panel.padding,
+    paddingBottom: phoneSizes.row.paddingVertical,
   },
 });

@@ -39,7 +39,7 @@ import {
   sourceBody,
   technicalDocuments,
 } from "./model.ts";
-import { AiChip, DraftCard, RowButton } from "./ui";
+import { AiMark, DraftCard, RowButton } from "./ui";
 
 type Load<T> =
   | { kind: "loading" }
@@ -253,9 +253,9 @@ function EntryRow({
   const copy = pmDraftReviewCopy;
   if (drafting.kind === "drafting")
     return (
-      <DraftCard tinted>
+      <DraftCard>
         <View accessible accessibilityLiveRegion="polite" style={styles.text}>
-          <AiChip label={copy.aiChip} />
+          <AiMark label={copy.aiChip} />
           <HumText type="body" color={colors.textPrimary} style={styles.strong}>
             {copy.drafting}
           </HumText>
@@ -431,7 +431,7 @@ function SourcePage({
           <RowButton label={copy.cancel} onPress={onClose} />
           <RowButton
             label={copy.createDraft}
-            leading={<AiChip label={copy.aiChip} />}
+            leading={<AiMark label={copy.aiChip} />}
             disabled={!ready}
             onPress={onCreate}
           />

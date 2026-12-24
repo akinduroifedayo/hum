@@ -53,6 +53,11 @@ const parts = [
   "RowPill",
   "SecondaryAction",
   "ContentsSections",
+  "PmFact",
+  "PmHead",
+  "RowNote",
+  "ListRow",
+  "LateOpen",
 ];
 
 const extra = {
@@ -66,6 +71,7 @@ const extra = {
   sessionText,
   pmCopy,
   ...Object.fromEntries(parts.map((name) => [name, stub(name)])),
+  usePillInk: () => ({ icon: "check", color: "" }),
 };
 
 const world: World = {
@@ -92,12 +98,22 @@ const named = (drawn: Drawn, name: string) =>
     .filter((p) => typeof p.type === "function" && p.type.name === name)
     .map((p) => p.props);
 
-const rows = (drawn: Drawn) =>
-  named(drawn, "InfoRow").map((r) => [
+/** Each row's label, value and words under it: the facts, then the settings. */
+const rows = (drawn: Drawn) => [
+  ...named(drawn, "PmFact").map((r) => [
+    r.label,
+    r.value,
+    ((r.lines ?? []) as unknown[]).filter(Boolean).join("\n") || null,
+  ]),
+  ...named(drawn, "InfoRow").map((r) => [
     r.label,
     r.value ?? null,
     r.detail ?? null,
-  ]);
+  ]),
+];
+
+const points = (drawn: Drawn) =>
+  rows(drawn).flatMap((r) => (r[0] === pmCopy.nextDue ? [r[1]] : []));
 
 const row = (drawn: Drawn, label: string) =>
   rows(drawn).find((r) => r[0] === label);
@@ -242,8 +258,7 @@ afterEach(() => {
 describe("PM page: meter-only", () => {
   it("draws Next due from this phone's readings, Opens at under None, and the meter settings", () => {
     const { drawn } = page(entryOf(synced(noTime)));
-    const s = said(drawn);
-    assert.ok(s.includes("14,520 hr"), s.join(" | "));
+    assert.deepEqual(points(drawn), ["14,520 hr"]);
     assert.deepEqual(row(drawn, "Open work order"), [
       "Open work order",
       "None open",
@@ -279,6 +294,11 @@ describe("PM page: meter-only", () => {
     assert.equal(open?.[1], "WO-1240");
     assert.match(String(open?.[2]), /14,520 hr/);
     assert.match(String(open?.[2]), /14,470–14,570 hr/);
+    // Read out in the order it is shown: the code, then what is under it.
+    const fact = named(drawn, "PmFact").find(
+      (r) => r.label === pmCopy.openWorkOrder,
+    );
+    assert.equal(fact?.spoken, `Open work order, WO-1240, ${open?.[2]}`);
     const skip = named(drawn, "SecondaryAction").find(
       (a) => a.label === pmCopy.skip,
     );
@@ -357,7 +377,7 @@ describe("PM page: meter-only", () => {
     const ended = row(drawn, pmCopy.lastOutcome)?.[2];
     assert.match(String(ended), /14,010/);
     assert.doesNotMatch(String(ended), /hr/);
-    assert.ok(said(drawn).includes("14,520 hr"));
+    assert.deepEqual(points(drawn), ["14,520 hr"]);
   });
 });
 
@@ -431,7 +451,7 @@ describe("PM page: Last outcome with failed steps (#1059)", () => {
       "Complete with 1 failed step",
       "Late · WO-2391 · Tue 3 Nov 2026",
     ]);
-    const info = named(drawn, "InfoRow").find(
+    const info = named(drawn, "PmFact").find(
       (r) => r.label === pmCopy.lastOutcome,
     );
     assert.equal(
@@ -439,7 +459,7 @@ describe("PM page: Last outcome with failed steps (#1059)", () => {
       "Last outcome, Complete with 1 failed step, Late · WO-2391 · Tue 3 Nov 2026",
     );
     const plain = row(page(entry()).drawn, pmCopy.lastOutcome);
-    assert.equal(plain?.[1], null);
+    assert.equal(plain?.[1], "Late");
     assert.deepEqual(
       row(page(entry(), { outcomes: [done] }).drawn, pmCopy.lastOutcome),
       plain,
@@ -544,12 +564,7 @@ describe("PM page: whichever comes first", () => {
       row(drawn, "Open work order")?.[2],
       "Opens at a confirmed 14,470 hr or on Fri 5 Feb, whichever comes first.",
     );
-    const s = said(drawn);
-    assert.ok(s.includes("14,520 hr"), s.join(" | "));
-    assert.ok(
-      s.some((line) => line.includes("12 Feb")),
-      s.join(" | "),
-    );
+    assert.deepEqual(points(drawn), ["14,520 hr", "Fri 12 Feb 2027"]);
   });
 
   it("sets the meter point when the cycle ends while a fixed order is open", () => {
@@ -569,10 +584,8 @@ describe("PM page: whichever comes first", () => {
         orders: [due],
       }),
     );
-    const s = said(drawn);
     assert.ok(
-      s.includes(sessionText("session.pm-meter.next.meterLater")),
-      s.join(" | "),
+      points(drawn).includes(sessionText("session.pm-meter.next.meterLater")),
     );
     assert.equal(row(drawn, "Open work order")?.[1], "WO-1240");
   });
@@ -630,12 +643,17 @@ describe("PM list row", () => {
         "pms/PmDueLine.tsx",
       ]).show(() => ({ view: entry.view, entry, onPress: () => {} })),
     );
-  const label = (drawn: Drawn) =>
-    String(drawn.parts.find((p) => p.type === "Press")?.props.label);
+  const listed = (drawn: Drawn) => named(drawn, "ListRow")[0] ?? {};
+  const label = (drawn: Drawn) => String(listed(drawn).label);
+  const under = (drawn: Drawn) =>
+    words(
+      (listed(drawn).under as { props: { children: unknown } }).props.children,
+    );
 
   it("reads a meter-only PM's interval, due reading and lead", () => {
     const drawn = draw(entryOf(synced(noTime)));
-    assert.ok(said(drawn).includes("PM-0042 · Every 500 hr"));
+    assert.equal(under(drawn), "PM-0042 · Every 500 hr");
+    assert.equal(listed(drawn).figure, "Due 14,520 hr");
     assert.match(label(drawn), /Every 500 hr/);
     assert.match(label(drawn), /14,520 hr/);
     assert.doesNotMatch(label(drawn), /Not scheduled/);
@@ -656,8 +674,8 @@ describe("PM list row", () => {
   it("reads a time-only PM as on main", () => {
     const entry = entryOf(timeOnly());
     const drawn = draw(entry);
-    assert.ok(said(drawn).includes("PM-0042 · Every 90 days"));
-    assert.ok(said(drawn).includes(model.nextText(entry.view.next)));
+    assert.equal(under(drawn), "PM-0042 · Every 90 days");
+    assert.equal(listed(drawn).figure, model.nextText(entry.view.next));
   });
 });
 
@@ -711,7 +729,6 @@ describe("Version page settings", () => {
 describe("PM form on a meter PM", () => {
   const formParts = [
     "ScreenBar",
-    "BarButton",
     "KeyboardAvoidingView",
     "BusyForm",
     "ScrollView",
@@ -723,6 +740,8 @@ describe("PM form on a meter PM", () => {
     "SegmentedField",
     "PmTriggerSetup",
     "PmMeterPreview",
+    "PinnedActionBar",
+    "PrimaryButton",
   ];
   const announced: string[] = [];
   const focused: unknown[] = [];
@@ -731,6 +750,10 @@ describe("PM form on a meter PM", () => {
     ...meterForm,
     pmFieldProblemText,
     ...Object.fromEntries(formParts.map((name) => [name, stub(name)])),
+    PinnedBarScope: (props: {
+      bar: unknown;
+      children: (clearance: number | null) => unknown;
+    }) => h("View", { children: [props.children(null), props.bar] }),
     useBottomInset: () => 0,
     useBackground: () => "#fff",
     useBack: () => {},
@@ -773,7 +796,7 @@ describe("PM form on a meter PM", () => {
       api: {
         update: async (_id: string, body: unknown) => {
           sent.push(body);
-          return over.answer ?? { kind: "ok", value: {} };
+          return (await over.answer) ?? { kind: "ok", value: {} };
         },
         create: async () => ({ kind: "unreachable" }),
         detail: async () => ({ kind: "unreachable" }),
@@ -800,12 +823,50 @@ describe("PM form on a meter PM", () => {
 
   const setup = (drawn: Drawn) => named(drawn, "PmTriggerSetup")[0] ?? {};
   const savePm = async (drawn: Drawn) => {
-    const bar = named(drawn, "ScreenBar")[0] as {
-      trailing: { props: { label: string; onPress: () => Promise<void> } };
+    const save = named(drawn, "PrimaryButton")[0] as {
+      label: string;
+      onPress: () => Promise<void>;
     };
-    assert.equal(bar.trailing.props.label, pmCopy.savePm);
-    await bar.trailing.props.onPress();
+    assert.equal(save.label, pmCopy.savePm);
+    await save.onPress();
   };
+
+  it("keeps Save PM in the bottom bar, and only Back beside the title", () => {
+    const drawn = form().show();
+    const bar = drawn.parts.find(
+      (p) => typeof p.type === "function" && p.type.name === "PinnedActionBar",
+    );
+    assert.ok(bar, "the bottom bar");
+    const saves = drawn.parts.filter(
+      (p) =>
+        typeof p.type === "function" &&
+        p.type.name === "PrimaryButton" &&
+        p.path.startsWith(bar.path),
+    );
+    assert.deepEqual(
+      saves.map((p) => p.props.label),
+      [pmCopy.savePm],
+    );
+    assert.equal(named(drawn, "ScreenBar")[0]?.trailing, undefined);
+  });
+
+  it("shows that it is saving, and saves once however often it is pressed", async () => {
+    let answer: (value: unknown) => void = () => {};
+    const f = form({
+      answer: new Promise((done) => {
+        answer = done;
+      }),
+    });
+    const button = () => named(f.show(), "PrimaryButton")[0];
+    assert.equal(button()?.loading, false);
+    const first = savePm(f.show());
+    assert.equal(button()?.loading, true);
+    await savePm(f.show());
+    assert.equal(f.sent.length, 1);
+    answer({ kind: "ok", value: {} });
+    await first;
+    assert.equal(button()?.loading, false);
+  });
 
   it("posts the meter trigger's settings and no time fields", async () => {
     const f = form();
@@ -1092,20 +1153,16 @@ describe("the asset's page: PM rows (#1057)", () => {
         onMessage: () => {},
       })),
     );
-    const spoken = drawn.parts
-      .filter((p) => p.type === "Press")
-      .map((p) => String(p.props.label));
-    const line = drawn.parts.find(
-      (p) =>
-        p.type === "HumText" && words(p.props.children).startsWith("Every"),
+    const spoken = named(drawn, "ListRow").map((r) => String(r.label));
+    const line = named(drawn, "RowNote").find((n) =>
+      String(n.text).startsWith("Every"),
     );
-    assert.equal(line?.props.lines, undefined, "the line wraps");
     const heading = drawn.parts.find(
       (p) => typeof p.type === "function" && p.type.name === "Section",
     );
     assert.ok(heading, "the PMs heading");
     return {
-      line: words(line?.props.children),
+      line: String(line?.text),
       spoken,
       headingX: frame(heading.node).x,
     };
@@ -1131,6 +1188,16 @@ describe("the asset's page: PM rows (#1057)", () => {
       ).line,
       "Every 90 days or 500 hr · Next due 12 Feb 2027, or 14,520 hr · No forecast · No readings yet",
     );
+  });
+
+  it("keeps a long line whole at any text size", () => {
+    const line = last(
+      mount(world, "pms/PmFacts.tsx", "RowNote", extra).show(() => ({
+        text: "Every 90 days or 500 hr · Next due 14,520 hr · about 29 Dec",
+      })),
+    ).parts.filter((p) => p.type === "HumText");
+    assert.equal(line.length, 1);
+    assert.equal(line[0]?.props.lines, undefined);
   });
 
   it("forecasts from the asset's site day after UTC midnight", () => {

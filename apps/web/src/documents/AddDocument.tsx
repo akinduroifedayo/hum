@@ -131,6 +131,7 @@ export function AddDocument({
   return (
     <Modal
       width={520}
+      className="doc-add-dialog"
       title={
         version
           ? words.uploadNewVersion

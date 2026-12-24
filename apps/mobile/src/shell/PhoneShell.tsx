@@ -40,7 +40,6 @@ import {
   AccessibilityInfo,
   Animated,
   Easing,
-  KeyboardAvoidingView,
   RefreshControl,
   ScrollView,
   type ScrollViewInstance,
@@ -232,6 +231,7 @@ import { useBottomInset, useTopInset } from "./frame";
 import { showFullLabel } from "./full-label";
 import { GuestAccount } from "./GuestAccount";
 import { Icon, type IconName } from "./icons";
+import { KeyboardRoom } from "./keyboard-room";
 import {
   addFadeOf,
   chip,
@@ -3332,13 +3332,7 @@ function Frame({
               />
               {askParts?.strip}
             </View>
-            <KeyboardAvoidingView
-              key={inboxId}
-              behavior="padding"
-              style={styles.fill}
-            >
-              {inboxTab}
-            </KeyboardAvoidingView>
+            <KeyboardRoom key={inboxId}>{inboxTab}</KeyboardRoom>
           </>
         ) : (
           <>

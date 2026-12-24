@@ -578,7 +578,7 @@ describe("a request in the shell", () => {
     const page = shell.slice(from, shell.indexOf("        ) : (\n", from));
     assert.match(
       page,
-      /<InboxBar[\s\S]*?<KeyboardAvoidingView[^>]*behavior="padding"[^>]*>\s*\{inboxTab\}\s*<\/KeyboardAvoidingView>/,
+      /<InboxBar[\s\S]*?<KeyboardRoom key=\{inboxId\}>\{inboxTab\}<\/KeyboardRoom>/,
     );
     assert.doesNotMatch(page, /<ScrollView/);
   });

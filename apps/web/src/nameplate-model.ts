@@ -221,6 +221,10 @@ export function fieldMarkOf(
   return null;
 }
 
+/** What a date takes of a field's classes: it brings its own look. */
+export const fieldState = (className: string) =>
+  className.replace(/hum-input|is-awaiting/g, "").trim();
+
 /** Hum's stored value as the form shows it: a Choice's label, a number with its unit. */
 export function readValueText(
   key: NameplateKey,
