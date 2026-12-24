@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { copyFile, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -178,14 +179,30 @@ for (const withoutBin of [false, true]) {
           review_token: reviewed.replenishment.review_token,
         },
       };
-      const attempts = await Promise.all([
-        post(root, draft),
-        post(root, draft),
-      ]);
+      const drafts = [randomUUID(), randomUUID()];
+      const submit = (operation: string | undefined) =>
+        post(root, { ...draft, operation_id: operation });
+      const attempts = await Promise.all(drafts.map(submit));
       assert.deepEqual(
         attempts.map((response) => response.status).sort(),
         [201, 409],
       );
+      const won = attempts.findIndex((response) => response.status === 201);
+      const requestId = async (response: Response) =>
+        ((await response.json()) as { request: { id: string } }).request.id;
+      const winner = attempts[won];
+      assert.ok(winner);
+      const saved = await requestId(winner);
+      // The need is covered now, and only the draft that covered it is answered.
+      const repeats = await Promise.all([
+        submit(drafts[won]),
+        submit(drafts[won]),
+      ]);
+      for (const repeat of repeats) {
+        assert.equal(repeat.status, 201);
+        assert.equal(await requestId(repeat), saved);
+      }
+      assert.equal((await submit(drafts[1 - won])).status, 409);
       const { rows: jobs } = await h.pool.query(
         `SELECT j.work_order_id, j.units FROM purchase_request_job j
      JOIN purchase_request q ON q.id = j.request_id WHERE q.part_id = $1`,

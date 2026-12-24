@@ -58,6 +58,12 @@ test("purchasing routes reject client authority and require human confirmation a
       { work_order_id: id.toUpperCase(), units: 1 },
     ],
   });
+  await send(root, {
+    operation_id: "the same draft",
+    part_bin_id: id,
+    part_vendor_id: id,
+    units: 12,
+  });
   await send(`${root}/${id}/decision`, {
     version: 1,
     decision: "approve",

@@ -196,6 +196,7 @@ export const mobile = {
   "mobile.purchase-approval.leave": "Discard unsaved purchasing settings?",
   "mobile.purchase-approval.save": "Save changes",
   "mobile.purchases.fixtureControls": "Fixture controls",
+  "mobile.purchases.notSaved": "That didn’t save. Try again.",
   "mobile.purchases.unitsInvalid": "Enter a positive whole number of units.",
   "mobile.purchases.jobUnitsInvalid":
     "Enter whole units up to the requested quantity.",

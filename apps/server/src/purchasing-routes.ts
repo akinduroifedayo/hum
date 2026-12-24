@@ -52,6 +52,7 @@ function fields(
 
 function readRequest(value: unknown): NewPurchaseRequest | null {
   const body = fields(value, [
+    "operation_id",
     "part_bin_id",
     "destination",
     "part_vendor_id",
@@ -60,6 +61,9 @@ function readRequest(value: unknown): NewPurchaseRequest | null {
     "replenishment",
   ]);
   if (!body) return null;
+  const operation = uuid(body.operation_id);
+  if (body.operation_id !== undefined && !operation) return null;
+  const sent = operation ? { operation_id: operation } : {};
   const bin = uuid(body.part_bin_id);
   const offer = uuid(body.part_vendor_id);
   const links = body.jobs ?? [];
@@ -85,6 +89,7 @@ function readRequest(value: unknown): NewPurchaseRequest | null {
     )
       return null;
     return {
+      ...sent,
       part_bin_id: null,
       destination: { line_kind: kind, part_id: part, work_order_id: work },
       part_vendor_id: offer,
@@ -121,6 +126,7 @@ function readRequest(value: unknown): NewPurchaseRequest | null {
     return null;
   return jobs
     ? {
+        ...sent,
         part_bin_id: bin,
         part_vendor_id: offer,
         units: body.units,
