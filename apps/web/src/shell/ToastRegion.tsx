@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useSyncExternalStore } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 
 /** The open modal dialog, the last one in the page when one sits in another. */
 const openDialog = () =>
@@ -31,7 +31,10 @@ let region: HTMLElement | null = null;
 const toasts = new Set<() => void>();
 function takeToasts(next: HTMLElement | null) {
   region = next;
-  for (const moved of toasts) moved();
+  // One at a time, so they stack in the order they appeared.
+  for (const moved of toasts)
+    if (next) flushSync(moved);
+    else moved();
 }
 function watchRegion(moved: () => void) {
   toasts.add(moved);
@@ -54,7 +57,11 @@ function show(element: HTMLElement) {
     if (newState !== "open" || !(target instanceof HTMLElement)) return;
     // i18n-ignore: a CSS selector
     if (target.matches(".shell-toast-region, dialog")) return;
-    if (!element.contains(document.activeElement)) lift();
+    if (element.contains(document.activeElement)) return;
+    lift();
+    // Shown again, a toast would play its entry again.
+    for (const entry of element.getAnimations({ subtree: true }))
+      entry.finish();
   };
   lift();
   document.addEventListener("toggle", opened, true);
