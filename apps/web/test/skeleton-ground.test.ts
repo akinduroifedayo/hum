@@ -153,7 +153,7 @@ const RECORD_PAGE_PAINT = cssPaint(
 );
 const RECORD_PANEL_PAINT = cssPaint(
   "work-orders.css",
-  ":is(.wo-record-left, .wo-job-main) > :is(section, .wo-cancelled)",
+  ":where(.wo-job)\n  :is(.wo-record-left, .wo-job-main)\n  > :is(section, .wo-cancelled)",
   "bg-sheet",
 );
 /** A panel on the record page's ground. */
