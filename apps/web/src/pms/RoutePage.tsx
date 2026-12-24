@@ -308,7 +308,7 @@ function RouteReadout({
     open !== null &&
     !paused &&
     (done === null || done.done < done.of) &&
-    pmOrderLate(open, { today });
+    pmOrderLate(open, pm, { today });
   return (
     <PmFigures>
       <PmFigure label={t("web.routes.nextDue")}>

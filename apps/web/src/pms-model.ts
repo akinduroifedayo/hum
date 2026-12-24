@@ -9,6 +9,7 @@ import {
   type PmScheduleRow,
   type PmShownState,
   type PmView,
+  pmDay,
   pmDueView,
   pmHasTime,
   pmView,
@@ -218,19 +219,27 @@ export function pmDueOf(pm: PmRow, now: Date, today: string) {
 /**
  * A cycle whose order is still open when its window closes is late from then
  * on, fixed or floating (PM compliance). The window is the one its order was
- * raised with, by day and by the last confirmed reading. A combined PM's two
- * windows are one share of their intervals, so the trigger that governs has
- * passed its own as soon as either has.
+ * raised with, by day and by the last confirmed reading. A combined PM counts
+ * only the trigger further through its interval, and a tie goes to time (PM
+ * rules 3 and 7).
  */
 export function pmOrderLate(
   open: PmAnyOpenOrder,
+  every: Pick<PmRow, "interval_days" | "meter_interval">,
   { today, reading }: { today: string; reading?: number | null | undefined },
 ): boolean {
-  const through = "reading_through" in open ? open.reading_through : null;
-  return (
-    (open.on_time_through !== null && today > open.on_time_through) ||
-    (through !== null && reading != null && reading > through)
-  );
+  const day = open.on_time_through !== null && today > open.on_time_through;
+  if (!("reading_through" in open)) return day;
+  const { due_on: dueOn, due_reading: due, reading_through: through } = open;
+  if (due === null || through === null || reading == null) return day;
+  const meter = reading > through;
+  const { interval_days: days, meter_interval: readings } = every;
+  if (dueOn === null || !days || !readings) return day || meter;
+  const used = (at: number, dueAt: number, interval: number) =>
+    (at - (dueAt - interval)) / interval;
+  return used(reading, due, readings) > used(pmDay(today), pmDay(dueOn), days)
+    ? meter
+    : day;
 }
 
 export function pmLateFloating(view: PmView<PmScheduleRow>) {

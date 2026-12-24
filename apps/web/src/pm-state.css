@@ -107,7 +107,7 @@
   }
 }
 
-.pm-sheet :is(.pm-versions, .pm-setup, .pm-drafts) .pm-state-note {
+.pm-sheet :is(.pm-versions, .pm-setup) .pm-state-note {
   background: var(--bg-sheet);
   border-color: var(--border-hairline);
   border-radius: var(--radius-sheet);
