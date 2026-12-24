@@ -2395,5 +2395,30 @@
     "Give a role at another site",
     "Add agent and issue key",
     "Cancel"
-  ]
+  ],
+  "sites page, may not add, no connection": {
+    "buttons": [
+      "Asset types",
+      "Quarry Yard details",
+      "River Depot details",
+      "Edit site"
+    ],
+    "heads": ["Settings", "Sites", "Quarry Yard"],
+    "says": "Settings No matching settings Quarry Works Sites 2 Asset types Quarry Works 2 sites Settings Sites Sites 2 Code Name Time zone Currency People QX1 Quarry Yard Current America/Chicago USD America/Chicago USD 4 QX2 River Depot America/Chicago USD America/Chicago USD 4 Quarry Yard Current site Edit site Short code QX1 Time zone America/Chicago Currency US dollar (USD) People 4 Your role Admin",
+    "parts": [["SiteTolerance", true], ["SiteBacklogLimits", true]]
+  },
+  "PM tolerance, who may": {
+    "may": ["Save default (off)"],
+    "may not": {
+      "buttons": [],
+      "says": "Site tolerance share (%) 10% each side"
+    }
+  },
+  "backlog limits, who may": {
+    "may": ["Save limit (off)", "Save limit (off)"],
+    "may not": {
+      "buttons": [],
+      "says": "Backlog limit (work orders) target at most 40 Backlog limit (labour hours) No target set"
+    }
+  }
 }

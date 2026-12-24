@@ -39,7 +39,9 @@ const { AddPerson, PersonAdded } = await import("../src/people/AddPerson.tsx");
 const { AgentPage } = await import("../src/people/AgentPage.tsx");
 const { PeoplePage } = await import("../src/people/PeoplePage.tsx");
 const { PersonPage } = await import("../src/people/PersonPage.tsx");
-const { LimitField } = await import("../src/sites/SiteBacklogLimits.tsx");
+const { LimitField, SiteBacklogLimits } = await import(
+  "../src/sites/SiteBacklogLimits.tsx"
+);
 const { SiteForm } = await import("../src/sites/SiteForm.tsx");
 const { SitesPage } = await import("../src/sites/SitesPage.tsx");
 const { SiteTolerance } = await import("../src/pms/SiteTolerance.tsx");
@@ -916,6 +918,15 @@ describe("an agent's page: who sees and may do what (#1361)", () => {
     held("agent, sent", { asked, calls });
   });
 
+  it("issues no key without a connection", async () => {
+    const calls: unknown[] = [];
+    const over = { online: false };
+    const page = agentPage(agent(agentStates.revoked), over, calls);
+    await ready(page);
+    press(page, "Issue new key");
+    assert.deepEqual(calls, []);
+  });
+
   it("shows a new key once", async () => {
     const issued: AgentWithKey = {
       agent: agent(),
@@ -1303,6 +1314,10 @@ describe("the Sites page (#1361)", () => {
         }),
       { session: session({ rolesAt: { QX1: ["Viewer"], QX2: ["Viewer"] } }) },
     ],
+    "may not add, no connection": [
+      () => all({ may_create: false }),
+      { online: false },
+    ],
     "one site": [() => all({ sites: [two[0]], may_create: false })],
     "failed, no connection": [() => no("no_connection"), company],
     "failed, server error": [() => no("server_error"), company],
@@ -1453,6 +1468,35 @@ describe("why a limit's Save is off, beside it (#1361)", () => {
     page.update({ ...props, online: false });
     assert.equal(limitReason(page), "Sites need a connection to change.");
   });
+});
+
+describe("who may change a site's limits (#1361)", () => {
+  for (const [name, type, answer] of [
+    ["PM tolerance", SiteTolerance, { pm_tolerance_share: 0.1 }],
+    ["backlog limits", SiteBacklogLimits, { count: 40, hours: null }],
+  ] as const)
+    it(name, async (test) => {
+      test.mock.method(globalThis, "fetch", async () => Response.json(answer));
+      const see = async (mayEdit: boolean) => {
+        const page = mount(type as Drawn["type"], {
+          siteId: HERE.id,
+          online: true,
+          mayEdit,
+          onSignedOut: noop,
+          notify: noop,
+        });
+        tree(page);
+        await new Promise((done) => setTimeout(done, 20));
+        return draw(page);
+      };
+      const [change, read] = [await see(true), await see(false)];
+      held(`${name}, who may`, {
+        may: buttons(change),
+        "may not": { buttons: buttons(read), says: says(read) },
+      });
+      assert.doesNotMatch(read, /<(input|form)\b/);
+      assert.doesNotMatch(change, /<dl\b/);
+    });
 });
 
 describe("a site's backlog limits (#1361)", () => {
