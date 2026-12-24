@@ -559,25 +559,26 @@ describe("a nameplate value to check (#1354)", () => {
   });
 
   it("is in the code font when it is a serial number, checked or not", () => {
-    for (const checked of [false, true]) {
-      const drawn = placeRecord(
-        "assets/AssetDetails.tsx",
-        "AssetDetails",
-      )({
-        asset: asset({ make: "Halden", serial_number: "HX-0O1I" }),
-        mark: (field: string) =>
-          checked && field === "serial_number" ? h("View", {}) : null,
-      });
-      const font = (text: string) => {
-        const value = drawn.parts.find(
-          (p) => p.type === "HumText" && p.props.children === text,
-        );
-        assert.ok(value, text);
-        return Boolean(value.props.mono);
-      };
-      assert.equal(font("HX-0O1I"), true);
-      assert.equal(font("Halden"), false);
-    }
+    // Large text puts the value under its name.
+    for (const fontScale of [1, 2])
+      for (const checked of [false, true]) {
+        const drawn = placeRecord("assets/AssetDetails.tsx", "AssetDetails", {
+          fontScale,
+        })({
+          asset: asset({ make: "Halden", serial_number: "HX-0O1I" }),
+          mark: (field: string) =>
+            checked && field === "serial_number" ? h("View", {}) : null,
+        });
+        const font = (text: string) => {
+          const value = drawn.parts.find(
+            (p) => p.type === "HumText" && p.props.children === text,
+          );
+          assert.ok(value, text);
+          return Boolean(value.props.mono);
+        };
+        assert.equal(font("HX-0O1I"), true);
+        assert.equal(font("Halden"), false);
+      }
   });
 });
 

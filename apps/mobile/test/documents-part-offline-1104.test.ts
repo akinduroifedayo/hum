@@ -176,6 +176,11 @@ test("model formats part technical document provenance, phone availability and o
     technicalDocumentDetail(partSummary, "part"),
     "Part · Oil seal 6204 · PDF · v2 · 2\u00a0KB",
   );
+  assert.match(
+    technicalDocumentDetail(partSummary, "asset"),
+    / · 2\u00a0KB$/,
+    "a size keeps its unit beside it, whoever owns the file",
+  );
   assert.deepEqual(technicalRowAvailability({ kind: "on_phone" }, false), {
     text: "On this phone",
     icon: "phone",

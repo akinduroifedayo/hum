@@ -456,78 +456,80 @@ export function InboxTab({
   return (
     <PushIn>
       {notice}
-      {notes.length > 0 ? (
-        <Section flush title={copy.notAppliedYours} count={notes.length}>
-          {notes.map((note) => (
-            <NoteReview
-              key={note.noteId}
-              item={note}
-              discardOnly={inbox.discardOnly}
-            />
-          ))}
-        </Section>
-      ) : null}
-      {items.length > 0 ? (
-        <Section
-          flush
-          title={inbox.discardOnly ? copy.notAppliedYours : copy.section}
-          count={
-            inbox.needsReview -
-            notes.length -
-            inbox.review.filter((i) => !i.decision).length
-          }
-        >
-          {items.map((i) => (
-            <InboxRow
-              key={i.id}
-              item={i}
-              now={now}
-              timeZone={timeZone}
-              onOpen={() => onOpen(i.id)}
-            />
-          ))}
-        </Section>
-      ) : null}
-      {review.length > 0 ? (
-        <Section
-          flush
-          title={copy.reviewQueue}
-          count={review.filter((i) => !i.decision).length}
-        >
-          {review.map((i) =>
-            i.decision ? (
-              <DecidedRow
-                key={i.id}
-                item={i}
-                decision={i.decision}
-                now={now}
-                actions={actions}
+      <View style={styles.lists}>
+        {notes.length > 0 ? (
+          <Section flush title={copy.notAppliedYours} count={notes.length}>
+            {notes.map((note) => (
+              <NoteReview
+                key={note.noteId}
+                item={note}
+                discardOnly={inbox.discardOnly}
               />
-            ) : (
-              <LateRow
+            ))}
+          </Section>
+        ) : null}
+        {items.length > 0 ? (
+          <Section
+            flush
+            title={inbox.discardOnly ? copy.notAppliedYours : copy.section}
+            count={
+              inbox.needsReview -
+              notes.length -
+              inbox.review.filter((i) => !i.decision).length
+            }
+          >
+            {items.map((i) => (
+              <InboxRow
                 key={i.id}
                 item={i}
-                reviewer
+                now={now}
                 timeZone={timeZone}
                 onOpen={() => onOpen(i.id)}
               />
-            ),
-          )}
-        </Section>
-      ) : null}
-      {inbox.sent.length > 0 ? (
-        <Section flush title={copy.sentForReview} count={inbox.sent.length}>
-          {inbox.sent.map((i) => (
-            <LateRow
-              key={i.id}
-              item={i}
-              reviewer={false}
-              timeZone={timeZone}
-              onOpen={() => onOpen(i.id)}
-            />
-          ))}
-        </Section>
-      ) : null}
+            ))}
+          </Section>
+        ) : null}
+        {review.length > 0 ? (
+          <Section
+            flush
+            title={copy.reviewQueue}
+            count={review.filter((i) => !i.decision).length}
+          >
+            {review.map((i) =>
+              i.decision ? (
+                <DecidedRow
+                  key={i.id}
+                  item={i}
+                  decision={i.decision}
+                  now={now}
+                  actions={actions}
+                />
+              ) : (
+                <LateRow
+                  key={i.id}
+                  item={i}
+                  reviewer
+                  timeZone={timeZone}
+                  onOpen={() => onOpen(i.id)}
+                />
+              ),
+            )}
+          </Section>
+        ) : null}
+        {inbox.sent.length > 0 ? (
+          <Section flush title={copy.sentForReview} count={inbox.sent.length}>
+            {inbox.sent.map((i) => (
+              <LateRow
+                key={i.id}
+                item={i}
+                reviewer={false}
+                timeZone={timeZone}
+                onOpen={() => onOpen(i.id)}
+              />
+            ))}
+          </Section>
+        ) : null}
+      </View>
     </PushIn>
   );
 }
@@ -2182,6 +2184,7 @@ function SettledFirstSheet({
 const styles = StyleSheet.create({
   page: { gap: spacing.md },
   told: { marginBottom: spacing.sm },
+  lists: { gap: spacing.lg },
   outcome: { gap: spacing.unit },
   compared: {
     flexDirection: "column",

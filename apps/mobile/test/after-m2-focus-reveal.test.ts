@@ -60,15 +60,34 @@ describe("a focused field shows whole above the pinned action (P6)", () => {
       close(clearOf(s, "Add a part").below, clear);
     });
 
-  it("when another field takes focus with the keyboard already up", () => {
-    const s = probe("android", 100);
-    s.focus("Add a part");
-    s.keyboardUp();
-    s.focus("Note");
-    close(clearOf(s, "Note").below, clear);
-    s.scrollTo(600);
-    s.focus("Add a part");
-    close(clearOf(s, "Add a part").above, clear);
+  for (const platform of ["android", "ios"] as const)
+    it(`when another field takes focus with the keyboard already up, on ${platform}`, () => {
+      const s = probe(platform, 100);
+      s.focus("Add a part");
+      s.keyboardUp();
+      s.focus("Note");
+      close(clearOf(s, "Note").below, clear);
+      s.scrollTo(600);
+      s.focus("Add a part");
+      close(clearOf(s, "Add a part").above, clear);
+    });
+
+  it("and a page opened part of the way down stays there when its field is in sight", () => {
+    for (const platform of ["android", "ios"] as const) {
+      const s = reportScene({
+        platform,
+        fontScale: 1,
+        file: "../test/after-m2-focus-probe.tsx",
+        name: "PageProbe",
+        props: { from: 300 },
+      });
+      s.show();
+      const before = clearOf(s, "Add a part").above;
+      assert.ok(before > 300 && before < 340, `${before} down the page`);
+      s.keyboardUp();
+      s.focus("Add a part");
+      close(clearOf(s, "Add a part").above, before);
+    }
   });
 
   it("but stays where a person scrolled once the keyboard is down", () => {

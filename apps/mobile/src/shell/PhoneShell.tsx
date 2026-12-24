@@ -3389,7 +3389,9 @@ function Frame({
               // view for React Native's responder, so with "never" the first
               // tap on the sheet only put the keyboard away (#930).
               keyboardShouldPersistTaps="handled"
-              automaticallyAdjustKeyboardInsets={tab === "reports"}
+              automaticallyAdjustKeyboardInsets={
+                tab === "reports" || inboxDetail
+              }
               contentOffset={
                 tab === "home" ? homeOffset(homeLeft, site.id) : undefined
               }

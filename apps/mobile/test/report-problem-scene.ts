@@ -386,6 +386,8 @@ export function reportScene({
       setAccessibilityFocus: () => {},
     },
     SheetScroll,
+    // A page of its own, outside a DetentSheet, scrolls like any page.
+    outsideSheet: { scrollEnabled: true, onScroll: () => {} },
     BarScope,
     SheetOpening,
     FieldReveal,
@@ -477,9 +479,11 @@ export function reportScene({
       onScroll?: (e: unknown) => void;
       onFocus?: () => void;
       scrollEnabled?: boolean;
+      contentOffset?: { y: number };
       ref?: unknown;
     }) {
-      const [offset, setOffset] = standInHooks.useState(0) as [
+      const opensAt = props.contentOffset?.y ?? 0;
+      const [offset, setOffset] = standInHooks.useState(opensAt) as [
         number,
         (n: number) => void,
       ];
@@ -496,7 +500,7 @@ export function reportScene({
         } | null;
       };
       was.current ??= {
-        offset: 0,
+        offset: opensAt,
         height: null,
         content: null,
         field: 0,

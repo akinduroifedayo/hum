@@ -509,6 +509,28 @@ describe("the words by a meter's chart on phones (#1354)", () => {
       }
   });
 
+  it("still shows a column for each of forty readings of one day", () => {
+    const columns = chartOf(
+      meterOf([
+        reading("r1", 4000, 0),
+        reading("r2", 4180, 11),
+        ...Array.from({ length: 40 }, (_, n) =>
+          reading(`d${n}`, 4300 + n, 12 + n / 48, {
+            status: "flagged",
+            flag: "high_use",
+            flag_rate: 12,
+          }),
+        ),
+      ]),
+    ).parts.filter((p) => p.props.stroke === colors.dataLimit);
+    assert.equal(columns.length, 40);
+    for (const { props } of columns) {
+      const { width, strokeWidth } = props as Record<string, number>;
+      assert.ok(width && strokeWidth);
+      assert.ok(width + strokeWidth >= 0.99, `${width + strokeWidth} wide`);
+    }
+  });
+
   it("makes today's date the strong one of the three", () => {
     const drawn = chartOf(hours());
     const weight = (words: string) => {

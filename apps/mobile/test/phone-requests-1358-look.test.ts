@@ -839,6 +839,10 @@ describe("a request in the shell", () => {
       shell,
       /styles\.messages,\s*\{ bottom: rootHidden \? [^:]+ : noticesBottom \}/,
     );
+    assert.match(
+      shell,
+      /if \(!ios\) onExportNoticeBottom\?\.\(noticesBottom\);/,
+    );
   });
 });
 

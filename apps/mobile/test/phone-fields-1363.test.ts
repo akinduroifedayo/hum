@@ -225,6 +225,24 @@ describe("a field", () => {
       }
   });
 
+  it("stays in view in a step as well, where it grows with its words", () => {
+    const shown: unknown[] = [];
+    const show = stage("work-orders/step-blocks.tsx", "StepInput", {
+      extra: form(false, shown),
+    });
+    const props = { label: "Note", value: "", onChange: press };
+    const drawn = show(props);
+    assert.deepEqual(shown, [], "a field at rest moves nothing");
+    (input(drawn).onFocus as () => void)();
+    assert.equal(shown.at(-1), true);
+    const typing = shown.length;
+    show({ ...props, value: "Two lines", multiline: true });
+    assert.ok(shown.length > typing, "it grew out of view");
+    assert.ok(shown.every(Boolean));
+    (input(show(props)).onBlur as () => void)();
+    assert.equal(shown.at(-1), false);
+  });
+
   it("says what is wrong under it, with the alert icon, in place of its help", () => {
     for (const look of looks) {
       const colors = humTheme[look.scheme];

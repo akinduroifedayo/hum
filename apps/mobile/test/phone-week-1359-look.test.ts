@@ -503,6 +503,13 @@ describe("the placement sheet", () => {
     await week.tap("Confirm schedule");
     words(week.drawn, weekCopy.moveReasonMissing);
     assert.deepEqual(scrolls, [{ y: Number.POSITIVE_INFINITY }]);
+    scrolls.length = 0;
+    await week.tap("Confirm schedule");
+    assert.deepEqual(
+      scrolls,
+      [{ y: Number.POSITIVE_INFINITY }],
+      "and again, when the page was scrolled away from it",
+    );
     assert.deepEqual(week.asked, []);
     await week.type("Reason for the change", "Oil arrives Friday");
     assert.ok(
