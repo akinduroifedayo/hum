@@ -15,7 +15,6 @@ import { useEffect, useReducer, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   Modal,
-  ScrollView,
   StyleSheet,
   type TextInputInstance,
   View,
@@ -31,9 +30,11 @@ import {
   useBackground,
   useFormLook,
 } from "../auth/ui";
-import { SheetInsets, useBottomInset, useTopInset } from "../shell/frame";
+import { SheetScrollView } from "../shell/DetentSheet";
+import { SheetInsets, useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { KeyboardRoom } from "../shell/keyboard-room";
+import { screenMargin } from "../shell/layout.ts";
 import { PinnedBarScope } from "../shell/pinned-bar";
 import { ChosenMark } from "../shell/SiteSheet";
 import {
@@ -91,7 +92,6 @@ export function AddPersonSheet({
 }) {
   const { colors, platform, reduceMotion } = useShell();
   const bottomInset = useBottomInset();
-  const topInset = useTopInset();
   const background = useBackground();
   const ios = platform === "ios";
   const [state, dispatch] = useReducer(reduceAddForm, undefined, () =>
@@ -227,7 +227,7 @@ export function AddPersonSheet({
         <SheetHeader
           title={addPerson.title}
           cancel={addPerson.cancel}
-          style={[styles.sheetHead, { paddingTop: topInset }]}
+          style={styles.sheetHead}
           onClose={onClose}
         />
       ) : (
@@ -252,7 +252,8 @@ export function AddPersonSheet({
         <BusyForm value={busy}>
           <PinnedBarScope bar={primary}>
             {(clearance) => (
-              <ScrollView
+              <SheetScrollView
+                obscured={clearance}
                 keyboardDismissMode={ios ? "interactive" : "on-drag"}
                 keyboardShouldPersistTaps="handled"
                 contentContainerStyle={[
@@ -386,36 +387,38 @@ export function AddPersonSheet({
                         />
                       </View>
                     ) : null}
-                    <Panel>
-                      {another ? (
-                        <ActionRow
-                          icon="plus"
-                          label={addPerson.anotherSite}
-                          onPress={() =>
-                            change({ type: "add-site", siteId: another.id })
-                          }
-                        />
-                      ) : null}
-                      {mayGiveCompanyRole ? (
-                        <ActionRow
-                          icon={state.companyOpen ? "close" : "plus"}
-                          label={
-                            state.companyOpen
-                              ? addPerson.removeCompanyRole
-                              : addPerson.giveCompanyRole
-                          }
-                          onPress={() =>
-                            change({
-                              type: "company",
-                              open: !state.companyOpen,
-                            })
-                          }
-                        />
-                      ) : null}
-                    </Panel>
+                    {another || mayGiveCompanyRole ? (
+                      <Panel>
+                        {another ? (
+                          <ActionRow
+                            icon="plus"
+                            label={addPerson.anotherSite}
+                            onPress={() =>
+                              change({ type: "add-site", siteId: another.id })
+                            }
+                          />
+                        ) : null}
+                        {mayGiveCompanyRole ? (
+                          <ActionRow
+                            icon={state.companyOpen ? "close" : "plus"}
+                            label={
+                              state.companyOpen
+                                ? addPerson.removeCompanyRole
+                                : addPerson.giveCompanyRole
+                            }
+                            onPress={() =>
+                              change({
+                                type: "company",
+                                open: !state.companyOpen,
+                              })
+                            }
+                          />
+                        ) : null}
+                      </Panel>
+                    ) : null}
                   </>
                 )}
-              </ScrollView>
+              </SheetScrollView>
             )}
           </PinnedBarScope>
         </BusyForm>
@@ -566,7 +569,7 @@ function TakenCard({
   person: TakenPerson;
   organisation: string;
 }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   const first = firstName(person.name);
   const ended = person.access === "ended";
   const held = person.company_role
@@ -580,8 +583,8 @@ function TakenCard({
           <View style={styles.fill}>
             <HumText
               type="body-large"
+              text={type.rowTitle}
               color={colors.textPrimary}
-              style={styles.medium}
             >
               {ended
                 ? addPerson.taken.title(person.name)
@@ -636,7 +639,7 @@ function TakenCard({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  sheetHead: { paddingHorizontal: spacing.lg },
+  sheetHead: { paddingHorizontal: screenMargin },
   grabber: {
     alignSelf: "center",
     width: nativeSheet.handleWidth,
@@ -645,10 +648,9 @@ const styles = StyleSheet.create({
     marginTop: spacing.unit,
   },
   strong: { fontWeight: "600" },
-  medium: { fontWeight: "500" },
   body: {
     gap: spacing.xl,
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: screenMargin,
     paddingTop: spacing.lg,
   },
   section: { gap: spacing.sm },
@@ -661,11 +663,7 @@ const styles = StyleSheet.create({
   },
   mark: { marginTop: spacing.unit / 2 },
   check: { width: 22, alignSelf: "center" },
-  error: {
-    flexDirection: "row",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.unit,
-  },
+  error: { flexDirection: "row", gap: spacing.sm },
   takenHead: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   takenRoles: {
     gap: spacing.sm,

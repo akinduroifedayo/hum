@@ -13,10 +13,7 @@ import ts from "typescript";
 const src = new URL("../src/", import.meta.url);
 
 /** Each search field: its file and the words that name it, as written. */
-const SEARCH = [
-  ["labels/ScanScreen.tsx", "words.code"],
-  ["people/PeopleScreen.tsx", "label"],
-];
+const SEARCH = [["labels/ScanScreen.tsx", "words.code"]];
 
 /** Every text field's props, by name, as written in its JSX. */
 function fields(file: string) {
@@ -95,6 +92,7 @@ describe("spelling in search fields (A4)", () => {
   for (const [file, label] of [
     ["audit/AuditTrailScreen.tsx", "words.search"],
     ["labels/PrintScreen.tsx", "words.findLabel"],
+    ["people/PeopleScreen.tsx", "label"],
     ["work-orders/WorkOrderList.tsx", 't("mobile.workQueue.find")'],
   ] as [string, string][])
     it(`is off through the shared search field: ${file}`, () => {

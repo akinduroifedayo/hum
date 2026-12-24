@@ -38,11 +38,11 @@ git -C "$ROOT/checkout" checkout --detach "$REVISION"
 cd "$ROOT/checkout"
 ```
 
-Prerequisites: Node 22.18+, pnpm matching `packageManager` in `package.json`, PostgreSQL `initdb`/`pg_ctl` (found like `scripts/postgres.mjs` does, or `HUM_PG_BIN`), `git`, `ps` and `lsof`. Phone runs add the tooling in [references/ios.md](references/ios.md) or [references/android.md](references/android.md). Don't install unrelated packages or sign in to anything to get there; report what is missing. Phone steps run only when the brief asks for them ([Verdict](#verdict)).
+Prerequisites: Node 22.18+, pnpm matching `packageManager` in `package.json`, PostgreSQL `initdb`/`pg_ctl` (found like `scripts/postgres.mjs` does, or `HUM_PG_BIN`), `git`, `ps` and `lsof`. Phone runs add the tooling in [references/ios.md](references/ios.md) or [references/android.md](references/android.md). Don't install unrelated packages or sign in to anything to get there; report what is missing. Phone steps run only when the brief asks for them ([Verdict](#verdict)). In a cloud container, follow [references/cloud.md](references/cloud.md) for this setup and the launch: it covers web and the server API, not phones.
 
 ## 1. Launch
 
-Every bot shares this Mac ([machine load limits](</Users/ifedayoakinduro/OpenBot/Shared/Agent Operations/MACHINE-LOAD.md>)). The launcher runs an install and a dev server, so run it as medium work: put `SLOT_WHAT="verify-hum <PR> launch" /Users/ifedayoakinduro/OpenBot/Shared/tools/slot run medium --` in front of the `node` command below. Headless captures are medium too. Every iPhone or Pixel session is heavy work that also holds the device slot (below).
+On Ife's Mac, every bot shares the machine ([machine load limits](</Users/ifedayoakinduro/OpenBot/Shared/Agent Operations/MACHINE-LOAD.md>)). The launcher runs an install and a dev server, so run it as medium work: put `SLOT_WHAT="verify-hum <PR> launch" /Users/ifedayoakinduro/OpenBot/Shared/tools/slot run medium --` in front of the `node` command below. Headless captures are medium too. Every iPhone or Pixel session is heavy work that also holds the device slot (below).
 
 Pick three ports nobody else uses and an evidence directory that doesn't exist yet, outside the checkout:
 
@@ -76,7 +76,7 @@ One surface at a time, and one phone at a time. Act through what a person sees: 
 
 **Phones.** Run the phone steps only when the brief asks for them: a milestone's work check, or a PR whose change shows only on the phone. Otherwise verify on web and the server API. [references/ios.md](references/ios.md) (iPhone 17 Simulator through `simctl` and an AX command-line driver) and [references/android.md](references/android.md) (Pixel 7 Emulator through `adb` and `uiautomator`). Both run headless, in device sets and SDK homes the run owns, against this run's server.
 
-Phones are shared across every task on this Mac, and each phone session is heavy work. Run the whole session (create, boot, drive and clean up one phone) as one script inside one heavy slot:
+Phones are shared across every task on Ife's Mac, and each phone session is heavy work. Run the whole session (create, boot, drive and clean up one phone) as one script inside one heavy slot:
 
 ```sh
 SLOT_WHAT="verify-hum <PR> iPhone" /Users/ifedayoakinduro/OpenBot/Shared/tools/slot run heavy --device -- <script>   # or Pixel

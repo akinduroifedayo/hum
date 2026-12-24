@@ -12,16 +12,14 @@ import {
   siteToday,
 } from "@hum/session";
 import {
-  controlHeight,
   iconSize,
   nativeSheet,
-  radius,
+  peopleStyle,
   shadows,
   spacing,
 } from "@hum/tokens";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Modal,
   Pressable,
   ScrollView,
@@ -36,20 +34,21 @@ import {
   activityTabLabel,
   useRecordActivity,
 } from "../audit/ui";
+import { ActionButton } from "../shell/action-button";
 import { useBottomInset, useTopInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { LocalList } from "../shell/LocalList";
-import { largeTextScale, touchTarget } from "../shell/layout.ts";
+import { largeTextScale, screenMargin } from "../shell/layout.ts";
 import { PinnedBarScope } from "../shell/pinned-bar";
 import {
   HumText,
-  Press,
+  LargeTitle,
   RecordTag,
   ShellProvider,
   useShell,
 } from "../shell/ui";
 import { Banner, Snackbar } from "../sites/ui";
-import { ListRow, Panel } from "../work-orders/blocks";
+import { ListRow, Notice, Panel } from "../work-orders/blocks";
 import type { PeopleAnswer, PeopleApi } from "./api.ts";
 import {
   addPerson,
@@ -74,6 +73,7 @@ import {
   type Outcome,
   outcome,
   type PeopleMemory,
+  pageMeta,
   requesterRefused,
   shareableLink,
   shortDate,
@@ -135,7 +135,8 @@ export function PersonScreen({
   /** Hum's audit trail at this site: the person's Activity. */
   audit?: AuditAccess | null;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, type, fontScale } = useShell();
+  const large = fontScale >= largeTextScale;
   const activity = useRecordActivity(audit, "person", id);
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
@@ -331,6 +332,7 @@ export function PersonScreen({
 
   const shown = detail ?? row;
   const first = shown ? firstName(shown.name) : "";
+  const role = shown ? pageMeta(shown, site.id) : "";
   const background = colors.canvas;
   const ended = detail?.access === "ended";
   const mayRestore = live && ended && detail.may_act;
@@ -367,30 +369,41 @@ export function PersonScreen({
             ]}
           >
             {shown ? (
-              <View style={styles.header}>
+              <View style={[styles.header, large && styles.stacked]}>
                 <Avatar
                   initials={shown.initials}
                   access={shown.access}
                   variant="detail"
                 />
-                <View style={styles.fill}>
-                  <HumText
-                    type="title-page"
-                    color={colors.textPrimary}
-                    accessibilityRole="header"
-                    style={ios ? styles.strong : styles.regular}
-                  >
-                    {shown.name}
-                  </HumText>
+                <View style={[styles.who, large ? null : styles.fill]}>
+                  <LargeTitle
+                    text={shown.name}
+                    kind="record"
+                    margin={
+                      large
+                        ? undefined
+                        : screenMargin +
+                          (peopleStyle.native.avatar.detail + spacing.lg) / 2
+                    }
+                  />
+                  {role ? (
+                    <HumText
+                      type="body-large"
+                      text={type.fact}
+                      color={colors.textPrimary}
+                    >
+                      {role}
+                    </HumText>
+                  ) : null}
                   <HumText type="body" color={colors.textSecondary}>
                     {shown.email}
                   </HumText>
+                  {shown.access === "invited" ? (
+                    <Tag label={peopleScreen.invited} />
+                  ) : shown.access === "active" && !ios ? (
+                    <Tag label={personScreen.active} />
+                  ) : null}
                 </View>
-                {shown.access === "invited" ? (
-                  <Tag label={peopleScreen.invited} />
-                ) : shown.access === "active" && !ios ? (
-                  <Tag label={personScreen.active} />
-                ) : null}
               </View>
             ) : null}
             {lock ? (
@@ -499,74 +512,33 @@ function LockCard({
   busy: boolean;
   onUnlock: () => void;
 }) {
-  const { colors, platform, fontScale, scheme } = useShell();
-  const large = fontScale >= largeTextScale;
-  const ios = platform === "ios";
+  const { colors } = useShell();
+  const { locked } = personScreen;
   return (
     <View style={styles.section}>
-      <View
-        style={[
-          styles.lockCard,
-          {
-            backgroundColor:
-              scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle,
-            borderColor: colors.hairline,
-          },
-        ]}
-      >
-        <View accessible style={[styles.lockStatus, large && styles.stacked]}>
-          <Icon
-            name="lock"
-            size={iconSize.standard}
-            color={colors.textSecondary}
-          />
-          <View style={[styles.lockCopy, !large && styles.fill]}>
-            <HumText
-              type="body-large"
-              color={colors.textPrimary}
-              style={styles.strong}
-            >
-              {personScreen.locked.title(lockedTime)}
-            </HumText>
-            <HumText type="body" color={colors.textSecondary}>
-              {personScreen.locked.body(lockedTime)}
-            </HumText>
-            {mayAct ? null : (
-              <HumText type="body" color={colors.textSecondary}>
-                {personScreen.locked.sooner(first)}
-              </HumText>
-            )}
-          </View>
-        </View>
-        {mayUnlock ? (
-          <Press
-            label={personScreen.locked.unlock}
-            state={{ busy }}
-            onPress={busy ? undefined : onUnlock}
-            style={[
-              styles.unlock,
-              !ios && !large && styles.unlockAndroid,
-              ios && [styles.unlockIos, { borderTopColor: colors.hairline }],
-              { minHeight: touchTarget[platform].size },
-            ]}
-          >
-            {busy ? (
-              <ActivityIndicator size="small" color={colors.textPrimary} />
-            ) : (
-              <HumText
-                type="body-large"
-                color={colors.textPrimary}
-                style={styles.strong}
-              >
-                {personScreen.locked.unlock}
-              </HumText>
-            )}
-          </Press>
-        ) : null}
-      </View>
+      <Notice
+        icon="lock"
+        color={colors.textPrimary}
+        iconColor={colors.textSecondary}
+        title={locked.title(lockedTime)}
+        body={[locked.body(lockedTime), mayAct ? null : locked.sooner(first)]
+          .filter(Boolean)
+          .join(" ")}
+        action={
+          mayUnlock ? (
+            <ActionButton
+              tone="secondary"
+              size="list"
+              label={locked.unlock}
+              busy={busy}
+              onPress={onUnlock}
+            />
+          ) : undefined
+        }
+      />
       {mayAct ? null : (
-        <HumText type="meta" color={colors.textMuted}>
-          {personScreen.locked.onlyAdmin(first)}
+        <HumText type="body" color={colors.textSecondary}>
+          {locked.onlyAdmin(first)}
         </HumText>
       )}
     </View>
@@ -648,7 +620,7 @@ function Current({
     target: { scope: "company" } | { scope: "site"; site_id: string },
   ) => void;
 }) {
-  const { colors, scheme } = useShell();
+  const { colors } = useShell();
   const first = firstName(detail.name);
   const kind = live ? shareableLink(detail) : null;
   const expired = kind ? expiredInvite(detail) : null;
@@ -661,47 +633,29 @@ function Current({
   return (
     <>
       {expired ? (
-        <View
-          style={[
-            styles.tray,
-            {
-              backgroundColor:
-                scheme === "dark"
-                  ? colors.surfaceElevated
-                  : colors.surfaceSubtle,
-              borderColor: colors.hairline,
-            },
-          ]}
-        >
-          <View style={styles.trayHead}>
-            <Icon
-              name="clock"
-              size={iconSize.standard}
-              color={colors.textSecondary}
-            />
-            <HumText
-              type="body-large"
-              color={colors.textPrimary}
-              style={[styles.fill, styles.strong]}
-            >
-              {personScreen.inviteExpired.title(first, shortDate(expired))}
-            </HumText>
-          </View>
+        <View style={styles.section}>
+          <Notice
+            icon="clock"
+            color={colors.textPrimary}
+            iconColor={colors.textSecondary}
+            title={personScreen.inviteExpired.title(first, shortDate(expired))}
+            body={personScreen.inviteExpired.body(first)}
+            action={
+              <ActionButton
+                tone="secondary"
+                size="list"
+                icon={shared ? "check" : "share"}
+                label={
+                  shared
+                    ? personScreen.shared
+                    : personScreen.inviteExpired.action
+                }
+                busy={working === "link"}
+                onPress={onShare}
+              />
+            }
+          />
           <HumText type="body" color={colors.textSecondary}>
-            {personScreen.inviteExpired.body(first)}
-          </HumText>
-          <Panel>
-            <ActionRow
-              icon="share"
-              label={
-                shared ? personScreen.shared : personScreen.inviteExpired.action
-              }
-              busy={working === "link"}
-              done={shared}
-              onPress={onShare}
-            />
-          </Panel>
-          <HumText type="meta" color={colors.textMuted}>
             {personScreen.inviteExpired.help}
           </HumText>
         </View>
@@ -837,41 +791,22 @@ function EndAccessAction({
 }
 
 function Ended({ detail }: { detail: PersonDetail }) {
-  const { colors, scheme } = useShell();
+  const { colors } = useShell();
   const first = firstName(detail.name);
   return (
     <>
       {detail.ended ? (
-        <View
-          accessible
-          style={[
-            styles.note,
-            {
-              backgroundColor: colors.surface,
-              borderColor: scheme === "dark" ? colors.hairline : "transparent",
-            },
-          ]}
-        >
-          <Icon
-            name="ban"
-            size={iconSize.standard}
-            color={colors.textSecondary}
-          />
-          <View style={styles.fill}>
-            <HumText
-              type="body"
-              color={colors.textPrimary}
-              style={styles.strong}
-            >
-              {personScreen.ended.title(shortDate(detail.ended.at))}
-            </HumText>
-            <HumText type="body" color={colors.textSecondary}>
-              {detail.guest?.ended_reason
-                ? peopleScreen.guestEnded[detail.guest.ended_reason]
-                : personScreen.ended.body(first, detail.ended.by_name)}
-            </HumText>
-          </View>
-        </View>
+        <Notice
+          icon="ban"
+          color={colors.textPrimary}
+          iconColor={colors.textSecondary}
+          title={personScreen.ended.title(shortDate(detail.ended.at))}
+          body={
+            detail.guest?.ended_reason
+              ? peopleScreen.guestEnded[detail.guest.ended_reason]
+              : personScreen.ended.body(first, detail.ended.by_name)
+          }
+        />
       ) : null}
       {detail.guest && !detail.ended ? (
         <HumText type="body" color={colors.textSecondary}>
@@ -940,20 +875,11 @@ function EndAccessBody({
   onEnd: () => void;
   onKeep: () => void;
 }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors } = useShell();
   const topInset = useTopInset();
   const bottomInset = useBottomInset();
   const { height } = useWindowDimensions();
-  const ios = platform === "ios";
   const lines = endingRoles(detail);
-  const tray =
-    scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle;
-  const button = {
-    minHeight: ios
-      ? controlHeight.native.buttonPinned
-      : touchTarget.android.size,
-    borderRadius: ios ? radius.lg : radius.pill,
-  };
   return (
     <View style={styles.scrim}>
       <Pressable
@@ -966,7 +892,7 @@ function EndAccessBody({
         style={[
           styles.sheet,
           {
-            backgroundColor: colors.surface,
+            backgroundColor: colors.canvas,
             maxHeight: height - topInset - spacing.lg,
             paddingBottom: bottomInset + spacing.lg,
           },
@@ -975,62 +901,48 @@ function EndAccessBody({
         <View
           style={[styles.handle, { backgroundColor: colors.hairlineStrong }]}
         />
-        <HumText
-          type="title-page"
-          color={colors.textPrimary}
-          accessibilityRole="header"
-          style={styles.strong}
+        {/* The words scroll, so the two buttons are always in reach. */}
+        <ScrollView
+          style={styles.words}
+          contentContainerStyle={styles.wordsContent}
         >
-          {endAccess.title(detail.name)}
-        </HumText>
-        <HumText type="body" color={colors.textSecondary}>
-          {endAccessBody(detail)}
-        </HumText>
-        {lines.length > 0 ? (
-          <ScrollView
-            style={[styles.ending, { backgroundColor: tray }]}
-            contentContainerStyle={styles.endingContent}
+          <HumText
+            type="title-section"
+            color={colors.textPrimary}
+            accessibilityRole="header"
           >
-            <HumText type="meta" color={colors.textSecondary}>
-              {endAccess.rolesThatEnd}
-            </HumText>
-            {lines.map((line) => (
-              <HumText key={line} type="body" color={colors.textPrimary}>
-                {line}
+            {endAccess.title(detail.name)}
+          </HumText>
+          <HumText type="body" color={colors.textSecondary}>
+            {endAccessBody(detail)}
+          </HumText>
+          {lines.length > 0 ? (
+            <View style={styles.ending}>
+              <HumText type="body" color={colors.textSecondary}>
+                {endAccess.rolesThatEnd}
               </HumText>
-            ))}
-          </ScrollView>
-        ) : null}
-        <Press
+              {lines.map((line) => (
+                <HumText
+                  key={line}
+                  type="body-large"
+                  color={colors.textPrimary}
+                >
+                  {line}
+                </HumText>
+              ))}
+            </View>
+          ) : null}
+        </ScrollView>
+        <ActionButton
+          tone="destructive"
           label={endAccess.confirm}
           onPress={onEnd}
-          style={[
-            styles.sheetButton,
-            button,
-            { backgroundColor: colors.redline },
-          ]}
-        >
-          <HumText
-            type="body-large"
-            color={scheme === "dark" ? colors.inverseBg : colors.textOnFill}
-            style={styles.sheetButtonLabel}
-          >
-            {endAccess.confirm}
-          </HumText>
-        </Press>
-        <Press
+        />
+        <ActionButton
+          tone="secondary"
           label={endAccess.keep}
           onPress={onKeep}
-          style={[styles.sheetButton, button, { backgroundColor: tray }]}
-        >
-          <HumText
-            type="body-large"
-            color={colors.textPrimary}
-            style={styles.sheetButtonLabel}
-          >
-            {endAccess.keep}
-          </HumText>
-        </Press>
+        />
       </View>
     </View>
   );
@@ -1038,53 +950,21 @@ function EndAccessBody({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  strong: { fontWeight: "600" },
-  regular: { fontWeight: "400" },
   body: {
     gap: spacing.xl,
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: screenMargin,
     paddingTop: spacing.sm,
   },
   header: { flexDirection: "row", alignItems: "center", gap: spacing.lg },
+  stacked: { flexDirection: "column", alignItems: "flex-start" },
+  who: { gap: spacing.unit / 2 },
   section: { gap: spacing.sm },
-  bleed: { marginHorizontal: -spacing.lg },
-  activityTitle: { paddingHorizontal: spacing.lg },
-  tray: {
-    gap: spacing.md,
-    padding: spacing.lg,
-    borderRadius: radius.sheet,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  trayHead: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  lockCard: {
-    borderRadius: radius.sheet,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  lockStatus: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: spacing.md,
-    padding: spacing.lg,
-  },
-  lockCopy: { gap: spacing.unit },
-  stacked: { flexDirection: "column", alignItems: "stretch" },
-  unlock: {
-    justifyContent: "center",
-    paddingHorizontal: spacing.lg,
-  },
-  unlockAndroid: { alignSelf: "flex-end", marginBottom: spacing.sm },
-  unlockIos: { borderTopWidth: StyleSheet.hairlineWidth },
-  note: {
-    flexDirection: "row",
-    gap: spacing.md,
-    padding: spacing.lg,
-    borderRadius: radius.sheet,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
+  bleed: { marginHorizontal: -screenMargin },
+  activityTitle: { paddingHorizontal: screenMargin },
   scrim: { flex: 1, justifyContent: "flex-end" },
   sheet: {
     gap: spacing.md,
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: screenMargin,
     paddingTop: spacing.sm,
     borderTopLeftRadius: nativeSheet.androidRadius,
     borderTopRightRadius: nativeSheet.androidRadius,
@@ -1096,13 +976,7 @@ const styles = StyleSheet.create({
     borderRadius: nativeSheet.handleHeight / 2,
     marginBottom: spacing.sm,
   },
-  ending: { flexGrow: 0, flexShrink: 1, borderRadius: radius.md },
-  endingContent: { gap: spacing.unit, padding: spacing.md },
-  sheetButton: {
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  sheetButtonLabel: { fontWeight: "600", textAlign: "center" },
+  words: { flexGrow: 0, flexShrink: 1 },
+  wordsContent: { gap: spacing.md, paddingBottom: spacing.sm },
+  ending: { gap: spacing.unit },
 });

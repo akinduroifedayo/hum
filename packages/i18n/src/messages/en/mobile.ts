@@ -2292,7 +2292,6 @@ export const mobile = {
   "mobile.people.copy.peopleScreen.noPermission":
     "No permissions match “{query}”.",
   "mobile.people.copy.peopleScreen.filter": "Filter name or email",
-  "mobile.people.copy.peopleScreen.clearFilter": "Clear filter",
   "mobile.people.copy.peopleScreen.loading": "Loading people",
   "mobile.people.copy.peopleScreen.you": "(you)",
   "mobile.people.copy.peopleScreen.invited": "Invited",

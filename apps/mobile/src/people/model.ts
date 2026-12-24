@@ -183,6 +183,20 @@ export function rowMeta(row: PersonRow): string {
   return parts.join(" · ");
 }
 
+/**
+ * The role under the name on a person's page: theirs at the open site, or
+ * where they work when they have none there. Ended access, an invite and a
+ * link that ran out are said by the page itself.
+ */
+export function pageMeta(
+  person: PersonRow | PersonDetail,
+  siteId: string,
+): string {
+  if (!("sites" in person)) return rowMeta({ ...person, access: "active" });
+  const roles = person.sites.find((site) => site.id === siteId)?.roles ?? [];
+  return rowMeta({ ...person, roles, access: "active" }) || placeLine(person);
+}
+
 export function filterPeople(
   rows: readonly PersonRow[],
   query: string,

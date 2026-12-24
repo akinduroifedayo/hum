@@ -30,6 +30,7 @@ Hum is an open-source CMMS (maintenance management) for plant maintenance teams,
 
 ## Testing
 
+- Prove a change a person could notice on a running Hum, with [verify-hum](.agents/skills/verify-hum/SKILL.md). If the change puts one of its guides out of date, fix the guide in the same PR. Run `/maintain-verification-skill` at the end of each milestone.
 - Prefer `node:test` with behavior assertions, in each app's `test/` folder.
 - Without `DATABASE_URL`, database tests start a throwaway cluster (needs `initdb` and `pg_ctl`; the test role needs `CREATEDB` and `CREATEROLE`). On macOS, if `initdb` fails with "could not create shared memory segment", stop leftover `postgres -D …/hum-pg-*/data` processes you started with `pg_ctl -D <dir> -m immediate stop`.
 
