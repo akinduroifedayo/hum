@@ -197,7 +197,7 @@ function shown(html: string, className: string): string[] {
       if (tag.includes("sr-only")) hidden = depth;
     } else if (!hidden) {
       if (depth === 1) parts.push(text ?? "");
-      else parts[parts.length - 1] += text;
+      else parts.push((parts.pop() ?? "") + (text ?? ""));
     }
   }
   return parts;
@@ -212,7 +212,8 @@ describe("register rows", () => {
     const row = pmList().match(
       /<button[^>]*class="pm-row-open"[\s\S]*?<\/button>/,
     )?.[0];
-    assert.ok(row?.includes(`<span class="pm-row-title">${pm.title}</span>`));
+    assert.ok(row);
+    assert.ok(row.includes(`<span class="pm-row-title">${pm.title}</span>`));
     assert.doesNotMatch(row, /aria-label=/);
   });
 
