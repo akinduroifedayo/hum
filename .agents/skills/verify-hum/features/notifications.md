@@ -8,7 +8,7 @@ Read the feed, filter it, open the record behind an entry, mark entries read, an
 
 ## How to get to it (user POV)
 
-Web: `Notifications` in the sidebar opens a panel. `Open full list` and `Settings` are inside it. Ada sets site defaults in `Manage` → `Notifications`. iPhone and Pixel: the `Inbox` tab, and the site sheet → `Settings`.
+Web: `Notifications` in the sidebar opens a panel. `Open full list` and `Settings` are inside it. Ada sets site defaults in `Manage` → `Notifications`. iPhone and Pixel: `Inbox`, on the tab bar or under `More`, and the site sheet → `Settings`.
 
 ## Driving it with the browser and native controls
 
