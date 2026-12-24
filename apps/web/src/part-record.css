@@ -293,10 +293,12 @@
   border-radius: 0 0 9px 9px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
+  scroll-margin-block: 4px;
 }
+/* Drawn round the box: inside it, the bins that stay would cover it. */
 .part-record .part-bins-scroll:focus-visible {
   outline: 2px solid var(--focus-ring);
-  outline-offset: -3px;
+  outline-offset: 0;
 }
 .part-record .part-bins {
   width: 100%;
