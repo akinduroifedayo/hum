@@ -222,7 +222,7 @@ export function PrintLabels({
       onClick={closePrint}
       disabled={preparing}
     >
-      <Icon id="close" size={18} />
+      <Icon id="close" size={16} />
     </button>
   );
 
@@ -235,6 +235,7 @@ export function PrintLabels({
       ) : null}
       {banner ? (
         <div className="lst-banner" role="alert">
+          <Icon id="alert" size={16} />
           <p>{banner}</p>
           {retry && canPrint ? (
             <button
@@ -312,7 +313,11 @@ export function PrintLabels({
           <div className="lst-modal-settings">
             <RadioGroup
               aria-labelledby={`${titleId}-size-name`}
-              label={<span id={`${titleId}-size-name`}>{words.size}</span>}
+              label={
+                <span id={`${titleId}-size-name`} className="lst-section">
+                  {words.size}
+                </span>
+              }
               name={`${titleId}-size`}
               value={state.options.size}
               onChange={(size) => setSize(size as LabelSize)}
@@ -649,7 +654,7 @@ export function PrintLabels({
         <div className="lst-rail-foot">
           <p className="lst-total">
             <span>{words.batchTotal}</span>
-            <span className="lst-mono">
+            <span className="lst-total-count">
               {words.total(summary.labels, summary.pages)}
             </span>
           </p>

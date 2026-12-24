@@ -28,13 +28,13 @@
 }
 .lst-muted {
   margin: 0;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 .lst-link {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--text-primary);
+  color: var(--link-fg);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
@@ -64,17 +64,23 @@
 }
 .lst-banner {
   display: grid;
-  gap: var(--space-unit);
-  padding: var(--space-sm);
-  border-radius: var(--radius-md);
-  background: var(--bg-tray);
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: var(--space-sm);
+}
+.lst-banner > svg {
+  margin-top: 2px;
+  color: var(--signal-redline-text);
+}
+.lst-banner .hum-btn {
+  grid-column: 2;
+  justify-self: start;
 }
 .lst-banner p {
   margin: 0;
 }
 .lst-empty {
   display: grid;
-  gap: var(--space-unit);
+  gap: var(--space-sm);
   justify-items: start;
 }
 .lst-empty p {
@@ -87,8 +93,6 @@
   max-width: 472px;
   min-height: 200px;
   margin: auto;
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--radius-md);
 }
 
 /* Batch studio: picker, print bed and settings rail over the work area. */
@@ -115,9 +119,11 @@
   grid-area: head;
   display: flex;
   align-items: center;
+  box-sizing: border-box;
   gap: var(--space-md);
   min-width: 0;
-  padding: var(--space-md) var(--space-2xl);
+  min-height: 48px;
+  padding: 0 var(--space-lg) 0 var(--space-2xl);
   border-bottom: 1px solid var(--border-hairline);
 }
 .lst-crumb {
@@ -145,14 +151,14 @@
   gap: var(--space-md);
   margin: 0;
   color: var(--text-secondary);
-  font-family: var(--font-mono);
+  font: 400 12.5px / 18px var(--font-sans);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .lst-bar {
   width: 1px;
   height: 14px;
-  background: var(--border-strong);
+  background: var(--border-control);
 }
 .lst-picker-trigger,
 .lst-dim {
@@ -165,15 +171,22 @@
   flex-direction: column;
   gap: var(--space-md);
   min-height: 0;
-  padding: var(--space-lg);
+  padding: 0 var(--space-lg);
   border-right: 1px solid var(--border-hairline);
-  background: var(--bg-tray);
+  background: var(--bg-sheet);
 }
+/* The picker's name stands level with the studio's header, on its line. */
 .lst-picker-head {
   display: flex;
-  align-items: baseline;
+  box-sizing: border-box;
+  flex: none;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-sm);
+  min-height: 48px;
+  margin-inline: calc(-1 * var(--space-lg));
+  padding-inline: var(--space-lg);
+  border-bottom: 1px solid var(--border-hairline);
 }
 .lst-picker-head h3 {
   font:
@@ -182,6 +195,7 @@
 }
 .lst-picker-head .lst-mono {
   color: var(--text-secondary);
+  font-size: 12px;
 }
 .lst-segments {
   display: flex;
@@ -210,22 +224,33 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 6px;
   min-height: 0;
-  margin: 0;
+  margin: 0 calc(-1 * var(--space-lg));
   padding: 0;
   overflow-y: auto;
+  border-top: 1px solid var(--border-hairline);
   list-style: none;
 }
 .lst-row {
   display: flex;
+  box-sizing: border-box;
   flex: none;
   align-items: center;
   gap: var(--space-sm);
-  padding: var(--space-sm) var(--space-md);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
-  background: var(--bg-sheet);
+  min-height: 44px;
+  padding: var(--space-sm) var(--space-lg);
+  border-bottom: 1px solid var(--border-hairline);
+}
+@media (hover: hover) and (pointer: fine) {
+  .lst-row:has(.lst-row-pick:hover) {
+    background: var(--bg-elevated);
+  }
+}
+.lst-row:has(.lst-row-pick:active) {
+  background: var(--bg-tray);
+}
+.lst-row.is-chosen {
+  background: var(--signal-focus-bg);
 }
 .lst-row-pick {
   flex: 1;
@@ -233,17 +258,20 @@
 }
 .lst-row-text {
   display: grid;
-  gap: 2px;
   min-width: 0;
+}
+.lst-row-text .lst-mono {
+  font-size: 12px;
+  line-height: 18px;
 }
 .lst-row-name {
   display: flex;
   align-items: start;
   gap: var(--space-unit);
   min-width: 0;
-  font-size: 15px;
-  font-weight: 500;
-  line-height: 20px;
+  font:
+    var(--type-row-title-weight) var(--type-row-title-size) /
+    var(--type-row-title-line-height) var(--type-row-title-family);
 }
 .lst-row-name svg {
   flex: none;
@@ -258,8 +286,12 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  box-sizing: border-box;
+  flex: none;
   gap: var(--space-sm);
-  padding-top: var(--space-md);
+  min-height: 48px;
+  margin: calc(-1 * var(--space-md)) calc(-1 * var(--space-lg)) 0;
+  padding: var(--space-sm) var(--space-lg);
   border-top: 1px solid var(--border-hairline);
   color: var(--text-secondary);
 }
@@ -297,24 +329,13 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The Switch part's row is 44px tall, so the box pads only its sides. */
-.lst-picker .lst-switch {
-  padding: 0 var(--space-md);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
-  background: var(--bg-sheet);
-}
-
-/* The bed sits a hairline darker than the tray so white paper reads. */
 .lst-bed {
   grid-area: bed;
   display: flex;
   min-height: 0;
   padding: var(--space-3xl) var(--space-2xl);
   overflow-y: auto;
-  background:
-    linear-gradient(var(--border-hairline), var(--border-hairline)),
-    var(--bg-tray);
+  background: var(--bg-ground);
 }
 .lst-paper {
   display: grid;
@@ -339,10 +360,8 @@
   justify-content: space-between;
   gap: var(--space-md);
   color: var(--text-secondary);
-  font-family: var(--font-mono);
-  font-size: var(--type-meta-size);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font: 400 12.5px / 18px var(--font-sans);
+  font-variant-numeric: tabular-nums;
 }
 .lst-paper-head > span:last-child {
   flex: none;
@@ -366,8 +385,9 @@
   border-left: 1px solid var(--border-hairline);
 }
 .lst-section {
+  margin: 0;
   color: var(--text-primary);
-  font: 600 14px / 20px var(--type-body-family);
+  font: 600 14px / 20px var(--font-sans);
 }
 .lst-measure {
   display: block;
@@ -379,9 +399,6 @@
   padding-top: var(--space-lg);
   border-top: 1px solid var(--border-hairline);
 }
-.lst-group .lst-section {
-  margin: 0;
-}
 .lst-rail-foot {
   display: grid;
   gap: var(--space-sm);
@@ -391,13 +408,14 @@
 }
 .lst-total {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: var(--space-sm);
+  gap: 0 var(--space-sm);
   margin: 0 0 var(--space-unit);
   color: var(--text-secondary);
-  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
-.lst-total .lst-mono {
+.lst-total-count {
   color: var(--text-primary);
   font-weight: 600;
 }
@@ -441,6 +459,19 @@
   }
 }
 
+/* No room for one line here: the sheet's facts take the bar's second line. */
+@media (max-width: 1023px) {
+  .lst-head {
+    flex-wrap: wrap;
+    row-gap: var(--space-sm);
+    padding-block: var(--space-sm);
+  }
+  .lst-head-meta {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
+
 @media (max-width: 640px) {
   .lst-studio[open] {
     grid-template-columns: minmax(0, 1fr);
@@ -452,12 +483,13 @@
       "rail";
     overflow-y: auto;
   }
+  /* The rows scroll here, and a set height would cut the bar's lines. */
   .lst-head {
-    flex-wrap: wrap;
-    row-gap: var(--space-sm);
+    min-height: auto;
   }
+  /* The title's line keeps room for the close button and the gap before it. */
   .lst-crumb {
-    flex-basis: calc(100% - 44px);
+    flex-basis: calc(100% - 44px - var(--space-md));
     order: 1;
   }
   .lst-head .lst-icon-btn {
@@ -468,6 +500,7 @@
   }
   .lst-head-meta {
     order: 4;
+    flex-basis: auto;
     margin-left: auto;
   }
   .lst-studio.is-picking .lst-picker {
@@ -517,11 +550,21 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-md);
-  padding: var(--space-lg) var(--space-xl);
+  padding: var(--space-xl) var(--space-xl) var(--space-lg);
   border-bottom: 1px solid var(--border-hairline);
 }
+.lst-modal-head > div {
+  min-width: 0;
+}
+.lst-modal-head .lst-icon-btn {
+  width: 28px;
+  height: 28px;
+  border-color: transparent;
+  border-radius: var(--radius-sm);
+}
 .lst-sub {
-  margin: 0;
+  margin: var(--space-unit) 0 0;
+  overflow-wrap: anywhere;
   color: var(--text-secondary);
 }
 .lst-modal-body {
@@ -537,8 +580,8 @@
   align-self: start;
   place-items: center;
   padding: var(--space-lg);
-  border-radius: var(--radius-lg);
-  background: var(--bg-tray);
+  border-radius: var(--radius-md);
+  background: var(--bg-ground);
 }
 .lst-modal-settings {
   display: grid;
@@ -551,17 +594,23 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-sm);
+  min-height: 32px;
 }
 .lst-note {
   margin: 0;
+  overflow-wrap: anywhere;
   color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
 }
 .lst-modal-foot {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
   gap: var(--space-sm);
-  padding: var(--space-md) var(--space-xl);
+  padding: 14px var(--space-xl);
   border-top: 1px solid var(--border-hairline);
+  background: var(--bg-elevated);
 }
 .lst-modal-foot .hum-btn {
   white-space: nowrap;

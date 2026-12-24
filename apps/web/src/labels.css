@@ -19,7 +19,7 @@
   display: block;
   width: 100%;
   height: auto;
-  box-shadow: var(--shadow-float);
+  box-shadow: 0 0 0 1px var(--border-hairline);
 }
 .lbl-page.is-small {
   max-width: 360px;
