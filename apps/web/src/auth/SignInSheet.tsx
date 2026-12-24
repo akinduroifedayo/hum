@@ -212,7 +212,7 @@ export function ForgotSheet({
   return (
     <>
       <section className="auth-sheet" aria-labelledby={titleId}>
-        <div className="auth-tile" aria-hidden="true">
+        <div className="auth-mark" aria-hidden="true">
           <Icon id="key" size={20} />
         </div>
         <header className="auth-head">

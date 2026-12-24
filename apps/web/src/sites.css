@@ -33,27 +33,18 @@
 /* The current or last-opened site: the obsidian code tile in both themes
   ; dark adds the strong hairline so it holds on the sheet. */
 .site-tile.is-strong,
-.switcher-row.is-current .site-tile,
-.choose-row.is-last .site-tile {
+.switcher-row.is-current .site-tile {
   background: var(--bg-inverse);
   border-color: var(--bg-inverse);
   color: var(--text-on-fill);
 }
 [data-theme="dark"]
-  :is(
-    .site-tile.is-strong,
-    .switcher-row.is-current .site-tile,
-    .choose-row.is-last .site-tile
-  ) {
+  :is(.site-tile.is-strong, .switcher-row.is-current .site-tile) {
   border-color: var(--border-strong);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"])
-    :is(
-      .site-tile.is-strong,
-      .switcher-row.is-current .site-tile,
-      .choose-row.is-last .site-tile
-    ) {
+    :is(.site-tile.is-strong, .switcher-row.is-current .site-tile) {
     border-color: var(--border-strong);
   }
 }
@@ -707,26 +698,44 @@
   max-width: 440px;
   gap: var(--space-xl);
 }
-/* Rows on the sheet, no box: the last-opened site is told by its
-   obsidian tile, its meta line and first focus, never a tint. */
+.is-choose > .record-search {
+  width: 100%;
+}
+/* One outlined group with a line between the sites. The codes share a column as
+   wide as the longest. The last-opened site is told by its role line and first
+   focus, never a tint. */
 .choose-list {
   display: grid;
-  gap: 2px;
+  grid-template-columns: fit-content(40%) minmax(0, 1fr) 16px;
+  column-gap: var(--space-md);
   margin: 0;
   padding: 0;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  overflow: clip;
   list-style: none;
+}
+.choose-list:empty {
+  display: none;
+}
+.choose-list > li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+.choose-list > li + li {
+  border-top: 1px solid var(--border-hairline);
 }
 .choose-row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) 16px;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: var(--space-md);
   width: 100%;
   min-height: 56px;
   box-sizing: border-box;
-  padding: var(--space-sm) 10px;
+  padding: var(--space-sm) var(--space-md);
   border: 0;
-  border-radius: var(--radius-md);
   background: transparent;
   color: var(--text-primary);
   font: inherit;
@@ -738,26 +747,35 @@
     background: var(--sites-row-tint);
   }
 }
+.choose-row:active {
+  background: var(--bg-tray);
+}
 .auth-sheet .choose-row:focus-visible {
   outline-offset: calc(-1 * var(--focus-width));
   box-shadow: none;
   outline: var(--focus-width) solid var(--focus-ring);
 }
-.choose-row .choose-text .site-name {
-  font-weight: 600;
-}
 .choose-row > .shell-icon {
   color: var(--text-muted);
+}
+.choose-code {
+  color: var(--text-secondary);
+  font: 500 12px / 18px var(--font-mono);
 }
 .choose-text {
   display: grid;
   gap: 2px;
   min-width: 0;
-  line-height: 18px;
+}
+.choose-name {
+  font-size: var(--type-row-title-size);
+  font-weight: var(--type-row-title-weight);
+  line-height: var(--type-row-title-line-height);
 }
 .choose-role {
-  color: var(--text-muted);
-  font-size: 12px;
+  color: var(--text-secondary);
+  font-size: var(--type-meta-size);
+  line-height: 18px;
 }
 
 .site-form-close {

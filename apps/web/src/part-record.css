@@ -1,0 +1,971 @@
+/* The part record (#1356, DESIGN.md "Record pages"): the head and tabs sit on
+   the ground, every part of it is one white panel. */
+.part-record {
+  --record-inset: 24px;
+  --record-pad: 16px;
+  --record-head: 48px;
+  --record-row: 56px;
+}
+
+/* Head */
+.part-record .parts-detail-back,
+.part-record .parts-origin-back {
+  margin: 0;
+  padding: 12px var(--record-inset) 0;
+}
+.part-record .parts-detail-head {
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px var(--record-inset) 12px;
+  border-block-end: 1px solid var(--header-rule);
+}
+.part-record .parts-detail-title-group {
+  flex: 1 1 min(320px, 100%);
+  gap: 2px;
+}
+.part-record .parts-detail-title-group h2 {
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 32px;
+  letter-spacing: -0.022em;
+  text-wrap: pretty;
+}
+.part-record .part-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 14px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+.part-record .part-facts > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.part-record .part-facts > .parts-stock-id {
+  font-size: 12px;
+}
+.part-record .parts-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+.part-record .part-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 12px var(--record-inset) 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+.part-record .part-note > .shell-icon {
+  flex: none;
+  color: var(--signal-amber-text);
+}
+
+/* Tabs, with the part's transfers at the end of their row. */
+.part-record .parts-detail-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 16px;
+  padding-inline: var(--record-inset);
+}
+.part-record .stock-transfer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.part-record .stock-transfer:empty {
+  display: none;
+}
+.part-record .stock-transfer > .hum-btn {
+  min-height: var(--height-btn-secondary);
+  margin-block: 6px;
+}
+.part-record .stock-transfer > p {
+  margin: 6px 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+.part-record .parts-detail-nav[data-history] > .stock-transfer {
+  flex: 1 0 100%;
+  margin-block-start: 16px;
+}
+.part-record .parts-detail-nav[data-history] > .stock-transfer > p:first-child {
+  margin-block-start: 14px;
+}
+.part-record .parts-detail-nav[data-history] > .stock-transfer > h3 {
+  flex: 1 0 100%;
+  margin-block-end: 4px;
+}
+
+/* Body */
+.part-record .parts-detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px var(--record-inset) 32px;
+}
+
+/* Panels */
+.part-record
+  :is(
+    .part-panel,
+    .serial-spares,
+    .part-issues,
+    .part-vendors,
+    .part-usage-fields,
+    :where(.parts-detail-nav[data-history]) > .stock-transfer
+  ) {
+  box-sizing: border-box;
+  min-width: 0;
+  margin-inline: 0;
+  padding: 0 var(--record-pad) var(--record-pad);
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+  background: var(--bg-sheet);
+}
+.part-record
+  :is(
+    .part-panel-head,
+    .serial-spares > h3,
+    .part-issues > h3,
+    .part-vendors > .parts-bins-head,
+    .doc-section-head,
+    .stock-transfer > h3
+  ) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  box-sizing: border-box;
+  min-height: var(--record-head);
+  margin: 0 calc(-1 * var(--record-pad)) 12px;
+  padding: 7px var(--record-pad);
+  border-block-end: 1px solid var(--border-hairline);
+}
+.part-record
+  :is(
+    .part-panel-head h3,
+    .serial-spares > h3,
+    .part-issues > h3,
+    .part-vendors > .parts-bins-head h3,
+    .doc-section-head h2,
+    .stock-transfer > h3
+  ) {
+  color: var(--text-primary);
+  font: 600 14px / 20px var(--font-sans);
+  letter-spacing: -0.006em;
+  text-transform: none;
+}
+.part-record
+  :is(.part-panel-head h3, .parts-bins-head h3, .doc-section-head h2) {
+  max-width: 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.part-record .part-panel-head .row-quantity {
+  margin-inline-start: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--text-secondary);
+  font: 400 13px / 18px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.part-record
+  :is(.part-panel-head, .parts-bins-head)
+  > :is(.hum-btn, .quick-trigger) {
+  margin-inline-start: auto;
+}
+.part-record .part-panel-head > .quick-trigger {
+  gap: 6px;
+  padding: 5px 8px;
+  color: var(--text-secondary);
+  font: 500 13px / 18px var(--font-sans);
+}
+/* One quiet line where a panel has nothing to list, or could not read it. */
+.part-record
+  :is(.serial-spares, .part-issues, .part-vendors, .opening-balance-activity)
+  > :is(p, [role="status"]),
+.part-record .opening-balance-status,
+.part-record .doc-empty {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+.part-record .part-panel-empty h4 {
+  margin: 0;
+  font: 500 13px / 20px var(--font-sans);
+}
+.part-record .part-panel-empty p {
+  margin: 0 0 12px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+/* Figures: one panel split by lines, four across, then two, then one. */
+.part-record .part-figures {
+  container-type: inline-size;
+}
+.part-record .part-panel-head + .part-figures {
+  margin: -12px calc(-1 * var(--record-pad)) calc(-1 * var(--record-pad));
+}
+.part-record .part-panel.part-figures {
+  padding: 0;
+}
+.part-record .part-figures > dl {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  border-radius: 0 0 9px 9px;
+  overflow: hidden;
+  background: var(--border-hairline);
+}
+.part-record .part-panel.part-figures > dl {
+  grid-template-columns: minmax(0, 1fr);
+  border-radius: 9px;
+}
+.part-record .part-figures > dl > div {
+  min-width: 0;
+  padding: 12px var(--record-pad) 14px;
+  background: var(--bg-sheet);
+}
+.part-record .part-figures dt {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.part-record .part-figures dd {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 24px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 32px;
+  letter-spacing: -0.022em;
+  overflow-wrap: anywhere;
+}
+.part-record .part-figures dd > span {
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.part-record .part-figures [data-short] dd {
+  color: var(--signal-amber-text);
+}
+@container (width >= 320px) {
+  .part-record .part-figures > dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (width >= 480px) {
+  .part-record .part-panel.part-figures > dl {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (width >= 640px) {
+  .part-record .part-figures > dl {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* Storerooms and bins: the bin stays while the figures scroll under it. */
+.part-record .part-bins-scroll {
+  container-type: inline-size;
+  margin: -12px calc(-1 * var(--record-pad)) calc(-1 * var(--record-pad));
+  border-radius: 0 0 9px 9px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-margin-block: 4px;
+}
+/* Drawn round the box: inside it, the bins that stay would cover it. */
+.part-record .part-bins-scroll:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 0;
+}
+.part-record .part-bins {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+.part-record .part-bins :is(th, td) {
+  box-sizing: border-box;
+  height: 40px;
+  padding: 4px 12px;
+  border-block-end: 1px solid var(--border-hairline);
+  background: var(--bg-sheet);
+  color: var(--text-primary);
+  font-weight: 400;
+  text-align: start;
+  white-space: nowrap;
+}
+.part-record .part-bins tbody:last-child > tr:last-child > * {
+  border-block-end: 0;
+}
+.part-record .part-bins thead th {
+  height: 32px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 18px;
+}
+.part-record .part-bins .is-num {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+.part-record .part-bins tr > :first-child {
+  padding-inline-start: var(--record-pad);
+}
+.part-record .part-bins tr > :last-child {
+  padding-inline-end: var(--record-pad);
+}
+.part-record .part-bins tr > th:first-child {
+  position: sticky;
+  z-index: 1;
+  inset-inline-start: 0;
+}
+.part-record .part-bins-scroll[tabindex] tr > th:first-child {
+  border-inline-end: 1px solid var(--border-hairline);
+}
+/* A long label takes more lines before it takes the figures' room. */
+.part-record .part-bins :is(th, td) > span {
+  display: block;
+  width: max-content;
+  max-width: 40cqi;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.part-record .part-bins td > span {
+  max-width: max(30cqi, 140px);
+}
+.part-record .part-bins tbody th[scope="row"] {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.part-record .part-bins td:nth-child(2):not(.is-num) {
+  color: var(--text-secondary);
+}
+.part-record .part-bins .part-room > * {
+  background: var(--bg-ground);
+  font-weight: 600;
+}
+.part-record .part-bins [data-short] {
+  color: var(--signal-amber-text);
+}
+.part-record .part-bins td[colspan] {
+  height: auto;
+  padding-block: 8px;
+  white-space: normal;
+}
+/* On a phone the first figure shows beside the bin before any scrolling. */
+@container (width < 480px) {
+  .part-record .part-bins :is(th, td) {
+    padding-inline: 8px;
+  }
+}
+/* Its facts and buttons stay in the panel while the row scrolls. */
+.part-record .part-targets {
+  position: sticky;
+  inset-inline-start: var(--record-pad);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 20px;
+  box-sizing: border-box;
+  width: calc(100cqi - 2 * var(--record-pad));
+  color: var(--text-secondary);
+}
+.part-record .part-targets > strong {
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.part-record .part-targets > dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  margin: 0;
+}
+.part-record .part-targets dt {
+  font-size: 12.5px;
+}
+.part-record .part-targets dd {
+  margin: 0 14px 0 0;
+  color: var(--text-primary);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.part-record .part-targets > .hum-btn {
+  margin-inline-start: auto;
+}
+.part-record .part-targets > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.part-record .part-targets > div:has(> p) {
+  flex-basis: 100%;
+}
+.part-record .part-targets > div > p {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+/* Serialised spares */
+.part-record .serial-spare-row {
+  box-sizing: border-box;
+  width: calc(100% + 2 * var(--record-pad));
+  min-height: var(--record-row);
+  margin-inline: calc(-1 * var(--record-pad));
+  padding: 8px var(--record-pad);
+  font-size: 14px;
+  line-height: 20px;
+}
+.part-record .serial-spares > h3:has(+ .serial-spare-row) {
+  margin-block-end: 0;
+}
+.part-record .serial-spare-row:last-child {
+  margin-block-end: calc(-1 * var(--record-pad));
+  border-end-start-radius: 9px;
+  border-end-end-radius: 9px;
+}
+.part-record .serial-spare-row strong {
+  font-weight: 500;
+}
+.part-record .serial-spare-row small,
+.part-record .serial-spare-row > span:last-child {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.part-record .serial-spare-row:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -3px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .part-record .serial-spare-row:hover {
+    background: var(--bg-elevated);
+  }
+}
+
+/* Parts used */
+.part-record .part-issues {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 12px;
+  margin-block: 0;
+}
+.part-record .part-issues > * {
+  grid-column: 1 / -1;
+}
+.part-record .part-issues > h3 {
+  grid-row: 1;
+}
+.part-record .part-issues > .hum-btn {
+  grid-area: 1 / 2;
+  align-self: start;
+  margin-block-start: 8px;
+}
+.part-record .part-issues > .part-issue-count {
+  margin-block-end: 8px;
+  color: var(--signal-amber-text);
+}
+.part-record .part-issues > .part-issue-list {
+  gap: 0;
+  margin: -12px calc(-1 * var(--record-pad)) calc(-1 * var(--record-pad));
+}
+.part-record .part-issues > .part-issue-count + .part-issue-list,
+.part-record .part-issues > .hum-btn ~ .part-issue-count ~ .part-issue-list {
+  margin-block-start: 0;
+}
+.part-record .part-issues > .part-issue-list:not(:last-child) {
+  margin-block-end: 12px;
+}
+.part-record .part-issues > .part-issue-list > li {
+  box-sizing: border-box;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  align-items: center;
+  gap: 0 12px;
+  min-height: var(--record-row);
+  padding: 8px var(--record-pad);
+  font-size: 14px;
+  line-height: 20px;
+}
+.part-record .part-issues > .part-issue-list > li + li {
+  border-block-start: 1px solid var(--border-hairline);
+}
+.part-record .part-issues > .part-issue-list > li > * {
+  grid-column: 1;
+}
+.part-record .part-issues > .part-issue-list > li > .hum-btn {
+  grid-area: 1 / 2 / span 2;
+}
+.part-record .part-issues > .part-issue-list > li > div:has(> .hum-btn) {
+  margin-block-start: 6px;
+}
+.part-record .part-issue-list strong {
+  font-weight: 500;
+}
+.part-record .part-issue-list :is(li > span, div > span) {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.part-record .part-issue-list .wo-mono {
+  color: var(--text-primary);
+  font: 500 14px / 20px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+.part-record .part-issues p > button {
+  min-height: 24px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--link-fg);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.part-record .part-issues p > button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 0;
+}
+
+/* Documents */
+.part-record .doc-section {
+  padding: 0;
+  border: 0;
+}
+.part-record .doc-add {
+  margin-inline-start: auto;
+}
+.part-record .doc-group {
+  margin: 0;
+}
+.part-record .doc-group-title {
+  margin: 0 calc(-1 * var(--record-pad));
+  padding: 6px var(--record-pad);
+  border-block-end: 1px solid var(--border-hairline);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 18px;
+}
+.part-record :is(.doc-group-title > .hum-type-telemetry, .doc-meta) {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  word-spacing: normal;
+}
+.part-record
+  .doc-section-head
+  + :is(.doc-group, .doc-rows, :not(p):has(> .doc-group:first-child)) {
+  margin-block-start: -12px;
+}
+.part-record .doc-rows {
+  margin-inline: calc(-1 * var(--record-pad));
+  border: 0;
+}
+.part-record .doc-group + .doc-group .doc-group-title {
+  border-block-start: 1px solid var(--border-hairline);
+}
+.part-record .doc-row {
+  min-height: var(--record-row);
+  padding: 0 var(--record-pad) 0 0;
+  border: 0;
+}
+.part-record .doc-row + .doc-row {
+  border-block-start: 1px solid var(--border-hairline);
+}
+.part-record .doc-row--skeleton {
+  padding-inline: var(--record-pad);
+}
+.part-record :is(.doc-group, .doc-section > .doc-rows):last-child {
+  margin-block-end: calc(-1 * var(--record-pad));
+}
+.part-record .doc-row-main {
+  min-height: var(--record-row);
+  padding: 8px 0 8px var(--record-pad);
+}
+.part-record .doc-trail {
+  padding: 0;
+}
+.part-record .doc-download {
+  margin-inline: 8px 0;
+}
+.part-record .doc-title {
+  font-size: 14px;
+  line-height: 20px;
+}
+.part-record .doc-meta {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.part-record :is(.doc-trail-button, .doc-download) {
+  height: var(--height-btn-secondary);
+  font-size: 13px;
+  font-weight: 500;
+}
+/* No connection, or a list that did not load: words on the panel, not a
+   second box inside it. */
+.part-record :is(.auth-note.tone-neutral, .doc-error) {
+  gap: 0 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+/* Vendors */
+.part-record .part-vendors-grid {
+  width: calc(100% + 2 * var(--record-pad));
+  margin-inline: calc(-1 * var(--record-pad));
+  font-size: 13px;
+  line-height: 20px;
+}
+.part-record .parts-bins-head + .part-vendors-grid {
+  margin-block-start: -12px;
+}
+.part-record .part-vendors-grid:last-child {
+  margin-block-end: calc(-1 * var(--record-pad));
+}
+.part-record .part-vendors-row {
+  box-sizing: border-box;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: var(--record-row);
+  padding: 6px var(--record-pad);
+}
+.part-record .part-vendors-row :is(th, td) {
+  padding: 0;
+  border: 0;
+}
+.part-record .part-vendors-grid tbody > :last-child {
+  border-block-end: 0;
+}
+.part-record .part-vendors-column-heads {
+  min-height: 32px;
+}
+.part-record .part-vendors-column-heads > th:first-child {
+  text-align: start;
+}
+/* Where the vendor is kept and whether it is the preferred one read as one line. */
+.part-record .part-vendors-muted > span:not(.sr-only) {
+  display: inline;
+}
+.part-record .part-vendors-column-heads th {
+  height: auto;
+  background: var(--bg-sheet);
+  box-shadow: none;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 18px;
+}
+.part-record :is(.part-vendors-muted, .part-vendors-mobile-label) {
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.part-record .part-vendors-number {
+  font-family: var(--font-sans);
+}
+.part-record .part-vendors-pick {
+  min-height: 24px;
+  padding: 0;
+  color: var(--link-fg);
+  font-weight: 500;
+  text-decoration: none;
+}
+.part-record .part-vendors-pick[aria-pressed="true"] {
+  font-weight: 600;
+}
+.part-record .part-vendors-inspected {
+  background: var(--signal-focus-bg);
+}
+.part-record .part-vendors-inspection {
+  gap: 4px;
+  padding: 12px 0 0;
+  border-block-start: 1px solid var(--border-hairline);
+}
+.part-record .part-vendors-inspection > .part-vendors-actions {
+  margin-block-start: 8px;
+}
+
+/* Activity: movements, opening balances and the record's own history. */
+.part-record .part-activity-filter {
+  display: flex;
+}
+.part-record .part-activity-filter > .audit-kind-chip {
+  margin-inline-start: -8px;
+}
+.part-record .opening-balance-activity {
+  gap: 16px;
+}
+.part-record .part-usage-fields {
+  align-items: flex-end;
+  gap: 12px;
+  padding-block-start: var(--record-pad);
+}
+.part-record .part-usage-fields :is(input, select) {
+  box-sizing: border-box;
+  height: 40px;
+}
+.part-record .part-usage-fields > .hum-btn {
+  margin-block-end: 4px;
+}
+.part-record .opening-balance-row > summary {
+  padding: 8px var(--record-pad) 8px calc(var(--record-pad) + 18px);
+  position: relative;
+  list-style: none;
+  font-size: 14px;
+  line-height: 20px;
+}
+.part-record .opening-balance-row > summary::-webkit-details-marker {
+  display: none;
+}
+/* The arrow stands beside the row's lines, so they all start together. */
+.part-record .opening-balance-row > summary::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 14px;
+  inset-inline-start: var(--record-pad);
+  width: 8px;
+  height: 8px;
+  background: var(--text-secondary);
+  clip-path: polygon(10% 0, 90% 50%, 10% 100%);
+}
+.part-record .opening-balance-row[open] > summary::before {
+  clip-path: polygon(0 10%, 100% 10%, 50% 90%);
+}
+.part-record .opening-balance-row > summary strong {
+  font-weight: 500;
+}
+.part-record .opening-balance-row > summary :is(time, strong + span) {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.part-record .opening-balance-row > summary:focus-visible {
+  outline-offset: -3px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .part-record .opening-balance-row > summary:hover {
+    background: var(--bg-elevated);
+  }
+}
+.part-record .opening-balance-detail {
+  gap: 8px;
+  padding: 12px var(--record-pad) 12px calc(var(--record-pad) + 18px);
+  font-size: 13px;
+  line-height: 20px;
+}
+.part-record .opening-balance-detail > div:last-child > :last-child {
+  padding-block-end: 0;
+  border-block-end: 0;
+}
+.part-record .opening-balance-detail :is(h3, h4) {
+  font: 500 13px / 20px var(--font-sans);
+}
+.part-record :is(.opening-balance-amounts dd, .opening-balance-equation) {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.part-record .part-movements {
+  padding: 0;
+  overflow: hidden;
+}
+.part-record .part-movements .opening-balance-row {
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.part-record .part-movements > :is(div, .opening-balance-row) + * {
+  border-block-start: 1px solid var(--border-hairline);
+}
+.part-record .part-movement-line {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.part-record .part-movement-what {
+  display: grid;
+  min-width: 0;
+}
+.part-record .part-movement-quantity {
+  flex: none;
+  max-width: 50%;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+.part-record .part-movement-quantity > span {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+.part-record .part-movement-order {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  margin: -4px 0 8px calc(var(--record-pad) + 14px);
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-secondary);
+  font: 500 12px / 18px var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.part-record button.part-movement-order {
+  color: var(--link-fg);
+  cursor: pointer;
+}
+.part-record .part-movement-order:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 0;
+}
+@media (hover: hover) and (pointer: fine) {
+  .part-record button.part-movement-order:hover {
+    text-decoration: underline;
+  }
+}
+.part-record .part-activity > .audit-activity-head {
+  box-sizing: border-box;
+  min-height: var(--record-head);
+  margin: 0 calc(-1 * var(--record-pad)) 12px;
+  padding-inline: var(--record-pad);
+}
+/* With only the day jump in it, it is a corner of the panel, not a head. */
+.part-record .part-activity > .audit-activity-head:not(:has(.activity-tools)) {
+  justify-content: flex-end;
+  min-height: 0;
+  margin-block-end: -4px;
+  padding-block: 8px 0;
+  border: 0;
+}
+.part-record
+  .part-activity
+  > .audit-activity-head
+  > .activity-jump:first-child {
+  margin-inline-end: -12px;
+}
+.part-record .part-activity > :first-child:not(.audit-activity-head) {
+  margin-block-start: 12px;
+}
+
+/* Nothing chosen, not loaded, or no access: words on the ground. */
+.part-record .part-missing {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  padding: 20px var(--record-inset);
+  font-size: 13px;
+  line-height: 20px;
+}
+.part-record .part-missing h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.part-record .part-missing p {
+  margin: 0;
+  color: var(--text-secondary);
+}
+.part-record .part-missing > .hum-btn {
+  margin-block-start: 10px;
+}
+
+/* Loading: the head and panels, still, where they will be. */
+.part-record .part-skeleton-head {
+  display: grid;
+  gap: 10px;
+  padding: 24px var(--record-inset) 18px;
+  border-block-end: 1px solid var(--header-rule);
+}
+.part-record .part-skeleton-head > .hum-skeleton {
+  width: min(280px, 70%);
+}
+.part-record .part-skeleton-head > .hum-skeleton + .hum-skeleton {
+  width: min(180px, 45%);
+}
+.part-record .part-record-skeleton .part-panel {
+  display: grid;
+  align-content: start;
+  gap: 20px;
+  min-height: 132px;
+  padding-block: 18px;
+}
+.part-record .part-record-skeleton .part-panel + .part-panel {
+  min-height: 220px;
+}
+.part-record .part-record-skeleton .part-panel > .hum-skeleton:first-child {
+  width: 120px;
+}
+
+/* Below 768 the record is one column with 16px sides. */
+@media (width < 768px) {
+  .part-record {
+    --record-inset: 16px;
+  }
+  .part-record .parts-detail-title-group h2 {
+    font-size: 22px;
+    line-height: 28px;
+  }
+}
+@media (pointer: coarse) {
+  .part-record
+    :is(
+      .hum-btn,
+      .quick-trigger,
+      .index-trigger,
+      .part-movement-order,
+      .part-vendors-pick,
+      .part-issues p > button
+    ) {
+    min-height: 44px;
+  }
+  .part-record .stock-transfer > .hum-btn {
+    min-height: 44px;
+  }
+  .part-record .part-issues > h3:has(~ .hum-btn) {
+    min-height: 60px;
+  }
+  .part-record .part-usage-fields :is(input, select) {
+    height: 44px;
+  }
+  .part-record .part-usage-fields > .hum-btn {
+    margin-block-end: 0;
+  }
+  .part-record :is(.doc-trail-button, .doc-download) {
+    height: 44px;
+  }
+}

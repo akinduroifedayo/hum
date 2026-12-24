@@ -46,11 +46,16 @@ export function returnTarget<T extends Returnable>(
   return usable ? opener : fallback();
 }
 
-/** The page's main heading, made focusable by script only. */
+/**
+ * The main heading of the page in front, made focusable by script only. A page
+ * waiting `hidden` under a record opened from it (Parts) can't take focus.
+ */
 export function pageHeading(doc: Document = document): HTMLElement | null {
-  const heading =
-    doc.querySelector<HTMLElement>("main h1") ??
-    doc.querySelector<HTMLElement>("h1");
+  const shown = (headings: string) =>
+    [...doc.querySelectorAll<HTMLElement>(headings)].find(
+      (heading) => !heading.closest("[hidden]"),
+    );
+  const heading = shown("main h1") ?? shown("h1") ?? null;
   if (heading && !heading.hasAttribute("tabindex")) heading.tabIndex = -1;
   return heading;
 }

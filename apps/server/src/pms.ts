@@ -49,6 +49,7 @@ import {
   pmNextCheck,
   pmNextDue,
   pmNoForecast,
+  pmOpenCycle,
   pmOpensAt,
   pmReadingAt,
   pmShownState,
@@ -851,14 +852,16 @@ async function latestVersion(db: Db, pmId: string) {
   return latest;
 }
 
-export async function meterInfoOf(
-  db: Db,
-  pm: Pick<PmRow, "site_id" | "meter_id">,
-  now: Date,
-) {
+type OnMeter = Pick<PmRow, "site_id" | "meter_id">;
+
+async function meterFactsOf(db: Db, pm: OnMeter, now: Date) {
   if (pm.meter_id === null) return null;
   const meter = await meterRow(db, pm.site_id, pm.meter_id);
-  return meter ? (await meterFacts(db, meter, now)).info : null;
+  return meter ? meterFacts(db, meter, now) : null;
+}
+
+export async function meterInfoOf(db: Db, pm: OnMeter, now: Date) {
+  return (await meterFactsOf(db, pm, now))?.info ?? null;
 }
 
 type AuditedPm = PmMeterSide & {
@@ -987,7 +990,7 @@ async function openOrdersOf(db: Db, site: string, pms: string[]) {
 }
 
 async function detail(db: Db, pm: PmRow, now: Date) {
-  const [outcomes, work, latest, aiDrafted, linked, meter, note] =
+  const [outcomes, work, latest, aiDrafted, linked, facts, note] =
     await Promise.all([
       history(db, pm.id),
       db.query<{
@@ -1011,18 +1014,30 @@ async function detail(db: Db, pm: PmRow, now: Date) {
       latestVersion(db, pm.id),
       aiMarksOf(db, pm),
       linkedProcedures(db, pm.id),
-      meterInfoOf(db, pm, now),
+      meterFactsOf(db, pm, now),
       meterNote(db, pm),
     ]);
   const found = work.rows[0];
   const { snapshot, ...version } = latest;
+  const today = localDay(now, pm);
   const route =
     pm.kind === "route" ? await routeView(db, pm, found?.id ?? null) : null;
   let open: Record<string, unknown> | null = null;
   if (found) {
     const { pm_due_reading, pm_tolerance_reading, ...dated } = found;
+    // Settled first, as Complete does: a PM moved to another meter counts
+    // that meter's reading, on the plan the order was raised under.
+    const settled =
+      pm.schedule && settleWith(pm, pm.schedule, facts, today).step.state;
+    const window_days = found.pm_tolerance_days;
     open = {
       ...dated,
+      late:
+        settled?.open?.cycle === found.pm_cycle_index &&
+        pmOpenCycle(settled, {
+          day: today,
+          ...(window_days !== null && { window_days }),
+        }) !== null,
       group_key: found.pm_due_on
         ? pmGroupKey(pm.asset_id ?? pm.location_id, found.pm_due_on)
         : null,
@@ -1030,7 +1045,7 @@ async function detail(db: Db, pm: PmRow, now: Date) {
     };
   }
   return {
-    pm: view(pm, localDay(now, pm), meter),
+    pm: view(pm, today, facts?.info ?? null),
     version,
     instructions: snapshot.instructions,
     linked_procedures: linked,

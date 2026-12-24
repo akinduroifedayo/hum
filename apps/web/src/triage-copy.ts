@@ -15,7 +15,6 @@ export const triageCopy = {
   search: t("web.triage-copy.triageCopy.search"),
   searchLabel: t("web.triage-copy.triageCopy.searchLabel"),
   waiting: (n: number) => t("web.triage-copy.triageCopy.waiting", { n }),
-  oldestFirst: t("web.triage-copy.triageCopy.oldestFirst"),
   footer: (n: number) => t("web.triage-copy.triageCopy.footer", { n }),
   suggestedFooter: (n: number) =>
     t("web.triage-copy.triageCopy.suggestedFooter", { n }),
@@ -43,8 +42,6 @@ export const triageCopy = {
     t("web.triage-copy.triageCopy.openWork", { code }),
   emptyTitle: t("web.triage-copy.triageCopy.emptyTitle"),
   emptyBody: t("web.triage-copy.triageCopy.emptyBody"),
-  decidedToday: (n: number) =>
-    t("web.triage-copy.triageCopy.decidedToday", { n }),
   decidedLine: (a: number, m: number, r: number) =>
     t("web.triage-copy.triageCopy.decidedLine", { a, m, r }),
   noMatches: (q: string) => t("web.triage-copy.triageCopy.noMatches", { q }),
@@ -65,8 +62,6 @@ export const triageCopy = {
   } satisfies Record<RequestState, string>,
   waitingSince: (at: string, ago: string) =>
     t("web.triage-copy.triageCopy.waitingSince", { at, ago }),
-  fromLabel: t("web.triage-copy.triageCopy.fromLabel"),
-  fromPerson: t("web.triage-copy.triageCopy.signedIn"),
   requesterSees: t("web.triage-copy.triageCopy.requesterSees"),
   photo: (n: number) => t("web.triage-copy.triageCopy.photo", { n }),
   openPhoto: (n: number) => t("web.triage-copy.triageCopy.openPhoto", { n }),
@@ -75,7 +70,6 @@ export const triageCopy = {
   approve: t("web.triage-copy.triageCopy.approve"),
   merge: t("web.triage-copy.triageCopy.merge"),
   reject: t("web.triage-copy.triageCopy.reject"),
-  keyHint: (key: string) => t("web.triage-copy.triageCopy.keyHint", { key }),
   cancel: t("web.triage-copy.triageCopy.cancel"),
 
   approveTitle: t("web.triage-copy.triageCopy.approveTitle"),
@@ -139,6 +133,7 @@ export const triageCopy = {
     rejected: () => t("web.triage-copy.triageCopy.decidedWhat.rejected"),
   },
   decidedNote: t("web.triage-copy.triageCopy.decidedNote"),
+  youTyped: t("web.triage-copy.triageCopy.youTyped"),
   nextRequest: t("web.triage-copy.triageCopy.nextRequest"),
 
   noConnection: t("web.triage-copy.triageCopy.noConnection"),

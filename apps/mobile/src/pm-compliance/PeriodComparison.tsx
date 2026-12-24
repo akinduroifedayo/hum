@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type PmComplianceAnswer,
   type PmComplianceComparison,
@@ -12,34 +13,47 @@ import {
 import { spacing } from "@hum/tokens";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import Svg, { Circle, Path } from "react-native-svg";
 import { InfoRow, Section } from "../asset-types/ui";
-import { HumText, useShell } from "../shell/ui";
+import { LineChart } from "../charts/LineChart";
 import {
   comparisonChangeText,
   comparisonCopy,
   comparisonCountsText,
 } from "./comparison-copy.ts";
-import { datesText, rateText } from "./copy.ts";
-import { trendMarks } from "./trend-marks.ts";
+import { datesText, dayText, rateText } from "./copy.ts";
+import { periodDates, soFar } from "./history-copy.ts";
+import { PeriodFigures } from "./PeriodFigures";
 
 type Open = (period: PmCompliancePeriod) => void;
 
 export function PeriodComparison({
   value,
   comparison,
+  target,
   onOpen,
 }: {
   value: Pick<PmComplianceAnswer, "range" | "site">;
   comparison: PmComplianceComparison;
+  /** The whole site's, or null when it has none or this is part of it. */
+  target: number | null;
   onOpen: Open;
 }) {
   const rows = pmComplianceTrend(comparison);
   const pair = pmCompliancePeriodPair(value, comparison);
   const both = ["current", "previous"] as const;
+  const [picked, pick] = useState(rows.length - 1);
   return (
     <>
       <Section title={comparisonCopy.title} foot={comparisonCopy.basis}>
+        {pmComplianceTrendDraws(rows) ? (
+          <TrendLines
+            rows={rows}
+            today={value.range.today}
+            target={target}
+            picked={picked}
+            onPick={pick}
+          />
+        ) : null}
         {both.map((series) => {
           const { left_out, ...point } = pair[series];
           const { from, to } = point.period;
@@ -59,26 +73,16 @@ export function PeriodComparison({
             pmComplianceChange(value.site, comparison),
           )}
         />
-        {pmComplianceTrendDraws(rows) ? <TrendLines rows={rows} /> : null}
       </Section>
       {rows.length > 1
         ? both.map((series) => (
-            <Section
-              key={series}
-              foldable
-              title={comparisonCopy.byDate[series]}
-            >
-              {rows
-                .map((row) => row[series])
-                .map((point) => (
-                  <PointRow
-                    key={point.period.from}
-                    label={datesText(point.period.from, point.period.to)}
-                    detail={comparisonCountsText(point)}
-                    point={point}
-                    onOpen={onOpen}
-                  />
-                ))}
+            <Section key={series} title={comparisonCopy.byDate[series]}>
+              <TrendFigures
+                points={rows.map((row) => row[series])}
+                today={value.range.today}
+                picked={picked}
+                onOpen={onOpen}
+              />
             </Section>
           ))
         : null}
@@ -109,107 +113,107 @@ function PointRow({
   );
 }
 
-function TrendLines({ rows }: { rows: PmComplianceTrendRow[] }) {
-  const { colors } = useShell();
-  const [width, setWidth] = useState(0);
-  const height = 112;
-  const series = [
-    {
-      name: "previous",
-      color: colors.dataLastPeriod,
-      dash: "5 4",
-    },
-    {
-      name: "current",
-      color: colors.dataSeries1,
-      dash: undefined,
-    },
-  ] as const;
+/** Both periods' rates as two lines, with the whole site's target over them. */
+function TrendLines({
+  rows,
+  today,
+  target,
+  picked,
+  onPick,
+}: {
+  rows: PmComplianceTrendRow[];
+  /** The site's day. A period that ends on it isn't finished. */
+  today: string;
+  target: number | null;
+  picked: number;
+  onPick: (at: number) => void;
+}) {
+  const end = rows.length - 1;
+  const unfinished = rows[end]?.current.period.to === today;
+  const when = (text: string, at: number) =>
+    unfinished && at === end ? soFar(text) : text;
+  const say = (point: PmComplianceTrendPoint, dates: string) =>
+    [
+      dates,
+      comparisonCountsText(point),
+      ...(point.rate === null ? [] : [rateText(point.rate)]),
+    ].join(" · ");
+  const lastAt = rows.findLastIndex(({ current }) => current.rate !== null);
+  const last = rows[lastAt]?.current.rate ?? null;
   return (
-    <View
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={styles.trend}
-    >
-      <View style={styles.legend}>
-        {[...series].reverse().map(({ name, color, dash }) => (
-          <View key={name} style={styles.key}>
-            <Svg width={20} height={4}>
-              <Path
-                d="M0 2L20 2"
-                stroke={color}
-                strokeWidth={2}
-                strokeDasharray={dash}
-              />
-            </Svg>
-            <HumText type="meta" color={colors.textSecondary}>
-              {comparisonCopy[name]}
-            </HumText>
-          </View>
-        ))}
-      </View>
-      <View style={styles.graph}>
-        <View style={styles.axis}>
-          {[100, 0].map((rate) => (
-            <HumText key={rate} type="meta" color={colors.textSecondary}>
-              {rateText(rate)}
-            </HumText>
-          ))}
-        </View>
-        <View
-          onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
-          style={[styles.plot, { height, borderColor: colors.hairlineStrong }]}
-        >
-          {width > 0 ? (
-            <Svg width={width} height={height} pointerEvents="none">
-              {series.map(({ name, color, dash }) => {
-                const { dots, path } = trendMarks(
-                  rows.map((row) => row[name].rate),
-                  width,
-                  height,
-                  5,
-                );
-                return [
-                  <Path
-                    key={name}
-                    d={path}
-                    fill="none"
-                    stroke={color}
-                    strokeWidth={2}
-                    strokeDasharray={dash}
-                  />,
-                  ...dots.map(({ at, x, y }) => (
-                    <Circle
-                      key={`${name}:${at}`}
-                      cx={x}
-                      cy={y}
-                      r={3}
-                      fill={color}
-                    />
-                  )),
-                ];
-              })}
-            </Svg>
-          ) : null}
-        </View>
-      </View>
+    <View style={styles.chart}>
+      <LineChart
+        label={comparisonCopy.title}
+        names={comparisonCopy}
+        days={rows.map(({ current }, at) =>
+          when(dayText(current.period.from, false), at),
+        )}
+        current={rows.map(({ current }) => current.rate)}
+        previous={rows.map(({ previous }) => previous.rate)}
+        ticks={[100, 50, 0]}
+        tickText={rateText}
+        level={
+          target === null
+            ? null
+            : {
+                kind: "target",
+                at: target,
+                name: t("mobile.charts.target", { value: rateText(target) }),
+              }
+        }
+        last={last === null ? null : when(rateText(last), lastAt)}
+        unfinished={unfinished}
+        picked={picked}
+        onPick={onPick}
+        sayAt={(at) => {
+          const row = rows[at];
+          if (!row) return [];
+          return [
+            say(row.current, when(periodDates(row.current.period), at)),
+            `${comparisonCopy.previous} · ${say(row.previous, periodDates(row.previous.period))}`,
+          ];
+        }}
+        steps={{
+          earlier: t("mobile.reportsOverview.earlier"),
+          later: t("mobile.reportsOverview.later"),
+        }}
+      />
+    </View>
+  );
+}
+
+/** One period's exact figures by date. */
+function TrendFigures({
+  points,
+  today,
+  picked,
+  onOpen,
+}: {
+  points: readonly PmComplianceTrendPoint[];
+  today: string;
+  picked: number;
+  onOpen: (period: PmCompliancePeriod) => void;
+}) {
+  return (
+    <View style={styles.figures}>
+      <PeriodFigures
+        rows={points.map((point) => {
+          const dates = periodDates(point.period);
+          return {
+            period: point.period,
+            date: point.period.to === today ? soFar(dates) : dates,
+            rate: point.rate,
+            none: comparisonCountsText(point),
+          };
+        })}
+        chosen={points[picked]?.period.from}
+        open={onOpen}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  trend: {
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-  },
-  legend: { flexDirection: "row", flexWrap: "wrap", gap: spacing.md },
-  key: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  graph: { flexDirection: "row", gap: spacing.sm },
-  axis: { justifyContent: "space-between" },
-  plot: {
-    flex: 1,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
+  chart: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
+  figures: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
 });

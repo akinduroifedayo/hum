@@ -220,7 +220,6 @@ describe("field outlines", () => {
 
   /** Outlines that are not what shows where to type or pick. */
   const left: Record<string, string> = {
-    ".guest-row": "a row that opens a page",
     ".notif-push-card": "its radio dot has the outline",
     ".pm-mode": "its radio dot has the outline",
     ".purchase-offer": "its radio dot has the outline",
@@ -301,15 +300,10 @@ describe("field outlines", () => {
   });
 
   it("stay on a field that is read only", () => {
-    for (const field of [
-      ".hum-input[readonly]",
-      ".hum-input.auth-input.is-locked",
-    ])
-      assert.equal(
-        token(shown(field, "border-color")),
-        "border-control",
-        field,
-      );
+    assert.equal(
+      token(shown(".hum-input[readonly]", "border-color")),
+      "border-control",
+    );
   });
 
   it("keep their strength on a read-only field while its form saves", () => {
@@ -439,8 +433,8 @@ describe("field outlines", () => {
             /^color-mix\( ?in srgb, var\(--signal-focus\) (\d+)%, transparent ?\)$/,
           )?.[1],
       );
-    // The nameplate form and the PM draft each name it.
-    assert.equal(shares.length, 2);
+    // The nameplate form names it. A PM draft shows its value as text (#1355).
+    assert.equal(shares.length, 1);
     for (const share of shares)
       for (const scheme of schemes) {
         const colour = resolvedColors(scheme);
@@ -917,6 +911,7 @@ describe("links under a finger", () => {
     "asset-types/DefaultPmDialog.tsx": ".at-summary a",
     "asset-types/TypeDialogs.tsx": ".at-summary a",
     "locations/AssetForm.tsx": ".asset-form-problem a",
+    "requests/RequestRecord.tsx": ".rq-photos a",
   };
 
   it("are 44px, or are listed with where the room comes from", () => {
@@ -1105,7 +1100,8 @@ describe("motion", () => {
         .join("");
       for (const word of [
         ".pw-day-title",
-        ".pw-day-title.is-over",
+        '.pw-grid [aria-current="date"] .pw-day-title strong',
+        ".pw-day-title > .shell-icon",
         ".pw-day-ratio",
       ]) {
         const ink = named(shown(word, "color"));
