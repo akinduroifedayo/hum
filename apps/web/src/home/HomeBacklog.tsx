@@ -416,7 +416,7 @@ export function PmFigure({ answer }: { answer: PmComplianceAnswer }) {
     );
   return (
     <>
-      <p className="home-figure home-pm-rate">
+      <p className="home-figure">
         <strong>{t("web.home.percent", { value: site.rate })}</strong>
         <span>
           {t("web.pmHistory.compare", {
