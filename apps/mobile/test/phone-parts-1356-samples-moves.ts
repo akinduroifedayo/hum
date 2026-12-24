@@ -93,7 +93,7 @@ const everyMove = page(
     moved(5, "count", "-2", { amount: "-24.00", currency: "USD" }),
     moved(6, "count_reversal", "2"),
     moved(7, "transfer_in", "4"),
-    moved(8, "transfer_out", "4"),
+    moved(8, "transfer_out", "-4"),
   ],
   "older",
 );
@@ -122,10 +122,10 @@ const onMoves = (over: Props = {}, ...steps: Step[]) =>
     movement(over),
     ...steps,
   );
-const MODE = "Stock movements";
+const MODE = "Stock movements, Activity";
 /** One movement's row, which opens it. */
 const row = (kind: string, quantity: string) =>
-  `${kind}Tue 8 Dec, 09:30${quantity} ea · Main store / A-01`;
+  `${kind}, ${quantity} ea, Tue 8 Dec, 09:30, Main store / A-01`;
 
 export const moveShows: Record<string, Show> = {
   "moves: nothing chosen": onMoves(),
@@ -156,20 +156,20 @@ export const moveShows: Record<string, Show> = {
   ),
   "moves: a return opened": onMoves(
     { suggestedUsage: usage },
-    row("Return", "1"),
+    row("Return", "+1"),
     "Original issue",
   ),
   "moves: a receipt opened": onMoves(
     { suggestedUsage: usage },
-    row("Receipt", "10"),
+    row("Receipt", "+10"),
   ),
   "moves: a first balance opened": onMoves(
     { suggestedUsage: usage },
-    row("Opening balance", "5"),
+    row("Opening balance", "+5"),
   ),
   "moves: a count opened": onMoves(
     { suggestedUsage: usage },
-    row("Count adjustment", "-2"),
+    row("Count adjustment", "−2"),
   ),
 };
 
@@ -215,7 +215,7 @@ export const openingShows: Record<string, Show> = {
   "opening: one, opened": activity(
     { openingBalanceActivity: ok(opening) },
     {},
-    "Opening balanceNov 2, 2026, 10:00 AM",
+    "Opening balance, Nov 2, 2026, 10:00 AM",
   ),
   "opening: with the movements": activity({
     openingBalanceActivity: ok(opening),
@@ -355,8 +355,8 @@ const onVendors = (over: Props = {}, props: Props = {}, ...steps: Step[]) =>
     },
     ...steps,
   );
-const HARBOR = "Harbor SupplyLocal · Preferred";
-const LAKESIDE = "Lakeside FiltersShared";
+const HARBOR = "Harbor Supply, Local, Preferred";
+const LAKESIDE = "Lakeside Filters, Shared";
 
 export const vendorShows: Record<string, Show> = {
   "vendors: loading": onVendors({ offers: never }),

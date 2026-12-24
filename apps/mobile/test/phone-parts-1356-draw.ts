@@ -12,6 +12,7 @@ import * as fit from "../src/parts/fit-model.ts";
 import * as stock from "../src/parts/model.ts";
 import { calendarDay } from "../src/pm-compliance/model.ts";
 import { filterOptions } from "../src/shell/filter-options.ts";
+import * as states from "../src/shell/states-model.ts";
 import { type Look, stage } from "./draw-part.ts";
 import { heard, holds } from "./phone-requests-1358-draw.ts";
 import { type Drawn, h, standInHooks } from "./render-bar.ts";
@@ -39,7 +40,9 @@ const more = [
   "parts/VendorEditor.tsx",
   "parts/BinCountSheet.tsx",
   "parts/vendor-controls.tsx",
+  "parts/facts.tsx",
   "asset-types/ui.tsx",
+  "audit/ui.tsx",
   "auth/ui.tsx",
   "auth/DateField.tsx",
   "shell/pinned-bar.tsx",
@@ -168,6 +171,7 @@ const base = {
   ...fit,
   ...fieldLook,
   ...dateField,
+  ...states,
   // One word reader for both lists of words.
   t: (key: string, values?: object) =>
     (

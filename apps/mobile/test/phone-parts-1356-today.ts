@@ -964,7 +964,7 @@ export const today: Record<string, string[]> = {
     "[Count adjustmentTue 8 Dec, 09:30-2 ea · Main store / A-01]",
     "[Count reversalTue 8 Dec, 09:302 ea · Main store / A-01]",
     "[Transfer inTue 8 Dec, 09:304 ea · Main store / A-01]",
-    "[Transfer outTue 8 Dec, 09:304 ea · Main store / A-01]",
+    "[Transfer outTue 8 Dec, 09:30-4 ea · Main store / A-01]",
     "[Load older movements]",
   ],
   "moves: a period, no storeroom it may open": [
@@ -989,7 +989,7 @@ export const today: Record<string, string[]> = {
     "[Count adjustmentTue 8 Dec, 09:30-2 ea · Main store / A-01]",
     "[Count reversalTue 8 Dec, 09:302 ea · Main store / A-01]",
     "[Transfer inTue 8 Dec, 09:304 ea · Main store / A-01]",
-    "[Transfer outTue 8 Dec, 09:304 ea · Main store / A-01]",
+    "[Transfer outTue 8 Dec, 09:30-4 ea · Main store / A-01]",
     "[Load older movements]",
   ],
   "moves: a period, loading": [
@@ -1066,7 +1066,7 @@ export const today: Record<string, string[]> = {
     "[Count adjustmentTue 8 Dec, 09:30-2 ea · Main store / A-01]",
     "[Count reversalTue 8 Dec, 09:302 ea · Main store / A-01]",
     "[Transfer inTue 8 Dec, 09:304 ea · Main store / A-01]",
-    "[Transfer outTue 8 Dec, 09:304 ea · Main store / A-01]",
+    "[Transfer outTue 8 Dec, 09:30-4 ea · Main store / A-01]",
     "[Load older movements]",
   ],
   "moves: a return opened": [
@@ -1096,7 +1096,7 @@ export const today: Record<string, string[]> = {
     "[Count adjustmentTue 8 Dec, 09:30-2 ea · Main store / A-01]",
     "[Count reversalTue 8 Dec, 09:302 ea · Main store / A-01]",
     "[Transfer inTue 8 Dec, 09:304 ea · Main store / A-01]",
-    "[Transfer outTue 8 Dec, 09:304 ea · Main store / A-01]",
+    "[Transfer outTue 8 Dec, 09:30-4 ea · Main store / A-01]",
     "[Load older movements]",
   ],
   "moves: a receipt opened": [
@@ -1121,7 +1121,7 @@ export const today: Record<string, string[]> = {
     "[Count adjustmentTue 8 Dec, 09:30-2 ea · Main store / A-01]",
     "[Count reversalTue 8 Dec, 09:302 ea · Main store / A-01]",
     "[Transfer inTue 8 Dec, 09:304 ea · Main store / A-01]",
-    "[Transfer outTue 8 Dec, 09:304 ea · Main store / A-01]",
+    "[Transfer outTue 8 Dec, 09:30-4 ea · Main store / A-01]",
     "[Load older movements]",
   ],
   "moves: a first balance opened": [
@@ -1147,7 +1147,7 @@ export const today: Record<string, string[]> = {
     "[Count adjustmentTue 8 Dec, 09:30-2 ea · Main store / A-01]",
     "[Count reversalTue 8 Dec, 09:302 ea · Main store / A-01]",
     "[Transfer inTue 8 Dec, 09:304 ea · Main store / A-01]",
-    "[Transfer outTue 8 Dec, 09:304 ea · Main store / A-01]",
+    "[Transfer outTue 8 Dec, 09:30-4 ea · Main store / A-01]",
     "[Load older movements]",
   ],
   "moves: a count opened": [
@@ -1173,7 +1173,7 @@ export const today: Record<string, string[]> = {
     "Cost variance -24.00 USD",
     "[Count reversalTue 8 Dec, 09:302 ea · Main store / A-01]",
     "[Transfer inTue 8 Dec, 09:304 ea · Main store / A-01]",
-    "[Transfer outTue 8 Dec, 09:304 ea · Main store / A-01]",
+    "[Transfer outTue 8 Dec, 09:30-4 ea · Main store / A-01]",
     "[Load older movements]",
   ],
   "opening: loading": [

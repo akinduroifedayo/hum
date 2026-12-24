@@ -106,14 +106,19 @@ function stock({
       Press: "Pressable",
       BackControl: (props: Record<string, unknown>) => h("Pressable", props),
       Modal: () => h("View"),
-      TextInput: () => h("View"),
+      SearchField: (props: Record<string, unknown>) => h("View", props),
       BinCountSheet: ({ bin }: { bin: { id: string } }) =>
         h("View", { accessibilityLabel: "Bin count sheet", counts: bin.id }),
       Segments: (props: Record<string, unknown>) => h("View", props),
       PartRecordView: ({ onBack }: { onBack: () => void }) =>
         h("Pressable", { accessibilityLabel: "Back", onPress: onBack }),
     },
-    ["shell/frame.tsx"],
+    [
+      "shell/frame.tsx",
+      "shell/states.tsx",
+      "asset-types/ui.tsx",
+      "auth/ui.tsx",
+    ],
   );
   const show = (onSignedOut: () => void = nothing) => {
     const last = tree
@@ -363,7 +368,8 @@ describe("Bins due for counting (#1121)", () => {
     it(`gives the rows the width inside the margins at ${fontScale * 100}% text`, async () => {
       const { parts, inRow } = await due(fontScale);
       const heading = parts.find(
-        ({ props }) => props.children === stockCopy.dueBins,
+        // The heading says how many there are.
+        ({ props }) => String(props.children).startsWith(stockCopy.dueBins),
       );
       const row = inRow("b1").at(-1);
       assert.ok(heading && row);
@@ -389,7 +395,8 @@ describe("Bins due for counting (#1121)", () => {
       assert.equal(sheet?.props.counts, id);
     }
     const { inRow } = await due(2);
-    const words = inRow("b3").map(({ props }) => props.children);
+    // The state is a line of text inside another, so its words are deeper.
+    const words = JSON.stringify(inRow("b3").map(({ props }) => props));
     assert.ok(words.includes(stockCopy.binCount.pending));
     assert.ok(!words.includes(stockCopy.binCount.action));
   });

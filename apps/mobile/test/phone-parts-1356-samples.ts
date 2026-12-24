@@ -196,13 +196,15 @@ export const opens =
 const onStock = (over: Props = {}, ...steps: Step[]) =>
   opens("StockScreen", "StockScreen", stock(over), ...steps);
 
-/** Types into the field whose label, or whose empty words, are these. */
+/** Types into the field with this label, alone or before its unit. */
 export function fill(drawn: Drawn, label: string, text: string) {
   const found = drawn.parts.find(
     (p) =>
       typeof p.type === "function" &&
       p.type.name === "TextInput" &&
-      (p.props.accessibilityLabel ?? p.props.placeholder) === label,
+      `${p.props.accessibilityLabel ?? p.props.placeholder},`.startsWith(
+        `${label},`,
+      ),
   );
   if (!found) throw new Error(`no field ${label}`);
   (found.props.onChangeText as (text: string) => void)(text);
@@ -440,17 +442,17 @@ export const partShows: Record<string, Show> = {
     "Edit stock targets",
     "Save stock targets",
   ),
-  "part: a bin, no storerooms yet": onPart({}, "+ Add bin"),
-  "part: a bin, in a storeroom": onPart({ api: service(rooms) }, "+ Add bin"),
+  "part: a bin, no storerooms yet": onPart({}, "Add bin"),
+  "part: a bin, in a storeroom": onPart({ api: service(rooms) }, "Add bin"),
   "part: a new bin in a storeroom": onPart(
     { api: service(rooms) },
-    "+ Add bin",
+    "Add bin",
     "+ Bin",
   ),
-  "part: a bin, no storeroom": onPart({}, "+ Add bin", "Save"),
+  "part: a bin, no storeroom": onPart({}, "Add bin", "Save"),
   "part: a bin, no name": onPart(
     { api: service(rooms) },
-    "+ Add bin",
+    "Add bin",
     "+ Bin",
     "Save",
   ),
@@ -458,17 +460,17 @@ export const partShows: Record<string, Show> = {
     {
       api: service({ ...rooms, placePartInBin: refused("already_placed") }),
     },
-    "+ Add bin",
+    "Add bin",
     "Save",
   ),
   "part: a bin not saved": onPart(
     { api: service({ ...rooms, placePartInBin: lost }) },
-    "+ Add bin",
+    "Add bin",
     "Save",
   ),
   "part: a bin, saving": onPart(
     { api: service({ ...rooms, placePartInBin: never }) },
-    "+ Add bin",
+    "Add bin",
     "Save",
   ),
   "part: only its new bin": onPart({
