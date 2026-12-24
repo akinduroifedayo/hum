@@ -438,13 +438,23 @@ describe("a contractor's pages", () => {
     }
     for (const head of [
       ".guest-panel > .wo-media > h2",
-      ".guest-main > .co-section > .co-head:first-child",
-    ])
+      ".guest-main > .co-section > .co-head",
+    ]) {
+      const own = set(rules.guest, head);
+      assert.equal(own["min-height"], "var(--nq-panel-head)", head);
       assert.equal(
-        set(rules.guest, head)["min-height"],
-        "var(--nq-panel-head)",
+        own.margin,
+        "0 calc(-1 * var(--nq-pad)) var(--space-unit)",
         head,
       );
+      assert.equal(own["border-bottom"], "1px solid var(--border-hairline)");
+    }
+    assert.equal(
+      set(rules.guest, ".guest-main > .co-section > .state-offline")[
+        "margin-top"
+      ],
+      "var(--nq-pad)",
+    );
     const thread = css("comments/Thread.tsx");
     assert.match(
       thread.slice(thread.indexOf("function GuestCommentActivity(")),
