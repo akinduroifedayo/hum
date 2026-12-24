@@ -12,15 +12,10 @@ import {
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { type ReactNode, useEffect, useReducer, useState } from "react";
-import {
-  KeyboardAvoidingView,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Modal, ScrollView, StyleSheet, View } from "react-native";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { useTopInset } from "../shell/frame";
+import { KeyboardRoom } from "../shell/keyboard-room";
 import { screenMargin } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell } from "../shell/ui";
@@ -191,8 +186,7 @@ function ReservationSheet({
       presentationStyle={platform === "ios" ? "formSheet" : "fullScreen"}
       onRequestClose={cancel}
     >
-      <KeyboardAvoidingView
-        behavior="padding"
+      <KeyboardRoom
         style={{
           flex: 1,
           backgroundColor: colors.canvas,
@@ -289,7 +283,7 @@ function ReservationSheet({
             </ScrollView>
           )}
         </PinnedBarScope>
-      </KeyboardAvoidingView>
+      </KeyboardRoom>
     </Modal>
   );
 }

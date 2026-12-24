@@ -638,6 +638,7 @@ const phone = {
   useBack: press,
   Modal: slot({ width: 390, height: 800 }),
   KeyboardAvoidingView: slot(),
+  KeyboardRoom: slot(),
   SafeAreaProvider: slot({ flex: 1 }),
   SafeAreaView: slot(),
   Screen: slot(),
@@ -808,6 +809,7 @@ describe("a date", () => {
   /** What Android's dialog was opened with, latest last. */
   type Picker = {
     mode: string;
+    accentColor?: string;
     value: Date;
     minimumDate?: Date;
     maximumDate?: Date;
@@ -905,6 +907,7 @@ describe("a date", () => {
       noWords(open, "Use this date");
       const picker = named(open, "DateTimePicker").props as unknown as Picker;
       assert.equal(picker.mode, "date");
+      assert.equal(picker.accentColor, humTheme.light.link);
       assert.equal(calendarDay(picker.value), "2026-12-23");
       assert.equal(calendarDay(picker.minimumDate as Date), "2026-12-10");
       assert.equal(calendarDay(picker.maximumDate as Date), "2027-01-31");
@@ -915,6 +918,20 @@ describe("a date", () => {
       noCalendar(show(at));
       assert.deepEqual(picked, ["2026-12-24"]);
     }
+  });
+
+  it("is Hum's blue in light, and the phone's own in dark, where today's number is white on it", () => {
+    for (const [scheme, blue] of [
+      ["light", humTheme.light.link],
+      ["dark", undefined],
+    ] as const) {
+      const show = day("DateField", { scheme });
+      tap(button(show(props), `Due, ${dayWithYear("2026-12-23")}`));
+      const picker = named(show(props), "DateTimePicker").props;
+      assert.equal(picker.accentColor, blue);
+      if (blue) assert.ok(contrastRatio("#FFFFFF", blue) >= 4.5);
+    }
+    assert.ok(contrastRatio("#FFFFFF", humTheme.dark.link) < 3);
   });
 
   it("opens Android's own dialog, with the same limits", () => {

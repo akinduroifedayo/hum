@@ -14,7 +14,6 @@ import { iconSize, nativeSheet, radius, spacing } from "@hum/tokens";
 import { useEffect, useReducer, useRef, useState } from "react";
 import {
   AccessibilityInfo,
-  KeyboardAvoidingView,
   Modal,
   ScrollView,
   StyleSheet,
@@ -30,9 +29,11 @@ import {
   FieldGroup,
   Note,
   useBackground,
+  useFormLook,
 } from "../auth/ui";
 import { SheetInsets, useBottomInset, useTopInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
+import { KeyboardRoom } from "../shell/keyboard-room";
 import { PinnedBarScope } from "../shell/pinned-bar";
 import { ChosenMark } from "../shell/SiteSheet";
 import {
@@ -247,7 +248,7 @@ export function AddPersonSheet({
           body={noConnection.body}
         />
       )}
-      <KeyboardAvoidingView behavior="padding" style={styles.fill}>
+      <KeyboardRoom>
         <BusyForm value={busy}>
           <PinnedBarScope bar={primary}>
             {(clearance) => (
@@ -418,7 +419,7 @@ export function AddPersonSheet({
             )}
           </PinnedBarScope>
         </BusyForm>
-      </KeyboardAvoidingView>
+      </KeyboardRoom>
       <Picker
         visible={picking !== null}
         title={addPerson.site}
@@ -485,6 +486,7 @@ export function RoleList({
   onToggle: (role: Role) => void;
 }) {
   const { colors, platform } = useShell();
+  const form = useFormLook();
   const ios = platform === "ios";
   // Read out without moving focus (a polite live region on the web).
   useEffect(() => {
@@ -498,8 +500,8 @@ export function RoleList({
         label={`${roleName(role)}, ${ROLE_SUMMARIES[role]}`}
         role={single ? "radio" : "checkbox"}
         state={single && ios ? { selected: on } : { checked: on }}
-        onPress={() => onToggle(role)}
-        style={styles.roleRow}
+        onPress={form.pressable ? () => onToggle(role) : undefined}
+        style={[styles.roleRow, { opacity: form.opacity }]}
         pressedStyle={{ backgroundColor: colors.surfaceElevated }}
       >
         {ios ? null : (

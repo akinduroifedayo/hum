@@ -3350,6 +3350,7 @@ export const session = {
   "session.default-pm-form.titlePlaceholder": "For example, Monthly check",
   "session.default-pm-form.days": "days",
   "session.default-pm-form.daysBefore": "days before it is due",
+  "session.default-pm-form.leadUnit": "days before",
   "session.default-pm-form.addStep": "+ Add step",
   "session.default-pm-form.stepPlace": "Step {place}",
   "session.default-pm-form.removeStep": "Remove step",
