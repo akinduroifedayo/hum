@@ -31,6 +31,9 @@ const recorded = (name: string, platform: string): string[] =>
         : [line],
     );
 
+const labourForm =
+  /^(A person's rate|The (site's|guests') default rate|A time category|The time category that stays|A new (time category|other cost)|Another cost|Who sees labour money)(?!.*, (saved|retired|cancelled|role changed|back to the default)$)/;
+
 /** All that is not as it was, and why. Every other screen says the same. */
 const moved: Record<string, (lines: Lines, platform: string) => string[]> = {
   // A field that already has saved values keeps its kind: it was a button that
@@ -43,7 +46,51 @@ const moved: Record<string, (lines: Lines, platform: string) => string[]> = {
       .filter((name) => /^Agent(,|$)/.test(name))
       .map((name) => [name, namedFirst]),
   ),
+  // What Save says stands above it, in the bar at the bottom.
+  "AI settings, days saved": (lines) => {
+    const save = lines.indexOf("[Save] dimmed");
+    assert.match(lines[save + 1] ?? "", /^Recording settings saved/);
+    return lines
+      .with(save, lines[save + 1] ?? "")
+      .with(save + 1, "[Save] dimmed");
+  },
+  // What a form of Labour and cost is for is its heading.
+  ...Object.fromEntries(
+    Object.keys(labourShows)
+      .filter((name) => labourForm.test(name))
+      .map((name) => [name, formHeaded]),
+  ),
+  // Save goes to the first field it can't send, so its error stands there.
+  "A time category, no name": (lines) =>
+    after(formHeaded(lines), /^Enter a category name/, /^Category name =/),
+  "Time sheets, nothing in them": (lines) =>
+    after(lines, /^There are no finished/, /^CSV, one row/),
+  "Time sheets, a wrong period": (lines) =>
+    after(lines, /^Choose a valid start/, /^CSV, one row/),
+  "Time sheets, no answer": (lines) =>
+    after(lines, /^No connection\. Connect/, /^CSV, one row/),
 };
+
+/** The line now follows another. */
+function after(lines: Lines, line: RegExp, other: RegExp) {
+  const said = lines.filter((words) => line.test(words));
+  assert.equal(said.length, 1, String(line));
+  assert.equal(lines.filter((words) => other.test(words)).length, 1);
+  return lines.flatMap((words) =>
+    line.test(words) ? [] : other.test(words) ? [words, ...said] : [words],
+  );
+}
+
+/** Whose rate, which category or what the form is about, now a heading. */
+function formHeaded(lines: Lines) {
+  const at = lines.findIndex((line) =>
+    /^(Edit\b.*|Add category|Luis Ortega|Site default rate|Default guest rate|Who sees labour money)$/.test(
+      line,
+    ),
+  );
+  assert.ok(at > 0, "the form's heading");
+  return lines.with(at, `# ${lines[at]}`);
+}
 
 /** `Agent` goes from before the name to the start of the line after it. */
 function namedFirst(lines: Lines) {
