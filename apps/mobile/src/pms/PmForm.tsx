@@ -19,9 +19,6 @@ import {
   urgencyLabels,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import DateTimePicker, {
-  DateTimePickerAndroid,
-} from "@react-native-community/datetimepicker";
 import { useCallback, useEffect, useState } from "react";
 import {
   AccessibilityInfo,
@@ -32,6 +29,7 @@ import {
   View,
 } from "react-native";
 import { InfoRow, OptionSheet, Section } from "../asset-types/ui";
+import { DateField } from "../auth/DateField";
 import {
   BusyForm,
   ChoiceField,
@@ -89,12 +87,6 @@ type Setup = "checklist" | "instructions" | "parts" | null;
 
 type Picking = "asset" | "sub_type" | "crew" | "urgency" | null;
 
-function calendarDay(date: Date): string {
-  return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
-    .map((part) => String(part).padStart(2, "0"))
-    .join("-");
-}
-
 /**
  * `New PM` and `Edit PM` (DESIGN.md, PM setup). A save needs a connection;
  * offline, the open form keeps its draft with Save off.
@@ -137,7 +129,6 @@ export function PmForm({
   const [failure, setFailure] = useState<PmSaveFailure | null>(null);
   const [savedFirst, setSavedFirst] = useState<PmRow | null>(null);
   const [picking, setPicking] = useState<Picking>(null);
-  const [choosingDay, setChoosingDay] = useState(false);
   const [setup, setSetup] = useState<Setup>(null);
   const [awaited, setAwaited] = useState<AwaitedMeter | null>(null);
   const [instructionsChanged, setInstructionsChanged] = useState(false);
@@ -262,17 +253,6 @@ export function PmForm({
       const detail = await data.api.detail(base.id);
       if (detail.kind === "ok") setSavedFirst(detail.value.pm);
     }
-  };
-
-  const chooseDay = () => {
-    const value = new Date(`${draft.start_on || data.today}T12:00:00`);
-    if (platform === "android")
-      DateTimePickerAndroid.open({
-        mode: "date",
-        value,
-        onValueChange: (_, date) => set("start_on", calendarDay(date)),
-      });
-    else setChoosingDay((was) => !was);
   };
 
   const subType = data.subTypes.find((s) => s.id === draft.sub_type_id);
@@ -463,29 +443,17 @@ export function PmForm({
                   />
                 </FieldGroup>
                 <FieldGroup>
-                  <ChoiceField
+                  <DateField
                     ref={problem.choice("start_on")}
                     label={pmCopy.startDate}
-                    value={
-                      draft.start_on
-                        ? dayWithYear(draft.start_on)
-                        : pmCopy.startDate
-                    }
+                    value={draft.start_on}
+                    empty={pmCopy.startDate}
+                    today={data.today}
                     error={errorFor("start_on")}
                     help={pmCopy.startHelp}
-                    onPress={chooseDay}
+                    onChange={(day) => set("start_on", day)}
                   />
                 </FieldGroup>
-                {ios && choosingDay ? (
-                  <DateTimePicker
-                    mode="date"
-                    display="inline"
-                    value={new Date(`${draft.start_on || data.today}T12:00:00`)}
-                    onValueChange={(_, date) =>
-                      set("start_on", calendarDay(date))
-                    }
-                  />
-                ) : null}
                 {modeField}
                 <FieldGroup>
                   <Field

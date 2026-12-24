@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { nativeType } from "@hum/tokens";
-import { noteBorder } from "../src/auth/look.ts";
+import { nativeType, phoneSizes, phoneType } from "@hum/tokens";
 import { flagCopy } from "../src/flags/copy.ts";
 import {
   flagTipLook,
@@ -254,9 +253,9 @@ const noteExtra = (
     scheme: "light",
     platform,
     fontScale,
+    type: phoneType[platform],
   }),
   flagCopy,
-  noteBorder,
   AccessibilityInfo: {
     announceForAccessibility: (said: string) => announced.push(said),
   },
@@ -302,32 +301,38 @@ describe("from 200% the tip is a note in the page", () => {
         assert.equal(icons[0]?.props.name, "flag");
 
         const note = d.parts.find(
-          (p) => named(p.type) === "View" && p.props.accessibilityLiveRegion,
+          (p) =>
+            named(p.type) === "View" &&
+            Object.assign({}, ...[p.props.style].flat(9)).borderRadius ===
+              phoneSizes.card.radius,
         );
-        assert.ok(note, "the tray-fill note");
-        // With a close, the note isn't one merged element, or the screen
-        // reader couldn't reach the close.
-        assert.equal(note.props.accessible, false, "close reachable");
+        assert.ok(note, "the notice's card");
         const close = d.parts.find((p) => named(p.type) === "Press");
         assert.ok(close, "a close");
         assert.equal(close.props.label, flagCopy.close);
-        const box = close.node.getComputedLayout();
+        // The words are read as one; the close is outside them, or the
+        // screen reader couldn't reach it.
+        const group = d.parts.find((p) => p.props.accessibilityLiveRegion);
+        assert.equal(group?.props.accessible, true);
+        assert.ok(!group?.kids.includes(close.node), "close reachable");
+        const box = frame(close.node);
         const slop = close.props.hitSlop as number;
         assert.ok(
           box.width + 2 * slop >= touchTarget[platform].size &&
             box.height + 2 * slop >= touchTarget[platform].size,
           `close target ${box.width + 2 * slop}`,
         );
-        // Top right: the close sits in the note's padding corner (16, and
-        // the hairline border), and its reach stays inside the note.
-        const n = note.node.getComputedLayout();
-        const pad = 16;
-        assert.ok(Math.abs(box.top - pad) <= 1, `at the top: ${box.top}`);
+        // Top right: the close sits in the note's padding corner (16 and 12,
+        // and the hairline border), and its reach stays inside the note.
+        const n = frame(note.node);
+        const pad = phoneSizes.panel.padding;
+        const top = phoneSizes.row.paddingVertical;
+        assert.ok(Math.abs(box.y - n.y - top) <= 1, `at the top: ${box.y}`);
         assert.ok(
-          Math.abs(n.width - pad - (box.left + box.width)) <= 1,
-          `at the right: ${box.left + box.width} of ${n.width}`,
+          Math.abs(n.x + n.width - pad - (box.x + box.width)) <= 1,
+          `at the right: ${box.x + box.width} of ${n.width}`,
         );
-        assert.ok(slop <= pad, "its reach stays inside the note");
+        assert.ok(slop <= top, "its reach stays inside the note");
 
         const [titleText, bodyText] = texts;
         assert.ok(titleText && bodyText);
@@ -348,7 +353,7 @@ describe("from 200% the tip is a note in the page", () => {
         const closeBox = frame(close.node);
         assert.ok(heading.y >= flagBox.y + flagBox.height);
         assert.ok(heading.y >= closeBox.y + closeBox.height + slop);
-        assert.ok(Math.abs(heading.width - (n.width - 2 * pad)) <= 1);
+        assert.ok(Math.abs(heading.width - (n.width - 2 * (pad + 1))) <= 1);
         assert.deepEqual([heading.x, heading.width], [body.x, body.width]);
         assert.ok(d.parts.indexOf(bodyText) < d.parts.indexOf(close));
         assert.ok(body.y + body.height <= frame(note.node).y + n.height);

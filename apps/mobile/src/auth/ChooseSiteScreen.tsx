@@ -4,10 +4,10 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { Screen } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { LocalList } from "../shell/LocalList";
-import { largeTextScale } from "../shell/layout.ts";
+import { largeTextScale, rowMark } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { TextScaleOverride } from "../shell/textScale.ts";
-import { codeTile, HumText, Press, useShell } from "../shell/ui";
+import { HumText, Press, RecordTag, useShell } from "../shell/ui";
 import { type SiteChoice, siteChoices } from "./choose-site.ts";
 import { chooseSite } from "./copy.ts";
 import { look } from "./look.ts";
@@ -131,9 +131,8 @@ export function ChooseSiteScreen({
 }
 
 function Row({ choice, onPress }: { choice: SiteChoice; onPress: () => void }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors, platform } = useShell();
   const ios = platform === "ios";
-  const tile = codeTile(colors, scheme, choice.lastOpened);
   const meta = choice.lastOpened
     ? `${choice.role} · ${chooseSite.lastOpened}`
     : choice.role;
@@ -151,10 +150,8 @@ function Row({ choice, onPress }: { choice: SiteChoice; onPress: () => void }) {
         },
       ]}
     >
-      <View style={[styles.tile, tile.style]}>
-        <HumText type="body" mono color={tile.fg} style={styles.strong}>
-          {choice.code}
-        </HumText>
+      <View style={styles.code}>
+        <RecordTag code={choice.code} />
       </View>
       <View style={styles.text}>
         <HumText
@@ -192,14 +189,7 @@ const styles = StyleSheet.create({
     paddingRight: spacing.lg,
     paddingVertical: spacing.md,
   },
-  tile: {
-    minWidth: 40,
-    minHeight: 32,
-    paddingHorizontal: spacing.sm,
-    borderRadius: radius.md,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  code: { minWidth: rowMark, alignItems: "center" },
   text: { flex: 1, flexShrink: 1, gap: 2 },
   footer: { alignItems: "center", gap: spacing.md },
 });

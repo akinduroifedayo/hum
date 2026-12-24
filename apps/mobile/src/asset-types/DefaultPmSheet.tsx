@@ -26,8 +26,9 @@ import {
 import { spacing } from "@hum/tokens";
 import { useState } from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
-import { ChoiceField, Field, FieldGroup, Note } from "../auth/ui";
+import { ChoiceField, Field, FieldGroup, FieldPair, Note } from "../auth/ui";
 import { pmCopy } from "../pms/copy.ts";
+import { ActionButton } from "../shell/action-button";
 import { Icon } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
@@ -45,7 +46,6 @@ import {
   SecondaryAction,
   Section,
   TextAction,
-  WideButton,
 } from "./ui";
 
 export function DefaultPmSheet({
@@ -341,7 +341,6 @@ function EditSheet({
               }
               autoFocus={step.key === focusKey}
               autoCapitalize="sentences"
-              stacked
               trailing={
                 <Press
                   label={defaultPmFormText.rowActions(
@@ -397,19 +396,16 @@ function EditSheet({
           autoFocus={!pm}
           autoCapitalize="sentences"
           returnKeyType="done"
-          labelUp
-          stacked
         />
       </FieldGroup>
-      <FieldGroup>
+      <FieldPair>
         <Field
           label={defaultPmFieldLabels.interval}
           value={form.interval}
           onChangeText={(interval) => change({ ...form, interval })}
           error={errorFor("interval")}
           keyboardType="number-pad"
-          stacked
-          trailing={<Unit text={defaultPmFormText.days()} />}
+          unit={defaultPmFormText.days()}
         />
         <Field
           label={defaultPmFieldLabels.lead}
@@ -417,10 +413,9 @@ function EditSheet({
           onChangeText={(lead) => change({ ...form, lead })}
           error={errorFor("lead")}
           keyboardType="number-pad"
-          stacked
-          trailing={<Unit text={defaultPmFormText.daysBefore()} />}
+          unit={defaultPmFormText.daysBefore()}
         />
-      </FieldGroup>
+      </FieldPair>
       {ios ? (
         <FieldGroup>
           <ChoiceField
@@ -451,7 +446,7 @@ function EditSheet({
   );
 
   const footer = steps ? undefined : ios ? (
-    <WideButton
+    <ActionButton
       label={online ? saveLabel : defaultPmFormText.connectToSave()}
       disabled={!canSave}
       busy={saving}
@@ -519,15 +514,6 @@ function EditSheet({
         />
       ) : null}
     </FormSheet>
-  );
-}
-
-function Unit({ text }: { text: string }) {
-  const { colors } = useShell();
-  return (
-    <HumText type="body" color={colors.textSecondary}>
-      {text}
-    </HumText>
   );
 }
 

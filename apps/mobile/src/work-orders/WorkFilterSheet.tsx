@@ -3,6 +3,7 @@ import { spokenText } from "@hum/session";
 import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import { type ReactNode, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { choiceLook } from "../primitives.ts";
 import { ActionButton } from "../shell/action-button";
 import {
   DetentSheet,
@@ -12,7 +13,7 @@ import {
 } from "../shell/DetentSheet";
 import { SheetInsets } from "../shell/frame";
 import { Icon } from "../shell/icons";
-import { chipCorner, screenMargin } from "../shell/layout.ts";
+import { screenMargin } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
 import {
@@ -41,7 +42,7 @@ function Choice({
 }) {
   const { colors, type, platform } = useShell();
   const ios = platform === "ios";
-  const ink = on ? colors.focus : colors.textPrimary;
+  const ink = on ? colors.link : colors.textPrimary;
   return (
     <Press
       role={role}
@@ -50,12 +51,8 @@ function Choice({
       onPress={onPress}
       style={[
         styles.choice,
-        {
-          minHeight: phoneSizes.target[platform],
-          borderRadius: ios ? chipCorner : phoneSizes.check.buttonRadius,
-          borderColor: on ? colors.focus : colors.hairlineStrong,
-          backgroundColor: on ? colors.focusBg : colors.surface,
-        },
+        choiceLook(colors, on, { x: spacing.lg, y: spacing.sm }),
+        { minHeight: phoneSizes.target[platform] },
       ]}
     >
       {on && !ios ? (
@@ -270,8 +267,5 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: spacing.sm - 2,
     maxWidth: "100%",
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    borderWidth: 1,
   },
 });

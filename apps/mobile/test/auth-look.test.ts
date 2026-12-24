@@ -65,8 +65,8 @@ describe("auth screen look", () => {
     assert.equal(fieldWraps({ ...prompt, secure: true }), false);
   });
 
-  it("spaces a wrapping Android field's lines 24dp apart, Material Body Large 16/24 (49-45)", () => {
-    assert.equal(inputLineHeight({ platform: "android", wraps: true }), 24);
+  it("spaces a wrapping Android field's lines 22dp apart, as the field's 16/22 text (#1363)", () => {
+    assert.equal(inputLineHeight({ platform: "android", wraps: true }), 22);
     assert.equal(
       inputLineHeight({ platform: "android", wraps: false }),
       undefined,

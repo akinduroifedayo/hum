@@ -20,13 +20,14 @@ import {
 import { spacing } from "@hum/tokens";
 import { useEffect, useState } from "react";
 import { AccessibilityInfo, Keyboard, View } from "react-native";
-import { InfoRow, Section, SkeletonRows, WideButton } from "../asset-types/ui";
+import { InfoRow, Section, SkeletonRows } from "../asset-types/ui";
 import { Field, FieldGroup } from "../auth/ui";
 import {
   LoadFailed,
   useComplianceStore,
 } from "../pm-compliance/PmComplianceScreens";
 import { usePad } from "../pms/PmPages";
+import { ActionButton } from "../shell/action-button";
 import { codeOf } from "../work-orders/model.ts";
 import type { BacklogRange } from "./api.ts";
 import type { BacklogChangeStore } from "./change-store.ts";
@@ -289,10 +290,9 @@ function AskHum({
             autoCapitalize="none"
             autoCorrect={false}
             returnKeyType="send"
-            stacked
           />
         </FieldGroup>
-        <WideButton
+        <ActionButton
           label={backlogChangeCopy.ask}
           busy={work === "busy"}
           disabled={blocked}

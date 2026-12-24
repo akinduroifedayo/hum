@@ -2,6 +2,7 @@ import { containsRecordText, type LocationTree } from "@hum/session";
 import type { SyncState } from "@hum/sync/device";
 import { assetCopy } from "../assets/copy.ts";
 import { withLabelNote } from "../labels/refused.ts";
+import type { IconName } from "../shell/icons";
 import { locations, recordSynced, refusalText, rowPill } from "./copy.ts";
 import type { LocationNode } from "./store.ts";
 
@@ -13,8 +14,10 @@ const ELLIPSIS = "…";
 export interface Pill {
   label: string;
   tone: "amber" | "focus" | "redline" | "clear" | "slate";
-  /** Needs review only: why, shown when the pill is tapped. */
-  reason: string | null;
+  /** The state's own icon, where its tone's isn't the one. */
+  icon?: IconName;
+  /** Needs review only: why, shown when the state is tapped. */
+  reason?: string | null;
 }
 
 const pillTone: Record<Exclude<SyncState, "synced">, Pill["tone"]> = {

@@ -77,7 +77,7 @@ function mounted(
       toolIcon: 22,
       ...extra,
     },
-    ["work-orders/blocks.tsx"],
+    ["work-orders/blocks.tsx", "asset-types/ui.tsx"],
   );
 }
 
@@ -343,7 +343,7 @@ const part = (drawn: Drawn, prop: string) => {
   assert.ok(found, `nothing with ${prop}`);
   return found;
 };
-const tabs = (drawn: Drawn) => part(drawn, "tabs");
+const tabs = (drawn: Drawn) => part(drawn, "choices");
 const sheet = (drawn: Drawn) => part(drawn, "choice");
 const type = (drawn: Drawn, text: string) =>
   (part(drawn, "onChangeText").props.onChangeText as (s: string) => void)(text);
@@ -404,7 +404,7 @@ describe("the work list", () => {
         order("3", { status: "closed" }),
       ]),
     }).show();
-    const counts = tabs(drawn).props.tabs as { count: number }[];
+    const counts = tabs(drawn).props.choices as { count: number }[];
     assert.equal(counts[0]?.count, 2);
     assert.equal(counts[2]?.count, 1);
   });

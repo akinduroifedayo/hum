@@ -1,6 +1,6 @@
 import { t } from "@hum/i18n/mobile";
-import { brandIllustrations, plateScenes, spokenText } from "@hum/session";
-import { type HumColors, radius, spacing } from "@hum/tokens";
+import { brandIllustrations, spokenText } from "@hum/session";
+import { type HumColors, phoneSizes, radius, spacing } from "@hum/tokens";
 import { useState } from "react";
 import {
   Pressable,
@@ -23,10 +23,9 @@ import {
   type PillFit,
   pill,
   quietLine,
-  touchTarget,
 } from "./layout.ts";
 import type { SyncPill, Tone } from "./sync.ts";
-import { HumText, Press, useShell } from "./ui";
+import { HumText, useShell } from "./ui";
 
 export function toneColors(colors: HumColors, tone: Tone) {
   switch (tone) {
@@ -140,64 +139,32 @@ export function BarPill({
   );
 }
 
-/** The Plate scene's drawn width on a phone; its height keeps the 3:2 frame. */
-const plateWidth = 170;
-
+/**
+ * Nothing here yet, or nothing to show: a title and a sentence in a grouped
+ * card, and one outlined button at most. No tile and no scene; only the
+ * phone Inbox draws its tray, which has a file for each theme (#822).
+ */
 export function EmptyState({
-  icon,
-  art,
+  tray = false,
   title,
   body,
   action,
 }: {
-  /** The icon tile. Leave it out for `art`, or for a text-only empty. */
-  icon?: IconName;
-  /**
-   * A whole-view empty draws the Plate scene, light only: the scene's white
-   * seam only matches the light sheet, so dark is text only. The phone Inbox
-   * draws its tray, which has a file for each sheet (#822).
-   */
-  art?: "plate" | "inbox-tray";
+  tray?: boolean;
   title: string;
   body: string;
-  /**
-   * One action, the standard secondary (#822). `tonal` keeps the Inbox
-   * feed's own button, a named exception.
-   */
-  action: {
-    label: string;
-    icon?: IconName;
-    onPress: () => void;
-    look?: "secondary" | "tonal";
-  } | null;
+  action: { label: string; icon?: IconName; onPress: () => void } | null;
 }) {
-  const { colors, scheme, platform, fontScale } = useShell();
-  const dark = scheme === "dark";
-  const ios = platform === "ios";
-  const tray = inboxTrayBox(fontScale);
+  const { colors, scheme, fontScale } = useShell();
+  const box = inboxTrayBox(fontScale);
   return (
     <View
       style={[
         styles.empty,
-        {
-          backgroundColor: colors.surface,
-          borderColor: colors.hairline,
-        },
+        { backgroundColor: colors.surface, borderColor: colors.hairline },
       ]}
     >
-      {art === "plate" && !dark ? (
-        <View
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
-          <SvgXml
-            xml={plateScenes.emptyLight}
-            width={plateWidth}
-            height={(plateWidth * 2) / 3}
-          />
-        </View>
-      ) : null}
-      {art === "inbox-tray" ? (
+      {tray ? (
         <View
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
@@ -205,38 +172,17 @@ export function EmptyState({
         >
           <SvgXml
             xml={
-              dark
+              scheme === "dark"
                 ? brandIllustrations.inboxTrayDark
                 : brandIllustrations.inboxTrayLight
             }
-            width={tray.width}
-            height={tray.height}
-          />
-        </View>
-      ) : null}
-      {icon ? (
-        <View
-          style={[
-            styles.emptyTile,
-            {
-              backgroundColor: dark
-                ? colors.surfaceElevated
-                : colors.surfaceSubtle,
-              borderColor: ios ? colors.hairline : "transparent",
-              borderRadius: ios ? radius.sheet : 16,
-            },
-          ]}
-        >
-          <Icon
-            name={icon}
-            size={30}
-            color={colors.textPrimary}
-            mutedColor={colors.textMuted}
+            width={box.width}
+            height={box.height}
           />
         </View>
       ) : null}
       <HumText
-        type={ios ? "title-section" : "title-page"}
+        type="title-section"
         color={colors.textPrimary}
         accessibilityRole="header"
         style={styles.center}
@@ -246,7 +192,7 @@ export function EmptyState({
       <HumText type="body" color={colors.textSecondary} style={styles.center}>
         {body}
       </HumText>
-      {action && action.look !== "tonal" ? (
+      {action ? (
         <ActionButton
           tone="secondary"
           size="list"
@@ -254,32 +200,6 @@ export function EmptyState({
           icon={action.icon}
           onPress={action.onPress}
         />
-      ) : action ? (
-        <Press
-          label={action.label}
-          onPress={action.onPress}
-          style={[
-            styles.tonal,
-            {
-              minHeight: touchTarget[platform].size,
-              borderRadius: ios ? radius.lg : radius.pill,
-              backgroundColor: dark
-                ? colors.surfaceElevated
-                : colors.surfaceSubtle,
-            },
-          ]}
-        >
-          {action.icon ? (
-            <Icon name={action.icon} size={20} color={colors.textPrimary} />
-          ) : null}
-          <HumText
-            type="body"
-            color={colors.textPrimary}
-            style={styles.tonalText}
-          >
-            {action.label}
-          </HumText>
-        </Press>
       ) : null}
     </View>
   );
@@ -350,27 +270,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.md,
     padding: spacing["2xl"],
-    borderRadius: radius.sheet,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: phoneSizes.card.radius,
+    borderWidth: 1,
   },
   tray: { marginBottom: spacing.sm },
-  emptyTile: {
-    width: 60,
-    height: 60,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    marginBottom: spacing.sm,
-  },
-  tonal: {
-    alignSelf: "stretch",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    marginTop: spacing.sm,
-  },
-  tonalText: { fontWeight: "600", textAlign: "center" },
 });

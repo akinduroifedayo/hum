@@ -1,4 +1,10 @@
-import { type NativePlatform, spacing } from "@hum/tokens";
+import {
+  type HumColors,
+  type NativePlatform,
+  phoneType,
+  radius,
+  spacing,
+} from "@hum/tokens";
 import { largeTextScale } from "../shell/layout.ts";
 
 /** DESIGN.md "Phone auth screens": sizes that differ by platform. */
@@ -11,7 +17,6 @@ export const look = {
     headerTop: spacing["3xl"] + spacing.sm,
     afterHeader: spacing.lg,
     row: 52,
-    label: 84,
     primary: 50,
     margin: spacing.xl,
     eyeIcon: 22,
@@ -25,7 +30,6 @@ export const look = {
     headerTop: spacing["3xl"] + spacing.md,
     afterHeader: spacing.xl,
     row: 56,
-    label: 0,
     primary: 48,
     margin: spacing["2xl"],
     /** In a 48dp target flush with the outline: a 12dp end inset. */
@@ -131,14 +135,58 @@ export function revealOffset({
   return Math.abs(target - offset) < 0.5 ? null : target;
 }
 
+/** Between a field's label, its box and its help. */
+export const fieldGap = 6;
+
+/** A note starts at three lines, grows to eight, then scrolls. */
+export const noteLines = { least: 3, most: 8 } as const;
+
 /**
- * The line height of a field's typed text: Material Body Large 16/24 when an
- * Android field wraps (49-45), so its lines sit 24dp apart; otherwise the
+ * The box round a field, a choice or a date (DESIGN.md *Forms and fields*,
+ * Phones). `picked` is the field the nameplate box points to.
+ */
+export function fieldBox(
+  colors: HumColors,
+  platform: NativePlatform,
+  {
+    focused = false,
+    picked = false,
+    wrong = false,
+  }: { focused?: boolean; picked?: boolean; wrong?: boolean },
+) {
+  const on = focused || picked;
+  return {
+    minHeight: look[platform].row,
+    borderRadius: radius.action,
+    borderWidth: on ? 2 : 1,
+    borderColor: wrong
+      ? colors.redlineText
+      : on
+        ? colors.focus
+        : colors.controlLine,
+    backgroundColor: colors.surface,
+  };
+}
+
+/** Inside a field's box, less its outline, so a thicker one moves nothing. */
+export function fieldPadding(platform: NativePlatform, borderWidth: number) {
+  const line = phoneType[platform].fact.lineHeight;
+  return {
+    paddingHorizontal: spacing.lg - borderWidth,
+    paddingVertical: (look[platform].row - line) / 2 - borderWidth,
+  };
+}
+
+/**
+ * The line height of a field's typed text: the field's own 22 when an Android
+ * field wraps, so its lines sit as its box counts them; otherwise the
  * platform's own.
  */
 export function inputLineHeight(field: {
   platform: NativePlatform;
   wraps: boolean;
 }): number | undefined {
-  return field.platform === "android" && field.wraps ? 24 : undefined;
+  return field.platform === "android" && field.wraps
+    ? phoneType.android.fact.lineHeight
+    : undefined;
 }

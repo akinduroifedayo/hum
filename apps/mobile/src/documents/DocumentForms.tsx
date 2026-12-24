@@ -16,7 +16,9 @@ import { File } from "expo-file-system";
 import { useEffect, useRef, useState } from "react";
 import { Switch, View } from "react-native";
 import { newDeviceId } from "../auth/device-id.ts";
+import { Field } from "../auth/ui";
 import { switchLook } from "../primitives.ts";
+import { ActionButton } from "../shell/action-button";
 import { HumText, useShell } from "../shell/ui";
 import { readPart } from "../work-orders/media-files.ts";
 import type { DocumentsApi } from "./api.ts";
@@ -34,13 +36,7 @@ import {
   queueOfflineDocumentNote,
   replaceRefusedDocumentNote,
 } from "./offline-notes.ts";
-import {
-  DocumentAction,
-  DocumentField,
-  DocumentMeta,
-  DocumentProblem,
-  documentStyles,
-} from "./ui";
+import { DocumentMeta, DocumentProblem, documentStyles } from "./ui";
 import { workOrderDocumentsCopy as instructionCopy } from "./work-order-documents.ts";
 
 type Target =
@@ -217,24 +213,28 @@ export function UploadDocumentForm({
           </DocumentMeta>
         </View>
       ) : null}
-      <DocumentAction
-        label={
-          imageOnly
-            ? file
-              ? t("mobile.documents.DocumentForms.UploadDocumentForm.label")
-              : t("mobile.documents.DocumentForms.UploadDocumentForm.label.2")
-            : file
-              ? t("mobile.documents.DocumentForms.UploadDocumentForm.label.3")
-              : t("mobile.documents.DocumentForms.UploadDocumentForm.label.4")
-        }
-        onPress={pick}
-        disabled={sending || picking}
-      />
+      <View style={documentStyles.actions}>
+        <ActionButton
+          tone="secondary"
+          size="list"
+          label={
+            imageOnly
+              ? file
+                ? t("mobile.documents.DocumentForms.UploadDocumentForm.label")
+                : t("mobile.documents.DocumentForms.UploadDocumentForm.label.2")
+              : file
+                ? t("mobile.documents.DocumentForms.UploadDocumentForm.label.3")
+                : t("mobile.documents.DocumentForms.UploadDocumentForm.label.4")
+          }
+          onPress={pick}
+          disabled={sending || picking}
+        />
+      </View>
       {target.kind === "new" ? (
-        <DocumentField
+        <Field
           label={t("mobile.documents.DocumentForms.UploadDocumentForm.label.5")}
           value={title}
-          setValue={setTitle}
+          onChangeText={setTitle}
           maxLength={MAX_DOCUMENT_TITLE}
           editable={!sending && !submitted}
         />
@@ -277,10 +277,9 @@ export function UploadDocumentForm({
               })}
         </DocumentMeta>
       ) : !error || !canUpload ? (
-        <DocumentAction
+        <ActionButton
           label={copy.upload}
           onPress={upload}
-          primary
           disabled={!canUpload}
         />
       ) : null}
@@ -414,10 +413,10 @@ export function DocumentNoteForm({
 
   return (
     <View style={documentStyles.stack}>
-      <DocumentField
+      <Field
         label={t("mobile.documents.DocumentForms.DocumentNoteForm.label")}
         value={note}
-        setValue={changeNote}
+        onChangeText={changeNote}
         maxLength={MAX_DOCUMENT_NOTE}
         multiline
         editable={!busy}
@@ -430,12 +429,14 @@ export function DocumentNoteForm({
       ) : null}
       {problem ? <DocumentProblem text={problem} /> : null}
       <View style={documentStyles.actions}>
-        <DocumentAction
+        <ActionButton
+          tone="secondary"
+          size="list"
           label={t("mobile.documents.DocumentForms.DocumentNoteForm.label.2")}
           onPress={onBack}
           disabled={busy}
         />
-        <DocumentAction
+        <ActionButton
           label={
             busy
               ? t("mobile.documents.DocumentForms.DocumentNoteForm.label.3")
@@ -445,7 +446,6 @@ export function DocumentNoteForm({
           }
           onPress={submit}
           disabled={(!online && !canQueueOffline) || busy || !note.trim()}
-          primary
         />
       </View>
     </View>

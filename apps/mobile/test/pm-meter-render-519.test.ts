@@ -44,8 +44,7 @@ const parts = [
   "SecondaryAction",
   "OptionSheet",
   "MeterForm",
-  "Unit",
-  "Radio",
+  "ChosenMark",
   "LoadFailedNote",
   "SkeletonBars",
   "Section",
@@ -183,7 +182,10 @@ describe("setup: trigger cards and blocks", () => {
         .accessibilityLabel,
       "Trigger",
     );
-    assert.equal(named(drawn, "Radio").length, 3);
+    assert.deepEqual(
+      named(drawn, "ChosenMark").map((mark) => mark.chosen),
+      [true, false, false],
+    );
     assert.ok(said(drawn).includes("TIME BLOCK"));
     assert.ok(said(drawn).includes("Whichever comes first"));
     assert.equal(named(drawn, "Field").length, 0);
@@ -202,8 +204,10 @@ describe("setup: trigger cards and blocks", () => {
       cards.map((c) => c.props.state),
       [{ selected: false }, { selected: true }, { selected: false }],
     );
-    assert.equal(drawn.parts.filter((p) => p.type === "Icon").length, 1);
-    assert.equal(named(drawn, "Radio").length, 0);
+    assert.deepEqual(
+      named(drawn, "ChosenMark").map((mark) => mark.chosen),
+      [false, true, false],
+    );
   });
 
   it("shows the time block, the divider and the meter block for Whichever comes first", () => {
@@ -234,11 +238,11 @@ describe("setup: trigger cards and blocks", () => {
     );
     const fields = named(drawn, "Field");
     assert.deepEqual(
-      fields.map((f) => [f.label, f.value, f.keyboardType, f.spoken]),
+      fields.map((f) => [f.label, f.value, f.keyboardType, f.spoken, f.unit]),
       [
-        ["Meter interval", "500", "decimal-pad", "Meter interval, hr"],
-        ["Start reading", "14280", "decimal-pad", undefined],
-        ["Meter lead", "10", "number-pad", "Meter lead, percent"],
+        ["Meter interval", "500", "decimal-pad", "Meter interval, hr", "hr"],
+        ["Start reading", "14280", "decimal-pad", undefined, "hr"],
+        ["Meter lead", "10", "number-pad", "Meter lead, percent", "%"],
       ],
     );
     assert.equal(

@@ -85,7 +85,7 @@ export function DefaultPmsSection({
       <Section title={defaultPmText.heading()} count={count} />
       {look === "loading" ? (
         <View style={edge}>
-          <SkeletonRows rows={3} />
+          <SkeletonRows rows={3} flush />
         </View>
       ) : look === "failed" ? (
         <View style={[edge, styles.gap]}>
@@ -102,8 +102,6 @@ export function DefaultPmsSection({
               tone: "redline",
               reason: null,
             }}
-            fit
-            style={styles.start}
           />
           <HumText type="body" color={colors.textSecondary}>
             {defaultPmFormText.loadFailedBody(type.name)}
@@ -196,7 +194,6 @@ export function DefaultPmsSection({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  start: { alignSelf: "flex-start" },
   medium: { fontWeight: "500" },
   section: { gap: spacing.md },
   block: { paddingHorizontal: spacing.lg },

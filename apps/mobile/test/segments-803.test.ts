@@ -57,15 +57,8 @@ function labels(drawn: Drawn, said: readonly string[]) {
   });
 }
 
-/** Words of `label` wider than the text box they're drawn in. */
-function splitWords(
-  platform: World["platform"],
-  scale: number,
-  label: string,
-  role: "body" | "body-large",
-  width: number,
-) {
-  const size = tokens.nativeType[platform][role].size;
+/** Words of `label` at `size` wider than the text box they're drawn in. */
+function splitWords(scale: number, label: string, size: number, width: number) {
   return label
     .split(/\s+/)
     .filter(
@@ -103,7 +96,12 @@ describe("phone segmented controls never split a word (#803)", () => {
             );
             for (const { label, box } of labels(drawn, said))
               assert.deepEqual(
-                splitWords(platform, scale, label, "body", box.width),
+                splitWords(
+                  scale,
+                  label,
+                  tokens.nativeType[platform].body.size,
+                  box.width,
+                ),
                 [],
                 `${label} in ${box.width.toFixed(1)}pt`,
               );
@@ -125,7 +123,12 @@ describe("phone segmented controls never split a word (#803)", () => {
         );
         for (const { label, box } of labels(drawn, units))
           assert.deepEqual(
-            splitWords(platform, scale, label, "body-large", box.width),
+            splitWords(
+              scale,
+              label,
+              tokens.phoneType[platform].fact.fontSize,
+              box.width,
+            ),
             [],
             `${label} in ${box.width.toFixed(1)}pt`,
           );

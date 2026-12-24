@@ -1,61 +1,45 @@
 import type { AgentRow } from "@hum/session";
-import { iconSize, peopleStyle, radius, spacing } from "@hum/tokens";
+import { iconSize, spacing } from "@hum/tokens";
 import { StyleSheet, View } from "react-native";
-import { Badge } from "../people/ui";
+import { Tag } from "../asset-types/ui";
 import { Icon } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
-import { HumText, Press, useShell } from "../shell/ui";
+import { HumText, useShell } from "../shell/ui";
+import { ListRow } from "../work-orders/blocks";
 import { agentRow, agentsEmpty } from "./copy.ts";
 import { agentRowRoles, agentRowSubLine, rowKey, rowMeta } from "./model.ts";
 
-/** DESIGN: the agent tile is 36pt with an 8pt radius on phones. */
-const TILE = 36;
-
-/** The square agent tile: the #56 source glyph, never initials or an avatar. */
-export function AgentTile({ size = TILE }: { size?: number } = {}) {
-  const { colors, scheme } = useShell();
+/** An agent's mark: the source glyph, never initials or a photo. */
+export function AgentMark() {
+  const { colors } = useShell();
   return (
-    <View
-      style={[
-        styles.tile,
-        size !== TILE && { width: size, height: size },
-        {
-          backgroundColor:
-            scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle,
-          borderColor: colors.hairline,
-        },
-      ]}
-    >
-      <Icon
-        name="source-agent"
-        size={iconSize.standard}
-        color={colors.textSecondary}
-      />
-    </View>
+    <Icon
+      name="source-agent"
+      size={iconSize.prominent}
+      color={colors.textSecondary}
+    />
   );
 }
 
-/** `Agent` badge, then the name. */
+/** The word `Agent`, then the name, which wraps. */
 export function AgentName({
   name,
   type,
-  wrap,
 }: {
   name: string;
   type: "body-large" | "title-page";
-  /** Names wrap everywhere but People rows, where they ellipsize. */
-  wrap: boolean;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, fontScale } = useShell();
   return (
-    <View style={styles.nameLine}>
-      <Badge label={agentRow.badge} />
+    <View
+      style={[styles.name, fontScale >= largeTextScale && styles.nameStack]}
+    >
+      <Tag label={agentRow.badge} />
       <HumText
         type={type}
         color={colors.textPrimary}
         accessibilityRole={type === "title-page" ? "header" : undefined}
-        lines={wrap ? undefined : { normal: 1, large: "wrap" }}
-        style={[styles.fill, platform === "ios" && styles.strong]}
+        style={styles.strong}
       >
         {name}
       </HumText>
@@ -63,7 +47,7 @@ export function AgentName({
   );
 }
 
-/** An agent in People: tile, badge and name, who it acts for, roles, key. */
+/** An agent in People: its name, who it acts for, its roles, its key. */
 export function AgentRowView({
   row,
   timeZone,
@@ -74,37 +58,16 @@ export function AgentRowView({
   timeZone: string;
   onPress?: () => void;
 }) {
-  const { colors, platform, fontScale } = useShell();
-  const ios = platform === "ios";
-  const large = fontScale >= largeTextScale;
+  const { colors } = useShell();
   const sub = agentRowSubLine(row, timeZone);
   const roles = agentRowRoles(row);
   const key = rowKey(row);
   const meta = rowMeta(row);
-  // A pill or count beside the text would cut the name short, so it goes under it.
-  const under = large || meta !== null;
-  const trailing = (
-    <>
-      {meta?.kind === "pill" ? (
-        <Badge icon={meta.icon} label={meta.label} />
-      ) : meta ? (
-        <HumText type="body" color={colors.textSecondary}>
-          {meta.label}
-        </HumText>
-      ) : null}
-      <HumText
-        type="body"
-        mono
-        color={colors.textSecondary}
-        // A key ending is mono and never wraps (DESIGN *Long text*).
-        lines={{ normal: 1, large: 1 }}
-      >
-        {key.ending}
-      </HumText>
-    </>
-  );
   return (
-    <Press
+    <ListRow
+      leading={<AgentMark />}
+      title={row.name}
+      under={<Tag label={[agentRow.badge, sub].join(" · ")} />}
       label={[
         agentRow.badge,
         row.name,
@@ -116,36 +79,26 @@ export function AgentRowView({
         .filter(Boolean)
         .join(", ")}
       onPress={onPress}
-      style={[
-        styles.row,
-        { minHeight: peopleStyle.native.rowHeight[platform] },
-        large && styles.rowTop,
-      ]}
     >
-      {large ? null : <AgentTile />}
-      <View style={styles.rowText}>
-        <AgentName name={row.name} type="body-large" wrap={false} />
-        <HumText type="body" color={colors.textSecondary}>
-          {sub}
-        </HumText>
-        {roles ? (
-          <HumText type="body" color={colors.textSecondary}>
-            {roles}
-          </HumText>
-        ) : null}
-        {under ? <View style={styles.trailing}>{trailing}</View> : null}
-      </View>
-      {under ? null : <View style={styles.trailing}>{trailing}</View>}
-      {ios && onPress ? (
-        <View style={styles.centred}>
-          <Icon
-            name="chevron-right"
-            size={iconSize.compact}
-            color={colors.textMuted}
+      {roles ? <Tag label={roles} /> : null}
+      <View style={styles.key}>
+        {meta ? (
+          <Tag
+            label={meta.label}
+            icon={meta.kind === "pill" ? meta.icon : undefined}
           />
-        </View>
-      ) : null}
-    </Press>
+        ) : null}
+        <HumText
+          type="meta"
+          mono
+          color={colors.textSecondary}
+          // A key ending is mono and never wraps (DESIGN *Long text*).
+          lines={{ normal: 1, large: 1 }}
+        >
+          {key.ending}
+        </HumText>
+      </View>
+    </ListRow>
   );
 }
 
@@ -154,7 +107,7 @@ export function AgentsEmpty() {
   const { colors } = useShell();
   return (
     <View style={styles.empty}>
-      <AgentTile />
+      <AgentMark />
       <HumText
         type="title-section"
         color={colors.textPrimary}
@@ -173,27 +126,14 @@ export function AgentsEmpty() {
 }
 
 const styles = StyleSheet.create({
-  fill: { flexShrink: 1 },
-  strong: { fontWeight: "600" },
-  centred: { alignSelf: "center" },
-  tile: {
-    width: TILE,
-    height: TILE,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  nameLine: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  row: {
+  strong: { flexShrink: 1, fontWeight: "600" },
+  name: { flexDirection: "row", alignItems: "baseline", gap: spacing.sm },
+  nameStack: { flexDirection: "column", alignItems: "flex-start", gap: 0 },
+  key: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
+    columnGap: spacing.md,
   },
-  rowTop: { alignItems: "flex-start", paddingVertical: spacing.md },
-  rowText: { flex: 1, gap: spacing.unit / 2 },
-  trailing: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   empty: { gap: spacing.sm, alignItems: "flex-start" },
 });

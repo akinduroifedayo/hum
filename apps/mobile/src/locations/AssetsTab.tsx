@@ -51,7 +51,7 @@ import {
   OptionSheet,
   SearchEmpty,
   SecondaryAction,
-  Tabs,
+  Segments,
 } from "../asset-types/ui";
 import { AssetDetails, AssetRow, assetPill } from "../assets/AssetDetails";
 import { AssetForm } from "../assets/AssetForm";
@@ -120,6 +120,7 @@ import {
   useArrivalFocus,
   useBackStep,
 } from "../sites/ui";
+import { Panel } from "../work-orders/blocks";
 import {
   AssetSection,
   AssetSectionSheet,
@@ -792,7 +793,6 @@ export function AssetsTab({
     empty = (
       <View style={[styles.centred, styles.inset]}>
         <EmptyState
-          art="plate"
           title={emptySite.title}
           body={
             mayEdit
@@ -1226,13 +1226,15 @@ export function AssetsTab({
                     />
                   ) : null}
                   {level.location ? (
-                    <DocumentsEntry
-                      owner={{
-                        kind: "location",
-                        id: level.location.id,
-                        name: level.location.name,
-                      }}
-                    />
+                    <Panel style={styles.cellInset}>
+                      <DocumentsEntry
+                        owner={{
+                          kind: "location",
+                          id: level.location.id,
+                          name: level.location.name,
+                        }}
+                      />
+                    </Panel>
                   ) : null}
                   {level.location ? (
                     <LabelActions
@@ -1856,8 +1858,8 @@ function SearchBox({
           color={colors.textMuted}
           style={styles.shrink}
         >
-          {searchCopy.placeholder}{" "}
-        </HumText>{" "}
+          {searchCopy.placeholder}
+        </HumText>
       </Press>
       {scan ? (
         <Press
@@ -2063,7 +2065,7 @@ function ListCell({
 }
 
 /** iOS: an inset grouped card. Android: full-width rows on the surface. */
-export function RowGroup({ children }: { children: ReactElement[] }) {
+function RowGroup({ children }: { children: ReactElement[] }) {
   const { colors, platform, scheme } = useShell();
   const ios = platform === "ios";
   return (
@@ -2150,14 +2152,17 @@ function Skeleton() {
  * The asset page's `Details / Activity · N` control, inside the page margins
  * like the rest of the page.
  */
-function AssetPageTabs<T extends string>(props: {
+function AssetPageTabs<T extends string>({
+  tabs,
+  ...choice
+}: {
   tabs: readonly { value: T; label: string }[];
   value: T;
   onChange: (value: T) => void;
 }) {
   return (
     <View style={styles.inset}>
-      <Tabs {...props} />
+      <Segments tablist choices={tabs} {...choice} />
     </View>
   );
 }

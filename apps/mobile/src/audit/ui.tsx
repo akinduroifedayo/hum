@@ -9,7 +9,7 @@ import {
   humMarkTiles,
   spokenText,
 } from "@hum/session";
-import { phoneSizes, radius, spacing } from "@hum/tokens";
+import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import {
   Fragment,
   type ReactNode,
@@ -26,7 +26,7 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import { OptionSheet } from "../asset-types/ui";
+import { OptionSheet, SearchEmpty } from "../asset-types/ui";
 import { TypeIconSvg } from "../assets/picture";
 import {
   PhoneCommentComposer,
@@ -36,10 +36,11 @@ import {
   usePhoneComments,
 } from "../comments/Thread";
 import { stateTag } from "../locations/view.ts";
+import { choiceLook } from "../primitives.ts";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
-import { chipCorner, largeTextScale, touchTarget } from "../shell/layout.ts";
+import { largeTextScale, rowMark, touchTarget } from "../shell/layout.ts";
 import { HumMark } from "../shell/mark";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Banner, ScreenBar } from "../sites/ui";
@@ -135,7 +136,7 @@ const legacyCodeFields = new Set([
   "Serial number",
 ]);
 
-/** `Made offline` and `Company-wide`: neutral chips, never signal colours. */
+/** `Made offline` and `Company-wide`: quiet words, never signal colours. */
 export function Mark({ label, icon }: { label: string; icon?: IconName }) {
   const { colors } = useShell();
   return (
@@ -329,54 +330,47 @@ const kindIcon = (entry: AuditEntryView): IconName =>
       ? "plus"
       : (activityIcons[entry.activityKind] ?? "history");
 
-function KindTile({
+/** What an entry is about, or what made it, in the row's mark place. */
+function KindMark({
   entry,
   activity = false,
 }: {
   entry: AuditEntryView;
   activity?: boolean;
 }) {
-  const { colors, scheme } = useShell();
-  const tray =
-    scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle;
-  if (entry.source !== "Person")
-    return (
-      <View
-        style={[
-          styles.sourceTile,
-          { backgroundColor: tray, borderColor: colors.hairline },
-        ]}
-      >
-        {entry.source === "Hum" ? (
-          <HumMark
-            height={humMarkTiles.source.mark}
-            color={colors.textPrimary}
-          />
-        ) : (
-          <Icon
-            name={sourceIcons[entry.source]}
-            size={18}
-            color={colors.textPrimary}
-          />
-        )}
-      </View>
-    );
+  const { colors, type, fontScale } = useShell();
+  const by = entry.source;
   return (
-    <View style={[styles.kindTile, { backgroundColor: tray }]}>
-      <Icon
-        name={
-          activity ? kindIcon(entry) : (recordIcons[entry.table] ?? "history")
-        }
-        size={16}
-        color={colors.textSecondary}
-      />
+    <View
+      style={[
+        styles.kindMark,
+        { minHeight: type.rowTitle.lineHeight * fontScale },
+      ]}
+    >
+      {by === "Hum" ? (
+        <HumMark height={humMarkTiles.source.mark} color={colors.textPrimary} />
+      ) : by === "Person" ? (
+        <Icon
+          name={
+            activity ? kindIcon(entry) : (recordIcons[entry.table] ?? "history")
+          }
+          size={iconSize.prominent}
+          color={colors.textSecondary}
+        />
+      ) : (
+        <Icon
+          name={sourceIcons[by]}
+          size={iconSize.prominent}
+          color={colors.textPrimary}
+        />
+      )}
     </View>
   );
 }
 
 /**
- * One entry, the same anatomy in Activity and the site trail: tile, change
- * name with any marks, the record (site trail only), `<Name>, <Role> ·
+ * One entry, the same anatomy in Activity and the site trail: its mark, the
+ * change with any marks, the record (site trail only), `<Name>, <Role> ·
  * <time>`, the Was/Now block and the reason in quotes.
  */
 export function EntryRow({
@@ -512,7 +506,7 @@ export function EntryRow({
     );
   const body = (
     <>
-      <KindTile entry={entry} activity={!showRecord} />
+      <KindMark entry={entry} activity={!showRecord} />
       <View style={styles.entryText}>
         {showRecord ? (
           <HumText
@@ -569,40 +563,6 @@ export function EntryRow({
     <Press label={label} onPress={onPress} style={styles.entry}>
       {body}
     </Press>
-  );
-}
-
-/** 72pt/dp placeholders keeping the row's lanes: tile and two bars. */
-export function EntrySkeleton({ rows = 3 }: { rows?: number }) {
-  const { colors, scheme } = useShell();
-  const fill = scheme === "dark" ? colors.surfaceElevated : colors.hairline;
-  return (
-    <View
-      accessible
-      accessibilityLabel={spokenText(trail.loadingOlder)}
-      accessibilityState={{ busy: true }}
-    >
-      {Array.from({ length: rows }, (_, i) => (
-        <View
-          // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity
-          key={i}
-          style={styles.skeleton}
-        >
-          <View style={[styles.boneTile, { backgroundColor: fill }]} />
-          <View style={styles.entryText}>
-            <View
-              style={[
-                styles.bone,
-                { width: `${50 + ((i * 19) % 30)}%`, backgroundColor: fill },
-              ]}
-            />
-            <View
-              style={[styles.bone, styles.boneShort, { backgroundColor: fill }]}
-            />
-          </View>
-        </View>
-      ))}
-    </View>
   );
 }
 
@@ -732,7 +692,7 @@ export function KindFilter({
   );
 }
 
-/** A 32pt/dp filter chip; the chosen one wears the selection ring. */
+/** A filter chip: 44pt or 48dp high, outlined in blue while it is in use. */
 export function Chip({
   label,
   shown,
@@ -767,28 +727,16 @@ export function Chip({
   onClear?: () => void;
   onPress: () => void;
 }) {
-  const { colors, scheme, platform } = useShell();
-  const ink = chosen ? colors.focus : colors.textPrimary;
+  const { colors, platform } = useShell();
+  const ink = chosen ? colors.link : colors.textPrimary;
   const nameLead = `${name} `;
   return (
     <View
       style={[
         styles.chip,
         wrap && styles.shrink,
-        {
-          backgroundColor: chosen
-            ? scheme === "dark"
-              ? colors.surfaceElevated
-              : colors.surfaceSubtle
-            : colors.surface,
-          borderColor: chosen ? colors.textPrimary : colors.hairlineStrong,
-        },
-        {
-          borderRadius:
-            platform === "ios" ? chipCorner : phoneSizes.check.buttonRadius,
-          backgroundColor: chosen ? colors.focusBg : colors.surface,
-          borderColor: chosen ? colors.focus : colors.controlLine,
-        },
+        choiceLook(colors, chosen, { x: 2, y: 2 }),
+        { minHeight: phoneSizes.target[platform] },
       ]}
     >
       <Press
@@ -797,11 +745,7 @@ export function Chip({
         state={radio ? { checked: chosen } : { selected: chosen }}
         onPress={onPress}
         hitSlop={spacing.sm}
-        style={[
-          styles.chipBody,
-          wrap && styles.shrink,
-          { minHeight: phoneSizes.target[platform] },
-        ]}
+        style={[styles.chipBody, wrap && styles.shrink]}
       >
         {icon ? <Icon name={icon} size={14} color={ink} /> : null}
         {drawing ? (
@@ -1112,10 +1056,13 @@ export function ActivityPanel({
         )
       ) : null}
       {merged.length === 0 && kind !== null && (t || kind === "Comments") ? (
-        <EmptyKind
-          kind={kind}
-          name={name}
-          onShowAll={() => activity.setKind(null)}
+        <SearchEmpty
+          title={activityCopy.noKindTitle}
+          body={activityCopy.noKind(kind, name)}
+          reset={{
+            label: activityCopy.showAll,
+            onPress: () => activity.setKind(null),
+          }}
         />
       ) : null}
       {merged.length > 0 ? <Panel>{lines}</Panel> : lines}
@@ -1158,45 +1105,6 @@ export function ActivityPanel({
           onBack={() => setOpen(null)}
         />
       ) : null}
-    </View>
-  );
-}
-
-function EmptyKind({
-  kind,
-  name,
-  onShowAll,
-}: {
-  kind: string;
-  name: string;
-  onShowAll: () => void;
-}) {
-  const { colors, scheme } = useShell();
-  return (
-    <View style={styles.emptyKind}>
-      <View
-        style={[
-          styles.emptyTile,
-          {
-            backgroundColor:
-              scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle,
-          },
-        ]}
-      >
-        <Icon name="sliders" size={18} color={colors.textSecondary} />
-      </View>
-      <HumText
-        type="body-large"
-        color={colors.textPrimary}
-        accessibilityRole="header"
-        style={[styles.strong, styles.centre]}
-      >
-        {activityCopy.noKindTitle}
-      </HumText>
-      <HumText type="body" color={colors.textSecondary} style={styles.centre}>
-        {activityCopy.noKind(kind, name)}
-      </HumText>
-      <StepButton label={activityCopy.showAll} onPress={onShowAll} />
     </View>
   );
 }
@@ -1375,7 +1283,7 @@ export function EntryScreen({
           ) : (
             <DetailBlock title={entryCopy.source}>
               <View style={styles.detailSource}>
-                <KindTile entry={entry} />
+                <KindMark entry={entry} />
                 <HumText
                   type="body-large"
                   color={colors.textPrimary}
@@ -1493,18 +1401,8 @@ const styles = StyleSheet.create({
   wasNow: { gap: 2 },
   wasRow: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm },
   stacked: { gap: 2 },
-  kindTile: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  sourceTile: {
-    width: 36,
-    height: 36,
-    borderRadius: radius.md,
-    borderWidth: 1,
+  kindMark: {
+    width: rowMark,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1529,16 +1427,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.sm,
   },
-  skeleton: {
-    minHeight: 72,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-  },
-  boneTile: { width: 36, height: 36, borderRadius: radius.md },
-  bone: { height: 12, borderRadius: radius.xs },
-  boneShort: { width: "35%", marginTop: spacing.sm },
   group: { gap: spacing.sm, paddingTop: spacing.md },
   inHum: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg },
   chipRow: {
@@ -1547,25 +1435,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
   },
-  chip: {
-    minHeight: 32,
-    flexDirection: "row",
-    alignItems: "center",
-    borderRadius: radius.md,
-    borderWidth: 1,
-  },
+  chip: { flexDirection: "row" },
   chipBody: {
-    minHeight: 32,
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.unit,
     paddingHorizontal: spacing.md,
   },
-  chipClear: {
-    minHeight: 32,
-    justifyContent: "center",
-    paddingRight: spacing.sm,
-  },
+  chipClear: { justifyContent: "center", paddingRight: spacing.sm },
   note: { gap: spacing.sm, padding: spacing.lg },
   inlineAction: {
     minHeight: ROW,
@@ -1585,19 +1462,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.unit,
     padding: spacing.lg,
-  },
-  emptyKind: {
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing["2xl"],
-    paddingVertical: spacing["2xl"],
-  },
-  emptyTile: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
   },
   detail: { gap: spacing.lg, padding: spacing.lg },
   detailBlock: { gap: spacing.unit },

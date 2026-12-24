@@ -33,6 +33,7 @@ import {
   largeTextScale,
   recordTextMaxScale,
   screenBarPillLayout,
+  screenMargin,
   syncPillChrome,
   titleFirstPill,
   touchTarget,
@@ -41,6 +42,7 @@ import { BarPill, BarText } from "../shell/parts";
 import { offlineGlyph } from "../shell/states-model.ts";
 import { shellSyncPill } from "../shell/sync.ts";
 import { HumText, Inert, Press, useShell, useShellStatus } from "../shell/ui";
+import { Notice } from "../work-orders/blocks";
 import { type BackStep, backBarFit, backFace } from "./back-step.ts";
 import { bar, noConnection } from "./copy.ts";
 
@@ -872,98 +874,46 @@ export function SheetHeader({
 }
 
 /**
- * A neutral note: full width under the bar, or `inset` as a rounded card in an
- * iOS list, under its large title. `action` is a text button at its end, or
- * from the large-text threshold on its own line under the text, lined up with
- * it, so the words keep the note's width (#734.1). `stacked` puts the lead on
- * its own line above the body.
+ * What a page can't show or do right now. It keeps the page's side margin
+ * itself unless it is `inset` in a list or page that already has one.
+ * `action` is a text button at its end, or from the large-text threshold on
+ * its own line under the words, so they keep the notice's width (#734.1).
  */
 export function Banner({
   icon,
   lead,
   body,
   inset = false,
-  stacked = false,
   action,
 }: {
   icon: IconName;
   lead: string;
   body: string;
   inset?: boolean;
-  stacked?: boolean;
   action?: { label: string; onPress: () => void };
 }) {
-  const { colors, scheme, platform, fontScale } = useShell();
-  const below = action !== undefined && fontScale >= largeTextScale;
-  const leadText = `${lead} `;
-  const text = stacked ? (
-    <View style={styles.fill}>
-      <HumText type="body" color={colors.textPrimary} style={styles.strong}>
-        {lead}
-      </HumText>
-      {body ? (
-        <HumText type="body" color={colors.textSecondary}>
-          {body}
-        </HumText>
-      ) : null}
+  const { colors, scheme, fontScale } = useShell();
+  const below = fontScale >= largeTextScale;
+  const button = action ? (
+    <View style={below ? null : styles.bannerSide}>
+      <TextButton {...action} align={below ? "start" : "row"} />
     </View>
-  ) : (
-    <HumText type="body" color={colors.textSecondary} style={styles.fill}>
-      <HumText type="body" color={colors.textPrimary} style={styles.strong}>
-        {leadText}
-      </HumText>
-      {body}
-    </HumText>
-  );
+  ) : undefined;
   return (
-    <View
-      style={[
-        styles.banner,
-        below && styles.bannerStacked,
-        inset ? styles.insetBanner : styles.fullBanner,
-        {
-          backgroundColor:
-            scheme === "dark" || inset ? colors.surface : colors.surfaceSubtle,
-          borderColor: colors.hairline,
-        },
-      ]}
-    >
-      <View
-        accessible
-        accessibilityLiveRegion="polite"
-        style={[
-          styles.row,
-          below ? styles.stretch : styles.fill,
-          stacked && styles.top,
-        ]}
-      >
-        <Icon
-          name={icon}
-          size={18}
-          color={
-            icon === "no-connection"
-              ? colors[offlineGlyph(scheme)]
-              : colors.textSecondary
-          }
-        />
-        {text}
-      </View>
-      {action ? (
-        <Press
-          label={action.label}
-          onPress={action.onPress}
-          style={[
-            styles.bannerAction,
-            below && styles.bannerActionBelow,
-            { minHeight: touchTarget[platform].size },
-          ]}
-        >
-          <HumText type="body" color={colors.textPrimary} style={styles.strong}>
-            {action.label}
-          </HumText>
-        </Press>
-      ) : null}
-    </View>
+    <Notice
+      icon={icon}
+      color={colors.textPrimary}
+      iconColor={
+        icon === "no-connection"
+          ? colors[offlineGlyph(scheme)]
+          : colors.textSecondary
+      }
+      title={lead}
+      body={body}
+      action={below ? button : undefined}
+      side={below ? undefined : button}
+      style={inset ? undefined : styles.bannerMargin}
+    />
   );
 }
 
@@ -976,12 +926,10 @@ export function Banner({
 export function NoConnectionBanner({
   inset = false,
   body = noConnection.body,
-  stacked = true,
   action,
 }: {
   inset?: boolean;
   body?: string;
-  stacked?: boolean;
   action?: { label: string; onPress: () => void };
 }) {
   return (
@@ -990,7 +938,6 @@ export function NoConnectionBanner({
       lead={noConnection.title}
       body={body}
       inset={inset}
-      stacked={stacked}
       action={action}
     />
   );
@@ -1132,19 +1079,9 @@ const styles = StyleSheet.create({
   },
   sheetHeaderTitle: { flexShrink: 1 },
   sheetHeaderTitleStacked: { alignSelf: "stretch" },
-  row: { flexDirection: "row", alignItems: "center", gap: spacing.md },
-  top: { alignItems: "flex-start" },
-  banner: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-  },
-  fullBanner: { borderBottomWidth: StyleSheet.hairlineWidth },
-  insetBanner: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: phoneSizes.card.radius,
+  bannerMargin: {
+    marginHorizontal: screenMargin,
+    marginVertical: spacing.sm,
   },
   snackbar: {
     position: "absolute",
@@ -1159,13 +1096,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
   },
   snackbarTold: { paddingVertical: spacing.md, paddingRight: spacing.lg },
+  /** The words end at the card's padding: the button's own padding goes past it. */
+  bannerSide: { marginRight: -spacing.sm },
   bannerAction: { justifyContent: "center", paddingHorizontal: spacing.unit },
-  bannerStacked: { flexDirection: "column", alignItems: "stretch", gap: 0 },
-  // Under the text, its words starting where the message does: past the
-  // 18pt icon and the row's gap, less the button's own padding.
-  bannerActionBelow: {
-    alignSelf: "flex-start",
-    marginLeft: 18 + spacing.md - spacing.unit,
-  },
-  stretch: { alignSelf: "stretch" },
 });

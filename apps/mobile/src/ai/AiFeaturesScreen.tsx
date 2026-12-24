@@ -121,7 +121,6 @@ export function AiFeaturesScreen({
         {load.kind === "loaded" ? (
           <SheetSection
             title={aiCopy.features}
-            first
             foot={pmDraftReviewCopy.acceptanceNote(site.name)}
           >
             {load.rows.map((row) => (

@@ -35,9 +35,9 @@ import {
   InfoRow,
   OptionSheet,
   type SheetOption,
-  WideButton,
 } from "../asset-types/ui";
 import { Field, FieldGroup, Note, TextButton } from "../auth/ui";
+import { ActionButton } from "../shell/action-button";
 import { Icon } from "../shell/icons";
 import { HumText, Press, useShell } from "../shell/ui";
 import type { PmDetail, PmIntervalWaiting } from "./api.ts";
@@ -430,16 +430,16 @@ function DecisionSheet({
       scrollY={scrollY}
       footer={
         <>
-          <WideButton
+          <ActionButton
             label={dismissal?.confirm ?? approval?.confirm ?? ""}
             icon={approving ? "check" : undefined}
             busy={busy}
             disabled={!online || (!approving && reason.trim() === "")}
             onPress={confirm}
           />
-          <WideButton
+          <TextButton
             label={cancel}
-            tone="text"
+            align="stretch"
             disabled={busy}
             onPress={onClose}
           />
