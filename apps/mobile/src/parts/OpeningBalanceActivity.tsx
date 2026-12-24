@@ -5,12 +5,14 @@ import {
   openingBalanceFormats,
   type PartSummary,
 } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { phoneSizes, spacing } from "@hum/tokens";
 import { useEffect, useState } from "react";
-import { AppState, Pressable, StyleSheet, View } from "react-native";
-import { Icon } from "../shell/icons";
+import { AppState, StyleSheet, View } from "react-native";
+import { SecondaryAction } from "../asset-types/ui";
 import { HumText, useShell } from "../shell/ui";
+import { Notice, Panel } from "../work-orders/blocks";
 import type { PartsApi } from "./api.ts";
+import { Fact, FoldRow, Quiet } from "./facts";
 
 export function OpeningBalanceActivity({
   api,
@@ -95,55 +97,41 @@ export function OpeningBalanceActivity({
 
   if (status === "denied") return null;
   if (!online && !batches?.length)
-    return (
-      <View style={styles.status}>
-        <HumText type="meta" color={colors.textSecondary}>
-          {t("session.openingBalance.offline")}
-        </HumText>
-      </View>
-    );
+    return <Quiet>{t("session.openingBalance.offline")}</Quiet>;
   if (status === "loading" && batches === null)
-    return (
-      <View style={styles.status}>
-        <HumText type="meta" color={colors.textSecondary}>
-          {t("session.openingBalance.loading")}
-        </HumText>
-      </View>
-    );
+    return <Quiet>{t("session.openingBalance.loading")}</Quiet>;
   if (!batches?.length && status !== "failed") return null;
   return (
     <View style={styles.activity}>
       {online && status === "failed" ? (
-        <View style={styles.status} accessibilityLiveRegion="polite">
-          <HumText type="meta" color={colors.textSecondary}>
-            {t("session.openingBalance.failed")}
-          </HumText>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => setReload(reload + 1)}
-            style={styles.retry}
-          >
-            <HumText type="row-title" color={colors.focus}>
-              {t("session.openingBalance.retry")}
-            </HumText>
-          </Pressable>
-        </View>
+        <Notice
+          icon="alert"
+          color={colors.textPrimary}
+          iconColor={colors.textSecondary}
+          title={t("session.openingBalance.failed")}
+          action={
+            <SecondaryAction
+              label={t("session.openingBalance.retry")}
+              onPress={() => setReload(reload + 1)}
+            />
+          }
+        />
       ) : null}
       {!online && batches?.length ? (
-        <HumText type="meta" color={colors.textSecondary}>
-          {t("session.openingBalance.cached")}
-        </HumText>
+        <Quiet>{t("session.openingBalance.cached")}</Quiet>
       ) : null}
-      {status !== "failed" || !online
-        ? batches?.map((batch) => (
+      {batches?.length && (status !== "failed" || !online) ? (
+        <Panel>
+          {batches.map((batch) => (
             <Batch
               key={batch.id}
               batch={batch}
               stockUnit={part.stock_unit}
               timeZone={timeZone}
             />
-          ))
-        : null}
+          ))}
+        </Panel>
+      ) : null}
     </View>
   );
 }
@@ -157,125 +145,68 @@ function Batch({
   stockUnit: string;
   timeZone: string | undefined;
 }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   const [expanded, setExpanded] = useState(false);
   const { money, quantity } = openingBalanceFormats(batch.currency);
   return (
-    <View
-      style={[
-        styles.row,
-        {
-          borderColor: colors.hairline,
-          backgroundColor: colors.surfaceElevated,
-        },
-      ]}
+    <FoldRow
+      title={t("session.openingBalance.title")}
+      lines={[openingBalanceDate(batch.postedAt, timeZone)]}
+      open={expanded}
+      onPress={() => setExpanded(!expanded)}
     >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded }}
-        onPress={() => setExpanded(!expanded)}
-        style={styles.summary}
-      >
-        <View style={styles.summaryText}>
-          <HumText type="row-title" color={colors.textPrimary}>
-            {t("session.openingBalance.title")}
+      <Fact
+        label={t("session.openingBalance.value")}
+        value={money(batch.siteOpeningValue)}
+      />
+      <Fact
+        label={t("session.openingBalance.average")}
+        value={money(batch.averagePerStockUnit)}
+      />
+      {batch.storerooms.map((room) => (
+        <View key={room.id} style={styles.room}>
+          <HumText
+            type="body-large"
+            text={type.rowTitle}
+            color={colors.textPrimary}
+            accessibilityRole="header"
+          >
+            {room.name}
           </HumText>
-          <HumText type="meta" color={colors.textSecondary}>
-            {openingBalanceDate(batch.postedAt, timeZone)}
-          </HumText>
-        </View>
-        <View style={expanded ? styles.expanded : undefined}>
-          <Icon name="chevron-down" size={16} color={colors.textSecondary} />
-        </View>
-      </Pressable>
-      {expanded ? (
-        <View style={[styles.detail, { borderTopColor: colors.hairline }]}>
-          <View>
-            <HumText type="meta" color={colors.textSecondary}>
-              {t("session.openingBalance.value")}
-            </HumText>
-            <HumText type="row-title" color={colors.textPrimary} mono>
-              {money(batch.siteOpeningValue)}
-            </HumText>
-          </View>
-          <View>
-            <HumText type="meta" color={colors.textSecondary}>
-              {t("session.openingBalance.average")}
-            </HumText>
-            <HumText type="row-title" color={colors.textPrimary} mono>
-              {money(batch.averagePerStockUnit)}
-            </HumText>
-          </View>
-          {batch.storerooms.map((room) => (
-            <View key={room.id}>
-              <HumText
-                type="row-title"
-                color={colors.textPrimary}
-                accessibilityRole="header"
-              >
-                {room.name}
-              </HumText>
-              {room.bins.map((bin) => (
-                <View
-                  key={bin.id}
-                  style={[styles.line, { borderBottomColor: colors.hairline }]}
+          {room.bins.map((bin) => (
+            <View key={bin.id}>
+              <Quiet>{bin.name}</Quiet>
+              {bin.lines.map((line) => (
+                <HumText
+                  key={line.id}
+                  type="body-large"
+                  text={type.fact}
+                  tabular
+                  color={colors.textPrimary}
                 >
-                  <HumText type="meta" color={colors.textSecondary}>
-                    {bin.name}
-                  </HumText>
-                  {bin.lines.map((line) => (
-                    <HumText
-                      key={line.id}
-                      type="body"
-                      color={colors.textPrimary}
-                      mono
-                    >
-                      {t("session.openingBalance.line", {
-                        quantity: t("session.openingBalance.quantity", {
-                          quantity: quantity(line.quantity),
-                          unit: stockUnit,
-                        }),
-                        cost: money(line.unitCost),
-                        value: money(line.value),
-                      })}
-                    </HumText>
-                  ))}
-                </View>
+                  {t("session.openingBalance.line", {
+                    quantity: t("session.openingBalance.quantity", {
+                      quantity: quantity(line.quantity),
+                      unit: stockUnit,
+                    }),
+                    cost: money(line.unitCost),
+                    value: money(line.value),
+                  })}
+                </HumText>
               ))}
             </View>
           ))}
         </View>
-      ) : null}
-    </View>
+      ))}
+    </FoldRow>
   );
 }
 
 const styles = StyleSheet.create({
-  activity: { gap: spacing.sm, marginTop: spacing.md },
-  row: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.sm },
-  summary: {
-    flexDirection: "row",
-    alignItems: "center",
+  activity: { gap: spacing.sm },
+  room: {
     gap: spacing.sm,
-    minHeight: 48,
-    padding: spacing.md,
+    paddingHorizontal: phoneSizes.panel.padding,
+    paddingVertical: phoneSizes.row.paddingVertical,
   },
-  summaryText: { flex: 1 },
-  expanded: { transform: [{ rotate: "180deg" }] },
-  detail: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    gap: spacing.md,
-    padding: spacing.md,
-  },
-  line: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    paddingVertical: spacing.sm,
-  },
-  status: {
-    minHeight: 48,
-    justifyContent: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-  },
-  retry: { alignSelf: "flex-start", minHeight: 48, justifyContent: "center" },
 });

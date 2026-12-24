@@ -1,27 +1,7 @@
 import { radius, spacing } from "@hum/tokens";
 import type { ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet } from "react-native";
 import { HumText, useShell } from "../shell/ui";
-
-export function VendorValue({
-  label,
-  value,
-}: {
-  label: string;
-  value: string;
-}) {
-  const { colors } = useShell();
-  return (
-    <View>
-      <HumText type="meta" color={colors.textSecondary}>
-        {label}
-      </HumText>
-      <HumText type="row-title" mono color={colors.textPrimary}>
-        {value}
-      </HumText>
-    </View>
-  );
-}
 
 export function VendorButton({
   children,
@@ -85,7 +65,6 @@ export const vendorStyles = StyleSheet.create({
     padding: spacing.md,
     gap: spacing.sm,
   },
-  pick: { minHeight: 48, justifyContent: "center" },
   button: {
     borderWidth: 1,
     borderRadius: radius.sm,
@@ -94,5 +73,4 @@ export const vendorStyles = StyleSheet.create({
     padding: spacing.sm,
     flexShrink: 1,
   },
-  loading: { minHeight: 96 },
 });

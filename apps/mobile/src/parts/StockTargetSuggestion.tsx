@@ -7,9 +7,12 @@ import {
   stockTargetWords,
   stockSuggestionWords as words,
 } from "@hum/session";
+import { spacing } from "@hum/tokens";
 import { useEffect, useRef, useState } from "react";
-import { SecondaryAction } from "../asset-types/ui";
+import { StyleSheet, View } from "react-native";
+import { InfoRow, SecondaryAction } from "../asset-types/ui";
 import { HumText, useShell } from "../shell/ui";
+import { Panel } from "../work-orders/blocks";
 import type { PartsApi } from "./api.ts";
 
 export function StockTargetSuggestion({
@@ -35,7 +38,7 @@ export function StockTargetSuggestion({
   onView: (scope: SuggestedUsageScope) => void;
   onReview?: (targets: StockTargetDraft) => void;
 }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   const [suggestion, setSuggestion] = useState<Suggestion>();
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -75,65 +78,68 @@ export function StockTargetSuggestion({
       onReview?.(next.targets);
   }
 
+  const quiet = (words: string) => (
+    <HumText
+      key={words}
+      type="body"
+      text={type.rowMeta}
+      color={colors.textSecondary}
+    >
+      {words}
+    </HumText>
+  );
+  const mayView = online && !loading && !failed;
+  const mayReview = online && !loading && suggestion?.targets && onReview;
+
   return (
     <>
       {online && !loading && (!suggestion || failed) && (
         <SecondaryAction label={words.title()} onPress={() => void load()} />
       )}
-      {loading && (
-        <HumText type="meta" color={colors.textSecondary}>
-          {words.loading()}
-        </HumText>
-      )}
-      {failed && (
-        <HumText type="meta" color={colors.textSecondary}>
-          {words.unavailable()}
-        </HumText>
-      )}
+      {loading && quiet(words.loading())}
+      {failed && quiet(words.unavailable())}
       {suggestion && (
-        <>
-          <HumText type="meta" color={colors.textSecondary}>
-            {words.evidence(suggestion, unit)}
-          </HumText>
-          <HumText type="meta" color={colors.textSecondary}>
-            {siteDayTime(suggestion.observedAt, zone)}
-          </HumText>
-          {suggestion.leadDays !== null && (
-            <HumText type="meta" color={colors.textSecondary}>
-              {words.leadTime(suggestion.leadDays)}
-            </HumText>
-          )}
-          {words.reasons(suggestion).map((reason) => (
-            <HumText key={reason} type="meta" color={colors.textSecondary}>
-              {reason}
-            </HumText>
-          ))}
+        <Panel>
+          <View style={styles.evidence}>
+            {quiet(words.evidence(suggestion, unit))}
+            {quiet(siteDayTime(suggestion.observedAt, zone))}
+            {suggestion.leadDays !== null &&
+              quiet(words.leadTime(suggestion.leadDays))}
+            {words.reasons(suggestion).map(quiet)}
+          </View>
           {suggestion.targets && (
-            <>
-              <HumText type="body" color={colors.textPrimary}>
-                {words.minimum()}{" "}
-                {stockTargetWords.value(suggestion.targets.minimum, unit)}
-              </HumText>
-              <HumText type="body" color={colors.textPrimary}>
-                {words.maximum()}{" "}
-                {stockTargetWords.value(suggestion.targets.maximum, unit)}
-              </HumText>
-            </>
+            <InfoRow
+              plain
+              label={words.minimum()}
+              value={stockTargetWords.value(suggestion.targets.minimum, unit)}
+            />
           )}
-          {online && !loading && !failed && (
-            <SecondaryAction
+          {suggestion.targets && (
+            <InfoRow
+              plain
+              label={words.maximum()}
+              value={stockTargetWords.value(suggestion.targets.maximum, unit)}
+            />
+          )}
+          {mayView && (
+            <InfoRow
               label={words.viewUsage()}
               onPress={() => onView({ ...suggestion, room })}
             />
           )}
-          {online && !loading && suggestion.targets && onReview && (
-            <SecondaryAction
-              label={words.review()}
-              onPress={() => void load(true)}
-            />
+          {mayReview && (
+            <InfoRow label={words.review()} onPress={() => void load(true)} />
           )}
-        </>
+        </Panel>
       )}
     </>
   );
 }
+
+const styles = StyleSheet.create({
+  evidence: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    gap: spacing.unit,
+  },
+});

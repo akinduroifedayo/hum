@@ -17,37 +17,33 @@ import {
   stockDifference,
   stockQuantity,
 } from "@hum/session";
-import { phoneSizes, phoneType, spacing } from "@hum/tokens";
-import { useEffect, useRef, useState } from "react";
-import {
-  KeyboardAvoidingView,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  type TextInputInstance,
-  View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { phoneSizes, spacing } from "@hum/tokens";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { StyleSheet, type TextInputInstance, View } from "react-native";
+import { PickRow, SectionTitle } from "../asset-types/ui";
 import { newDeviceId } from "../auth/device-id.ts";
-import { PrimaryButton, TextButton } from "../auth/ui";
+import { look } from "../auth/look.ts";
+import {
+  Field,
+  FieldFrame,
+  Note,
+  PrimaryButton,
+  SearchField,
+  SegmentedField,
+} from "../auth/ui";
 import { ScanScreen } from "../labels/ScanScreen";
 import { HumText, useShell, useShellStatus } from "../shell/ui";
-import { Panel } from "../work-orders/blocks";
-import {
-  ChoiceCard,
-  ChoiceRow,
-  StepBones,
-  StepButton,
-  StepNote,
-} from "../work-orders/step-blocks";
+import { ListRow, Panel, PanelRow } from "../work-orders/blocks";
+import { StepBones, StepButton, StepNote } from "../work-orders/step-blocks";
 import type { PartsApi } from "./api.ts";
+import { CardName, Fact, Quiet } from "./facts";
 import type { PhonePartIssuesApi } from "./part-issue-api.ts";
 import type {
   PhoneMovementIntent,
   QueuedPartIssue,
 } from "./part-issue-queue.ts";
 import { PhoneSerialRepair } from "./SerialRepair.tsx";
+import { ScanSheet } from "./scan-sheet";
 
 type ReturnCandidate = PartIssueView | QueuedPartIssue;
 
@@ -90,7 +86,6 @@ export function PhonePartCost({
   online: boolean;
   revision?: number;
 }) {
-  const { colors } = useShell();
   const status = useShellStatus();
   const [cost, setCost] = useState<string | null>(null);
   const work = "work_order_id" in scope ? scope.work_order_id : null;
@@ -133,10 +128,10 @@ export function PhonePartCost({
     revision,
   ]);
   return online && key === loaded && cost !== null ? (
-    <HumText type="body" color={colors.textSecondary}>
+    <Quiet>
       {t(work ? "session.part-issue.workOrderCost" : "session.part-issue.cost")}{" "}
       · {cost}
-    </HumText>
+    </Quiet>
   ) : null;
 }
 
@@ -277,45 +272,42 @@ export function PhonePartIssues({
     !pending.some(({ issueId }) => issueId === issue.id);
   const issueRows = issues.map((issue) => {
     const item = partFor(issue);
+    const name = item?.name ?? t("session.part-issue.unavailable");
+    const amount = movementAmount(
+      issue.remaining_quantity,
+      item?.stock_unit ?? "",
+    );
+    const when = [issueDate(issue, timeZone), issue.serial_number]
+      .filter(Boolean)
+      .join(" · ");
+    const lines = [
+      showsPartIssueNoCost(issue) && t("session.part-issue.noCost"),
+      issue.pending && t("session.part-issue.pending"),
+      issue.counted_in_id &&
+        issue.variance !== undefined &&
+        `${t("session.part-issue.countVarianceOffset")} · ${movementMoney(issue.currency, issue.variance)}`,
+    ].filter((line) => typeof line === "string");
+    const giveBack =
+      item && allowedReturn(issue) ? (
+        <StepButton
+          label={t("session.part-issue.return")}
+          onPress={() => setOpen(issue)}
+        />
+      ) : null;
     return (
-      <View key={issue.id} style={styles.issue}>
-        <View style={styles.usedLine}>
-          <HumText
-            type="row-title"
-            color={colors.textPrimary}
-            style={styles.usedName}
-          >
-            {item?.name ?? t("session.part-issue.unavailable")}
-          </HumText>
-          <HumText
-            type="row-title"
-            color={colors.textPrimary}
-            style={styles.amount}
-          >
-            {movementAmount(issue.remaining_quantity, item?.stock_unit ?? "")}
-          </HumText>
-        </View>
-        <HumText type="meta" color={colors.textSecondary}>
-          {issueDate(issue, timeZone)}
-          {issue.serial_number && ` · ${issue.serial_number}`}
-        </HumText>
-        {showsPartIssueNoCost(issue) && (
-          <HumText type="meta" color={colors.textSecondary}>
-            {t("session.part-issue.noCost")}
-          </HumText>
-        )}
-        {issue.pending && (
-          <HumText type="meta" color={colors.amberText}>
-            {t("session.part-issue.pending")}
-          </HumText>
-        )}
-        {issue.counted_in_id && issue.variance !== undefined && (
-          <HumText type="meta" color={colors.textSecondary}>
-            {t("session.part-issue.countVarianceOffset")} ·{" "}
-            {movementMoney(issue.currency, issue.variance)}
-          </HumText>
-        )}
-        {issue.returned_quantity > 0 && item && (
+      <View key={issue.id}>
+        <ListRow
+          title={name}
+          titleLines="wrap"
+          figure={amount}
+          under={<Quiet>{when}</Quiet>}
+          label={[name, amount, when, ...lines].join(", ")}
+        >
+          {lines.map((line) => (
+            <Quiet key={line}>{line}</Quiet>
+          ))}
+        </ListRow>
+        {issue.returned_quantity > 0 && item ? (
           <PhoneReturnHistory
             key={issue.returned_quantity}
             movement={movement}
@@ -327,15 +319,12 @@ export function PhonePartIssues({
             local={
               snapshot?.returns.filter((row) => row.issue_id === issue.id) ?? []
             }
-          />
-        )}
-        {item && allowedReturn(issue) && (
-          <TextButton
-            align="start"
-            label={t("session.part-issue.return")}
-            onPress={() => setOpen(issue)}
-          />
-        )}
+          >
+            {giveBack}
+          </PhoneReturnHistory>
+        ) : giveBack ? (
+          <View style={styles.actions}>{giveBack}</View>
+        ) : null}
       </View>
     );
   });
@@ -344,14 +333,19 @@ export function PhonePartIssues({
       ? t("session.part-issue.offline")
       : t("session.part-issue.cached");
   return (
-    <View style={styles.stack}>
-      <HumText
-        type="title-section"
-        color={colors.textPrimary}
-        accessibilityRole="header"
-      >
-        {t("session.part-issue.used")}
-      </HumText>
+    <View style={styles.group}>
+      {job ? (
+        // As big as the job's other headings.
+        <HumText
+          type="title-section"
+          color={colors.textPrimary}
+          accessibilityRole="header"
+        >
+          {t("session.part-issue.used")}
+        </HumText>
+      ) : (
+        <SectionTitle title={t("session.part-issue.used")} />
+      )}
       {part?.storerooms.some((room) =>
         room.bins.some(
           (bin) => (movement.onHand(siteId, bin.id) ?? bin.on_hand) < 0,
@@ -380,7 +374,7 @@ export function PhonePartIssues({
       {!online ? <StepNote icon="no-connection">{offlineLine}</StepNote> : null}
 
       {failed && online ? (
-        <View style={styles.stack}>
+        <View style={styles.group}>
           <StepNote icon="alert">{t("session.part-issue.loadFailed")}</StepNote>
           <StepButton
             label={t("session.part-issue.retry")}
@@ -392,9 +386,7 @@ export function PhonePartIssues({
       {online && !failed && serverIssues === null && issues.length === 0 ? (
         <StepBones label={t("session.part-issue.loading")} rows={2} />
       ) : issues.length === 0 && pending.length === 0 ? (
-        <HumText type="body" color={colors.textSecondary}>
-          {t("session.part-issue.none")}
-        </HumText>
+        <Quiet>{t("session.part-issue.none")}</Quiet>
       ) : null}
       {pending.map((entry) => (
         <StepNote key={entry.id} icon="clock">
@@ -417,62 +409,49 @@ export function PhonePartIssues({
           !issue.serial_number &&
           !pending.some(({ issueId }) => issueId === issue.id) &&
           candidatePart(issue) ? (
-            <TextButton
+            <StepButton
               key={issue.id}
-              align="start"
               label={`${t("session.part-issue.return")} · ${candidatePart(issue)?.name}`}
               onPress={() => setOpen(issue)}
             />
           ) : null,
         )}
-      {issues.length ? <Panel>{issueRows}</Panel> : issueRows}
+      {issues.length ? <Panel>{issueRows}</Panel> : null}
       {mayReturn &&
         issues.length > 0 &&
         issues.every(({ remaining_quantity }) => remaining_quantity <= 0) && (
-          <HumText type="body" color={colors.textSecondary}>
-            {t("session.part-issue.noReturns")}
-          </HumText>
+          <Quiet>{t("session.part-issue.noReturns")}</Quiet>
         )}
       {online && readout?.closeout && readout.closeout.catalogue.length > 0 && (
-        <View style={styles.stack}>
-          <HumText type="row-title" color={colors.textPrimary}>
-            {t("session.part-issue.reconciled")}
-          </HumText>
-          {readout.closeout.catalogue.map((row) => (
-            <HumText
-              key={`${row.part_id}/${row.asset_id}`}
-              type="body"
-              color={colors.textPrimary}
-            >
-              {t("session.part-issue.typedQuantity", {
-                name: row.name,
-                quantity: row.quantity,
-              })}
-            </HumText>
-          ))}
+        <>
+          <Panel>
+            <PanelRow>
+              <CardName>{t("session.part-issue.reconciled")}</CardName>
+            </PanelRow>
+            {readout.closeout.catalogue.map((row) => (
+              <Fact
+                key={`${row.part_id}/${row.asset_id}`}
+                label={row.name}
+                value={String(row.quantity)}
+              />
+            ))}
+          </Panel>
           {readout.closeout.typed.length > 0 && (
-            <>
-              <HumText type="row-title" color={colors.textPrimary}>
-                {t("session.part-issue.typedAdditional")}
-              </HumText>
+            <Panel>
+              <PanelRow>
+                <CardName>{t("session.part-issue.typedAdditional")}</CardName>
+              </PanelRow>
               {readout.closeout.typed.map((row, index) => (
-                <HumText
+                <Fact
                   key={`${row.name}/${row.asset_id}/${index}`}
-                  type="body"
-                  color={colors.textPrimary}
-                >
-                  {t("session.part-issue.typedQuantity", {
-                    name: row.name,
-                    quantity: row.quantity,
-                  })}
-                </HumText>
+                  label={row.name}
+                  value={String(row.quantity)}
+                />
               ))}
-            </>
+            </Panel>
           )}
-          <HumText type="meta" color={colors.textSecondary}>
-            {t("session.part-issue.typedHistory")}
-          </HumText>
-        </View>
+          <Quiet>{t("session.part-issue.typedHistory")}</Quiet>
+        </>
       )}
       {job && (
         <PhoneSerialRepair
@@ -514,6 +493,7 @@ export function PhonePartIssues({
   );
 }
 
+/** What came back of one issue, under the issue's buttons. */
 function PhoneReturnHistory({
   movement,
   site,
@@ -522,6 +502,7 @@ function PhoneReturnHistory({
   timeZone,
   online,
   local,
+  children,
 }: {
   movement: PhonePartIssuesApi;
   site: string;
@@ -530,8 +511,9 @@ function PhoneReturnHistory({
   timeZone: string;
   online: boolean;
   local: readonly PartMovement[];
+  /** The issue's other button, beside this one. */
+  children: ReactNode;
 }) {
-  const { colors } = useShell();
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<readonly PartMovement[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -552,63 +534,63 @@ function PhoneReturnHistory({
   }, [movement, open, online, site, issue, attempt]);
   const shown = online ? rows : local;
   return (
-    <View style={styles.stack}>
-      <TextButton
-        align="start"
-        label={t("session.part-issue.returnHistory")}
-        onPress={() => setOpen(!open)}
-      />
-      {open &&
-        (failed && online ? (
-          <>
-            <HumText type="body" color={colors.textSecondary}>
-              {t("session.part-issue.loadFailed")}
-            </HumText>
-            <TextButton
-              align="start"
-              label={t("session.part-issue.retry")}
-              onPress={() => setAttempt((value) => value + 1)}
+    <>
+      <View style={styles.actions}>
+        <StepButton
+          label={t("session.part-issue.returnHistory")}
+          icon={open ? "chevron-down" : "chevron-right"}
+          expanded={open}
+          onPress={() => setOpen(!open)}
+        />
+        {children}
+      </View>
+      {!open ? null : failed && online ? (
+        <View style={styles.actions}>
+          <Quiet live>{t("session.part-issue.loadFailed")}</Quiet>
+          <StepButton
+            label={t("session.part-issue.retry")}
+            onPress={() => setAttempt((value) => value + 1)}
+          />
+        </View>
+      ) : shown === null ? (
+        <View style={styles.actions}>
+          <Quiet live>{t("session.part-issue.loading")}</Quiet>
+        </View>
+      ) : (
+        shown.map((row) => (
+          <View key={row.id}>
+            <Fact
+              label={new Date(row.made_at).toLocaleString(undefined, {
+                dateStyle: "medium",
+                timeStyle: "short",
+                timeZone,
+              })}
+              value={movementAmount(row.quantity, unit)}
             />
-          </>
-        ) : shown === null ? (
-          <HumText type="body" color={colors.textSecondary}>
-            {t("session.part-issue.loading")}
-          </HumText>
-        ) : (
-          shown.map((row) => (
-            <View key={row.id} style={styles.stack}>
-              <HumText type="meta" color={colors.textSecondary}>
-                {new Date(row.made_at).toLocaleString(undefined, {
-                  dateStyle: "medium",
-                  timeStyle: "short",
-                  timeZone,
-                })}{" "}
-                · {movementAmount(row.quantity, unit)}
-              </HumText>
-              <HumText type="body" color={colors.textPrimary}>
-                {t("session.part-issue.credit")} ·{" "}
-                {movementMoney(row.currency, row.amount)}
-              </HumText>
-              {row.receipt_unit_cost != null && (
-                <HumText type="body" color={colors.textPrimary}>
-                  {t("session.part-issue.receiptCost")} ·{" "}
-                  {movementMoney(row.currency, row.receipt_unit_cost)}
-                </HumText>
-              )}
-              {row.variance !== undefined && (
-                <HumText type="body" color={colors.textPrimary}>
-                  {t(
-                    row.counted_in_id
-                      ? "session.part-issue.countVarianceOffset"
-                      : "session.part-issue.variance",
-                  )}{" "}
-                  · {movementMoney(row.currency, row.variance)}
-                </HumText>
-              )}
-            </View>
-          ))
-        ))}
-    </View>
+            <Fact
+              label={t("session.part-issue.credit")}
+              value={movementMoney(row.currency, row.amount)}
+            />
+            {row.receipt_unit_cost != null && (
+              <Fact
+                label={t("session.part-issue.receiptCost")}
+                value={movementMoney(row.currency, row.receipt_unit_cost)}
+              />
+            )}
+            {row.variance !== undefined && (
+              <Fact
+                label={t(
+                  row.counted_in_id
+                    ? "session.part-issue.countVarianceOffset"
+                    : "session.part-issue.variance",
+                )}
+                value={movementMoney(row.currency, row.variance)}
+              />
+            )}
+          </View>
+        ))
+      )}
+    </>
   );
 }
 
@@ -652,7 +634,7 @@ function MovementSheet({
   onClose: () => void;
   onQueued: () => void;
 }) {
-  const { colors, platform, reduceMotion } = useShell();
+  const { colors, type } = useShell();
   const foundPart = useRef<CatalogueItem | null>(null);
   const [item, setItem] = useState(part);
   const [scanning, setScanning] = useState(false);
@@ -832,463 +814,399 @@ function MovementSheet({
       .toLowerCase()
       .includes(query.trim().toLowerCase()),
   );
-  const fieldStyle = [
-    styles.field,
-    phoneType[platform].fact,
-    {
-      color: colors.textPrimary,
-      borderColor: colors.controlLine,
-      backgroundColor: colors.surface,
-      lineHeight: undefined,
-    },
-  ];
-  const value = (text: string) => (
-    <HumText type="body" tabular color={colors.textPrimary}>
-      {text}
-    </HumText>
-  );
-  const detail = (text: string) => (
-    <HumText type="body" color={colors.textSecondary}>
-      {text}
-    </HumText>
-  );
+  const choose = (found: CatalogueItem | undefined) => {
+    setItem(found);
+    setBin("");
+    setSerial("");
+  };
+  const pickedForJob =
+    item && bin ? (
+      <Fact
+        label={t("session.part-issue.picked")}
+        value={movementAmount(picked, item.stock_unit)}
+      />
+    ) : null;
+  const camera = scanning ? (
+    <ScanScreen
+      siteName=""
+      resolve={async (text) => {
+        const id = await movement.scan(site, text, !online, choices);
+        const found = id && online ? await api.detail(site, id) : null;
+        const resolved = online
+          ? found?.kind === "ok"
+            ? found.value.part
+            : null
+          : (choices.find((part) => part.id === id) ?? null);
+        if (!resolved) return { outcome: "unknown" };
+        foundPart.current = resolved;
+        return {
+          outcome: "open",
+          record: {
+            kind: "part",
+            id: resolved.id,
+            name: resolved.name,
+            code: resolved.code,
+          },
+        };
+      }}
+      matches={() => []}
+      decide={() => ({ outcome: "unknown" })}
+      nameOfSite={() => ""}
+      opening={null}
+      onClearOpening={() => {}}
+      onOpen={(record) => {
+        if (foundPart.current?.id === record.id) choose(foundPart.current);
+        foundPart.current = null;
+        setScanning(false);
+      }}
+      onSwitch={() => setScanning(false)}
+      onClose={() => setScanning(false)}
+    />
+  ) : null;
 
   return (
-    <Modal
-      animationType={reduceMotion ? "none" : "slide"}
-      presentationStyle="fullScreen"
-      onRequestClose={scanning ? () => setScanning(false) : onClose}
-    >
-      <SafeAreaView style={[styles.fill, { backgroundColor: colors.canvas }]}>
-        {scanning ? (
-          <ScanScreen
-            siteName=""
-            resolve={async (text) => {
-              const id = await movement.scan(site, text, !online, choices);
-              const found = id && online ? await api.detail(site, id) : null;
-              const resolved = online
-                ? found?.kind === "ok"
-                  ? found.value.part
-                  : null
-                : (choices.find((part) => part.id === id) ?? null);
-              if (!resolved) return { outcome: "unknown" };
-              foundPart.current = resolved;
-              return {
-                outcome: "open",
-                record: {
-                  kind: "part",
-                  id: resolved.id,
-                  name: resolved.name,
-                  code: resolved.code,
-                },
-              };
-            }}
-            matches={() => []}
-            decide={() => ({ outcome: "unknown" })}
-            nameOfSite={() => ""}
-            opening={null}
-            onClearOpening={() => {}}
-            onOpen={(record) => {
-              if (foundPart.current?.id === record.id) {
-                setItem(foundPart.current);
-                setBin("");
-                setSerial("");
+    <ScanSheet
+      title={label}
+      dismiss={{ label: t("session.part-issue.cancel") }}
+      onClose={onClose}
+      camera={camera}
+      footer={
+        item && (
+          <>
+            {error ? <Note tone="redline" icon="alert" body={error} /> : null}
+            <PrimaryButton
+              label={
+                trackedIssue
+                  ? t("session.serial-spare.issueOne")
+                  : count === null
+                    ? label
+                    : t(
+                        original
+                          ? "session.part-issue.returnQuantity"
+                          : "session.part-issue.issueQuantity",
+                        { quantity: count, unit: item.stock_unit },
+                      )
               }
-              foundPart.current = null;
-              setScanning(false);
-            }}
-            onSwitch={() => setScanning(false)}
-            onClose={() => setScanning(false)}
+              disabled={
+                original
+                  ? original.remaining_quantity <= 0
+                  : !bin || (!!trackedIssue && !validSerial)
+              }
+              onPress={submit}
+            />
+          </>
+        )
+      }
+    >
+      {!item ? (
+        <>
+          <SearchField
+            label={t("session.part-issue.search")}
+            value={query}
+            onChangeText={setQuery}
           />
-        ) : (
-          <KeyboardAvoidingView
-            style={styles.fill}
-            behavior={platform === "ios" ? "padding" : undefined}
-          >
-            <View style={styles.header}>
-              <HumText
-                type="row-title"
-                color={colors.textPrimary}
-                style={styles.title}
-              >
-                {label}
-              </HumText>
-              <TextButton
-                label={t("session.part-issue.cancel")}
-                onPress={onClose}
-              />
-            </View>
-            <ScrollView
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={styles.body}
+          <StepButton
+            icon="scan"
+            label={t("session.part-issue.scan")}
+            disabled={!online && choices.length === 0}
+            onPress={() => setScanning(true)}
+          />
+          {filtered.length === 0 ? (
+            <Quiet live>
+              {t(
+                query
+                  ? "session.part-issue.emptySearch"
+                  : "session.part-issue.offline",
+              )}
+            </Quiet>
+          ) : (
+            <Panel>
+              {filtered.map((found) => (
+                <ListRow
+                  key={found.id}
+                  title={found.name}
+                  titleLines="wrap"
+                  under={found.code}
+                  label={spokenText(`${found.name} · ${found.code}`)}
+                  onPress={() => choose(found)}
+                />
+              ))}
+            </Panel>
+          )}
+        </>
+      ) : (
+        <>
+          <View style={styles.name}>
+            <HumText
+              type="body-large"
+              text={type.rowTitle}
+              color={colors.textPrimary}
             >
-              {!item ? (
-                <>
-                  <TextInput
-                    accessibilityLabel={spokenText(
-                      t("session.part-issue.search"),
-                    )}
-                    placeholder={t("session.part-issue.search")}
-                    placeholderTextColor={colors.textSecondary}
-                    autoCorrect={false}
-                    value={query}
-                    onChangeText={setQuery}
-                    style={fieldStyle}
-                  />
-                  <TextButton
-                    align="start"
-                    label={t("session.part-issue.scan")}
-                    disabled={!online && choices.length === 0}
-                    onPress={() => setScanning(true)}
-                  />
-                  {query && (
-                    <TextButton
-                      align="start"
-                      label={t("session.part-issue.clear")}
-                      onPress={() => setQuery("")}
-                    />
+              {item.name} · {item.code}
+            </HumText>
+            {bin ? (
+              <Quiet>{`${bin.storeroom_name} / ${bin.bin_name}`}</Quiet>
+            ) : null}
+            {original ? (
+              <>
+                <Quiet>
+                  {original.work_order_id
+                    ? t("session.part-issue.jobCharge", {
+                        code: job?.code ?? original.work_order_id,
+                      })
+                    : original.cost_centre
+                      ? t("session.part-issue.centreCharge", {
+                          name: original.cost_centre,
+                        })
+                      : t("session.part-issue.assetCharge", {
+                          name:
+                            options.find(({ id }) => id === original.asset_id)
+                              ?.name ??
+                            original.asset_id ??
+                            "",
+                        })}
+                </Quiet>
+                <Quiet>{issueDate(original, timeZone)}</Quiet>
+              </>
+            ) : null}
+          </View>
+          {original ? (
+            <>
+              <Panel>
+                <Fact
+                  label={t("session.part-issue.issued")}
+                  value={movementAmount(original.quantity, item.stock_unit)}
+                />
+                <Fact
+                  label={t("session.part-issue.returned")}
+                  value={movementAmount(
+                    original.returned_quantity,
+                    item.stock_unit,
                   )}
-                  {filtered.length === 0 &&
-                    detail(
-                      t(
-                        query
-                          ? "session.part-issue.emptySearch"
-                          : "session.part-issue.offline",
-                      ),
-                    )}
-                  {filtered.map((found) => (
-                    <TextButton
-                      key={found.id}
-                      align="start"
-                      label={`${found.name} · ${found.code}`}
-                      onPress={() => {
-                        setItem(found);
-                        setBin("");
-                        setSerial("");
-                      }}
+                />
+                <Fact
+                  label={t("session.part-issue.remaining")}
+                  value={movementAmount(
+                    original.remaining_quantity,
+                    item.stock_unit,
+                  )}
+                />
+              </Panel>
+              {original.remaining_quantity <= 0 ? (
+                <Quiet>{t("session.part-issue.noReturns")}</Quiet>
+              ) : null}
+            </>
+          ) : (
+            <>
+              {!part ? (
+                <StepButton
+                  icon="search"
+                  label={t("session.part-issue.search")}
+                  onPress={() => choose(undefined)}
+                />
+              ) : null}
+              {bins.length === 0 ? (
+                <Quiet>{t("session.part-issue.noBins")}</Quiet>
+              ) : null}
+              {bins.length > 1 ? (
+                <Choices
+                  label={t("session.part-issue.bin")}
+                  rows={bins.map((bin) => ({
+                    id: bin.id,
+                    name: `${bin.storeroom_name} / ${bin.bin_name}`,
+                  }))}
+                  selected={binId}
+                  onSelect={(id) => {
+                    setBin(id);
+                    setSerial("");
+                    setPicked(0);
+                  }}
+                />
+              ) : null}
+              {job ? (
+                <>
+                  <Panel>
+                    <Fact
+                      label={t("session.part-issue.charge")}
+                      value={t("session.part-issue.jobCharge", {
+                        code: job.code,
+                      })}
                     />
-                  ))}
+                    {trackedIssue && job.assetName ? (
+                      <Fact
+                        label={t("session.part-issue.asset")}
+                        value={job.assetName}
+                      />
+                    ) : null}
+                    {job.route ? null : pickedForJob}
+                  </Panel>
+                  {job.route ? (
+                    <>
+                      <Choices
+                        label={t("session.part-issue.checkpoint")}
+                        rows={job.checkpoints}
+                        selected={checkpoint}
+                        onSelect={setCheckpoint}
+                      />
+                      {pickedForJob ? <Panel>{pickedForJob}</Panel> : null}
+                    </>
+                  ) : null}
                 </>
               ) : (
                 <>
-                  <HumText type="row-title" color={colors.textPrimary}>
-                    {item.name} · {item.code}
-                  </HumText>
-                  {bin && detail(`${bin.storeroom_name} / ${bin.bin_name}`)}
-                  {original ? (
-                    <>
-                      {detail(
-                        original.work_order_id
-                          ? t("session.part-issue.jobCharge", {
-                              code: job?.code ?? original.work_order_id,
-                            })
-                          : original.cost_centre
-                            ? t("session.part-issue.centreCharge", {
-                                name: original.cost_centre,
-                              })
-                            : t("session.part-issue.assetCharge", {
-                                name:
-                                  options.find(
-                                    ({ id }) => id === original.asset_id,
-                                  )?.name ??
-                                  original.asset_id ??
-                                  "",
-                              }),
-                      )}
-                      {detail(issueDate(original, timeZone))}
-                      <View style={styles.metrics}>
-                        <View>
-                          {detail(t("session.part-issue.issued"))}
-                          {value(
-                            movementAmount(original.quantity, item.stock_unit),
-                          )}
-                        </View>
-                        <View>
-                          {detail(t("session.part-issue.returned"))}
-                          {value(
-                            movementAmount(
-                              original.returned_quantity,
-                              item.stock_unit,
-                            ),
-                          )}
-                        </View>
-                        <View>
-                          {detail(t("session.part-issue.remaining"))}
-                          {value(
-                            movementAmount(
-                              original.remaining_quantity,
-                              item.stock_unit,
-                            ),
-                          )}
-                        </View>
-                      </View>
-                      {original.remaining_quantity <= 0 &&
-                        detail(t("session.part-issue.noReturns"))}
-                    </>
+                  <SegmentedField
+                    label={t("session.part-issue.charge")}
+                    choices={[
+                      { value: "asset", label: t("session.part-issue.asset") },
+                      {
+                        value: "centre",
+                        label: t("session.part-issue.centre"),
+                      },
+                    ]}
+                    value={charge}
+                    onChange={(next) => {
+                      setCharge(next);
+                      setTarget("");
+                    }}
+                  />
+                  {charge === "asset" ? (
+                    <Choices
+                      label={t("session.part-issue.asset")}
+                      rows={options}
+                      selected={target}
+                      onSelect={setTarget}
+                    />
                   ) : (
-                    <>
-                      {!part && (
-                        <TextButton
-                          align="start"
-                          label={t("session.part-issue.search")}
-                          onPress={() => {
-                            setItem(undefined);
-                            setBin("");
-                            setSerial("");
-                          }}
-                        />
-                      )}
-                      {bins.length === 0 &&
-                        detail(t("session.part-issue.noBins"))}
-                      {bins.length > 1 && (
-                        <Choices
-                          label={t("session.part-issue.bin")}
-                          rows={bins.map((bin) => ({
-                            id: bin.id,
-                            name: `${bin.storeroom_name} / ${bin.bin_name}`,
-                          }))}
-                          selected={binId}
-                          onSelect={(id) => {
-                            setBin(id);
-                            setSerial("");
-                            setPicked(0);
-                          }}
-                        />
-                      )}
-                      {job ? (
-                        <>
-                          {detail(
-                            `${t("session.part-issue.charge")} · ${t("session.part-issue.jobCharge", { code: job.code })}`,
-                          )}
-                          {trackedIssue &&
-                            job.assetName &&
-                            detail(job.assetName)}
-                          {job.route && (
-                            <Choices
-                              label={t("session.part-issue.checkpoint")}
-                              rows={job.checkpoints}
-                              selected={checkpoint}
-                              onSelect={setCheckpoint}
-                            />
-                          )}
-                          {bin &&
-                            detail(
-                              `${t("session.part-issue.picked")} · ${movementAmount(picked, item.stock_unit)}`,
-                            )}
-                        </>
-                      ) : (
-                        <>
-                          <Choices
-                            label={t("session.part-issue.charge")}
-                            rows={[
-                              {
-                                id: "asset",
-                                name: t("session.part-issue.asset"),
-                              },
-                              {
-                                id: "centre",
-                                name: t("session.part-issue.centre"),
-                              },
-                            ]}
-                            selected={charge}
-                            onSelect={(id) => {
-                              setCharge(id === "asset" ? "asset" : "centre");
-                              setTarget("");
-                            }}
-                          />
-                          {charge === "asset" ? (
-                            <Choices
-                              label={t("session.part-issue.asset")}
-                              rows={options}
-                              selected={target}
-                              onSelect={setTarget}
-                            />
-                          ) : (
-                            <TextInput
-                              ref={targetRef}
-                              accessibilityLabel={spokenText(
-                                t("session.part-issue.centre"),
-                              )}
-                              placeholder={t("session.part-issue.centre")}
-                              placeholderTextColor={colors.textSecondary}
-                              style={fieldStyle}
-                              maxLength={120}
-                              value={target}
-                              onChangeText={setTarget}
-                            />
-                          )}
-                          <TextInput
-                            ref={reasonRef}
-                            accessibilityLabel={spokenText(
-                              t("session.part-issue.reason"),
-                            )}
-                            placeholder={t("session.part-issue.reason")}
-                            placeholderTextColor={colors.textSecondary}
-                            style={fieldStyle}
-                            maxLength={500}
-                            value={reason}
-                            onChangeText={setReason}
-                          />
-                        </>
-                      )}
-                    </>
+                    <Field
+                      ref={targetRef}
+                      label={t("session.part-issue.centre")}
+                      maxLength={120}
+                      value={target}
+                      onChangeText={setTarget}
+                    />
                   )}
-                  {trackedIssue ? (
-                    <View style={styles.stack}>
-                      {serialBin &&
-                        eligible === undefined &&
-                        detail(
-                          t(
-                            online
-                              ? "session.part-issue.loading"
-                              : "session.part-issue.offline",
-                          ),
-                        )}
-                      {eligible === null && (
-                        <PrimaryButton
-                          tone="secondary"
-                          label={t("session.part-issue.retry")}
-                          onPress={() => setSerialAttempt((value) => value + 1)}
-                        />
-                      )}
-                      {eligible?.length === 0 &&
-                        detail(t("session.serial-spare.noEligible"))}
-                      {!!eligible?.length && (
-                        <>
-                          {detail(t("session.serial-spare.scanNumber"))}
-                          <TextInput
-                            accessibilityLabel={spokenText(
-                              t("session.serial-spare.scanNumber"),
-                            )}
-                            style={fieldStyle}
-                            maxLength={120}
-                            value={serial}
-                            onChangeText={setSerial}
-                            autoCapitalize="none"
-                            autoCorrect={false}
-                          />
-                          <Choices
-                            label={t("session.serial-spare.chooseNumber")}
-                            rows={eligible.map((number) => ({
-                              id: number,
-                              name: number,
-                            }))}
-                            selected={validSerial ? serial.trim() : ""}
-                            onSelect={setSerial}
-                          />
-                        </>
-                      )}
-                    </View>
-                  ) : (
-                    <View style={styles.stack}>
-                      {detail(t("session.part-issue.quantity"))}
-                      <View style={styles.quantity}>
-                        <Step
-                          label="−"
-                          accessibilityLabel={spokenText(
-                            t("session.part-issue.less"),
-                          )}
-                          onPress={() =>
-                            setQuantity(stepStockQuantity(quantity, -1))
-                          }
-                        />
-                        <TextInput
-                          ref={quantityRef}
-                          accessibilityLabel={spokenText(
-                            t("session.part-issue.quantity"),
-                          )}
-                          keyboardType="decimal-pad"
-                          style={[...fieldStyle, styles.fill]}
-                          value={quantity}
-                          onChangeText={setQuantity}
-                        />
-                        <Step
-                          label="+"
-                          accessibilityLabel={spokenText(
-                            t("session.part-issue.more"),
-                          )}
-                          onPress={() =>
-                            setQuantity(stepStockQuantity(quantity, 1))
-                          }
-                        />
-                      </View>
-                    </View>
-                  )}
-                  {!original &&
-                    onHand !== null &&
-                    detail(
-                      `${t("session.part-issue.onHand")} · ${projected === null ? onHand : `${onHand} → ${movementAmount(projected, item.stock_unit)}`}`,
-                    )}
-                  {projected !== null && projected < 0 ? (
-                    <StepNote icon="warning" color={colors.amberText}>
-                      {t("session.part-issue.count")}
-                    </StepNote>
-                  ) : null}
-
-                  {original &&
-                    left !== null &&
-                    detail(
-                      `${t("session.part-issue.kept")} · ${movementAmount(left, item.stock_unit)} · ${"currency" in original ? movementMoney(original.currency, chargedAfterReturn(original, left)) : t("session.part-issue.costOnSync")}`,
-                    )}
+                  <Field
+                    ref={reasonRef}
+                    label={t("session.part-issue.reason")}
+                    maxLength={500}
+                    value={reason}
+                    onChangeText={setReason}
+                  />
                 </>
               )}
-              {error ? (
-                <StepNote icon="alert" color={colors.redlineText}>
-                  {error}
-                </StepNote>
+            </>
+          )}
+          {trackedIssue ? (
+            <>
+              {serialBin && eligible === undefined ? (
+                <Quiet live>
+                  {t(
+                    online
+                      ? "session.part-issue.loading"
+                      : "session.part-issue.offline",
+                  )}
+                </Quiet>
               ) : null}
-            </ScrollView>
-            {item && (
-              <View
-                style={[
-                  styles.footer,
-                  {
-                    backgroundColor: colors.surface,
-                    borderTopColor: colors.hairline,
-                  },
-                ]}
-              >
-                <PrimaryButton
-                  label={
-                    trackedIssue
-                      ? t("session.serial-spare.issueOne")
-                      : count === null
-                        ? label
-                        : t(
-                            original
-                              ? "session.part-issue.returnQuantity"
-                              : "session.part-issue.issueQuantity",
-                            { quantity: count, unit: item.stock_unit },
-                          )
-                  }
-                  disabled={
-                    original
-                      ? original.remaining_quantity <= 0
-                      : !bin || (!!trackedIssue && !validSerial)
-                  }
-                  onPress={submit}
+              {eligible === null ? (
+                <StepButton
+                  label={t("session.part-issue.retry")}
+                  onPress={() => setSerialAttempt((value) => value + 1)}
+                />
+              ) : null}
+              {eligible?.length === 0 ? (
+                <Quiet live>{t("session.serial-spare.noEligible")}</Quiet>
+              ) : null}
+              {eligible?.length ? (
+                <>
+                  <Field
+                    label={t("session.serial-spare.scanNumber")}
+                    maxLength={120}
+                    value={serial}
+                    onChangeText={setSerial}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                  />
+                  <Choices
+                    label={t("session.serial-spare.chooseNumber")}
+                    rows={eligible.map((number) => ({
+                      id: number,
+                      name: number,
+                    }))}
+                    selected={validSerial ? serial.trim() : ""}
+                    onSelect={setSerial}
+                  />
+                </>
+              ) : null}
+            </>
+          ) : (
+            <View style={styles.quantity}>
+              <View style={styles.amount}>
+                <Field
+                  ref={quantityRef}
+                  label={t("session.part-issue.quantity")}
+                  unit={item.stock_unit}
+                  keyboardType="decimal-pad"
+                  value={quantity}
+                  onChangeText={setQuantity}
                 />
               </View>
-            )}
-          </KeyboardAvoidingView>
-        )}
-      </SafeAreaView>
-    </Modal>
+              <Step
+                label="−"
+                spoken={t("session.part-issue.less")}
+                onPress={() => setQuantity(stepStockQuantity(quantity, -1))}
+              />
+              <Step
+                label="+"
+                spoken={t("session.part-issue.more")}
+                onPress={() => setQuantity(stepStockQuantity(quantity, 1))}
+              />
+            </View>
+          )}
+          {!original && onHand !== null ? (
+            <Panel>
+              <Fact
+                label={t("session.part-issue.onHand")}
+                value={
+                  projected === null
+                    ? String(onHand)
+                    : `${onHand} → ${movementAmount(projected, item.stock_unit)}`
+                }
+              />
+            </Panel>
+          ) : null}
+          {projected !== null && projected < 0 ? (
+            <Note
+              tone="amber"
+              icon="warning"
+              body={t("session.part-issue.count")}
+            />
+          ) : null}
+          {original && left !== null ? (
+            <Panel>
+              <Fact
+                label={t("session.part-issue.kept")}
+                value={`${movementAmount(left, item.stock_unit)} · ${"currency" in original ? movementMoney(original.currency, chargedAfterReturn(original, left)) : t("session.part-issue.costOnSync")}`}
+              />
+            </Panel>
+          ) : null}
+        </>
+      )}
+    </ScanSheet>
   );
 }
 
 /** One less or one more. */
-function Step(props: React.ComponentProps<typeof TextButton>) {
+function Step(props: { label: string; spoken: string; onPress: () => void }) {
+  const { platform } = useShell();
   return (
     <StepButton
-      label={props.label}
-      spoken={props.accessibilityLabel}
-      onPress={props.onPress}
-      style={styles.step}
+      {...props}
+      style={[styles.step, { minHeight: look[platform].row }]}
     />
   );
 }
 
+/** One of a few, each a row of its own. */
 function Choices({
   label,
   rows,
@@ -1300,66 +1218,48 @@ function Choices({
   selected: string;
   onSelect: (id: string) => void;
 }) {
-  const { colors } = useShell();
   return (
-    <View style={styles.stack}>
-      <HumText type="body" color={colors.textSecondary}>
-        {label}
-      </HumText>
+    <FieldFrame label={label} named={false}>
       {rows.length ? (
-        <ChoiceCard label={label}>
-          {rows.map(({ id, name }) => (
-            <ChoiceRow
-              key={id}
-              label={name}
-              chosen={id === selected}
-              onPress={() => onSelect(id)}
-            />
-          ))}
-        </ChoiceCard>
+        <View
+          accessibilityRole="radiogroup"
+          accessibilityLabel={spokenText(label)}
+        >
+          <Panel>
+            {rows.map(({ id, name }) => (
+              <PickRow
+                key={id}
+                label={name}
+                title={name}
+                chosen={id === selected}
+                onPress={() => onSelect(id)}
+              />
+            ))}
+          </Panel>
+        </View>
       ) : null}
-    </View>
+    </FieldFrame>
   );
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  stack: { gap: spacing.sm },
-  usedLine: {
+  group: { gap: spacing.sm },
+  name: { gap: spacing.unit },
+  actions: {
     flexDirection: "row",
-    alignItems: "baseline",
-    gap: spacing.sm,
     flexWrap: "wrap",
-  },
-  usedName: { flexGrow: 1, flexBasis: 150 },
-  amount: { fontVariant: ["tabular-nums"] },
-  body: { padding: spacing.lg, gap: spacing.lg },
-  header: {
-    flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
     gap: spacing.sm,
-  },
-  field: {
-    borderWidth: 1,
-    borderRadius: phoneSizes.check.buttonRadius,
-    padding: spacing.md,
-    minHeight: 48,
-  },
-  quantity: { flexDirection: "row", alignItems: "center", gap: spacing.md },
-  issue: {
-    gap: spacing.unit,
     paddingHorizontal: phoneSizes.panel.padding,
-    paddingVertical: phoneSizes.row.paddingVertical,
+    paddingBottom: phoneSizes.row.paddingVertical,
   },
-  title: { flex: 1 },
-  footer: {
-    borderTopWidth: 1,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
+  // The two buttons go under the field where the words are too large.
+  quantity: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "flex-end",
     gap: spacing.sm,
   },
+  amount: { flexGrow: 1, flexBasis: 160 },
   step: { minWidth: 56 },
-  metrics: { flexDirection: "row", flexWrap: "wrap", gap: spacing.lg },
 });
