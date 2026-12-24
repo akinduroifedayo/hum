@@ -420,12 +420,39 @@ export type Refusal =
       decided: AgentProposalDecided;
     }
   | { kind: "reload"; toast: string | null }
+  // The person may not decide it any more, or it isn't here any more. The
+  // answer itself says so: a new read of either can be refused too.
+  | { kind: "barred"; text: string }
+  | { kind: "gone"; text: string }
   | { kind: "toast"; text: string };
 
-/** `rejecting` when the decision was Reject, whose dialog stays open. */
+/** What the person asked for when Hum refused. Reject's dialog stays open. */
+export type ProposalAct = "confirm" | "reject" | "undo";
+
+/**
+ * The proposal as someone who may no longer decide it sees it. The names it
+ * waited for were read before their roles changed and can include them.
+ */
+export function barredView(view: AgentProposalView): AgentProposalView {
+  return { ...view, may_decide: false, waits_for: { names: [], more: 0 } };
+}
+
+/**
+ * What a toast says when a decision is refused after its proposal left the
+ * screen: which proposal, unless the refusal already stands on its own.
+ */
+export function lateLine(view: AgentProposalView, refusal: Refusal): string {
+  if (refusal.kind === "barred") return refusal.text;
+  if ("toast" in refusal && refusal.toast) return refusal.toast;
+  const name = view.record?.code ?? newRecordWord(view.kind);
+  return refusal.kind === "gone"
+    ? copy.lateGone(name, view.agent.name)
+    : copy.lateNotSaved(name, view.agent.name);
+}
+
 export function refusalOf(
   failure: ProposalFailure,
-  rejecting = false,
+  act: ProposalAct = "confirm",
 ): Refusal {
   switch (failure.error) {
     case "proposal_changed":
@@ -461,10 +488,15 @@ export function refusalOf(
         decided: failure.decided,
       };
     case "role_refused":
+      if (act !== "undo") return { kind: "barred", text: copy.roleRefused };
+      return { kind: "reload", toast: copy.notUndone };
     case "not_found":
-      return { kind: "reload", toast: null };
-    case "undo_too_late":
+      if (act !== "undo") return { kind: "gone", text: copy.gone };
+      return { kind: "reload", toast: copy.notUndone };
+    // It may be waiting again, so this doesn't say the choice was kept.
     case "undo_unavailable":
+      return { kind: "reload", toast: copy.notUndone };
+    case "undo_too_late":
       return { kind: "reload", toast: conflictsCopy.tooLateToUndo };
     case "person_only":
       return { kind: "toast", text: failure.reason };
@@ -478,7 +510,7 @@ export function refusalOf(
     default:
       return {
         kind: "toast",
-        text: rejecting ? copy.rejectFailed : conflictsCopy.failed,
+        text: act === "reject" ? copy.rejectFailed : conflictsCopy.failed,
       };
   }
 }
