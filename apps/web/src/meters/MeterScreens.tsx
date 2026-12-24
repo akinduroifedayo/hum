@@ -1108,6 +1108,9 @@ function MeterFigures({
   );
 }
 
+// i18n-ignore: an element id
+const OVERVIEW_PANEL = "meter-overview";
+
 export function MeterPage({
   asset,
   meters,
@@ -1122,6 +1125,8 @@ export function MeterPage({
   const history = detail.saved?.value;
   const meter = history?.meter ?? selected;
   const beside = wide && !!rail;
+  // Narrow, the readings are what the rail's Overview tab opens.
+  const tabbed = !wide && !!rail;
   return (
     <article className={`asset-page meter-page${beside ? " is-two" : ""}`}>
       <div className="asset-record-head">
@@ -1141,7 +1146,14 @@ export function MeterPage({
         {beside ? null : rail}
         <div
           className="wo-record-left"
-          hidden={!beside && !!rail && meters.tab !== "overview"}
+          {...(tabbed
+            ? {
+                id: OVERVIEW_PANEL,
+                role: "tabpanel",
+                "aria-label": t("web.meters.overview"),
+                hidden: meters.tab !== "overview",
+              }
+            : {})}
         >
           <MeterFigures
             history={history}
@@ -1209,7 +1221,13 @@ export function MeterRail({ asset, meters, timeZone }: PageProps) {
         tabs={[
           ...(beside
             ? []
-            : [{ id: "overview" as const, label: t("web.meters.overview") }]),
+            : [
+                {
+                  id: "overview" as const,
+                  label: t("web.meters.overview"),
+                  panelId: OVERVIEW_PANEL,
+                },
+              ]),
           { id: "details", label: t("web.meters.details") },
           {
             id: "activity",
