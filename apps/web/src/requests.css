@@ -898,8 +898,11 @@ a.req-link {
   margin-inline-end: var(--space-unit);
   vertical-align: -2px;
 }
+/* A form opens with room under its buttons for the message about the last
+   decision. */
 .triage-request > .triage-panel {
   margin-top: 0;
+  scroll-margin-bottom: 96px;
 }
 /* Someone else decided first: what they decided, then what was typed here. */
 .triage-first {
