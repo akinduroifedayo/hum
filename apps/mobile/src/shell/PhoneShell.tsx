@@ -242,6 +242,7 @@ import {
   largeTextScale,
   messageLayout,
   messagePad,
+  pageEndOf,
   rootTitleMaxScale,
   screenMargin,
   tabLabelMaxScale,
@@ -1792,6 +1793,8 @@ function Frame({
                     icon: "plus" as const,
                     request: false,
                   };
+  // Work orders and Stock have their add button in the bar, not over the page.
+  const floatingAdd = register || stockRoot ? null : add;
   const ios = platform === "ios";
   const dark = scheme === "dark";
   const { width } = useWindowDimensions();
@@ -2283,7 +2286,14 @@ function Frame({
   const saveBar = arranging ? saveBarHeight : 0;
   const messagesBottom = ios
     ? (saveBar || barHeight + bottomInset) + spacing.md
-    : fabBottom + saveBar + (add ? fabSize + spacing.lg : 0);
+    : fabBottom + saveBar + (floatingAdd ? fabSize + spacing.lg : 0);
+  const pageEnd = pageEndOf({
+    platform,
+    floating: messagesBottom,
+    add: Boolean(floatingAdd),
+    barHeight,
+    safeBottom,
+  });
   useEffect(() => {
     if (!ios) onExportNoticeBottom?.(messagesBottom);
   }, [ios, messagesBottom, onExportNoticeBottom]);
@@ -2292,7 +2302,7 @@ function Frame({
   const addFade = addFadeOf({
     platform,
     tab,
-    add: Boolean(add),
+    add: Boolean(floatingAdd),
     large,
     barHeight,
     safeBottom,
@@ -2305,15 +2315,11 @@ function Frame({
   const scrollEndInset = large
     ? ios
       ? messagesBottom
-      : add
+      : floatingAdd
         ? fabClearance
         : 0
     : 0;
-  const assetsBottom =
-    addFade?.listEnd ??
-    (!ios && assets.asset && add
-      ? barHeight + fabClearance
-      : messagesBottom + spacing["3xl"]);
+  const assetsBottom = addFade?.listEnd ?? pageEnd + spacing["3xl"];
   const noRead = noWorkOrdersOf(session);
   const canOpenReview =
     inboxShown &&
@@ -3278,7 +3284,7 @@ function Frame({
                   <HeaderTitle {...headerProps} />
                 </View>
               ),
-              bottom: messagesBottom - scrollEndInset,
+              bottom: pageEnd,
               opened: requestOpen,
               onOpened: setRequestOpen,
               onScrolled: setListScrolled,
@@ -3349,7 +3355,7 @@ function Frame({
                   paddingTop: inboxPushed ? spacing.lg : 0,
                   paddingBottom:
                     addFade?.listEnd ??
-                    messagesBottom - scrollEndInset + spacing["3xl"],
+                    pageEnd - scrollEndInset + spacing["3xl"],
                 },
               ]}
             >
@@ -3609,29 +3615,31 @@ function Frame({
             active={barSelection(tab, layout)}
             badges={badges}
             onSelect={selectTab}
-            add={purchaseVisible || register || stockRoot ? null : add}
+            add={purchaseVisible ? null : floatingAdd}
             bottom={bottomInset}
             onHeight={setBarHeight}
           />
         ) : (
           <>
-            {add && !register && !stockRoot && !purchaseVisible ? (
+            {floatingAdd && !purchaseVisible ? (
               <View style={[styles.androidFab, { bottom: fabBottom }]}>
-                {add.icon === "flag" || add.request ? (
+                {floatingAdd.icon === "flag" || floatingAdd.request ? (
                   <ExtendedFab
-                    label={add.label}
+                    label={floatingAdd.label}
                     text={
-                      add.request ? addSheet.request : flagCopy.flagEquipment
+                      floatingAdd.request
+                        ? addSheet.request
+                        : flagCopy.flagEquipment
                     }
-                    icon={add.icon}
+                    icon={floatingAdd.icon}
                     extended={!listScrolled && !onAssetPage}
-                    onPress={add.onPress}
+                    onPress={floatingAdd.onPress}
                   />
                 ) : (
                   <Fab
-                    label={add.label}
-                    onPress={add.onPress}
-                    icon={add.icon}
+                    label={floatingAdd.label}
+                    onPress={floatingAdd.onPress}
+                    icon={floatingAdd.icon}
                   />
                 )}
               </View>

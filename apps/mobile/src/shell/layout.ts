@@ -44,6 +44,26 @@ export const countRowScale = 2.4;
 export const fabClearance = fabSize + 2 * spacing.lg;
 
 /**
+ * The room a page leaves after its last row, for what covers it there. The
+ * iPhone's tab bar floats over the page, so `floating` is where it ends.
+ * Android's tab bar is in line below the page and covers nothing: only the
+ * gesture inset without a bar, and the add button with its 16dp, do.
+ */
+export function pageEndOf(input: {
+  platform: NativePlatform;
+  /** The iPhone's room for the bar over the page. */
+  floating: number;
+  /** Whether the round add button shows over the page. */
+  add: boolean;
+  barHeight: number;
+  safeBottom: number;
+}): number {
+  if (input.platform === "ios") return input.floating;
+  const edge = input.barHeight > 0 ? 0 : input.safeBottom;
+  return edge + (input.add ? fabClearance : spacing.lg);
+}
+
+/**
  * Android: the fade to the page colour that Home and Assets (a location or an
  * asset's page) draw behind the add button, from the navigation bar's top, and
  * where the list under it ends (`53-27`). Null where there is none: no button,
@@ -63,7 +83,8 @@ export function addFadeOf(input: {
   return {
     bottom,
     height: fabClearance + spacing.sm,
-    listEnd: bottom + fabClearance,
+    // The page ends at the bar's top, so its list needs only the button's room.
+    listEnd: pageEndOf({ ...input, floating: 0 }),
   };
 }
 
