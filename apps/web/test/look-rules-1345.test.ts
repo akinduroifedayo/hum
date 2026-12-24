@@ -636,6 +636,19 @@ describe("buttons and fields under a finger", () => {
         [],
       );
     });
+
+  it("draw every button of the two print labels dialogs at 44px", () => {
+    const print = tags.filter(
+      ({ file, name }) =>
+        file === "labels/PrintLabels.tsx" && name === "button",
+    );
+    assert.ok(print.length > 10);
+    for (const { classes } of print)
+      for (const within of [".lst-modal", ".lst-studio"]) {
+        const button = `${within} ${["button", ...classes].join(".")}`;
+        assert.equal(shown(button, "min-height", coarse), "44px", button);
+      }
+  });
 });
 
 describe("what a held mouse shows", () => {

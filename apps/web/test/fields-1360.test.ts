@@ -4,12 +4,19 @@ import { registerHooks } from "node:module";
 import { afterEach, describe, it } from "node:test";
 import { siteToday } from "@hum/session";
 import { contrastRatio, contrastThreshold, resolvedColors } from "@hum/tokens";
-import { createElement, Fragment } from "react";
+import {
+  createElement,
+  Fragment,
+  type FunctionComponent,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import {
   Select as AriaSelect,
   Calendar,
   DateInput,
   DatePicker,
+  Group,
   ListBox,
   Popover,
 } from "react-aria-components";
@@ -31,6 +38,7 @@ import {
   type Drawn,
   elements,
   mount,
+  nameOf,
   one,
   type Props,
   unmountAll,
@@ -63,6 +71,7 @@ registerHooks({
   },
 });
 
+const { Row } = await import("../src/asset-types/TypeDialogs.tsx");
 const { DateField, Foot, Month } = await import("../src/ui/date-field.tsx");
 const { CheckboxGlyph } = await import("../src/ui/checkbox-glyph.tsx");
 const { FormCheck } = await import("../src/ui/form-check.tsx");
@@ -89,6 +98,7 @@ afterEach(() => {
 
 /** A part of a page as far as its words go. A string is its own text. */
 type Part = {
+  localName?: string;
   display?: string;
   visibility?: string;
   role?: string;
@@ -96,14 +106,13 @@ type Part = {
   ariaLabel?: string;
   parts?: readonly (Part | string)[];
 };
-/** What a label holds: its field stands where `[]` does. */
-type Label = (Part | string | [])[];
-function labelsOf(...labels: Label[]) {
-  class Page {
-    nodeType = 1;
-    nodeValue: string | null = null;
-    childNodes: unknown[] = [];
-  }
+class Page {
+  nodeType = 1;
+  nodeValue: string | null = null;
+  localName = "span";
+  childNodes: unknown[] = [];
+}
+function openPage() {
   Object.assign(globalThis, {
     Node: { TEXT_NODE: 3 },
     Element: Page,
@@ -112,7 +121,15 @@ function labelsOf(...labels: Label[]) {
       visibility: node.visibility ?? "visible",
     }),
   });
-  const field = Object.assign(new Page(), { display: "inline-block" });
+}
+/** What a label holds: its field stands where `[]` does. */
+type Label = (Part | string | [])[];
+function labelsOf(...labels: Label[]) {
+  openPage();
+  const field = Object.assign(new Page(), {
+    localName: "button",
+    display: "inline-block",
+  });
   field.childNodes = [{ nodeType: 3, nodeValue: "Dallas Plant 02" }];
   const node = (part: Part | string | []): unknown => {
     if (typeof part === "string") return { nodeType: 3, nodeValue: part };
@@ -128,6 +145,45 @@ function labelsOf(...labels: Label[]) {
       }),
     ),
   }) as unknown as HTMLButtonElement;
+}
+
+/** Drawn markup as a page, with what a browser knows of names and labels. */
+type Tag = Page & Omit<Part, "parts"> & { id?: string; labels?: Tag[] };
+function pageOf(html: string) {
+  openPage();
+  const all: Tag[] = [];
+  const open: Tag[] = [Object.assign(new Page(), { localName: "body" })];
+  const labels: { tag: Tag; points?: string }[] = [];
+  for (const [, end, name, given = "", shut, text] of html.matchAll(
+    /<(\/?)(\w+)((?:\s[^\s=>]+="[^"]*")*)(\/?)>|([^<]+)/g,
+  )) {
+    const around = open.at(-1) as Tag;
+    if (text) around.childNodes.push({ nodeType: 3, nodeValue: text });
+    else if (end) open.pop();
+    else {
+      const set = (key: string) =>
+        given.match(new RegExp(`\\s${key}="([^"]*)"`))?.[1];
+      const tag: Tag = Object.assign(new Page(), {
+        localName: name as string,
+        id: set("id"),
+        role: set("role"),
+        ariaLabel: set("aria-label"),
+        ariaHidden: set("aria-hidden"),
+        matches: () => false,
+      });
+      around.childNodes.push(tag);
+      all.push(tag);
+      if (name === "label") labels.push({ tag, points: set("for") });
+      tag.labels = labels
+        .filter(({ tag: label, points }) =>
+          points ? points === tag.id : open.includes(label),
+        )
+        .map((label) => label.tag);
+      if (!shut) open.push(tag);
+    }
+  }
+  assert.equal(open.length, 1, "every tag drawn is closed");
+  return all;
 }
 
 /** Runs with the browser in a zone, whatever zone the site is in. */
@@ -418,6 +474,69 @@ describe("a date and a time in one row", () => {
     one(field.tree(), "TimeField").props.onChange({ target: { value: "" } });
     assert.deepEqual(asked.slice(1), [""]);
     assert.deepEqual(halves(), ["2026-03-08", ""]);
+  });
+
+  /** What each half is called, once its label is read. */
+  const names = (
+    within: (field: (control?: Props) => ReactNode) => unknown,
+  ) => {
+    let props: Props = {};
+    const page = pageOf(
+      renderToStaticMarkup(
+        within((control) => {
+          props = { ...control, value: "2026-03-08T02:30", onChange: nothing };
+          return createElement(DateTimeField as FunctionComponent, props);
+        }) as ReactElement,
+      ),
+    );
+    const [check, ...inputs] = page.filter(
+      ({ localName }) => localName === "input",
+    );
+    const nodes: Record<string, unknown> = {
+      span: page.find(({ localName }) => localName === "span"),
+      DateField: check,
+      FormCheck: check,
+    };
+    const group = page.find(({ role }) => role === "group");
+    const nodeOf = (element: Drawn) =>
+      (element.type as unknown) === Group
+        ? group
+        : (nodes[nameOf(element)] ?? null);
+
+    const both = mountInPage(DateTimeField as Drawn["type"], props, nodeOf);
+    const time = one(both.tree(), "TimeField").props["aria-label"];
+    // The page has it too by the time the date half reads its label.
+    for (const input of inputs) if (input.ariaLabel) input.ariaLabel = time;
+    const around = mountInPage(
+      DateField as Drawn["type"],
+      one(both.tree(), "DateField").props,
+    );
+    const inner = elements(around.tree())[1] as Drawn;
+    const date = mountInPage(inner.type, inner.props, nodeOf).tree();
+    const picker = elements(date).find(
+      ({ type }) => (type as unknown) === DatePicker,
+    );
+    return [picker?.props["aria-label"], time];
+  };
+
+  it("calls each half by the label, inside it or beside it", () => {
+    const said = ["Stopped at", "Stopped at, time"];
+    assert.deepEqual(
+      names((field) => createElement("label", null, "Stopped at", field())),
+      said,
+    );
+    // As a form's row draws it: the meter change and the asset's downtime.
+    assert.deepEqual(
+      names((field) =>
+        createElement(Row as FunctionComponent<Props>, {
+          label: "Stopped at",
+          help: "Leave it empty while it is stopped",
+          error: "Choose a date",
+          children: field,
+        }),
+      ),
+      said,
+    );
   });
 
   it("says an end that falls on the next day", () => {
@@ -797,6 +916,17 @@ describe("the words of a field's labels", () => {
       { ...says, visibility: "hidden" },
     ])
       assert.equal(words(["Site", [], hidden]), "Site");
+  });
+
+  it("leave out the name and value of another control", () => {
+    for (const other of [
+      { localName: "input", ariaLabel: "Site, time" },
+      { localName: "select", parts: ["Days", "Weeks"] },
+      { localName: "textarea", parts: ["Ask at the gate"] },
+      { localName: "button", parts: ["Dallas Plant 02"] },
+      { role: "group", ariaLabel: "Due date", parts: ["03/08/2026"] },
+    ])
+      assert.equal(words(["Site", [], other, " to visit"]), "Site to visit");
   });
 
   it("keep help and what only a screen reader gets, a space apart", () => {

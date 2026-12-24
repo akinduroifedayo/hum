@@ -446,7 +446,6 @@ export function PrintLabels({
           />
         </div>
         <Switch
-          className="lst-switch"
           labelPlacement="start"
           isSelected={state.includeChildren}
           onChange={(on) => dispatch({ type: "include_children", on })}
@@ -636,7 +635,6 @@ export function PrintLabels({
             </SegmentedControl>
             <p className="lst-muted">{words.stockNote(units)}</p>
             <Switch
-              className="lst-switch"
               labelPlacement="start"
               isSelected={state.options.cut_guides}
               onChange={(on) =>
