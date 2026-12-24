@@ -46,7 +46,20 @@ export interface PlannerCapacityRow {
   id: string;
   name: string;
   shift: string | null;
+  /** A crew on a shift, so its hours are in the day's totals. */
+  counted: boolean;
   cells: PlannerCapacityCell[];
+}
+
+/** One day over the crews that have a shift. */
+export interface PlannerDayHours {
+  planned: number;
+  available: number;
+  /** Null while one of those crews has work without an estimate, unless the day is already over. */
+  left: number | null;
+  over: number;
+  /** Work orders without an estimate, so in none of these hours. */
+  unestimated: number;
 }
 
 export interface PlannerJob {
@@ -61,6 +74,7 @@ export interface PlannerCapacityDay {
   jobs: PlannerJob[];
   unready: number;
   unplaced: number;
+  hours: PlannerDayHours;
 }
 
 export interface PlannerCapacity {
@@ -86,6 +100,32 @@ function cellOf({ shift, crew }: WeekRow, cell: WeekCell): PlannerCapacityCell {
     available,
     free: unestimated > 0 && left > 0 ? null : left,
     over: cell.excessHours,
+  };
+}
+
+const hundredths = (hours: number) => Math.round(hours * 100) / 100;
+
+function dayHours(
+  rows: readonly PlannerCapacityRow[],
+  day: string,
+): PlannerDayHours {
+  let planned = 0;
+  let available = 0;
+  let unestimated = 0;
+  for (const { counted, cells } of rows) {
+    const cell = counted ? cells.find((each) => each.day === day) : undefined;
+    if (!cell) continue;
+    planned += cell.booked;
+    unestimated += cell.unestimated;
+    if (cell.kind === "working") available += cell.available;
+  }
+  const left = hundredths(available - planned);
+  return {
+    planned: hundredths(planned),
+    available: hundredths(available),
+    left: left >= 0 && unestimated > 0 ? null : Math.max(0, left),
+    over: Math.max(0, -left),
+    unestimated,
   };
 }
 
@@ -119,15 +159,19 @@ export function plannerCapacity(
   const dayOf = ({ order }: PlannerJob) => order.scheduled_day ?? "";
   const inWeek = (job: PlannerJob) =>
     dayOf(job) >= week.weekStart && dayOf(job) <= week.weekEnd;
-  return {
-    week_start: week.weekStart,
-    label: week.rangeLabel,
-    rows: week.rows.map((row) => ({
+  const rows = week.rows.map(
+    (row): PlannerCapacityRow => ({
       id: row.id,
       name: row.name,
       shift: row.shift?.name ?? null,
+      counted: row.crew !== null && row.shift?.archived_at === null,
       cells: row.cells.map((cell) => cellOf(row, cell)),
-    })),
+    }),
+  );
+  return {
+    week_start: week.weekStart,
+    label: week.rangeLabel,
+    rows,
     days: week.days.map(({ day, label }) => {
       const on = jobs.filter((job) => dayOf(job) === day);
       const waiting = on.filter(unready);
@@ -137,6 +181,7 @@ export function plannerCapacity(
         jobs: [...waiting, ...on.filter((job) => !unready(job))],
         unready: waiting.length,
         unplaced: on.filter(({ order }) => !placed.has(order.id)).length,
+        hours: dayHours(rows, day),
       };
     }),
     attention: jobs

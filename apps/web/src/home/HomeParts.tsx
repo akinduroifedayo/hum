@@ -1,15 +1,18 @@
 import { t } from "@hum/i18n/web";
+import { type MonitorSlot, siteDayTime } from "@hum/session";
 import {
-  backlogPriorityText,
-  type MonitorSlot,
-  siteDayTime,
-  type WorkOrder,
-} from "@hum/session";
-import { Children, Fragment, type ReactNode, useContext, useId } from "react";
+  Children,
+  Fragment,
+  type ReactNode,
+  type RefObject,
+  useContext,
+  useEffect,
+  useId,
+  useReducer,
+  useRef,
+} from "react";
 import { Icon } from "../shell/Icon.tsx";
 import { SkeletonLines, TryAgain } from "../shell/States.tsx";
-import type { IconId } from "../shell-model.ts";
-import { codeOf } from "../work-orders-model.ts";
 import { HomeAccessContext } from "./home-access.ts";
 
 /** What every section needs from the page. */
@@ -37,22 +40,27 @@ export function HomeDutyGroups({
   );
 }
 
-export type CardSpan = "compact" | "half" | "wide" | "full";
+/** `stacked` stands under a wide card, beside one that spans `rows`. */
+export type CardSpan = "compact" | "half" | "stacked" | "wide" | "full";
 
 export function HomeCard({
   title,
+  note,
   count,
   span,
   lifted,
-  plain,
+  rows,
   actions,
   children,
 }: {
   title: string;
+  /** What the panel covers, in quiet text beside its title. */
+  note?: ReactNode;
   count?: number | undefined;
   span: CardSpan;
   lifted?: boolean;
-  plain?: boolean;
+  /** How many cards stand one over the other beside this one. */
+  rows?: number | undefined;
   actions?: ReactNode;
   children: ReactNode;
 }) {
@@ -62,20 +70,53 @@ export function HomeCard({
       className="home-card"
       data-span={span}
       data-lifted={lifted || undefined}
-      data-plain={plain || undefined}
+      // i18n-ignore: a CSS value, not words
+      style={rows ? { gridRow: `span ${rows}` } : undefined}
       aria-labelledby={heading}
     >
       <div className="home-card-head">
         <h2 id={heading}>
           {title}
           {count === undefined ? null : (
-            <span className="home-count">{count}</span>
+            <span className="home-count" data-empty={count === 0 || undefined}>
+              {count}
+            </span>
           )}
         </h2>
+        {note ? <p className="home-notes">{note}</p> : null}
         {actions}
       </div>
       {children}
     </section>
+  );
+}
+
+/**
+ * The chosen row's details beside its list. Beside a long list they stay in
+ * view; under one, a press on a row brings them there. A new read never does.
+ */
+export function useDetails() {
+  const panel = useRef<HTMLDivElement>(null);
+  const [presses, press] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    if (presses > 0)
+      panel.current?.firstElementChild?.scrollIntoView({ block: "nearest" });
+  }, [presses]);
+  return { panel, press };
+}
+
+export function HomeDetails({
+  panel,
+  children,
+}: {
+  panel: RefObject<HTMLDivElement | null>;
+  /** One `HomeCard`. */
+  children: ReactNode;
+}) {
+  return (
+    <div className="home-details" data-span="half" ref={panel}>
+      {children}
+    </div>
   );
 }
 
@@ -164,12 +205,15 @@ export function SlotBody<T>({
   slot,
   name,
   context,
+  links,
   onRefresh,
   children,
 }: {
   slot: MonitorSlot<T>;
   name: string;
   context: HomeContext;
+  /** Ways on that stay whether or not it was read, above when it was read. */
+  links?: ReactNode;
   onRefresh: () => void;
   children: (data: T) => ReactNode;
 }) {
@@ -177,6 +221,7 @@ export function SlotBody<T>({
     return (
       <>
         {children(slot.value.data)}
+        {links}
         <Freshness
           asOf={slot.value.as_of}
           stale={slot.stale}
@@ -188,16 +233,21 @@ export function SlotBody<T>({
         />
       </>
     );
-  if (slot.failure || slot.expired)
-    return (
-      <WidgetFailed
-        online={context.online}
-        busy={slot.refreshing}
-        expired={slot.expired}
-        onRetry={onRefresh}
-      />
-    );
-  return <SkeletonLines label={t("web.home.loading", { name })} />;
+  return (
+    <>
+      {slot.failure || slot.expired ? (
+        <WidgetFailed
+          online={context.online}
+          busy={slot.refreshing}
+          expired={slot.expired}
+          onRetry={onRefresh}
+        />
+      ) : (
+        <SkeletonLines label={t("web.home.loading", { name })} />
+      )}
+      {links}
+    </>
+  );
 }
 
 export function Quiet({ children }: { children: ReactNode }) {
@@ -206,73 +256,6 @@ export function Quiet({ children }: { children: ReactNode }) {
 
 export function Tag({ children }: { children: ReactNode }) {
   return <span className="home-tag">{children}</span>;
-}
-
-/** A job by title and code. It is plain text where the person can't open it. */
-export function JobRow({
-  order,
-  facts,
-  note,
-  selected,
-  action,
-  rowKey,
-  onOpen,
-}: {
-  order: Pick<WorkOrder, "code" | "title"> &
-    Partial<Pick<WorkOrder, "priority">>;
-  facts?: readonly (string | null | undefined)[];
-  note?: { text: string; icon?: IconId } | null;
-  selected?: boolean;
-  action?: string;
-  /** Names the row, so Home can come back to it. */
-  rowKey?: string;
-  onOpen?: (() => void) | undefined;
-}) {
-  const shown = (facts ?? []).filter(Boolean);
-  const body = (
-    <>
-      <span className="home-row-main">
-        <strong>{order.title}</strong>
-        <span className="home-row-facts">
-          <Tag>{codeOf(order)}</Tag>
-          {order.priority === undefined ? null : (
-            <span>{backlogPriorityText(order.priority)}</span>
-          )}
-          {shown.map((fact) => (
-            <span key={fact}>{fact}</span>
-          ))}
-        </span>
-        {note ? (
-          <span className="home-row-note">
-            {note.icon ? <Icon id={note.icon} size={14} /> : null}
-            {note.text}
-          </span>
-        ) : null}
-      </span>
-      {onOpen ? (
-        <span className={action ? "home-go" : "home-chevron"}>
-          {action}
-          <Icon id="chevron-right" size={16} />
-        </span>
-      ) : null}
-    </>
-  );
-  return (
-    <li data-home-row={rowKey}>
-      {onOpen ? (
-        <button
-          type="button"
-          className="home-row"
-          aria-current={selected ? "true" : undefined}
-          onClick={onOpen}
-        >
-          {body}
-        </button>
-      ) : (
-        <div className="home-row">{body}</div>
-      )}
-    </li>
-  );
 }
 
 export function LinkButton({
