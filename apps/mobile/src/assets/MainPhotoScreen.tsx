@@ -11,7 +11,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { apiCaller } from "../auth/api.ts";
 import { UploadDocumentForm } from "../documents/DocumentForms";
 import { useDocumentsApi } from "../documents/DocumentsEntry";
-import { DocumentAction, DocumentProblem } from "../documents/ui";
+import { DocumentProblem, documentStyles } from "../documents/ui";
+import { ActionButton } from "../shell/action-button";
 import { Icon } from "../shell/icons";
 import { HumText, Press, useShell } from "../shell/ui";
 import { BarButton, ScreenBar } from "../sites/ui";
@@ -232,26 +233,31 @@ export function MainPhotoScreen({
                   </Press>
                 );
               })}
-              <DocumentAction
+              <ActionButton
                 label={words.useMainPhoto}
-                primary
                 disabled={busy || !picked || samePhoto(picked, list.main_photo)}
                 onPress={() => void save(picked)}
               />
-              {maxBytes !== null ? (
-                <DocumentAction
-                  label={words.uploadMainPhoto}
-                  disabled={busy}
-                  onPress={() => setUpload(true)}
-                />
-              ) : null}
-              {list.main_photo ? (
-                <DocumentAction
-                  label={words.clearMainPhoto}
-                  disabled={busy}
-                  onPress={() => void save(null)}
-                />
-              ) : null}
+              <View style={documentStyles.actions}>
+                {maxBytes !== null ? (
+                  <ActionButton
+                    tone="secondary"
+                    size="list"
+                    label={words.uploadMainPhoto}
+                    disabled={busy}
+                    onPress={() => setUpload(true)}
+                  />
+                ) : null}
+                {list.main_photo ? (
+                  <ActionButton
+                    tone="secondary"
+                    size="list"
+                    label={words.clearMainPhoto}
+                    disabled={busy}
+                    onPress={() => void save(null)}
+                  />
+                ) : null}
+              </View>
             </>
           ) : null}
           {online && list && !list.may_edit ? (

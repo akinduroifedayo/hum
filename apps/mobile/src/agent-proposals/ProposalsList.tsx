@@ -1,8 +1,7 @@
 import { radius, spacing } from "@hum/tokens";
 import { StyleSheet, View } from "react-native";
-import { AgentTile } from "../agents/ui";
-import { Section } from "../asset-types/ui";
-import { Badge } from "../people/ui";
+import { AgentMark } from "../agents/ui";
+import { Section, Tag } from "../asset-types/ui";
 import { Icon } from "../shell/icons";
 import { screenMargin } from "../shell/layout.ts";
 import { EmptyState } from "../shell/parts";
@@ -58,7 +57,6 @@ export function ProposalsList({
         ) : null
       ) : rows.length === 0 ? (
         <EmptyState
-          icon="status-approved"
           title={queueCopy.emptyTitle}
           body={queueCopy.emptyBody}
           action={null}
@@ -93,13 +91,13 @@ function QueueRow({ row, onOpen }: { row: QueueRowView; onOpen: () => void }) {
   const { colors } = useShell();
   return (
     <Press label={row.label} onPress={onOpen} style={styles.row}>
-      <AgentTile size={32} />
+      <AgentMark />
       <View style={styles.fill}>
         <View style={styles.chipLine}>
           {row.code ? (
             <RecordTag code={row.code} />
           ) : (
-            <Badge label={queueCopy.newChip} />
+            <Tag label={queueCopy.newChip} />
           )}
         </View>
         <HumText type="body" color={colors.textPrimary} style={styles.strong}>

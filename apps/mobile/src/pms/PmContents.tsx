@@ -42,12 +42,12 @@ import {
 import { UploadDocumentForm } from "../documents/DocumentForms";
 import { useDocumentsAccess } from "../documents/DocumentsEntry";
 import { DocumentViewer } from "../documents/DocumentViewer";
-import { DocumentAction } from "../documents/ui";
 import {
   approveProblem,
   type RenderedCopy,
   workOrderDocumentsCopy,
 } from "../documents/work-order-documents.ts";
+import { ActionButton } from "../shell/action-button";
 import type { PmDetail } from "./api.ts";
 import {
   linkedPmInstructions,
@@ -732,11 +732,10 @@ function InstructionPage({
           onShown={setRendered}
         />
         {approving && rendered ? (
-          <DocumentAction
+          <ActionButton
             label={workOrderDocumentsCopy.approve(row.newest.number)}
             onPress={() => void approve()}
             disabled={busy}
-            primary
           />
         ) : null}
       </View>

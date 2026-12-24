@@ -9,6 +9,7 @@ import {
 } from "@hum/tokens";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import { Segments } from "../asset-types/ui";
 import { ActionButton } from "../shell/action-button";
 import { Icon, type IconName } from "../shell/icons";
 import {
@@ -20,7 +21,7 @@ import {
   wholeWordScale,
 } from "../shell/layout.ts";
 import { HumText, LargeTitle, Press, useShell } from "../shell/ui";
-import { RailCard, Tabs } from "./blocks";
+import { RailCard } from "./blocks";
 import { workOrderCopy } from "./copy.ts";
 import { formatPhoneDuration } from "./hold-model.ts";
 import {
@@ -547,9 +548,10 @@ export function WorkOrderList({
       ) : null}
       {loaded ? (
         <>
-          <Tabs
+          <Segments
+            tablist
             label={workOrderCopy.views}
-            tabs={[
+            choices={[
               {
                 value: "open",
                 label: t("mobile.work-orders.list.open"),

@@ -59,7 +59,7 @@ function draw(platform: "ios" | "android", fontScale: number) {
       NoConnectionBanner: nothing,
       SkeletonBars: nothing,
       Segments: nothing,
-      Field: nothing,
+      SearchField: nothing,
       PrimaryButton: nothing,
     },
     ["asset-types/ui.tsx"],

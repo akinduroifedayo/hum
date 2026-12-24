@@ -42,10 +42,8 @@ export const server = {
   label: t("mobile.auth.copy.server.label"),
   humCloud: t("mobile.auth.copy.server.humCloud"),
   change: t("mobile.auth.copy.server.change"),
-  androidRow: (name: string) =>
-    t("mobile.auth.copy.server.androidRow", { name }),
   spokenRow: (name: string) => t("mobile.auth.copy.server.spokenRow", { name }),
-  /** Android's floating label; iOS uses `label` in its inline column. */
+  /** Android's label for the address field; iPhone uses `label`. */
   address: t("mobile.auth.copy.server.address"),
   placeholder: "hum.yourcompany.com",
   help: t("mobile.auth.copy.server.help"),

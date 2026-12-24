@@ -10,7 +10,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { OptionSheet, SecondaryAction } from "../asset-types/ui";
+import { OptionSheet, SecondaryAction, SkeletonRows } from "../asset-types/ui";
 import { timeZoneLabel } from "../auth/first-run.ts";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
@@ -53,7 +53,6 @@ import {
   Chip,
   EntryRow,
   EntryScreen,
-  EntrySkeleton,
   TrailFooter,
   useDelayed,
 } from "./ui";
@@ -165,7 +164,11 @@ export function AuditTrailScreen({
   let empty: React.ReactNode = null;
   if (trail === null) {
     if (load === "asking")
-      empty = showSkeleton ? <EntrySkeleton rows={6} /> : null;
+      empty = showSkeleton ? (
+        <View style={styles.margin}>
+          <SkeletonRows rows={6} label={words.loadingOlder} flush />
+        </View>
+      ) : null;
     else
       empty = (
         <Empty
@@ -202,9 +205,8 @@ export function AuditTrailScreen({
       );
     else
       empty = (
-        <View style={styles.plateEmpty}>
+        <View style={styles.emptyCard}>
           <EmptyState
-            art="plate"
             title={words.emptyTitle}
             body={words.emptyBody(access.siteName)}
             action={null}
@@ -1024,7 +1026,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  plateEmpty: { padding: spacing.lg },
+  emptyCard: { padding: spacing.lg },
   empty: {
     alignItems: "center",
     gap: spacing.sm,

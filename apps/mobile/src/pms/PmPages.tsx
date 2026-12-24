@@ -283,7 +283,6 @@ export function RemoteState({
           lead={pmCopy.needsConnectionTitle}
           body={pmCopy.needsConnectionBody}
           inset={platform === "ios"}
-          stacked
         />
       );
     case "failed":

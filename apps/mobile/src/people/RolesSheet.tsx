@@ -19,14 +19,16 @@ import {
   StyleSheet,
   View,
 } from "react-native";
+import { Section } from "../asset-types/ui";
 import { SheetInsets, useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { HumText, ShellProvider, useShell } from "../shell/ui";
 import { Banner, BarButton, ScreenBar } from "../sites/ui";
+import { Panel } from "../work-orders/blocks";
 import { RoleList } from "./AddPersonSheet";
 import { addPerson, noConnection, roleSheet } from "./copy.ts";
 import { companyRequesterNote, companyRequesterText } from "./model.ts";
-import { ActionRow, Card, SectionTitle } from "./ui";
+import { ActionRow } from "./ui";
 
 /**
  * One role change on a person's page (#67): the add form's role list (51-17,
@@ -159,9 +161,10 @@ export function RolesSheet({
       >
         {edit.scope === "company" ? (
           <View style={styles.section}>
-            <SectionTitle
+            <Section
+              flush
               title={addPerson.companyRole}
-              aside={addPerson.companyApplies}
+              note={addPerson.companyApplies}
             />
             {refusalText}
             <RoleList
@@ -171,20 +174,21 @@ export function RolesSheet({
               onToggle={(role) => onEdit({ ...edit, role })}
             />
             {edit.role ? (
-              <Card>
+              <Panel>
                 <ActionRow
                   icon="close"
                   label={addPerson.removeCompanyRole}
                   onPress={() => onEdit({ ...edit, role: null })}
                 />
-              </Card>
+              </Panel>
             ) : null}
           </View>
         ) : (
           <View style={styles.section}>
-            <SectionTitle
+            <Section
+              flush
               title={addPerson.rolesAt(site?.name ?? "")}
-              aside={addPerson.siteRolesAside(offered)}
+              note={addPerson.siteRolesAside(offered)}
             />
             <RoleList
               roles={offered}
@@ -206,7 +210,7 @@ export function RolesSheet({
             />
             {refusalText}
             {edit.from.length === 0 ? null : (
-              <Card>
+              <Panel>
                 <ActionRow
                   icon="close"
                   danger
@@ -216,7 +220,7 @@ export function RolesSheet({
                     if (live) saveEdit({ ...edit, roles: [] });
                   }}
                 />
-              </Card>
+              </Panel>
             )}
             {person.company_role && edit.from.length > 0 ? (
               <HumText type="meta" color={colors.textMuted}>

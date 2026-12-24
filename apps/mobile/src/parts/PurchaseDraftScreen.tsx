@@ -16,6 +16,7 @@ import {
   replenishmentWords,
   type ShortagePurchase,
   shortagePurchaseWords,
+  siteToday,
   stockTargetWords,
   type WorkOrder,
   purchaseCopy as w,
@@ -23,12 +24,12 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { InfoRow, OptionSheet, type SheetOption } from "../asset-types/ui";
+import { DateField } from "../auth/DateField";
 import { Icon } from "../shell/icons";
 import { useShell } from "../shell/ui";
 import type { PartsApi } from "./api.ts";
 import {
   PurchaseChoice,
-  PurchaseDateField,
   PurchaseField,
   PurchaseQuoteView,
 } from "./PurchaseFixtureScreen.tsx";
@@ -527,11 +528,14 @@ export function PurchaseDraftScreen({
         numeric
       />
       {before ? (
-        <PurchaseDateField
+        <DateField
+          label={w.date}
           value={date}
-          change={setDate}
+          empty={w.unknown}
+          today={siteToday(new Date(), timeZone)}
           disabled={busy}
-          timeZone={timeZone}
+          onChange={setDate}
+          onClear={() => setDate("")}
         />
       ) : (
         !coveredDraft &&

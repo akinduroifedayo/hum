@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
+import { Tag } from "../asset-types/ui";
 import {
   ActivityPanel,
   type AuditAccess,
@@ -22,9 +23,14 @@ import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { LocalList } from "../shell/LocalList";
-import { barShowsTitle, largeTextScale, touchTarget } from "../shell/layout.ts";
+import {
+  barShowsTitle,
+  largeTextScale,
+  rowMark,
+  touchTarget,
+} from "../shell/layout.ts";
 import type { Connection } from "../shell/sync.ts";
-import { codeTile, HumText, Press, useShell } from "../shell/ui";
+import { HumText, Press, RecordTag, useShell } from "../shell/ui";
 import { sitesApi } from "./api.ts";
 import { loadError, sitesScreen } from "./copy.ts";
 import { editSiteForm, newSiteForm, type SiteFormState } from "./form.ts";
@@ -304,19 +310,16 @@ function Row({
   people?: number;
   onPress?: () => void;
 }) {
-  const { colors, platform, scheme, fontScale } = useShell();
+  const { colors, platform, fontScale } = useShell();
   const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
-  const tile = codeTile(colors, scheme, row.current);
   const local = sitesScreen.line(timeZoneLabel(row.time_zone), row.currency);
   const line = [local, people === undefined ? null : sitesScreen.people(people)]
     .filter(Boolean)
     .join(" · ");
   const codeView = (
-    <View style={[styles.codeTile, tile.style]}>
-      <HumText type="meta" mono color={tile.fg} style={styles.strong}>
-        {row.code}
-      </HumText>
+    <View style={styles.code}>
+      <RecordTag code={row.code} />
     </View>
   );
   const text = (
@@ -330,24 +333,7 @@ function Row({
         >
           {row.name}
         </HumText>
-        {row.current ? (
-          <View
-            style={[
-              styles.tag,
-              {
-                backgroundColor:
-                  scheme === "dark"
-                    ? colors.surfaceElevated
-                    : colors.surfaceSubtle,
-                borderColor: colors.hairline,
-              },
-            ]}
-          >
-            <HumText type="meta" color={colors.textSecondary}>
-              {sitesScreen.current}
-            </HumText>
-          </View>
-        ) : null}
+        {row.current ? <Tag label={sitesScreen.current} /> : null}
       </View>
       <HumText
         type="body"
@@ -464,19 +450,7 @@ const styles = StyleSheet.create({
   name: { flexShrink: 1 },
   stack: { flex: 1, gap: spacing.sm, alignItems: "flex-start" },
   stackText: { alignSelf: "stretch" },
-  codeTile: {
-    minWidth: 40,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.unit,
-    borderRadius: radius.sm,
-    alignItems: "center",
-  },
-  tag: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderRadius: radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
+  code: { minWidth: rowMark, alignItems: "center" },
   bleed: { marginHorizontal: -spacing.lg },
   activityHead: { paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
   fabSlot: { position: "absolute", right: spacing.lg },

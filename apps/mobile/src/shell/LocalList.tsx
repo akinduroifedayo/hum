@@ -2,7 +2,7 @@ import { t } from "@hum/i18n/mobile";
 import { spacing } from "@hum/tokens";
 import { type ReactNode, useState } from "react";
 import { View } from "react-native";
-import { Field } from "../auth/ui";
+import { SearchField } from "../auth/ui";
 import { filterOptions } from "./filter-options.ts";
 import { HumText, useShell } from "./ui";
 
@@ -24,13 +24,10 @@ export function LocalList<T>({
   return (
     <>
       <View style={{ paddingVertical: spacing.sm, gap: spacing.sm }}>
-        <Field
+        <SearchField
           label={t("mobile.option.search", { title: name })}
-          returnKeyType="search"
           value={query}
           onChangeText={setQuery}
-          autoCapitalize="none"
-          autoCorrect={false}
         />
         {query.trim() ? (
           <HumText

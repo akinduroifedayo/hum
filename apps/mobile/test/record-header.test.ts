@@ -83,14 +83,9 @@ describe("phone polish (#372)", () => {
     );
   });
 
-  it("draws the person page's site badge as the hairline tile for every site", () => {
+  it("draws the person page's site codes alike for every site", () => {
     const person = read("../src/people/PersonScreen.tsx");
-    assert.match(
-      person,
-      /<CodeTile code=\{site\.code\} current=\{false\} hairline \/>/,
-    );
-    const tile = read("../src/people/ui.tsx");
-    assert.match(tile, /hairline && \{ borderColor: colors\.hairline \}/);
+    assert.match(person, /<RecordTag code=\{site\.code\} \/>/);
     assert.doesNotMatch(person, /current=\{site\.id === siteId\}/);
     const web = read("../../web/src/people/PersonPage.tsx");
     assert.doesNotMatch(web, /is-strong/);

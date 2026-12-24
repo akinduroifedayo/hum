@@ -3,7 +3,6 @@ import {
   can,
   dayWithYear,
   formatMinor,
-  isDay,
   MAX_PURCHASE_UNITS,
   MEDIA_MIME_TYPES,
   MEDIA_PART_BYTES,
@@ -29,9 +28,6 @@ import {
 } from "@hum/session";
 import { sha256Hex } from "@hum/sync";
 import { radius, spacing } from "@hum/tokens";
-import DateTimePicker, {
-  DateTimePickerAndroid,
-} from "@react-native-community/datetimepicker";
 import { File } from "expo-file-system";
 import {
   createContext,
@@ -61,6 +57,7 @@ import {
 import { Segments } from "../asset-types/ui";
 import { timeText } from "../audit/model.ts";
 import { KindFilter } from "../audit/ui";
+import { DateField } from "../auth/DateField";
 import { newDeviceId } from "../auth/device-id";
 import { PhoneComments } from "../comments/Thread.tsx";
 import { RowPill } from "../locations/LocationRow";
@@ -424,74 +421,6 @@ function Settings({
   );
 }
 
-export function PurchaseDateField({
-  value,
-  change,
-  disabled,
-  timeZone,
-  label = w.date,
-}: {
-  value: string;
-  change: (date: string) => void;
-  disabled: boolean;
-  timeZone: string;
-  label?: string;
-}) {
-  const { platform } = useShell();
-  const [picking, setPicking] = useState(false);
-  // The picker edits a calendar day at local noon; the site supplies today's date.
-  const selected = new Date(
-    `${isDay(value) ? value : siteToday(new Date(), timeZone)}T12:00:00`,
-  );
-  const choose = (date: Date) => {
-    change(
-      [date.getFullYear(), date.getMonth() + 1, date.getDate()]
-        .map((part) => String(part).padStart(2, "0"))
-        .join("-"),
-    );
-  };
-  return (
-    <View style={ui.body}>
-      <Note>{label}</Note>
-      <View style={ui.actions}>
-        <Button
-          disabled={disabled}
-          onPress={() => {
-            if (platform === "android") {
-              DateTimePickerAndroid.open({
-                mode: "date",
-                value: selected,
-                onValueChange: (_, date) => choose(date),
-              });
-            } else setPicking(!picking);
-          }}
-        >
-          {value ? dayWithYear(value) : w.unknown}
-        </Button>
-        {value ? (
-          <Button
-            disabled={disabled}
-            onPress={() => {
-              change("");
-              setPicking(false);
-            }}
-          >
-            {w.clear}
-          </Button>
-        ) : null}
-      </View>
-      {picking && !disabled ? (
-        <DateTimePicker
-          mode="date"
-          display="inline"
-          value={selected}
-          onValueChange={(_, date) => choose(date)}
-        />
-      ) : null}
-    </View>
-  );
-}
-
 function Editor({
   client,
   draft,
@@ -550,11 +479,14 @@ function Editor({
         change={(units) => setDraft({ ...draft, units })}
       />
       {editing ? (
-        <PurchaseDateField
+        <DateField
+          label={w.date}
           value={quote ? (quote.terms.expected_date ?? "") : draft.date}
+          empty={w.unknown}
+          today={siteToday(new Date(), timeZone)}
           disabled={busy}
-          timeZone={timeZone}
-          change={(date) => setDraft({ ...draft, date })}
+          onChange={(date) => setDraft({ ...draft, date })}
+          onClear={() => setDraft({ ...draft, date: "" })}
         />
       ) : (
         <PurchaseField
@@ -1032,7 +964,6 @@ export function PurchaseFixtureScreen({
                 />
                 {recordStatus ? (
                   <RowPill
-                    fit
                     pill={{
                       label: w[recordStatus],
                       tone:
@@ -1836,10 +1767,7 @@ function QueueRow({
           {orders ? item.orderId : item.id}
         </HumText>
         {status === "pending" ? (
-          <RowPill
-            fit
-            pill={{ label: w.pending, tone: "amber", reason: null }}
-          />
+          <RowPill pill={{ label: w.pending, tone: "amber", reason: null }} />
         ) : (
           <Note>{w[status]}</Note>
         )}

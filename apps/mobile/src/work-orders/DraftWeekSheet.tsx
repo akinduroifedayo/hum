@@ -749,7 +749,6 @@ function EditPlacement({
                 autoCapitalize="none"
                 help={draftCopy.startTimeHelp}
                 error={validStart ? undefined : draftCopy.invalidStartTime}
-                stacked
                 mono
               />
             </FieldGroup>

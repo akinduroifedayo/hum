@@ -25,7 +25,7 @@ function open(count: number) {
       useBottomInset: () => home,
       filterOptions,
       t: (key: string) => key,
-      TextInput: () => h("View", { style: { height: 48 } }),
+      SearchField: () => h("View", { style: { height: 48 } }),
       Modal: (props: { children: unknown }) =>
         h("View", { style: sheet, children: props.children }),
       // React Native's base style for a vertical ScrollView.

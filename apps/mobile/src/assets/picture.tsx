@@ -27,6 +27,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
+import { rowMark } from "../shell/layout.ts";
 import { Press, useShell } from "../shell/ui";
 import { BarButton, ScreenBar } from "../sites/ui";
 import { keptPictureUri } from "./picture-shelf.ts";
@@ -160,8 +161,11 @@ export function AssetPicture({
   style?: ViewStyle;
 }) {
   const { colors } = useShell();
-  const { size, radius, icon } = assetPicture.native[slot];
-  const plate = null;
+  const { radius, icon, ...square } = assetPicture.native[slot];
+  // A list row's picture is as wide as every other mark, and a type icon there
+  // stands on the row itself. The larger slots keep the photo's outline.
+  const inRow = slot === "row";
+  const size = inRow ? rowMark : square.size;
   const { square: source, original } = usePhotoSources(
     assetId,
     mainPhoto ?? null,
@@ -202,33 +206,21 @@ export function AssetPicture({
           style={[
             styles.tile,
             box,
-            {
-              // The machine panel behind it is already `focusBg`.
-              backgroundColor: colors.surface,
-              borderColor: colors.hairline,
-            },
+            inRow
+              ? null
+              : {
+                  // The machine panel behind it is already `focusBg`.
+                  backgroundColor: colors.surface,
+                  borderColor: colors.hairline,
+                  borderWidth: 1,
+                },
           ]}
         >
-          {plate ? (
-            <Svg
-              width={size * 0.74}
-              height={size * 0.74}
-              viewBox="0 0 48 48"
-              stroke={colors.focus}
-              strokeWidth={2}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              fill="none"
-            >
-              <Path d={plate} />
-            </Svg>
-          ) : (
-            <TypeIconSvg
-              drawing={type.drawing}
-              size={icon}
-              color={colors.focus}
-            />
-          )}
+          <TypeIconSvg
+            drawing={type.drawing}
+            size={icon}
+            color={colors.focus}
+          />
         </View>
       ) : null}
       {showPhoto && source ? (
@@ -333,9 +325,5 @@ const styles = StyleSheet.create({
   viewer: { flex: 1 },
   fullImage: { width: "100%", flex: 1 },
   muted: { opacity: 0.6 },
-  tile: {
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: StyleSheet.hairlineWidth,
-  },
+  tile: { alignItems: "center", justifyContent: "center" },
 });

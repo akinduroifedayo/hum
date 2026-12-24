@@ -213,15 +213,7 @@ export function AssetPmsSection({
                           {pm.code}
                         </HumText>
                       ) : null}
-                      <RowPill
-                        pill={{
-                          label: pill.label,
-                          tone: pill.tone,
-                          reason: null,
-                        }}
-                        icon={pill.icon}
-                        fit
-                      />
+                      <RowPill pill={pill} />
                     </View>
                     <HumText type="body" color={colors.textSecondary}>
                       {detail}

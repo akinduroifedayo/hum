@@ -998,7 +998,10 @@ export function PlannerWeekScreen({
             ) : pmsView.kind === "failed" ? (
               <WeekLoadFailed onRetry={weekPms.retry} />
             ) : pmsView.kind === "offline_empty" ? (
-              <NoConnectionBanner body={t("mobile.week-pm.loadOfflineBody")} />
+              <NoConnectionBanner
+                inset
+                body={t("mobile.week-pm.loadOfflineBody")}
+              />
             ) : (
               <>
                 {week.rows.length > 0 && !week.hasPlacedWork ? (

@@ -51,7 +51,6 @@ const parts = [
   "Footnote",
   "TextButton",
   "RowPill",
-  "StatusPill",
   "SecondaryAction",
   "ContentsSections",
 ];
@@ -720,6 +719,7 @@ describe("PM form on a meter PM", () => {
     "FieldGroup",
     "Field",
     "ChoiceField",
+    "DateField",
     "SegmentedField",
     "PmTriggerSetup",
     "PmMeterPreview",

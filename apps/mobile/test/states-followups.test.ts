@@ -42,31 +42,16 @@ describe("Phone comments load error (#731)", () => {
   });
 });
 
-describe("Phone empties: Plate on whole views only (#733)", () => {
+describe("Phone empties: words only (#733, #1363)", () => {
   const assets = read("../src/locations/AssetsTab.tsx");
 
-  it("puts the Plate on the site's whole-view empty", () => {
-    assert.match(
-      assets,
-      /<EmptyState[\s\S]{0,80}art="plate"[\s\S]{0,80}title=\{emptySite\.title\}/,
-    );
-  });
-
-  it("gives the site empty no icon, so dark stays text only (DESIGN.md L821)", () => {
+  it("gives the site's whole-view empty its words and action, with no tray or icon", () => {
     const site =
       assets.match(
         /<EmptyState[^>]*?title=\{emptySite\.title\}[\s\S]*?\/>/,
       )?.[0] ?? "";
     assert.ok(site, "AssetsTab has a site empty");
-    assert.doesNotMatch(site, /\bicon=/);
-  });
-
-  it("draws the Plate in light only: the 170pt light scene, none in dark", () => {
-    const parts = read("../src/shell/parts.tsx");
-    assert.match(parts, /art === "plate" && !dark/);
-    assert.match(parts, /xml=\{plateScenes\.emptyLight\}/);
-    assert.match(parts, /const plateWidth = 170;/);
-    assert.doesNotMatch(parts, /plateScenes\.emptyDark/);
+    assert.doesNotMatch(site, /\btray\b|\bicon=/);
   });
 
   it("keeps the asset search empty text only, with no panel or tile (#822)", () => {
@@ -75,7 +60,7 @@ describe("Phone empties: Plate on whole views only (#733)", () => {
         /<SearchEmpty[^>]*?title=\{searchCopy\.noResults[\s\S]*?<\/SearchEmpty>/,
       )?.[0] ?? "";
     assert.ok(search, "AssetsTab has a search empty");
-    assert.doesNotMatch(search, /<EmptyState|\bicon=|art="plate"/);
+    assert.doesNotMatch(search, /<EmptyState|\bicon=/);
     assert.match(search, /<SecondaryAction[\s\S]*?flagCopy\.flagQuery/);
   });
 

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
+import { assetPicture } from "@hum/tokens";
 import * as typesCopy from "../src/asset-types/copy.ts";
 import * as defaultPms from "../src/asset-types/default-pms.ts";
 import * as typesPage from "../src/asset-types/page.ts";
@@ -280,12 +281,15 @@ function documents({ online = true } = {}) {
         "DocumentNoteForm",
         "UploadDocumentForm",
         "DocumentViewer",
-        "DocumentAction",
+        "ActionButton",
         "DocumentMeta",
         "DocumentSearch",
         "DocumentProblem",
         "DocumentRow",
+        "Notice",
         "SkeletonBars",
+        "SkeletonRows",
+        "StatusLine",
       ),
     },
     () => ({ owner, access }),
@@ -417,7 +421,7 @@ describe("Documents: one focus per arrival, none otherwise (#754)", () => {
 
   it("arrival, push history and back-to detail: one request each", async () => {
     const d = await documentsDetail();
-    d.tap("DocumentAction", model.documentCopy.history);
+    d.tap("ActionButton", model.documentCopy.history);
     await d.settle();
     assert.equal(d.title(), model.documentCopy.history);
     assert.equal(d.since(), 1);
@@ -429,7 +433,7 @@ describe("Documents: one focus per arrival, none otherwise (#754)", () => {
 
   it("arrival, add saved: one request, on the new document's real title", async () => {
     const d = await documentsList();
-    d.tap("DocumentAction", model.documentCopy.add);
+    d.tap("ActionButton", model.documentCopy.add);
     await d.settle();
     assert.equal(d.since(), 1);
     d.rows.push(row("wiring", "Wiring diagram"));
@@ -442,7 +446,7 @@ describe("Documents: one focus per arrival, none otherwise (#754)", () => {
 
   it("arrival, archive confirmed: one request on the list, after the alert closed", async () => {
     const d = await documentsDetail();
-    d.tap("DocumentAction", model.documentCopy.archive);
+    d.tap("ActionButton", model.documentCopy.archive);
     assert.equal(d.a.open.length, 1);
     d.show();
     assert.equal(d.since(), 0);
@@ -468,7 +472,7 @@ describe("Documents: one focus per arrival, none otherwise (#754)", () => {
 
   it("not arrival, version replace: the new file remounts the scroll view, no request", async () => {
     const d = await documentsDetail();
-    d.tap("DocumentAction", model.documentCopy.replace);
+    d.tap("ActionButton", model.documentCopy.replace);
     await d.settle();
     assert.equal(d.since(), 1, "the replace form is an arrival");
     d.details.set(
@@ -488,7 +492,7 @@ describe("Documents: one focus per arrival, none otherwise (#754)", () => {
 
   it("not arrival, note saved: the route pops under the open alert, no request, then or after", async () => {
     const d = await documentsDetail();
-    d.tap("DocumentAction", model.documentCopy.needsUpdate);
+    d.tap("ActionButton", model.documentCopy.needsUpdate);
     await d.settle();
     assert.equal(d.since(), 1, "the note form is an arrival");
     (d.part("DocumentNoteForm").onSaved as (answer: unknown) => void)(
@@ -1312,6 +1316,8 @@ function typeScreen({
     {
       t,
       ...session,
+      // The sizes, not the session's function of the same name.
+      assetPicture,
       ...typesCopy,
       ...typesPage,
       ...defaultPms,
@@ -1348,11 +1354,11 @@ function typeScreen({
         "InfoRow",
         "OptionSheet",
         "Section",
-        "Tabs",
+        "Segments",
         "Tag",
         "TextAction",
-        "TypeTile",
-        "WideButton",
+        "TypeIconSvg",
+        "ActionButton",
       ),
     },
     () => props,

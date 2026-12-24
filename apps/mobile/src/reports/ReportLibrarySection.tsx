@@ -14,7 +14,7 @@ import {
   SkeletonRows,
   TextAction,
 } from "../asset-types/ui";
-import { Field, FieldGroup } from "../auth/ui";
+import { SearchField } from "../auth/ui";
 import { LoadFailed } from "../pm-compliance/PmComplianceScreens";
 import { readStatus } from "../pms/contents.ts";
 import type { ReportLibraryApi } from "./library-api.ts";
@@ -89,17 +89,11 @@ export function ReportLibrarySection({
     <View style={styles.library}>
       {reports.length > 0 ? (
         <>
-          <FieldGroup>
-            <Field
-              label={t("mobile.customReport.library.search")}
-              value={text}
-              onChangeText={setText}
-              autoCapitalize="none"
-              autoCorrect={false}
-              returnKeyType="search"
-              stacked
-            />
-          </FieldGroup>
+          <SearchField
+            label={t("mobile.customReport.library.search")}
+            value={text}
+            onChangeText={setText}
+          />
           <Segments
             label={t("mobile.customReport.library.show")}
             choices={[

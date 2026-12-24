@@ -325,18 +325,17 @@ function Feed({
         <FeedSkeleton />
       ) : empty && filter !== "all" ? (
         <EmptyState
-          art="inbox-tray"
+          tray
           title={filter === "mentions" ? copy.emptyMentions : copy.noUnread}
           body={filter === "mentions" ? copy.mentionsHint : copy.readHint}
           action={{
             label: copy.showAll,
             onPress: () => setFilter("all"),
-            look: "tonal",
           }}
         />
       ) : empty ? (
         <EmptyState
-          art="inbox-tray"
+          tray
           title={copy.emptyTitle}
           body={copy.emptyBody}
           action={
@@ -344,7 +343,6 @@ function Feed({
               ? {
                   label: notificationSettingsCopy.choose,
                   onPress: feed.openSettings,
-                  look: "tonal",
                 }
               : null
           }
@@ -769,10 +767,9 @@ export function FetchingRecord({
 }) {
   return (
     <EmptyState
-      icon="sync"
       title={copy.fetchingTitle(code)}
       body={copy.fetchingBody}
-      action={{ label: copy.backToInbox, onPress: onBack, look: "tonal" }}
+      action={{ label: copy.backToInbox, onPress: onBack }}
     />
   );
 }
