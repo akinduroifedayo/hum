@@ -124,6 +124,14 @@ export function partsReducer(
     case "loaded": {
       if (action.siteId !== state.siteId || action.query !== state.query)
         return state;
+      // A part opened by a link that is still being read, or couldn't be, and
+      // isn't in the list stays the open one. No other part takes its place.
+      if (
+        state.selectedId &&
+        !state.detail &&
+        !action.parts.some((part) => part.id === state.selectedId)
+      )
+        return { ...state, load: { kind: "loaded", parts: action.parts } };
       const nextDetail = selectionInView(
         action.parts,
         state.selectedId,

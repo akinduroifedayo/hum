@@ -43,6 +43,7 @@ import { DocumentsSection } from "../documents/DocumentsSection.tsx";
 import type { DocumentsApi } from "../documents-api.ts";
 import { words as documentsCopy } from "../documents-copy.ts";
 import { ownerDocumentsList } from "../documents-model.ts";
+import { restoreFocus } from "../focus-return.ts";
 import type { PartsApi } from "../parts-api.ts";
 import { partsCopy as words } from "../parts-copy.ts";
 import {
@@ -348,12 +349,17 @@ export function PartsPage({
 
   // Refresh full detail when selection changes, and on Try again.
   const [detailRead, setDetailRead] = useState(0);
+  const [detailAnswered, setDetailAnswered] = useState(0);
+  const readingAgain = detailAnswered !== detailRead;
+  const askedAgain = useRef(false);
   useEffect(() => {
     if (!state.selectedId || !perms.mayRead) return;
     let active = true;
     void api.detail(siteId, state.selectedId).then((res) => {
       if (!active) return;
+      setDetailAnswered(detailRead);
       if (!res.ok) {
+        askedAgain.current = false;
         if (
           res.error.error === "signed_out" ||
           res.error.error === "session_ended"
@@ -380,6 +386,13 @@ export function PartsPage({
   // (parts-catalogue.css, the same query).
   const oneColumn = useMedia("(max-width: 960px)");
   const selected = state.detail;
+  // Try again leaves with the message, so focus goes on to the part it opened.
+  const partTitle = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!selected || !askedAgain.current) return;
+    askedAgain.current = false;
+    restoreFocus(null, document, () => partTitle.current);
+  }, [selected]);
   const targetRoom =
     targetEdit?.site === siteId && targetEdit.part === selected?.id
       ? selected.storerooms.find((room) => room.id === targetEdit.room)
@@ -881,7 +894,9 @@ export function PartsPage({
             {wayBack}
             <header className="parts-detail-head">
               <div className="parts-detail-title-group">
-                <h2>{selected.name}</h2>
+                <h2 ref={partTitle} tabIndex={-1}>
+                  {selected.name}
+                </h2>
                 <p className="part-facts">
                   <span className="parts-stock-id">{selected.code}</span>
                   <span>
@@ -1229,12 +1244,23 @@ export function PartsPage({
               <h2>
                 {refused ? words.recordRefusedTitle : words.recordFailedTitle}
               </h2>
-              <p>{refused ? words.recordRefusedBody : words.loadFailedBody}</p>
+              <p>
+                {readingAgain
+                  ? words.recordLoading
+                  : refused
+                    ? words.recordRefusedBody
+                    : words.loadFailedBody}
+              </p>
               {refused ? null : (
                 <button
                   type="button"
                   className="hum-btn hum-btn--secondary"
-                  onClick={() => setDetailRead(detailRead + 1)}
+                  aria-busy={readingAgain || undefined}
+                  onClick={() => {
+                    if (readingAgain) return;
+                    askedAgain.current = true;
+                    setDetailRead(detailRead + 1);
+                  }}
                 >
                   {words.tryAgain}
                 </button>

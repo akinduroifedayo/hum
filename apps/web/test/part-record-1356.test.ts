@@ -29,12 +29,15 @@ const settle = () => new Promise((done) => setImmediate(done));
 
 const page = globalThis as Record<string, unknown>;
 const list = { scrollHeight: 4000, clientHeight: 700, scrollTop: 0 };
+const body = { isConnected: true };
 before(() => {
+  page.document = { activeElement: body, body };
   page.matchMedia = () => ({ matches: false });
   page.getComputedStyle = () => ({ overflowY: "auto" });
 });
 afterEach(unmountAll);
 after(() => {
+  delete page.document;
   delete page.matchMedia;
   delete page.getComputedStyle;
 });
@@ -314,6 +317,9 @@ describe("The part record on the Parts page (#1356)", () => {
     ...sampleSession,
     rolesAt: { [sampleSession.currentSiteCode]: [role] },
   });
+  const inList =
+    (...parts: unknown[]) =>
+    async () => ({ ok: true, value: { parts } });
   /** The page with one part opened from its row, or by a link before the list
    * has answered. */
   async function open(
@@ -321,23 +327,28 @@ describe("The part record on the Parts page (#1356)", () => {
     {
       session = sampleSession,
       link = false,
-      listed = async () => ({ ok: true, value: { parts: [seal] } }),
+      listed = link ? never : inList(seal),
+      nodeOf,
     }: Props = {},
   ) {
-    const mounted = mount(PartsPage as Drawn["type"], {
-      siteId: site?.id,
-      siteName: site?.name,
-      session,
-      initialPartId: link ? seal.id : null,
-      api: {
-        listParts: link ? never : listed,
-        detail,
-        listStorerooms: never,
+    const mounted = mount(
+      PartsPage as Drawn["type"],
+      {
+        siteId: site?.id,
+        siteName: site?.name,
+        session,
+        initialPartId: link ? seal.id : null,
+        api: {
+          listParts: listed,
+          detail,
+          listStorerooms: never,
+        },
+        online: true,
+        notify: noop,
+        onSignedOut: noop,
       },
-      online: true,
-      notify: noop,
-      onSignedOut: noop,
-    });
+      nodeOf,
+    );
     mounted.tree();
     await settle();
     if (!link)
@@ -366,7 +377,7 @@ describe("The part record on the Parts page (#1356)", () => {
   });
 
   it("tells an empty catalogue from one the person may not read", async () => {
-    const empty = async () => ({ ok: true, value: { parts: [] } });
+    const empty = inList();
     const said = async (props: Props) =>
       all((await open(loaded, props)).tree(), "h2").map(read);
     assert.deepEqual(await said({ listed: empty }), [
@@ -414,6 +425,82 @@ describe("The part record on the Parts page (#1356)", () => {
     assert.equal(reads, before + 1);
     assert.equal(alert(mounted.tree()), undefined);
     assert.equal(named(mounted.tree(), "PartFigures").length, 1);
+  });
+
+  it("says that it reads again, and keeps the button until it has", async () => {
+    let answer: () => Promise<unknown> = failed("internal");
+    let reads = 0;
+    const focused: string[] = [];
+    const mounted = await open(
+      () => {
+        reads++;
+        return answer();
+      },
+      {
+        link: true,
+        nodeOf: (element: Drawn) => ({
+          isConnected: true,
+          scrollIntoView: noop,
+          focus: () => focused.push(read(element)),
+        }),
+      },
+    );
+    const said = () => read(all(alert(mounted.tree()), "p"));
+    const again = () => button(alert(mounted.tree()), words.tryAgain);
+    let done: (result: unknown) => void = noop;
+    const waiting = () => new Promise((settled) => (done = settled));
+
+    answer = waiting;
+    again().props.onClick();
+    mounted.tree();
+    assert.equal(said(), words.recordLoading);
+    assert.equal(again().props["aria-busy"], true);
+    const asked = reads;
+    again().props.onClick();
+    mounted.tree();
+    assert.equal(reads, asked, "one reading at a time");
+    done(await failed("internal")());
+    await settle();
+    assert.equal(said(), words.loadFailedBody, "and it says it failed again");
+    assert.equal(again().props["aria-busy"], undefined);
+    assert.deepEqual(focused, []);
+
+    again().props.onClick();
+    mounted.tree();
+    done(await loaded());
+    await settle();
+    mounted.tree();
+    assert.equal(alert(mounted.tree()), undefined);
+    assert.deepEqual(focused, [seal.name], "the button has gone");
+  });
+
+  it("never shows another part in place of the linked one", async () => {
+    const other = { ...seal, id: "part-2", name: "Drive belt" };
+    const opened = (tree: unknown) => all(tree, "h2").map(read);
+    for (const [error, title] of [
+      ["not_found", words.recordRefusedTitle],
+      ["role_refused", words.recordRefusedTitle],
+      ["internal", words.recordFailedTitle],
+    ] as const)
+      for (const first of ["part", "list"]) {
+        let answer: (result: unknown) => void = noop;
+        const later = () => new Promise((settled) => (answer = settled));
+        const isPart = first === "part";
+        const page = await open(isPart ? failed(error) : later, {
+          link: true,
+          listed: isPart ? later : inList(other),
+        });
+        if (!isPart) one(page.tree(), "PartRecordSkeleton");
+        answer(await (isPart ? inList(other) : failed(error))());
+        await settle();
+        page.tree();
+        await settle();
+        const tree = page.tree();
+        assert.deepEqual(opened(tree), [title], `${error}, ${first} first`);
+        assert.ok(
+          all(tree, "button").some((b) => b.props.title === other.name),
+        );
+      }
   });
 
   it("says who can help when the part is not theirs to read", async () => {

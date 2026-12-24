@@ -122,6 +122,11 @@
   cursor: pointer;
 }
 
+/* A serial with no spaces breaks inside its row. */
+.serial-spare-row > span {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
 .serial-spare-row small {
   display: block;
   color: var(--text-secondary);
