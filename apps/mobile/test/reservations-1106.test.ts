@@ -129,7 +129,7 @@ for (const platform of ["ios", "android"] as const)
           PrimaryButton: "Press",
           Choice: "Press",
           Modal: "View",
-          KeyboardAvoidingView: "View",
+          KeyboardRoom: "View",
           SheetHeader: "View",
           ScrollView: "View",
           PinnedActionBar: "View",

@@ -10,7 +10,6 @@ import { useLayoutEffect, useRef, useState } from "react";
 import {
   Image,
   Keyboard,
-  KeyboardAvoidingView,
   Modal,
   ScrollView,
   StyleSheet,
@@ -18,6 +17,7 @@ import {
 } from "react-native";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { useTopInset } from "../shell/frame";
+import { KeyboardRoom } from "../shell/keyboard-room";
 import { screenMargin } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell, useShellStatus } from "../shell/ui";
@@ -197,8 +197,7 @@ export function AddOtherCostSheet({
       presentationStyle={ios ? "formSheet" : "fullScreen"}
       onRequestClose={cancel}
     >
-      <KeyboardAvoidingView
-        behavior="padding"
+      <KeyboardRoom
         style={[
           styles.fill,
           {
@@ -323,7 +322,7 @@ export function AddOtherCostSheet({
             </ScrollView>
           )}
         </PinnedBarScope>
-      </KeyboardAvoidingView>
+      </KeyboardRoom>
       {camera && media && mayAdd ? (
         <PhotoCamera
           onClose={cameraClose}

@@ -15,7 +15,6 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   Alert,
-  KeyboardAvoidingView,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
@@ -24,6 +23,7 @@ import {
 } from "react-native";
 import { Field, FieldGroup, PrimaryButton, TextButton } from "../auth/ui";
 import { Icon } from "../shell/icons";
+import { KeyboardRoom } from "../shell/keyboard-room";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
 import {
@@ -129,8 +129,8 @@ export function DraftWeekSheet({
             : dispatch({ type: "cancel" })
       }
     >
-      <KeyboardAvoidingView
-        behavior={platform === "ios" ? "padding" : undefined}
+      <KeyboardRoom
+        enabled={platform === "ios"}
         style={[styles.fill, { backgroundColor: colors.canvas }]}
       >
         {editing ? (
@@ -530,7 +530,7 @@ export function DraftWeekSheet({
             </PinnedBarScope>
           </>
         )}
-      </KeyboardAvoidingView>
+      </KeyboardRoom>
     </WeekTaskModal>
   );
 }
