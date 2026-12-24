@@ -37,11 +37,7 @@ export function AgentActivity({
         )}
         <dt>{agentsCopy.keyLastUsed}</dt>
         {keys.length > 0 ? (
-          keys.map((line) => (
-            <dd key={line} className="agent-mono">
-              {line}
-            </dd>
-          ))
+          keys.map((line) => <dd key={line}>{line}</dd>)
         ) : (
           <dd>{agentsCopy.noKey}</dd>
         )}

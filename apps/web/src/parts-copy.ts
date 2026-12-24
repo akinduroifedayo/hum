@@ -39,7 +39,6 @@ export const partsCopy = {
   emptyCatalogueTitle: t("web.parts-copy.partsCopy.emptyCatalogueTitle"),
   emptyCatalogueBody: t("web.parts-copy.partsCopy.emptyCatalogueBody"),
   noMatchesTitle: t("web.parts-copy.partsCopy.noMatchesTitle"),
-  noMatchesBody: t("web.parts-copy.partsCopy.noMatchesBody"),
   noBinsTitle: t("web.parts-copy.partsCopy.noBinsTitle"),
   noBinsBody: t("web.parts-copy.partsCopy.noBinsBody"),
   selectPromptTitle: t("web.parts-copy.partsCopy.selectPromptTitle"),

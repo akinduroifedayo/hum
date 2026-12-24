@@ -68,6 +68,7 @@ import {
   rowMeta,
 } from "../people-model.ts";
 import { onChoice } from "../segments.ts";
+import { FilterFold, useFolded } from "../shell/FilterFold.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { RecordSearch } from "../shell/RecordSearch.tsx";
 import { LoadFailed } from "../shell/States.tsx";
@@ -130,13 +131,15 @@ function PersonListRow({
   selected: boolean;
   onPick: () => void;
 }) {
+  const guest = row.login === "guest";
+  const invited = row.access === "invited";
   return (
     <li>
       <button
         type="button"
         className={`person-row is-${row.access}`}
         aria-current={selected ? "true" : undefined}
-        title={row.name}
+        title={`${row.name} · ${rowMeta(row)}`}
         onClick={onPick}
       >
         <Avatar initials={row.initials} access={row.access} />
@@ -149,15 +152,19 @@ function PersonListRow({
           </span>
           <span className="person-row-meta">{rowMeta(row)}</span>
         </span>
-        {row.login === "guest" ? <Badge>{peopleCopy.guestBadge}</Badge> : null}
-        {row.access === "invited" ? <AccessPill access="invited" /> : null}
-        {lockedTime ? (
-          <Badge icon="lock">
-            <span aria-hidden="true">{peopleCopy.lockedBadge}</span>
-            <span className="sr-only">
-              {peopleCopy.lockedUntil(lockedTime)}
-            </span>
-          </Badge>
+        {guest || invited || lockedTime ? (
+          <span className="person-row-badges">
+            {guest ? <Badge>{peopleCopy.guestBadge}</Badge> : null}
+            {invited ? <AccessPill access="invited" /> : null}
+            {lockedTime ? (
+              <Badge icon="lock">
+                <span aria-hidden="true">{peopleCopy.lockedBadge}</span>
+                <span className="sr-only">
+                  {peopleCopy.lockedUntil(lockedTime)}
+                </span>
+              </Badge>
+            ) : null}
+          </span>
         ) : null}
       </button>
     </li>
@@ -183,7 +190,9 @@ function AgentListRow({
         type="button"
         className="person-row agent-row"
         aria-current={selected ? "true" : undefined}
-        title={row.name}
+        title={[row.name, agentRowSubLine(row, new Date()), roles, meta?.text]
+          .filter(Boolean)
+          .join(" · ")}
         onClick={onPick}
       >
         <SourceTile source="Agent" />
@@ -286,6 +295,7 @@ function PeopleTray({
     view && agentsShown ? filterAgents(view.agents, filter) : [];
   const noAgents = agentsShown && view?.agents.length === 0;
   const shownCount = agentsShown ? agentRows.length : rows.length;
+  const [filterRow, folded] = useFolded();
   const now = new Date();
   const locked = (view?.people ?? []).flatMap((p) => {
     const until = signInLockedUntil(p, now);
@@ -353,50 +363,64 @@ function PeopleTray({
       ) : (
         <>
           {list.kind === "failed" || alone || noAgents ? null : (
-            <div className="people-filters">
+            <div ref={filterRow} className="people-filters">
               <RecordSearch
                 label={peopleCopy.filter}
                 query={filter.query}
                 onChange={(query) => onFilter({ ...filter, query })}
               />
               {view ? (
-                <div className="people-selects">
-                  {agentsShown ? (
-                    <Select<Role>
-                      label={peopleCopy.role}
-                      value={filter.role === "guest" ? "all" : filter.role}
-                      options={agentFilterRoles(view.agents).map((r) => ({
-                        value: r,
-                        label: r,
-                      }))}
-                      onChange={(role) => onFilter({ ...filter, role })}
-                    />
-                  ) : (
-                    <>
-                      <Select<Role | "guest">
+                <FilterFold
+                  kind="filter"
+                  folded={folded}
+                  on={
+                    Number(
+                      filter.role !== "all" &&
+                        !(agentsShown && filter.role === "guest"),
+                    ) + Number(!agentsShown && filter.access !== "all")
+                  }
+                >
+                  <div className="people-selects">
+                    {agentsShown ? (
+                      <Select<Role>
                         label={peopleCopy.role}
-                        value={filter.role}
-                        options={[
-                          ...filterRoles(view).map((r) => ({
-                            value: r,
-                            label: r,
-                          })),
-                          { value: "guest" as const, label: peopleCopy.guests },
-                        ]}
+                        value={filter.role === "guest" ? "all" : filter.role}
+                        options={agentFilterRoles(view.agents).map((r) => ({
+                          value: r,
+                          label: r,
+                        }))}
                         onChange={(role) => onFilter({ ...filter, role })}
                       />
-                      <Select<PersonAccess>
-                        label={peopleCopy.access}
-                        value={filter.access}
-                        options={accessStates.map((a) => ({
-                          value: a,
-                          label: peopleCopy.accessStates[a],
-                        }))}
-                        onChange={(access) => onFilter({ ...filter, access })}
-                      />
-                    </>
-                  )}
-                </div>
+                    ) : (
+                      <>
+                        <Select<Role | "guest">
+                          label={peopleCopy.role}
+                          value={filter.role}
+                          options={[
+                            ...filterRoles(view).map((r) => ({
+                              value: r,
+                              label: r,
+                            })),
+                            {
+                              value: "guest" as const,
+                              label: peopleCopy.guests,
+                            },
+                          ]}
+                          onChange={(role) => onFilter({ ...filter, role })}
+                        />
+                        <Select<PersonAccess>
+                          label={peopleCopy.access}
+                          value={filter.access}
+                          options={accessStates.map((a) => ({
+                            value: a,
+                            label: peopleCopy.accessStates[a],
+                          }))}
+                          onChange={(access) => onFilter({ ...filter, access })}
+                        />
+                      </>
+                    )}
+                  </div>
+                </FilterFold>
               ) : null}
             </div>
           )}
@@ -428,17 +452,12 @@ function PeopleTray({
                     <p className="hum-type-title-section people-empty-title">
                       {peopleCopy.noMatches(filter.query.trim())}
                     </p>
-                    {agentsShown ? null : (
-                      <p className="hum-type-body">
-                        {peopleCopy.searchScope(siteName)}
-                      </p>
-                    )}
                     <button
                       type="button"
                       className="hum-btn hum-btn--secondary"
-                      onClick={() => onFilter({ ...filter, query: "" })}
+                      onClick={() => onFilter(NO_FILTER)}
                     >
-                      {peopleCopy.resetSearch}
+                      {peopleCopy.clearFilters}
                     </button>
                   </>
                 ) : (
@@ -516,9 +535,6 @@ function OnlyYou({
 }) {
   return (
     <div className="only-you">
-      <span className="only-you-tile" aria-hidden="true">
-        <Icon id="person-plus" size={iconSize.prominent} />
-      </span>
       <h1 className="only-you-title">{peopleCopy.onlyYouTitle}</h1>
       <p className="hum-type-body only-you-body">
         {peopleCopy.onlyYouBody(siteName)}
@@ -548,8 +564,7 @@ function OnlyYou({
 /** No agents yet (DESIGN.md "States"): the header's `Add agent` stays the one primary. */
 function AgentsEmpty() {
   return (
-    <Empty className="agents-empty">
-      <SourceTile source="Agent" />
+    <Empty>
       <EmptyTitle>{agentsCopy.emptyTitle}</EmptyTitle>
       <EmptyDescription>{agentsCopy.emptyBody}</EmptyDescription>
     </Empty>

@@ -1,0 +1,86 @@
+import assert from "node:assert/strict";
+import { after, afterEach, before, it } from "node:test";
+import { sampleSession } from "@hum/session";
+import { partsCopy as words } from "../src/parts-copy.ts";
+import {
+  button,
+  type Drawn,
+  elements,
+  mount,
+  unmountAll,
+} from "./drive-component.ts";
+
+const { PartsPage } = await import("../src/parts/PartsPage.tsx");
+
+const noop = () => {};
+const never = () => new Promise(noop);
+const page = globalThis as Record<string, unknown>;
+const list = { scrollHeight: 4000, clientHeight: 700, scrollTop: 0 };
+
+before(() => {
+  page.matchMedia = () => ({ matches: false });
+  page.getComputedStyle = () => ({ overflowY: "auto" });
+  page.requestAnimationFrame = (run: () => void) => setImmediate(run);
+});
+afterEach(unmountAll);
+after(() => {
+  delete page.matchMedia;
+  delete page.getComputedStyle;
+  delete page.requestAnimationFrame;
+});
+
+const part = (n: number) => ({
+  id: `part-${n}`,
+  scope: "local",
+  site_id: "site",
+  code: `PRT-000${n}`,
+  qr_token: `token-${n}`,
+  name: `Bearing ${n}`,
+  description: null,
+  manufacturer: null,
+  manufacturer_part_number: null,
+  stock_unit: "each",
+  totals: { on_hand: 4, reserved: 1, available: 3, on_order: 0 },
+  storerooms: [],
+});
+
+it("goes Back to the part's row, where the list was (#1353)", async () => {
+  const site = sampleSession.sites.find(
+    (site) => site.code === sampleSession.currentSiteCode,
+  );
+  const mounted = mount(PartsPage as Drawn["type"], {
+    siteId: site?.id,
+    siteName: site?.name,
+    session: sampleSession,
+    api: {
+      listParts: async () => ({
+        ok: true,
+        value: { parts: [part(1), part(2)] },
+      }),
+      detail: never,
+      listStorerooms: never,
+    },
+    online: true,
+    notify: noop,
+    onSignedOut: noop,
+  });
+  mounted.tree();
+  await new Promise(setImmediate);
+
+  const focused: unknown[] = [];
+  const row = {
+    parentElement: list,
+    focus: (options: unknown) => focused.push(options),
+  };
+  list.scrollTop = 640;
+  elements(mounted.tree())
+    .find(({ props }) => props.title === "Bearing 2")
+    ?.props.onClick({ currentTarget: row });
+  // The open part takes the list's place, so the area starts at the top.
+  list.scrollTop = 0;
+  button(mounted.tree(), words.backToList).props.onClick();
+  await new Promise(setImmediate);
+
+  assert.equal(list.scrollTop, 640);
+  assert.deepEqual(focused, [{ preventScroll: true }]);
+});

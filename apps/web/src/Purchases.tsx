@@ -1046,19 +1046,30 @@ export function Purchases({
                         type="button"
                         aria-current={r.id === row?.id ? "true" : undefined}
                         className="parts-result-btn purchase-row"
+                        title={[
+                          r.quote.vendor,
+                          price(r.quote.terms.total_cost),
+                          code(r),
+                          stateLabel(r.status),
+                        ].join(" · ")}
                         onClick={() => show(r)}
                       >
-                        <span className="purchase-line">
-                          <span className="parts-result-name">
-                            {r.quote.vendor}
+                        <Icon id={orders ? "receipt" : "doc"} size={16} />
+                        <span className="parts-result-main">
+                          <span className="purchase-line">
+                            <span className="parts-result-name">
+                              {r.quote.vendor}
+                            </span>
+                            <span className="parts-result-avail">
+                              {price(r.quote.terms.total_cost)}
+                            </span>
                           </span>
-                          <span className="parts-result-avail">
-                            {price(r.quote.terms.total_cost)}
+                          <span className="parts-result-meta">
+                            <span className="part-vendors-number">
+                              {code(r)}
+                            </span>
+                            <span>{stateLabel(r.status)}</span>
                           </span>
-                        </span>
-                        <span className="parts-result-meta">
-                          <span className="part-vendors-number">{code(r)}</span>
-                          <span>{stateLabel(r.status)}</span>
                         </span>
                       </button>
                     </li>

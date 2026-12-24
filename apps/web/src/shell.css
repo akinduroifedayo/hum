@@ -527,8 +527,10 @@
 }
 .tray-foot-count {
   color: var(--text-muted);
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: var(--type-meta-size);
+  font-variant-numeric: tabular-nums;
+  word-spacing: normal;
 }
 
 .shell-tray.is-drawer {
@@ -578,6 +580,45 @@
   .shell-tray.is-drawer.is-open {
     opacity: 1;
     transition-duration: var(--duration-fade), 0s;
+  }
+}
+
+/* Filters that don't fit fold into Filter and Sort, open on their own line. */
+.filter-fold {
+  flex: none;
+  gap: var(--space-unit);
+  white-space: nowrap;
+}
+.filter-fold[aria-expanded="true"] > .shell-icon {
+  transform: rotate(180deg);
+}
+.filter-fold-row {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  order: 1;
+}
+.audit-filters .audit-search:has(+ .filter-fold) {
+  flex: 1 1 160px;
+}
+.pm-list-tools .pm-search:has(+ .filter-fold) {
+  min-width: 120px;
+}
+@media (pointer: fine) {
+  /* One row of 32px controls */
+  .filter-fold {
+    height: 32px;
+    min-height: 32px;
+    padding-block: 0;
+  }
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  /* Folded, the page's own buttons and the count take the second line. */
+  .pm-list-tools .pm-search:has(+ .filter-fold) {
+    flex-basis: calc(100% - 200px);
+    max-width: none;
   }
 }
 
@@ -1206,4 +1247,23 @@ button.sync-pill {
 /* A ·-joined line's spoken words (#547) stay out of copied text. */
 .sr-spoken {
   user-select: none;
+}
+
+.shell-tray:not(.inbox-tray-plane) {
+  background: var(--bg-sheet);
+}
+.shell-tray .tray-foot {
+  flex-wrap: wrap;
+  gap: 0 var(--space-md);
+  height: auto;
+  min-height: 36px;
+  padding-block: var(--space-sm);
+}
+.shell-tray .tray-foot > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.shell-tray .tray-foot > .tray-foot-count {
+  flex-shrink: 0;
+  max-width: 100%;
 }
