@@ -237,6 +237,38 @@ describe("site-local time entry", () => {
   });
 });
 
+describe("formatters for a site's day and clock", () => {
+  it("are built once for a time zone, however many times it is read", () => {
+    const real = Intl.DateTimeFormat;
+    const zones: (string | undefined)[] = [];
+    Intl.DateTimeFormat = new Proxy(real, {
+      construct(target, args: ConstructorParameters<typeof real>) {
+        zones.push(args[1]?.timeZone);
+        return new target(...args);
+      },
+    });
+    try {
+      const hours = Array.from({ length: 48 }, (_, hour) =>
+        new Date(Date.UTC(2026, 11, 3, hour)).toISOString(),
+      );
+      const read = (zone: string) =>
+        hours.map((at) => siteDateTimeInput(at, zone));
+      assert.equal(read("Asia/Kolkata")[47], "2026-12-05T04:30");
+      assert.equal(read("Asia/Kathmandu")[47], "2026-12-05T04:45");
+      assert.equal(read("Asia/Kolkata")[0], "2026-12-03T05:30");
+      // One for the day and one for the clock.
+      assert.deepEqual(zones, [
+        "Asia/Kolkata",
+        "Asia/Kolkata",
+        "Asia/Kathmandu",
+        "Asia/Kathmandu",
+      ]);
+    } finally {
+      Intl.DateTimeFormat = real;
+    }
+  });
+});
+
 describe("siteDayTime and siteStepTime", () => {
   // A work order event's time as the server sends it; London is on UTC in December.
   const at = "2026-12-05T07:51:23.456Z";
