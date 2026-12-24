@@ -2,12 +2,14 @@ import {
   containsRecordText,
   PM_COUNTED_OUTCOMES,
   type PmComplianceGroup,
+  type PmCompliancePeriod,
   type PmComplianceRange,
   type PmComplianceScope,
   type PmComplianceState,
   type PmComplianceTotals,
   type PmCycleOutcome,
   type PmRecoveryStatus,
+  pmComplianceScopeKey,
 } from "@hum/session";
 import type { IconId, Layout } from "./shell-model.ts";
 
@@ -130,6 +132,7 @@ export type PmComplianceSheetAction =
   | { kind: "cycles"; scope: PmComplianceScope; count: number }
   | { kind: "list"; group: PmComplianceGroup }
   | { kind: "back" }
+  | { kind: "again"; sheet: PmComplianceSheetState }
   | { kind: "close" };
 
 export function pmComplianceSheetNext(
@@ -146,10 +149,31 @@ export function pmComplianceSheetNext(
       return { list: action.group, cycles: null };
     case "back":
       return state?.list ? { list: state.list, cycles: null } : null;
+    case "again":
+      return action.sheet;
     case "close":
       return null;
   }
 }
+
+/** What a group's row opens under 768px: its counted list. */
+export const pmComplianceListKey = (group: PmComplianceGroup): string =>
+  `list/${pmComplianceScopeKey({ number: "due", group })}`;
+
+/** What a period's figures open: every cycle due in it. */
+export const pmCompliancePeriodKey = (period: PmCompliancePeriod): string =>
+  pmComplianceScopeKey({ number: "due", group: { kind: "site" }, period });
+
+/** The key of the control that opened this sheet, its `data-opens`. */
+export const pmComplianceSheetKey = ({
+  list,
+  cycles,
+}: PmComplianceSheetState): string =>
+  list
+    ? pmComplianceListKey(list)
+    : cycles
+      ? pmComplianceScopeKey(cycles.scope)
+      : "";
 
 /**
  * Whether the shown numbers are fresh, and which failure sits above them.

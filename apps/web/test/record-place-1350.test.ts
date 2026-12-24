@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
+  openerPlace,
   pageTop,
   recordPlace,
+  returnToOpener,
   returnToRecord,
   toPageTop,
 } from "../src/reports/record-place.ts";
@@ -79,5 +81,55 @@ describe("coming back from a record", () => {
     const { page } = pageOf(["a", "b"]);
     toPageTop(page, 35);
     assert.equal(pageTop(page), 35);
+  });
+
+  /** The same page, of buttons by what each opens. */
+  function buttonsOf(opens: string[], scrollTop = 0, hidden: number[] = []) {
+    const { page } = pageOf([], scrollTop);
+    const buttons = opens.map((key, at) => ({
+      at,
+      key,
+      closest: () => null,
+      getClientRects: () => (hidden.includes(at) ? [] : [1]),
+      getBoundingClientRect: () => ({ top: at * 40 - pageTop(page) }),
+    }));
+    Object.assign(page, {
+      querySelectorAll: (selector: string) =>
+        buttons.filter(({ key }) => selector === `[data-opens="${key}"]`),
+    });
+    return { page, buttons: buttons as unknown as HTMLElement[] };
+  }
+
+  it("finds the button that opened a sheet among those that open the same", () => {
+    const left = buttonsOf(["due", "late", "due", "due"], 50);
+    const place = openerPlace(left.page, "due", left.buttons[2] ?? null);
+    const back = buttonsOf(["due", "late", "due", "due"]);
+    assert.equal(returnToOpener(back.page, place), back.buttons[2]);
+    assert.equal(pageTop(back.page), 50);
+  });
+
+  it("follows that button when the page above it changed", () => {
+    const left = buttonsOf(["x", "x", "late"], 60);
+    const place = openerPlace(left.page, "late", left.buttons[2] ?? null);
+    const back = buttonsOf(["x", "x", "x", "x", "late"]);
+    returnToOpener(back.page, place);
+    assert.equal(pageTop(back.page), 140);
+  });
+
+  it("passes over buttons that are not shown", () => {
+    const left = buttonsOf(["due", "due"], 0, [0]);
+    const place = openerPlace(left.page, "due", left.buttons[1] ?? null);
+    const back = buttonsOf(["due", "due"], 0, [0]);
+    assert.equal(returnToOpener(back.page, place), back.buttons[1]);
+  });
+
+  it("leaves the page alone when the button is gone or none was kept", () => {
+    const left = buttonsOf(["due"], 10);
+    const place = openerPlace(left.page, "due", left.buttons[0] ?? null);
+    const back = buttonsOf(["late"], 30);
+    assert.equal(returnToOpener(back.page, place), null);
+    assert.equal(returnToOpener(back.page, null), null);
+    assert.equal(openerPlace(back.page, "due", null), null);
+    assert.equal(pageTop(back.page), 30);
   });
 });

@@ -54,6 +54,10 @@ const value: PmComplianceAnswer = {
   ],
   locations: [{ ...totals, location: line }],
   plans: [],
+  periods: [
+    { from: "2026-11-13", to: "2026-11-13", due: 4, on_time: 3 },
+    { from: "2026-11-20", to: "2026-11-20", due: 6, on_time: 6 },
+  ],
   switched_off: { pms: 0, cycles: 0, list: [] },
   assets_with_cycles: 1,
   definition: { metric: "Metric words.", target: null, route: "Route words." },
@@ -75,11 +79,20 @@ function shell() {
       },
     },
   });
-  const place = { current: { ask: "", tables: {}, top: null, cycle: null } };
+  const place = {
+    current: {
+      ask: "",
+      tables: {},
+      day: null,
+      top: null,
+      sheet: null,
+    } as Props,
+  };
   let site = "s1";
   let range = thirty;
   let page: ReturnType<typeof mount>;
   let report: ReturnType<typeof mount>;
+  let sheet: Props | null = null;
   const props = (): Props => ({
     pmc: {
       place,
@@ -99,8 +112,10 @@ function shell() {
       failed: null,
       askFailed: null,
       refreshFailed: null,
-      sheet: null,
-      closeSheet: nothing,
+      sheet,
+      closeSheet: () => {
+        sheet = null;
+      },
     },
     siteName: "Example Bottling",
     timeZone: "UTC",
@@ -130,11 +145,14 @@ function shell() {
     elements(report.tree()).find(
       (part) => nameOf(part) === name && part.props.setTable,
     ) as Drawn;
+  const part = (name: string) => one(report.tree(), name);
   const crew = () => table("CrewTable");
   const other = () => table("Breakdown");
   show();
   return {
     scroll,
+    place,
+    part,
     crew,
     other,
     change,
@@ -145,10 +163,22 @@ function shell() {
       site = meanwhile.site ?? site;
       show();
     },
+    /** The same from an open list, by either way out, and what stays open. */
+    sheetAndBack(way: "onOpenPm" | "onOpenOrder", comesBack: boolean) {
+      const kept = { state: {}, opener: null, cycle: null };
+      sheet = {};
+      place.current.sheet = kept;
+      page.update(props());
+      one(page.tree(), "CyclesSheet").props[way]("id");
+      const left = { open: sheet, kept: place.current.sheet === kept };
+      sheet = comesBack ? {} : null;
+      show();
+      return left;
+    },
   };
 }
 
-describe("a PM compliance table's settings (#1350)", () => {
+describe("a PM compliance report's settings (#1350)", () => {
   afterEach(unmountAll);
 
   it("come back with the page after a record", () => {
@@ -168,6 +198,33 @@ describe("a PM compliance table's settings (#1350)", () => {
       descending: true,
     });
     assert.deepEqual(pmc.scroll.went, [640]);
+  });
+
+  it("bring back the charts' figures and the picked day", () => {
+    const pmc = shell();
+    pmc.part("CycleTimeline").props.figures[1](true);
+    pmc.part("CycleTimeline").props.onDay("2026-11-20");
+    pmc.recordAndBack();
+    assert.equal(pmc.part("CycleTimeline").props.figures[0], true);
+    assert.equal(pmc.part("CycleTimeline").props.day, "2026-11-20");
+    pmc.change({ range: ninety });
+    assert.equal(pmc.part("CycleTimeline").props.figures[0], false);
+    assert.equal(pmc.part("CycleTimeline").props.day, null);
+  });
+
+  it("keep the list a record opened from, by either way out", () => {
+    for (const way of ["onOpenPm", "onOpenOrder"] as const) {
+      const pmc = shell();
+      const left = pmc.sheetAndBack(way, true);
+      assert.deepEqual(left, { open: null, kept: true });
+      assert.ok(pmc.place.current.sheet);
+    }
+  });
+
+  it("forget that list when the page opens another way", () => {
+    const pmc = shell();
+    pmc.sheetAndBack("onOpenPm", false);
+    assert.equal(pmc.place.current.sheet, null);
   });
 
   it("never reach another site, also after a record opened there", () => {

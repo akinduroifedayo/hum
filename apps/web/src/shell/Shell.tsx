@@ -557,7 +557,8 @@ export function Shell({
         | { view: "custom"; place: ReportPlacePage; label: string }
         | {
             view: "pm-compliance";
-            sheet: { scope: PmComplianceScope; count: number } | null;
+            /** The number whose cycle list the order opened from. */
+            sheet: PmComplianceScope["number"] | null;
           }
       ))
     | null
@@ -3216,9 +3217,7 @@ export function Shell({
                             : reportSource.view === "overview"
                               ? t("web.reports-overview.title")
                               : reportSource.sheet
-                                ? pmComplianceSheetTitle(
-                                    reportSource.sheet.scope.number,
-                                  )
+                                ? pmComplianceSheetTitle(reportSource.sheet)
                                 : reportSource.records
                                   ? t("web.pm-compliance.title")
                                   : t("web.pm-recovery.title"),
@@ -3241,10 +3240,7 @@ export function Shell({
                               reportSource.view === "pm-compliance" &&
                               reportSource.sheet
                             )
-                              pmCompliance.openSheet(
-                                reportSource.sheet.scope,
-                                reportSource.sheet.count,
-                              );
+                              pmCompliance.comeBack();
                             if (reportSource.records)
                               void reportDelivery.records.open(
                                 reportSource.records,
@@ -3329,7 +3325,11 @@ export function Shell({
               onOpenAsset={reopenAsset}
               onDirty={dirtyFor.pms}
               me={session.person.name}
-              onBackToReport={() => setPage("reports")}
+              onBackToReport={() => {
+                setPage("reports");
+                setReportView("pm-compliance");
+                pmCompliance.comeBack();
+              }}
             />
           ) : settings === "purchases" && mayPurchase ? (
             <LivePurchases
@@ -3579,15 +3579,12 @@ export function Shell({
                 workOrders
                   ? (orderId) => {
                       const from = pmCompliance.sheet?.cycles;
-                      pmCompliance.closeSheet();
                       openWorkOrder(orderId);
                       setReportSource({
                         siteId: site.id,
                         orderId,
                         view: "pm-compliance",
-                        sheet: from
-                          ? { scope: from.scope, count: from.count }
-                          : null,
+                        sheet: from?.scope.number ?? null,
                         fromHome: fromHome !== null,
                       });
                     }

@@ -39,7 +39,6 @@ import {
   pmComplianceSpokenCard,
 } from "../pm-compliance-copy.ts";
 import {
-  pmComplianceAskKey,
   pmComplianceFiltered,
   pmComplianceLead,
 } from "../pm-compliance-filters.ts";
@@ -52,10 +51,12 @@ import {
   pmComplianceAssetMatches,
   pmComplianceBreakdownRows,
   pmComplianceGroupOpens,
+  pmComplianceListKey,
   pmComplianceLook,
   pmComplianceOffPlace,
   pmComplianceOpens,
   pmComplianceRateOpens,
+  pmComplianceScopeKey,
   pmComplianceShown,
 } from "../pm-compliance-model.ts";
 import { outcomeText } from "../pms-copy.ts";
@@ -81,12 +82,13 @@ import { PmComplianceControls } from "./PmComplianceControls.tsx";
 import { PmComplianceLoading } from "./PmComplianceLoading.tsx";
 import type { RecoveryPlanning } from "./RecoveryPlan.tsx";
 import { RecoveryPlate } from "./RecoveryPlate.tsx";
-import { pageTop, toPageTop } from "./record-place.ts";
+import { pageTop, returnToOpener, toPageTop } from "./record-place.ts";
 import {
   type PmCompliance,
   type PmTable,
   type PmTableSort,
   type PmTables,
+  placeAsk,
   placeFor,
 } from "./usePmCompliance.ts";
 import "../pm-compliance.css";
@@ -137,15 +139,16 @@ export function PmComplianceReport({
   const heading = useRef<HTMLHeadingElement>(null);
   const page = useRef<HTMLElement>(null);
   const { place } = pmc;
-  const ask = pmc.report
-    ? `${pmc.report.site}/${pmComplianceAskKey(pmc.report)}`
-    : "";
+  const ask = placeAsk(pmc.report);
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
     const left = place.current;
     if (left.top !== null && left.ask === ask)
       toPageTop(page.current, left.top);
     left.top = null;
+    if (pmc.sheet && left.sheet)
+      returnToOpener(page.current, left.sheet.opener);
+    else left.sheet = null;
     // Only the page's first showing is a return.
   }, []);
   const leaving = (open: (id: string) => void) => (id: string) => {
@@ -153,6 +156,7 @@ export function PmComplianceReport({
       ...placeFor(place.current, ask),
       top: pageTop(page.current),
     };
+    pmc.closeSheet();
     open(id);
   };
   const openOrder = onOpenOrder && leaving(onOpenOrder);
@@ -330,10 +334,7 @@ export function PmComplianceReport({
           onBack={pmc.sheetBack}
           onClose={pmc.closeSheet}
           onOpenOrder={openOrder}
-          onOpenPm={(id) => {
-            pmc.closeSheet();
-            openPm(id);
-          }}
+          onOpenPm={openPm}
           place={place}
         />
       ) : null}
@@ -467,6 +468,9 @@ function Report({
   useEffect(() => {
     place.current = placeFor(place.current, ask);
   }, [place, ask]);
+  const keepDay = (day: string | null) => {
+    place.current = { ...placeFor(place.current, ask), day };
+  };
   const tableOf = (name: keyof PmTables): TableState => {
     const table = tables[name] ?? plainTable;
     return {
@@ -477,6 +481,10 @@ function Report({
         setTables(now);
       },
     };
+  };
+  const figuresOf = (name: "timeline" | "comparison") => {
+    const { table, setTable } = tableOf(name);
+    return [table.all, (all: boolean) => setTable({ all })] as const;
   };
   const wide = layout === "wide" && !narrow;
   const listed = value.switched_off.list.length > 0;
@@ -502,6 +510,9 @@ function Report({
         periods={value.periods}
         today={value.range.today}
         open={(period) => open("due", all, period.due, period)}
+        day={placeFor(place.current, ask).day}
+        onDay={keepDay}
+        figures={figuresOf("timeline")}
       />
     ) : null;
   const brief =
@@ -523,6 +534,7 @@ function Report({
       value={value}
       comparison={value.comparison}
       open={(period) => open("due", all, period.due, period)}
+      figures={figuresOf("comparison")}
     />
   ) : null;
   const comparedFirst = lead === "comparison" ? compared : null;
@@ -722,6 +734,7 @@ function Card({
                     type="button"
                     key={o}
                     aria-label={pmComplianceNumberName(o, site.counts[o], all)}
+                    data-opens={pmComplianceScopeKey({ number: o, group: all })}
                     onPointerEnter={(e) => {
                       if (e.pointerType === "mouse") setHighlight(o);
                     }}
@@ -883,6 +896,7 @@ function NumberCell({
           type="button"
           className="pmc-cell-link"
           aria-label={pmComplianceNumberName(number, count, group)}
+          data-opens={pmComplianceScopeKey({ number, group })}
           onClick={() => open(number, group, count)}
         >
           {count}
@@ -919,6 +933,7 @@ function RateCell({
           type="button"
           className="pmc-cell-link"
           aria-label={pmComplianceRateName(totals.rate, group)}
+          data-opens={pmComplianceScopeKey({ number: "due", group })}
           onClick={() => open("due", group, totals.due)}
         >
           {pmComplianceRateText(totals.rate)}
@@ -1167,6 +1182,7 @@ function GroupRow({
         <button
           type="button"
           className="pmc-group-row"
+          data-opens={pmComplianceListKey(group)}
           onClick={() => openList(group)}
         >
           {body}

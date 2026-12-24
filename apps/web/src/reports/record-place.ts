@@ -19,6 +19,55 @@ export const recordPlace = (
   top: rowOf(page, record)?.getBoundingClientRect().top ?? 0,
 });
 
+/** A control that opened a sheet, for a page drawn again since. */
+export interface OpenerPlace {
+  /** What it opens, its `data-opens`. */
+  opens: string;
+  /** Which one, when several on the page open the same. */
+  nth: number;
+  /** Where it was on screen. */
+  top: number;
+}
+
+const openersOf = (page: HTMLElement | null, opens: string) =>
+  [
+    ...(page?.querySelectorAll<HTMLElement>(
+      `[data-opens="${CSS.escape(opens)}"]`,
+    ) ?? []),
+  ].filter((el) => !el.closest("dialog") && el.getClientRects().length > 0);
+
+/** The first control stands in for an opener without a key of its own. */
+export function openerPlace(
+  page: HTMLElement | null,
+  opens: string,
+  opener: HTMLElement | null,
+): OpenerPlace | null {
+  const all = openersOf(page, opens);
+  const nth = Math.max(
+    0,
+    all.findIndex((el) => el === opener),
+  );
+  const top = all[nth]?.getBoundingClientRect().top;
+  return top === undefined ? null : { opens, nth, top };
+}
+
+/** That control on the page as it is now, scrolled to where it was. */
+export function returnToOpener(
+  page: HTMLElement | null,
+  place: OpenerPlace | null,
+): HTMLElement | null {
+  const all = place ? openersOf(page, place.opens) : [];
+  const opener = all[place?.nth ?? 0] ?? all[0] ?? null;
+  if (place && opener) scrollBackTo(areaOf(page), opener, place.top);
+  return opener;
+}
+
+const scrollBackTo = (area: Element | null, el: Element, top: number) =>
+  area?.scrollBy({
+    top: el.getBoundingClientRect().top - top,
+    behavior: "instant",
+  });
+
 /** What scrolls a part of the page. */
 function areaOf(part: Element | null): Element | null {
   let area = part;
@@ -47,10 +96,7 @@ export function returnToRecord(
 ): boolean {
   const row = place && rowOf(page, place.record);
   if (!place || !row) return false;
-  areaOf(row.parentElement)?.scrollBy({
-    top: row.getBoundingClientRect().top - place.top,
-    behavior: "instant",
-  });
+  scrollBackTo(areaOf(row.parentElement), row, place.top);
   row.querySelector("button")?.focus({ preventScroll: true });
   return true;
 }

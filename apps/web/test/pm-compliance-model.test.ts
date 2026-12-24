@@ -8,6 +8,7 @@ import {
   pmComplianceDatesProblem,
   pmComplianceGroupOpens,
   pmComplianceGroupTotals,
+  pmComplianceListKey,
   pmComplianceListRows,
   pmComplianceLook,
   pmComplianceOffPlace,
@@ -17,6 +18,7 @@ import {
   pmComplianceRateOpens,
   pmComplianceRefused,
   pmComplianceScopeKey,
+  pmComplianceSheetKey,
   pmComplianceSheetNext,
   pmComplianceShown,
 } from "../src/pm-compliance-model.ts";
@@ -272,6 +274,36 @@ it("steps a phone sheet from a group's list to its cycles and back", () => {
   assert.deepEqual(opened, { list: group, cycles: { scope, count: 2 } });
   assert.deepEqual(pmComplianceSheetNext(opened, { kind: "back" }), listed);
   assert.equal(pmComplianceSheetNext(opened, { kind: "close" }), null);
+});
+
+it("opens again as it was left, with the list to go back to", () => {
+  const group = { kind: "crew", crew: packaging } as const;
+  const scope = { number: "late", group } as const;
+  const sheet = { list: group, cycles: { scope, count: 2 } };
+  const again = pmComplianceSheetNext(null, { kind: "again", sheet });
+  assert.deepEqual(again, sheet);
+  assert.deepEqual(pmComplianceSheetNext(again, { kind: "back" }), {
+    list: group,
+    cycles: null,
+  });
+});
+
+it("knows a sheet by the control that opened it", () => {
+  const group = { kind: "crew", crew: packaging } as const;
+  const cycles = { scope: { number: "late", group }, count: 2 } as const;
+  assert.equal(
+    pmComplianceSheetKey({ list: null, cycles }),
+    pmComplianceScopeKey(cycles.scope),
+  );
+  // A group's row opens its list; the numbers are inside.
+  assert.equal(
+    pmComplianceSheetKey({ list: group, cycles }),
+    pmComplianceListKey(group),
+  );
+  assert.notEqual(
+    pmComplianceListKey(group),
+    pmComplianceScopeKey({ number: "due", group }),
+  );
 });
 
 it("opens a number straight to its cycles with no list to go back to", () => {
