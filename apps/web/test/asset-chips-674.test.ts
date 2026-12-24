@@ -110,15 +110,17 @@ describe("The criticality chip is quiet everywhere (#1353)", () => {
     ]);
   });
 
-  it("keeps the asset page's Not scored note title amber", () => {
-    const title = rules(read("../src/assets.css")).filter(
-      (r) => r.selector === ".asset-unscored-title",
+  it("says what Not scored means in the asset's own quiet text", () => {
+    const note = rules(read("../src/asset-record.css")).filter(
+      (r) => r.selector === ".asset-facts dd.asset-fact-note",
     );
-    assert.equal(title.length, 1);
-    assert.match(title[0]?.body ?? "", /color: var\(--signal-amber-text\);/);
+    assert.equal(note.length, 1);
+    assert.match(note[0]?.body ?? "", /[^-]color: var\(--text-secondary\);/);
+    assert.doesNotMatch(note[0]?.body ?? "", /background|border/);
+    const page = read("../src/locations/AssetPage.tsx");
     assert.match(
-      read("../src/locations/AssetPage.tsx"),
-      /className="asset-unscored-title"/,
+      page,
+      /note=\{\s*unscored \? \([\s\S]*?criticalityCopy\.unscoredTitle[\s\S]*?criticalityCopy\.unscoredBody/,
     );
   });
 });

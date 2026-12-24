@@ -66,6 +66,7 @@ export const flagsCopy = {
   nameLong: t("web.flags-copy.flagsCopy.nameLong"),
   location: t("web.flags-copy.flagsCopy.location"),
   near: t("web.flags-copy.flagsCopy.near"),
+  nearAsset: t("web.flags-copy.flagsCopy.nearAsset"),
   nearNone: t("web.flags-copy.flagsCopy.nearNone"),
   photo: t("web.flags-copy.flagsCopy.photo"),
   takePhoto: t("web.flags-copy.flagsCopy.takePhoto"),

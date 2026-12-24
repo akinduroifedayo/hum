@@ -27,6 +27,9 @@ function filesUnder(dir: string): string[] {
  * where the ring is drawn instead, or why the element never takes Tab focus.
  */
 const AUDITED: Record<string, number> = {
+  // .asset-page .meter-name-button: the ring moves to ::after, which covers the
+  // whole row in the asset's Meters table.
+  "asset-record.css": 1,
   // .audit-search input, twice: the wrapper rings on :focus-within.
   // .audit-phone-title: the ring moves to ::after. .audit-row-select: the whole
   // row rings while its button holds focus.

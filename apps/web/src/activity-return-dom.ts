@@ -190,7 +190,7 @@ function focusActivityHeading(head: HTMLElement) {
   const rail = head.closest("section, aside");
   const heading =
     rail?.querySelector<HTMLElement>(
-      '.rail-tabs [role="radio"][aria-checked="true"]',
+      '.rail-tabs [role="radio"][aria-checked="true"], .side-tabs-list [role="tab"][aria-selected="true"]',
     ) ?? rail?.querySelector<HTMLElement>("h2");
   if (heading) focusOn(heading);
 }
@@ -205,20 +205,6 @@ export function placeHead(head: HTMLElement) {
   scrollLinkTo(head, area, 0);
   clearSticky(head, area);
   focusActivityHeading(head);
-}
-
-/**
- * Selects a work order's `Activity · N` tab before the page paints. The
- * tab's state lives in WorkOrdersPage (Lane B, #881), which a return can't
- * set; pressing the tab is what the reader would do.
- */
-export function selectWorkOrderActivityTab() {
-  const tabs = document.querySelectorAll<HTMLElement>(
-    '.wo-rail-in-page .rail-tabs [role="radio"], .wo-rail-in-sheet .rail-tabs [role="radio"]',
-  );
-  const activity = tabs[1];
-  if (activity && activity.getAttribute("aria-checked") !== "true")
-    activity.click();
 }
 
 const FOCUSABLE =

@@ -299,6 +299,7 @@ export function AssetCostSection({
           selected={readout ? kind : null}
           onSelect={(next) => chooseKind(toggledKind(kind, next))}
           max={stripMax}
+          figuresOnly
         />
       </>
     ),

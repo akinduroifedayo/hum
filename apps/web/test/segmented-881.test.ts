@@ -40,7 +40,6 @@ const SCREENS = [
   "asset-types/AssetTypesPage.tsx",
   "people/PeoplePage.tsx",
   "labels/PrintLabels.tsx",
-  "locations/AssetActivity.tsx",
   "cost/AssetCostSection.tsx",
   "close-out/CloseOutSettingsPage.tsx",
   "TokensSample.tsx",

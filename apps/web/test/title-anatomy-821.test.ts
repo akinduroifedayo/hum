@@ -57,28 +57,31 @@ describe("the Conflict Inbox title follows the visible screen (#821)", () => {
   });
 });
 
-describe("the asset page's title block: ID, title, facts (#821)", () => {
+describe("the asset's head: title, then one line under it (#821, #1354)", () => {
   const page = read("locations/AssetPage.tsx");
   const block = page.slice(
-    page.indexOf('<p className="loc-eyebrow">'),
+    page.indexOf('<div className="asset-record-title">'),
     page.indexOf("asset-photo-failed"),
   );
 
-  it("puts the code and its mark above the title, the facts under it", () => {
-    const code = block.indexOf("{row.code}");
-    const codeMark = block.indexOf('mark("code")');
+  it("puts the code and its mark, the state, then the facts under the title", () => {
     const title = block.indexOf(
       '<h1 className="hum-type-title-page loc-name">',
     );
-    const facts = block.indexOf('<p className="asset-meta">');
-    assert.ok(code >= 0 && codeMark > code && title > codeMark, block);
-    assert.ok(facts > title, block);
-    assert.match(block, /\{facts\.join\(" · "\)\}/);
+    const line = block.indexOf('<ul className="asset-record-line">');
+    const code = block.indexOf("{row.code}");
+    const codeMark = block.indexOf('mark("code")');
+    const state = block.indexOf("<AssetStatePill");
+    const facts = block.indexOf("{facts.map((fact) => (");
+    assert.ok(title >= 0 && line > title, block);
+    assert.ok(code > line && codeMark > code, block);
+    assert.ok(state > codeMark && facts > state, block);
   });
 
-  it("leaves the facts line out when there are none, with no leading ·", () => {
-    assert.match(page, /\{facts\.length > 0 \? \(/);
-    assert.doesNotMatch(block, /<> · \{type\.name\}<\/>/);
+  it("gives each fact its own item, so none leaves a stray ·", () => {
+    assert.match(block, /<li key=\{fact\}>\{fact\}<\/li>/);
+    assert.match(page, /\]\.filter\(\(fact\) => fact !== undefined\);/);
+    assert.doesNotMatch(block, / · /);
   });
 });
 

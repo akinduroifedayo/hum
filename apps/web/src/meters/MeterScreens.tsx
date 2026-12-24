@@ -30,6 +30,7 @@ import {
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
+import { SideTabs } from "../locations/SideTabs.tsx";
 import {
   deltaText,
   flagSentence,
@@ -51,9 +52,9 @@ import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { SectionLoadFailed, TryAgain } from "../shell/States.tsx";
 import { statesCopy } from "../states-copy.ts";
+import { useRecordWidth } from "../work-orders/RecordPage.tsx";
 import {
   EditMeterDialog,
-  PointReadout,
   ReadingDecisionDialog,
   RecordDialog,
   ResetDialog,
@@ -263,9 +264,8 @@ export function AssetMeters({ meters, timeZone }: PageProps) {
     <section className="asset-section meter-section">
       <div className="asset-section-title meter-section-head">
         <h2 className="hum-type-title-section">
-          {rows
-            ? t("web.meters.metersCount", { count: rows.length })
-            : t("web.meters.meters")}
+          {t("web.meters.meters")}{" "}
+          {rows ? <span className="at-count">{rows.length}</span> : null}
         </h2>
         <div className="meter-actions">
           {actions.edit && rows?.length ? <AddMeter meters={meters} /> : null}
@@ -413,7 +413,7 @@ function Overflow({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-export function MeterHeaderActions({ meters }: { meters: Meters }) {
+function MeterHeaderActions({ meters }: { meters: Meters }) {
   const { actions, detail } = meters;
   return (
     <div className="loc-actions meter-actions meter-header-actions">
@@ -681,11 +681,13 @@ function CheckNote({
   );
   if (!flags.length) return null;
   return (
-    <section className="meter-check-note">
-      <h2 className="hum-type-title-section meter-signal">
-        <Icon id="warning" size={16} />
-        {t("web.meters.needsCheck", { count: flags.length })}
-      </h2>
+    <section className="asset-section meter-check-note">
+      <div className="asset-section-title">
+        <h2 className="hum-type-title-section meter-signal">
+          <Icon id="warning" size={16} />
+          {t("web.meters.needsCheck", { count: flags.length })}
+        </h2>
+      </div>
       {flags.map((reading) => (
         <div key={reading.id}>
           <p>
@@ -892,7 +894,8 @@ function Readings({
       <section className="asset-section meter-section">
         <div className="asset-section-title meter-section-head">
           <h2 className="hum-type-title-section">
-            {t("web.meters.readings", { count: counts.all })}
+            {t("web.meters.readingsTitle")}{" "}
+            <span className="at-count">{counts.all}</span>
           </h2>
           <SegmentedControl
             className="meter-segments"
@@ -999,12 +1002,45 @@ function Readings({
   );
 }
 
-export function MeterPage({ asset, meters, timeZone }: PageProps) {
-  const { selected, detail, online } = meters;
-  useMinuteTick();
-  const now = Date.now();
-  if (!selected) return null;
-  const history = detail.saved?.value;
+/** One figure in the meter's panel: its name, the value, then plain words. */
+function Figure({
+  name,
+  value,
+  children,
+}: {
+  name: string;
+  value: string | { number: string; unit?: string };
+  children?: ReactNode;
+}) {
+  return (
+    <div>
+      <dt>{name}</dt>
+      <dd className="record-figure">
+        {typeof value === "string" ? (
+          value
+        ) : (
+          <>
+            {value.number}
+            {value.unit ? <small> {value.unit}</small> : null}
+          </>
+        )}
+      </dd>
+      {children}
+    </div>
+  );
+}
+
+function MeterFigures({
+  history,
+  selected,
+  now,
+  timeZone,
+}: {
+  history: MeterHistory | undefined;
+  selected: MeterSummary;
+  now: number;
+  timeZone: string;
+}) {
   const meter = history?.meter ?? selected;
   // #840: live, cached or list row, the forecast comes from the confirmed
   // readings held and now, never from a rate decided at fetch.
@@ -1014,128 +1050,154 @@ export function MeterPage({ asset, meters, timeZone }: PageProps) {
   );
   const last = history ? history.last_confirmed : selected.last_confirmed;
   const plans = history?.pm_plans ?? selected.pm_plans;
+  // One size for the row: a value in words sets every value as words.
+  const words = !last || forecast.average === null;
   return (
-    <div className="asset-page meter-page">
-      <div className="meter-title-row">
-        <span className="meter-lane">
-          <Icon id={meterIcon(meter.kind)} size={24} />
-        </span>
-        <div>
-          <h1 className="hum-type-title-page">{meter.name}</h1>
-          <p className="meter-meta">
-            {kindText(meter.kind)} · {meter.unit} · {asset.name}
-          </p>
-        </div>
-      </div>
-      <dl className="meter-pairs">
-        <PointReadout
-          title={t("web.meters.lastConfirmed")}
-          point={last}
-          none={noneConfirmed(
-            history ? history.readings.length > 0 : selected.has_readings,
-          )}
-          unit={meter.unit}
-          timeZone={timeZone}
-        />
-        <div>
-          <dt>{t("web.meters.forecast")}</dt>
-          {plans?.length ? (
-            <dd>
-              <PlanForecasts
-                plans={plans}
-                forecast={forecast}
-                last={last}
-                today={siteToday(new Date(now), timeZone)}
-              />
-            </dd>
-          ) : null}
-          <dd>
-            <Forecast forecast={forecast} unit={meter.unit} />
+    <dl className={`record-figures${words ? " is-words" : ""}`}>
+      <Figure
+        name={t("web.meters.lastConfirmed")}
+        value={
+          last
+            ? { number: numberText(last.value), unit: meter.unit }
+            : noneConfirmed(
+                history ? history.readings.length > 0 : selected.has_readings,
+              )
+        }
+      >
+        {last ? <dd>{meterDate(last.at, timeZone)}</dd> : null}
+      </Figure>
+      <Figure
+        name={t("web.meters.forecast")}
+        value={
+          forecast.average === null
+            ? forecastText(null, meter.unit)
+            : {
+                number: rateText(forecast.average),
+                unit: t("web.meters.rate", { reading: meter.unit }),
+              }
+        }
+      >
+        <dd>
+          {forecast.average === null
+            ? noForecastHelp(forecast.none)
+            : t("web.meters.averageLabel")}
+        </dd>
+        {plans?.length ? (
+          <dd className="meter-plans">
+            <PlanForecasts
+              plans={plans}
+              forecast={forecast}
+              last={last}
+              today={siteToday(new Date(now), timeZone)}
+            />
           </dd>
-          <dd className="meter-meta">
-            {forecast.average === null
-              ? noForecastHelp(forecast.none)
-              : t("web.meters.averageLabel")}
-          </dd>
-          {plans?.length === 0 ? (
-            <dd className="meter-meta">{t("web.meters.noPM")}</dd>
-          ) : null}
-        </div>
-        <div>
-          <dt>{t("web.meters.flagAt")}</dt>
-          <dd className="meter-mono">
-            {t("web.meters.multiple", {
-              multiple: numberText(meter.flag_multiple),
-            })}
-          </dd>
-          <dd className="meter-meta">{t("web.meters.flagAtHelp")}</dd>
-        </div>
-      </dl>
-      <LoadingState
-        loaded={!!history}
-        failed={detail.failed}
-        online={online}
-        retry={detail.reload}
-        savedAt={detail.saved?.at}
-        timeZone={timeZone}
-      />
-      {history ? (
-        <>
-          <CheckNote history={history} meters={meters} timeZone={timeZone} />
-          <Readings
-            key={meter.id}
-            now={now}
-            history={history}
-            meters={meters}
-            timeZone={timeZone}
-          />
-        </>
-      ) : null}
-    </div>
+        ) : null}
+        {plans?.length === 0 ? <dd>{t("web.meters.noPM")}</dd> : null}
+      </Figure>
+      <Figure
+        name={t("web.meters.flagAt")}
+        value={{
+          number: t("web.meters.multiple", {
+            multiple: numberText(meter.flag_multiple),
+          }),
+        }}
+      >
+        <dd>{t("web.meters.flagAtHelp")}</dd>
+      </Figure>
+    </dl>
   );
 }
 
-export function MeterTabs({
-  tab,
-  setTab,
-  count,
-  compact,
-}: {
-  tab: Meters["tab"];
-  setTab: Meters["setTab"];
-  count: number | null;
-  compact: boolean;
-}) {
-  return (
-    <SegmentedControl
-      className="rail-tabs meter-tabs"
-      aria-label={t("web.meters.views")}
-      selectedKeys={[!compact && tab === "overview" ? "details" : tab]}
-      onSelectionChange={onChoice<Meters["tab"]>(setTab)}
-    >
-      {compact ? (
-        <SegmentedControlItem id="overview">
-          {t("web.meters.overview")}
-        </SegmentedControlItem>
-      ) : null}
-      <SegmentedControlItem id="details">
-        {t("web.meters.details")}
-      </SegmentedControlItem>
-      <SegmentedControlItem id="activity">
-        {count === null
-          ? t("web.meters.activity")
-          : t("web.meters.activityCount", { count })}
-      </SegmentedControlItem>
-    </SegmentedControl>
-  );
-}
+// i18n-ignore: an element id
+const OVERVIEW_PANEL = "meter-overview";
 
-export function MeterRail({
+export function MeterPage({
   asset,
   meters,
   timeZone,
-  compact,
-}: PageProps & { compact: boolean }) {
+  rail,
+}: PageProps & { rail?: ReactNode }) {
+  const { selected, detail, online } = meters;
+  const wide = useRecordWidth() === "wide";
+  useMinuteTick();
+  const now = Date.now();
+  if (!selected) return null;
+  const history = detail.saved?.value;
+  const meter = history?.meter ?? selected;
+  const beside = wide && !!rail;
+  // Narrow, the readings are what the rail's Overview tab opens.
+  const tabbed = !wide && !!rail;
+  return (
+    <article className={`asset-page meter-page${beside ? " is-two" : ""}`}>
+      <div className="asset-record-head">
+        <div className="asset-record-title">
+          <h1 className="hum-type-title-page">{meter.name}</h1>
+          <ul className="asset-record-line">
+            <li>{kindText(meter.kind)}</li>
+            <li>{meter.unit}</li>
+            <li>{asset.name}</li>
+          </ul>
+        </div>
+        <div className="asset-record-actions">
+          <MeterHeaderActions meters={meters} />
+        </div>
+      </div>
+      <div className="wo-record-body">
+        {beside ? null : rail}
+        <div
+          className="wo-record-left"
+          {...(tabbed
+            ? {
+                id: OVERVIEW_PANEL,
+                role: "tabpanel",
+                "aria-label": t("web.meters.overview"),
+                hidden: meters.tab !== "overview",
+              }
+            : {})}
+        >
+          <MeterFigures
+            history={history}
+            selected={selected}
+            now={now}
+            timeZone={timeZone}
+          />
+          <LoadingState
+            loaded={!!history}
+            failed={detail.failed}
+            online={online}
+            retry={detail.reload}
+            savedAt={detail.saved?.at}
+            timeZone={timeZone}
+          />
+          {history ? (
+            <>
+              <CheckNote
+                history={history}
+                meters={meters}
+                timeZone={timeZone}
+              />
+              <Readings
+                key={meter.id}
+                now={now}
+                history={history}
+                meters={meters}
+                timeZone={timeZone}
+              />
+            </>
+          ) : null}
+        </div>
+        {beside ? <div className="wo-record-right">{rail}</div> : null}
+      </div>
+    </article>
+  );
+}
+
+/**
+ * The meter's Details and Activity: beside its readings from 1280, else one
+ * row of tabs under the head with Overview, the readings themselves, first.
+ */
+export function MeterRail({ asset, meters, timeZone }: PageProps) {
+  const beside = useRecordWidth() === "wide";
   // The shared trail files reading decisions under their parent asset.
   const activity = useRecordActivity(
     "asset",
@@ -1151,79 +1213,92 @@ export function MeterRail({
     activity?.state.status === "loaded"
       ? (activity.state.activityCounts.Readings ?? activity.state.total)
       : null;
+  const tab = beside && meters.tab === "overview" ? "details" : meters.tab;
   return (
-    <aside
-      className="shell-rail asset-rail"
-      aria-label={t("web.meters.details")}
-    >
-      <div className="rail-head">
-        <MeterTabs
-          tab={meters.tab}
-          setTab={meters.setTab}
-          count={count}
-          compact={compact}
-        />
-      </div>
-      {compact && meters.tab === "overview" ? null : (
-        <div className="rail-body">
-          {meters.tab === "activity" && activity ? (
-            meters.activityReading ? (
-              <ReadingActivity
-                key={meters.activityReading}
-                id={meters.activityReading}
-                meters={meters}
-              />
-            ) : (
-              <RecordActivity activity={activity} />
-            )
+    <section className="asset-side" aria-label={t("web.meters.details")}>
+      <SideTabs<Meters["tab"]>
+        label={t("web.meters.views")}
+        tabs={[
+          ...(beside
+            ? []
+            : [
+                {
+                  id: "overview" as const,
+                  label: t("web.meters.overview"),
+                  panelId: OVERVIEW_PANEL,
+                },
+              ]),
+          { id: "details", label: t("web.meters.details") },
+          {
+            id: "activity",
+            label:
+              count === null
+                ? t("web.meters.activity")
+                : t("web.meters.activityCount", { count }),
+          },
+        ]}
+        selected={tab}
+        onSelect={meters.setTab}
+      >
+        {tab === "overview" ? null : tab === "activity" && activity ? (
+          meters.activityReading ? (
+            <ReadingActivity
+              key={meters.activityReading}
+              id={meters.activityReading}
+              meters={meters}
+            />
           ) : (
-            <dl className="asset-rail-items meter-facts">
-              <div>
-                <dt>{t("web.meters.kind")}</dt>
-                <dd>{kindText(meter.kind)}</dd>
-              </div>
-              <div>
-                <dt>{t("web.meters.unit")}</dt>
-                <dd>{meter.unit}</dd>
-              </div>
-              <div>
-                <dt>{t("web.meters.asset")}</dt>
-                <dd>
+            <RecordActivity activity={activity} />
+          )
+        ) : (
+          <dl className="asset-facts">
+            <div>
+              <dt>{t("web.meters.kind")}</dt>
+              <dd>{kindText(meter.kind)}</dd>
+            </div>
+            <div>
+              <dt>{t("web.meters.unit")}</dt>
+              <dd>{meter.unit}</dd>
+            </div>
+            <div>
+              <dt>{t("web.meters.asset")}</dt>
+              <dd>
+                <div className="asset-fact-value">
                   <button
                     type="button"
-                    className="loc-crumb"
+                    className="asset-inline-action"
                     onClick={meters.closeMeter}
                   >
                     {asset.name}
                   </button>
-                  <span className="hum-code">{asset.code}</span>
-                </dd>
-              </div>
-              <div>
-                <dt>{t("web.meters.flagAt")}</dt>
-                <dd>
-                  {t("web.meters.flagAtRail", {
-                    multiple: numberText(meter.flag_multiple),
-                  })}
-                </dd>
-              </div>
-              <div>
-                <dt>{t("web.meters.added")}</dt>
-                <dd>
-                  {meter.created_at
-                    ? meterDate(meter.created_at, timeZone, false)
-                    : t("web.meters.dash")}
-                </dd>
-              </div>
-              <div>
-                <dt>{t("web.meters.counts")}</dt>
-                <dd>{t("web.meters.countsRule")}</dd>
-              </div>
-            </dl>
-          )}
-        </div>
-      )}
-    </aside>
+                  <small className="hum-code">{asset.code}</small>
+                </div>
+              </dd>
+            </div>
+            <div>
+              <dt>{t("web.meters.flagAt")}</dt>
+              <dd>
+                {t("web.meters.flagAtRail", {
+                  multiple: numberText(meter.flag_multiple),
+                })}
+              </dd>
+            </div>
+            <div>
+              <dt>{t("web.meters.added")}</dt>
+              <dd>
+                {meter.created_at
+                  ? meterDate(meter.created_at, timeZone, false)
+                  : t("web.meters.dash")}
+              </dd>
+            </div>
+            <div>
+              <dt>{t("web.meters.counts")}</dt>
+              <dd>{t("web.meters.countsRule")}</dd>
+            </div>
+          </dl>
+        )}
+      </SideTabs>
+    </section>
   );
 }
 
