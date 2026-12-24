@@ -2,7 +2,7 @@ import { t } from "@hum/i18n/mobile";
 import { t as sessionText } from "@hum/i18n/session";
 import * as session from "@hum/session";
 import { humTheme } from "@hum/tokens";
-import { formLook } from "../src/auth/look.ts";
+import { fieldBox, formLook } from "../src/auth/look.ts";
 import { stateTag } from "../src/locations/view.ts";
 import { readingText } from "../src/meters/copy.ts";
 import * as contents from "../src/pms/contents.ts";
@@ -16,6 +16,7 @@ import * as model from "../src/pms/model.ts";
 import { routeCopy } from "../src/pms/route-copy.ts";
 import * as routes from "../src/pms/route-model.ts";
 import * as controls from "../src/pms/state-controls.ts";
+import { stepKindIcon } from "../src/work-orders/checklist.ts";
 import { type Look, type Part, stage, styleOf } from "./draw-part.ts";
 import type { Drawn } from "./render-bar.ts";
 
@@ -26,6 +27,7 @@ const more = [
   "pms/PmsScreen.tsx",
   "pms/PmPages.tsx",
   "pms/PmNextDue.tsx",
+  "pms/PmFacts.tsx",
   "pms/PmDueLine.tsx",
   "pms/RouteParts.tsx",
   "pms/drafts/ui.tsx",
@@ -47,6 +49,8 @@ const base = {
   ...proposals,
   ...drafts,
   CYCLES_SHOWN: 4,
+  stepKindIcon,
+  fieldBox,
   routeCopy,
   stateTag,
   pmCopy,

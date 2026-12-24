@@ -14,6 +14,26 @@ mock.timers.enable({ apis: ["Date"], now: new Date(now) });
 const contents = "# PM contents";
 const platforms = ["ios", "android"] as const;
 
+/**
+ * What moved with the redesign, and nothing else. A PM's state stands once,
+ * under its name, so `Next due` no longer repeats it. A meter PM's points each
+ * say `Next due` themselves instead of sharing a heading. A route's code
+ * stands in the top bar, as a work order's does.
+ */
+function moved(lines: readonly string[]): string[] {
+  let points = false;
+  return lines.flatMap((line) => {
+    if (line === "# Next due") {
+      points = true;
+      return [];
+    }
+    if (/^\[?Open work order/.test(line)) points = false;
+    if (line === "PM-0040") return [];
+    if (points) return [`Next due, ${line}`];
+    return [line.replace(/^(Next due, .*), (On|Paused|Ended)$/, "$1")];
+  });
+}
+
 describe("PM screens keep what they said", () => {
   for (const [name, show] of Object.entries(shows))
     for (const platform of platforms)
@@ -22,7 +42,7 @@ describe("PM screens keep what they said", () => {
         const said = heard(show(at, { platform })).filter(
           (line) => !line.startsWith("bar: "),
         );
-        const was = today[name] ?? [];
+        const was = moved(today[name] ?? []);
         const whole = was.includes(contents) || !name.startsWith("page");
         assert.deepEqual(
           whole ? said : said.slice(0, said.indexOf(contents)),

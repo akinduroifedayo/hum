@@ -239,9 +239,8 @@ describe("Next due on the PM page", () => {
         ],
       ],
     );
-    assert.deepEqual(rows[0]?.bar, { used: 0.52, lead: 0.9 });
     assert.equal(rows[0]?.icon, "timer");
-    assert.equal(rows[1]?.icon, "clock");
+    assert.equal(rows[1]?.icon, "calendar");
     assert.match(rows[0]?.spoken ?? "", /, Likely first$/);
     assert.equal(
       nextDueFooter(view(), null),
@@ -313,7 +312,7 @@ describe("Next due on the PM page", () => {
     );
   });
 
-  it("has no bar progress before a confirmed reading", () => {
+  it("says there is no confirmed reading yet", () => {
     const v = view({
       meter: { ...info(null, null, "no_readings"), last_confirmed: null },
       triggers: triggers({
@@ -326,7 +325,6 @@ describe("Next due on the PM page", () => {
       }),
     });
     const row = nextDueRows(v, { timeZone }).find((r) => r.key === "meter");
-    assert.equal(row?.bar, null);
     assert.equal(
       row?.caption,
       "No confirmed reading yet · work order at 14,470 hr",
@@ -365,10 +363,10 @@ describe("Next due on the PM page", () => {
     });
     const rows = nextDueRows(v, { timeZone });
     assert.deepEqual(
-      rows.map((r) => [r.key, r.point, r.bar]),
+      rows.map((r) => [r.key, r.point]),
       [
-        ["time", "Fri 12 Feb 2027", { used: 24 / 90, lead: 83 / 90 }],
-        ["meter", "Set when the cycle ends", null],
+        ["time", "Fri 12 Feb 2027"],
+        ["meter", "Set when the cycle ends"],
       ],
     );
     assert.equal(

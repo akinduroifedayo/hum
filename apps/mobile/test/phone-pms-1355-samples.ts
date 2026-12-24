@@ -1,15 +1,21 @@
 import type {
   ChecklistStepFields,
+  IntervalProposalView,
   PmOutcome,
   PmRow,
   WorkOrder,
 } from "@hum/session";
 import { pmStaleRows } from "@hum/session";
-import type { IntervalProposalView } from "../src/pms/interval-proposal.ts";
+import { humTheme } from "@hum/tokens";
+import * as draftCopy from "../src/pms/drafts/copy.ts";
 import * as model from "../src/pms/model.ts";
 import { type RouteEntry, routeEntries } from "../src/pms/route-model.ts";
 import type { PmNode } from "../src/pms/store.ts";
+import { barShowsTitle } from "../src/shell/layout.ts";
+import { offlineGlyph } from "../src/shell/states-model.ts";
+import type { Look } from "./draw-part.ts";
 import type { at as At } from "./phone-pms-1355-draw.ts";
+import { view as draftView } from "./pm-draft-samples.ts";
 import {
   ASSET,
   info,
@@ -169,9 +175,10 @@ export const page =
     at("PmsScreen.tsx", "PageBody", look, {
       useRemote: () => ({
         view: over.detail
-          ? { kind: "fresh", value: over.detail }
+          ? { kind: "ready", value: over.detail }
           : { kind: "needs_connection" },
       }),
+      SavedProvenance: () => null,
     })({
       data: data(over.data),
       entry,
@@ -203,7 +210,44 @@ const pageFrame = {
   BarPrimary: (p: { label: string; spoken?: string }) =>
     h("Press", { label: p.spoken ?? p.label }),
   ActivityPanel: "ActivityPanel",
+  useBack: press,
+  useBottomInset: () => 0,
+  offlineGlyph,
+  // A page fills the phone from side to side.
+  StyleSheet: {
+    absoluteFill: { position: "absolute", left: 0, right: 0, top: 0 },
+    hairlineWidth: 0.5,
+  },
+  useRecordActivity: () => ({ items: [] }),
+  activityTabLabel: () => "Activity",
 };
+
+const canvas = (look: Look) => () => humTheme[look.scheme ?? "light"].canvas;
+
+/** The PM's whole page: its bar, its head and what stands under them. */
+export const wholePage =
+  (entry: model.PmEntry | null, over: Record<string, unknown> = {}) =>
+  (at: Draw, look: Look = {}) =>
+    at("PmsScreen.tsx", "PmPage", look, {
+      useRemote: () => ({ view: { kind: "needs_connection" } }),
+      useBackground: canvas(look),
+      IntervalProposal: () => null,
+      ...pageFrame,
+    })({
+      ask: null,
+      data: data({ audit: null, ...over }),
+      entry,
+      synced: false,
+      backLabel: "PMs",
+      onBack: press,
+      onOpenWorkOrder: press,
+      coveredByOrder: false,
+      onEdit: press,
+      onUndo: press,
+      onServerCopy: press,
+      onIntervalApproved: press,
+      onMessage: press,
+    });
 
 export const routeRow =
   (entry: RouteEntry) =>
@@ -212,12 +256,9 @@ export const routeRow =
 
 export const routePage =
   (entry: RouteEntry, over: Record<string, unknown> = {}) =>
-  (at: Draw, look = {}) =>
+  (at: Draw, look: Look = {}) =>
     at("RouteParts.tsx", "RoutePage", look, {
-      useBackground: () => "#ffffff",
-      useBack: press,
-      useRecordActivity: () => ({ items: [] }),
-      activityTabLabel: () => "Activity",
+      useBackground: canvas(look),
       ...pageFrame,
     })({
       data: { ...data(), today, audit: null, skip: press, ...over },
@@ -394,6 +435,10 @@ const draftRow =
 const none = entryOf(dated());
 const open = entryOf(dated(), { orders: [order()], outcomes: [outcome()] });
 const paused = entryOf(dated(), { asset: "out_of_service" });
+const pausedOpen = entryOf(dated(), {
+  orders: [order()],
+  asset: "out_of_service",
+});
 const ended = entryOf(dated(), { asset: "retired" });
 const skipping = entryOf(dated(), {
   node: {
@@ -409,6 +454,47 @@ const skipping = entryOf(dated(), {
 const noMay = { build: false, skip: false, apply: false, editTolerance: false };
 const route = routeOf(pmRow_());
 const routeOpen = routeOf(pmRow_(), orderRow(), outcomeRow(3001));
+
+/** The open work order as the server says it is: late, or nothing. */
+export const lateDetail = {
+  open: { id: ORDER, late: true },
+  version: null,
+  instructions: [],
+  meter_note: null,
+  linked_procedures: [],
+};
+export const entries = { open, pausedOpen };
+
+/** Hum's draft of a PM, whole: its fields and its foot. */
+export const draftReview =
+  (over: Record<string, unknown> = {}, more: Record<string, unknown> = {}) =>
+  (at: Draw, look: Look = {}) =>
+    at("drafts/DraftReview.tsx", "DraftReview", look, {
+      ...pageFrame,
+      ...draftCopy,
+      DraftPartChoice: () => null,
+      useBackground: canvas(look),
+      barShowsTitle,
+      showDiscardSheet: press,
+    })({
+      data: data({ me: { id: ORDER, name: "Ann Lee" }, drafts: {}, ...more }),
+      initial: { ...draftView, ...over },
+      form: {},
+      onClose: press,
+      onSaved: press,
+      onGone: press,
+    });
+
+/** Whole pages, drawn with their bar and head. */
+export const wholes = {
+  pmOn: wholePage(open),
+  pmPaused: wholePage(paused),
+  pmEnded: wholePage(ended),
+  pmNotHere: wholePage(null, { held: false }),
+  draft: draftReview(),
+  draftOffline: draftReview({}, { online: false }),
+  draftReadOnly: draftReview({ may_decide: false }),
+};
 
 export const shows = {
   rowDated: row(none),
