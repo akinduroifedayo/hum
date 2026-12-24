@@ -917,6 +917,7 @@ describe("links under a finger", () => {
     "asset-types/DefaultPmDialog.tsx": ".at-summary a",
     "asset-types/TypeDialogs.tsx": ".at-summary a",
     "locations/AssetForm.tsx": ".asset-form-problem a",
+    "requests/RequestRecord.tsx": ".rq-photos a",
   };
 
   it("are 44px, or are listed with where the room comes from", () => {
@@ -1105,7 +1106,8 @@ describe("motion", () => {
         .join("");
       for (const word of [
         ".pw-day-title",
-        ".pw-day-title.is-over",
+        '.pw-grid [aria-current="date"] .pw-day-title strong',
+        ".pw-day-title > .shell-icon",
         ".pw-day-ratio",
       ]) {
         const ink = named(shown(word, "color"));

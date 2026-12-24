@@ -332,6 +332,26 @@ describe("dialogs give focus back to their opener (#679)", () => {
     assert.match(read("modal-dialog.ts"), /restoreFocus\(.*pageHeading/);
   });
 
+  it("finds the heading of the page in front, not one waiting under it", async () => {
+    const { pageHeading } = await import("../src/focus-return.ts");
+    const heading = (covered: boolean, name = "") => ({
+      name,
+      tabIndex: 0,
+      hasAttribute: () => false,
+      closest: (at: string) => (at === "[hidden]" && covered ? {} : null),
+    });
+    const parts = heading(true, "Parts");
+    const order = heading(false, "Replace the seal");
+    const said = (inMain: unknown[], all = inMain) =>
+      pageHeading({
+        querySelectorAll: (at: string) => (at === "main h1" ? inMain : all),
+      } as unknown as Document);
+    assert.equal(said([parts, order]), order);
+    assert.equal(order.tabIndex, -1, "a script may focus it");
+    assert.equal(said([parts], [parts, order]), order);
+    assert.equal(said([parts]), null);
+  });
+
   it("the side sheet tells its owner which control asked to close", () => {
     const sheet = read("planner/WeekSheet.tsx");
     assert.match(

@@ -98,8 +98,7 @@
   padding: var(--space-2xl) var(--space-2xl) var(--space-md);
 }
 .wo-under-title,
-.wo-new-short,
-.wo-board-label svg {
+.wo-new-short {
   display: none;
 }
 .wo-layout-choices {
@@ -1516,18 +1515,6 @@
   height: 100%;
 }
 
-.hum-skeleton.wo-skel-meta {
-  width: 180px;
-  height: 14px;
-}
-/* The ID line while loading: the ID and its status pill, so nothing jumps. */
-.hum-skeleton.wo-skel-title {
-  width: 60%;
-  height: 24px;
-}
-.hum-skeleton.wo-skel-block {
-  height: 96px;
-}
 .hum-skeleton.wo-skel-row {
   display: block;
   height: 44px;
@@ -1939,26 +1926,8 @@
 
 /* Request triage (#168): the workbench reuses the work order tray, sheet
    and rail; these place what has no work order equivalent. */
-.triage-board {
-  justify-self: start;
-  max-width: 100%;
-}
 .shell:has(.triage-body):not(.is-compact, .is-narrow) {
   --tray-width: clamp(286px, 23vw, 352px);
-}
-.wo-tray .triage-board {
-  width: 100%;
-  height: auto;
-  min-height: 30px;
-  flex-wrap: wrap;
-}
-:where(.wo-tray) .triage-board > button {
-  flex: 1 1 auto;
-  min-height: 24px;
-}
-.wo-tray .triage-board .wo-view-count {
-  color: var(--text-secondary);
-  white-space: nowrap;
 }
 .triage-bar .hum-btn {
   height: auto;
@@ -1976,56 +1945,6 @@
 .triage-request {
   grid-template-columns: minmax(0, 1fr);
 }
-.triage-request .wo-problem-text {
-  max-width: 68ch;
-  margin-top: 0;
-  font-size: 16px;
-  line-height: 1.55;
-  text-wrap: pretty;
-}
-.triage-request .wo-photos {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-sm);
-}
-.triage-request .wo-photo-tile {
-  position: relative;
-}
-.triage-request .wo-photo:only-child:has(a) {
-  width: 100%;
-}
-.triage-request .wo-photo:only-child a {
-  width: fit-content;
-  max-width: 100%;
-  height: auto;
-}
-.triage-request .wo-photo:only-child img {
-  display: block;
-  width: auto;
-  max-width: 100%;
-  height: auto;
-  max-height: clamp(168px, 36vh, 380px);
-  object-fit: contain;
-}
-.triage-request[data-reviewing] .wo-photo:only-child img {
-  max-height: 112px;
-}
-.triage-request .wo-photo a .shell-icon {
-  position: absolute;
-  bottom: 8px;
-  right: 8px;
-  padding: 5px;
-  color: var(--text-primary);
-  background: var(--bg-sheet);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-sheet);
-  transition: opacity var(--duration-press) var(--ease-out);
-}
-@media (hover: hover) and (pointer: fine) {
-  .triage-request .wo-photo a:not(:hover, :focus-visible) .shell-icon {
-    opacity: 0;
-  }
-}
 .triage-card-place {
   min-width: 0;
   font-size: var(--type-body-size);
@@ -2034,19 +1953,6 @@
 .triage-card-time {
   flex-shrink: 0;
   white-space: nowrap;
-}
-.triage-title-text {
-  display: grid;
-  gap: var(--space-unit);
-  min-width: 0;
-}
-.triage-asset-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-sm);
-  color: var(--text-secondary);
-  font-size: var(--type-meta-size);
 }
 .triage-duplicate-note {
   flex-wrap: wrap;
@@ -2059,33 +1965,6 @@
     min-height: 44px;
   }
 }
-:is(.wo-list-head, .pw-head-top) .triage-board .wo-view-count {
-  display: none;
-}
-.pw-head-top .triage-board button {
-  min-height: 54px;
-}
-.wo-list-head .triage-board button {
-  min-height: 66px;
-}
-:is(.wo-list-head, .pw-head-top) .wo-board-label {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-sm);
-}
-:is(.wo-list-head, .pw-head-top) .wo-board-label svg {
-  display: block;
-}
-@media (max-width: 959px) {
-  :is(.wo-list-head, .pw-head-top) .wo-board-label svg {
-    display: none;
-  }
-}
-@media (max-width: 767px) {
-  .wo-list-head .triage-board button {
-    min-height: 48px;
-  }
-}
 @media (max-width: 380px) {
   .wo-list-head .hum-btn {
     padding-inline: var(--space-sm);
@@ -2093,6 +1972,9 @@
 }
 .triage-tray .tray-head {
   padding-inline: var(--space-md);
+}
+.triage-tray .tray-title {
+  margin: 0;
 }
 .triage-group {
   display: flex;
@@ -2120,11 +2002,6 @@
 .triage-body > .state-quiet:first-child {
   margin-top: calc(18px - var(--space-2xl));
 }
-@media (max-width: 767px) {
-  .triage-body > .wo-rail-inner > .rail-body {
-    padding-inline: 0;
-  }
-}
 .triage-panel {
   display: grid;
   gap: var(--space-md);
@@ -2132,26 +2009,17 @@
   padding-top: var(--space-lg);
   border-top: 1px solid var(--border-hairline);
 }
-.triage-panel .sheet-actions {
-  flex-wrap: wrap;
+.triage-panel h2 {
+  margin: 0;
 }
 .triage-panel .sheet-actions {
+  display: flex;
+  flex-wrap: wrap;
   margin-top: 0;
 }
 .triage-panel .wo-fieldset {
   min-inline-size: 0;
 }
-.triage-rail-list {
-  display: grid;
-  gap: var(--space-sm);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.triage-rail-item {
-  display: grid;
-}
-
 /* Plan block (#157; #144 Plan block): day and shift, estimate, lead, with. */
 .wo-plan-head {
   display: flex;
@@ -2346,13 +2214,6 @@ td.wo-muted {
 }
 .shell.is-narrow .triage-chip {
   min-height: 44px;
-}
-
-.triage-title-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-md);
-  min-width: 0;
 }
 
 /* #158: Hold panel, per-person time strip, Put on hold dialog, Admin hold reasons */
@@ -3264,9 +3125,6 @@ td.wo-muted {
   transform: rotate(180deg);
 }
 
-.triage-email {
-  overflow-wrap: anywhere;
-}
 .wo-staging {
   display: flex;
   align-items: center;

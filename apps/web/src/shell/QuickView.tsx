@@ -2,6 +2,8 @@ import { t } from "@hum/i18n/web";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { markMotion } from "@/menu.tsx";
 import { Icon } from "./Icon.tsx";
+import { quickViewPlace } from "./quick-view-place.ts";
+
 export function QuickView({
   label,
   tabIndex,
@@ -73,25 +75,13 @@ export function QuickView({
           setOpen(show);
           if (!show || !anchor.current) return;
           markMotion(event.currentTarget);
-          const rect = anchor.current.getBoundingClientRect();
-          const above = rect.top > window.innerHeight - rect.bottom;
-          const width = Math.min(340, window.innerWidth - 24);
-          const left = Math.max(
-            12,
-            Math.min(rect.left, window.innerWidth - width - 12),
+          Object.assign(
+            event.currentTarget.style,
+            quickViewPlace(anchor.current.getBoundingClientRect(), {
+              width: window.innerWidth,
+              height: window.innerHeight,
+            }),
           );
-          Object.assign(event.currentTarget.style, {
-            left: left + "px",
-            width: width + "px",
-            top: above ? "auto" : rect.bottom + 6 + "px",
-            bottom: above ? window.innerHeight - rect.top + 6 + "px" : "auto",
-            maxHeight:
-              Math.max(
-                140,
-                (above ? rect.top : window.innerHeight - rect.bottom) - 18,
-              ) + "px",
-            transformOrigin: `${Math.max(12, Math.min(width - 12, rect.left + rect.width / 2 - left))}px ${above ? "bottom" : "top"}`,
-          });
         }}
       >
         <div className="quick-panel-title">
