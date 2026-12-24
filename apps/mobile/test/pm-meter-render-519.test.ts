@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { t } from "@hum/i18n/mobile";
 import { t as sessionText } from "@hum/i18n/session";
 import { type PmTriggerPreview, pmDueView } from "@hum/session";
+import { formLook } from "../src/auth/look.ts";
 import { pmCopy } from "../src/pms/copy.ts";
 import {
   type MeterFormAt,
@@ -49,12 +50,15 @@ const parts = [
   "SkeletonBars",
   "Section",
   "RowPill",
+  "PmFact",
+  "RowNote",
 ];
 const extra = {
   t,
   sessionText,
   pmCopy,
   TRIGGERS: ["time", "meter", "both"],
+  useFormLook: () => formLook(false),
   ...text,
   ...Object.fromEntries(parts.map((name) => [name, stub(name)])),
   // yoga-style reads borderStyle as layout, so the dashed rule is left out.
@@ -500,10 +504,19 @@ describe("the PM page's Next due", () => {
 
   it("draws a row per trigger, likely first on top, with the footer", () => {
     const drawn = draw(pmDueView(pmRow(), now, today));
-    const s = said(drawn);
-    assert.ok(s.indexOf("14,520 hr") < s.indexOf("Fri 12 Feb 2027"));
-    assert.ok(s.includes("260 of 500 hr · work order at 14,470 hr"));
-    assert.equal(named(drawn, "RowPill").length, 1);
+    const facts = named(drawn, "PmFact");
+    assert.deepEqual(
+      facts.map((f) => [f.label, f.value, f.quiet]),
+      [
+        ["Next due", "14,520 hr", "Likely first"],
+        ["Next due", "Fri 12 Feb 2027", null],
+      ],
+    );
+    assert.ok(
+      (must(facts[0]).lines as string[]).includes(
+        "260 of 500 hr · work order at 14,470 hr",
+      ),
+    );
     assert.match(
       words(named(drawn, "Footnote")[0]?.children),
       /^Whichever comes first\. One automatic work order/,
@@ -542,7 +555,7 @@ describe("the PM page's Next due", () => {
     );
   });
 
-  it("has no chip and no bar progress before a confirmed reading", () => {
+  it("names no likely first point before a confirmed reading", () => {
     const drawn = draw(
       pmDueView(
         pmRow({
@@ -567,10 +580,14 @@ describe("the PM page's Next due", () => {
         today,
       ),
     );
-    const s = said(drawn);
-    assert.ok(s.includes("Run hours · No forecast"));
-    assert.ok(s.includes("No confirmed reading yet · work order at 14,470 hr"));
-    assert.equal(named(drawn, "RowPill").length, 0);
+    const [fact, ...rest] = named(drawn, "PmFact");
+    assert.equal(rest.length, 0);
+    assert.equal(fact?.quiet, null);
+    const lines = fact?.lines as string[];
+    assert.ok(lines.includes("Run hours · No forecast"));
+    assert.ok(
+      lines.includes("No confirmed reading yet · work order at 14,470 hr"),
+    );
     assert.equal(named(drawn, "Footnote").length, 0);
   });
 });
@@ -583,17 +600,16 @@ describe("the PM list's due line", () => {
       })),
     );
 
-  it("leads with the likely first point and names the other", () => {
+  // The point itself is the row's figure: phone-pms-1355 draws the whole row.
+  it("says the point is likely first and when, then names the other", () => {
     const drawn = draw(pmDueView(pmRow(), now, today));
-    assert.deepEqual(said(drawn), [
-      "Due 14,520 hr",
-      "About Tue 29 Dec",
-      "or Fri 12 Feb",
-    ]);
-    assert.equal(named(drawn, "RowPill").length, 1);
+    assert.deepEqual(
+      named(drawn, "RowNote").map((n) => n.text),
+      ["Likely first · About Tue 29 Dec", "or Fri 12 Feb"],
+    );
   });
 
-  it("names readings to check in amber", () => {
+  it("names readings to check with the warning icon", () => {
     const drawn = draw(
       pmDueView(
         pmRow({ meter: { ...must(pmRow().meter), readings_to_check: 1 } }),
@@ -601,7 +617,8 @@ describe("the PM list's due line", () => {
         today,
       ),
     );
-    assert.ok(said(drawn).includes("1 reading to check"));
-    assert.equal(drawn.parts.filter((p) => p.type === "Icon").length, 1);
+    const check = named(drawn, "RowNote").at(-1);
+    assert.equal(check?.text, "1 reading to check");
+    assert.equal(check?.icon, "warning");
   });
 });
