@@ -1204,7 +1204,6 @@ function PickRow({
     return (
       <Field
         label={row.label.map((s) => s.text).join(" · ")}
-        spoken={row.label.map((s) => s.text).join(", ")}
         wraps="always"
         submitBehavior="newline"
         value={pick?.text ?? ""}
@@ -1724,8 +1723,8 @@ export function ConfirmForScreen({
   };
   const reasonLabel =
     reason === "other"
-      ? [words.reason, words.required]
-      : [words.reasonOptional];
+      ? `${words.reason} · ${words.required}`
+      : words.reasonOptional;
   const aboutNote =
     reason !== null &&
     error !== null &&
@@ -1795,8 +1794,7 @@ export function ConfirmForScreen({
                 </Box>
               </View>
               <Field
-                label={reasonLabel.join(" · ")}
-                spoken={reasonLabel.join(", ")}
+                label={reasonLabel}
                 multiline
                 value={note}
                 onChangeText={(next) => {
@@ -2530,7 +2528,10 @@ function ProposalTextEditor({
                 <Field
                   label={proposalFieldLabels[field]}
                   value={title}
-                  onChangeText={setTitle}
+                  onChangeText={(next) => {
+                    setTitle(next);
+                    setError(null);
+                  }}
                   error={error ?? undefined}
                 />
               )}

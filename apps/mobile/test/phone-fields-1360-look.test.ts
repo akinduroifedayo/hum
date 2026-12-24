@@ -201,6 +201,7 @@ describe("one field on every screen", () => {
 });
 
 describe("what is wrong", () => {
+  const inRed = (p: Part) => p.props.color === humTheme.light.redlineText;
   const cases: Record<string, readonly string[]> = {
     "typed, two missing": [
       "Add a cause. Pick one, or choose Other and say it in your own words.",
@@ -246,14 +247,31 @@ describe("what is wrong", () => {
     assert.equal(borderColor, humTheme.light.controlLine);
   });
 
+  it("goes once the answer is typed", () => {
+    const { redlineText } = humTheme.light;
+    for (const [name, text] of [
+      ["other, blank", "Belt walked off"],
+      ["reason, Other and blank", "Off sick today"],
+      ["reason, too long", "Off sick today"],
+      ["reason, changed meanwhile", "Off sick today"],
+      ["follow-up, blank", "Order a pulley"],
+      ["follow-up, too long", "Order a pulley"],
+    ] as const) {
+      const screen = state(name);
+      screen.type(text);
+      const drawn = screen.now();
+      const { borderColor } = styleOf(boxOf(drawn, inputOf(drawn)));
+      assert.notEqual(borderColor, redlineText, name);
+      assert.equal(texts(drawn).filter(inRed).length, 0, name);
+    }
+  });
+
   it("is said once, where the box isn't the one to change", () => {
     const drawn = state("reason, changed meanwhile").now();
     const { redlineText } = humTheme.light;
     const box = boxOf(drawn, inputOf(drawn));
     assert.notEqual(styleOf(box).borderColor, redlineText);
-    const red = drawn.parts.filter(
-      (p) => p.type === "HumText" && p.props.color === redlineText,
-    );
+    const red = texts(drawn).filter(inRed);
     assert.equal(red.length, 1, red.map(said).join(" | "));
   });
 });

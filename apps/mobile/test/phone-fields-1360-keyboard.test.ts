@@ -102,7 +102,7 @@ const inWindow = (drawn: Drawn, part: Part) => {
   return { y: y - Math.max(0, ...windows), height };
 };
 
-/** In sight: over the keyboard, and not cut by the body it scrolls in. */
+/** In sight: over the keyboard and the button bar, and not cut by the body. */
 const clear = (scene: Scene, drawn: Drawn, what: string, part: Part) => {
   const top = scene.keyboardTop();
   assert.ok(top !== null, "the keyboard is down");
@@ -111,7 +111,10 @@ const clear = (scene: Scene, drawn: Drawn, what: string, part: Part) => {
     .filter((p) => p.props.testID === "scroll" && has(p, part))
     .map((p) => inWindow(drawn, p));
   const start = Math.max(0, ...ends.map((e) => e.y));
-  const end = Math.min(top, ...ends.map((e) => e.y + e.height));
+  const bars = drawn.parts
+    .filter((p) => typeName(p) === "PinnedActionBar" && !has(p, part))
+    .map((p) => inWindow(drawn, p).y);
+  const end = Math.min(top, ...bars, ...ends.map((e) => e.y + e.height));
   assert.ok(
     box.y >= start - 0.5 && box.y + box.height <= end + 0.5,
     `${what} is ${box.y} to ${box.y + box.height}, in sight ${start} to ${end}`,

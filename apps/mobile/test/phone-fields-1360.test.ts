@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { platforms } from "./draw-part.ts";
-import { closeOutSheet } from "./phone-fields-1360-draw.ts";
+import { closeOutSheet, workList } from "./phone-fields-1360-draw.ts";
 import { read, states } from "./phone-fields-1360-states.ts";
 import { today } from "./phone-fields-1360-today.ts";
 
@@ -107,4 +107,12 @@ test("a note takes nothing away that is recorded already", () => {
   assert.deepEqual(screen.did[1], {
     complete: { note: "Belt was loose again" },
   });
+});
+
+test("a search stays in the list that was chosen", () => {
+  const screen = workList();
+  screen.tap("Not ready, 0");
+  screen.tap("Search work");
+  screen.type("belt");
+  assert.ok(read(screen).includes("[Not ready, 0] on"));
 });
