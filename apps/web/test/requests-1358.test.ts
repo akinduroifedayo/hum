@@ -311,9 +311,8 @@ describe("the request screen, web (#1358)", () => {
         grown = measure;
       }
       observe() {}
-      unobserve() {}
       disconnect() {}
-    };
+    } as unknown as typeof ResizeObserver;
     try {
       const letGo = liftToast(bar as unknown as HTMLElement);
       bar.offsetHeight = 64;

@@ -67,6 +67,7 @@ import {
   RequestOutcome,
   RequestRecord,
   RequestSide,
+  RequestSideSkeleton,
   RequestSkeleton,
 } from "./RequestRecord.tsx";
 import { useTriage } from "./useTriage.ts";
@@ -381,14 +382,7 @@ function SheetSkeleton() {
 
 function RailSkeleton() {
   const phase = useLoadingPhase();
-  if (phase === "frame") return null;
-  return (
-    <div className="rv-rail-skeleton" aria-hidden="true">
-      <span className="hum-skeleton wo-skel-meta" />
-      <span className="hum-skeleton wo-skel-block" />
-      <span className="hum-skeleton wo-skel-block" />
-    </div>
-  );
+  return phase !== "frame" ? <RequestSideSkeleton /> : null;
 }
 
 type OrdersState =

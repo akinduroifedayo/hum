@@ -95,7 +95,9 @@ import {
   RequestDetails,
   RequestOutcome,
   RequestRecord,
+  RequestRowsSkeleton,
   RequestSide,
+  RequestSideSkeleton,
   type RequestSideTab,
   RequestSkeleton,
 } from "./RequestRecord.tsx";
@@ -558,6 +560,11 @@ export function TriagePage({
         className="wo-queue"
         aria-label={words.queueLabel(siteName)}
       >
+        {list.kind === "loading" ? (
+          <AfterFrame>
+            <RequestRowsSkeleton />
+          </AfterFrame>
+        ) : null}
         {(
           [
             [words.beforeToday, queue.before],
@@ -645,6 +652,10 @@ export function TriagePage({
       onOpenOrder={onOpenOrder}
       onOpenRequest={choose}
     />
+  ) : list.kind === "loading" ? (
+    <AfterFrame>
+      <RequestSideSkeleton />
+    </AfterFrame>
   ) : null;
 
   const showingRequest = list.kind !== "loading" && current !== null && !first;
@@ -870,12 +881,20 @@ export function TriagePage({
         ) : null}
       </main>
       {compact ? null : (
-        <aside className="shell-rail wo-rail" aria-label={words.railLabel}>
+        <aside
+          className="shell-rail wo-rail triage-rail"
+          aria-label={words.railLabel}
+        >
           {rail}
         </aside>
       )}
     </>
   );
+}
+
+/** Skeletons wait as long here as they do in the page beside them. */
+function AfterFrame({ children }: { children: ReactNode }) {
+  return useLoadingPhase() !== "frame" ? children : null;
 }
 
 function TriageLoading() {

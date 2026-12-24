@@ -1541,13 +1541,6 @@
   padding: var(--space-lg) 0 0;
 }
 
-.hum-skeleton.wo-skel-meta {
-  width: 180px;
-  height: 14px;
-}
-.hum-skeleton.wo-skel-block {
-  height: 96px;
-}
 .hum-skeleton.wo-skel-row {
   display: block;
   height: 44px;

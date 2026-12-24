@@ -899,6 +899,10 @@ const hosts: Record<string, Host[]> = {
       ],
       ["bg-sheet"],
     ),
+    tray("Request list rows", [
+      "requests/TriagePage.tsx",
+      /shell-tray wo-tray triage-tray/,
+    ]),
   ],
   "schedule/CrewsShiftsPage.tsx": [
     sheet("Crews and shifts", ["schedule/CrewsShiftsPage.tsx", /shell-sheet/]),

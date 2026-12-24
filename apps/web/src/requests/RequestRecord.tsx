@@ -151,6 +151,35 @@ export function RequestSkeleton() {
   );
 }
 
+/** The panel beside it, while the request is on its way. */
+export function RequestSideSkeleton() {
+  return (
+    <div className="rq-side" aria-hidden="true">
+      <div className="rq-panel rq-skeleton">
+        <span className="hum-skeleton" />
+        <span className="hum-skeleton" />
+        <span className="hum-skeleton" />
+        <span className="hum-skeleton" />
+      </div>
+    </div>
+  );
+}
+
+/** Rows of the list, at the height of a request with one line of words. */
+export function RequestRowsSkeleton() {
+  return (
+    <li className="rq-rows-skeleton" aria-hidden="true">
+      {[0, 1, 2, 3, 4, 5].map((row) => (
+        <span key={row}>
+          <span className="hum-skeleton" />
+          <span className="hum-skeleton" />
+          <span className="hum-skeleton" />
+        </span>
+      ))}
+    </li>
+  );
+}
+
 function AssetFacts({ asset }: { asset: WorkAsset }) {
   const level = criticalityLevel(asset.criticality);
   return (

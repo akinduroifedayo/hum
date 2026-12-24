@@ -988,7 +988,7 @@ a.req-link {
   gap: 16px;
 }
 /* What else is known sits beside the request, on the same ground. */
-.shell-rail:has(> .rq-side) {
+.shell-rail:is(.rv-rail, .triage-rail) {
   padding: 0 16px 24px;
   background: var(--bg-ground);
   overflow-y: auto;

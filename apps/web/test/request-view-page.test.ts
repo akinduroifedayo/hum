@@ -118,16 +118,13 @@ describe("states", () => {
       const body = fn(page, `function ${name}(`);
       assert.match(body, /const phase = useLoadingPhase\(\);/, name);
       assert.ok(
-        body.indexOf('"frame"') < body.search(/hum-skeleton|<RequestSkeleton/),
+        body.indexOf('"frame"') <
+          body.search(/hum-skeleton|<Request(Side)?Skeleton/),
         `${name} draws a bar before the delay`,
       );
     }
     const bars = page.match(/className="hum-skeleton/g) ?? [];
-    assert.equal(
-      bars.length,
-      1 + 3,
-      "a skeleton bar outside the delayed parts",
-    );
+    assert.equal(bars.length, 1, "a skeleton bar outside the delayed parts");
     // The hidden h1 is outside the delay.
     const sheet = fn(page, "function SheetSkeleton(");
     assert.ok(

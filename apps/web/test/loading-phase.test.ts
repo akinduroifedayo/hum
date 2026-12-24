@@ -56,8 +56,9 @@ describe("useLoadingPhase", () => {
 function fn(source: string, start: string): string {
   const at = source.indexOf(start);
   assert.ok(at >= 0, `${start} not found`);
-  const end = source.indexOf("\nfunction ", at + start.length);
-  return source.slice(at, end > 0 ? end : undefined);
+  const rest = source.slice(at);
+  const end = rest.search(/\n(?:export )?function /);
+  return end > 0 ? rest.slice(0, end) : rest;
 }
 
 describe("Request Triage loading (#813)", () => {
@@ -84,7 +85,19 @@ describe("Request Triage loading (#813)", () => {
       /\{phase !== "frame" \? <RequestSkeleton \/> : null\}/,
     );
     assert.equal(page.match(/<RequestSkeleton/g)?.length, 1);
-    assert.doesNotMatch(page, /hum-skeleton/, "a bar outside RequestSkeleton");
+    assert.doesNotMatch(page, /hum-skeleton/, "a bar outside RequestRecord");
+    // The list and the panel beside the request wait for the same delay.
+    assert.match(
+      fn(page, "function AfterFrame(") ?? "",
+      /return useLoadingPhase\(\) !== "frame" \? children : null;/,
+    );
+    for (const part of ["RequestRowsSkeleton", "RequestSideSkeleton"])
+      assert.match(
+        page,
+        new RegExp(
+          `list\\.kind === "loading" \\? \\(\\s*<AfterFrame>\\s*<${part} />\\s*</AfterFrame>`,
+        ),
+      );
     const bars = fn(
       read("requests/RequestRecord.tsx"),
       "function RequestSkeleton(",
