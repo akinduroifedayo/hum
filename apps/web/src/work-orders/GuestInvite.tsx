@@ -60,6 +60,7 @@ export function GuestInvite({
   const [link, setLink] = useState<string | null>(null);
   // With the site's mail on, Hum emails the invite itself (#413).
   const [emailing, setEmailing] = useState<string | null>(null);
+  const locked = busy || sending;
   const problem = inviteGuestProblem(form, today);
   const errorFor = (field: GuestField) =>
     tried && problem?.field === field
@@ -67,6 +68,7 @@ export function GuestInvite({
       : null;
 
   const send = async () => {
+    if (sending) return;
     setTried(true);
     if (problem) return;
     setSending(true);
@@ -107,7 +109,7 @@ export function GuestInvite({
       </div>
     );
   return (
-    <div className="wo-guest-invite">
+    <div className={`wo-guest-invite${locked ? " is-busy" : ""}`}>
       <p className="at-help">{words.inviteGuestHelp}</p>
       {link ? (
         <>
@@ -127,6 +129,7 @@ export function GuestInvite({
                 {...control}
                 className="hum-input at-input"
                 autoComplete="off"
+                disabled={locked}
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
               />
@@ -139,6 +142,7 @@ export function GuestInvite({
                 type="email"
                 className="hum-input at-input"
                 autoComplete="off"
+                disabled={locked}
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
               />
@@ -154,6 +158,7 @@ export function GuestInvite({
                 {...control}
                 min={today}
                 today={today}
+                disabled={locked}
                 value={form.ends_on}
                 onChange={(e) => setForm({ ...form, ends_on: e.target.value })}
               />
@@ -165,7 +170,7 @@ export function GuestInvite({
               type="button"
               className="hum-btn hum-btn--secondary"
               aria-busy={sending}
-              disabled={busy || sending}
+              disabled={locked}
               onClick={() => void send()}
             >
               {words.sendGuestInvite}
