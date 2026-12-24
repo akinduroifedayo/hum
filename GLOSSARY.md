@@ -434,7 +434,7 @@ The record of every change: who, when, and the value before and after.
 ### AI
 
 **Proposal**:
-A change drafted by Hum's AI or an outside agent that does nothing until a person confirms it.
+A change drafted by Hum's AI, an agent or an integration that does nothing until a person confirms it.
 _Avoid_: Suggestion (for something that will change a record), auto-fill
 
 **Confirm**:

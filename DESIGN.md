@@ -4243,7 +4243,7 @@ Every change to a work order, asset, part, PM, role or setting records who, when
   - Time zone note. Buttons: `Cancel` and primary `Export 1,284 entries` (the count is always on the button).
   - iOS/Android: `Export` sits in the top app bar.
   - At or under the background-export threshold this dialog is unchanged and the file downloads at once. Over it, see **Background export**.
-- **Sources (Foundation rule 13, `56-22`, `56-24`):** every entry records one source: `Person`, `Import`, `Sensor feed`, `Agent` or `Hum`. In the foundation people make every change, so entries are `Person`, with one exception: `Hum` records the sign-in lock (`Sign-in locked after 10 wrong tries`, see **What an entry shows**). The field, the filter and the labels below are built now so later sources land without a redraw. From M6 `Integration` is a source too, after `Agent` (*Integrations and four more writes for outside programs (#1462)*).
+- **Sources (Foundation rule 13, `56-22`, `56-24`):** every entry records one source: `Person`, `Import`, `Sensor feed`, `Agent` or `Hum`. In the foundation people make every change, so entries are `Person`, with one exception: `Hum` records the sign-in lock (`Sign-in locked after 10 wrong tries`, see **What an entry shows**). The field, the filter and the labels below are built now so later sources land without a redraw. From M6 `Integration` and `Automation rule` are sources too, after `Agent` (*Integrations and four more writes for outside programs (#1462)*).
   - **Person:** unchanged. `<Name> · <Role>` in the `Who` cell, avatar and role in the entry panel.
   - **Automatic sources are never shown as people.** No avatar circle, no initials, no person silhouette, no made-up name. They use a line glyph drawn to the SIG-02 drafting spec (`24×24` viewBox, `2px` safe margin, round caps and joins, `1.55px` stroke at `14–16px`, `1.4px` at `20px` and up, monochrome ink):
     - `Import`: a tray with a down arrow.
@@ -5967,7 +5967,7 @@ This section adds to *Outside agents: proposals and agent settings (#229, #554)*
 
 **How a program is marked, everywhere**
 - An integration gets an `Integration` badge in exactly the style of the `Agent` badge, then its name. Its glyph is a plug, in the same square tile an agent's glyph sits in. Never an avatar, initials, sparkles or an AI chip.
-- `Integration` never appears without the program's name, and the name never appears alone. Where a row has room only for the glyph and the name (the queue, a triage row), a screen reader says `Integration Line Watch`.
+- `Integration` never appears without the program's name. Wherever a person reads who did or wrote something, the name comes with its badge, or with its glyph where a row has no room for the badge (the queue, a triage row); there a screen reader says `Integration Line Watch`. A name stands without either only inside a sentence on a screen that already shows the badge: a toast, a switch's promise, a line such as `Proposed by Line Watch · confirmed by Priya Nair`.
 - Copy that names the kind follows the kind: `About this integration`, `Added by Priya Natarajan`, `Revoke Shift Log’s key?`. Copy that covers both says `agent or integration`. The queue keeps its name, `Agent proposals`: one queue, one name.
 - The kind is chosen once and can't be changed, so an old entry always reads as it did. Every program added before M6 stays an agent.
 
@@ -6003,7 +6003,7 @@ This section adds to *Outside agents: proposals and agent settings (#229, #554)*
 - **All four start off**, for new programs and for those added before M6. No older grant covers any of them: a program that may plan work orders still can't move a status.
 - A switch saves at once with a toast that repeats the promise: `Shift Log now moves work order status directly at D02. Every check still applies.`, `Shift Log now comments on work orders directly at D02.`, `Shift Log now sends requests straight to triage at D02.`, `Shift Log now records meter readings directly at D02.` Off: `Shift Log now proposes: <row> at D02.`
 - One switch covers every move the role may make: start, hold, resume, complete, move back, cancel, close and reopen. There is no switch per status.
-- Writes a program still can't do stay collapsed under the groups as today. On an integration's page the words are `not yet for integrations`.
+- Writes a program still can't do stay collapsed under the groups as today. The status moves, readings and requests the new switches cover leave that list and its count. On an integration's page the words are `not yet for integrations`.
 
 **Never granted (board 2 shows four of the rows; all of them stay)**
 - Help line: `No agent or integration can be given these.`
@@ -6033,14 +6033,18 @@ Each uses the proposal block as it is: badge and name, `proposed 07:52, acting a
 - Work already started can still go On hold and resume, whatever its approval says.
 - **Status moved by someone else meanwhile:** the usual changed-since pattern. A proposed status the work order can no longer move to can't be picked, and its reason sits under it.
 - **`Edit`** offers only the statuses the person's own role may move to from here, and the fields that status needs.
-- **A sign-off is a person's.** If the move needs one, the program can only propose it, even under a grant: without a grant, `Confirm` opens the person's own complete or close sheet with the values filled in, and that sheet's button makes the move, with no Undo. Under a grant the call is refused with `A person must sign this off.`
+- **A program never signs off a checklist** (WO rule 22). When a move needs the checklist signed off and it isn't, the program's move stops where a person's would, whether it asks or has the grant, with `The checklist isn’t signed off yet.` Once the person who completed the checklist has signed it off, the move goes ahead like any other.
 - No program marks a readiness check, a permit or a lockout, and none makes work emergency.
 
 **Comment**
 - The text shows in full, with mentions as they will read. A name the program can't mention (a person or crew who can't read the work order) is refused when it asks, not dropped.
 - On a Closed or Cancelled work order it can still be confirmed, as a person's comment could be posted.
 - Mentions tell people as any comment does. The notification names the program with its badge: `Plant Copilot mentioned you on WO-1042`.
-- The program's 15 minutes to edit start when the comment is posted, not when it was proposed. It can withdraw its own comment at any time. Nobody else edits it once it is posted.
+- **The program's own edit or withdrawal** (Comments rule 6). It can edit its comment for 15 minutes after it is posted, not after it was proposed, and withdraw it at any time. Nobody else edits it once it is posted.
+  - With the comment grant, both happen directly.
+  - Without it, each is a proposal of its own on the work order and in the queue. An edit shows `Comment`, `Now` → `Proposed`, both in full, and the row reads `Edit a comment`. A withdrawal shows the comment as it stands under `Withdraw this comment`, and the row reads the same.
+  - An edit has to be confirmed inside the same 15 minutes, and the block says until when: `Can be confirmed until 08:35`. After that it closes, and the program gets the reason. A withdrawal has no time limit.
+  - An edited comment names whoever confirmed the words now shown, or ends `Written under grant`. So nobody's name stands beside words they didn't confirm.
 
 **Meter reading**
 - A reading that would be flagged from a person is flagged here, and the block says so before anyone confirms: `54 hours in 1 day. An hour meter can’t run more than 24 hours a day. If you confirm it, it’s saved as flagged and doesn’t count towards due points until someone checks it.` The first sentences are the flag's usual words. `Confirm` stays available.
@@ -6063,13 +6067,14 @@ Each uses the proposal block as it is: badge and name, `proposed 07:52, acting a
 | Audit trail | A comment, request or reading is recorded as made by the program, with `confirmed by …`. The decision is recorded as the person's, as today | Recorded as made by the program, with the grant it used |
 
 - **Never a person's words.** Everywhere a program's comment or request is read (a work order made from the request, an export, a print, a notification, search, a phone with no signal), the badge and name come with it.
-- **Audit trail source.** `Integration` is a source of its own, after `Agent`: `Person`, `Import`, `Sensor feed`, `Agent`, `Integration`, `Hum`. The `Who` cell shows the badge and name, with no glyph. The filter, the grouped lines and the export carry it too. Older entries don't change.
+- **Audit trail source.** `Integration` is a source of its own, after `Agent`: `Person`, `Import`, `Sensor feed`, `Agent`, `Integration`, `Automation rule`, `Hum` (Foundation rule 13). `Automation rule` arrives with the automation rules (#412) and joins the same filter and export. The `Who` cell shows the badge and name, with no glyph. The filter, the grouped lines and the export carry it too. Older entries don't change.
 
 **On the phone (board 6; iPhone and Android)**
 - `Agent proposals` holds all four kinds beside the older ones, oldest first. A row has the record's icon, the record's name, what would change, then the program's glyph and name, and the age.
-- The page: the record's name, the program's tile, badge and name with `Proposed 07:52, acting as Planner at D02`, any amber note, what would change as one card, `Why` and its sources as another. A status move shows `Scheduled → In progress` on one line and stacks when it doesn't fit.
-- `Confirm`, `Edit` and `Reject` stack at full width in the solid bar at the foot, outlined, with `Nothing saved until you confirm` above them. A `Confirm` that can't be used shows a lock, and the line above the buttons says what it waits for.
-- **No signal:** the list and every proposal already on the phone can be read. The note reads `No connection since 09:20. You can read proposals. Confirm, Edit and Reject come back when you reconnect.` The three buttons are gone, and nothing is kept to send later.
+- A status, comment or reading row opens the record, scrolled to the proposal block, as today. A request row opens its preview page. Both show the same block.
+- The block, top to bottom: the program's tile, badge and name with `Proposed 07:52, acting as Planner at D02`; any amber note; what would change; `Why`; its sources. A status move shows `Scheduled → In progress` on one line and stacks when it doesn't fit.
+- `Confirm`, `Edit` and `Reject` stack at full width at the end of the block, outlined, with `Nothing saved until you confirm` under them. They scroll with the block; nothing is pinned to the foot of the screen. A `Confirm` that can't be used shows a lock, and that line says what it waits for.
+- **No signal:** the list and every proposal already on the phone can be read. In place of the buttons the block ends with `No connection since 09:20. You can read proposals. Confirm, Edit and Reject come back when you reconnect, so a decision is never made on old data.` Nothing is kept to send later.
 - Adding a program, grants and new keys stay on the web: `Agents, integrations, grants and new keys are set on the web.`
 
 **States**
