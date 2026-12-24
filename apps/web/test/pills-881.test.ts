@@ -89,9 +89,17 @@ describe("status pills are the Badge part (#881)", () => {
     assert.match(request, /sent: "focus"/);
     assert.match(request, /rejected: "neutral"/);
     assert.match(read("shell/States.tsx"), /<Badge color="redline"/);
+    // Break-in keeps its redline on the week's own blocks and tiles, and is
+    // quiet text in the Schedule changes list (#1359).
+    const breakIn = read("planner/BreakIn.tsx");
     assert.match(
-      read("planner/BreakIn.tsx"),
-      /color="redline" icon="break-in"/,
+      breakIn,
+      /className="wk-tile-breakin">\s*<Icon id="break-in" size=\{iconSize\.compact\} \/>/,
+    );
+    assert.match(breakIn, /<Badge icon="break-in" className="pill-start">/);
+    assert.match(
+      read("planner-week.css"),
+      /\n\.wk-tile-breakin \{[^}]*color: var\(--signal-redline-text\);/,
     );
   });
 

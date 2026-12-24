@@ -170,6 +170,11 @@ const recordPanel = (name: string): Host =>
 /** Details and activity: on the ground beside the panels. */
 const recordPage = (name: string): Host =>
   own(name, [RECORD_PAGE_PAINT], ["bg-ground"]);
+/** The week's panels on its ground (#1359): the grid and a narrow day's crews. */
+const WEEK_PANEL_PAINT: [string, RegExp] = [
+  "planner-week.css",
+  /\n\.pw-grid-wrap,\n\.pw-agenda-crew \{[^}]*?background:\s*var\(--bg-sheet\)/,
+];
 const ASSET_RECORD_PAINT = cssPaint(
   "assets.css",
   ".shell-sheet.asset-record-sheet",
@@ -638,7 +643,17 @@ const hosts: Record<string, Host[]> = {
   "planner/PlannerWeekPage.tsx": [
     own(
       "Planner week",
-      [cssPaint("planner-week.css", ".pw-sheet", "bg-sheet")],
+      [
+        WEEK_PANEL_PAINT,
+        [
+          "planner/PlannerWeekPage.tsx",
+          /className="pw-agenda-crew">\s*<span className="pw-skeleton"/,
+        ],
+        [
+          "planner/PlannerWeekPage.tsx",
+          /className="pw-grid-wrap">\s*<div className="pw-loading">/,
+        ],
+      ],
       ["bg-sheet"],
       [fill("planner-week.css", ".pw-skeleton")],
     ),
@@ -654,8 +669,8 @@ const hosts: Record<string, Host[]> = {
   "planner/WeekBand.tsx": [
     own(
       "Week band",
-      [cssPaint("planner-week.css", ".pw-sheet", "bg-sheet")],
-      ["bg-sheet"],
+      [cssPaint("planner-week.css", ".pw-sheet", "bg-ground")],
+      ["bg-ground"],
       [fill("week.css", ".wk-skeleton")],
     ),
   ],

@@ -5,8 +5,10 @@ import {
   estimateText,
   readinessCheckLabels,
   type WeekGroupedPmTile,
+  type WeekPmLines,
   type WeekPmReading,
   type WeekSingleTile,
+  type WeekTile as WeekTileData,
   type WorkType,
   weekPmCardLines,
   weekPmGroupLines,
@@ -93,19 +95,21 @@ function readinessText(labels: readonly string[]) {
   return labels.length ? `${words.notReady} · ${labels.join(", ")}` : undefined;
 }
 
-function NotReady({ labels }: { labels: readonly string[] }) {
+/** The one check a narrow place names, permit or lockout first, and how many more. */
+function firstCheck(labels: readonly string[]) {
   const permit = readinessCheckLabels.permit_or_lockout;
   const first = labels.includes(permit) ? permit : labels[0];
+  return labels.length > 1 ? `${first} +${labels.length - 1}` : first;
+}
+
+function NotReady({ labels }: { labels: readonly string[] }) {
   return (
     <div className="pw-not-ready">
       <Icon id="warning" size={iconSize.compact} />
       <span className="pw-checks-full">{readinessText(labels)}</span>
       <span className="pw-checks-short">
         {words.notReady}
-        <span>
-          {first}
-          {labels.length > 1 && ` +${labels.length - 1}`}
-        </span>
+        <span>{firstCheck(labels)}</span>
       </span>
     </div>
   );
@@ -125,6 +129,93 @@ function WorkKind({ type }: { type: WorkType }) {
   return <span className="pw-pm-kind">{workTypeLabels[type]}</span>;
 }
 
+/**
+ * The one mark a compact block carries. The first that applies wins:
+ * break-in, not ready, late where it sits, then the PM's kind.
+ */
+function BlockMark({
+  isBreakIn = false,
+  unmetLabels,
+  lines,
+  kind,
+}: {
+  isBreakIn?: boolean;
+  unmetLabels: readonly string[];
+  lines: Pick<WeekPmLines, "reading" | "status"> | null;
+  kind?: string | null;
+}) {
+  if (isBreakIn) return <BreakInMarker />;
+  if (unmetLabels.length)
+    return (
+      <span className="pw-block-mark is-amber">
+        <Icon id="warning" size={iconSize.compact} />
+        <span>{`${words.notReady} · ${firstCheck(unmetLabels)}`}</span>
+      </span>
+    );
+  if (lines?.reading === "late")
+    return (
+      <span className="pw-block-mark is-amber">
+        <Icon id={READING_ICON.late} size={iconSize.compact} />
+        <span>{lines.status}</span>
+      </span>
+    );
+  return kind ? (
+    <span className="pw-block-mark">
+      <Icon id="pm-schedule" size={iconSize.compact} />
+      <span>{kind}</span>
+    </span>
+  ) : null;
+}
+
+/**
+ * One piece of work inside a shift of the week view. It is part of the shift's
+ * button, so it is text only: no focus, no drag, and a height set by its words
+ * and never by its hours.
+ */
+export function WeekBlock({
+  tile,
+  day,
+  weekStart,
+  isBreakIn,
+}: {
+  tile: WeekTileData;
+  day: string;
+  weekStart: string;
+  isBreakIn: boolean;
+}) {
+  if (tile.kind === "pm_group")
+    return (
+      <span className="pw-block is-pm-group">
+        <span className="pw-block-kind">
+          {weekPmKindText("group", tile.orders.length)}
+        </span>
+        <span className="pw-block-name">{tile.assetName}</span>
+        <span className="pw-block-line">
+          <span className="pw-hours">{hoursText(tile.hours)}</span>
+          <BlockMark
+            unmetLabels={tile.unmetLabels}
+            lines={weekPmGroupLines(tile.pms, tile.shared, day, { weekStart })}
+          />
+        </span>
+      </span>
+    );
+  const pm = tile.pm;
+  return (
+    <span className="pw-block">
+      <span className="pw-block-name">{tile.order.title}</span>
+      <span className="pw-block-line">
+        <span className="pw-hours">{hoursText(tile.hours)}</span>
+        <BlockMark
+          isBreakIn={isBreakIn}
+          unmetLabels={tile.unmetLabels}
+          lines={pm ? weekPmLines(pm, day, { weekStart }) : null}
+          kind={pm ? weekPmKindText(weekPmKind(pm)) : null}
+        />
+      </span>
+    </span>
+  );
+}
+
 export interface TileDrag {
   draggable: boolean;
   onDragStart: (e: DragEvent) => void;
@@ -137,6 +228,7 @@ export function WeekTile({
   weekStart,
   breakInName,
   hoverTitle,
+  dragging,
   drag,
   onOpen,
 }: {
@@ -147,6 +239,8 @@ export function WeekTile({
   breakInName: string | null;
   /** The grid shows the ID and title on hover; the agenda doesn't. */
   hoverTitle?: boolean;
+  /** This tile is the one being dragged. */
+  dragging?: boolean;
   drag?: TileDrag;
   onOpen: () => void;
 }) {
@@ -169,7 +263,8 @@ export function WeekTile({
   return (
     <button
       type="button"
-      className={`pw-tile${pm ? " is-pm" : ""}${tile.ready ? "" : " is-not-ready"}`}
+      className="pw-tile"
+      data-dragging={dragging || undefined}
       title={
         hoverTitle
           ? `${code} · ${tile.order.title}${tile.ready ? "" : ` · ${words.notReady}: ${tile.unmetLabels.join(", ")}`}`
@@ -292,6 +387,7 @@ export function BacklogCardView({
   card,
   weekStart,
   allowMutate,
+  dragging,
   onDragStart,
   onDragEnd,
   onOpen,
@@ -300,6 +396,8 @@ export function BacklogCardView({
   card: BacklogCard;
   weekStart: string;
   allowMutate: boolean;
+  /** This row is the one being dragged. */
+  dragging: boolean;
   onDragStart: (e: DragEvent) => void;
   onDragEnd: () => void;
   onOpen: () => void;
@@ -311,6 +409,7 @@ export function BacklogCardView({
   return (
     <article
       className="pw-backlog-card"
+      data-dragging={dragging || undefined}
       draggable={allowMutate}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
@@ -397,7 +496,7 @@ export function BacklogGroupCard({
 }) {
   const at = { weekStart };
   return (
-    <article className="pw-backlog-card is-pm-group">
+    <article className="pw-backlog-card">
       <div className="pw-card-top">
         <PmKind text={weekPmKindText("group", group.cards.length, true)} />
         <span className="pw-hours">{hoursText(group.hours)}</span>

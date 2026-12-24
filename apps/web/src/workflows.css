@@ -1147,14 +1147,6 @@
   font-size: var(--type-meta-size);
   font-variant-numeric: tabular-nums;
 }
-.wk-section .wk-baseline {
-  padding: 12px 14px;
-  border-radius: var(--radius-md);
-  background: var(--bg-tray);
-}
-.wk-baseline + .wk-baseline {
-  margin-top: 6px;
-}
 .wk-change .wk-change-body {
   row-gap: 6px;
 }

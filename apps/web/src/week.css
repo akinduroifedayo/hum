@@ -16,37 +16,30 @@
   white-space: nowrap;
 }
 
-.wk-tile-breakin {
-  --wk-tint: var(--signal-redline);
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-unit);
-  color: var(--signal-redline-text);
-  font-size: var(--type-meta-size);
-  font-weight: 600;
-}
-
 /* Break-in and refusal icons take their tint from `--wk-tint`. */
-.wk-tile-breakin > .shell-icon,
 .wk-breakin-label > .shell-icon,
 .wk-flag > .shell-icon {
   flex-shrink: 0;
   color: var(--wk-tint);
 }
 
-/* L2: one row on the sheet, hairline-split, no fill. */
+/* L2: one row on the ground under the head, split by lines, no fill. */
 .wk-band {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, auto));
   justify-content: start;
-  border-bottom: 1px solid var(--border-hairline);
+  margin-inline: var(--pw-side, 0);
+  border-top: 1px solid var(--border-hairline);
 }
 .wk-readout {
   display: grid;
   align-content: start;
-  gap: var(--space-unit);
+  gap: 2px;
   min-width: 0;
-  padding: var(--space-md) var(--space-xl);
+  padding: var(--space-sm) var(--space-xl) var(--space-md);
+}
+.wk-readout:first-child {
+  padding-inline-start: 0;
 }
 .wk-readout + .wk-readout {
   border-left: 1px solid var(--border-hairline);
@@ -55,8 +48,8 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-unit);
-  font-family: var(--font-sans);
-  font-size: 13px;
+  font-size: var(--type-meta-size);
+  line-height: 18px;
   color: var(--text-secondary);
 }
 .wk-breakin-label {
@@ -69,24 +62,22 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--space-sm);
+  gap: 0 var(--space-sm);
 }
 .wk-readout-value {
-  font-family: var(--font-mono);
-  font-size: 20px;
+  font-size: 14px;
   font-weight: 600;
+  line-height: 20px;
   font-variant-numeric: tabular-nums;
-  word-spacing: -0.22em;
-  color: var(--text-primary);
 }
-.wk-readout-qualifier,
-.wk-readout-text {
-  font-family: var(--font-sans);
-  font-size: 13px;
+.wk-readout-qualifier {
+  font-size: var(--type-meta-size);
+  line-height: 18px;
   color: var(--text-secondary);
 }
 .wk-readout-text {
-  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 20px;
 }
 .wk-skeleton {
   display: block;
@@ -99,7 +90,7 @@
 }
 .wk-skeleton-value {
   width: 180px;
-  height: 24px;
+  height: 20px;
 }
 .wk-skeleton-row {
   height: 72px;
@@ -109,9 +100,10 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-md);
-  padding: var(--space-sm) var(--space-xl);
-  border-bottom: 1px solid var(--border-hairline);
+  gap: var(--space-sm) var(--space-md);
+  margin-inline: var(--pw-side, 0);
+  padding-block: var(--space-sm) var(--space-md);
+  border-top: 1px solid var(--border-hairline);
   color: var(--text-secondary);
 }
 
@@ -121,8 +113,9 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-sm) var(--space-md);
-  padding: var(--space-sm) var(--space-xl);
-  border-bottom: 1px solid var(--border-hairline);
+  margin-inline: var(--pw-side);
+  padding-block: var(--space-sm) var(--space-md);
+  border-top: 1px solid var(--border-hairline);
 }
 .wk-static-spinner {
   width: 12px;
@@ -137,15 +130,19 @@
   color: var(--text-secondary);
   font-size: var(--type-meta-size);
 }
-.wk-mono,
-.wk-mono-line {
+.wk-mono {
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
-  word-spacing: -0.22em;
+}
+/* Where work moved and how full a shift gets: words and figures, not codes. */
+.wk-mono-line {
+  font-size: 13px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
 }
 .wk-mono-line.is-over {
-  color: var(--signal-redline-text);
+  color: var(--signal-amber-text);
 }
 .wk-clamp-2 {
   display: -webkit-box;
@@ -373,6 +370,10 @@ summary.wk-section-title {
 .wk-baseline {
   display: grid;
   gap: var(--space-unit);
+  padding-block: var(--space-md);
+}
+.wk-baseline + .wk-baseline {
+  border-top: 1px solid var(--border-hairline);
 }
 .wk-baseline-name {
   font-weight: 600;
@@ -467,6 +468,7 @@ summary.wk-section-title {
   }
   .wk-readout:nth-child(3) {
     grid-column: 1 / -1;
+    padding-inline-start: 0;
     border-left: 0;
     border-top: 1px solid var(--border-hairline);
   }
@@ -481,18 +483,13 @@ summary.wk-section-title {
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
     overflow-wrap: anywhere;
     align-items: baseline;
-    padding: var(--space-sm) var(--space-lg);
+    padding: var(--space-sm) 0;
   }
   .wk-readout + .wk-readout,
   .wk-readout:nth-child(3) {
     grid-column: auto;
     border-left: 0;
     border-top: 1px solid var(--border-hairline);
-  }
-  .wk-readout-value {
-    font: 620 16px / 1.25 var(--font-sans);
-    font-variant-numeric: tabular-nums;
-    word-spacing: normal;
   }
   .wk-readout-line {
     row-gap: 2px;

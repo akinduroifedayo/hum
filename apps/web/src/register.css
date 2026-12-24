@@ -805,42 +805,6 @@
     order: 4;
   }
 }
-.pw-sheet .pw-title {
-  order: -1;
-  font-weight: 660;
-}
-.pw-sheet .pw-head-top {
-  gap: 22px;
-}
-.pw-sheet .pw-size[aria-pressed="true"] {
-  background: var(--register-tint);
-  color: var(--register-key);
-}
-.pw-grid[data-roomy="true"] {
-  min-width: 1560px;
-}
-.pw-grid[data-roomy="true"] .pw-tile {
-  padding: 12px;
-  gap: 6px;
-}
-.pw-grid[data-roomy="true"] .pw-tile-title {
-  font-size: 14px;
-  line-height: 1.34;
-}
-.pw-grid[data-roomy="true"] .pw-crew-col {
-  position: sticky;
-  left: 0;
-  background: var(--bg-sheet);
-  z-index: 2;
-}
-.pw-grid[data-roomy="true"] thead .pw-crew-col {
-  z-index: 4;
-  top: 0;
-}
-.pw-grid .pw-tile {
-  box-shadow: none;
-  border-radius: 8px;
-}
 @media (prefers-reduced-motion: no-preference) {
   .wo-preview-button svg {
     transition: transform 145ms var(--ease-out);
@@ -1169,35 +1133,6 @@ hr.list-divider {
   .shell-status .status-key {
     margin-left: 24px;
   }
-  .pw-sheet .pw-head {
-    padding-block: 10px;
-    gap: 8px;
-  }
-  .pw-head-left {
-    width: 100%;
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-  }
-  .pw-head-controls {
-    width: 100%;
-  }
-  .pw-week-label {
-    margin-right: auto;
-  }
-  .pw-head-controls .hum-btn {
-    white-space: normal;
-  }
-  .pw-head-left p {
-    margin: 0;
-  }
-  .pw-sheet .pw-summary-strip {
-    padding-block: 10px;
-  }
-  .pw-head-controls .pw-step-btn {
-    font-size: 20px;
-  }
 }
 @media (max-width: 1023px) {
   .shell-status {
@@ -1444,24 +1379,6 @@ button.quick-line:enabled:is(:hover, :focus-visible) {
 @media (min-width: 768px) and (min-height: 680px) {
   .shell:has(> .work-board-bar):has(> .shell-status[data-workspace]) {
     grid-template-rows: auto minmax(0, 1fr);
-  }
-}
-@media (min-width: 1024px) and (min-height: 680px) {
-  .pw-sheet .pw-head {
-    padding-inline: clamp(16px, 2vw, 32px);
-  }
-  .pw-sheet .pw-head-left,
-  .pw-sheet .pw-head-controls {
-    width: auto;
-  }
-  .pw-sheet .pw-head-left {
-    align-items: start;
-    flex-direction: column;
-    gap: 4px;
-  }
-  .pw-sheet .pw-head-controls {
-    flex: 1 1 auto;
-    justify-content: flex-end;
   }
 }
 .shell.is-narrow:has(> .work-board-bar) {

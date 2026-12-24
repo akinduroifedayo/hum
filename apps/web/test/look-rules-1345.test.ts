@@ -1064,7 +1064,8 @@ describe("motion", () => {
         .join("");
       for (const word of [
         ".pw-day-title",
-        ".pw-day-title.is-over",
+        '.pw-grid [aria-current="date"] .pw-day-title strong',
+        ".pw-day-title > .shell-icon",
         ".pw-day-ratio",
       ]) {
         const ink = named(shown(word, "color"));
