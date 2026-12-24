@@ -1,0 +1,545 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { registerHooks } from "node:module";
+import { describe, it } from "node:test";
+import { siteToday } from "@hum/session";
+import { contrastRatio, contrastThreshold, resolvedColors } from "@hum/tokens";
+import { createElement, Fragment } from "react";
+import { Calendar } from "react-aria-components";
+import { renderToStaticMarkup } from "react-dom/server";
+import ts from "typescript";
+import { keepNumbersFromWheel } from "../src/number-wheel.ts";
+import {
+  dayProblem,
+  isBetween,
+  joinDateTime,
+  readDay,
+  splitDateTime,
+  typedDay,
+  typedFrom,
+} from "../src/ui/date-value.ts";
+import { chosenChoice, readChoices } from "../src/ui/select-options.ts";
+import { cssRules } from "./css-rules.ts";
+
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier === "@hum/web-jsx/jsx-runtime")
+      return next(
+        new URL("../src/jsx/jsx-runtime.ts", import.meta.url).href,
+        context,
+      );
+    return next(specifier, context);
+  },
+  load(url, context, next) {
+    if (!url.endsWith(".tsx")) return next(url, context);
+    const { outputText } = ts.transpileModule(
+      readFileSync(new URL(url), "utf8"),
+      {
+        fileName: url,
+        compilerOptions: {
+          module: ts.ModuleKind.ESNext,
+          target: ts.ScriptTarget.ES2022,
+          jsx: ts.JsxEmit.ReactJSX,
+          jsxImportSource: "@hum/web-jsx",
+        },
+      },
+    );
+    return { format: "module", source: outputText, shortCircuit: true };
+  },
+});
+
+const { DateField, Foot, Month } = await import("../src/ui/date-field.tsx");
+const { CheckboxGlyph } = await import("../src/ui/checkbox-glyph.tsx");
+const { NumberField } = await import("../src/ui/number-field.tsx");
+const { RadioDot } = await import("../src/ui/radio.tsx");
+const { Select } = await import("../src/ui/select.tsx");
+const { Switch } = await import("../src/ui/switch.tsx");
+const { DateTimeField, TimeField } = await import("../src/ui/time-field.tsx");
+
+/** Runs with the browser in a zone, whatever zone the site is in. */
+function inZone<T>(zone: string, run: () => T): T {
+  const was = process.env.TZ;
+  try {
+    process.env.TZ = zone;
+    return run();
+  } finally {
+    if (was === undefined) delete process.env.TZ;
+    else process.env.TZ = was;
+  }
+}
+const ZONES = [
+  "America/Chicago",
+  "America/Santiago",
+  "Asia/Kolkata",
+  "Europe/London",
+  "Pacific/Kiritimati",
+  "Pacific/Pago_Pago",
+  "UTC",
+];
+/** Month ends, leap days, and days on which a clock skips or repeats an hour. */
+const DAYS = {
+  "2026-01-31": "Sat",
+  "2026-03-08": "Sun",
+  "2026-03-29": "Sun",
+  "2026-09-06": "Sun",
+  "2026-10-25": "Sun",
+  "2026-11-01": "Sun",
+  "2026-12-31": "Thu",
+  "2027-02-28": "Sun",
+  "2028-02-29": "Tue",
+  "1900-01-01": "Mon",
+  "9999-12-31": "Fri",
+};
+const nothing = () => {};
+const wordsOf = (html: string) =>
+  html
+    .replace(/<[^>]*>/g, "")
+    .replace(/[\u200e\u2066-\u2069]/g, "")
+    .trim();
+
+const parts = (year?: number, month?: number, day?: number) =>
+  Object.entries({ year, month, day }).map(([type, value]) => ({
+    type,
+    text: "",
+    value,
+    isPlaceholder: value === undefined,
+  }));
+
+describe("a date field's value", () => {
+  it("is the same day in every zone, at month ends and clock changes", () => {
+    for (const zone of ZONES)
+      inZone(zone, () => {
+        for (const [day, weekday] of Object.entries(DAYS)) {
+          const [year, month, date] = day.split("-").map(Number);
+          assert.deepEqual(
+            typedDay(parts(year, month, date)),
+            { kind: "full", day },
+            zone,
+          );
+          assert.equal(typedFrom(day).day, day, zone);
+          assert.equal(
+            wordsOf(
+              renderToStaticMarkup(
+                createElement(DateField, {
+                  "aria-label": "Due date",
+                  value: day,
+                  onChange: nothing,
+                }),
+              ),
+            ),
+            `${day.slice(5, 7)}/${day.slice(8)}/${year}${weekday}`,
+            `${day} in ${zone}`,
+          );
+        }
+      });
+  });
+
+  it("is empty until the whole day is typed, as a native one is", () => {
+    assert.deepEqual(typedDay(parts()), { kind: "empty", day: "" });
+    for (const half of [
+      parts(2026),
+      parts(undefined, 8, 19),
+      parts(2026, 8),
+      parts(202, 8, 19), // a year still being typed
+      parts(2026, 2, 30),
+      parts(2026, 2, 29),
+    ])
+      assert.deepEqual(typedDay(half), { kind: "part", day: "" });
+  });
+
+  it("reads nothing but a day", () => {
+    for (const wrong of [
+      "",
+      null,
+      undefined,
+      "2026-02-30",
+      "2027-02-29",
+      "2026-8-9",
+      "0999-01-01",
+      "2026-08-19T10:00",
+      "soon",
+    ])
+      assert.equal(readDay(wrong), null, String(wrong));
+  });
+
+  it("says what is wrong with it, and nothing before it is", () => {
+    const today = "2026-12-23";
+    const say = (value: string, more = {}) =>
+      dayProblem({
+        typed: typedFrom(value),
+        isRequired: false,
+        today,
+        ...more,
+      });
+    assert.equal(say(""), null);
+    assert.equal(say("", { isRequired: true }), "Choose a date");
+    assert.equal(
+      dayProblem({
+        typed: typedDay(parts(2026)),
+        isRequired: false,
+        today,
+      }),
+      "Enter the full date",
+    );
+    const limits = { min: "2026-12-23", max: "2027-01-31" };
+    assert.equal(say("2026-12-22", limits), "Choose 23 Dec or later");
+    assert.equal(say("2026-12-23", limits), null);
+    assert.equal(say("2027-01-31", limits), null);
+    // The year, when it isn't this one.
+    assert.equal(say("2027-02-01", limits), "Choose 31 Jan 2027 or earlier");
+  });
+
+  it("fills the days between two dates, ends included", () => {
+    const days = ["2026-02-27", "2026-02-28", "2026-03-01", "2026-03-02"];
+    const lit = (from?: string, to?: string) =>
+      days.filter((day) => isBetween(day, from, to));
+    assert.deepEqual(lit("2026-02-28", "2026-03-01"), days.slice(1, 3));
+    assert.deepEqual(lit("2026-02-28", ""), []);
+    assert.deepEqual(lit("2026-03-01", "2026-02-28"), []);
+  });
+});
+
+describe("the calendar", () => {
+  const month = (props: { today: string; value?: string }) =>
+    renderToStaticMarkup(
+      createElement(
+        Calendar,
+        {
+          "aria-label": "Due date",
+          defaultFocusedValue: readDay(props.today),
+          value: readDay(props.value),
+        } as Parameters<typeof Calendar>[0],
+        createElement(Month, props),
+      ),
+    );
+  const labels = (html: string) =>
+    [...html.matchAll(/aria-label="([^"]*\d{4}[^"]*)"/g)].map(
+      ([, said]) => said,
+    );
+
+  it("marks the site's own day, not the browser's", () => {
+    // 02:30 on 1 March in London is still 28 February in Dallas.
+    const now = new Date("2027-03-01T02:30:00Z");
+    for (const zone of ZONES)
+      inZone(zone, () => {
+        const today = siteToday(now, "America/Chicago");
+        const said = labels(month({ today })).filter((name) =>
+          /today/i.test(name ?? ""),
+        );
+        assert.equal(today, "2027-02-28");
+        assert.equal(said.length, 1, zone);
+        assert.match(said[0] ?? "", /Sunday, February 28, 2027/, zone);
+      });
+  });
+
+  it("says the chosen day", () => {
+    const html = month({ today: "2026-08-12", value: "2026-08-19" });
+    assert.deepEqual(
+      labels(html).filter((name) => /chosen/i.test(name ?? "")),
+      ["Wednesday, August 19, 2026, chosen"],
+    );
+  });
+
+  it("offers Today and Clear only where they can be used", () => {
+    const foot = (props: Parameters<typeof Foot>[0]) =>
+      wordsOf(renderToStaticMarkup(createElement(Foot, props)));
+    assert.equal(foot({ onToday: nothing, onClear: nothing }), "TodayClear");
+    assert.equal(foot({ onToday: nothing }), "Today");
+    assert.equal(foot({}), "");
+  });
+});
+
+describe("a date and a time in one row", () => {
+  it("keep the native value whole", () => {
+    for (const value of ["2026-03-08T02:30", "2028-02-29T00:00"])
+      assert.equal(joinDateTime(splitDateTime(value)), value);
+    assert.equal(joinDateTime({ day: "2026-03-08", time: "" }), "");
+    assert.equal(joinDateTime({ day: "", time: "02:30" }), "");
+    assert.deepEqual(splitDateTime(""), { day: "", time: "" });
+  });
+
+  it("shows both halves, in every zone", () => {
+    for (const zone of ZONES) {
+      const html = inZone(zone, () =>
+        renderToStaticMarkup(
+          createElement(DateTimeField, {
+            "aria-label": "Stopped at",
+            value: "2026-03-08T02:30",
+            onChange: nothing,
+          }),
+        ),
+      );
+      assert.match(wordsOf(html), /^03\/08\/2026Sun/, zone);
+      assert.match(html, /type="time"[^>]*value="02:30"/, zone);
+      assert.match(html, /aria-label="Stopped at, time"/);
+    }
+  });
+
+  it("says an end that falls on the next day", () => {
+    const end = (isNextDay: boolean) =>
+      renderToStaticMarkup(
+        createElement(TimeField, {
+          value: "02:00",
+          onChange: nothing,
+          isNextDay,
+          "aria-describedby": "help",
+        }),
+      );
+    const [, note, words] =
+      end(true).match(/<span id="([^"]+)"[^>]*>([^<]+)/) ?? [];
+    assert.equal(words, "next day");
+    assert.ok(end(true).includes(`aria-describedby="${note} help"`));
+    assert.ok(end(false).includes('aria-describedby="help"'));
+  });
+});
+
+describe("Select", () => {
+  const option = (value: string | undefined, text: unknown, more = {}) =>
+    createElement("option", { key: value, value, ...more }, text as string);
+  const sites = [
+    option("", "Choose a site", { disabled: true }),
+    [option("d", ["Dallas", " ", "Plant 02"]), option("f", "Fort Worth")],
+    createElement(
+      "optgroup",
+      { key: "closed", label: "Closed", disabled: true },
+      createElement(Fragment, null, option(undefined, "Waco"), null, false),
+    ),
+  ];
+
+  it("reads the options a native select is written with", () => {
+    const { all, rows } = readChoices(sites);
+    assert.deepEqual(
+      all.map(({ index, value, text, isDisabled }) => [
+        index,
+        value,
+        text,
+        isDisabled,
+      ]),
+      [
+        [0, "", "Choose a site", true],
+        [1, "d", "Dallas Plant 02", false],
+        [2, "f", "Fort Worth", false],
+        [3, "Waco", "Waco", true],
+      ],
+    );
+    assert.deepEqual(rows.at(-1), { label: "Closed", choices: [all[3]] });
+    const Sites = () => option("d", "Dallas");
+    assert.throws(() => readChoices(createElement(Sites)), /option/);
+  });
+
+  it("shows the option a native select would", () => {
+    const { all } = readChoices(sites);
+    assert.equal(chosenChoice(all, "f")?.text, "Fort Worth");
+    assert.equal(chosenChoice(all, "")?.text, "Choose a site");
+    // A value no option has: the first one that can be chosen.
+    assert.equal(chosenChoice(all, "gone")?.text, "Dallas Plant 02");
+    const numbers = readChoices([option("1", "One"), option("2", "Two")]);
+    assert.equal(chosenChoice(numbers.all, 2)?.text, "Two");
+  });
+
+  const field = (props: Partial<Parameters<typeof Select>[0]>) =>
+    renderToStaticMarkup(
+      createElement(Select, {
+        id: "site",
+        value: "d",
+        onChange: nothing,
+        ...props,
+        children: sites,
+      }),
+    );
+
+  it("is one combobox with the caller's id, name and problem", () => {
+    const html = field({
+      "aria-invalid": true,
+      "aria-describedby": "site-error",
+      className: "co-select",
+    });
+    const [box = ""] = html.match(/<button\b[^>]*role="combobox"[^>]*>/) ?? [];
+    assert.match(box, /id="site"/);
+    assert.match(box, /aria-invalid="true"/);
+    assert.match(box, /aria-describedby="site-error"/);
+    assert.match(box, /aria-expanded="false"/);
+    assert.match(box, /class="[^"]*co-select/);
+    assert.match(html, /data-slot="field-value"[^>]*>Dallas Plant 02</);
+  });
+
+  it("holds a form only while a wanted choice is missing", () => {
+    const held = (html: string) => /<input[^>]*required/.test(html);
+    assert.ok(held(field({ value: "", required: true })));
+    assert.ok(!held(field({ value: "d", required: true })));
+    assert.ok(!held(field({ value: "" })));
+    assert.ok(!held(field({ value: "", required: true, disabled: true })));
+  });
+});
+
+describe("a number", () => {
+  it("is said with its unit", () => {
+    const box = (props: object) =>
+      renderToStaticMarkup(
+        createElement(NumberField, {
+          "aria-label": "Every",
+          value: 30,
+          onChange: nothing,
+          ...props,
+        } as Parameters<typeof NumberField>[0]),
+      );
+    assert.match(box({ unit: "days" }), /<input[^>]*aria-label="Every days"/);
+    assert.match(box({}), /<input[^>]*aria-label="Every"/);
+  });
+
+  it("is left alone by the wheel, which still scrolls the page", () => {
+    let wheel = nothing;
+    const on = { capture: false, passive: false };
+    const page = {
+      activeElement: null as unknown,
+      addEventListener(_: string, run: () => void, how: typeof on) {
+        wheel = run;
+        Object.assign(on, how);
+      },
+    };
+    keepNumbersFromWheel(page as unknown as Document);
+    assert.deepEqual(on, { capture: true, passive: true });
+    const left: string[] = [];
+    const focus = (selector: string) => {
+      page.activeElement = {
+        matches: (asked: string) => asked === selector,
+        blur: () => left.push(selector),
+      };
+      wheel();
+    };
+    wheel();
+    focus("input");
+    focus('input[type="number"]:hover');
+    assert.deepEqual(left, ['input[type="number"]:hover']);
+  });
+});
+
+describe("how a field looks", () => {
+  const rules = cssRules(
+    readFileSync(new URL("../src/primitives.css", import.meta.url), "utf8"),
+  );
+  const set = (selector: string, property: string, within?: string) =>
+    rules
+      .filter(
+        (rule) =>
+          rule.selectors.includes(selector) &&
+          (within === undefined || rule.within.includes(within)),
+      )
+      .flatMap(({ declarations }) => declarations)
+      .filter(([name]) => name === property)
+      .at(-1)?.[1];
+  const reads = (
+    ink: string,
+    paper: string,
+    wanted: keyof typeof contrastThreshold,
+  ) => {
+    for (const scheme of ["light", "dark"] as const) {
+      const colour = resolvedColors(scheme) as Record<string, string>;
+      const [on = "", under = ""] = [ink, paper].map((name) => colour[name]);
+      const ratio = contrastRatio(on, under, colour["bg-sheet"]);
+      assert.ok(
+        ratio >= contrastThreshold[wanted],
+        `${ink} on ${paper}, ${scheme}: ${ratio.toFixed(2)}`,
+      );
+    }
+  };
+
+  it("has an error whose outline and words read", () => {
+    assert.equal(
+      set('.hum-input[aria-invalid="true"]', "border-color"),
+      "var(--signal-redline-text)",
+    );
+    assert.equal(
+      set(".hum-field-error", "color"),
+      "var(--signal-redline-text)",
+    );
+    reads("signal-redline-text", "bg-sheet", "AA");
+  });
+
+  it("keeps the words of a Save that can't be pressed", () => {
+    const save = '.hum-btn:disabled:not([aria-busy="true"])';
+    assert.equal(set(save, "background-color"), "var(--bg-elevated)");
+    assert.equal(set(save, "border-color"), "var(--border-strong)");
+    assert.equal(set(save, "color"), "var(--text-secondary)");
+    assert.equal(set(save, "opacity"), undefined);
+    reads("text-secondary", "bg-elevated", "AA");
+  });
+
+  it("shows a shared document form is being sent", () => {
+    for (const file of ["AddDocument", "DocumentDialog"]) {
+      const source = readFileSync(
+        new URL(`../src/documents/${file}.tsx`, import.meta.url),
+        "utf8",
+      );
+      const [submit = ""] =
+        source.match(/<button\s+type="submit"[\s\S]*?<\/button>/) ?? [];
+      // Busy keeps the button filled, and its form's ticks from fading.
+      assert.match(submit, /aria-busy=\{sending\}/, file);
+      assert.match(submit, /disabled=\{[^}]*\bsending\}/, file);
+    }
+  });
+
+  it("keeps a tick, a dot and a switch blue under the pointer", () => {
+    const on = [
+      createElement(CheckboxGlyph, {
+        state: { isSelected: true, isIndeterminate: false },
+      }),
+      createElement(CheckboxGlyph, {
+        state: { isSelected: false, isIndeterminate: true },
+      }),
+      createElement(RadioDot, { selected: true }),
+      createElement(Switch, { defaultSelected: true, "aria-label": "Push" }),
+    ].map((part) => renderToStaticMarkup(part));
+    for (const markup of on) {
+      const [drawn = ""] = markup.match(/class="[^"]*\bbg-link\b[^"]*"/) ?? [];
+      // The filled button's own shades, over the blue. An opaque grey in
+      // their place would make the control look switched off while held.
+      assert.match(
+        drawn,
+        /hover\/\w+:shadow-\[[^\]]*--btn-primary-hover-overlay/,
+      );
+      assert.match(
+        drawn,
+        /press\/\w+:shadow-\[[^\]]*--btn-primary-press-overlay/,
+      );
+      assert.doesNotMatch(drawn, /--border-(hairline|strong)/);
+    }
+  });
+
+  it("darkens nothing on hover", () => {
+    for (const { selectors } of rules)
+      for (const selector of selectors)
+        assert.ok(
+          !/\.hum-input(-group)?\b.*:hover/.test(selector),
+          `${selector} changes a field on hover`,
+        );
+  });
+
+  it("grows notes from three lines to eight", () => {
+    const notes = "textarea.hum-input:not(.req-text)";
+    const px = (property: string) =>
+      Number.parseInt(set(notes, property) ?? "", 10);
+    const around = 2 * px("padding-block") + 2;
+    assert.equal(px("min-height") - around, 3 * px("line-height"));
+    assert.equal(px("max-height") - around, 8 * px("line-height"));
+    assert.equal(set(notes, "field-sizing"), "content");
+  });
+
+  it("splits a box of choices by lines and fills the chosen one", () => {
+    assert.equal(
+      set(".hum-choices", "border"),
+      "1px solid var(--border-control)",
+    );
+    assert.equal(
+      set(".hum-choices > :has(input:checked)", "background"),
+      "var(--signal-focus-bg)",
+    );
+    reads("border-control", "bg-sheet", "AA-UI");
+    for (const ink of ["text-primary", "text-secondary"])
+      reads(ink, "signal-focus-bg", "AA");
+    assert.match(
+      set(".hum-choices.is-pair", "grid-template-columns") ?? "",
+      /^repeat\(2,/,
+    );
+  });
+});

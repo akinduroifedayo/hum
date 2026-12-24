@@ -1,6 +1,6 @@
 import { t } from "@hum/i18n/web-ui";
 import { type Role, roleName, sampleSession } from "@hum/session";
-import type { ReactElement, ReactNode } from "react";
+import { type ReactElement, type ReactNode, useState } from "react";
 import { auditCopy } from "../audit-copy.ts";
 import { auditZoneLabel, exportsInBackground } from "../audit-model.ts";
 import { Button } from "../ui/button.tsx";
@@ -13,7 +13,7 @@ import {
   ModalStill,
 } from "../ui/modal.tsx";
 import { Radio, RadioGroup } from "../ui/radio.tsx";
-import { Select, SelectItem } from "../ui/select.tsx";
+import { Select } from "../ui/select.tsx";
 import { Switch } from "../ui/switch.tsx";
 import { workOrdersCopy } from "../work-orders-copy.ts";
 import {
@@ -69,12 +69,17 @@ const ENTRIES = [
 const TOTAL = 1284;
 
 function WhoFilter() {
+  const [who, setWho] = useState("everyone");
   return (
     <Size as="field">
-      <Select aria-label={t("web-ui.picks.who")} defaultSelectedKey="everyone">
-        <SelectItem id="everyone">{t("web-ui.picks.everyone")}</SelectItem>
-        <SelectItem id="dana">{dana}</SelectItem>
-        <SelectItem id="sam">{t("web-ui.picks.samKim")}</SelectItem>
+      <Select
+        aria-label={t("web-ui.picks.who")}
+        value={who}
+        onChange={(event) => setWho(event.target.value)}
+      >
+        <option value="everyone">{t("web-ui.picks.everyone")}</option>
+        <option value="dana">{dana}</option>
+        <option value="sam">{t("web-ui.picks.samKim")}</option>
       </Select>
     </Size>
   );
