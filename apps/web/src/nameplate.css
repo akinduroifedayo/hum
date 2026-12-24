@@ -40,9 +40,7 @@
   max-height: 100vh;
   overflow: auto;
   box-sizing: border-box;
-  padding: var(--space-xl) var(--space-xl) var(--space-2xl);
-  background: var(--bg-elevated);
-  border-right: var(--hairline-width) solid var(--border-hairline);
+  padding: var(--space-lg) 0 var(--space-lg) var(--space-lg);
   color: var(--text-secondary);
 }
 .plate-panel p {
@@ -292,14 +290,19 @@
   background: var(--bg-tray);
   color: var(--text-secondary);
 }
-.hum-input.is-ai {
+.hum-input.is-ai,
+.hum-input-group:has(> .is-ai),
+.is-ai[role="group"] {
   border-color: var(--plate-ai-field-border);
   background: var(--signal-focus-bg);
 }
-.hum-input.is-not-read {
+.hum-input.is-not-read,
+.hum-input-group:has(> .is-not-read),
+.is-not-read[role="group"] {
   border-style: dashed;
 }
-.hum-input.is-awaiting {
+.hum-input.is-awaiting,
+.hum-input-group:has(> .is-awaiting:not(:focus)) {
   border-color: var(--border-control);
   background: var(--border-strong);
   color: transparent;
@@ -312,7 +315,7 @@
 .plate-layout .hum-input {
   overflow-wrap: anywhere;
 }
-.asset-control.is-paired .hum-input {
+.asset-control.is-paired :is(.hum-input, .hum-input-group, [role="group"]) {
   outline: var(--focus-width) solid var(--focus-ring);
   outline-offset: var(--hairline-width);
 }

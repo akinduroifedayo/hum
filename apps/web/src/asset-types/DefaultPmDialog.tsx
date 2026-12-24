@@ -32,6 +32,8 @@ import { defaultPmsCopy as copy } from "../default-pms-copy.ts";
 import { LeaveDialog } from "../priority/PrioritySettingsPage.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { TryAgain } from "../shell/States.tsx";
+import { UnitInput } from "../shell/UnitInput.tsx";
+import { useFieldCheck } from "../shell/useFieldCheck.ts";
 import {
   type DefaultPmFormAfter,
   defaultPmFormAfter,
@@ -97,13 +99,11 @@ export function DefaultPmFormDialog({
   const [form, setForm] = useState<DefaultPmForm>(() =>
     pm ? defaultPmFormOf(pm) : newDefaultPmForm(),
   );
-  const [tried, setTried] = useState(false);
   const [after, setAfter] = useState<DefaultPmFormAfter | null>(null);
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [stepsShown, setStepsShown] = useState(NARROW_STEPS);
   const sending = useRef(false);
-  const summaryRef = useRef<HTMLDivElement>(null);
   const stepsRef = useRef<HTMLOListElement>(null);
   const ids: Record<DefaultPmFormField, string> = {
     title: useId(),
@@ -113,13 +113,15 @@ export function DefaultPmFormDialog({
   };
 
   const typed = defaultPmInputOf(form);
-  const local = tried
-    ? defaultPmFormProblems(form, {
-        typeName: type.name,
-        others: type.defaultPms,
-        ...(pm ? { currentId: pm.id } : {}),
-      })
-    : [];
+  const found = defaultPmFormProblems(form, {
+    typeName: type.name,
+    others: type.defaultPms,
+    ...(pm ? { currentId: pm.id } : {}),
+  });
+  const check = useFieldCheck(
+    Object.fromEntries(found.map((p) => [p.field, p.message])),
+  );
+  const local = found.filter((p) => check.problems[p.field]);
   const server =
     after?.kind === "invalid" && after.field
       ? [
@@ -157,37 +159,25 @@ export function DefaultPmFormDialog({
     );
 
   const save = async () => {
-    setTried(true);
-    const found = defaultPmFormProblems(form, {
-      typeName: type.name,
-      others: type.defaultPms,
-      ...(pm ? { currentId: pm.id } : {}),
-    });
-    if (found.length > 0) {
-      requestAnimationFrame(() => summaryRef.current?.focus());
-      return;
-    }
-    if (!mayPress || sending.current) return;
+    check.askAll();
+    if (found.length > 0 || !mayPress || sending.current) return;
     sending.current = true;
     setBusy(true);
     const input = defaultPmInputOf(form);
-    const outcome = await send(
-      pm
-        ? { kind: "edit-default-pm", defaultPmId: pm.id, pm: input }
-        : { kind: "add-default-pm", pm: input },
-    ).finally(() => {
+    try {
+      const outcome = await send(
+        pm
+          ? { kind: "edit-default-pm", defaultPmId: pm.id, pm: input }
+          : { kind: "add-default-pm", pm: input },
+      );
+      const next = defaultPmFormAfter(outcome, pm?.id ?? null);
+      if (next.kind !== "close") setAfter(next);
+      else if (outcome.kind === "saved") onSaved(input.title, adding);
+      else onClose();
+    } finally {
       sending.current = false;
       setBusy(false);
-    });
-    const next = defaultPmFormAfter(outcome, pm?.id ?? null);
-    if (next.kind === "close") {
-      if (outcome.kind === "saved") onSaved(input.title, adding);
-      else onClose();
-      return;
     }
-    setAfter(next);
-    if (next.kind === "invalid")
-      requestAnimationFrame(() => summaryRef.current?.focus());
   };
 
   const submit = (e: FormEvent) => {
@@ -300,12 +290,7 @@ export function DefaultPmFormDialog({
           <div className="at-dialog-stack">
             {note}
             {problems.length > 0 ? (
-              <div
-                ref={summaryRef}
-                className="at-summary"
-                role="alert"
-                tabIndex={-1}
-              >
+              <div className="at-summary">
                 <Icon id="alert" size={16} />
                 <div>
                   <p className="at-impact-title">
@@ -337,6 +322,7 @@ export function DefaultPmFormDialog({
                   readOnly={busy}
                   value={form.title}
                   onChange={(e) => edit({ ...form, title: e.target.value })}
+                  onBlur={(e) => check.leave("title", e, form.title)}
                 />
               )}
             </Row>
@@ -347,20 +333,18 @@ export function DefaultPmFormDialog({
                 error={errorAt("interval")}
               >
                 {(control) => (
-                  <span className="dpm-days">
-                    <input
-                      {...control}
-                      className="hum-input at-input dpm-number"
-                      inputMode="numeric"
-                      autoComplete="off"
-                      readOnly={busy}
-                      value={form.interval}
-                      onChange={(e) =>
-                        edit({ ...form, interval: e.target.value })
-                      }
-                    />
-                    <span className="dpm-unit">{defaultPmFormText.days()}</span>
-                  </span>
+                  <UnitInput
+                    {...control}
+                    unit={defaultPmFormText.days()}
+                    inputMode="numeric"
+                    autoComplete="off"
+                    readOnly={busy}
+                    value={form.interval}
+                    onChange={(e) =>
+                      edit({ ...form, interval: e.target.value })
+                    }
+                    onBlur={(e) => check.leave("interval", e, form.interval)}
+                  />
                 )}
               </Row>
               <Row
@@ -369,20 +353,16 @@ export function DefaultPmFormDialog({
                 error={errorAt("lead")}
               >
                 {(control) => (
-                  <span className="dpm-days">
-                    <input
-                      {...control}
-                      className="hum-input at-input dpm-number"
-                      inputMode="numeric"
-                      autoComplete="off"
-                      readOnly={busy}
-                      value={form.lead}
-                      onChange={(e) => edit({ ...form, lead: e.target.value })}
-                    />
-                    <span className="dpm-unit">
-                      {defaultPmFormText.daysBefore()}
-                    </span>
-                  </span>
+                  <UnitInput
+                    {...control}
+                    unit={defaultPmFormText.daysBefore()}
+                    inputMode="numeric"
+                    autoComplete="off"
+                    readOnly={busy}
+                    value={form.lead}
+                    onChange={(e) => edit({ ...form, lead: e.target.value })}
+                    onBlur={(e) => check.leave("lead", e, form.lead)}
+                  />
                 )}
               </Row>
             </div>
@@ -471,7 +451,9 @@ export function DefaultPmFormDialog({
                 </button>
               ) : null}
               {errorAt("steps") ? (
-                <p className="hum-field-error at-error">{errorAt("steps")}</p>
+                <p className="hum-field-error" role="alert">
+                  {errorAt("steps")}
+                </p>
               ) : null}
               <div className="dpm-step-actions">
                 <button
@@ -641,7 +623,7 @@ export function RemoveDefaultPmDialog({
   return (
     <Modal
       width={480}
-      className="dpm-remove"
+      className="dpm-remove at-confirm-sheet"
       title={defaultPmText.removeTitle(pm.title, type.name)}
       intro={defaultPmRemoveLine(pm, organisation)}
       busy={busy}

@@ -24,8 +24,10 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { Checkbox } from "@/checkbox.tsx";
 import { RadioChoice, RadioGroup } from "@/radio.tsx";
+import { Select } from "@/select.tsx";
 import { assetTypesCopy as words } from "../asset-types-copy.ts";
 import {
   completeAnswers,
@@ -42,6 +44,8 @@ import {
   sortTypes,
 } from "../asset-types-model.ts";
 import { focusFirstField, useModalDialog } from "../modal-dialog.ts";
+import { FieldValue } from "../shell/FieldValue.tsx";
+import { focusFirstWrong } from "../shell/field-check.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { IconId } from "../shell-model.ts";
 import { submitInPlace } from "../submit-in-place.ts";
@@ -167,6 +171,12 @@ export function Modal({
   }, []);
   // On the header, which comes before every autoFocus control (#881).
   const openFirst = useModalDialog(ref);
+  // An answer that refuses a field puts focus on it, as a wrong form does.
+  const sent = useRef(busy);
+  useLayoutEffect(() => {
+    if (sent.current && !busy) focusFirstWrong(bodyRef.current);
+    sent.current = busy;
+  }, [busy]);
   return (
     <dialog
       ref={ref}
@@ -181,7 +191,13 @@ export function Modal({
       }}
     >
       {/* The browser never submits it itself; handlers need no stop (#969). */}
-      <form onSubmit={submitInPlace(onSubmit)} noValidate>
+      <form
+        onSubmit={submitInPlace((event) => {
+          flushSync(() => onSubmit(event));
+          if (!sent.current) focusFirstWrong(bodyRef.current);
+        })}
+        noValidate
+      >
         <header className="at-dialog-head" ref={openFirst}>
           {cancel ? (
             <button
@@ -297,7 +313,6 @@ export function Row({
   label,
   help,
   error,
-  errorIcon = false,
   hideLabel = false,
   children,
 }: {
@@ -306,7 +321,6 @@ export function Row({
   label: string;
   help?: string | null;
   error?: string | null;
-  errorIcon?: boolean;
   hideLabel?: boolean;
   children: (control: {
     id: string;
@@ -330,11 +344,7 @@ export function Row({
         "aria-describedby": described || undefined,
       })}
       {error ? (
-        <p
-          id={`${id}-error`}
-          className={`hum-field-error at-error${errorIcon ? " at-error-icon" : ""}`}
-        >
-          {errorIcon ? <Icon id="alert" size={14} /> : null}
+        <p id={`${id}-error`} className="hum-field-error" role="alert">
           {error}
         </p>
       ) : null}
@@ -418,21 +428,20 @@ function DrawingPicker({
           </span>
         </legend>
         <RadioChoice
-          className={`at-drawing-none${value === null ? " is-chosen" : ""}`}
+          className="hum-choice-tile at-drawing-none"
           value={NO_DRAWING}
         >
           <Drawing id={null} size={36} />
           <span>
-            <span className="at-drawing-none-title">{words.noDrawing}</span>
+            <span>{words.noDrawing}</span>
             <span className="at-help">{words.noDrawingHelp}</span>
           </span>
-          {value === null ? <Icon id="check" size={16} /> : null}
         </RadioChoice>
         <div className="at-drawing-grid">
           {assetTypeDrawings.map((d) => (
             <RadioChoice
               key={d.id}
-              className={`at-drawing${value === d.id ? " is-chosen" : ""}`}
+              className="hum-choice-tile at-drawing"
               title={drawingName(d.id) ?? d.name}
               value={d.id}
             >
@@ -538,23 +547,20 @@ function NewTypeDialog({
           </Row>
           <Row label={words.startFields} help={words.startFieldsHelp}>
             {(control) => (
-              <div className="auth-input-wrap auth-chevron">
-                <select
-                  {...control}
-                  className="hum-input at-input has-trailing"
-                  disabled={busy}
-                  value={copyFrom}
-                  onChange={(e) => setCopyFrom(e.target.value)}
-                >
-                  <option value="">{words.startBlank}</option>
-                  {starters.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {words.copyFrom(t.name, t.fields.length)}
-                    </option>
-                  ))}
-                </select>
-                <Icon id="chevron-down" size={14} />
-              </div>
+              <Select
+                {...control}
+                className="hum-input at-input"
+                disabled={busy}
+                value={copyFrom}
+                onChange={(e) => setCopyFrom(e.target.value)}
+              >
+                <option value="">{words.startBlank}</option>
+                {starters.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {words.copyFrom(t.name, t.fields.length)}
+                  </option>
+                ))}
+              </Select>
             )}
           </Row>
           <DrawingPicker
@@ -701,7 +707,6 @@ function FieldDialog({
   const [serverProblem, setServerProblem] = useState<DraftProblem | null>(null);
   const { busy, run } = useBusy();
   const formRef = useRef<HTMLDivElement>(null);
-  const summaryRef = useRef<HTMLDivElement>(null);
   const kindName = useId();
   const locked = !adding && field.usedOn > 0;
   const problems = tried
@@ -724,16 +729,10 @@ function FieldDialog({
     setServerProblem(null);
   };
 
-  const focusFirst = () =>
-    requestAnimationFrame(() => summaryRef.current?.focus());
-
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setTried(true);
-    if (fieldProblems(draft, type, field).length > 0) {
-      focusFirst();
-      return;
-    }
+    if (fieldProblems(draft, type, field).length > 0) return;
     const input = fieldInput(draft, field);
     const command: AssetTypeCommand = adding
       ? { kind: "add-field", field: input }
@@ -748,15 +747,13 @@ function FieldDialog({
           : words.toastSaved(input.name),
       ),
     );
-    if (outcome?.kind === "invalid") {
+    if (outcome?.kind === "invalid")
       setServerProblem(
         serverDraftProblem(outcome.field, outcome.problem) ?? {
           spot: "name",
           message: assetTypeProblemMessages[outcome.problem],
         },
       );
-      focusFirst();
-    }
   };
 
   const optionRows =
@@ -777,12 +774,7 @@ function FieldDialog({
       body={
         <div ref={formRef} className="at-dialog-stack">
           {problems.length > 0 ? (
-            <div
-              ref={summaryRef}
-              className="at-summary"
-              role="alert"
-              tabIndex={-1}
-            >
+            <div className="at-summary">
               <Icon id="alert" size={16} />
               <div>
                 <p className="at-impact-title">
@@ -824,22 +816,12 @@ function FieldDialog({
             )}
           </Row>
           {locked ? (
-            <Row
+            <FieldValue
               label={words.fieldType}
               help={words.lockedKind(field.usedOn, type.name)}
             >
-              {(control) => (
-                <div className="at-locked">
-                  <Icon id="lock" size={14} />
-                  <input
-                    {...control}
-                    className="hum-input at-input"
-                    readOnly
-                    value={fieldKindLabels[field.kind]}
-                  />
-                </div>
-              )}
-            </Row>
+              {fieldKindLabels[field.kind]}
+            </FieldValue>
           ) : (
             <fieldset role="presentation" className="at-kinds" disabled={busy}>
               <legend id={`${kindName}-legend`} className="hum-label">
@@ -854,16 +836,9 @@ function FieldDialog({
                 optionsClassName="at-kind-options"
               >
                 {fieldKinds.map((k) => (
-                  <RadioChoice
-                    key={k}
-                    className={draft.kind === k ? "is-chosen" : undefined}
-                    value={k}
-                  >
+                  <RadioChoice key={k} className="hum-choice-tile" value={k}>
                     <Icon id={kindIcons[k]} size={14} />
                     {fieldKindLabels[k]}
-                    <span className="at-kind-check">
-                      <Icon id="check" size={14} />
-                    </span>
                   </RadioChoice>
                 ))}
               </RadioGroup>
@@ -943,7 +918,9 @@ function FieldDialog({
                 {words.addChoice}
               </button>
               {errorAt("choices") ? (
-                <p className="hum-field-error at-error">{errorAt("choices")}</p>
+                <p className="hum-field-error" role="alert">
+                  {errorAt("choices")}
+                </p>
               ) : null}
               <p className="at-help">{words.choicesKeptHelp}</p>
             </fieldset>
@@ -1034,6 +1011,7 @@ function RemoveFieldDialog({
   return (
     <Modal
       width={540}
+      className="at-confirm-sheet"
       title={words.removeTitle(field.name, type.name)}
       intro={words.removeIntro(type.name, organisation)}
       busy={busy}
@@ -1153,7 +1131,7 @@ export function CriticalityInstrument({
           {[1, 2, 3, 4, 5].map((n) => (
             <RadioChoice
               key={n}
-              className={answers[q] === n ? "is-chosen" : undefined}
+              className="hum-choice-tile"
               aria-label={words.answer(criticalityLabels[q], n)}
               value={String(n)}
             >
@@ -1292,6 +1270,7 @@ function ArchiveDialog({
     return (
       <Modal
         width={520}
+        className="at-confirm-sheet"
         title={words.blockedTitle(type.name)}
         intro={words.blockedIntro}
         busy={false}
@@ -1343,6 +1322,7 @@ function ArchiveDialog({
   return (
     <Modal
       width={500}
+      className="at-confirm-sheet"
       title={words.archiveTitle(type.name)}
       intro={words.archiveIntro}
       busy={busy}

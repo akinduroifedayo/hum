@@ -4,6 +4,7 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
+import { Select } from "@/select.tsx";
 import { authCopy, setupProblemMessage } from "../auth-copy.ts";
 import {
   type AuthEvent,
@@ -276,24 +277,22 @@ export function FirstRunSheet({
                   error={errorFor("site.currency")}
                 >
                   {(control) => (
-                    <Chevron>
-                      <select
-                        {...control}
-                        className="hum-input auth-input has-trailing"
-                        disabled={busy}
-                        value={form.currency}
-                        onChange={(e) => edit("currency")(e.target.value)}
-                      >
-                        {form.currency === "" ? (
-                          <option value="">{authCopy.chooseCurrency}</option>
-                        ) : null}
-                        {choices.currencies.map((c) => (
-                          <option key={c.code} value={c.code}>
-                            {c.label}
-                          </option>
-                        ))}
-                      </select>
-                    </Chevron>
+                    <Select
+                      {...control}
+                      className="hum-input auth-input"
+                      disabled={busy}
+                      value={form.currency}
+                      onChange={(e) => edit("currency")(e.target.value)}
+                    >
+                      {form.currency === "" ? (
+                        <option value="">{authCopy.chooseCurrency}</option>
+                      ) : null}
+                      {choices.currencies.map((c) => (
+                        <option key={c.code} value={c.code}>
+                          {c.label}
+                        </option>
+                      ))}
+                    </Select>
                   )}
                 </Field>
               </div>

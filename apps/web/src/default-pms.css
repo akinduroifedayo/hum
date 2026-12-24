@@ -147,18 +147,6 @@
   align-items: start;
   gap: var(--space-lg);
 }
-.dpm-days {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-}
-.dpm-number {
-  width: 72px;
-  flex-shrink: 0;
-}
-.dpm-unit {
-  color: var(--text-secondary);
-}
 .dpm-meter-note {
   margin: 0;
 }
@@ -319,32 +307,6 @@
   }
   .dpm-section .at-section-head > .hum-btn {
     grid-area: 1 / 2;
-  }
-  .dpm-form.at-dialog,
-  .dpm-form.at-dialog[class*="is-4"] {
-    width: 100vw;
-    max-width: 100vw;
-    height: 100dvh;
-    max-height: 100dvh;
-    margin: 0;
-    border-radius: 0;
-  }
-  .dpm-form form {
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-  }
-  .dpm-form .at-dialog-body {
-    flex: 1;
-    padding-inline: var(--space-lg);
-  }
-  .dpm-form :is(.at-dialog-head, .at-dialog-foot) {
-    padding-inline: var(--space-lg);
-    border-radius: 0;
-  }
-  .dpm-form .at-dialog-foot .hum-btn {
-    flex: 1;
-    height: 48px;
   }
   .at-head .at-actions .hum-btn {
     min-height: 44px;

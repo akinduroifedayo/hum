@@ -393,6 +393,9 @@
   flex-wrap: wrap;
   gap: var(--space-sm);
 }
+.meter-input-line > .at-row-field {
+  width: 200px;
+}
 .meter-input-head {
   justify-content: space-between;
   font-size: var(--type-meta-size);
@@ -407,25 +410,7 @@
 .meter-preview p:not(.meter-signal) {
   color: var(--text-secondary);
 }
-.meter-dial-input {
-  display: flex;
-  align-items: center;
-  gap: var(--space-unit);
-}
-.meter-dial-input input {
-  width: 200px;
-  max-width: 100%;
-  min-width: 0;
-}
-.meter-dial-input > span {
-  color: var(--text-muted);
-  flex-shrink: 0;
-  white-space: nowrap;
-}
 @media (min-width: 768px) {
-  .meter-dial-input {
-    gap: var(--space-sm);
-  }
   .meter-input-line {
     column-gap: var(--space-md);
   }
@@ -443,10 +428,6 @@
 }
 .meter-dialog-pairs {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-/* A rendered legend is not a grid item, so the fieldset gap never reaches it. */
-.meter-kind-field > legend {
-  margin: 0 0 6px;
 }
 .meter-segments {
   justify-self: start;
@@ -536,18 +517,6 @@
   .meter-log-status:empty {
     display: none;
   }
-  .meter-record-dialog {
-    margin: 0;
-    width: 100%;
-    max-width: none;
-    height: 100dvh;
-    max-height: none;
-    border: 0;
-    border-radius: 0;
-  }
-  .meter-record-dialog form {
-    height: 100%;
-  }
   .meter-record-dialog .at-dialog-head {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
@@ -562,9 +531,6 @@
     grid-column: 2;
     grid-row: 1;
   }
-  .meter-record-dialog .at-dialog-body {
-    flex: 1;
-  }
   .meter-record-dialog .meter-dialog-cancel,
   .meter-record-dialog .meter-wide-submit {
     display: none;
@@ -572,11 +538,8 @@
   .meter-compact-submit {
     display: inline-flex;
   }
-  .meter-dial-input input,
   .meter-input-line > .at-row-field {
     width: 100%;
-  }
-  .meter-input-line > .at-row-field {
     min-width: 0;
   }
 }
