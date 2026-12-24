@@ -801,7 +801,7 @@
 .wo-record-sheet > .wo-body {
   scroll-padding-block: var(--space-2xl);
 }
-.wo-record [tabindex="-1"]:is(h1, h2, h3, .wo-rail-in-sheet):focus-visible {
+.wo-record.wo-job [tabindex="-1"]:is(h1, h2, h3):focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: var(--space-unit);
   border-radius: var(--radius-sm);
@@ -1514,15 +1514,6 @@
   flex-direction: column;
   min-height: 0;
   height: 100%;
-}
-.wo-rail-in-sheet {
-  border-top: 1px solid var(--border-hairline);
-}
-.wo-rail-in-sheet .rail-head {
-  padding: 0;
-}
-.wo-rail-in-sheet .rail-body {
-  padding: var(--space-lg) 0 0;
 }
 
 .hum-skeleton.wo-skel-meta {
@@ -3273,48 +3264,6 @@ td.wo-muted {
   transform: rotate(180deg);
 }
 
-.wo-record-right .wo-rail-in-page .rail-head {
-  height: auto;
-  padding: 0;
-  border-bottom: 0;
-}
-.wo-record-right .wo-rail-in-page .rail-tabs {
-  width: 100%;
-}
-.wo-record-right .wo-rail-in-page .rail-body {
-  padding: var(--space-lg) 0 0;
-  overflow: visible;
-}
-.wo-record-right .wo-rail-in-page .comment-compose {
-  position: static;
-}
-@media (height >= 520px) {
-  .asset-record-sheet .wo-record-right {
-    position: sticky;
-    top: 0;
-  }
-  .asset-record-sheet .wo-record-right {
-    max-height: calc(
-      100dvh -
-      var(--sheet-head-height) -
-      var(--status-height) -
-      2 *
-      var(--space-3xl)
-    );
-  }
-  .asset-record-sheet .wo-record-right {
-    overflow: auto;
-    grid-auto-rows: max-content;
-    padding-inline-end: var(--space-unit);
-    scroll-padding-block-start: 56px;
-  }
-  .asset-record-sheet .wo-rail-in-page .rail-head {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    background: var(--bg-ground);
-  }
-}
 .triage-email {
   overflow-wrap: anywhere;
 }

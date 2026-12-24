@@ -35,7 +35,6 @@ import {
   placeNearest,
   placeOfLink,
   scrollParent,
-  selectWorkOrderActivityTab,
 } from "../activity-return-dom.ts";
 import { writeSignal } from "../api-call.ts";
 import type { AuditApi, AuditEntryView } from "../audit-api.ts";
@@ -153,10 +152,6 @@ export function useRecordActivity(
     setKindFor(returning.id);
     setKind(returnKind(returning.kind, activityKinds(table)));
   }
-  const toTab = returning !== null && table === "work_order";
-  useLayoutEffect(() => {
-    if (toTab) selectWorkOrderActivityTab();
-  });
   const [state, dispatch] = useReducer(trailReducer, EMPTY_TRAIL);
   const [allCount, setAllCount] = useState<{
     key: string;
