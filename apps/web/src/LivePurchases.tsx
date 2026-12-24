@@ -2,14 +2,12 @@ import { t } from "@hum/i18n/web";
 import {
   allocatedPurchaseRows,
   type CommentViewer,
-  directPurchaseCopy,
   type PurchaseOrderRecord,
   type PurchaseRequestRecord,
   parsePurchaseRequests,
   parsePurchaseResponse,
   parseStockAlert,
   purchaseCommand,
-  purchaseDestinationLabel,
   purchaseJobLabel,
   purchaseQueueDetail,
   purchaseRequestsPath,
@@ -32,8 +30,20 @@ import { LivePurchaseAllocations } from "./LivePurchaseAllocations.tsx";
 import { LivePurchaseDraft } from "./LivePurchaseDraft.tsx";
 import { PurchaseBadge } from "./PurchaseBadge.tsx";
 import { PurchaseOrderPage } from "./PurchaseOrderPage.tsx";
-import { PurchaseSummaryTerms } from "./Purchases.tsx";
+import {
+  PurchaseFacts,
+  PurchaseFoot,
+  PurchaseHead,
+  PurchaseJobs,
+  PurchasePanel,
+  PurchaseTerms,
+} from "./PurchaseRecordParts.tsx";
 import type { PartsApi } from "./parts-api.ts";
+import {
+  filledPurchaseAction,
+  type PurchaseAction,
+  purchaseDecisionNote,
+} from "./purchase-record.ts";
 import { purchaseReturnTarget } from "./purchase-return.ts";
 import {
   activeStockAlertId,
@@ -61,6 +71,7 @@ import type { WorkOrdersApi } from "./work-orders-api.ts";
 
 const call = createCaller(humFetch, () => null);
 const commands = ["reject", "approve", "create", "dispatch"] as const;
+const outlined = "hum-btn hum-btn--secondary";
 
 export interface PurchaseRowFacts {
   code: string | undefined;
@@ -232,7 +243,7 @@ export function LivePurchases({
   const [recordFailed, setRecordFailed] = useState<PurchaseProblem>();
   const [moreFailed, setMoreFailed] = useState(false);
   const [retrying, setRetrying] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"more" | (typeof commands)[number]>();
   const [confirmedVersion, setConfirmedVersion] = useState<string>();
   const [notice, setNotice] = useState("");
   const opener = useRef<HTMLButtonElement | null>(null);
@@ -537,7 +548,7 @@ export function LivePurchases({
     if (!queue?.next || !online || write.current) return;
     const abort = new AbortController();
     write.current = abort;
-    setBusy(true);
+    setBusy("more");
     const result = await call(
       `${root}?before=${encodeURIComponent(queue.next)}`,
       { method: "GET", signal: abort.signal },
@@ -545,7 +556,7 @@ export function LivePurchases({
     );
     if (abort.signal.aborted) return;
     write.current = null;
-    setBusy(false);
+    setBusy(undefined);
     if (!result.ok) {
       const problem = purchaseProblem(result.error);
       if (problem === "failed") {
@@ -578,7 +589,7 @@ export function LivePurchases({
     if (!command) return;
     const abort = new AbortController();
     write.current = abort;
-    setBusy(true);
+    setBusy(action);
     setNotice("");
     const result = await call(
       command.path,
@@ -587,7 +598,7 @@ export function LivePurchases({
     );
     if (abort.signal.aborted) return;
     write.current = null;
-    setBusy(false);
+    setBusy(undefined);
     setConfirmedVersion(undefined);
     if (result.ok) {
       setQueue(
@@ -626,6 +637,38 @@ export function LivePurchases({
     edit("new");
     setConfirmedVersion(undefined);
   };
+  const mayEdit = prepare && !!parts && orders && available.includes("edit");
+  const splits = prepare && !orders && row?.status === "approved" && !row.order;
+  const remaining = row?.allocation_remaining ?? 0;
+  const actions: PurchaseAction[] = [
+    ...(mayEdit ? (["edit"] as const) : []),
+    ...commands.filter((action) => available.includes(action)),
+    ...(splits && remaining > 0 ? (["split"] as const) : []),
+  ];
+  const filled = filledPurchaseAction(actions);
+  const decisionNote =
+    quote &&
+    purchaseDecisionNote({
+      status: quote.status,
+      actions: available,
+      sameCurrency: quote.currency === site.currency,
+    });
+  const standby =
+    pane === "none" &&
+    !missing &&
+    online &&
+    queue &&
+    !failed &&
+    !matches.length &&
+    !oneColumn;
+  const listLeads =
+    oneColumn || (pane === "record" ? !filled : pane === "none" && !standby);
+  const combinable = rows.filter(
+    (item) =>
+      (item.allocation_remaining ?? 0) > 0 &&
+      !(recordFailed && item.id === initialId),
+  );
+  const combined = combinable.filter((item) => picked.includes(item.id));
   const hasRows = rows.length > 0 || listedAllocations.length > 0;
   return (
     <main className="purchase purchase-live">
@@ -650,10 +693,10 @@ export function LivePurchases({
         >
           <div className="parts-list-head">
             <h1 className="hum-type-title-page">{w.title}</h1>
-            {canCreate && (
+            {canCreate && !standby && (
               <button
                 type="button"
-                className="hum-btn"
+                className={listLeads && !combined.length ? "hum-btn" : outlined}
                 onClick={(event) => startRequest(event.currentTarget)}
               >
                 <Icon id="plus" size={16} /> {w.newRequest}
@@ -727,24 +770,22 @@ export function LivePurchases({
               </div>
             )}
           </div>
-          {prepare && online && !orders && picked.length > 0 && (
+          {prepare && online && !orders && combined.length > 0 && (
             <button
               type="button"
-              className="hum-btn"
+              className={`purchase-combine ${listLeads ? "hum-btn" : outlined}`}
               onClick={(event) => {
                 openedFrom(event.currentTarget);
                 clearStockAlert();
                 edit(null);
-                setAllocation(picked);
+                setAllocation(combined.map((item) => item.id));
               }}
             >
-              {w.combine} · {picked.length} ·{" "}
-              {rows
-                .filter((item) => picked.includes(item.id))
-                .reduce(
-                  (sum, item) => sum + (item.allocation_remaining ?? 0),
-                  0,
-                )}{" "}
+              {w.combine} · {combined.length} ·{" "}
+              {combined.reduce(
+                (sum, item) => sum + (item.allocation_remaining ?? 0),
+                0,
+              )}{" "}
               {w.stockUnits}
             </button>
           )}
@@ -770,7 +811,8 @@ export function LivePurchases({
                 </div>
               ))}
             </output>
-          ) : !matches.length && !matchingAllocations.length ? (
+          ) : standby && !matchingAllocations.length ? null : !matches.length &&
+            !matchingAllocations.length ? (
             <div className="parts-empty-state">
               {hasRows ? w.noMatches : w.empty}
               {narrowed && (
@@ -849,25 +891,23 @@ export function LivePurchases({
                     key={item.id}
                     className="parts-result-item purchase-choice"
                   >
-                    {!orders &&
-                      prepare &&
-                      (item.allocation_remaining ?? 0) > 0 && (
-                        <Checkbox
-                          className="purchase-pick"
-                          isSelected={picked.includes(item.id)}
-                          onChange={(selected) =>
-                            setPicked((current) =>
-                              selected
-                                ? [...current, item.id]
-                                : current.filter((id) => id !== item.id),
-                            )
-                          }
-                        >
-                          <span className="sr-only">
-                            {current.code} {item.part_name}
-                          </span>
-                        </Checkbox>
-                      )}
+                    {!orders && prepare && combinable.includes(item) && (
+                      <Checkbox
+                        className="purchase-pick"
+                        isSelected={picked.includes(item.id)}
+                        onChange={(selected) =>
+                          setPicked((current) =>
+                            selected
+                              ? [...current, item.id]
+                              : current.filter((id) => id !== item.id),
+                          )
+                        }
+                      >
+                        <span className="sr-only">
+                          {current.code} {item.part_name}
+                        </span>
+                      </Checkbox>
+                    )}
                     <button
                       title={purchaseRowTitle(facts)}
                       aria-current={item.id === openRow ? "true" : undefined}
@@ -904,7 +944,7 @@ export function LivePurchases({
             <button
               type="button"
               className="purchase-link"
-              disabled={busy}
+              disabled={!!busy}
               onClick={() => void more()}
             >
               {moreFailed ? t("web.comments.retry") : t("web.cost.showMore")}
@@ -914,83 +954,88 @@ export function LivePurchases({
         <ListDivider />
         {pane === "none" && online && missing && (
           <div className="purchase-record">
-            <section className="parts-detail-pane purchase-detail purchase-stack">
-              <button
-                className="purchase-link purchase-back"
-                type="button"
-                onClick={() => {
-                  setOpen(false);
-                  returnFocus();
-                }}
-              >
-                {t("web.purchases.backToPurchases")}
-              </button>
-              <p role="alert">
-                {missing === "refused"
-                  ? t("web.report-combined.problem.gone")
-                  : t("web.purchases.recordFailed")}
-              </p>
-              <div>
-                <TryAgain
-                  busy={retrying}
-                  onClick={() => {
-                    setRetrying(true);
-                    setReload((n) => n + 1);
-                  }}
+            <div className="purchase-scroll">
+              <section className="parts-detail-pane purchase-detail">
+                <PurchaseHead
+                  back={
+                    oneColumn && (
+                      <button
+                        className="purchase-back"
+                        type="button"
+                        onClick={() => {
+                          setOpen(false);
+                          returnFocus();
+                        }}
+                      >
+                        {t("web.purchases.backToPurchases")}
+                      </button>
+                    )
+                  }
+                  title={<h2>{w.request}</h2>}
                 />
-              </div>
-            </section>
+                <div className="purchase-problem">
+                  <p role="alert">
+                    {missing === "refused"
+                      ? t("web.report-combined.problem.gone")
+                      : t("web.purchases.recordFailed")}
+                  </p>
+                  <TryAgain
+                    busy={retrying}
+                    onClick={() => {
+                      setRetrying(true);
+                      setReload((n) => n + 1);
+                    }}
+                  />
+                </div>
+              </section>
+            </div>
           </div>
         )}
-        {pane === "none" &&
-          !missing &&
-          online &&
-          queue &&
-          !failed &&
-          !matches.length && (
-            <div className="purchase-standby">
-              <h2 className="hum-type-title-page">
-                {matchingAllocations.length
-                  ? t("web.purchases.chooseOrder")
-                  : narrowed
-                    ? w.noMatches
-                    : orders
-                      ? t("web.purchases.noOrders")
-                      : t("web.purchases.noRequests")}
-              </h2>
-              {!matchingAllocations.length &&
-                (narrowed ? (
-                  <button
-                    type="button"
-                    className="hum-btn hum-btn--secondary"
-                    onClick={clearFilters}
-                  >
-                    {t("web.purchases.reset")}
-                  </button>
-                ) : orders ? (
-                  <button
-                    type="button"
-                    className="hum-btn hum-btn--secondary"
-                    onClick={() => setOrders(false)}
-                  >
-                    {w.requests} <Icon id="chevron-right" size={14} />
-                  </button>
-                ) : canCreate ? (
-                  <button
-                    type="button"
-                    className="hum-btn"
-                    onClick={(event) => startRequest(event.currentTarget)}
-                  >
-                    <Icon id="plus" size={16} /> {w.newRequest}
-                  </button>
-                ) : null)}
-            </div>
-          )}
+        {standby && (
+          <div className="purchase-standby">
+            <h2 className="hum-type-title-page">
+              {matchingAllocations.length
+                ? t("web.purchases.chooseOrder")
+                : narrowed
+                  ? w.noMatches
+                  : orders
+                    ? t("web.purchases.noOrders")
+                    : t("web.purchases.noRequests")}
+            </h2>
+            {!matchingAllocations.length &&
+              (narrowed ? (
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  onClick={clearFilters}
+                >
+                  {t("web.purchases.reset")}
+                </button>
+              ) : orders ? (
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  onClick={() => setOrders(false)}
+                >
+                  {w.requests} <Icon id="chevron-right" size={14} />
+                </button>
+              ) : canCreate ? (
+                <button
+                  type="button"
+                  className="hum-btn"
+                  onClick={(event) => startRequest(event.currentTarget)}
+                >
+                  <Icon id="plus" size={16} /> {w.newRequest}
+                </button>
+              ) : null)}
+          </div>
+        )}
         {pane === "allocated" && allocated && (
           <LiveAllocatedOrder
             key={allocated}
             site={site.id}
             zone={site.time_zone}
+            siteCurrency={site.currency}
             id={allocated}
             online={online}
             close={() => {
@@ -1034,28 +1079,34 @@ export function LivePurchases({
           />
         )}
         {pane === "stock-alert" && (
-          <section className="purchase-record purchase-detail purchase-stack">
-            <p role="status">
-              {alertUnavailable ? w.denied : replenishmentWords.loading()}
-            </p>
-            {!alertUnavailable && (
-              <dl>
-                {replenishmentRows().map(([label]) => (
-                  <div key={label}>
-                    <dt>{label}</dt>
-                    <dd>…</dd>
+          <div className="purchase-record">
+            <div className="purchase-scroll">
+              <section className="parts-detail-pane purchase-detail">
+                <p role="status">
+                  {alertUnavailable ? w.denied : replenishmentWords.loading()}
+                </p>
+                {!alertUnavailable && (
+                  <div className="purchase-panel">
+                    <PurchaseFacts
+                      facts={replenishmentRows().map(([label]) => ({
+                        label,
+                        value: "…",
+                      }))}
+                    />
                   </div>
-                ))}
-              </dl>
-            )}
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              onClick={onReturnToInbox}
-            >
-              {w.back}
-            </button>
-          </section>
+                )}
+                <div>
+                  <button
+                    type="button"
+                    className={outlined}
+                    onClick={onReturnToInbox}
+                  >
+                    {w.back}
+                  </button>
+                </div>
+              </section>
+            </div>
+          </div>
         )}
         {pane === "draft" && parts && editor && (
           <LivePurchaseDraft
@@ -1122,129 +1173,201 @@ export function LivePurchases({
         )}
         {pane === "record" && row && quote && (
           <div className="purchase-record">
-            <section className="parts-detail-pane purchase-detail purchase-stack">
-              <button
-                className="purchase-link purchase-back"
-                type="button"
-                onClick={() => {
-                  setOpen(false);
-                  setConfirmedVersion(undefined);
-                  returnFocus();
-                }}
-              >
-                {t("web.purchases.backToPurchases")}
-              </button>
-              <header className="purchase-section purchase-summary">
-                <div className="purchase-overline">
-                  <SectionMenu
-                    scope=".purchase-detail"
-                    headings="h2.hum-type-title-section,h3.hum-type-title-section"
-                  />
-
+            <div className="purchase-scroll">
+              <section className="parts-detail-pane purchase-detail">
+                <PurchaseHead
+                  back={
+                    oneColumn && (
+                      <button
+                        className="purchase-back"
+                        type="button"
+                        onClick={() => {
+                          setOpen(false);
+                          setConfirmedVersion(undefined);
+                          returnFocus();
+                        }}
+                      >
+                        {t("web.purchases.backToPurchases")}
+                      </button>
+                    )
+                  }
+                  title={
+                    <h2 ref={heading} tabIndex={-1}>
+                      {quote.code && (
+                        <span className="sr-only">{quote.code} · </span>
+                      )}
+                      {orders ? row.vendor_name : row.part_name}
+                    </h2>
+                  }
+                  total={quote.terms.total_cost}
+                  currency={quote.currency}
+                  actions={
+                    <>
+                      <SectionMenu
+                        scope=".purchase-detail"
+                        headings=".purchase-panel-head > h2"
+                      />
+                      {orders && row.order && (
+                        <button
+                          type="button"
+                          className={outlined}
+                          onClick={() => setLegacyOrder(row.order?.id)}
+                        >
+                          {w.activity}
+                        </button>
+                      )}
+                    </>
+                  }
+                >
                   {quote.code && <span className="wo-code">{quote.code}</span>}
                   <PurchaseBadge state={quote.status}>
                     {w[quote.status]}
                   </PurchaseBadge>
-                  <small>
+                  <span>{orders ? row.part_name : row.vendor_name}</span>
+                  <span>
                     {site.name} · {w.version} {quote.version}
-                  </small>
-                </div>
-                <div className="purchase-subject">
-                  <h2
-                    className="hum-type-title-page"
-                    ref={heading}
-                    tabIndex={-1}
-                  >
-                    {quote.code && (
-                      <span className="sr-only">{quote.code} · </span>
-                    )}
-                    {orders ? row.vendor_name : row.part_name}
-                  </h2>
-                  <p>{orders ? row.part_name : row.vendor_name}</p>
-                </div>
-                <div className="purchase-price">
-                  <span>{w.total}</span>
-                  <strong>
-                    {quote.terms.total_cost} <small>{quote.currency}</small>
-                  </strong>
-                </div>
-              </header>
-              <PurchaseSummaryTerms
-                quote={quote}
-                destination={
-                  row.destination
-                    ? {
-                        label: directPurchaseCopy.label(
-                          row.destination.line_kind,
-                        ),
-                        value: purchaseDestinationLabel(row.destination),
-                      }
-                    : { label: w.bin, value: row.bin_name ?? w.unknown }
-                }
-              />
-              {row.jobs.length || row.order ? (
-                <div className="purchase-links">
-                  {row.jobs.map((job) => (
-                    <p key={job.work_order_id}>
-                      {onOpenJob && (job.code || job.title) ? (
-                        <button
-                          className="purchase-link"
-                          type="button"
-                          onClick={() => onOpenJob(job.work_order_id)}
-                        >
-                          {purchaseJobLabel(job)}
-                        </button>
-                      ) : (
-                        purchaseJobLabel(job)
-                      )}{" "}
-                      · {w.jobUnits} {job.units}
-                    </p>
-                  ))}
-                  {row.order && (
-                    <button
-                      type="button"
-                      className="purchase-link"
-                      onClick={() => {
-                        setLegacyOrder(row.order?.id);
-                      }}
-                    >
-                      {orders ? (
-                        w.activity
-                      ) : row.order.code ? (
-                        <>
-                          <span className="wo-code">{row.order.code}</span> ·{" "}
-                          {row.vendor_name}
-                        </>
-                      ) : (
-                        w.order
+                  </span>
+                </PurchaseHead>
+                <PurchasePanel title={orders ? w.order : w.request}>
+                  <PurchaseTerms
+                    quote={quote}
+                    bin={row.bin_name ?? null}
+                    showTotal={orders}
+                    onOpenJob={onOpenJob}
+                  />
+                </PurchasePanel>
+                {row.jobs.length > 0 && (
+                  <PurchasePanel title={t("web.purchases.madeFor")}>
+                    <PurchaseJobs jobs={row.jobs} onOpenJob={onOpenJob} />
+                  </PurchasePanel>
+                )}
+                {((!orders && row.order) ||
+                  Boolean(row.allocation_orders?.length)) && (
+                  <PurchasePanel title={w.orders}>
+                    <ul className="purchase-jobs">
+                      {!orders && row.order && (
+                        <li>
+                          <button
+                            type="button"
+                            className="purchase-link"
+                            onClick={() => setLegacyOrder(row.order?.id)}
+                          >
+                            {row.order.code ? (
+                              <>
+                                <span className="wo-code">
+                                  {row.order.code}
+                                </span>{" "}
+                                · {row.vendor_name}
+                              </>
+                            ) : (
+                              w.order
+                            )}
+                          </button>
+                          <PurchaseBadge state={row.order.status}>
+                            {w[row.order.status]}
+                          </PurchaseBadge>
+                        </li>
                       )}
-                    </button>
-                  )}
-                </div>
-              ) : null}
-              {row.allocation_orders?.map((order) => (
-                <button
-                  key={order.id}
-                  type="button"
-                  className="purchase-link"
-                  onClick={() => openAllocated(order.id)}
-                >
-                  {order.code && (
-                    <>
-                      <span className="wo-code">{order.code}</span> ·{" "}
-                    </>
-                  )}
-                  {order.vendor_name} · {w[order.status]}
-                </button>
-              ))}
-              {prepare &&
-                !orders &&
-                row.status === "approved" &&
-                !row.order &&
-                ((row.allocation_remaining ?? 0) > 0 ? (
+                      {row.allocation_orders?.map((order) => (
+                        <li key={order.id}>
+                          <button
+                            type="button"
+                            className="purchase-link"
+                            onClick={() => openAllocated(order.id)}
+                          >
+                            {order.code && (
+                              <>
+                                <span className="wo-code">{order.code}</span> ·{" "}
+                              </>
+                            )}
+                            {order.vendor_name}
+                          </button>
+                          <PurchaseBadge state={order.status}>
+                            {w[order.status]}
+                          </PurchaseBadge>
+                        </li>
+                      ))}
+                    </ul>
+                  </PurchasePanel>
+                )}
+              </section>
+            </div>
+            {(actions.length > 0 || decisionNote || splits) && (
+              <PurchaseFoot
+                note={
+                  <>
+                    {actions.length > 0 && (
+                      <p>
+                        {w.total} ·{" "}
+                        <strong>
+                          {quote.terms.total_cost} {quote.currency}
+                        </strong>
+                      </p>
+                    )}
+                    {decisionNote && <p>{decisionNote}</p>}
+                    {confirm && (
+                      <p>{t("web.purchases.confirmExternalDispatch")}</p>
+                    )}
+                    {splits && remaining === 0 && <p>{w.noBalance}</p>}
+                  </>
+                }
+              >
+                {confirm && (
                   <button
                     type="button"
-                    className="hum-btn"
+                    className={outlined}
+                    disabled={!!busy}
+                    onClick={() => setConfirmedVersion(undefined)}
+                  >
+                    {w.cancel}
+                  </button>
+                )}
+                {mayEdit && (
+                  <button
+                    type="button"
+                    className={filled === "edit" ? "hum-btn" : outlined}
+                    disabled={!!busy}
+                    onClick={(event) => {
+                      opener.current = event.currentTarget;
+                      edit(row);
+                    }}
+                  >
+                    {w.edit}
+                  </button>
+                )}
+                {commands
+                  .filter((action) => available.includes(action))
+                  .map((action) => {
+                    const label =
+                      action === "dispatch" && confirm ? w.confirm : w[action];
+                    return (
+                      <button
+                        className={filled === action ? "hum-btn" : outlined}
+                        disabled={!!busy}
+                        aria-busy={busy === action || undefined}
+                        key={action}
+                        type="button"
+                        onClick={() => {
+                          if (action === "dispatch" && !confirm)
+                            setConfirmedVersion(versionKey);
+                          else void act(row, action);
+                        }}
+                      >
+                        {busy === action ? (
+                          <>
+                            <span className="hum-spinner" aria-hidden="true" />
+                            {label}
+                          </>
+                        ) : (
+                          label
+                        )}
+                      </button>
+                    );
+                  })}
+                {actions.includes("split") && (
+                  <button
+                    type="button"
+                    className={filled === "split" ? "hum-btn" : outlined}
                     onClick={(event) => {
                       opener.current = event.currentTarget;
                       setAllocation([row.id]);
@@ -1252,73 +1375,14 @@ export function LivePurchases({
                   >
                     {w.split} · {w.remaining} {row.allocation_remaining}
                   </button>
-                ) : (
-                  <p>{w.noBalance}</p>
-                ))}
-              {confirm && <p>{t("web.purchases.confirmExternalDispatch")}</p>}
-              {(commands.some((action) => available.includes(action)) ||
-                (prepare && parts && orders && available.includes("edit"))) && (
-                <footer className="purchase-actions purchase-line">
-                  <strong>
-                    {w.total} · {quote.terms.total_cost} {quote.currency}
-                  </strong>
-                  <div className="purchase-line">
-                    {confirm && (
-                      <button
-                        type="button"
-                        className="hum-btn hum-btn--secondary"
-                        onClick={() => setConfirmedVersion(undefined)}
-                      >
-                        {w.cancel}
-                      </button>
-                    )}
-                    {prepare &&
-                      parts &&
-                      orders &&
-                      available.includes("edit") && (
-                        <button
-                          type="button"
-                          className="hum-btn"
-                          onClick={(event) => {
-                            opener.current = event.currentTarget;
-                            edit(row);
-                          }}
-                        >
-                          {w.edit}
-                        </button>
-                      )}
-                    {commands
-                      .filter((action) => available.includes(action))
-                      .map((action) => (
-                        <button
-                          className={
-                            action === "reject"
-                              ? "hum-btn hum-btn--secondary"
-                              : "hum-btn"
-                          }
-                          disabled={busy}
-                          key={action}
-                          type="button"
-                          onClick={() => {
-                            if (action === "dispatch" && !confirm)
-                              setConfirmedVersion(versionKey);
-                            else void act(row, action);
-                          }}
-                        >
-                          {action === "dispatch" && confirm
-                            ? w.confirm
-                            : w[action]}
-                        </button>
-                      ))}
-                  </div>
-                </footer>
-              )}
-            </section>
+                )}
+              </PurchaseFoot>
+            )}
           </div>
         )}
       </div>
-      <div role="status" className="purchase-notice">
-        {notice}
+      <div role="status">
+        {notice && <p className="purchase-notice">{notice}</p>}
       </div>
     </main>
   );

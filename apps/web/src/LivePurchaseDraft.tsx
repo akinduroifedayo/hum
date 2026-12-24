@@ -42,6 +42,12 @@ import {
 } from "@/segmented-control.tsx";
 import { createCaller, humFetch } from "./api-call.ts";
 import { useModalDialog } from "./modal-dialog.ts";
+import {
+  PurchaseFacts,
+  PurchaseFoot,
+  PurchaseHead,
+  PurchasePanel,
+} from "./PurchaseRecordParts.tsx";
 import { PurchaseRecordTerms } from "./Purchases.tsx";
 import { AddBinDialog } from "./parts/PartDialogs.tsx";
 import { webPartVendorApi } from "./parts/vendor-api.ts";
@@ -51,6 +57,7 @@ import { onChoice } from "./segments.ts";
 import { Icon } from "./shell/Icon.tsx";
 import { RecordPicker } from "./shell/RecordPicker.tsx";
 import { RecordSearch } from "./shell/RecordSearch.tsx";
+import { TryAgain } from "./shell/States.tsx";
 import type { WorkOrdersApi } from "./work-orders-api.ts";
 
 const call = createCaller(humFetch, () => null);
@@ -76,14 +83,16 @@ function BinFinder({
   );
   if (!query && !matches.length) return null;
   return (
-    <section className="purchase-bins">
-      <h3 className="hum-type-title-section">{t("web.purchases.pickBin")}</h3>
-      <RecordSearch
-        label={t("web.purchases.searchBins")}
-        query={query}
-        onChange={setQuery}
-      />
-      {matches.length ? (
+    <PurchasePanel title={t("web.purchases.pickBin")}>
+      <div className="purchase-panel-body">
+        <RecordSearch
+          label={t("web.purchases.searchBins")}
+          query={query}
+          onChange={setQuery}
+        />
+        {matches.length === 0 && <p role="status">{w.noMatches}</p>}
+      </div>
+      {matches.length > 0 && (
         <div className="purchase-bin-list">
           {matches.map(({ part, bin }) => (
             <button
@@ -104,10 +113,8 @@ function BinFinder({
             </button>
           ))}
         </div>
-      ) : (
-        <p role="status">{w.noMatches}</p>
       )}
-    </section>
+    </PurchasePanel>
   );
 }
 
@@ -182,7 +189,7 @@ export function LivePurchaseDraft({
   const coveredDraft = coverageSource !== null;
   const [catalogueReady, setCatalogueReady] = useState(false);
   const [date, setDate] = useState(before?.terms.expected_date ?? "");
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<"read" | "save">();
   const [refreshRequired, setRefreshRequired] = useState(false);
   const [busy, setBusy] = useState(false);
   const [attempt, retry] = useState(0);
@@ -209,7 +216,7 @@ export function LivePurchaseDraft({
       if (answer.ok) {
         setCatalogue(answer.value.parts);
         setCatalogueReady(true);
-      } else setFailed(true);
+      } else setFailed("read");
     });
     void jobs?.list(site.id).then((answer) => {
       if (current && answer.ok) setAvailableJobs(answer.value.work_orders);
@@ -226,7 +233,7 @@ export function LivePurchaseDraft({
       .then((answer) => {
         if (abort.signal.aborted) return;
         if (answer.ok) setOffers(answer.value.vendors);
-        else setFailed(true);
+        else setFailed("read");
       });
     return () => abort.abort();
   }, [site.id, part, attempt]);
@@ -321,7 +328,7 @@ export function LivePurchaseDraft({
     ).then((answer) => {
       if (abort.signal.aborted) return;
       if (answer.ok) setLivePreview({ key: previewKey, value: answer.value });
-      else setFailed(true);
+      else setFailed("read");
     });
     return () => abort.abort();
   }, [
@@ -382,7 +389,7 @@ export function LivePurchaseDraft({
     const abort = new AbortController();
     setWrite(abort);
     setBusy(true);
-    setFailed(false);
+    setFailed(undefined);
     const root = purchaseRequestsPath(site.id);
     const answer =
       before && record
@@ -430,440 +437,486 @@ export function LivePurchaseDraft({
     else if (coveredDraft) {
       setRefreshRequired(true);
       retry((current) => current + 1);
-    } else setFailed(true);
+    } else setFailed("save");
   }
 
+  const incomplete =
+    !before && (!hasDestination || !vendor || (!coveredDraft && units === ""));
+  const shownUnits = reviewed
+    ? String(reviewed.units)
+    : shortage
+      ? String(shortage.units)
+      : units;
   return (
     <form
-      className="purchase-record purchase-detail purchase-stack purchase-draft"
+      className="purchase-record purchase-draft"
+      aria-busy={busy || undefined}
       onSubmit={save}
     >
-      <h2 className="hum-type-title-page">{before ? w.edit : w.newRequest}</h2>
-      {offline && <p role="status">{replenishmentWords.offline()}</p>}
-      {refreshRequired && <p role="status">{replenishmentWords.refresh()}</p>}
-      {shortage && !currentSuggestion && <p>{shortage.job}</p>}
-      {shortage && catalogueReady && placements.length === 0 && (
-        <div role="status">
-          <p>{shortagePurchaseWords.noBin()}</p>
-          {partRow && renderAddBin ? (
-            renderAddBin(partRow, () => retry((n) => n + 1))
-          ) : (
-            <p>{shortagePurchaseWords.askForBin()}</p>
+      <div className="purchase-scroll">
+        <div className="parts-detail-pane purchase-detail">
+          <PurchaseHead
+            title={
+              <h2 className="hum-type-title-page">
+                {before ? w.edit : w.newRequest}
+              </h2>
+            }
+          />
+          {refreshRequired && (
+            <p role="status">{replenishmentWords.refresh()}</p>
           )}
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            disabled={offline || busy}
-            onClick={() => retry((n) => n + 1)}
-          >
-            {shortagePurchaseWords.refreshBins()}
-          </button>
-        </div>
-      )}
-      {currentSuggestion && (
-        <dl>
-          {replenishmentRows(currentSuggestion).map(([label, amount]) => (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd>
-                {stockTargetWords.value(
-                  amount ?? null,
-                  catalogue.find((row) => row.id === part)?.stock_unit ?? "",
-                )}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      {currentSuggestion?.moreToRequest === 0 && (
-        <p>{replenishmentWords.covered()}</p>
-      )}
-      {matchingRequest && onOpenRequest && (
-        <button
-          type="button"
-          className="hum-btn hum-btn--secondary"
-          disabled={offline}
-          onClick={() => onOpenRequest(matchingRequest)}
-        >
-          {replenishmentWords.matchingRequest()}
-        </button>
-      )}
-      {currentSuggestion?.jobs.map((job) => (
-        <button
-          key={job.work_order_id}
-          type="button"
-          className="hum-btn hum-btn--secondary"
-          disabled={offline || !onOpenJob}
-          onClick={() => onOpenJob?.(job.work_order_id)}
-        >
-          {job.label} · {stockTargetWords.value(job.units, stockUnit)}
-        </button>
-      ))}
-      <div className="purchase-draft-layout">
-        <div className="purchase-stack">
-          {!before && (
-            <>
-              {!coveredDraft && (
-                <SegmentedControl
-                  aria-label={direct.lineKind}
-                  selectedKeys={[kind]}
-                  isDisabled={busy || offline}
-                  onSelectionChange={onChoice<PurchaseLineKind>(setKind)}
-                >
-                  {purchaseLineKinds.map((value) => (
-                    <SegmentedControlItem id={value} key={value}>
-                      {direct.label(value)}
-                    </SegmentedControlItem>
-                  ))}
-                </SegmentedControl>
-              )}
-              <RecordPicker
-                label={w.part}
-                placeholder={partsCopy.searchPlaceholder}
-                options={catalogue}
-                value={part || null}
-                disabled={
-                  busy ||
-                  !catalogueReady ||
-                  suggestion !== undefined ||
-                  shortage !== undefined
-                }
-                onChange={choosePart}
-              />
-            </>
-          )}
-          <div className="purchase-destination">
-            {!before &&
-              (destination ? (
-                <RecordPicker
-                  label={direct.workDestination}
-                  value={destinationWork || null}
-                  disabled={busy}
-                  placeholder={t("web.purchases.findWork")}
-                  options={availableJobs
-                    .filter((job) => job.code)
-                    .map((job) => ({
-                      id: job.id,
-                      code: job.code,
-                      name: job.title,
-                    }))}
-                  onChange={(id) => setDestinationWork(id ?? "")}
-                />
+          {shortage && !currentSuggestion && <p>{shortage.job}</p>}
+          {shortage && catalogueReady && placements.length === 0 && (
+            <div className="purchase-problem" role="status">
+              <p>{shortagePurchaseWords.noBin()}</p>
+              {partRow && renderAddBin ? (
+                renderAddBin(partRow, () => retry((n) => n + 1))
               ) : (
-                <label className="parts-field">
-                  {w.bin}
-                  <select
-                    value={bin}
-                    disabled={
-                      busy || !placements.length || suggestion !== undefined
-                    }
-                    required
-                    onChange={(event) => setBin(event.target.value)}
-                  >
-                    <option value="">{w.bin}</option>
-                    {placements.map((item) => (
-                      <option value={item.id} key={item.id}>
-                        {item.storeroom_name} · {item.bin_name} ·{" "}
-                        {partsCopy.availableShort(item.available, stockUnit)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ))}
-            <label className="parts-field">
-              {w.units}
-              <input
-                ref={unitsField}
-                inputMode="numeric"
-                disabled={busy}
-                aria-invalid={unitsError || undefined}
-                aria-describedby={unitsError ? amountErrorId : undefined}
-                value={
-                  reviewed
-                    ? String(reviewed.units)
-                    : shortage
-                      ? String(shortage.units)
-                      : units
-                }
-                readOnly={coveredDraft}
-                onChange={(event) => setUnits(event.target.value)}
-                required
-              />
-            </label>
-            {before && (
-              <label className="parts-field">
-                {w.expected}
-                <input
-                  type="date"
-                  value={date}
-                  onChange={(event) => setDate(event.target.value)}
-                />
-              </label>
-            )}
-          </div>
-          {unitsError && (
-            <p className="parts-field-error" role="alert" id={amountErrorId}>
-              {t("web.purchases.invalidUnits")}
-            </p>
+                <p>{shortagePurchaseWords.askForBin()}</p>
+              )}
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                disabled={offline || busy}
+                onClick={() => retry((n) => n + 1)}
+              >
+                {shortagePurchaseWords.refreshBins()}
+              </button>
+            </div>
           )}
-          {partRow &&
-            !placements.length &&
-            !shortage &&
-            !destination &&
-            !before && <p role="status">{partsCopy.noBinsTitle}</p>}
-          {part && !offers && !failed && !offline && (
-            <p role="status">{w.loadingOffers}</p>
-          )}
-          {part &&
-            offers &&
-            !offers.some((option) => option.last_price !== null) && (
-              <p role="status">{w.noOffers}</p>
-            )}
-          {before || offers?.length ? (
-            <RadioGroup
-              label={w.vendor}
-              aria-label={w.vendor}
-              name={offerId}
-              value={vendor || (before ? "current" : null)}
-              onChange={(key) => setVendor(key === "current" ? "" : key)}
-              isDisabled={busy}
-              className="purchase-offers"
-              optionsClassName="purchase-offer-list"
-            >
-              {before ? (
-                <RadioChoice value="current" className="purchase-offer">
-                  {({ isSelected, isFocusVisible }) => (
-                    <>
-                      <RadioDot
-                        selected={isSelected}
-                        focusVisible={isFocusVisible}
-                      />
-                      <strong>{before.vendor}</strong>
-                      <small>{t("web.purchases.currentTerms")}</small>
-                    </>
-                  )}
-                </RadioChoice>
-              ) : null}
-              {offers?.map((item) => (
-                <RadioChoice
-                  value={item.id}
-                  key={item.id}
-                  isDisabled={item.last_price === null}
-                  className="purchase-offer"
-                >
-                  {({ isSelected, isFocusVisible }) => (
-                    <>
-                      <RadioDot
-                        selected={isSelected}
-                        focusVisible={isFocusVisible}
-                      />
-                      <span className="purchase-source">
-                        <strong>{item.vendor_name}</strong>
-                        <small>
-                          {[
-                            item.is_preferred ? w.preferred : null,
-                            item.lead_time_days !== null
-                              ? t("web.purchases.leadDays", {
-                                  count: item.lead_time_days,
-                                })
-                              : null,
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </small>
-                      </span>
-                      <span className="purchase-price">
-                        <strong>
-                          {item.unit_price !== null
-                            ? t("web.purchases.perUnit", {
-                                price:
-                                  (item.unit_price_exact ? "" : "≈ ") +
-                                  item.unit_price,
-                                currency: item.currency,
-                                unit: stockUnit || w.units,
-                              })
-                            : w.unknown}
-                        </strong>
-                        {item.pack_size > 1 && item.last_price !== null ? (
-                          <small>
-                            {t(
-                              item.whole_pack_only
-                                ? "web.purchases.wholePack"
-                                : "web.purchases.pack",
-                              {
-                                size: item.pack_size,
-                                price: item.last_price,
-                                currency: item.currency,
-                              },
-                            )}
-                          </small>
-                        ) : null}
-                      </span>
-                    </>
-                  )}
-                </RadioChoice>
-              ))}
-            </RadioGroup>
-          ) : null}
-          {!before &&
-            !destination &&
-            !coveredDraft &&
-            availableJobs.length > 0 && (
-              <details className="purchase-link-jobs">
-                <summary>
-                  {w.job}{" "}
-                  <span>
-                    {w.assigned} · {linkedUnits} / {quantity || 0}
-                  </span>
-                </summary>
-                <RecordSearch
-                  label={t("web.purchases.findWork")}
-                  query={jobQuery}
-                  onChange={setJobQuery}
-                />
-                {foundJobs.length ? (
-                  <div className="purchase-job-list">
-                    {foundJobs.map((job) => (
-                      <label key={job.id}>
-                        <span>
-                          <span className="hum-tag-id">
-                            {job.code ?? w.job}
-                          </span>{" "}
-                          {job.title}
-                        </span>
-                        <span className="sr-only">{w.jobUnits}</span>
-                        <input
-                          className="hum-input"
-                          inputMode="numeric"
-                          disabled={busy}
-                          value={work[job.id] ?? ""}
-                          onChange={(event) => {
-                            const value = event.target.value;
-                            setWork((current) => ({
-                              ...current,
-                              [job.id]: value,
-                            }));
-                          }}
-                        />
-                      </label>
-                    ))}
-                  </div>
-                ) : (
-                  <p role="status">{w.noMatches}</p>
-                )}
-              </details>
-            )}
-          {!destination && !validJobs && (
-            <p className="parts-field-error" role="alert">
-              {t("web.purchases.invalidJobUnits")}
-            </p>
-          )}
-        </div>
-        <div className="purchase-summary-side">
-          {catalogueReady &&
-          !part &&
-          !busy &&
-          !before &&
-          !destination &&
-          !coveredDraft &&
-          !shortage ? (
-            <BinFinder
-              parts={catalogue}
-              onPick={(id, bin) => {
-                choosePart(id, bin);
-                unitsField.current?.focus();
-              }}
+          {currentSuggestion && (
+            <PurchaseFacts
+              figures
+              facts={replenishmentRows(currentSuggestion).map(
+                ([label, amount]) => ({
+                  label,
+                  value: stockTargetWords.value(amount ?? null, stockUnit),
+                }),
+              )}
             />
+          )}
+          {currentSuggestion?.moreToRequest === 0 && (
+            <p>{replenishmentWords.covered()}</p>
+          )}
+          {(matchingRequest && onOpenRequest) ||
+          currentSuggestion?.jobs.length ? (
+            <div className="purchase-draft-links">
+              {matchingRequest && onOpenRequest && (
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  disabled={offline || busy}
+                  onClick={() => onOpenRequest(matchingRequest)}
+                >
+                  {replenishmentWords.matchingRequest()}
+                </button>
+              )}
+              {currentSuggestion?.jobs.map((job) => (
+                <button
+                  key={job.work_order_id}
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  disabled={offline || busy || !onOpenJob}
+                  onClick={() => onOpenJob?.(job.work_order_id)}
+                >
+                  {job.label} · {stockTargetWords.value(job.units, stockUnit)}
+                </button>
+              ))}
+            </div>
           ) : null}
-          {!before && !destination && partRow ? (
-            <div className="purchase-bin-identity">
-              <span className="hum-tag-id">{partRow.code}</span>
-              <strong>{partRow.name}</strong>
-              <small>
-                {binRow
-                  ? [binRow.storeroom_name, binRow.bin_name].join(" · ")
-                  : t("web.purchases.siteStock")}
-              </small>
-              <dl>
-                {(
-                  [
-                    [t("web.purchases.onHand"), "on_hand"],
-                    [t("web.purchases.free"), "available"],
-                    [t("web.purchases.inbound"), "on_order"],
-                  ] as const
-                ).map(([name, key]) => (
-                  <div key={key}>
-                    <dt>{name}</dt>
-                    <dd>
-                      {stockTargetWords.value(
+          <div className="purchase-draft-layout">
+            <div className="purchase-panel purchase-draft-fields">
+              {!before && (
+                <>
+                  {!coveredDraft && (
+                    <SegmentedControl
+                      aria-label={direct.lineKind}
+                      selectedKeys={[kind]}
+                      isDisabled={busy || offline}
+                      onSelectionChange={onChoice<PurchaseLineKind>(setKind)}
+                    >
+                      {purchaseLineKinds.map((value) => (
+                        <SegmentedControlItem id={value} key={value}>
+                          {direct.label(value)}
+                        </SegmentedControlItem>
+                      ))}
+                    </SegmentedControl>
+                  )}
+                  <RecordPicker
+                    label={w.part}
+                    placeholder={partsCopy.searchPlaceholder}
+                    options={catalogue}
+                    value={part || null}
+                    disabled={
+                      busy ||
+                      !catalogueReady ||
+                      suggestion !== undefined ||
+                      shortage !== undefined
+                    }
+                    onChange={choosePart}
+                  />
+                </>
+              )}
+              <div className="purchase-destination">
+                {!before &&
+                  (destination ? (
+                    <RecordPicker
+                      label={direct.workDestination}
+                      value={destinationWork || null}
+                      disabled={busy}
+                      placeholder={t("web.purchases.findWork")}
+                      options={availableJobs
+                        .filter((job) => job.code)
+                        .map((job) => ({
+                          id: job.id,
+                          code: job.code,
+                          name: job.title,
+                        }))}
+                      onChange={(id) => setDestinationWork(id ?? "")}
+                    />
+                  ) : (
+                    <label className="parts-field">
+                      {w.bin}
+                      <select
+                        className="hum-input"
+                        value={bin}
+                        disabled={
+                          busy || !placements.length || suggestion !== undefined
+                        }
+                        required
+                        onChange={(event) => setBin(event.target.value)}
+                      >
+                        <option value="">{w.bin}</option>
+                        {placements.map((item) => (
+                          <option value={item.id} key={item.id}>
+                            {item.storeroom_name} · {item.bin_name} ·{" "}
+                            {partsCopy.availableShort(
+                              item.available,
+                              stockUnit,
+                            )}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ))}
+                <label className="parts-field">
+                  {w.units}
+                  <input
+                    ref={unitsField}
+                    className="hum-input"
+                    inputMode="numeric"
+                    disabled={busy}
+                    aria-invalid={unitsError || undefined}
+                    aria-describedby={unitsError ? amountErrorId : undefined}
+                    value={shownUnits}
+                    readOnly={coveredDraft}
+                    onChange={(event) => setUnits(event.target.value)}
+                    required
+                  />
+                </label>
+                {before && (
+                  <label className="parts-field">
+                    {w.expected}
+                    <input
+                      className="hum-input"
+                      type="date"
+                      disabled={busy}
+                      value={date}
+                      onChange={(event) => setDate(event.target.value)}
+                    />
+                  </label>
+                )}
+              </div>
+              {unitsError && (
+                <p
+                  className="parts-field-error"
+                  role="alert"
+                  id={amountErrorId}
+                >
+                  {t("web.purchases.invalidUnits")}
+                </p>
+              )}
+              {partRow &&
+                !placements.length &&
+                !shortage &&
+                !destination &&
+                !before && <p role="status">{partsCopy.noBinsTitle}</p>}
+              {part && !offers && !failed && !offline && (
+                <p role="status">{w.loadingOffers}</p>
+              )}
+              {part &&
+                offers &&
+                !offers.some((option) => option.last_price !== null) && (
+                  <p role="status">{w.noOffers}</p>
+                )}
+              {before || offers?.length ? (
+                <RadioGroup
+                  label={w.vendor}
+                  aria-label={w.vendor}
+                  name={offerId}
+                  value={vendor || (before ? "current" : null)}
+                  onChange={(key) => setVendor(key === "current" ? "" : key)}
+                  isDisabled={busy}
+                  className="purchase-offers"
+                  optionsClassName="purchase-offer-list"
+                >
+                  {before ? (
+                    <RadioChoice value="current" className="purchase-offer">
+                      {({ isSelected, isFocusVisible }) => (
+                        <>
+                          <RadioDot
+                            selected={isSelected}
+                            focusVisible={isFocusVisible}
+                          />
+                          <strong>{before.vendor}</strong>
+                          <small>{t("web.purchases.currentTerms")}</small>
+                        </>
+                      )}
+                    </RadioChoice>
+                  ) : null}
+                  {offers?.map((item) => (
+                    <RadioChoice
+                      value={item.id}
+                      key={item.id}
+                      isDisabled={item.last_price === null}
+                      className="purchase-offer"
+                    >
+                      {({ isSelected, isFocusVisible }) => (
+                        <>
+                          <RadioDot
+                            selected={isSelected}
+                            focusVisible={isFocusVisible}
+                          />
+                          <span className="purchase-source">
+                            <strong>{item.vendor_name}</strong>
+                            <small>
+                              {[
+                                item.is_preferred ? w.preferred : null,
+                                item.lead_time_days !== null
+                                  ? t("web.purchases.leadDays", {
+                                      count: item.lead_time_days,
+                                    })
+                                  : null,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </small>
+                          </span>
+                          <span className="purchase-price">
+                            <strong>
+                              {item.unit_price !== null
+                                ? t("web.purchases.perUnit", {
+                                    price:
+                                      (item.unit_price_exact ? "" : "≈ ") +
+                                      item.unit_price,
+                                    currency: item.currency,
+                                    unit: stockUnit || w.units,
+                                  })
+                                : w.unknown}
+                            </strong>
+                            {item.pack_size > 1 && item.last_price !== null ? (
+                              <small>
+                                {t(
+                                  item.whole_pack_only
+                                    ? "web.purchases.wholePack"
+                                    : "web.purchases.pack",
+                                  {
+                                    size: item.pack_size,
+                                    price: item.last_price,
+                                    currency: item.currency,
+                                  },
+                                )}
+                              </small>
+                            ) : null}
+                          </span>
+                        </>
+                      )}
+                    </RadioChoice>
+                  ))}
+                </RadioGroup>
+              ) : null}
+              {!before &&
+                !destination &&
+                !coveredDraft &&
+                availableJobs.length > 0 && (
+                  <details className="purchase-link-jobs">
+                    <summary>
+                      {w.job}{" "}
+                      <span>
+                        {w.assigned} · {linkedUnits} / {quantity || 0}
+                      </span>
+                    </summary>
+                    <fieldset disabled={busy}>
+                      <RecordSearch
+                        label={t("web.purchases.findWork")}
+                        query={jobQuery}
+                        onChange={setJobQuery}
+                      />
+                      {foundJobs.length ? (
+                        <div className="purchase-job-list">
+                          {foundJobs.map((job) => (
+                            <label key={job.id}>
+                              <span>
+                                <span className="hum-tag-id">
+                                  {job.code ?? w.job}
+                                </span>{" "}
+                                {job.title}
+                              </span>
+                              <span className="sr-only">{w.jobUnits}</span>
+                              <input
+                                className="hum-input"
+                                inputMode="numeric"
+                                value={work[job.id] ?? ""}
+                                onChange={(event) => {
+                                  const value = event.target.value;
+                                  setWork((current) => ({
+                                    ...current,
+                                    [job.id]: value,
+                                  }));
+                                }}
+                              />
+                            </label>
+                          ))}
+                        </div>
+                      ) : (
+                        <p role="status">{w.noMatches}</p>
+                      )}
+                    </fieldset>
+                  </details>
+                )}
+              {!destination && !validJobs && (
+                <p className="parts-field-error" role="alert">
+                  {t("web.purchases.invalidJobUnits")}
+                </p>
+              )}
+            </div>
+            <div className="purchase-summary-side">
+              {catalogueReady &&
+              !part &&
+              !busy &&
+              !before &&
+              !destination &&
+              !coveredDraft &&
+              !shortage ? (
+                <BinFinder
+                  parts={catalogue}
+                  onPick={(id, bin) => {
+                    choosePart(id, bin);
+                    unitsField.current?.focus();
+                  }}
+                />
+              ) : null}
+              {!before && !destination && partRow ? (
+                <PurchasePanel
+                  title={
+                    <>
+                      <span className="wo-code">{partRow.code}</span> ·{" "}
+                      {partRow.name}
+                    </>
+                  }
+                >
+                  <p className="purchase-panel-body">
+                    {binRow
+                      ? [binRow.storeroom_name, binRow.bin_name].join(" · ")
+                      : t("web.purchases.siteStock")}
+                  </p>
+                  <PurchaseFacts
+                    figures
+                    facts={(
+                      [
+                        [t("web.purchases.onHand"), "on_hand"],
+                        [t("web.purchases.free"), "available"],
+                        [t("web.purchases.inbound"), "on_order"],
+                      ] as const
+                    ).map(([label, key]) => ({
+                      label,
+                      value: stockTargetWords.value(
                         (binRow ?? stockTotals(partRow))[key],
                         stockUnit,
+                      ),
+                    }))}
+                  />
+                  {verified?.projection && (
+                    <p className="purchase-panel-body">
+                      {purchaseProjectionText(
+                        verified.projection,
+                        verified.replenishment?.suggestion.maximum,
                       )}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
-          ) : null}
-          {verified?.demand && (
-            <p>
-              {w.need} · {verified.demand.needed} / {w.pending} ·{" "}
-              {verified.demand.pending} / {w.remaining} ·{" "}
-              {verified.demand.remaining}
-            </p>
-          )}
-          {verified?.projection && (
-            <p>
-              {purchaseProjectionText(
-                verified.projection,
-                verified.replenishment?.suggestion.maximum,
+                    </p>
+                  )}
+                </PurchasePanel>
+              ) : null}
+              {verified?.demand && (
+                <PurchaseFacts
+                  figures
+                  facts={[
+                    { label: w.need, value: verified.demand.needed },
+                    { label: w.pending, value: verified.demand.pending },
+                    { label: w.remaining, value: verified.demand.remaining },
+                  ]}
+                />
               )}
-            </p>
-          )}
-          {preview && (
-            <PurchaseRecordTerms
-              quote={preview}
-              approved={before?.status === "approved" ? before : null}
-            />
+              {preview && (
+                <PurchaseRecordTerms
+                  quote={preview}
+                  approved={before?.status === "approved" ? before : null}
+                />
+              )}
+            </div>
+          </div>
+          {failed && (
+            <div className="purchase-problem" role="alert">
+              <p>
+                {t(
+                  failed === "save"
+                    ? "web.purchases.changeFailed"
+                    : "web.purchases.optionsFailed",
+                )}
+              </p>
+              <TryAgain
+                disabled={busy}
+                onClick={() => {
+                  setFailed(undefined);
+                  retry((n) => n + 1);
+                }}
+              />
+            </div>
           )}
         </div>
       </div>
-      {failed && (
-        <div role="alert">
-          {w.conflict}
-          <button
-            type="button"
-            className="purchase-link"
-            onClick={() => {
-              setFailed(false);
-              retry((n) => n + 1);
-            }}
-          >
-            {w.retry}
-          </button>
-        </div>
-      )}
-      <footer className="purchase-actions purchase-line">
-        <div className="purchase-commit">
-          <strong aria-live="polite" aria-atomic="true">
-            {w.total} ·{" "}
-            {preview
-              ? `${preview.terms.total_cost} ${site.currency}`
-              : w.unknown}
-          </strong>
-          {preview &&
-            !before &&
-            !coveredDraft &&
-            preview.terms.stock_units > quantity && (
-              <div role="status" className="purchase-rounding">
-                <Icon id="part" size={16} />
-                {t("web.purchases.rounding", {
-                  ordered: preview.terms.stock_units,
-                  extra: preview.terms.stock_units - quantity,
-                })}
-              </div>
+      <PurchaseFoot
+        note={
+          <>
+            <p aria-live="polite" aria-atomic="true">
+              {w.total} ·{" "}
+              <strong>
+                {preview
+                  ? `${preview.terms.total_cost} ${site.currency}`
+                  : w.unknown}
+              </strong>
+            </p>
+            {preview &&
+              !before &&
+              !coveredDraft &&
+              preview.terms.stock_units > quantity && (
+                <p role="status">
+                  {t("web.purchases.rounding", {
+                    ordered: preview.terms.stock_units,
+                    extra: preview.terms.stock_units - quantity,
+                  })}
+                </p>
+              )}
+            {offline ? (
+              <p role="status">{replenishmentWords.offline()}</p>
+            ) : (
+              incomplete &&
+              currentSuggestion?.moreToRequest !== 0 && (
+                <p>{t("web.purchases.draftIncomplete")}</p>
+              )
             )}
-        </div>
+          </>
+        }
+      >
         <button
           type="button"
           className="hum-btn hum-btn--secondary"
@@ -876,6 +929,7 @@ export function LivePurchaseDraft({
           <button
             type="submit"
             className="hum-btn"
+            aria-busy={busy || undefined}
             disabled={
               offline ||
               busy ||
@@ -885,10 +939,11 @@ export function LivePurchaseDraft({
               (coveredDraft && !reviewed?.review_token)
             }
           >
+            {busy && <span className="hum-spinner" aria-hidden="true" />}
             {before ? w.save : w.submit}
           </button>
         )}
-      </footer>
+      </PurchaseFoot>
     </form>
   );
 }
@@ -976,7 +1031,11 @@ export function ShortagePurchaseDialog({
           ),
         })}
       />
-      {binError && <p role="alert">{w.conflict}</p>}
+      {binError && (
+        <p className="purchase-problem" role="alert">
+          {t("web.purchases.binsFailed")}
+        </p>
+      )}
       {placement && mayPlace && !offline && (
         <AddBinDialog
           siteId={site.id}

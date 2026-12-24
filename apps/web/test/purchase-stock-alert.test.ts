@@ -283,7 +283,7 @@ describe("stock alert wiring (#1121)", () => {
       ),
       "single order or request": between(live, "matches.map", "</ul>"),
       "New request": between(live, "queue && !orders", "{w.newRequest}"),
-      Combine: between(live, "picked.length > 0", "{w.combine}"),
+      Combine: between(live, "combined.length > 0", "{w.combine}"),
       "requests or orders": between(
         live,
         "onSelectionChange",
