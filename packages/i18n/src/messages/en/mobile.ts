@@ -91,6 +91,10 @@ export const mobile = {
     "No PM cycles fell due in this period, so there is no change to show.",
   "mobile.pmCompare.nothingDueBefore":
     "No PM cycles fell due in the previous period, so there is no change to show.",
+  "mobile.charts.valueSoFar": "{value} so far",
+  "mobile.charts.due": "Due",
+  "mobile.charts.rate": "Rate",
+  "mobile.charts.target": "Target {value}",
   "mobile.pms.copiedPm": "Copied from {type} defaults",
   "mobile.planning.metrics": "Week summary",
   "mobile.labour.find": "Find a person",
