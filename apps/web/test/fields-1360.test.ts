@@ -96,8 +96,9 @@ type Part = {
   ariaLabel?: string;
   parts?: readonly (Part | string)[];
 };
-/** The labels of a field that stands where `[]` does in them. */
-function labelsOf(...labels: readonly (readonly (Part | string | [])[])[]) {
+/** What a label holds: its field stands where `[]` does. */
+type Label = (Part | string | [])[];
+function labelsOf(...labels: Label[]) {
   class Page {
     nodeType = 1;
     nodeValue: string | null = null;
@@ -774,7 +775,7 @@ describe("how a field looks", () => {
 });
 
 describe("the words of a field's labels", () => {
-  const words = (...labels: Parameters<typeof labelsOf>) => {
+  const words = (...labels: Label[]) => {
     const field = labelsOf(...labels);
     return labelWords(field, field);
   };
