@@ -78,9 +78,7 @@ type SettingDraft =
 type CategoryField = "name" | "multiplier";
 
 /** The first field of a category that Save can't send, in the form's order. */
-export function wrongCategoryField(
-  setting: SettingDraft,
-): CategoryField | null {
+function wrongCategoryField(setting: SettingDraft): CategoryField | null {
   if (setting.kind === "visibility") return null;
   const name = setting.category.name.trim();
   if (name === "" || [...name].length > MAX_TIME_CATEGORY_LENGTH) return "name";
