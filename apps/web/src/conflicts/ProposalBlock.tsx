@@ -169,6 +169,16 @@ export function ProposalBlock({
     setDrafts(draftsOf(view));
   };
   useImperativeHandle(keys, () => ({ confirm, edit }));
+  // A proposal nobody can reject any more has no reject form: the line under
+  // it, which says who decided or who can, takes the form's place and focus.
+  const over = mode.kind !== "decide" && mode.kind !== "offline";
+  const lineRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (!rejecting || !over) return;
+    setRejecting(false);
+    // After the dialog has closed and tried to hand focus back.
+    requestAnimationFrame(() => lineRef.current?.focus());
+  }, [rejecting, over]);
   const editing = drafts !== null;
   useEffect(() => {
     if (!editing || rejecting) return;
@@ -477,7 +487,9 @@ export function ProposalBlock({
         )}
       </div>
 
-      <SaveProblem text={rejecting ? null : problem} />
+      <SaveProblem
+        text={(rejecting && !over) || mode.kind === "offline" ? null : problem}
+      />
       {mode.kind === "decide" ? (
         <footer className="ap-foot">
           {drafts ? (
@@ -538,15 +550,17 @@ export function ProposalBlock({
           <span>{copy.offline(offlineSince)}</span>
         </p>
       ) : (
-        <p className="ap-line" role="status">
+        <p ref={lineRef} className="ap-line" role="status" tabIndex={-1}>
           {mode.kind === "waits" ? <Icon id="lock" size={14} /> : null}
           <span>{mode.line}</span>
         </p>
       )}
-      {rejecting ? (
+      {rejecting && !over ? (
         <RejectProposalDialog
           agent={view.agent.name}
-          unsaved={problem}
+          unsaved={
+            mode.kind === "offline" ? copy.offline(offlineSince) : problem
+          }
           onClose={() => setRejecting(false)}
           onReject={onReject}
         />

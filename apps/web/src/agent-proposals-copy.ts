@@ -86,6 +86,13 @@ export const proposalsCopy = {
   rejectTooLong: t("web.agent-proposals-copy.proposalsCopy.rejectTooLong"),
   reasonCount: (count: number, max: number) => `${count} / ${max}`,
   rejectFailed: t("web.agent-proposals-copy.proposalsCopy.rejectFailed"),
+  roleRefused: t("web.agent-proposals-copy.proposalsCopy.roleRefused"),
+  gone: t("web.agent-proposals-copy.proposalsCopy.gone"),
+  lateNotSaved: (name: string, agent: string) =>
+    t("web.agent-proposals-copy.proposalsCopy.lateNotSaved", { name, agent }),
+  lateGone: (name: string, agent: string) =>
+    t("web.agent-proposals-copy.proposalsCopy.lateGone", { name, agent }),
+  notUndone: t("web.agent-proposals-copy.proposalsCopy.notUndone"),
   keepProposal: t("web.agent-proposals-copy.proposalsCopy.keepProposal"),
   rejectProposal: t("web.agent-proposals-copy.proposalsCopy.rejectProposal"),
   emptyTitle: t("web.agent-proposals-copy.proposalsCopy.emptyTitle"),
