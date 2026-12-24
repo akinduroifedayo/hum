@@ -1039,7 +1039,7 @@ function LaterRow({
           </View>
         ) : null}
         {facts.unmet ? <ReadinessPreview start={row.readiness} /> : null}
-        {facts.sync ? <RowPill pill={facts.sync} fit={large} /> : null}
+        {facts.sync ? <RowPill pill={facts.sync} /> : null}
       </View>
     </Press>
   );
@@ -1091,7 +1091,7 @@ function DoneRow({
           </HumText>
         ) : null}
       </View>
-      {facts.sync ? <RowPill pill={facts.sync} fit={large} /> : null}
+      {facts.sync ? <RowPill pill={facts.sync} /> : null}
     </Press>
   );
 }

@@ -2,11 +2,12 @@ import {
   dayIn,
   type PurchaseServiceDate,
   purchaseCopy,
+  siteToday,
   directPurchaseCopy as words,
 } from "@hum/session";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
-import { PurchaseDateField } from "./PurchaseFixtureScreen.tsx";
+import { DateField } from "../auth/DateField";
 import type { PhonePurchases } from "./purchase-order-api.ts";
 import {
   VendorButton as Button,
@@ -89,12 +90,14 @@ export function PhoneServiceVendorDate({
           )}
           {editing && (
             <>
-              <PurchaseDateField
+              <DateField
                 label={words.vendorDate}
                 value={draft}
-                change={setDraft}
+                empty={purchaseCopy.unknown}
+                today={siteToday(new Date(), zone)}
                 disabled={busy}
-                timeZone={zone}
+                onChange={setDraft}
+                onClear={() => setDraft("")}
               />
               <Button
                 disabled={busy || !draft}

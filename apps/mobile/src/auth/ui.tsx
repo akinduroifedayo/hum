@@ -2,26 +2,24 @@ import { t } from "@hum/i18n/mobile";
 import { humMarkTiles, spokenText } from "@hum/session";
 import {
   iconSize,
+  nativeFontFamilies,
   nativeMonoFallback,
-  nativeTextStyle,
+  phoneSizes,
   radius,
   spacing,
 } from "@hum/tokens";
 import {
   Children,
   createContext,
-  Fragment,
-  isValidElement,
-  type ReactElement,
   type ReactNode,
   type Ref,
-  type RefObject,
   useCallback,
   useContext,
   useRef,
   useState,
 } from "react";
 import {
+  ActivityIndicator,
   type HostInstance,
   KeyboardAvoidingView,
   ScrollView,
@@ -33,7 +31,7 @@ import {
   View,
   type ViewInstance,
 } from "react-native";
-import { segmentedLook, segmentsStack } from "../primitives.ts";
+import { choiceLook, segmentsStack } from "../primitives.ts";
 import { ActionButton } from "../shell/action-button";
 import { header as shellCopy } from "../shell/copy.ts";
 import { Screen } from "../shell/frame";
@@ -48,13 +46,17 @@ import {
 import { pinnedBar } from "../shell/pinned-bar-surface.ts";
 import { TextScaleOverride } from "../shell/textScale.ts";
 import { HumText, Press, useSegmentStack, useShell } from "../shell/ui";
+import { Notice, Panel, PanelRow } from "../work-orders/blocks";
 import { firstRun, server as serverCopy, signIn } from "./copy.ts";
 import {
+  fieldBox,
+  fieldGap,
+  fieldPadding,
   fieldWraps,
   formLook,
   inputLineHeight,
   look,
-  noteBorder,
+  noteLines,
   revealDelta,
 } from "./look.ts";
 
@@ -63,13 +65,10 @@ const useFormLook = () => formLook(useContext(FormBusy));
 
 export const BusyForm = FormBusy.Provider;
 
-/** The focused field, and its iOS group, that the form keeps in view. */
-type Focused = { field: ViewInstance; group: ViewInstance | null };
-const RevealField = createContext<(field: Focused, on: boolean) => void>(
+/** Tells the form which field, with its label and error, to keep in view. */
+const RevealField = createContext<(field: ViewInstance, on: boolean) => void>(
   () => {},
 );
-/** iOS: the inset group a field sits in, shown whole when it fits. */
-const GroupView = createContext<RefObject<ViewInstance | null> | null>(null);
 
 /** Below the status bar: room for a native navigation bar above the mark tile. */
 const markTop = spacing["3xl"] + spacing.xl;
@@ -126,52 +125,76 @@ export function PrimaryButton({
   );
 }
 
+/**
+ * An action drawn as words alone: blue, or quiet for `Back`. Every text button
+ * on the phones is this one.
+ */
 export function TextButton({
   label,
   onPress,
   align = "center",
   tone = "link",
+  icon,
+  busy = false,
   accessibilityLabel = label,
   disabled = false,
   ref,
 }: {
   label: string;
   onPress: () => void;
+  icon?: IconName;
   accessibilityLabel?: string;
   disabled?: boolean;
+  busy?: boolean;
   ref?: Ref<HostInstance>;
-  align?: "center" | "start" | "end";
+  /**
+   * `stretch` fills the width, under a filled button. `row` takes the place
+   * its row gives it, such as beside a heading.
+   */
+  align?: "center" | "start" | "end" | "stretch" | "row";
   /** `neutral` for `Back`, which leaves rather than acts. */
   tone?: "link" | "neutral";
 }) {
   const { colors, platform } = useShell();
   const form = useFormLook();
   const fg = tone === "neutral" || disabled ? colors.textMuted : colors.link;
+  const off = disabled || busy;
+  const centred = align === "center" || align === "stretch";
+  const place = {
+    center: styles.middle,
+    start: styles.start,
+    end: styles.end,
+    stretch: styles.stretch,
+    row: null,
+  }[align];
   return (
     <Press
       label={accessibilityLabel}
       ref={ref}
-      state={disabled ? { disabled: true } : undefined}
-      onPress={form.pressable && !disabled ? onPress : undefined}
+      state={off ? { disabled: true, busy } : undefined}
+      onPress={form.pressable && !off ? onPress : undefined}
       style={[
         styles.textButton,
+        centred && styles.centred,
         {
           minHeight: touchTarget[platform].size,
           opacity: form.opacity,
         },
-        align === "center"
-          ? styles.middle
-          : align === "start"
-            ? styles.start
-            : styles.end,
+        place,
       ]}
     >
+      {busy ? (
+        <ActivityIndicator size="small" color={fg} />
+      ) : icon ? (
+        <Icon name={icon} size={18} color={fg} />
+      ) : null}
       <HumText
         type="body"
         color={fg}
         style={[
+          styles.shrink,
           tone !== "neutral" && styles.medium,
-          align === "center" && styles.center,
+          centred && styles.center,
         ]}
       >
         {label}
@@ -219,15 +242,15 @@ export function AuthFrame({
   const offset = useRef(0);
   // The pinned bar and its fade float over the viewport's end.
   const clear = useRef(0);
-  const focused = useRef<Focused | null>(null);
+  const focused = useRef<ViewInstance | null>(null);
   // A focused input must stay above the pinned bar when the keyboard resizes the form.
   const reveal = useCallback(() => {
     const target = focused.current;
     const frame = viewport.current;
     if (!target || !frame) return;
-    frame.measureInWindow((_x, top, _w, height) => {
-      const fit = (y: number, h: number) => {
-        if (focused.current?.field !== target.field) return;
+    frame.measureInWindow((_x, top, _w, height) =>
+      target.measureInWindow((_fx, y, _fw, h) => {
+        if (focused.current !== target) return;
         const delta = revealDelta(
           { top, height: height - clear.current },
           { top: y, height: h },
@@ -238,19 +261,13 @@ export function AuthFrame({
             y: Math.max(0, offset.current + delta),
             animated: !reduceMotion,
           });
-      };
-      const field = () =>
-        target.field.measureInWindow((_fx, y, _fw, h) => fit(y, h));
-      if (!target.group) return field();
-      target.group.measureInWindow((_gx, y, _gw, h) =>
-        h + 2 * spacing.lg <= height - clear.current ? fit(y, h) : field(),
-      );
-    });
+      }),
+    );
   }, [reduceMotion]);
   const onFocusChange = useCallback(
-    (field: Focused, on: boolean) => {
+    (field: ViewInstance, on: boolean) => {
       if (on) focused.current = field;
-      else if (focused.current?.field === field.field) focused.current = null;
+      else if (focused.current === field) focused.current = null;
       if (on) reveal();
     },
     [reveal],
@@ -387,64 +404,34 @@ export function Note({
   action?: ReactNode;
   close?: { label: string; onPress: () => void };
 }) {
-  const { colors, scheme, platform, fontScale } = useShell();
-  const stack = close !== undefined && fontScale >= 2;
-  const fill = {
-    neutral: {
-      bg: scheme === "dark" ? colors.surfaceElevated : colors.hairline,
-      title: colors.textPrimary,
-      border: colors.hairline,
-    },
-    redline: {
-      bg: colors.redlineBg,
-      title: colors.redlineText,
-      border: noteBorder(colors.redline),
-    },
-    amber: {
-      bg: colors.amberBg,
-      title: colors.amberText,
-      border: colors.interlockBlockedBorder,
-    },
-  }[tone];
-  const mark = icon ? <Icon name={icon} size={18} color={fill.title} /> : null;
+  const { colors, platform } = useShell();
   return (
-    <View
-      accessible={action === undefined && close === undefined}
-      accessibilityLiveRegion="polite"
-      style={[
-        styles.note,
-        stack && styles.noteStack,
-        { backgroundColor: fill.bg, borderColor: fill.border },
-      ]}
-    >
-      {stack ? <View style={styles.noteTop}>{mark}</View> : mark}
-      <View style={styles.noteText}>
-        {chip ? (
-          <HumText type="meta" mono color={fill.title} style={styles.strong}>
-            {chip}
-          </HumText>
-        ) : null}
-        {title ? (
-          <HumText type="body" color={fill.title} style={styles.strong}>
-            {title}
-          </HumText>
-        ) : null}
-        <HumText type="body" color={colors.textSecondary}>
-          {body}
-        </HumText>
-        {action}
-      </View>
-      {close ? (
-        <Press
-          label={close.label}
-          onPress={close.onPress}
-          hitSlop={(touchTarget[platform].size - tipClose) / 2}
-          style={[styles.noteClose, stack && styles.noteCloseTop]}
-        >
-          <Icon name="close" size={16} color={colors.textSecondary} />
-        </Press>
-      ) : null}
-    </View>
+    <Notice
+      icon={icon}
+      color={
+        {
+          neutral: colors.textPrimary,
+          redline: colors.redlineText,
+          amber: colors.amberText,
+        }[tone]
+      }
+      chip={chip}
+      title={title}
+      body={body}
+      action={action}
+      side={
+        close ? (
+          <Press
+            label={close.label}
+            onPress={close.onPress}
+            hitSlop={(touchTarget[platform].size - tipClose) / 2}
+            style={styles.noteClose}
+          >
+            <Icon name="close" size={16} color={colors.textSecondary} />
+          </Press>
+        ) : undefined
+      }
+    />
   );
 }
 
@@ -470,7 +457,7 @@ export function StepHeader({ step }: { step: number }) {
               {
                 height: platform === "ios" ? 3 : 4,
                 backgroundColor:
-                  i <= step ? colors.focus : colors.hairlineStrong,
+                  i <= step ? colors.link : colors.hairlineStrong,
               },
             ]}
           />
@@ -481,11 +468,132 @@ export function StepHeader({ step }: { step: number }) {
 }
 
 interface FieldMessages {
-  /** Shown in redline under the field (Android) or under the group (iOS). */
+  /** Shown under the field after the alert icon. */
   error?: string;
-  /** Marks the field in redline without a message of its own. */
+  /** Marks the field as wrong without a message of its own. */
   invalid?: boolean;
   help?: string;
+}
+
+/** A field's error, after the alert icon, or its help. */
+function Message({ error, help }: FieldMessages) {
+  const { colors, type } = useShell();
+  if (!error)
+    return help ? (
+      <HumText type="meta" text={type.rowMeta} color={colors.textSecondary}>
+        {help}
+      </HumText>
+    ) : null;
+  return (
+    <View style={styles.error} accessible accessibilityLiveRegion="polite">
+      <View style={styles.errorIcon}>
+        <Icon name="alert" size={16} color={colors.redlineText} />
+      </View>
+      <HumText
+        type="meta"
+        text={type.rowMeta}
+        color={colors.redlineText}
+        style={styles.fill}
+      >
+        {error}
+      </HumText>
+    </View>
+  );
+}
+
+/** A label, the control under it, then its error or help: every field's layout. */
+export function FieldFrame({
+  ref,
+  label,
+  named = true,
+  error,
+  help,
+  highlighted = false,
+  onLayout,
+  children,
+}: Omit<FieldMessages, "invalid"> & {
+  ref?: Ref<ViewInstance>;
+  label: string;
+  /** The control says the label itself, so a screen reader skips the words above it. */
+  named?: boolean;
+  highlighted?: boolean;
+  onLayout?: () => void;
+  children: ReactNode;
+}) {
+  const { colors, type } = useShell();
+  const form = useFormLook();
+  return (
+    <View
+      ref={ref}
+      collapsable={false}
+      onLayout={onLayout}
+      style={[styles.field, { opacity: form.opacity }]}
+    >
+      <HumText
+        type="meta"
+        text={type.rowMeta}
+        color={highlighted ? colors.link : colors.textPrimary}
+        style={styles.strong}
+        accessible={!named}
+        accessibilityElementsHidden={named}
+        importantForAccessibility={named ? "no-hide-descendants" : "auto"}
+      >
+        {label}
+      </HumText>
+      {children}
+      <Message error={error} help={help} />
+    </View>
+  );
+}
+
+/** Fields one under another. */
+export function FieldGroup({ children }: { children: ReactNode }) {
+  return <View style={styles.fields}>{children}</View>;
+}
+
+/** Two short numbers in one row, one under the other at large text. */
+export function FieldPair({ children }: { children: ReactNode }) {
+  const stack = useShell().fontScale >= largeTextScale;
+  return (
+    <View style={stack ? styles.fields : styles.pair}>
+      {Children.toArray(children).map((child, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: a pair keeps its order
+        <View key={i} style={stack ? undefined : styles.fill}>
+          {child}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** A value nobody can change here: its label and the words, with no box. */
+export function PlainField({
+  label,
+  spoken = label,
+  value,
+  mono,
+  help,
+}: {
+  label: string;
+  spoken?: string;
+  value: string;
+  mono?: boolean;
+  help?: string;
+}) {
+  const { colors, type } = useShell();
+  return (
+    <FieldFrame label={label} help={help}>
+      <HumText
+        type="body-large"
+        text={type.fact}
+        mono={mono}
+        color={colors.textPrimary}
+        accessibilityLabel={spokenText(`${spoken}, ${value}`)}
+      >
+        {value}
+      </HumText>
+    </FieldFrame>
+  );
 }
 
 type FieldProps = FieldMessages &
@@ -494,159 +602,53 @@ type FieldProps = FieldMessages &
     label: string;
     /** The full name read aloud when `label` is a short one, as `Interval`. */
     spoken?: string;
-    /** iOS: a small secondary label above the value, as for `Organisation name`. */
-    stacked?: boolean;
-    /** Android: an icon before the value, as the globe on the server address. */
-    leading?: ReactNode;
+    /** What the number counts, in quiet text at the field's end, as `days`. */
+    unit?: string;
     /** Typed in mono, as every site code. */
     mono?: boolean;
     /** Wrap at every text size, on Android or on both platforms. */
     wraps?: boolean | "always";
+    /** A button at the field's end, as `Show password`. */
     trailing?: ReactNode;
     /** The selected nameplate box points to this field. */
     highlighted?: boolean;
-    /**
-     * iOS: the label, with the help under it, takes the free width and the
-     * value sits on the right, as a meter reading (#517).
-     */
-    split?: boolean;
-    /** Android: an icon inside the label, as a meter's kind (#517). */
-    labelIcon?: ReactNode;
-    /** Android: the label stays on the outline, so the placeholder shows while the field is empty. */
-    labelUp?: boolean;
   };
 
-/** A field's error, after the redline `!` icon, or its help. */
-function Message({ error, help }: FieldMessages) {
-  const { colors, platform } = useShell();
-  const type = platform === "ios" ? "body" : "meta";
-  if (!error)
-    return help ? (
-      <HumText type={type} color={colors.textSecondary}>
-        {help}
-      </HumText>
-    ) : null;
-  return (
-    <View style={styles.error} accessible accessibilityLiveRegion="polite">
-      <View style={styles.errorIcon}>
-        <Icon name="alert" size={16} color={colors.redline} />
-      </View>
-      <HumText type={type} color={colors.redlineText} style={styles.fill}>
-        {error}
-      </HumText>
-    </View>
-  );
+/** One typed value. Without `onChangeText` and not `editable`, it is a `PlainField`. */
+export function Field(props: FieldProps) {
+  if (props.editable === false && !props.onChangeText)
+    return (
+      <PlainField
+        label={props.label}
+        spoken={props.spoken}
+        value={props.value || props.placeholder || ""}
+        mono={props.mono}
+        help={props.help}
+      />
+    );
+  return <TypedField {...props} />;
 }
 
-/**
- * iOS: one inset group, rows split by hairlines, errors and help under the
- * group. Android: the fields stacked, each with its own messages.
- */
-export function FieldGroup({
-  children,
-  aside,
-}: {
-  children: ReactNode;
-  /** iOS: an action at the end of the messages under the group, as `Use Hum Cloud`. */
-  aside?: ReactNode;
-}) {
-  const { colors, platform } = useShell();
-  const wrap = useRef<ViewInstance>(null);
-  const rows = Children.toArray(children).filter(isValidElement);
-  if (platform === "android")
-    return <View style={styles.androidFields}>{rows}</View>;
-  const messages = rows
-    .map(
-      (row) => (row as ReactElement<FieldMessages & { split?: boolean }>).props,
-    )
-    .map((m) => (m.split ? { error: m.error } : m))
-    .filter((m) => m.error || m.help);
-  const invalid = messages.some((m) => m.error);
-  return (
-    <GroupView.Provider value={wrap}>
-      <View ref={wrap} collapsable={false} style={styles.groupWrap}>
-        <View
-          style={[
-            styles.group,
-            {
-              backgroundColor: colors.surface,
-              borderColor: invalid ? colors.redline : colors.controlLine,
-              borderWidth: 1,
-            },
-          ]}
-        >
-          {rows.map((row, i) => (
-            <Fragment key={row.key ?? i}>
-              {i > 0 ? (
-                <View
-                  style={[styles.divider, { backgroundColor: colors.hairline }]}
-                />
-              ) : null}
-              {row}
-            </Fragment>
-          ))}
-        </View>
-        {messages.length > 0 || aside ? (
-          <View style={styles.groupFoot}>
-            <View style={styles.groupMessages}>
-              {messages.map((m, i) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: messages follow their fields' order
-                <Message key={i} error={m.error} help={m.help} />
-              ))}
-            </View>
-            {aside ? <View style={styles.aside}>{aside}</View> : null}
-          </View>
-        ) : null}
-      </View>
-    </GroupView.Provider>
-  );
-}
-
-const lineHeightAt = (lineHeight: number | undefined, scale: number) =>
-  lineHeight === undefined ? undefined : lineHeight * scale;
-
-const inputText = (
-  platform: "ios" | "android",
-  scale: number,
-  mono: boolean | undefined,
-) => {
-  const base = nativeTextStyle(platform, "body-large");
-  return {
-    fontSize: base.fontSize * scale,
-    fontWeight: base.fontWeight,
-    fontFamily: mono ? nativeMonoFallback[platform] : base.fontFamily,
-    ...(mono && {
-      fontVariant: ["tabular-nums" as const],
-    }),
-  };
-};
-
-export function Field({
+function TypedField({
   ref,
   label,
-  spoken,
+  unit,
+  spoken = unit ? `${label}, ${unit}` : label,
   error,
   invalid,
   help,
-  stacked,
-  leading,
   mono,
   wraps,
   trailing,
   highlighted = false,
-  split = false,
-  labelIcon,
-  labelUp = false,
-  editable,
+  editable = true,
+  multiline: note = false,
   ...input
 }: FieldProps) {
-  const { colors, platform, fontScale } = useShell();
-  const outline = colors.controlLine;
+  const { colors, platform, fontScale, type } = useShell();
   const [focused, setFocused] = useState(false);
-  const red = Boolean(error) || Boolean(invalid);
   const form = useFormLook();
-  const row = useRef<ViewInstance>(null);
-  const group = useContext(GroupView);
+  const view = useRef<ViewInstance>(null);
   const reveal = useContext(RevealField);
   const wrap = fieldWraps({
     platform,
@@ -656,269 +658,176 @@ export function Field({
     wrapsOnIos: wraps === "always",
   });
   const scale = useContext(TextScaleOverride) ?? 1;
-  const common = {
-    ref,
-    editable: form.pressable && editable !== false,
-    multiline: wrap,
-    submitBehavior: wrap
-      ? (input.submitBehavior ?? "blurAndSubmit")
-      : input.submitBehavior,
-    accessibilityLabel: spokenText(spoken ?? label),
-    placeholderTextColor: colors.textMuted,
-    selectionColor: colors.focus,
-    onFocus: (e: Parameters<NonNullable<TextInputProps["onFocus"]>>[0]) => {
-      setFocused(true);
-      if (row.current)
-        reveal({ field: row.current, group: group?.current ?? null }, true);
-      input.onFocus?.(e);
-    },
-    onBlur: (e: Parameters<NonNullable<TextInputProps["onBlur"]>>[0]) => {
-      setFocused(false);
-      if (row.current) reveal({ field: row.current, group: null }, false);
-      input.onBlur?.(e);
-    },
-  };
-
-  if (input.returnKeyType === "search" && !input.secureTextEntry && !trailing) {
-    return (
-      <View
-        ref={row}
-        collapsable={false}
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          gap: spacing.sm,
-          paddingHorizontal: spacing.md,
-          minHeight: touchTarget[platform].size,
-          borderRadius: radius.md,
-          borderWidth: 1,
-          borderColor: focused ? colors.focus : colors.controlLine,
-          backgroundColor: colors.surface,
-          opacity: form.opacity,
-        }}
-      >
-        <Icon name="search" size={18} color={colors.textSecondary} />
+  const box = fieldBox(colors, platform, {
+    focused,
+    picked: highlighted,
+    wrong: Boolean(error) || Boolean(invalid),
+  });
+  const pad = fieldPadding(platform, box.borderWidth);
+  const lineHeight = inputLineHeight({ platform, wraps: wrap || note });
+  const line = type.fact.lineHeight * fontScale;
+  return (
+    <FieldFrame
+      ref={view}
+      label={label}
+      error={error}
+      help={help}
+      highlighted={highlighted}
+      onLayout={() => {
+        if (focused && view.current) reveal(view.current, true);
+      }}
+    >
+      <View style={[styles.box, box]}>
         <TextInput
           {...input}
-          {...common}
-          placeholder={input.placeholder ?? label}
-          clearButtonMode="never"
+          ref={ref}
+          editable={form.pressable && editable}
+          multiline={wrap || note}
+          submitBehavior={
+            wrap && !note
+              ? (input.submitBehavior ?? "blurAndSubmit")
+              : input.submitBehavior
+          }
+          accessibilityLabel={spokenText(spoken)}
+          placeholderTextColor={colors.textMuted}
+          selectionColor={colors.focus}
+          onFocus={(e) => {
+            setFocused(true);
+            if (view.current) reveal(view.current, true);
+            input.onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setFocused(false);
+            if (view.current) reveal(view.current, false);
+            input.onBlur?.(e);
+          }}
           style={[
-            inputText(platform, scale, mono),
-            { flex: 1, color: colors.textPrimary, paddingVertical: spacing.sm },
+            styles.input,
+            pad,
+            note && {
+              minHeight: noteLines.least * line + 2 * pad.paddingVertical,
+              maxHeight: noteLines.most * line + 2 * pad.paddingVertical,
+              textAlignVertical: "top",
+            },
+            {
+              fontSize: type.fact.fontSize * scale,
+              fontWeight: type.fact.fontWeight,
+              fontFamily: mono
+                ? nativeMonoFallback[platform]
+                : nativeFontFamilies.sans,
+              color: editable ? colors.textPrimary : colors.textSecondary,
+            },
+            (mono || unit) && { fontVariant: ["tabular-nums"] },
+            lineHeight !== undefined && { lineHeight: lineHeight * scale },
           ]}
         />
-        {input.value && input.onChangeText && common.editable ? (
-          <Press
-            label={t("mobile.option.clear")}
-            onPress={() => input.onChangeText?.("")}
-            style={{
-              minWidth: touchTarget[platform].size,
-              minHeight: touchTarget[platform].size,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Icon name="close" color={colors.textSecondary} size={17} />
-          </Press>
-        ) : null}
-      </View>
-    );
-  }
-  if (platform === "ios" && split) {
-    const stack = fontScale >= largeTextScale;
-    return (
-      <View
-        ref={row}
-        collapsable={false}
-        style={[
-          styles.iosRow,
-          stack && styles.iosRowStacked,
-          { minHeight: look.ios.row, opacity: form.opacity },
-        ]}
-      >
-        <View style={stack ? undefined : styles.fill}>
+        {unit ? (
           <HumText
             type="body-large"
-            color={highlighted ? colors.focus : colors.textPrimary}
+            text={type.fact}
+            color={colors.textSecondary}
+            accessible={false}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={[styles.unit, { paddingRight: pad.paddingHorizontal }]}
           >
-            {label}
+            {unit}
           </HumText>
-          {help ? (
-            <HumText type="meta" color={colors.textSecondary}>
-              {help}
-            </HumText>
-          ) : null}
-        </View>
-        <View style={stack ? styles.iosInputLine : styles.splitValue}>
-          <TextInput
-            {...input}
-            {...common}
-            style={[
-              styles.iosInput,
-              !stack && styles.splitInput,
-              inputText("ios", scale, mono),
-              { color: colors.textPrimary },
-            ]}
-          />
-          {trailing}
-        </View>
+        ) : null}
+        {trailing}
       </View>
-    );
-  }
+    </FieldFrame>
+  );
+}
 
-  if (platform === "ios") {
-    const stack = stacked || fontScale >= largeTextScale;
-    return (
-      <View
-        ref={row}
-        collapsable={false}
-        style={[
-          styles.iosRow,
-          stack && styles.iosRowStacked,
-          { minHeight: look.ios.row, opacity: form.opacity },
-        ]}
-      >
-        <HumText
-          type={stacked ? "meta" : "body-large"}
-          color={
-            highlighted
-              ? colors.focus
-              : stacked
-                ? colors.textSecondary
-                : colors.textPrimary
-          }
-          style={stack ? undefined : { width: look.ios.label }}
-        >
-          {label}
-        </HumText>
-        <View style={styles.iosInputLine}>
-          <TextInput
-            {...input}
-            {...common}
-            style={[
-              styles.iosInput,
-              stack && styles.iosInputStacked,
-              inputText("ios", scale, mono),
-              { color: colors.textPrimary },
-            ]}
-          />
-          {trailing}
-        </View>
-      </View>
-    );
-  }
-
-  const staticLabel = fontScale >= largeTextScale;
-  const floated =
-    labelUp || focused || Boolean(input.value) || editable === false;
-  const borderColor = red
-    ? colors.redline
-    : focused || highlighted
-      ? colors.focus
-      : outline;
+/** Finds rows in a list: a magnifier, the words, and a button that clears them. */
+export function SearchField({
+  label,
+  value,
+  onChangeText,
+  placeholder = label,
+  spellCheck = false,
+  ...input
+}: Pick<
+  TextInputProps,
+  "autoFocus" | "maxLength" | "onBlur" | "onFocus" | "placeholder"
+> & {
+  label: string;
+  value: string;
+  onChangeText: (value: string) => void;
+  /** Only where the words typed can be kept as the answer. */
+  spellCheck?: boolean;
+}) {
+  const { colors, platform, type } = useShell();
+  const [focused, setFocused] = useState(false);
+  const form = useFormLook();
+  const scale = useContext(TextScaleOverride) ?? 1;
+  const target = touchTarget[platform].size;
+  const { borderWidth, ...box } = fieldBox(colors, platform, { focused });
   return (
-    <View ref={row} collapsable={false} style={{ opacity: form.opacity }}>
-      {staticLabel ? <StaticFieldLabel label={label} /> : null}
-      <View
+    <View
+      style={[
+        styles.box,
+        box,
+        {
+          borderWidth,
+          minHeight: target,
+          paddingLeft: spacing.md - borderWidth,
+          opacity: form.opacity,
+        },
+      ]}
+    >
+      <Icon name="search" size={18} color={colors.textSecondary} />
+      <TextInput
+        {...input}
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        editable={form.pressable}
+        accessibilityLabel={spokenText(label)}
+        placeholderTextColor={colors.textMuted}
+        selectionColor={colors.focus}
+        returnKeyType="search"
+        autoCapitalize="none"
+        autoCorrect={false}
+        spellCheck={spellCheck}
+        clearButtonMode="never"
+        onFocus={(e) => {
+          setFocused(true);
+          input.onFocus?.(e);
+        }}
+        onBlur={(e) => {
+          setFocused(false);
+          input.onBlur?.(e);
+        }}
         style={[
-          styles.outlined,
+          styles.input,
           {
-            minHeight: look.android.row,
-            borderColor,
-            borderWidth: focused || highlighted || red ? 2 : 1,
-            backgroundColor: colors.surface,
-            // A trailing button's target reaches the outline; its icon keeps the inset.
-            paddingRight: trailing ? 0 : spacing.unit,
+            paddingHorizontal: spacing.sm,
+            fontSize: type.fact.fontSize * scale,
+            fontWeight: type.fact.fontWeight,
+            fontFamily: nativeFontFamilies.sans,
+            color: colors.textPrimary,
           },
         ]}
-      >
-        {leading ? <View style={styles.leading}>{leading}</View> : null}
-        <TextInput
-          {...input}
-          {...common}
-          placeholder={staticLabel || floated ? input.placeholder : undefined}
+      />
+      {value && form.pressable ? (
+        <Press
+          label={t("mobile.option.clear")}
+          onPress={() => onChangeText("")}
           style={[
-            styles.androidInput,
-            staticLabel && styles.largeFieldPadding,
-            inputText("android", scale, mono),
-            {
-              color: colors.textPrimary,
-              lineHeight: lineHeightAt(
-                inputLineHeight({ platform, wraps: wrap }),
-                scale,
-              ),
-            },
+            styles.clear,
+            { width: target, height: target, margin: -borderWidth },
           ]}
-        />
-        {trailing}
-        {staticLabel ? null : (
-          <View
-            pointerEvents="none"
-            style={[
-              styles.floatLabel,
-              floated
-                ? styles.floatLabelUp
-                : [styles.floatLabelIn, leading ? styles.afterLeading : null],
-            ]}
-          >
-            {floated ? <Notch /> : null}
-            <View style={styles.labelLine}>
-              {labelIcon}
-              <HumText
-                type={floated ? "meta" : "body-large"}
-                color={
-                  red
-                    ? colors.redlineText
-                    : focused
-                      ? colors.focus
-                      : colors.textSecondary
-                }
-              >
-                {label}
-              </HumText>
-            </View>
-          </View>
-        )}
-      </View>
-      {error || help ? (
-        <View style={styles.androidMessage}>
-          <Message error={error} help={help} />
-        </View>
+        >
+          <Icon name="close" color={colors.textSecondary} size={18} />
+        </Press>
       ) : null}
     </View>
   );
 }
 
-function StaticFieldLabel({ label }: { label: string }) {
-  const { colors } = useShell();
-  return (
-    <HumText
-      type="body"
-      color={colors.textSecondary}
-      importantForAccessibility="no"
-      style={styles.staticFieldLabel}
-    >
-      {label}
-    </HumText>
-  );
-}
-
-/** Behind a floating label on the outline: the screen above the line, the field below it. */
-function Notch() {
-  const { colors } = useShell();
-  const background = useBackground();
-  return (
-    <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
-      <View style={[styles.notchField, { backgroundColor: colors.surface }]} />
-    </View>
-  );
-}
-
-/**
- * A row that opens a list: iOS chevron row, Android exposed dropdown.
- * `stacked`: on iOS, the label above the value, as in a group of stacked fields.
- */
+/** A field that opens a list. */
 export function ChoiceField({
   ref,
   label,
@@ -926,142 +835,61 @@ export function ChoiceField({
   error,
   help,
   highlighted = false,
-  stacked = false,
   onPress,
-}: FieldMessages & {
+}: Omit<FieldMessages, "invalid"> & {
   /** The row itself, to move a screen reader's focus to. */
   ref?: Ref<HostInstance>;
   label: string;
   value: string;
-  stacked?: boolean;
   highlighted?: boolean;
   onPress: () => void;
 }) {
-  const { colors, platform, fontScale } = useShell();
+  const { colors, platform, type } = useShell();
   const form = useFormLook();
-  const press = form.pressable ? onPress : undefined;
-  if (platform === "ios" && stacked)
-    return (
-      <Press
-        ref={ref}
-        label={`${label}, ${value}`}
-        onPress={press}
-        style={[
-          styles.iosRow,
-          { minHeight: look.ios.row, opacity: form.opacity },
-        ]}
-      >
-        <View style={[styles.fill, styles.stackedChoice]}>
-          <HumText type="meta" color={colors.textSecondary}>
-            {label}
-          </HumText>
-          <HumText type="body-large" color={colors.textPrimary}>
-            {value}
-          </HumText>
-        </View>
-        <Icon
-          name="chevron-up-down"
-          size={iconSize.small}
-          color={colors.textSecondary}
-        />
-      </Press>
-    );
-  if (platform === "ios") {
-    const stack = fontScale >= largeTextScale;
-    return (
-      <Press
-        ref={ref}
-        label={`${label}, ${value}`}
-        onPress={press}
-        style={[
-          styles.iosRow,
-          stack && styles.iosRowStacked,
-          { minHeight: look.ios.row, opacity: form.opacity },
-        ]}
-      >
-        <HumText
-          type="body-large"
-          color={
-            error
-              ? colors.redlineText
-              : highlighted
-                ? colors.focus
-                : colors.textPrimary
-          }
-          style={stack ? undefined : styles.fill}
-        >
-          {label}
-        </HumText>
-        <View style={styles.choiceValue}>
-          <HumText
-            type="body-large"
-            color={colors.textSecondary}
-            style={styles.shrink}
-          >
-            {value}
-          </HumText>
-          <Icon name="chevron-right" size={14} color={colors.textMuted} />
-        </View>
-      </Press>
-    );
-  }
-  const staticLabel = fontScale >= largeTextScale;
+  const box = fieldBox(colors, platform, {
+    picked: highlighted,
+    wrong: Boolean(error),
+  });
   return (
-    <View style={{ opacity: form.opacity }}>
-      {staticLabel ? <StaticFieldLabel label={label} /> : null}
+    <FieldFrame
+      label={label}
+      error={error}
+      help={help}
+      highlighted={highlighted}
+    >
       <Press
         ref={ref}
         label={`${label}, ${value}`}
-        onPress={press}
+        onPress={form.pressable ? onPress : undefined}
         style={[
-          styles.outlined,
-          styles.dropdown,
-          staticLabel && styles.largeFieldPadding,
-          {
-            minHeight: look.android.row,
-            borderColor: error
-              ? colors.redline
-              : highlighted
-                ? colors.focus
-                : colors.controlLine,
-            borderWidth: error || highlighted ? 2 : 1,
-            backgroundColor: colors.surface,
-          },
+          styles.box,
+          box,
+          fieldPadding(platform, box.borderWidth),
+          styles.choice,
         ]}
       >
         <HumText
           type="body-large"
+          text={type.fact}
           color={colors.textPrimary}
           style={styles.fill}
         >
           {value}
         </HumText>
-        <Icon name="chevron-down" size={18} color={colors.textSecondary} />
-        {staticLabel ? null : (
-          <View
-            pointerEvents="none"
-            style={[styles.floatLabel, styles.floatLabelUp]}
-          >
-            <Notch />
-            <HumText
-              type="meta"
-              color={error ? colors.redlineText : colors.textSecondary}
-            >
-              {label}
-            </HumText>
-          </View>
-        )}
+        <Icon
+          name="chevron-down"
+          size={iconSize.standard}
+          color={colors.textSecondary}
+        />
       </Press>
-      {error || help ? (
-        <View style={styles.androidMessage}>
-          <Message error={error} help={help} />
-        </View>
-      ) : null}
-    </View>
+    </FieldFrame>
   );
 }
 
-/** A label, then segments such as `US | Metric`, then help. The look is `segmentedLook`'s. */
+/**
+ * One of two or three short words, such as `US | Metric`: a row of equal
+ * buttons. A word that can't fit its button stacks them, never splits (#803).
+ */
 export function SegmentedField<T extends string>({
   label,
   choices,
@@ -1069,54 +897,37 @@ export function SegmentedField<T extends string>({
   onChange,
   error,
   help,
-}: FieldMessages & {
+}: Omit<FieldMessages, "invalid"> & {
   label: string;
   choices: readonly { value: T; label: string }[];
-  value: T;
+  /** `null` until one is chosen. */
+  value: T | null;
   onChange: (value: T) => void;
 }) {
-  const { colors, platform, scheme } = useShell();
-  const seg = segmentedLook(colors, scheme, platform);
-  const ios = platform === "ios";
+  const { colors, type } = useShell();
   const form = useFormLook();
   const fit = useSegmentStack({
     labels: choices.map((choice) => choice.label),
     type: "body-large",
+    text: type.fact,
     style: styles.strong,
     stacks: (track, widest) =>
       segmentsStack({
         track,
         widest,
         count: choices.length,
-        look: seg,
+        look: { padding: 0 },
+        gap: spacing.sm,
         padX: spacing.md,
       }),
   });
-  // #803: a word that can't fit its segment stacks the list, never splits.
-  const stacked = fit.stacked;
   return (
-    <View style={[styles.segmentedField, { opacity: form.opacity }]}>
-      <HumText
-        type={ios ? "body" : "meta"}
-        color={colors.textSecondary}
-        style={ios ? styles.segmentedLabelIos : styles.segmentedLabelAndroid}
-      >
-        {label}
-      </HumText>
+    <FieldFrame label={label} named={false} error={error} help={help}>
       <View
         accessibilityRole="radiogroup"
         accessibilityLabel={spokenText(label)}
         onLayout={fit.onTrackLayout}
-        style={[
-          styles.track,
-          stacked && styles.trackStacked,
-          {
-            minHeight: seg.minHeight,
-            padding: seg.padding,
-            borderRadius: seg.borderRadius,
-            backgroundColor: seg.trackColor,
-          },
-        ]}
+        style={[styles.equal, fit.stacked && styles.equalStacked]}
       >
         {choices.map((choice) => {
           const chosen = choice.value === value;
@@ -1130,25 +941,16 @@ export function SegmentedField<T extends string>({
                 form.pressable ? () => onChange(choice.value) : undefined
               }
               style={[
-                styles.segment,
-                stacked && [
-                  styles.segmentStacked,
-                  { minHeight: seg.minHeight },
-                ],
-                {
-                  borderRadius: seg.segmentRadius,
-                  backgroundColor: chosen ? seg.chosenColor : undefined,
-                },
+                styles.equalButton,
+                !fit.stacked && styles.fill,
+                choiceLook(colors, chosen, { x: spacing.md, y: spacing.sm }),
               ]}
             >
               <HumText
                 type="body-large"
-                color={chosen ? colors.textPrimary : colors.textSecondary}
-                style={[
-                  styles.segmentText,
-                  stacked && styles.segmentTextStacked,
-                  ios && chosen ? styles.strong : styles.medium,
-                ]}
+                text={type.fact}
+                color={chosen ? colors.link : colors.textPrimary}
+                style={[styles.center, chosen ? styles.strong : styles.medium]}
               >
                 {choice.label}
               </HumText>
@@ -1157,14 +959,11 @@ export function SegmentedField<T extends string>({
         })}
         {fit.measure}
       </View>
-      <View style={ios ? styles.groupFoot : styles.androidMessage}>
-        <Message error={error} help={help} />
-      </View>
-    </View>
+    </FieldFrame>
   );
 }
 
-/** `Server · Hum Cloud · Change`: iOS a group row, Android a tonal row with a globe. */
+/** `Server`, `Hum Cloud`, `Change`: one row in a card of its own. */
 export function ServerRow({
   name,
   onChange,
@@ -1172,60 +971,44 @@ export function ServerRow({
   name: string;
   onChange: () => void;
 }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors, platform, type, fontScale } = useShell();
   const form = useFormLook();
-  const press = form.pressable ? onChange : undefined;
-  const change = (
-    <HumText type="body" color={colors.textPrimary} style={styles.medium}>
-      {serverCopy.change}
-    </HumText>
-  );
-  if (platform === "ios")
-    return (
-      <Press
-        label={serverCopy.spokenRow(name)}
-        onPress={press}
-        style={[
-          styles.iosRow,
-          { minHeight: look.ios.row, opacity: form.opacity },
-        ]}
-      >
-        <HumText
-          type="body-large"
-          color={colors.textPrimary}
-          style={{ width: look.ios.label }}
-        >
-          {serverCopy.label}
-        </HumText>
-        <HumText
-          type="body-large"
-          color={colors.textSecondary}
-          style={styles.fill}
-        >
-          {name}
-        </HumText>
-        {change}
-      </Press>
-    );
   return (
-    <Press
-      label={serverCopy.spokenRow(name)}
-      onPress={press}
-      style={[
-        styles.tonalRow,
-        {
-          backgroundColor:
-            scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle,
-          opacity: form.opacity,
-        },
-      ]}
-    >
-      <Icon name="globe" size={20} color={colors.textSecondary} />
-      <HumText type="body" color={colors.textSecondary} style={styles.fill}>
-        {serverCopy.androidRow(name)}
-      </HumText>
-      {change}
-    </Press>
+    <Panel style={{ opacity: form.opacity }}>
+      <PanelRow
+        label={serverCopy.spokenRow(name)}
+        onPress={form.pressable ? onChange : undefined}
+        style={{ minHeight: touchTarget[platform].size }}
+      >
+        <View
+          style={[styles.fill, fontScale < largeTextScale && styles.server]}
+        >
+          <HumText
+            type="body-large"
+            text={type.fact}
+            color={colors.textPrimary}
+          >
+            {serverCopy.label}
+          </HumText>
+          <HumText
+            type="body-large"
+            text={type.fact}
+            color={colors.textSecondary}
+            style={styles.shrink}
+          >
+            {name}
+          </HumText>
+        </View>
+        <HumText
+          type="body-large"
+          text={type.fact}
+          color={colors.link}
+          style={styles.strong}
+        >
+          {serverCopy.change}
+        </HumText>
+      </PanelRow>
+    </Panel>
   );
 }
 
@@ -1258,141 +1041,52 @@ export function EyeButton({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  shrink: { flexShrink: 1, textAlign: "right" },
+  shrink: { flexShrink: 1 },
   center: { textAlign: "center" },
   /** Laid out as one line of text; the touch target reaches into the gaps around it. */
   middle: { alignSelf: "center", marginVertical: -spacing.md },
   start: { alignSelf: "flex-start", marginLeft: -spacing.sm },
   end: { alignSelf: "flex-end", marginRight: -spacing.sm },
+  stretch: { alignSelf: "stretch" },
   strong: { fontWeight: "600" },
   medium: { fontWeight: "500" },
   scroll: { paddingBottom: spacing["2xl"], gap: spacing.md },
   titleBlock: { gap: spacing.sm },
   bar: { gap: spacing.md },
   textButton: {
-    justifyContent: "center",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.unit,
     paddingHorizontal: spacing.sm,
   },
-  note: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: spacing.md,
-    padding: spacing.lg,
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  noteText: { flex: 1, gap: spacing.unit },
-  noteStack: { flexDirection: "column", alignItems: "stretch" },
-  noteTop: { minHeight: tipClose },
+  centred: { justifyContent: "center" },
   noteClose: {
+    alignSelf: "flex-start",
     width: tipClose,
     height: tipClose,
     alignItems: "center",
     justifyContent: "center",
   },
-  noteCloseTop: {
-    position: "absolute",
-    top: spacing.lg,
-    right: spacing.lg,
-  },
   steps: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   bars: { flex: 1, flexDirection: "row", gap: spacing.unit + 2 },
   bar3: { flex: 1, borderRadius: radius.pill },
-  groupWrap: { gap: spacing.sm },
-  group: { borderRadius: radius.sheet, overflow: "hidden" },
-  divider: { height: StyleSheet.hairlineWidth, marginLeft: spacing.lg },
-  groupFoot: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: spacing.md,
-    paddingLeft: spacing.lg,
-  },
-  groupMessages: { flex: 1, gap: spacing.sm },
-  aside: { marginTop: -spacing.md },
+  field: { gap: fieldGap },
+  fields: { gap: spacing.lg },
+  pair: { flexDirection: "row", alignItems: "flex-start", gap: spacing.md },
   error: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm },
-  errorIcon: { paddingTop: 2 },
-  iosRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-  },
-  stackedChoice: { gap: spacing.unit / 2 },
-  iosRowStacked: { flexDirection: "column", alignItems: "stretch", gap: 2 },
-  iosInputLine: { flex: 1, flexDirection: "row", alignItems: "center" },
-  iosInput: { flex: 1, minWidth: 0, paddingVertical: spacing.sm },
-  iosInputStacked: { paddingTop: 0 },
-  splitValue: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.unit,
-    flexShrink: 0,
-    maxWidth: "50%",
-  },
-  splitInput: { flex: 0, minWidth: 64, textAlign: "right" },
-  labelLine: { flexDirection: "row", alignItems: "center", gap: spacing.unit },
-  choiceValue: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    flexShrink: 1,
-  },
-  androidFields: { gap: spacing.lg },
-  outlined: {
-    flexDirection: "row",
-    alignItems: "center",
-    borderRadius: radius.xs,
-    paddingLeft: spacing.lg,
-    paddingRight: spacing.unit,
-  },
-  dropdown: { paddingRight: spacing.md, gap: spacing.sm },
-  androidInput: { flex: 1, minWidth: 0, paddingVertical: spacing.md },
-  largeFieldPadding: { paddingVertical: spacing.lg },
-  staticFieldLabel: { marginBottom: spacing.unit },
-  // Lies on the ground: side by side, the outline showed through the seam.
-  notchField: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: "50%",
-  },
-  floatLabel: { position: "absolute", left: spacing.md - 2 },
-  floatLabelUp: { top: -9, paddingHorizontal: spacing.unit },
-  floatLabelIn: { top: 0, bottom: 0, justifyContent: "center", paddingLeft: 2 },
-  leading: { marginRight: spacing.sm },
-  afterLeading: { paddingLeft: spacing["3xl"] + 2 },
-  androidMessage: { paddingHorizontal: spacing.lg, paddingTop: spacing.unit },
-  segmentedField: { gap: spacing.sm, marginTop: spacing.sm },
-  segmentedLabelIos: { paddingLeft: spacing.lg },
-  segmentedLabelAndroid: { paddingLeft: spacing.unit },
-  track: { flexDirection: "row", overflow: "hidden" },
-  segment: {
-    flex: 1,
-    flexDirection: "row",
+  errorIcon: { paddingTop: 1 },
+  box: { flexDirection: "row", alignItems: "center" },
+  input: { flex: 1, minWidth: 0, alignSelf: "stretch" },
+  unit: { flexShrink: 1, maxWidth: "50%", fontVariant: ["tabular-nums"] },
+  clear: { alignItems: "center", justifyContent: "center" },
+  choice: { gap: spacing.sm },
+  equal: { flexDirection: "row", gap: spacing.sm },
+  equalStacked: { flexDirection: "column" },
+  equalButton: {
+    minHeight: phoneSizes.check.buttonHeight,
     alignItems: "center",
     justifyContent: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.unit,
   },
-  segmentText: { flexShrink: 1, textAlign: "center" },
-  trackStacked: { flexDirection: "column" },
-  segmentStacked: {
-    flex: 0,
-    justifyContent: "flex-start",
-    paddingHorizontal: spacing.md,
-  },
-  segmentTextStacked: { textAlign: "auto" },
-  tonalRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    minHeight: 48,
-    paddingLeft: spacing.md,
-    paddingRight: spacing.lg,
-    borderRadius: radius.md,
-  },
+  server: { flexDirection: "row", gap: spacing.md },
   eye: { alignItems: "center", justifyContent: "center", alignSelf: "stretch" },
 });

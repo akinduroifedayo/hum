@@ -15,6 +15,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { AssetPicture } from "../assets/picture";
 import type { Pill } from "../locations/view.ts";
 import { dottedText } from "../primitives.ts";
 import { Icon } from "../shell/icons";
@@ -26,7 +27,7 @@ import {
 } from "../shell/layout.ts";
 import { toneColors } from "../shell/parts";
 import { HumText, LargeTitle, Press, useShell } from "../shell/ui";
-import { MachineTile, Panel, PanelRow, StatusLine } from "./blocks";
+import { Panel, PanelRow, StatusLine } from "./blocks";
 import {
   checklistCopy,
   recordPageCopy as recordCopy,
@@ -158,7 +159,8 @@ export function MachinePanel({
       fill="focus"
       style={large ? styles.machineTall : styles.machine}
     >
-      <MachineTile
+      <AssetPicture
+        slot="header"
         assetId={asset.id}
         name={asset.name}
         mainPhoto={asset.main_photo}

@@ -183,7 +183,6 @@ export function FirstRunScreen({
         <FieldGroup>
           <Field
             label={firstRun.organisation}
-            stacked
             value={form.organisation}
             placeholder={firstRun.organisationPlaceholder}
             onChangeText={set("organisation", "organisation.name")}

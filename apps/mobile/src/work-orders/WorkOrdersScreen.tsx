@@ -113,11 +113,9 @@ import {
   Modal,
   ScrollView,
   type ScrollViewInstance,
-  type StyleProp,
   StyleSheet,
   useWindowDimensions,
   View,
-  type ViewStyle,
 } from "react-native";
 import {
   type ProvenanceText,
@@ -165,13 +163,13 @@ import {
 import { PurchaseOrderLink } from "../parts/PurchaseOrderLink.tsx";
 import type { PhonePurchases } from "../parts/purchase-order-api.ts";
 import { GuestEndDate } from "../people/GuestEndDate";
-import { OutlineButton } from "../people/ui";
 import { pmCopy } from "../pms/copy.ts";
 import { orderProvenance } from "../pms/meter-page.ts";
 import { routeCopy } from "../pms/route-copy.ts";
 import { orderFlag } from "../pms/state-controls.ts";
 import { dottedText } from "../primitives.ts";
 import { RequestPhotos } from "../requests/RequestPhotos";
+import { ActionButton } from "../shell/action-button";
 import { useBack } from "../shell/back-handler.ts";
 import { ActivityLink, BarPrimary, PinnedAction } from "../shell/bar-actions";
 import { useBottomInset, useTopInset } from "../shell/frame";
@@ -568,15 +566,9 @@ export type WorkOrderOpen =
 const placeIn = (data: PhoneWorkOrders, w: WorkOrderNode) =>
   placeOf(w, data.assets, data.places);
 
-function SyncTag({
-  order,
-  style,
-}: {
-  order: WorkOrderNode;
-  style?: StyleProp<ViewStyle>;
-}) {
+function SyncTag({ order }: { order: WorkOrderNode }) {
   const pill = workOrderPill(order.sync, order.media);
-  return pill ? <RowPill pill={pill} style={style} /> : null;
+  return pill ? <RowPill pill={pill} /> : null;
 }
 
 function useQueueChoice() {
@@ -4604,7 +4596,7 @@ export function AssetWorkSection({
               {words.quoted(reason)}
             </HumText>
           ) : null}
-          <SyncTag order={w} style={styles.syncLine} />
+          <SyncTag order={w} />
         </Press>
       );
     });
@@ -4930,7 +4922,8 @@ function GuestInvitePanel({
           {/* With mail on Hum sends the invite, so the link is a backup: the
               outline (Ink, #759). Both open the Share sheet (DESIGN.md L470). */}
           {emailing ? (
-            <OutlineButton
+            <ActionButton
+              tone="secondary"
               label={shared ? words.guestInviteShared : words.copyGuestInvite}
               icon="share"
               onPress={() => void invite.share(url).then(setShared)}
@@ -5157,7 +5150,6 @@ const styles = StyleSheet.create({
     gap: 6,
     maxWidth: "100%",
   },
-  syncLine: { alignSelf: "flex-start", marginTop: spacing.unit },
   warning: {
     flexDirection: "row",
     alignItems: "center",

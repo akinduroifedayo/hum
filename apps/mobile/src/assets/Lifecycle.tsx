@@ -24,15 +24,10 @@ import {
 import { nativeTextStyle, radius, spacing } from "@hum/tokens";
 import { useMemo, useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
-import {
-  FormSheet,
-  InfoRow,
-  Section,
-  Tag,
-  WideButton,
-} from "../asset-types/ui";
+import { FormSheet, InfoRow, Section, Tag } from "../asset-types/ui";
 import { Field, FieldGroup, Note } from "../auth/ui";
 import type { LocationNode } from "../locations/store.ts";
+import { ActionButton } from "../shell/action-button";
 import { Icon } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
@@ -142,7 +137,7 @@ export function StateSheet({
       title={words.stateTitle}
       confirm={android ? undefined : confirm}
       bottom={android}
-      footer={android ? <WideButton {...confirm} /> : undefined}
+      footer={android ? <ActionButton {...confirm} /> : undefined}
       onClose={onClose}
     >
       {android ? (
@@ -199,7 +194,6 @@ export function StateSheet({
           onChangeText={setReason}
           help={words.reasonHelp}
           error={reasonProblem ? reasonText[reasonProblem] : undefined}
-          stacked
           wraps
         />
       </FieldGroup>
@@ -265,7 +259,7 @@ export function MoveSheet({
               </HumText>
             </>
           ) : null}
-          <WideButton
+          <ActionButton
             label={words.moveHere}
             disabled={!choice || choice.here}
             onPress={move}
@@ -470,7 +464,6 @@ export function RetireSheet({
           value={reason}
           onChangeText={setReason}
           error={tried && reasonProblem ? reasonText[reasonProblem] : undefined}
-          stacked
           wraps
         />
       </FieldGroup>
@@ -555,7 +548,6 @@ export function RestoreSheet({
           onChangeText={setReason}
           editable={!parentRetired}
           error={tried && reasonProblem ? reasonText[reasonProblem] : undefined}
-          stacked
           wraps
         />
       </FieldGroup>

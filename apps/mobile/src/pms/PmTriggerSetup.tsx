@@ -13,9 +13,8 @@ import { OptionSheet, SecondaryAction } from "../asset-types/ui";
 import { ChoiceField, Field, FieldGroup, Footnote, Note } from "../auth/ui";
 import type { MeterAsset, MetersContext } from "../meters/context.ts";
 import type { PhoneMeterActions } from "../meters/data.ts";
-import { MeterForm, Unit } from "../meters/MeterSheets";
-import { Icon } from "../shell/icons";
-import { Radio } from "../shell/SiteSheet";
+import { MeterForm } from "../meters/MeterSheets";
+import { ChosenMark } from "../shell/SiteSheet";
 import { LoadFailedNote, SkeletonBars } from "../shell/states";
 import { HumText, Press, useShell } from "../shell/ui";
 import { pmCopy } from "./copy.ts";
@@ -143,7 +142,7 @@ function TriggerCards({
               },
             ]}
           >
-            {ios ? null : <Radio chosen={chosen} />}
+            {ios ? null : <ChosenMark chosen={chosen} />}
             <View style={styles.fill}>
               <HumText type="body-large" color={colors.textPrimary}>
                 {label}
@@ -152,9 +151,7 @@ function TriggerCards({
                 {help}
               </HumText>
             </View>
-            {ios && chosen ? (
-              <Icon name="check" size={20} color={colors.textPrimary} />
-            ) : null}
+            {ios ? <ChosenMark chosen={chosen} /> : null}
           </Press>
         );
       })}
@@ -254,7 +251,7 @@ function MeterFields({
 }) {
   const [picking, setPicking] = useState(false);
   const meterLabel = sessionText("session.pm-meter.meter");
-  const unit = block.unit ? <Unit unit={block.unit} /> : undefined;
+  const unit = block.unit || undefined;
   return (
     <View style={styles.block}>
       <FieldGroup>
@@ -279,7 +276,7 @@ function MeterFields({
           help={sessionText("session.pm-meter.intervalHelp")}
           keyboardType="decimal-pad"
           mono
-          trailing={unit}
+          unit={unit}
         />
       </FieldGroup>
       <FieldGroup>
@@ -293,7 +290,7 @@ function MeterFields({
           help={block.startHelp ?? undefined}
           keyboardType="decimal-pad"
           mono
-          trailing={unit}
+          unit={unit}
         />
       </FieldGroup>
       <FieldGroup>
@@ -309,7 +306,7 @@ function MeterFields({
           keyboardType="number-pad"
           mono
           // i18n-ignore: the percent sign as a unit
-          trailing={<Unit unit="%" />}
+          unit="%"
         />
       </FieldGroup>
       {block.readout ? <Readout text={block.readout} /> : null}

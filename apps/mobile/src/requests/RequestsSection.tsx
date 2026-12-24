@@ -20,7 +20,7 @@ import { radius, spacing } from "@hum/tokens";
 import { type ReactNode, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { triageCopy } from "../agent-proposals/copy.ts";
-import { InfoRow, Section, WideButton } from "../asset-types/ui";
+import { InfoRow, Section } from "../asset-types/ui";
 import { AssetPicture } from "../assets/picture";
 import { timeText } from "../audit/model.ts";
 import {
@@ -30,8 +30,10 @@ import {
   useRecordActivity,
 } from "../audit/ui";
 import { newDeviceId } from "../auth/device-id.ts";
+import { TextButton } from "../auth/ui";
 import { RowPill } from "../locations/LocationRow";
 import { stateTag } from "../locations/view.ts";
+import { ActionButton } from "../shell/action-button";
 import { Icon } from "../shell/icons";
 import { screenMargin } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
@@ -304,8 +306,8 @@ export function RequestSheet({
   if (showActivity)
     return (
       <View style={styles.sheet}>
-        <WideButton
-          tone="text"
+        <TextButton
+          align="stretch"
           label={t("mobile.comments.details")}
           onPress={() => setShowActivity(false)}
         />
@@ -362,8 +364,8 @@ export function RequestSheet({
       {queued ? null : agent}
 
       {activity.thread ? (
-        <WideButton
-          tone="text"
+        <TextButton
+          align="stretch"
           label={activityTabLabel(activity)}
           onPress={() => setShowActivity(true)}
         />
@@ -415,8 +417,8 @@ export function RequestSheet({
             {words.queued[queued.decision.kind]}
           </HumText>
           {mayTakeBack(queued) ? (
-            <WideButton
-              tone="text"
+            <TextButton
+              align="stretch"
               label={words.takeBack}
               onPress={() => {
                 requests.takeBack(queued.change_id);
@@ -427,14 +429,14 @@ export function RequestSheet({
         </View>
       ) : panel === null ? (
         <View style={styles.stack}>
-          <WideButton label={words.approve} onPress={() => open("approve")} />
-          <WideButton
-            tone="text"
+          <ActionButton label={words.approve} onPress={() => open("approve")} />
+          <TextButton
+            align="stretch"
             label={words.merge}
             onPress={() => open("merge")}
           />
-          <WideButton
-            tone="text"
+          <TextButton
+            align="stretch"
             label={words.reject}
             onPress={() => open("reject")}
           />
@@ -477,7 +479,7 @@ export function RequestSheet({
           <HumText type="meta" color={colors.textMuted}>
             {words.startsApproved}
           </HumText>
-          <WideButton
+          <ActionButton
             label={words.approveAndCreate}
             onPress={() => {
               setTried(true);
@@ -491,8 +493,8 @@ export function RequestSheet({
               });
             }}
           />
-          <WideButton
-            tone="text"
+          <TextButton
+            align="stretch"
             label={words.cancel}
             onPress={() => open(null)}
           />
@@ -562,7 +564,7 @@ export function RequestSheet({
               ) : null}
             </Press>
           ) : null}
-          <WideButton
+          <ActionButton
             label={
               picked
                 ? words.mergeInto(
@@ -584,8 +586,8 @@ export function RequestSheet({
               });
             }}
           />
-          <WideButton
-            tone="text"
+          <TextButton
+            align="stretch"
             label={words.cancel}
             onPress={() => open(null)}
           />
@@ -617,7 +619,7 @@ export function RequestSheet({
               </Press>
             ))}
           </View>
-          <WideButton
+          <ActionButton
             label={words.rejectRequest}
             onPress={() => {
               setTried(true);
@@ -625,8 +627,8 @@ export function RequestSheet({
               decide({ kind: "reject", reason });
             }}
           />
-          <WideButton
-            tone="text"
+          <TextButton
+            align="stretch"
             label={words.cancel}
             onPress={() => open(null)}
           />

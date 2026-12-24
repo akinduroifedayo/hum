@@ -16,8 +16,10 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { OptionSheet, WideButton } from "../asset-types/ui";
+import { OptionSheet } from "../asset-types/ui";
+import { TextButton } from "../auth/ui";
 import { ScanScreen } from "../labels/ScanScreen";
+import { ActionButton } from "../shell/action-button";
 import { Icon } from "../shell/icons";
 import { HumText, Press, useShell } from "../shell/ui";
 import {
@@ -298,15 +300,15 @@ export function Transfers(
         <Button onPress={() => void model.load()}>{w.retry}</Button>
       ) : null}
       {s.primary || s.retry ? (
-        <WideButton
+        <ActionButton
           label={s.saving ? w.saving : s.retry ? w.retry : s.primary}
           busy={s.saving}
           disabled={s.retry ? s.saving : !s.valid}
           onPress={() => void model.submit()}
         />
       ) : null}
-      <WideButton
-        tone="text"
+      <TextButton
+        align="stretch"
         disabled={s.saving}
         onPress={close}
         label={w.cancel}

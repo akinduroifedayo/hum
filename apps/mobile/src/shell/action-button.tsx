@@ -22,6 +22,7 @@ export function ActionButton({
   tone = "primary",
   size = "bar",
   icon,
+  iconOnly = false,
   leading,
   locked = false,
   disabled = false,
@@ -32,10 +33,13 @@ export function ActionButton({
 }: {
   label: string;
   spoken?: string;
-  tone?: "primary" | "secondary" | "destructive";
+  /** `danger` is outlined, with its words in red. */
+  tone?: "primary" | "secondary" | "danger" | "destructive";
   /** `bar` is 56 high for a screen's main action, `list` 48 for one inside it. */
   size?: "bar" | "list";
   icon?: IconName;
+  /** A square with its icon. The label is only spoken. */
+  iconOnly?: boolean;
   /** Drawn in place of `icon`. */
   leading?: ReactNode;
   /** Something holds it: grey with a lock. It still opens why when `onPress` is set. */
@@ -58,6 +62,7 @@ export function ActionButton({
     : buttonLook(colors, scheme, tone, "default", motion);
   const bar = size === "bar";
   const { barButton, check } = phoneSizes;
+  const minHeight = bar ? barButton.height : check.buttonHeight;
   const mark = locked ? "lock" : icon;
   const oneLine = capped && platform === "ios";
   return (
@@ -69,11 +74,12 @@ export function ActionButton({
       style={[
         styles.button,
         {
-          minHeight: bar ? barButton.height : check.buttonHeight,
+          minHeight,
           borderRadius: bar ? barButton.radius : check.buttonRadius,
           backgroundColor: paint.backgroundColor,
           borderColor: paint.borderColor,
         },
+        iconOnly && { width: minHeight, paddingHorizontal: 0 },
         style,
       ]}
     >
@@ -84,17 +90,19 @@ export function ActionButton({
       ) : mark ? (
         <Icon name={mark} size={iconSize.standard} color={paint.color} />
       ) : null}
-      <HumText
-        type="body-large"
-        text={phoneType[platform][bar ? "barButton" : "rowTitle"]}
-        color={paint.color}
-        maxScale={capped ? pinnedAction.maxScale : undefined}
-        // iPhone shows a cut label whole on a long press. Android has none.
-        lines={oneLine ? { normal: 1, large: 1 } : undefined}
-        style={styles.label}
-      >
-        {label}
-      </HumText>
+      {iconOnly ? null : (
+        <HumText
+          type="body-large"
+          text={phoneType[platform][bar ? "barButton" : "rowTitle"]}
+          color={paint.color}
+          maxScale={capped ? pinnedAction.maxScale : undefined}
+          // iPhone shows a cut label whole on a long press. Android has none.
+          lines={oneLine ? { normal: 1, large: 1 } : undefined}
+          style={styles.label}
+        >
+          {label}
+        </HumText>
+      )}
     </Press>
   );
 }

@@ -262,7 +262,7 @@ function documents() {
         "DocumentNoteForm",
         "UploadDocumentForm",
         "DocumentViewer",
-        "DocumentAction",
+        "ActionButton",
         "DocumentMeta",
         "DocumentSearch",
         "DocumentProblem",

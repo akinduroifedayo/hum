@@ -2,19 +2,15 @@ import type { PersonWithLink } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
+import { Tag } from "../asset-types/ui";
+import { TextButton } from "../auth/ui";
+import { ActionButton } from "../shell/action-button";
 import { PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell } from "../shell/ui";
 import { BarButton, BarIcon, ScreenBar } from "../sites/ui";
 import { linkStep, personScreen } from "./copy.ts";
 import { firstName, linkStepOf, linkUrl, placeLine } from "./model.ts";
-import {
-  Avatar,
-  Badge,
-  OutlineButton,
-  PinnedPrimary,
-  QuietButton,
-  shareLink,
-} from "./ui";
+import { Avatar, PinnedPrimary, shareLink } from "./ui";
 
 /**
  * The link to send after adding a person (an invite), restoring their
@@ -49,7 +45,11 @@ export function PersonAdded({
     shareLink(url, linkStep.shareTitle(organisation)).then(setShared);
   const addAnother =
     via === "added" && onAddAnother ? (
-      <QuietButton label={linkStep.addAnother} onPress={onAddAnother} />
+      <TextButton
+        align="stretch"
+        label={linkStep.addAnother}
+        onPress={onAddAnother}
+      />
     ) : null;
   const background = colors.canvas;
 
@@ -89,7 +89,8 @@ export function PersonAdded({
               below={
                 <>
                   {/* DESIGN.md L470, L523: the label stays Copy and never swaps; the Share sheet confirms. */}
-                  <OutlineButton
+                  <ActionButton
+                    tone="secondary"
                     label={step.share}
                     icon="share"
                     onPress={share}
@@ -120,7 +121,6 @@ export function PersonAdded({
                 initials={person.initials}
                 access={person.access}
                 variant="added"
-                onCanvas
               />
               <HumText
                 type="title-page"
@@ -142,7 +142,7 @@ export function PersonAdded({
                 {placeLine(person)}
               </HumText>
               {person.access === "invited" && link.kind === "invite" ? (
-                <Badge label={linkStep.invited} />
+                <Tag label={linkStep.invited} />
               ) : null}
             </View>
             <View

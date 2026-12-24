@@ -3,13 +3,14 @@ import { radius, spacing } from "@hum/tokens";
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { noteBorder } from "../auth/look.ts";
-import { Note } from "../auth/ui";
+import { Note, TextButton } from "../auth/ui";
+import { ActionButton } from "../shell/action-button";
 import { Icon } from "../shell/icons";
 import { HumText, useShell } from "../shell/ui";
 import { removeField, saveError } from "./copy.ts";
 import { removeImpact } from "./page.ts";
 import type { Outcome } from "./TypeScreen";
-import { FormSheet, OfflineFormNote, WideButton } from "./ui";
+import { FormSheet, OfflineFormNote } from "./ui";
 
 /**
  * Remove an extra field, with exactly what happens to the assets that have a
@@ -60,15 +61,15 @@ export function RemoveFieldSheet({
       onClose={onClose}
       footer={
         <>
-          <WideButton
+          <ActionButton
             label={removeField.confirm}
             disabled={!online}
             busy={saving}
             onPress={remove}
           />
-          <WideButton
+          <TextButton
             label={removeField.keep}
-            tone="text"
+            align="stretch"
             disabled={saving}
             onPress={onClose}
           />

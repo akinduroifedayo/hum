@@ -40,6 +40,7 @@ import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Alert, Image, StyleSheet, TextInput, View } from "react-native";
 import { PrimaryButton, TextButton } from "../auth/ui";
+import { Avatar } from "../people/ui";
 import {
   DetentSheet,
   type DetentSheetHandle,
@@ -54,10 +55,10 @@ import type { AttachResult } from "../work-orders/media.ts";
 import {
   ChoiceCard,
   ChoiceRow,
-  PersonMark,
   StepButton,
   StepNote,
 } from "../work-orders/step-blocks";
+import { initialsOf } from "../work-orders/step-model.ts";
 import { SyncState, TimelineRow } from "../work-orders/Timeline";
 
 export interface PhoneCommentAccess {
@@ -587,7 +588,7 @@ export function PhoneCommentRow({
       <TimelineRow
         mark={
           thread.requestOnly ? undefined : (
-            <PersonMark name={comment.author.name} />
+            <Avatar initials={initialsOf(comment.author.name)} />
           )
         }
         title={

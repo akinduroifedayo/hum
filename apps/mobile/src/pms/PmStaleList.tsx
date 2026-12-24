@@ -176,14 +176,7 @@ function StaleRow({
         <HumText type="body" color={colors.textSecondary}>
           {line}
         </HumText>
-        {pill ? (
-          <RowPill
-            pill={{ label: pill.label, tone: pill.tone, reason: null }}
-            icon={pill.icon}
-            style={styles.pill}
-            fit
-          />
-        ) : null}
+        {pill ? <RowPill pill={pill} /> : null}
       </View>
       {onOpen && platform === "ios" ? (
         <Icon name="chevron-right" size={14} color={colors.textMuted} />
@@ -302,5 +295,4 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     minHeight: 48,
   },
-  pill: { alignSelf: "flex-start", marginTop: spacing.unit },
 });

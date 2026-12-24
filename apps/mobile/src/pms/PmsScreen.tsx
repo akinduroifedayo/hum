@@ -140,7 +140,7 @@ import {
 } from "./PmPages";
 import { PmStaleList } from "./PmStaleList";
 import { PmSwitchSheet } from "./PmSwitchSheet";
-import { SkipSheet, StatusPill } from "./parts";
+import { SkipSheet } from "./parts";
 import { NoRoutes, RouteListRow, RoutePage } from "./RouteParts";
 import { routeCopy } from "./route-copy.ts";
 import {
@@ -650,7 +650,6 @@ function PmList({
           lead={pmCopy.uncachedTitle}
           body={pmCopy.uncachedBody}
           inset={ios}
-          stacked
         />
       );
       break;
@@ -998,7 +997,7 @@ function PmRow({
           <>
             <PmDueLine view={entry.due} />
             <View style={styles.pills}>
-              <StatusPill pill={state} />
+              <RowPill pill={state} />
             </View>
           </>
         ) : (
@@ -1006,7 +1005,7 @@ function PmRow({
             <HumText type="body" color={colors.textPrimary}>
               {nextText(view.next)}
             </HumText>
-            <StatusPill pill={state} />
+            <RowPill pill={state} />
           </View>
         )}
         {paused ? (
@@ -1027,10 +1026,10 @@ function PmRow({
             <HumText type="meta" color={colors.textSecondary}>
               {pmCopy.lastOutcome}
             </HumText>
-            <StatusPill pill={last} />
+            <RowPill pill={last} />
           </View>
         )}
-        {pill ? <RowPill pill={pill} style={styles.pill} fit /> : null}
+        {pill ? <RowPill pill={pill} /> : null}
       </View>
       {ios ? (
         <Icon name="chevron-right" size={14} color={colors.textMuted} />
@@ -1270,7 +1269,6 @@ function PmPage({
               lead={pmCopy.uncachedTitle}
               body={pmCopy.uncachedBody}
               inset={ios}
-              stacked
             />
           )}
           {entry && data.audit?.maySee ? (
@@ -1480,8 +1478,6 @@ function PageBody({
         <View style={pad}>
           <RowPill
             pill={{ label: pmCopy.skipSynced, tone: "clear", reason: null }}
-            style={styles.pill}
-            fit
           />
         </View>
       ) : null}
@@ -1509,7 +1505,7 @@ function PageBody({
               nextText(view.next),
               statePill(view).label,
             ].join(", ")}
-            trailing={<StatusPill pill={statePill(view)} />}
+            trailing={<RowPill pill={statePill(view)} />}
             plain
           />
         }
@@ -1714,7 +1710,7 @@ function HistorySection({
             key={outcome.id}
             label={label}
             spoken={[label, pill.label, detail].join(", ")}
-            trailing={<StatusPill pill={pill} />}
+            trailing={<RowPill pill={pill} />}
             detail={detail}
             onPress={orderId ? () => onOpenWorkOrder(orderId) : undefined}
             plain={!orderId}
@@ -1758,7 +1754,7 @@ function LastOutcomeRow({
         outcomePill(last.outcome).label,
         happened,
       ].join(", ")}
-      trailing={<StatusPill pill={outcomePill(last.outcome)} />}
+      trailing={<RowPill pill={outcomePill(last.outcome)} />}
       plain
     />
   ) : (
@@ -1815,7 +1811,6 @@ const styles = StyleSheet.create({
   },
   band: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
   line: { height: StyleSheet.hairlineWidth, marginLeft: spacing.lg },
-  pill: { alignSelf: "flex-start", marginTop: spacing.unit },
   pills: {
     flexDirection: "row",
     flexWrap: "wrap",

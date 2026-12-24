@@ -59,19 +59,21 @@ export function lockedButton(colors: HumColors) {
 /**
  * Colours, size and state treatment for a core button, all from tokens:
  * Primary `ctaPrimaryBg`, Secondary `surface` with a 1px strong border,
- * Destructive `redline`. AI confirms use Secondary. `50` tall in a list; the pinned action bar uses
+ * Destructive `redline`, Danger a Secondary with red words. AI confirms use
+ * Secondary. `50` tall in a list; the pinned action bar uses
  * `controlHeight.native.buttonPinned`.
  */
 export function buttonLook(
   colors: HumColors,
   scheme: Scheme,
-  variant: ButtonVariant | "destructive",
+  variant: ButtonVariant | "danger" | "destructive",
   state: PhoneButtonState,
   motion: MotionSettings,
 ): ButtonLook {
   const [fill, ink] = {
     primary: [colors.ctaPrimaryBg, colors.ctaPrimaryFg],
     secondary: [colors.surface, colors.textPrimary],
+    danger: [colors.surface, colors.redlineText],
     destructive: [
       colors.redline,
       scheme === "dark" ? colors.inverseBg : colors.textOnFill,
@@ -80,7 +82,10 @@ export function buttonLook(
   return {
     backgroundColor: fill,
     color: ink,
-    borderColor: variant === "secondary" ? colors.hairlineStrong : fill,
+    borderColor:
+      variant === "secondary" || variant === "danger"
+        ? colors.hairlineStrong
+        : fill,
     borderWidth: 1,
     borderRadius: radius.action,
     minHeight: controlHeight.native.button,
@@ -136,25 +141,28 @@ export const labelWords = (label: string) => label.match(/\S+/g) ?? [];
 /**
  * Whether a row of `count` segments would split a word (#803). `track` is
  * the control's measured width and `widest` the widest label word measured
- * on one line. Each segment gets an equal share inside the track's padding,
- * less its own side padding `padX`. When the widest word is wider than that,
- * the segments stack into a list.
+ * on one line. Each segment gets an equal share inside the track's padding
+ * and the gaps, less its own side padding `padX`. When the widest word is
+ * wider than that, the segments stack into a list.
  */
 export function segmentsStack({
   track,
   widest,
   count,
   look,
+  gap = 0,
   padX,
 }: {
   track: number;
   widest: number;
   count: number;
-  look: SegmentedLook;
+  look: Pick<SegmentedLook, "padding">;
+  /** Between one segment and the next. */
+  gap?: number;
   padX: number;
 }) {
   if (track <= 0 || widest <= 0 || count < 2) return false;
-  const share = (track - 2 * look.padding) / count;
+  const share = (track - 2 * look.padding - gap * (count - 1)) / count;
   return widest > share - 2 * padX;
 }
 
@@ -174,6 +182,27 @@ export function segmentedLook(
     segmentRadius: corner - padding,
     trackColor: dark ? colors.surfaceElevated : colors.hairline,
     chosenColor: dark ? colors.hairlineStrong : colors.surface,
+  };
+}
+
+/**
+ * One of a few choices in its own outline: a filter chip, a view, an equal
+ * button. The chosen one gets a 2px blue outline on the blue tint; its
+ * padding gives the extra point back, so choosing moves nothing.
+ */
+export function choiceLook(
+  colors: HumColors,
+  chosen: boolean,
+  pad: { x: number; y: number },
+) {
+  const borderWidth = chosen ? 2 : 1;
+  return {
+    borderRadius: phoneSizes.tabs.radius,
+    borderWidth,
+    borderColor: chosen ? colors.link : colors.controlLine,
+    backgroundColor: chosen ? colors.focusBg : colors.surface,
+    paddingHorizontal: pad.x - borderWidth,
+    paddingVertical: pad.y - borderWidth,
   };
 }
 

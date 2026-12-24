@@ -112,7 +112,6 @@ describe("phone states at their call sites", () => {
     const banner = source.slice(
       source.indexOf("export function NoConnectionBanner"),
     );
-    assert.match(banner, /stacked = true/);
     assert.match(banner, /mobile\.states\.noConnection|noConnection\.title/);
     assert.match(source, /offlineGlyph\(/);
     assert.equal(
@@ -216,15 +215,6 @@ describe("phone states at their call sites", () => {
 });
 
 describe("whole-view empties (#659)", () => {
-  it("draws the shared Plate scene in light only", () => {
-    const parts = read("../src/shell/parts.tsx");
-    assert.match(parts, /art\?: "plate"/);
-    assert.match(parts, /<SvgXml/);
-    assert.match(parts, /plateScenes\.emptyLight/);
-    assert.match(parts, /170/);
-    assert.match(parts, /from "@hum\/session"/);
-  });
-
   it("keeps no copy of the scene in the phone app", () => {
     const dir = new URL("../src/assets/", import.meta.url);
     for (const name of readdirSync(dir))
@@ -239,14 +229,14 @@ describe("whole-view empties (#659)", () => {
     );
   });
 
-  it("puts the Plate on the Audit trail; Flags all done is the quiet line (#822)", () => {
+  it("words the empty Audit trail with no scene (#1363); Flags all done is the quiet line (#822)", () => {
     const audit = read("../src/audit/AuditTrailScreen.tsx");
     assert.match(
       audit,
-      /<EmptyState[\s\S]{0,80}art="plate"[\s\S]{0,120}words\.emptyTitle/,
+      /<EmptyState\s+title=\{words\.emptyTitle\}\s+body=\{words\.emptyBody\(access\.siteName\)\}/,
     );
     const flags = read("../src/flags/FlagsScreen.tsx");
-    assert.doesNotMatch(flags, /<EmptyState|art="plate"/);
+    assert.doesNotMatch(flags, /<EmptyState/);
     assert.match(
       flags,
       /<QuietLine text=\{words\.emptyTitle\} spaceAbove=\{screenMargin\} \/>/,
@@ -264,13 +254,6 @@ describe("whole-view empties (#659)", () => {
   });
 
   it("All caught up and the Inbox lists are the quiet line, the feed keeps its tray, search empties text only (#822)", () => {
-    for (const file of [
-      "../src/work-orders/WorkOrdersScreen.tsx",
-      "../src/inbox/NotificationFeed.tsx",
-      "../src/inbox/InboxTab.tsx",
-      "../src/shell/PhoneShell.tsx",
-    ])
-      assert.doesNotMatch(read(file), /art="plate"/, file);
     const orders = read("../src/work-orders/WorkOrderList.tsx");
     assert.match(orders, /mobile\.work-orders\.WorkOrdersScreen\.clearSearch/);
     assert.match(
@@ -289,8 +272,7 @@ describe("whole-view empties (#659)", () => {
     );
     assert.doesNotMatch(inbox, /<EmptyState/);
     const feed = read("../src/inbox/NotificationFeed.tsx");
-    assert.match(feed, /art="inbox-tray"/);
-    assert.match(feed, /look: "tonal"/);
+    assert.match(feed, /<EmptyState\s+tray\s+title=\{copy\.emptyTitle\}/);
   });
 
   it("the quiet line is the 20pt check and a Section title sentence; an empty's one action is the standard secondary (#822)", () => {
