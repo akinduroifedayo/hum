@@ -16,12 +16,17 @@ import {
   type ReactNode,
   useEffect,
   useEffectEvent,
-  useId,
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
+import { DateField } from "@/date-field.tsx";
+import { Select } from "@/select.tsx";
 import { createCaller, humFetch } from "../api-call.ts";
+import { Row } from "../asset-types/TypeDialogs.tsx";
 import { ActivityKindSelect } from "../audit/RecordActivity.tsx";
+import { focusFirstWrong } from "../shell/field-check.ts";
+import { useFieldCheck } from "../shell/useFieldCheck.ts";
 import "./opening-balance-activity.css";
 
 const read = createCaller(humFetch, parsePartsError);
@@ -171,7 +176,6 @@ export function PartMovementActivity({
   } | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const fields = useId();
   const abort = useRef<AbortController | null>(null);
   const period =
     suggestedUsage &&
@@ -183,6 +187,11 @@ export function PartMovementActivity({
     mode && period && room ? { mode, storeroom: room, ...period } : null;
   const path = scope ? partUsagePath(site, part.id, scope) : null;
   const view = loaded?.path === path ? loaded : null;
+  const check = useFieldCheck(
+    from && through && !period
+      ? { through: t("session.partUsage.invalidPeriod") }
+      : {},
+  );
 
   useEffect(() => {
     return () => abort.current?.abort();
@@ -266,59 +275,61 @@ export function PartMovementActivity({
               className="part-usage-fields"
               onSubmit={(event) => {
                 event.preventDefault();
-                if (!period) setFailure(t("session.partUsage.invalidPeriod"));
-                else void load();
+                if (!period) {
+                  flushSync(check.askAll);
+                  focusFirstWrong(event.currentTarget);
+                } else void load();
               }}
             >
-              <div className="parts-field">
-                <label htmlFor={`${fields}-storeroom`}>
-                  {t("session.partUsage.place")}
-                </label>
-                <select
-                  id={`${fields}-storeroom`}
-                  value={room}
-                  onChange={(event) => {
-                    resetRequest();
-                    setRoom(event.target.value);
-                  }}
-                >
-                  {part.storerooms.map((storeroom) => (
-                    <option key={storeroom.id} value={storeroom.id}>
-                      {storeroom.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="parts-field">
-                <label htmlFor={`${fields}-from`}>
-                  {t("session.partUsage.from")}
-                </label>
-                <input
-                  id={`${fields}-from`}
-                  required
-                  type="date"
-                  value={from}
-                  onChange={(event) => {
-                    resetRequest();
-                    setFrom(event.target.value);
-                  }}
-                />
-              </div>
-              <div className="parts-field">
-                <label htmlFor={`${fields}-through`}>
-                  {t("session.partUsage.through")}
-                </label>
-                <input
-                  id={`${fields}-through`}
-                  required
-                  type="date"
-                  value={through}
-                  onChange={(event) => {
-                    resetRequest();
-                    setThrough(event.target.value);
-                  }}
-                />
-              </div>
+              <Row label={t("session.partUsage.place")}>
+                {(control) => (
+                  <Select
+                    {...control}
+                    value={room}
+                    onChange={(event) => {
+                      resetRequest();
+                      setRoom(event.target.value);
+                    }}
+                  >
+                    {part.storerooms.map((storeroom) => (
+                      <option key={storeroom.id} value={storeroom.id}>
+                        {storeroom.name}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Row>
+              <Row label={t("session.partUsage.from")}>
+                {(control) => (
+                  <DateField
+                    {...control}
+                    required
+                    value={from}
+                    onChange={(event) => {
+                      resetRequest();
+                      setFrom(event.target.value);
+                    }}
+                    onBlur={(event) => check.leave("through", event, through)}
+                  />
+                )}
+              </Row>
+              <Row
+                label={t("session.partUsage.through")}
+                error={check.problems.through ?? null}
+              >
+                {(control) => (
+                  <DateField
+                    {...control}
+                    required
+                    value={through}
+                    onChange={(event) => {
+                      resetRequest();
+                      setThrough(event.target.value);
+                    }}
+                    onBlur={(event) => check.leave("through", event, through)}
+                  />
+                )}
+              </Row>
               <button
                 type="submit"
                 className="hum-btn hum-btn--secondary"

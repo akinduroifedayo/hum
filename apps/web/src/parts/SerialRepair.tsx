@@ -1,7 +1,9 @@
 import { t } from "@hum/i18n/session";
 import type { SerialRepairOrder } from "@hum/session";
-import { useEffect, useId, useRef, useState } from "react";
-import { useModalDialog } from "../modal-dialog.ts";
+import { useEffect, useRef, useState } from "react";
+import { Select } from "@/select.tsx";
+import { Modal, Primary, Row, Secondary } from "../asset-types/TypeDialogs.tsx";
+import { useLeaveAsk } from "../shell/useLeaveAsk.tsx";
 import { partIssueApi } from "./part-issue-api.ts";
 
 type Selection =
@@ -114,10 +116,8 @@ function RepairDialog({
   refresh: () => void;
   close: () => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useModalDialog(dialog);
-  const titleId = useId();
   const [expense, setExpense] = useState("");
+  const leaving = useLeaveAsk({ dirty: expense !== "", onClose: close });
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
@@ -149,72 +149,69 @@ function RepairDialog({
   }
 
   return (
-    <dialog
-      ref={dialog}
-      className="parts-dialog part-issue-dialog"
-      aria-labelledby={titleId}
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!busy) close();
-      }}
-    >
-      <form
-        className="part-issue-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void save();
-        }}
-      >
-        <h2 id={titleId}>{label}</h2>
-        <div className="part-issue-fields">
-          <strong>
-            {selection.row.part} · {selection.row.serial}
-          </strong>
-          <p>
-            {view.asset} · {t("session.part-issue.jobCharge", { code })}
-          </p>
-          {!removing &&
-            (view.expenses.length ? (
-              <label>
-                {t("session.serial-spare.linkedCost")}
-                <select
-                  className="hum-input"
-                  value={expense}
-                  disabled={busy}
-                  onChange={(event) => setExpense(event.target.value)}
-                >
-                  <option value="">{t("session.part-issue.choose")}</option>
-                  {view.expenses.map((row) => (
-                    <option key={row.id} value={row.id}>
-                      {row.description}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : (
-              <p>{t("session.serial-spare.noCosts")}</p>
-            ))}
-          {error && <p role="alert">{t("session.part-issue.failed")}</p>}
-          {!online && <p role="status">{t("session.part-issue.offline")}</p>}
-        </div>
-        <div className="parts-dialog-actions">
-          <button
-            className="hum-btn hum-btn--secondary"
-            type="button"
-            disabled={busy}
-            onClick={close}
-          >
-            {t("session.part-issue.cancel")}
-          </button>
-          <button
-            className="hum-btn hum-btn--primary"
-            type="submit"
-            disabled={busy || !online || !eligible}
-          >
-            {label}
-          </button>
-        </div>
-      </form>
-    </dialog>
+    <>
+      <Modal
+        width={480}
+        className={`part-dialog${removing ? " at-confirm-sheet" : ""}`}
+        title={label}
+        intro={`${selection.row.part} · ${selection.row.serial}`}
+        busy={busy}
+        onClose={leaving.close}
+        onSubmit={() => void save()}
+        body={
+          <div className="part-issue-form">
+            <p>
+              {view.asset} · {t("session.part-issue.jobCharge", { code })}
+            </p>
+            {!removing &&
+              (view.expenses.length ? (
+                <Row label={t("session.serial-spare.linkedCost")}>
+                  {(control) => (
+                    <Select
+                      {...control}
+                      value={expense}
+                      disabled={busy}
+                      onChange={(event) => setExpense(event.target.value)}
+                    >
+                      <option value="">{t("session.part-issue.choose")}</option>
+                      {view.expenses.map((row) => (
+                        <option key={row.id} value={row.id}>
+                          {row.description}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                </Row>
+              ) : (
+                <p>{t("session.serial-spare.noCosts")}</p>
+              ))}
+            {error && (
+              <p className="hum-field-error" role="alert">
+                {t("session.part-issue.failed")}
+              </p>
+            )}
+            {!online && <p role="status">{t("session.part-issue.offline")}</p>}
+          </div>
+        }
+        note=""
+        actions={
+          <>
+            <Secondary
+              busy={busy}
+              label={t("session.part-issue.cancel")}
+              onClick={leaving.close}
+            />
+            <Primary
+              busy={busy}
+              online={online}
+              disabled={!eligible}
+              label={label}
+              busyLabel={label}
+            />
+          </>
+        }
+      />
+      {leaving.question}
+    </>
   );
 }
