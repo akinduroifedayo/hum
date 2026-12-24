@@ -13,40 +13,53 @@ import {
   stockTargetInput,
   stockTargetWords,
 } from "@hum/session";
-import { radius, shadows, spacing } from "@hum/tokens";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { spacing } from "@hum/tokens";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   Modal,
-  Pressable,
   ScrollView,
   StyleSheet,
-  TextInput,
   type TextInputInstance,
-  useWindowDimensions,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
+  FormSheet,
+  InfoRow,
+  SecondaryAction,
+  Section,
+  SectionTitle,
+  Segments,
+} from "../asset-types/ui";
+import {
   ActivityPanel,
   type AuditAccess,
   activityTabLabel,
+  Chip,
   useRecordActivity,
 } from "../audit/ui";
+import { Field, FieldFrame, Note, useBackground } from "../auth/ui";
 import { DocumentsEntry } from "../documents/DocumentsEntry";
+import { ActionButton } from "../shell/action-button";
 import { useBack } from "../shell/back-handler.ts";
-import { useBottomInset } from "../shell/frame";
+import { SheetInsets, useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
-import { HumText, Press, useShell } from "../shell/ui";
-import { BackControl } from "../sites/ui";
+import { barShowsTitle, largeTextScale } from "../shell/layout";
+import { HumText, LargeTitle, useShell } from "../shell/ui";
+import { ScreenBar } from "../sites/ui";
+import { Notice, Panel, PanelRow } from "../work-orders/blocks";
 import type { PartsApi } from "./api.ts";
 import { stockCopy as words } from "./copy.ts";
+import { CardName } from "./facts";
 import { fitCopy } from "./fit-copy.ts";
 import { PART_DETAILS_ORDER, partDocumentOwner } from "./fit-model.ts";
-import {
-  metricsColumnsFor,
-  stockPermissions,
-  verifiedStockTotals,
-} from "./model.ts";
+import { stockPermissions, verifiedStockTotals } from "./model.ts";
 import { OpeningBalanceActivity } from "./OpeningBalanceActivity.tsx";
 import { PhonePartIssues } from "./PartIssues";
 import { PartMovementActivity } from "./PartMovementActivity.tsx";
@@ -73,9 +86,10 @@ export interface PartRecordViewProps {
 }
 
 /**
- * Full Part record view (#1102, #1104):
- * - Header with Back, name, mono code, scope, stock unit, permitted QR label
- * - Details | Activity tabs
+ * Full Part record view (#1102, #1104, #1356):
+ * - The code in the top bar; the name, scope, stock unit and permitted QR label
+ *   on the ground (DESIGN.md, Phones, The record)
+ * - Details | Activity
  * - Details order (`PART_DETAILS_ORDER`): Site totals → Bins → Technical documents → Vendors
  * - Technical documents reuses DocumentsEntry with `{ kind: "part", id, name }`
  */
@@ -95,9 +109,9 @@ export function PartRecordView({
   onSignedOut,
   placementOnly = false,
 }: PartRecordViewProps) {
-  const { colors, scheme, reduceMotion } = useShell();
+  const { colors, platform, fontScale, type } = useShell();
+  const background = useBackground();
   const bottomInset = useBottomInset();
-  const { width, fontScale } = useWindowDimensions();
   const perms = stockPermissions(session);
   const site = session.sites.find((site) => site.id === siteId);
   const zone = site?.time_zone ?? "UTC";
@@ -190,13 +204,8 @@ export function PartRecordView({
     if (addBinOpen) void loadStorerooms();
   }, [addBinOpen, loadStorerooms]);
 
-  const cols = metricsColumnsFor(width - 32, fontScale);
-  const metricBasis = cols === 4 ? "23%" : cols === 2 ? "47%" : "100%";
-  const scrimColor =
-    scheme === "dark" ? shadows.dark.scrim : shadows.light.scrim;
-
   const totals = verifiedStockTotals(part);
-  const bins = flattenPartBins(part);
+  const binCount = flattenPartBins(part).length;
   const backText = backLabel ?? words.title;
 
   const triggerQrLabel = (target: PartSummary) => {
@@ -287,550 +296,349 @@ export function PartRecordView({
     else void loadStorerooms();
   };
 
-  const addBinDialog = (
-    <Modal
-      visible={addBinOpen && perms.mayAddBin}
-      transparent
-      animationType={reduceMotion ? "none" : "slide"}
-      onRequestClose={closeAddBin}
-    >
-      <View style={[styles.modalBackdrop, { backgroundColor: scrimColor }]}>
-        <View style={[styles.modalCard, { backgroundColor: colors.surface }]}>
-          <HumText type="title-section" color={colors.textPrimary}>
-            {words.addBinTitle}
-          </HumText>
-          <HumText type="meta" color={colors.textSecondary}>
-            {words.siteLabel}: {siteName}
-          </HumText>
-
-          {storerooms.length > 0 ? (
-            <View style={styles.chipRow}>
+  const newRoom = selectedStoreroomId === "__new__";
+  const addBinDialog =
+    addBinOpen && perms.mayAddBin ? (
+      <FormSheet
+        title={words.addBinTitle}
+        androidSystemInsets
+        dismiss={{ label: words.cancel }}
+        confirm={{
+          label: words.save,
+          disabled: false,
+          busy: savingBin,
+          onPress: () => void handleSaveBin(),
+        }}
+        onClose={closeAddBin}
+      >
+        <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+          {words.siteLabel}: {siteName}
+        </HumText>
+        {addBinError ? (
+          <Note tone="redline" icon="alert" body={addBinError} />
+        ) : null}
+        {storerooms.length > 0 ? (
+          <FieldFrame label={words.storeroomLabel} named={false}>
+            <View style={styles.chips}>
               {storerooms.map((sr) => (
-                <Pressable
+                <Chip
                   key={sr.id}
+                  radio
+                  wrap
+                  label={sr.name}
+                  chosen={selectedStoreroomId === sr.id}
                   onPress={() => {
                     setSelectedStoreroomId(sr.id);
                     setSelectedBinId(sr.bins[0]?.id ?? "__new__");
                   }}
-                  style={[
-                    styles.choiceChip,
-                    {
-                      borderColor:
-                        selectedStoreroomId === sr.id
-                          ? colors.focus
-                          : colors.hairlineStrong,
-                    },
-                  ]}
-                >
-                  <HumText type="body" color={colors.textPrimary}>
-                    {sr.name}
-                  </HumText>
-                </Pressable>
+                />
               ))}
-              <Pressable
+              <Chip
+                radio
+                wrap
+                label={`+ ${words.storeroomLabel}`}
+                chosen={newRoom}
                 onPress={() => {
                   setSelectedStoreroomId("__new__");
                   setSelectedBinId("__new__");
                 }}
-                style={[
-                  styles.choiceChip,
-                  {
-                    borderColor:
-                      selectedStoreroomId === "__new__"
-                        ? colors.focus
-                        : colors.hairlineStrong,
-                  },
-                ]}
-              >
-                <HumText type="body" color={colors.textPrimary}>
-                  + {words.storeroomLabel}
-                </HumText>
-              </Pressable>
+              />
             </View>
-          ) : null}
-
-          {selectedStoreroomId === "__new__" ? (
-            <TextInput
-              ref={newStoreroomInputRef}
-              value={newStoreroomName}
-              onChangeText={setNewStoreroomName}
-              placeholder={words.newStoreroomLabel}
-              placeholderTextColor={colors.textMuted}
-              style={[
-                styles.input,
-                {
-                  color: colors.textPrimary,
-                  borderColor: colors.hairlineStrong,
-                },
-              ]}
-            />
-          ) : (
-            <View style={styles.chipRow}>
+          </FieldFrame>
+        ) : null}
+        {newRoom ? (
+          <Field
+            ref={newStoreroomInputRef}
+            label={words.newStoreroomLabel}
+            value={newStoreroomName}
+            onChangeText={setNewStoreroomName}
+          />
+        ) : (
+          <FieldFrame label={words.binLabel} named={false}>
+            <View style={styles.chips}>
               {(
                 storerooms.find((s) => s.id === selectedStoreroomId)?.bins ?? []
               ).map((b) => (
-                <Pressable
+                <Chip
                   key={b.id}
+                  radio
+                  wrap
+                  label={b.name}
+                  chosen={selectedBinId === b.id}
                   onPress={() => setSelectedBinId(b.id)}
-                  style={[
-                    styles.choiceChip,
-                    {
-                      borderColor:
-                        selectedBinId === b.id
-                          ? colors.focus
-                          : colors.hairlineStrong,
-                    },
-                  ]}
-                >
-                  <HumText type="body" color={colors.textPrimary}>
-                    {b.name}
-                  </HumText>
-                </Pressable>
+                />
               ))}
-              <Pressable
+              <Chip
+                radio
+                wrap
+                label={`+ ${words.binLabel}`}
+                chosen={selectedBinId === "__new__"}
                 onPress={() => setSelectedBinId("__new__")}
-                style={[
-                  styles.choiceChip,
-                  {
-                    borderColor:
-                      selectedBinId === "__new__"
-                        ? colors.focus
-                        : colors.hairlineStrong,
-                  },
-                ]}
-              >
-                <HumText type="body" color={colors.textPrimary}>
-                  + {words.binLabel}
-                </HumText>
-              </Pressable>
+              />
             </View>
-          )}
-
-          {selectedStoreroomId === "__new__" || selectedBinId === "__new__" ? (
-            <TextInput
-              ref={newBinInputRef}
-              value={newBinName}
-              onChangeText={setNewBinName}
-              placeholder={words.newBinLabel}
-              placeholderTextColor={colors.textMuted}
-              style={[
-                styles.input,
-                {
-                  color: colors.textPrimary,
-                  borderColor: colors.hairlineStrong,
-                },
-              ]}
-            />
-          ) : null}
-
-          {addBinError ? (
-            <HumText type="meta" color={colors.redlineText}>
-              {addBinError}
-            </HumText>
-          ) : null}
-
-          <View style={styles.modalActions}>
-            <Pressable
-              onPress={closeAddBin}
-              style={[
-                styles.secondaryBtn,
-                { borderColor: colors.hairlineStrong },
-              ]}
-            >
-              <HumText type="row-title" color={colors.textPrimary}>
-                {words.cancel}
-              </HumText>
-            </Pressable>
-            <Pressable
-              disabled={savingBin}
-              onPress={() => void handleSaveBin()}
-              style={[
-                styles.primaryBtn,
-                { backgroundColor: colors.ctaPrimaryBg },
-              ]}
-            >
-              <HumText type="row-title" color={colors.ctaPrimaryFg}>
-                {savingBin ? words.saving : words.save}
-              </HumText>
-            </Pressable>
-          </View>
-        </View>
-      </View>
-    </Modal>
-  );
+          </FieldFrame>
+        )}
+        {newRoom || selectedBinId === "__new__" ? (
+          <Field
+            ref={newBinInputRef}
+            label={words.newBinLabel}
+            value={newBinName}
+            onChangeText={setNewBinName}
+          />
+        ) : null}
+      </FormSheet>
+    ) : null;
   if (placementOnly) return addBinDialog;
 
   const partDocOwner = partDocumentOwner(part);
 
-  const sections: Record<(typeof PART_DETAILS_ORDER)[number], React.ReactNode> =
-    {
-      totals: (
-        <View key="totals">
-          <HumText
-            type="meta"
-            color={colors.textSecondary}
-            style={styles.sectionTitle}
-          >
-            {words.siteTotals(siteName)}
-          </HumText>
-          <View
-            style={[
-              styles.metricsWrap,
-              {
-                backgroundColor: colors.surfaceElevated,
-                borderColor: colors.hairline,
-              },
-            ]}
-          >
-            {(
-              [
-                [words.available, totals.available],
-                [words.onHand, totals.on_hand],
-                [words.reserved, totals.reserved],
-                [words.onOrder, totals.on_order],
-              ] as const
-            ).map(([label, value], index) => (
-              <View
-                key={label}
-                style={[styles.metricCell, { flexBasis: metricBasis }]}
-              >
-                <HumText type="meta" color={colors.textSecondary}>
-                  {label}
-                </HumText>
-                <HumText
-                  type="title-section"
-                  color={
-                    index === 0 && value <= 0
-                      ? colors.amberText
-                      : colors.textPrimary
+  const sections: Record<(typeof PART_DETAILS_ORDER)[number], ReactNode> = {
+    totals: (
+      <View key="totals" style={styles.group}>
+        <SectionTitle title={words.siteTotals(siteName)} />
+        <StockFigures
+          unit={part.stock_unit}
+          figures={[
+            [words.available, totals.available],
+            [words.onHand, totals.on_hand],
+            [words.reserved, totals.reserved],
+            [words.onOrder, totals.on_order],
+          ]}
+        />
+      </View>
+    ),
+    bins: (
+      <View key="bins" style={styles.stack}>
+        <View style={styles.group}>
+          <Section
+            flush
+            title={words.binsHeading}
+            count={binCount}
+            action={
+              perms.mayAddBin && online
+                ? {
+                    label: words.addBin,
+                    icon: "plus",
+                    onPress: () => setAddBinOpen(true),
                   }
-                  mono
-                  style={[
-                    styles.metricValue,
-                    index === 0 && styles.availableValue,
-                  ]}
-                >
-                  {value}
-                </HumText>
-              </View>
-            ))}
-          </View>
-        </View>
-      ),
-      bins: (
-        <View key="bins">
-          <View style={styles.binsHeader}>
-            <HumText type="meta" color={colors.textSecondary}>
-              {words.binsHeading} ·{" "}
-              {part.storerooms.reduce((n, room) => n + room.bins.length, 0)}
-            </HumText>
-            {perms.mayAddBin && online ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setAddBinOpen(true)}
-                style={[
-                  styles.secondaryBtn,
-                  { borderColor: colors.hairlineStrong },
-                ]}
+                : undefined
+            }
+          />
+          {binCount === 0 ? (
+            <Panel kind="lead" style={styles.empty}>
+              <HumText
+                type="body-large"
+                text={type.rowTitle}
+                color={colors.textPrimary}
               >
-                <HumText type="row-title" color={colors.textPrimary}>
-                  + {words.addBin}
-                </HumText>
-              </Pressable>
-            ) : null}
-          </View>
-
-          {bins.length === 0 ? (
-            <View style={[styles.emptyCard, { borderColor: colors.hairline }]}>
-              <HumText type="row-title" color={colors.textPrimary}>
                 {words.noBinsTitle}
               </HumText>
-              <HumText type="meta" color={colors.textSecondary}>
+              <HumText
+                type="body"
+                text={type.rowMeta}
+                color={colors.textSecondary}
+              >
                 {words.noBinsBody}
               </HumText>
-            </View>
+            </Panel>
           ) : (
-            <View style={[styles.binGroup, { borderColor: colors.hairline }]}>
-              {part.storerooms.flatMap((room) => [
-                room.stock_targets && (
-                  <View key={`targets-${room.id}`} style={styles.binCard}>
-                    <HumText type="row-title" color={colors.textPrimary}>
-                      {room.name} · {stockTargetWords.title()}
-                    </HumText>
-                    <HumText type="body" color={colors.textSecondary}>
-                      {stockTargetWords.minimum()}{" "}
-                      {stockTargetWords.value(
+            part.storerooms.flatMap((room) => [
+              room.stock_targets ? (
+                <View key={`targets-${room.id}`} style={styles.group}>
+                  <Panel>
+                    <PanelRow>
+                      <CardName>
+                        {room.name} · {stockTargetWords.title()}
+                      </CardName>
+                    </PanelRow>
+                    <InfoRow
+                      plain
+                      label={stockTargetWords.minimum()}
+                      value={stockTargetWords.value(
                         room.stock_targets.minimum,
                         part.stock_unit,
                       )}
-                    </HumText>
-                    <HumText type="body" color={colors.textSecondary}>
-                      {stockTargetWords.maximum()}{" "}
-                      {stockTargetWords.value(
+                    />
+                    <InfoRow
+                      plain
+                      label={stockTargetWords.maximum()}
+                      value={stockTargetWords.value(
                         room.stock_targets.maximum,
                         part.stock_unit,
                       )}
-                    </HumText>
-                    {online && perms.mayEditLocal && api.updateStockTargets && (
-                      <Pressable
-                        accessibilityRole="button"
-                        style={[
-                          styles.secondaryBtn,
-                          { borderColor: colors.hairlineStrong },
-                        ]}
+                    />
+                    {online && perms.mayEditLocal && api.updateStockTargets ? (
+                      <InfoRow
+                        label={stockTargetWords.edit()}
                         onPress={() => {
                           setTargetDraft(undefined);
                           setTargetRoomId(room.id);
                         }}
-                      >
-                        <HumText type="row-title" color={colors.textPrimary}>
-                          {stockTargetWords.edit()}
-                        </HumText>
-                      </Pressable>
-                    )}
-                    {maySeeSuggestion && api.stockTargetSuggestion && (
-                      <StockTargetSuggestion
-                        key={`${siteId}/${part.id}/${room.id}`}
-                        site={siteId}
-                        part={part.id}
-                        room={room.id}
-                        unit={part.stock_unit}
-                        zone={zone}
-                        online={online}
-                        read={api.stockTargetSuggestion}
-                        onSignedOut={onSignedOut}
-                        onView={(scope) => {
-                          setUsageOrigin({
-                            site: siteId,
-                            part: part.id,
-                            scope,
-                          });
-                          setTab("activity");
-                        }}
-                        onReview={
-                          perms.mayEditLocal && api.updateStockTargets
-                            ? (draft) => {
-                                setTargetDraft(draft);
-                                setTargetRoomId(room.id);
-                              }
-                            : undefined
-                        }
                       />
-                    )}
-                  </View>
-                ),
-                ...room.bins.map((bin, idx) => (
-                  <View
-                    key={bin.id}
-                    style={[
-                      styles.binCard,
-                      idx > 0 && {
-                        borderTopWidth: 1,
-                        borderTopColor: colors.hairline,
-                      },
-                    ]}
-                  >
-                    <HumText type="row-title" color={colors.textPrimary}>
+                    ) : null}
+                  </Panel>
+                  {maySeeSuggestion && api.stockTargetSuggestion ? (
+                    <StockTargetSuggestion
+                      key={`${siteId}/${part.id}/${room.id}`}
+                      site={siteId}
+                      part={part.id}
+                      room={room.id}
+                      unit={part.stock_unit}
+                      zone={zone}
+                      online={online}
+                      read={api.stockTargetSuggestion}
+                      onSignedOut={onSignedOut}
+                      onView={(scope) => {
+                        setUsageOrigin({
+                          site: siteId,
+                          part: part.id,
+                          scope,
+                        });
+                        setTab("activity");
+                      }}
+                      onReview={
+                        perms.mayEditLocal && api.updateStockTargets
+                          ? (draft) => {
+                              setTargetDraft(draft);
+                              setTargetRoomId(room.id);
+                            }
+                          : undefined
+                      }
+                    />
+                  ) : null}
+                </View>
+              ) : null,
+              ...room.bins.map((bin) => (
+                <Panel key={bin.id}>
+                  <PanelRow>
+                    <CardName>
                       {bin.bin_name} · {bin.storeroom_name}
-                    </HumText>
-                    <View style={styles.metricsWrapPlain}>
-                      {(
-                        [
-                          [words.available, bin.available],
-                          [words.onHand, bin.on_hand],
-                          [words.reserved, bin.reserved],
-                          [words.onOrder, bin.on_order],
-                        ] as const
-                      ).map(([label, value]) => (
-                        <View
-                          key={label}
-                          style={[
-                            styles.metricCell,
-                            { flexBasis: metricBasis },
-                          ]}
-                        >
-                          <HumText type="meta" color={colors.textSecondary}>
-                            {label}
-                          </HumText>
-                          <HumText
-                            type="row-title"
-                            color={colors.textPrimary}
-                            mono
-                            style={styles.metricValueSmall}
-                          >
-                            {value}
-                          </HumText>
-                        </View>
-                      ))}
-                    </View>
-                  </View>
-                )),
-              ])}
-            </View>
-          )}
-          {perms.mayRead && (
-            <PhoneSerialSpares
-              key={`${siteId}/${part.id}/${session.person.name}`}
-              api={api}
-              site={siteId}
-              part={part}
-              online={online}
-              mayInspect={mayHere(session, "inspectSerialSpare")}
-              onOpenRepairOrder={onOpenRepairOrder}
-              onSignedOut={onSignedOut}
-              onStockChanged={() => {
-                void api.detail(siteId, part.id).then((answer) => {
-                  if (answer.kind === "ok") onPartUpdated?.(answer.value.part);
-                });
-              }}
-            />
+                    </CardName>
+                  </PanelRow>
+                  {(
+                    [
+                      [words.available, bin.available],
+                      [words.onHand, bin.on_hand],
+                      [words.reserved, bin.reserved],
+                      [words.onOrder, bin.on_order],
+                    ] as const
+                  ).map(([label, value]) => (
+                    <InfoRow
+                      key={label}
+                      plain
+                      label={label}
+                      value={`${value} ${part.stock_unit}`}
+                    />
+                  ))}
+                </Panel>
+              )),
+            ])
           )}
         </View>
-      ),
-      technical_documents: (
-        <View key="technical_documents" style={styles.documentsWrap}>
-          <HumText
-            type="meta"
-            color={colors.textSecondary}
-            style={styles.sectionTitle}
-          >
-            {fitCopy.technicalDocuments}
-          </HumText>
-          <DocumentsEntry owner={partDocOwner} />
-        </View>
-      ),
-      vendors: perms.mayRead ? (
-        <VendorOffers
-          key={`${siteId}:${part.id}`}
-          siteId={siteId}
-          partId={part.id}
-          unit={part.stock_unit}
-          session={session}
-          api={api}
-          online={online}
-          onSignedOut={onSignedOut}
-        />
-      ) : null,
-    };
+        {perms.mayRead && (
+          <PhoneSerialSpares
+            key={`${siteId}/${part.id}/${session.person.name}`}
+            api={api}
+            site={siteId}
+            part={part}
+            online={online}
+            mayInspect={mayHere(session, "inspectSerialSpare")}
+            onOpenRepairOrder={onOpenRepairOrder}
+            onSignedOut={onSignedOut}
+            onStockChanged={() => {
+              void api.detail(siteId, part.id).then((answer) => {
+                if (answer.kind === "ok") onPartUpdated?.(answer.value.part);
+              });
+            }}
+          />
+        )}
+      </View>
+    ),
+    technical_documents: (
+      <View key="technical_documents" style={styles.group}>
+        <SectionTitle title={fitCopy.technicalDocuments} />
+        <DocumentsEntry owner={partDocOwner} />
+      </View>
+    ),
+    vendors: perms.mayRead ? (
+      <VendorOffers
+        key={`${siteId}:${part.id}`}
+        siteId={siteId}
+        partId={part.id}
+        unit={part.stock_unit}
+        session={session}
+        api={api}
+        online={online}
+        onSignedOut={onSignedOut}
+      />
+    ) : null,
+  };
 
   return (
-    <View style={[styles.fill, { backgroundColor: colors.surface }]}>
+    <View style={[styles.fill, { backgroundColor: background }]}>
+      <ScreenBar
+        kind="screen"
+        title={part.code}
+        titleIsLabel
+        back={{ label: backText, onPress: onBack }}
+      />
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
-          styles.detailContent,
-          { paddingBottom: bottomInset + spacing.xl },
+          styles.body,
+          { paddingBottom: bottomInset + spacing["3xl"] },
         ]}
       >
-        <View style={[styles.metaRow, { justifyContent: "space-between" }]}>
-          <BackControl label={backText} onPress={onBack} />
-          {perms.mayPrintQr && onPrintLabel ? (
-            <Press
-              label={words.qrLabel}
-              onPress={() => triggerQrLabel(part)}
-              style={styles.qrAction}
-            >
-              <Icon name="scan" size={18} color={colors.textSecondary} />
-              <HumText type="body" color={colors.textPrimary}>
-                {words.qrLabel}
-              </HumText>
-            </Press>
-          ) : null}
-        </View>
-        <View style={styles.recordHeader}>
-          <HumText
-            type="title-page"
-            accessibilityRole="header"
-            color={colors.textPrimary}
-          >
-            {part.name}
+        <View style={styles.head}>
+          <LargeTitle kind="record" text={part.name} />
+          <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+            {[
+              // The bar has no room for the code at the largest text.
+              barShowsTitle(platform, fontScale) ? null : part.code,
+              part.scope === "shared" ? words.scopeShared : words.scopeLocal,
+              part.stock_unit,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </HumText>
-          <View style={styles.metaRow}>
-            <View
-              style={[styles.codeChip, { borderColor: colors.hairlineStrong }]}
-            >
-              <HumText type="meta" color={colors.textPrimary} mono>
-                {part.code}
-              </HumText>
-            </View>
-            <HumText type="meta" color={colors.textSecondary}>
-              {part.scope === "shared" ? words.scopeShared : words.scopeLocal}
-            </HumText>
-            <HumText type="meta" color={colors.textSecondary}>
-              {part.stock_unit}
-            </HumText>
-          </View>
         </View>
-
-        {qrRetryPart && qrRetryPart.id === part.id ? (
-          <View
-            style={[
-              styles.banner,
-              {
-                backgroundColor: colors.surfaceElevated,
-                borderColor: colors.hairline,
-              },
-            ]}
-          >
-            <HumText type="meta" color={colors.textPrimary}>
-              {words.qrRetryMessage}
-            </HumText>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => triggerQrLabel(part)}
-              style={[
-                styles.secondaryBtn,
-                { borderColor: colors.hairlineStrong },
-              ]}
-            >
-              <HumText type="row-title" color={colors.textPrimary}>
-                {words.retryLabel}
-              </HumText>
-            </Pressable>
-          </View>
+        {perms.mayPrintQr && onPrintLabel ? (
+          <ActionButton
+            tone="secondary"
+            size="list"
+            icon="scan"
+            label={words.qrLabel}
+            onPress={() => triggerQrLabel(part)}
+          />
         ) : null}
 
-        <View style={[styles.tabsRow, { borderBottomColor: colors.hairline }]}>
-          <Pressable
-            accessibilityRole="tab"
-            accessibilityState={{ selected: tab === "details" }}
-            onPress={() => {
-              setUsageOrigin(undefined);
-              setTab("details");
-            }}
-            style={[
-              styles.tabBtn,
-              tab === "details" && { borderBottomColor: colors.tabCurrentFg },
-            ]}
-          >
-            <HumText
-              type="row-title"
-              color={
-                tab === "details" ? colors.textPrimary : colors.textSecondary
-              }
-            >
-              {words.tabDetails}
-            </HumText>
-          </Pressable>
-          <Pressable
-            accessibilityRole="tab"
-            accessibilityState={{ selected: tab === "activity" }}
-            onPress={() => setTab("activity")}
-            style={[
-              styles.tabBtn,
-              tab === "activity" && { borderBottomColor: colors.tabCurrentFg },
-            ]}
-          >
-            <HumText
-              type="row-title"
-              color={
-                tab === "activity" ? colors.textPrimary : colors.textSecondary
-              }
-            >
-              {activityTabLabel(activity)}
-            </HumText>
-          </Pressable>
-        </View>
+        {qrRetryPart && qrRetryPart.id === part.id ? (
+          <Notice
+            icon="alert"
+            color={colors.textPrimary}
+            iconColor={colors.textSecondary}
+            title={words.qrRetryMessage}
+            action={
+              <SecondaryAction
+                label={words.retryLabel}
+                onPress={() => triggerQrLabel(part)}
+              />
+            }
+          />
+        ) : null}
+
+        <Segments
+          tablist
+          choices={[
+            { value: "details", label: words.tabDetails },
+            { value: "activity", label: activityTabLabel(activity) },
+          ]}
+          value={tab}
+          onChange={(next) => {
+            if (next === "details") setUsageOrigin(undefined);
+            setTab(next);
+          }}
+        />
 
         {api.transfers && perms.mayRead ? (
           <Transfers
@@ -875,7 +683,7 @@ export function PartRecordView({
             generalActivity
           )
         ) : (
-          <View style={styles.sectionStack}>
+          <View style={styles.stack}>
             {PART_DETAILS_ORDER.map((section) => sections[section])}
             {perms.mayRead && api.movements && (
               <PhonePartIssues
@@ -932,6 +740,76 @@ export function PartRecordView({
   );
 }
 
+/**
+ * A part's figures in one card, split by lines: two across, or one across at
+ * the largest text. The first is what is free, so zero or less keeps its
+ * warning colour and says so with the icon and words.
+ */
+function StockFigures({
+  unit,
+  figures,
+}: {
+  unit: string;
+  figures: readonly (readonly [label: string, value: number])[];
+}) {
+  const { colors, type, fontScale } = useShell();
+  const across = fontScale >= largeTextScale ? 1 : 2;
+  const cells = figures.map(([label, value], index) => {
+    const noneFree = index === 0 && value <= 0;
+    const amount = `${value} ${unit}`;
+    return (
+      <View
+        key={label}
+        accessible
+        accessibilityRole="text"
+        accessibilityLabel={spokenText(
+          [label, amount, noneFree && words.noneFree]
+            .filter(Boolean)
+            .join(", "),
+        )}
+        style={[
+          styles.figure,
+          index % across > 0 && [
+            styles.split,
+            { borderLeftColor: colors.hairline },
+          ],
+        ]}
+      >
+        <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+          {label}
+        </HumText>
+        <View style={styles.amount}>
+          {noneFree ? (
+            <Icon name="warning" size={20} color={colors.amberText} />
+          ) : null}
+          <HumText
+            type="body-large"
+            text={{ ...type.rowTitle, fontSize: 24, lineHeight: 30 }}
+            tabular
+            color={noneFree ? colors.amberText : colors.textPrimary}
+            style={styles.shrink}
+          >
+            {amount}
+          </HumText>
+        </View>
+      </View>
+    );
+  });
+  return (
+    <Panel>
+      {cells.flatMap((cell, index) =>
+        index % across === 0
+          ? [
+              <View key={cell.key} style={styles.pair}>
+                {cells.slice(index, index + across)}
+              </View>,
+            ]
+          : [],
+      )}
+    </Panel>
+  );
+}
+
 function StockTargetsModal({
   room,
   unit,
@@ -955,8 +833,7 @@ function StockTargetsModal({
   onSignedOut: () => void;
   onClose: () => void;
 }) {
-  const { colors, scheme, reduceMotion } = useShell();
-  const scrim = scheme === "dark" ? shadows.dark.scrim : shadows.light.scrim;
+  const { colors, type } = useShell();
   const [minimum, setMinimum] = useState(
     String(draft?.minimum ?? targets.minimum ?? ""),
   );
@@ -1011,89 +888,46 @@ function StockTargetsModal({
     });
   };
   return (
-    <Modal
-      visible
-      transparent
-      animationType={reduceMotion ? "none" : "slide"}
-      onRequestClose={() => {
+    <FormSheet
+      title={stockTargetWords.edit()}
+      androidSystemInsets
+      dismiss={{ label: words.cancel }}
+      onClose={() => {
         if (!saving) onClose();
       }}
+      footer={
+        <ActionButton
+          label={saving ? stockTargetWords.saving() : stockTargetWords.save()}
+          disabled={!online}
+          busy={saving}
+          onPress={() => void submit()}
+        />
+      }
     >
-      <View style={[styles.modalBackdrop, { backgroundColor: scrim }]}>
-        <View style={[styles.modalCard, { backgroundColor: colors.surface }]}>
-          <HumText type="title-section" color={colors.textPrimary}>
-            {stockTargetWords.edit()}
-          </HumText>
-          <HumText type="meta" color={colors.textSecondary}>
-            {room} · {unit}
-          </HumText>
-          {(
-            [
-              ["minimum", stockTargetWords.minimum(), minimum, setMinimum],
-              ["maximum", stockTargetWords.maximum(), maximum, setMaximum],
-            ] as const
-          ).map(([key, label, value, set]) => (
-            <View key={key}>
-              <HumText type="meta" color={colors.textSecondary}>
-                {label}
-              </HumText>
-              <TextInput
-                accessibilityLabel={spokenText(label)}
-                keyboardType="decimal-pad"
-                editable={!saving}
-                value={value}
-                onChangeText={set}
-                style={[
-                  styles.input,
-                  {
-                    color: colors.textPrimary,
-                    borderColor: colors.hairlineStrong,
-                  },
-                ]}
-              />
-              {error?.field === key && (
-                <HumText type="meta" color={colors.redlineText}>
-                  {error.text}
-                </HumText>
-              )}
-            </View>
-          ))}
-          {error && !error.field && (
-            <HumText type="meta" color={colors.redlineText}>
-              {error.text}
-            </HumText>
-          )}
-          <View style={styles.modalActions}>
-            <Pressable
-              accessibilityRole="button"
-              disabled={saving}
-              onPress={onClose}
-              style={[
-                styles.secondaryBtn,
-                { borderColor: colors.hairlineStrong },
-              ]}
-            >
-              <HumText type="row-title" color={colors.textPrimary}>
-                {words.cancel}
-              </HumText>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              disabled={saving || !online}
-              onPress={() => void submit()}
-              style={[
-                styles.primaryBtn,
-                { backgroundColor: colors.ctaPrimaryBg },
-              ]}
-            >
-              <HumText type="row-title" color={colors.ctaPrimaryFg}>
-                {saving ? stockTargetWords.saving() : stockTargetWords.save()}
-              </HumText>
-            </Pressable>
-          </View>
-        </View>
-      </View>
-    </Modal>
+      <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+        {room} · {unit}
+      </HumText>
+      {error && !error.field ? (
+        <Note tone="redline" icon="alert" body={error.text} />
+      ) : null}
+      {(
+        [
+          ["minimum", stockTargetWords.minimum(), minimum, setMinimum],
+          ["maximum", stockTargetWords.maximum(), maximum, setMaximum],
+        ] as const
+      ).map(([key, label, value, set]) => (
+        <Field
+          key={key}
+          label={label}
+          unit={unit}
+          keyboardType="decimal-pad"
+          editable={!saving}
+          value={value}
+          onChangeText={set}
+          error={error?.field === key ? error.text : undefined}
+        />
+      ))}
+    </FormSheet>
   );
 }
 
@@ -1128,7 +962,8 @@ export function PartRecordModal({
   onPrintLabel?: (records: readonly LabelRecord[]) => void;
   onSignedOut: () => void;
 }) {
-  const { colors, reduceMotion } = useShell();
+  const { reduceMotion } = useShell();
+  const background = useBackground();
   const [part, setPart] = useState<PartSummary | null>(initialPart);
   const perms = stockPermissions(session);
 
@@ -1181,22 +1016,25 @@ export function PartRecordModal({
     >
       <SafeAreaView
         edges={["top", "left", "right"]}
-        style={[styles.fill, { backgroundColor: colors.surface }]}
+        style={[styles.fill, { backgroundColor: background }]}
       >
-        <PartRecordView
-          siteId={siteId}
-          siteName={siteName}
-          session={session}
-          api={api}
-          online={online}
-          part={part}
-          auditAccess={auditAccess}
-          backLabel={backLabel}
-          onBack={onClose}
-          onPartUpdated={setPart}
-          onPrintLabel={onPrintLabel}
-          onSignedOut={onSignedOut}
-        />
+        {/* The top edge is above; the bar inside must not add it again. */}
+        <SheetInsets top={0}>
+          <PartRecordView
+            siteId={siteId}
+            siteName={siteName}
+            session={session}
+            api={api}
+            online={online}
+            part={part}
+            auditAccess={auditAccess}
+            backLabel={backLabel}
+            onBack={onClose}
+            onPartUpdated={setPart}
+            onPrintLabel={onPrintLabel}
+            onSignedOut={onSignedOut}
+          />
+        </SheetInsets>
       </SafeAreaView>
     </Modal>
   );
@@ -1204,134 +1042,19 @@ export function PartRecordModal({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  detailContent: {
-    paddingHorizontal: spacing.md,
+  shrink: { flexShrink: 1 },
+  body: {
+    paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
-    gap: spacing.md,
-  },
-  qrAction: {
-    minHeight: 48,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.sm,
-  },
-  recordHeader: { gap: spacing.sm },
-  metaRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: spacing.sm,
-  },
-  codeChip: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderWidth: 1,
-    borderRadius: 5,
-  },
-  tabsRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
     gap: spacing.lg,
-    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  tabBtn: {
-    minHeight: 44,
-    justifyContent: "center",
-    borderBottomWidth: 2,
-    borderBottomColor: "transparent",
-  },
-  sectionStack: { gap: spacing.lg },
-  sectionTitle: { marginBottom: spacing.unit },
-  metricsWrap: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    rowGap: spacing.lg,
-    columnGap: spacing.sm,
-    padding: spacing.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.lg,
-  },
-  metricsWrapPlain: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: spacing.sm,
-    marginTop: spacing.unit,
-  },
-  metricCell: { flexGrow: 1, minWidth: 96, gap: 2 },
-  metricValue: { fontVariant: ["tabular-nums"], fontSize: 19 },
-  availableValue: { fontSize: 22, fontWeight: "700" },
-  metricValueSmall: { fontVariant: ["tabular-nums"] },
-  binsHeader: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: spacing.sm,
-    marginBottom: spacing.unit,
-  },
-  binGroup: { borderWidth: 1, borderRadius: radius.sm, overflow: "hidden" },
-  binCard: { padding: spacing.md, gap: spacing.unit },
-  emptyCard: {
-    padding: spacing.lg,
-    gap: spacing.sm,
-    alignItems: "flex-start",
-    borderWidth: 1,
-    borderRadius: radius.sm,
-  },
-  documentsWrap: { gap: spacing.sm },
-  banner: {
-    padding: spacing.sm,
-    borderWidth: 1,
-    borderRadius: radius.sm,
-    gap: spacing.sm,
-  },
-  input: {
-    minHeight: 44,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderWidth: 1,
-    borderRadius: radius.sm,
-    fontSize: 15,
-  },
-  secondaryBtn: {
-    minHeight: 44,
-    paddingHorizontal: spacing.md,
-    borderWidth: 1,
-    borderRadius: radius.sm,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-  },
-  primaryBtn: {
-    minHeight: 44,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.sm,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  modalBackdrop: {
-    flex: 1,
-    justifyContent: "center",
-    padding: spacing.md,
-  },
-  modalCard: {
-    borderRadius: radius.md,
-    padding: spacing.lg,
-    gap: spacing.md,
-  },
-  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
-  choiceChip: {
-    minHeight: 44,
-    paddingHorizontal: spacing.md,
-    borderWidth: 1,
-    borderRadius: radius.sm,
-    justifyContent: "center",
-  },
-  modalActions: {
-    flexDirection: "row",
-    justifyContent: "flex-end",
-    gap: spacing.sm,
-  },
+  head: { gap: spacing.unit },
+  stack: { gap: spacing.xl },
+  group: { gap: spacing.sm },
+  empty: { gap: spacing.unit },
+  pair: { flexDirection: "row" },
+  figure: { flex: 1, padding: spacing.lg, gap: spacing.unit },
+  split: { borderLeftWidth: 1 },
+  amount: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
 });

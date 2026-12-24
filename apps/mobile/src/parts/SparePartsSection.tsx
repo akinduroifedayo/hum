@@ -8,23 +8,32 @@ import {
   type Session,
   spokenText,
 } from "@hum/session";
-import { radius, shadows, spacing } from "@hum/tokens";
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { phoneSizes, spacing } from "@hum/tokens";
 import {
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
+import { StyleSheet, View } from "react-native";
+import {
+  FormSheet,
+  PickRow,
+  SearchEmpty,
+  SecondaryAction,
+  Section,
+  SkeletonRows,
+} from "../asset-types/ui";
 import type { AuditAccess } from "../audit/ui";
-import { Icon } from "../shell/icons";
-import { largeTextScale } from "../shell/layout.ts";
-import { HumText, useShell } from "../shell/ui";
+import { Field, Note, SearchField } from "../auth/ui";
+import { ActionButton } from "../shell/action-button";
+import { useShell } from "../shell/ui";
+import { ListRow, Notice, Panel } from "../work-orders/blocks";
 import type { PartsApi } from "./api.ts";
 import { stockCopy as words } from "./copy.ts";
+import { Quiet } from "./facts";
 import { fitCopy } from "./fit-copy.ts";
 import {
   assetFitCache,
@@ -76,9 +85,7 @@ export function AssetSparePartsSection({
     onSignedOut,
     onFitChanged,
   } = access;
-  const { colors, fontScale } = useShell();
   const mayRead = mayHere(session, "readSiteRecords");
-  const stacked = fontScale >= largeTextScale;
 
   const [state, dispatch] = useReducer(
     fitReducer<AssetPartsView>,
@@ -249,219 +256,35 @@ export function AssetSparePartsSection({
           revision={auditAccess?.writes ?? 0}
         />
       )}
-      <View style={[styles.headerRow, stacked && styles.headerRowStack]}>
-        <View style={styles.titlePair}>
-          <HumText type="row-title" color={colors.textPrimary}>
-            {fitCopy.heading}
-          </HumText>
-          {view ? (
-            <HumText type="meta" mono color={colors.textSecondary}>
-              {ordered.length}
-            </HumText>
-          ) : null}
-        </View>
-        {canEdit ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={spokenText(fitCopy.add)}
-            onPress={() => setLinkOpen(true)}
-            style={[
-              styles.secondaryBtn,
-              { borderColor: colors.hairlineStrong },
-            ]}
-          >
-            <HumText type="row-title" color={colors.textPrimary}>
-              + {fitCopy.add}
-            </HumText>
-          </Pressable>
-        ) : null}
-      </View>
-
-      {state.load.kind === "loaded" && state.load.offline ? (
-        <View
-          style={[
-            styles.banner,
-            {
-              backgroundColor: colors.surfaceElevated,
-              borderColor: colors.hairline,
-            },
-          ]}
-        >
-          <Icon name="no-connection" size={14} color={colors.textSecondary} />
-          <HumText type="meta" color={colors.textSecondary} style={styles.flex}>
-            {fitCopy.offlineCached}
-          </HumText>
-        </View>
-      ) : null}
-
-      {state.actionError ? (
-        <View
-          style={[
-            styles.banner,
-            {
-              backgroundColor: colors.surfaceElevated,
-              borderColor: colors.hairline,
-            },
-          ]}
-        >
-          <HumText type="meta" color={colors.redlineText} style={styles.flex}>
-            {state.actionError}
-          </HumText>
-        </View>
-      ) : null}
-
-      {state.load.kind === "loading" ? (
-        <SkeletonList />
-      ) : state.load.kind === "offline_unavailable" ? (
-        <View style={[styles.card, { borderColor: colors.hairline }]}>
-          <View style={styles.inlineIcon}>
-            <Icon name="no-connection" size={16} color={colors.textSecondary} />
-            <HumText type="row-title" color={colors.textPrimary}>
-              {fitCopy.connectionNeeded}
-            </HumText>
-          </View>
-          <HumText type="meta" color={colors.textSecondary}>
-            {fitCopy.offlineUnavailableBody}
-          </HumText>
-        </View>
-      ) : state.load.kind === "failed" ? (
-        <View style={[styles.card, { borderColor: colors.hairline }]}>
-          <HumText type="row-title" color={colors.textPrimary}>
-            {fitCopy.loadFailedTitle}
-          </HumText>
-          <HumText type="meta" color={colors.textSecondary}>
-            {fitCopy.loadFailedBody}
-          </HumText>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => void load()}
-            style={[
-              styles.secondaryBtn,
-              { borderColor: colors.hairlineStrong },
-            ]}
-          >
-            <HumText type="row-title" color={colors.textPrimary}>
-              {words.tryAgain}
-            </HumText>
-          </Pressable>
-        </View>
-      ) : ordered.length === 0 ? (
-        <View style={[styles.card, { borderColor: colors.hairline }]}>
-          <HumText type="row-title" color={colors.textPrimary}>
-            {fitCopy.emptyTitle}
-          </HumText>
-          <HumText type="meta" color={colors.textSecondary}>
-            {fitCopy.emptyAssetBody}
-          </HumText>
-        </View>
-      ) : (
-        <View
-          style={[
-            styles.listGroup,
-            { backgroundColor: colors.surface, borderColor: colors.hairline },
-          ]}
-        >
-          {ordered.map((part, idx) => {
-            const totals = verifiedStockTotals(part);
-            const sources = fitSourceLabels(part, typeName);
-            const notes = fitSourceNotes(part, typeName);
-            const scopeWord =
-              part.scope === "shared" ? words.scopeShared : words.scopeLocal;
-            const availLine = fitCopy.availableLine(
-              totals.available,
-              part.stock_unit,
-            );
-            const removing = state.removingPartId === part.id;
-            return (
-              <View
-                key={part.id}
-                style={[
-                  styles.partRowWrap,
-                  idx > 0 && {
-                    borderTopWidth: 1,
-                    borderTopColor: colors.hairline,
-                  },
-                ]}
-              >
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={spokenText(
-                    [
-                      part.name,
-                      part.code,
-                      scopeWord,
-                      availLine,
-                      sources.join(", "),
-                    ].join(", "),
-                  )}
-                  accessibilityHint={fitCopy.openPartHint}
-                  onPress={() => setOpenedPart(part)}
-                  style={styles.partRowPress}
-                >
-                  <View style={[styles.rowTop, stacked && styles.rowTopStack]}>
-                    <View style={styles.rowTitleWrap}>
-                      <HumText type="row-title" color={colors.textPrimary}>
-                        {part.name}
-                      </HumText>
-                      <HumText type="meta" color={colors.textSecondary}>
-                        <HumText type="meta" mono color={colors.textSecondary}>
-                          {part.code}
-                        </HumText>
-                        {" · "}
-                        {scopeWord}
-                      </HumText>
-                    </View>
-                    <HumText type="meta" mono color={colors.textPrimary}>
-                      {availLine}
-                    </HumText>
-                  </View>
-
-                  <HumText type="meta" color={colors.textSecondary}>
-                    {sources.join(" · ")}
-                  </HumText>
-
-                  {notes.map((note) => (
-                    <HumText
-                      key={note.source}
-                      type="meta"
-                      color={colors.textMuted}
-                    >
-                      {note.label}
-                    </HumText>
-                  ))}
-
-                  {part.document_count > 0 ? (
-                    <HumText type="meta" color={colors.textSecondary}>
-                      {fitCopy.documentsCount(part.document_count)}
-                    </HumText>
-                  ) : null}
-                </Pressable>
-
-                {part.asset_specific && canEdit ? (
-                  <View style={styles.rowActions}>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={spokenText(
-                        `${fitCopy.removeFromAsset}, ${part.name}`,
-                      )}
-                      disabled={removing}
-                      onPress={() => void handleRemove(part)}
-                      style={[
-                        styles.unlinkBtn,
-                        { borderColor: colors.hairlineStrong },
-                      ]}
-                    >
-                      <HumText type="meta" color={colors.textPrimary}>
-                        {removing ? fitCopy.removing : fitCopy.removeFromAsset}
-                      </HumText>
-                    </Pressable>
-                  </View>
-                ) : null}
-              </View>
-            );
-          })}
-        </View>
-      )}
+      <FitList
+        load={state.load.kind}
+        offline={state.load.kind === "loaded" && state.load.offline}
+        count={view ? ordered.length : undefined}
+        wrong={state.actionError}
+        empty={fitCopy.emptyAssetBody}
+        onAdd={canEdit ? () => setLinkOpen(true) : undefined}
+        onRetry={() => void load()}
+      >
+        {ordered.map((part) => {
+          const sources = fitSourceLabels(part, typeName);
+          return (
+            <FitRow
+              key={part.id}
+              part={part}
+              sources={sources}
+              notes={fitSourceNotes(part, typeName).map((note) => note.label)}
+              remove={fitCopy.removeFromAsset}
+              removing={state.removingPartId === part.id}
+              onOpen={() => setOpenedPart(part)}
+              onRemove={
+                part.asset_specific && canEdit
+                  ? () => void handleRemove(part)
+                  : undefined
+              }
+            />
+          );
+        })}
+      </FitList>
 
       <LinkPartModal
         visible={linkOpen && canEdit}
@@ -554,9 +377,7 @@ export function AssetTypeSparePartsSection({
     onSignedOut,
     onFitChanged,
   } = access;
-  const { colors, fontScale } = useShell();
   const mayRead = mayHere(session, "readSiteRecords");
-  const stacked = fontScale >= largeTextScale;
 
   const [state, dispatch] = useReducer(
     fitReducer<AssetTypePartsView>,
@@ -725,203 +546,28 @@ export function AssetTypeSparePartsSection({
 
   return (
     <View style={styles.section}>
-      <View style={[styles.headerRow, stacked && styles.headerRowStack]}>
-        <View style={styles.titlePair}>
-          <HumText type="row-title" color={colors.textPrimary}>
-            {fitCopy.heading}
-          </HumText>
-          {view ? (
-            <HumText type="meta" mono color={colors.textSecondary}>
-              {ordered.length}
-            </HumText>
-          ) : null}
-        </View>
-        {canEdit ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={spokenText(fitCopy.add)}
-            onPress={() => setLinkOpen(true)}
-            style={[
-              styles.secondaryBtn,
-              { borderColor: colors.hairlineStrong },
-            ]}
-          >
-            <HumText type="row-title" color={colors.textPrimary}>
-              + {fitCopy.add}
-            </HumText>
-          </Pressable>
-        ) : null}
-      </View>
-
-      {state.load.kind === "loaded" && state.load.offline ? (
-        <View
-          style={[
-            styles.banner,
-            {
-              backgroundColor: colors.surfaceElevated,
-              borderColor: colors.hairline,
-            },
-          ]}
-        >
-          <Icon name="no-connection" size={14} color={colors.textSecondary} />
-          <HumText type="meta" color={colors.textSecondary} style={styles.flex}>
-            {fitCopy.offlineCached}
-          </HumText>
-        </View>
-      ) : null}
-
-      {state.actionError ? (
-        <View
-          style={[
-            styles.banner,
-            {
-              backgroundColor: colors.surfaceElevated,
-              borderColor: colors.hairline,
-            },
-          ]}
-        >
-          <HumText type="meta" color={colors.redlineText} style={styles.flex}>
-            {state.actionError}
-          </HumText>
-        </View>
-      ) : null}
-
-      {state.load.kind === "loading" ? (
-        <SkeletonList />
-      ) : state.load.kind === "offline_unavailable" ? (
-        <View style={[styles.card, { borderColor: colors.hairline }]}>
-          <View style={styles.inlineIcon}>
-            <Icon name="no-connection" size={16} color={colors.textSecondary} />
-            <HumText type="row-title" color={colors.textPrimary}>
-              {fitCopy.connectionNeeded}
-            </HumText>
-          </View>
-          <HumText type="meta" color={colors.textSecondary}>
-            {fitCopy.offlineUnavailableBody}
-          </HumText>
-        </View>
-      ) : state.load.kind === "failed" ? (
-        <View style={[styles.card, { borderColor: colors.hairline }]}>
-          <HumText type="row-title" color={colors.textPrimary}>
-            {fitCopy.loadFailedTitle}
-          </HumText>
-          <HumText type="meta" color={colors.textSecondary}>
-            {fitCopy.loadFailedBody}
-          </HumText>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => void load()}
-            style={[
-              styles.secondaryBtn,
-              { borderColor: colors.hairlineStrong },
-            ]}
-          >
-            <HumText type="row-title" color={colors.textPrimary}>
-              {words.tryAgain}
-            </HumText>
-          </Pressable>
-        </View>
-      ) : ordered.length === 0 ? (
-        <View style={[styles.card, { borderColor: colors.hairline }]}>
-          <HumText type="row-title" color={colors.textPrimary}>
-            {fitCopy.emptyTitle}
-          </HumText>
-          <HumText type="meta" color={colors.textSecondary}>
-            {fitCopy.emptyTypeBody}
-          </HumText>
-        </View>
-      ) : (
-        <View
-          style={[
-            styles.listGroup,
-            { backgroundColor: colors.surface, borderColor: colors.hairline },
-          ]}
-        >
-          {ordered.map((part, idx) => {
-            const totals = verifiedStockTotals(part);
-            const availLine = fitCopy.availableLine(
-              totals.available,
-              part.stock_unit,
-            );
-            const removing = state.removingPartId === part.id;
-            return (
-              <View
-                key={part.id}
-                style={[
-                  styles.partRowWrap,
-                  idx > 0 && {
-                    borderTopWidth: 1,
-                    borderTopColor: colors.hairline,
-                  },
-                ]}
-              >
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={spokenText(
-                    [part.name, part.code, words.scopeShared, availLine].join(
-                      ", ",
-                    ),
-                  )}
-                  accessibilityHint={fitCopy.openPartHint}
-                  onPress={() => setOpenedPart(part)}
-                  style={styles.partRowPress}
-                >
-                  <View style={[styles.rowTop, stacked && styles.rowTopStack]}>
-                    <View style={styles.rowTitleWrap}>
-                      <HumText type="row-title" color={colors.textPrimary}>
-                        {part.name}
-                      </HumText>
-                      <HumText type="meta" color={colors.textSecondary}>
-                        <HumText type="meta" mono color={colors.textSecondary}>
-                          {part.code}
-                        </HumText>
-                        {" · "}
-                        {words.scopeShared}
-                      </HumText>
-                    </View>
-                    <HumText type="meta" mono color={colors.textPrimary}>
-                      {availLine}
-                    </HumText>
-                  </View>
-                  {part.notes?.trim() ? (
-                    <HumText type="meta" color={colors.textMuted}>
-                      {part.notes.trim()}
-                    </HumText>
-                  ) : null}
-                  {part.document_count > 0 ? (
-                    <HumText type="meta" color={colors.textSecondary}>
-                      {fitCopy.documentsCount(part.document_count)}
-                    </HumText>
-                  ) : null}
-                </Pressable>
-
-                {canEdit ? (
-                  <View style={styles.rowActions}>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={spokenText(
-                        `${fitCopy.removeFromType(assetTypeName)}, ${part.name}`,
-                      )}
-                      disabled={removing}
-                      onPress={() => void handleRemove(part.id)}
-                      style={[
-                        styles.unlinkBtn,
-                        { borderColor: colors.hairlineStrong },
-                      ]}
-                    >
-                      <HumText type="meta" color={colors.textPrimary}>
-                        {removing
-                          ? fitCopy.removing
-                          : fitCopy.removeFromType(assetTypeName)}
-                      </HumText>
-                    </Pressable>
-                  </View>
-                ) : null}
-              </View>
-            );
-          })}
-        </View>
-      )}
+      <FitList
+        load={state.load.kind}
+        offline={state.load.kind === "loaded" && state.load.offline}
+        count={view ? ordered.length : undefined}
+        wrong={state.actionError}
+        empty={fitCopy.emptyTypeBody}
+        onAdd={canEdit ? () => setLinkOpen(true) : undefined}
+        onRetry={() => void load()}
+      >
+        {ordered.map((part) => (
+          <FitRow
+            key={part.id}
+            part={{ ...part, scope: "shared" }}
+            sources={[]}
+            notes={part.notes?.trim() ? [part.notes.trim()] : []}
+            remove={fitCopy.removeFromType(assetTypeName)}
+            removing={state.removingPartId === part.id}
+            onOpen={() => setOpenedPart(part)}
+            onRemove={canEdit ? () => void handleRemove(part.id) : undefined}
+          />
+        ))}
+      </FitList>
 
       <LinkPartModal
         visible={linkOpen && canEdit}
@@ -990,6 +636,141 @@ export function AssetTypeSparePartsSection({
   );
 }
 
+/** The heading with its count and action, then the list or why there is none. */
+function FitList({
+  load,
+  offline,
+  count,
+  wrong,
+  empty,
+  onAdd,
+  onRetry,
+  children,
+}: {
+  load: "loading" | "loaded" | "failed" | "offline_unavailable";
+  offline: boolean;
+  count?: number;
+  wrong?: string | null;
+  empty: string;
+  onAdd?: () => void;
+  onRetry: () => void;
+  children: ReactNode;
+}) {
+  const { colors } = useShell();
+  return (
+    <>
+      <Section
+        flush
+        title={fitCopy.heading}
+        count={count}
+        action={
+          onAdd && { label: fitCopy.add, icon: "plus" as const, onPress: onAdd }
+        }
+      />
+      {offline ? (
+        <Notice
+          icon="no-connection"
+          color={colors.textPrimary}
+          iconColor={colors.textSecondary}
+          body={fitCopy.offlineCached}
+        />
+      ) : null}
+      {wrong ? <Note tone="redline" icon="alert" body={wrong} /> : null}
+      {load === "loading" ? (
+        <SkeletonRows rows={2} label={fitCopy.loading} flush />
+      ) : load === "offline_unavailable" ? (
+        <Notice
+          icon="no-connection"
+          color={colors.textPrimary}
+          iconColor={colors.textSecondary}
+          title={fitCopy.connectionNeeded}
+          body={fitCopy.offlineUnavailableBody}
+        />
+      ) : load === "failed" ? (
+        <Notice
+          icon="alert"
+          color={colors.textPrimary}
+          iconColor={colors.textSecondary}
+          title={fitCopy.loadFailedTitle}
+          body={fitCopy.loadFailedBody}
+          action={<SecondaryAction label={words.tryAgain} onPress={onRetry} />}
+        />
+      ) : count === 0 ? (
+        <Notice
+          color={colors.textPrimary}
+          title={fitCopy.emptyTitle}
+          body={empty}
+        />
+      ) : (
+        <Panel>{children}</Panel>
+      )}
+    </>
+  );
+}
+
+function FitRow({
+  part,
+  sources,
+  notes,
+  remove,
+  removing,
+  onOpen,
+  onRemove,
+}: {
+  part: Pick<
+    CompatiblePartView,
+    "name" | "code" | "scope" | "stock_unit" | "document_count"
+  > &
+    Parameters<typeof verifiedStockTotals>[0];
+  /** Why it fits: this asset, its type, or both. */
+  sources: readonly string[];
+  notes: readonly string[];
+  remove: string;
+  removing: boolean;
+  onOpen: () => void;
+  onRemove?: () => void;
+}) {
+  const scope = part.scope === "shared" ? words.scopeShared : words.scopeLocal;
+  const free = fitCopy.availableLine(
+    verifiedStockTotals(part).available,
+    part.stock_unit,
+  );
+  return (
+    <View>
+      <ListRow
+        title={part.name}
+        figure={free}
+        under={<Quiet>{[part.code, scope].join(" · ")}</Quiet>}
+        label={spokenText(
+          [part.name, part.code, scope, free, ...sources].join(", "),
+        )}
+        hint={fitCopy.openPartHint}
+        onPress={onOpen}
+      >
+        {sources.length > 0 ? <Quiet>{sources.join(" · ")}</Quiet> : null}
+        {notes.map((note) => (
+          <Quiet key={note}>{note}</Quiet>
+        ))}
+        {part.document_count > 0 ? (
+          <Quiet>{fitCopy.documentsCount(part.document_count)}</Quiet>
+        ) : null}
+      </ListRow>
+      {onRemove ? (
+        <View style={styles.rowActions}>
+          <ActionButton
+            tone="secondary"
+            size="list"
+            label={removing ? fitCopy.removing : remove}
+            spoken={`${remove}, ${part.name}`}
+            disabled={removing}
+            onPress={onRemove}
+          />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 function LinkPartModal({
   visible,
   target,
@@ -1009,7 +790,6 @@ function LinkPartModal({
   onSignedOut: () => void;
   onLink: (partId: string, notes: string | null) => Promise<string | null>;
 }) {
-  const { colors, scheme, reduceMotion } = useShell();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<readonly PartSummary[]>([]);
   const [searching, setSearching] = useState(false);
@@ -1081,395 +861,101 @@ function LinkPartModal({
     onClose();
   };
 
-  const scrimColor =
-    scheme === "dark" ? shadows.dark.scrim : shadows.light.scrim;
+  if (!visible) return null;
   const hasQuery = query.trim().length > 0;
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType={reduceMotion ? "none" : "slide"}
-      onRequestClose={onClose}
+    <FormSheet
+      title={fitCopy.addTitle}
+      androidSystemInsets
+      dismiss={{ label: words.cancel }}
+      confirm={{
+        label: fitCopy.link,
+        disabled: false,
+        busy: saving,
+        onPress: () => void handleSubmit(),
+      }}
+      onClose={onClose}
     >
-      <SafeAreaView
-        edges={["top", "bottom", "left", "right"]}
-        style={[styles.modalBackdrop, { backgroundColor: scrimColor }]}
-      >
-        <View style={[styles.modalCard, { backgroundColor: colors.surface }]}>
-          <HumText type="title-section" color={colors.textPrimary}>
-            {fitCopy.addTitle}
-          </HumText>
-          {target === "asset_type" ? (
-            <HumText type="meta" color={colors.textSecondary}>
-              {fitCopy.addTypeHint}
-            </HumText>
-          ) : null}
-
-          <View style={styles.searchRow}>
-            <TextInput
-              value={query}
-              onChangeText={setQuery}
-              placeholder={words.searchPlaceholder}
-              placeholderTextColor={colors.textMuted}
-              accessibilityLabel={spokenText(words.searchPlaceholder)}
-              style={[
-                styles.input,
-                styles.flex,
-                {
-                  color: colors.textPrimary,
-                  borderColor: colors.hairlineStrong,
-                },
-              ]}
-            />
-            {hasQuery ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setQuery("")}
-                style={[
-                  styles.secondaryBtn,
-                  { borderColor: colors.hairlineStrong },
-                ]}
-              >
-                <HumText type="row-title" color={colors.textPrimary}>
-                  {words.clear}
-                </HumText>
-              </Pressable>
-            ) : null}
-          </View>
-
-          {searchError ? (
-            <View style={styles.searchErrorBox}>
-              <HumText type="meta" color={colors.redlineText}>
-                {searchError}
-              </HumText>
-              {online ? (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => void runSearch(query)}
-                  style={[
-                    styles.secondaryBtn,
-                    { borderColor: colors.hairlineStrong },
-                  ]}
-                >
-                  <HumText type="row-title" color={colors.textPrimary}>
-                    {words.tryAgain}
-                  </HumText>
-                </Pressable>
-              ) : null}
-            </View>
-          ) : searching ? (
-            <SkeletonList />
-          ) : results.length === 0 ? (
-            <View style={styles.emptySearch}>
-              <HumText type="row-title" color={colors.textPrimary}>
-                {hasQuery ? words.noMatchesTitle : words.emptyCatalogueTitle}
-              </HumText>
-              {hasQuery ? (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => setQuery("")}
-                  style={[
-                    styles.secondaryBtn,
-                    { borderColor: colors.hairlineStrong },
-                  ]}
-                >
-                  <HumText type="row-title" color={colors.textPrimary}>
-                    {words.clear}
-                  </HumText>
-                </Pressable>
-              ) : null}
-            </View>
-          ) : (
-            <ScrollView style={styles.resultsScroll}>
-              {results.map((item, idx) => {
-                const isSelected = selected?.id === item.id;
-                const totals = verifiedStockTotals(item);
-                const scopeWord =
-                  item.scope === "shared"
-                    ? words.scopeShared
-                    : words.scopeLocal;
-                return (
-                  <Pressable
-                    key={item.id}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected: isSelected }}
-                    onPress={() => {
-                      setSelected(item);
-                      setFormError(
-                        target === "asset_type" && item.scope !== "shared"
-                          ? fitCopy.chooseSharedPart
-                          : null,
-                      );
-                    }}
-                    style={[
-                      styles.pickerRow,
-                      idx > 0 && {
-                        borderTopWidth: 1,
-                        borderTopColor: colors.hairline,
-                      },
-                      isSelected && {
-                        backgroundColor: colors.surfaceElevated,
-                      },
-                    ]}
-                  >
-                    <View style={styles.rowTitleWrap}>
-                      <HumText type="row-title" color={colors.textPrimary}>
-                        {item.name}
-                      </HumText>
-                      <HumText type="meta" color={colors.textSecondary}>
-                        <HumText type="meta" mono color={colors.textSecondary}>
-                          {item.code}
-                        </HumText>
-                        {" · "}
-                        {scopeWord}
-                        {" · "}
-                        {fitCopy.availableLine(
-                          totals.available,
-                          item.stock_unit,
-                        )}
-                      </HumText>
-                    </View>
-                    {isSelected ? (
-                      <Icon name="check" size={16} color={colors.focus} />
-                    ) : null}
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          )}
-
-          <TextInput
-            value={notes}
-            onChangeText={setNotes}
-            placeholder={fitCopy.notePlaceholder}
-            placeholderTextColor={colors.textMuted}
-            accessibilityLabel={spokenText(fitCopy.noteLabel)}
-            style={[
-              styles.input,
-              {
-                color: colors.textPrimary,
-                borderColor: colors.hairlineStrong,
-              },
-            ]}
+      {formError ? <Note tone="redline" icon="alert" body={formError} /> : null}
+      {target === "asset_type" ? <Quiet>{fitCopy.addTypeHint}</Quiet> : null}
+      <SearchField
+        label={words.searchPlaceholder}
+        value={query}
+        onChangeText={setQuery}
+      />
+      {searchError ? (
+        <Note
+          tone="redline"
+          icon="alert"
+          body={searchError}
+          action={
+            online ? (
+              <SecondaryAction
+                label={words.tryAgain}
+                onPress={() => void runSearch(query)}
+              />
+            ) : undefined
+          }
+        />
+      ) : searching ? (
+        <SkeletonRows rows={2} label={words.loading} flush />
+      ) : results.length === 0 ? (
+        hasQuery ? (
+          <SearchEmpty
+            title={words.noMatchesTitle}
+            body={null}
+            reset={{ label: words.clear, onPress: () => setQuery("") }}
           />
-
-          {formError ? (
-            <HumText type="meta" color={colors.redlineText}>
-              {formError}
-            </HumText>
-          ) : null}
-
-          <View style={styles.modalActions}>
-            <Pressable
-              accessibilityRole="button"
-              onPress={onClose}
-              style={[
-                styles.secondaryBtn,
-                { borderColor: colors.hairlineStrong },
-              ]}
-            >
-              <HumText type="row-title" color={colors.textPrimary}>
-                {words.cancel}
-              </HumText>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              disabled={saving}
-              onPress={() => void handleSubmit()}
-              style={[
-                styles.primaryBtn,
-                { backgroundColor: colors.ctaPrimaryBg },
-              ]}
-            >
-              <HumText type="row-title" color={colors.ctaPrimaryFg}>
-                {saving ? fitCopy.linking : fitCopy.link}
-              </HumText>
-            </Pressable>
-          </View>
-        </View>
-      </SafeAreaView>
-    </Modal>
-  );
-}
-
-function SkeletonList() {
-  const { colors } = useShell();
-  return (
-    <View style={styles.skeletonGroup}>
-      {[0, 1].map((i) => (
-        <View
-          key={i}
-          style={[styles.skeletonRow, { borderBottomColor: colors.hairline }]}
-        >
-          <View
-            style={[
-              styles.skeletonBar,
-              { backgroundColor: colors.skeleton, width: "60%" },
-            ]}
-          />
-          <View
-            style={[
-              styles.skeletonBar,
-              { backgroundColor: colors.skeleton, width: "38%" },
-            ]}
-          />
-        </View>
-      ))}
-    </View>
+        ) : (
+          <Quiet live>{words.emptyCatalogueTitle}</Quiet>
+        )
+      ) : (
+        <Panel>
+          {results.map((item) => {
+            const detail = [
+              item.code,
+              item.scope === "shared" ? words.scopeShared : words.scopeLocal,
+              fitCopy.availableLine(
+                verifiedStockTotals(item).available,
+                item.stock_unit,
+              ),
+            ].join(" · ");
+            return (
+              <PickRow
+                key={item.id}
+                label={spokenText(`${item.name}, ${detail}`)}
+                title={item.name}
+                detail={detail}
+                chosen={selected?.id === item.id}
+                onPress={() => {
+                  setSelected(item);
+                  setFormError(
+                    target === "asset_type" && item.scope !== "shared"
+                      ? fitCopy.chooseSharedPart
+                      : null,
+                  );
+                }}
+              />
+            );
+          })}
+        </Panel>
+      )}
+      <Field
+        label={fitCopy.noteLabel}
+        placeholder={fitCopy.notePlaceholder}
+        value={notes}
+        onChangeText={setNotes}
+      />
+    </FormSheet>
   );
 }
 
 const styles = StyleSheet.create({
   section: { gap: spacing.sm },
-  flex: { flex: 1 },
-  headerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: spacing.sm,
-  },
-  headerRowStack: {
-    flexDirection: "column",
-    alignItems: "flex-start",
-  },
-  titlePair: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-  },
-  banner: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    padding: spacing.sm,
-    borderWidth: 1,
-    borderRadius: radius.sm,
-  },
-  inlineIcon: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-  },
-  card: {
-    padding: spacing.md,
-    borderWidth: 1,
-    borderRadius: radius.sm,
-    gap: spacing.sm,
-    alignItems: "flex-start",
-  },
-  listGroup: {
-    borderWidth: 1,
-    borderRadius: radius.sm,
-    overflow: "hidden",
-  },
-  partRowWrap: {
-    padding: spacing.md,
-    gap: spacing.sm,
-  },
-  partRowPress: {
-    minHeight: 44,
-    gap: 4,
-  },
-  rowTop: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    gap: spacing.sm,
-  },
-  rowTopStack: {
-    flexDirection: "column",
-  },
-  rowTitleWrap: {
-    flex: 1,
-    minWidth: 140,
-    gap: 2,
-  },
   rowActions: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: spacing.sm,
-    paddingTop: spacing.unit / 2,
-  },
-  unlinkBtn: {
-    minHeight: 44,
-    paddingHorizontal: spacing.md,
-    borderWidth: 1,
-    borderRadius: radius.sm,
-    justifyContent: "center",
-  },
-  secondaryBtn: {
-    minHeight: 44,
-    paddingHorizontal: spacing.md,
-    borderWidth: 1,
-    borderRadius: radius.sm,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-  },
-  primaryBtn: {
-    minHeight: 44,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.sm,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  skeletonGroup: { gap: spacing.unit },
-  skeletonRow: {
-    height: 60,
-    justifyContent: "center",
-    gap: 8,
-    borderBottomWidth: 1,
-  },
-  skeletonBar: { height: 12, borderRadius: 4 },
-  modalBackdrop: {
-    flex: 1,
-    justifyContent: "center",
-    padding: spacing.md,
-  },
-  modalCard: {
-    borderRadius: radius.md,
-    padding: spacing.lg,
-    gap: spacing.md,
-    maxHeight: "90%",
-  },
-  searchRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-  },
-  input: {
-    minHeight: 44,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderWidth: 1,
-    borderRadius: radius.sm,
-    fontSize: 15,
-  },
-  resultsScroll: {
-    maxHeight: 240,
-  },
-  pickerRow: {
-    minHeight: 52,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.sm,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: spacing.sm,
-  },
-  searchErrorBox: { gap: spacing.sm, alignItems: "flex-start" },
-  emptySearch: {
-    gap: spacing.sm,
     alignItems: "flex-start",
-    paddingVertical: spacing.sm,
-  },
-  modalActions: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "flex-end",
-    gap: spacing.sm,
+    paddingHorizontal: phoneSizes.panel.padding,
+    paddingBottom: phoneSizes.row.paddingVertical,
   },
 });

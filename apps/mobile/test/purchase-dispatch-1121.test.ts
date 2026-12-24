@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as session from "@hum/session";
-import { type Drawn, mount } from "./render-bar.ts";
+import { at } from "./phone-purchases-1357-draw.ts";
+import { heard, tap } from "./phone-requests-1358-draw.ts";
+import type { Drawn } from "./render-bar.ts";
 
 // The phone's order screens, rendered as shipped (#1121 slot 22): a recorded
 // dispatch shows in order Activity with its result, who sent it and when.
@@ -12,26 +14,10 @@ const ready = (
   // biome-ignore lint/suspicious/noThenProperty: answers at once, so a frame settles.
   then: (done: (value: unknown) => unknown) => ready(done(value)),
 });
-const said = (frames: Drawn[]) =>
-  (frames.at(-1)?.parts ?? [])
-    .map((part) => [part.props.children].flat(9))
-    .filter((kids) => kids.some((kid) => typeof kid === "string"))
-    .map((kids) => kids.join(""));
+/** What a person reads, a heading like any other line. */
+const said = (drawn: Drawn) =>
+  heard(drawn).map((line) => line.replace(/^# /, ""));
 
-const world = {
-  platform: "android",
-  fontScale: 1,
-  width: 390,
-  sync: { kind: "synced", ago: "just-now" },
-} as const;
-const stands = {
-  ...session,
-  w: session.purchaseCopy,
-  TextInput: "View",
-  Button: "View",
-  HumText: "View",
-  Note: "View",
-};
 const zone = "America/Chicago";
 const dispatch = {
   at: "2026-12-18T15:30:00.000Z",
@@ -56,59 +42,36 @@ function combined(extra: object) {
     },
   };
   return said(
-    mount(
-      world,
-      "parts/PhoneAllocatedOrder.tsx",
-      "PhoneAllocatedOrder",
-      {
-        ...stands,
-        AbortController,
-        usePhoneComments: () => null,
-        usePhoneCommentControls: () => ({}),
-        PurchaseChoice: "View",
-        PurchaseQuoteView: "View",
-        PhoneCommentRow: "View",
-        PhoneCommentComposer: "View",
-      },
-      [
-        "parts/PhoneOrderActivity.tsx",
-        "parts/PhoneDispatchEntry.tsx",
-        "parts/purchase-code.tsx",
-      ],
-    ).show(() => ({
+    at("PhoneAllocatedOrder.tsx", "PhoneAllocatedOrder", {
+      platform: "android",
+    })({
       api: { allocatedOrder: () => ready(answer) },
+      leave: { to: null, onPress: () => {} },
+      inner: { current: null },
       site: "site-1",
+      siteName: "Main Plant",
       zone,
+      currency: "USD",
       id: "order-1",
       online: true,
       revision: 0,
+      message: null,
       onOpenRequest: () => {},
       onReceiptUnconfirmed: () => {},
-    })),
+    }),
   );
 }
 
 function single(props: object, thread: unknown = null) {
   return said(
-    mount(
-      world,
-      "parts/PhoneOrderActivity.tsx",
-      "PhoneOrderActivity",
-      {
-        ...stands,
-        usePhoneComments: () => thread,
-        usePhoneCommentControls: () => ({}),
-        PurchaseChoice: "View",
-        PurchaseQuoteView: "View",
-        PhoneCommentRow: "View",
-        PhoneCommentComposer: "View",
-      },
-      ["parts/PhoneDispatchEntry.tsx"],
-    ).show(() => ({
+    at("PhoneOrderActivity.tsx", "PhoneOrderActivity", {
+      platform: "android",
+      extra: { usePhoneComments: () => thread },
+    })({
       timeZone: zone,
       comments: { id: "order-1", siteId: "site-1", label: "Seal" },
       ...props,
-    })),
+    }),
   );
 }
 
@@ -189,34 +152,12 @@ const dispatched = {
 
 /** The order screen over `api`, kept mounted so a press can be followed. */
 function notice(api: object, target: object, thread: unknown = null) {
-  const screen = mount(
-    world,
-    "parts/PurchaseOrderNotice.tsx",
-    "PurchaseOrderNotice",
-    {
-      ...stands,
-      t: () => "",
-      AbortController,
-      AppState: { addEventListener: () => ({ remove: () => {} }) },
-      Modal: "View",
-      SafeAreaView: "View",
-      ScrollView: "View",
-      Pressable: "View",
-      usePhoneComments: () => thread,
-      usePhoneCommentControls: () => ({}),
-      PurchaseChoice: "View",
-      PurchaseQuoteView: "View",
-      PhoneCommentRow: "View",
-      PhoneCommentComposer: "View",
-    },
-    [
-      "parts/PhoneOrderActivity.tsx",
-      "parts/PhoneDispatchEntry.tsx",
-      "parts/purchase-code.tsx",
-    ],
-  );
+  const show = at("PurchaseOrderNotice.tsx", "PurchaseOrderNotice", {
+    platform: "android",
+    extra: { usePhoneComments: () => thread },
+  });
   return () =>
-    screen.show(() => ({
+    show({
       api,
       target,
       siteId: "site-1",
@@ -228,7 +169,7 @@ function notice(api: object, target: object, thread: unknown = null) {
       renderReceiptFab: () => null,
       online: true,
       onClose: () => {},
-    }));
+    });
 }
 
 function assertDispatchInActivity(lines: string[]) {
@@ -270,16 +211,7 @@ for (const kind of ["order", "request"] as const)
       { id: kind === "order" ? "order-1" : "req-1", kind },
       { views: [] },
     );
-    const press = (label: string) => {
-      const button = show()
-        .at(-1)
-        ?.parts.find(
-          ({ props }) =>
-            props.onPress && [props.children].flat(9).join("") === label,
-        );
-      assert.ok(button, `no ${label} button`);
-      (button.props.onPress as () => void)();
-    };
+    const press = (label: string) => tap(show(), label);
     press(session.purchaseCopy.dispatch);
     press(session.purchaseCopy.confirm);
     await new Promise((done) => setImmediate(done));

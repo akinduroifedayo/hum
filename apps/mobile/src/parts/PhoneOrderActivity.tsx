@@ -2,16 +2,16 @@ import { type PurchaseOrderDispatch, purchaseCopy as w } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { useState } from "react";
 import { View } from "react-native";
+import { SectionTitle } from "../asset-types/ui";
 import {
   PhoneCommentComposer,
   PhoneCommentRow,
   usePhoneCommentControls,
   usePhoneComments,
 } from "../comments/Thread.tsx";
-import { HumText, useShell } from "../shell/ui";
+import { ActionButton } from "../shell/action-button";
 import { PhoneDispatchEntry } from "./PhoneDispatchEntry.tsx";
-import { PurchaseChoice } from "./PurchaseFixtureScreen.tsx";
-import { VendorNote as Note } from "./vendor-controls.tsx";
+import { PurchaseWords } from "./PurchaseParts.tsx";
 
 /** Shared phone order Activity section used by single and combined orders. */
 export function PhoneOrderActivity({
@@ -30,7 +30,6 @@ export function PhoneOrderActivity({
       }
     | undefined;
 }) {
-  const { colors } = useShell();
   const [show, setShow] = useState(comments?.commentId !== undefined);
   const thread = usePhoneComments(
     comments ? { table: "purchase_order", id: comments.id } : null,
@@ -40,19 +39,15 @@ export function PhoneOrderActivity({
   if (!thread && !dispatch) return null;
   return (
     <View style={{ gap: spacing.sm }}>
-      <HumText
-        accessibilityRole="header"
-        type="title-section"
-        color={colors.textPrimary}
-      >
-        {w.activity}
-      </HumText>
+      <SectionTitle title={w.activity} />
       {dispatch && <PhoneDispatchEntry dispatch={dispatch} zone={timeZone} />}
       {thread && comments && (
-        <PurchaseChoice
+        <ActionButton
+          size="list"
+          tone="secondary"
           label={w.comments}
-          selected={show}
-          choose={() => setShow(!show)}
+          expanded={show}
+          onPress={() => setShow(!show)}
         />
       )}
       {thread && comments && show && (
@@ -66,7 +61,9 @@ export function PhoneOrderActivity({
               focused={comment.id === comments.commentId}
             />
           ))}
-          {thread.views.length === 0 && <Note>{w.empty}</Note>}
+          {thread.views.length === 0 && (
+            <PurchaseWords>{w.empty}</PurchaseWords>
+          )}
           <PhoneCommentComposer
             label={comments.label}
             thread={thread}

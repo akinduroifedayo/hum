@@ -1,20 +1,17 @@
 import { t } from "@hum/i18n/session";
 import type { SerialRepairOrder } from "@hum/session";
 import { phoneSizes, spacing } from "@hum/tokens";
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import { Modal, ScrollView, StyleSheet, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useEffect, useRef, useState } from "react";
+import { StyleSheet, View } from "react-native";
+import { FormSheet } from "../asset-types/ui";
 import { newDeviceId } from "../auth/device-id.ts";
-import { PrimaryButton } from "../auth/ui";
-import { HumText, useShell, useShellStatus } from "../shell/ui";
-import { Panel } from "../work-orders/blocks";
-import {
-  ChoiceCard,
-  ChoiceRow,
-  StepButton,
-  StepNote,
-} from "../work-orders/step-blocks";
+import { Note, PrimaryButton } from "../auth/ui";
+import type { IconName } from "../shell/icons";
+import { useShell, useShellStatus } from "../shell/ui";
+import { ListRow, Panel, StatusLine } from "../work-orders/blocks";
+import { ChoiceCard, ChoiceRow, StepButton } from "../work-orders/step-blocks";
 import type { PartsApi } from "./api.ts";
+import { CardName, Quiet } from "./facts";
 
 type Selection =
   | { kind: "removal"; row: SerialRepairOrder["installed"][number]; id: string }
@@ -81,35 +78,38 @@ export function PhoneSerialRepair({
         <Panel>
           {view.installed.map((row) => {
             const sync = device?.removalStatus(site, order, row.id);
+            const refused = sync === "needs_review";
             return (
-              <SerialRow key={row.id} part={row.part} serial={row.serial}>
-                {sync ? (
-                  <StepNote
-                    icon={sync === "needs_review" ? "alert" : "clock"}
-                    color={
-                      sync === "needs_review" ? colors.amberText : undefined
-                    }
-                  >
-                    {t(
-                      sync === "needs_review"
+              <SerialRow
+                key={row.id}
+                part={row.part}
+                serial={row.serial}
+                state={
+                  sync && {
+                    icon: refused ? "alert" : "clock",
+                    label: t(
+                      refused
                         ? "session.serial-spare.unavailable"
                         : "session.part-issue.pending",
-                    )}
-                  </StepNote>
-                ) : (
-                  <StepButton
-                    label={t("session.serial-spare.removal")}
-                    disabled={!online && !device?.canQueue()}
-                    onPress={() =>
-                      setSelection({
-                        kind: "removal",
-                        row,
-                        id: newDeviceId(),
-                      })
-                    }
-                  />
-                )}
-              </SerialRow>
+                    ),
+                    color: refused ? colors.amberText : colors.textSecondary,
+                  }
+                }
+                action={
+                  sync
+                    ? undefined
+                    : {
+                        label: t("session.serial-spare.removal"),
+                        disabled: !online && !device?.canQueue(),
+                        onPress: () =>
+                          setSelection({
+                            kind: "removal",
+                            row,
+                            id: newDeviceId(),
+                          }),
+                      }
+                }
+              />
             );
           })}
           {view.removed.map((row) => (
@@ -117,26 +117,27 @@ export function PhoneSerialRepair({
               key={`removed-${row.id}`}
               part={row.part}
               serial={row.serial}
-            >
-              <StepNote icon="archive">
-                {[
-                  t("session.serial-spare.removed"),
-                  row.expense &&
-                    `${t("session.serial-spare.linkedCost")} · ${row.expense}`,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </StepNote>
-              {row.can_link ? (
-                <StepButton
-                  label={t("session.serial-spare.linkCost")}
-                  disabled={!online}
-                  onPress={() =>
-                    setSelection({ kind: "cost", row, id: row.id })
-                  }
-                />
-              ) : null}
-            </SerialRow>
+              state={{
+                icon: "archive",
+                label: t("session.serial-spare.removed"),
+                color: colors.textSecondary,
+              }}
+              cost={
+                row.expense
+                  ? `${t("session.serial-spare.linkedCost")} · ${row.expense}`
+                  : undefined
+              }
+              action={
+                row.can_link
+                  ? {
+                      label: t("session.serial-spare.linkCost"),
+                      disabled: !online,
+                      onPress: () =>
+                        setSelection({ kind: "cost", row, id: row.id }),
+                    }
+                  : undefined
+              }
+            />
           ))}
         </Panel>
       ) : null}
@@ -145,26 +146,38 @@ export function PhoneSerialRepair({
   );
 }
 
-/** One tracked part: its name, its serial number under it, then its state. */
+/** One tracked part: its name, serial number and state, then what it takes. */
 function SerialRow({
   part,
   serial,
-  children,
+  state,
+  cost,
+  action,
 }: {
   part: string;
   serial: string;
-  children: ReactNode;
+  state?: { icon: IconName; label: string; color: string };
+  cost?: string;
+  action?: { label: string; disabled: boolean; onPress: () => void };
 }) {
-  const { colors } = useShell();
   return (
-    <View style={styles.row}>
-      <HumText type="row-title" color={colors.textPrimary}>
-        {part}
-      </HumText>
-      <HumText type="meta" mono color={colors.textSecondary}>
-        {serial}
-      </HumText>
-      {children}
+    <View>
+      <View accessibilityLiveRegion="polite">
+        <ListRow
+          title={part}
+          titleLines="wrap"
+          under={<Quiet>{serial}</Quiet>}
+          label={[part, serial, state?.label, cost].filter(Boolean).join(", ")}
+        >
+          {state ? <StatusLine size="row" {...state} /> : null}
+          {cost ? <Quiet>{cost}</Quiet> : null}
+        </ListRow>
+      </View>
+      {action ? (
+        <View style={styles.action}>
+          <StepButton {...action} />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -190,7 +203,6 @@ function RepairSheet({
   refresh: () => void;
   close: () => void;
 }) {
-  const { colors, reduceMotion } = useShell();
   const [expense, setExpense] = useState("");
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -238,91 +250,69 @@ function RepairSheet({
   }
 
   return (
-    <Modal
-      visible
-      presentationStyle="pageSheet"
-      animationType={reduceMotion ? "none" : "slide"}
-      onRequestClose={() => {
-        if (!busy) close();
+    <FormSheet
+      androidSystemInsets
+      title={label}
+      dismiss={{ label: t("session.part-issue.cancel") }}
+      onClose={() => {
+        if (!saving.current) close();
       }}
-    >
-      <SafeAreaView style={[styles.fill, { backgroundColor: colors.canvas }]}>
-        <ScrollView
-          contentContainerStyle={styles.body}
-          keyboardShouldPersistTaps="handled"
-        >
-          <HumText type="row-title" color={colors.textPrimary}>
-            {label}
-          </HumText>
-          <HumText type="body" color={colors.textPrimary}>
-            {selection.row.part} · {selection.row.serial}
-          </HumText>
-          <HumText type="body" color={colors.textSecondary}>
-            {view.asset} · {t("session.part-issue.jobCharge", { code })}
-          </HumText>
-          {!removing && view.expenses.length > 0 ? (
-            <ChoiceCard label={label}>
-              {view.expenses.map((row) => (
-                <ChoiceRow
-                  key={row.id}
-                  label={row.description}
-                  chosen={expense === row.id}
-                  onPress={busy ? undefined : () => setExpense(row.id)}
-                />
-              ))}
-            </ChoiceCard>
-          ) : null}
-
-          {!removing && !view.expenses.length && (
-            <HumText type="body" color={colors.textSecondary}>
-              {t("session.serial-spare.noCosts")}
-            </HumText>
-          )}
-          {!online && !canQueue ? (
-            <StepNote icon="no-connection">
-              {t("session.part-issue.offline")}
-            </StepNote>
-          ) : null}
-
+      footer={
+        <>
           {error ? (
-            <StepNote icon="alert" color={colors.redlineText}>
-              {t("session.part-issue.failed")}
-            </StepNote>
+            <Note
+              tone="redline"
+              icon="alert"
+              body={t("session.part-issue.failed")}
+            />
           ) : null}
-        </ScrollView>
-        <View
-          style={[
-            styles.body,
-            {
-              borderTopWidth: 1,
-              borderTopColor: colors.hairline,
-              backgroundColor: colors.surface,
-            },
-          ]}
-        >
           <PrimaryButton
             label={label}
+            loading={busy}
             disabled={busy || (!online && !canQueue) || !eligible}
             onPress={() => void save()}
           />
-          <PrimaryButton
-            tone="secondary"
-            label={t("session.part-issue.cancel")}
-            disabled={busy}
-            onPress={close}
-          />
-        </View>
-      </SafeAreaView>
-    </Modal>
+        </>
+      }
+    >
+      <View style={styles.head}>
+        <CardName>
+          {selection.row.part} · {selection.row.serial}
+        </CardName>
+        <Quiet>
+          {view.asset} · {t("session.part-issue.jobCharge", { code })}
+        </Quiet>
+      </View>
+      {removing ? null : view.expenses.length > 0 ? (
+        <ChoiceCard label={label}>
+          {view.expenses.map((row) => (
+            <ChoiceRow
+              key={row.id}
+              label={row.description}
+              chosen={expense === row.id}
+              onPress={busy ? undefined : () => setExpense(row.id)}
+            />
+          ))}
+        </ChoiceCard>
+      ) : (
+        <Quiet>{t("session.serial-spare.noCosts")}</Quiet>
+      )}
+      {!online && !canQueue ? (
+        <Note
+          tone="neutral"
+          icon="no-connection"
+          body={t("session.part-issue.offline")}
+        />
+      ) : null}
+    </FormSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  row: {
-    gap: spacing.sm,
+  action: {
+    alignItems: "flex-start",
     paddingHorizontal: phoneSizes.panel.padding,
-    paddingVertical: phoneSizes.row.paddingVertical,
+    paddingBottom: phoneSizes.row.paddingVertical,
   },
-  body: { padding: spacing.lg, gap: spacing.sm },
+  head: { gap: spacing.unit },
 });
