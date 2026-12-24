@@ -1130,3 +1130,85 @@ describe("fields on a narrow page", () => {
     );
   });
 });
+
+/** Every class the parts of a page can carry. */
+const classesOf = (...files: string[]) =>
+  new Set(
+    tags
+      .filter(({ file }) => files.includes(file))
+      .flatMap(({ classes }) => classes),
+  );
+/** Rules for something on a page, by nothing but names that page has. */
+const reachingOnly = (page: Set<string>) =>
+  written.filter(({ selector }) => {
+    const whole = withoutNot(selector).replace(/:where\(([^()]*)\)/g, "$1");
+    const names = (whole.match(/\.[\w-]+/g) ?? []).map((name) => name.slice(1));
+    return names.length > 0 && names.every((name) => page.has(name));
+  });
+
+// An asset's page has a job's columns, and its sections fail the same way.
+describe("the panels of a job's record", () => {
+  const onAsset = classesOf("locations/AssetPage.tsx", "shell/States.tsx");
+  const reaching = reachingOnly(onAsset);
+
+  it("stay off the asset's page, which has none", () => {
+    assert.ok(onAsset.has("wo-record-left") && !onAsset.has("wo-job"));
+    assert.deepEqual(
+      reaching
+        .filter(({ rule }) =>
+          rule.declarations.some(([, value]) => value.includes("var(--nq-")),
+        )
+        .map(({ selector }) => selector),
+      [],
+    );
+  });
+
+  it("leave its sections a line and room between them", () => {
+    const apart = reaching.find(
+      ({ selector, rule }) =>
+        /\.wo-record-left > section \+ section$/.test(selector) &&
+        says(rule, "border-block-start", "1px solid var(--border-hairline)"),
+    );
+    assert.ok(apart);
+    assert.ok(says(apart.rule, "padding-block-start", "var(--space-lg)"));
+  });
+
+  it("leave a section that didn't load there as on any other page", () => {
+    assert.ok(onAsset.has("state-failed"));
+    assert.deepEqual(
+      reaching
+        .filter(({ selector }) =>
+          /\.wo-record\b.*\.state-(failed|section)/.test(selector),
+        )
+        .map(({ selector }) => selector),
+      [],
+    );
+  });
+});
+
+// A PM's setup lists its steps in a job's rows, under headings of its own.
+describe("the sections of a job's checklist", () => {
+  const onPm = classesOf("pms/PmContents.tsx");
+  const drawn = (part: RegExp) =>
+    reachingOnly(onPm).filter(
+      ({ selector, rule }) =>
+        part.test(selector) &&
+        rule.declarations.some(([name]) => /^border(-top)?$/.test(name)),
+    );
+
+  it("keep their line between them off a PM's setup", () => {
+    assert.ok(onPm.has("cl-group") && !onPm.has("cl-section"));
+    assert.deepEqual(drawn(/\.cl-group$/), []);
+  });
+
+  it("leave a PM's line under the name of each section", () => {
+    const [line, ...others] = drawn(/\.cl-step(:first-child)?$/);
+    assert.ok(line && says(line.rule, "border-top", /^1px solid/));
+    assert.deepEqual(others, []);
+  });
+
+  it("leave the row that adds to a PM without a line", () => {
+    assert.ok(onPm.has("cl-add"));
+    assert.deepEqual(drawn(/\.cl-add$/), []);
+  });
+});

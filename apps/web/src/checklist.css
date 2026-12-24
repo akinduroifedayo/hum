@@ -213,7 +213,9 @@
   padding-block: 12px 4px;
 }
 
-.cl-group + .cl-group {
+/* One line between two sections of a job's steps. A PM's setup keeps its own,
+   under each section's name. */
+:where(.cl-section) .cl-group + .cl-group {
   border-top: 1px solid var(--border-hairline);
 }
 
@@ -236,7 +238,7 @@
 }
 
 .cl-head + .cl-steps > .cl-step:first-child,
-.cl-group > .cl-steps > .cl-step:first-child {
+:where(.cl-section) .cl-group > .cl-steps > .cl-step:first-child {
   border-top: 0;
 }
 
@@ -386,17 +388,9 @@
   margin-inline-start: auto;
 }
 
-:is(.cl-add, .cl-section > .cl-signoff) {
+.cl-section > .cl-signoff {
   border-top: 1px solid var(--border-hairline);
-}
-
-:is(.cl-add, .cl-section > .cl-signoff) {
   padding-block: 7px;
-}
-
-.cl-head + .cl-add,
-.cl-head + p.cl-meta + .cl-add {
-  border-top: 0;
 }
 
 .wo-record-left .cl-section > .state-failed {

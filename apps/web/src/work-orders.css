@@ -927,6 +927,10 @@
   padding-inline-start: var(--space-xl);
   border-inline-start: 1px solid var(--border-hairline);
 }
+.asset-page .wo-record-left > section + section {
+  border-block-start: 1px solid var(--border-hairline);
+  padding-block-start: var(--space-lg);
+}
 .wo-record-left,
 .wo-record-right {
   display: grid;
@@ -3932,13 +3936,14 @@ td.wo-muted {
   gap: var(--nq-gap);
   padding: 16px 24px 24px;
 }
-.wo-job {
+.wo-job,
+.wo-job .wo-record-left {
   gap: var(--nq-gap);
 }
-.wo-record-left {
-  gap: var(--nq-gap);
-}
-:is(.wo-record-left, .wo-job-main) > :is(section, .wo-cancelled) {
+/* `:where` keeps the weight: an asset's page has the same columns, no panels. */
+:where(.wo-job)
+  :is(.wo-record-left, .wo-job-main)
+  > :is(section, .wo-cancelled) {
   box-sizing: border-box;
   min-width: 0;
   margin: 0;
@@ -3959,7 +3964,8 @@ td.wo-muted {
   letter-spacing: -0.006em;
   line-height: 20px;
 }
-.wo-record-left
+:where(.wo-job)
+  .wo-record-left
   > section
   > :is(
     .wo-plan-head,
@@ -4402,7 +4408,7 @@ li[data-met="true"] .nq-check-state {
 /* A part of the record that didn't load, and the page's own notes */
 :is(
   .nq-panel-failed,
-  .wo-record .state-failed,
+  .wo-job .state-failed,
   .nq-activity .at-rail-failed,
   .nq-activity .comment-state:has(> [role="alert"])
 ) {
@@ -4415,15 +4421,15 @@ li[data-met="true"] .nq-check-state {
   font-size: 13px;
   line-height: 18px;
 }
-.wo-record .state-failed > .state-failed-pill {
+.wo-job .state-failed > .state-failed-pill {
   display: none;
 }
-.wo-record .state-failed > :is(h2, p) {
+.wo-job .state-failed > :is(h2, p) {
   grid-column: 1;
   font-size: 13px;
   line-height: 18px;
 }
-.wo-record .state-failed > h2,
+.wo-job .state-failed > h2,
 .nq-panel-failed > p,
 .nq-activity .at-rail-failed > p,
 .nq-activity .comment-state > [role="alert"] > p:first-child {
@@ -4431,7 +4437,7 @@ li[data-met="true"] .nq-check-state {
   color: var(--text-primary);
   font-weight: 500;
 }
-.wo-record .state-failed > .state-failed-actions {
+.wo-job .state-failed > .state-failed-actions {
   grid-column: 2;
   grid-row: 1 / span 3;
   margin: 0;
@@ -4441,7 +4447,7 @@ li[data-met="true"] .nq-check-state {
   border-radius: 10px;
   background: var(--bg-sheet);
 }
-.wo-record .state-section-offline {
+.wo-job .state-section-offline {
   margin: 0;
   padding: 0;
   border: 0;
