@@ -137,9 +137,10 @@ describe("phone states at their call sites", () => {
     for (const file of [
       "../src/labour/LabourSettingsScreen.tsx",
       "../src/inbox/NotificationSettingsScreen.tsx",
-      "../src/cost/TimeEntries.tsx",
     ])
       assert.match(read(file), /<SkeletonBars/, file);
+    // Work order parts draw rows the shape of what arrives (#1345).
+    assert.match(read("../src/cost/TimeEntries.tsx"), /<StepBones/);
     // Cost draws its own skeleton in the strip's cells, not SkeletonBars.
     const cost = read("../src/cost/CostReadout.tsx");
     assert.match(cost, /<SkeletonBar width=/);
@@ -270,14 +271,17 @@ describe("whole-view empties (#659)", () => {
       "../src/shell/PhoneShell.tsx",
     ])
       assert.doesNotMatch(read(file), /art="plate"/, file);
-    const orders = read("../src/work-orders/WorkOrdersScreen.tsx");
+    const orders = read("../src/work-orders/WorkOrderList.tsx");
     assert.match(orders, /mobile\.work-orders\.WorkOrdersScreen\.clearSearch/);
-    assert.match(orders, /setQuery\(""\)/);
     assert.match(
       orders,
-      /<QuietLine text=\{words\.noOpenTitle\} spaceAbove=\{spacing\.md\} \/>/,
+      /const clearSearch = \(\) => setChoice\(\{ \.\.\.choice, query: "" \}\)/,
     );
-    assert.doesNotMatch(orders, /words\.noOpenBody/);
+    assert.match(
+      orders,
+      /<Notice title=\{workOrderCopy\.noOpenTitle\} action=\{add\} \/>/,
+    );
+    assert.doesNotMatch(orders, /noOpenBody/);
     const inbox = read("../src/inbox/InboxTab.tsx");
     assert.match(
       inbox,
@@ -314,10 +318,7 @@ describe("whole-view empties (#659)", () => {
     );
     assert.doesNotMatch(quiet, /<Press|surface|NextPlaceRow/);
     assert.doesNotMatch(parts, /NextPlaceRow|nextRow/);
-    assert.match(
-      parts,
-      /buttonLook\(colors, scheme, "secondary", "default", motion\)/,
-    );
+    assert.match(parts, /<ActionButton\s+tone="secondary"\s+size="list"/);
   });
 
   it("the quiet line reads as plain text: the check hidden, no header role or live region (#822)", () => {

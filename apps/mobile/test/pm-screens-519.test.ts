@@ -31,6 +31,7 @@ import {
   today,
 } from "./pm-meter-519-samples.ts";
 import { type Drawn, h, mount, type World } from "./render-bar.ts";
+import { frame } from "./yoga-style.ts";
 
 // The #519 wiring drawn at screen level: the PM page body, a list row and a
 // version's settings, each from `pmEntries` over synced rows as the phone
@@ -1099,8 +1100,20 @@ describe("the asset's page: PM rows (#1057)", () => {
         p.type === "HumText" && words(p.props.children).startsWith("Every"),
     );
     assert.equal(line?.props.lines, undefined, "the line wraps");
-    return { line: words(line?.props.children), spoken };
+    const heading = drawn.parts.find(
+      (p) => typeof p.type === "function" && p.type.name === "Section",
+    );
+    assert.ok(heading, "the PMs heading");
+    return {
+      line: words(line?.props.children),
+      spoken,
+      headingX: frame(heading.node).x,
+    };
   };
+
+  it("keeps its heading off the screen's edge", () => {
+    assert.equal(drawnRow(synced(noTime)).headingX, 16);
+  });
 
   it("works out a synced meter or combined PM's timing from this phone's readings", () => {
     const meterLine = "Every 500 hr · Next due 14,520 hr · about 29 Dec";

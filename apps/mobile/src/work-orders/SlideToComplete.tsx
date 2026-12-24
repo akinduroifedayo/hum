@@ -1,5 +1,11 @@
 import { spokenText } from "@hum/session";
-import { disabledOpacity, radius, spacing } from "@hum/tokens";
+import {
+  disabledOpacity,
+  phoneSizes,
+  phoneType,
+  radius,
+  spacing,
+} from "@hum/tokens";
 import { ImpactFeedbackStyle, impactAsync } from "expo-haptics";
 import { useEffect, useState } from "react";
 import { Keyboard, StyleSheet, View } from "react-native";
@@ -18,10 +24,11 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 import { landingOf } from "../shell/gestures.ts";
 import { Icon } from "../shell/icons";
-import { largeTextScale } from "../shell/layout.ts";
+import { largeTextScale, recordTextMaxScale } from "../shell/layout.ts";
 import { PinnedActionBar } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
 import { useTapGuard } from "../shell/use-tap-guard.ts";
+import { BarGap } from "./BarGap";
 import {
   type SlideState,
   slideOnThumb,
@@ -44,6 +51,7 @@ export function CompleteBar({
   code,
   disabled,
   missing,
+  gap = null,
   onComplete,
   onMissing,
   onButton,
@@ -51,11 +59,13 @@ export function CompleteBar({
   code: string;
   disabled: boolean;
   missing: string | null;
+  /** What's missing, named here with the way to it. */
+  gap?: React.ComponentProps<typeof BarGap> | null;
   onComplete: () => boolean;
   onMissing: () => void;
   onButton: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, platform } = useShell();
   const keyboardUp = useKeyboardUp();
   const state = slideStateOf({
     busy: disabled,
@@ -66,6 +76,7 @@ export function CompleteBar({
   const guarded = useTapGuard(state);
   return (
     <PinnedActionBar style={styles.bar}>
+      {gap ? <BarGap {...gap} /> : null}
       <SlideTrack
         code={code}
         state={state}
@@ -79,12 +90,17 @@ export function CompleteBar({
         hint={words.completeA11y(code)}
         onPress={disabled || guarded ? undefined : onButton}
         state={{ disabled }}
-        style={[styles.button, disabled && styles.disabled]}
+        style={[
+          styles.button,
+          { minHeight: phoneSizes.target[platform] },
+          disabled && styles.disabled,
+        ]}
       >
         <HumText
           type="body"
-          color={colors.textPrimary}
-          style={styles.underline}
+          text={phoneType[platform].status}
+          maxScale={recordTextMaxScale}
+          color={colors.link}
         >
           {words.completeButton}
         </HumText>
@@ -231,6 +247,10 @@ function SlideTrack({
             backgroundColor: colors.surfaceElevated,
             borderColor: colors.hairlineStrong,
           },
+          {
+            borderColor: colors.controlLine,
+            borderRadius: phoneSizes.barButton.radius,
+          },
           state === "busy" && styles.disabled,
         ]}
       >
@@ -242,7 +262,10 @@ function SlideTrack({
         >
           <HumText
             type="body-large"
-            color={colors.textSecondary}
+            maxScale={recordTextMaxScale}
+            color={
+              state === "ready" ? colors.textPrimary : colors.textSecondary
+            }
             style={styles.strong}
           >
             {words.slide}
@@ -310,7 +333,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  underline: { textDecorationLine: "underline", fontWeight: "500" },
   strong: { fontWeight: "600", textAlign: "center" },
   disabled: { opacity: disabledOpacity },
 });

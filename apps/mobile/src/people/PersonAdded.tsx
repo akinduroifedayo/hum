@@ -51,8 +51,7 @@ export function PersonAdded({
     via === "added" && onAddAnother ? (
       <QuietButton label={linkStep.addAnother} onPress={onAddAnother} />
     ) : null;
-  const background =
-    ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
+  const background = colors.canvas;
 
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
@@ -86,7 +85,6 @@ export function PersonAdded({
           mailOn ? (
             <PinnedPrimary
               label={linkStep.done}
-              background={background}
               onPress={onDone}
               below={
                 <>
@@ -104,7 +102,6 @@ export function PersonAdded({
             <PinnedPrimary
               label={shared ? linkStep.shared : step.share}
               icon={shared ? "check" : "share"}
-              background={background}
               onPress={share}
               below={addAnother}
             />

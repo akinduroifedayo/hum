@@ -1,6 +1,8 @@
+import { t } from "@hum/i18n/web";
 import {
   type Action,
   checkList,
+  type partsRequired,
   type ReadinessCheck,
   type ReadinessCheckName,
   readinessCheckLabels,
@@ -75,6 +77,41 @@ export function readinessRows(
           : "mark"
         : null,
   }));
+}
+
+/** "1 of 2 pulled": the parts with enough units picked for the job. */
+export function partsPulled(
+  parts: NonNullable<ReturnType<typeof partsRequired>>,
+): string {
+  return t("web.orderPage.partsPulled", {
+    pulled: parts.filter(
+      (part) =>
+        part.allocations.reduce((sum, line) => sum + line.picked, 0) >=
+        part.required,
+    ).length,
+    total: parts.length,
+  });
+}
+
+/** Why an unmet check waits, as far as the record can say. */
+export function unmetReason(
+  check: ReadinessCheckName,
+  {
+    parts,
+    assetState,
+  }: {
+    parts: ReturnType<typeof partsRequired> | undefined;
+    assetState: string | undefined;
+  },
+): string {
+  if (check === "permit_or_lockout") return t("web.orderPage.notInPlace");
+  if (check === "tools_or_contractor_booked")
+    return t("web.orderPage.notBooked");
+  if (check === "machine_available")
+    return assetState === "in_service"
+      ? t("web.orderPage.stillInService")
+      : words.notMet;
+  return parts?.length ? partsPulled(parts) : words.notMet;
 }
 
 /** A Planner or Supervisor picks the checks, from Requested through Scheduled. */

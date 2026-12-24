@@ -439,86 +439,66 @@ export function NotificationSettingsScreen({
                     />
                   ) : null}
                 </View>
-                {panel === "events" ? (
-                  <>
-                    <Section
-                      bare
-                      foot={!editor.view.mail ? words.noMail : undefined}
-                    >
-                      {matches.length === 0 ? (
-                        <HumText
-                          type="body"
-                          color={colors.textSecondary}
-                          style={styles.stack}
-                          accessibilityLiveRegion="polite"
-                        >
-                          {words.empty}
-                        </HumText>
-                      ) : null}
-                      {large || !matches.length ? null : (
-                        <View style={styles.row}>
+                <View style={styles.page}>
+                  {panel === "events" ? (
+                    <>
+                      <Section
+                        flush
+                        foot={!editor.view.mail ? words.noMail : undefined}
+                      >
+                        {matches.length === 0 ? (
                           <HumText
-                            type="meta"
+                            type="body"
                             color={colors.textSecondary}
-                            style={styles.event}
+                            style={styles.stack}
+                            accessibilityLiveRegion="polite"
                           >
-                            {words.event}
+                            {words.empty}
                           </HumText>
-                          {[
-                            words.inbox,
-                            ...channels.map((channel) => words[channel]),
-                          ].map((label) => (
+                        ) : null}
+                        {large || !matches.length ? null : (
+                          <View style={styles.row}>
                             <HumText
-                              key={label}
                               type="meta"
                               color={colors.textSecondary}
-                              style={styles.columnText}
+                              style={styles.event}
                             >
-                              {label}
+                              {words.event}
                             </HumText>
-                          ))}
-                        </View>
-                      )}
-                      {matches.map(({ kind, site_push, site_email }) => {
-                        const label = notificationEventLabel(kind);
-                        const choice = editor.draft.choices[kind];
-                        const base = { push: site_push, email: site_email };
-                        return (
-                          <View key={kind}>
-                            <View style={large ? styles.stack : styles.row}>
+                            {[
+                              words.inbox,
+                              ...channels.map((channel) => words[channel]),
+                            ].map((label) => (
                               <HumText
-                                type="body"
-                                color={colors.textPrimary}
-                                style={large ? undefined : styles.event}
+                                key={label}
+                                type="meta"
+                                color={colors.textSecondary}
+                                style={styles.columnText}
                               >
                                 {label}
                               </HumText>
-                              <View
-                                accessible
-                                accessibilityLabel={spokenText(
-                                  words.channelFor(words.inboxLocked, label),
-                                )}
-                                style={
-                                  large ? styles.settingRow : styles.column
-                                }
-                              >
-                                {large ? (
-                                  <HumText
-                                    type="body"
-                                    color={colors.textSecondary}
-                                  >
-                                    {words.inbox}
-                                  </HumText>
-                                ) : null}
-                                <Icon
-                                  name="lock"
-                                  size={16}
-                                  color={colors.textSecondary}
-                                />
-                              </View>
-                              {channels.map((channel) => (
+                            ))}
+                          </View>
+                        )}
+                        {matches.map(({ kind, site_push, site_email }) => {
+                          const label = notificationEventLabel(kind);
+                          const choice = editor.draft.choices[kind];
+                          const base = { push: site_push, email: site_email };
+                          return (
+                            <View key={kind}>
+                              <View style={large ? styles.stack : styles.row}>
+                                <HumText
+                                  type="body"
+                                  color={colors.textPrimary}
+                                  style={large ? undefined : styles.event}
+                                >
+                                  {label}
+                                </HumText>
                                 <View
-                                  key={channel}
+                                  accessible
+                                  accessibilityLabel={spokenText(
+                                    words.channelFor(words.inboxLocked, label),
+                                  )}
                                   style={
                                     large ? styles.settingRow : styles.column
                                   }
@@ -528,193 +508,222 @@ export function NotificationSettingsScreen({
                                       type="body"
                                       color={colors.textSecondary}
                                     >
-                                      {words[channel]}
+                                      {words.inbox}
                                     </HumText>
                                   ) : null}
-                                  <SettingSwitch
-                                    label={words.channelFor(
-                                      words[channel],
-                                      label,
-                                    )}
-                                    value={choice?.[channel] ?? base[channel]}
-                                    disabled={disabled}
-                                    onValueChange={(on) =>
-                                      edit({
-                                        ...editor.draft,
-                                        choices: {
-                                          ...editor.draft.choices,
-                                          [kind]: { ...choice, [channel]: on },
-                                        },
-                                      })
-                                    }
+                                  <Icon
+                                    name="lock"
+                                    size={16}
+                                    color={colors.textSecondary}
                                   />
                                 </View>
-                              ))}
-                            </View>
-                            {channels.map((channel) => {
-                              if (choice?.[channel] === undefined) return null;
-                              const follow = words.follow(
-                                words[channel],
-                                base[channel],
-                              );
-                              return (
-                                <Press
-                                  key={channel}
-                                  style={styles.follow}
-                                  state={{ disabled }}
-                                  label={words.channelFor(follow, label)}
-                                  onPress={() =>
-                                    edit({
-                                      ...editor.draft,
-                                      choices: followSiteChannel(
-                                        editor.draft.choices,
-                                        kind,
-                                        channel,
-                                      ),
-                                    })
-                                  }
-                                >
-                                  <HumText
-                                    type="meta"
-                                    color={colors.textPrimary}
-                                    style={styles.followText}
+                                {channels.map((channel) => (
+                                  <View
+                                    key={channel}
+                                    style={
+                                      large ? styles.settingRow : styles.column
+                                    }
                                   >
-                                    {follow}
-                                  </HumText>
-                                </Press>
-                              );
-                            })}
-                          </View>
-                        );
-                      })}
-                    </Section>
-                    {Object.keys(editor.draft.choices).length > 0 && !query ? (
-                      <View style={styles.actions}>
-                        <PrimaryButton
-                          tone="secondary"
-                          label={words.reset}
-                          disabled={disabled}
-                          onPress={() => edit({ ...editor.draft, choices: {} })}
-                        />
-                      </View>
-                    ) : null}
-                  </>
-                ) : (
-                  <Section title={words.quietHours}>
-                    <View style={styles.stack}>
-                      <HumText type="body-large" color={colors.textPrimary}>
-                        {words.offShift}
-                      </HumText>
-                      {editor.view.crews.length === 0 ? (
-                        <HumText type="body" color={colors.textSecondary}>
-                          {words.noCrew}
-                        </HumText>
-                      ) : (
-                        editor.view.crews.map(({ id, name, shift }) => (
-                          <HumText
-                            key={id}
-                            type="body"
-                            color={colors.textSecondary}
-                          >
-                            {shift
-                              ? words.shift(
-                                  name,
-                                  shift.name,
-                                  shift.start_time,
-                                  shift.end_time,
-                                )
-                              : words.noShift(name)}
-                          </HumText>
-                        ))
-                      )}
-                    </View>
-                    <View style={styles.toggle}>
-                      <HumText
-                        type="body"
-                        color={colors.textPrimary}
-                        style={styles.event}
-                      >
-                        {words.ownQuiet}
-                      </HumText>
-                      <SettingSwitch
-                        label={words.ownQuiet}
-                        value={quiet !== null}
-                        disabled={disabled}
-                        onValueChange={(on) =>
-                          edit({
-                            ...editor.draft,
-                            quiet: on
-                              ? {
-                                  from: "22:00",
-                                  to: "06:00",
-                                  time_zone:
-                                    Intl.DateTimeFormat().resolvedOptions()
-                                      .timeZone,
-                                }
-                              : null,
-                          })
-                        }
-                      />
-                    </View>
-                    {quiet ? (
-                      <View style={styles.stack}>
-                        {(["from", "to"] as const).map((field) => (
-                          <Field
-                            key={field}
-                            label={words[field]}
-                            value={quiet[field]}
-                            editable={!disabled}
-                            autoCorrect={false}
-                            maxLength={5}
-                            onChangeText={(value) =>
-                              edit({
-                                ...editor.draft,
-                                quiet: { ...quiet, [field]: value },
-                              })
+                                    {large ? (
+                                      <HumText
+                                        type="body"
+                                        color={colors.textSecondary}
+                                      >
+                                        {words[channel]}
+                                      </HumText>
+                                    ) : null}
+                                    <SettingSwitch
+                                      label={words.channelFor(
+                                        words[channel],
+                                        label,
+                                      )}
+                                      value={choice?.[channel] ?? base[channel]}
+                                      disabled={disabled}
+                                      onValueChange={(on) =>
+                                        edit({
+                                          ...editor.draft,
+                                          choices: {
+                                            ...editor.draft.choices,
+                                            [kind]: {
+                                              ...choice,
+                                              [channel]: on,
+                                            },
+                                          },
+                                        })
+                                      }
+                                    />
+                                  </View>
+                                ))}
+                              </View>
+                              {channels.map((channel) => {
+                                if (choice?.[channel] === undefined)
+                                  return null;
+                                const follow = words.follow(
+                                  words[channel],
+                                  base[channel],
+                                );
+                                return (
+                                  <Press
+                                    key={channel}
+                                    style={styles.follow}
+                                    state={{ disabled }}
+                                    label={words.channelFor(follow, label)}
+                                    onPress={() =>
+                                      edit({
+                                        ...editor.draft,
+                                        choices: followSiteChannel(
+                                          editor.draft.choices,
+                                          kind,
+                                          channel,
+                                        ),
+                                      })
+                                    }
+                                  >
+                                    <HumText
+                                      type="meta"
+                                      color={colors.textPrimary}
+                                      style={styles.followText}
+                                    >
+                                      {follow}
+                                    </HumText>
+                                  </Press>
+                                );
+                              })}
+                            </View>
+                          );
+                        })}
+                      </Section>
+                      {Object.keys(editor.draft.choices).length > 0 &&
+                      !query ? (
+                        <View style={styles.actions}>
+                          <PrimaryButton
+                            tone="secondary"
+                            label={words.reset}
+                            disabled={disabled}
+                            onPress={() =>
+                              edit({ ...editor.draft, choices: {} })
                             }
                           />
-                        ))}
-                        <HumText type="meta" color={colors.textSecondary}>
-                          {words.timeZone(quiet.time_zone)}
+                        </View>
+                      ) : null}
+                    </>
+                  ) : (
+                    <Section flush title={words.quietHours}>
+                      <View style={styles.stack}>
+                        <HumText type="body-large" color={colors.textPrimary}>
+                          {words.offShift}
                         </HumText>
-                        {invalidHours ? (
-                          <HumText
-                            type="body"
-                            accessibilityLiveRegion="polite"
-                            color={colors.textSecondary}
-                          >
-                            {words.invalidHours}
+                        {editor.view.crews.length === 0 ? (
+                          <HumText type="body" color={colors.textSecondary}>
+                            {words.noCrew}
                           </HumText>
-                        ) : null}
+                        ) : (
+                          editor.view.crews.map(({ id, name, shift }) => (
+                            <HumText
+                              key={id}
+                              type="body"
+                              color={colors.textSecondary}
+                            >
+                              {shift
+                                ? words.shift(
+                                    name,
+                                    shift.name,
+                                    shift.start_time,
+                                    shift.end_time,
+                                  )
+                                : words.noShift(name)}
+                            </HumText>
+                          ))
+                        )}
                       </View>
-                    ) : null}
-                    <View style={styles.toggle}>
+                      <View style={styles.toggle}>
+                        <HumText
+                          type="body"
+                          color={colors.textPrimary}
+                          style={styles.event}
+                        >
+                          {words.ownQuiet}
+                        </HumText>
+                        <SettingSwitch
+                          label={words.ownQuiet}
+                          value={quiet !== null}
+                          disabled={disabled}
+                          onValueChange={(on) =>
+                            edit({
+                              ...editor.draft,
+                              quiet: on
+                                ? {
+                                    from: "22:00",
+                                    to: "06:00",
+                                    time_zone:
+                                      Intl.DateTimeFormat().resolvedOptions()
+                                        .timeZone,
+                                  }
+                                : null,
+                            })
+                          }
+                        />
+                      </View>
+                      {quiet ? (
+                        <View style={styles.stack}>
+                          {(["from", "to"] as const).map((field) => (
+                            <Field
+                              key={field}
+                              label={words[field]}
+                              value={quiet[field]}
+                              editable={!disabled}
+                              autoCorrect={false}
+                              maxLength={5}
+                              onChangeText={(value) =>
+                                edit({
+                                  ...editor.draft,
+                                  quiet: { ...quiet, [field]: value },
+                                })
+                              }
+                            />
+                          ))}
+                          <HumText type="meta" color={colors.textSecondary}>
+                            {words.timeZone(quiet.time_zone)}
+                          </HumText>
+                          {invalidHours ? (
+                            <HumText
+                              type="body"
+                              accessibilityLiveRegion="polite"
+                              color={colors.textSecondary}
+                            >
+                              {words.invalidHours}
+                            </HumText>
+                          ) : null}
+                        </View>
+                      ) : null}
+                      <View style={styles.toggle}>
+                        <HumText
+                          type="body"
+                          color={colors.textPrimary}
+                          style={styles.event}
+                        >
+                          {words.urgent}
+                        </HumText>
+                        <SettingSwitch
+                          label={words.urgent}
+                          value={editor.draft.any_hour_urgent}
+                          disabled={disabled}
+                          onValueChange={(on) =>
+                            edit({ ...editor.draft, any_hour_urgent: on })
+                          }
+                        />
+                      </View>
                       <HumText
                         type="body"
-                        color={colors.textPrimary}
-                        style={styles.event}
+                        color={colors.textSecondary}
+                        accessibilityLiveRegion="polite"
+                        style={styles.stack}
                       >
-                        {words.urgent}
+                        {notificationQuietLine(editor.view, timeZone)}
                       </HumText>
-                      <SettingSwitch
-                        label={words.urgent}
-                        value={editor.draft.any_hour_urgent}
-                        disabled={disabled}
-                        onValueChange={(on) =>
-                          edit({ ...editor.draft, any_hour_urgent: on })
-                        }
-                      />
-                    </View>
-                    <HumText
-                      type="body"
-                      color={colors.textSecondary}
-                      accessibilityLiveRegion="polite"
-                      style={styles.stack}
-                    >
-                      {notificationQuietLine(editor.view, timeZone)}
-                    </HumText>
-                  </Section>
-                )}
+                    </Section>
+                  )}
+                </View>
                 {platform === "android" &&
                 (pushMode === "fetch" || pushMode === "sealed") ? (
                   <HumText
@@ -764,20 +773,25 @@ const styles = StyleSheet.create({
   },
   menuRow: {
     padding: spacing.lg,
-    paddingHorizontal: spacing.lg,
+    paddingRight: spacing.lg,
     gap: spacing.md,
   },
   row: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.unit,
-    paddingHorizontal: spacing.sm,
+    paddingLeft: spacing.lg,
+    paddingRight: spacing.sm,
     minHeight: touchTarget.android.size,
   },
   event: { flex: 1, minWidth: 0 },
   column: { width: columnWidth, alignItems: "center" },
   columnText: { width: columnWidth, textAlign: "center" },
-  stack: { padding: spacing.md, gap: spacing.sm },
+  stack: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    gap: spacing.sm,
+  },
   settingRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -789,14 +803,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.sm,
     minHeight: touchTarget.android.size,
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: spacing.lg,
   },
   panels: { padding: screenMargin, gap: spacing.md },
+  page: { paddingHorizontal: screenMargin },
   follow: {
-    paddingHorizontal: spacing.sm,
+    paddingHorizontal: spacing.lg,
     minHeight: touchTarget.android.size,
     justifyContent: "center",
   },
   followText: { textDecorationLine: "underline" },
-  actions: { padding: screenMargin, gap: spacing.sm },
+  actions: { paddingVertical: screenMargin, gap: spacing.sm },
 });

@@ -1,14 +1,10 @@
 /* Quiet Flow checklist in the work-order sheet. */
 .cl-section {
   display: grid;
-  gap: var(--space-md);
-  border-top: 1px solid var(--border-hairline);
-  padding-block-start: var(--space-lg);
   container: checklist / inline-size;
 }
 
 .cl-head,
-.cl-head-actions,
 .cl-group-head,
 .cl-row-actions,
 .cl-kind-options,
@@ -58,7 +54,6 @@
 
 .cl-step {
   display: grid;
-  grid-template-columns: minmax(2ch, auto) 20px minmax(0, 1fr) auto;
   align-items: start;
   gap: var(--space-sm);
   border-top: 1px solid var(--border-hairline);
@@ -68,7 +63,7 @@
 
 .cl-step:focus {
   outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline-offset: -2px;
   border-radius: var(--radius-sm);
 }
 
@@ -126,6 +121,11 @@
   gap: var(--space-sm);
 }
 
+.cl-limits > .co-field,
+.cl-limits .hum-input {
+  min-width: 0;
+}
+
 .cl-line,
 .cl-result {
   display: flex;
@@ -138,11 +138,6 @@
 .cl-follow svg {
   flex: none;
   align-self: start;
-}
-
-.cl-title,
-.cl-result-label {
-  font-weight: 600;
 }
 
 .cl-line,
@@ -163,42 +158,9 @@
   white-space: pre-wrap;
 }
 
-.cl-follow-prompt,
-.cl-signoff {
-  border-top: 1px solid var(--border-hairline);
-  padding-block-start: var(--space-sm);
-}
-
-.cl-detents > button {
-  flex: 1 1 0;
-}
-
 .hum-skeleton.cl-skeleton {
   min-height: var(--height-input);
   border-radius: var(--radius-sm);
-}
-
-.cl-progress {
-  display: flex;
-  gap: var(--space-unit);
-}
-.cl-progress > span {
-  flex: 1;
-  height: 4px;
-  border-radius: var(--radius-sm);
-  background: var(--border-strong);
-  overflow: hidden;
-}
-.cl-progress > span > span {
-  display: block;
-  height: 100%;
-  background: var(--signal-focus);
-  transform-origin: left;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .cl-progress > span > span {
-    transition: transform var(--duration-fade) var(--ease-out);
-  }
 }
 .cl-head-text {
   display: flex;
@@ -212,17 +174,6 @@
   font-weight: 600;
 }
 
-.cl-copy {
-  display: grid;
-  align-content: start;
-  min-width: 0;
-  gap: var(--space-unit);
-}
-
-.cl-detents .hum-btn {
-  min-height: 36px;
-}
-
 .cl-measure .hum-input {
   min-width: 0;
   font-variant-numeric: tabular-nums;
@@ -234,43 +185,237 @@
   margin: 0;
 }
 
-@container checklist (width >= 40rem) {
-  .cl-body:has(> :is(.cl-detents, .cl-measure)) {
-    grid-template-columns: minmax(0, 1fr) minmax(16rem, 34%);
-    align-items: start;
-    gap: var(--space-lg);
-  }
-  .cl-measure {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: end;
-  }
-  .cl-measure > label {
-    grid-column: 1 / -1;
-  }
-  .cl-measure > button {
-    grid-column: 2;
-    grid-row: 2;
-    min-height: var(--height-input);
-  }
-}
-
-@media (pointer: coarse) {
-  .cl-detents .hum-btn,
-  .cl-entry .hum-btn {
-    min-height: 50px;
-  }
-}
-
 @container checklist (width < 28rem) {
-  .cl-step {
-    grid-template-columns: minmax(2ch, auto) 20px minmax(0, 1fr);
-  }
-
-  .cl-row-actions {
-    grid-column: 3;
-  }
-
   .cl-limits {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The checklist: one line per step */
+
+.wo-record-left > .cl-section {
+  padding-block: 0;
+}
+
+.wo-record-left > .cl-section > .cl-head:first-child {
+  margin-bottom: 0;
+}
+
+.cl-section > :is(p.cl-meta, .cl-line, .co-error) {
+  padding-block: 12px;
+}
+
+.wo-record-left > .cl-section > .cl-head + p.cl-meta {
+  margin: 0;
+  padding: 12px 0;
+}
+
+.cl-section > :is(.wo-note, .cl-panel) {
+  margin-block: 12px;
+}
+
+.wo-job .cl-group-head {
+  padding-block: 12px 4px;
+}
+
+/* One line between two sections of a job's steps. A PM's setup keeps its own,
+   under each section's name. */
+:where(.cl-section) .cl-group + .cl-group {
+  border-top: 1px solid var(--border-hairline);
+}
+
+.cl-step:not(.is-editing) {
+  grid-template-columns: 20px 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 10px;
+  box-sizing: border-box;
+  min-height: var(--nq-panel-row);
+  padding-block: 7px;
+}
+
+.cl-step:not(.is-editing, :has(> .cl-row-actions)) {
+  grid-template-columns: 20px 20px minmax(0, 1fr);
+}
+
+.cl-section .cl-step {
+  margin-inline: calc(-1 * var(--nq-pad));
+  padding-inline: var(--nq-pad);
+}
+
+.cl-head + .cl-steps > .cl-step:first-child,
+:where(.cl-section) .cl-group > .cl-steps > .cl-step:first-child {
+  border-top: 0;
+}
+
+.cl-icon {
+  display: grid;
+  place-items: center;
+  color: var(--text-secondary);
+}
+
+.cl-step[data-state="clear"] .cl-icon {
+  color: var(--signal-clear-text);
+}
+
+.cl-step:not(.is-editing) > .cl-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.cl-step:not(.is-editing) .cl-copy {
+  display: flex;
+  flex: 1 1 260px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+  min-width: 0;
+}
+
+.cl-copy > .wo-stop-label {
+  flex: 1 1 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.cl-title {
+  flex: 1 1 0;
+  min-width: min(100%, 220px);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.cl-meta-word {
+  white-space: nowrap;
+}
+
+.cl-step :is(.cl-meta, .cl-result, .cl-meta-word) {
+  font-size: 12.5px;
+  line-height: 18px;
+}
+
+.cl-title + .cl-meta {
+  flex: none;
+  max-width: 100%;
+}
+
+.cl-result-label {
+  font-weight: 500;
+}
+
+/* What was recorded starts the line under the instruction. */
+
+.cl-step:not(.is-editing) .cl-copy:has(> .cl-result)::before {
+  flex: 0 0 100%;
+  order: 1;
+  content: "";
+}
+
+.cl-step:not(.is-editing) .cl-copy > :is(.cl-result, .cl-result ~ *) {
+  order: 2;
+}
+
+.cl-step:not(.is-editing) .cl-detents {
+  flex: none;
+  flex-wrap: nowrap;
+}
+
+.cl-step .hum-btn {
+  flex: none;
+}
+@media not all and (pointer: coarse) {
+  .cl-steps .cl-step .hum-btn {
+    min-height: 32px;
+  }
+}
+
+/* Pass and Fail already say what the step takes. */
+
+.cl-copy:has(~ .cl-detents) > .cl-title + .cl-meta {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+
+.cl-step:not(.is-editing) .cl-entry {
+  flex: 1 1 100%;
+  max-width: 480px;
+}
+
+.cl-follow-prompt {
+  padding-block: 4px 2px;
+}
+
+.cl-step:not(.is-editing) .cl-measure {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  max-width: 100%;
+}
+
+.cl-measure > .hum-label {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+
+.cl-measure > .hum-input {
+  width: 96px;
+}
+
+.cl-measure > :is(.cl-reading-preview, .co-error) {
+  flex: 1 1 100%;
+}
+
+.cl-step:not(.is-editing):has(.cl-entry) {
+  align-items: start;
+  padding-block: 14px;
+}
+
+.cl-step:has(.cl-entry) > :is(.cl-num, .cl-icon) {
+  height: 20px;
+  line-height: 20px;
+}
+
+.cl-step:has(.cl-entry) > .cl-row-actions {
+  margin-block: -6px;
+}
+
+.cl-answer {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.cl-section > .cl-signoff {
+  border-top: 1px solid var(--border-hairline);
+  padding-block: 7px;
+}
+
+.wo-record-left .cl-section > .state-failed {
+  padding-bottom: 12px;
+}
+
+.wo-record-left .cl-section > .state-section-offline {
+  padding-bottom: 12px;
+}
+
+@media (max-width: 767px) {
+  .cl-step:not(.is-editing) > .cl-row-actions {
+    grid-row: 1;
+    grid-column: 4;
+  }
+  .wo-record-left > .cl-section > .cl-head > .cl-head-text {
+    display: contents;
+  }
+  .cl-head > .cl-head-text > .cl-meta {
+    order: 3;
+    flex-basis: 100%;
   }
 }

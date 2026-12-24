@@ -562,7 +562,7 @@ for (const platform of ["ios", "android"] as const)
         "By priority",
       ]);
       const { store } = phone(refused);
-      await assert.rejects(screen(store).show(), /a component draws one root/);
+      await assert.rejects(screen(store).show(), /the screen draws nothing/);
       assert.equal(store.read().status, "gone");
     });
   });

@@ -239,13 +239,13 @@ describe("Empty (whole view) (#659)", () => {
 
   it("a work order search with no match is text only, with Clear search as the secondary (#822)", () => {
     const page = read("work-orders/WorkOrdersPage.tsx");
-    const tray = page.slice(
-      page.indexOf('<li className="tray-empty" role="status">'),
-    );
+    const pane = read("work-orders/QueuePane.tsx");
+    const beside = pane.slice(pane.indexOf("{narrowed || searching ? ("));
     assert.match(
-      tray.slice(0, 600),
-      /className="hum-btn hum-btn--secondary"[\s\S]*words\.clearSearch/,
+      beside.slice(0, 400),
+      /<p>\{t\("web\.orderPage\.noMatch"\)\}<\/p>\s*<button\s+type="button"\s+className="hum-btn hum-btn--secondary"\s+onClick=\{clearAll\}/,
     );
+    assert.doesNotMatch(beside.slice(0, 400), /art=|onNew/);
     const list = page.slice(page.indexOf(") : empty ? ("));
     assert.match(
       list.slice(0, 120),
@@ -255,7 +255,7 @@ describe("Empty (whole view) (#659)", () => {
     assert.doesNotMatch(list.slice(0, 600), /art=|onNew/);
   });
 
-  it("a work order search with no match names the view and site searched, in the list and the tray", () => {
+  it("a work order search with no match names the view and site searched, in the full list", () => {
     assert.equal(workOrdersCopy.noResults("pump 4"), "No results for “pump 4”");
     assert.equal(
       workOrdersCopy.searchScope("open", "North Works"),
@@ -273,13 +273,6 @@ describe("Empty (whole view) (#659)", () => {
     assert.match(
       list,
       /body=\{\s*empty\.kind === "search"\s*\? words\.searchScope\(shown, siteName\)\s*: undefined\s*\}/,
-    );
-    const tray = page.slice(
-      page.indexOf('<li className="tray-empty" role="status">'),
-    );
-    assert.match(
-      tray.slice(0, 600),
-      /<p className="tray-empty-title">\s*\{words\.noResults\(query\.trim\(\)\)\}\s*<\/p>\s*<p className="hum-type-body tray-empty-hint">\s*\{words\.searchScope\(shown, siteName\)\}\s*<\/p>/,
     );
   });
 

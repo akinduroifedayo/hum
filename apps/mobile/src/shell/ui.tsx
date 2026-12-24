@@ -3,10 +3,13 @@ import {
   type HumColors,
   type NativePlatform,
   type NativeTypeRole,
+  nativeFontFamilies,
   nativeMonoFallback,
   nativeTextStyle,
   nativeTitleMaxScale,
-  radius,
+  type PhoneTextStyle,
+  type PhoneTypeRole,
+  phoneType,
   type Scheme,
   spacing,
 } from "@hum/tokens";
@@ -35,7 +38,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { type HumAppearance, useHumAppearance } from "../appearance";
-import { labelWords } from "../primitives.ts";
+import { labelWords, unbroken } from "../primitives.ts";
 import { useSafeWidth } from "./frame";
 import {
   capScale,
@@ -51,11 +54,13 @@ import {
 } from "./layout.ts";
 import { spokenLabel } from "./spoken.ts";
 import type { ShellStatus } from "./sync.ts";
-import { TextScaleOverride } from "./textScale.ts";
+import { TextScaleCap, TextScaleOverride } from "./textScale.ts";
 
 export interface Shell extends HumAppearance {
   platform: NativePlatform;
   fontScale: number;
+  /** This platform's text styles (DESIGN.md *Phones*). */
+  type: Readonly<Record<PhoneTypeRole, PhoneTextStyle>>;
 }
 
 export const ShellContext = createContext<Shell | null>(null);
@@ -72,7 +77,12 @@ export function ShellProvider({
   const { fontScale } = useWindowDimensions();
   return (
     <ShellContext.Provider
-      value={{ ...appearance, platform, fontScale: override ?? fontScale }}
+      value={{
+        ...appearance,
+        platform,
+        fontScale: override ?? fontScale,
+        type: phoneType[platform],
+      }}
     >
       {children}
     </ShellContext.Provider>
@@ -146,8 +156,10 @@ export function codeTile(colors: HumColors, scheme: Scheme, inverted: boolean) {
 
 export function HumText({
   type,
+  text,
   color,
   mono = false,
+  tabular = false,
   maxScale,
   lines,
   style,
@@ -155,8 +167,13 @@ export function HumText({
   ...rest
 }: {
   type: NativeTypeRole;
+  /** A phone text style, in place of the role's size and weight. */
+  text?: PhoneTextStyle;
   color: string;
+  /** The mono face, for a code or an ID only. */
   mono?: boolean;
+  /** Digits of one width, for figures that change in place. */
+  tabular?: boolean;
   maxScale?: number;
   /** Omitted, the text wraps at every size. */
   lines?: Lines;
@@ -169,9 +186,13 @@ export function HumText({
 >) {
   const { platform, fontScale } = useShell();
   const override = useContext(TextScaleOverride);
-  const base = nativeTextStyle(platform, type);
+  const around = useContext(TextScaleCap);
+  const base = text ?? nativeTextStyle(platform, type);
   const { accessibilityLabel, ...props } = rest;
-  const limit = capScale(maxScale, nativeTitleMaxScale(platform, type));
+  const limit = capScale(
+    capScale(maxScale, around),
+    nativeTitleMaxScale(platform, type),
+  );
   const scale = override === null ? 1 : Math.min(override, limit ?? override);
   return (
     <Text
@@ -179,18 +200,22 @@ export function HumText({
       maxFontSizeMultiplier={limit}
       style={[
         base,
-        mono && {
-          fontFamily: nativeMonoFallback[platform],
-          fontVariant: ["tabular-nums"],
-        },
+        mono
+          ? {
+              fontFamily: nativeMonoFallback[platform],
+              fontVariant: ["tabular-nums"],
+            }
+          : { fontFamily: nativeFontFamilies.sans },
+        tabular && { fontVariant: ["tabular-nums"] },
         { color, fontSize: base.fontSize * scale },
+        text && { lineHeight: text.lineHeight * scale },
         style,
       ]}
       {...props}
       accessibilityLabel={spokenLabel(accessibilityLabel, children)}
       numberOfLines={linesAt(lines, fontScale)}
     >
-      {children}
+      {mono && typeof children === "string" ? unbroken(children) : children}
     </Text>
   );
 }
@@ -198,11 +223,13 @@ export function HumText({
 function TitleWord({
   word,
   type,
+  text,
   width,
   maxScale,
 }: {
   word: string;
   type: ReturnType<typeof titleType>;
+  text?: PhoneTextStyle;
   width: number;
   maxScale: number;
 }) {
@@ -214,6 +241,7 @@ function TitleWord({
     <View style={styles.titleWord}>
       <HumText
         type={type}
+        text={text}
         color={colors.textPrimary}
         maxScale={floor}
         accessible={false}
@@ -228,6 +256,7 @@ function TitleWord({
       {needsWrap ? (
         <HumText
           type={type}
+          text={text}
           color={colors.textPrimary}
           maxScale={floor}
           style={{ width }}
@@ -237,6 +266,7 @@ function TitleWord({
       ) : (
         <HumText
           type={type}
+          text={text}
           color={colors.textPrimary}
           maxScale={maxScale}
           lines={oneLine}
@@ -252,7 +282,7 @@ function TitleWord({
 
 /**
  * A page's display title (#676, #821): its one header. `kind` sets its size:
- * `root` on a main tab's root over the wash, `record` on a pushed page or
+ * `root` on a main tab's root, `record` on a pushed page or
  * record. Below `largeTextScale` it is one header text; from it each word is
  * its own unit that shrinks to fit (to `titleWordMinScale`) and wraps
  * mid-word only when even that overflows. `margin` is the title's inset from
@@ -274,27 +304,22 @@ export function LargeTitle({
   /** The heading, for TalkBack's arrival focus (useArrivalFocus, #754). */
   ref?: Ref<HostInstance>;
 }) {
-  const { colors, fontScale, platform } = useShell();
+  const { colors, fontScale, type: roles } = useShell();
   const width = useSafeWidth() - margin * 2;
   const type = titleType(kind);
+  const title = roles[kind === "root" ? "listTitle" : "recordTitle"];
   if (fontScale < largeTextScale)
     return (
       <HumText
         ref={ref}
         type={type}
+        text={title}
         color={colors.textPrimary}
         accessibilityRole="header"
         textBreakStrategy="balanced"
         lineBreakStrategyIOS="standard"
         maxScale={maxScale}
-        style={[
-          kind === "root"
-            ? platform === "ios"
-              ? { fontSize: 34, lineHeight: 42, letterSpacing: -1.1 }
-              : { fontSize: 26, lineHeight: 34, letterSpacing: -0.55 }
-            : { letterSpacing: -0.6 },
-          style,
-        ]}
+        style={style}
       >
         {text}
       </HumText>
@@ -312,6 +337,7 @@ export function LargeTitle({
           key={index}
           word={word}
           type={type}
+          text={title}
           width={width}
           maxScale={maxScale}
         />
@@ -431,13 +457,11 @@ export function RecordTag({ code }: { code: string }) {
       mono
       color={colors.textSecondary}
       maxScale={recordTextMaxScale}
-      style={recordTag.code}
     >
       {code}
     </HumText>
   );
 }
-const recordTag = StyleSheet.create({ code: { fontWeight: "600" } });
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 const InertContext = createContext(false);
@@ -489,6 +513,8 @@ export function Press({
   children: ReactNode;
 }) {
   const { motion, colors, reduceMotion } = useShell();
+  // A row tints and a button scales, never both.
+  const scales = !reduceMotion && !pressedStyle;
   const [focused, setFocused] = useState(false);
   const inert = useContext(InertContext);
   const [pressed, setPressed] = useState(false);
@@ -526,12 +552,12 @@ export function Press({
       onPressIn={() => {
         onPressIn?.();
         if (pressedStyle || reduceMotion) setPressed(true);
-        if (!reduceMotion) to(motion.pressScale);
+        if (scales) to(motion.pressScale);
       }}
       onPressOut={() => {
         onPressOut?.();
         if (pressedStyle || reduceMotion) setPressed(false);
-        if (!reduceMotion) to(1);
+        if (scales) to(1);
       }}
       hitSlop={hitSlop}
       accessibilityShowsLargeContentViewer={largeContentTitle !== undefined}
@@ -548,7 +574,7 @@ export function Press({
           outlineWidth: 2,
           outlineOffset: -2,
         },
-        !reduceMotion && { transform: [{ scale }] },
+        scales && { transform: [{ scale }] },
       ]}
     >
       {children}

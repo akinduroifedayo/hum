@@ -8,7 +8,6 @@ import {
   type ColumnDef,
   getCoreRowModel,
   getGroupedRowModel,
-  type Row,
   useReactTable,
 } from "@tanstack/react-table";
 import { Fragment, type ReactNode, useMemo, useState } from "react";
@@ -32,7 +31,9 @@ import {
   toggleOrderGroup,
 } from "../work-orders-model.ts";
 import { SortHeading, UnmetChecks } from "./QueueControls.tsx";
+import type { OrderSet, queueList } from "./queue-groups.ts";
 import { useRecordWidth } from "./RecordPage.tsx";
+import { groupWord } from "./row-words.ts";
 
 type Column = keyof typeof words.columns;
 type Plan = Parameters<typeof listPlanCells>[1];
@@ -63,7 +64,16 @@ function groupLabel(group: OrderGroup, first: WorkOrder, plan: Plan) {
   }
 }
 
-export function useOrderRegister(rows: WorkOrder[], display: OrderDisplay) {
+/**
+ * What the table, the list beside a record and the narrow list all show, and
+ * the one order the pager and arrow keys follow. The sets are the group someone
+ * chose, or else the queue's own by finish time; `orders` leaves out folded ones.
+ */
+export function useOrderRegister(
+  queue: ReturnType<typeof queueList>,
+  display: OrderDisplay,
+  plan: Plan,
+) {
   const { group, hidden, folded } = display;
   const grouping = useMemo(() => (group ? [group] : []), [group]);
   const columnVisibility = useMemo(
@@ -71,7 +81,7 @@ export function useOrderRegister(rows: WorkOrder[], display: OrderDisplay) {
     [hidden],
   );
   const table = useReactTable({
-    data: rows,
+    data: queue.orders,
     columns,
     getRowId: (order) => order.id,
     getCoreRowModel: getCoreRowModel(),
@@ -84,13 +94,30 @@ export function useOrderRegister(rows: WorkOrder[], display: OrderDisplay) {
   const keys = table
     .getVisibleLeafColumns()
     .map((column) => column.id as Column);
-  const body = table.getRowModel().rows;
-  const orders = group
-    ? body.flatMap((row) =>
-        folded.includes(row.id) ? [] : row.subRows.map((item) => item.original),
+  const set = (id: string, label: string, orders: WorkOrder[]): OrderSet => ({
+    id,
+    label,
+    open: !folded.includes(id),
+    orders,
+  });
+  const sets = group
+    ? table.getRowModel().rows.map((row) =>
+        set(
+          row.id,
+          groupLabel(group, row.original, plan),
+          row.subRows.map((item) => item.original),
+        ),
       )
-    : rows;
-  return { body, keys, orders };
+    : (queue.groups?.map(({ key, rows }) => set(key, groupWord(key), rows)) ??
+      null);
+  const ordersOf = (shown: OrderSet[] | null) =>
+    shown ? shown.flatMap((set) => set.orders) : queue.orders;
+  return {
+    keys,
+    sets,
+    all: ordersOf(sets),
+    orders: ordersOf(sets?.filter((set) => set.open) ?? null),
+  };
 }
 
 export function OrderTable({
@@ -100,7 +127,6 @@ export function OrderTable({
   onDisplay,
   filters,
   change,
-  plan,
   cells,
   preview,
   actions,
@@ -111,30 +137,28 @@ export function OrderTable({
   onDisplay: (display: OrderDisplay) => void;
   filters: QueueFilters;
   change: (filters: QueueFilters) => void;
-  plan: Plan;
   actions: (order: WorkOrder) => ReactNode;
   preview: (order: WorkOrder) => ReactNode;
   cells: (order: WorkOrder) => Record<Column, ReactNode>;
 }) {
-  const { group, folded } = display;
-  const { body } = register;
+  const { sets, orders } = register;
   const inlineChecks = useRecordWidth() === "single";
   const keys = register.keys.flatMap<Column | "waiting">((key) =>
     key === "status" && !inlineChecks ? [key, "waiting"] : [key],
   );
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const line = (row: Row<WorkOrder>) => {
-    const expanded = expandedId === row.original.id;
-    const name = t("web.register.preview", { title: row.original.title });
-    const field = cells(row.original);
+  const line = (order: WorkOrder) => {
+    const expanded = expandedId === order.id;
+    const name = t("web.register.preview", { title: order.title });
+    const field = cells(order);
     return (
-      <Fragment key={row.id}>
-        <TableRow data-state={row.original.status} data-preview={expanded}>
+      <Fragment key={order.id}>
+        <TableRow data-state={order.status} data-preview={expanded}>
           {keys.map((key) => (
             <TableCell key={key} data-column={key}>
               {key !== "waiting" && field[key]}
               {(key === "waiting" || (key === "status" && inlineChecks)) && (
-                <UnmetChecks order={row.original} compact brief />
+                <UnmetChecks order={order} compact brief />
               )}
             </TableCell>
           ))}
@@ -146,18 +170,18 @@ export function OrderTable({
                 aria-label={name}
                 title={name}
                 aria-expanded={expanded}
-                onClick={() => setExpandedId(expanded ? null : row.original.id)}
+                onClick={() => setExpandedId(expanded ? null : order.id)}
               >
                 <Icon id="chevron-down" size={16} />
               </button>
-              {actions(row.original)}
+              {actions(order)}
             </div>
           </TableCell>
         </TableRow>
         {expanded && (
           <TableRow>
             <TableCell className="wo-preview-cell" colSpan={keys.length + 1}>
-              {preview(row.original)}
+              {preview(order)}
             </TableCell>
           </TableRow>
         )}
@@ -194,14 +218,11 @@ export function OrderTable({
           </TableHead>
         </TableRow>
       </TableHeader>
-      {group ? (
-        body.map((row) => {
-          const expanded = !folded.includes(row.id);
-          const blocked = row.subRows.filter((item) =>
-            hasUnmetChecks(item.original),
-          ).length;
+      {sets ? (
+        sets.map((set) => {
+          const blocked = set.orders.filter(hasUnmetChecks).length;
           return (
-            <TableBody key={row.id}>
+            <TableBody key={set.id}>
               <TableRow>
                 <TableHead
                   scope="rowgroup"
@@ -210,17 +231,17 @@ export function OrderTable({
                 >
                   <button
                     type="button"
-                    aria-expanded={expanded}
-                    onClick={() => onDisplay(toggleOrderGroup(display, row.id))}
+                    aria-expanded={set.open}
+                    onClick={() => onDisplay(toggleOrderGroup(display, set.id))}
                   >
                     <Icon
-                      id={expanded ? "chevron-down" : "chevron-right"}
+                      id={set.open ? "chevron-down" : "chevron-right"}
                       size={15}
                     />
-                    {groupLabel(group, row.original, plan)}
+                    {set.label}
                     <span className="wo-set-count">
                       {t("web.workQueue.groupCount", {
-                        count: row.subRows.length,
+                        count: set.orders.length,
                       })}
                     </span>
                     {blocked > 0 && (
@@ -232,12 +253,12 @@ export function OrderTable({
                   </button>
                 </TableHead>
               </TableRow>
-              {expanded && row.subRows.map(line)}
+              {set.open && set.orders.map(line)}
             </TableBody>
           );
         })
       ) : (
-        <TableBody>{body.map(line)}</TableBody>
+        <TableBody>{orders.map(line)}</TableBody>
       )}
     </Table>
   );

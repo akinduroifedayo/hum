@@ -988,6 +988,7 @@ details.pmc-cycles-note {
 .pmc-history {
   --pmc-series-met: var(--signal-clear-text);
   --pmc-series-missed: var(--signal-amber-text);
+  container: pmc-history / inline-size;
   display: grid;
   min-width: 0;
   align-content: center;
@@ -1040,7 +1041,7 @@ details.pmc-cycles-note {
   background: var(--bg-tray);
 }
 .pmc-plot {
-  --plot-height: 124px;
+  --plot-height: 240px;
   display: grid;
   position: relative;
   grid-template-columns: minmax(24px, max-content) minmax(0, 1fr);
@@ -1054,29 +1055,34 @@ details.pmc-cycles-note {
   grid-row: 1;
   height: var(--plot-height);
 }
-.pmc-plot .hum-chart,
-.pmc-basic-plot {
-  box-shadow:
-    0 1px var(--border-strong),
-    0 -1px var(--border-hairline);
-}
 .pmc-plot .hum-chart-legend {
   grid-column: 2;
   grid-row: 3;
   margin-block-start: var(--space-unit);
 }
+.pmc-plot .hum-chart-legend li span {
+  width: 12px;
+  height: 12px;
+  border-radius: 0;
+}
 .pmc-axis,
 .pmc-dates {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   line-height: 1;
 }
 .pmc-dates {
   grid-column: 2;
   grid-row: 2;
 }
+.pmc-dates > span:last-child {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+/* Each figure's middle sits on its gridline. */
 .pmc-axis {
+  margin-block: -6px;
   padding-inline-end: var(--space-sm);
   grid-column: 1;
   grid-row: 1;
@@ -1086,6 +1092,11 @@ details.pmc-cycles-note {
 }
 .pmc-basic-plot {
   display: flex;
+  background: repeating-linear-gradient(
+    var(--border-hairline) 0 1px,
+    transparent 1px calc(100% / var(--steps))
+  );
+  box-shadow: 0 1px var(--border-strong);
 }
 .pmc-basic-plot > div {
   display: flex;
@@ -1109,6 +1120,19 @@ details.pmc-cycles-note {
 }
 .pmc-met {
   background: var(--pmc-series-met);
+}
+.pmc-basic-plot .is-unfinished span {
+  outline: 1.5px dashed var(--pmc-series-met);
+  outline-offset: -1.5px;
+  background: none;
+}
+.pmc-basic-plot .is-unfinished span.pmc-missed {
+  outline-color: var(--pmc-series-missed);
+  background: repeating-linear-gradient(
+    135deg,
+    var(--pmc-series-missed) 0 1.4px,
+    transparent 1.4px 4.25px
+  );
 }
 .pmc-plot-actions {
   position: relative;
@@ -1147,6 +1171,11 @@ details.pmc-cycles-note {
 }
 .pmc-plot-actions input:focus-visible {
   outline-offset: 4px;
+}
+@container pmc-history (max-width: 560px) {
+  .pmc-plot {
+    --plot-height: 220px;
+  }
 }
 @media (max-width: 959px) {
   .pmc-brief {

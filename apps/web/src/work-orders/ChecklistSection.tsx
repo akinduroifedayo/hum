@@ -6,7 +6,6 @@ import {
   type ChecklistStep,
   type ChecklistStepFields,
   type ChecklistTemplate,
-  checklistProgress,
   checklistStepKindLabels,
   checklistStepKinds,
   followUpFor,
@@ -25,6 +24,7 @@ import {
   useState,
 } from "react";
 import { Checkbox } from "@/checkbox.tsx";
+import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
 import { RadioChoice, RadioDot, RadioGroup } from "@/radio.tsx";
 import { checklistCopy as words } from "../checklist-copy.ts";
 import {
@@ -50,11 +50,13 @@ import {
   stateOf,
   stepAnchor,
   stepChanges,
+  stepDraftChanged,
 } from "../checklist-model.ts";
-import type { Weight } from "../record-page-model.ts";
+import { stepToAnswer, type Weight } from "../record-page-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { SectionLoadFailed, TryAgain } from "../shell/States.tsx";
 import { statesCopy } from "../states-copy.ts";
+import { useUnsavedDraft } from "../unsaved-draft.ts";
 import type {
   WorkOrdersApi,
   WorkOrdersFailure,
@@ -66,6 +68,9 @@ import { StatusPill } from "./WorkOrderStatusPill.tsx";
 
 type Editing = { kind: "step"; id: string } | { kind: "new" } | null;
 type TemplatePanel = "save" | "use" | null;
+
+/** A step whose kind changed takes a new answer. */
+const answerKey = (step: ChecklistStep) => `${step.id} ${step.kind}`;
 
 /**
  * The work order's checklist (#171; DESIGN "Checklists (#148)", "Quiet Flow
@@ -127,6 +132,27 @@ export function ChecklistSection({
   const [editing, setEditing] = useState<Editing>(null);
   const [openPanel, setPanel] = useState<TemplatePanel>(null);
   const [announcement, setAnnouncement] = useState("");
+  const [answering, setAnswering] = useState<string | null>(null);
+  // Kept here, so opening an editor or a template never drops a typed answer.
+  const [answers, setAnswers] = useState<Readonly<Record<string, string>>>({});
+  const type = (step: ChecklistStep, text: string) =>
+    setAnswers((was) => ({ ...was, [answerKey(step)]: text }));
+  const unlocked = !isLocked(order.status);
+  const state = record && stateOf(record);
+  const recordResults =
+    record?.may.record === true && unlocked && state?.signoff === null;
+  const stepStates = new Map(
+    (state?.sections ?? []).flatMap((section) =>
+      section.steps.map((step) => [step.step.id, step] as const),
+    ),
+  );
+  useUnsavedDraft(
+    "record",
+    recordResults &&
+      [...stepStates.values()].some(
+        ({ step, counted }) => !counted && answers[answerKey(step)],
+      ),
+  );
   const addRef = useRef<HTMLButtonElement>(null);
 
   const [pending, setPending] = useState(false);
@@ -135,7 +161,7 @@ export function ChecklistSection({
 
   const headingId = `${base}-heading`;
 
-  if (!record) {
+  if (!record || !state) {
     if (load.kind === "loading" && online)
       return (
         <section className="cl-section" aria-labelledby={headingId} aria-busy>
@@ -165,20 +191,12 @@ export function ChecklistSection({
     );
   }
 
-  const state = stateOf(record);
-  const unlocked = !isLocked(order.status);
   const build = record.may.build && unlocked;
-  const recordResults = record.may.record && unlocked && state.signoff === null;
   const canWrite = online && load.kind === "loaded";
   const authoringAvailable = canWrite && !readOnly && !pending;
   const canSaveTemplate = maySaveTemplate && authoringAvailable;
   const canManage = build && authoringAvailable && state.signoff === null;
   const panel = state.signoff && openPanel === "use" ? null : openPanel;
-  const stepStates = new Map(
-    state.sections.flatMap((section) =>
-      section.steps.map((step) => [step.step.id, step] as const),
-    ),
-  );
   // Nothing to show someone who can't build an empty checklist.
   if (state.total === 0 && !build && load.kind === "loaded") return null;
   const summary = checklistSummary(state, timeZone);
@@ -203,6 +221,10 @@ export function ChecklistSection({
     canRun && state.total > 1 && state.first_missing_step_id
       ? stepStates.get(state.first_missing_step_id)
       : null;
+  const answered = stepToAnswer(
+    sections.flatMap((section) => section.steps),
+    answering,
+  );
 
   const focusRow = (id: string) =>
     requestAnimationFrame(() =>
@@ -326,17 +348,36 @@ export function ChecklistSection({
         }
         onMoveLater={later ? () => void reorder(row.id, later.id) : undefined}
         onOpenOrder={onOpenOrder}
+        onFocus={canRun ? () => setAnswering(row.id) : undefined}
       >
         {canRun && step && !row.result ? (
           <ResultEntry
             key={step.kind}
             step={step}
             number={row.number}
+            draft={answers[answerKey(step)] ?? ""}
+            onDraft={(text) => type(step, text)}
             disabled={!canWrite || pending}
+            onOpen={
+              row.id !== answered
+                ? () => {
+                    setAnswering(row.id);
+                    requestAnimationFrame(() =>
+                      document
+                        .getElementById(stepAnchor(row.id))
+                        ?.querySelector<HTMLElement>(
+                          ".cl-entry :is(input, textarea), .cl-detents button",
+                        )
+                        ?.focus(),
+                    );
+                  }
+                : undefined
+            }
             onRecord={async (input) => {
               if (
                 await write(() => api.recordChecklistResult(order.id, input))
               ) {
+                type(step, "");
                 focusRow(row.id);
               }
             }}
@@ -361,7 +402,7 @@ export function ChecklistSection({
   return (
     <section
       id={checklistAnchor(order.id)}
-      className="cl-section"
+      className={`cl-section${pending ? " is-busy" : ""}`}
       aria-labelledby={headingId}
       tabIndex={-1}
     >
@@ -385,38 +426,49 @@ export function ChecklistSection({
         {(canManage || (canSaveTemplate && state.total > 0)) &&
         !editorOpen &&
         panel === null ? (
-          <div className="cl-head-actions">
+          <MenuTrigger>
             {canManage ? (
               <button
+                ref={addRef}
                 type="button"
                 className="hum-btn hum-btn--secondary"
-                onClick={() => setPanel("use")}
               >
-                {words.useTemplate}
+                <Icon id="plus" size={14} />
+                {words.addStep}
               </button>
-            ) : null}
-            {canSaveTemplate && state.total > 0 ? (
+            ) : (
               <button
                 type="button"
-                className="hum-btn hum-btn--secondary"
-                onClick={() => setPanel("save")}
+                className="nq-icon-button"
+                aria-label={t("web.orderPage.checklistActions")}
               >
-                {words.saveTemplate}
+                <Icon id="more" size={18} />
               </button>
-            ) : null}
-          </div>
+            )}
+            <Menu
+              aria-label={t("web.orderPage.checklistActions")}
+              placement="bottom end"
+            >
+              {canManage ? (
+                <MenuItem onAction={() => setEditing({ kind: "new" })}>
+                  {t("web.orderPage.newStep")}
+                </MenuItem>
+              ) : null}
+              {canManage ? (
+                <MenuItem onAction={() => setPanel("use")}>
+                  {words.useTemplate}
+                </MenuItem>
+              ) : null}
+              {canSaveTemplate && state.total > 0 ? (
+                <MenuItem onAction={() => setPanel("save")}>
+                  {words.saveTemplate}
+                </MenuItem>
+              ) : null}
+            </Menu>
+          </MenuTrigger>
         ) : null}
       </div>
 
-      {state.total > 1 ? (
-        <div className="cl-progress" aria-hidden="true">
-          {checklistProgress(state).map(({ id, fraction }) => (
-            <span key={id}>
-              <span style={{ transform: `scaleX(${fraction})` }} />
-            </span>
-          ))}
-        </div>
-      ) : null}
       {load.kind === "failed" ? (
         <div className="wo-note" role="status">
           <Icon id="alert" size={16} />
@@ -548,23 +600,6 @@ export function ChecklistSection({
         <p className="cl-meta">{CHECKLIST_FROZEN_LINE}</p>
       ) : null}
 
-      {canManage && !editorOpen && panel === null ? (
-        <div className="cl-add">
-          <button
-            ref={addRef}
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            onClick={() => {
-              setPanel(null);
-              setEditing({ kind: "new" });
-            }}
-          >
-            <Icon id="plus" size={14} />
-            {words.addStep}
-          </button>
-        </div>
-      ) : null}
-
       {canRun && record.may.sign ? (
         <div className="cl-signoff">
           <button
@@ -616,6 +651,7 @@ function StepRowView({
   onMoveEarlier,
   onMoveLater,
   onOpenOrder,
+  onFocus,
   children,
 }: {
   row: StepRow;
@@ -626,10 +662,23 @@ function StepRowView({
   onMoveEarlier?: () => void;
   onMoveLater?: () => void;
   onOpenOrder: (id: string) => void;
+  /** The row itself took focus, from a click or a link to this step. */
+  onFocus: (() => void) | undefined;
   children: ReactNode;
 }) {
   return (
-    <li id={stepAnchor(row.id)} className="cl-step" tabIndex={-1}>
+    <li
+      id={stepAnchor(row.id)}
+      className="cl-step"
+      tabIndex={-1}
+      onFocus={
+        onFocus &&
+        ((event) => {
+          if (event.target === event.currentTarget) onFocus();
+        })
+      }
+      data-state={row.missing ? "missing" : (row.result?.tone ?? "open")}
+    >
       <span className="cl-num wo-mono" aria-hidden="true">
         {row.number}
       </span>
@@ -683,48 +732,36 @@ function StepRowView({
       </div>
       {actions ? (
         <div className="cl-row-actions">
-          {onMoveEarlier ? (
+          <MenuTrigger>
             <button
               type="button"
-              className="co-icon-button"
-              aria-label={t(
-                "web.work-orders.ChecklistSection.StepRowView.aria-label",
-                { number: row.number },
-              )}
-              onClick={onMoveEarlier}
+              className="nq-icon-button"
+              aria-label={t("web.orderPage.stepActions", { step: row.number })}
             >
-              <Icon id="arrow-up" size={16} />
+              <Icon id="more" size={18} />
             </button>
-          ) : null}
-          {onMoveLater ? (
-            <button
-              type="button"
-              className="co-icon-button"
-              aria-label={t(
-                "web.work-orders.ChecklistSection.StepRowView.aria-label.2",
-                { number: row.number },
-              )}
-              onClick={onMoveLater}
+            <Menu
+              aria-label={t("web.orderPage.stepActions", { step: row.number })}
+              placement="bottom end"
             >
-              <Icon id="arrow-down" size={16} />
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className="co-icon-button"
-            aria-label={words.editStep(row.number)}
-            onClick={onEdit}
-          >
-            <Icon id="pencil" size={16} />
-          </button>
-          <button
-            type="button"
-            className="co-icon-button"
-            aria-label={words.removeStep(row.number)}
-            onClick={onRemove}
-          >
-            <Icon id="close" size={16} />
-          </button>
+              {onMoveEarlier ? (
+                <MenuItem onAction={onMoveEarlier}>
+                  {t("web.orderPage.moveUp")}
+                </MenuItem>
+              ) : null}
+              {onMoveLater ? (
+                <MenuItem onAction={onMoveLater}>
+                  {t("web.orderPage.moveDown")}
+                </MenuItem>
+              ) : null}
+              <MenuItem onAction={onEdit}>
+                {words.editStep(row.number)}
+              </MenuItem>
+              <MenuItem onAction={onRemove}>
+                {words.removeStep(row.number)}
+              </MenuItem>
+            </Menu>
+          </MenuTrigger>
         </div>
       ) : null}
     </li>
@@ -734,16 +771,22 @@ function StepRowView({
 function ResultEntry({
   step,
   number,
+  draft,
+  onDraft,
   disabled,
+  onOpen,
   onRecord,
 }: {
   step: ChecklistStep;
   number: number;
+  draft: string;
+  onDraft: (text: string) => void;
   disabled: boolean;
+  /** Another step is being answered, and this opens this one instead. */
+  onOpen: (() => void) | undefined;
   onRecord: (result: ChecklistResultInput & { id: string }) => Promise<void>;
 }) {
   const inputId = useId();
-  const [draft, setDraft] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const retry = useRef<{ value: string; id: string } | null>(null);
   const send = (input: ChecklistResultInput) => {
@@ -752,6 +795,20 @@ function ResultEntry({
       retry.current = { value, id: crypto.randomUUID() };
     void onRecord({ ...input, id: retry.current.id });
   };
+
+  // Typed text stays in view until it's saved or cleared.
+  if (onOpen && draft === "")
+    return (
+      <button
+        type="button"
+        className="nq-link cl-answer"
+        aria-label={t("web.orderPage.answerStep", { step: number })}
+        disabled={disabled}
+        onClick={onOpen}
+      >
+        {t("web.orderPage.answer")}
+      </button>
+    );
 
   if (step.kind === "pass_fail") {
     return (
@@ -800,7 +857,7 @@ function ResultEntry({
     onChange: (
       e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
     ) => {
-      setDraft(e.target.value);
+      onDraft(e.target.value);
       setProblem(null);
     },
   };
@@ -888,9 +945,9 @@ export function StepEditor({
   submitLabel?: string;
 }) {
   const base = useId();
-  const [draft, setDraft] = useState<StepDraft>(() =>
-    draftOfStep(step, section),
-  );
+  const [opened] = useState<StepDraft>(() => draftOfStep(step, section));
+  const [draft, setDraft] = useState(opened);
+  useUnsavedDraft("record", !nested && stepDraftChanged(opened, draft));
   const [shown, setShown] = useState(false);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<{
@@ -1147,7 +1204,7 @@ export function StepEditor({
       </span>
       {nested ? (
         <fieldset
-          className="cl-editor"
+          className={`cl-editor${busy ? " is-busy" : ""}`}
           aria-label={words.stepLabel(number)}
           onKeyDown={(e) => {
             if (e.key !== "Enter" || !(e.target instanceof HTMLInputElement))
@@ -1159,7 +1216,11 @@ export function StepEditor({
           {fields}
         </fieldset>
       ) : (
-        <form className="cl-editor" onSubmit={(e) => void submit(e)} noValidate>
+        <form
+          className={`cl-editor${busy ? " is-busy" : ""}`}
+          onSubmit={(e) => void submit(e)}
+          noValidate
+        >
           {fields}
         </form>
       )}
@@ -1180,6 +1241,7 @@ function SaveTemplate({
 }) {
   const base = useId();
   const [name, setName] = useState("");
+  useUnsavedDraft("record", name !== "");
   const [shown, setShown] = useState(false);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
@@ -1212,7 +1274,11 @@ function SaveTemplate({
   };
 
   return (
-    <form className="cl-panel" onSubmit={(e) => void submit(e)} noValidate>
+    <form
+      className={`cl-panel${busy ? " is-busy" : ""}`}
+      onSubmit={(e) => void submit(e)}
+      noValidate
+    >
       <div className="co-field">
         <label
           htmlFor={`${base}-name`}
@@ -1292,6 +1358,7 @@ function UseTemplate({
   const base = useId();
   const [load, setLoad] = useState<TemplatesLoad>({ kind: "loading" });
   const [chosen, setChosen] = useState("");
+  useUnsavedDraft("record", chosen !== "");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const selectRef = useRef<HTMLSelectElement>(null);
@@ -1326,7 +1393,10 @@ function UseTemplate({
   };
 
   return (
-    <form className="cl-panel" onSubmit={(e) => void apply(e)}>
+    <form
+      className={`cl-panel${busy ? " is-busy" : ""}`}
+      onSubmit={(e) => void apply(e)}
+    >
       {load.kind === "loading" ? (
         <p className="cl-meta" role="status">
           {words.loadingTemplates}

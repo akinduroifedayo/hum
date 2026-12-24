@@ -13,13 +13,6 @@ import type { PhonePms } from "./PmsScreen";
 
 // What an asset PM's page and a route's page both draw.
 
-export function useBackground(): string {
-  const { colors, platform, scheme } = useShell();
-  return platform === "ios" || scheme === "dark"
-    ? colors.canvas
-    : colors.surfaceElevated;
-}
-
 /** A PM state or cycle outcome as web's badge: its icon and word, never its tone alone. */
 export function StatusPill({ pill }: { pill: PmPill }) {
   return (

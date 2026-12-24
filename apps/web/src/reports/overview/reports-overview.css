@@ -1,11 +1,5 @@
 /* Adapted from BoardUI. MIT License, see ./BOARDUI-LICENSE */
 .rov {
-  --rov-current: var(--tab-current-fg);
-  --rov-previous-bar: color-mix(
-    in srgb,
-    var(--data-last-period) 45%,
-    var(--bg-sheet)
-  );
   --rov-hover: var(--bg-elevated);
   font-variant-numeric: tabular-nums;
 }
@@ -219,24 +213,30 @@
   display: inline-block;
   flex: none;
   width: 14px;
-  border-top: 2.5px solid var(--rov-current);
+  border-top: 1.75px solid var(--data-series-1);
 }
 .rov-key.is-previous {
-  border-top: 2px dashed var(--data-last-period);
+  border-top: 1.75px dashed var(--data-last-period);
 }
 .rov-key.is-limit {
-  border-top: 1px solid var(--text-primary);
+  border-top: 1.5px solid var(--data-limit);
+}
+.rov-card[data-mark="columns"] .rov-key:not(.is-limit) {
+  width: 10px;
+  height: 10px;
+  border: 0;
+  background: var(--data-series-1);
+}
+.rov-card[data-mark="columns"] .rov-key.is-previous {
+  background: var(--data-last-period);
 }
 .rov-plot {
   position: relative;
-  flex: 1;
-  min-height: 252px;
+  flex: none;
+  height: 240px;
 }
 .rov-plot[data-height="tall"] {
-  min-height: 380px;
-}
-.rov-plot.is-small {
-  min-height: 164px;
+  height: 360px;
 }
 .rov-plot .rov-chart {
   position: absolute;
@@ -273,9 +273,8 @@
   border-top: 1px solid var(--border-hairline);
   font-size: 12px;
 }
-.rov-readings {
-  width: 100%;
-  text-align: start;
+.rov-card .chart-figures {
+  margin-top: 12px;
 }
 
 .rov-groups {
@@ -556,10 +555,10 @@ button.rov-title::after {
     padding: 14px;
   }
   .rov-plot {
-    min-height: 220px;
+    height: 220px;
   }
   .rov-plot[data-height="tall"] {
-    min-height: 320px;
+    height: 320px;
   }
   .rov-wide {
     display: none;

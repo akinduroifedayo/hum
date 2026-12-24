@@ -7,6 +7,7 @@ import {
   activityKinds,
   activityTotal,
   auditFieldRows,
+  briefChange,
   countText,
   dayGroups,
   EMPTY_TRAIL,
@@ -715,5 +716,107 @@ describe("nameplate audit field rows (#178)", () => {
     assert.equal(first?.afterLabel, "Now");
     assert.equal(cleared?.beforeLabel, "Was");
     assert.equal(clash?.beforeLabel, "Already in Hum");
+  });
+});
+
+describe("What a work order's short entry names", () => {
+  const change = (patch: Partial<AuditEntryView>) =>
+    briefChange(entry("e1", { table: "work_order", ...patch }));
+  const field = (
+    name: string,
+    before: string | null,
+    after: string | null,
+  ) => ({
+    name,
+    before,
+    after,
+  });
+
+  it("names the new status", () => {
+    assert.equal(
+      change({
+        action: "Status changed",
+        fields: [field("Status", "Planned", "Scheduled")],
+      }),
+      "Scheduled",
+    );
+  });
+
+  it("adds nothing when the title already gives the status", () => {
+    assert.equal(
+      change({
+        action: "Put on hold",
+        fields: [field("Status", "In progress", "On hold")],
+      }),
+      null,
+    );
+  });
+
+  it("names each check that changed, and leaves its note out", () => {
+    assert.equal(
+      change({
+        action: "Readiness checks changed",
+        fields: [
+          field("Permit or lockout", "Not met", "Met"),
+          field("Note", null, "Lock 14 on the feeder"),
+          field("Parts kitted", "Met", "Not met"),
+        ],
+      }),
+      "Permit or lockout: Met · Parts kitted: Not met",
+    );
+  });
+
+  it("names a marked check alone when the title gives its state", () => {
+    for (const [action, after] of [
+      ["Readiness check marked met", "Met"],
+      ["Readiness check set back to not met", "Not met"],
+    ] as const)
+      assert.equal(
+        change({ action, fields: [field("Parts kitted", null, after)] }),
+        "Parts kitted",
+      );
+  });
+
+  it("names two changes, then how many more", () => {
+    assert.equal(
+      change({
+        action: "Readiness checks changed",
+        fields: [
+          field("Permit or lockout", "Not met", "Met"),
+          field("Parts kitted", "Not met", "Met"),
+          field("Machine available", "Not met", "Met"),
+          field("Tools or contractor booked", "Not met", "Met"),
+        ],
+      }),
+      "Permit or lockout: Met · Parts kitted: Met · 2 more",
+    );
+  });
+
+  it("names the step and its answer", () => {
+    assert.equal(
+      change({
+        table: "checklist_result",
+        action: "Checklist result recorded",
+        created: true,
+        fields: [
+          field("Result", null, "Pass"),
+          field("Recorded", null, "Sun 6 Dec, 20:04"),
+          field("Step", null, "Check guard"),
+          field("Note", null, "Wiped the lens"),
+        ],
+      }),
+      "Check guard · Pass",
+    );
+  });
+
+  it("adds nothing to other changes", () => {
+    assert.equal(
+      change({
+        action: "Kit staging spot updated",
+        fields: [field("Staging spot", null, "Cage 2")],
+      }),
+      null,
+    );
+    assert.equal(briefChange(entry("e2")), null);
   });
 });

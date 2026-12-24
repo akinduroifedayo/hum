@@ -89,7 +89,7 @@ export function AuditTrailScreen({
   onAway: (away: AwayExport) => void;
   onClose: () => void;
 }) {
-  const { colors, platform, scheme, fontScale } = useShell();
+  const { colors, platform, fontScale } = useShell();
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
@@ -160,8 +160,7 @@ export function AuditTrailScreen({
     ...picked.sources,
   ].filter((name): name is string => Boolean(name));
 
-  const background =
-    ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
+  const background = colors.canvas;
 
   let empty: React.ReactNode = null;
   if (trail === null) {
@@ -413,16 +412,18 @@ export function AuditTrailScreen({
         ListEmptyComponent={empty ? <View>{empty}</View> : undefined}
         ListFooterComponent={
           footer && rows.length > 0 ? (
-            <TrailFooter
-              footer={footer}
-              total={trail?.total ?? 0}
-              onRetry={pages.retry}
-              onLookFurther={
-                picked.range === "any"
-                  ? undefined
-                  : () => setPicked((f) => ({ ...f, range: "any" }))
-              }
-            />
+            <View style={styles.margin}>
+              <TrailFooter
+                footer={footer}
+                total={trail?.total ?? 0}
+                onRetry={pages.retry}
+                onLookFurther={
+                  picked.range === "any"
+                    ? undefined
+                    : () => setPicked((f) => ({ ...f, range: "any" }))
+                }
+              />
+            </View>
           ) : undefined
         }
         contentContainerStyle={{

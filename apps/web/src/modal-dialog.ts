@@ -1,5 +1,6 @@
 import { type RefObject, useCallback, useEffect, useRef } from "react";
 import { pageHeading, restoreFocus } from "./focus-return.ts";
+import { holdWindow } from "./unsaved-draft.ts";
 
 type Opener = { current: HTMLElement | null };
 
@@ -29,7 +30,9 @@ export function useModalDialog(
   const opener = useRef<HTMLElement | null>(null);
   useEffect(() => {
     openModal(ref.current, opener);
+    const release = holdWindow(ref.current);
     return () => {
+      release();
       restoreFocus(opener.current, document, () => pageHeading());
     };
   }, [ref]);

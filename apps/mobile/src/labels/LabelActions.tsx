@@ -56,7 +56,7 @@ export function LabelActions({
     </Press>
   );
   return (
-    <View style={[styles.row, scan && styles.actions]}>
+    <View style={[styles.row, styles.actions]}>
       {scan ? button(words.scan, "scan", labels.scan) : null}
       {mayEditCode && editCode && record && record.code !== null
         ? button(words.editCode, "pencil", () => editCode(record))

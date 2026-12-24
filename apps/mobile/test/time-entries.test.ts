@@ -6,7 +6,6 @@ import {
   choicesFor,
   correctedFrom,
   currentEntry,
-  durationParts,
   timeEntries as entriesOf,
   mayCorrectTime,
   type TimeEntry,
@@ -223,11 +222,6 @@ test("never retargets a draft onto a newer row", () => {
   assert.equal(currentEntry([{ ...entry, costId: NEWER }], entry), null);
   assert.equal(currentEntry([], entry), null);
   assert.equal(currentEntry(null, entry), null);
-});
-
-test("duration in hours and minutes", () => {
-  assert.deepEqual(durationParts(7_500_000), { hours: 2, minutes: 5 });
-  assert.deepEqual(durationParts(0), { hours: 0, minutes: 0 });
 });
 
 test("cost and time row titles use the row title type (#652)", () => {

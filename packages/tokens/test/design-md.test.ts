@@ -7,6 +7,7 @@ import {
   humTheme,
   primitives,
   radius,
+  railKeyToCssToken,
   resolvedColors,
   spacing,
   themeKeyToCssToken,
@@ -103,10 +104,10 @@ describe("Expo theme matches DESIGN.md theme.ts", () => {
       Object.keys(themeKeyToCssToken).slice(0, docKeys.length),
       docKeys,
     );
-    assert.deepEqual(
-      Object.keys(humTheme.light),
-      Object.keys(themeKeyToCssToken),
-    );
+    assert.deepEqual(Object.keys(humTheme.light), [
+      ...Object.keys(themeKeyToCssToken),
+      ...Object.keys(railKeyToCssToken),
+    ]);
   });
 });
 

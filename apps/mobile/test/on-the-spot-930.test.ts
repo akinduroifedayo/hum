@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { t } from "@hum/i18n/mobile";
 import { spacing } from "@hum/tokens";
-import { largeTextScale } from "../src/shell/layout.ts";
+import { largeTextScale, recordTextMaxScale } from "../src/shell/layout.ts";
 import {
   asset,
   copy,
@@ -49,7 +50,7 @@ function scene(
 
 const fill = (s: Scene) => {
   s.call("Choice", copy.asset, "onChange", asset.id);
-  s.call("Input", copy.problem, "onChange", "Belt slipping on the drive");
+  s.call("StepInput", copy.problem, "onChange", "Belt slipping on the drive");
   return s.call("Choice", copy.urgency, "onChange", "high");
 };
 
@@ -150,6 +151,46 @@ describe("on-the-spot header (#930)", () => {
     });
 });
 
+// iOS's largest text and Android's (#1345).
+const largest = [
+  { platform: "ios", fontScale: 3.119 },
+  { platform: "android", fontScale: 2 },
+] as const;
+
+describe("on-the-spot sheet at the largest text (#1345)", () => {
+  for (const c of [
+    ...largest,
+    { platform: "ios", fontScale: 1 } as const,
+    { platform: "android", fontScale: 1 } as const,
+  ])
+    it(`keeps the stopped switch in its row, clear of its words: ${c.platform} at ${c.fontScale}×`, () => {
+      const s = scene(c.platform, c.fontScale, "breakdown");
+      const drawn = s.show();
+      const knob = drawn.parts.find((p) => p.props.testID === "switch");
+      const words = textOf(drawn, t("mobile.onTheSpot.stopped"));
+      assert.ok(knob && words, "the row draws its words and its switch");
+      const at = s.at(knob);
+      const end = phones[c.platform].width - spacing.lg - spacing.md;
+      assert.ok(
+        near(at.x + at.width, end),
+        `the switch ends at ${at.x + at.width}, not ${end}`,
+      );
+      const said = s.at(words);
+      assert.ok(
+        said.x + said.width <= at.x - spacing.md + 0.5,
+        `the words end at ${said.x + said.width}, the switch starts at ${at.x}`,
+      );
+    });
+
+  it("caps the pinned title as the other sheets do", () => {
+    for (const c of largest)
+      for (const form of forms) {
+        const { title } = partsOf(scene(c.platform, c.fontScale, form).show());
+        assert.equal(title.props.maxScale, recordTextMaxScale);
+      }
+  });
+});
+
 describe("on-the-spot sheet with the keyboard up (#930)", () => {
   for (const c of cases)
     it(`keeps Create and start and the body's end above it: ${name(c)}`, () => {
@@ -221,7 +262,7 @@ describe("on-the-spot sheet keeps the focused field above the bar (#930)", () =>
   // into flow shrink the body; the field must end whole between the header
   // and the bar, with Create and start above the keyboard.
   const focusCases = [
-    ...[2.643, 2.143, 1].map((fontScale) => ({
+    ...[3.119, 2.643, 2.143, 1].map((fontScale) => ({
       platform: "ios" as const,
       fontScale,
     })),
@@ -286,8 +327,9 @@ describe("on-the-spot sheet keeps the focused field above the bar (#930)", () =>
       drawn = s.scrollTo(field().y - body.y + 35);
       const before = field();
       const bodyTop = s.at(partsOf(drawn).scroll).y;
-      // Where the body scrolls that far: at smaller sizes it ends sooner.
-      if (c.platform === "ios" && c.fontScale === 2.643)
+      // Where the body scrolls that far: at smaller sizes it ends sooner. The
+      // capped title (#1345) leaves the body room, so that is iOS's largest.
+      if (c.platform === "ios" && c.fontScale === 3.119)
         assert.ok(
           before.y < bodyTop - 0.5 && before.y + before.height > bodyTop,
           `the field at ${before.y}–${before.y + before.height}, partly above the body at ${bodyTop}`,

@@ -64,7 +64,7 @@ import {
   Chip,
   useRecordActivity,
 } from "../audit/ui";
-import { Note, TextButton } from "../auth/ui";
+import { Note, TextButton, useBackground } from "../auth/ui";
 import { RowPill } from "../locations/LocationRow";
 import { stateTag } from "../locations/view.ts";
 import type { PartsApi } from "../parts/api.ts";
@@ -140,7 +140,7 @@ import {
 } from "./PmPages";
 import { PmStaleList } from "./PmStaleList";
 import { PmSwitchSheet } from "./PmSwitchSheet";
-import { SkipSheet, StatusPill, useBackground } from "./parts";
+import { SkipSheet, StatusPill } from "./parts";
 import { NoRoutes, RouteListRow, RoutePage } from "./RouteParts";
 import { routeCopy } from "./route-copy.ts";
 import {
@@ -1881,7 +1881,7 @@ function AssetGroup({
       </Press>
       {expanded && (
         <Animated.View style={{ opacity: fade }}>
-          <Section bare>{children}</Section>
+          <Section>{children}</Section>
         </Animated.View>
       )}
     </View>

@@ -22,6 +22,7 @@ import {
   type TextInputInstance,
   View,
 } from "react-native";
+import { switchLook } from "../primitives.ts";
 import { useBottomInset } from "../shell/frame";
 import { HumText, useShell } from "../shell/ui";
 import {
@@ -256,6 +257,7 @@ export function VendorEditor({
                       whole_pack_only: checked,
                     })
                   }
+                  {...switchLook(colors)}
                 />
               </View>
               <VendorValue

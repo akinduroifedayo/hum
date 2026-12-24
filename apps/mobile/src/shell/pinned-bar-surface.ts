@@ -1,34 +1,15 @@
-import type { NativePlatform } from "@hum/tokens";
-
 /**
- * DESIGN.md *Phone pinned action bar*: the canvas at 88% over a 16px
- * background blur (iOS), a 36px fade above, padding 10px 16px plus the home
- * indicator's inset.
+ * DESIGN.md *Phones*, "Bottom bar": a solid sheet with a 1px line above,
+ * padding 10px 16px plus the home indicator's inset.
  */
 export const pinnedBar = {
-  fade: 36,
   paddingTop: 10,
   paddingBottom: 10,
   paddingHorizontal: 16,
-  canvasOpacity: 0.88,
-  // Expo divides by 4.
-  blurIntensity: 64,
+  /** The bar has no fade, so the last row stops this far above its line. */
+  gap: 16,
 } as const;
 
-export type PinnedBarSurface = "blur" | "opaque";
-
-/**
- * What a pinned bar draws: the blur, or an opaque canvas. Reduced
- * Transparency always solidifies it (DESIGN.md *Reduced Motion &
- * Transparency*). Android drew no blur (a Pixel 7), and page text reads
- * through a bare 88% canvas, so the bar is opaque there.
- */
-export function pinnedBarSurface({
-  platform,
-  reduceTransparency,
-}: {
-  platform: NativePlatform;
-  reduceTransparency: boolean;
-}): PinnedBarSurface {
-  return reduceTransparency || platform === "android" ? "opaque" : "blur";
-}
+/** What a scroll end pads so its last row clears a bar `height` tall. */
+export const pinnedBarClearance = (height: number): number =>
+  height + pinnedBar.gap;

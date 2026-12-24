@@ -97,7 +97,7 @@ export function AgentScreen({
   /** Opens the audit trail filtered to this agent; null without the trail. */
   onOpenTrail?: ((agent: { id: string; name: string }) => void) | null;
 }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors, platform } = useShell();
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const [detail, setDetail] = useState<AgentDetail | null>(
@@ -221,8 +221,7 @@ export function AgentScreen({
   };
 
   const shown = detail ?? row;
-  const background =
-    ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
+  const background = colors.canvas;
 
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
@@ -591,8 +590,7 @@ function ReadOnlyRow({
           value={on}
           disabled={disabled}
           onValueChange={onChange}
-          style={stacked ? styles.leadingSwitch : undefined}
-          {...switchLook(colors)}
+          {...switchLook(colors, stacked)}
         />
       ) : on ? (
         <Badge icon="hold" label={label} />
@@ -684,7 +682,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
   },
-  leadingSwitch: { alignSelf: "flex-start" },
   trailLink: {
     alignSelf: "flex-start",
     flexDirection: "row",

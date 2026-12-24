@@ -1687,6 +1687,10 @@ Ratios are WCAG 2.x, computed from the token values below; `packages/tokens/test
 | --signal-redline-text on tint | dark | #FEA69C | #391A17 | `8.36:1` |
 | Destructive label | light | #FFFFFF | #D73431 | `4.75:1` |
 | Destructive label | dark | #FFFFFF | #D73431 | `4.75:1` |
+| --data-series-2 on sheet | light | #1A93A3 | #FFFFFF | `3.65:1` |
+| --data-series-2 on sheet | dark | #178695 | #161D2A | `3.93:1` |
+| --data-series-3 on sheet | light | #AE3577 | #FFFFFF | `5.87:1` |
+| --data-series-3 on sheet | dark | #EE82B8 | #161D2A | `6.85:1` |
 
 ### Three-Layer Token Implementation (Web CSS + Expo React Native)
 
@@ -1733,7 +1737,8 @@ Ratios are WCAG 2.x, computed from the token values below; `packages/tokens/test
   --signal-amber: var(--signal-amber-text); --signal-amber-text: #8F5000; --signal-amber-bg: var(--hum-amber-tint);
   --signal-redline: var(--hum-redline-fill); --signal-redline-text: var(--hum-redline-text);
   --signal-redline-bg: var(--hum-redline-tint);
-  --data-series-1: var(--hum-register-blue); --data-last-period: #6C86E6; --data-limit: #B4690E;
+  --data-series-1: var(--hum-register-blue); --data-series-2: #1A93A3; --data-series-3: #AE3577;
+  --data-last-period: #6C86E6; --data-limit: #B4690E;
 
   /* Component */
   --btn-primary-bg: var(--hum-register-blue); --btn-primary-fg: var(--hum-white);
@@ -1778,7 +1783,8 @@ Ratios are WCAG 2.x, computed from the token values below; `packages/tokens/test
   --hold-panel-bg: var(--hum-register-panel);
   --interlock-blocked-border: rgba(254, 182, 116, 0.42);
   --capacity-over-a: var(--hum-crimson-900); --capacity-over-b: var(--hum-crimson-950);
-  --data-series-1: var(--hum-register-glow); --data-last-period: #5B78C4; --data-limit: var(--hum-amber-text-dark);
+  --data-series-1: var(--hum-register-glow); --data-series-2: #178695; --data-series-3: #EE82B8;
+  --data-last-period: #5B78C4; --data-limit: var(--hum-amber-text-dark);
 }
 
 /* The navy rail and what it holds, from 768px */

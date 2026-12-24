@@ -306,8 +306,7 @@
 .purchase-term-row,
 .cost-row,
 .co-time-row,
-.lst-copies-row,
-.wo-kit-row {
+.lst-copies-row {
   font-variant-numeric: tabular-nums;
 }
 .purchase-facts dd {
@@ -652,10 +651,8 @@
   border-radius: 10px;
 }
 .pm-section .cl-group,
-.wo-record-left .wo-plan,
 .asset-form .asset-form-section,
-.doc-trail,
-.cost-section .cost-ledger-head {
+.doc-trail {
   padding-block: 14px;
 }
 .doc-page-head .doc-page-actions,
@@ -666,8 +663,6 @@
 }
 .doc-group .doc-row,
 .cost-row,
-.wo-kit-row,
-.co-time-row,
 .co-part-row,
 .lst-copies-row,
 .dpm-row,
@@ -1032,7 +1027,6 @@
 .pm-readout-cell .pm-readout-value,
 .pm-carry-count,
 .pm-meta,
-.wo-readiness .wo-status-label,
 .co-time-list {
   font-variant-numeric: tabular-nums;
 }
@@ -1066,9 +1060,6 @@
 .wo-compose .wo-urgency-row:focus-within {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
-}
-.wo-status .wo-readiness-summary {
-  row-gap: 8px;
 }
 .triage-body .wo-problem-text {
   font-size: 16px;

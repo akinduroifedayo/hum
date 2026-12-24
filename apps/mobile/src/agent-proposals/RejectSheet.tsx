@@ -6,7 +6,7 @@ import { FormSheet } from "../asset-types/ui";
 import { PrimaryButton } from "../auth/ui";
 import { largeTextScale } from "../shell/layout.ts";
 import { HumText, useShell } from "../shell/ui";
-import { Input } from "../work-orders/WorkOrdersScreen";
+import { StepInput } from "../work-orders/step-blocks";
 import { rejectCopy } from "./copy.ts";
 import { REJECT_COUNTER_FROM } from "./model.ts";
 
@@ -81,7 +81,7 @@ export function RejectSheet({
           {rejectCopy.title(agent)}
         </HumText>
       )}
-      <Input
+      <StepInput
         label={rejectCopy.reason(agent)}
         value={reason}
         editable={!busy}

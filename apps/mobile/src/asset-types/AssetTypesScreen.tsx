@@ -334,13 +334,12 @@ function ListFrame({
   onClose: () => void;
   sheet: React.ReactNode;
 }) {
-  const { colors, platform, scheme, fontScale } = useShell();
+  const { colors, platform, fontScale } = useShell();
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const inArchive = browsing === "archived";
   const title = inArchive ? typesScreen.archived : typesScreen.title;
-  const background =
-    ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
+  const background = colors.canvas;
   const showNew = editable && !inArchive && types !== null;
   const back = inArchive ? () => onBrowse("live") : onClose;
   const backLabel = inArchive ? typesScreen.archivedBack : typesScreen.back;
@@ -430,7 +429,7 @@ function ListFrame({
       <PinnedBarScope
         bar={
           showNew && ios ? (
-            <PinnedActionBar background={background}>
+            <PinnedActionBar>
               <WideButton
                 label={typesScreen.newType}
                 icon="plus"
