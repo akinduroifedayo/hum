@@ -242,7 +242,7 @@
 .audit-chip-wrap.is-active .audit-chip {
   padding-right: 34px;
   border-color: transparent;
-  background: var(--text-primary);
+  background: var(--link-fg);
   box-shadow: none;
   color: var(--bg-sheet);
 }
@@ -1722,7 +1722,6 @@ button.audit-activity-more {
   margin-inline-start: auto;
   border-color: transparent;
   background: transparent;
-  box-shadow: none;
   color: var(--text-secondary);
 }
 @media not all and (pointer: coarse) {
