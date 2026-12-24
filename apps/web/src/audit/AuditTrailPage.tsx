@@ -1181,9 +1181,8 @@ export function AuditTrailPage({
           onClose={() => setSelectedId(null)}
         />
       ) : null}
-      {mayExport ? (
+      {mayExport && exporting ? (
         <ExportDialog
-          open={exporting}
           siteName={site.name}
           timeZone={timeZone}
           filters={filterSummary(applied, personName)}

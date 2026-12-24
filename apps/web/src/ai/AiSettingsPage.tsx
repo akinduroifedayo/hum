@@ -18,6 +18,7 @@ import {
 } from "@hum/session";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
   useCallback,
   useEffect,
   useId,
@@ -27,6 +28,7 @@ import {
   useState,
 } from "react";
 import { keepArrowKeys, Radio, RadioGroup } from "@/radio.tsx";
+import { Select } from "@/select.tsx";
 import { Switch } from "@/switch.tsx";
 import type { AiApi } from "../ai-api.ts";
 import { aiCopy } from "../ai-copy.ts";
@@ -39,11 +41,12 @@ import {
   aiSetupDirty,
   aiSetupReducer,
   initialAiSetup,
-  maySaveSetup,
   savedSecretLine,
+  setupBlocked,
   setupRequest,
 } from "../ai-model.ts";
-import { Field, PasswordInput, SheetNote } from "../auth/Field.tsx";
+import { Field, PasswordInput } from "../auth/Field.tsx";
+import { SettingsFoot } from "../settings/SettingsFoot.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, TryAgain } from "../shell/States.tsx";
 import { copy, type Layout } from "../shell-model.ts";
@@ -59,7 +62,10 @@ import {
   keptRow,
   useAiAcceptance,
 } from "./AiAcceptance.tsx";
-import { RecordingSettings } from "./RecordingSettings.tsx";
+import {
+  RecordingSettings,
+  useRecordingSettings,
+} from "./RecordingSettings.tsx";
 
 const skeletonRows = [0, 1, 2, 3, 4, 5];
 
@@ -112,8 +118,20 @@ export function AiSettingsPage({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [setupDirty, setSetupDirty] = useState(false);
   const [featureDirty, setFeatureDirty] = useState(false);
-  const [recordingsDirty, setRecordingsDirty] = useState(false);
-  const dirty = setupDirty || featureDirty || recordingsDirty;
+  // Read here, not in the panel, so its edits outlive a look at another page.
+  const recordings = useRecordingSettings({
+    sitesApi,
+    siteId: site.id,
+    siteName: site.name,
+    enabled: mayEdit,
+    notify,
+    onRefused: () => {
+      setRefused(true);
+      onRefused();
+    },
+    onSignedOut,
+  });
+  const dirty = setupDirty || featureDirty || (recordings.dirty && !refused);
   useEffect(() => {
     onDirty(dirty);
     if (!dirty) return;
@@ -295,6 +313,23 @@ export function AiSettingsPage({
     />
   );
 
+  const note = refused ? (
+    <div className="sites-banner" role="alert">
+      <div>
+        <p className="sites-banner-title">{aiCopy.refusedTitle}</p>
+        <p>{aiCopy.refusedBody(site.name)}</p>
+      </div>
+    </div>
+  ) : view && !online ? (
+    <div className="sites-banner" role="status">
+      <Icon id="wifi-off" size={16} />
+      <div>
+        <p className="sites-banner-title">{aiCopy.noConnection}</p>
+        <p>{aiCopy.offlineBody}</p>
+      </div>
+    </div>
+  ) : null;
+
   return (
     <>
       {compact ? (
@@ -366,116 +401,118 @@ export function AiSettingsPage({
             </ol>
           </nav>
         </header>
-        <div className="sites-body ai-body">
-          {refused ? (
-            <div className="sites-banner" role="alert">
-              <div>
-                <p className="sites-banner-title">{aiCopy.refusedTitle}</p>
-                <p>{aiCopy.refusedBody(site.name)}</p>
-              </div>
-            </div>
-          ) : view && !online && !setup ? (
-            <div className="sites-banner" role="status">
-              <Icon id="wifi-off" size={16} />
-              <div>
-                <p className="sites-banner-title">{aiCopy.noConnection}</p>
-                <p>{aiCopy.offlineBody}</p>
-              </div>
-            </div>
-          ) : null}
-          {refused ? null : !mayEdit ? (
+        {refused ? (
+          <div className="sites-body ai-body">{note}</div>
+        ) : !mayEdit ? (
+          <div className="sites-body ai-body">
             <AiFeaturesReadOnly
               siteName={site.name}
               online={online}
               load={acceptance.load}
               onRetry={acceptance.retry}
             />
-          ) : load.kind === "failed" && !view ? (
-            <div className="sites-failed ai-failed">
-              <LoadFailed
-                title={aiCopy.loadFailed}
-                body={
-                  loadFailureBody(online) === "server"
-                    ? statesCopy.serverBody
-                    : aiCopy.loadOfflineBody
-                }
-                offline={!online}
-                onRetry={() => {
-                  setLoad({ kind: "loading" });
-                  fetchView();
-                }}
-              />
+          </div>
+        ) : load.kind === "failed" && !view ? (
+          <div className="sites-body ai-body">
+            <AiTitle />
+            <div className="settings-page">
+              <div className="form-panel">
+                <LoadFailed
+                  title={aiCopy.loadFailed}
+                  body={
+                    loadFailureBody(online) === "server"
+                      ? statesCopy.serverBody
+                      : aiCopy.loadOfflineBody
+                  }
+                  offline={!online}
+                  onRetry={() => {
+                    setLoad({ kind: "loading" });
+                    fetchView();
+                  }}
+                />
+              </div>
             </div>
-          ) : setup && view ? (
-            <ProviderSetup
-              key={view.site_id}
-              view={view}
-              siteId={site.id}
-              siteName={site.name}
-              api={api}
-              online={online}
-              notify={notify}
-              clearNotice={clearNotice}
-              onSaved={accept}
-              onReload={fetchView}
-              onFailure={onFailure}
-              onBack={closeDetail}
-              onDirty={setSetupDirty}
-            />
-          ) : feature && view ? (
-            <FeatureSetting
-              key={feature}
-              feature={feature}
-              view={view}
-              failed={failed}
-              disabled={!online || pending !== null}
-              onBack={closeDetail}
-              onDirty={setFeatureDirty}
-              onSave={async (on) => {
-                if (await toggle(feature, on, AI_FEATURES[feature].label))
-                  closeDetail();
+          </div>
+        ) : setup && view ? (
+          <ProviderSetup
+            key={view.site_id}
+            note={note}
+            view={view}
+            siteId={site.id}
+            siteName={site.name}
+            api={api}
+            online={online}
+            notify={notify}
+            clearNotice={clearNotice}
+            onSaved={accept}
+            onReload={fetchView}
+            onFailure={onFailure}
+            onBack={closeDetail}
+            onDirty={setSetupDirty}
+          />
+        ) : feature && view ? (
+          <FeatureSetting
+            key={feature}
+            note={note}
+            feature={feature}
+            view={view}
+            failed={failed}
+            online={online}
+            saving={pending !== null}
+            onBack={closeDetail}
+            onDirty={setFeatureDirty}
+            onSave={async (on) => {
+              if (await toggle(feature, on, AI_FEATURES[feature].label))
+                closeDetail();
+            }}
+          />
+        ) : (
+          <>
+            <div className="sites-body ai-body">
+              {note}
+              <AiTitle />
+              <div className="settings-page">
+                <Overview
+                  id={overviewId}
+                  view={view}
+                  siteName={site.name}
+                  acceptance={acceptance.load}
+                  online={online}
+                  pending={pending}
+                  failed={failed}
+                  onChange={(trigger) => {
+                    returnTo.current = trigger.id;
+                    clearNotice();
+                    setSetup(true);
+                  }}
+                  onFeature={(feature, trigger) => {
+                    returnTo.current = trigger.id;
+                    setFailed(null);
+                    setFeature(feature);
+                  }}
+                  onSiteToggle={toggleSite}
+                  onRetry={fetchView}
+                  onToggle={toggle}
+                />
+                <RecordingSettings recordings={recordings} />
+              </div>
+            </div>
+            <SettingsFoot
+              words={{
+                save: aiCopy.saveRecordings,
+                saving: aiCopy.saving,
+                discard: aiCopy.discard,
               }}
+              dirty={recordings.dirty}
+              saving={recordings.saving}
+              blocked={online ? undefined : aiCopy.noConnection}
+              wrong={recordings.daysError ?? undefined}
+              failed={recordings.problem ?? undefined}
+              onSave={() => void recordings.save()}
+              onDiscard={recordings.discard}
             />
-          ) : (
-            <>
-              <Overview
-                id={overviewId}
-                view={view}
-                siteName={site.name}
-                acceptance={acceptance.load}
-                online={online}
-                pending={pending}
-                failed={failed}
-                onChange={(trigger) => {
-                  returnTo.current = trigger.id;
-                  clearNotice();
-                  setSetup(true);
-                }}
-                onFeature={(feature, trigger) => {
-                  returnTo.current = trigger.id;
-                  setFailed(null);
-                  setFeature(feature);
-                }}
-                onSiteToggle={toggleSite}
-                onRetry={fetchView}
-                onToggle={toggle}
-              />
-              <RecordingSettings
-                sitesApi={sitesApi}
-                siteId={site.id}
-                siteName={site.name}
-                online={online}
-                notify={notify}
-                onRefused={() => {
-                  setRefused(true);
-                  onRefused();
-                }}
-                onSignedOut={onSignedOut}
-                onDirty={setRecordingsDirty}
-              />
-            </>
-          )}
-        </div>
+          </>
+        )}
       </main>
     </>
   );
@@ -512,6 +549,14 @@ export function AiSwitch({
         if (input.current) onChange(on, input.current);
       }}
     />
+  );
+}
+
+function AiTitle() {
+  return (
+    <div className="sites-title">
+      <h1 className="hum-type-title-page">{aiCopy.ai}</h1>
+    </div>
   );
 }
 
@@ -553,172 +598,165 @@ function Overview({
         : aiCopy.onTitle;
   return (
     <>
-      <div className="sites-title">
-        <h1 className="hum-type-title-page">{aiCopy.ai}</h1>
-      </div>
+      {summary ? (
+        <div className={`form-panel ai-status is-${current}`} role="status">
+          {current === "ready" ? null : (
+            <Icon id={current === "off" ? "info" : "alert"} size={16} />
+          )}
+          <p>
+            <strong>{title}</strong>
+            {summary.note ?? aiOverviewCopy.manualWork}
+          </p>
+        </div>
+      ) : null}
       <section
-        className="ai-section ai-overview"
+        className="form-panel"
         aria-busy={!view}
         aria-label={view ? undefined : aiCopy.loading}
       >
-        {summary ? (
-          <div className={`ai-banner is-${current}`} role="status">
-            {current === "off" ? <Icon id="info" size={16} /> : null}
-            <strong>{title}</strong>
-            <span>{summary.note ?? aiOverviewCopy.manualWork}</span>
-          </div>
-        ) : null}
-        <div className="ai-settings-grid">
-          <div>
-            <h2 className="ai-group">{aiCopy.providerGroup}</h2>
-            <div className="ai-row">
-              <span className="ai-row-label">{aiCopy.atSite}</span>
-              <div className="ai-lane">
-                {view ? (
-                  <AiSwitch
-                    id={`${id}-site`}
-                    label={aiCopy.atSite}
-                    checked={view.mode !== "off"}
-                    disabled={disabled}
-                    busy={pending === "site"}
-                    onChange={onSiteToggle}
-                  />
-                ) : (
-                  <span className="hum-skeleton is-switch" />
-                )}
-              </div>
-            </div>
-            <div className="ai-row">
-              <div className="ai-row-text">
-                <span className="ai-row-label">{aiCopy.provider}</span>
-                <span className="ai-row-detail">{aiCopy.noTraining}</span>
-              </div>
-              <div className="ai-lane ai-provider-value">
-                {summary ? (
-                  <span>
-                    {summary.provider}
-                    {summary.hasProvider
-                      ? ` · ${view?.mode === "on" ? aiOverviewCopy.humManaged : summary.mode}`
-                      : ""}
-                  </span>
-                ) : (
-                  <span className="hum-skeleton" style={{ width: 120 }} />
-                )}
-              </div>
-            </div>
+        <h2>{aiCopy.providerGroup}</h2>
+        <div className="ai-row ai-switch-row">
+          <span className="ai-row-text ai-row-label">{aiCopy.atSite}</span>
+          <div className="ai-lane">
             {view ? (
-              <button
-                id={`${id}-provider`}
-                type="button"
-                className="ai-row ai-section-link"
-                disabled={pending !== null}
-                onClick={(event) => onChange(event.currentTarget)}
-              >
-                <span className="ai-row-text">
-                  <span className="ai-row-label">
-                    {aiCopy.providerSetupRow}
-                  </span>
-                  <span className="ai-row-detail">
-                    {aiCopy.providerOptions}
-                  </span>
-                </span>
-                <Icon id="chevron-right" size={14} />
-              </button>
-            ) : null}
-            {current === "unavailable" ? (
-              <div className="ai-retry">
-                <TryAgain disabled={disabled} onClick={onRetry} />
-              </div>
-            ) : null}
-            {failed ? (
-              <p className="hum-field-error ai-inline-error" role="alert">
-                {failed}
-              </p>
-            ) : null}
-          </div>
-          <div>
-            <h2 className="ai-group">{aiCopy.features}</h2>
-            {view?.mode === "off" && (
-              <p className="ai-row-detail">{aiOverviewCopy.sendsNothingSite}</p>
+              <AiSwitch
+                id={`${id}-site`}
+                label={aiCopy.atSite}
+                checked={view.mode !== "off"}
+                disabled={disabled}
+                busy={pending === "site"}
+                onChange={onSiteToggle}
+              />
+            ) : (
+              <span className="hum-skeleton is-switch" />
             )}
-            {Array.isArray(acceptance) ? (
-              <p className="ai-row-detail ai-acceptance-note">
-                {pmDraftReviewCopy.acceptanceNote(siteName)}
-              </p>
-            ) : null}
-            <ul className="ai-features">
-              {view
-                ? aiFeatureRows(view).map((row) => (
-                    <li key={row.feature} className="ai-row ai-switch-row">
-                      <button
-                        id={`${id}-${row.feature}`}
-                        className="ai-row-text ai-row-link"
-                        type="button"
-                        onClick={(event) =>
-                          onFeature(row.feature, event.currentTarget)
-                        }
-                      >
-                        <span className="ai-row-label">
-                          {row.label} <Icon id="chevron-right" size={14} />
-                        </span>
-                        <span
-                          className={
-                            view.mode === "off" ? "sr-only" : "ai-row-detail"
-                          }
-                          id={`ai-${row.feature}-detail`}
-                        >
-                          {row.detail}
-                        </span>
-                        <KeptLines row={keptRow(acceptance, row.feature)} />
-                      </button>
-                      <div className="ai-lane">
-                        <AiSwitch
-                          label={row.label}
-                          describedBy={`ai-${row.feature}-detail`}
-                          checked={row.on}
-                          busy={pending === row.feature}
-                          disabled={disabled || !row.editable}
-                          onChange={(on) =>
-                            onToggle(row.feature, on, row.label)
-                          }
-                        />
-                      </div>
-                    </li>
-                  ))
-                : skeletonRows.map((i) => (
-                    <li
-                      key={i}
-                      className="ai-row is-skeleton"
-                      aria-hidden="true"
-                    >
-                      <span className="ai-row-text">
-                        <span className="hum-skeleton" style={{ width: 140 }} />
-                        <span className="hum-skeleton" style={{ width: 210 }} />
-                      </span>
-                      <span className="hum-skeleton is-switch" />
-                    </li>
-                  ))}
-            </ul>
           </div>
         </div>
+        <div className="ai-row">
+          <div className="ai-row-text">
+            <span className="ai-row-label">{aiCopy.provider}</span>
+            <span className="ai-row-detail">{aiCopy.noTraining}</span>
+          </div>
+          <div className="ai-lane ai-provider-value">
+            {summary ? (
+              <span>
+                {summary.provider}
+                {summary.hasProvider
+                  ? ` · ${view?.mode === "on" ? aiOverviewCopy.humManaged : summary.mode}`
+                  : ""}
+              </span>
+            ) : (
+              <span className="hum-skeleton" style={{ width: 120 }} />
+            )}
+          </div>
+        </div>
+        {view ? (
+          <button
+            id={`${id}-provider`}
+            type="button"
+            className="ai-row ai-section-link"
+            disabled={pending !== null}
+            onClick={(event) => onChange(event.currentTarget)}
+          >
+            <span className="ai-row-text">
+              <span className="ai-row-label">{aiCopy.providerSetupRow}</span>
+              <span className="ai-row-detail">{aiCopy.providerOptions}</span>
+            </span>
+            <Icon id="chevron-right" size={14} />
+          </button>
+        ) : null}
+        {current === "unavailable" ? (
+          <div className="ai-row">
+            <TryAgain disabled={disabled} onClick={onRetry} />
+          </div>
+        ) : null}
+        {failed ? (
+          <div className="ai-row">
+            <p className="hum-field-error" role="alert">
+              {failed}
+            </p>
+          </div>
+        ) : null}
+      </section>
+      <section className="form-panel" aria-busy={!view}>
+        <h2>{aiCopy.features}</h2>
+        {view?.mode === "off" ? (
+          <p className="ai-row-detail">{aiOverviewCopy.sendsNothingSite}</p>
+        ) : null}
+        {Array.isArray(acceptance) ? (
+          <p className="ai-row-detail">
+            {pmDraftReviewCopy.acceptanceNote(siteName)}
+          </p>
+        ) : null}
+        <ul className="ai-features">
+          {view
+            ? aiFeatureRows(view).map((row) => (
+                <li key={row.feature} className="ai-row ai-switch-row">
+                  <button
+                    id={`${id}-${row.feature}`}
+                    className="ai-row-text ai-row-link"
+                    type="button"
+                    onClick={(event) =>
+                      onFeature(row.feature, event.currentTarget)
+                    }
+                  >
+                    <span className="ai-row-label">
+                      {row.label} <Icon id="chevron-right" size={14} />
+                    </span>
+                    <span
+                      className={
+                        view.mode === "off" ? "sr-only" : "ai-row-detail"
+                      }
+                      id={`ai-${row.feature}-detail`}
+                    >
+                      {row.detail}
+                    </span>
+                    <KeptLines row={keptRow(acceptance, row.feature)} />
+                  </button>
+                  <div className="ai-lane">
+                    <AiSwitch
+                      label={row.label}
+                      describedBy={`ai-${row.feature}-detail`}
+                      checked={row.on}
+                      busy={pending === row.feature}
+                      disabled={disabled || !row.editable}
+                      onChange={(on) => onToggle(row.feature, on, row.label)}
+                    />
+                  </div>
+                </li>
+              ))
+            : skeletonRows.map((i) => (
+                <li key={i} className="ai-row is-skeleton" aria-hidden="true">
+                  <span className="ai-row-text">
+                    <span className="hum-skeleton" style={{ width: 140 }} />
+                    <span className="hum-skeleton" style={{ width: 210 }} />
+                  </span>
+                  <span className="hum-skeleton is-switch" />
+                </li>
+              ))}
+        </ul>
       </section>
     </>
   );
 }
 
 function FeatureSetting({
+  note,
   feature,
   view,
   failed,
-  disabled,
+  online,
+  saving,
   onBack,
   onSave,
   onDirty,
 }: {
+  note: ReactNode;
   feature: AiFeature;
   view: AiSettingsView;
   failed: string | null;
-  disabled: boolean;
+  online: boolean;
+  saving: boolean;
   onBack: () => void;
   onSave: (on: boolean) => void;
   onDirty: (dirty: boolean) => void;
@@ -736,69 +774,72 @@ function FeatureSetting({
   const toggleLabel = aiCopy.useFeature[feature];
   return (
     <>
-      <div className="sites-title">
-        <h1 className="hum-type-title-page">{label}</h1>
+      <div className="sites-body ai-body">
+        {note}
+        <div className="sites-title">
+          <h1 className="hum-type-title-page">{label}</h1>
+        </div>
+        <div className="settings-page">
+          <section className="form-panel" aria-label={label}>
+            <div className="ai-row ai-switch-row">
+              <span className="ai-row-text ai-row-label">{toggleLabel}</span>
+              <div className="ai-lane">
+                <AiSwitch
+                  label={toggleLabel}
+                  checked={!siteDisabled && on}
+                  disabled={saving || siteDisabled}
+                  onChange={setOn}
+                />
+              </div>
+            </div>
+            <div className="ai-row">
+              <div className="ai-row-text">
+                {provider ? (
+                  <>
+                    <span className="ai-row-label">
+                      {aiCopy.dataSent(provider)}
+                    </span>
+                    <span className="ai-row-detail">
+                      {aiOverviewCopy.sends(sends.map(({ label }) => label))}
+                    </span>
+                  </>
+                ) : (
+                  <span className="ai-row-detail">
+                    {siteDisabled
+                      ? aiOverviewCopy.sendsNothingSite
+                      : aiOverviewCopy.sendsNothingUnavailable}
+                  </span>
+                )}
+                <span className="ai-row-detail">{aiCopy.noTraining}</span>
+              </div>
+            </div>
+            {feature !== "ask_hum" ? (
+              <div className="ai-row">
+                <p className="ai-row-detail">{aiCopy.proposalNote}</p>
+              </div>
+            ) : null}
+          </section>
+        </div>
       </div>
-      <section className="ai-section ai-feature">
-        <div className="ai-row ai-switch-row">
-          <span className="ai-row-label">{toggleLabel}</span>
-          <div className="ai-lane">
-            <AiSwitch
-              label={toggleLabel}
-              checked={!siteDisabled && on}
-              disabled={disabled || siteDisabled}
-              onChange={setOn}
-            />
-          </div>
-        </div>
-        <div className="ai-banner">
-          {provider ? (
-            <>
-              <strong>{aiCopy.dataSent(provider)}</strong>
-              <span>
-                {aiOverviewCopy.sends(sends.map(({ label }) => label))}
-              </span>
-            </>
-          ) : (
-            <span>
-              {siteDisabled
-                ? aiOverviewCopy.sendsNothingSite
-                : aiOverviewCopy.sendsNothingUnavailable}
-            </span>
-          )}
-          <span>{aiCopy.noTraining}</span>
-        </div>
-        {feature !== "ask_hum" ? (
-          <p className="ai-muted">{aiCopy.proposalNote}</p>
-        ) : null}
-        {failed ? (
-          <p className="hum-field-error ai-inline-error" role="alert">
-            {failed}
-          </p>
-        ) : null}
-        <div className="ai-buttons">
-          <button
-            type="button"
-            className="hum-btn hum-btn--primary"
-            disabled={disabled || siteDisabled || on === view.features[feature]}
-            onClick={() => onSave(on)}
-          >
-            {aiCopy.saveFeature}
-          </button>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            onClick={onBack}
-          >
-            {aiCopy.cancel}
-          </button>
-        </div>
-      </section>
+      <SettingsFoot
+        words={{
+          save: aiCopy.saveFeature,
+          saving: aiCopy.saving,
+          discard: aiCopy.cancel,
+        }}
+        dirty={dirty}
+        saving={saving}
+        blocked={online ? undefined : aiCopy.noConnection}
+        failed={failed ?? undefined}
+        onSave={() => onSave(on)}
+        onDiscard={onBack}
+      />
     </>
   );
 }
 
 function ProviderSetup({
+  note,
   view,
   siteId,
   siteName,
@@ -812,6 +853,7 @@ function ProviderSetup({
   onBack,
   onDirty,
 }: {
+  note: ReactNode;
   view: AiSettingsView;
   siteId: string;
   siteName: string;
@@ -857,6 +899,15 @@ function ProviderSetup({
     dispatch({ type: "cancel", view });
   }, [state.open, view]);
 
+  // A refused save goes to the first field it can't send.
+  const { errors } = state;
+  useLayoutEffect(() => {
+    if (errors.profile_id || errors.secret)
+      panel.current
+        ?.querySelector<HTMLElement>('[aria-invalid="true"]')
+        ?.focus();
+  }, [errors]);
+
   useEffect(() => {
     if (!state.open || checking) return;
     const onEscape = (event: KeyboardEvent) => {
@@ -892,151 +943,129 @@ function ProviderSetup({
     if (onFailure(result.error) === "stale") onReload();
   };
 
+  const phase = state.phase;
   return (
-    <div className="ai-setup">
-      <div className="sites-title">
-        <h1 className="hum-type-title-page">{aiCopy.providerSetup}</h1>
-        <p className="hum-type-body ai-no-training">{aiCopy.noTraining}</p>
-      </div>
-      {state.phase.kind === "stale" ? (
-        <div className="sites-banner" role="alert">
-          <p>{aiCopy.staleBody}</p>
+    <>
+      <div className="sites-body ai-body">
+        {note}
+        <div className="sites-title">
+          <h1 className="hum-type-title-page">{aiCopy.providerSetup}</h1>
+          <p>{aiCopy.noTraining}</p>
         </div>
-      ) : null}
-      {!online && !state.open ? (
-        <div className="ai-section">
-          <SheetNote
-            tone="neutral"
-            icon="wifi-off"
-            title={aiCopy.noConnection}
-            body={aiCopy.offlineBody}
-          />
-        </div>
-      ) : null}
-      <fieldset
-        className="ai-section ai-modes"
-        aria-describedby={`${groupId}-note`}
-      >
-        <legend
-          id={`${groupId}-modes`}
-          className="hum-type-title-section ai-section-title"
-        >
-          {aiCopy.modes}
-        </legend>
-        <RadioGroup
-          aria-labelledby={`${groupId}-modes`}
-          name={`${groupId}-mode`}
-          value={state.chosen}
-          onChange={(mode) => choose(mode as AiMode)}
-          optionsClassName=""
-        >
-          {rows.map((row) => {
-            const blocked =
-              row.trailing === "self_host_only" ||
-              row.trailing === "cloud_only";
-            const setupMode = isAiSetupMode(row.mode) ? row.mode : null;
-            const open = setupMode !== null && state.open === setupMode;
-            return (
-              <div
-                key={row.mode}
-                className={`ai-mode${open ? " is-open" : ""}`}
-              >
-                <div className="ai-row">
-                  <Radio
-                    id={`${groupId}-${row.mode}`}
-                    aria-labelledby={`${groupId}-${row.mode}-label`}
-                    value={row.mode}
-                    isDisabled={blocked || checking}
-                  />
-                  <label
-                    id={`${groupId}-${row.mode}-label`}
-                    className="ai-row-text"
-                    htmlFor={`${groupId}-${row.mode}`}
+        {phase.kind === "stale" ? (
+          <div className="sites-banner" role="alert">
+            <p>{aiCopy.staleBody}</p>
+          </div>
+        ) : null}
+        <div className="settings-page">
+          <section className="form-panel ai-setup">
+            <h2 id={`${groupId}-modes`}>{aiCopy.modes}</h2>
+            <RadioGroup
+              aria-labelledby={`${groupId}-modes`}
+              aria-describedby={`${groupId}-note`}
+              name={`${groupId}-mode`}
+              value={state.chosen}
+              onChange={(mode) => choose(mode as AiMode)}
+              optionsClassName="ai-modes"
+            >
+              {rows.map((row) => {
+                const blocked =
+                  row.trailing === "self_host_only" ||
+                  row.trailing === "cloud_only";
+                const setupMode = isAiSetupMode(row.mode) ? row.mode : null;
+                const open = setupMode !== null && state.open === setupMode;
+                return (
+                  <div
+                    key={row.mode}
+                    className={`ai-mode${open ? " is-open" : ""}`}
                   >
-                    <span className="ai-row-label">{row.label}</span>
-                    <span className="ai-row-detail">{row.detail}</span>
-                  </label>
-                  <div className="ai-lane">
-                    {row.trailing === "selected" ? (
-                      <span className="ai-selected">{aiCopy.selected}</span>
-                    ) : null}
-                    {blocked ? (
-                      <span className="ai-muted">
-                        {row.trailing === "self_host_only"
-                          ? aiCopy.selfHostOnly
-                          : aiCopy.cloudOnly}
-                      </span>
-                    ) : setupMode && !open ? (
-                      <button
-                        ref={(el) => {
-                          if (el) setUpRefs.current.set(setupMode, el);
-                          else setUpRefs.current.delete(setupMode);
-                        }}
-                        type="button"
-                        className="ai-text-button ai-setup-action"
-                        disabled={checking}
-                        onClick={() => choose(setupMode)}
-                        onKeyDown={keepArrowKeys}
+                    <div className="ai-row">
+                      <Radio
+                        id={`${groupId}-${row.mode}`}
+                        aria-labelledby={`${groupId}-${row.mode}-label`}
+                        value={row.mode}
+                        isDisabled={blocked || checking}
+                      />
+                      <label
+                        id={`${groupId}-${row.mode}-label`}
+                        className="ai-row-text"
+                        htmlFor={`${groupId}-${row.mode}`}
                       >
-                        {aiCopy.setUp}
-                      </button>
+                        <span className="ai-row-label">{row.label}</span>
+                        <span className="ai-row-detail">{row.detail}</span>
+                      </label>
+                      <div className="ai-lane">
+                        {row.trailing === "selected" ? (
+                          <span className="ai-selected">{aiCopy.selected}</span>
+                        ) : null}
+                        {blocked ? (
+                          <span className="ai-selected">
+                            {row.trailing === "self_host_only"
+                              ? aiCopy.selfHostOnly
+                              : aiCopy.cloudOnly}
+                          </span>
+                        ) : setupMode && !open ? (
+                          <button
+                            ref={(el) => {
+                              if (el) setUpRefs.current.set(setupMode, el);
+                              else setUpRefs.current.delete(setupMode);
+                            }}
+                            type="button"
+                            className="ai-text-button ai-setup-action"
+                            disabled={checking}
+                            onClick={() => choose(setupMode)}
+                            onKeyDown={keepArrowKeys}
+                          >
+                            {aiCopy.setUp}
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                    {open && setupMode ? (
+                      <SetupFields
+                        view={view}
+                        mode={setupMode}
+                        state={state}
+                        firstField={firstField}
+                        panel={panel}
+                        dispatch={dispatch}
+                      />
                     ) : null}
                   </div>
-                </div>
-                {open && setupMode ? (
-                  <SetupFields
-                    view={view}
-                    mode={setupMode}
-                    state={state}
-                    online={online}
-                    firstField={firstField}
-                    panel={panel}
-                    dispatch={dispatch}
-                  />
-                ) : null}
+                );
+              })}
+            </RadioGroup>
+            <div className="ai-row" id={`${groupId}-note`}>
+              <div className="ai-row-text">
+                <span className="ai-row-label">{aiCopy.dataFollows}</span>
+                <span className="ai-row-detail">{aiCopy.dataFollowsBody}</span>
               </div>
-            );
-          })}
-        </RadioGroup>
-      </fieldset>
-      <div className="ai-section ai-actions">
-        <div className="ai-banner ai-data-note" id={`${groupId}-note`}>
-          <strong>{aiCopy.dataFollows}</strong>
-          <span>{aiCopy.dataFollowsBody}</span>
-        </div>
-        {state.phase.kind === "check_failed" ? (
-          <SheetNote tone="redline" title={state.phase.text} body="" />
-        ) : state.phase.kind === "error" ? (
-          <SheetNote tone="redline" title={aiCopy.serverError} body="" />
-        ) : null}
-        <div className="ai-buttons">
-          <button
-            type="button"
-            className="hum-btn hum-btn--primary"
-            aria-busy={checking}
-            disabled={!maySaveSetup(view, state, online)}
-            onClick={save}
-          >
-            {checking ? (
-              <>
-                <span className="hum-spinner" aria-hidden="true" />
-                {isAiSetupMode(state.chosen) ? aiCopy.checking : aiCopy.save}
-              </>
-            ) : (
-              aiCopy.save
-            )}
-          </button>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            disabled={checking}
-            onClick={state.open ? cancel : onBack}
-          >
-            {aiCopy.cancel}
-          </button>
+            </div>
+          </section>
         </div>
       </div>
-    </div>
+      <SettingsFoot
+        words={{
+          save: aiCopy.save,
+          saving: isAiSetupMode(state.chosen) ? aiCopy.checking : aiCopy.save,
+          discard: aiCopy.cancel,
+        }}
+        dirty={dirty}
+        open={state.open !== null}
+        saving={checking}
+        blocked={setupBlocked(view, state, online) ?? undefined}
+        wrong={errors.profile_id ?? errors.secret}
+        failed={
+          phase.kind === "check_failed"
+            ? phase.text
+            : phase.kind === "error"
+              ? aiCopy.serverError
+              : undefined
+        }
+        onSave={() => void save()}
+        onDiscard={state.open ? cancel : onBack}
+      />
+    </>
   );
 }
 
@@ -1044,7 +1073,6 @@ function SetupFields({
   view,
   mode,
   state,
-  online,
   firstField,
   panel,
   dispatch,
@@ -1052,7 +1080,6 @@ function SetupFields({
   view: AiSettingsView;
   mode: AiSetupMode;
   state: ReturnType<typeof initialAiSetup>;
-  online: boolean;
   firstField: React.RefObject<HTMLElement | null>;
   panel: React.RefObject<HTMLDivElement | null>;
   dispatch: (action: Parameters<typeof aiSetupReducer>[1]) => void;
@@ -1066,14 +1093,6 @@ function SetupFields({
     dispatch({ type: "edit", mode, field, value });
   return (
     <div className="ai-panel" ref={panel}>
-      {!online ? (
-        <SheetNote
-          tone="neutral"
-          icon="wifi-off"
-          title={aiCopy.noConnection}
-          body={aiCopy.offlineBody}
-        />
-      ) : null}
       {choices.length === 0 ? (
         <p
           className="hum-type-body ai-empty"
@@ -1092,29 +1111,25 @@ function SetupFields({
             error={state.errors.profile_id ?? null}
           >
             {(control) => (
-              <div className="auth-input-wrap auth-chevron">
-                <select
-                  {...control}
-                  ref={(el) => {
-                    firstField.current = el;
-                  }}
-                  className="hum-input auth-input has-trailing"
-                  disabled={checking}
-                  value={draft.profileId}
-                  onChange={(e) => edit("profileId")(e.target.value)}
-                  onKeyDown={keepArrowKeys}
-                >
-                  {draft.profileId === "" ? (
-                    <option value="">{aiCopy.choose}</option>
-                  ) : null}
-                  {choices.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.label}
-                    </option>
-                  ))}
-                </select>
-                <Icon id="chevron-down" size={14} />
-              </div>
+              <Select
+                {...control}
+                ref={(el) => {
+                  firstField.current = el;
+                }}
+                disabled={checking}
+                value={draft.profileId}
+                onChange={(e) => edit("profileId")(e.target.value)}
+                onKeyDown={keepArrowKeys}
+              >
+                {draft.profileId === "" ? (
+                  <option value="">{aiCopy.choose}</option>
+                ) : null}
+                {choices.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                  </option>
+                ))}
+              </Select>
             )}
           </Field>
           <Field

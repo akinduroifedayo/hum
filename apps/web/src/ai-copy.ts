@@ -76,6 +76,8 @@ export const aiCopy = {
   save: t("web.ai-copy.aiCopy.save"),
   checking: t("web.ai-copy.aiCopy.checking"),
   cancel: t("web.ai-copy.aiCopy.cancel"),
+  modeInUse: (mode: string) => t("web.ai.setup.modeInUse", { mode }),
+  onlyAdmin: t("web.ai.features.onlyAdmin"),
   saved: (mode: string, site: string) =>
     t("web.ai-copy.aiCopy.saved", { mode, site }),
   show: t("web.ai-copy.aiCopy.show"),
@@ -151,6 +153,7 @@ export const aiCopy = {
   languageHelp: t("web.ai.recordings.languageHelp"),
   saveRecordings: t("web.ai.recordings.save"),
   saving: t("web.ai.recordings.saving"),
+  discard: t("web.settings.foot.discard"),
   recordingsSaved: (site: string) => t("web.ai.recordings.saved", { site }),
   recordingsFailed: t("web.ai.recordings.loadFailed"),
 } as const;

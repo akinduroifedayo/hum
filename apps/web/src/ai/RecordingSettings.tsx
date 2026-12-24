@@ -12,9 +12,10 @@ import {
 } from "@hum/session";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { keepArrowKeys, Radio, RadioGroup } from "@/radio.tsx";
+import { Select } from "@/select.tsx";
 import { aiCopy } from "../ai-copy.ts";
 import { recordingSettingsDirty } from "../ai-model.ts";
-import { Icon } from "../shell/Icon.tsx";
+import { TryAgain } from "../shell/States.tsx";
 import type { SitesApi } from "../sites-api.ts";
 
 const languages = languageOptions();
@@ -25,26 +26,24 @@ const languages = languageOptions();
  * notes are kept under the retention rule either way. They save through
  * the sites API (`PATCH /api/sites/:id`).
  */
-export function RecordingSettings({
+export function useRecordingSettings({
   sitesApi,
   siteId,
   siteName,
-  online,
+  enabled,
   notify,
   onRefused,
   onSignedOut,
-  onDirty,
 }: {
   sitesApi: SitesApi;
   siteId: string;
   siteName: string;
-  online: boolean;
+  /** False for a Manager, who can't read them. */
+  enabled: boolean;
   notify: (message: string, done?: boolean) => void;
   onRefused: () => void;
   onSignedOut: () => void;
-  onDirty: (dirty: boolean) => void;
 }) {
-  const base = useId();
   const [saved, setSaved] = useState<SiteMediaSettings | null>(null);
   const [failed, setFailed] = useState(false);
   const [draft, setDraft] = useState<RecordingDraft | null>(null);
@@ -59,13 +58,14 @@ export function RecordingSettings({
     };
   }, []);
 
-  const refuse = useCallback(
-    (error: string) => {
-      if (error === "signed_out" || error === "session_ended") onSignedOut();
-      else if (error === "not_allowed" || error === "not_found") onRefused();
-    },
-    [onSignedOut, onRefused],
-  );
+  const answers = useRef({ onRefused, onSignedOut });
+  answers.current = { onRefused, onSignedOut };
+  const refuse = useCallback((error: string) => {
+    if (error === "signed_out" || error === "session_ended")
+      answers.current.onSignedOut();
+    else if (error === "not_allowed" || error === "not_found")
+      answers.current.onRefused();
+  }, []);
 
   const read = useCallback(() => {
     setFailed(false);
@@ -82,14 +82,12 @@ export function RecordingSettings({
       setDraft((was) => was ?? recordingDraftOf(found.media));
     });
   }, [sitesApi, siteId, refuse]);
-  useEffect(read, [read]);
+  useEffect(() => {
+    if (enabled) read();
+  }, [enabled, read]);
 
   const built = saved && draft ? recordingChanges(draft, saved) : null;
   const dirty = recordingSettingsDirty(saved, draft);
-  useEffect(() => {
-    onDirty(dirty);
-  }, [dirty, onDirty]);
-  useEffect(() => () => onDirty(false), [onDirty]);
 
   const edit = (next: RecordingDraft) => {
     setDraft(next);
@@ -129,40 +127,57 @@ export function RecordingSettings({
     );
   };
 
-  const disabled = !online || saving || !draft;
+  const discard = () => {
+    if (saved) edit(recordingDraftOf(saved));
+  };
+  return {
+    draft,
+    dirty,
+    saving,
+    failed: failed && !draft,
+    daysError,
+    problem,
+    edit,
+    save,
+    discard,
+    read,
+  };
+}
+
+/** The panel. Its Save is the page's foot. */
+export function RecordingSettings({
+  recordings,
+}: {
+  recordings: ReturnType<typeof useRecordingSettings>;
+}) {
+  const base = useId();
+  const { draft, daysError, edit } = recordings;
+  const disabled = recordings.saving || !draft;
   const daysId = `${base}-days-kept`;
   const languageId = `${base}-language`;
+  const days = useRef<HTMLInputElement>(null);
+  // A refused save goes to the field it can't send.
+  useEffect(() => {
+    if (daysError) days.current?.focus();
+  }, [daysError]);
   return (
-    <section
-      className="ai-section ai-overview"
-      aria-labelledby={`${base}-heading`}
-    >
-      <h2 id={`${base}-heading`} className="ai-group">
-        {aiCopy.recordings}
-      </h2>
-      {failed && !draft ? (
+    <section className="form-panel" aria-labelledby={`${base}-heading`}>
+      <h2 id={`${base}-heading`}>{aiCopy.recordings}</h2>
+      {recordings.failed ? (
         <div className="ai-row">
-          <span className="ai-row-text ai-muted">
+          <span className="ai-row-text ai-row-detail">
             {aiCopy.recordingsFailed}
           </span>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            onClick={read}
-          >
-            {aiCopy.tryAgain}
-          </button>
+          <TryAgain onClick={recordings.read} />
         </div>
       ) : null}
-      <fieldset className="ai-modes ai-retention">
-        <legend
-          id={`${base}-retention`}
-          className="ai-row-text ai-retention-legend"
-        >
+      <div className="ai-row">
+        <div className="ai-row-text" id={`${base}-retention`}>
           <span className="ai-row-label">{aiCopy.retention}</span>
           <span className="ai-row-detail">{aiCopy.retentionDetail}</span>
-        </legend>
+        </div>
         <RadioGroup
+          className="ai-keep"
           aria-labelledby={`${base}-retention`}
           name={`${base}-keep`}
           value={draft?.keep ?? null}
@@ -173,52 +188,38 @@ export function RecordingSettings({
           optionsClassName=""
         >
           {recordingKeeps.map((keep: RecordingKeep) => (
-            <div key={keep} className="ai-mode">
-              <div className="ai-row">
-                <Radio
-                  id={`${base}-${keep}`}
-                  aria-labelledby={`${base}-${keep}-label`}
-                  value={keep}
-                />
-                <label
-                  id={`${base}-${keep}-label`}
-                  className="ai-row-text"
-                  htmlFor={`${base}-${keep}`}
-                >
-                  <span className="ai-row-label">{aiCopy.keep[keep]}</span>
-                </label>
-                {keep === "days" && draft?.keep === "days" ? (
-                  <div className="ai-lane ai-days">
-                    <label htmlFor={daysId} className="ai-muted">
-                      {aiCopy.days}
-                    </label>
-                    <input
-                      id={daysId}
-                      type="text"
-                      inputMode="numeric"
-                      className="hum-input ai-days-input wo-mono"
-                      value={draft.days}
-                      disabled={disabled}
-                      aria-invalid={daysError ? true : undefined}
-                      aria-describedby={`${daysId}-help`}
-                      onChange={(e) => edit({ ...draft, days: e.target.value })}
-                      onKeyDown={keepArrowKeys}
-                    />
-                  </div>
-                ) : null}
-              </div>
+            <div key={keep}>
+              <Radio value={keep}>{aiCopy.keep[keep]}</Radio>
               {keep === "days" && draft?.keep === "days" ? (
-                <p
-                  id={`${daysId}-help`}
-                  className={daysError ? "hum-field-error" : "ai-muted"}
-                >
-                  {daysError ?? aiCopy.daysHelp(MAX_RECORDING_KEEP_DAYS)}
-                </p>
+                <div className="hum-field ai-keep-days">
+                  <label htmlFor={daysId} className="hum-label">
+                    {aiCopy.days}
+                  </label>
+                  <input
+                    ref={days}
+                    id={daysId}
+                    type="text"
+                    inputMode="numeric"
+                    className="hum-input"
+                    value={draft.days}
+                    disabled={disabled}
+                    aria-invalid={daysError ? true : undefined}
+                    aria-describedby={`${daysId}-help`}
+                    onChange={(e) => edit({ ...draft, days: e.target.value })}
+                    onKeyDown={keepArrowKeys}
+                  />
+                  <p
+                    id={`${daysId}-help`}
+                    className={daysError ? "hum-field-error" : "hum-field-help"}
+                  >
+                    {daysError ?? aiCopy.daysHelp(MAX_RECORDING_KEEP_DAYS)}
+                  </p>
+                </div>
               ) : null}
             </div>
           ))}
         </RadioGroup>
-      </fieldset>
+      </div>
       <div className="ai-row">
         <label className="ai-row-text" htmlFor={languageId}>
           <span className="ai-row-label">{aiCopy.language}</span>
@@ -226,44 +227,25 @@ export function RecordingSettings({
             {aiCopy.languageHelp}
           </span>
         </label>
-        <div className="ai-lane">
-          <div className="auth-input-wrap auth-chevron">
-            <select
-              id={languageId}
-              className="hum-input auth-input has-trailing"
-              value={draft?.language ?? "en"}
-              disabled={disabled}
-              aria-describedby={`${languageId}-help`}
-              onChange={(e) =>
-                draft &&
-                edit({ ...draft, language: e.target.value as SiteLanguage })
-              }
-            >
-              {languages.map((l) => (
-                <option key={l.value} value={l.value}>
-                  {l.label}
-                </option>
-              ))}
-            </select>
-            <Icon id="chevron-down" size={14} />
-          </div>
+        <div className="ai-lane is-field">
+          <Select
+            id={languageId}
+            className="ai-language"
+            value={draft?.language ?? "en"}
+            disabled={disabled}
+            aria-describedby={`${languageId}-help`}
+            onChange={(e) =>
+              draft &&
+              edit({ ...draft, language: e.target.value as SiteLanguage })
+            }
+          >
+            {languages.map((l) => (
+              <option key={l.value} value={l.value}>
+                {l.label}
+              </option>
+            ))}
+          </Select>
         </div>
-      </div>
-      {problem ? (
-        <p className="hum-field-error ai-inline-error" role="alert">
-          {problem}
-        </p>
-      ) : null}
-      <div className="ai-buttons ai-recordings-save">
-        <button
-          type="button"
-          className="hum-btn hum-btn--secondary"
-          disabled={disabled || !dirty}
-          aria-busy={saving ? true : undefined}
-          onClick={() => void save()}
-        >
-          {saving ? aiCopy.saving : aiCopy.saveRecordings}
-        </button>
       </div>
     </section>
   );
