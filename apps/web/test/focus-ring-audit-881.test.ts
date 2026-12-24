@@ -76,6 +76,9 @@ const AUDITED: Record<string, number> = {
   "ui/popover.tsx": 2,
   // The grid hands focus to a tag; the tag and its Remove × each ring.
   "ui/tag-group.tsx": 3,
+  // The field rings on focus-within and the typed part is filled; the calendar
+  // button, month arrows and days ring; the dialog hands focus to a day.
+  "ui/date-field.tsx": 5,
 };
 
 describe("every control that turns the outline off draws a focus ring (#881 F-B)", () => {

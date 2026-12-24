@@ -14,7 +14,7 @@ export interface CheckboxGlyphState {
  * BoardUI's two sizes (16px, 14px) are out: Hum names one checkbox size.
  *
  * Hum's look: an empty box is the sheet fill with a 1px `--border-control`
- * edge (`--text-secondary` on hover, `--signal-redline` when invalid). A
+ * edge (`--text-secondary` on hover, `--signal-redline-text` when invalid). A
  * ticked or mixed box is filled blue (`--link-fg`) with Hum's `check` or
  * `minus` glyph in the sheet colour, drawn at once: BoardUI's gradient, drop
  * shadow, stroke-draw tick and colour fades are out (no drawn tick
@@ -40,12 +40,13 @@ export function CheckboxGlyph({
       className={cx(
         // i18n-ignore: Tailwind classes, not words
         "box-border flex size-(--checkbox-size) shrink-0 items-center justify-center rounded-xs border border-solid",
-        "group-ui-press/checkbox:shadow-[inset_0_0_0_999px_var(--border-hairline)]",
         "group-ui-focus/checkbox:ui-focus-ring",
         isMarked
-          ? "border-link bg-link text-sheet"
+          ? // A ticked box stays blue under the pointer, as a filled button does.
+            // i18n-ignore: Tailwind classes, not words
+            "border-link bg-link text-sheet group-ui-hover/checkbox:shadow-[inset_0_0_0_999px_var(--btn-primary-hover-overlay)] group-ui-press/checkbox:shadow-[inset_0_0_0_999px_var(--btn-primary-press-overlay)]"
           : cx(
-              "bg-background-primary-default",
+              "bg-background-primary-default group-ui-press/checkbox:shadow-[inset_0_0_0_999px_var(--border-hairline)]",
               isInvalid
                 ? "border-border-error-default"
                 : // i18n-ignore: Tailwind classes, not words

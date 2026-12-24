@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 /**
- * The 22 copied parts (#881). The gallery must show every one. ButtonGroup
+ * The 24 parts (#881). The gallery must show every one. ButtonGroup
  * and StatusDot stay out (the design lead's #881 targets, section 3).
  */
 // i18n-ignore: component names, shown as code on a developer page
@@ -20,6 +20,8 @@ export const PARTS = [
   "Radio",
   "Switch",
   "Select",
+  "DateField",
+  "TimeField",
   "Combobox",
   "Modal",
   "Drawer",

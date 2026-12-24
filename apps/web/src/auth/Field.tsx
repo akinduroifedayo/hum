@@ -27,7 +27,7 @@ export function FieldError({ id, text }: { id: string; text: string | null }) {
   );
 }
 
-/** Label above, the control, then the inline error and help beneath (DESIGN.md › Field labels (web)). */
+/** Label above, the control, then the inline error and help beneath (DESIGN.md › Forms and fields). */
 export function Field({
   label,
   aside,

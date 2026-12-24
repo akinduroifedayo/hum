@@ -28,7 +28,7 @@ import { Label } from "./label.tsx";
  * uses) with its own label beside it in body type (DESIGN.md › Field labels
  * (web)). BoardUI's `sm` size is out (one Hum size).
  *   empty     sheet fill, 1px `--border-control` edge; `--text-secondary` on
- *             hover, `--signal-redline` when the group is invalid
+ *             hover, `--signal-redline-text` when the group is invalid
  *   selected  blue fill (`--link-fg`) with an 8px dot in the sheet colour,
  *             drawn at once
  *
@@ -55,15 +55,19 @@ import { Label } from "./label.tsx";
 
 // i18n-ignore: Tailwind classes, not words
 const styles = {
-  dot: [
-    "relative box-border flex size-(--checkbox-size) shrink-0 items-center justify-center rounded-full border border-solid",
-    "group-ui-press/radio:shadow-[inset_0_0_0_999px_var(--border-hairline)]",
-  ].join(" "),
+  dot: "relative box-border flex size-(--checkbox-size) shrink-0 items-center justify-center rounded-full border border-solid",
 
   empty: "bg-background-primary-default border-border-checkbox-default",
   emptyHover: "group-ui-hover/radio:border-border-checkbox-hover",
   invalid: "bg-background-primary-default border-border-error-default",
-  selected: "border-link bg-link",
+  emptyPress:
+    "group-ui-press/radio:shadow-[inset_0_0_0_999px_var(--border-hairline)]",
+  // A chosen circle stays blue under the pointer, as a filled button does.
+  selected: [
+    "border-link bg-link",
+    "group-ui-hover/radio:shadow-[inset_0_0_0_999px_var(--btn-primary-hover-overlay)]",
+    "group-ui-press/radio:shadow-[inset_0_0_0_999px_var(--btn-primary-press-overlay)]",
+  ].join(" "),
 
   inner: "size-2 rounded-full bg-sheet",
 
@@ -71,23 +75,31 @@ const styles = {
   groupFocus: "group-ui-focus/radio:ui-focus-ring",
 
   // `group/radio`: the dot reads hover, press and focus from this label.
+  // `relative`: the hidden input stays in its own row. Without it, choosing
+  // an option far down a page scrolls the whole page away.
   row: [
-    "group/radio inline-flex min-w-0 items-start gap-2 select-none",
+    "group/radio relative inline-flex min-w-0 items-start gap-2 select-none",
     "font-sans text-body text-text-primary",
+    // The target is 32px high, 44px under a finger, past the line of text.
+    "before:absolute before:inset-x-0 before:-inset-y-1.5 pointer-coarse:before:-inset-y-3",
     "cursor-pointer ui-disabled",
   ].join(" "),
+  // The 18px dot in the middle of the first 20px line.
+  rowDot: "mt-px",
 
-  text: "min-w-0 [overflow-wrap:anywhere]",
+  text: "relative min-w-0 [overflow-wrap:anywhere]",
 
   // As the Checkbox field: the row fills the option's width, so the whole
   // line takes the click.
   field: "flex min-w-0 flex-col",
 
   group: "flex min-w-0 flex-col gap-1.5",
-  options: "flex flex-col gap-2 data-[orientation=horizontal]:flex-row",
+  options:
+    "flex flex-col gap-3 data-[orientation=horizontal]:flex-row pointer-coarse:gap-6",
 
   // A card's field wrapper leaves no box, so cards sit in the screen's grid.
   choiceField: "contents",
+  choice: "relative",
 } as const;
 
 // i18n-ignore: key names, not words
@@ -126,8 +138,8 @@ export function RadioDot({
         selected
           ? styles.selected
           : invalid
-            ? styles.invalid
-            : cx(styles.empty, styles.emptyHover),
+            ? cx(styles.invalid, styles.emptyPress)
+            : cx(styles.empty, styles.emptyHover, styles.emptyPress),
         styles.groupFocus,
         focusVisible && styles.focus,
         className,
@@ -161,7 +173,7 @@ export interface RadioGroupProps
 
 /**
  * Wraps a set of Radios: arrow-key navigation, single selection, form value.
- * Laid out as a field (DESIGN.md › Field labels (web)): the visible label
+ * Laid out as a field (DESIGN.md › Forms and fields): the visible label
  * that names the group, the options, the error, then the help line, 6px
  * apart.
  */
@@ -235,7 +247,11 @@ export function Radio({ className, children, ref, ...props }: RadioProps) {
       <AriaRadioButton className={styles.row}>
         {(state) => (
           <>
-            <RadioDot selected={state.isSelected} invalid={state.isInvalid} />
+            <RadioDot
+              selected={state.isSelected}
+              invalid={state.isInvalid}
+              className={styles.rowDot}
+            />
             {children !== undefined && children !== null ? (
               <span className={styles.text}>{children}</span>
             ) : null}
@@ -279,7 +295,7 @@ export function RadioChoice({
     <AriaRadioField {...props} className={styles.choiceField}>
       <AriaRadioButton
         ref={ref}
-        className={className}
+        className={cx(styles.choice, className)}
         style={style}
         render={
           title === undefined

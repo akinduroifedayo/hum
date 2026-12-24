@@ -240,6 +240,9 @@ importers:
       '@hum/tokens':
         specifier: workspace:*
         version: link:../../packages/tokens
+      '@internationalized/date':
+        specifier: 3.12.4
+        version: 3.12.4
       '@tanstack/react-table':
         specifier: 8.21.3
         version: 8.21.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

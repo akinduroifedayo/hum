@@ -75,12 +75,12 @@
   --color-text-tertiary: var(--text-muted);
   --color-text-disabled: var(--text-muted);
   --color-text-placeholder: var(--text-muted);
-  --color-text-error-primary: var(--signal-redline);
+  --color-text-error-primary: var(--signal-redline-text);
   --color-text-white: var(--text-on-fill);
   --color-foreground-icon-primary: var(--text-primary);
   --color-foreground-icon-secondary: var(--text-secondary);
   --color-foreground-icon-tertiary: var(--text-muted);
-  --color-foreground-icon-error: var(--signal-redline);
+  --color-foreground-icon-error: var(--signal-redline-text);
   --color-background-full: var(--bg-sheet);
   --color-background-primary-default: var(--bg-sheet);
   --color-background-primary-hover: var(--border-hairline);
@@ -88,13 +88,12 @@
   --color-background-secondary-default: var(--bg-elevated);
   --color-background-tertiary-default: var(--bg-tray);
   --color-background-tertiary-error: var(--signal-redline-bg);
-  --color-input-disabled-background: var(--bg-elevated);
   --color-button-ghost-hover: var(--border-hairline);
   --color-button-ghost-active: var(--border-strong);
   --color-dropdown-item-hover-background: var(--nav-hover-bg);
   --color-badge-neutral-background: var(--bg-tray);
-  --color-segmented-control-background: var(--bg-tray);
-  --color-segmented-control-selected-background: var(--ui-raised);
+  --color-segmented-control-background: var(--bg-elevated);
+  --color-segmented-control-selected-background: var(--bg-sheet);
   --color-control-indicator-background: var(--link-fg);
   /* The tab underline: a named Violet Rule exception (DESIGN.md, Pass 2). */
   --color-tab-current: var(--tab-current-fg);
@@ -103,7 +102,7 @@
   --color-border-checkbox-default: var(--border-control);
   --color-border-checkbox-hover: var(--text-secondary);
   --color-border-input: var(--border-control);
-  --color-border-error-default: var(--signal-redline);
+  --color-border-error-default: var(--signal-redline-text);
   --color-separator-border: var(--border-hairline);
   --color-border-focus-ring: var(--focus-ring);
 
@@ -133,6 +132,10 @@
   --text-row-title: var(--type-row-title-size);
   --text-row-title--line-height: var(--type-row-title-line-height);
   --text-row-title--font-weight: var(--type-row-title-weight);
+  /* A field's label (DESIGN.md › Forms and fields). */
+  --text-label: 13px;
+  --text-label--line-height: 18px;
+  --text-label--font-weight: 600;
   --text-title-section: var(--type-title-section-size);
   --text-title-section--line-height: var(--type-title-section-line-height);
   --text-title-section--letter-spacing: var(--type-title-section-tracking);
@@ -244,6 +247,18 @@
       [data-pending]
     ) {
     transform: scale(var(--press-scale));
+  }
+}
+
+/* A field that can't be changed is never faded: its words stay 4.5:1 and its
+   outline 3:1 (DESIGN.md › Forms and fields), as `.hum-input`. */
+@utility ui-locked {
+  &:is([data-readonly], [data-disabled], :disabled) {
+    background-color: var(--bg-elevated);
+    color: var(--text-secondary);
+  }
+  &:is([data-disabled], :disabled) {
+    cursor: not-allowed;
   }
 }
 
@@ -414,13 +429,13 @@
   }
 }
 
-/* A tab or segment thumb sliding to its new place: --duration-morph,
-   --ease-in-out, transform only (`translate` is the transform React Aria's
-   SelectionIndicator and Tailwind's translate-* set). Reduced motion moves
-   it at once. */
+/* A tab or segment thumb sliding to its new place: --duration-morph (a switch
+   sets --thumb-duration to its own, shorter one), --ease-in-out, transform
+   only (`translate` is the transform React Aria's SelectionIndicator and
+   Tailwind's translate-* set). Reduced motion moves it at once. */
 @utility motion-thumb {
   transition-property: transform, translate;
-  transition-duration: var(--duration-morph);
+  transition-duration: var(--thumb-duration, var(--duration-morph));
   transition-timing-function: var(--ease-in-out);
   &:where([data-motion="reduce"] *) {
     transition-duration: 0ms;
