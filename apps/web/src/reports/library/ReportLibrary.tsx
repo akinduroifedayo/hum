@@ -22,7 +22,7 @@ import { OwnerTransfers } from "./OwnerTransfers.tsx";
 import { Disclosure, Loaded } from "./pieces.tsx";
 import { ReportActivity } from "./ReportActivity.tsx";
 import { ReportDetail } from "./ReportDetail.tsx";
-import { ReportList } from "./ReportList.tsx";
+import { ReportList, ReportTableLoading } from "./ReportList.tsx";
 import { ReportTemplates } from "./ReportTemplates.tsx";
 import { ReportTrash } from "./ReportTrash.tsx";
 import type { CurrentReport, NewReport } from "./report-library-model.ts";
@@ -192,6 +192,7 @@ function LibraryDialog({
         {step.kind === "home" ? (
           <>
             <SegmentedControl
+              className="rl-tabs"
               aria-label={t("web.report-library.parts")}
               selectedKeys={[tab]}
               onSelectionChange={onChoice<LibraryTab>(setTab)}
@@ -228,6 +229,7 @@ function LibraryDialog({
                   read={library}
                   online={online}
                   title={t("web.report-library.reports.failed")}
+                  loading={<ReportTableLoading />}
                 >
                   {(value) => (
                     <ReportList
@@ -241,6 +243,7 @@ function LibraryDialog({
                       onOpen={(id) => openReport(id, null)}
                       onDetails={(id) => setStep({ kind: "report", id })}
                       onOpenDraft={leave(onOpenDraft)}
+                      onTemplates={() => setTab("templates")}
                     />
                   )}
                 </Loaded>

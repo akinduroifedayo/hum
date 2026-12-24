@@ -1,10 +1,12 @@
 import {
   openingPmComplianceView,
   type PmComplianceAnswer,
+  type PmComplianceBreakdownKind,
   type PmComplianceCyclesAnswer,
   type PmComplianceFilterField,
   type PmCompliancePresentation,
   type PmComplianceViewSettings,
+  type PmCycleOutcome,
   pmComplianceFiltersQuery,
 } from "@hum/session";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -29,12 +31,70 @@ import {
   pmComplianceSheetNext,
 } from "../pm-compliance-model.ts";
 import { usePmRead } from "../pms/usePms.ts";
+import type { OpenerPlace, RecordPlace } from "./record-place.ts";
 
 interface Shown extends PmComplianceAsk {
   site: string;
   value: PmComplianceAnswer;
   at: string;
 }
+
+export type PmTableSort = {
+  metric: "due" | "rate" | PmCycleOutcome;
+  descending: boolean;
+};
+
+/** One of the page's tables, as a person set it. */
+export interface PmTable {
+  sort: PmTableSort | null;
+  all: boolean;
+  query: string;
+}
+
+export type PmTables = Partial<
+  Record<
+    "timeline" | "comparison" | "crew" | PmComplianceBreakdownKind,
+    PmTable
+  >
+>;
+
+/** The cycle list a record opened from. */
+export interface PmSheetPlace {
+  state: PmComplianceSheetState;
+  opener: OpenerPlace | null;
+  cycle: RecordPlace | null;
+}
+
+/** How one report was left, for the return from a record. */
+export interface PmCompliancePlace {
+  /** The site, range and filters of the report all of this is for. */
+  ask: string;
+  tables: PmTables;
+  /** The period picked on the timeline. */
+  day: string | null;
+  /** How far down the page was when a record opened from it. */
+  top: number | null;
+  sheet: PmSheetPlace | null;
+}
+
+/** The report a place belongs to: its site, range and filters. */
+export const placeAsk = (
+  report: (PmComplianceAsk & { site: string }) | null,
+): string => (report ? `${report.site}/${pmComplianceAskKey(report)}` : "");
+
+const freshPlace = (ask: string): PmCompliancePlace => ({
+  ask,
+  tables: {},
+  day: null,
+  top: null,
+  sheet: null,
+});
+
+/** The kept place if it is this report's, or a fresh one: reports share nothing. */
+export const placeFor = (
+  kept: PmCompliancePlace,
+  ask: string,
+): PmCompliancePlace => (kept.ask === ask ? kept : freshPlace(ask));
 
 /**
  * The report's state. It lives in the shell so the range, the filters and the
@@ -104,6 +164,7 @@ export function usePmCompliance({
   );
 
   const lastAnnounced = useRef<string | null>(null);
+  const place = useRef(freshPlace(""));
   const saved = summary.saved;
   useEffect(() => {
     if (!saved) return;
@@ -238,6 +299,7 @@ export function usePmCompliance({
   );
 
   return {
+    place,
     may: may && !refused,
     online,
     /** The range asked for; while it loads, `report` still shows the last one. */
@@ -309,6 +371,11 @@ export function usePmCompliance({
       (group: PmComplianceGroup) => sheetTo({ kind: "list", group }),
       [sheetTo],
     ),
+    /** Opens the cycle list a record was opened from, if this report has it. */
+    comeBack: useCallback(() => {
+      const { sheet } = placeFor(place.current, placeAsk(report));
+      if (sheet) sheetTo({ kind: "again", sheet: sheet.state });
+    }, [report, sheetTo]),
     sheetBack: useCallback(() => sheetTo({ kind: "back" }), [sheetTo]),
     closeSheet: useCallback(() => sheetTo({ kind: "close" }), [sheetTo]),
   };

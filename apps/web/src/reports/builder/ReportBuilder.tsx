@@ -494,7 +494,7 @@ export function ReportBuilderView({
     </button>
   );
   if (view.state === "opening")
-    return <SkeletonLines label={t("web.report-builder.opening")} />;
+    return <SkeletonLines rows={8} label={t("web.report-builder.opening")} />;
   if (view.state === "failed") {
     const gone = view.error === "not_found" || view.error === "access_refused";
     return (

@@ -12,6 +12,7 @@ import {
   type PmComplianceGroup,
   type PmComplianceListRow,
   pmComplianceListRows,
+  pmComplianceScopeKey,
 } from "../pm-compliance-model.ts";
 import { outcomeText } from "../pms-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -70,6 +71,7 @@ export function CountedRows({
           <button
             type="button"
             className="pmc-row"
+            data-opens={pmComplianceScopeKey({ number: outcome, group })}
             aria-description={pmComplianceNumberName(outcome, count, group)}
             onClick={() => onOpen(outcome, count)}
           >
@@ -89,6 +91,7 @@ export function CountedRows({
           <button
             type="button"
             className="pmc-band-link"
+            data-opens={pmComplianceScopeKey({ number: "due", group })}
             aria-label={pmComplianceNumberName("due", totals.due, group)}
             onClick={() => onOpen("due", totals.due)}
           >

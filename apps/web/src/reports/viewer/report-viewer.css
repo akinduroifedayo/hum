@@ -30,17 +30,6 @@
   justify-self: start;
 }
 
-.rvw-controls {
-  display: grid;
-  gap: var(--space-md);
-  padding: var(--space-lg);
-}
-.rvw-fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
-  align-items: start;
-  gap: var(--space-md);
-}
 .rvw-row {
   display: flex;
   flex-wrap: wrap;
@@ -96,7 +85,7 @@
 }
 .rvw-wait {
   display: block;
-  height: 160px;
+  height: 240px;
 }
 
 .rvw-records {

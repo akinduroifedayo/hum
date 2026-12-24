@@ -670,16 +670,6 @@ const hosts: Record<string, Host[]> = {
       ["bg-sheet"],
     ),
   ],
-  "reports/BacklogReport.tsx": [
-    own(
-      "Backlog report, in its card on the wash",
-      [
-        paint(".wash-card", "bg-sheet"),
-        ["reports/BacklogReport.tsx", /pmc-card wash-card">\s*<SkeletonLines/],
-      ],
-      ["bg-sheet"],
-    ),
-  ],
   "reports/CyclesSheet.tsx": [
     own(
       "PM compliance cycles sheet",
@@ -689,7 +679,7 @@ const hosts: Record<string, Host[]> = {
   ],
   "reports/PmComplianceLoading.tsx": [
     own(
-      "PM compliance report, in its card on the wash",
+      "PM compliance and Backlog reports, in their panels on the ground",
       [
         paint(".wash-card", "bg-sheet"),
         ["reports/PmComplianceLoading.tsx", /pmc-skeleton wash-card/],
@@ -714,6 +704,22 @@ const hosts: Record<string, Host[]> = {
       ["bg-sheet"],
     ),
   ],
+  "reports/library/ReportList.tsx": [
+    own(
+      "Reports table loads in the library's dialog",
+      [
+        [
+          "reports/library/report-library.css",
+          /\.rl-dialog\s*\{[^}]*background: var\(--bg-sheet\)/,
+        ],
+        [
+          "reports/library/ReportList.tsx",
+          /<td>\s*<span className="hum-skeleton"/,
+        ],
+      ],
+      ["bg-sheet"],
+    ),
+  ],
   "reports/library/pieces.tsx": [
     own(
       "Report library loads in its dialog",
@@ -729,12 +735,12 @@ const hosts: Record<string, Host[]> = {
   ],
   "reports/overview/ReportsOverview.tsx": [
     own(
-      "Reports overview, in its card on the wash",
+      "Reports overview, in its panels on the wash",
       [
         paint(".wash-card", "bg-sheet"),
         [
           "reports/overview/ReportsOverview.tsx",
-          /pmc-card wash-card">\s*<SkeletonLines/,
+          /rov-stats wash-card" aria-hidden="true">[\s\S]*?<Bars[\s\S]*?rov-card wash-card">\s*<Bars[\s\S]*?rov-card wash-card is-records" aria-hidden="true">\s*<Bars/,
         ],
       ],
       ["bg-sheet"],

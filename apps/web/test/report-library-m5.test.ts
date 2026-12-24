@@ -42,6 +42,7 @@ import {
   viewRows,
 } from "../src/reports/library/report-library-model.ts";
 import { both } from "../src/reports/library/useLibrary.ts";
+import { cssRules } from "./css-rules.ts";
 
 const src = new URL("../src/", import.meta.url);
 registerHooks({
@@ -96,7 +97,9 @@ const { SharingList } = await import(
 const { ActivityList } = await import(
   "../src/reports/library/ReportActivity.tsx"
 );
-const { FindReports } = await import("../src/reports/library/ReportList.tsx");
+const { FindReports, ReportTableLoading } = await import(
+  "../src/reports/library/ReportList.tsx"
+);
 
 const uuid = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -567,12 +570,153 @@ describe("the library on screen", () => {
         },
         onOpen: nothing,
         onDetails: nothing,
+        onTemplates: nothing,
       }),
     );
     const [, recent = ""] =
-      /Recently opened<\/h3>([\s\S]*?)<h3>All reports/.exec(html) ?? [];
+      /Recently opened<\/th>([\s\S]*?)<th[^>]*>All reports/.exec(html) ?? [];
     assert.match(recent, /Opened lately/);
     assert.doesNotMatch(recent, /Never opened/);
+  });
+
+  describe("the Reports tab's table", () => {
+    const report = {
+      report_id: uuid(3),
+      name: "Weekly review",
+      access: "view",
+      owner: { person_id: uuid(2), name: "Sam Field" },
+      favorite: true,
+      tags: ["Pumps", "Weekly"],
+      opened_at: null,
+      folder_ids: [uuid(8)],
+    };
+    const folder = {
+      id: uuid(8),
+      name: "Line 3",
+      access: "owner",
+      owner: { person_id: uuid(1), name: "Lee Park" },
+    };
+    const table = (reports: object[], loading = false) =>
+      renderToStaticMarkup(
+        loading
+          ? createElement(ReportTableLoading)
+          : createElement(FindReports, {
+              library: { reports, folders: [folder] },
+              onOpen: nothing,
+              onDetails: nothing,
+              onTemplates: nothing,
+            }),
+      );
+    const words = (html: string) =>
+      html
+        .replace(/<[^>]*>/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+
+    it("names a report, its owner, folder and tags, then what else can be done", () => {
+      const html = table([report]);
+      const [, head = ""] = /<thead>([\s\S]*?)<\/thead>/.exec(html) ?? [];
+      assert.equal(words(head), "Name Owner Folder Tags More");
+      const cells = [...html.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)];
+      assert.deepEqual(
+        cells.slice(0, 3).map(([, cell = ""]) => words(cell)),
+        ["Sam Field", "Line 3", "Pumps, Weekly"],
+      );
+      assert.match(html, /<button[^>]*class="rl-name"/);
+      assert.match(html, /aria-label="Manage Weekly review"/);
+    });
+
+    it("marks a favorite beside its name and says it in words", () => {
+      const name = (html: string) =>
+        words(
+          /<button[^>]*class="rl-name"[^>]*>([\s\S]*?)<\/button>/.exec(
+            html,
+          )?.[1] ?? "",
+        );
+      assert.equal(name(table([report])), "Weekly review Favorite");
+      assert.equal(
+        name(table([{ ...report, favorite: false }])),
+        "Weekly review",
+      );
+    });
+
+    it("says whose a report is under its name when the columns leave", () => {
+      const under = (access: string) =>
+        words(
+          /<small class="rl-under-owner">([\s\S]*?)<\/small>/.exec(
+            table([{ ...report, access }]),
+          )?.[1] ?? "",
+        );
+      assert.match(under("view"), /^From Sam Field · Line 3/);
+      assert.match(under("owner"), /^Yours · Line 3/);
+    });
+
+    it("keeps every filter in one row, and Clear filters only while one is on", () => {
+      const html = table([report]);
+      for (const label of ["Search reports", "Whose reports", "Tag", "Folder"])
+        assert.match(html, new RegExp(`aria-label="${label}"`));
+      assert.match(html, /aria-pressed="false"[^>]*>Favorites only</);
+      assert.doesNotMatch(html, /Clear filters/);
+    });
+
+    it("offers a template when there is no report yet", () => {
+      const html = table([]);
+      assert.match(html, /Choose a template to start your first report\./);
+      assert.match(html, /<button[^>]*>Open templates<\/button>/);
+      assert.doesNotMatch(html, /<table/);
+    });
+
+    it("loads as its own header over still rows", () => {
+      const html = table([], true);
+      assert.match(html, /role="status"[^>]*>Loading/);
+      assert.match(html, /<thead>[\s\S]*Owner[\s\S]*<\/thead>/);
+      assert.equal(html.match(/hum-skeleton/g)?.length, 5);
+    });
+
+    it("follows the width table", () => {
+      const rules = cssRules(
+        readFileSync(
+          new URL("reports/library/report-library.css", src),
+          "utf8",
+        ),
+      );
+      const value = (selector: string, property: string, within: string) =>
+        rules
+          .filter(
+            (rule) =>
+              rule.selectors.includes(selector) &&
+              rule.within.join() === within,
+          )
+          .flatMap((rule) => rule.declarations)
+          .findLast(([name]) => name === property)?.[1];
+      const phone = "@media (width < 768px)";
+      const narrow = "@container rl-body (width < 720px)";
+      assert.equal(value(".rl-dialog", "width", ""), "880px");
+      assert.equal(value(".rl-dialog", "--rl-row", ""), "40px");
+      assert.equal(value(".rl-dialog", "--rl-row", phone), "44px");
+      assert.equal(value(".rl-dialog", "width", phone), "100vw");
+      assert.equal(value(".rl-table .rl-col-tags", "display", narrow), "none");
+      assert.equal(
+        value(".rl-table .rl-under-tags", "display", narrow),
+        "block",
+      );
+      assert.equal(
+        value(".rl-table .rl-under-owner", "display", phone),
+        "block",
+      );
+      for (const column of [".rl-col-owner", ".rl-col-folder"])
+        assert.ok(
+          rules.some(
+            ({ selectors, within, declarations }) =>
+              within.join() === phone &&
+              selectors.some((each) => each.includes(column)) &&
+              declarations.some(
+                ([name, set]) => name === "display" && set === "none",
+              ),
+          ),
+          `${column} leaves below 768px`,
+        );
+    });
   });
 
   it("takes every word from the catalog", () => {
