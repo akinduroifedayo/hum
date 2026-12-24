@@ -65,7 +65,8 @@ export function Toast({
   ) : null;
 }
 
-function ToastCard({
+/** The message itself, once the region is there to take it. */
+export function ToastCard({
   message,
   clock,
   onDone,
