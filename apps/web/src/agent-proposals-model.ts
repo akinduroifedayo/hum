@@ -461,8 +461,9 @@ export function refusalOf(
         decided: failure.decided,
       };
     case "role_refused":
+      return { kind: "reload", toast: copy.roleRefused };
     case "not_found":
-      return { kind: "reload", toast: null };
+      return { kind: "reload", toast: copy.gone };
     case "undo_too_late":
     case "undo_unavailable":
       return { kind: "reload", toast: conflictsCopy.tooLateToUndo };

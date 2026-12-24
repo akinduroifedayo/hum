@@ -510,10 +510,14 @@ describe("refused decisions", () => {
     );
   });
 
-  it("reloads when the role was removed, so the waits-for line shows", () => {
+  it("reloads when the role was removed, and says nothing was saved", () => {
     assert.deepEqual(refusalOf({ error: "role_refused" }), {
       kind: "reload",
-      toast: null,
+      toast: "Your roles here changed, so nothing was saved.",
+    });
+    assert.deepEqual(refusalOf({ error: "not_found" }), {
+      kind: "reload",
+      toast: "This proposal isn’t here any more, so nothing was saved.",
     });
   });
 

@@ -147,6 +147,8 @@ export const triageCopy = {
   locked: (code: string) => t("web.triage-copy.triageCopy.locked", { code }),
   retired: t("web.triage-copy.triageCopy.retired"),
   failed: t("web.triage-copy.triageCopy.failed"),
+  lateNotSaved: (place: string) =>
+    t("web.triage-copy.triageCopy.lateNotSaved", { place }),
 
   railAsset: t("web.triage-copy.triageCopy.railAsset"),
   railPlace: t("web.triage-copy.triageCopy.railPlace"),

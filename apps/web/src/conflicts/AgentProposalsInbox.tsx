@@ -289,7 +289,8 @@ export function AgentProposalsInbox({
       put(withDecided(shown, refusal.state, refusal.decided));
     else if (refusal.kind === "toast") say(refusal.text);
     else {
-      if (refusal.toast) notify(refusal.toast);
+      // The list keeps the open proposal, so its own block can say why.
+      if (refusal.toast) say(refusal.toast);
       loadDetail(shown.id, true);
     }
     reloadQueue();
@@ -302,18 +303,23 @@ export function AgentProposalsInbox({
       | { kind: "confirm"; pick: ProposalPick }
       | { kind: "reject"; reason: string },
   ): Promise<boolean> => {
-    if (busy || !online) return false;
+    if (busy) return false;
+    const say = (text: string) => setUnsaved({ id: shown.id, text });
+    const offlineLine = () =>
+      copy.offline(siteClock(new Date().toISOString(), timeZone));
+    if (!online) {
+      say(offlineLine());
+      return false;
+    }
     setBusy(true);
     setUnsaved(null);
-    const say = (text: string) => setUnsaved({ id: shown.id, text });
     const result =
       decision.kind === "confirm"
         ? await api.confirm(shown.id, confirmBody(shown, decision.pick))
         : await api.reject(shown.id, decision.reason);
     setBusy(false);
     if (!result.ok) {
-      if (result.error.error === "no_connection")
-        say(copy.offline(siteClock(new Date().toISOString(), timeZone)));
+      if (result.error.error === "no_connection") say(offlineLine());
       else refused(shown, result.error, decision.kind === "reject", say);
       return false;
     }

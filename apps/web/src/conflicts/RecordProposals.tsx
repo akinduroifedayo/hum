@@ -170,10 +170,14 @@ export function RecordProposals({
       | { kind: "confirm"; pick: ProposalPick }
       | { kind: "reject"; reason: string },
   ): Promise<boolean> => {
-    if (busy || !online) return false;
+    if (busy) return false;
+    const say = (text: string) => setUnsaved({ id: view.id, text });
+    if (!online) {
+      say(offlineLine());
+      return false;
+    }
     setBusy(true);
     setUnsaved(null);
-    const say = (text: string) => setUnsaved({ id: view.id, text });
     const result =
       decision.kind === "confirm"
         ? await api.confirm(view.id, confirmBody(view, decision.pick))

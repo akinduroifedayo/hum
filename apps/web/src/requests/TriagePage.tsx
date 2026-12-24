@@ -259,6 +259,8 @@ export function TriagePage({
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
+  /** Goes up each time the person opens a request, so a late answer can tell. */
+  const visit = useRef(0);
   const searchRef = filterRef;
   const drawerId = useId();
 
@@ -294,6 +296,7 @@ export function TriagePage({
   }, [selected, shown]);
 
   const choose = (id: string) => {
+    visit.current++;
     setSelected(id);
     setOpened(null);
     setProblem(null);
@@ -308,20 +311,27 @@ export function TriagePage({
     setProblem(null);
     const following = nextRequest(waiting, current.id);
     const place = placeName(current, assetById, placeById);
+    const asked = visit.current;
     const result = await decide(current.id, {
       ...decision,
       ...(suggestion ? { suggestion_id: suggestion.id } : {}),
     });
     sending.current = false;
     setBusy(false);
+    // The answer can come after the person opened another request: what is on
+    // screen then stays theirs, and the toast names the request it is about.
+    const moved = visit.current !== asked;
     if (result.ok) {
-      setOpened(null);
       notify(decisionToast(result.value, place), true);
-      setSelected(following?.id ?? null);
+      if (!moved) {
+        setOpened(null);
+        setSelected(following?.id ?? null);
+      }
       onDecided();
       return;
     }
-    if (result.error.error === "request_decided") {
+    if (moved) notify(words.lateNotSaved(place));
+    else if (result.error.error === "request_decided") {
       setOpened(null);
       setFirst(
         result.error.current ?? {
