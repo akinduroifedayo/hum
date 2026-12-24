@@ -1111,6 +1111,48 @@ describe("the asset's page: PM rows (#1057)", () => {
     };
   };
 
+  it("says in a card that an asset has none yet", () => {
+    const drawn = last(
+      mount(world, "pms/AssetPmsSection.tsx", "AssetPmsSection", {
+        ...extra,
+        assetPmsLook,
+        assetPmsFoot,
+        defaultPmsCopy,
+        readingText,
+      }).show(() => ({
+        data: {
+          ...data(),
+          today,
+          held: true,
+          facts: {
+            nodes: [],
+            outcomes: [],
+            orders: [],
+            assets: [asset],
+            siteShare: 0.1,
+            meters: new Map(),
+          },
+        },
+        asset: { id: ASSET, name: "Air Compressor AC-2" },
+        types: [],
+        onOpen: () => {},
+        onOpenWorkOrder: () => {},
+        onMessage: () => {},
+      })),
+    );
+    const part = (name: string) =>
+      drawn.parts.filter(
+        (p) => typeof p.type === "function" && p.type.name === name,
+      );
+    const [card] = part("Panel");
+    assert.ok(card, "a card");
+    assert.equal(frame(card.node).x, 16);
+    const line = drawn.parts.find(
+      (p) => words(p.props.children) === defaultPmsCopy.assetNone,
+    );
+    assert.ok(line?.path.startsWith(`${card.path}>`), "its words are in it");
+  });
+
   it("keeps its heading off the screen's edge", () => {
     assert.equal(drawnRow(synced(noTime)).headingX, 16);
   });

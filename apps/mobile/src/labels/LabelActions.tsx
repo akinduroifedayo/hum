@@ -1,8 +1,9 @@
 import type { LabelRecord } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import { StyleSheet, View } from "react-native";
+import { ActionButton } from "../shell/action-button";
 import { Icon, type IconName } from "../shell/icons";
-import { screenMargin, touchTarget } from "../shell/layout.ts";
+import { screenMargin } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { labelCopy as words } from "./copy.ts";
 import { type OpenedLabel as Opened, openedLine } from "./lookup.ts";
@@ -26,34 +27,19 @@ export function LabelActions({
   scan?: boolean;
   mayEditCode?: boolean;
 }) {
-  const { colors, platform } = useShell();
   if (!labels) return null;
   const { print, editCode } = labels;
   const record = records?.[0];
   const button = (label: string, icon: IconName, onPress: () => void) => (
-    <Press
+    <ActionButton
       key={label}
+      tone="secondary"
+      size="list"
       label={label}
+      icon={icon}
       onPress={onPress}
-      style={[
-        styles.button,
-        scan && styles.fit,
-        {
-          minHeight: touchTarget[platform].size,
-          borderColor: colors.hairline,
-          backgroundColor: colors.surface,
-        },
-      ]}
-    >
-      <Icon name={icon} color={colors.textPrimary} />
-      <HumText
-        type="body"
-        color={colors.textPrimary}
-        style={scan && styles.shrink}
-      >
-        {label}
-      </HumText>
-    </Press>
+      style={styles.fit}
+    />
   );
   return (
     <View style={[styles.row, styles.actions]}>
@@ -108,14 +94,5 @@ const styles = StyleSheet.create({
   banner: { borderRadius: radius.md, padding: spacing.md, gap: spacing.sm },
   row: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   actions: { marginHorizontal: screenMargin },
-  button: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    borderWidth: 1,
-    borderRadius: radius.md,
-  },
   fit: { maxWidth: "100%" },
-  shrink: { flexShrink: 1 },
 });

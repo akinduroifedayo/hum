@@ -22,7 +22,6 @@ import {
   readFieldDrafts,
   startingCriticality,
 } from "@hum/session";
-import { spacing } from "@hum/tokens";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import {

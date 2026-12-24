@@ -13,7 +13,7 @@ import { labelCopy } from "../src/labels/copy.ts";
 import * as locationWords from "../src/locations/copy.ts";
 import * as locationView from "../src/locations/view.ts";
 import { filterOptions } from "../src/shell/filter-options.ts";
-import { type Look, stage } from "./draw-part.ts";
+import { type Look, type Part, stage, styleOf } from "./draw-part.ts";
 import { type Drawn, h, standInHooks } from "./render-bar.ts";
 
 // The assets list, places and flags of #1354, drawn from their shipped source
@@ -356,12 +356,25 @@ const reading = (el: unknown): string =>
         ? reading((el as { props: { children?: unknown } }).props.children)
         : "";
 
+/** Whether a part is drawn inside another. */
+export const isIn = (outer: Part | undefined) => (part: Part) =>
+  outer !== undefined &&
+  part.path.startsWith(outer.path) &&
+  "/[>".includes(part.path.charAt(outer.path.length) || " ");
+
 /** The words a screen shows, from its top to its foot. */
-export const shows = (drawn: Drawn): string[] =>
-  drawn.parts
-    .filter((p) => p.type === "HumText")
+export const shows = (drawn: Drawn): string[] => {
+  // Words that only hold a chip's width: no height, and nothing reads them.
+  const unseen = drawn.parts
+    .filter(
+      (p) => p.props.accessibilityElementsHidden && styleOf(p).height === 0,
+    )
+    .map(isIn);
+  return drawn.parts
+    .filter((p) => p.type === "HumText" && !unseen.some((within) => within(p)))
     .map((p) => reading(p.props.children))
     .filter(Boolean);
+};
 
 /** What a person can press or fill in, in the same order. */
 export const does = (drawn: Drawn): string[] =>

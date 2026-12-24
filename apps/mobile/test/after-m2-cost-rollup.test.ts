@@ -233,6 +233,27 @@ describe("the asset cost roll-up keeps the page's side margin (P1)", () => {
       assert.equal(edges(title, "section title")[0], margin);
     });
 
+    it(`is a row of a card, with its money in the text font: ${platform}`, async () => {
+      const { show, expand } = await draw(platform);
+      const row = show().parts.find(
+        (p) => (p.type as { name?: string }).name === "PanelRow",
+      );
+      assert.equal(row?.props.expanded, false);
+      const money = (drawn: Drawn) =>
+        drawn.parts.filter(
+          (p) =>
+            p.type === "HumText" &&
+            /^USD [\d.]+$/.test(textOf(p.props.children)),
+        );
+      const closed = money(show());
+      const open = money(expand());
+      assert.ok(closed.length > 0 && open.length > closed.length);
+      for (const amount of [...closed, ...open]) {
+        assert.equal(amount.props.mono, undefined);
+        assert.equal(amount.props.tabular, true);
+      }
+    });
+
     it(`puts the loading skeleton on it too: ${platform}`, async (t) => {
       t.mock.timers.enable({ apis: ["setTimeout"] });
       const { show } = await draw(platform, { answers: false });

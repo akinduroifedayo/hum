@@ -574,6 +574,20 @@ function ViewChips<T extends string>({
       {choices.map((choice) => {
         const chosen = choice.value === value;
         const [name, count] = choiceWords(choice);
+        const words = (picked: boolean) => (
+          <HumText
+            type="body"
+            color={picked ? colors.link : colors.textPrimary}
+            style={[styles.shrink, picked ? styles.strong : styles.medium]}
+          >
+            {name}
+            {count === undefined ? null : (
+              <HumText type="body" tabular color={colors.textSecondary}>
+                {` ${count}`}
+              </HumText>
+            )}
+          </HumText>
+        );
         return (
           <Press
             key={choice.value}
@@ -583,22 +597,20 @@ function ViewChips<T extends string>({
             onPress={() => onChange(choice.value)}
             style={[
               styles.viewChip,
+              !stack && styles.viewChipMiddle,
               { minHeight: phoneSizes.tabs.height[platform] },
               choiceLook(colors, chosen, { x: spacing.lg, y: spacing.sm }),
             ]}
           >
-            <HumText
-              type="body"
-              color={chosen ? colors.link : colors.textPrimary}
-              style={[styles.shrink, chosen ? styles.strong : styles.medium]}
+            {words(chosen)}
+            {/* The bolder words hold the width, so choosing moves nothing. */}
+            <View
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              style={styles.widthOnly}
             >
-              {name}
-              {count === undefined ? null : (
-                <HumText type="body" tabular color={colors.textSecondary}>
-                  {` ${count}`}
-                </HumText>
-              )}
-            </HumText>
+              {words(true)}
+            </View>
           </Press>
         );
       })}
@@ -1543,6 +1555,8 @@ const styles = StyleSheet.create({
   },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   viewChip: { justifyContent: "center" },
+  viewChipMiddle: { alignItems: "center" },
+  widthOnly: { height: 0, overflow: "hidden" },
   track: { flexDirection: "row", overflow: "hidden" },
   segment: {
     flex: 1,
