@@ -13,10 +13,13 @@ import type {
 } from "../agent-proposals-api.ts";
 import { proposalsCopy as copy } from "../agent-proposals-copy.ts";
 import {
+  barredView,
   confirmBody,
   decisionToast,
+  lateLine,
   madeRecord,
   makesRecord,
+  type ProposalAct,
   type ProposalPick,
   refusalOf,
   startUndo,
@@ -92,6 +95,14 @@ export function RecordProposals({
   const shown = useRef<AgentProposalView[]>([]);
   shown.current = load.kind === "loaded" ? load.proposals : [];
   const asked = useRef(0);
+  /** False once the page is gone: a late answer then speaks from a toast. */
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
 
   const reload = useCallback(() => {
     const ask = ++asked.current;
@@ -145,20 +156,33 @@ export function RecordProposals({
         : was,
     );
 
+  const drop = (id: string) =>
+    setLoad((was) =>
+      was.kind === "loaded"
+        ? { ...was, proposals: was.proposals.filter((p) => p.id !== id) }
+        : was,
+    );
+
   const refused = (
     view: AgentProposalView,
     failure: ProposalFailure,
-    rejecting = false,
+    act: ProposalAct,
     say: (text: string) => void = notify,
   ) => {
-    const refusal = refusalOf(failure, rejecting);
+    const refusal = refusalOf(failure, act);
     if (refusal.kind === "replace") {
       put(refusal.view);
       if (refusal.toast) notify(refusal.toast);
     } else if (refusal.kind === "decided")
       put(withDecided(view, refusal.state, refusal.decided));
     else if (refusal.kind === "toast") say(refusal.text);
-    else if (refusal.toast) notify(refusal.toast);
+    else if (refusal.kind === "barred") {
+      put(barredView(view));
+      notify(refusal.text);
+    } else if (refusal.kind === "gone") {
+      drop(view.id);
+      notify(refusal.text);
+    } else if (refusal.toast) notify(refusal.toast);
     reload();
     changed.current();
     onCountsChanged?.();
@@ -180,8 +204,11 @@ export function RecordProposals({
         : await api.reject(view.id, decision.reason);
     setBusy(false);
     if (!result.ok) {
-      if (result.error.error === "no_connection") say(offlineLine());
-      else refused(view, result.error, decision.kind === "reject", say);
+      if (!here.current) {
+        notify(lateLine(view, refusalOf(result.error, decision.kind)));
+        onCountsChanged?.();
+      } else if (result.error.error === "no_connection") say(offlineLine());
+      else refused(view, result.error, decision.kind, say);
       return false;
     }
     put(result.value.proposal);
@@ -218,7 +245,7 @@ export function RecordProposals({
         load.kind === "loaded"
           ? load.proposals.find((p) => p.id === u.id)
           : undefined;
-      if (view) refused(view, result.error);
+      if (view) refused(view, result.error, "undo");
     }
   };
 
