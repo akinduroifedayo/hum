@@ -45,7 +45,6 @@ import { locationsCopy as words } from "../locations-copy.ts";
 import type { NodeId, Tree } from "../locations-model.ts";
 import {
   AssetMeters,
-  MeterHeaderActions,
   MeterPage,
   MeterTasks,
   meterTitle,
@@ -54,6 +53,7 @@ import type { Meters } from "../meters/useMeters.ts";
 import { nameplateCopy as plateWords } from "../nameplate-copy.ts";
 import {
   overflowActions,
+  type RecordLayout,
   recordLayoutOf,
   type Weight,
 } from "../record-page-model.ts";
@@ -216,6 +216,7 @@ export function WorkSheet({
     ? { asset, meters, timeZone: assets.timeZone }
     : null;
   const assetRecord = !!asset && !meter && !form;
+  const meterRecord = !!asset && !!meter && !form;
   // The report form stands in for the asset page until the person leaves it
   // or anything else opens in the sheet.
   const [reportFor, setReportFor] = useState<string | null>(null);
@@ -224,7 +225,11 @@ export function WorkSheet({
   const reporting = reportAsset !== null;
   if (reportFor !== null && !reporting) setReportFor(null);
   const recordWidth = useRecordWidth();
-  const recordLayout = recordLayoutOf(recordWidth);
+  // The details stand beside the asset from 1280 only (#1354).
+  const recordLayout: RecordLayout = {
+    ...recordLayoutOf(recordWidth),
+    columns: recordWidth === "wide" ? 2 : 1,
+  };
   const inMenu = overflowActions("asset", recordWidth);
   const crumbs = crumbsFor(tree, siteName, selected, assets, reporting);
   const atSite =
@@ -233,7 +238,7 @@ export function WorkSheet({
     !form &&
     !meter &&
     !asset &&
-    assets.rows.length > 0;
+    (assets.view === null || assets.rows.length > 0);
   const [showLocations, setShowLocations] = useState(false);
   const expanded =
     !atSite || edit.kind !== "none" || (showLocations && !drawer);
@@ -273,9 +278,13 @@ export function WorkSheet({
           ?.focus();
     }
   }, [recordId]);
-  const compactTab = rail && meter ? meters.tab : undefined;
+  // Under 1280 a meter's tabs change the page itself: start it at the top.
+  const compactTab =
+    rail && meter && recordWidth !== "wide" ? meters.tab : undefined;
   useLayoutEffect(() => {
-    if (compactTab) sheet.current?.scrollTo(0, 0);
+    if (!compactTab) return;
+    sheet.current?.scrollTo(0, 0);
+    body.current?.scrollTo(0, 0);
   }, [compactTab]);
   const mayEditAsset =
     assets.editable &&
@@ -345,12 +354,8 @@ export function WorkSheet({
         <span className="loc-compact-label">{flagWords.flagEquipment}</span>
       </button>
     ) : null;
-  const actionsOwnRow = assetRecord && recordLayout.actionsRow === "own";
   const assetActions = asset ? (
-    <div
-      key="asset-actions"
-      className={`loc-actions asset-header-actions${actionsOwnRow ? " asset-record-actions" : ""}`}
-    >
+    <div className="loc-actions asset-header-actions">
       {inMenu.includes("printLabels") ? null : printButton}
       {flagButton(
         {
@@ -471,7 +476,7 @@ export function WorkSheet({
   return (
     <main
       ref={sheet}
-      className={`shell-sheet loc-sheet${assetRecord ? " asset-record-sheet" : ""}`}
+      className={`shell-sheet loc-sheet${assetRecord || meterRecord ? " asset-record-sheet" : ""}`}
     >
       <header className={`sheet-head${asset && !meter ? " asset-head" : ""}`}>
         {drawer ? (
@@ -622,9 +627,7 @@ export function WorkSheet({
                   : assetWords.save}
             </button>
           </div>
-        ) : meter ? (
-          <MeterHeaderActions meters={meters} />
-        ) : reporting ? (
+        ) : meter ? null : reporting ? (
           <div
             key="asset-report-actions"
             className="loc-actions asset-header-actions"
@@ -637,11 +640,7 @@ export function WorkSheet({
               {assetWords.backToAsset}
             </button>
           </div>
-        ) : asset ? (
-          actionsOwnRow ? null : (
-            assetActions
-          )
-        ) : !emptySite &&
+        ) : asset ? null : !emptySite &&
           (editable || assets.editable || printButton || onFlag) ? (
           <div
             key="location-actions"
@@ -681,13 +680,7 @@ export function WorkSheet({
           </div>
         ) : null}
       </header>
-      {meter && rail ? rail : null}
-      <div
-        className="loc-body"
-        ref={body}
-        key={recordId}
-        hidden={!!(meter && rail && meters.tab !== "overview")}
-      >
+      <div className="loc-body" ref={body} key={recordId}>
         {notice ? (
           <div className="sites-banner loc-banner" role="alert">
             <div>
@@ -768,7 +761,7 @@ export function WorkSheet({
             }
           />
         ) : meter && meterProps ? (
-          <MeterPage {...meterProps} />
+          <MeterPage {...meterProps} rail={rail} />
         ) : reportAsset && report ? (
           <AssetReport
             key={reportAsset.id}
@@ -793,7 +786,7 @@ export function WorkSheet({
             }
             mainPhoto={mainPhoto}
             layout={recordLayout}
-            actions={actionsOwnRow ? assetActions : null}
+            actions={assetActions}
             rail={rail}
             leadOf={report?.leadOf}
             onReport={report ? () => setReportFor(asset.id) : undefined}
@@ -947,6 +940,9 @@ function Contents({
     selected === null ? assets.rows.length : assets.tree.countIn(selected);
   const all = selected === null ? total : tree.countBelow(selected);
   const locationsOnly = roots.length === 0;
+  // Before the assets are read, or when they could not be, nothing here knows
+  // how many there are: no figure and no "nothing inside", never a zero.
+  const counted = Boolean(assets.view?.ok);
 
   const saving = edit.kind !== "none" && edit.phase === "saving";
   const problem = edit.kind !== "none" ? edit.problem : null;
@@ -1008,18 +1004,21 @@ function Contents({
             <p className="loc-subtitle">
               {locationsOnly
                 ? words.locationCount(all)
-                : words.inside(direct, all)}{" "}
-              ·{" "}
-              {locationsOnly
-                ? assetWords.count(countIn)
-                : assetWords.inside(roots.length, countIn)}
+                : words.inside(direct, all)}
+              {counted
+                ? ` · ${
+                    locationsOnly
+                      ? assetWords.count(countIn)
+                      : assetWords.inside(roots.length, countIn)
+                  }`
+                : null}
             </p>
           ) : null}
         </div>
       )}
       {self ? <ReviewBanner table="location" id={self.id} /> : null}
       {proposals ? <div className="loc-proposals">{proposals}</div> : null}
-      {expanded ? (
+      {expanded && (counted || count > 0 || edit.kind === "adding") ? (
         <>
           <ContextMenuTrigger onOpen={onOpenMenu}>
             <table
@@ -1084,7 +1083,7 @@ function Contents({
                     <ContentRow
                       key={row.id}
                       row={row}
-                      inside={assets.tree.countIn(row.id)}
+                      inside={counted ? assets.tree.countIn(row.id) : null}
                       mayOpenMenu={mayOpenMenu}
                       onOpen={() => onOpenLocation(row.id)}
                       onMenu={(at) => openMenu(row.id, at)}
@@ -1122,7 +1121,8 @@ function Contents({
           <TablePager page={currentPage} count={count} onPage={setPage} />
         </>
       ) : null}
-      {locationsOnly && countIn > 0 && assets.view?.ok ? (
+      {assets.view === null ? <AssetsSkeleton /> : null}
+      {locationsOnly && countIn > 0 && counted ? (
         <AssetRegister
           location={selected}
           assets={assets}
@@ -1151,7 +1151,8 @@ function ContentRow({
   labelSelection,
 }: {
   row: LocationRow;
-  inside: number;
+  /** How many assets it holds; null until they are read. */
+  inside: number | null;
   mayOpenMenu: boolean;
   onOpen: () => void;
   onMenu: (at: MenuPoint) => void;
@@ -1190,7 +1191,7 @@ function ContentRow({
       </td>
       <td className="asset-col-type">{words.location}</td>
       <td className="asset-col-state loc-count">
-        {assetWords.count(inside)}
+        {inside === null ? null : assetWords.count(inside)}
         <ReviewBadge table="location" id={row.id} />
       </td>
       <td className="asset-col-crit" />
@@ -1211,6 +1212,38 @@ function ContentRow({
         ) : null}
       </td>
     </tr>
+  );
+}
+
+/** The assets' own rows, still to come: the columns and still bars (#1354). */
+function AssetsSkeleton() {
+  return (
+    <div role="status" aria-busy="true" aria-label={assetWords.loadList}>
+      <table className="loc-table asset-table">
+        <thead>
+          <AssetColumns />
+        </thead>
+        <tbody>
+          {[180, 240, 140, 220, 200, 240].map((w, i) => (
+            <tr key={i} className="is-skeleton">
+              <td className="loc-col-code">
+                <span className="hum-skeleton" style={{ width: 62 }} />
+              </td>
+              <td>
+                <span className="hum-skeleton" style={{ width: w }} />
+              </td>
+              <td className="asset-col-type">
+                <span className="hum-skeleton" style={{ width: 70 }} />
+              </td>
+              <td className="asset-col-state">
+                <span className="hum-skeleton" style={{ width: 70 }} />
+              </td>
+              <td className="asset-col-crit" />
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

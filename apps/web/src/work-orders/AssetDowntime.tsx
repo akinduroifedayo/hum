@@ -15,6 +15,7 @@ import {
 import { useState } from "react";
 import { createCaller, humFetch } from "../api-call.ts";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
+import { Icon } from "../shell/Icon.tsx";
 
 const call = createCaller(humFetch, (body) =>
   typeof body === "object" &&
@@ -54,7 +55,7 @@ const problems: Readonly<Record<string, string>> = {
 export function StoppedSignal() {
   return (
     <span className="asset-stopped">
-      <span aria-hidden="true">● </span>
+      <Icon id="warning" size={14} />
       {t("web.work-orders.AssetDowntime.StoppedSignal")}
     </span>
   );

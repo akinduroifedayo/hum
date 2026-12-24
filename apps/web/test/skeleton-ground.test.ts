@@ -175,8 +175,13 @@ const ASSET_RECORD_PAINT = cssPaint(
   ".shell-sheet.asset-record-sheet",
   "bg-ground",
 );
+/** The white panels an asset's parts and side column sit in (#1354). */
+const ASSET_PANEL_PAINT: [string, RegExp] = [
+  "asset-record.css",
+  /\.asset-pane > \.asset-section,\s*\.asset-pane > \.doc-section,[^{}]*\.wo-record-right > \.asset-section,[^{}]*\.side-panel\s*\)\s*\{[^}]*?background:\s*var\(--bg-sheet\)/,
+];
 const assetRecordPage = (name: string): Host =>
-  own(name, [ASSET_RECORD_PAINT], ["bg-ground"]);
+  own(name, [ASSET_PANEL_PAINT], ["bg-sheet"]);
 
 const WASHED_PAINT = [
   "shell.css",
@@ -391,8 +396,8 @@ const hosts: Record<string, Host[]> = {
     ),
     own(
       "Documents rows on the asset's record page",
-      [ASSET_RECORD_PAINT],
-      ["bg-ground"],
+      [ASSET_PANEL_PAINT],
+      ["bg-sheet"],
       [
         fill("documents.css", ".doc-bar"),
         fill("documents.css", ".doc-row--skeleton .doc-icon"),
@@ -562,10 +567,10 @@ const hosts: Record<string, Host[]> = {
     own(
       "Asset page",
       [
-        ASSET_RECORD_PAINT,
-        ["locations/AssetPage.tsx", /asset-detail-skeleton/],
+        ASSET_PANEL_PAINT,
+        ["locations/AssetPage.tsx", /asset-section asset-detail-skeleton/],
       ],
-      ["bg-ground"],
+      ["bg-sheet"],
     ),
   ],
   "locations/LocationTree.tsx": [
@@ -578,7 +583,11 @@ const hosts: Record<string, Host[]> = {
     sheet("Mail service", ["mail-service/MailServicePage.tsx", /shell-sheet/]),
   ],
   "meters/MeterScreens.tsx": [
-    sheet("Meters", ["meters/MeterScreens.tsx", /meter-skeleton/]),
+    own(
+      "Meter page",
+      [ASSET_PANEL_PAINT, ["meters/MeterScreens.tsx", /meter-skeleton/]],
+      ["bg-sheet"],
+    ),
     assetRecordPage("Meters N on the asset's record page"),
   ],
   "notifications/NotificationList.tsx": [
