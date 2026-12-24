@@ -227,9 +227,26 @@
   padding: var(--space-lg);
   overflow: auto;
 }
+.flg-rail-head {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-unit);
+}
 .flg-rail-title {
   margin: 0;
   overflow-wrap: anywhere;
+}
+/* The person's own words lead the detail, larger than the facts under them. */
+.flg-note {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 24px;
+}
+.flg-note dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 .flg-photo {
   width: 100%;
@@ -239,12 +256,13 @@
 }
 .flg-facts {
   display: grid;
-  grid-template-columns: max-content 1fr;
+  grid-template-columns: 84px minmax(0, 1fr);
   gap: var(--space-sm) var(--space-md);
   margin: 0;
 }
 .flg-facts dt {
   color: var(--text-secondary);
+  overflow-wrap: anywhere;
 }
 .flg-facts dd {
   margin: 0;
@@ -280,6 +298,7 @@
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
+/* Each group sits on the detail's own ground under one line (#1354). */
 .flg-why,
 .flg-submitted,
 .flg-edit-options,
@@ -287,27 +306,28 @@
 .flg-refused-asset {
   display: grid;
   gap: var(--space-sm);
-  padding: var(--space-md);
-  border-radius: var(--radius-md);
-  background: var(--bg-tray);
 }
-.is-compact :is(.flg-why, .flg-submitted, .flg-edit-options) {
-  background: var(--bg-sheet);
+.flg-why,
+.flg-submitted,
+.flg-edit-options {
+  padding-top: var(--space-md);
+  border-top: var(--hairline-width) solid var(--border-hairline);
+}
+.flg-refused {
+  padding-bottom: var(--space-md);
+  border-bottom: var(--hairline-width) solid var(--border-hairline);
+}
+.flg-why h3,
+.flg-submitted h3 {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
 }
 .flg-why h3,
 .flg-why p,
 .flg-submitted h3,
 .flg-refused p {
   margin: 0;
-}
-.flg-submitted > .flg-photo {
-  box-sizing: border-box;
-  width: calc(100% - 2 * var(--space-md));
-  margin-inline: var(--space-md);
-}
-.flg-refused {
-  border: var(--hairline-width) solid var(--signal-redline);
-  background: var(--bg-elevated);
 }
 .flg-refused-title {
   display: grid;
