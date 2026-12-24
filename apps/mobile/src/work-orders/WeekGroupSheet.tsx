@@ -1,6 +1,5 @@
 import { t } from "@hum/i18n/mobile";
 import {
-  estimateText,
   spokenParts,
   type WeekGroupedPmTile,
   weekPmGroupLines,
@@ -9,16 +8,22 @@ import {
   weekPmSheetLines,
   workOrderStatusLabels,
 } from "@hum/session";
-import { iconSize, radius, spacing } from "@hum/tokens";
+import { spacing, workOrderStatusIcon } from "@hum/tokens";
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
+import { SectionTitle, Tag } from "../asset-types/ui";
 import { PrimaryButton, TextButton } from "../auth/ui";
-import { Icon } from "../shell/icons";
+import { KeyboardRoom } from "../shell/keyboard-room";
+import { largeTextScale } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
-import { HumText, Press, useShell } from "../shell/ui";
+import { HumText, useShell } from "../shell/ui";
+import { Panel, StatusLine } from "./blocks";
 import { codeOf, unbroken } from "./model.ts";
+import { statusColor } from "./status-color.ts";
+import { WeekRow } from "./WeekAgendaRows";
 import { ReasonField } from "./WeekLockSheets";
 import { PmReading } from "./WeekPmParts";
+import { estimateText } from "./week-hours.ts";
 import { moveReasonMessage } from "./week-lock.ts";
 import {
   backBodyText,
@@ -63,7 +68,8 @@ export function WeekGroupSheet({
   asking: boolean;
   onAsking: (asking: boolean) => void;
 }) {
-  const { colors } = useShell();
+  const { colors, type, platform, fontScale } = useShell();
+  const large = fontScale >= largeTextScale;
   const [reason, setReason] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -85,7 +91,10 @@ export function WeekGroupSheet({
   };
 
   return (
-    <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
+    <KeyboardRoom
+      enabled={platform === "ios"}
+      style={[styles.fill, { backgroundColor: colors.canvas }]}
+    >
       <PinnedBarScope
         bar={
           <PinnedActionBar style={styles.foot}>
@@ -141,6 +150,7 @@ export function WeekGroupSheet({
         {(clearance) => (
           <ScrollView
             style={styles.fill}
+            keyboardShouldPersistTaps="handled"
             contentContainerStyle={[
               styles.body,
               { paddingBottom: clearance ?? spacing.lg },
@@ -155,7 +165,11 @@ export function WeekGroupSheet({
                 >
                   {groupActionText("back", count)}
                 </HumText>
-                <HumText type="body" color={colors.textSecondary}>
+                <HumText
+                  type="body"
+                  text={type.fact}
+                  color={colors.textSecondary}
+                >
                   {backBodyText(tile.orders.map(codeOf), day, actions.shift)}
                 </HumText>
                 <ReasonField
@@ -170,31 +184,32 @@ export function WeekGroupSheet({
               </>
             ) : (
               <>
-                <View style={styles.head}>
+                <View style={[styles.head, large && styles.stacked]}>
                   <HumText
                     type="title-section"
                     accessibilityRole="header"
                     color={colors.textPrimary}
-                    style={styles.fill}
+                    style={large ? undefined : styles.fill}
                   >
                     {weekPmKindText("group", count, true)}
                   </HumText>
-                  {/* The total stays whole beside the head. */}
+                  {/* The total stays whole: beside the head, under it at large text. */}
                   <HumText
                     type="title-section"
-                    mono
+                    tabular
                     color={colors.textPrimary}
-                    lines={{ normal: 1, large: 1 }}
                   >
                     {estimateText(tile.hours)}
                   </HumText>
                 </View>
-                <HumText type="body" color={colors.textPrimary}>
+                <HumText
+                  type="body"
+                  text={type.fact}
+                  color={colors.textPrimary}
+                >
                   {tile.assetName}
                 </HumText>
-                <HumText type="meta" color={colors.textSecondary}>
-                  {where}
-                </HumText>
+                <Tag label={where} />
                 <PmReading
                   reading={group?.reading ?? null}
                   status={
@@ -209,94 +224,70 @@ export function WeekGroupSheet({
                   noForecast={false}
                 />
 
-                <HumText
-                  type="meta"
-                  accessibilityRole="header"
-                  color={colors.textSecondary}
+                <SectionTitle
+                  title={t("mobile.week-pm.workOrders", { count })}
                   style={styles.section}
-                >
-                  {t("mobile.week-pm.workOrders", { count })}
-                </HumText>
-                {tile.orders.map((wo, i) => {
-                  const pm = tile.pms[i];
-                  const lines = pm
-                    ? weekPmSheetLines(pm, weekPmFormat, weekStart)
-                    : null;
-                  const meta = `${estimateText(wo.estimated_hours ?? 0)} · ${workOrderStatusLabels[wo.status]}`;
-                  return (
-                    <Press
-                      key={wo.id}
-                      label={spokenParts([
-                        wo.title,
-                        codeOf(wo),
-                        meta,
-                        ...(lines?.due ? [lowerFirst(lines.due)] : []),
-                        ...(lines?.onTime ? [lowerFirst(lines.onTime)] : []),
-                      ])}
-                      onPress={() => onOpenOrder(wo.id)}
-                      style={[
-                        styles.member,
-                        {
-                          backgroundColor: colors.surface,
-                          borderColor: colors.hairline,
-                        },
-                      ]}
-                    >
-                      <View style={styles.memberText}>
+                />
+                <Panel>
+                  {tile.orders.map((wo, i) => {
+                    const pm = tile.pms[i];
+                    const lines = pm
+                      ? weekPmSheetLines(pm, weekPmFormat, weekStart)
+                      : null;
+                    const hours = estimateText(wo.estimated_hours ?? 0);
+                    const status = workOrderStatusLabels[wo.status];
+                    return (
+                      <WeekRow
+                        key={wo.id}
+                        label={spokenParts([
+                          wo.title,
+                          codeOf(wo),
+                          `${hours} · ${status}`,
+                          ...(lines?.due ? [lowerFirst(lines.due)] : []),
+                          ...(lines?.onTime ? [lowerFirst(lines.onTime)] : []),
+                        ])}
+                        onPress={() => onOpenOrder(wo.id)}
+                      >
                         <HumText
                           type="body"
+                          text={type.rowTitle}
                           color={colors.textPrimary}
-                          style={styles.bold}
                         >
                           {wo.title}
                         </HumText>
-                        <HumText type="meta" mono color={colors.textSecondary}>
+                        <HumText
+                          type="meta"
+                          text={type.rowMeta}
+                          mono
+                          color={colors.textSecondary}
+                        >
                           {unbroken(codeOf(wo))}
                         </HumText>
-                        <HumText type="meta" color={colors.textSecondary}>
-                          {meta}
-                        </HumText>
-                        {lines?.due ? (
-                          <HumText type="meta" color={colors.textSecondary}>
-                            {lines.due}
-                          </HumText>
-                        ) : null}
+                        <Tag label={hours} />
+                        <StatusLine
+                          icon={workOrderStatusIcon[wo.status]}
+                          label={status}
+                          color={statusColor(colors, wo.status)}
+                          size="row"
+                        />
+                        {lines?.due ? <Tag label={lines.due} /> : null}
                         {lines?.onTime ? (
-                          <View style={styles.line}>
-                            {lines.noForecast ? (
-                              <Icon
-                                name="no-forecast"
-                                size={iconSize.small}
-                                color={colors.textSecondary}
-                              />
-                            ) : null}
-                            <HumText
-                              type="meta"
-                              color={colors.textSecondary}
-                              style={styles.fill}
-                            >
-                              {lines.onTime}
-                            </HumText>
-                          </View>
+                          <Tag
+                            icon={lines.noForecast ? "no-forecast" : undefined}
+                            label={lines.onTime}
+                          />
                         ) : null}
-                      </View>
-                      <Icon
-                        name="chevron-right"
-                        size={iconSize.compact}
-                        color={colors.textMuted}
-                      />
-                    </Press>
-                  );
-                })}
-                <HumText type="meta" color={colors.textSecondary}>
-                  {t("mobile.week-pm.separate")}
-                </HumText>
+                      </WeekRow>
+                    );
+                  })}
+                </Panel>
+                <Tag label={t("mobile.week-pm.separate")} />
               </>
             )}
           </ScrollView>
         )}
       </PinnedBarScope>
-    </View>
+    </KeyboardRoom>
   );
 }
 
@@ -313,18 +304,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: spacing.sm,
   },
+  stacked: { flexDirection: "column", gap: 0 },
   section: { marginTop: spacing.md },
-  member: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    borderWidth: 1,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    minHeight: 48,
-  },
-  memberText: { flex: 1, gap: 2 },
-  bold: { fontWeight: "600" },
-  line: { flexDirection: "row", alignItems: "flex-start", gap: spacing.unit },
   foot: { gap: spacing.sm },
 });

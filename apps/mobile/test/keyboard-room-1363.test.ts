@@ -154,7 +154,6 @@ describe("a sheet with the keyboard up", () => {
       "shell/keyboard-room.tsx",
       "sites/SiteForm.tsx",
       "work-orders/HoldSection.tsx",
-      "work-orders/WeekParts.tsx",
     ];
     const src = new URL("../src/", import.meta.url);
     const using = readdirSync(src, { recursive: true, encoding: "utf8" })
