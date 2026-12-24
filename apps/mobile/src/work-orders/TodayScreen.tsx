@@ -44,6 +44,7 @@ import {
   onSpotRowShows,
   plateActionsOf,
   plateFactsOf,
+  plateFilledOf,
   plateStateOf,
   quietLineOf,
 } from "../home/home.ts";
@@ -64,13 +65,13 @@ import {
   useShellStatus,
 } from "../shell/ui";
 import { Panel, PanelRow, StatusLine } from "./blocks";
-import { checklistCopy } from "./copy.ts";
+import { checklistCopy, workOrderCopy } from "./copy.ts";
 import {
   formatPhoneDuration,
   mayPhoneHold,
   phoneHoldReasonIcon,
 } from "./hold-model.ts";
-import { homeRowOf, syncItemOf } from "./list.ts";
+import { homeRowOf, leadNameOf, syncItemOf } from "./list.ts";
 import { MetaLine } from "./MetaLine";
 import { codeOf, metaLine, placeParts, unbroken } from "./model.ts";
 import { OnTheSpotSheet } from "./OnTheSpotSheet";
@@ -292,7 +293,12 @@ export function TodayScreen({
       ) : null}
       {underPlate?.(
         home.featured?.inProgress ?? false,
-        Boolean(featured?.start),
+        featured
+          ? plateFilledOf({
+              start: featured.start,
+              blocked: featured.readiness.kind === "blocked",
+            })
+          : false,
       )}
       {later.length > 0 ? (
         <HomeSection
@@ -847,6 +853,7 @@ function LaterRow({
   const { fontScale } = useShell();
   const { order } = row;
   const facts = rowFacts(row, data);
+  const lead = leadNameOf(order, data.schedule.people);
   const time = laterTimeOf({
     startTime: order.scheduled_start_time,
     estimatedHours: order.estimated_hours,
@@ -865,6 +872,8 @@ function LaterRow({
       ],
       false,
     ),
+    lead && workOrderCopy.leadMeta(lead),
+    order.unplanned ? t("mobile.work-orders.list.unplanned") : null,
     facts.carried,
     facts.holdText,
     facts.unmet,

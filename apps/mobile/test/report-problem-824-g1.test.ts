@@ -120,7 +120,7 @@ const fiveLines = [
 ].join("\n");
 
 /** Lines typed before the field is dragged partly under the header. */
-const typedFor: Record<number, number> = { 2.143: 6, 2.643: 5 };
+const typedFor: Record<number, number> = { 2.143: 4, 2.643: 5 };
 
 /** Opens the sheet and takes it to full, as a person does to reach the field. */
 function opened(c: (typeof cases)[number]) {
@@ -146,7 +146,9 @@ function visible(s: Scene, drawn: Drawn) {
     lower,
     bar,
     button: s.at(p.button),
-    field: s.at(p.field),
+    // Where words are typed: both the reveal and Android's own scroll bring
+    // this on screen. The box's line is around it.
+    field: s.at(p.input),
     label: s.at(p.label),
   };
 }

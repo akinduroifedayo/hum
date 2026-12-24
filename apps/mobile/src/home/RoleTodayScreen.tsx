@@ -1,6 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import { backlogCopy, siteClock, spokenText } from "@hum/session";
-import { phoneSizes, radius, spacing } from "@hum/tokens";
+import { iconSize, phoneSizes, radius, spacing } from "@hum/tokens";
 import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { TextButton } from "../auth/ui";
@@ -528,6 +528,13 @@ function MemberRow({
           pressedStyle={{ backgroundColor: colors.surfaceElevated }}
         >
           {body}
+          {platform === "ios" ? (
+            <Icon
+              name="chevron-right"
+              size={iconSize.compact}
+              color={colors.textMuted}
+            />
+          ) : null}
         </Press>
       ) : (
         <View accessible accessibilityLabel={spokenText(label)} style={look}>

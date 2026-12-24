@@ -1,0 +1,582 @@
+import assert from "node:assert/strict";
+import { describe, it, mock } from "node:test";
+import * as session from "@hum/session";
+import { humTheme } from "@hum/tokens";
+import { type Look, platforms, stage, styleOf } from "./draw-part.ts";
+import {
+  choice,
+  clash,
+  copy,
+  decision,
+  files,
+  late,
+  NOW,
+  notApplied,
+  phone,
+  settledFirst,
+  ZONE,
+} from "./inbox-1352.ts";
+import {
+  around,
+  button,
+  fieldNamed,
+  has,
+  inside,
+  isTarget,
+  looks,
+  paint,
+  pressable,
+  readable,
+  said,
+  screen,
+  set,
+  tap,
+  texts,
+  typeName,
+  words,
+  write,
+} from "./inbox-screen.ts";
+import { frame } from "./yoga-style.ts";
+
+// The Inbox and its requests to decide of #1352, drawn from their shipped
+// source: DESIGN.md "Inbox and requests to decide", Phones.
+
+mock.timers.enable({
+  apis: ["Date", "setTimeout", "setInterval"],
+  now: new Date(NOW),
+});
+
+/** One part of the Inbox on screen, and what its buttons sent. */
+function open(name: string, props: Record<string, unknown>, look: Look = {}) {
+  const calls: unknown[][] = [];
+  const note =
+    (what: string) =>
+    (...given: unknown[]) =>
+      void calls.push([what, ...given]);
+  const staged = stage("inbox/InboxTab.tsx", name, {
+    extra: phone,
+    more: files,
+    ...look,
+  });
+  const given = {
+    now: NOW,
+    deviceId: "d1",
+    timeZone: ZONE,
+    locationTree: { nodes: new Map() },
+    siteName: "North site",
+    show: (value: unknown) => String(value ?? ""),
+    onDone: note("done"),
+    onOpen: note("open"),
+    actions: {
+      settle: (_: unknown, ...rest: unknown[]) =>
+        calls.push(["settle", ...rest]),
+      undo: note("undo"),
+      discard: note("discard"),
+      resend: note("resend"),
+      openRecord: note("record"),
+      decide: (_: unknown, what: unknown) => calls.push(["decide", what]),
+      undoDecision: note("undoDecision"),
+    },
+    ...props,
+  };
+  return { calls, show: () => staged(given) };
+}
+
+const entered = "Your choice, both values and your name go in the audit trail.";
+const head = ["AST-0304", "Main pump", "[Open asset]", "Needs review"];
+const order = ["WO-0088", "Replace the belt", "[Open work order]"];
+
+describe("a clash on a phone", () => {
+  const device = [
+    "On this phone",
+    "Device",
+    "Main pump west",
+    "Marta Reyes",
+    "Made 13:12 on the device · no signal",
+    "Reached Hum 13:40",
+    "Was Pump",
+  ];
+  const server = [
+    "Already in Hum",
+    "Server",
+    "Main pump east",
+    "Ola Berg · 13:20",
+    "Was Pump",
+  ];
+
+  it("stacks the two sides, each with the button that keeps it", () => {
+    for (const platform of platforms) {
+      const { calls, show } = open(
+        "ClashSheet",
+        { item: clash() },
+        { platform },
+      );
+      assert.deepEqual(screen(show()), [
+        ...head,
+        "Name was changed in two places",
+        "Nothing changes until someone chooses.",
+        ...device,
+        "[Keep device]",
+        ...server,
+        "[Keep server]",
+        "[Neither is right? Enter corrected value]",
+        entered,
+      ]);
+      tap(button(show(), "Keep device"));
+      tap(button(show(), "Keep server"));
+      assert.deepEqual(calls, [
+        ["settle", "device"],
+        ["settle", "server"],
+      ]);
+    }
+  });
+
+  it("draws the two sides alike: neither is marked, filled or put forward", () => {
+    for (const look of looks) {
+      const drawn = open("ClashSheet", { item: clash() }, look).show();
+      const sides = [
+        ["Keep device", "Main pump west"],
+        ["Keep server", "Main pump east"],
+      ].map(([keep, value]) => {
+        const act = button(drawn, keep as string);
+        assert.equal(paint(drawn, keep as string, look.scheme), "outlined");
+        isTarget(act, look.platform);
+        assert.equal(
+          frame(act.node).height >= (look.platform === "ios" ? 50 : 48),
+          true,
+        );
+        const card = around(
+          drawn,
+          act,
+          (p) => typeName(p) === "View" && Boolean(styleOf(p).borderRadius),
+        );
+        const words22 = words(drawn, value as string);
+        assert.ok(has(card, words22), "the button is inside its own side");
+        set(words22, "22/28", "600");
+        return { card, act };
+      });
+      const [first, second] = sides.map(({ card }) => styleOf(card));
+      assert.deepEqual(first, second);
+      const [a, b] = sides.map(({ card }) => frame(card.node));
+      assert.ok(
+        a && b && a.x === b.x && a.width === b.width && b.y >= a.y + a.height,
+      );
+      const [keepA, keepB] = sides.map(({ act }) => frame(act.node));
+      assert.equal(keepA?.width, keepB?.width);
+      inside(drawn);
+    }
+  });
+
+  it("marks the parts of a code that differ in both sides alike", () => {
+    const item = clash({ field: "serial_number", client_value: "SN-5501" });
+    const drawn = open("ClashSheet", {
+      item: { ...item, now: { ...item.now, value: "SN-5510" } },
+    }).show();
+    const marked = (value: string) => {
+      const found: { text: string; style: unknown }[] = [];
+      const read = (el: unknown): void => {
+        if (Array.isArray(el)) {
+          for (const child of el) read(child);
+          return;
+        }
+        const props = (el as { props?: Record<string, unknown> } | null)?.props;
+        if (props?.style)
+          found.push({ text: String(props.children), style: props.style });
+        else if (props) read(props.children);
+      };
+      read(words(drawn, value).props.children);
+      return found;
+    };
+    const style = {
+      backgroundColor: humTheme.light.focusBg,
+      textDecorationLine: "underline",
+    };
+    assert.deepEqual(marked("SN-5501"), [{ text: "01", style }]);
+    assert.deepEqual(marked("SN-5510"), [{ text: "10", style }]);
+    assert.equal(
+      words(drawn, "SN-5501").props.accessibilityLabel,
+      session.spokenText("SN-5501"),
+    );
+  });
+
+  it("types a corrected value under the sides, with one filled button", () => {
+    const { calls, show } = open("ClashSheet", { item: clash() });
+    tap(button(show(), "Neither is right? Enter corrected value"));
+    assert.deepEqual(screen(show()).slice(-6), [
+      "[Keep server]",
+      `<Name: ${clash().now.value}>`,
+      copy.correctedHelp,
+      `[${copy.saveCorrected}]`,
+      "[Cancel]",
+      entered,
+    ]);
+    const drawn = show();
+    assert.deepEqual(
+      pressable(drawn)
+        .map((p) => String(p.props.label))
+        .filter((label) => paint(drawn, label, "light") === "filled"),
+      [copy.saveCorrected],
+    );
+    write(fieldNamed(drawn, "Name"), " ");
+    tap(button(show(), copy.saveCorrected));
+    assert.deepEqual(calls, []);
+    assert.ok(screen(show()).includes(copy.correctedProblem));
+    write(fieldNamed(show(), "Name"), "Main pump, west side");
+    assert.ok(!screen(show()).includes(copy.correctedProblem));
+    tap(button(show(), copy.saveCorrected));
+    assert.deepEqual(calls, [["settle", "corrected", "Main pump, west side"]]);
+  });
+
+  it("says what was kept, with Undo while there is time", () => {
+    const { calls, show } = open("ClashSheet", { item: clash({}, choice()) });
+    assert.deepEqual(screen(show()), [
+      ...head,
+      "Name was changed in two places",
+      "Nothing changes until someone chooses.",
+      ...device,
+      ...server,
+      copy.chosenWaiting,
+      "[Undo]",
+      entered,
+    ]);
+    tap(button(show(), "Undo"));
+    assert.equal(calls[0]?.[0], "undo");
+  });
+});
+
+describe("a change that was not applied", () => {
+  const sheet = (discardOnly: boolean, over = {}, look: Look = {}) =>
+    open("NotAppliedSheet", { item: notApplied(over), discardOnly }, look);
+
+  it("gives the reason first, then what was entered as plain text", () => {
+    for (const platform of platforms)
+      for (const discardOnly of [false, true])
+        assert.deepEqual(screen(sheet(discardOnly, {}, { platform }).show()), [
+          ...head,
+          "Your change to name wasn’t applied",
+          "Hum couldn’t save this asset change as it was entered.",
+          "What you entered",
+          "Name, Main pump, north side",
+          "Drop your change. Hum keeps what it has.",
+          "[Discard]",
+          "Only you see this item. Your choice and the reason go in the audit trail.",
+        ]);
+  });
+
+  it("ends the change with an outlined button in red words", () => {
+    for (const look of looks) {
+      const { calls, show } = sheet(false, {}, look);
+      const drawn = show();
+      assert.equal(paint(drawn, "Discard", look.scheme), "outlined, red words");
+      isTarget(button(drawn, "Discard"), look.platform);
+      inside(drawn);
+      tap(button(drawn, "Discard"));
+      assert.deepEqual(calls, [["discard", "r1"], ["done"]]);
+    }
+  });
+
+  it("corrects a value and sends it again, with one filled button", () => {
+    const { calls, show } = sheet(false, { reason: "invalid" });
+    assert.equal(paint(show(), copy.correctAndResend, "light"), "filled");
+    tap(button(show(), copy.correctAndResend));
+    assert.deepEqual(screen(show()).slice(-5), [
+      "Name, Main pump, north side",
+      "<Name: Main pump, north side>",
+      `[${copy.resend}]`,
+      "[Cancel]",
+      copy.notAppliedFooter,
+    ]);
+    write(fieldNamed(show(), "Name"), "");
+    tap(button(show(), copy.resend));
+    assert.deepEqual(calls, []);
+    assert.ok(screen(show()).includes(copy.correctedProblem));
+    write(fieldNamed(show(), "Name"), "Main pump N");
+    tap(button(show(), copy.resend));
+    assert.deepEqual(calls, [
+      ["resend", "r1", { name: "Main pump N" }],
+      ["done"],
+    ]);
+  });
+});
+
+describe("a choice someone else settled first", () => {
+  it("says what was kept, by whom and when, then what was not applied", () => {
+    for (const platform of platforms) {
+      const { calls, show } = open(
+        "SettledFirstSheet",
+        { item: settledFirst() },
+        { platform },
+      );
+      assert.deepEqual(screen(show()), [
+        ...head.slice(0, 3),
+        "Settled first by someone else",
+        "Ola Berg settled this first",
+        screen(show())[5],
+        "Kept",
+        "Server",
+        "Main pump east",
+        "Ola Berg · web · 14:00",
+        "Not applied",
+        "Keep device",
+        "Main pump west",
+        "Made 13:10 · no signal",
+        "[Edit name]",
+        "[OK]",
+        copy.settledFirstFooter,
+      ]);
+      assert.equal(paint(show(), "Edit name", "light"), "outlined");
+      assert.equal(paint(show(), "OK", "light"), "filled");
+      tap(button(show(), "OK"));
+      assert.deepEqual(calls, [["discard", "r1"], ["done"]]);
+    }
+  });
+});
+
+describe("a late entry", () => {
+  const top = [
+    ...order,
+    "Late entry",
+    "Marta Reyes edited a Closed work order",
+  ];
+  const facts = [
+    "Title",
+    "Was",
+    "Replace the belt",
+    "Now",
+    "Replace the belt and pulley",
+    "Why it’s late",
+    "Recorded offline",
+    "11:30",
+    "Closed",
+    "12:00",
+    "Received by Hum",
+    "12:20",
+  ];
+  const sheet = (props: Record<string, unknown> = {}, look: Look = {}) =>
+    open("LateSheet", { item: late(), reviewer: true, ...props }, look);
+
+  it("keeps its order: the entry, was and now, why, then the two choices", () => {
+    for (const platform of platforms) {
+      const got = screen(sheet({}, { platform }).show());
+      assert.deepEqual(got.slice(0, 4), top.slice(0, 4));
+      assert.deepEqual(got.slice(6, 6 + facts.length), facts);
+      assert.deepEqual(
+        got.filter((line) => line.startsWith("[")),
+        ["[Open work order]", "[Accept & reopen]", "[Reject with reason]"],
+      );
+    }
+  });
+
+  it("rejects with outlined buttons in red words, never a red fill", () => {
+    for (const look of looks) {
+      const { calls, show } = sheet({}, look);
+      assert.equal(paint(show(), "Accept & reopen", look.scheme), "filled");
+      assert.equal(
+        paint(show(), "Reject with reason", look.scheme),
+        "outlined, red words",
+      );
+      tap(button(show(), "Reject with reason"));
+      const drawn = show();
+      assert.equal(
+        paint(drawn, copy.rejectEntry, look.scheme),
+        "outlined, red words",
+      );
+      for (const part of pressable(drawn)) {
+        isTarget(part, look.platform);
+        assert.notEqual(
+          styleOf(part).backgroundColor,
+          humTheme[look.scheme].redline,
+        );
+      }
+      inside(drawn);
+      const label = session.spokenText(copy.rejectReason("Marta Reyes"));
+      tap(button(drawn, copy.rejectEntry));
+      assert.deepEqual(calls, []);
+      assert.ok(screen(show()).includes(copy.rejectProblem));
+      write(fieldNamed(show(), label), "The order was closed");
+      assert.ok(!screen(show()).includes(copy.rejectProblem));
+      tap(button(show(), copy.rejectEntry));
+      assert.deepEqual(calls, [
+        ["decide", { kind: "reject", reason: "The order was closed" }],
+        ["done"],
+      ]);
+    }
+  });
+
+  it("counts the reason only near its limit", () => {
+    const { show } = sheet();
+    tap(button(show(), "Reject with reason"));
+    const label = session.spokenText(copy.rejectReason("Marta Reyes"));
+    const counted = () =>
+      screen(show()).some((line) => /^\d+ \/ 500$/.test(line));
+    write(fieldNamed(show(), label), "a".repeat(449));
+    assert.equal(counted(), false);
+    write(fieldNamed(show(), label), "a".repeat(450));
+    assert.equal(counted(), true, screen(show()).join(" | "));
+  });
+
+  it("shows the decision with Undo in place of the two choices", () => {
+    const { calls, show } = sheet({ item: late({}, { decision: decision() }) });
+    assert.deepEqual(
+      screen(show()).filter((line) => line.startsWith("[")),
+      ["[Open work order]", "[Undo]"],
+    );
+    assert.ok(
+      screen(show()).includes("Accepted · applies as Marta Reyes’s change"),
+    );
+    tap(button(show(), "Undo"));
+    assert.equal(calls[0]?.[0], "undoDecision");
+  });
+
+  it("only tells the person who sent it how far it got", () => {
+    const sent = screen(sheet({ reviewer: false }).show());
+    assert.deepEqual(
+      sent.filter((line) => line.startsWith("[")),
+      ["[Open work order]"],
+    );
+    assert.ok(sent.includes(copy.waitingForReview));
+    const settled = screen(
+      sheet({
+        reviewer: false,
+        item: late({
+          status: "resolved",
+          resolution: "rejected",
+          resolved_name: "Ola Berg",
+          resolved_at: "2026-12-02T20:00:00.000Z",
+          reject_reason: "The order was closed",
+        }),
+      }).show(),
+    );
+    assert.deepEqual(settled.slice(0, 3), [
+      "Rejected",
+      "Ola Berg · 14:00",
+      "“The order was closed”",
+    ]);
+    assert.equal(settled.at(-1), copy.sentFinalFooter);
+  });
+});
+
+describe("the rows of the Inbox", () => {
+  const rows = (look: Look = {}) => ({
+    clash: open("InboxRow", { item: clash() }, look),
+    late: open("LateRow", { item: late(), reviewer: true }, look),
+    decided: open(
+      "DecidedRow",
+      { item: late({}, { decision: decision() }), decision: decision() },
+      look,
+    ),
+  });
+
+  it("read the code, name, what and state aloud as one row", () => {
+    for (const platform of platforms) {
+      const { clash, late, decided } = rows({ platform });
+      assert.deepEqual(screen(clash.show()), [
+        "[AST-0304, Main pump, Name · Marta Reyes vs Ola Berg · 13:40, Needs review]",
+      ]);
+      assert.deepEqual(screen(late.show()), [
+        "[WO-0088, Replace the belt, Title · edit to a Closed work order, Marta Reyes · 12:20, Late entry]",
+      ]);
+      assert.deepEqual(screen(decided.show()), [
+        "WO-0088",
+        "Replace the belt",
+        "Accepted · applies as Marta Reyes’s change",
+        copy.decisionSends,
+        "[Undo]",
+      ]);
+    }
+  });
+
+  it("show the kind as an icon on the row, and the state as an icon and words", () => {
+    for (const look of looks) {
+      const colors = humTheme[look.scheme];
+      for (const [row, state] of [
+        [rows(look).clash, "Needs review"],
+        [rows(look).late, "Late entry"],
+      ] as const) {
+        const drawn = row.show();
+        const ink = words(drawn, state).props.color;
+        assert.equal(
+          ink,
+          state === "Late entry" ? colors.amberText : colors.redlineText,
+        );
+        readable(ink, [colors.surface]);
+        const filled = drawn.parts.filter((p) => {
+          const { backgroundColor } = styleOf(p);
+          return (
+            backgroundColor &&
+            backgroundColor !== colors.surface &&
+            !texts(drawn).some(
+              (text) => /^(AST|WO)-/.test(said(text)) && has(p, text),
+            )
+          );
+        });
+        assert.deepEqual(
+          filled.map((p) => styleOf(p)),
+          [],
+        );
+        isTarget(pressable(drawn)[0] as never, look.platform);
+        inside(drawn);
+      }
+    }
+  });
+});
+
+describe("a refused document note", () => {
+  const note = {
+    noteId: "n1",
+    note: "Check the seal",
+    versionNumber: 3,
+    refusal: { reason: "The document changed" },
+  };
+
+  it("keeps the words in the box, locked while it is sent", async () => {
+    let done = () => {};
+    const sent: unknown[] = [];
+    const { show } = open(
+      "NoteReview",
+      { item: note, discardOnly: false },
+      {
+        extra: {
+          ...phone,
+          replaceRefusedDocumentNote: (...given: unknown[]) => {
+            sent.push(...given);
+            return new Promise<void>((resolve) => {
+              done = resolve;
+            });
+          },
+        },
+      },
+    );
+    const field = "<Needs update, Version 3: Check the seal>";
+    assert.deepEqual(screen(show()), [
+      "The document changed",
+      field,
+      "[Edit and try again]",
+      "[Discard]",
+    ]);
+    assert.equal(paint(show(), "Discard", "light"), "outlined, red words");
+    assert.equal(paint(show(), "Edit and try again", "light"), "outlined");
+    tap(button(show(), "Edit and try again"));
+    assert.deepEqual(screen(show()), [
+      "The document changed",
+      field.replace(">", ", locked>"),
+      "[Edit and try again, off]",
+      "[Discard, off]",
+    ]);
+    assert.deepEqual(sent, ["n1", "Check the seal", "new-1"]);
+    done();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.ok(screen(show()).includes(field));
+  });
+
+  it("is plain words for a person who can only discard it", () => {
+    assert.deepEqual(
+      screen(open("NoteReview", { item: note, discardOnly: true }).show()),
+      [
+        "The document changed",
+        "Needs update, Version 3, Check the seal",
+        "[Discard]",
+      ],
+    );
+  });
+});

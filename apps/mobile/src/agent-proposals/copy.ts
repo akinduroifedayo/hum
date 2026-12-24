@@ -78,6 +78,23 @@ export const decisionCopy = {
   open: (code: string) =>
     t("mobile.agent-proposals.copy.decision.open", { code }),
   undo: t("mobile.agent-proposals.copy.decision.undo"),
+  newWorkOrder: t("mobile.agent-proposals.copy.decision.newWorkOrder"),
+  newAsset: t("mobile.agent-proposals.copy.decision.newAsset"),
+  newLocation: t("mobile.agent-proposals.copy.decision.newLocation"),
+  /** Said once the proposal has left the screen, so each names it. */
+  lateNotSaved: (name: string, agent: string) =>
+    t("mobile.agent-proposals.copy.decision.lateNotSaved", { name, agent }),
+  lateGone: (name: string, agent: string) =>
+    t("mobile.agent-proposals.copy.decision.lateGone", { name, agent }),
+  lateUnsure: (name: string, agent: string) =>
+    t("mobile.agent-proposals.copy.decision.lateUnsure", { name, agent }),
+  roleRefused: t("mobile.agent-proposals.copy.decision.roleRefused"),
+  undoRefused: (name: string, agent: string) =>
+    t("mobile.agent-proposals.copy.decision.undoRefused", { name, agent }),
+  undoTooLate: (name: string, agent: string) =>
+    t("mobile.agent-proposals.copy.decision.undoTooLate", { name, agent }),
+  undoUnsure: (name: string, agent: string) =>
+    t("mobile.agent-proposals.copy.decision.undoUnsure", { name, agent }),
 };
 
 export const rejectCopy = {

@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import { t } from "@hum/i18n/mobile";
 import { filterRequests, type Session, type SiteRequest } from "@hum/session";
 import { type RoleTodayInput, roleTodayOf } from "../src/home/role-today.ts";
+import { recordPill, stateTag } from "../src/locations/view.ts";
 import * as primitives from "../src/primitives.ts";
 import {
   type ChosenRequestFilter,
@@ -181,8 +182,8 @@ function listScreen(
       requestLabels: () => ({}),
       requestPlace: () => null,
       placeOf: () => null,
-      stateTag: () => ({}),
-      recordPill: () => ({ label: "Synced" }),
+      stateTag,
+      recordPill,
       RowPill: () => h("View"),
       ScreenBar: () => h("View"),
       ScrollView: ({ children }: { children: unknown }) =>

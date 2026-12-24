@@ -294,6 +294,11 @@ describe("PM page: meter-only", () => {
     assert.equal(open?.[1], "WO-1240");
     assert.match(String(open?.[2]), /14,520 hr/);
     assert.match(String(open?.[2]), /14,470–14,570 hr/);
+    // Read out in the order it is shown: the code, then what is under it.
+    const fact = named(drawn, "PmFact").find(
+      (r) => r.label === pmCopy.openWorkOrder,
+    );
+    assert.equal(fact?.spoken, `Open work order, WO-1240, ${open?.[2]}`);
     const skip = named(drawn, "SecondaryAction").find(
       (a) => a.label === pmCopy.skip,
     );
@@ -1225,6 +1230,16 @@ describe("the asset's page: PM rows (#1057)", () => {
       ).line,
       "Every 90 days or 500 hr · Next due 12 Feb 2027, or 14,520 hr · No forecast · No readings yet",
     );
+  });
+
+  it("keeps a long line whole at any text size", () => {
+    const line = last(
+      mount(world, "pms/PmFacts.tsx", "RowNote", extra).show(() => ({
+        text: "Every 90 days or 500 hr · Next due 14,520 hr · about 29 Dec",
+      })),
+    ).parts.filter((p) => p.type === "HumText");
+    assert.equal(line.length, 1);
+    assert.equal(line[0]?.props.lines, undefined);
   });
 
   it("forecasts from the asset's site day after UTC midnight", () => {

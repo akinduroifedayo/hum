@@ -461,7 +461,7 @@ function FlagList({
       <View key={flag.id}>
         <ListRow
           title={flag.name}
-          titleLines={2}
+          titleLines="wrap"
           under={
             <HumText
               type="body"
@@ -846,7 +846,7 @@ function Choice<T extends string | null>({
       <ChoiceField
         label={label}
         value={chosen?.label ?? ""}
-        help={[chosen?.sub, help].filter(Boolean).join(" · ") || undefined}
+        help={[chosen?.sub, help].filter(Boolean).join("\n") || undefined}
         onPress={() => {
           onInspect?.();
           Keyboard.dismiss();

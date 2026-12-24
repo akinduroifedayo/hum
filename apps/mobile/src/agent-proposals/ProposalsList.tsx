@@ -1,12 +1,11 @@
-import { radius, spacing } from "@hum/tokens";
+import { spacing } from "@hum/tokens";
 import { StyleSheet, View } from "react-native";
 import { AgentMark } from "../agents/ui";
 import { Section, Tag } from "../asset-types/ui";
-import { Icon } from "../shell/icons";
-import { screenMargin } from "../shell/layout.ts";
 import { EmptyState } from "../shell/parts";
 import { LoadFailedNote, SkeletonBars } from "../shell/states";
-import { HumText, LargeTitle, Press, RecordTag, useShell } from "../shell/ui";
+import { HumText, LargeTitle, RecordTag, useShell } from "../shell/ui";
+import { ListRow } from "../work-orders/blocks";
 import { queueCopy } from "./copy.ts";
 import {
   type QueueRowView,
@@ -17,9 +16,9 @@ import {
 import type { AgentProposals } from "./useAgentProposals";
 
 /**
- * The pushed `Agent proposals` list (DESIGN *Outside agents › Phones*): iOS
- * a large title over an inset group, Android outlined cards under the M3 top
- * app bar, which names the list. Rows carry no dot.
+ * The pushed `Agent proposals` list (DESIGN *Outside agents › Phones*): one
+ * card of rows under iOS's large title or Android's top app bar, which names
+ * the list. Rows carry no dot.
  */
 export function ProposalsList({
   proposals,
@@ -30,7 +29,7 @@ export function ProposalsList({
   siteName: string;
   onOpen: (target: QueueTarget) => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, type } = useShell();
   const ios = platform === "ios";
   const { state } = proposals;
   const now = Date.now();
@@ -38,9 +37,9 @@ export function ProposalsList({
   const loaded = state.rows !== null;
   return (
     <View style={styles.page}>
-      <View style={[styles.head, !ios && { paddingHorizontal: screenMargin }]}>
+      <View style={styles.head}>
         {ios ? <LargeTitle text={queueCopy.title} kind="root" /> : null}
-        <HumText type="body" color={colors.textSecondary}>
+        <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
           {queueCopy.sub(siteName)}
         </HumText>
       </View>
@@ -61,8 +60,8 @@ export function ProposalsList({
           body={queueCopy.emptyBody}
           action={null}
         />
-      ) : ios ? (
-        <Section>
+      ) : (
+        <Section flush>
           {rows.map((row) => (
             <QueueRow
               key={row.id}
@@ -71,64 +70,39 @@ export function ProposalsList({
             />
           ))}
         </Section>
-      ) : (
-        <View style={[styles.cards, { paddingHorizontal: screenMargin }]}>
-          {rows.map((row) => (
-            <View
-              key={row.id}
-              style={[styles.card, { borderColor: colors.hairlineStrong }]}
-            >
-              <QueueRow row={row} onOpen={() => onOpen(row.target)} />
-            </View>
-          ))}
-        </View>
       )}
     </View>
   );
 }
 
 function QueueRow({ row, onOpen }: { row: QueueRowView; onOpen: () => void }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   return (
-    <Press label={row.label} onPress={onOpen} style={styles.row}>
-      <AgentMark />
-      <View style={styles.fill}>
-        <View style={styles.chipLine}>
-          {row.code ? (
-            <RecordTag code={row.code} />
-          ) : (
-            <Tag label={queueCopy.newChip} />
-          )}
-        </View>
-        <HumText type="body" color={colors.textPrimary} style={styles.strong}>
-          {row.title}
-        </HumText>
-        <HumText type="meta" color={colors.textSecondary}>
-          {row.what}
-        </HumText>
-        <HumText type="meta" color={colors.textSecondary}>
-          {row.meta}
-        </HumText>
-      </View>
-      <Icon name="chevron-right" size={14} color={colors.textMuted} />
-    </Press>
+    <ListRow
+      leading={<AgentMark />}
+      title={row.title}
+      titleLines={2}
+      under={
+        row.code ? (
+          <RecordTag code={row.code} />
+        ) : (
+          <Tag label={queueCopy.newChip} />
+        )
+      }
+      label={row.label}
+      onPress={onOpen}
+    >
+      <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+        {row.what}
+      </HumText>
+      <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+        {row.meta}
+      </HumText>
+    </ListRow>
   );
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  strong: { fontWeight: "600" },
   page: { gap: spacing.lg },
   head: { gap: spacing.sm },
-  cards: { gap: spacing.sm },
-  card: { borderWidth: 1, borderRadius: radius.action, overflow: "hidden" },
-  row: {
-    minHeight: 44,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-  },
-  chipLine: { flexDirection: "row", marginBottom: spacing.unit },
 });

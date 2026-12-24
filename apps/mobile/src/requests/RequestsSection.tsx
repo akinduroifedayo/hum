@@ -16,9 +16,14 @@ import {
   workTypeLabels,
   workTypes,
 } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
-import { type ReactNode, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { iconSize, phoneSizes, radius, spacing } from "@hum/tokens";
+import { type ReactNode, type Ref, useRef, useState } from "react";
+import {
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  View,
+} from "react-native";
 import { triageCopy } from "../agent-proposals/copy.ts";
 import { InfoRow, Section } from "../asset-types/ui";
 import { AssetPicture } from "../assets/picture";
@@ -33,10 +38,15 @@ import { newDeviceId } from "../auth/device-id.ts";
 import { TextButton } from "../auth/ui";
 import { RowPill } from "../locations/LocationRow";
 import { stateTag } from "../locations/view.ts";
+import { choiceLook } from "../primitives.ts";
 import { ActionButton } from "../shell/action-button";
+import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
-import { screenMargin } from "../shell/layout.ts";
-import { HumText, Press, useShell } from "../shell/ui";
+import { largeTextScale, screenMargin } from "../shell/layout.ts";
+import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
+import { HumText, LargeTitle, Press, useShell } from "../shell/ui";
+import { ListRow, Panel, PanelRow } from "../work-orders/blocks";
+import { PlaceRow } from "../work-orders/RecordTop";
 import { StepInput } from "../work-orders/step-blocks";
 import { Choice, UrgencyList } from "../work-orders/WorkOrdersScreen";
 import { AiMark } from "./AiMark";
@@ -126,7 +136,7 @@ function RequestRowView({
   proposal: boolean;
   onOpen: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, type } = useShell();
   const { request, queued } = row;
   const open = mergeChoices(requests.orders, request).find(
     (w) => request.asset_id !== null && w.asset_id === request.asset_id,
@@ -154,10 +164,18 @@ function RequestRowView({
     ? { ...stateTag(queuedState(queued.state)), reason: null }
     : null;
   const picture = requests.pictureOf?.(request) ?? null;
+  const place = requests.placeOf(request);
   return (
-    <Press
+    <ListRow
+      leading={
+        picture ? <AssetPicture {...picture} slot="row" lane /> : undefined
+      }
+      title={request.description}
+      titleLines={2}
+      under={place}
+      state={pill ? <RowPill pill={pill} /> : undefined}
       label={[
-        requests.placeOf(request),
+        place,
         request.description,
         meta,
         proposal ? triageCopy.waiting : null,
@@ -168,50 +186,47 @@ function RequestRowView({
         .filter(Boolean)
         .join(", ")}
       onPress={onOpen}
-      style={[
-        styles.row,
-        { paddingHorizontal: platform === "ios" ? spacing.lg : screenMargin },
-      ]}
     >
-      {picture ? <AssetPicture {...picture} slot="row" /> : null}
-      <View style={styles.fill}>
-        <HumText type="meta" mono color={colors.textMuted}>
-          {requests.placeOf(request)}
-        </HumText>
-        <HumText
-          type="body-large"
-          color={colors.textPrimary}
-          lines={{ normal: 2, large: "wrap" }}
-        >
-          {request.description}
-        </HumText>
-        <HumText type="meta" color={colors.textSecondary}>
-          {meta}
-        </HumText>
-        {proposal ? (
-          <View style={styles.waiting}>
-            <Icon name="source-agent" size={12} color={colors.textSecondary} />
-            <HumText type="meta" color={colors.textSecondary}>
-              {triageCopy.waiting}
-            </HumText>
-          </View>
-        ) : null}
-        {urgency || likely ? (
-          <HumText type="meta" color={colors.focus}>
-            {[urgency, likely].filter(Boolean).join(" · ")}
+      <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+        {meta}
+      </HumText>
+      {proposal ? (
+        <View style={styles.waiting}>
+          <Icon
+            name="source-agent"
+            size={iconSize.compact}
+            color={colors.textSecondary}
+          />
+          <HumText
+            type="body"
+            text={type.rowMeta}
+            color={colors.textSecondary}
+            style={styles.shrink}
+          >
+            {triageCopy.waiting}
           </HumText>
-        ) : null}
-      </View>
-      {pill ? (
-        <RowPill pill={pill} />
-      ) : (
-        <Icon name="chevron-right" size={16} color={colors.textMuted} />
-      )}
-    </Press>
+        </View>
+      ) : null}
+      {urgency || likely ? (
+        // The first of them says it is Hum's, in the row's one coloured word.
+        <HumText type="body" text={type.rowMeta} color={colors.focus}>
+          {urgency ?? likely}
+          {urgency && likely ? (
+            <HumText
+              type="body"
+              text={type.rowMeta}
+              color={colors.textSecondary}
+            >
+              {` · ${likely}`}
+            </HumText>
+          ) : null}
+        </HumText>
+      ) : null}
+    </ListRow>
   );
 }
 
-type Panel = "approve" | "merge" | "reject" | null;
+type Decision = "approve" | "merge" | "reject" | null;
 
 export function RequestSheet({
   row,
@@ -229,7 +244,7 @@ export function RequestSheet({
   onDone: () => void;
   onOpenOrder: (order: TriageOrder) => void;
 }) {
-  const { colors } = useShell();
+  const { colors, type, platform, reduceMotion } = useShell();
   const { request, queued } = row;
   const [showActivity, setShowActivity] = useState(false);
   const activity = useRecordActivity(
@@ -237,7 +252,7 @@ export function RequestSheet({
     "request",
     request.id,
   );
-  const [panel, setPanel] = useState<Panel>(null);
+  const [panel, setPanel] = useState<Decision>(null);
   const [title, setTitle] = useState(() =>
     titleFromRequest(request.description),
   );
@@ -265,6 +280,11 @@ export function RequestSheet({
           (r) => !r.queued && r.request.id === suggestion?.related_request_id,
         )?.request
       : null;
+  const alsoMerge = related
+    ? words.alsoMerge(
+        timeText(related.created_at, new Date(now), requests.timeZone),
+      )
+    : null;
 
   const titleError = (() => {
     const p = tried ? titleProblem(title) : null;
@@ -298,14 +318,30 @@ export function RequestSheet({
     });
     onDone();
   };
-  const open = (next: Panel) => {
+  // The bar opens its fields at the end of the page, so the page goes to them.
+  const scroll = useRef<ScrollViewInstance | null>(null);
+  const fieldsTop = useRef(0);
+  const opening = useRef(false);
+  const toFields = () =>
+    scroll.current?.scrollTo({
+      y: Math.max(0, fieldsTop.current - spacing.lg),
+      animated: !reduceMotion,
+    });
+  const open = (next: Decision) => {
     setTried(false);
     setPanel(next);
+    opening.current = next !== null;
+  };
+  /** Decides, or goes back to what is still missing. */
+  const send = (decision: TriageDecision | null) => {
+    setTried(true);
+    if (decision) decide(decision);
+    else toFields();
   };
 
   if (showActivity)
     return (
-      <View style={styles.sheet}>
+      <Page bar={null}>
         <TextButton
           align="stretch"
           label={t("mobile.comments.details")}
@@ -317,25 +353,105 @@ export function RequestSheet({
           access={requests.audit ?? null}
           name={requests.placeOf(request)}
         />
-      </View>
+      </Page>
     );
 
-  const picture = requests.pictureOf?.(request) ?? null;
+  const cancel = (
+    <TextButton
+      label={words.cancel}
+      tone="neutral"
+      onPress={() => open(null)}
+    />
+  );
+  const bar = queued ? null : (
+    <PinnedActionBar>
+      {panel === null ? (
+        <>
+          <ActionButton label={words.approve} onPress={() => open("approve")} />
+          <View style={styles.others}>
+            <ActionButton
+              label={words.merge}
+              tone="secondary"
+              onPress={() => open("merge")}
+              style={styles.other}
+            />
+            <ActionButton
+              label={words.reject}
+              tone="danger"
+              onPress={() => open("reject")}
+              style={styles.other}
+            />
+          </View>
+        </>
+      ) : panel === "approve" ? (
+        <>
+          <ActionButton
+            label={words.approveAndCreate}
+            onPress={() =>
+              send(
+                titleProblem(title) || !urgency
+                  ? null
+                  : {
+                      kind: "approve",
+                      work_order_id: workOrderId,
+                      title,
+                      work_type: workType,
+                      urgency,
+                    },
+              )
+            }
+          />
+          {cancel}
+        </>
+      ) : panel === "merge" ? (
+        <>
+          <ActionButton
+            label={
+              picked
+                ? words.mergeInto(
+                    codeOf(picked),
+                    includeRelated && related ? 2 : 1,
+                  )
+                : words.pickTarget
+            }
+            disabled={choices.length === 0}
+            onPress={() =>
+              send(
+                picked
+                  ? {
+                      kind: "merge",
+                      work_order_id: picked.id,
+                      ...(includeRelated && related
+                        ? { related_request_id: related.id }
+                        : {}),
+                    }
+                  : null,
+              )
+            }
+          />
+          {cancel}
+        </>
+      ) : (
+        <>
+          <ActionButton
+            label={words.rejectRequest}
+            tone="danger"
+            onPress={() =>
+              send(
+                triageReasonProblem(reason) ? null : { kind: "reject", reason },
+              )
+            }
+          />
+          {cancel}
+        </>
+      )}
+    </PinnedActionBar>
+  );
   return (
-    <View style={styles.sheet}>
+    <Page bar={bar} scroll={scroll}>
       <View style={styles.heading}>
-        {picture ? <AssetPicture {...picture} slot="work" openable /> : null}
-        <HumText type="meta" mono color={colors.textMuted}>
-          {requests.placeOf(request)}
-        </HumText>
-        <HumText
-          type="title-section"
-          color={colors.textPrimary}
-          accessibilityRole="header"
-        >
-          {request.description}
-        </HumText>
-        <HumText type="body" color={colors.textSecondary}>
+        <RequestTitle text={request.description} />
+        <HumText type="body" text={type.status} color={colors.textSecondary}>
           {[
             words.sent(
               timeText(request.created_at, new Date(now), requests.timeZone),
@@ -354,13 +470,14 @@ export function RequestSheet({
             online={!!requests.online}
           />
         ) : request.photos.length > 0 ? (
-          <HumText type="meta" color={colors.textMuted}>
+          <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
             {requests.content
               ? t("mobile.requests.evidence.waiting")
               : words.photoNote}
           </HumText>
         ) : null}
       </View>
+      <About request={request} requests={requests} />
       {queued ? null : agent}
 
       {activity.thread ? (
@@ -372,41 +489,48 @@ export function RequestSheet({
       ) : null}
 
       {!queued && (suggestion?.urgency || match) ? (
-        <View style={[styles.suggestion, { borderColor: colors.hairline }]}>
-          <HumText
-            type="title-section"
-            color={colors.textPrimary}
-            accessibilityRole="header"
-          >
-            {words.suggestion}
-          </HumText>
-          <HumText type="meta" color={colors.textSecondary}>
-            {words.suggestionHelp}
-          </HumText>
-          {suggestion?.urgency ? (
-            <>
-              <AiMark value={urgencyLabels[suggestion.urgency.value]} />
-              <HumText type="body" color={colors.textSecondary}>
-                {suggestion.urgency.reason}
-              </HumText>
-              <HumText type="meta" color={colors.textMuted}>
-                {words.sources(requests.placeOf(request))}
-              </HumText>
-            </>
-          ) : null}
+        <Section title={words.suggestion} flush>
+          <View style={styles.suggestion}>
+            <HumText
+              type="body"
+              text={type.rowMeta}
+              color={colors.textSecondary}
+            >
+              {words.suggestionHelp}
+            </HumText>
+            {suggestion?.urgency ? (
+              <>
+                <AiMark value={urgencyLabels[suggestion.urgency.value]} />
+                <HumText type="body" color={colors.textPrimary}>
+                  {suggestion.urgency.reason}
+                </HumText>
+                <HumText
+                  type="body"
+                  text={type.rowMeta}
+                  color={colors.textSecondary}
+                >
+                  {words.sources(requests.placeOf(request))}
+                </HumText>
+              </>
+            ) : null}
+          </View>
           {match && suggestion?.duplicate ? (
-            <>
+            <View>
               <InfoRow
                 label={`${codeOf(match)} · ${match.title}`}
                 detail={words.humsMatch}
                 onPress={() => onOpenOrder(match)}
               />
-              <HumText type="body" color={colors.textSecondary}>
+              <HumText
+                type="body"
+                color={colors.textPrimary}
+                style={styles.matchReason}
+              >
                 {suggestion.duplicate.reason}
               </HumText>
-            </>
+            </View>
           ) : null}
-        </View>
+        </Section>
       ) : null}
       {queued ? (
         <View style={styles.stack}>
@@ -428,247 +552,308 @@ export function RequestSheet({
           ) : null}
         </View>
       ) : panel === null ? (
-        <View style={styles.stack}>
-          <ActionButton label={words.approve} onPress={() => open("approve")} />
-          <TextButton
-            align="stretch"
-            label={words.merge}
-            onPress={() => open("merge")}
-          />
-          <TextButton
-            align="stretch"
-            label={words.reject}
-            onPress={() => open("reject")}
-          />
-          <HumText type="meta" color={colors.textMuted}>
-            {words.offlineNote}
-          </HumText>
-        </View>
-      ) : panel === "approve" ? (
-        <View style={styles.stack}>
-          <StepInput
-            label={words.title}
-            help={words.titleHelp}
-            error={titleError}
-            value={title}
-            onChange={setTitle}
-          />
-          <Choice
-            label={words.workType}
-            value={workType}
-            options={workTypes.map((t) => ({
-              value: t,
-              label: workTypeLabels[t],
-            }))}
-            onChange={setWorkType}
-          />
-          <UrgencyList
-            value={urgency}
-            error={tried && !urgency ? words.urgencyRequired : null}
-            onChange={setUrgency}
-          />
-          {preview && urgency ? (
-            <HumText type="body" color={colors.textPrimary}>
-              {words.priorityLine(
-                preview.priority,
-                preview.level,
-                urgencyLabels[urgency],
-              )}
-            </HumText>
-          ) : null}
-          <HumText type="meta" color={colors.textMuted}>
-            {words.startsApproved}
-          </HumText>
-          <ActionButton
-            label={words.approveAndCreate}
-            onPress={() => {
-              setTried(true);
-              if (titleProblem(title) || !urgency) return;
-              decide({
-                kind: "approve",
-                work_order_id: workOrderId,
-                title,
-                work_type: workType,
-                urgency,
-              });
-            }}
-          />
-          <TextButton
-            align="stretch"
-            label={words.cancel}
-            onPress={() => open(null)}
-          />
-        </View>
-      ) : panel === "merge" ? (
-        <View style={styles.stack}>
-          {choices.length === 0 ? (
-            <HumText type="body" color={colors.textSecondary}>
-              {words.noOpenWork}
-            </HumText>
-          ) : (
-            <Section title={words.merge}>
-              {choices.map((w) => (
-                <InfoRow
-                  key={w.id}
-                  label={`${codeOf(w)} · ${w.title}`}
-                  detail={[
-                    workOrderStatusLabels[w.status],
-                    t("mobile.requests.RequestsSection.RequestSheet.detail", {
-                      priority: w.priority,
-                    }),
-                    w.id === match?.id ? words.humsMatch : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                  trailing={
-                    w.id === target ? (
-                      <Icon name="check" size={16} color={colors.textPrimary} />
-                    ) : undefined
-                  }
-                  onPress={() => setTarget(w.id)}
-                />
-              ))}
-            </Section>
-          )}
-          {tried && !target ? (
-            <HumText type="body" color={colors.redlineText}>
-              {words.pickTarget}
-            </HumText>
-          ) : null}
-          {picked ? (
-            <HumText type="body" color={colors.textSecondary}>
-              {words.mergeNote(codeOf(picked), picked.priority)}
-            </HumText>
-          ) : null}
-          {related ? (
-            <Press
-              label={words.alsoMerge(
-                timeText(related.created_at, new Date(now), requests.timeZone),
-              )}
-              onPress={() => setIncludeRelated((value) => !value)}
-              role="checkbox"
-              state={{ checked: includeRelated }}
-              style={styles.related}
-            >
-              <HumText type="body" color={colors.textPrimary}>
-                {words.alsoMerge(
-                  timeText(
-                    related.created_at,
-                    new Date(now),
-                    requests.timeZone,
-                  ),
-                )}
-              </HumText>
-              {includeRelated ? (
-                <Icon name="check" size={16} color={colors.textPrimary} />
-              ) : null}
-            </Press>
-          ) : null}
-          <ActionButton
-            label={
-              picked
-                ? words.mergeInto(
-                    codeOf(picked),
-                    includeRelated && related ? 2 : 1,
-                  )
-                : words.pickTarget
-            }
-            disabled={choices.length === 0}
-            onPress={() => {
-              setTried(true);
-              if (!picked) return;
-              decide({
-                kind: "merge",
-                work_order_id: picked.id,
-                ...(includeRelated && related
-                  ? { related_request_id: related.id }
-                  : {}),
-              });
-            }}
-          />
-          <TextButton
-            align="stretch"
-            label={words.cancel}
-            onPress={() => open(null)}
-          />
-        </View>
+        <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+          {words.offlineNote}
+        </HumText>
       ) : (
-        <View style={styles.stack}>
-          <StepInput
-            label={words.reasonLabel}
-            error={reasonError}
-            value={reason}
-            onChange={setReason}
-            multiline
-          />
-          <View style={styles.chips}>
-            {rejectStarters.map((s) => (
-              <Press
-                key={s}
-                label={s}
-                onPress={() =>
-                  setReason(
-                    reason.trim() === "" ? s : `${reason.trimEnd()} ${s}`,
-                  )
-                }
-                style={[styles.chip, { borderColor: colors.hairlineStrong }]}
-              >
+        <View
+          key={panel}
+          onLayout={(e) => {
+            fieldsTop.current = e.nativeEvent.layout.y;
+            if (!opening.current) return;
+            opening.current = false;
+            toFields();
+          }}
+          style={styles.stack}
+        >
+          {panel === "approve" ? (
+            <>
+              <StepInput
+                label={words.title}
+                help={words.titleHelp}
+                error={titleError}
+                value={title}
+                onChange={setTitle}
+              />
+              <Choice
+                label={words.workType}
+                value={workType}
+                options={workTypes.map((t) => ({
+                  value: t,
+                  label: workTypeLabels[t],
+                }))}
+                onChange={setWorkType}
+              />
+              <UrgencyList
+                value={urgency}
+                error={tried && !urgency ? words.urgencyRequired : null}
+                onChange={setUrgency}
+              />
+              {preview && urgency ? (
                 <HumText type="body" color={colors.textPrimary}>
-                  {s}
+                  {words.priorityLine(
+                    preview.priority,
+                    preview.level,
+                    urgencyLabels[urgency],
+                  )}
                 </HumText>
-              </Press>
-            ))}
-          </View>
-          <ActionButton
-            label={words.rejectRequest}
-            onPress={() => {
-              setTried(true);
-              if (triageReasonProblem(reason)) return;
-              decide({ kind: "reject", reason });
-            }}
-          />
-          <TextButton
-            align="stretch"
-            label={words.cancel}
-            onPress={() => open(null)}
-          />
+              ) : null}
+              <HumText
+                type="body"
+                text={type.rowMeta}
+                color={colors.textSecondary}
+              >
+                {words.startsApproved}
+              </HumText>
+            </>
+          ) : panel === "merge" ? (
+            <>
+              {choices.length === 0 ? (
+                <HumText type="body" color={colors.textSecondary}>
+                  {words.noOpenWork}
+                </HumText>
+              ) : (
+                <Section title={words.merge} flush>
+                  {choices.map((w) => (
+                    <InfoRow
+                      key={w.id}
+                      label={`${codeOf(w)} · ${w.title}`}
+                      detail={[
+                        workOrderStatusLabels[w.status],
+                        t(
+                          "mobile.requests.RequestsSection.RequestSheet.detail",
+                          {
+                            priority: w.priority,
+                          },
+                        ),
+                        w.id === match?.id ? words.humsMatch : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                      trailing={
+                        w.id === target ? (
+                          <Icon
+                            name="check"
+                            size={16}
+                            color={colors.textPrimary}
+                          />
+                        ) : undefined
+                      }
+                      onPress={() => setTarget(w.id)}
+                    />
+                  ))}
+                </Section>
+              )}
+              {tried && !target ? (
+                <HumText type="body" color={colors.redlineText}>
+                  {words.pickTarget}
+                </HumText>
+              ) : null}
+              {picked ? (
+                <HumText type="body" color={colors.textSecondary}>
+                  {words.mergeNote(codeOf(picked), picked.priority)}
+                </HumText>
+              ) : null}
+              {alsoMerge ? (
+                <Panel>
+                  <Press
+                    label={alsoMerge}
+                    onPress={() => setIncludeRelated((value) => !value)}
+                    role="checkbox"
+                    state={{ checked: includeRelated }}
+                    style={[
+                      styles.related,
+                      { minHeight: phoneSizes.fact.tappable[platform] },
+                    ]}
+                    pressedStyle={{ backgroundColor: colors.surfaceElevated }}
+                  >
+                    <View
+                      style={[styles.tick, { borderColor: colors.controlLine }]}
+                    >
+                      {includeRelated ? (
+                        <Icon
+                          name="check"
+                          size={iconSize.compact}
+                          color={colors.textPrimary}
+                        />
+                      ) : null}
+                    </View>
+                    <HumText
+                      type="body"
+                      color={colors.textPrimary}
+                      style={styles.shrink}
+                    >
+                      {alsoMerge}
+                    </HumText>
+                  </Press>
+                </Panel>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <StepInput
+                label={words.reasonLabel}
+                error={reasonError}
+                value={reason}
+                onChange={setReason}
+                multiline
+              />
+              <View style={styles.chips}>
+                {rejectStarters.map((s) => (
+                  <Press
+                    key={s}
+                    label={s}
+                    onPress={() =>
+                      setReason(
+                        reason.trim() === "" ? s : `${reason.trimEnd()} ${s}`,
+                      )
+                    }
+                    style={[
+                      styles.chip,
+                      { minHeight: phoneSizes.tabs.height[platform] },
+                      choiceLook(colors, false, {
+                        x: spacing.md,
+                        y: spacing.sm,
+                      }),
+                    ]}
+                  >
+                    <HumText type="body" color={colors.textPrimary}>
+                      {s}
+                    </HumText>
+                  </Press>
+                ))}
+              </View>
+            </>
+          )}
         </View>
       )}
-    </View>
+    </Page>
+  );
+}
+
+/** The page keeps its own scroll, so its actions stay in view at the foot. */
+function Page({
+  bar,
+  scroll,
+  children,
+}: {
+  bar: ReactNode;
+  scroll?: Ref<ScrollViewInstance>;
+  children: ReactNode;
+}) {
+  const bottomInset = useBottomInset();
+  return (
+    <PinnedBarScope bar={bar}>
+      {(clearance) => (
+        <ScrollView
+          ref={scroll}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={[
+            styles.page,
+            { paddingBottom: clearance ?? bottomInset + spacing["3xl"] },
+          ]}
+        >
+          {children}
+        </ScrollView>
+      )}
+    </PinnedBarScope>
+  );
+}
+
+/** Longer than this, the request's words are read as text, not as a title. */
+const titleLength = 120;
+
+function RequestTitle({ text }: { text: string }) {
+  const { colors } = useShell();
+  if (text.length <= titleLength)
+    return <LargeTitle text={text} kind="record" />;
+  return (
+    <HumText
+      type="title-section"
+      color={colors.textPrimary}
+      accessibilityRole="header"
+    >
+      {text}
+    </HumText>
+  );
+}
+
+/** What the request is about: the machine with its picture, or the place. */
+function About({
+  request,
+  requests,
+}: {
+  request: SiteRequest;
+  requests: PhoneRequests;
+}) {
+  const { colors, type, fontScale } = useShell();
+  const place = requests.placeOf(request);
+  const picture = requests.pictureOf?.(request) ?? null;
+  if (!picture) return place ? <PlaceRow text={place} /> : null;
+  const words = (
+    <HumText
+      type="body"
+      text={type.rowTitle}
+      mono={place !== picture.name}
+      color={colors.textPrimary}
+      style={styles.shrink}
+    >
+      {place}
+    </HumText>
+  );
+  if (!picture.mainPhoto && !picture.type)
+    return (
+      <Panel>
+        <PanelRow>{words}</PanelRow>
+      </Panel>
+    );
+  return (
+    <Panel
+      kind="lead"
+      fill="focus"
+      style={fontScale >= largeTextScale ? styles.machineTall : styles.machine}
+    >
+      <AssetPicture {...picture} slot="header" openable />
+      {words}
+    </Panel>
   );
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1, gap: spacing.unit },
+  shrink: { flexShrink: 1 },
   waiting: { flexDirection: "row", alignItems: "center", gap: spacing.unit },
-  row: {
+  page: {
+    flexGrow: 1,
+    gap: spacing.lg,
+    paddingHorizontal: screenMargin,
+    paddingTop: spacing.lg,
+  },
+  heading: { gap: spacing.sm },
+  machine: { flexDirection: "row", alignItems: "center" },
+  machineTall: { alignItems: "flex-start" },
+  stack: { gap: spacing.md },
+  suggestion: { gap: spacing.sm, padding: phoneSizes.panel.padding },
+  matchReason: {
+    paddingHorizontal: phoneSizes.panel.padding,
+    paddingBottom: phoneSizes.row.paddingVertical,
+  },
+  related: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.md,
-    minHeight: 56,
-    paddingVertical: spacing.sm,
+    paddingHorizontal: phoneSizes.panel.padding,
+    paddingVertical: phoneSizes.row.paddingVertical,
   },
-  sheet: { gap: spacing.lg, paddingHorizontal: screenMargin },
-  heading: { gap: spacing.sm },
-  stack: { gap: spacing.md },
-  suggestion: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.md,
-    gap: spacing.sm,
-    padding: spacing.md,
-  },
-  related: {
-    minHeight: 48,
-    flexDirection: "row",
+  tick: {
+    width: 24,
+    height: 24,
     alignItems: "center",
-    gap: spacing.sm,
+    justifyContent: "center",
+    borderWidth: 1,
+    borderRadius: radius.sm,
   },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
-  chip: {
-    minHeight: 44,
-    paddingHorizontal: spacing.md,
-    justifyContent: "center",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.md,
-  },
+  chip: { justifyContent: "center" },
+  others: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  other: { flexGrow: 1 },
 });

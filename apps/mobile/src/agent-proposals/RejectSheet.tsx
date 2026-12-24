@@ -3,10 +3,9 @@ import { spacing } from "@hum/tokens";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { FormSheet } from "../asset-types/ui";
-import { PrimaryButton } from "../auth/ui";
+import { Field, PrimaryButton } from "../auth/ui";
 import { largeTextScale } from "../shell/layout.ts";
 import { HumText, useShell } from "../shell/ui";
-import { StepInput } from "../work-orders/step-blocks";
 import { rejectCopy } from "./copy.ts";
 import { REJECT_COUNTER_FROM } from "./model.ts";
 
@@ -63,6 +62,7 @@ export function RejectSheet({
             <View style={styles.fill}>
               <PrimaryButton
                 label={rejectCopy.reject}
+                tone="destructive"
                 disabled={empty}
                 loading={busy}
                 onPress={send}
@@ -81,12 +81,14 @@ export function RejectSheet({
           {rejectCopy.title(agent)}
         </HumText>
       )}
-      <StepInput
+      <Field
         label={rejectCopy.reason(agent)}
         value={reason}
         editable={!busy}
         multiline
-        onChange={(text) => setReason(text.slice(0, MAX_REJECT_REASON_LENGTH))}
+        onChangeText={(text) =>
+          setReason(text.slice(0, MAX_REJECT_REASON_LENGTH))
+        }
         help={
           reason.length >= REJECT_COUNTER_FROM
             ? rejectCopy.count(reason.length, MAX_REJECT_REASON_LENGTH)
