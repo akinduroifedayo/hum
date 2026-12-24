@@ -58,6 +58,8 @@ const swappedIn: Record<string, Record<string, string>> = {
     "This action is unavailable.": "Couldn’t load purchases",
     "Refresh order": "Retry",
   },
+  // The way back names the record, and stands in the bar at the top.
+  "held units, closing": { "Back to delivery": "Back to PO-0007" },
   // The field is named by the job and what it needs, once.
   "combine or split, enter": {
     "Units for job WO-0031 Reseal the pump = ()":

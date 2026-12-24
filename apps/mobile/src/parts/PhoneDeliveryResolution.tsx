@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   allocatedReceiptOrder,
   formatMinor,
@@ -10,18 +11,19 @@ import {
   purchaseExceptionCopy as words,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import { useEffect, useRef, useState } from "react";
-import { Modal, ScrollView, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Modal, StyleSheet, View } from "react-native";
+import { Section } from "../asset-types/ui";
 import { newDeviceId } from "../auth/device-id.ts";
+import { Field, Note } from "../auth/ui";
+import { ActionButton } from "../shell/action-button";
+import { AndroidModalFrame, SheetInsets } from "../shell/frame";
 import { useShell } from "../shell/ui";
-import { PurchaseField } from "./PurchaseParts.tsx";
+import { Panel, PanelRow } from "../work-orders/blocks";
+import { PurchaseButtons, PurchasePage } from "./PurchasePage.tsx";
+import { PurchaseFact, PurchaseWords } from "./PurchaseParts.tsx";
 import { withCode } from "./purchase-code.tsx";
 import type { PhonePurchases } from "./purchase-order-api.ts";
-import {
-  VendorButton as Button,
-  VendorNote as Note,
-} from "./vendor-controls.tsx";
 
 type Review =
   | { kind: "close"; due: number }
@@ -32,6 +34,13 @@ type Review =
       preview: ReturnType<typeof parseHeldAmendmentPreview>;
     };
 
+/**
+ * What went wrong: the terms didn't load, another amendment is open, or it
+ * isn't known whether the change was saved.
+ */
+type Problem = "load" | "open" | "unknown";
+
+/** What is held or still due on an order, and what this person may do with it. */
 export function PhoneDeliveryResolution({
   api,
   order,
@@ -45,11 +54,10 @@ export function PhoneDeliveryResolution({
   online: boolean;
   reload: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, platform, reduceMotion } = useShell();
   const [review, setReview] = useState<Review | null>(null);
   const [reason, setReason] = useState("");
-  const [error, setError] = useState(false);
-  const [otherAmendment, setOtherAmendment] = useState(false);
+  const [problem, setProblem] = useState<Problem | null>(null);
   const [busy, setBusy] = useState(false);
   const pending = useRef<AbortController | null>(null);
   const operation = useRef<string | null>(null);
@@ -58,7 +66,6 @@ export function PhoneDeliveryResolution({
   const [checked, setChecked] = useState(false);
   const data = fresh === undefined ? order.receiving : fresh?.receiving;
   if (!data) return null;
-  const closingJobs = data.close_jobs ?? [];
   const orderCode = data.order_code ?? order.code;
 
   function path(row?: PurchaseReceiptEntry, amendment = false) {
@@ -72,34 +79,32 @@ export function PhoneDeliveryResolution({
   }
   function reset(next: Review | null) {
     setReview(next);
-    setError(false);
+    setProblem(null);
     setChecked(false);
     setReason("");
     operation.current = null;
   }
-  async function run(action: (signal: AbortSignal) => Promise<boolean>) {
+  async function run(action: (signal: AbortSignal) => Promise<Problem | null>) {
     if (!online || pending.current) return;
     const controller = new AbortController();
     pending.current = controller;
     setBusy(true);
-    setOtherAmendment(false);
-    const ok = await action(controller.signal);
+    const found = await action(controller.signal);
     if (controller.signal.aborted) return;
     pending.current = null;
     setBusy(false);
-    setError(!ok);
+    setProblem(found);
   }
   async function preview(row: PurchaseReceiptEntry) {
     await run(async (signal) => {
       const response = await api.previewHeldAmendment(path(row, true), signal);
-      if (response.kind !== "ok") {
-        setOtherAmendment(
-          response.kind === "refused" && response.error === "amendment_pending",
-        );
-        return false;
-      }
+      if (response.kind !== "ok")
+        return response.kind === "refused" &&
+          response.error === "amendment_pending"
+          ? "open"
+          : "load";
       reset({ kind: "amend", row, preview: response.value });
-      return true;
+      return null;
     });
   }
   async function readback(signal: AbortSignal) {
@@ -120,14 +125,14 @@ export function PhoneDeliveryResolution({
         ? null
         : undefined;
   }
-  async function checkOutcome(signal: AbortSignal) {
+  async function checkOutcome(signal: AbortSignal): Promise<Problem> {
     const current = await readback(signal);
-    if (signal.aborted) return false;
+    if (signal.aborted) return "unknown";
     if (current !== undefined) {
       setFresh(current);
       setChecked(true);
     }
-    return false;
+    return "unknown";
   }
   async function save(endpoint: string, body: object) {
     await run(async (signal) => {
@@ -135,15 +140,14 @@ export function PhoneDeliveryResolution({
       if (response.kind === "ok") {
         reset(null);
         reload();
-        return true;
+        return null;
       }
       if (
         response.kind === "refused" &&
         response.error === "amendment_pending"
       ) {
-        setOtherAmendment(true);
         setChecked(true);
-        return false;
+        return "open";
       }
       setChecked(false);
       return checkOutcome(signal);
@@ -204,225 +208,352 @@ export function PhoneDeliveryResolution({
           ? !selected || Boolean(selected.supplier_return)
           : review?.kind === "amend" &&
             Boolean(selected?.amendment || selected?.supplier_return);
-  return (
-    <View style={{ gap: spacing.sm }}>
-      {data.closure && (
-        <Note>
-          {new Date(data.closure.created_at).toLocaleDateString()}{" "}
-          {words.closed(data.closure.units, data.closure.reason)}
-        </Note>
-      )}
-      {data.history
-        .filter((row) => row.held > 0)
-        .map((row) => (
-          <View key={row.id} style={{ gap: spacing.sm }}>
-            {row.supplier_return && (
-              <Note>
-                {new Date(row.supplier_return.created_at).toLocaleDateString()}{" "}
-                {words.returned(row.supplier_return.units)}
-              </Note>
-            )}
-            {row.amendment && (
-              <View style={{ gap: 2 }}>
-                {orderCode && (
-                  <Note>
-                    {withCode(words.amendmentTo(orderCode), orderCode, {
-                      type: "meta",
-                      color: colors.textSecondary,
-                    })}
-                  </Note>
-                )}
-                <Note>
-                  {words.amendmentSummary(
-                    fresh ?? order,
-                    row.amendment,
-                    data.history,
-                  )}
-                </Note>
-              </View>
-            )}
-            {online &&
-              data.can_resolve &&
-              !row.supplier_return &&
-              row.amendment?.status !== "accepted" && (
-                <Button
-                  disabled={busy}
-                  onPress={() => reset({ kind: "return", row })}
-                >
-                  {`${words.returnUnits} (${row.held})`}
-                </Button>
-              )}
-            {online &&
-              data.can_resolve &&
-              !row.supplier_return &&
-              !row.amendment && (
-                <Button disabled={busy} onPress={() => void preview(row)}>
-                  {words.reviewAmendment}
-                </Button>
-              )}
-            {online &&
-              data.can_resolve &&
-              row.amendment?.status === "approved" && (
-                <Button
-                  disabled={busy}
-                  onPress={() => reset({ kind: "accept", row })}
-                >
-                  {`${words.acceptHeld} (${row.held})`}
-                </Button>
-              )}
-            {online &&
-              data.can_decide_amendment &&
-              row.amendment?.status === "pending" && (
-                <>
-                  <Note>
-                    {words.after}{" "}
-                    {formatMinor(BigInt(row.amendment.order_total_minor))}{" "}
-                    {order.currency}
-                  </Note>
-                  {(["approve", "reject"] as const).map((decision) => (
-                    <Button
-                      key={decision}
-                      disabled={busy}
-                      onPress={() =>
-                        void save(path(row, true), {
-                          action: "decide",
-                          decision,
-                          version: row.amendment?.version,
-                        })
-                      }
-                    >
-                      {purchaseCopy[decision]}
-                    </Button>
-                  ))}
-                </>
-              )}
-          </View>
-        ))}
-      {online && data.can_close && (
-        <Button
-          disabled={busy}
-          onPress={() => reset({ kind: "close", due: data.due })}
-        >
-          {words.close}
-        </Button>
-      )}
-      {error && !review && (
-        <Note error>
-          {otherAmendment
+  const held = data.history.filter((row) => row.held > 0);
+  const day = (at: string) => new Date(at).toLocaleDateString();
+  const money = (minor: string, currency: string) =>
+    `${formatMinor(BigInt(minor))} ${currency}`;
+  // Nobody sends it a second time before the order was read again.
+  const unchecked = problem === "unknown" && !checked;
+  const trouble = problem ? (
+    <Note
+      tone="redline"
+      icon="alert"
+      body={
+        problem === "load"
+          ? t("mobile.purchases.recordFailed")
+          : problem === "open"
             ? words.amendmentAlreadyOpen
-            : receivingCopy.unconfirmed}
-        </Note>
-      )}
-      {review && (
+            : stale
+              ? receivingCopy.changed
+              : receivingCopy.unconfirmed
+      }
+      action={
+        unchecked ? (
+          <ActionButton
+            size="list"
+            label={receivingCopy.refresh}
+            disabled={busy || !online}
+            onPress={() => void run(checkOutcome)}
+          />
+        ) : null
+      }
+    />
+  ) : null;
+  const rows = held.flatMap((row) => {
+    const amendment = row.amendment;
+    const resolves = online && data.can_resolve;
+    const decides =
+      online && data.can_decide_amendment && amendment?.status === "pending";
+    const actions = [
+      resolves && !row.supplier_return && amendment?.status !== "accepted"
+        ? {
+            id: "return",
+            label: `${words.returnUnits} (${row.held})`,
+            onPress: () => reset({ kind: "return", row }),
+          }
+        : null,
+      resolves && !row.supplier_return && !amendment
+        ? {
+            id: "amend",
+            label: words.reviewAmendment,
+            onPress: () => void preview(row),
+          }
+        : null,
+      resolves && amendment?.status === "approved"
+        ? {
+            id: "accept",
+            label: `${words.acceptHeld} (${row.held})`,
+            onPress: () => reset({ kind: "accept", row }),
+          }
+        : null,
+    ].flatMap((action) => (action ? [{ ...action, disabled: busy }] : []));
+    return [
+      row.supplier_return ? (
+        <PanelRow key={`${row.id}-returned`}>
+          <PurchaseWords>
+            {`${day(row.supplier_return.created_at)} ${words.returned(row.supplier_return.units)}`}
+          </PurchaseWords>
+        </PanelRow>
+      ) : null,
+      amendment ? (
+        <PanelRow key={`${row.id}-amendment`} style={styles.lines}>
+          {orderCode ? (
+            <PurchaseWords strong>
+              {withCode(words.amendmentTo(orderCode), orderCode, {
+                type: "body",
+                color: colors.textPrimary,
+              })}
+            </PurchaseWords>
+          ) : null}
+          <PurchaseWords>
+            {words.amendmentSummary(fresh ?? order, amendment, data.history)}
+          </PurchaseWords>
+        </PanelRow>
+      ) : null,
+      actions.length > 0 ? (
+        <PanelRow key={`${row.id}-actions`} style={styles.actions}>
+          <PurchaseButtons size="list" actions={actions} />
+        </PanelRow>
+      ) : null,
+      decides ? (
+        <PurchaseFact
+          key={`${row.id}-total`}
+          label={words.after}
+          value={money(amendment.order_total_minor, order.currency)}
+        />
+      ) : null,
+      decides ? (
+        <PanelRow key={`${row.id}-decisions`} style={styles.actions}>
+          <PurchaseButtons
+            size="list"
+            actions={(["approve", "reject"] as const).map((decision) => ({
+              id: decision,
+              label: purchaseCopy[decision],
+              rejects: decision === "reject",
+              disabled: busy || unchecked,
+              onPress: () =>
+                void save(path(row, true), {
+                  action: "decide",
+                  decision,
+                  version: amendment.version,
+                }),
+            }))}
+          />
+        </PanelRow>
+      ) : null,
+    ];
+  });
+  const shown = [
+    data.closure ? (
+      <PanelRow key="closed">
+        <PurchaseWords>
+          {`${day(data.closure.created_at)} ${words.closed(data.closure.units, data.closure.reason)}`}
+        </PurchaseWords>
+      </PanelRow>
+    ) : null,
+    ...rows,
+    online && data.can_close ? (
+      <PanelRow key="close" style={styles.actions}>
+        <PurchaseButtons
+          size="list"
+          actions={[
+            {
+              id: "close",
+              label: words.close,
+              disabled: busy,
+              onPress: () => reset({ kind: "close", due: data.due }),
+            },
+          ]}
+        />
+      </PanelRow>
+    ) : null,
+  ].filter((row) => row !== null);
+  const reviewed = review ? (
+    <DeliveryReview
+      review={review}
+      part={order.part}
+      code={orderCode}
+      bin={data.receiving_bin}
+      jobs={data.close_jobs ?? []}
+      online={online}
+      busy={busy}
+      reason={reason}
+      changeReason={(value) => {
+        operation.current = null;
+        setReason(value);
+      }}
+      trouble={recorded ? null : trouble}
+      changed={stale && !problem && !recorded}
+      recorded={Boolean(recorded)}
+      locked={unchecked || stale}
+      back={() => {
+        if (!busy) reset(null);
+      }}
+      confirm={() => void confirm()}
+    />
+  ) : null;
+  return (
+    <>
+      {shown.length > 0 ? (
+        <Section flush title={t("mobile.purchases.leftOver")}>
+          {shown}
+        </Section>
+      ) : null}
+      {review ? null : trouble}
+      {reviewed ? (
         <Modal
-          presentationStyle="pageSheet"
           visible
+          animationType={reduceMotion ? "none" : "slide"}
+          presentationStyle="pageSheet"
+          statusBarTranslucent={platform === "android"}
+          navigationBarTranslucent={platform === "android"}
           onRequestClose={() => {
             if (!busy) reset(null);
           }}
         >
-          <SafeAreaView style={{ flex: 1, backgroundColor: colors.surface }}>
-            <ScrollView
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={{ padding: spacing.md, gap: spacing.sm }}
-            >
-              <Button disabled={busy} onPress={() => reset(null)}>
-                {receivingCopy.back}
-              </Button>
-              <Note>{order.part}</Note>
-              {!online && <Note>{purchaseCopy.live}</Note>}
-              {review.kind === "close" && (
-                <>
-                  <Note>
-                    {words.close} · {receivingCopy.due} {review.due}
-                  </Note>
-                  {closingJobs.length > 0 && <Note>{words.notify}</Note>}
-                  {closingJobs.map((job) => (
-                    <Note key={job.id}>
-                      {words.workAndLead(job.code, job.title, job.lead)}
-                    </Note>
-                  ))}
-                  <PurchaseField
-                    label={words.reason}
-                    value={reason}
-                    change={(value) => {
-                      operation.current = null;
-                      setReason(value);
-                    }}
-                  />
-                </>
-              )}
-              {review.kind === "amend" && (
-                <>
-                  <Note>
-                    {receivingCopy.held} {review.preview.units}
-                  </Note>
-                  <Note>
-                    {words.before}{" "}
-                    {formatMinor(
-                      BigInt(review.preview.current_order_total_minor),
-                    )}{" "}
-                    {review.preview.currency}
-                  </Note>
-                  <Note>
-                    {words.after}{" "}
-                    {formatMinor(BigInt(review.preview.order_total_minor))}{" "}
-                    {review.preview.currency}
-                  </Note>
-                </>
-              )}
-              {(review.kind === "return" || review.kind === "accept") && (
-                <Note>
-                  {receivingCopy.held} {review.row.held}{" "}
-                  {review.kind === "accept" && data.receiving_bin}
-                </Note>
-              )}
-              {error && !recorded && (
-                <Note error>
-                  {otherAmendment
-                    ? words.amendmentAlreadyOpen
-                    : stale
-                      ? receivingCopy.changed
-                      : receivingCopy.unconfirmed}
-                </Note>
-              )}
-              {error && operation.current && !checked && (
-                <Button
-                  disabled={busy || !online}
-                  onPress={() => void run(checkOutcome)}
-                >
-                  {receivingCopy.refresh}
-                </Button>
-              )}
-              {recorded ? (
-                <Button onPress={() => reset(null)}>
-                  {receivingCopy.back}
-                </Button>
-              ) : (
-                <Button
-                  disabled={
-                    !online ||
-                    busy ||
-                    (error && Boolean(operation.current) && !checked) ||
-                    stale ||
-                    (review.kind === "close" &&
-                      (!reason.trim() || reason.length > 1000))
-                  }
-                  onPress={() => void confirm()}
-                >
-                  {review.kind === "close"
-                    ? words.closeUnits(review.due)
-                    : review.kind === "return"
-                      ? words.returnUnits
-                      : review.kind === "accept"
-                        ? words.acceptHeld
-                        : words.submit}
-                </Button>
-              )}
-            </ScrollView>
-          </SafeAreaView>
+          {platform === "android" ? (
+            <AndroidModalFrame style={{ backgroundColor: colors.canvas }}>
+              {reviewed}
+            </AndroidModalFrame>
+          ) : (
+            <SheetInsets top={0}>{reviewed}</SheetInsets>
+          )}
         </Modal>
-      )}
-    </View>
+      ) : null}
+    </>
   );
 }
+
+/** One of those changes, read once more before it is sent. */
+function DeliveryReview({
+  review,
+  part,
+  code,
+  bin,
+  jobs,
+  online,
+  busy,
+  reason,
+  changeReason,
+  trouble,
+  changed,
+  recorded,
+  locked,
+  back,
+  confirm,
+}: {
+  review: Review;
+  part: string;
+  code: string | undefined;
+  bin: string | undefined;
+  jobs: readonly {
+    id: string;
+    code: string;
+    title: string;
+    lead: string | null;
+  }[];
+  online: boolean;
+  busy: boolean;
+  reason: string;
+  changeReason: (reason: string) => void;
+  trouble: ReactNode;
+  /** The numbers under review are no longer the order's. */
+  changed: boolean;
+  /** It was saved after all: only the way back is left. */
+  recorded: boolean;
+  locked: boolean;
+  back: () => void;
+  confirm: () => void;
+}) {
+  const money = (minor: string, currency: string) =>
+    `${formatMinor(BigInt(minor))} ${currency}`;
+  const closes = review.kind === "close";
+  const name = {
+    close: words.close,
+    return: words.returnUnits,
+    accept: words.acceptHeld,
+    amend: words.reviewAmendment,
+  }[review.kind];
+  return (
+    <PurchasePage
+      leave={{ to: code ?? purchaseCopy.order, onPress: back }}
+      name={name}
+      offline={online ? undefined : purchaseCopy.live}
+      busy={busy}
+      notes={[
+        changed ? receivingCopy.changed : null,
+        closes && !recorded && !reason.trim()
+          ? t("mobile.purchases.closeReason")
+          : null,
+      ]}
+      actions={
+        recorded
+          ? [{ id: "back", label: receivingCopy.back, onPress: back }]
+          : [
+              {
+                id: "confirm",
+                label: closes
+                  ? words.closeUnits(review.due)
+                  : review.kind === "return"
+                    ? words.returnUnits
+                    : review.kind === "accept"
+                      ? words.acceptHeld
+                      : words.submit,
+                filled: true,
+                busy,
+                disabled:
+                  !online ||
+                  busy ||
+                  locked ||
+                  (closes && (!reason.trim() || reason.length > 1000)),
+                onPress: confirm,
+              },
+            ]
+      }
+    >
+      {trouble}
+      <Section flush title={part}>
+        {closes ? (
+          <PurchaseFact label={receivingCopy.due} value={String(review.due)} />
+        ) : (
+          <PurchaseFact
+            label={receivingCopy.held}
+            value={String(
+              review.kind === "amend" ? review.preview.units : review.row.held,
+            )}
+          />
+        )}
+        {review.kind === "accept" && bin ? (
+          <PurchaseFact label={purchaseCopy.bin} value={bin} />
+        ) : null}
+        {review.kind === "amend" ? (
+          <PurchaseFact
+            label={words.before}
+            value={money(
+              review.preview.current_order_total_minor,
+              review.preview.currency,
+            )}
+          />
+        ) : null}
+        {review.kind === "amend" ? (
+          <PurchaseFact
+            total
+            label={words.after}
+            value={money(
+              review.preview.order_total_minor,
+              review.preview.currency,
+            )}
+          />
+        ) : null}
+      </Section>
+      {closes && jobs.length > 0 ? (
+        <View style={styles.actions}>
+          <PurchaseWords>{words.notify}</PurchaseWords>
+          <Panel>
+            {jobs.map((job) => (
+              <PanelRow key={job.id}>
+                <PurchaseWords>
+                  {words.workAndLead(job.code, job.title, job.lead)}
+                </PurchaseWords>
+              </PanelRow>
+            ))}
+          </Panel>
+        </View>
+      ) : null}
+      {closes ? (
+        <Field
+          label={words.reason}
+          value={reason}
+          onChangeText={changeReason}
+          multiline
+          maxLength={1000}
+        />
+      ) : null}
+    </PurchasePage>
+  );
+}
+
+const styles = StyleSheet.create({
+  lines: { flexDirection: "column", alignItems: "flex-start", gap: 2 },
+  actions: { flexDirection: "column", alignItems: "stretch", gap: spacing.sm },
+});

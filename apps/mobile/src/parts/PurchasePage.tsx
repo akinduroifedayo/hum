@@ -148,8 +148,11 @@ export function PurchasePage({
 /** Two short ones stand side by side; long ones, large text or more stack. */
 export function PurchaseButtons({
   actions,
+  size = "bar",
 }: {
   actions: readonly PurchaseBarAction[];
+  /** `list`: in a card on the page. */
+  size?: "bar" | "list";
 }) {
   const { fontScale } = useShell();
   const side =
@@ -163,7 +166,7 @@ export function PurchaseButtons({
         <ActionButton
           key={id}
           {...action}
-          size="bar"
+          size={size}
           tone={rejects ? "danger" : filled ? "primary" : "secondary"}
           style={side ? styles.fill : undefined}
         />

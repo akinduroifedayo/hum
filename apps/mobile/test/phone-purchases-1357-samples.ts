@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import * as session from "@hum/session";
 import type { NativePlatform } from "@hum/tokens";
 import { at } from "./phone-purchases-1357-draw.ts";
@@ -866,12 +867,19 @@ export const settle = async (shown: Shown, wait = 0) => {
 
 /** The search for an order waits this long after the last letter. */
 const typed = 260;
-export const read = async (name: string, platform: NativePlatform) =>
-  heard(
+export const read = async (name: string, platform: NativePlatform) => {
+  const draws = shows[name] as Screen;
+  // With nothing to say and nothing to do there, there is no card either.
+  if (name === "held units, may only read") {
+    assert.throws(() => draws(platform), /draws nothing/);
+    return [];
+  }
+  return heard(
     (
       await settle(
-        (shows[name] as Screen)(platform),
+        draws(platform),
         name.startsWith("choose an order") ? typed : 0,
       )
     ).drawn,
   );
+};
