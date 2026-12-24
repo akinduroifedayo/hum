@@ -15,8 +15,6 @@ const src = new URL("../src/", import.meta.url);
 /** Each search field: its file and the words that name it, as written. */
 const SEARCH = [
   ["asset-types/AssetTypesScreen.tsx", "typesScreen.find"],
-  ["assets/AndroidMovePicker.tsx", "words.findPlace"],
-  ["assets/Lifecycle.tsx", "words.findPlace"],
   ["labels/ScanScreen.tsx", "words.code"],
   [
     "parts/StockScreen.tsx",
@@ -129,6 +127,17 @@ describe("spelling in search fields (A4)", () => {
       all.filter((f) => "spellCheck" in f || "autoCorrect" in f),
       [],
     );
+  });
+
+  it("is off in the search for where an asset moves to", () => {
+    for (const file of ["assets/AndroidMovePicker.tsx", "assets/Lifecycle.tsx"])
+      assert.deepEqual(
+        fields(file)
+          .filter((f) => named(f) === "words.findPlace")
+          .map((f) => [f.tag, f.spellCheck, f.autoCorrect]),
+        [["SearchField", undefined, undefined]],
+        file,
+      );
   });
 
   it("is off in a picker that only finds, not one that keeps what's typed", () => {

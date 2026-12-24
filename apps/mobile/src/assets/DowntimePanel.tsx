@@ -11,19 +11,14 @@ import {
   siteStepTime,
   spokenText,
 } from "@hum/session";
+import { spacing } from "@hum/tokens";
 import { useState } from "react";
-import {
-  KeyboardAvoidingView,
-  Modal,
-  ScrollView,
-  TextInput,
-  View,
-} from "react-native";
-import { PrimaryButton, TextButton } from "../auth/ui";
-import { useBottomInset, useTopInset } from "../shell/frame";
+import { StyleSheet } from "react-native";
+import { FormHint, FormSheet, SecondaryAction } from "../asset-types/ui";
+import { Field, FieldGroup, Note, TextButton } from "../auth/ui";
 import { HumText, useShell } from "../shell/ui";
-import { BarButton, ScreenBar } from "../sites/ui";
-import { StatusLine } from "../work-orders/blocks";
+import { PanelRow, StatusLine } from "../work-orders/blocks";
+import { StepNote } from "../work-orders/step-blocks";
 
 export interface DowntimeActions {
   record: (input: NewAssetDowntime) => void;
@@ -44,6 +39,7 @@ export function StoppedSignal() {
 
 type Mode = "stop" | "restart" | "correct";
 
+/** What a `Section` holds: the stop, the way to its work order, its actions. */
 export function AssetDowntimePanel({
   asset,
   interval,
@@ -63,35 +59,34 @@ export function AssetDowntimePanel({
   actions: DowntimeActions;
   onOpenOrder?: (id: string) => void;
 }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   const [mode, setMode] = useState<Mode | null>(null);
   const stopped = interval?.restarted_at === null;
   const mayRestart = mayRecord && interval?.work_order_id === orderId;
   if (!interval && !mayRecord) return null;
+  const times = (notYet: string) =>
+    interval &&
+    t("mobile.assets.DowntimePanel.AssetDowntimePanel", {
+      siteStepTime: siteStepTime(interval.stopped_at, timeZone),
+      value: interval.restarted_at
+        ? siteStepTime(interval.restarted_at, timeZone)
+        : notYet,
+    });
   return (
-    <View>
+    <PanelRow style={styles.panel}>
       {stopped ? <StoppedSignal /> : null}
       {interval ? (
         <HumText
           type="body"
-          color={stopped ? colors.textPrimary : colors.textSecondary}
-          mono
-          style={{ fontVariant: ["tabular-nums"], paddingVertical: 6 }}
+          text={type.fact}
+          tabular
+          color={colors.textPrimary}
           accessibilityLabel={spokenText(
-            t("mobile.assets.DowntimePanel.AssetDowntimePanel", {
-              siteStepTime: siteStepTime(interval.stopped_at, timeZone),
-              value: interval.restarted_at
-                ? siteStepTime(interval.restarted_at, timeZone)
-                : t("mobile.assets.DowntimePanel.AssetDowntimePanel.notYet"),
-            }),
+            times(t("mobile.assets.DowntimePanel.AssetDowntimePanel.notYet")) ??
+              "",
           )}
         >
-          {t("mobile.assets.DowntimePanel.AssetDowntimePanel", {
-            siteStepTime: siteStepTime(interval.stopped_at, timeZone),
-            value: interval.restarted_at
-              ? siteStepTime(interval.restarted_at, timeZone)
-              : "–",
-          })}
+          {times("–")}
         </HumText>
       ) : null}
       {stopped && !mayRestart && onOpenOrder ? (
@@ -102,20 +97,18 @@ export function AssetDowntimePanel({
         />
       ) : null}
       {(stopped ? mayRestart : mayRecord && !!orderId) ? (
-        <TextButton
+        <SecondaryAction
           label={
             stopped
               ? t("mobile.assets.DowntimePanel.AssetDowntimePanel.label.2")
               : t("mobile.assets.DowntimePanel.AssetDowntimePanel.label.3")
           }
-          align="start"
           onPress={() => setMode(stopped ? "restart" : "stop")}
         />
       ) : null}
       {mayCorrect && interval && interval.version > 0 ? (
-        <TextButton
+        <SecondaryAction
           label={t("mobile.assets.DowntimePanel.AssetDowntimePanel.label.4")}
-          align="start"
           onPress={() => setMode("correct")}
         />
       ) : null}
@@ -130,7 +123,7 @@ export function AssetDowntimePanel({
           onClose={() => setMode(null)}
         />
       ) : null}
-    </View>
+    </PanelRow>
   );
 }
 
@@ -151,9 +144,7 @@ function DowntimeForm({
   actions: DowntimeActions;
   onClose: () => void;
 }) {
-  const { colors, platform, reduceMotion } = useShell();
-  const top = useTopInset();
-  const bottom = useBottomInset();
+  const { colors } = useShell();
   const [originalStop] = useState(() =>
     mode === "stop"
       ? new Date().toISOString()
@@ -205,136 +196,82 @@ function DowntimeForm({
       });
     onClose();
   };
-  const field = (
-    label: string,
-    value: string,
-    onChangeText: (text: string) => void,
-    editable = true,
-  ) => (
-    <View style={{ gap: 6 }}>
-      <HumText type="body" color={colors.textPrimary}>
-        {label}
-      </HumText>
-      <TextInput
-        accessibilityLabel={spokenText(label)}
-        editable={editable}
-        value={value}
-        onChangeText={onChangeText}
-        autoCapitalize="none"
-        autoCorrect={false}
-        placeholder={
-          label === "Reason for correction"
-            ? undefined
-            : t("mobile.assets.DowntimePanel.DowntimeForm.field.placeholder")
-        }
-        placeholderTextColor={colors.textMuted}
-        style={{
-          color: colors.textPrimary,
-          fontSize: 16,
-          minHeight: 44,
-          paddingHorizontal: 12,
-          backgroundColor: colors.surface,
-          borderRadius: 8,
-        }}
-      />
-    </View>
-  );
+  const time = t("mobile.assets.DowntimePanel.DowntimeForm.field.placeholder");
   return (
-    <Modal
-      animationType={reduceMotion ? "none" : "slide"}
-      presentationStyle={platform === "ios" ? "formSheet" : "fullScreen"}
-      onRequestClose={onClose}
+    <FormSheet
+      title={t("mobile.assets.DowntimePanel.DowntimeForm.title", {
+        name: asset.name,
+      })}
+      confirm={{
+        label: t("mobile.assets.DowntimePanel.DowntimeForm.label.2"),
+        disabled: false,
+        busy: false,
+        onPress: save,
+      }}
+      onClose={onClose}
     >
-      <KeyboardAvoidingView
-        behavior="padding"
-        style={{
-          flex: 1,
-          backgroundColor: colors.canvas,
-          paddingTop: platform === "ios" ? 16 : top,
-        }}
-      >
-        <ScreenBar
-          kind={platform === "ios" ? "sheet" : "screen"}
-          title={t("mobile.assets.DowntimePanel.DowntimeForm.title", {
-            name: asset.name,
-          })}
-          leading={
-            <BarButton
-              label={t(
-                "mobile.assets.DowntimePanel.DowntimeForm.leading.label",
-              )}
-              onPress={onClose}
-            />
-          }
+      {problem ? <Note tone="redline" icon="alert" body={problem} /> : null}
+      <FormHint>
+        {t("mobile.assets.DowntimePanel.DowntimeForm", { timeZone })}
+      </FormHint>
+      <FieldGroup>
+        <Field
+          label={t("mobile.assets.DowntimePanel.DowntimeForm.2")}
+          value={stop}
+          // A restart keeps the stop as it was recorded.
+          editable={mode !== "restart"}
+          onChangeText={mode === "restart" ? undefined : setStop}
+          placeholder={time}
+          autoCapitalize="none"
+          autoCorrect={false}
         />
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{
-            padding: 20,
-            paddingBottom: bottom + 20,
-            gap: 14,
+        <Field
+          label={t("mobile.assets.DowntimePanel.DowntimeForm.3")}
+          value={restart}
+          onChangeText={(value) => {
+            setRestart(value);
+            setRestartNow(null);
           }}
-        >
-          <HumText type="body" color={colors.textSecondary}>
-            {t("mobile.assets.DowntimePanel.DowntimeForm", { timeZone })}
-          </HumText>
-          {field(
-            t("mobile.assets.DowntimePanel.DowntimeForm.2"),
-            stop,
-            setStop,
-            mode !== "restart",
-          )}
-          {field(
-            t("mobile.assets.DowntimePanel.DowntimeForm.3"),
-            restart,
-            (value) => {
-              setRestart(value);
-              setRestartNow(null);
-            },
-          )}
-          {!restart ? (
-            <HumText type="body" color={colors.redlineText}>
-              {t("mobile.assets.DowntimePanel.DowntimeForm.4", {
-                name: asset.name,
-              })}
-            </HumText>
-          ) : null}
-          <TextButton
-            label={t("mobile.assets.DowntimePanel.DowntimeForm.label", {
-              siteClock: siteClock(new Date(), timeZone),
+          placeholder={time}
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+        {!restart ? (
+          <StepNote icon="alert" color={colors.redlineText} polite={false}>
+            {t("mobile.assets.DowntimePanel.DowntimeForm.4", {
+              name: asset.name,
             })}
-            align="start"
-            onPress={() => {
-              const now = new Date().toISOString();
-              setRestart(localInput(now, timeZone));
-              setRestartNow(now);
-            }}
+          </StepNote>
+        ) : null}
+        <TextButton
+          label={t("mobile.assets.DowntimePanel.DowntimeForm.label", {
+            siteClock: siteClock(new Date(), timeZone),
+          })}
+          align="start"
+          onPress={() => {
+            const now = new Date().toISOString();
+            setRestart(localInput(now, timeZone));
+            setRestartNow(now);
+          }}
+        />
+        {mode === "correct" ? (
+          <Field
+            label={t("mobile.assets.DowntimePanel.DowntimeForm.5")}
+            value={reason}
+            onChangeText={setReason}
+            autoCapitalize="none"
+            autoCorrect={false}
           />
-          {mode === "correct"
-            ? field(
-                t("mobile.assets.DowntimePanel.DowntimeForm.5"),
-                reason,
-                setReason,
-              )
-            : null}
-          {problem ? (
-            <HumText
-              type="body"
-              color={colors.redlineText}
-              accessibilityRole="alert"
-            >
-              {problem}
-            </HumText>
-          ) : null}
-          <PrimaryButton
-            label={t("mobile.assets.DowntimePanel.DowntimeForm.label.2")}
-            onPress={save}
-          />
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </Modal>
+        ) : null}
+      </FieldGroup>
+    </FormSheet>
   );
 }
 
-const localInput = (at: string, timeZone: string) =>
-  siteDateTimeInput(at, timeZone).replace("T", " ");
+function localInput(at: string, timeZone: string) {
+  return siteDateTimeInput(at, timeZone).replace("T", " ");
+}
+
+const styles = StyleSheet.create({
+  panel: { flexDirection: "column", alignItems: "stretch", gap: spacing.sm },
+});

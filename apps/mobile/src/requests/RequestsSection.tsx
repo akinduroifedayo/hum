@@ -22,6 +22,7 @@ import {
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
+  type TextInputInstance,
   View,
 } from "react-native";
 import { triageCopy } from "../agent-proposals/copy.ts";
@@ -322,6 +323,8 @@ export function RequestSheet({
   const scroll = useRef<ScrollViewInstance | null>(null);
   const fieldsTop = useRef(0);
   const opening = useRef(false);
+  /** The field of the open decision that is typed in. */
+  const typed = useRef<TextInputInstance | null>(null);
   const toFields = () =>
     scroll.current?.scrollTo({
       y: Math.max(0, fieldsTop.current - spacing.lg),
@@ -448,7 +451,14 @@ export function RequestSheet({
     </PinnedActionBar>
   );
   return (
-    <Page bar={bar} scroll={scroll}>
+    <Page
+      bar={bar}
+      scroll={scroll}
+      // Hum's proposal has fields of its own: those stay where they are.
+      onKeyboard={() => {
+        if (typed.current?.isFocused()) toFields();
+      }}
+    >
       <View style={styles.heading}>
         <RequestTitle text={request.description} />
         <HumText type="body" text={type.status} color={colors.textSecondary}>
@@ -569,6 +579,7 @@ export function RequestSheet({
           {panel === "approve" ? (
             <>
               <StepInput
+                inputRef={typed}
                 label={words.title}
                 help={words.titleHelp}
                 error={titleError}
@@ -692,6 +703,7 @@ export function RequestSheet({
           ) : (
             <>
               <StepInput
+                inputRef={typed}
                 label={words.reasonLabel}
                 error={reasonError}
                 value={reason}
@@ -735,13 +747,20 @@ export function RequestSheet({
 function Page({
   bar,
   scroll,
+  onKeyboard,
   children,
 }: {
   bar: ReactNode;
   scroll?: Ref<ScrollViewInstance>;
+  /**
+   * The page has given way to the keyboard. Its end is shorter then, so the
+   * phone has pulled the page back, and its field out of sight.
+   */
+  onKeyboard?: (() => void) | undefined;
   children: ReactNode;
 }) {
   const bottomInset = useBottomInset();
+  const height = useRef(0);
   return (
     <PinnedBarScope bar={bar}>
       {(clearance) => (
@@ -752,6 +771,11 @@ function Page({
             styles.page,
             { paddingBottom: clearance ?? bottomInset + spacing["3xl"] },
           ]}
+          onLayout={(e) => {
+            const was = height.current;
+            height.current = e.nativeEvent.layout.height;
+            if (clearance === null && height.current < was) onKeyboard?.();
+          }}
         >
           {children}
         </ScrollView>

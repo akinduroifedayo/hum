@@ -1752,7 +1752,6 @@ function AttachForm({
     const origin = origins.get(a.id);
     const type = types?.find((t) => t.id === a.asset_type_id);
     const detail = [
-      a.code,
       type?.name,
       path,
       origin?.handled_at &&
@@ -1766,8 +1765,11 @@ function AttachForm({
     return (
       <PickRow
         key={a.id}
-        label={detail ? `${a.name}, ${detail}` : a.name}
+        label={[a.name, [a.code, detail].filter(Boolean).join(" · ")]
+          .filter(Boolean)
+          .join(", ")}
         title={a.name}
+        code={a.code ?? undefined}
         detail={detail || undefined}
         chosen={chosen === a.id}
         onPress={() => setChosen(a.id)}

@@ -1,17 +1,18 @@
 import { t } from "@hum/i18n/mobile";
-import { spacing } from "@hum/tokens";
+import { iconSize, spacing } from "@hum/tokens";
 import { useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { SecondaryAction, Section } from "../asset-types/ui";
+import { SecondaryAction, SectionTitle } from "../asset-types/ui";
 import { PrimaryButton } from "../auth/ui";
-import { SectionHeader } from "../locations/AssetsTab";
 import { RowPill } from "../locations/LocationRow";
 import { stateTag } from "../locations/view.ts";
+import { ActionRow } from "../people/ui";
 import { Icon } from "../shell/icons";
 import { screenMargin } from "../shell/layout.ts";
 import { LoadFailedNote, SkeletonBars } from "../shell/states";
-import { HumText, Press, useShell } from "../shell/ui";
+import { HumText, useShell } from "../shell/ui";
 import { Banner } from "../sites/ui";
+import { ListRow, Panel, PanelRow, StatusLine } from "../work-orders/blocks";
 import type { MeterAsset, MetersContext } from "./context.ts";
 import { meterDate, planForecasts } from "./copy.ts";
 import { type MeterView, metersOf, phoneMeterActions } from "./data.ts";
@@ -31,8 +32,7 @@ export function MetersGroup({
   retired: boolean;
   openActivity: () => void;
 }) {
-  const { colors, platform } = useShell();
-  const ios = platform === "ios";
+  const { colors, type } = useShell();
   const [page, setPage] = useState<string | null>(null);
   const [sheet, setSheet] = useState<"record" | "add" | null>(null);
   const { store, siteId, me, revision, savedAt } = context;
@@ -50,9 +50,13 @@ export function MetersGroup({
   const body = () => {
     if (context.load === "loading")
       return (
-        <View style={styles.pad}>
-          <SkeletonBars shape="lines" label={t("mobile.meters.loading")} />
-        </View>
+        <Panel>
+          <PanelRow>
+            <View style={styles.fill}>
+              <SkeletonBars shape="lines" label={t("mobile.meters.loading")} />
+            </View>
+          </PanelRow>
+        </Panel>
       );
     if (context.load === "offline")
       return (
@@ -60,7 +64,7 @@ export function MetersGroup({
           icon="no-connection"
           lead={t("mobile.meters.loadFailedTitle")}
           body={t("mobile.meters.offlineBody")}
-          inset={ios}
+          inset
         />
       );
     if (context.load === "failed")
@@ -75,51 +79,61 @@ export function MetersGroup({
       );
     if (views.length === 0)
       return (
-        <View style={styles.empty}>
-          <HumText type="body-large" color={colors.textPrimary}>
-            {t("mobile.meters.noMeters")}
-          </HumText>
-          <HumText type="body" color={colors.textSecondary}>
-            {t(
-              actions.edit
-                ? "mobile.meters.noMetersEditor"
-                : "mobile.meters.noMetersReader",
-            )}
-          </HumText>
-          {actions.edit ? (
-            <SecondaryAction label={t("mobile.meters.add")} onPress={add} />
-          ) : null}
-        </View>
+        <Panel>
+          <PanelRow style={styles.empty}>
+            <HumText
+              type="body"
+              text={type.rowTitle}
+              color={colors.textPrimary}
+            >
+              {t("mobile.meters.noMeters")}
+            </HumText>
+            <HumText
+              type="body"
+              text={type.rowMeta}
+              color={colors.textSecondary}
+            >
+              {t(
+                actions.edit
+                  ? "mobile.meters.noMetersEditor"
+                  : "mobile.meters.noMetersReader",
+              )}
+            </HumText>
+            {actions.edit ? (
+              <SecondaryAction label={t("mobile.meters.add")} onPress={add} />
+            ) : null}
+          </PanelRow>
+        </Panel>
       );
-    const rows = [
-      ...views.map((view) => (
-        <MeterRow
-          key={view.meter.id}
-          view={view}
-          timeZone={context.timeZone}
-          onOpen={() => setPage(view.meter.id)}
-        />
-      )),
-      ...(actions.edit ? [<AddRow key="add" onPress={add} />] : []),
-    ];
-    return <Section>{rows}</Section>;
+    return (
+      <Panel>
+        {views.map((view) => (
+          <MeterRow
+            key={view.meter.id}
+            view={view}
+            timeZone={context.timeZone}
+            onOpen={() => setPage(view.meter.id)}
+          />
+        ))}
+        {actions.edit ? (
+          <ActionRow icon="plus" label={t("mobile.meters.add")} onPress={add} />
+        ) : null}
+      </Panel>
+    );
   };
 
-  const title = t("mobile.meters.meters");
-  const count = known ? views.length : undefined;
   return (
-    <View style={[styles.group, ios && styles.inset]}>
-      {ios ? (
-        <Section title={title} count={count} />
-      ) : (
-        <SectionHeader title={title} count={count} />
-      )}
+    <View style={styles.group}>
+      <SectionTitle
+        title={t("mobile.meters.meters")}
+        count={known ? views.length : undefined}
+      />
       {context.load === "refresh_failed" ? (
         <Banner
           icon="alert"
           lead={t("mobile.meters.refreshFailed")}
           body=""
-          inset={ios}
+          inset
           action={{
             label: t("mobile.meters.tryAgain"),
             onPress: context.retry,
@@ -128,7 +142,7 @@ export function MetersGroup({
       ) : null}
       {body()}
       {known && !context.online && context.savedAt !== null ? (
-        <HumText type="meta" color={colors.textSecondary} style={styles.pad}>
+        <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
           {t("mobile.meters.offlineSaved", {
             when: meterDate(
               new Date(context.savedAt).toISOString(),
@@ -138,13 +152,11 @@ export function MetersGroup({
         </HumText>
       ) : null}
       {known && actions.record && views.length > 0 ? (
-        <View style={ios ? undefined : styles.pad}>
-          <PrimaryButton
-            label={t("mobile.meters.recordMany")}
-            tone="secondary"
-            onPress={() => setSheet("record")}
-          />
-        </View>
+        <PrimaryButton
+          label={t("mobile.meters.recordMany")}
+          tone="secondary"
+          onPress={() => setSheet("record")}
+        />
       ) : null}
       {open ? (
         <MeterPage
@@ -186,11 +198,21 @@ function MeterRow({
   timeZone: string;
   onOpen: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, type } = useShell();
   const row = groupRow(view, timeZone);
   const plans = planForecasts(view, timeZone);
+  const pending = row.pending && stateTag(row.pending);
   return (
-    <Press
+    <ListRow
+      leading={
+        <Icon
+          name={row.icon}
+          size={iconSize.standard}
+          color={colors.textSecondary}
+        />
+      }
+      title={row.name}
+      titleLines={2}
       label={[
         row.name,
         row.reading,
@@ -198,108 +220,57 @@ function MeterRow({
         ...plans.map((plan) => plan.text),
         row.forecast,
         row.toCheck,
+        pending?.label,
       ]
         .filter(Boolean)
         .join(", ")}
       onPress={onOpen}
-      style={[styles.row, { minHeight: platform === "ios" ? 56 : 72 }]}
     >
-      <View style={styles.lead}>
-        <Icon name={row.icon} size={20} color={colors.textSecondary} />
-      </View>
-      <View style={styles.fill}>
-        <HumText
-          type="body-large"
-          color={colors.textPrimary}
-          lines={{ normal: 2, large: 2 }}
-        >
-          {row.name}
-        </HumText>
-        <HumText
-          type="body"
-          mono={!row.empty}
-          color={row.empty ? colors.textSecondary : colors.textPrimary}
-        >
-          {row.reading}
-          {row.when ? (
-            <HumText type="body" color={colors.textSecondary}>
-              {` · ${row.when}`}
-            </HumText>
-          ) : null}
-        </HumText>
-        {plans.map((plan) => (
-          <HumText key={plan.id} type="meta" color={colors.textSecondary}>
-            {plan.text}
+      <HumText
+        type="body"
+        text={type.fact}
+        tabular
+        color={row.empty ? colors.textSecondary : colors.textPrimary}
+      >
+        {row.reading}
+        {row.when ? (
+          <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+            {` · ${row.when}`}
+          </HumText>
+        ) : null}
+      </HumText>
+      {[...plans.map((plan) => plan.text), row.forecast]
+        .filter((line) => line !== null)
+        .map((line) => (
+          <HumText
+            key={line}
+            type="body"
+            text={type.rowMeta}
+            tabular
+            color={colors.textSecondary}
+          >
+            {line}
           </HumText>
         ))}
-        {row.forecast ? (
-          <HumText
-            type="meta"
-            color={row.noForecast ? colors.textMuted : colors.textSecondary}
-          >
-            {row.forecast}
-          </HumText>
-        ) : null}
-        {row.toCheck ? (
-          <View style={styles.line}>
-            <Icon name="warning" size={14} color={colors.amberText} />
-            <HumText type="meta" color={colors.amberText} style={styles.fill}>
-              {row.toCheck}
-            </HumText>
-          </View>
-        ) : null}
-        {row.pending ? (
-          <RowPill pill={{ ...stateTag(row.pending), reason: null }} />
-        ) : null}
-      </View>
-      {platform === "ios" ? (
-        <View style={styles.chevron}>
-          <Icon name="chevron-right" size={14} color={colors.textMuted} />
-        </View>
+      {row.toCheck ? (
+        <StatusLine
+          size="row"
+          icon="warning"
+          label={row.toCheck}
+          color={colors.amberText}
+        />
       ) : null}
-    </Press>
-  );
-}
-
-function AddRow({ onPress }: { onPress: () => void }) {
-  const { colors } = useShell();
-  const label = t("mobile.meters.add");
-  return (
-    <Press label={label} onPress={onPress} style={styles.addRow}>
-      <Icon name="plus" size={20} strokeWidth={2} color={colors.textPrimary} />
-      <HumText type="body-large" color={colors.textPrimary} style={styles.bold}>
-        {label}
-      </HumText>
-    </Press>
+      {pending ? <RowPill pill={{ ...pending, reason: null }} /> : null}
+    </ListRow>
   );
 }
 
 const styles = StyleSheet.create({
-  group: { gap: spacing.sm },
-  inset: { marginHorizontal: screenMargin },
+  group: { gap: spacing.sm, marginHorizontal: screenMargin },
   fill: { flex: 1 },
-  pad: { paddingHorizontal: screenMargin },
-  lead: { minHeight: 24, justifyContent: "center" },
-  chevron: { alignSelf: "center" },
-  bold: { fontWeight: "600" },
-  addRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    minHeight: 52,
-    paddingHorizontal: spacing.lg,
-  },
   empty: {
-    gap: spacing.unit,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-  },
-  line: { flexDirection: "row", alignItems: "flex-start", gap: spacing.unit },
-  row: {
-    flexDirection: "row",
+    flexDirection: "column",
     alignItems: "flex-start",
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
+    gap: spacing.unit,
   },
 });

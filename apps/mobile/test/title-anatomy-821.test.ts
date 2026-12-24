@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { phoneType } from "@hum/tokens";
 import { levelHeaderOf } from "../src/locations/record-page.ts";
-import { type Drawn, mount, type World } from "./render-bar.ts";
+import { type Drawn, h, mount, type World } from "./render-bar.ts";
 
 // #821 (X1): a title block is the eyebrow or ID line above, the one display
 // title, then the facts under it. Roots use the large-title role over the
@@ -37,17 +37,14 @@ const levelTitle = (
       type: phoneType[platform],
     }),
     RowPill: "View",
-    locations: {
-      codeLater: "Code given when it uploads",
-      hidePath: "Hide path",
-      showPath: "Show path",
-    },
+    PlacePath: (p: { short: string }) =>
+      h("HumText", { type: "meta", children: p.short }),
+    locations: { codeLater: "Code given when it uploads" },
     assetCopy: {},
     levelHeaderOf,
   })
     .show(() => ({
       title: "Packaging Hall",
-      kind: "location",
       parent: "Dunmore Works",
       code: "PKG",
       meta: "12 assets",
