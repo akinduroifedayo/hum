@@ -200,7 +200,7 @@ describe("radios and switches are the copied parts (#881)", () => {
   });
 });
 
-describe("a selected label size is an ink edge and a check (DESIGN.md, pickers)", () => {
+describe("a selected label size is a filled row and a check (DESIGN.md, Choices in a box)", () => {
   const css = read("labels/labels-studio.css");
   const rule = (selector: string) => {
     const at = css.lastIndexOf(`\n${selector} {`);
