@@ -22,6 +22,7 @@ import {
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
+  type TextInputInstance,
   View,
 } from "react-native";
 import { triageCopy } from "../agent-proposals/copy.ts";
@@ -322,6 +323,8 @@ export function RequestSheet({
   const scroll = useRef<ScrollViewInstance | null>(null);
   const fieldsTop = useRef(0);
   const opening = useRef(false);
+  /** The field of the open decision that is typed in. */
+  const typed = useRef<TextInputInstance | null>(null);
   const toFields = () =>
     scroll.current?.scrollTo({
       y: Math.max(0, fieldsTop.current - spacing.lg),
@@ -451,7 +454,10 @@ export function RequestSheet({
     <Page
       bar={bar}
       scroll={scroll}
-      onKeyboard={panel === null ? undefined : toFields}
+      // Hum's proposal has fields of its own: those stay where they are.
+      onKeyboard={() => {
+        if (typed.current?.isFocused()) toFields();
+      }}
     >
       <View style={styles.heading}>
         <RequestTitle text={request.description} />
@@ -573,6 +579,7 @@ export function RequestSheet({
           {panel === "approve" ? (
             <>
               <StepInput
+                inputRef={typed}
                 label={words.title}
                 help={words.titleHelp}
                 error={titleError}
@@ -696,6 +703,7 @@ export function RequestSheet({
           ) : (
             <>
               <StepInput
+                inputRef={typed}
                 label={words.reasonLabel}
                 error={reasonError}
                 value={reason}

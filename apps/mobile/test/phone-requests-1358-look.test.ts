@@ -457,6 +457,7 @@ describe("a request, for whoever decides", () => {
         const room = { away: 734, up: 374 };
         let shows = room.away;
         let keyboard = false;
+        let typing = false;
         let offset = 0;
         let height = 0;
         let content = 0;
@@ -491,11 +492,19 @@ describe("a request, for whoever decides", () => {
             }),
           });
         };
+        const TextInput = ({ ref, style }: Record<string, unknown>) => {
+          (ref as { current: unknown }).current = { isFocused: () => typing };
+          return h("View", {
+            style,
+            testID: "input",
+            children: h("View", { style: { height: 22 } }),
+          });
+        };
         const show = at(
           "RequestsSection.tsx",
           "RequestSheet",
           { platform },
-          { ScrollView: Scroll, useKeyboardShown: () => keyboard },
+          { ScrollView: Scroll, TextInput, useKeyboardShown: () => keyboard },
         );
         // Longer than the page, as with photos: its fields are at the end.
         const requests = inbox([row({ description: long.repeat(6) })]);
@@ -521,6 +530,7 @@ describe("a request, for whoever decides", () => {
         const where = `${first} on ${platform}`;
         tap(show(props), step);
         field();
+        typing = true;
         keyboard = true;
         shows = room.up;
         const { top, bottom } = field();
@@ -536,6 +546,14 @@ describe("a request, for whoever decides", () => {
         field();
         // Nor does a notice that takes room above the page move it.
         shows = room.away - 40;
+        field();
+        assert.equal(offset, 7, where);
+        // Nor does typing in another field, such as one of Hum's proposal.
+        typing = false;
+        shows = room.away;
+        field();
+        keyboard = true;
+        shows = room.up;
         field();
         assert.equal(offset, 7, where);
       }
