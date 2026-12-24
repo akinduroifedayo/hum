@@ -55,9 +55,9 @@ export type PmTables = Partial<
   Record<"crew" | PmComplianceBreakdownKind, PmTable>
 >;
 
-/** How the page was left, for the return from a record. */
+/** How one report was left, for the return from a record. */
 export interface PmCompliancePlace {
-  /** The site, range and filters the tables were set for. */
+  /** The site, range and filters of the report all of this is for. */
   ask: string;
   tables: PmTables;
   /** How far down the page was when a record opened from it. */
@@ -65,6 +65,13 @@ export interface PmCompliancePlace {
   /** The cycle a record opened from. */
   cycle: RecordPlace | null;
 }
+
+/** The kept place if it is this report's, or a fresh one: reports share nothing. */
+export const placeFor = (
+  kept: PmCompliancePlace,
+  ask: string,
+): PmCompliancePlace =>
+  kept.ask === ask ? kept : { ask, tables: {}, top: null, cycle: null };
 
 /**
  * The report's state. It lives in the shell so the range, the filters and the

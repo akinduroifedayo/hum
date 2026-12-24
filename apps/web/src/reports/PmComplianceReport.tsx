@@ -82,11 +82,12 @@ import { PmComplianceLoading } from "./PmComplianceLoading.tsx";
 import type { RecoveryPlanning } from "./RecoveryPlan.tsx";
 import { RecoveryPlate } from "./RecoveryPlate.tsx";
 import { pageTop, toPageTop } from "./record-place.ts";
-import type {
-  PmCompliance,
-  PmTable,
-  PmTableSort,
-  PmTables,
+import {
+  type PmCompliance,
+  type PmTable,
+  type PmTableSort,
+  type PmTables,
+  placeFor,
 } from "./usePmCompliance.ts";
 import "../pm-compliance.css";
 
@@ -148,7 +149,10 @@ export function PmComplianceReport({
     // Only the page's first showing is a return.
   }, []);
   const leaving = (open: (id: string) => void) => (id: string) => {
-    Object.assign(place.current, { ask, top: pageTop(page.current) });
+    place.current = {
+      ...placeFor(place.current, ask),
+      top: pageTop(page.current),
+    };
     open(id);
   };
   const openOrder = onOpenOrder && leaving(onOpenOrder);
@@ -456,16 +460,20 @@ function Report({
   openList: (group: PmComplianceGroup) => void;
   changeRange: ReactNode;
 }) {
-  const [tables, setTables] = useState<PmTables>(() =>
-    place.current.ask === ask ? place.current.tables : {},
+  const [tables, setTables] = useState<PmTables>(
+    () => placeFor(place.current, ask).tables,
   );
+  // Once this report shows, what was kept for another one is gone.
+  useEffect(() => {
+    place.current = placeFor(place.current, ask);
+  }, [place, ask]);
   const tableOf = (name: keyof PmTables): TableState => {
     const table = tables[name] ?? plainTable;
     return {
       table,
       setTable: (next) => {
         const now = { ...tables, [name]: { ...table, ...next } };
-        Object.assign(place.current, { ask, tables: now });
+        place.current = { ...placeFor(place.current, ask), tables: now };
         setTables(now);
       },
     };
