@@ -277,6 +277,31 @@ describe("the phone plot's rules", () => {
         }
   });
 
+  it("moves the first date under a wide scale to keep it at large text", () => {
+    for (const card of [317, 334, 344])
+      for (const scale of [1.6, 2, 3.1, 3.571]) {
+        // `100%` beside a rate's plot.
+        const before = 8 + 8 * 4 * scale;
+        const width = card - before;
+        const [last, first] = placeNames(
+          [
+            {
+              x: placeOf(12, 13, width),
+              text: "21 Dec so far",
+              weight: "strong",
+            },
+            { x: placeOf(0, 13, width), text: "28 Sep", weight: "plain" },
+          ],
+          width,
+          scale,
+          before,
+        );
+        assert.equal(first?.text, "28 Sep", `${card} ${scale}`);
+        assert.ok(first.left >= -before);
+        assert.ok(last && first.left + first.width + 8 <= last.left + 0.01);
+      }
+  });
+
   it("keeps the last reading and a limit's name clear of each other", () => {
     for (const scale of [1, 2])
       for (const near of [38, 40, 42, 45]) {

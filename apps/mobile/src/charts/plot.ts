@@ -150,7 +150,16 @@ export function placeNames(
     const full = Math.max(...lines.map((line) => nameWidth(line, scale)));
     const wide = Math.min(full, before + width);
     const middle = name.x - wide / 2;
-    const left = Math.min(Math.max(0 - before, middle), width - wide);
+    // A name that would touch the next one moves into the free room.
+    const nexts = before > 0 ? kept.filter(({ x }) => x > name.x) : [];
+    const end = Math.min(
+      width,
+      ...nexts.map((next) => Math.floor(next.left - APART)),
+    );
+    const left = Math.max(
+      0 - before,
+      Math.min(Math.max(0 - before, middle), end - wide),
+    );
     const placed: PlacedName = {
       ...name,
       text: lines.join("\n").trim(),
