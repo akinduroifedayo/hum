@@ -79,7 +79,13 @@ import { useShell } from "./ui";
 
 /** Closes the sheet the way Cancel does: it leaves, then `onClose` runs. */
 export interface DetentSheetHandle {
-  dismiss(): void;
+  /**
+   * `then` opens the window the sheet makes way for. It runs after `onClose`,
+   * once the sheet's own window has gone: an iPhone refuses a window over one
+   * that is still leaving, and never asks again. A sheet that stays, or was
+   * leaving already, never runs it.
+   */
+  dismiss(then?: () => void): void;
 }
 
 /** What the sheet's scroll view spreads so the sheet knows when it is at its top. */
@@ -292,6 +298,8 @@ export function DetentSheet({
   const at = useRef<Detent>(first.detent);
   const leaving = useRef(false);
   const [gone, setGone] = useState(false);
+  const opens = useRef<(() => void) | undefined>(undefined);
+  const [away, setAway] = useState(false);
   const top = useSharedValue(
     !first.waits && (reduceMotion || first.skipOpeningSpring)
       ? tops[first.detent]
@@ -363,7 +371,15 @@ export function DetentSheet({
     Keyboard.dismiss();
   };
 
-  const finish = () => onClose();
+  const over = () => {
+    onClose();
+    opens.current?.();
+  };
+  // Only an iPhone says when a window has gone, and only it needs to be asked.
+  const finish = () => {
+    if (ios && opens.current) setAway(true);
+    else over();
+  };
   /** Moves the top edge to `y`; `done` runs once it is there. */
   const land = (y: number, done?: () => void) => {
     landed.current = y;
@@ -396,11 +412,12 @@ export function DetentSheet({
       ),
     );
   };
-  const go = (to: Detent | "close") => {
+  const go = (to: Detent | "close", then?: () => void) => {
     if (leaving.current) return;
     if (waiting) setWaiting(false);
     if (to === "close" && (mayClose?.() ?? true)) {
       leaving.current = true;
+      opens.current = then;
       setGone(true);
       Keyboard.dismiss();
       land(tops.closed, finish);
@@ -416,7 +433,7 @@ export function DetentSheet({
     }
     land(tops[next]);
   };
-  useImperativeHandle(ref, () => ({ dismiss: () => go("close") }));
+  useImperativeHandle(ref, () => ({ dismiss: (then) => go("close", then) }));
   // Null: it never measured, and the sheet opens as though it had none.
   const place = (fieldBottom: number | null, barHeight: number) => {
     if (leaving.current) return;
@@ -564,7 +581,8 @@ export function DetentSheet({
 
   return (
     <Modal
-      visible
+      visible={!away}
+      onDismiss={over}
       transparent
       animationType="none"
       statusBarTranslucent

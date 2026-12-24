@@ -465,7 +465,13 @@ export function PurchaseDraftScreen({
       leave={leave}
       name={before ? w.edit : w.newRequest}
       site={site.name}
-      offline={offline ? replenishmentWords.offline() : undefined}
+      offline={
+        offline
+          ? coveredDraft
+            ? replenishmentWords.offline()
+            : w.live
+          : undefined
+      }
       busy={busy}
       notes={[
         !offline && incomplete ? t("mobile.purchases.draftIncomplete") : null,
