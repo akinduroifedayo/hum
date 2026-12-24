@@ -195,8 +195,7 @@
   align-items: center;
 }
 .sites-table td,
-.flg-table td,
-.labour-rate-table td {
+.flg-table td {
   padding-block: 12px;
 }
 .purchase-filter .audit-chip {
@@ -225,152 +224,23 @@
   row-gap: 8px;
   flex-wrap: wrap;
 }
-.purchase-approval-settings {
-  overflow: auto;
-}
-.purchase-approval-settings h2 {
-  font: 650 25px / 1.2 var(--font-sans);
-  margin: 0;
-}
-.purchase-approval-settings > p {
-  font-size: 14px;
-  color: var(--text-secondary);
-  margin-block: 8px 20px;
-}
-.purchase-approval-settings form {
-  max-width: 700px;
-}
-.purchase-approval-settings form > fieldset > div:first-child {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  border-block: 1px solid var(--border-hairline);
-  font-weight: 600;
-}
-.purchase-approval-settings fieldset fieldset {
-  padding-block: 14px;
-  display: grid;
-  gap: 14px;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 186px), 1fr));
-  border-color: var(--border-hairline);
-}
-.purchase-approval-settings legend {
-  font-weight: 600;
-  padding-inline-end: 8px;
-}
-.purchase-approval-settings form > fieldset > label {
-  max-width: 420px;
-  padding-top: 12px;
-}
-.purchase-approval-settings select {
-  width: 100%;
-  min-height: 38px;
-  padding: 8px 10px;
-  background: var(--bg-sheet);
-  color: var(--text-primary);
-  border: 1px solid var(--border-control);
-  border-radius: 8px;
-  font: inherit;
-}
 .sites-body .sites-title,
-.labour-body > h1,
 .audit-body > h1 {
   max-width: 72ch;
   text-wrap: balance;
 }
 .sites-body .sites-title p,
-.ai-row-text .ai-row-detail,
-.ai-section .pri-intro,
-.wo-settings-body .ai-row-detail,
-.mail-form p {
+.ai-row-text .ai-row-detail {
   line-height: 1.5;
   max-width: 68ch;
 }
 @media (width < 768px) {
-  .ai-section .ai-row,
-  .mail-group .mail-row,
-  .wo-hold-settings-list .wo-hold-settings-row {
+  .ai-section .ai-row {
     padding-block: 14px;
   }
 }
-.ai-row .ai-row-label,
-.sch-row .sch-name,
-.wo-settings-body .wo-hold-settings-row,
-.notif-settings-matrix tbody th {
-  font-weight: 550;
-  letter-spacing: -0.01em;
-}
-.labour-settings h2,
-.labour-columns h2 {
-  font: 620 16px / 1.3 var(--font-sans);
-  text-transform: none;
-  color: var(--text-primary);
-}
-.ai-settings-grid p.ai-group,
-.mail-form .mail-group-title {
-  letter-spacing: -0.02em;
-}
-.ai-settings-grid .ai-section-link,
-.sch-list .sch-row,
-.wo-hold-settings-row {
-  scroll-margin-block: 12px;
-}
-.mail-form .mail-group,
-.ai-settings-grid > * {
-  min-width: 0;
-}
-.mail-form :is(input, select),
-.ai-setup input,
-.labour-form input,
-.sch-form input,
 .req-code-row input {
   min-height: 36px;
-}
-.sch-section .sch-section-head {
-  padding-block: 10px;
-  align-items: center;
-}
-.sch-section .sch-section-head h2 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.sch-section-head .row-quantity {
-  order: 1;
-}
-.sch-row-head {
-  gap: 12px;
-}
-.sch-row-text {
-  font-variant-numeric: tabular-nums;
-}
-.cos-group,
-.wo-hold-settings-group {
-  scroll-margin-top: 16px;
-}
-.wo-hold-settings-list .wo-hold-row-controls {
-  gap: 6px;
-  align-items: center;
-}
-.pri-table :is(th, td) {
-  padding-block: 13px;
-}
-.pri-table .pri-select {
-  min-height: 36px;
-  font-variant-numeric: tabular-nums;
-}
-.pri-table tr:focus-within .pri-urgency .ai-row-label {
-  color: var(--tab-current-fg);
-}
-.notif-settings-hours,
-.notif-settings-shift,
-.notif-delivery-log {
-  scroll-margin-top: 18px;
-}
-@media (width < 768px) {
-  .notif-settings-matrix tbody :is(th, td) {
-    padding-block: 13px;
-  }
 }
 .labour-sheet .labour-secondary,
 .labour-rate-table,
@@ -382,17 +252,8 @@
 .pm-row-due {
   font-variant-numeric: tabular-nums;
 }
-.labour-columns .labour-rate-table td:nth-child(3) {
-  font-weight: 600;
-  white-space: nowrap;
-}
-.labour-settings h3,
-.tsp-view-head,
-.dlog-title {
+.tsp-view-head {
   line-height: 1.35;
-}
-.tsp-view-head,
-.dlog-title {
   letter-spacing: -0.015em;
 }
 .audit-body .audit-filters,
@@ -400,8 +261,6 @@
   align-items: center;
   row-gap: 8px;
 }
-.audit-rail .audit-rail-title,
-.dlog-record-title,
 .audit-change-cell,
 .audit-activity-title {
   line-height: 1.4;
@@ -409,13 +268,11 @@
 }
 .audit-body .audit-change-cell,
 .audit-rail .audit-rail-section,
-.audit-activity-body,
-.dlog-body .dlog-row {
+.audit-activity-body {
   overflow-wrap: anywhere;
 }
 .audit-rail-foot,
-.audit-foot,
-.dlog-body .audit-foot {
+.audit-foot {
   font-variant-numeric: tabular-nums;
 }
 .audit-body .audit-row .audit-when {
@@ -425,10 +282,7 @@
   .audit-body .audit-day th {
     position: sticky;
     z-index: 1;
-    background: var(--bg-tray);
-  }
-  .labour-columns {
-    column-gap: 36px;
+    background: var(--bg-elevated);
   }
 }
 .pm-body .pm-title,
@@ -524,7 +378,6 @@
 .asset-form-grid,
 .sch-form,
 .parts-form,
-.wo-hold-add-form,
 .site-form,
 .labour-form,
 .dpm-form {
@@ -560,15 +413,14 @@
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
-:is(.parts-dialog-actions, .add-foot, .co-actions, .notif-settings-actions)
-  .hum-btn {
+:is(.parts-dialog-actions, .add-foot, .co-actions) .hum-btn {
   min-height: 36px;
 }
 @media (min-width: 768px) {
   :is(.parts-dialog, .wk-dialog, .mail-dialog) {
     border-radius: 15px;
   }
-  .at-dialog:has(.sch-form, .labour-form, .dpm-form),
+  .at-dialog:has(.sch-form, .dpm-form),
   .at-dialog.wo-compose {
     width: min(640px, calc(100vw - 40px));
   }
@@ -592,9 +444,6 @@
   .person-page .can-do {
     grid-template-columns: 1fr;
     gap: 8px;
-  }
-  .purchase-approval-settings form > fieldset > div:first-child {
-    gap: 12px;
   }
 }
 @media (max-width: 600px) {
@@ -625,25 +474,10 @@
   }
 }
 @media (hover: hover) and (pointer: fine) {
-  :is(
-      .labour-rate-table,
-      .notif-settings-matrix,
-      .sites-table,
-      .flg-table,
-      .pri-table,
-      .rc-table,
-      .rov-table
-    )
+  :is(.sites-table, .flg-table, .rc-table, .rov-table)
     tbody
     tr:not(:has([aria-selected="true"])):hover,
-  :is(
-    .wo-hold-settings-row,
-    .doc-row,
-    .ai-section-link,
-    .cost-row,
-    .sch-list > li,
-    .can-do li
-  ):hover {
+  :is(.doc-row, .ai-section-link, .cost-row, .can-do li):hover {
     background-color: var(--bg-elevated);
   }
 }
@@ -919,8 +753,7 @@
   font-variant-numeric: tabular-nums;
 }
 .dpm-steps li:focus-within,
-.route-picks li:focus-within,
-.tsp-rows .tsp-row:focus-within {
+.route-picks li:focus-within {
   background: var(--bg-tray);
 }
 .dpm-sub-rows .dpm-sub-row {
@@ -992,7 +825,6 @@
   overflow-wrap: anywhere;
 }
 
-.purchase-approval-settings :is(input, select),
 .parts-dialog .parts-field input,
 .cost-form-columns input {
   font-variant-numeric: tabular-nums;
@@ -1017,8 +849,7 @@
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.tsp-rows .tsp-row-name,
-.dlog-ledger .dlog-person-ref {
+.tsp-rows .tsp-row-name {
   overflow-wrap: anywhere;
 }
 .tsp-rows .tsp-row {

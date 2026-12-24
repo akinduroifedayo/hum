@@ -303,16 +303,10 @@
   grid-auto-rows: max-content;
 }
 .settings-group {
-  margin: var(--space-md) 0 var(--space-unit);
-  padding: 0 14px;
-  color: var(--text-muted);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-.settings-group:first-child {
-  margin-top: 0;
+  margin: 0;
+  padding: 6px 14px;
+  color: var(--text-secondary);
+  font: 500 var(--type-meta-size) / 18px var(--font-sans);
 }
 .settings-item {
   display: flex;
@@ -385,7 +379,7 @@
   display: flex;
   align-items: baseline;
   gap: var(--space-md);
-  padding: var(--space-2xl) var(--space-3xl) var(--space-lg);
+  padding: var(--space-lg) var(--space-3xl);
 }
 .sites-count {
   color: var(--text-secondary);
@@ -678,9 +672,6 @@
 .site-panel.is-inline .panel-rows > div:last-child {
   border-bottom: 0;
 }
-.is-compact .sites-title {
-  padding-top: var(--space-2xl);
-}
 .is-compact .sites-table :is(th, td):first-child,
 .is-compact .sites-title {
   padding-left: var(--space-2xl);
@@ -953,11 +944,6 @@
 }
 .sites-table tbody tr.is-selected:not(.is-skeleton) td {
   background: var(--signal-focus-bg);
-}
-.settings-nav .settings-group {
-  margin-block: 0;
-  padding-block: 6px;
-  line-height: 18px;
 }
 /* Sites: the currency, then the time zone, move under the name. */
 .sites-body:has(> .sites-table) {

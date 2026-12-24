@@ -496,10 +496,6 @@
 .shell .settings-head {
   padding-block: 20px 12px;
 }
-.shell .settings-group {
-  font-weight: 600;
-  font-size: 11px;
-}
 .shell
   :is(
     .person-avatar.is-page.is-active,
@@ -509,13 +505,8 @@
   background: var(--btn-primary-bg);
   color: var(--btn-primary-fg);
 }
-@media (width < 768px) {
-  .shell .ai-settings-grid .ai-row {
-    padding-block: 13px;
-  }
-}
 @media (hover: hover) and (pointer: fine) {
-  .shell :is(.ai-switch-row, .ai-section-link):hover {
+  .shell .ai-section-link:hover {
     background: var(--bg-elevated);
   }
 }
@@ -668,25 +659,6 @@
   margin: 12px;
   color: var(--text-secondary);
   font-size: 14px;
-}
-.settings-nav .settings-group {
-  font-weight: 650;
-  color: var(--text-secondary);
-}
-.pri-table .pri-select {
-  font-weight: 560;
-  border-color: var(--border-control);
-  border-radius: 7px;
-}
-.pri-table .pri-select[data-priority="1"] {
-  color: var(--signal-redline-text);
-}
-.pri-table .pri-select[data-priority="2"] {
-  color: var(--signal-amber-text);
-}
-.pri-table .pri-select option {
-  background: var(--bg-sheet);
-  color: var(--text-primary);
 }
 
 /* The tools lie over the row's own button, so a press that just misses one of
@@ -908,33 +880,17 @@ hr.list-divider {
 .shell .sites-title {
   align-items: flex-start;
   flex-direction: column;
-  gap: 6px;
+  gap: 2px;
 }
 .shell .sites-title h1 {
-  font-size: clamp(24px, 2.1vw, 32px);
+  font: 600 24px / 32px var(--font-sans);
 }
 .shell .sites-title p {
-  max-width: 65ch;
-  line-height: 1.5;
-}
-.shell .sch-cell.is-on {
-  box-shadow: none;
-  background: var(--register-tint);
-  color: var(--register-key);
-}
-.shell .sch-cell {
-  padding-block: 7px;
-  font-weight: 550;
-  border-radius: 6px;
-}
-.shell .sch-name {
-  font-weight: 650;
-  font-size: 15px;
-}
-@media (width < 768px) {
-  .shell .sch-row {
-    padding-block: 18px;
-  }
+  max-width: 720px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--type-meta-size);
+  line-height: 18px;
 }
 .shell .audit-row td {
   line-height: 1.4;
