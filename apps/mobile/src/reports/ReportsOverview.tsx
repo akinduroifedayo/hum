@@ -32,7 +32,7 @@ import {
   pmComplianceCycleLine,
   spokenText,
 } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import {
   Fragment,
   type ReactNode,
@@ -45,17 +45,16 @@ import { StyleSheet, View } from "react-native";
 import {
   InfoRow,
   OptionSheet,
-  SearchEmpty,
   Section,
   Segments,
   SkeletonRows,
   TextAction,
 } from "../asset-types/ui";
+import { Chip } from "../audit/ui";
 import { newDeviceId } from "../auth/device-id.ts";
 import { Note } from "../auth/ui";
 import type { BacklogStore } from "../backlog/store.ts";
 import type { BacklogViewsApi } from "../backlog/views-api.ts";
-import { chartCard } from "../charts/plot.ts";
 import {
   complianceCopy,
   cycleMeta,
@@ -75,11 +74,11 @@ import {
 import type { ComplianceStore, Slot } from "../pm-compliance/store.ts";
 import type { ComplianceViewsApi } from "../pm-compliance/views-api.ts";
 import { usePad } from "../pms/PmPages";
-import { buttonLook } from "../primitives.ts";
-import { Icon, type IconName } from "../shell/icons";
+import { ActionButton } from "../shell/action-button";
+import { Icon } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
-import { QuietLine } from "../shell/parts";
 import { HumText, Press, useShell } from "../shell/ui";
+import { Panel } from "../work-orders/blocks";
 import { codeOf } from "../work-orders/model.ts";
 import { ArrangeSheet } from "./ArrangeSheet";
 import { exportsPms, overviewReport } from "./export-report.ts";
@@ -135,6 +134,7 @@ import {
 } from "./overview-model.ts";
 import { type OverviewStore, openingOverviewView } from "./overview-store.ts";
 import { ReportLibrarySection } from "./ReportLibrarySection";
+import { FilterChips, NothingRow, ReportFigure } from "./ReportParts";
 import { TrendChart, TrendFigures } from "./TrendChart";
 import { ViewsSheet, type ViewsSheetProps } from "./ViewsSheet";
 
@@ -450,50 +450,56 @@ function Report({
       const lost = points.some(({ state }) => state === "failed");
       return (
         <>
-          <Card
+          <Section
             title={sectionNames.trend}
-            detail={trendRangeText(start?.day ?? period.from, period.to)}
+            note={trendRangeText(start?.day ?? period.from, period.to)}
             foot={[
               overviewCopy.trendBasis,
               ...(missing ? [overviewCopy.trendGaps] : []),
               ...(filtered ? [backlogReportCopy.targetSubset] : []),
             ].join(" ")}
           >
-            <View style={styles.measure}>
-              <Segments
-                label={backlogCopy.measure}
-                choices={[
-                  { value: "count", label: backlogCopy.measureCount },
-                  { value: "hours", label: backlogCopy.measureHours },
-                ]}
-                value={measure}
-                onChange={(next: BacklogMeasure) =>
-                  show(measureBacklogBy(view, next))
-                }
-                stackLarge
-              />
-            </View>
-            <TrendChart
-              current={current}
-              previous={previous}
-              weeks={shown.weeks}
-              limit={limit}
-              measure={measure}
-              picked={picked}
-              onPick={(index) =>
-                overview.show({ day: current[index]?.day ?? null })
-              }
-            />
-            {point && point.at !== null && point.state === "known" ? (
-              <View style={styles.cardAction}>
-                <TextAction
-                  label={overviewCopy.openThen}
-                  onPress={() =>
-                    overview.show({ since: point.at, tab: "work", all: false })
+            <View>
+              <View style={styles.measure}>
+                <Segments
+                  label={backlogCopy.measure}
+                  choices={[
+                    { value: "count", label: backlogCopy.measureCount },
+                    { value: "hours", label: backlogCopy.measureHours },
+                  ]}
+                  value={measure}
+                  onChange={(next: BacklogMeasure) =>
+                    show(measureBacklogBy(view, next))
                   }
+                  stackLarge
                 />
               </View>
-            ) : null}
+              <TrendChart
+                current={current}
+                previous={previous}
+                weeks={shown.weeks}
+                limit={limit}
+                measure={measure}
+                picked={picked}
+                onPick={(index) =>
+                  overview.show({ day: current[index]?.day ?? null })
+                }
+              />
+              {point && point.at !== null && point.state === "known" ? (
+                <View style={styles.cardAction}>
+                  <TextAction
+                    label={overviewCopy.openThen}
+                    onPress={() =>
+                      overview.show({
+                        since: point.at,
+                        tab: "work",
+                        all: false,
+                      })
+                    }
+                  />
+                </View>
+              ) : null}
+            </View>
             {lost && online ? (
               <InfoRow
                 label={overviewCopy.trendFailed}
@@ -512,7 +518,7 @@ function Report({
                 overview.show({ since: at, tab: "work", all: false })
               }
             />
-          </Card>
+          </Section>
           {change}
         </>
       );
@@ -527,9 +533,9 @@ function Report({
         ]),
       );
       return (
-        <Card
+        <Section
           title={sectionNames.priority}
-          detail={shown.compare && start ? comparedText(start.day) : undefined}
+          note={shown.compare && start ? comparedText(start.day) : undefined}
         >
           {pairs.map((pair) => (
             <PriorityRow
@@ -549,7 +555,7 @@ function Report({
               }
             />
           ))}
-        </Card>
+        </Section>
       );
     },
     records: () => {
@@ -598,20 +604,21 @@ function Report({
               <View style={[pad, styles.chips]}>
                 <Chip
                   label={filterText(overviewCopy.sort, sortText(view.sort))}
+                  chosen={false}
+                  menu
+                  wrap
                   onPress={() => setSheet("sort")}
                 />
                 {shown.priority === null ? null : (
-                  <Chip
-                    remove
-                    label={backlogPriorityText(shown.priority)}
-                    onPress={() => overview.show({ priority: null })}
+                  <RemoveChip
+                    name={backlogPriorityText(shown.priority)}
+                    onRemove={() => overview.show({ priority: null })}
                   />
                 )}
                 {since && then?.state === "known" ? (
-                  <Chip
-                    remove
-                    label={sinceText(since.day)}
-                    onPress={() => overview.show({ since: null })}
+                  <RemoveChip
+                    name={sinceText(since.day)}
+                    onRemove={() => overview.show({ since: null })}
                   />
                 ) : null}
               </View>
@@ -645,44 +652,47 @@ function Report({
   const arrangement = overview.arrangement();
   const field = backlogFilterFields.find((each) => each === sheet);
   const every = "";
-  const filterChip = (each: BacklogFilterField, wide = false) => {
+  const fields: readonly BacklogFilterField[] = [
+    "priority",
+    ...backlogFilterFields.filter((each) => each !== "priority"),
+  ];
+  const chips = fields.map((each) => {
     const chosen = choices[each].find(({ id }) => id === filters[each]);
-    return (
-      <Chip
-        key={each}
-        wide={wide}
-        on={chosen !== undefined}
-        label={
-          chosen
-            ? filterText(
-                backlogReportCopy.fields[each],
-                backlogChoiceText(chosen),
-              )
-            : backlogReportCopy.all[each]
-        }
-        onPress={() => setSheet(each)}
-      />
-    );
-  };
+    return {
+      key: each,
+      label: chosen
+        ? filterText(backlogReportCopy.fields[each], backlogChoiceText(chosen))
+        : backlogReportCopy.all[each],
+      chosen: chosen !== undefined,
+      onPress: () => setSheet(each),
+    };
+  });
   return (
     <>
       <View style={[pad, styles.actions]}>
         {online ? (
-          <Action
+          <ActionButton
+            tone="secondary"
+            size="list"
             label={overviewCopy.views}
+            style={styles.action}
             onPress={() => setSheet("views")}
           />
         ) : null}
         {online && exporter.state().kind !== "running" ? (
-          <Action
+          <ActionButton
+            tone="secondary"
+            size="list"
             label={overviewCopy.exportCsv}
+            style={styles.action}
             onPress={() => setSheet("export")}
           />
         ) : null}
-        <Action
-          primary
+        <ActionButton
+          size="list"
           icon="sliders"
           label={overviewCopy.edit}
+          style={styles.action}
           onPress={() => setSheet("arrange")}
         />
       </View>
@@ -706,18 +716,17 @@ function Report({
           }
           stackLarge
         />
-        {filterChip("priority", true)}
-        <View style={styles.chips}>
-          {backlogFilterFields
-            .filter((each) => each !== "priority")
-            .map((each) => filterChip(each))}
-          {filtered ? (
-            <TextAction
-              label={backlogReportCopy.clearFilters}
-              onPress={() => show(clearBacklogFilters(view))}
-            />
-          ) : null}
-        </View>
+        <FilterChips
+          chips={chips}
+          clear={
+            filtered
+              ? {
+                  label: backlogReportCopy.clearFilters,
+                  onPress: () => show(clearBacklogFilters(view)),
+                }
+              : null
+          }
+        />
       </View>
       {arrangement.order
         .filter((id) => !arrangement.hidden.includes(id))
@@ -854,7 +863,7 @@ function Measures({
   onOpenBacklog: () => void;
   onOpenCompliance: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, fontScale } = useShell();
   const judgement = judgeBacklogSelection({ scope, orders }, live.limits);
   const answer = pm?.saved?.value ?? null;
   const lead = overviewLead(judgement && live, answer);
@@ -872,94 +881,99 @@ function Measures({
   const noHours = measuredValue(orders, "hours") === null;
   const judged = answer && judgePmCompliance(answer);
   const pmState = judged ? stateText(judged.state) : null;
+  const cells = [
+    <Measure
+      key="backlog"
+      label={overviewCopy.openBacklog}
+      value={measureText(orders.length, "count")}
+      note={change("count")}
+      lines={[]}
+      state={target("count")}
+      onPress={onOpenBacklog}
+    />,
+    <Measure
+      key="priority"
+      label={overviewCopy.topPriority}
+      value={measureText(urgent.length, "count")}
+      note={ofOpenText(orders.length)}
+      lines={labour ? [labour] : []}
+    />,
+    pm ? (
+      <Measure
+        key="pm"
+        label={complianceCopy.title}
+        value={
+          !answer
+            ? pm.status === "failed" || !online
+              ? overviewCopy.pmFailed
+              : overviewCopy.loading
+            : answer.site.rate === null
+              ? complianceCopy.nothingDue
+              : rateText(answer.site.rate)
+        }
+        plain={!answer || answer.site.rate === null}
+        note={
+          answer && answer.site.rate !== null ? pmCountText(answer) : undefined
+        }
+        lines={
+          answer
+            ? [
+                ...(start ? [pmChangeText(answer)] : []),
+                ...(pmPartial ? [overviewCopy.pmIgnores] : []),
+              ]
+            : []
+        }
+        state={
+          answer
+            ? judged
+              ? {
+                  text: [
+                    judged.target === null ? null : targetText(judged.target),
+                    pmState,
+                  ]
+                    .filter((part) => part !== null)
+                    .join(" · "),
+                  amber: lead === "pm",
+                }
+              : { text: backlogReportCopy.targetSubset, amber: false }
+            : undefined
+        }
+        onPress={onOpenCompliance}
+      />
+    ) : null,
+    <Measure
+      key="labour"
+      label={overviewCopy.labour}
+      value={backlogHoursText(orders)}
+      plain={noHours}
+      note={noHours ? undefined : change("hours")}
+      lines={[...(average ? [average] : []), backlogMissingText(orders)]}
+      state={target("hours")}
+    />,
+  ].filter((cell) => cell !== null);
+  const across = fontScale >= largeTextScale ? 1 : 2;
   return (
-    <View
-      style={[
-        styles.card,
-        styles.grid,
-        { backgroundColor: colors.surface, borderColor: colors.hairline },
-      ]}
-    >
-      <Measure
-        at={0}
-        icon="layers"
-        tint={colors.focus}
-        label={overviewCopy.openBacklog}
-        value={measureText(orders.length, "count")}
-        note={change("count")}
-        lines={[]}
-        state={target("count")}
-        onPress={onOpenBacklog}
-      />
-      <Measure
-        at={1}
-        icon="flag"
-        tint={colors.redlineText}
-        label={overviewCopy.topPriority}
-        value={measureText(urgent.length, "count")}
-        note={ofOpenText(orders.length)}
-        lines={labour ? [labour] : []}
-      />
-      {pm ? (
-        <Measure
-          at={2}
-          icon="calendar"
-          tint={colors.clearText}
-          label={complianceCopy.title}
-          value={
-            !answer
-              ? pm.status === "failed" || !online
-                ? overviewCopy.pmFailed
-                : overviewCopy.loading
-              : answer.site.rate === null
-                ? complianceCopy.nothingDue
-                : rateText(answer.site.rate)
-          }
-          plain={!answer || answer.site.rate === null}
-          note={
-            answer && answer.site.rate !== null
-              ? pmCountText(answer)
-              : undefined
-          }
-          lines={
-            answer
-              ? [
-                  ...(start ? [pmChangeText(answer)] : []),
-                  ...(pmPartial ? [overviewCopy.pmIgnores] : []),
-                ]
-              : []
-          }
-          state={
-            answer
-              ? judged
-                ? {
-                    text: [
-                      judged.target === null ? null : targetText(judged.target),
-                      pmState,
-                    ]
-                      .filter((part) => part !== null)
-                      .join(" · "),
-                    amber: lead === "pm",
-                  }
-                : { text: backlogReportCopy.targetSubset, amber: false }
-              : undefined
-          }
-          onPress={onOpenCompliance}
-        />
-      ) : null}
-      <Measure
-        at={pm ? 3 : 2}
-        wide={!pm}
-        icon="clock"
-        tint={colors.focus}
-        label={overviewCopy.labour}
-        value={backlogHoursText(orders)}
-        plain={noHours}
-        note={noHours ? undefined : change("hours")}
-        lines={[...(average ? [average] : []), backlogMissingText(orders)]}
-        state={target("hours")}
-      />
-    </View>
+    <Panel>
+      {cells
+        .filter((_, at) => at % across === 0)
+        .map((cell, row) => (
+          <View key={cell.key} style={styles.cells}>
+            {cells.slice(row * across, (row + 1) * across).map((each, at) => (
+              <Fragment key={each.key}>
+                {at > 0 ? (
+                  <View
+                    style={[
+                      styles.beside,
+                      { backgroundColor: colors.hairline },
+                    ]}
+                  />
+                ) : null}
+                {each}
+              </Fragment>
+            ))}
+          </View>
+        ))}
+    </Panel>
   );
 }
 
@@ -969,10 +983,6 @@ interface MeasureState {
 }
 
 function Measure({
-  at,
-  wide = false,
-  icon,
-  tint,
   label,
   value,
   note,
@@ -981,14 +991,9 @@ function Measure({
   plain = false,
   onPress,
 }: {
-  /** Its place in the two-column card, which sets the lines around it. */
-  at: number;
-  wide?: boolean;
-  icon: IconName;
-  tint: string;
   label: string;
   value: string;
-  /** A few words beside the number. */
+  /** What it is of, or how it changed. */
   note?: string;
   lines: readonly string[];
   state?: MeasureState;
@@ -996,71 +1001,60 @@ function Measure({
   plain?: boolean;
   onPress?: () => void;
 }) {
-  const { colors, fontScale } = useShell();
-  const large = fontScale >= largeTextScale;
-  const cell = [
-    styles.cell,
-    { borderColor: colors.hairline },
-    at >= (large ? 1 : 2) && styles.cellBelow,
-    !large && at % 2 === 1 && styles.cellBeside,
-    (large || wide) && styles.cellWide,
-  ];
+  const { colors, type } = useShell();
   const spoken = [label, value, note, ...lines, state?.text]
     .filter(Boolean)
     .join(", ");
+  const quiet = (words: string) => (
+    <HumText
+      key={words}
+      type="body"
+      text={type.rowMeta}
+      color={colors.textSecondary}
+    >
+      {words}
+    </HumText>
+  );
   const body = (
     <>
-      <View style={styles.cellHead}>
-        <Icon name={icon} size={16} color={tint} />
-        <HumText
-          type="meta"
-          color={colors.textSecondary}
-          style={styles.cellLabel}
-        >
-          {label}
+      {quiet(label)}
+      <ReportFigure value={value} words={plain} />
+      {note ? (
+        <HumText type="body" text={type.rowMeta} color={colors.textPrimary}>
+          {note}
         </HumText>
-      </View>
-      <View style={styles.reading}>
-        <HumText
-          type={plain ? "row-title" : "title-page"}
-          color={colors.textPrimary}
-          style={styles.number}
-        >
-          {value}
-        </HumText>
-        {note ? (
-          <HumText
-            type="meta"
-            color={colors.textPrimary}
-            style={styles.cellLabel}
-          >
-            {note}
-          </HumText>
-        ) : null}
-      </View>
-      {lines.map((line) => (
-        <HumText key={line} type="meta" color={colors.textSecondary}>
-          {line}
-        </HumText>
-      ))}
+      ) : null}
+      {lines.map(quiet)}
       {state?.text ? (
-        <View style={styles.state}>
-          {state.amber ? (
-            <Icon name="warning" size={14} color={colors.amberText} />
-          ) : null}
-          <HumText
-            type="meta"
-            color={state.amber ? colors.amberText : colors.textSecondary}
-            style={styles.cellLabel}
-          >
-            {state.text}
-          </HumText>
-        </View>
+        state.amber ? (
+          <View style={styles.state}>
+            <Icon
+              name="warning"
+              size={iconSize.small}
+              color={colors.amberText}
+            />
+            <HumText
+              type="body"
+              text={type.rowMeta}
+              color={colors.amberText}
+              style={styles.shrink}
+            >
+              {state.text}
+            </HumText>
+          </View>
+        ) : (
+          quiet(state.text)
+        )
       ) : null}
     </>
   );
   return onPress ? (
-    <Press label={spoken} onPress={onPress} style={cell}>
+    <Press
+      label={spoken}
+      onPress={onPress}
+      style={styles.cell}
+      pressedStyle={{ backgroundColor: colors.surfaceElevated }}
+    >
       {body}
     </Press>
   ) : (
@@ -1068,7 +1062,7 @@ function Measure({
       accessible
       accessibilityRole="text"
       accessibilityLabel={spokenText(spoken)}
-      style={cell}
+      style={styles.cell}
     >
       {body}
     </View>
@@ -1090,7 +1084,7 @@ function PriorityRow({
   open: boolean;
   onToggle: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, type, platform } = useShell();
   const now = measuredValue(pair.orders, measure);
   const before = pair.before && measuredValue(pair.before, measure);
   const priority = backlogPriorityText(pair.priority);
@@ -1107,15 +1101,39 @@ function PriorityRow({
   const body = (
     <>
       <View style={styles.barText}>
-        <HumText type="body-large" color={colors.textPrimary}>
-          {priority}
-        </HumText>
-        <HumText type="body" color={colors.textPrimary} style={styles.barValue}>
+        {/* The chosen group's line, held as room while it isn't chosen. */}
+        <View
+          style={[
+            styles.barName,
+            { borderBottomColor: open ? colors.dataSeries1 : "transparent" },
+          ]}
+        >
+          <HumText
+            type="body"
+            text={type.fact}
+            color={colors.textPrimary}
+            style={open && styles.chosen}
+          >
+            {priority}
+          </HumText>
+        </View>
+        <HumText
+          type="body"
+          text={type.fact}
+          tabular
+          color={colors.textPrimary}
+          style={styles.shrink}
+        >
           {filterText(overviewCopy.now, nowText)}
         </HumText>
       </View>
       {beforeText === null ? null : (
-        <HumText type="meta" color={colors.textSecondary}>
+        <HumText
+          type="body"
+          text={type.rowMeta}
+          tabular
+          color={colors.textSecondary}
+        >
           {filterText(dayText(day), beforeText)}
         </HumText>
       )}
@@ -1142,8 +1160,8 @@ function PriorityRow({
       label={spoken}
       state={{ selected: open }}
       onPress={onToggle}
-      style={[row, open && { backgroundColor: colors.tabCurrentBg }]}
-      pressedStyle={{ backgroundColor: colors.surfaceSubtle }}
+      style={row}
+      pressedStyle={{ backgroundColor: colors.surfaceElevated }}
     >
       {body}
     </Press>
@@ -1189,20 +1207,18 @@ function WorkRecords({
   onOpenOrder: (id: string) => void;
   onOpenBacklog: () => void;
 }) {
-  const pad = usePad();
   if (rows.length === 0)
     return (
-      <View style={pad}>
+      <Section title={overviewCopy.openWork}>
         {clear ? (
-          <QuietLine text={backlogCopy.clear} spaceAbove={0} />
+          <NothingRow text={backlogCopy.clear} />
         ) : (
-          <SearchEmpty
-            title={backlogReportCopy.noMatches}
-            body={backlogReportCopy.noMatchesBody}
-            reset={{ label: backlogReportCopy.clearFilters, onPress: onReset }}
+          <NothingRow
+            text={backlogReportCopy.noMatches}
+            action={{ label: backlogReportCopy.clearFilters, onPress: onReset }}
           />
         )}
-      </View>
+      </Section>
     );
   return (
     <Section
@@ -1276,6 +1292,9 @@ function PmRecords({
     [store, asks, from, to, asset, location, attempt],
   );
   const [answered, setAnswered] = useState<typeof check | null>(null);
+  // The rows wait until Hum answers again. Meanwhile the list stays as long as
+  // it was, so the way back from a PM keeps its place on the page.
+  const left = useRef({ rows: 5, height: 0 });
   useEffect(() => {
     if (!check.asks) return;
     const { store, from, to, asset, location } = check;
@@ -1307,7 +1326,13 @@ function PmRecords({
         />
       </View>
     );
-  if (online && answered !== check) return <SkeletonRows rows={5} />;
+  if (online && answered !== check)
+    return (
+      <View style={[styles.headed, { minHeight: left.current.height }]}>
+        <Section title={overviewCopy.pmsDue} />
+        <SkeletonRows rows={left.current.rows} />
+      </View>
+    );
   const rows =
     summary.saved && cycles.saved
       ? pmDueCycles(cycles.saved.value, summary.saved.value, filters)
@@ -1316,232 +1341,103 @@ function PmRecords({
     online && (summary.status === "failed" || cycles.status === "failed");
   const failure =
     failed || !rows ? (
-      <View style={pad}>
-        <LoadFailed
-          title={complianceCopy.cyclesFailed}
-          body={
-            online
-              ? complianceCopy.cyclesFailedBody
-              : complianceCopy.cyclesOffline
-          }
-          onRetry={online ? () => setAttempt((n) => n + 1) : undefined}
-        />
-      </View>
+      <LoadFailed
+        inside
+        title={complianceCopy.cyclesFailed}
+        body={
+          online
+            ? complianceCopy.cyclesFailedBody
+            : complianceCopy.cyclesOffline
+        }
+        onRetry={online ? () => setAttempt((n) => n + 1) : undefined}
+      />
     ) : null;
-  if (!rows) return failure;
+  if (!rows) return <Section title={overviewCopy.pmsDue}>{failure}</Section>;
   const basis = [
     datesText(from, to),
     ...(pmIgnores(filters) ? [overviewCopy.pmIgnores] : []),
   ].join(" · ");
+  const drawn = shownRows(rows, all);
   return (
     <>
-      {failure}
       {!online && cycles.saved ? (
         <View style={pad}>
           <OfflineLines savedAt={cycles.saved.savedAt} timeZone={timeZone} />
         </View>
       ) : null}
-      <Section
-        title={overviewCopy.pmsDue}
-        action={{ label: overviewCopy.fullPms, onPress: onOpenCompliance }}
-        foot={cycles.saved?.value.definition.metric}
+      <View
+        onLayout={({ nativeEvent }) => {
+          left.current = {
+            rows: Math.max(5, drawn.length),
+            height: nativeEvent.layout.height,
+          };
+        }}
       >
-        {shownRows(rows, all).map((row) => (
+        <Section
+          title={overviewCopy.pmsDue}
+          action={{ label: overviewCopy.fullPms, onPress: onOpenCompliance }}
+          foot={cycles.saved?.value.definition.metric}
+        >
+          {failure}
+          {drawn.map((row) => (
+            <InfoRow
+              key={pmComplianceCycleId(row)}
+              plain={!onOpenPm}
+              label={row.pm.name}
+              detail={[
+                statusText(pmComplianceCycleLine(row).status, timeZone),
+                ...cycleMeta(row),
+              ].join(" · ")}
+              onPress={onOpenPm ? () => onOpenPm(row.pm.id) : undefined}
+            />
+          ))}
           <InfoRow
-            key={pmComplianceCycleId(row)}
-            plain={!onOpenPm}
-            label={row.pm.name}
-            detail={[
-              statusText(pmComplianceCycleLine(row).status, timeZone),
-              ...cycleMeta(row),
-            ].join(" · ")}
-            onPress={onOpenPm ? () => onOpenPm(row.pm.id) : undefined}
+            plain
+            label={
+              rows.length === 0
+                ? complianceCopy.nothingDue
+                : cyclesText(rows.length)
+            }
+            detail={basis}
           />
-        ))}
-        <InfoRow
-          plain
-          label={
-            rows.length === 0
-              ? complianceCopy.nothingDue
-              : cyclesText(rows.length)
-          }
-          detail={basis}
-        />
-        {rows.length > shownRows(rows, false).length ? (
-          <TextAction
-            label={all ? overviewCopy.showFewer : showAllText(rows.length)}
-            onPress={() => onAll(!all)}
-          />
-        ) : null}
-      </Section>
+          {rows.length > shownRows(rows, false).length ? (
+            <TextAction
+              label={all ? overviewCopy.showFewer : showAllText(rows.length)}
+              onPress={() => onAll(!all)}
+            />
+          ) : null}
+        </Section>
+      </View>
     </>
   );
 }
 
-/** A titled chart card, as the approved report draws it on both platforms. */
-function Card({
-  title,
-  detail,
-  foot,
-  children,
+/** What narrows the list from the page itself. A tap takes it off. */
+function RemoveChip({
+  name,
+  onRemove,
 }: {
-  title: string;
-  detail?: string;
-  foot?: string;
-  children: ReactNode;
+  name: string;
+  onRemove: () => void;
 }) {
-  const { colors } = useShell();
-  const pad = usePad();
   return (
-    <View style={pad}>
-      <View
-        style={[
-          styles.card,
-          { backgroundColor: colors.surface, borderColor: colors.hairline },
-        ]}
-      >
-        <View style={styles.cardHead}>
-          <HumText
-            type="title-section"
-            color={colors.textPrimary}
-            accessibilityRole="header"
-          >
-            {title}
-          </HumText>
-          {detail ? (
-            <HumText type="body" color={colors.textSecondary}>
-              {detail}
-            </HumText>
-          ) : null}
-        </View>
-        {children}
-        {foot ? (
-          <HumText
-            type="meta"
-            color={colors.textSecondary}
-            style={styles.cardFoot}
-          >
-            {foot}
-          </HumText>
-        ) : null}
-      </View>
-    </View>
-  );
-}
-
-/** One of the header's buttons, which share the row and wrap at large text. */
-function Action({
-  label,
-  icon,
-  primary = false,
-  onPress,
-}: {
-  label: string;
-  icon?: IconName;
-  primary?: boolean;
-  onPress: () => void;
-}) {
-  const { colors, platform, scheme, motion } = useShell();
-  const look = buttonLook(
-    colors,
-    scheme,
-    primary ? "primary" : "secondary",
-    "default",
-    motion,
-  );
-  return (
-    <Press
-      label={label}
-      onPress={onPress}
-      style={[
-        styles.action,
-        {
-          minHeight: touchTarget[platform].size,
-          backgroundColor: look.backgroundColor,
-          borderColor: look.borderColor,
-        },
-      ]}
-    >
-      {icon ? <Icon name={icon} size={16} color={look.color} /> : null}
-      <HumText type="body" color={look.color} style={styles.actionText}>
-        {label}
-      </HumText>
-    </Press>
-  );
-}
-
-function Chip({
-  label,
-  on = false,
-  remove = false,
-  wide = false,
-  onPress,
-}: {
-  label: string;
-  on?: boolean;
-  remove?: boolean;
-  /** Fills its row, as a select does. */
-  wide?: boolean;
-  onPress: () => void;
-}) {
-  const { colors, platform } = useShell();
-  const active = on || remove;
-  return (
-    <Press
-      label={remove ? removeText(label) : label}
-      onPress={onPress}
-      style={[
-        styles.chip,
-        wide && styles.chipWide,
-        {
-          minHeight: touchTarget[platform].size,
-          borderColor: active ? colors.focus : colors.hairlineStrong,
-          backgroundColor: active ? colors.focusBg : colors.surface,
-        },
-      ]}
-    >
-      <HumText
-        type={wide ? "body-large" : "body"}
-        color={active ? colors.focus : colors.textPrimary}
-        style={styles.chipText}
-      >
-        {label}
-      </HumText>
-      <Icon
-        name={remove ? "close" : "chevron-down"}
-        size={14}
-        color={active ? colors.focus : colors.textSecondary}
-      />
-    </Press>
+    <Chip
+      label={removeText(name)}
+      shown={name}
+      icon="close"
+      chosen
+      wrap
+      onPress={onRemove}
+    />
   );
 }
 
 const styles = StyleSheet.create({
   actions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
-  action: {
-    flexGrow: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.unit,
-    paddingHorizontal: spacing.sm,
-    borderRadius: radius.md,
-    borderWidth: 1,
-  },
-  actionText: { flexShrink: 1, fontWeight: "600" },
+  // The three share one line at normal text on the narrowest phone.
+  action: { flexGrow: 1, paddingHorizontal: spacing.sm },
   controls: { gap: spacing.sm },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
-  chip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.unit,
-    maxWidth: "100%",
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.md,
-    borderWidth: 1,
-  },
-  chipWide: { width: "100%", justifyContent: "space-between" },
-  chipText: { flexShrink: 1 },
   progress: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -1550,30 +1446,18 @@ const styles = StyleSheet.create({
   },
   progressText: { flexGrow: 1, flexShrink: 1 },
   measures: { gap: spacing.sm },
-  card: { ...chartCard, overflow: "hidden" },
-  cardHead: {
-    gap: spacing.unit,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-  },
   cardAction: { flexDirection: "row", paddingHorizontal: spacing.sm },
-  cardFoot: { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg },
-  grid: { flexDirection: "row", flexWrap: "wrap" },
-  cell: { width: "50%", gap: spacing.unit, padding: spacing.md },
-  cellWide: { width: "100%" },
-  cellBelow: { borderTopWidth: StyleSheet.hairlineWidth },
-  cellBeside: { borderLeftWidth: StyleSheet.hairlineWidth },
-  reading: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "baseline",
-    columnGap: spacing.sm,
+  cells: { flexDirection: "row" },
+  beside: { width: 1 },
+  cell: {
+    flex: 1,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: phoneSizes.row.paddingVertical,
   },
-  cellHead: { flexDirection: "row", alignItems: "center", gap: spacing.unit },
-  cellLabel: { flexShrink: 1 },
-  number: { fontVariant: ["tabular-nums"] },
+  shrink: { flexShrink: 1 },
   state: { flexDirection: "row", alignItems: "center", gap: spacing.unit },
   measure: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },
+  headed: { gap: spacing.sm },
   bar: {
     justifyContent: "center",
     gap: spacing.unit,
@@ -1586,6 +1470,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: spacing.sm,
   },
-  barValue: { fontVariant: ["tabular-nums"] },
+  barName: { borderBottomWidth: 2 },
+  chosen: { fontWeight: "600" },
   mark: { height: 8 },
 });

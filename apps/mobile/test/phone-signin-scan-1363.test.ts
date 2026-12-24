@@ -50,6 +50,14 @@ const phone = {
   ...session,
   ...authCopy,
   ...firstRunForm,
+  // A phone set to Chicago and US English, whatever machine runs the test.
+  emptyForm: () => ({
+    ...firstRunForm.emptyForm(),
+    ...firstRunForm.phoneDefaults({
+      timeZone: "America/Chicago",
+      locale: "en-US",
+    }),
+  }),
   ...server,
   serverCopy: authCopy.server,
   shellCopy: header,
