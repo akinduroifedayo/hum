@@ -194,6 +194,9 @@ function apply(node: Node, style: Style) {
     } else if (key === "width" && typeof value === "string") {
       assert.match(value, /^\d+(\.\d+)?%$/, `yoga-style: width: ${value}`);
       node.setWidth(value as `${number}%`);
+    } else if (key === "flexBasis" && typeof value === "string") {
+      assert.match(value, /^\d+%$/, `yoga-style: flexBasis: ${value}`);
+      node.setFlexBasis(value as `${number}%`);
     } else {
       assert.equal(
         typeof value,
