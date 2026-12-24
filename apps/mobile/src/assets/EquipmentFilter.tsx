@@ -45,12 +45,14 @@ export function EquipmentFilters({
         shown={label(value)}
         icon="sliders"
         menu
+        wrap
         chosen={value !== "all"}
         onPress={() => setShow(true)}
       />
       {action ? (
         <Chip
           label={label(action)}
+          wrap
           chosen={false}
           onPress={() => onChange(action)}
         />
