@@ -19,7 +19,7 @@ import { readingText } from "../meters/copy.ts";
 import { Icon } from "../shell/icons";
 import type { PmsOpen } from "../shell/pm-trail.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { ListRow } from "../work-orders/blocks";
+import { ListRow, Panel, PanelRow } from "../work-orders/blocks";
 import type { PmDetail } from "./api.ts";
 import { assetPmsFoot, assetPmsLook } from "./asset-pms-look.ts";
 import { pmCopy } from "./copy.ts";
@@ -175,9 +175,15 @@ export function AssetPmsSection({
         </View>
       ) : null}
       {look === "none" ? (
-        <HumText type="body" color={colors.textSecondary} style={styles.margin}>
-          {defaultPmsCopy.assetNone}
-        </HumText>
+        <View style={styles.margin}>
+          <Panel>
+            <PanelRow>
+              <HumText type="body" color={colors.textSecondary}>
+                {defaultPmsCopy.assetNone}
+              </HumText>
+            </PanelRow>
+          </Panel>
+        </View>
       ) : null}
       {look === "list" ? (
         <View style={card}>

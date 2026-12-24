@@ -267,7 +267,8 @@ export function LineChart({
   );
 }
 
-function PlotWords({
+/** Words that stand in the plot, where `placeWords` found room for them. */
+export function PlotWords({
   box,
   width,
   color,

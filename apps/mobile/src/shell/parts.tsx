@@ -8,6 +8,7 @@ import {
   StyleSheet,
   type TextStyle,
   View,
+  type ViewStyle,
 } from "react-native";
 import { SvgXml } from "react-native-svg";
 import { ActionButton } from "./action-button";
@@ -149,11 +150,13 @@ export function EmptyState({
   title,
   body,
   action,
+  style,
 }: {
   tray?: boolean;
   title: string;
   body: string;
   action: { label: string; icon?: IconName; onPress: () => void } | null;
+  style?: StyleProp<ViewStyle>;
 }) {
   const { colors, scheme, fontScale } = useShell();
   const box = inboxTrayBox(fontScale);
@@ -162,6 +165,7 @@ export function EmptyState({
       style={[
         styles.empty,
         { backgroundColor: colors.surface, borderColor: colors.hairline },
+        style,
       ]}
     >
       {tray ? (

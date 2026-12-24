@@ -1,15 +1,12 @@
 import { t } from "@hum/i18n/mobile";
 import {
   buildPlannerWeek,
-  capacityRatioText,
   dayAgendaOf,
   dayLabel,
   defaultAgendaDay,
-  excessDeltaText,
   liveCrews,
   liveShifts,
   moveFrom,
-  overCapacityText,
   type PlannerPlaceRef,
   previewPlacement,
   shiftHoursLabel,
@@ -22,21 +19,21 @@ import {
   type WorkOrder,
   weekStartOf,
 } from "@hum/session";
-import { iconSize, radius, spacing } from "@hum/tokens";
+import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
-  useWindowDimensions,
   View,
 } from "react-native";
 import type { AskParts } from "../ask/AskHum";
-import { PrimaryButton, TextButton } from "../auth/ui";
+import { Tag } from "../asset-types/ui";
+import { PrimaryButton } from "../auth/ui";
 import { useBack } from "../shell/back-handler.ts";
-import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
+import { KeyboardRoom } from "../shell/keyboard-room";
 import { largeTextScale } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { LoadFailedNote, SkeletonBars } from "../shell/states";
@@ -50,26 +47,32 @@ import {
   Snackbar,
   useArrivalFocus,
 } from "../sites/ui";
+import { Panel, StatusLine } from "./blocks";
 import { DraftWeekSheet } from "./DraftWeekSheet";
 import { draftCopy } from "./draft-week.ts";
 import { codeOf } from "./model.ts";
 import { ScheduleChangesScreen } from "./ScheduleChangesScreen";
+import { StepNote } from "./step-blocks";
 import { useWeekControls } from "./useWeekControls.ts";
 import { useWeekPms } from "./useWeekPms.ts";
-import { AgendaGroupRow, AgendaRow } from "./WeekAgendaRows";
+import { AgendaGroupRow, AgendaRow, CrewCard } from "./WeekAgendaRows";
 import { WeekBacklogList } from "./WeekBacklogSheet";
 import { WeekGroupSheet } from "./WeekGroupSheet";
 import { LockWeekSheet, ReasonField, UnlockWeekSheet } from "./WeekLockSheets";
 import {
   DialogFailure,
+  PlacedHours,
   ProposalRow,
   WeekBandGroup,
+  WeekChoices,
   type WeekOptionsMenuProps,
   WeekOptionsSheet,
+  WeekSheetHead,
   WeekTaskModal,
 } from "./WeekParts";
 import { NotReadyLine, PmReading, WeekLoadFailed } from "./WeekPmParts";
 import type { PhoneWorkOrders } from "./WorkOrdersScreen";
+import { capacityText, excessText, overText } from "./week-hours.ts";
 import {
   lockedMoveOf,
   lockPreviewOf,
@@ -186,10 +189,7 @@ export function PlannerWeekScreen({
   onOpenOrder,
   onMessage,
 }: PlannerWeekScreenProps) {
-  const { colors, fontScale, platform, scheme, reduceMotion } = useShell();
-  const activeInk = scheme === "dark" ? colors.canvas : colors.textOnFill;
-  const { width } = useWindowDimensions();
-  const bottomInset = useBottomInset();
+  const { colors, type, fontScale, platform, reduceMotion } = useShell();
   const large = fontScale >= largeTextScale;
   const canSchedule = data.may("planWorkOrders");
 
@@ -218,6 +218,12 @@ export function PlannerWeekScreen({
   // A move in a locked week asks for a reason (#175).
   const [placeReason, setPlaceReason] = useState("");
   const [placeReasonError, setPlaceReasonError] = useState<string | null>(null);
+  const placeBody = useRef<ScrollViewInstance>(null);
+  // The reason is the sheet's last field: what is wrong with it comes in view.
+  useEffect(() => {
+    if (placeReasonError)
+      placeBody.current?.scrollToEnd({ animated: !reduceMotion });
+  }, [placeReasonError, reduceMotion]);
   const [placeBusy, setPlaceBusy] = useState(false);
   const [footHeight, setFootHeight] = useState(0);
 
@@ -717,18 +723,14 @@ export function PlannerWeekScreen({
             <Press
               label={backlogFootText(week.backlogAll, canSchedule)}
               onPress={() => setBacklogOpen(true)}
-              style={[
-                styles.backlogBar,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.hairlineStrong,
-                },
-              ]}
+              style={styles.backlogBar}
             >
               <HumText
                 type="body"
+                text={type.rowTitle}
+                tabular
                 color={colors.textPrimary}
-                style={[styles.bold, styles.fill]}
+                style={styles.fill}
               >
                 {backlogFootText(week.backlogAll, canSchedule)}
               </HumText>
@@ -763,28 +765,28 @@ export function PlannerWeekScreen({
                       setWeekStart(weekStartOf(today));
                       setSelectedDay(today);
                     }}
-                    style={styles.stepBtn}
+                    style={styles.todayBtn}
                   >
                     <HumText
                       type="body"
-                      color={colors.focus}
+                      text={type.status}
+                      color={colors.link}
                       style={styles.bold}
                     >
                       {t("mobile.work-orders.TodayScreen.TodayScreen")}
                     </HumText>
                   </Press>
                 )}
-                <HumText type="meta" color={colors.textSecondary}>
+                <HumText
+                  type="meta"
+                  text={type.rowMeta}
+                  color={colors.textSecondary}
+                >
                   {lockKind === "locked" ? `${data.siteName} ·` : data.siteName}
                 </HumText>
                 {lockKind === "locked" ? (
                   // The lock and its word wrap together, never off the edge (#175).
-                  <View style={styles.lockedTag}>
-                    <Icon name="lock" size={14} color={colors.textSecondary} />
-                    <HumText type="meta" color={colors.textSecondary}>
-                      {weekCopy.locked}
-                    </HumText>
-                  </View>
+                  <Tag icon="lock" label={weekCopy.locked} />
                 ) : null}
               </View>
             </View>
@@ -802,15 +804,7 @@ export function PlannerWeekScreen({
             ) : null}
 
             {/* Week stepper */}
-            <View
-              style={[
-                styles.stepper,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.hairlineStrong,
-                },
-              ]}
-            >
+            <View style={styles.stepper}>
               <Press
                 label={t(
                   "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label",
@@ -820,12 +814,18 @@ export function PlannerWeekScreen({
               >
                 <Icon
                   name="chevron-left"
-                  size={18}
+                  size={iconSize.standard}
                   color={colors.textPrimary}
                 />
               </Press>
               <View style={styles.weekLabel}>
-                <HumText type="meta" mono color={colors.textPrimary}>
+                <HumText
+                  type="body"
+                  text={type.rowTitle}
+                  tabular
+                  color={colors.textPrimary}
+                  style={styles.centered}
+                >
                   {week.rangeLabel}
                 </HumText>
                 {[pmMeta, asLoaded].map((line) =>
@@ -833,6 +833,8 @@ export function PlannerWeekScreen({
                     <HumText
                       key={line}
                       type="meta"
+                      text={type.rowMeta}
+                      tabular
                       color={colors.textSecondary}
                       style={styles.centered}
                     >
@@ -850,7 +852,7 @@ export function PlannerWeekScreen({
               >
                 <Icon
                   name="chevron-right"
-                  size={18}
+                  size={iconSize.standard}
                   color={colors.textPrimary}
                 />
               </Press>
@@ -877,24 +879,27 @@ export function PlannerWeekScreen({
                   ]}
                 >
                   <HumText
-                    type="meta"
+                    type="body"
+                    text={type.fact}
                     color={colors.textSecondary}
-                    style={[styles.fill, styles.bold]}
+                    style={styles.fill}
                   >
                     {t("mobile.planning.metrics")}
                   </HumText>
                   {band && !metrics && (
                     <HumText
-                      type="meta"
+                      type="body"
+                      text={type.fact}
+                      tabular
                       color={colors.textPrimary}
-                      style={{ flexShrink: 1 }}
+                      style={styles.shrink}
                     >
                       {weekCopy.breakIn} · {band.breakIn.value}
                     </HumText>
                   )}
                   <Icon
                     name={metrics ? "chevron-down" : "chevron-right"}
-                    size={16}
+                    size={iconSize.small}
                     color={colors.textSecondary}
                   />
                 </Press>
@@ -919,75 +924,70 @@ export function PlannerWeekScreen({
             >
               {week.days.map((d) => {
                 const active = d.day === selectedDay;
-                const used = d.availableHours
-                  ? Math.min(1, d.plannedHours / d.availableHours)
-                  : d.plannedHours > 0
-                    ? 1
-                    : 0;
+                const used =
+                  d.availableHours > 0
+                    ? Math.min(1, d.plannedHours / d.availableHours)
+                    : null;
                 return (
                   <Press
                     key={d.day}
-                    label={`${d.day === today ? `${t("mobile.work-orders.TodayScreen.TodayScreen")}, ` : ""}${d.label}, ${capacityRatioText(d.plannedHours, d.availableHours)}${d.overloaded ? `, ${overCapacityText(d.excessHours)}` : ""}`}
+                    label={`${d.day === today ? `${t("mobile.work-orders.TodayScreen.TodayScreen")}, ` : ""}${d.label}, ${capacityText(d.plannedHours, d.availableHours)}${d.overloaded ? `, ${overText(d.excessHours)}` : ""}`}
                     state={{ selected: active }}
                     onPress={() => setSelectedDay(d.day)}
                     style={[
                       styles.dayCell,
                       { width: dayWidth },
-                      {
-                        backgroundColor: active ? colors.focus : colors.surface,
-                        borderColor: active
-                          ? colors.focus
-                          : d.day === today
-                            ? colors.textSecondary
-                            : colors.hairline,
-                      },
+                      active && { backgroundColor: colors.focusBg },
                     ]}
                   >
                     <HumText
                       type="meta"
-                      color={active ? activeInk : colors.textSecondary}
+                      text={type.rowMeta}
+                      color={colors.textSecondary}
                     >
                       {d.shortWeekday}
                     </HumText>
                     <HumText
                       type="body"
-                      mono
-                      color={active ? activeInk : colors.textPrimary}
+                      text={active ? type.rowTitle : type.fact}
+                      tabular
+                      color={
+                        d.day === today && !active
+                          ? colors.link
+                          : colors.textPrimary
+                      }
                     >
                       {String(d.dayNumber)}
                     </HumText>
+                    {/* The day's hours are in its label. */}
                     <View
                       style={[
-                        styles.capacityTrack,
-                        {
-                          backgroundColor: active
-                            ? colors.focus
-                            : colors.hairline,
-                        },
+                        styles.dayTrack,
+                        used !== null && { backgroundColor: colors.hairline },
                       ]}
                       accessibilityElementsHidden
                       importantForAccessibility="no-hide-descendants"
                     >
-                      {active && (
+                      {used ? (
                         <View
-                          style={[
-                            StyleSheet.absoluteFill,
-                            { backgroundColor: activeInk, opacity: 0.28 },
-                          ]}
+                          style={{
+                            height: 4,
+                            width: `${Math.round(100 * used)}%`,
+                            backgroundColor: d.overloaded
+                              ? colors.dataLimit
+                              : colors.dataSeries1,
+                          }}
                         />
-                      )}
-                      <View
-                        style={{
-                          height: 4,
-                          width: `${Math.round(100 * used)}%`,
-                          backgroundColor: active
-                            ? activeInk
-                            : d.overloaded
-                              ? colors.redlineText
-                              : colors.focus,
-                        }}
-                      />
+                      ) : null}
                     </View>
+                    {active ? (
+                      <View
+                        style={[
+                          styles.dayLine,
+                          { backgroundColor: colors.link },
+                        ]}
+                      />
+                    ) : null}
                   </Press>
                 );
               })}
@@ -1005,11 +1005,15 @@ export function PlannerWeekScreen({
             ) : (
               <>
                 {week.rows.length > 0 && !week.hasPlacedWork ? (
-                  <View style={styles.emptyWeek}>
+                  <Panel kind="lead">
                     <HumText type="title-section" color={colors.textPrimary}>
                       {empty.title}
                     </HumText>
-                    <HumText type="body" color={colors.textSecondary}>
+                    <HumText
+                      type="body"
+                      text={type.fact}
+                      color={colors.textSecondary}
+                    >
                       {empty.body}
                     </HumText>
                     <PrimaryButton
@@ -1017,7 +1021,7 @@ export function PlannerWeekScreen({
                       label={draftCopy.openBacklog}
                       onPress={() => setBacklogOpen(true)}
                     />
-                  </View>
+                  </Panel>
                 ) : null}
 
                 {/* Selected day overload summary */}
@@ -1032,7 +1036,11 @@ export function PlannerWeekScreen({
                     <HumText type="title-section" color={colors.textPrimary}>
                       {agenda.day.label}
                     </HumText>
-                    <HumText type="meta" color={colors.textSecondary}>
+                    <HumText
+                      type="meta"
+                      text={type.rowMeta}
+                      color={colors.textSecondary}
+                    >
                       {t(
                         "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.2",
                       )}
@@ -1041,87 +1049,38 @@ export function PlannerWeekScreen({
                   <View style={large ? undefined : styles.rightAlign}>
                     <HumText
                       type="title-section"
-                      mono
+                      tabular
                       color={colors.textPrimary}
                     >
-                      {capacityRatioText(
+                      {capacityText(
                         agenda.day.plannedHours,
                         agenda.day.availableHours,
                       )}
                     </HumText>
                     {agenda.day.overloaded ? (
-                      <View style={styles.overLine}>
-                        <Icon
-                          name="warning"
-                          size={iconSize.compact}
-                          color={colors.redlineText}
-                        />
-                        <HumText type="meta" mono color={colors.redlineText}>
-                          {overCapacityText(agenda.day.excessHours)}
-                        </HumText>
-                      </View>
+                      <StatusLine
+                        icon="warning"
+                        label={overText(agenda.day.excessHours)}
+                        color={colors.amberText}
+                        size="row"
+                      />
                     ) : null}
                   </View>
                 </View>
 
                 {unknownHours ? (
-                  <HumText type="meta" color={colors.textSecondary}>
+                  <HumText
+                    type="meta"
+                    text={type.rowMeta}
+                    color={colors.textSecondary}
+                  >
                     {unknownHours}
                   </HumText>
                 ) : null}
 
                 {/* Working crews in web grid order */}
                 {agenda.workingCrews.map((crew) => (
-                  <View
-                    key={crew.rowId}
-                    style={[
-                      styles.crewCard,
-                      {
-                        backgroundColor: colors.surface,
-                        borderColor: colors.hairline,
-                      },
-                    ]}
-                  >
-                    <View style={[styles.crewHeader, large && styles.stackGap]}>
-                      <View style={styles.fill}>
-                        <HumText
-                          type="body"
-                          color={colors.textPrimary}
-                          style={styles.bold}
-                        >
-                          {crew.name}
-                        </HumText>
-                        <HumText type="meta" color={colors.textSecondary}>
-                          {crew.shiftLabel}
-                          {crew.hoursLabel ? ` · ${crew.hoursLabel}` : ""}
-                        </HumText>
-                      </View>
-                      <View style={large ? undefined : styles.rightAlign}>
-                        <HumText type="meta" mono color={colors.textPrimary}>
-                          {capacityRatioText(
-                            crew.plannedHours,
-                            crew.availableHours,
-                          )}
-                        </HumText>
-                        {crew.overloaded ? (
-                          <View style={styles.overLine}>
-                            <Icon
-                              name="warning"
-                              size={iconSize.compact}
-                              color={colors.redlineText}
-                            />
-                            <HumText
-                              type="meta"
-                              mono
-                              color={colors.redlineText}
-                            >
-                              {excessDeltaText(crew.excessHours)}
-                            </HumText>
-                          </View>
-                        ) : null}
-                      </View>
-                    </View>
-
+                  <CrewCard key={crew.rowId} crew={crew}>
                     {crew.tiles.map((tile) =>
                       tile.kind === "pm_group" ? (
                         <AgendaGroupRow
@@ -1144,24 +1103,25 @@ export function PlannerWeekScreen({
                         />
                       ),
                     )}
-                  </View>
+                  </CrewCard>
                 ))}
 
                 {/* Combined off-shift crews line */}
                 {agenda.offShiftLine ? (
-                  <View
-                    style={[
-                      styles.offLine,
-                      {
-                        backgroundColor: colors.surfaceSubtle,
-                        borderColor: colors.hairline,
-                      },
-                    ]}
-                  >
-                    <HumText type="meta" color={colors.textSecondary}>
+                  <View style={[styles.offLine, large && styles.stackGap]}>
+                    <HumText
+                      type="meta"
+                      text={type.rowMeta}
+                      color={colors.textSecondary}
+                      style={styles.shrink}
+                    >
                       {agenda.offShiftLine}
                     </HumText>
-                    <HumText type="meta" color={colors.textMuted}>
+                    <HumText
+                      type="meta"
+                      text={type.rowMeta}
+                      color={colors.textSecondary}
+                    >
                       {t(
                         "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.6",
                       )}
@@ -1187,18 +1147,13 @@ export function PlannerWeekScreen({
         }}
       >
         {placement && placementOrder ? (
-          <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
-            <View
-              style={[
-                styles.modalHead,
-                {
-                  borderBottomColor: colors.hairline,
-                  backgroundColor: colors.surface,
-                },
-              ]}
-            >
-              <HumText type="title-section" color={colors.textPrimary}>
-                {planFirst
+          <KeyboardRoom
+            enabled={platform === "ios"}
+            style={[styles.fill, { backgroundColor: colors.canvas }]}
+          >
+            <WeekSheetHead
+              title={
+                planFirst
                   ? t(
                       "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.8",
                       { codeOf: placementCodes },
@@ -1206,78 +1161,78 @@ export function PlannerWeekScreen({
                   : t(
                       "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.9",
                       { codeOf: placementCodes },
-                    )}
-              </HumText>
-              <TextButton
-                label={t(
-                  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.8",
-                )}
-                onPress={() => setPlacement(null)}
-              />
-            </View>
-            <ScrollView
-              style={styles.fill}
-              contentContainerStyle={[
-                styles.body,
-                {
-                  paddingBottom:
-                    (platform === "ios" ? bottomInset : 0) + spacing["2xl"],
-                },
-              ]}
-            >
-              <HumText
-                type="body"
-                color={colors.textPrimary}
-                style={styles.bold}
-              >
-                {placementOrders.map((o) => o.title).join(" · ")}
-              </HumText>
-
-              <HumText type="meta" color={colors.textSecondary}>
-                {t("mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.10")}
-              </HumText>
-              <View style={styles.choiceWrap}>
-                {week.days.map((d) => (
-                  <Press
-                    key={d.day}
-                    label={d.label}
-                    state={{ selected: placement.day === d.day }}
-                    onPress={() =>
-                      setPlacement((p) => (p ? { ...p, day: d.day } : p))
+                    )
+              }
+              close={t(
+                "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.8",
+              )}
+              onClose={() => setPlacement(null)}
+            />
+            <PinnedBarScope
+              bar={
+                <PinnedActionBar>
+                  {placeError ? (
+                    <StepNote icon="alert" color={colors.redlineText} polite>
+                      {placeError}
+                    </StepNote>
+                  ) : null}
+                  <PrimaryButton
+                    label={
+                      planFirst
+                        ? t(
+                            "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.9",
+                          )
+                        : t(
+                            "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.10",
+                          )
                     }
-                    style={[
-                      styles.choiceBtn,
-                      {
-                        backgroundColor:
-                          placement.day === d.day
-                            ? colors.surfaceElevated
-                            : colors.surface,
-                        borderColor:
-                          placement.day === d.day
-                            ? colors.textPrimary
-                            : colors.hairline,
-                      },
-                    ]}
+                    disabled={!preview?.ok}
+                    loading={placeBusy}
+                    onPress={() => void confirmPlacement()}
+                  />
+                </PinnedActionBar>
+              }
+            >
+              {(clearance) => (
+                <ScrollView
+                  ref={placeBody}
+                  style={styles.fill}
+                  keyboardShouldPersistTaps="handled"
+                  contentContainerStyle={[
+                    styles.placeBody,
+                    { paddingBottom: clearance ?? spacing["2xl"] },
+                  ]}
+                >
+                  <HumText
+                    type="body"
+                    text={type.rowTitle}
+                    color={colors.textPrimary}
                   >
-                    <HumText type="meta" color={colors.textPrimary}>
-                      {`${d.shortWeekday} ${d.dayNumber}`}
-                    </HumText>
-                  </Press>
-                ))}
-              </View>
+                    {placementOrders.map((o) => o.title).join(" · ")}
+                  </HumText>
 
-              <HumText type="meta" color={colors.textSecondary}>
-                {t("mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.11")}
-              </HumText>
-              <View style={styles.choiceWrap}>
-                {activeCrews.map((c) => {
-                  const selected = placement.crewId === c.id;
-                  return (
-                    <Press
-                      key={c.id}
-                      label={c.name}
-                      state={{ selected }}
-                      onPress={() =>
+                  <WeekChoices
+                    label={t(
+                      "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.10",
+                    )}
+                    options={week.days.map((d) => ({
+                      id: d.day,
+                      label: d.label,
+                      shown: `${d.shortWeekday} ${d.dayNumber}`,
+                      chosen: placement.day === d.day,
+                      onPress: () =>
+                        setPlacement((p) => (p ? { ...p, day: d.day } : p)),
+                    }))}
+                  />
+                  <WeekChoices
+                    label={t(
+                      "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.11",
+                    )}
+                    options={activeCrews.map((c) => ({
+                      id: c.id,
+                      label: c.name,
+                      chosen: placement.crewId === c.id,
+                      onPress: () =>
                         setPlacement((p) =>
                           p
                             ? {
@@ -1286,164 +1241,89 @@ export function PlannerWeekScreen({
                                 shiftId: c.shift_id ?? p.shiftId,
                               }
                             : p,
-                        )
-                      }
-                      style={[
-                        styles.choiceBtn,
-                        {
-                          backgroundColor: selected
-                            ? colors.surfaceElevated
-                            : colors.surface,
-                          borderColor: selected
-                            ? colors.textPrimary
-                            : colors.hairline,
-                        },
-                      ]}
-                    >
-                      <HumText type="meta" color={colors.textPrimary}>
-                        {c.name}
-                      </HumText>
-                    </Press>
-                  );
-                })}
-              </View>
-
-              {workers.length > 0 ? (
-                <>
-                  <HumText type="meta" color={colors.textSecondary}>
-                    {t(
-                      "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.12",
-                    )}
-                  </HumText>
-                  <View style={styles.choiceWrap}>
-                    {workers.map((w) => {
-                      const selected = placement.leadId === w.id;
-                      return (
-                        <Press
-                          key={w.id}
-                          label={w.name}
-                          state={{ selected }}
-                          onPress={() =>
+                        ),
+                    }))}
+                  />
+                  {workers.length > 0 ? (
+                    <WeekChoices
+                      label={t(
+                        "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.12",
+                      )}
+                      options={workers.map((w) => {
+                        const chosen = placement.leadId === w.id;
+                        return {
+                          id: w.id,
+                          label: w.name,
+                          chosen,
+                          onPress: () =>
                             setPlacement((p) =>
-                              p ? { ...p, leadId: selected ? "" : w.id } : p,
-                            )
-                          }
-                          style={[
-                            styles.choiceBtn,
-                            {
-                              backgroundColor: selected
-                                ? colors.surfaceElevated
-                                : colors.surface,
-                              borderColor: selected
-                                ? colors.textPrimary
-                                : colors.hairline,
-                            },
-                          ]}
-                        >
-                          <HumText type="meta" color={colors.textPrimary}>
-                            {w.name}
+                              p ? { ...p, leadId: chosen ? "" : w.id } : p,
+                            ),
+                        };
+                      })}
+                    />
+                  ) : null}
+
+                  {preview ? (
+                    preview.ok ? (
+                      <Panel>
+                        <View style={styles.preview}>
+                          <HumText
+                            type="meta"
+                            text={type.rowMeta}
+                            tabular
+                            color={colors.textSecondary}
+                          >
+                            {`${preview.dayLabel} · ${preview.shift.name} (${shiftHoursLabel(preview.shift)})`}
                           </HumText>
-                        </Press>
-                      );
-                    })}
-                  </View>
-                </>
-              ) : null}
+                          <PlacedHours
+                            words={`${capacityText(preview.beforePlanned, preview.availableHours)} → ${capacityText(preview.afterPlanned, preview.availableHours)}${preview.overloadedAfter ? ` · ${excessText(preview.excessAfter)}` : ""}`}
+                            over={preview.overloadedAfter}
+                          />
+                          {!preview.ready ? (
+                            <NotReadyLine labels={preview.unmetLabels} />
+                          ) : null}
+                        </View>
+                      </Panel>
+                    ) : (
+                      <StepNote icon="alert" color={colors.redlineText}>
+                        {preview.message}
+                      </StepNote>
+                    )
+                  ) : null}
 
-              {preview ? (
-                preview.ok ? (
-                  <View
-                    style={[
-                      styles.crewCard,
-                      {
-                        backgroundColor: colors.surfaceSubtle,
-                        borderColor: colors.hairline,
-                      },
-                    ]}
-                  >
-                    <HumText type="meta" color={colors.textSecondary}>
-                      {`${preview.dayLabel} · ${preview.shift.name} (${shiftHoursLabel(preview.shift)})`}
-                    </HumText>
-                    <HumText
-                      type="body"
-                      mono
-                      color={
-                        preview.overloadedAfter
-                          ? colors.redlineText
-                          : colors.textPrimary
-                      }
-                    >
-                      {`${capacityRatioText(preview.beforePlanned, preview.availableHours)} → ${capacityRatioText(preview.afterPlanned, preview.availableHours)}${preview.overloadedAfter ? ` · ${excessDeltaText(preview.excessAfter)}` : ""}`}
-                    </HumText>
-                    {!preview.ready ? (
-                      <NotReadyLine labels={preview.unmetLabels} />
-                    ) : null}
-                  </View>
-                ) : (
-                  <HumText type="meta" color={colors.redlineText}>
-                    {preview.message}
-                  </HumText>
-                )
-              ) : null}
+                  {reading ? (
+                    // Early or late here warns; it never disables the confirm.
+                    <PmReading
+                      reading={reading.reading}
+                      status={reading.status}
+                      reason={reading.reason}
+                      noForecast={false}
+                    />
+                  ) : null}
 
-              {reading ? (
-                // Early or late here warns; it never disables the confirm.
-                <PmReading
-                  reading={reading.reading}
-                  status={reading.status}
-                  reason={reading.reason}
-                  noForecast={false}
-                />
-              ) : null}
+                  {lockedMove.notInBaseline ? (
+                    <StepNote icon="break-in" color={colors.redlineText}>
+                      {weekCopy.notInBaseline}
+                    </StepNote>
+                  ) : null}
 
-              {lockedMove.notInBaseline ? (
-                <View style={styles.metaLine}>
-                  <Icon name="break-in" size={16} color={colors.redline} />
-                  <HumText
-                    type="meta"
-                    color={colors.textPrimary}
-                    style={styles.fill}
-                  >
-                    {weekCopy.notInBaseline}
-                  </HumText>
-                </View>
-              ) : null}
-
-              {lockedMove.reason ? (
-                <ReasonField
-                  label={weekCopy.moveReason}
-                  helper={weekCopy.moveHelper}
-                  value={placeReason}
-                  onChange={(v) => {
-                    setPlaceReason(v);
-                    setPlaceReasonError(null);
-                  }}
-                  message={placeReasonError}
-                />
-              ) : null}
-
-              {placeError ? (
-                <HumText type="meta" color={colors.redlineText}>
-                  {placeError}
-                </HumText>
-              ) : null}
-
-              <PrimaryButton
-                label={
-                  planFirst
-                    ? t(
-                        "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.9",
-                      )
-                    : t(
-                        "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.10",
-                      )
-                }
-                disabled={!preview?.ok}
-                loading={placeBusy}
-                onPress={() => void confirmPlacement()}
-              />
-            </ScrollView>
-          </View>
+                  {lockedMove.reason ? (
+                    <ReasonField
+                      label={weekCopy.moveReason}
+                      helper={weekCopy.moveHelper}
+                      value={placeReason}
+                      onChange={(v) => {
+                        setPlaceReason(v);
+                        setPlaceReasonError(null);
+                      }}
+                      message={placeReasonError}
+                    />
+                  ) : null}
+                </ScrollView>
+              )}
+            </PinnedBarScope>
+          </KeyboardRoom>
         ) : groupTile ? (
           <WeekGroupSheet
             tile={groupTile}
@@ -1596,84 +1476,24 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.unit,
   },
-  lockedTag: { flexDirection: "row", alignItems: "center", gap: spacing.unit },
+  // Its words start at the page's margin, like the title above them.
+  todayBtn: {
+    minWidth: 48,
+    minHeight: 48,
+    justifyContent: "center",
+    marginRight: spacing.sm,
+  },
+  // The arrows are drawn at the page's margins, not a target's half inside.
   stepper: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    borderWidth: 1,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.unit,
-    minHeight: 48,
+    marginHorizontal: -(48 - iconSize.standard) / 2,
   },
   stepBtn: {
-    minWidth: 48,
+    width: 48,
     minHeight: 48,
     alignItems: "center",
     justifyContent: "center",
-  },
-  dayStrip: {
-    flexDirection: "row",
-    gap: 4,
-  },
-  metrics: {
-    minHeight: 48,
-    flexDirection: "row",
-    gap: 8,
-    alignItems: "center",
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  dayCell: {
-    minWidth: 44,
-    minHeight: 62,
-    paddingVertical: spacing.sm,
-    borderWidth: 1,
-    borderRadius: radius.md,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 2,
-  },
-  capacityTrack: {
-    width: "68%",
-    height: 4,
-    marginTop: spacing.unit,
-    borderRadius: radius.pill,
-    overflow: "hidden",
-  },
-  daySummary: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    justifyContent: "space-between",
-    paddingVertical: spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  stackGap: {
-    flexDirection: "column",
-    alignItems: "flex-start",
-    gap: spacing.unit,
-  },
-  rightAlign: { alignItems: "flex-end" },
-  overLine: { flexDirection: "row", alignItems: "center", gap: spacing.unit },
-  crewCard: {
-    borderWidth: 1,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    gap: spacing.sm,
-  },
-  crewHeader: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    gap: spacing.sm,
-  },
-  bold: { fontWeight: "600" },
-  offLine: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    borderWidth: 1,
-    borderRadius: radius.md,
-    padding: spacing.md,
   },
   weekLabel: {
     flex: 1,
@@ -1682,35 +1502,58 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.unit,
   },
   centered: { textAlign: "center" },
-  emptyWeek: { gap: spacing.sm, paddingVertical: spacing.md },
+  dayStrip: { flexDirection: "row", gap: 4 },
+  dayCell: {
+    minWidth: 44,
+    minHeight: 62,
+    paddingTop: spacing.unit,
+    paddingBottom: spacing.unit + 2,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 2,
+  },
+  dayTrack: { width: "68%", height: 4, marginTop: spacing.unit },
+  dayLine: { position: "absolute", left: 0, right: 0, bottom: 0, height: 2 },
+  metrics: {
+    minHeight: 48,
+    flexDirection: "row",
+    gap: spacing.sm,
+    alignItems: "center",
+    paddingVertical: spacing.sm,
+    borderBottomWidth: 1,
+  },
+  daySummary: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "space-between",
+    gap: spacing.md,
+    paddingVertical: spacing.sm,
+    borderBottomWidth: 1,
+  },
+  stackGap: {
+    flexDirection: "column",
+    alignItems: "flex-start",
+    gap: spacing.unit,
+  },
+  rightAlign: { alignItems: "flex-end" },
+  bold: { fontWeight: "600" },
+  shrink: { flexShrink: 1 },
+  offLine: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    gap: spacing.md,
+    paddingVertical: spacing.unit,
+  },
   backlogBar: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    borderWidth: 1,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    minHeight: 50,
-  },
-  modalHead: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  choiceWrap: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: spacing.unit,
-  },
-  choiceBtn: {
+    gap: spacing.sm,
     minHeight: 48,
-    paddingHorizontal: spacing.md,
-    borderWidth: 1,
-    borderRadius: radius.md,
-    alignItems: "center",
-    justifyContent: "center",
   },
+  placeBody: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+    gap: spacing.lg,
+  },
+  preview: { padding: phoneSizes.panel.padding, gap: spacing.unit },
 });

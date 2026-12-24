@@ -439,7 +439,7 @@ describe("the parts every screen shares, on the PM screens", () => {
       for (const [show, name] of [
         [list, "PMs"],
         [wholes.pmOn, "Compressor service"],
-        [wholes.pmOn, "Cycle history"],
+        [wholes.pmOn, "Cycle history · 1"],
         [shows.routePage, "Cycle history"],
       ] as const) {
         const drawn = show(at, look);

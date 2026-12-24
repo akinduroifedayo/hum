@@ -15,10 +15,12 @@ import { recordBarControls, recordBarFit } from "./record-view.ts";
 export function useRecordBarFit({
   code,
   ask,
+  sections,
   more,
 }: {
   code: string | null;
   ask: boolean;
+  sections?: boolean;
   more: boolean;
 }) {
   const { platform, fontScale } = useShell();
@@ -31,6 +33,7 @@ export function useRecordBarFit({
     code,
     pill: shellSyncPill(sync),
     ask,
+    sections,
     more,
   });
 }
@@ -66,13 +69,16 @@ export function RecordBar({
   ask,
   onSections,
   onMore,
+  moreLabel = t("mobile.work-orders.WorkOrdersScreen.more"),
 }: {
   code: string;
   fit: ReturnType<typeof recordBarFit>;
   back: { label: string; onPress: () => void };
   ask: ReactNode;
-  onSections: () => void;
+  /** Null where the page has no sections to go to. */
+  onSections: (() => void) | null;
   onMore: (() => void) | null;
+  moreLabel?: string;
 }) {
   const { colors, platform } = useShell();
   const { sync } = useShellStatus();
@@ -106,25 +112,22 @@ export function RecordBar({
       {pill ? <BarPill fit={fit.pill} pill={pill} /> : null}
       <View style={styles.controls}>
         {ask}
-        <Press
-          label={t("mobile.assetSections.go")}
-          onPress={onSections}
-          style={[
-            styles.sections,
-            {
-              width: recordBarControls.sections,
-              height: recordBarControls.sections,
-            },
-          ]}
-        >
-          <Icon name="contents" color={colors.textPrimary} size={22} />
-        </Press>
-        {onMore ? (
-          <MoreControl
-            label={t("mobile.work-orders.WorkOrdersScreen.more")}
-            onPress={onMore}
-          />
+        {onSections ? (
+          <Press
+            label={t("mobile.assetSections.go")}
+            onPress={onSections}
+            style={[
+              styles.sections,
+              {
+                width: recordBarControls.sections,
+                height: recordBarControls.sections,
+              },
+            ]}
+          >
+            <Icon name="contents" color={colors.textPrimary} size={22} />
+          </Press>
         ) : null}
+        {onMore ? <MoreControl label={moreLabel} onPress={onMore} /> : null}
       </View>
     </View>
   );

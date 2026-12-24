@@ -12,7 +12,12 @@ import {
 } from "../src/ask/session.ts";
 import { headerLayout } from "../src/shell/layout.ts";
 import { orderAtRest } from "../src/shell/pm-trail.ts";
+import { syncPill } from "../src/shell/sync.ts";
 import { codeOf } from "../src/work-orders/model.ts";
+import {
+  recordBarControls,
+  recordBarFit,
+} from "../src/work-orders/record-view.ts";
 import type { WorkOrderOpen } from "../src/work-orders/WorkOrdersScreen";
 import { type Drawn, h, mount, type World } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
@@ -233,12 +238,26 @@ describe("Ask Hum in the bars", () => {
         width: 360,
         sync: { kind: "queued", count: 2 },
       });
-      const drawn = mount(world, "locations/AssetsTab.tsx", "LevelBar")
+      const fit = recordBarFit({
+        platform,
+        fontScale: world.fontScale,
+        width: world.width,
+        code: "PMP-204",
+        pill: syncPill(world.sync),
+        ask: true,
+        more: true,
+      });
+      const drawn = mount(world, "work-orders/RecordBar.tsx", "RecordBar", {
+        recordBarControls,
+        t: (key: string) => key,
+      })
         .show(() => ({
-          back: "Main Pump Bay",
+          code: "PMP-204",
+          fit,
+          back: { label: "Main Pump Bay", onPress: noop },
           ask: h(AskButton),
-          onBack: noop,
-          onActions: noop,
+          onSections: noop,
+          onMore: noop,
         }))
         .at(-1);
       const [ask] = named(drawn, "AskButton");

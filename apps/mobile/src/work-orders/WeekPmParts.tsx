@@ -1,14 +1,17 @@
 import { t } from "@hum/i18n/mobile";
-import { estimateText } from "@hum/session";
-import { iconSize, radius, spacing } from "@hum/tokens";
+import { iconSize, spacing } from "@hum/tokens";
 import { StyleSheet, View } from "react-native";
+import { Tag } from "../asset-types/ui";
 import { PrimaryButton } from "../auth/ui";
 import { Icon } from "../shell/icons";
+import { largeTextScale } from "../shell/layout.ts";
 import { HumText, useShell } from "../shell/ui";
+import { Panel, StatusLine } from "./blocks";
+import { estimateText } from "./week-hours.ts";
 import { readingLook } from "./week-pm-phone.ts";
 
 // The lines a PM adds to a phone row or sheet (#533): its kind, its
-// on-time reading and its reason. Rows and sheets use 16px icons.
+// on-time reading and its reason.
 
 /**
  * `On time` / `Early here` / `Late here` with its icon, then the reason
@@ -31,34 +34,15 @@ export function PmReading({
   return (
     <>
       {status && look && !noForecast ? (
-        <View style={styles.line}>
-          <Icon
-            name={look.icon}
-            size={iconSize.small}
-            color={colors[look.iconTone]}
-          />
-          <HumText
-            type="meta"
-            color={colors[look.textTone]}
-            style={styles.fill}
-          >
-            {status}
-          </HumText>
-        </View>
+        <StatusLine
+          icon={look.icon}
+          label={status}
+          color={colors[look.textTone]}
+          size="row"
+        />
       ) : null}
       {reason ? (
-        <View style={styles.line}>
-          {noForecast ? (
-            <Icon
-              name="no-forecast"
-              size={iconSize.small}
-              color={colors.textSecondary}
-            />
-          ) : null}
-          <HumText type="meta" color={colors.textSecondary} style={styles.fill}>
-            {reason}
-          </HumText>
-        </View>
+        <Tag icon={noForecast ? "no-forecast" : undefined} label={reason} />
       ) : null}
     </>
   );
@@ -77,27 +61,19 @@ export function KindLine({
   pm: boolean;
   hours: number;
 }) {
-  const { colors } = useShell();
+  const { colors, type, fontScale } = useShell();
+  const large = fontScale >= largeTextScale;
   return (
-    <View style={styles.head}>
-      <View style={[styles.line, styles.fill]}>
-        {pm ? (
-          <Icon
-            name="pm-schedule"
-            size={iconSize.small}
-            color={colors.textSecondary}
-          />
-        ) : null}
-        <HumText type="meta" color={colors.textSecondary} style={styles.fill}>
-          {kind}
-        </HumText>
+    <View style={[styles.head, large && styles.stacked]}>
+      <View style={large ? undefined : styles.fill}>
+        <Tag icon={pm ? "pm-schedule" : undefined} label={kind} />
       </View>
-      {/* The estimate stays whole beside the kind. */}
+      {/* The estimate stays whole: beside the kind, under it at large text. */}
       <HumText
         type="meta"
-        mono
+        text={type.rowMeta}
+        tabular
         color={colors.textSecondary}
-        lines={{ normal: 1, large: 1 }}
       >
         {estimateText(hours)}
       </HumText>
@@ -112,35 +88,30 @@ export function KindLine({
 export function NotReadyLine({ labels }: { labels: readonly string[] }) {
   const { colors } = useShell();
   return (
-    <View style={styles.line}>
-      <Icon name="warning" size={iconSize.compact} color={colors.amberText} />
-      <HumText type="meta" color={colors.amberText}>
-        {t("mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.5", {
-          join: labels.join(", "),
-        })}
-      </HumText>
-    </View>
+    <StatusLine
+      icon="warning"
+      label={t("mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.5", {
+        join: labels.join(", "),
+      })}
+      color={colors.amberText}
+      size="row"
+    />
   );
 }
 
 /**
- * The week couldn't load and nothing is held: the redline `Load failed`
- * pill, what happened, and `Try again` with the `sync` icon.
+ * The week couldn't load and nothing is held: `Load failed`, what happened,
+ * and `Try again` with the `sync` icon.
  */
 export function WeekLoadFailed({ onRetry }: { onRetry: () => void }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   return (
-    <View style={styles.failed}>
-      <View style={[styles.pill, { backgroundColor: colors.redlineBg }]}>
-        {/* The pill stays one short word. */}
-        <HumText
-          type="meta"
-          color={colors.redlineText}
-          lines={{ normal: 1, large: 1 }}
-        >
-          {t("mobile.week-pm.loadFailedPill")}
-        </HumText>
-      </View>
+    <Panel kind="lead">
+      <StatusLine
+        icon="alert"
+        label={t("mobile.week-pm.loadFailedPill")}
+        color={colors.redlineText}
+      />
       <HumText
         type="title-section"
         accessibilityRole="header"
@@ -148,7 +119,7 @@ export function WeekLoadFailed({ onRetry }: { onRetry: () => void }) {
       >
         {t("mobile.week-pm.loadFailedTitle")}
       </HumText>
-      <HumText type="body" color={colors.textSecondary}>
+      <HumText type="body" text={type.fact} color={colors.textSecondary}>
         {t("mobile.week-pm.loadFailedBody")}
       </HumText>
       <PrimaryButton
@@ -159,24 +130,17 @@ export function WeekLoadFailed({ onRetry }: { onRetry: () => void }) {
         }
         onPress={onRetry}
       />
-    </View>
+    </Panel>
   );
 }
 
 const styles = StyleSheet.create({
-  failed: { gap: spacing.sm, paddingVertical: spacing.md },
-  pill: {
-    alignSelf: "flex-start",
-    borderRadius: radius.pill,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-  },
   fill: { flex: 1 },
-  line: { flexDirection: "row", alignItems: "flex-start", gap: spacing.unit },
   head: {
     flexDirection: "row",
     alignItems: "flex-start",
     justifyContent: "space-between",
     gap: spacing.sm,
   },
+  stacked: { flexDirection: "column", gap: 0 },
 });

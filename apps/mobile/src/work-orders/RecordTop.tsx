@@ -7,7 +7,13 @@ import {
   spacing,
   workOrderStatusIcon,
 } from "@hum/tokens";
-import { type ReactNode, type Ref, useEffect, useRef } from "react";
+import {
+  type ComponentProps,
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useRef,
+} from "react";
 import {
   AccessibilityInfo,
   type HostInstance,
@@ -115,7 +121,40 @@ export function SyncLine({ pill }: { pill: Pill }) {
   );
 }
 
-/** The machine the work is on. Its picture opens the photo. */
+/** The machine panel: the picture, which opens the photo, beside what it is. */
+export function PicturePanel({
+  picture,
+  children,
+}: {
+  picture: Omit<
+    ComponentProps<typeof AssetPicture>,
+    "slot" | "openable" | "lane" | "style"
+  >;
+  children: ReactNode;
+}) {
+  const large = useShell().fontScale >= largeTextScale;
+  const words = (
+    <View style={large ? styles.text : styles.fillText}>{children}</View>
+  );
+  if (!picture.mainPhoto && !picture.type)
+    return (
+      <Panel>
+        <PanelRow>{words}</PanelRow>
+      </Panel>
+    );
+  return (
+    <Panel
+      kind="lead"
+      fill="focus"
+      style={large ? styles.machineTall : styles.machine}
+    >
+      <AssetPicture {...picture} slot="header" openable />
+      {words}
+    </Panel>
+  );
+}
+
+/** The machine the work is on. */
 export function MachinePanel({
   asset,
   type: machineType,
@@ -123,10 +162,16 @@ export function MachinePanel({
   asset: WorkAssetRef;
   type: { drawing: string | null } | null;
 }) {
-  const { colors, type, fontScale } = useShell();
-  const large = fontScale >= largeTextScale;
-  const name = (
-    <View style={large ? styles.text : styles.fillText}>
+  const { colors, type } = useShell();
+  return (
+    <PicturePanel
+      picture={{
+        assetId: asset.id,
+        name: asset.name,
+        mainPhoto: asset.main_photo,
+        type: machineType,
+      }}
+    >
       <HumText
         type="body"
         text={type.rowTitle}
@@ -145,30 +190,7 @@ export function MachinePanel({
           {unbroken(asset.code)}
         </HumText>
       ) : null}
-    </View>
-  );
-  if (!asset.main_photo && !machineType)
-    return (
-      <Panel>
-        <PanelRow>{name}</PanelRow>
-      </Panel>
-    );
-  return (
-    <Panel
-      kind="lead"
-      fill="focus"
-      style={large ? styles.machineTall : styles.machine}
-    >
-      <AssetPicture
-        slot="header"
-        assetId={asset.id}
-        name={asset.name}
-        mainPhoto={asset.main_photo}
-        type={machineType}
-        openable
-      />
-      {name}
-    </Panel>
+    </PicturePanel>
   );
 }
 

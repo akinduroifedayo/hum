@@ -3,7 +3,6 @@ import {
   type BacklogCard,
   type BacklogEntry,
   type BacklogPmGroup,
-  estimateText,
   type WeekPmDaysWindow,
   weekPmCardLines,
   weekPmKind,
@@ -13,23 +12,33 @@ import {
   workOrderStatusLabels,
   workTypeLabels,
 } from "@hum/session";
-import { iconSize, radius, spacing } from "@hum/tokens";
+import {
+  iconSize,
+  phoneSizes,
+  spacing,
+  workOrderStatusIcon,
+} from "@hum/tokens";
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
-import { PrimaryButton, TextButton } from "../auth/ui";
+import { Tag } from "../asset-types/ui";
+import { TextButton } from "../auth/ui";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
-import { touchTarget } from "../shell/layout.ts";
+import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import { QuietLine } from "../shell/parts";
 import { HumText, Press, useShell } from "../shell/ui";
+import { Panel, StatusLine } from "./blocks";
 import { codeOf, unbroken } from "./model.ts";
+import { statusColor } from "./status-color.ts";
+import { WeekSheetHead } from "./WeekParts";
 import { KindLine, NotReadyLine } from "./WeekPmParts";
+import { estimateText } from "./week-hours.ts";
 import { groupActionText, weekPmFormat } from "./week-pm-phone.ts";
 
 /**
- * The Backlog sheet (#150, #533): a card per work order, and one card for
- * PMs on one asset due the same week. A Planner places a card, or a group
- * together, through the placement sheet.
+ * The Backlog sheet (#150, #533): a row per work order, and one row for PMs
+ * on one asset due the same week. A Planner places one, or a group together,
+ * through the placement sheet.
  */
 export function WeekBacklogList({
   entries,
@@ -53,27 +62,15 @@ export function WeekBacklogList({
   const bottomInset = useBottomInset();
   return (
     <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
-      <View
-        style={[
-          styles.modalHead,
-          {
-            borderBottomColor: colors.hairline,
-            backgroundColor: colors.surface,
-          },
-        ]}
-      >
-        <HumText type="title-section" color={colors.textPrimary}>
-          {t("mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.13", {
-            length: count,
-          })}
-        </HumText>
-        <TextButton
-          label={t(
-            "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.11",
-          )}
-          onPress={onClose}
-        />
-      </View>
+      <WeekSheetHead
+        title={t("mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.13", {
+          length: count,
+        })}
+        close={t(
+          "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.11",
+        )}
+        onClose={onClose}
+      />
       <ScrollView
         style={styles.fill}
         contentContainerStyle={[
@@ -90,34 +87,36 @@ export function WeekBacklogList({
             spaceAbove={spacing.md}
           />
         ) : (
-          entries.map((entry) =>
-            entry.kind === "pm_group" ? (
-              <BacklogGroupCard
-                key={entry.id}
-                group={entry}
-                weekStart={weekStart}
-                canSchedule={canSchedule}
-                onPlace={() =>
-                  onPlace(
-                    entry.cards.map((c) => c.order.id),
-                    entry.shared,
-                  )
-                }
-              />
-            ) : (
-              <BacklogCardView
-                key={entry.card.order.id}
-                card={entry.card}
-                weekStart={weekStart}
-                canSchedule={canSchedule}
-                onPlace={() => onPlace([entry.card.order.id], null)}
-                onOpen={() => {
-                  onClose();
-                  onOpenOrder(entry.card.order.id);
-                }}
-              />
-            ),
-          )
+          <Panel>
+            {entries.map((entry) =>
+              entry.kind === "pm_group" ? (
+                <BacklogGroupRows
+                  key={entry.id}
+                  group={entry}
+                  weekStart={weekStart}
+                  canSchedule={canSchedule}
+                  onPlace={() =>
+                    onPlace(
+                      entry.cards.map((c) => c.order.id),
+                      entry.shared,
+                    )
+                  }
+                />
+              ) : (
+                <BacklogRow
+                  key={entry.card.order.id}
+                  card={entry.card}
+                  weekStart={weekStart}
+                  canSchedule={canSchedule}
+                  onPlace={() => onPlace([entry.card.order.id], null)}
+                  onOpen={() => {
+                    onClose();
+                    onOpenOrder(entry.card.order.id);
+                  }}
+                />
+              ),
+            )}
+          </Panel>
         )}
       </ScrollView>
     </View>
@@ -125,7 +124,7 @@ export function WeekBacklogList({
 }
 
 /** One work order: its kind, title, ID, a PM's due point and window, then Choose shift and Open work order. */
-function BacklogCardView({
+function BacklogRow({
   card,
   weekStart,
   canSchedule,
@@ -138,16 +137,11 @@ function BacklogCardView({
   onPlace: () => void;
   onOpen: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   const { order, pm } = card;
   const lines = pm ? weekPmCardLines(pm, { weekStart }, weekPmFormat) : null;
   return (
-    <View
-      style={[
-        styles.card,
-        { backgroundColor: colors.surface, borderColor: colors.hairline },
-      ]}
-    >
+    <View style={styles.entry}>
       <KindLine
         kind={
           pm ? weekPmKindText(weekPmKind(pm)) : workTypeLabels[order.work_type]
@@ -155,14 +149,15 @@ function BacklogCardView({
         pm={pm !== null}
         hours={card.hours}
       />
-      <HumText
-        type="body"
-        color={colors.textPrimary}
-        lines={{ normal: 2, large: "wrap" }}
-      >
+      <HumText type="body" text={type.rowTitle} color={colors.textPrimary}>
         {order.title}
       </HumText>
-      <HumText type="meta" mono color={colors.textSecondary}>
+      <HumText
+        type="meta"
+        text={type.rowMeta}
+        mono
+        color={colors.textSecondary}
+      >
         {lines?.dueAt
           ? t("mobile.week-pm.memberDue", {
               code: unbroken(codeOf(order)),
@@ -171,39 +166,32 @@ function BacklogCardView({
           : unbroken(codeOf(order))}
       </HumText>
       {lines ? (
-        <View style={styles.line}>
-          {lines.noForecast ? (
-            <Icon
-              name="no-forecast"
-              size={iconSize.small}
-              color={colors.textSecondary}
-            />
-          ) : null}
-          <HumText type="meta" color={colors.textSecondary} style={styles.fill}>
-            {lines.reason}
-          </HumText>
-        </View>
+        <Tag
+          icon={lines.noForecast ? "no-forecast" : undefined}
+          label={lines.reason}
+        />
       ) : null}
-      <HumText type="meta" color={colors.textSecondary}>
-        {workOrderStatusLabels[order.status]}
-      </HumText>
+      <StatusLine
+        icon={workOrderStatusIcon[order.status]}
+        label={workOrderStatusLabels[order.status]}
+        color={statusColor(colors, order.status)}
+        size="row"
+      />
       {!card.ready ? <NotReadyLine labels={card.unmetLabels} /> : null}
       {canSchedule ? (
-        <View style={styles.actions}>
-          <PrimaryButton
-            tone="secondary"
-            label={
-              card.needsPlanFirst
-                ? t(
-                    "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.13",
-                  )
-                : t(
-                    "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.14",
-                  )
-            }
-            onPress={onPlace}
-          />
-        </View>
+        <TextButton
+          align="start"
+          label={
+            card.needsPlanFirst
+              ? t(
+                  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.13",
+                )
+              : t(
+                  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.14",
+                )
+          }
+          onPress={onPlace}
+        />
       ) : null}
       <BacklogOpenRow
         label={t(
@@ -216,7 +204,7 @@ function BacklogCardView({
 }
 
 /** PMs on one asset: the asset, a line per member, the shared window, and Choose shift for both. */
-function BacklogGroupCard({
+function BacklogGroupRows({
   group,
   weekStart,
   canSchedule,
@@ -227,59 +215,59 @@ function BacklogGroupCard({
   canSchedule: boolean;
   onPlace: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, type, fontScale } = useShell();
+  const large = fontScale >= largeTextScale;
   const at = { weekStart };
   return (
-    <View
-      style={[
-        styles.card,
-        { backgroundColor: colors.surface, borderColor: colors.hairlineStrong },
-      ]}
-    >
+    <View style={[styles.entry, !canSchedule && styles.still]}>
       <KindLine
         kind={weekPmKindText("group", group.cards.length, true)}
         pm
         hours={group.hours}
       />
-      <HumText type="body" color={colors.textPrimary} style={styles.bold}>
+      <HumText type="body" text={type.rowTitle} color={colors.textPrimary}>
         {group.assetName}
       </HumText>
       {group.cards.map((card) => {
         const due = card.pm ? weekPmMemberDue(card.pm, at, weekPmFormat) : null;
         const code = unbroken(codeOf(card.order));
         return (
-          <View key={card.order.id} style={styles.member}>
-            <View style={styles.fill}>
-              <HumText type="body" color={colors.textPrimary}>
+          <View
+            key={card.order.id}
+            style={[styles.member, large && styles.stacked]}
+          >
+            <View style={large ? undefined : styles.fill}>
+              <HumText type="body" text={type.fact} color={colors.textPrimary}>
                 {card.order.title}
               </HumText>
-              <HumText type="meta" mono color={colors.textSecondary}>
+              <HumText
+                type="meta"
+                text={type.rowMeta}
+                mono
+                color={colors.textSecondary}
+              >
                 {due ? t("mobile.week-pm.memberDue", { code, due }) : code}
               </HumText>
             </View>
-            {/* A member's estimate stays whole beside its title. */}
+            {/* A member's estimate stays whole: beside its title, under it at large text. */}
             <HumText
               type="meta"
-              mono
+              text={type.rowMeta}
+              tabular
               color={colors.textSecondary}
-              lines={{ normal: 1, large: 1 }}
             >
               {estimateText(card.hours)}
             </HumText>
           </View>
         );
       })}
-      <HumText type="meta" color={colors.textSecondary}>
-        {weekPmSharedText(group.shared, at)}
-      </HumText>
+      <Tag label={weekPmSharedText(group.shared, at)} />
       {canSchedule ? (
-        <View style={styles.actions}>
-          <PrimaryButton
-            tone="secondary"
-            label={groupActionText("chooseShift", group.cards.length)}
-            onPress={onPlace}
-          />
-        </View>
+        <TextButton
+          align="start"
+          label={groupActionText("chooseShift", group.cards.length)}
+          onPress={onPlace}
+        />
       ) : null}
     </View>
   );
@@ -292,7 +280,7 @@ function BacklogOpenRow({
   label: string;
   onPress: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, type, platform } = useShell();
   const [firstLineHeight, setFirstLineHeight] = useState(22);
   const target = touchTarget[platform].size;
   return (
@@ -302,7 +290,6 @@ function BacklogOpenRow({
       style={[
         styles.openRow,
         {
-          borderTopColor: colors.hairline,
           minHeight: target,
           paddingVertical: Math.max(0, (target - firstLineHeight) / 2),
         },
@@ -310,6 +297,7 @@ function BacklogOpenRow({
     >
       <HumText
         type="body"
+        text={type.fact}
         color={colors.textPrimary}
         style={styles.fill}
         onTextLayout={({ nativeEvent }) => {
@@ -341,31 +329,24 @@ const styles = StyleSheet.create({
     paddingTop: spacing.md,
     gap: spacing.md,
   },
-  modalHead: {
+  // Its last action's own height is the room under it.
+  entry: {
+    paddingHorizontal: phoneSizes.panel.padding,
+    paddingTop: phoneSizes.row.paddingVertical,
+    paddingBottom: spacing.unit,
+    gap: spacing.unit,
+  },
+  still: { paddingBottom: phoneSizes.row.paddingVertical },
+  member: {
     flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  card: {
-    borderWidth: 1,
-    borderRadius: radius.md,
-    padding: spacing.md,
+    alignItems: "flex-start",
     gap: spacing.sm,
+    paddingVertical: spacing.unit,
   },
-  bold: { fontWeight: "600" },
-  line: { flexDirection: "row", alignItems: "flex-start", gap: spacing.unit },
-  member: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm },
-  actions: {
-    gap: spacing.sm,
-    marginTop: spacing.unit,
-  },
+  stacked: { flexDirection: "column", gap: 0 },
   openRow: {
     flexDirection: "row",
     alignItems: "flex-start",
     gap: spacing.sm,
-    borderTopWidth: 1,
   },
 });

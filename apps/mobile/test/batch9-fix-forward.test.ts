@@ -46,7 +46,8 @@ describe("iPhone batch 9 fix-forward (#505)", () => {
       src,
       /metaLine: \{\s*flexDirection: "row",\s*flexWrap: "wrap",/,
     );
-    assert.match(src, /<View style=\{styles\.lockedTag\}>/);
+    // The lock and its word are one shared piece (#1359), so they wrap together.
+    assert.match(src, /<Tag icon="lock" label=\{weekCopy\.locked\} \/>/);
   });
 
   it("the keyboard takes the unlock sheet to the large detent (#175)", () => {

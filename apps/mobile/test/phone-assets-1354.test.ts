@@ -19,6 +19,7 @@ import {
   does,
   flag,
   flagData,
+  isIn,
   menuOf,
   place,
   type Shown,
@@ -1136,8 +1137,24 @@ describe("raising and handling a flag", () => {
       "Find any asset at Lakeside Plant by name or code",
       "hoist",
     );
-    assert.ok(shows(show(props)).includes("Bay hoist"));
-    tap(show(props), "Bay hoist");
+    const found = show(props);
+    const hoist = found.parts.find(
+      (p) =>
+        p.type === "Press" && String(p.props.label).startsWith("Bay hoist"),
+    );
+    // Its ID is heard, and seen in the code font.
+    assert.match(String(hoist?.props.label), /^Bay hoist, AST-0002 · /);
+    const lines = found.parts
+      .filter(isIn(hoist))
+      .filter((p) => p.type === "HumText");
+    const [, under] = lines;
+    assert.ok(under);
+    const id = [under.props.children].flat(9)[0] as {
+      props: { mono?: boolean; children: unknown };
+    };
+    assert.equal(id.props.mono, true);
+    assert.equal(id.props.children, "AST-0002");
+    tap(found, "Bay hoist");
     tap(show(props), "Attach to AST-0002");
     assert.deepEqual(seen, [["f1", "a2"], "done"]);
   });
