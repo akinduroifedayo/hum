@@ -207,9 +207,13 @@ test("site stock targets retain zero, reject stale edits and appear in part Acti
       projected_available: 19,
       excess_over_maximum: 4,
     });
-    const submit = (preview: ReturnType<typeof parsePurchasePreview>) => {
+    const submit = (
+      preview: ReturnType<typeof parsePurchasePreview>,
+      operation: string,
+    ) => {
       assert.ok(preview.replenishment?.review_token);
       return post(root, {
+        operation_id: operation,
         ...purchase,
         units: preview.replenishment.units,
         replenishment: {
@@ -231,21 +235,34 @@ test("site stock targets retain zero, reject stale edits and appear in part Acti
         reserved: 3,
       });
     });
-    assert.equal((await submit(reviewed)).status, 409);
+    const draft = randomUUID();
+    assert.equal((await submit(reviewed, draft)).status, 409);
     const refreshed = await quote();
     assert.equal(refreshed.replenishment?.units, 13);
     assert.equal(refreshed.terms?.stock_units, 24);
-    const writes = await Promise.all([submit(refreshed), submit(refreshed)]);
+    type Saved = { request: { id: string; status: string } };
+    const writes = await Promise.all([
+      submit(refreshed, draft),
+      submit(refreshed, draft),
+    ]);
     assert.deepEqual(
-      writes.map((response) => response.status).sort(),
-      [201, 409],
+      writes.map((response) => response.status),
+      [201, 201],
     );
-    const saved = (await writes
-      .find((response) => response.status === 201)
-      ?.json()) as {
-      request: { id: string; status: string };
-    };
+    const [saved, repeated] = (await Promise.all(
+      writes.map((response) => response.json()),
+    )) as [Saved, Saved];
     assert.equal(saved.request.status, "pending");
+    assert.equal(repeated.request.id, saved.request.id);
+    // The alert is covered now, so only the draft that covered it is answered.
+    assert.equal((await submit(refreshed, randomUUID())).status, 409);
+    const again = await submit(refreshed, draft);
+    assert.equal(again.status, 201);
+    assert.equal(((await again.json()) as Saved).request.id, saved.request.id);
+    assert.equal(
+      (await h.pool.query("SELECT id FROM purchase_request")).rowCount,
+      1,
+    );
     const linked = await h.pool.query(
       "SELECT work_order_id, units FROM purchase_request_job WHERE request_id = $1",
       [saved.request.id],
