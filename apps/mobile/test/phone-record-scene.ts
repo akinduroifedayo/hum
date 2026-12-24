@@ -105,19 +105,27 @@ const extra = {
   G: holder("G"),
   Defs: holder("Defs"),
   Pattern: holder("Pattern"),
+  drawnOver: 465,
   Path: mark("Path"),
   Rect: mark("Rect"),
   Line: mark("Line"),
-  useScrub: (options: object) => options,
-  GestureDetector: ({ children }: { children?: unknown }) =>
-    h("View", { children }),
+  useScrub: (...given: unknown[]) => ({ onPick: given[3] }),
+  GestureDetector: ({
+    children,
+    gesture,
+  }: {
+    children?: unknown;
+    gesture: { onPick: (at: number) => void };
+  }) => h("View", { children, onScrub: gesture.onPick }),
 };
 const more = [
   "meters/MeterPage.tsx",
   "meters/MeterSheets.tsx",
   "meters/RecordReadingsSheet.tsx",
   "meters/MetersGroup.tsx",
+  "meters/UseChart.tsx",
   "charts/ChartPlot.tsx",
+  "charts/LineChart.tsx",
   "shell/ChartStep.tsx",
   "shell/states.tsx",
   "assets/AndroidMovePicker.tsx",

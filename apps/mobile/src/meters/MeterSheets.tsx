@@ -1,7 +1,7 @@
 import { t } from "@hum/i18n/mobile";
 import type { Meter } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
-import { type ReactNode, useState } from "react";
+import { iconSize, spacing } from "@hum/tokens";
+import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import {
   FormSheet,
@@ -12,9 +12,11 @@ import {
 } from "../asset-types/ui";
 import { newDeviceId } from "../auth/device-id.ts";
 import { formLook } from "../auth/look.ts";
-import { BusyForm, Field, FieldGroup, Note } from "../auth/ui";
+import { BusyForm, Field, FieldGroup, Note, SegmentedField } from "../auth/ui";
 import { Icon } from "../shell/icons";
 import { HumText, useShell } from "../shell/ui";
+import { Panel, StatusLine } from "../work-orders/blocks";
+import { Lane } from "../work-orders/step-blocks";
 import {
   type MeterAnswer,
   type MeterDecision,
@@ -68,18 +70,6 @@ export function useMeterWrite(context: MetersContext, onDone: () => void) {
   return { busy, error, unsure, held: busy || unsure, run };
 }
 
-/** A segmented choice that holds still, dimmed, with the rest of its form. */
-function Choice({ held, children }: { held: boolean; children: ReactNode }) {
-  return (
-    <View
-      pointerEvents={held ? "none" : "auto"}
-      style={[styles.stack, { opacity: formLook(held).opacity }]}
-    >
-      {children}
-    </View>
-  );
-}
-
 function decide(
   context: MetersContext,
   write: ReturnType<typeof useMeterWrite>,
@@ -98,35 +88,34 @@ function FormProblem({ error }: { error: string | null }) {
   return error ? <Note tone="redline" icon="alert" body={error} /> : null;
 }
 
+/** A reading beside the one it is compared with. */
 function Readout({
   label,
   value,
   meta,
   tone = "plain",
-  mono = true,
 }: {
   label: string;
   value: string;
   meta?: string;
   tone?: "plain" | "flag";
-  mono?: boolean;
 }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   return (
     <View style={styles.readout}>
-      <HumText type="meta" color={colors.textSecondary}>
+      <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
         {label}
       </HumText>
       <HumText
-        type="title-section"
-        style={{ fontVariant: ["tabular-nums"] }}
-        mono={mono}
+        type="body"
+        text={type.rowTitle}
+        tabular
         color={tone === "flag" ? colors.amberText : colors.textPrimary}
       >
         {value}
       </HumText>
       {meta ? (
-        <HumText type="meta" color={colors.textSecondary}>
+        <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
           {meta}
         </HumText>
       ) : null}
@@ -134,41 +123,23 @@ function Readout({
   );
 }
 
-function Panel({ children }: { children: React.ReactNode }) {
-  const { colors, scheme } = useShell();
+/** Quiet words about the form, on the ground. */
+function FormHint({ children }: { children: string }) {
+  const { colors, type } = useShell();
   return (
-    <View
-      style={[
-        styles.panel,
-        {
-          backgroundColor: colors.surface,
-          borderColor: scheme === "dark" ? colors.hairline : "transparent",
-        },
-      ]}
-    >
+    <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
       {children}
-    </View>
+    </HumText>
   );
 }
 
-function FlagLine({ text }: { text: string }) {
-  const { colors } = useShell();
-  return (
-    <View style={styles.line}>
-      <Icon name="warning" size={16} color={colors.amberText} />
-      <HumText type="body" color={colors.amberText} style={styles.fill}>
-        {text}
-      </HumText>
-    </View>
-  );
-}
-
-const readingMeta = (reading: PhoneReading, timeZone: string) =>
-  t("mobile.meters.readingMeta", {
+function readingMeta(reading: PhoneReading, timeZone: string) {
+  return t("mobile.meters.readingMeta", {
     when: meterDate(reading.recorded_at, timeZone),
     name: reading.actor_name,
     source: sourceText(reading.source),
   });
+}
 
 export function CheckSheet({
   context,
@@ -208,7 +179,7 @@ export function CheckSheet({
     >
       {context.online ? null : <OfflineFormNote />}
       <FormProblem error={write.error} />
-      <Panel>
+      <Panel kind="lead">
         <View style={styles.readouts}>
           <Readout
             label={t("mobile.meters.thisReading")}
@@ -223,12 +194,15 @@ export function CheckSheet({
                 ? readingText(last.value, meter.unit)
                 : noneConfirmed(view.history.readings)
             }
-            mono={last !== null}
             meta={last ? meterDate(last.at, context.timeZone) : undefined}
           />
         </View>
         {reading.flag ? (
-          <FlagLine text={storedFlagText(reading, meter)} />
+          <StatusLine
+            icon="warning"
+            label={storedFlagText(reading, meter)}
+            color={colors.amberText}
+          />
         ) : null}
       </Panel>
       <Section title={t("mobile.meters.whatHappened")}>
@@ -237,7 +211,13 @@ export function CheckSheet({
             value: numberText(reading.value),
           })}
           detail={t("mobile.meters.reallyReadsHelp")}
-          trailing={<Icon name="check" size={18} color={colors.textPrimary} />}
+          trailing={
+            <Icon
+              name="check"
+              size={iconSize.standard}
+              color={colors.textPrimary}
+            />
+          }
           plain
         />
         <InfoRow
@@ -246,9 +226,7 @@ export function CheckSheet({
           onPress={onReset}
         />
       </Section>
-      <HumText type="meta" color={colors.textSecondary}>
-        {t("mobile.meters.activityNote")}
-      </HumText>
+      <FormHint>{t("mobile.meters.activityNote")}</FormHint>
     </FormSheet>
   );
 }
@@ -264,7 +242,7 @@ export function ResetSheet({
   reading: PhoneReading | undefined;
   onClose: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { platform } = useShell();
   const write = useMeterWrite(context, onClose);
   const { meter, history } = view;
   const tz = context.timeZone;
@@ -312,7 +290,10 @@ export function ResetSheet({
       {context.online ? null : <OfflineFormNote />}
       <FormProblem error={write.error} />
       <BusyForm value={write.held}>
-        <Choice held={write.held}>
+        <View
+          pointerEvents={write.held ? "none" : "auto"}
+          style={[styles.stack, { opacity: formLook(write.held).opacity }]}
+        >
           <Segments
             label={t("mobile.meters.resetTitle")}
             choices={[
@@ -322,18 +303,17 @@ export function ResetSheet({
             value={typed.kind}
             onChange={(kind) => setTyped((now) => ({ ...now, kind }))}
           />
-          <HumText type="body" color={colors.textSecondary}>
+          <FormHint>
             {t(
               typed.kind === "rollover"
                 ? "mobile.meters.rolloverHelp"
                 : "mobile.meters.replacementHelp",
             )}
-          </HumText>
-        </Choice>
+          </FormHint>
+        </View>
         <FieldGroup>
           <Field
             label={t("mobile.meters.oldFinal")}
-            mono
             keyboardType="decimal-pad"
             value={typed.oldFinal}
             onChangeText={set("oldFinal")}
@@ -349,7 +329,6 @@ export function ResetSheet({
           />
           <Field
             label={t("mobile.meters.newStart")}
-            mono
             keyboardType="decimal-pad"
             value={typed.newStart}
             onChangeText={set("newStart")}
@@ -359,7 +338,6 @@ export function ResetSheet({
           />
           <Field
             label={t("mobile.meters.changedWhen")}
-            mono
             value={typed.when}
             onChangeText={set("when")}
             placeholder={t("mobile.meters.changedWhenHelp")}
@@ -373,14 +351,10 @@ export function ResetSheet({
         >
           <InfoRow
             label={t("mobile.meters.useAcross")}
-            trailing={
-              <MonoValue
-                text={
-                  draft.preview
-                    ? unitText(draft.preview.use)
-                    : t("mobile.meters.dash")
-                }
-              />
+            value={
+              draft.preview
+                ? unitText(draft.preview.use)
+                : t("mobile.meters.dash")
             }
             plain
           />
@@ -419,15 +393,6 @@ export function ResetSheet({
   );
 }
 
-function MonoValue({ text }: { text: string }) {
-  const { colors } = useShell();
-  return (
-    <HumText type="body-large" mono color={colors.textPrimary}>
-      {text}
-    </HumText>
-  );
-}
-
 export function VoidSheet({
   context,
   view,
@@ -439,7 +404,6 @@ export function VoidSheet({
   reading: PhoneReading;
   onClose: () => void;
 }) {
-  const { colors } = useShell();
   const write = useMeterWrite(context, onClose);
   const [reason, setReason] = useState("");
   const [tried, setTried] = useState(false);
@@ -474,7 +438,7 @@ export function VoidSheet({
       {context.online ? null : <OfflineFormNote />}
       <FormProblem error={write.error} />
       <BusyForm value={write.held}>
-        <Panel>
+        <Panel kind="lead">
           <View style={styles.readouts}>
             <Readout
               label={t("mobile.meters.thisReading")}
@@ -507,12 +471,8 @@ export function VoidSheet({
             }
           />
         </FieldGroup>
-        <HumText type="body" color={colors.textSecondary}>
-          {t("mobile.meters.voidBody")}
-        </HumText>
-        <HumText type="meta" color={colors.textSecondary}>
-          {t("mobile.meters.activityNote")}
-        </HumText>
+        <FormHint>{t("mobile.meters.voidBody")}</FormHint>
+        <FormHint>{t("mobile.meters.activityNote")}</FormHint>
       </BusyForm>
     </FormSheet>
   );
@@ -531,7 +491,7 @@ export function MeterForm({
   view: MeterView | null;
   onClose: () => void;
 }) {
-  const { colors } = useShell();
+  const { type } = useShell();
   const write = useMeterWrite(context, onClose);
   const meter = view?.meter ?? null;
   const [typed, setTyped] = useState({
@@ -615,68 +575,59 @@ export function MeterForm({
               />
             </Section>
             <View style={styles.line}>
-              <Icon name="lock" size={16} color={colors.textSecondary} />
-              <HumText
-                type="meta"
-                color={colors.textSecondary}
-                style={styles.fill}
-              >
-                {t("mobile.meters.kindLocked")}
-              </HumText>
+              <Lane
+                icon="lock"
+                size={iconSize.compact}
+                line={type.rowMeta.lineHeight}
+              />
+              <View style={styles.fill}>
+                <FormHint>{t("mobile.meters.kindLocked")}</FormHint>
+              </View>
             </View>
           </View>
         ) : (
-          <>
-            <Choice held={write.held}>
-              <HumText type="meta" color={colors.textSecondary}>
-                {t("mobile.meters.kind")}
-              </HumText>
-              <Segments
-                label={t("mobile.meters.kind")}
-                choices={[
-                  { value: "hours", label: kindText("hours") },
-                  { value: "counter", label: kindText("counter") },
-                ]}
-                value={typed.kind}
-                onChange={(kind) => setTyped((now) => ({ ...now, kind }))}
-              />
-            </Choice>
-            <FieldGroup>
+          <FieldGroup>
+            <SegmentedField
+              label={t("mobile.meters.kind")}
+              choices={[
+                { value: "hours", label: kindText("hours") },
+                { value: "counter", label: kindText("counter") },
+              ]}
+              value={typed.kind}
+              onChange={(kind) => setTyped((now) => ({ ...now, kind }))}
+            />
+            <Field
+              label={t("mobile.meters.unit")}
+              value={
+                typed.kind === "hours"
+                  ? t("mobile.meters.hourUnit")
+                  : typed.unit
+              }
+              editable={typed.kind === "counter"}
+              onChangeText={set("unit")}
+              maxLength={40}
+              help={
+                typed.kind === "hours"
+                  ? t("mobile.meters.hourUnitHelp")
+                  : undefined
+              }
+              error={errors.unit}
+            />
+            {adding && actions.startingReading ? (
               <Field
-                label={t("mobile.meters.unit")}
-                value={
-                  typed.kind === "hours"
-                    ? t("mobile.meters.hourUnit")
-                    : typed.unit
-                }
-                editable={typed.kind === "counter"}
-                onChangeText={set("unit")}
-                maxLength={40}
-                help={
-                  typed.kind === "hours"
-                    ? t("mobile.meters.hourUnitHelp")
-                    : undefined
-                }
-                error={errors.unit}
+                label={t("mobile.meters.startingReading")}
+                keyboardType="decimal-pad"
+                value={typed.start}
+                onChangeText={set("start")}
+                error={errors.start}
               />
-              {adding && actions.startingReading ? (
-                <Field
-                  label={t("mobile.meters.startingReading")}
-                  mono
-                  keyboardType="decimal-pad"
-                  value={typed.start}
-                  onChangeText={set("start")}
-                  error={errors.start}
-                />
-              ) : null}
-            </FieldGroup>
-          </>
+            ) : null}
+          </FieldGroup>
         )}
         {actions.flagAt ? (
           <FieldGroup>
             <Field
               label={t("mobile.meters.flagAt")}
-              mono
               keyboardType="decimal-pad"
               value={typed.multiple}
               onChangeText={set("multiple")}
@@ -705,13 +656,7 @@ export function MeterForm({
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   stack: { gap: spacing.sm },
-  line: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm },
-  panel: {
-    gap: spacing.md,
-    padding: spacing.lg,
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
+  line: { flexDirection: "row", alignItems: "flex-start", gap: spacing.unit },
   readouts: { flexDirection: "row", flexWrap: "wrap", gap: spacing.lg },
   readout: {
     flexGrow: 1,

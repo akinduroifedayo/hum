@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
+import { t } from "@hum/i18n/mobile";
 import { buildAssetTree } from "@hum/session";
+import { themeForScheme } from "@hum/tokens";
 import { lifecycleCopy as words } from "../src/assets/copy.ts";
 import type { Look, Part } from "./draw-part.ts";
 import {
@@ -17,6 +19,7 @@ import {
   history,
   hours,
   may,
+  meterOf,
   NOW,
   placeRecord,
   reading,
@@ -434,7 +437,7 @@ const scenes: Record<string, Scene> = {
   "record readings, Android": record({}, android),
   "record readings, one meter": record({ views: [hours()] }),
   "record readings, one typed": record({}, {}, (d) =>
-    write(d, "Run hours", "4300"),
+    write(d, "Run hours, hr", "4300"),
   ),
   "a stop, someone who reads": downtime({}),
   "a stop, on its work order": downtime({
@@ -593,7 +596,8 @@ const today: Record<string, [shows: string[], does: string[]]> = {
       "Run hours",
       "Hours · hr",
       "Last confirmed",
-      "4,223 hr · 13 Dec 09:41",
+      "4,223 hr",
+      "13 Dec 09:41",
       "Forecast",
       "18.6 hr a day",
       "Average use per day, last 30 days",
@@ -636,11 +640,11 @@ const today: Record<string, [shows: string[], does: string[]]> = {
       "All",
       "To check 1",
       "Void 1",
-      "4,900 hr",
-      "4,223 hr",
-      "4,130 hr",
-      "4,037 hr",
-      "4,000 hr",
+      "4,900 hr, 15 Dec 09:41 · Sam Ortiz · Typed · +677, More than 3 × the usual use per day",
+      "4,223 hr, 13 Dec 09:41 · Sam Ortiz · Sensor · +93",
+      "4,130 hr, 8 Dec 09:41 · Sam Ortiz · Typed · +93",
+      "4,037 hr, 3 Dec 09:41 · Sam Ortiz · Scanned · +37",
+      "4,000 hr, 1 Dec 09:41 · Sam Ortiz · Typed",
     ],
   ],
   "a meter to check, Android": [
@@ -660,14 +664,17 @@ const today: Record<string, [shows: string[], does: string[]]> = {
       "Rollover or replacement",
       "Confirm",
       "Use per day · Last 30 days",
+      "20",
+      "10",
+      "0",
       "avg 18.6 a day",
+      "20 Dec",
       "20 Nov",
       "5 Dec",
-      "20 Dec",
       "338.5 hr a day",
       "15 Dec 09:41 · Sam Ortiz",
       "Flagged · Excluded from forecast",
-      "Hatched: the flagged reading. Not counted until someone checks it.",
+      "The flagged reading. Not counted until someone checks it.",
       "Readings · 6",
       "All",
       "To check 1",
@@ -715,7 +722,8 @@ const today: Record<string, [shows: string[], does: string[]]> = {
       "Run hours",
       "Hours · hr",
       "Last confirmed",
-      "4,223 hr · 13 Dec 09:41",
+      "4,223 hr",
+      "13 Dec 09:41",
       "Forecast",
       "18.6 hr a day",
       "Average use per day, last 30 days",
@@ -755,11 +763,11 @@ const today: Record<string, [shows: string[], does: string[]]> = {
       "All",
       "To check 1",
       "Void 1",
-      "4,900 hr",
-      "4,223 hr",
-      "4,130 hr",
-      "4,037 hr",
-      "4,000 hr",
+      "4,900 hr, 15 Dec 09:41 · Sam Ortiz · Typed · +677, More than 3 × the usual use per day",
+      "4,223 hr, 13 Dec 09:41 · Sam Ortiz · Sensor · +93",
+      "4,130 hr, 8 Dec 09:41 · Sam Ortiz · Typed · +93",
+      "4,037 hr, 3 Dec 09:41 · Sam Ortiz · Scanned · +37",
+      "4,000 hr, 1 Dec 09:41 · Sam Ortiz · Typed",
     ],
   ],
   "a meter to check, someone who records": [
@@ -770,7 +778,8 @@ const today: Record<string, [shows: string[], does: string[]]> = {
       "Run hours",
       "Hours · hr",
       "Last confirmed",
-      "4,223 hr · 13 Dec 09:41",
+      "4,223 hr",
+      "13 Dec 09:41",
       "Forecast",
       "18.6 hr a day",
       "Average use per day, last 30 days",
@@ -810,11 +819,11 @@ const today: Record<string, [shows: string[], does: string[]]> = {
       "All",
       "To check 1",
       "Void 1",
-      "4,900 hr",
-      "4,223 hr",
-      "4,130 hr",
-      "4,037 hr",
-      "4,000 hr",
+      "4,900 hr, 15 Dec 09:41 · Sam Ortiz · Typed · +677, More than 3 × the usual use per day",
+      "4,223 hr, 13 Dec 09:41 · Sam Ortiz · Sensor · +93",
+      "4,130 hr, 8 Dec 09:41 · Sam Ortiz · Typed · +93",
+      "4,037 hr, 3 Dec 09:41 · Sam Ortiz · Scanned · +37",
+      "4,000 hr, 1 Dec 09:41 · Sam Ortiz · Typed",
     ],
   ],
   "a meter to check, a retired asset": [
@@ -825,7 +834,8 @@ const today: Record<string, [shows: string[], does: string[]]> = {
       "Run hours",
       "Hours · hr",
       "Last confirmed",
-      "4,223 hr · 13 Dec 09:41",
+      "4,223 hr",
+      "13 Dec 09:41",
       "Forecast",
       "18.6 hr a day",
       "Average use per day, last 30 days",
@@ -864,11 +874,11 @@ const today: Record<string, [shows: string[], does: string[]]> = {
       "All",
       "To check 1",
       "Void 1",
-      "4,900 hr",
-      "4,223 hr",
-      "4,130 hr",
-      "4,037 hr",
-      "4,000 hr",
+      "4,900 hr, 15 Dec 09:41 · Sam Ortiz · Typed · +677, More than 3 × the usual use per day",
+      "4,223 hr, 13 Dec 09:41 · Sam Ortiz · Sensor · +93",
+      "4,130 hr, 8 Dec 09:41 · Sam Ortiz · Typed · +93",
+      "4,037 hr, 3 Dec 09:41 · Sam Ortiz · Scanned · +37",
+      "4,000 hr, 1 Dec 09:41 · Sam Ortiz · Typed",
     ],
   ],
   "a meter to check, seen by an admin, Android": [
@@ -887,14 +897,17 @@ const today: Record<string, [shows: string[], does: string[]]> = {
       "4,900 hr on 15 Dec 09:41 implies more than 3 × the usual use per day. It’s saved. Hum leaves it out of the forecast and due points until someone confirms it or corrects it.",
       "A Team lead, Planner or Supervisor can confirm it.",
       "Use per day · Last 30 days",
+      "20",
+      "10",
+      "0",
       "avg 18.6 a day",
+      "20 Dec",
       "20 Nov",
       "5 Dec",
-      "20 Dec",
       "338.5 hr a day",
       "15 Dec 09:41 · Sam Ortiz",
       "Flagged · Excluded from forecast",
-      "Hatched: the flagged reading. Not counted until someone checks it.",
+      "The flagged reading. Not counted until someone checks it.",
       "Readings · 6",
       "All",
       "To check 1",
@@ -945,10 +958,13 @@ const today: Record<string, [shows: string[], does: string[]]> = {
       "Average use per day, last 30 days",
       "No PM uses this meter yet",
       "Use per day · Last 30 days",
+      "20",
+      "10",
+      "0",
       "avg 18.6 a day",
+      "20 Dec",
       "20 Nov",
       "5 Dec",
-      "20 Dec",
       "18.6 hr a day",
       "13 Dec 09:41 · Sam Ortiz",
       "Readings · 5",
@@ -1065,7 +1081,8 @@ const today: Record<string, [shows: string[], does: string[]]> = {
       "Couldn’t refresh. Showing the last readings this device saved.",
       "Try again",
       "Last confirmed",
-      "4,223 hr · 13 Dec 09:41",
+      "4,223 hr",
+      "13 Dec 09:41",
       "Forecast",
       "18.6 hr a day",
       "Average use per day, last 30 days",
@@ -1109,11 +1126,11 @@ const today: Record<string, [shows: string[], does: string[]]> = {
       "All",
       "To check 1",
       "Void 1",
-      "4,900 hr",
-      "4,223 hr",
-      "4,130 hr",
-      "4,037 hr",
-      "4,000 hr",
+      "4,900 hr, 15 Dec 09:41 · Sam Ortiz · Typed · +677, More than 3 × the usual use per day",
+      "4,223 hr, 13 Dec 09:41 · Sam Ortiz · Sensor · +93",
+      "4,130 hr, 8 Dec 09:41 · Sam Ortiz · Typed · +93",
+      "4,037 hr, 3 Dec 09:41 · Sam Ortiz · Scanned · +37",
+      "4,000 hr, 1 Dec 09:41 · Sam Ortiz · Typed",
     ],
   ],
   "a meter, readings to check": [
@@ -1126,7 +1143,8 @@ const today: Record<string, [shows: string[], does: string[]]> = {
       "Run hours",
       "Hours · hr",
       "Last confirmed",
-      "4,223 hr · 13 Dec 09:41",
+      "4,223 hr",
+      "13 Dec 09:41",
       "Forecast",
       "18.6 hr a day",
       "Average use per day, last 30 days",
@@ -1155,7 +1173,7 @@ const today: Record<string, [shows: string[], does: string[]]> = {
       "All",
       "To check 1",
       "Void 1",
-      "4,900 hr",
+      "4,900 hr, 15 Dec 09:41 · Sam Ortiz · Typed · +677, More than 3 × the usual use per day",
     ],
   ],
   "a meter, struck out readings": [
@@ -1168,7 +1186,8 @@ const today: Record<string, [shows: string[], does: string[]]> = {
       "Run hours",
       "Hours · hr",
       "Last confirmed",
-      "4,223 hr · 13 Dec 09:41",
+      "4,223 hr",
+      "13 Dec 09:41",
       "Forecast",
       "18.6 hr a day",
       "Average use per day, last 30 days",
@@ -1209,7 +1228,8 @@ const today: Record<string, [shows: string[], does: string[]]> = {
       "Run hours",
       "Hours · hr",
       "Last confirmed",
-      "4,223 hr · 13 Dec 09:41",
+      "4,223 hr",
+      "13 Dec 09:41",
       "Forecast",
       "18.6 hr a day",
       "Average use per day, last 30 days",
@@ -1549,6 +1569,8 @@ const today: Record<string, [shows: string[], does: string[]]> = {
       "Kind",
       "Hours",
       "Counter",
+      "Hours",
+      "Counter",
       "Unit",
       "Hours meters always use hr.",
       "Flag at",
@@ -1587,7 +1609,7 @@ const today: Record<string, [shows: string[], does: string[]]> = {
       "No readings yet",
       "Taken now, 20 Dec 12:00. Readings are added, never edited.",
     ],
-    ["Save", "Run hours", "Strokes"],
+    ["Save", "Run hours, hr", "Strokes, strokes"],
   ],
   "record readings, Android": [
     [
@@ -1619,7 +1641,7 @@ const today: Record<string, [shows: string[], does: string[]]> = {
       "Last confirmed 4,223 hr · 13 Dec 09:41",
       "Taken now, 20 Dec 12:00. Readings are added, never edited.",
     ],
-    ["Save", "Run hours"],
+    ["Save", "Run hours, hr"],
   ],
   "record readings, one typed": [
     [
@@ -1631,14 +1653,13 @@ const today: Record<string, [shows: string[], does: string[]]> = {
       "1 of 2 readings entered",
       "Run hours",
       "hr",
-      "Last confirmed 4,223 hr · 13 Dec 09:41",
-      "+77 hr since 13 Dec",
+      "Last confirmed 4,223 hr · 13 Dec 09:41 · +77 hr since 13 Dec",
       "Strokes",
       "strokes",
       "No readings yet",
       "Taken now, 20 Dec 12:00. Readings are added, never edited.",
     ],
-    ["Save 1", "Run hours", "Strokes"],
+    ["Save 1", "Run hours, hr", "Strokes, strokes"],
   ],
   "a stop, someone who reads": [
     ["Stopped", "Stopped 19 Dec 09:41 · Restarted –", "Open linked work order"],
@@ -2883,4 +2904,129 @@ describe("what each screen shows and lets a person do (#1354)", () => {
       const drawn = draw(scene);
       assert.deepEqual([shows(drawn), does(drawn)], today[name]);
     });
+});
+
+const typeName = (part: Part) =>
+  typeof part.type === "function" ? part.type.name : String(part.type);
+const marks = (drawn: Drawn, name: string) =>
+  drawn.parts.filter((p) => typeName(p) === name);
+const texts = (drawn: Drawn) => shows(drawn).join("\n");
+
+describe("what the machine does a day, on phones (#1354)", () => {
+  const plotOf = (drawn: Drawn) => {
+    const found = drawn.parts.find((p) => p.props.onAccessibilityAction);
+    assert.ok(found, "no plot");
+    return found.props as {
+      accessibilityValue: { text: string };
+      onAccessibilityAction: (e: unknown) => void;
+    };
+  };
+  const said = (drawn: Drawn) => plotOf(drawn).accessibilityValue.text;
+  const stepTo = (drawn: Drawn, actionName: string) =>
+    plotOf(drawn).onAccessibilityAction({ nativeEvent: { actionName } });
+  const touchDay = (drawn: Drawn, day: number) => {
+    const found = drawn.parts.find((p) => p.props.onScrub);
+    assert.ok(found, "no plot to touch");
+    (found.props.onScrub as (day: number) => void)(day);
+  };
+  const chartOf = (view: object, look: Look = {}) => {
+    const show = placeRecord("meters/UseChart.tsx", "UseChart", {
+      ...android,
+      ...look,
+    });
+    return () => show({ view, timeZone: TZ });
+  };
+
+  const colors = themeForScheme("light");
+
+  it("stands a square column for each reading and outlines one to check", () => {
+    const rects = marks(chartOf(hours())(), "Rect").map((p) => p.props);
+    const solid = rects.filter((r) => r.fill === colors.dataSeries1);
+    assert.equal(solid.length, 3);
+    assert.ok(solid.every((r) => r.rx === undefined && !r.stroke));
+    const check = rects.filter((r) => r.stroke);
+    assert.equal(check.length, 1);
+    assert.equal(check[0]?.fill, "none");
+    assert.equal(check[0]?.stroke, colors.dataLimit);
+    const steadyRects = marks(chartOf(steady())(), "Rect");
+    assert.ok(steadyRects.every((p) => !p.props.stroke));
+  });
+
+  it("draws the average as one solid line with its name", () => {
+    const drawn = chartOf(hours())();
+    const line = marks(drawn, "Path").filter(
+      (p) => p.props.stroke === colors.controlLine,
+    );
+    assert.equal(line.length, 1);
+    assert.equal(line[0]?.props.strokeDasharray, undefined);
+    assert.equal(texts(drawn).match(/avg 18\.6 a day/g)?.length, 1);
+  });
+
+  it("explains the outline only where a reading waits to be checked", () => {
+    const caption = t("mobile.meters.chartFlaggedOutline");
+    assert.ok(texts(chartOf(hours())()).includes(caption));
+    assert.ok(!texts(chartOf(steady())()).includes(caption));
+  });
+
+  it("takes the nearest reading to a touch", () => {
+    const show = chartOf(hours());
+    assert.match(said(show()), /15 Dec/);
+    touchDay(show(), 0);
+    assert.match(said(show()), /3 Dec/);
+    touchDay(show(), 20);
+    assert.match(said(show()), /8 Dec/);
+    // Touching the same empty day again stays where it is.
+    touchDay(show(), 20);
+    assert.match(said(show()), /8 Dec/);
+  });
+
+  it("goes through every reading of a day that has several", () => {
+    const check = {
+      status: "flagged",
+      flag: "high_use",
+      flag_rate: 80,
+    } as const;
+    const show = chartOf(
+      meterOf([
+        ...history.slice(0, 5),
+        reading("r7", 4330, 12.1, check),
+        reading("r8", 4336, 12.2, check),
+      ]),
+    );
+    assert.match(said(show()), /13 Dec 14:29/);
+    touchDay(show(), 23);
+    assert.match(said(show()), /13 Dec 09:41/);
+    touchDay(show(), 23);
+    assert.match(said(show()), /13 Dec 12:05/);
+    stepTo(show(), "decrement");
+    assert.match(said(show()), /13 Dec 09:41/);
+    stepTo(show(), "decrement");
+    assert.match(said(show()), /8 Dec/);
+    stepTo(show(), "increment");
+    stepTo(show(), "increment");
+    assert.match(said(show()), /13 Dec 12:05/);
+  });
+
+  it("stops at the first and the last reading", () => {
+    const show = chartOf(hours());
+    stepTo(show(), "increment");
+    assert.match(said(show()), /15 Dec/);
+    for (let i = 0; i < 6; i++) stepTo(show(), "decrement");
+    assert.match(said(show()), /3 Dec/);
+    const earlier = button(show(), t("mobile.meters.earlier"));
+    assert.equal(earlier.props.onPress, undefined);
+    tap(show(), t("mobile.meters.later"));
+    assert.match(said(show()), /8 Dec/);
+  });
+
+  it("has no steps when there is one reading to show", () => {
+    const show = chartOf(meterOf(history.slice(0, 2)));
+    assert.deepEqual(does(show()), []);
+    assert.match(texts(show()), /18\.5 hr a day/);
+  });
+
+  it("names the average under the plot when it has no room on its line", () => {
+    const drawn = chartOf(hours(), { fontScale: 3.1 })();
+    assert.equal(texts(drawn).match(/avg 18\.6 a day/g)?.length, 1);
+  });
 });

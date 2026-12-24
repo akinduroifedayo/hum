@@ -4631,8 +4631,8 @@ export const mobile = {
   "mobile.meters.later": "Next reading on chart",
   "mobile.meters.excluded": "Flagged · Excluded from forecast",
   "mobile.meters.chartAverage": "avg {value} a day",
-  "mobile.meters.chartFlagged":
-    "Hatched: the flagged reading. Not counted until someone checks it.",
+  "mobile.meters.chartFlaggedOutline":
+    "The flagged reading. Not counted until someone checks it.",
   "mobile.meters.readings": "Readings",
   "mobile.meters.filters": "Reading filters",
   "mobile.meters.all": "All",
