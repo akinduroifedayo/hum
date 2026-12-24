@@ -10,7 +10,7 @@ import {
 import { radius, spacing } from "@hum/tokens";
 import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
-import { SecondaryAction, Section, Tabs } from "../asset-types/ui";
+import { SecondaryAction, Section, Segments } from "../asset-types/ui";
 import { Chip } from "../audit/ui";
 import { TextButton } from "../auth/ui";
 import { PurchaseOrderLink } from "../parts/PurchaseOrderLink.tsx";
@@ -234,8 +234,9 @@ export function AssetCostRollup({
       ) : null}
       {details || !canExpand ? (
         <>
-          <Tabs
-            tabs={COST_PERIODS.map((id) => ({
+          <Segments
+            tablist
+            choices={COST_PERIODS.map((id) => ({
               value: id,
               label: t(`mobile.cost.rollup.period.${id}`),
             }))}

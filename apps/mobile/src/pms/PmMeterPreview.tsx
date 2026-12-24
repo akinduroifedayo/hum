@@ -137,7 +137,6 @@ function PreviewLine({
                   tone: "slate",
                   reason: null,
                 }}
-                fit
               />
             ) : null}
           </View>

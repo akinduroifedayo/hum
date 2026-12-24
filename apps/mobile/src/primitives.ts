@@ -177,6 +177,27 @@ export function segmentedLook(
   };
 }
 
+/**
+ * One of a few choices in its own outline: a filter chip, a view, an equal
+ * button. The chosen one gets a 2px blue outline on the blue tint; its
+ * padding gives the extra point back, so choosing moves nothing.
+ */
+export function choiceLook(
+  colors: HumColors,
+  chosen: boolean,
+  pad: { x: number; y: number },
+) {
+  const borderWidth = chosen ? 2 : 1;
+  return {
+    borderRadius: phoneSizes.tabs.radius,
+    borderWidth,
+    borderColor: chosen ? colors.link : colors.controlLine,
+    backgroundColor: chosen ? colors.focusBg : colors.surface,
+    paddingHorizontal: pad.x - borderWidth,
+    paddingVertical: pad.y - borderWidth,
+  };
+}
+
 /** Keeps `WO-0041` and `AST-0001` whole on screen: a line wraps at spaces only. */
 export function unbroken(text: string): string {
   return text.replace(/-/g, "\u2011");

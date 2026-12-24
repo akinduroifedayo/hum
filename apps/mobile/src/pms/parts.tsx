@@ -4,25 +4,13 @@ import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { FormSheet } from "../asset-types/ui";
 import { Field, FieldGroup, Footnote, Note, SegmentedField } from "../auth/ui";
-import { RowPill } from "../locations/LocationRow";
 import { HumText, useShell } from "../shell/ui";
 import { pmCopy } from "./copy.ts";
 import { readingOf } from "./meter-page.ts";
-import { type PmPill, skipWords } from "./model.ts";
+import { skipWords } from "./model.ts";
 import type { PhonePms } from "./PmsScreen";
 
 // What an asset PM's page and a route's page both draw.
-
-/** A PM state or cycle outcome as web's badge: its icon and word, never its tone alone. */
-export function StatusPill({ pill }: { pill: PmPill }) {
-  return (
-    <RowPill
-      pill={{ label: pill.label, tone: pill.tone, reason: null }}
-      icon={pill.icon}
-      fit
-    />
-  );
-}
 
 /** `Skip cycle`, for an asset PM or a route. */
 export function SkipSheet({

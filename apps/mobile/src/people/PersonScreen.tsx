@@ -408,7 +408,6 @@ export function PersonScreen({
                 lead={noConnection.title}
                 body={lock ? personScreen.locked.offline : noConnection.body}
                 inset
-                stacked
               />
             )}
             {detail && ended ? (

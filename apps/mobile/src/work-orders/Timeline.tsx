@@ -2,10 +2,10 @@ import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { Icon, type IconName } from "../shell/icons";
-import { largeTextScale } from "../shell/layout.ts";
+import { largeTextScale, rowMark } from "../shell/layout.ts";
 import type { Tone } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { StatusLine } from "./blocks";
+import { StatusLine, toneLook } from "./blocks";
 
 // The activity timeline and the file states.
 
@@ -104,19 +104,11 @@ export function TimelineRow({
   );
 }
 
-const toneIcons: Record<Tone, IconName> = {
-  amber: "clock",
-  focus: "clock",
-  clear: "check",
-  redline: "alert",
-  slate: "image-off",
-};
-
 /** A sync state in words with its icon, opening its reason when it has one. */
 export function SyncState({
   label,
   tone,
-  icon = toneIcons[tone],
+  icon,
   onPress,
 }: {
   label: string;
@@ -125,20 +117,13 @@ export function SyncState({
   onPress?: () => void;
 }) {
   const { colors, platform } = useShell();
+  const look = toneLook(colors, tone);
   const line = (
     <StatusLine
       size="row"
-      icon={icon}
+      icon={icon ?? look.icon ?? "image-off"}
       label={label}
-      color={
-        {
-          amber: colors.amberText,
-          focus: colors.link,
-          clear: colors.clearText,
-          redline: colors.redlineText,
-          slate: colors.textSecondary,
-        }[tone]
-      }
+      color={look.color}
     />
   );
   if (!onPress) return line;
@@ -163,7 +148,7 @@ const styles = StyleSheet.create({
     paddingVertical: phoneSizes.row.paddingVertical,
   },
   // As wide as the person's circle, so both marks share one column.
-  mark: { width: 36, alignItems: "center", justifyContent: "center" },
+  mark: { width: rowMark, alignItems: "center", justifyContent: "center" },
   words: { flex: 1, gap: spacing.unit },
   head: { flexDirection: "row", alignItems: "baseline", gap: spacing.sm },
   headLarge: { flexDirection: "column", alignItems: "flex-start", gap: 2 },

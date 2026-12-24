@@ -48,13 +48,13 @@ import {
 import { pinnedBar } from "../shell/pinned-bar-surface.ts";
 import { TextScaleOverride } from "../shell/textScale.ts";
 import { HumText, Press, useSegmentStack, useShell } from "../shell/ui";
+import { Notice } from "../work-orders/blocks";
 import { firstRun, server as serverCopy, signIn } from "./copy.ts";
 import {
   fieldWraps,
   formLook,
   inputLineHeight,
   look,
-  noteBorder,
   revealDelta,
 } from "./look.ts";
 
@@ -387,64 +387,34 @@ export function Note({
   action?: ReactNode;
   close?: { label: string; onPress: () => void };
 }) {
-  const { colors, scheme, platform, fontScale } = useShell();
-  const stack = close !== undefined && fontScale >= 2;
-  const fill = {
-    neutral: {
-      bg: scheme === "dark" ? colors.surfaceElevated : colors.hairline,
-      title: colors.textPrimary,
-      border: colors.hairline,
-    },
-    redline: {
-      bg: colors.redlineBg,
-      title: colors.redlineText,
-      border: noteBorder(colors.redline),
-    },
-    amber: {
-      bg: colors.amberBg,
-      title: colors.amberText,
-      border: colors.interlockBlockedBorder,
-    },
-  }[tone];
-  const mark = icon ? <Icon name={icon} size={18} color={fill.title} /> : null;
+  const { colors, platform } = useShell();
   return (
-    <View
-      accessible={action === undefined && close === undefined}
-      accessibilityLiveRegion="polite"
-      style={[
-        styles.note,
-        stack && styles.noteStack,
-        { backgroundColor: fill.bg, borderColor: fill.border },
-      ]}
-    >
-      {stack ? <View style={styles.noteTop}>{mark}</View> : mark}
-      <View style={styles.noteText}>
-        {chip ? (
-          <HumText type="meta" mono color={fill.title} style={styles.strong}>
-            {chip}
-          </HumText>
-        ) : null}
-        {title ? (
-          <HumText type="body" color={fill.title} style={styles.strong}>
-            {title}
-          </HumText>
-        ) : null}
-        <HumText type="body" color={colors.textSecondary}>
-          {body}
-        </HumText>
-        {action}
-      </View>
-      {close ? (
-        <Press
-          label={close.label}
-          onPress={close.onPress}
-          hitSlop={(touchTarget[platform].size - tipClose) / 2}
-          style={[styles.noteClose, stack && styles.noteCloseTop]}
-        >
-          <Icon name="close" size={16} color={colors.textSecondary} />
-        </Press>
-      ) : null}
-    </View>
+    <Notice
+      icon={icon}
+      color={
+        {
+          neutral: colors.textPrimary,
+          redline: colors.redlineText,
+          amber: colors.amberText,
+        }[tone]
+      }
+      chip={chip}
+      title={title}
+      body={body}
+      action={action}
+      side={
+        close ? (
+          <Press
+            label={close.label}
+            onPress={close.onPress}
+            hitSlop={(touchTarget[platform].size - tipClose) / 2}
+            style={styles.noteClose}
+          >
+            <Icon name="close" size={16} color={colors.textSecondary} />
+          </Press>
+        ) : undefined
+      }
+    />
   );
 }
 
@@ -1273,27 +1243,12 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: spacing.sm,
   },
-  note: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: spacing.md,
-    padding: spacing.lg,
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  noteText: { flex: 1, gap: spacing.unit },
-  noteStack: { flexDirection: "column", alignItems: "stretch" },
-  noteTop: { minHeight: tipClose },
   noteClose: {
+    alignSelf: "flex-start",
     width: tipClose,
     height: tipClose,
     alignItems: "center",
     justifyContent: "center",
-  },
-  noteCloseTop: {
-    position: "absolute",
-    top: spacing.lg,
-    right: spacing.lg,
   },
   steps: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   bars: { flex: 1, flexDirection: "row", gap: spacing.unit + 2 },

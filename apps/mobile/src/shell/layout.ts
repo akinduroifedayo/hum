@@ -3,7 +3,6 @@ import {
   type NativePlatform,
   type NativeTypeRole,
   nativeType,
-  phoneSizes,
   spacing,
 } from "@hum/tokens";
 
@@ -136,12 +135,6 @@ export const pinnedAction = { height: 56, maxScale: 1.6 };
 export type LineLimit = number | "wrap";
 
 /**
- * An iPhone chip's corner: half of its one-line height, so one line is a full
- * pill and a second line at large text stays clear of the corner (#1345).
- */
-export const chipCorner = phoneSizes.target.ios / 2;
-
-/**
  * A clamped text's lines below `largeTextScale` and from it up. Both are
  * required, so a clamp copied from a 100% screen says what it does at
  * accessibility sizes, where DESIGN.md has names wrap and nothing truncate
@@ -219,6 +212,8 @@ export const pill = {
 /** The quiet line, measured (DESIGN.md › Quiet and empty states, #822). */
 export const quietLine = { icon: 20, gap: 10, space: 18 } as const;
 export const screenMargin = 16;
+/** The square a list row's mark stands in: a photo, a type icon or initials. */
+export const rowMark = 40;
 /** The flag tip's widest card, its caret (iOS popover only) and close. */
 export const tipMaxWidth = 320;
 export const tipCaret = { width: 16, height: 8 } as const;

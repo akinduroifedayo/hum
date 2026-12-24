@@ -374,7 +374,6 @@ export function AiSettingsScreen({
             lead={aiCopy.refusedTitle}
             body={aiCopy.refusedBody(site.name)}
             inset={ios}
-            stacked
           />
         ) : null}
         {status.notice === "load-error" ? (
@@ -396,7 +395,6 @@ export function AiSettingsScreen({
               lead={bannerTitle}
               body={summary.note ?? aiOverviewCopy.manualWork}
               inset={ios}
-              stacked
               action={
                 view.status.kind === "unavailable" && status.editable
                   ? { label: aiCopy.tryAgain, onPress: fetchView }

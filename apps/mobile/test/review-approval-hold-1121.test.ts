@@ -88,7 +88,7 @@ const stands = {
   SecondaryButton: "View",
   TextInput: "View",
   RecordTag: "View",
-  KindTile: "View",
+  KindMark: "View",
   RowCode: "View",
   Heading: "View",
   Footer: "View",
