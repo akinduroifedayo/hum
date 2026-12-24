@@ -905,10 +905,10 @@ export function LabourSettingsScreen({
                           kind: "person",
                           person_id: person.person_id,
                         } as const;
-                        const base =
-                          admin && person.source === "none"
-                            ? t("mobile.labour.noRate")
-                            : shown(person.rate);
+                        const unset = admin && person.source === "none";
+                        const base = unset
+                          ? t("mobile.labour.noRate")
+                          : shown(person.rate);
                         const next = scheduled(target);
                         const rateDetail = [
                           person.guest ? t("mobile.labour.guest") : null,
@@ -940,7 +940,7 @@ export function LabourSettingsScreen({
                                   type="body-large"
                                   text={type.fact}
                                   color={
-                                    person.rate === null
+                                    unset
                                       ? colors.textSecondary
                                       : colors.textPrimary
                                   }

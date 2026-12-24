@@ -13,7 +13,13 @@ import {
   typeName,
 } from "./inbox-screen.ts";
 import { dimmed, isPress } from "./phone-requests-1358-draw.ts";
-import { NOW, seen, wentTo } from "./phone-settings-1361-draw.ts";
+import {
+  chooseDay,
+  NOW,
+  seen,
+  sent,
+  wentTo,
+} from "./phone-settings-1361-draw.ts";
 import type { Drawn } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
@@ -22,9 +28,8 @@ import { frame } from "./yoga-style.ts";
 // in phone-settings-1361.test.ts.
 
 mock.timers.enable({ apis: ["Date", "setTimeout", "setInterval"], now: NOW });
-const { agentShows, aiShows, labourShown, labourShows } = await import(
-  "./phone-settings-1361-samples.ts"
-);
+const { agentShows, aiShows, LABOUR, labour, labourShown, labourShows, luis } =
+  await import("./phone-settings-1361-samples.ts");
 const { conveyor, typePage, typeShows } = await import(
   "./phone-settings-1361-types.ts"
 );
@@ -253,10 +258,17 @@ const category = (over: string): Show =>
     await page.type("Multiplier", over);
     await page.tap("Save");
   });
+const pastDay = labourShown({}, {}, async (page) => {
+  await page.tap(luis);
+  await page.type("Rate per hour", "50");
+  await page.tap("Applies from, Wed 9 Dec 2026");
+  chooseDay("2026-12-01");
+  await page.tap("Save rate");
+});
 
 describe("A refused save", () => {
   const wrong: Record<string, [Show | undefined, string]> = {
-    "a new type with a taken name": [
+    "a new type with a name Hum refuses": [
       shows["New asset type, same name"],
       "name",
     ],
@@ -265,6 +277,7 @@ describe("A refused save", () => {
     "an empty default PM": [shows["New default PM, sent empty"], "title"],
     "days that can't be kept": [shows["AI settings, wrong days"], "days"],
     "a rate that is no number": [shows["A person's rate, a wrong one"], "rate"],
+    "a rate from a past day": [pastDay, "rate"],
     "a category without a name": [shows["A time category, no name"], "name"],
     "a category with a wrong multiplier": [category("0"), "multiplier"],
   };
@@ -274,9 +287,13 @@ describe("A refused save", () => {
         const drawn = await drawnBy(show, { platform, scheme: "light" });
         assert.deepEqual(wentTo, [field]);
         assert.ok(
-          drawn.parts.some((p) => p.props.ref === `at ${field}`),
-          `nothing on the form is ${field}`,
+          drawn.parts.some(
+            (p) => p.props.ref === `at ${field}` && p.props.error,
+          ),
+          `${field} doesn't say what is wrong`,
         );
+        const posted = sent.filter(({ call }) => !call.startsWith("GET"));
+        assert.equal(posted.length, /Hum refuses/.test(name) ? 1 : 0);
       });
 
   it("goes down the field form in its own order", () => {
@@ -341,26 +358,67 @@ describe("Quiet and blue", () => {
       assert.equal(words && inkOf(words), colors.link, label);
     }
   });
+  const noRate = labourShown({
+    [`GET ${LABOUR}`]: {
+      body: labour({
+        people: [
+          {
+            person_id: "p-5",
+            name: "Sam Novak",
+            guest: false,
+            rate: "0.00",
+            source: "none",
+          },
+        ],
+      }),
+    },
+  });
   onEach("A rate nobody set is quiet words", async (look) => {
-    const drawn = await screen("Labour and cost", look);
+    const drawn = await drawnBy(noRate, look);
     const colors = humTheme[look.scheme ?? "light"];
-    const part = line(drawn, "Not set");
-    assert.equal(inkOf(part), colors.textSecondary);
-    const box = drawn.parts.find(
-      (p) =>
-        has(p, part) &&
-        Number(styleOf(p).borderWidth ?? 0) > 0 &&
-        styleOf(p).borderRadius !== phoneSizes.card.radius,
-    );
-    assert.equal(box, undefined, "in a box");
+    for (const words of ["Not set", "No rate"]) {
+      const part = line(drawn, words);
+      assert.equal(inkOf(part), colors.textSecondary, words);
+      const box = drawn.parts.find(
+        (p) =>
+          has(p, part) &&
+          Number(styleOf(p).borderWidth ?? 0) > 0 &&
+          styleOf(p).borderRadius !== phoneSizes.card.radius,
+      );
+      assert.equal(box, undefined, `${words} in a box`);
+    }
+  });
+  onEach("Nothing points on from a row that opens nothing", async (look) => {
+    const drawn = await screen("Labour and cost, reader", look);
+    const rows = drawn.parts.filter((p) => typeName(p) === "SheetButton");
+    assert.ok(rows.length > 5);
+    for (const row of rows)
+      if (!row.props.onPress)
+        assert.ok(
+          !drawn.parts.some(
+            (p) => has(row, p) && p.props.name === "chevron-right",
+          ),
+          String(row.props.label),
+        );
   });
   onEach("A note on nothing wrong has no amber mark", async (look) => {
     const colors = humTheme[look.scheme ?? "light"];
-    for (const name of ["Agent", "AI settings", "Labour and cost", "Type"]) {
+    for (const name of [
+      "Agent",
+      "Agent, its person's access ended",
+      "AI settings",
+      "Labour and cost",
+      "Type",
+      "Type, custom, nothing on it yet",
+      "Criticality of a type, not scored",
+    ]) {
       const drawn = await screen(name, look);
       for (const part of drawn.parts)
         if (typeName(part) === "Icon" && !covered(drawn, part))
-          assert.notEqual(inkOf(part), colors.amberText, name);
+          assert.ok(
+            ![colors.amber, colors.amberText].includes(String(inkOf(part))),
+            name,
+          );
     }
   });
 });

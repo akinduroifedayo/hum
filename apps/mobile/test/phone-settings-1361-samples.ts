@@ -491,9 +491,9 @@ export const aiShows: Record<string, Show> = {
 // ---------------------------------------------------------------- labour
 
 const LUIS = "00000000-0000-4000-8000-000000000002";
-const LABOUR = `/api/sites/${SITE.id}/labour`;
+export const LABOUR = `/api/sites/${SITE.id}/labour`;
 const OTHER = `/api/sites/${SITE.id}/other-cost-categories`;
-const labour = (over: Partial<SiteLabour> = {}): SiteLabour => ({
+export const labour = (over: Partial<SiteLabour> = {}): SiteLabour => ({
   currency: "USD",
   time_zone: SITE.time_zone,
   setting: {
@@ -619,9 +619,11 @@ export const labourShown =
 const sentTo = (path: string, reply: Reply): Routes => ({ [path]: reply });
 const RATE = `POST /api/sites/${SITE.id}/labour-rates`;
 const SETTING = `PUT ${LABOUR}`;
-const reader: Routes = { [`GET ${LABOUR}`]: ok(labour({ may_edit: false })) };
+export const reader: Routes = {
+  [`GET ${LABOUR}`]: ok(labour({ may_edit: false })),
+};
 
-const luis = "Luis Ortega, 52.00 USD from Mon 4 Jan 2027";
+export const luis = "Luis Ortega, 52.00 USD from Mon 4 Jan 2027";
 const rated = (routes: Routes, rate: string, name = luis): Show =>
   labourShown(routes, {}, async (screen) => {
     await screen.tap(name);
