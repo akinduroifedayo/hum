@@ -13,7 +13,7 @@ import { pmCompliancePresentationText } from "../pm-compliance-copy.ts";
 import { onChoice } from "../segments.ts";
 import { RecordPicker } from "../shell/RecordPicker.tsx";
 import type { PmCompliance } from "./usePmCompliance.ts";
-import "../backlog-report.css";
+import "../pm-compliance.css";
 
 function fieldText(field: PmComplianceFilterField) {
   switch (field) {
@@ -49,6 +49,7 @@ export function PmComplianceControls({
     | "online"
     | "settings"
     | "filtered"
+    | "report"
     | "choices"
     | "filterResets"
     | "filterBy"
@@ -59,52 +60,49 @@ export function PmComplianceControls({
   const heading = useRef<HTMLHeadingElement>(null);
   const { filters, presentation } = pmc.settings;
   return (
-    <section className="blg-controls wash-card">
-      <h2 className="hum-type-title-section" tabIndex={-1} ref={heading}>
+    <section className="pmc-filters">
+      <h2 className="sr-only" tabIndex={-1} ref={heading}>
         {t("web.pm-compliance.filter.title")}
       </h2>
-      <div className="blg-filters">
-        {pmComplianceFilterFields.map((field) => {
-          const { label, all } = fieldText(field);
-          return (
-            <RecordPicker
-              key={`${field}:${pmc.filterResets}`}
-              label={label}
-              placeholder={all}
-              disabled={!pmc.online}
-              options={pmc.choices[field]}
-              value={filters[field]}
-              onChange={(id) => pmc.filterBy(field, id)}
-            />
-          );
-        })}
-      </div>
-      <div className="blg-controls-foot">
-        <SegmentedControl
-          aria-label={t("web.pm-compliance.showFirst")}
-          selectedKeys={[presentation]}
-          onSelectionChange={onChoice(pmc.present)}
+      {pmComplianceFilterFields.map((field) => {
+        const { label, all } = fieldText(field);
+        const options = pmc.choices[field];
+        return (
+          <RecordPicker
+            key={`${field}:${pmc.filterResets}`}
+            label={label}
+            placeholder={all}
+            disabled={!pmc.online || (!pmc.report && options.length === 0)}
+            options={options}
+            value={filters[field]}
+            onChange={(id) => pmc.filterBy(field, id)}
+          />
+        );
+      })}
+      <SegmentedControl
+        aria-label={t("web.pm-compliance.showFirst")}
+        selectedKeys={[presentation]}
+        onSelectionChange={onChoice(pmc.present)}
+      >
+        {pmCompliancePresentations.map((as) => (
+          <SegmentedControlItem key={as} id={as} fitLabel>
+            {pmCompliancePresentationText(as)}
+          </SegmentedControlItem>
+        ))}
+      </SegmentedControl>
+      {pmc.filtered ? (
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          disabled={!pmc.online}
+          onClick={() => {
+            heading.current?.focus({ preventScroll: true });
+            pmc.clearFilters();
+          }}
         >
-          {pmCompliancePresentations.map((as) => (
-            <SegmentedControlItem key={as} id={as} fitLabel>
-              {pmCompliancePresentationText(as)}
-            </SegmentedControlItem>
-          ))}
-        </SegmentedControl>
-        {pmc.filtered ? (
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            disabled={!pmc.online}
-            onClick={() => {
-              heading.current?.focus({ preventScroll: true });
-              pmc.clearFilters();
-            }}
-          >
-            {t("web.pm-compliance.filter.clear")}
-          </button>
-        ) : null}
-      </div>
+          {t("web.pm-compliance.filter.clear")}
+        </button>
+      ) : null}
       {pmc.filtered ? (
         <p className="pmc-note">{t("web.pm-compliance.filter.recovery")}</p>
       ) : null}
