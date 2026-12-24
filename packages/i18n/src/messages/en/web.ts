@@ -4257,7 +4257,6 @@ export const web = {
   "web.triage-copy.triageCopy.search": "Find a request",
   "web.triage-copy.triageCopy.searchLabel": "Find a request by place or words",
   "web.triage-copy.triageCopy.waiting": "{n} waiting",
-  "web.triage-copy.triageCopy.oldestFirst": "Oldest first",
   "web.triage-copy.triageCopy.footer": "Oldest first · {n} waiting",
   "web.triage-copy.triageCopy.suggestedFooter":
     "By urgency, then oldest · {n} waiting",
@@ -4281,7 +4280,6 @@ export const web = {
   "web.triage-copy.triageCopy.emptyTitle": "No requests waiting",
   "web.triage-copy.triageCopy.emptyBody":
     "New ones show up here within seconds of being sent.",
-  "web.triage-copy.triageCopy.decidedToday": "Decided today {n}",
   "web.triage-copy.triageCopy.decidedLine":
     "Approved {a} · Merged {m} · Rejected {r}",
   "web.triage-copy.triageCopy.noMatches": "No waiting requests match “{q}”.",
@@ -4309,7 +4307,6 @@ export const web = {
   "web.triage-copy.triageCopy.approve": "Approve into work order",
   "web.triage-copy.triageCopy.merge": "Merge…",
   "web.triage-copy.triageCopy.reject": "Reject…",
-  "web.triage-copy.triageCopy.keyHint": "Key {key}",
   "web.triage-copy.triageCopy.cancel": "Cancel",
   "web.triage-copy.triageCopy.approveTitle": "Approve into a work order",
   "web.triage-copy.triageCopy.title": "Title",

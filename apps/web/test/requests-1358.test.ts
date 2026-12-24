@@ -266,7 +266,10 @@ describe("the request screen, web (#1358)", () => {
     const html = renderToStaticMarkup(
       wholeCodes("Merged into WO-0021 by Sam. See M-304."),
     );
-    assert.equal(text(html), "Merged into WO-0021 by Sam. See M-304.");
+    assert.equal(
+      html.replace(/<[^>]+>/g, ""),
+      "Merged into WO-0021 by Sam. See M-304.",
+    );
     assert.deepEqual(
       [...html.matchAll(/<span class="triage-code">([^<]+)</g)].map(
         (match) => match[1],
