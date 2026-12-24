@@ -51,59 +51,56 @@ export function ReportControls({
   const period = charts
     .map((chart) => datesOf(chart, shared))
     .find((each) => each !== null);
+  const changed =
+    JSON.stringify(state.opened) !== JSON.stringify(state.definition);
   return (
     <section
-      className="rvw-controls wash-card"
+      className="pmc-filters"
       aria-label={t("web.report-viewer.filters")}
     >
-      <div className="rvw-fields">
-        {period ? (
-          <DatesField
-            value={period}
-            timeZone={timeZone}
-            disabled={disabled}
-            onChange={(next) =>
-              void viewer.change((chart) =>
-                datesOf(chart, shared)
-                  ? setChartDates(chart, next, shared)
-                  : null,
-              )
-            }
-          />
-        ) : null}
-        {fields.map((field) => (
-          <FilterField
-            key={field}
-            field={field}
-            value={sharedValue(charts, field)}
-            records={records}
-            disabled={disabled}
-            onChange={(value) =>
-              void viewer.change((chart) =>
-                fieldsOf(chart).includes(field)
-                  ? filterReportChart(chart, { [field]: value })
-                  : null,
-              )
-            }
-          />
-        ))}
-      </div>
-      {JSON.stringify(state.opened) ===
-      JSON.stringify(state.definition) ? null : (
-        <div className="rvw-row">
-          {viewerChanges(state) ? (
-            <p className="pmc-note">{t("web.report-viewer.ownChanges")}</p>
-          ) : null}
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            disabled={disabled}
-            onClick={() => void viewer.clearChanges()}
-          >
-            {t("web.report-viewer.clearChanges")}
-          </button>
-        </div>
-      )}
+      {period ? (
+        <DatesField
+          value={period}
+          timeZone={timeZone}
+          disabled={disabled}
+          onChange={(next) =>
+            void viewer.change((chart) =>
+              datesOf(chart, shared)
+                ? setChartDates(chart, next, shared)
+                : null,
+            )
+          }
+        />
+      ) : null}
+      {fields.map((field) => (
+        <FilterField
+          key={field}
+          field={field}
+          value={sharedValue(charts, field)}
+          records={records}
+          disabled={disabled}
+          onChange={(value) =>
+            void viewer.change((chart) =>
+              fieldsOf(chart).includes(field)
+                ? filterReportChart(chart, { [field]: value })
+                : null,
+            )
+          }
+        />
+      ))}
+      {changed ? (
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          disabled={disabled}
+          onClick={() => void viewer.clearChanges()}
+        >
+          {t("web.report-viewer.clearChanges")}
+        </button>
+      ) : null}
+      {changed && viewerChanges(state) ? (
+        <p className="pmc-note">{t("web.report-viewer.ownChanges")}</p>
+      ) : null}
     </section>
   );
 }

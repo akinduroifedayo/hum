@@ -7,6 +7,7 @@ import {
   pmComplianceRefused,
 } from "../../pm-compliance-model.ts";
 import { usePmRead } from "../../pms/usePms.ts";
+import type { RecordPlace } from "../record-place.ts";
 import {
   createOverviewHistoryApi,
   keepOverviewHistory,
@@ -15,22 +16,18 @@ import {
   readOverviewHistory,
 } from "./overview-history-api.ts";
 import {
+  type HeldOverviewRead,
   type OverviewView,
   openingOverviewView,
   overviewInstants,
   overviewOpened,
+  overviewPeriodRead,
   overviewPmRange,
 } from "./overview-model.ts";
 import { useOverviewLayout } from "./useOverviewLayout.ts";
 
 const SIGNED_OUT = ["signed_out", "session_ended", "access_ended"];
 const DUE: PmComplianceScope = { number: "due", group: { kind: "site" } };
-
-export interface OverviewPlace {
-  /** The record's own row, `data-record`. */
-  record: string;
-  top: number;
-}
 
 interface Reading {
   siteId: string;
@@ -145,7 +142,14 @@ export function useReportsOverview({
     onSignedOut,
   );
 
-  const place = useRef<OverviewPlace | null>(null);
+  const pmShown = useHeldRead(siteId, pm, reading && online);
+  const cyclesShown = useHeldRead(
+    siteId,
+    cycles,
+    reading && online && view.records === "pm",
+  );
+
+  const place = useRef<RecordPlace | null>(null);
   const reloadCurrent = current.reload;
   const reloadHistory = history.reload;
   const reloadPm = pm.reload;
@@ -174,9 +178,9 @@ export function useReportsOverview({
     layout,
     opened,
     range,
-    pm: { value: pm.saved?.value ?? null, failed: pm.failed, busy: pm.busy },
+    pm: { ...pmShown, failed: pm.failed, busy: pm.busy },
     cycles: {
-      value: cycles.saved?.value ?? null,
+      ...cyclesShown,
       failed: cycles.failed,
       busy: cycles.busy,
       reload: cycles.reload,
@@ -187,6 +191,20 @@ export function useReportsOverview({
 }
 
 export type ReportsOverviewRead = ReturnType<typeof useReportsOverview>;
+
+function useHeldRead<T>(
+  siteId: string,
+  { saved, failed }: { saved: { value: T } | undefined; failed: string | null },
+  active: boolean,
+) {
+  const [held, setHeld] = useState<HeldOverviewRead<T> | null>(null);
+  const value = saved?.value ?? null;
+  useEffect(() => {
+    if (failed !== null) setHeld(null);
+    else if (value !== null) setHeld({ siteId, value });
+  }, [failed, siteId, value]);
+  return overviewPeriodRead(value, active && failed === null, siteId, held);
+}
 
 function useOverviewHistory({
   siteId,

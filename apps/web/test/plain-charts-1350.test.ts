@@ -854,6 +854,22 @@ describe("the PM history", () => {
     assert.deepEqual(opened, ["2026-07-14", "2026-07-12"]);
   });
 
+  it("starts on the period and the figures a page kept", () => {
+    const kept = (over: Props) =>
+      markup(
+        createElement(CycleTimeline, timeline(fourteen, "2026-07-20", over)),
+      );
+    const day = (html: string) => html.match(/<strong>(.*?)<\/strong>/)?.[1];
+    assert.equal(day(kept({})), "14 Jul");
+    assert.equal(day(kept({ day: "2026-07-03" })), "3 Jul");
+    assert.equal(day(kept({ day: "2025-01-01" })), "14 Jul");
+    assert.match(kept({}), /chart-figures-all" aria-expanded="false"/);
+    assert.match(
+      kept({ figures: [true, () => {}] }),
+      /chart-figures-all" aria-expanded="true"/,
+    );
+  });
+
   it("outlines the fallback's last period too, and no empty part", () => {
     const periods = [...fourteen.slice(0, 13), { ...fourteen[13], on_time: 4 }];
     const page = all(

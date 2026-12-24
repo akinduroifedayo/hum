@@ -39,7 +39,6 @@ import {
   pmComplianceSpokenCard,
 } from "../pm-compliance-copy.ts";
 import {
-  pmComplianceAskKey,
   pmComplianceFiltered,
   pmComplianceLead,
 } from "../pm-compliance-filters.ts";
@@ -52,10 +51,12 @@ import {
   pmComplianceAssetMatches,
   pmComplianceBreakdownRows,
   pmComplianceGroupOpens,
+  pmComplianceListKey,
   pmComplianceLook,
   pmComplianceOffPlace,
   pmComplianceOpens,
   pmComplianceRateOpens,
+  pmComplianceScopeKey,
   pmComplianceShown,
 } from "../pm-compliance-model.ts";
 import { outcomeText } from "../pms-copy.ts";
@@ -81,7 +82,15 @@ import { PmComplianceControls } from "./PmComplianceControls.tsx";
 import { PmComplianceLoading } from "./PmComplianceLoading.tsx";
 import type { RecoveryPlanning } from "./RecoveryPlan.tsx";
 import { RecoveryPlate } from "./RecoveryPlate.tsx";
-import type { PmCompliance } from "./usePmCompliance.ts";
+import { pageTop, returnToOpener, toPageTop } from "./record-place.ts";
+import {
+  type PmCompliance,
+  type PmTable,
+  type PmTableSort,
+  type PmTables,
+  placeAsk,
+  placeFor,
+} from "./usePmCompliance.ts";
 import "../pm-compliance.css";
 
 const insights = createChartInsightsApi();
@@ -128,9 +137,30 @@ export function PmComplianceReport({
   onOpenPm: (id: string) => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
+  const page = useRef<HTMLElement>(null);
+  const { place } = pmc;
+  const ask = placeAsk(pmc.report);
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
+    const left = place.current;
+    if (left.top !== null && left.ask === ask)
+      toPageTop(page.current, left.top);
+    left.top = null;
+    if (pmc.sheet && left.sheet)
+      returnToOpener(page.current, left.sheet.opener);
+    else left.sheet = null;
+    // Only the page's first showing is a return.
   }, []);
+  const leaving = (open: (id: string) => void) => (id: string) => {
+    place.current = {
+      ...placeFor(place.current, ask),
+      top: pageTop(page.current),
+    };
+    pmc.closeSheet();
+    open(id);
+  };
+  const openOrder = onOpenOrder && leaving(onOpenOrder);
+  const openPm = leaving(onOpenPm);
   const [choosing, setChoosing] = useState(false);
   const [changes, setChanges] = useState(0);
   const shown = pmc.report;
@@ -168,7 +198,11 @@ export function PmComplianceReport({
     );
 
   return (
-    <main className="shell-sheet pmc-sheet is-washed" aria-busy={pmc.loading}>
+    <main
+      className="shell-sheet pmc-sheet is-washed"
+      aria-busy={pmc.loading}
+      ref={page}
+    >
       <header className="pmc-head">
         <div className="pmc-head-titles">
           <h1 className="hum-type-title-page" tabIndex={-1} ref={heading}>
@@ -199,7 +233,9 @@ export function PmComplianceReport({
         {pmc.announced}
       </p>
       <div className="pmc-body">
-        {shown || pmc.filtered ? <PmComplianceControls pmc={pmc} /> : null}
+        {shown || pmc.filtered || (pmc.online && !pmc.failed) ? (
+          <PmComplianceControls pmc={pmc} />
+        ) : null}
         {state.failure && shown ? (
           <div className="pmc-range-failed wash-card" role="alert">
             <LoadFailedPill />
@@ -217,7 +253,9 @@ export function PmComplianceReport({
         ) : null}
         {shown ? (
           <Report
-            key={pmComplianceAskKey(shown)}
+            key={ask}
+            ask={ask}
+            place={place}
             value={shown.value}
             presentation={pmc.settings.presentation}
             range={shown.range}
@@ -281,8 +319,8 @@ export function PmComplianceReport({
           online={pmc.online}
           timeZone={timeZone}
           onChanged={() => setChanges((n) => n + 1)}
-          onOpenOrder={onOpenOrder}
-          onOpenPm={onOpenPm}
+          onOpenOrder={openOrder}
+          onOpenPm={openPm}
         />
         {recoveryPlan(changes)}
       </div>
@@ -295,11 +333,9 @@ export function PmComplianceReport({
           onCycles={(scope, count) => pmc.openSheet(scope, count)}
           onBack={pmc.sheetBack}
           onClose={pmc.closeSheet}
-          onOpenOrder={onOpenOrder}
-          onOpenPm={(id) => {
-            pmc.closeSheet();
-            onOpenPm(id);
-          }}
+          onOpenOrder={openOrder}
+          onOpenPm={openPm}
+          place={place}
         />
       ) : null}
       {choosing ? (
@@ -382,7 +418,17 @@ function RangeMenu({
   );
 }
 
+const plainTable: PmTable = { sort: null, all: false, query: "" };
+
+/** A table's settings and how to change them. */
+interface TableState {
+  table: PmTable;
+  setTable: (next: Partial<PmTable>) => void;
+}
+
 function Report({
+  ask,
+  place,
   value,
   presentation,
   range,
@@ -396,6 +442,9 @@ function Report({
   changeRange,
   insight,
 }: {
+  /** The site, range and filters this report answers. */
+  ask: string;
+  place: PmCompliance["place"];
   value: PmComplianceAnswer;
   /** Explain and the observation, at the end of the headline's card. */
   insight: ReactNode;
@@ -403,7 +452,7 @@ function Report({
   range: PmComplianceRange;
   /** Set when offline. */
   loadedAt: string | null;
-  /** False offline and after a failed refresh: the card is flat. */
+  /** False offline and after a failed refresh: no count of cycles still needed. */
   fresh: boolean;
   timeZone: string;
   layout: Layout;
@@ -412,6 +461,31 @@ function Report({
   openList: (group: PmComplianceGroup) => void;
   changeRange: ReactNode;
 }) {
+  const [tables, setTables] = useState<PmTables>(
+    () => placeFor(place.current, ask).tables,
+  );
+  // Once this report shows, what was kept for another one is gone.
+  useEffect(() => {
+    place.current = placeFor(place.current, ask);
+  }, [place, ask]);
+  const keepDay = (day: string | null) => {
+    place.current = { ...placeFor(place.current, ask), day };
+  };
+  const tableOf = (name: keyof PmTables): TableState => {
+    const table = tables[name] ?? plainTable;
+    return {
+      table,
+      setTable: (next) => {
+        const now = { ...tables, [name]: { ...table, ...next } };
+        place.current = { ...placeFor(place.current, ask), tables: now };
+        setTables(now);
+      },
+    };
+  };
+  const figuresOf = (name: "timeline" | "comparison") => {
+    const { table, setTable } = tableOf(name);
+    return [table.all, (all: boolean) => setTable({ all })] as const;
+  };
   const wide = layout === "wide" && !narrow;
   const listed = value.switched_off.list.length > 0;
   const offPlace = pmComplianceOffPlace(wide ? "wide" : "compact", listed);
@@ -436,6 +510,9 @@ function Report({
         periods={value.periods}
         today={value.range.today}
         open={(period) => open("due", all, period.due, period)}
+        day={placeFor(place.current, ask).day}
+        onDay={keepDay}
+        figures={figuresOf("timeline")}
       />
     ) : null;
   const brief =
@@ -457,6 +534,7 @@ function Report({
       value={value}
       comparison={value.comparison}
       open={(period) => open("due", all, period.due, period)}
+      figures={figuresOf("comparison")}
     />
   ) : null;
   const comparedFirst = lead === "comparison" ? compared : null;
@@ -476,10 +554,11 @@ function Report({
   const crews = narrow ? (
     <CrewRows value={value} openList={openList} />
   ) : (
-    <CrewTable value={value} open={open} />
+    <CrewTable value={value} open={open} {...tableOf("crew")} />
   );
   const breakdown = (kind: PmComplianceBreakdownKind) => (
     <Breakdown
+      {...tableOf(kind)}
       kind={kind}
       value={value}
       narrow={narrow}
@@ -601,9 +680,7 @@ function Card({
     );
   const state = judgement.state;
   return (
-    <section
-      className={`pmc-card${value.periods?.length ? "" : " wash-card"}${look.lifted && !value.periods?.length ? " lift is-lifted" : ""}`}
-    >
+    <section className={`pmc-card${value.periods?.length ? "" : " wash-card"}`}>
       {offline}
       {value.periods?.length ? (
         <p className="pmc-eyebrow">{t("web.pmHistory.onTime")}</p>
@@ -657,6 +734,7 @@ function Card({
                     type="button"
                     key={o}
                     aria-label={pmComplianceNumberName(o, site.counts[o], all)}
+                    data-opens={pmComplianceScopeKey({ number: o, group: all })}
                     onPointerEnter={(e) => {
                       if (e.pointerType === "mouse") setHighlight(o);
                     }}
@@ -818,6 +896,7 @@ function NumberCell({
           type="button"
           className="pmc-cell-link"
           aria-label={pmComplianceNumberName(number, count, group)}
+          data-opens={pmComplianceScopeKey({ number, group })}
           onClick={() => open(number, group, count)}
         >
           {count}
@@ -854,6 +933,7 @@ function RateCell({
           type="button"
           className="pmc-cell-link"
           aria-label={pmComplianceRateName(totals.rate, group)}
+          data-opens={pmComplianceScopeKey({ number: "due", group })}
           onClick={() => open("due", group, totals.due)}
         >
           {pmComplianceRateText(totals.rate)}
@@ -942,11 +1022,9 @@ function TotalsCells({
   );
 }
 
-type Metric = "due" | "rate" | (typeof COLUMNS)[number];
-type Sort = { metric: Metric; descending: boolean };
 function sortTotals<T extends PmComplianceTotals>(
   rows: readonly T[],
-  sort: Sort | null,
+  sort: PmTableSort | null,
 ) {
   if (!sort) return rows;
   const { metric, descending } = sort;
@@ -966,10 +1044,10 @@ function TableHead({
   setSort,
 }: {
   first: string;
-  sort: Sort | null;
-  setSort: (sort: Sort | null) => void;
+  sort: PmTableSort | null;
+  setSort: (sort: PmTableSort | null) => void;
 }) {
-  const heading = (metric: Metric, label: string) => {
+  const heading = (metric: PmTableSort["metric"], label: string) => {
     const active = sort?.metric === metric;
     return (
       <th
@@ -1012,9 +1090,13 @@ function TableHead({
   );
 }
 
-function CrewTable({ value, open }: { value: PmComplianceAnswer; open: Open }) {
+function CrewTable({
+  value,
+  open,
+  table: { sort },
+  setTable,
+}: { value: PmComplianceAnswer; open: Open } & TableState) {
   const target = value.site.target;
-  const [sort, setSort] = useState<Sort | null>(null);
   return (
     <section className="pmc-plate wash-card pmc-crews">
       <PlateHead
@@ -1025,7 +1107,7 @@ function CrewTable({ value, open }: { value: PmComplianceAnswer; open: Open }) {
         <table className="pmc-table">
           <TableHead
             sort={sort}
-            setSort={setSort}
+            setSort={(sort) => setTable({ sort })}
             first={t("web.pm-compliance.col.crew")}
           />
           <tbody>
@@ -1100,6 +1182,7 @@ function GroupRow({
         <button
           type="button"
           className="pmc-group-row"
+          data-opens={pmComplianceListKey(group)}
           onClick={() => openList(group)}
         >
           {body}
@@ -1146,16 +1229,15 @@ function Breakdown({
   narrow,
   open,
   openList,
+  table: { sort, all, query },
+  setTable,
 }: {
   kind: PmComplianceBreakdownKind;
   value: PmComplianceAnswer;
   narrow: boolean;
   open: Open;
   openList: (group: PmComplianceGroup) => void;
-}) {
-  const [all, setAll] = useState(false);
-  const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<Sort | null>(null);
+} & TableState) {
   const every = pmComplianceBreakdown(value, kind);
   const rows = query.trim()
     ? every.filter((row) =>
@@ -1181,7 +1263,7 @@ function Breakdown({
     <button
       type="button"
       className="hum-btn hum-btn--secondary"
-      onClick={() => setAll(true)}
+      onClick={() => setTable({ all: true })}
     >
       {words.showAll}
     </button>
@@ -1193,7 +1275,11 @@ function Breakdown({
         <p className="pmc-note">{narrow ? words.noteNarrow : words.note}</p>
       </div>
       {total > 0 || query ? (
-        <RecordSearch label={words.find} query={query} onChange={setQuery} />
+        <RecordSearch
+          label={words.find}
+          query={query}
+          onChange={(query) => setTable({ query })}
+        />
       ) : null}
     </header>
   );
@@ -1231,7 +1317,11 @@ function Breakdown({
       {head}
       <div className="pmc-table-wrap">
         <table className="pmc-table">
-          <TableHead sort={sort} setSort={setSort} first={words.column} />
+          <TableHead
+            sort={sort}
+            setSort={(sort) => setTable({ sort })}
+            first={words.column}
+          />
           <tbody>
             {sortTotals(rows, sort).map((row) => (
               <tr key={row.id}>

@@ -1,5 +1,7 @@
 .rl-dialog {
-  width: 560px;
+  --rl-side: var(--space-xl);
+  --rl-row: 40px;
+  width: 880px;
   max-width: calc(100vw - 32px);
   height: min(760px, calc(100dvh - 32px));
   box-sizing: border-box;
@@ -47,7 +49,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-md);
-  padding: var(--space-lg) var(--space-xl);
+  padding: var(--space-lg) var(--rl-side);
   border-bottom: 1px solid var(--border-hairline);
 }
 .rl-titles {
@@ -86,13 +88,17 @@
   transform: scaleX(-1);
 }
 .rl-body {
+  container: rl-body / inline-size;
   display: grid;
   flex: 1;
   align-content: start;
   gap: var(--space-lg);
   min-height: 0;
-  padding: var(--space-lg) var(--space-xl) var(--space-2xl);
+  padding: var(--space-lg) var(--rl-side) var(--space-2xl);
   overflow-y: auto;
+}
+.rl-tabs {
+  justify-self: start;
 }
 .rl-stack,
 .rl-form,
@@ -119,6 +125,109 @@
 }
 .rl-field > .hum-input {
   width: 100%;
+}
+.rl-none {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-md);
+}
+.rl-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.rl-filters > .hum-input {
+  min-width: 0;
+}
+.rl-filters > input.hum-input {
+  flex: 1 1 160px;
+}
+.rl-filters > select.hum-input {
+  max-width: 180px;
+}
+@media not all and (pointer: coarse) {
+  .rl-filters > .hum-input {
+    height: 32px;
+    min-height: 32px;
+  }
+}
+/* The rows reach the dialog's own edges. The names stay in line with its title. */
+table.rl-table {
+  width: calc(100% + 2 * var(--rl-side));
+  margin-inline: calc(-1 * var(--rl-side));
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.rl-table :is(th, td) {
+  padding-inline: var(--space-sm);
+  text-align: start;
+}
+.rl-table :is(th, td):first-child {
+  padding-inline-start: var(--rl-side);
+}
+.rl-table > thead :is(th, td) {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+}
+.rl-table > tbody :is(th, td) {
+  box-sizing: border-box;
+  height: var(--rl-row);
+  padding-block: 3px;
+  color: var(--text-secondary);
+  font-size: var(--helper-size);
+  font-weight: 400;
+}
+.rl-table > tbody > tr {
+  border-bottom: 1px solid var(--border-hairline);
+}
+.rl-table > tbody > .rl-group > th {
+  height: 30px;
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.rl-table > tbody .rl-wide {
+  white-space: nowrap;
+}
+.rl-table :is(.rl-col-owner, .rl-col-folder, .rl-col-tags) {
+  width: 19%;
+}
+.rl-table .rl-col-more {
+  width: 58px;
+  padding-inline-end: calc(var(--rl-side) - var(--space-sm));
+}
+.rl-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  width: 100%;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-primary);
+  font: 500 14px / 20px var(--font-sans);
+  text-align: start;
+  cursor: pointer;
+}
+.rl-name > :first-child {
+  min-width: 0;
+}
+.rl-favorite {
+  flex: none;
+  color: var(--tab-current-fg);
+}
+.rl-favorite > .shell-icon {
+  display: block;
+  fill: currentColor;
+}
+/* A column that leaves goes under the name. */
+.rl-table small {
+  display: none;
+  padding-bottom: 3px;
+  font-size: var(--helper-size);
 }
 .rl-list {
   margin: 0;
@@ -156,8 +265,8 @@
   gap: var(--space-md);
   width: 100%;
   min-width: 0;
-  min-height: 44px;
-  padding: var(--space-sm);
+  min-height: var(--rl-row);
+  padding: var(--space-unit) var(--space-sm);
   border: 0;
   border-radius: var(--radius-md);
   background: none;
@@ -165,6 +274,12 @@
   font: inherit;
   text-align: start;
   cursor: pointer;
+}
+.rl-open > .rl-row-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-md);
 }
 .rl-icon {
   display: grid;
@@ -243,7 +358,7 @@
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  min-height: 44px;
+  min-height: var(--rl-row);
   padding: 0 var(--space-sm);
   border: 0;
   border-radius: var(--radius-md);
@@ -265,15 +380,47 @@
 @media (hover: hover) and (pointer: fine) {
   .rl-open:hover,
   .rl-icon:hover,
-  .rl-disclosure > h3 > button:hover {
+  .rl-disclosure > h3 > button:hover,
+  .rl-table > tbody > tr:not(.rl-group):has(button):hover > :is(th, td) {
     background: var(--bg-elevated);
+  }
+  .rl-table .rl-icon:hover {
+    background: var(--border-hairline);
   }
   .rl-back:hover {
     text-decoration: underline;
   }
 }
-@media (width < 768px) {
+@container rl-body (width < 720px) {
+  .rl-table .rl-col-tags {
+    display: none;
+  }
+  .rl-table .rl-under-tags {
+    display: block;
+  }
+}
+@media (pointer: coarse) {
   .rl-dialog {
+    --rl-row: 44px;
+  }
+}
+@media (width < 768px) {
+  table.rl-table {
+    table-layout: auto;
+  }
+  .rl-table > thead,
+  .rl-table :is(.rl-col-owner, .rl-col-folder, .rl-under-tags) {
+    display: none;
+  }
+  .rl-table .rl-under-owner {
+    display: block;
+  }
+  .rl-table .rl-col-more {
+    width: 68px;
+  }
+  .rl-dialog {
+    --rl-side: var(--space-lg);
+    --rl-row: 44px;
     width: 100vw;
     max-width: 100vw;
     height: 100dvh;

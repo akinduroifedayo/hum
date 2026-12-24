@@ -1,7 +1,7 @@
 import { t } from "@hum/i18n/web";
 
-/** One skeleton piece: a card on the wash; the lifted card never holds it (#858). */
-function Piece({
+/** One skeleton piece: a panel on the ground, at its final place. */
+export function LoadingPiece({
   kind,
   bars,
   plain = false,
@@ -40,14 +40,18 @@ export function PmComplianceLoading({
       aria-busy="true"
     >
       <span className="sr-only">{t("web.pm-compliance.loading")}</span>
-      <Piece kind="is-card" bars={["40%", "28%", "56%"]} />
-      <Piece kind="is-how" bars={["36%", "92%", "84%", "60%"]} plain={narrow} />
-      <Piece
+      <LoadingPiece kind="is-card" bars={["40%", "28%", "56%"]} />
+      <LoadingPiece
+        kind="is-how"
+        bars={["36%", "92%", "84%", "60%"]}
+        plain={narrow}
+      />
+      <LoadingPiece
         kind="is-list"
         bars={["24%", "100%", "100%", "100%", "100%", "100%", "24%", "100%"]}
       />
       {wide ? <div className="pmc-off-slot" /> : null}
-      <Piece
+      <LoadingPiece
         kind="is-table"
         bars={["16%", "100%", "100%", "100%", "100%", "100%"]}
       />

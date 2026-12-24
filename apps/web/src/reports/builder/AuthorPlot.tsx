@@ -327,11 +327,18 @@ function PlacesPlot({ plot, onNumbered }: PlotProps) {
     ),
   }));
   const scaleOf = (id: "main" | "bars") => {
-    const unit = plot.series.find((series) => axis(series) === id)?.unit;
+    const units = plot.series.flatMap((series) =>
+      axis(series) === id ? [series.unit] : [],
+    );
+    const [unit] = units;
     return {
       ...plain.axis,
       yAxisId: id,
       width: 44,
+      // Half a work order or half a cycle is no step on a scale.
+      allowDecimals: units.some(
+        (each) => each !== "work_orders" && each !== "cycles",
+      ),
       tick: (tick: YAxisTickContentProps) => (
         <ScaleAmount tick={tick} id={id} unit={unit ?? "hours"} />
       ),

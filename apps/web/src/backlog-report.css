@@ -1,22 +1,24 @@
-.blg-controls {
-  display: grid;
-  gap: var(--space-lg);
-  padding: var(--space-lg) var(--space-2xl);
+/* The measure, its figure and how it is counted, in one panel. */
+.blg-overview > .pmc-how {
+  display: block;
+  padding: var(--space-md) var(--space-lg);
+  border-top: 1px solid var(--border-hairline);
 }
-.blg-controls h2 {
-  margin: 0;
+.blg-overview > .pmc-how > summary {
+  align-content: center;
 }
-.blg-filters {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
-  gap: var(--space-md);
+.blg-overview > .pmc-how > p {
+  max-width: 68ch;
+  line-height: 1.6;
 }
-.blg-controls-foot {
+.blg-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-md);
+  gap: var(--space-sm);
+}
+.blg-actions .rvw-actions {
+  margin-inline-start: 0;
 }
 
 .blg-plot {
@@ -30,8 +32,8 @@
 .blg-plain {
   position: absolute;
   inset-block: var(--space-sm);
-  inset-inline: calc(var(--space-2xl) + var(--blg-label))
-    calc(var(--space-2xl) + var(--blg-count));
+  inset-inline: calc(var(--space-lg) + var(--blg-label))
+    calc(var(--space-lg) + var(--blg-count));
   width: auto;
   height: calc(var(--blg-row) * 4);
   pointer-events: none;
@@ -57,7 +59,7 @@
   box-sizing: border-box;
   width: 100%;
   height: var(--blg-row);
-  padding: 0 var(--space-2xl);
+  padding: 0 var(--space-lg);
   border: 0;
   background: none;
   color: inherit;
@@ -85,7 +87,7 @@ button.blg-row {
   align-items: center;
   gap: var(--space-sm);
   min-height: 44px;
-  margin: 0 var(--space-lg) var(--space-sm);
+  margin: 0 var(--space-sm) var(--space-sm);
   padding: 0 var(--space-sm);
   border: 0;
   border-radius: var(--radius-md);
@@ -128,19 +130,41 @@ button.blg-row {
   font-weight: 400;
 }
 
+/* Each work order is a row: its name first, the chosen columns beneath. */
 @media (max-width: 767px) {
-  .blg-controls {
-    padding-inline: var(--space-lg);
+  .blg-table,
+  .blg-table tbody {
+    display: block;
   }
-  .blg-row {
-    padding-inline: var(--space-lg);
+  .blg-table thead {
+    display: none;
   }
-  .blg-ask {
-    margin-inline: var(--space-sm);
+  .blg-table tbody tr {
+    display: grid;
+    gap: 2px;
+    padding: var(--space-sm) var(--space-lg);
   }
-  .blg-plot .hum-chart,
-  .blg-plain {
-    inset-inline: calc(var(--space-lg) + var(--blg-label))
-      calc(var(--space-lg) + var(--blg-count));
+  .blg-table tbody tr + tr {
+    border-top: 1px solid var(--border-hairline);
+  }
+  .blg-table tbody tr > :is(.pmc-name, td) {
+    position: static;
+    height: auto;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    white-space: normal;
+  }
+  .blg-table tbody td {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: var(--space-sm);
+  }
+  .blg-table tbody td::before {
+    content: attr(data-name);
+    color: var(--text-secondary);
+  }
+  .blg-table tbody td:empty {
+    display: none;
   }
 }
