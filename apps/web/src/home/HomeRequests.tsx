@@ -8,7 +8,13 @@ import {
   siteDayTime,
   workOrderStatusLabels,
 } from "@hum/session";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -117,6 +123,10 @@ function Report({
     kind: "loading",
   });
   const { siteId, online } = context;
+  // The button that stays put, so a keyboard keeps its place as the parts of
+  // the report swap under it.
+  const back = useRef<HTMLButtonElement>(null);
+  useEffect(() => back.current?.focus(), []);
   const read = useCallback(() => {
     setPlaces({ kind: "loading" });
     void createMyRequestsApi(siteId)
@@ -143,6 +153,7 @@ function Report({
       span="full"
       actions={
         <button
+          ref={back}
           type="button"
           className="hum-btn hum-btn--secondary"
           onClick={onDone}
@@ -176,7 +187,10 @@ function Report({
                 <HomeRow
                   key={`${place.kind}:${place.id}`}
                   title={place.name}
-                  onOpen={() => setToken(labelToken(place))}
+                  onOpen={() => {
+                    setToken(labelToken(place));
+                    back.current?.focus();
+                  }}
                 >
                   <Tag>{place.code}</Tag>
                 </HomeRow>
@@ -292,6 +306,7 @@ export function RequestsHome({
   );
   const state = useStore(store, () => store?.current() ?? null);
   const [report, setReport] = useState<{ label: string | null } | null>(null);
+  const [reported, setReported] = useState(false);
   useEffect(() => {
     if (!store) return;
     void store.refresh();
@@ -319,6 +334,7 @@ export function RequestsHome({
         context={context}
         onDone={() => {
           setReport(null);
+          setReported(true);
           void store.refresh();
         }}
       />
@@ -327,6 +343,7 @@ export function RequestsHome({
     <RequestsView
       state={state}
       filled={filled}
+      focusReport={reported}
       context={context}
       onFilter={(filter) => store.setFilter(filter)}
       onSelect={(id) => void store.select(id)}
@@ -340,6 +357,7 @@ export function RequestsHome({
 export function RequestsView({
   state,
   filled,
+  focusReport = false,
   context: { timeZone, online },
   onFilter,
   onSelect,
@@ -348,6 +366,8 @@ export function RequestsView({
 }: {
   state: MyRequestsState;
   filled: boolean;
+  /** Whether the person just came back from a report, so its button takes focus. */
+  focusReport?: boolean;
   context: Pick<HomeContext, "timeZone" | "online">;
   onFilter: (filter: RequestFilter) => void;
   onSelect: (id: string | null) => void;
@@ -380,6 +400,8 @@ export function RequestsView({
             {state.mayReport ? (
               <button
                 type="button"
+                // biome-ignore lint/a11y/noAutofocus: the report the person closed held focus.
+                autoFocus={focusReport}
                 className={buttonClass(filled)}
                 disabled={!online}
                 onClick={() => onReport(null)}

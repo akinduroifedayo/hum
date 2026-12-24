@@ -333,12 +333,14 @@ const requests = async (
     may_report = true,
     online = true,
     isFilled = true,
+    focusReport,
   }: {
     select?: string;
     filter?: "all" | "unread";
     may_report?: boolean;
     online?: boolean;
     isFilled?: boolean;
+    focusReport?: boolean;
   } = {},
 ) => {
   const store = createMyRequests({
@@ -357,6 +359,7 @@ const requests = async (
     createElement(RequestsView, {
       state,
       filled: isFilled,
+      focusReport,
       context: { ...context, online },
       onFilter: () => {},
       onSelect: () => {},
@@ -674,6 +677,16 @@ describe("my requests", () => {
     });
     assert.deepEqual(filled(html), []);
     assert.doesNotMatch(html, /Report a problem|hum-btn--secondary/);
+  });
+
+  it("gives focus to Report a problem only on the way back from a report", async () => {
+    const opened = await requests([request("sent")]);
+    assert.doesNotMatch(opened, /autofocus/i);
+    const back = await requests([request("sent")], { focusReport: true });
+    assert.match(
+      back,
+      /<button[^>]*autofocus[^>]*>(?:(?!<\/button>).)*Report a problem/i,
+    );
   });
 
   it("says so in one line when there are none", async () => {
