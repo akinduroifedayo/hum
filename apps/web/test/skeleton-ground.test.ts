@@ -454,9 +454,17 @@ const hosts: Record<string, Host[]> = {
   "guest/GuestShell.tsx": [
     own(
       "Guest list",
-      [SHEET_PAINT, ["guest/GuestShell.tsx", /shell-sheet guest-sheet/]],
+      [
+        [
+          "guest.css",
+          /\.guest-list,[^{}]*\{[^}]*?background:\s*var\(--bg-sheet\)/,
+        ],
+        [
+          "guest/GuestShell.tsx",
+          /className="guest-list"[\s\S]*?className="guest-row is-skeleton">\s*<span className="hum-skeleton" \/>/,
+        ],
+      ],
       ["bg-sheet"],
-      [fill("guest.css", ".guest-row.is-skeleton")],
     ),
   ],
   "hold-reasons/HoldReasonsPage.tsx": [
