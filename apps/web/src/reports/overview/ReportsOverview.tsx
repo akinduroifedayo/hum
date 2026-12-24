@@ -1351,14 +1351,11 @@ export function OrdersTable({
                       </span>
                     ) : null}
                     <span className="rov-sub rov-compact">
-                      {[
-                        priority,
-                        assignee,
-                        status,
-                        overviewOpenedLineText(opened),
-                      ]
-                        .filter(Boolean)
-                        .join(", ")}
+                      {[priority, assignee, status].filter(Boolean).join(", ")}
+                      <span className="rov-opened">
+                        , {overviewOpenedLineText(opened)}
+                      </span>
+                      {daysOpen ? `, ${daysOpen}` : null}
                     </span>
                   </div>
                 </div>

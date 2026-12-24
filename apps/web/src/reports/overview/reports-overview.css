@@ -471,6 +471,10 @@ button.rov-group {
 .rov-table tbody td.is-strong {
   font-weight: 600;
 }
+/* A column is never narrower than its longest word. */
+.rov-table tbody td.rov-wide {
+  overflow-wrap: break-word;
+}
 .rov-table tr > :first-child {
   padding-inline-start: 16px;
 }
@@ -617,6 +621,10 @@ button.rov-title::after {
   .rov-plot[data-height="tall"] {
     height: 320px;
   }
+  /* The days open say it in fewer words. */
+  .rov-opened {
+    display: none;
+  }
 }
 
 @media (max-width: 767px) {
@@ -654,15 +662,20 @@ button.rov-title::after {
     display: flex;
     flex-wrap: wrap;
     gap: 0 16px;
+    padding-inline: 16px;
     border-block: 1px solid var(--border-hairline);
+    background: var(--bg-elevated);
   }
-  .rov-table thead tr > th {
+  .rov-table thead tr > th:nth-child(n) {
+    height: auto;
     padding: 0;
     border: 0;
+    background: none;
+    box-shadow: none;
   }
   .rov-table tbody tr {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) fit-content(40%);
     align-items: center;
     gap: 2px 12px;
     padding-block: 8px;

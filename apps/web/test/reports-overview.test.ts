@@ -927,13 +927,16 @@ describe("the Reports overview", () => {
     assert.match(html, /1 Dec 2026<span class="rov-sub">20 days open<\/span>/);
     assert.match(
       html,
-      /class="rov-sub rov-compact">[^<]*Opened 1 Dec 2026, 20 days open</,
+      /rov-compact">[^<]*<span class="rov-opened">, Opened 1 Dec 2026<\/span>, 20 days open</,
     );
     assert.match(html, /Opened on or before 14 Dec/);
     assert.doesNotMatch(html, /[Oo]pen since|Still open/);
     const without = draw({ backlog: backlog([gone]) });
     assert.match(without, /Replace seal[\s\S]*Not available/);
-    assert.match(without, /rov-compact">[^<]*Opened date not available</);
+    assert.match(
+      without,
+      /<span class="rov-opened">, Opened date not available<\/span></,
+    );
     assert.doesNotMatch(without, /days? open/);
   });
 
