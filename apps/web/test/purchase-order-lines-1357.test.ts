@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { purchaseCopy as w } from "@hum/session";
 import {
+  button,
   type Drawn,
   elements,
   mount,
@@ -149,4 +150,121 @@ describe("why an order made from several requests can't be approved here", () =>
       );
       assert.equal(reasons.length, said ? 1 : 0);
     });
+});
+
+describe("leaving an amendment to an order made from several requests", () => {
+  async function amend() {
+    order.can_edit = true;
+    order.vendors = [{ id: "vendor-2", name: "Lakeside Supply" }];
+    const { view: page } = await open(line("Bearing", "24300"));
+    button(page.tree(), w.edit).props.onClick();
+    return page;
+  }
+  type Page = Awaited<ReturnType<typeof amend>>;
+  const press = (page: Page, text: string) =>
+    button(page.tree(), text).props.onClick();
+  /** The form's own button: Review amendment, then Save. */
+  const sends = (page: Page, text: string) =>
+    elements(page.tree()).find(
+      ({ type, props }) =>
+        type === "button" && [props.children].flat().includes(text),
+    );
+  const send = (page: Page) => sends(page, w.review)?.props.onClick();
+  const amending = (page: Page) =>
+    elements(page.tree()).some(({ props }) => props.label === w.units);
+
+  /** Each way out, and whether it has been taken. */
+  const ways = {
+    [w.cancel]: (page: Page) => !amending(page),
+    [w.back]: () => closed === 1,
+  };
+  const changes = {
+    [w.units]: "6",
+    [w.expected]: "2026-08-20",
+    [w.vendor]: "vendor-2",
+  };
+
+  for (const [way, left] of Object.entries(ways)) {
+    it(`${way}: goes at once while nothing was changed`, async () => {
+      const page = await amend();
+      type(page, w.units, "6");
+      type(page, w.units, "4");
+      press(page, way);
+      assert.equal(question(page), undefined);
+      assert.ok(left(page));
+    });
+
+    for (const [label, value] of Object.entries(changes))
+      it(`${way}: asks before a changed ${label} is lost`, async () => {
+        const page = await amend();
+        type(page, label, value);
+        press(page, way);
+        assert.ok(!left(page));
+        question(page)?.props.onStay();
+        assert.equal(question(page), undefined);
+        assert.equal(field(page.tree(), label).props.value, value);
+
+        press(page, way);
+        assert.ok(question(page), "asks again");
+        question(page)?.props.onLeave();
+        assert.equal(question(page), undefined);
+        assert.ok(left(page));
+      });
+
+    it(`${way}: asks after Review amendment too, if something was changed`, async () => {
+      const untouched = await amend();
+      send(untouched);
+      await settle();
+      assert.ok(sends(untouched, w.save));
+      press(untouched, way);
+      assert.equal(question(untouched), undefined);
+      assert.ok(left(untouched));
+
+      closed = 0;
+      const page = await amend();
+      type(page, w.units, "6");
+      send(page);
+      await settle();
+      press(page, way);
+      assert.ok(!left(page));
+      question(page)?.props.onStay();
+      assert.ok(sends(page, w.save), "the review is still there");
+      press(page, way);
+      question(page)?.props.onLeave();
+      assert.ok(left(page));
+    });
+
+    it(`${way}: waits while the change is being sent`, async () => {
+      const page = await amend();
+      type(page, w.units, "6");
+      globalThis.fetch = () => new Promise(() => {});
+      send(page);
+      assert.equal(button(page.tree(), way).props.disabled, true);
+      assert.deepEqual(
+        fields(page.tree()).filter(({ props }) => props.id === "row"),
+        [],
+      );
+    });
+
+    it(`${way}: the question goes when access does, with the change`, async () => {
+      const page = await amend();
+      type(page, w.units, "6");
+      press(page, way);
+      assert.ok(question(page));
+      order.can_edit = false;
+      Object.assign(globalThis.document as unknown as EventTarget, {
+        visibilityState: "visible",
+      });
+      (globalThis.document as unknown as EventTarget).dispatchEvent(
+        new Event("visibilitychange"),
+      );
+      for (let i = 0; i < 10; i++) {
+        page.tree();
+        await settle();
+      }
+      assert.ok(!amending(page));
+      assert.equal(question(page), undefined);
+      assert.equal(closed, 0);
+    });
+  }
 });

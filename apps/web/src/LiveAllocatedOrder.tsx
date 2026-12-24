@@ -43,6 +43,8 @@ import {
   purchaseQuantities,
 } from "./purchase-record.ts";
 import { ServiceVendorDate } from "./ServiceVendorDate.tsx";
+import { changed } from "./shell/field-check.ts";
+import { useLeaveAsk } from "./shell/useLeaveAsk.tsx";
 
 const call = createCaller(humFetch, () => null);
 
@@ -74,6 +76,7 @@ export function LiveAllocatedOrder({
   const { value: record, hold, problem, reload } = read;
   const [receiptRail, setReceiptRail] = useState<HTMLElement | null>(null);
   const [reason, setReason] = useState("");
+  const [opened, setOpened] = useState<AllocatedOrderDraft>();
   const [draft, setDraft] = useState<AllocatedOrderDraft>();
   const [review, setReview] = useState<AllocatedRevision>();
   const [editFailed, setEditFailed] = useState(false);
@@ -83,6 +86,9 @@ export function LiveAllocatedOrder({
     setReview(undefined);
     setEditFailed(false);
   };
+  const dirty = !!draft && !!opened && changed(draft, opened);
+  const cancel = useLeaveAsk({ dirty, onClose: () => changeDraft(undefined) });
+  const back = useLeaveAsk({ dirty, onClose: close });
   const editable = record ? record.can_edit : problem !== "refused";
   useEffect(() => {
     if (editable) return;
@@ -288,7 +294,7 @@ export function LiveAllocatedOrder({
           className="hum-btn hum-btn--secondary"
           type="button"
           disabled={!!busy}
-          onClick={() => changeDraft(undefined)}
+          onClick={cancel.close}
         >
           {w.cancel}
         </button>
@@ -312,7 +318,12 @@ export function LiveAllocatedOrder({
         <section className="parts-detail-pane purchase-detail">
           <PurchaseHead
             back={
-              <button className="purchase-back" type="button" onClick={close}>
+              <button
+                className="purchase-back"
+                type="button"
+                disabled={busy === "revise"}
+                onClick={back.close}
+              >
                 {w.back}
               </button>
             }
@@ -458,14 +469,16 @@ export function LiveAllocatedOrder({
                       type="button"
                       disabled={!!hold}
                       aria-busy={checking || undefined}
-                      onClick={() =>
-                        changeDraft({
+                      onClick={() => {
+                        const start = {
                           line: line.id,
                           units: String(line.assigned_units),
                           date: line.terms.expected_date ?? "",
                           vendor: "",
-                        })
-                      }
+                        };
+                        setOpened(start);
+                        changeDraft(start);
+                      }}
                     >
                       {w.edit}
                     </button>
@@ -555,6 +568,8 @@ export function LiveAllocatedOrder({
           ))}
         </PurchaseFoot>
       )}
+      {cancel.question}
+      {back.question}
     </div>
   );
 }

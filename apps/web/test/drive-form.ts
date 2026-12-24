@@ -35,7 +35,8 @@ export const problem = (tree: unknown, label: string) =>
   row(tree, label).props.error ?? undefined;
 
 export function type(page: Mounted, label: string, value: string) {
-  field(page.tree(), label).props.onChange({ target: { value } });
+  const target = { value };
+  field(page.tree(), label).props.onChange({ target, currentTarget: target });
 }
 
 /** Focus goes on by keyboard, or to a plain button that was pressed. */
