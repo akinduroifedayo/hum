@@ -47,6 +47,7 @@ import {
   documentList,
   fileIcon,
   groupTitles,
+  sizeOnOneLine,
   summaryToOfflineDetail,
   type TechnicalDocumentSource,
   technicalDocumentDetail,
@@ -754,7 +755,7 @@ function RecordDocuments({
     return (
       <>
         <DocumentMeta>
-          {documentFileLine(file)}
+          {sizeOnOneLine(documentFileLine(file))}
           {current.versions[0]?.id !== file.id
             ? ` · ${t("mobile.documents.earlier")}`
             : null}

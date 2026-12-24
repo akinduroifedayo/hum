@@ -218,7 +218,7 @@ describe("Last activity (#573)", () => {
         title: "Last change",
         line: "Proposed a change to WO-1042 · 08:12",
       },
-      keys: ["…7Q2m · 09:12"],
+      keys: [{ ending: "…7Q2m", used: "09:12" }],
       recent: [
         {
           id: "wrote:e-9",
@@ -429,7 +429,7 @@ describe("answers from before #573 still open (#573)", () => {
     assert.equal(readOnlyRow(old, true), null);
     assert.deepEqual(lastActivity(old, TZ, NOW), {
       lastChange: null,
-      keys: ["…7Q2m · 09:12"],
+      keys: [{ ending: "…7Q2m", used: "09:12" }],
       recent: [],
     });
     assert.equal(mayOpenAgentTrail(old, true, true), false);

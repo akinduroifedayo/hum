@@ -778,9 +778,10 @@ describe("a hold", () => {
     assert.ok(Math.abs(at(note(drawn)).y - at(note(asked)).y) <= 2);
   });
 
+  const save = () =>
+    h("Press", { label: "Put on hold", style: { height: 56 } });
+
   it("names the timers it stops and a failed save right above the button", () => {
-    const save = () =>
-      h("Press", { label: "Put on hold", style: { height: 56 } });
     const retried: string[] = [];
     const drawn = last(
       mounted("work-orders/HoldPanel.tsx", "HoldFooter", {
@@ -799,6 +800,21 @@ describe("a hold", () => {
       button(drawn, t("mobile.work-orders.HoldSection.PutOnHoldSheet.label.2")),
     );
     assert.deepEqual(retried, ["retry"]);
+  });
+
+  it("drops the room under its button while the keyboard covers it", () => {
+    const under = (keyboard: boolean) => {
+      const drawn = last(
+        mounted("work-orders/HoldPanel.tsx", "HoldFooter", {
+          useBottomInset: () => 34,
+          useKeyboardShown: () => keyboard,
+        }).show(() => ({ timers: null, error: null, children: save() })),
+      );
+      const bar = drawn.parts.find((p) => styleOf(p).borderTopWidth === 1);
+      assert.ok(bar);
+      return at(bar).bottom - at(button(drawn, "Put on hold")).bottom;
+    };
+    assert.equal(under(false) - under(true), 34);
   });
 });
 

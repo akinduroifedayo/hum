@@ -254,7 +254,7 @@ import {
 } from "./layout.ts";
 import { HumMarkTile } from "./mark";
 import { BarPill, BarText } from "./parts";
-import { useKeyboardShown } from "./pinned-bar";
+import { BarInPlaceOfTabs, useKeyboardShown } from "./pinned-bar";
 import {
   closePmAt,
   openPmFrom,
@@ -263,7 +263,7 @@ import {
   pmShownIn,
   showPmAt,
 } from "./pm-trail.ts";
-import { SheetRows, SiteSheet } from "./SiteSheet";
+import { SheetButton, SheetRows, SheetSection, SiteSheet } from "./SiteSheet";
 import { shortName } from "./session.ts";
 import type { ManageOverlay, ScreenId } from "./sheet.ts";
 import { type SyncPill, shellSyncPill, shownSyncError } from "./sync.ts";
@@ -294,50 +294,6 @@ import {
 import { useJobWait } from "./use-job-wait.ts";
 
 type WorkOrderPageOpen = Extract<WorkOrderOpen, { kind: "page" }>;
-
-function ModuleButton({
-  label,
-  spokenLabel,
-  icon,
-  trailing,
-  onPress,
-}: {
-  label: string;
-  spokenLabel?: string;
-  icon: IconName;
-  trailing?: React.ReactNode;
-  onPress: () => void;
-}) {
-  const { colors, platform, fontScale } = useShell();
-  return (
-    <Press
-      label={spokenLabel ?? label}
-      onPress={onPress}
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        width: "100%",
-        minHeight: platform === "ios" ? 54 : 58,
-        paddingVertical: spacing.sm,
-        paddingHorizontal: spacing.lg,
-        gap: spacing.md,
-      }}
-    >
-      <Icon name={icon} size={21} color={colors.focus} />
-      <HumText
-        type="body-large"
-        color={colors.textPrimary}
-        style={{ fontWeight: "600", flex: 1 }}
-      >
-        {label}
-      </HumText>
-      {trailing}
-      {fontScale <= 1.3 ? (
-        <Icon name="chevron-right" size={16} color={colors.textSecondary} />
-      ) : null}
-    </Press>
-  );
-}
 
 const tabIcons: Record<TabId, IconName> = {
   home: "today",
@@ -1462,6 +1418,7 @@ function Frame({
   const homeSiteRank = useSiteRank(phoneHome);
   const homeEditing = useHomeEditing(phoneHome);
   const [saveBarHeight, setSaveBarHeight] = useState(0);
+  const [requestBar, setRequestBar] = useState(0);
   const homeScroll = useRef(0);
   const [homeLeft, setHomeLeft] = useState<HomeLeft | null>(null);
   // Held by its Home, so another site, role or sign-in closes the page.
@@ -2295,6 +2252,10 @@ function Frame({
   const messagesBottom = ios
     ? (saveBar || barHeight + bottomInset) + spacing.md
     : fabBottom + saveBar + (floatingAdd ? fabSize + spacing.lg : 0);
+  // An open request's own bar stands where the tabs were.
+  const noticesBottom = inboxRequest
+    ? (requestBar || bottomInset) + (ios ? spacing.md : spacing.lg)
+    : messagesBottom;
   const pageEnd = pageEndOf({
     platform,
     floating: messagesBottom,
@@ -2303,8 +2264,8 @@ function Frame({
     safeBottom,
   });
   useEffect(() => {
-    if (!ios) onExportNoticeBottom?.(messagesBottom);
-  }, [ios, messagesBottom, onExportNoticeBottom]);
+    if (!ios) onExportNoticeBottom?.(noticesBottom);
+  }, [ios, noticesBottom, onExportNoticeBottom]);
 
   const large = fontScale >= largeTextScale;
   const addFade = addFadeOf({
@@ -2892,23 +2853,16 @@ function Frame({
     tab === "more" && purchaseScope !== null && purchaseOpen === purchaseScope;
   const keyboardShown = useKeyboardShown();
   const purchaseTyping = purchaseVisible && keyboardShown;
+  const moreIcon = (name: IconName) => (
+    <Icon name={name} size={iconSize.prominent} color={colors.textSecondary} />
+  );
   const moreRows =
     layout.more.length > 0 || pms || purchaseScope || orderScope ? (
-      <View
-        style={{
-          backgroundColor: colors.surface,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairline,
-          overflow: "hidden",
-          borderRadius: platform === "ios" ? radius.lg : radius.md,
-          marginBottom: 12,
-          marginHorizontal: platform === "android" ? 16 : 0,
-        }}
-      >
+      <SheetSection title={null}>
         {layout.more.map((id) => {
           const badge = id === "inbox" && tabBadge ? tabBadge : null;
           return (
-            <ModuleButton
+            <SheetButton
               key={id}
               label={tabLabels[id]}
               spokenLabel={
@@ -2916,7 +2870,7 @@ function Frame({
                   ? `${tabLabels[id]}, ${badge.count.toLocaleString("en-US")}`
                   : tabLabels[id]
               }
-              icon={tabIcons[id]}
+              icon={moreIcon(tabIcons[id])}
               trailing={
                 badge ? (
                   <TabBadgeView
@@ -2931,9 +2885,9 @@ function Frame({
           );
         })}
         {purchaseScope || orderScope ? (
-          <ModuleButton
+          <SheetButton
             label={purchaseCopy.title}
-            icon="receipt"
+            icon={moreIcon("receipt")}
             onPress={() => {
               if (purchaseScope && harness) setPurchaseOpen(purchaseScope);
               else if (purchaseOrder && orderScope)
@@ -2947,9 +2901,9 @@ function Frame({
           />
         ) : null}
         {pms ? (
-          <ModuleButton
+          <SheetButton
             label={pmCopy.title}
-            icon="calendar"
+            icon={moreIcon("calendar")}
             onPress={() =>
               setPmTrailIn({
                 siteId: site.id,
@@ -2958,7 +2912,7 @@ function Frame({
             }
           />
         ) : null}
-      </View>
+      </SheetSection>
     ) : null;
   const rootHidden = weekOpen || visibleMyRequests !== null;
   // Preserve the tab's scroll position under a pushed report or PM page.
@@ -3332,7 +3286,9 @@ function Frame({
               />
               {askParts?.strip}
             </View>
-            <KeyboardRoom key={inboxId}>{inboxTab}</KeyboardRoom>
+            <BarInPlaceOfTabs.Provider value={setRequestBar}>
+              <KeyboardRoom key={inboxId}>{inboxTab}</KeyboardRoom>
+            </BarInPlaceOfTabs.Provider>
           </>
         ) : (
           <>
@@ -3382,7 +3338,9 @@ function Frame({
               // view for React Native's responder, so with "never" the first
               // tap on the sheet only put the keyboard away (#930).
               keyboardShouldPersistTaps="handled"
-              automaticallyAdjustKeyboardInsets={tab === "reports"}
+              automaticallyAdjustKeyboardInsets={
+                tab === "reports" || inboxDetail
+              }
               contentOffset={
                 tab === "home" ? homeOffset(homeLeft, site.id) : undefined
               }
@@ -3982,7 +3940,7 @@ function Frame({
       <View
         style={[
           styles.messages,
-          { bottom: rootHidden ? safeBottom + spacing.lg : messagesBottom },
+          { bottom: rootHidden ? safeBottom + spacing.lg : noticesBottom },
         ]}
       >
         {error && !workFailed ? (
@@ -4040,6 +3998,7 @@ function Frame({
           siteId={site.id}
           siteName={site.name}
           timeZone={site.time_zone}
+          currency={site.currency}
           prepare={
             held.some((role) => can(role, "preparePurchases"))
               ? parts?.api

@@ -6,6 +6,7 @@ import { StyleSheet, View } from "react-native";
 import { TextButton } from "../auth/ui";
 import { useBottomInset } from "../shell/frame";
 import { largeTextScale, recordTextMaxScale } from "../shell/layout.ts";
+import { useKeyboardShown } from "../shell/pinned-bar";
 import { TextScaleCap } from "../shell/textScale.ts";
 import { HumText, useShell } from "../shell/ui";
 import { Panel, PanelRow, StatusLine } from "./blocks";
@@ -341,6 +342,7 @@ export function HoldFooter({
 }) {
   const { colors } = useShell();
   const bottomInset = useBottomInset();
+  const keyboard = useKeyboardShown();
   return (
     <View
       style={[
@@ -348,7 +350,7 @@ export function HoldFooter({
         {
           backgroundColor: colors.surface,
           borderTopColor: colors.hairline,
-          paddingBottom: bottomInset + spacing.md,
+          paddingBottom: (keyboard ? 0 : bottomInset) + spacing.md,
         },
       ]}
     >

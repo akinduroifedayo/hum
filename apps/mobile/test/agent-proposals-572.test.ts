@@ -656,6 +656,10 @@ describe("Edit (#572)", () => {
   it("refuses a value Hum can't store, and sends back only changed values", () => {
     assert.equal(editedValue("hours", "abc"), undefined);
     assert.equal(editedValue("hours", "3,5"), 3.5);
+    assert.deepEqual(
+      ["1e2", "1.234", "0x10"].map((typed) => editedValue("hours", typed)),
+      [undefined, undefined, undefined],
+    );
     const titled = view({
       rows: [row({ field: "title", proposed: { value: "Seal", names: [] } })],
     });

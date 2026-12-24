@@ -1,15 +1,8 @@
 import type { SessionView, SiteDetails, SitesView } from "@hum/session";
-import { disabledOpacity, radius, shadows, spacing } from "@hum/tokens";
-import {
-  Fragment,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { disabledOpacity, shadows, spacing } from "@hum/tokens";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
-import { Tag } from "../asset-types/ui";
+import { fabHeight, Section, Tag } from "../asset-types/ui";
 import {
   ActivityPanel,
   type AuditAccess,
@@ -23,14 +16,10 @@ import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { LocalList } from "../shell/LocalList";
-import {
-  barShowsTitle,
-  largeTextScale,
-  rowMark,
-  touchTarget,
-} from "../shell/layout.ts";
+import { barShowsTitle, screenMargin } from "../shell/layout.ts";
 import type { Connection } from "../shell/sync.ts";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
+import { ListRow } from "../work-orders/blocks";
 import { sitesApi } from "./api.ts";
 import { loadError, sitesScreen } from "./copy.ts";
 import { editSiteForm, newSiteForm, type SiteFormState } from "./form.ts";
@@ -67,7 +56,7 @@ export function SitesScreen({
   onLost: (error: "signed_out" | "session_ended") => void;
   onClose: () => void;
 }) {
-  const { colors, platform, scheme, fontScale } = useShell();
+  const { colors, platform, fontScale } = useShell();
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const api = useMemo(() => sitesApi(server, token), [server, token]);
@@ -163,6 +152,7 @@ export function SitesScreen({
               ? {
                   label: sitesScreen.newSite,
                   align: "end",
+                  link: true,
                   disabled: !list.createEnabled,
                   onPress: openNew,
                 }
@@ -175,7 +165,8 @@ export function SitesScreen({
           onScroll={showHistory ? activity.onScroll : undefined}
           scrollEventThrottle={100}
           contentContainerStyle={[
-            ios ? styles.iosBody : styles.androidBody,
+            styles.body,
+            ios ? null : styles.androidBody,
             { paddingBottom: bottomInset + spacing["3xl"] * 2 },
           ]}
         >
@@ -184,7 +175,6 @@ export function SitesScreen({
               type="title-page"
               color={colors.textPrimary}
               accessibilityRole="header"
-              style={ios ? styles.largeTitle : styles.androidTitle}
             >
               {sitesScreen.title}
             </HumText>
@@ -209,45 +199,20 @@ export function SitesScreen({
             }
           >
             {(visible) => (
-              <View
-                style={
-                  ios
-                    ? [
-                        styles.group,
-                        {
-                          backgroundColor: colors.surface,
-                          borderColor:
-                            scheme === "dark" ? colors.hairline : "transparent",
-                        },
-                      ]
-                    : null
-                }
-              >
-                {visible.map((row, i) => (
-                  <Fragment key={row.id}>
-                    {i > 0 ? (
-                      <View
-                        style={[
-                          styles.divider,
-                          { backgroundColor: colors.hairline },
-                          ios ? styles.dividerInset : null,
-                        ]}
-                      />
-                    ) : null}
-                    <Row
-                      row={row}
-                      people={
-                        online?.sites.find((s) => s.id === row.id)?.people
-                      }
-                      onPress={row.mayEdit ? () => openEdit(row) : undefined}
-                    />
-                  </Fragment>
+              <Section flush>
+                {visible.map((row) => (
+                  <Row
+                    key={row.id}
+                    row={row}
+                    people={online?.sites.find((s) => s.id === row.id)?.people}
+                    onPress={row.mayEdit ? () => openEdit(row) : undefined}
+                  />
                 ))}
-              </View>
+              </Section>
             )}
           </LocalList>
           {showHistory ? (
-            <View style={ios && styles.bleed}>
+            <View style={styles.bleed}>
               <HumText
                 type="title-section"
                 accessibilityRole="header"
@@ -310,80 +275,39 @@ function Row({
   people?: number;
   onPress?: () => void;
 }) {
-  const { colors, platform, fontScale } = useShell();
-  const ios = platform === "ios";
-  const large = fontScale >= largeTextScale;
+  const { colors, type } = useShell();
   const local = sitesScreen.line(timeZoneLabel(row.time_zone), row.currency);
-  const line = [local, people === undefined ? null : sitesScreen.people(people)]
-    .filter(Boolean)
-    .join(" · ");
-  const codeView = (
-    <View style={styles.code}>
-      <RecordTag code={row.code} />
-    </View>
-  );
-  const text = (
-    <View style={large ? styles.stackText : styles.text}>
-      <View style={styles.nameLine}>
-        <HumText
-          type="body-large"
-          color={colors.textPrimary}
-          lines={{ normal: 2, large: "wrap" }}
-          style={styles.name}
-        >
-          {row.name}
-        </HumText>
-        {row.current ? <Tag label={sitesScreen.current} /> : null}
-      </View>
-      <HumText
-        type="body"
-        color={colors.textSecondary}
-        lines={{ normal: 2, large: "wrap" }}
-      >
-        {local}
-      </HumText>
-      {people === undefined ? null : (
-        <HumText type="meta" color={colors.textSecondary} style={styles.strong}>
-          {sitesScreen.people(people)}
-        </HumText>
-      )}
-    </View>
-  );
+  const count = people === undefined ? null : sitesScreen.people(people);
+  const quiet = {
+    type: "body",
+    text: type.rowMeta,
+    color: colors.textSecondary,
+  } as const;
   return (
-    <Press
+    <ListRow
+      leading={<RecordTag code={row.code} />}
+      title={row.name}
+      titleLines={2}
+      under={
+        <HumText {...quiet} lines={{ normal: 2, large: "wrap" }}>
+          {local}
+        </HumText>
+      }
+      state={row.current ? <Tag label={sitesScreen.current} /> : null}
       label={[
         row.name,
         row.code,
-        line,
+        [local, count].filter(Boolean).join(" · "),
         row.current ? sitesScreen.current : null,
       ]
         .filter(Boolean)
         .join(", ")}
       onPress={onPress}
-      style={[
-        styles.row,
-        { minHeight: ios ? 60 : 72, paddingHorizontal: spacing.lg },
-      ]}
     >
-      {large ? (
-        <View style={styles.stack}>
-          {codeView}
-          {text}
-        </View>
-      ) : (
-        <>
-          {codeView}
-          {text}
-        </>
-      )}
-      {ios && onPress ? (
-        <Icon name="chevron-right" size={14} color={colors.textMuted} />
-      ) : null}
-    </Press>
+      {count ? <HumText {...quiet}>{count}</HumText> : null}
+    </ListRow>
   );
 }
-
-const fabHeight = touchTarget.android.size + spacing.sm;
 
 function NewSiteFab({
   disabled,
@@ -422,37 +346,10 @@ function NewSiteFab({
 
 const styles = StyleSheet.create({
   strong: { fontWeight: "600" },
-  iosBody: { paddingHorizontal: spacing.lg, gap: spacing.lg },
-  androidBody: { paddingTop: spacing.sm, gap: spacing.lg },
-  largeTitle: { paddingHorizontal: spacing.unit },
-  androidTitle: { marginHorizontal: spacing.lg },
-  group: {
-    borderRadius: radius.sheet,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: "hidden",
-  },
-  divider: { height: StyleSheet.hairlineWidth },
-  dividerInset: { marginLeft: spacing.lg },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    paddingVertical: spacing.md,
-  },
-  text: { flex: 1, flexShrink: 1 },
-  nameLine: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    columnGap: spacing.sm,
-    rowGap: 2,
-  },
-  name: { flexShrink: 1 },
-  stack: { flex: 1, gap: spacing.sm, alignItems: "flex-start" },
-  stackText: { alignSelf: "stretch" },
-  code: { minWidth: rowMark, alignItems: "center" },
-  bleed: { marginHorizontal: -spacing.lg },
-  activityHead: { paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
+  body: { paddingHorizontal: screenMargin, gap: spacing.lg },
+  androidBody: { paddingTop: spacing.sm },
+  bleed: { marginHorizontal: -screenMargin },
+  activityHead: { paddingHorizontal: screenMargin, paddingBottom: spacing.sm },
   fabSlot: { position: "absolute", right: spacing.lg },
   fab: {
     flexDirection: "row",

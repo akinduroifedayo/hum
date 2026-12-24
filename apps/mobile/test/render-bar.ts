@@ -47,6 +47,10 @@ const src = (file: string) =>
   readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
 
 const parsed = new Map<string, Map<string, ts.Node>>();
+/** What a file calls `x` in `import { x as y }`, by `y`. */
+const aliases = new Map<string, Map<string, string>>();
+/** The values of a file's module-level `const`s, by name. */
+const constants = new Map<string, Map<string, ts.Expression>>();
 
 /** Module-level functions of `file`, by name; each file is parsed once. */
 function functionsOf(file: string): Map<string, ts.Node> {
@@ -60,10 +64,23 @@ function functionsOf(file: string): Map<string, ts.Node> {
     ts.ScriptKind.TSX,
   );
   const found = new Map<string, ts.Node>();
+  const renamed = new Map<string, string>();
+  const values = new Map<string, ts.Expression>();
   for (const statement of tree.statements)
     if (ts.isFunctionDeclaration(statement) && statement.name)
       found.set(statement.name.text, statement);
+    else if (ts.isImportDeclaration(statement)) {
+      const names = statement.importClause?.namedBindings;
+      if (names && ts.isNamedImports(names))
+        for (const { name, propertyName } of names.elements)
+          if (propertyName) renamed.set(name.text, propertyName.text);
+    } else if (ts.isVariableStatement(statement))
+      for (const { name, initializer } of statement.declarationList
+        .declarations)
+        if (initializer) values.set(name.getText(), initializer);
   parsed.set(file, found);
+  aliases.set(file, renamed);
+  constants.set(file, values);
   return found;
 }
 
@@ -90,11 +107,11 @@ function transpiled(key: string, node: ts.Node) {
 
 const styled = new Map<string, Record<string, Style>>();
 const stylesIn = (file: string) => {
-  // A file with no StyleSheet (a hook's, say) draws nothing styled.
+  // A file with no `styles` (a hook's, say) draws nothing styled.
   if (!styled.has(file))
     styled.set(
       file,
-      src(file).includes("StyleSheet.create(") ? stylesOf(file) : {},
+      /\bstyles = StyleSheet\.create\(/.test(src(file)) ? stylesOf(file) : {},
     );
   return styled.get(file) as Record<string, Style>;
 };
@@ -283,6 +300,10 @@ function compiler(
     showFullLabel: undefined,
     spokenText: (s: unknown) => s,
     findNodeHandle: (host: unknown) => host ?? null,
+    // A field tells its page when it is in use: here no page listens.
+    RevealField: { current: () => {} },
+    BarInPlaceOfTabs: { current: () => {} },
+    useContext: (context: { current: unknown }) => context.current,
     AccessibilityInfo: {
       setAccessibilityFocus: (node: unknown) => world.focus?.push(node),
     },
@@ -363,8 +384,37 @@ function compiler(
           };
         if (k === "styles") return styles;
         if (k in target) return target[k];
-        const home = sources.get(file)?.has(k) ? file : owner.get(k);
+        const own = sources.get(file)?.has(k);
+        // A name the file gave an import is that import, whoever else has a
+        // part called the same.
+        const real = own ? undefined : aliases.get(file)?.get(k);
+        if (real && real in target) return target[real];
+        const from = real && owner.get(real);
+        if (from) return get(from, real);
+        const home = own ? file : owner.get(k);
         if (home) return get(home, k);
+        // Last, a value written at the top of the file itself.
+        const value = constants.get(file)?.get(k);
+        if (value) {
+          const held = `${file}#${k}`;
+          if (!compiled.has(held))
+            compiled.set(
+              held,
+              new Function(
+                "names",
+                `with (names) { return ${transpiled(held, value)}; }`,
+              )(names),
+            );
+          return compiled.get(held);
+        }
+        // The keyboard is down, and a sheet's body scrolls as any other, in a
+        // scene that draws neither file and says nothing else. What covers a
+        // sheet draws what it holds.
+        if (k === "useKeyboardShown") return () => false;
+        if (k === "OverSheet")
+          return ({ children }: { children: unknown }) => children;
+        if (k === "SheetScrollView" && "ScrollView" in target)
+          return target.ScrollView;
         assert.fail(`render-bar: ${file} uses ${k}, which has no stand-in`);
       },
     });
@@ -412,6 +462,13 @@ const words = (children: unknown): string =>
 
 const typeName = (type: unknown) =>
   typeof type === "function" ? type.name : String(type);
+
+/** Fabric's measure: a host's place in its parent, its size and its place. */
+const measureOf =
+  (node: Node) => (done: (...of: [number, number, number, number]) => void) => {
+    const box = node.getComputedLayout();
+    done(box.left, box.top, box.width, box.height);
+  };
 
 /**
  * Fabric's measureLayout: a host's frame from an ancestor host's top left.
@@ -534,13 +591,16 @@ function draw(
   // A host element's ref: the drawn element stands in for its native view,
   // and carries its Yoga node, unlisted, so a stand-in can measure it. Its
   // measureLayout answers its frame from another host's, as Fabric's does.
+  // The same view stays the same host from one draw to the next.
   const ref = props.ref as { current: unknown } | undefined;
   if (typeof type !== "function" && ref && typeof ref === "object") {
+    const was = ref.current as { host?: string } | null;
     ref.current = Object.defineProperties(
-      { host: path },
+      was?.host === path ? was : { host: path },
       {
-        node: { value: node },
-        measureLayout: { value: measureLayoutOf(node) },
+        node: { value: node, configurable: true },
+        measure: { value: measureOf(node), configurable: true },
+        measureLayout: { value: measureLayoutOf(node), configurable: true },
       },
     );
     drawing?.refs.add(ref);
@@ -605,7 +665,12 @@ export function mount(
             width: l.width,
             height: l.height,
           };
-          const said = JSON.stringify(layout);
+          // To a hundredth of a point: a scene draws a scroll as a new top of
+          // the content, and Yoga's rounding then differs in the last digits.
+          // On a phone a scroll lays nothing out.
+          const said = JSON.stringify(layout, (_, v) =>
+            typeof v === "number" ? Math.round(v * 100) / 100 : v,
+          );
           if (sent.get(part.path) === said) continue;
           sent.set(part.path, said);
           onLayout({ nativeEvent: { layout } });

@@ -2,34 +2,29 @@ import { t } from "@hum/i18n/mobile";
 import {
   addDays,
   backlogPriorityText,
-  dayWithYear,
   NO_CREW,
   priorities,
   type ReportFilterField,
   siteToday,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import DateTimePicker, {
-  DateTimePickerAndroid,
-} from "@react-native-community/datetimepicker";
 import { useCallback, useEffect, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { View } from "react-native";
 import {
   FormSheet,
-  InfoRow,
   OptionSheet,
   Section,
   type SheetOption,
   SkeletonRows,
-  TextAction,
 } from "../asset-types/ui";
-import { ChoiceField, FieldGroup, Note } from "../auth/ui";
-import { calendarDay } from "../pm-compliance/model.ts";
+import { DateField } from "../auth/DateField";
+import { Note } from "../auth/ui";
 import {
   LoadFailed,
   useComplianceStore,
 } from "../pm-compliance/PmComplianceScreens";
-import { useShell } from "../shell/ui";
+import { usePad } from "../pms/PmPages";
+import { HumText, useShell } from "../shell/ui";
 import {
   COMMON_DAYS,
   COMPARISONS,
@@ -51,6 +46,7 @@ import {
   hasChanges,
   type OpenReport,
 } from "./custom-report-store.ts";
+import { type FilterChip, FilterChips } from "./ReportParts";
 
 type Range = { from: string; to: string };
 type Sheet =
@@ -75,6 +71,8 @@ export function CustomReportControls({
   online: boolean;
 }) {
   useComplianceStore(store);
+  const { colors, type } = useShell();
+  const pad = usePad();
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const { charts, dates } = state.definition;
   const shared = dates ?? null;
@@ -116,46 +114,64 @@ export function CustomReportControls({
   };
   const today = siteToday(new Date(), timeZone);
   const field = fields.find((each) => each === sheet);
-  const row = (label: string, value: string, opens: Sheet) => (
-    <InfoRow
-      key={opens}
-      plain={!online}
-      label={label}
-      detail={value}
-      onPress={online ? () => setSheet(opens) : undefined}
-    />
-  );
+  const chip = (
+    name: string,
+    value: string,
+    opens: Sheet,
+    chosen = false,
+  ): FilterChip => ({
+    key: opens,
+    label: `${name}, ${value}`,
+    shown: t("mobile.customReport.fact", { name, value }),
+    chosen,
+    onPress: online ? () => setSheet(opens) : undefined,
+  });
+  const changed = hasChanges(state);
   if (!period && fields.length === 0) return null;
   return (
     <>
-      <Section
-        title={t("mobile.customReport.filters")}
-        foot={
-          hasChanges(state) ? t("mobile.customReport.ownChanges") : undefined
-        }
-      >
-        {period
-          ? row(
-              t("mobile.customReport.period.label"),
-              periodText(period),
-              "period",
-            )
-          : null}
-        {period
-          ? row(
-              t("mobile.customReport.comparison.label"),
-              comparisonText(period),
-              "comparison",
-            )
-          : null}
-        {fields.map((each) => row(fieldText(each), valueText(each), each))}
-        {hasChanges(state) && online ? (
-          <TextAction
-            label={t("mobile.customReport.clearChanges")}
-            onPress={() => void store.clearChanges()}
-          />
+      <View style={[pad, { gap: spacing.sm }]}>
+        <Section flush title={t("mobile.customReport.filters")} />
+        <FilterChips
+          chips={[
+            ...(period
+              ? [
+                  chip(
+                    t("mobile.customReport.period.label"),
+                    periodText(period),
+                    "period",
+                  ),
+                  chip(
+                    t("mobile.customReport.comparison.label"),
+                    comparisonText(period),
+                    "comparison",
+                  ),
+                ]
+              : []),
+            ...fields.map((each) =>
+              chip(
+                fieldText(each),
+                valueText(each),
+                each,
+                sharedFilter(charts, each) !== null,
+              ),
+            ),
+          ]}
+          clear={
+            changed && online
+              ? {
+                  label: t("mobile.customReport.clearChanges"),
+                  onPress: () => void store.clearChanges(),
+                }
+              : null
+          }
+        />
+        {changed ? (
+          <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+            {t("mobile.customReport.ownChanges")}
+          </HumText>
         ) : null}
-      </Section>
+      </View>
       {period && sheet === "period" ? (
         <OptionSheet
           title={t("mobile.customReport.period.label")}
@@ -202,6 +218,7 @@ export function CustomReportControls({
       ) : null}
       {period && sheet === "periodDates" ? (
         <RangeSheet
+          today={today}
           title={t("mobile.customReport.period.label")}
           start={
             period.period.kind === "fixed"
@@ -216,6 +233,7 @@ export function CustomReportControls({
       ) : null}
       {period && sheet === "comparisonDates" ? (
         <RangeSheet
+          today={today}
           title={t("mobile.customReport.comparison.label")}
           start={
             period.comparison.kind === "custom"
@@ -326,53 +344,20 @@ function FilterSheet({
 
 function RangeSheet({
   title,
+  today,
   start,
   onApply,
   onClose,
 }: {
   title: string;
+  today: string;
   start: Range;
   onApply: (range: Range) => void;
   onClose: () => void;
 }) {
-  const { platform } = useShell();
   const [from, setFrom] = useState(start.from);
   const [to, setTo] = useState(start.to);
-  const [choosing, setChoosing] = useState<"from" | "to" | null>(null);
   const problem = rangeProblem(from, to);
-  const field = (which: "from" | "to") => {
-    const day = which === "from" ? from : to;
-    const set = which === "from" ? setFrom : setTo;
-    const value = new Date(`${day}T12:00:00`);
-    const choose = () => {
-      if (platform === "android")
-        DateTimePickerAndroid.open({
-          mode: "date",
-          value,
-          onValueChange: (_, date) => set(calendarDay(date)),
-        });
-      else setChoosing((was) => (was === which ? null : which));
-    };
-    return (
-      <View key={which} style={styles.day}>
-        <FieldGroup>
-          <ChoiceField
-            label={t(`mobile.customReport.period.${which}`)}
-            value={dayWithYear(day)}
-            onPress={choose}
-          />
-        </FieldGroup>
-        {platform === "ios" && choosing === which ? (
-          <DateTimePicker
-            mode="date"
-            display="inline"
-            value={value}
-            onValueChange={(_, date) => set(calendarDay(date))}
-          />
-        ) : null}
-      </View>
-    );
-  };
   return (
     <FormSheet
       title={title}
@@ -384,15 +369,21 @@ function RangeSheet({
       }}
       onClose={onClose}
     >
-      {field("from")}
-      {field("to")}
+      <DateField
+        label={t("mobile.customReport.period.from")}
+        value={from}
+        today={today}
+        onChange={setFrom}
+      />
+      <DateField
+        label={t("mobile.customReport.period.to")}
+        value={to}
+        today={today}
+        onChange={setTo}
+      />
       {problem ? (
         <Note tone="redline" icon="alert" body={rangeProblemText(problem)} />
       ) : null}
     </FormSheet>
   );
 }
-
-const styles = StyleSheet.create({
-  day: { gap: spacing.sm },
-});

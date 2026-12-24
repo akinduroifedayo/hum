@@ -400,6 +400,8 @@ export function customReportStore({
   let state: ReaderState = { kind: "closed" };
   let records: RecordsState | null = null;
   let recordsTurn = 0;
+  /** How many pages were shown before they were hidden, to read as far again. */
+  let pagesRead = 0;
   let views: Listed<SavedReportView> = LOADING;
   let viewsTurn = 0;
   let pinsTurn = 0;
@@ -440,6 +442,7 @@ export function customReportStore({
   /** Keeps what was asked for but none of its rows. */
   function hideRecords(problem: RecordsState["problem"]) {
     recordsTurn += 1;
+    if (records) pagesRead = Math.max(pagesRead, records.pages.length);
     if (records)
       setRecords({
         ask: records.ask,
@@ -805,8 +808,13 @@ export function customReportStore({
     await readRecords();
   }
 
+  async function moreRecords(): Promise<void> {
+    if (!records?.loading) await readRecords();
+  }
+
+  /** The next page, and after a return all those that were read before. */
   async function readRecords(): Promise<void> {
-    if (!records || records.next === null || records.loading) return;
+    if (!records || records.next === null) return;
     const open = state;
     if (open.kind !== "open" || !open.run) return closeRecords();
     const from = records.next;
@@ -837,13 +845,13 @@ export function customReportStore({
         ? await (evidence ?? readNarrowed(open, run.value, ask.chart, page))
         : run;
     if (mine !== recordsTurn) return;
-    if (answer.kind === "ok")
-      return setRecords({
-        ...asked,
-        pages: [...asked.pages, answer.value],
-        next: answer.value.next,
-        loading: false,
-      });
+    if (answer.kind === "ok") {
+      const pages = [...asked.pages, answer.value];
+      const { next } = answer.value;
+      const loading = next !== null && pages.length < pagesRead;
+      setRecords({ ...asked, pages, next, loading });
+      return loading ? readRecords() : undefined;
+    }
     if (answer.kind === "refused") {
       const { error } = answer.error;
       if (lost(error)) return;
@@ -1092,9 +1100,10 @@ export function customReportStore({
       await complete();
     },
     openRecords: async (ask) => {
+      pagesRead = 0;
       if (state.kind === "open" && state.run) await startRecords(ask);
     },
-    moreRecords: readRecords,
+    moreRecords,
     closeRecords,
     cover: (online) => {
       if (!records) return;

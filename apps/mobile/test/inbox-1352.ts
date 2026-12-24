@@ -244,6 +244,7 @@ export const phone = {
   RequestsSection: () => h("View", {}),
   requestItemId: (id: string) => id,
   RequestProposals: () => h("View", {}),
+  PushIn: ({ children }: { children: unknown }) => children,
   offlineNoteCopy: {
     editRetry: t("mobile.documents.offlineNoteEditRetry"),
     discard: t("mobile.documents.offlineNoteDiscard"),

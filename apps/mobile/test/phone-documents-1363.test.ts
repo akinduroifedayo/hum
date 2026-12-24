@@ -353,6 +353,17 @@ describe("how a document looks", () => {
 describe("the words about a file", () => {
   const folder = new URL("../src/documents/", import.meta.url);
 
+  it("keep a size and its unit on one line, wherever a file's line is drawn", () => {
+    for (const name of readdirSync(folder)) {
+      const source = readFileSync(new URL(name, folder), "utf8");
+      assert.doesNotMatch(
+        source,
+        /(?<!sizeOnOneLine\()documentFileLine\(/,
+        name,
+      );
+    }
+  });
+
   it("are in plain letters: none of them is a code", () => {
     // The code face is asked for with `mono`, or by the telemetry role.
     for (const name of readdirSync(folder).filter((n) => n.endsWith(".tsx")))

@@ -20,7 +20,7 @@ A supervisor opens Home, sees a change, checks which jobs explain it and shares 
 
 ### Count and inspect backlog
 
-Show count, definition, last refresh and matching work orders. Open a record and return. Update the Backlog glossary entry to match Planner’s membership below. Test one order per status. Include Approved and Planned, plus Scheduled missing a day or shift. Exclude Requested, fully Scheduled, In progress, On hold, Complete, Closed and Cancelled. Completing the schedule removes the order on refresh. Respect permissions and distinguish zero from a failed read. Record dated membership, asset location, line, priority and grouping changes from first use for comparisons. Never backfill invented history.
+Show count, definition, last refresh and matching work orders. Open a record and return. Update the Backlog glossary entry to match Planner’s membership below. Test one order per status. Include To plan and Planned, plus Scheduled missing a day or shift. Exclude Requested, fully Scheduled, In progress, On hold, Complete, Closed and Cancelled. Completing the schedule removes the order on refresh. Respect permissions and distinguish zero from a failed read. Record dated membership, asset location, line, priority and grouping changes from first use for comparisons. Never backfill invented history.
 
 ### Estimate backlog labour
 

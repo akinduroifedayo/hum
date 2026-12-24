@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
-import { pmDraftReviewCopy, pmDueView } from "@hum/session";
-import { humTheme } from "@hum/tokens";
+import { pmDraftReviewCopy, pmDueView, pmStaleText } from "@hum/session";
+import { humTheme, phoneSizes } from "@hum/tokens";
 import { contrastRatio } from "../../../packages/tokens/src/contrast.ts";
 import { fieldBox, formLook } from "../src/auth/look.ts";
 import { pmCopy } from "../src/pms/copy.ts";
@@ -23,6 +23,8 @@ import {
   page,
   pmList,
   rejectSheet,
+  routeOpen,
+  routePage,
   routeRow,
   row,
   setupPage,
@@ -235,6 +237,53 @@ describe("a PM's page", () => {
   });
 });
 
+describe("what stands under Next due", () => {
+  it("starts where the card above it starts", () => {
+    for (const look of plain) {
+      const drawn = shows.pageBoth(at, look);
+      const notes = drawn.parts.filter(
+        (p) => typeof p.type === "function" && p.type.name === "Footnote",
+      );
+      assert.ok(notes.length > 0, "a line under the two rows");
+      for (const note of notes) {
+        const line = words(drawn, saidBy(note));
+        assert.notEqual(styleOf(line).textAlign, "center");
+      }
+    }
+  });
+});
+
+describe("a route's page", () => {
+  const audit = { maySee: true };
+  const activity = (drawn: Drawn) => {
+    const found = drawn.parts.find((p) => p.props.label === "Activity");
+    assert.ok(found, "no Activity");
+    return found.props.iconOnly;
+  };
+  it("gives Activity its icon alone where two buttons need the bar", () => {
+    const three = routePage(routeOpen, { audit });
+    const two = routePage(routeOpen, { audit, may: { skip: false } });
+    const pressed = (drawn: Drawn) =>
+      drawn.parts.filter((p) => p.type === "Press").map((p) => p.props.label);
+    assert.ok(pressed(three(at)).includes("Skip cycle"));
+    assert.ok(!pressed(two(at)).includes("Skip cycle"));
+    assert.equal(activity(three(at)), true);
+    assert.equal(activity(two(at)), false);
+    assert.equal(activity(two(at, { platform: "android" })), true);
+  });
+
+  it("speaks the day the last cycle ended, as it shows it", () => {
+    const drawn = shows.routePageOpen(at);
+    const shown = texts(drawn).map(saidBy);
+    const label = shown.indexOf("Last outcome");
+    assert.ok(label >= 0, shown.join(" | "));
+    const [, value, line] = shown.slice(label);
+    assert.match(String(line), /^Mon 7 Dec/);
+    const said = ["Last outcome", value, line].join(", ").replace(" · ", ", ");
+    assert.ok(heard(drawn).includes(said), heard(drawn).join(" | "));
+  });
+});
+
 describe("where a PM's and a route's code stands", () => {
   for (const [name, show, code] of [
     ["a PM", wholes.pmOn, "PM-0042"],
@@ -294,6 +343,21 @@ describe("the PM list", () => {
         assert.ok(line, "the code and interval stand in one line of words");
         assert.equal(line.props.lines, undefined);
       }
+  });
+
+  it("draws the button beside the filters as high as they are", () => {
+    for (const look of plain) {
+      const drawn = pmList([entries.open])(at, look);
+      const found = drawn.parts.find(
+        (p) => p.type === "Press" && p.props.label === pmStaleText.entry(),
+      );
+      assert.ok(found, "no button beside the filters");
+      assert.equal(
+        frame(found.node).height,
+        phoneSizes.target[look.platform],
+        look.platform,
+      );
+    }
   });
 
   it("says once that a PM or a route is off, on screen and spoken", () => {

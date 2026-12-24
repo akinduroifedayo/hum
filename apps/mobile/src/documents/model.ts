@@ -109,20 +109,28 @@ export function documentList(
   };
 }
 
+/** Keeps a size's number and unit on one line: `40 KB` ends every file line. */
+export function sizeOnOneLine(line: string): string {
+  return line.replace(/ (?=\S*$)/, "\u00a0");
+}
+
 /** Provenance line for any technical document row, including part drawings (#1104). */
 export function technicalDocumentDetail(
   document: DocumentSummary,
   source: TechnicalDocumentSource,
 ): string {
-  if (source !== "part") return documentProvenance(document, source);
+  if (source !== "part")
+    return sizeOnOneLine(documentProvenance(document, source));
   const file = document.newest;
-  return [
-    t("mobile.documents.partOwner"),
-    document.owner.name,
-    fileTypeLabel(file.file_name, file.mime_type),
-    `v${file.number}`,
-    fileSizeText(file.byte_size),
-  ].join(" · ");
+  return sizeOnOneLine(
+    [
+      t("mobile.documents.partOwner"),
+      document.owner.name,
+      fileTypeLabel(file.file_name, file.mime_type),
+      `v${file.number}`,
+      fileSizeText(file.byte_size),
+    ].join(" · "),
+  );
 }
 
 /** Availability pill for a technical document row under Documents rule 7 (#1104). */
