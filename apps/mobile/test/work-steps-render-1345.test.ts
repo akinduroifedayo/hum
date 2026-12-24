@@ -445,6 +445,26 @@ describe("the checklist", () => {
     }
   });
 
+  it("puts the warning in the line TalkBack already watches", () => {
+    const draw = section();
+    press(button(draw(), checklistCopy.passA11y(seal)));
+    // React keeps a line's native view only while its path stays the same.
+    const watched = (starts: string) =>
+      draw()
+        .parts.filter(
+          (p) =>
+            p.type === "View" &&
+            p.props.accessibilityLiveRegion === "polite" &&
+            words(p.props.children).startsWith(starts),
+        )
+        .map((p) => p.path);
+    const before = watched(limits);
+    assert.equal(before.length, 1);
+    typeReading(draw(), "12.4");
+    assert.deepEqual(watched(checklistCopy.outsideLimits), before);
+    assert.deepEqual(watched(limits), [], "the limits are not read out again");
+  });
+
   it("keeps a typed reading open when the person moves to another step", () => {
     const draw = section();
     press(button(draw(), checklistCopy.passA11y(seal)));

@@ -672,8 +672,13 @@ function ChecklistRow({
                   <StepNote icon="warning" color={colors.amberText}>
                     {`${words.outsideLimits} · ${outside}`}
                   </StepNote>
+                ) : limits ? (
+                  <StepNote>{limits}</StepNote>
                 ) : null}
-                {limits ? <StepNote>{limits}</StepNote> : null}
+                {/* TalkBack reads words that change in a line already there. */}
+                {outside && limits ? (
+                  <StepNote polite={false}>{limits}</StepNote>
+                ) : null}
               </>
             ) : (
               <StepInput
