@@ -1,24 +1,20 @@
 import { t } from "@hum/i18n/mobile";
 import { auditKindName, auditSourceName, spokenText } from "@hum/session";
-import { nativeTextStyle, radius, spacing } from "@hum/tokens";
+import { radius, spacing } from "@hum/tokens";
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  Alert,
-  FlatList,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  View,
-} from "react-native";
-import { OptionSheet, SecondaryAction, SkeletonRows } from "../asset-types/ui";
+import { Alert, FlatList, ScrollView, StyleSheet, View } from "react-native";
+import { OptionSheet, SkeletonRows } from "../asset-types/ui";
 import { timeZoneLabel } from "../auth/first-run.ts";
+import { SearchField } from "../auth/ui";
+import { ActionButton } from "../shell/action-button";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { barShowsTitle, largeTextScale } from "../shell/layout.ts";
 import { EmptyState } from "../shell/parts";
-import { HumText, Press, useShell } from "../shell/ui";
-import { Banner, ScreenBar } from "../sites/ui";
+import { HumText, useShell } from "../shell/ui";
+import { Banner, PageTitle, ScreenBar } from "../sites/ui";
+import { Notice, Panel } from "../work-orders/blocks";
 import { type AwayExport, JOB_POLL_MS } from "./away.ts";
 import {
   exporting,
@@ -165,13 +161,11 @@ export function AuditTrailScreen({
   if (trail === null) {
     if (load === "asking")
       empty = showSkeleton ? (
-        <View style={styles.margin}>
-          <SkeletonRows rows={6} label={words.loadingOlder} flush />
-        </View>
+        <SkeletonRows rows={6} label={words.loadingOlder} flush />
       ) : null;
     else
       empty = (
-        <Empty
+        <EmptyState
           title={offline ? words.offlineLead : words.errorTitle}
           body={offline ? words.offlineNothing : words.errorBody}
           action={
@@ -182,7 +176,7 @@ export function AuditTrailScreen({
   } else if (trail.entries.length === 0) {
     if (searching && chipsActive(picked) === 0)
       empty = (
-        <Empty
+        <EmptyState
           title={words.noHitsTitle(picked.q.trim())}
           body={words.noHitsBody}
           action={{ label: words.clearSearch, onPress: () => setTyped("") }}
@@ -190,7 +184,7 @@ export function AuditTrailScreen({
       );
     else if (narrowed)
       empty = (
-        <Empty
+        <EmptyState
           title={words.noMatchTitle}
           body={noMatchSentence({
             site: access.siteName,
@@ -205,13 +199,11 @@ export function AuditTrailScreen({
       );
     else
       empty = (
-        <View style={styles.emptyCard}>
-          <EmptyState
-            title={words.emptyTitle}
-            body={words.emptyBody(access.siteName)}
-            action={null}
-          />
-        </View>
+        <EmptyState
+          title={words.emptyTitle}
+          body={words.emptyBody(access.siteName)}
+          action={null}
+        />
       );
   }
 
@@ -303,14 +295,9 @@ export function AuditTrailScreen({
   const header = (
     <View style={styles.header}>
       {ios || !barShowsTitle(platform, fontScale) ? (
-        <HumText
-          type="title-page"
-          color={colors.textPrimary}
-          accessibilityRole="header"
-          style={styles.margin}
-        >
-          {words.title}
-        </HumText>
+        <View style={styles.margin}>
+          <PageTitle>{words.title}</PageTitle>
+        </View>
       ) : null}
       <HumText type="body" color={colors.textSecondary} style={styles.margin}>
         {words.subtitle(access.siteName)}
@@ -326,7 +313,7 @@ export function AuditTrailScreen({
         >
           <HumText
             type="body"
-            mono
+            tabular
             color={colors.textPrimary}
             lines={{ normal: 1, large: "wrap" }}
             style={styles.strong}
@@ -336,7 +323,7 @@ export function AuditTrailScreen({
           {asOf ? (
             <HumText
               type="body"
-              mono
+              tabular
               color={colors.textSecondary}
               lines={{ normal: 1, large: "wrap" }}
             >
@@ -350,14 +337,12 @@ export function AuditTrailScreen({
           icon="no-connection"
           lead={words.offlineLead}
           body={words.offlineBody(clockText(trail.loadedAt, zone))}
-          inset={ios}
         />
       ) : load === "failed" && trail ? (
         <Banner
           icon="alert"
           lead={words.refreshFailed}
           body={words.showingLoaded(clockText(trail.loadedAt, zone))}
-          inset={ios}
           action={{ label: words.tryAgain, onPress: pages.retry }}
         />
       ) : null}
@@ -371,7 +356,13 @@ export function AuditTrailScreen({
           onAgain={exports.again}
         />
       ) : null}
-      <SearchField value={typed} onChange={setTyped} />
+      <View style={styles.margin}>
+        <SearchField
+          label={words.search}
+          value={typed}
+          onChangeText={setTyped}
+        />
+      </View>
       {large ? (
         chips
       ) : (
@@ -411,7 +402,9 @@ export function AuditTrailScreen({
         initialNumToRender={14}
         windowSize={9}
         ListHeaderComponent={header}
-        ListEmptyComponent={empty ? <View>{empty}</View> : undefined}
+        ListEmptyComponent={
+          empty ? <View style={styles.empty}>{empty}</View> : undefined
+        }
         ListFooterComponent={
           footer && rows.length > 0 ? (
             <View style={styles.margin}>
@@ -431,7 +424,7 @@ export function AuditTrailScreen({
         contentContainerStyle={{
           paddingBottom: bottomInset + spacing["3xl"],
         }}
-        renderItem={({ item }) =>
+        renderItem={({ item, index }) =>
           item.kind === "day" ? (
             <HumText
               type="meta"
@@ -442,14 +435,24 @@ export function AuditTrailScreen({
               {item.title}
             </HumText>
           ) : (
-            <EntryRow
-              entry={item.entry}
-              timeZone={zone}
-              now={now}
-              showRecord
-              query={picked.q}
-              onPress={() => setOpen(item.entry)}
-            />
+            // The list draws a row at a time, so each holds its part of the
+            // day's card. The line under one is the line between two.
+            <Panel
+              style={[
+                styles.margin,
+                rows[index - 1]?.kind === "entry" && styles.joinsAbove,
+                rows[index + 1]?.kind === "entry" && styles.joinsBelow,
+              ]}
+            >
+              <EntryRow
+                entry={item.entry}
+                timeZone={zone}
+                now={now}
+                showRecord
+                query={picked.q}
+                onPress={() => setOpen(item.entry)}
+              />
+            </Panel>
           )
         }
       />
@@ -617,99 +620,6 @@ function Check({ on, label }: { on: boolean; label: string }) {
       ]}
     >
       {on ? <Icon name="check" size={14} color={colors.surface} /> : null}
-    </View>
-  );
-}
-
-function SearchField({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  const { colors, platform, scheme } = useShell();
-  const ios = platform === "ios";
-  return (
-    <View
-      style={[
-        styles.search,
-        ios ? styles.iosSearch : styles.androidSearch,
-        {
-          backgroundColor: ios
-            ? scheme === "dark"
-              ? colors.surfaceElevated
-              : colors.hairline
-            : colors.surface,
-          borderColor: ios ? "transparent" : colors.hairlineStrong,
-        },
-      ]}
-    >
-      <Icon name="search" size={18} color={colors.textSecondary} />
-      <TextInput
-        value={value}
-        onChangeText={onChange}
-        placeholder={words.search}
-        placeholderTextColor={colors.textMuted}
-        accessibilityLabel={spokenText(words.search)}
-        autoCorrect={false}
-        spellCheck={false}
-        autoCapitalize="none"
-        returnKeyType="search"
-        style={[
-          styles.fill,
-          nativeTextStyle(platform, "body-large"),
-          { color: colors.textPrimary },
-        ]}
-      />
-      {value ? (
-        <Press
-          label={words.clearSearch}
-          onPress={() => onChange("")}
-          style={{
-            minWidth: 40,
-            minHeight: 44,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <Icon name="close" size={18} color={colors.textSecondary} />
-        </Press>
-      ) : null}
-    </View>
-  );
-}
-
-function Empty({
-  title,
-  body,
-  action,
-}: {
-  title: string;
-  body: string;
-  action: { label: string; onPress: () => void } | null;
-}) {
-  const { colors } = useShell();
-  return (
-    <View style={styles.empty}>
-      <HumText
-        type="title-section"
-        color={colors.textPrimary}
-        accessibilityRole="header"
-        style={[styles.centre, styles.strong]}
-      >
-        {title}
-      </HumText>
-      <HumText type="body" color={colors.textSecondary} style={styles.centre}>
-        {body}
-      </HumText>
-      {action ? (
-        <SecondaryAction
-          label={action.label}
-          onPress={action.onPress}
-          align="center"
-        />
-      ) : null}
     </View>
   );
 }
@@ -888,7 +798,7 @@ function ExportStrip({
   onDownload: () => void;
   onAgain: () => void;
 }) {
-  const { colors, scheme, fontScale } = useShell();
+  const { colors } = useShell();
   const at = (iso: string) => timeText(iso, new Date(), timeZone);
   const view =
     job.state === "preparing"
@@ -932,72 +842,34 @@ function ExportStrip({
                 ? null
                 : { label: exporting.prepareAgain, onPress: onAgain },
             };
-  const stack = fontScale >= largeTextScale;
   return (
-    <View
-      accessibilityLiveRegion="polite"
-      style={[
-        styles.strip,
-        stack ? null : styles.stripRow,
-        {
-          backgroundColor:
-            scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle,
-          borderColor: colors.hairline,
-        },
-      ]}
-    >
-      <View style={[styles.stripText, stack ? null : styles.fill]}>
-        <Icon
-          name={view.icon}
-          size={16}
-          color={job.state === "failed" ? colors.redline : colors.textSecondary}
-        />
-        <View style={styles.fill}>
-          <HumText type="body" color={colors.textPrimary} style={styles.strong}>
-            {view.title}
-          </HumText>
-          <HumText type="meta" color={colors.textSecondary}>
-            {offline && job.state === "ready"
-              ? exporting.downloadOffline
-              : view.body}
-          </HumText>
-        </View>
-      </View>
-      {view.action ? (
-        <Press
-          label={view.action.label}
-          onPress={view.action.onPress}
-          style={[
-            styles.stripButton,
-            stack ? styles.full : null,
-            {
-              backgroundColor:
-                job.state === "ready" ? colors.ctaPrimaryBg : colors.surface,
-              borderColor:
-                job.state === "ready"
-                  ? colors.ctaPrimaryBg
-                  : colors.hairlineStrong,
-            },
-          ]}
-        >
-          <HumText
-            type="body"
-            color={
-              job.state === "ready" ? colors.ctaPrimaryFg : colors.textPrimary
-            }
-            style={styles.strong}
-          >
-            {view.action.label}
-          </HumText>
-        </Press>
-      ) : null}
-    </View>
+    <Notice
+      icon={view.icon}
+      color={colors.textPrimary}
+      iconColor={
+        job.state === "failed" ? colors.redlineText : colors.textSecondary
+      }
+      title={view.title}
+      body={
+        offline && job.state === "ready" ? exporting.downloadOffline : view.body
+      }
+      action={
+        view.action ? (
+          <ActionButton
+            tone={job.state === "ready" ? "primary" : "secondary"}
+            size="list"
+            label={view.action.label}
+            onPress={view.action.onPress}
+            style={styles.stripButton}
+          />
+        ) : undefined
+      }
+      style={styles.margin}
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  centre: { textAlign: "center" },
   strong: { fontWeight: "600" },
   margin: { marginHorizontal: spacing.lg },
   header: { gap: spacing.sm, paddingBottom: spacing.sm },
@@ -1008,16 +880,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
   },
   wrap: { flexWrap: "wrap" },
-  day: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg },
-  search: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    marginHorizontal: spacing.lg,
-    paddingHorizontal: spacing.md,
+  day: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.sm,
   },
-  iosSearch: { minHeight: 36, borderRadius: radius.lg },
-  androidSearch: { minHeight: 48, borderRadius: 24, borderWidth: 1 },
+  joinsAbove: {
+    borderTopWidth: 0,
+    borderTopLeftRadius: 0,
+    borderTopRightRadius: 0,
+  },
+  joinsBelow: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
   check: {
     width: 20,
     height: 20,
@@ -1026,30 +899,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  emptyCard: { padding: spacing.lg },
-  empty: {
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing["2xl"],
-    paddingVertical: spacing["3xl"],
-  },
-  strip: {
-    marginHorizontal: spacing.lg,
-    gap: spacing.md,
-    paddingHorizontal: 14,
-    paddingVertical: spacing.md,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  stripRow: { flexDirection: "row", alignItems: "center" },
-  stripText: { flexDirection: "row", gap: spacing.sm },
-  stripButton: {
-    minHeight: 44,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.md,
-    borderWidth: 1,
-  },
-  full: { alignSelf: "stretch" },
+  empty: { padding: spacing.lg },
+  stripButton: { marginTop: spacing.sm, alignSelf: "flex-start" },
 });

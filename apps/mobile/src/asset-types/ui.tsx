@@ -717,6 +717,7 @@ export function SkeletonRows({
   return (
     <View
       accessible
+      accessibilityRole="progressbar"
       accessibilityLabel={spokenText(label)}
       accessibilityState={{ busy: true }}
     >
