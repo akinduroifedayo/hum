@@ -92,7 +92,6 @@
   box-shadow: var(--shadow-modal);
   color: var(--text-primary);
 }
-.lbl-code form,
 .lbl-code[open] {
   display: grid;
   gap: var(--space-sm);

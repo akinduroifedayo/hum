@@ -1037,8 +1037,7 @@
 .wo-note > div {
   flex: 1;
 }
-.at-error-icon > .shell-icon,
-.wo-plan-error > .shell-icon {
+.at-error-icon > .shell-icon {
   flex-shrink: 0;
   margin-top: 1px;
 }
@@ -2226,8 +2225,7 @@ td.wo-muted {
   border: 0;
 }
 .wo-plan-people legend,
-.wo-plan-people .at-help,
-.wo-plan-people .at-error {
+.wo-plan-people .at-help {
   width: 100%;
   margin: 0;
 }
@@ -2238,8 +2236,7 @@ td.wo-muted {
 .wo-plan-clear {
   justify-self: start;
 }
-.at-error-icon,
-.wo-plan-error {
+.at-error-icon {
   display: flex;
   align-items: flex-start;
   gap: 6px;
@@ -3304,25 +3301,6 @@ td.wo-muted {
   width: 100%;
   min-height: 44px;
   box-sizing: border-box;
-}
-@media (max-width: 560px) {
-  .wo-kit-dialog.at-dialog {
-    position: fixed;
-    inset: auto 0 0;
-    width: 100%;
-    max-width: 100%;
-    max-height: calc(100dvh - var(--space-lg));
-    margin: 0;
-    border-bottom: 0;
-    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
-  }
-  .wo-kit-dialog .at-dialog-foot {
-    flex-wrap: wrap;
-    padding-bottom: max(var(--space-lg), env(safe-area-inset-bottom));
-  }
-  .wo-kit-dialog .at-dialog-foot .hum-btn {
-    flex: 1 1 100%;
-  }
 }
 :root {
   --nq-list: 300px;

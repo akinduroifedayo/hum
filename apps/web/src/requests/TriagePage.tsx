@@ -1234,7 +1234,7 @@ function RequestSheet({
               ))}
             </RadioGroup>
             {approveProblems.urgency ? (
-              <p className="hum-field-error at-error">
+              <p className="hum-field-error" role="alert">
                 {approveProblems.urgency}
               </p>
             ) : null}
@@ -1356,7 +1356,9 @@ function RequestSheet({
                 <p className="at-help">{words.noOpenWork}</p>
               ) : null}
               {triedMerge && !picked ? (
-                <p className="hum-field-error at-error">{words.pickTarget}</p>
+                <p className="hum-field-error" role="alert">
+                  {words.pickTarget}
+                </p>
               ) : null}
             </fieldset>
           </RadioGroup>

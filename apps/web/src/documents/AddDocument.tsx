@@ -210,7 +210,11 @@ export function AddDocument({
               }}
             />
             {titleProblem ? (
-              <p id={`${fieldId}-error`} className="hum-field-error">
+              <p
+                id={`${fieldId}-error`}
+                className="hum-field-error"
+                role="alert"
+              >
                 {titleProblem}
               </p>
             ) : null}

@@ -65,10 +65,7 @@
 .home-field {
   display: grid;
   min-width: 0;
-  gap: var(--space-unit);
-  color: var(--text-secondary);
-  font-size: 13px;
-  line-height: 18px;
+  gap: 6px;
 }
 .home-inline {
   display: inline-flex;
@@ -83,9 +80,8 @@
   flex: none;
 }
 .home-inline .hum-input {
-  width: auto;
+  width: 160px;
   min-width: 0;
-  max-width: 180px;
 }
 
 .home-grid {
@@ -981,10 +977,12 @@ button.home-row:disabled {
   align-items: end;
   margin-block: var(--space-sm);
 }
+.home-filters .home-field {
+  flex: 0 1 200px;
+}
 .home-filters .hum-input {
   min-height: 32px;
   height: 32px;
-  padding-block: 0;
 }
 .home-layouts-panel {
   position: absolute;
