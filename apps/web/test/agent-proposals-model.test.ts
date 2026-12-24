@@ -40,6 +40,7 @@ import {
   stillHidden,
   tableKind,
   trayRows,
+  undoLine,
   valueText,
   whenText,
   withDecided,
@@ -530,15 +531,25 @@ describe("refused decisions", () => {
       "not_found",
       "undo_unavailable",
     ] as const)
-      assert.deepEqual(refusalOf({ error }, "undo"), {
-        kind: "reload",
-        toast:
-          "Hum couldn’t undo your choice. The proposal has changed since, or isn’t here any more.",
-      });
-    assert.deepEqual(refusalOf({ error: "undo_too_late" }, "undo"), {
-      kind: "reload",
-      toast: "Too late to undo: the choice was kept.",
-    });
+      assert.equal(
+        undoLine(view(), { error }),
+        "WO-1042: Hum couldn’t undo your choice on Plant Copilot’s proposal. It has changed since, or isn’t here any more.",
+      );
+    assert.equal(
+      undoLine(createView(), { error: "undo_too_late" }),
+      "New work order: Too late to undo your choice on Plant Copilot’s proposal, so it was kept.",
+    );
+  });
+
+  it("says when it can't tell what became of an Undo", () => {
+    for (const failure of [
+      { error: "no_connection" },
+      { error: "server_error", status: 500 },
+    ] as ProposalFailure[])
+      assert.equal(
+        undoLine(view(), failure),
+        "WO-1042: Hum can’t tell if your choice on Plant Copilot’s proposal was undone. Check the proposal.",
+      );
   });
 
   it("stops naming who a proposal waits for once the reader is barred", () => {
@@ -552,20 +563,23 @@ describe("refused decisions", () => {
 
   it("names the proposal in a toast once it has left the screen", () => {
     const late = (error: string) =>
-      lateLine(view(), refusalOf({ error } as ProposalFailure, "confirm"));
+      lateLine(view(), { error } as ProposalFailure);
     const notSaved =
       "WO-1042: Hum didn’t save your choice on Plant Copilot’s proposal. If it’s still waiting, try again.";
     assert.equal(late("internal"), notSaved);
-    assert.equal(late("no_connection"), notSaved);
+    assert.equal(
+      late("no_connection"),
+      "WO-1042: The connection dropped, so Hum can’t tell if your choice on Plant Copilot’s proposal was saved. Check the proposal.",
+    );
     const { proposal: _, ...decided } = {
       proposal: null,
       error: "already_decided",
       state: "rejected",
       decided: { by_name: "Lena Okafor", at: "2026-12-09T09:14:00.000Z" },
     } as const;
-    assert.equal(lateLine(view(), refusalOf(decided)), notSaved);
+    assert.equal(lateLine(view(), decided), notSaved);
     assert.equal(
-      lateLine(createView(), refusalOf({ error: "server_error", status: 500 })),
+      lateLine(createView(), { error: "server_error", status: 500 }),
       "New work order: Hum didn’t save your choice on Plant Copilot’s proposal. If it’s still waiting, try again.",
     );
     assert.equal(

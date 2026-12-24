@@ -343,7 +343,9 @@ export function TriagePage({
           ? words.lateGone(place)
           : result.error.error === "role_refused"
             ? words.lateRoleChanged(place)
-            : words.lateNotSaved(place),
+            : result.error.error === "no_connection"
+              ? words.lateUnsure(place)
+              : words.lateNotSaved(place),
       );
     else if (result.error.error === "request_decided") {
       setOpened(null);
