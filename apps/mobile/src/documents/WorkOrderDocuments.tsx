@@ -358,7 +358,8 @@ export function WorkOrderDocumentsEntry({
     copy.entry,
     nativeType[platform]["body-large"].size,
     width -
-      (screenMargin + phoneSizes.panel.padding) * 2 -
+      // On each side: the page margin, the panel's outline and its padding.
+      (screenMargin + 1 + phoneSizes.panel.padding) * 2 -
       (iconSize.large + spacing.md) * 2,
   );
 

@@ -129,7 +129,8 @@ describe("a work order's documents row keeps its words whole", () => {
         said.map((p) => String(p.props.children)),
         ["Instructions and documents", "12 documents"],
       );
-      const room = width - (screenMargin + phoneSizes.panel.padding) * 2 - 72;
+      const room =
+        width - (screenMargin + 1 + phoneSizes.panel.padding) * 2 - 72;
       for (const { props } of said) {
         const scale = Math.min(fontScale, Number(props.maxScale ?? fontScale));
         assert.ok(scale >= recordTextMaxScale, "still large");

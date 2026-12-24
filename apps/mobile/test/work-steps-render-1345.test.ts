@@ -428,11 +428,11 @@ describe("the checklist", () => {
     );
   });
 
-  it("keeps both limits in view, in the same place, while it warns", () => {
+  it("warns right under the field and keeps both limits after it", () => {
     const draw = section();
     press(button(draw(), checklistCopy.passA11y(seal)));
     const place = (drawn: Drawn) => at(saying(drawn, limits)).y;
-    const before = place(draw());
+    const underField = place(draw());
     for (const typed of ["12.4", "1.2"]) {
       typeReading(draw(), typed);
       const drawn = draw();
@@ -440,8 +440,8 @@ describe("the checklist", () => {
         words(p.props.children).startsWith(`${checklistCopy.outsideLimits} · `),
       );
       assert.ok(warning, `${typed} is said to be outside its limits`);
-      assert.equal(place(drawn), before);
-      assert.ok(at(warning).y > before, "the warning sits under the limits");
+      assert.equal(at(warning).y, underField);
+      assert.ok(place(drawn) > underField, "both limits follow the warning");
     }
   });
 

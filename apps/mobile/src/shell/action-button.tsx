@@ -89,6 +89,7 @@ export function ActionButton({
         text={phoneType[platform][bar ? "barButton" : "rowTitle"]}
         color={paint.color}
         maxScale={capped ? pinnedAction.maxScale : undefined}
+        // iPhone shows a cut label whole on a long press. Android has none.
         lines={oneLine ? { normal: 1, large: 1 } : undefined}
         style={styles.label}
       >

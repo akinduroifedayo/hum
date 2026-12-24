@@ -668,12 +668,12 @@ function ChecklistRow({
                   }
                   invalid={!!error}
                 />
-                {limits ? <StepNote>{limits}</StepNote> : null}
                 {outside ? (
                   <StepNote icon="warning" color={colors.amberText}>
                     {`${words.outsideLimits} · ${outside}`}
                   </StepNote>
                 ) : null}
+                {limits ? <StepNote>{limits}</StepNote> : null}
               </>
             ) : (
               <StepInput
