@@ -45,6 +45,7 @@ import {
   useTopInset,
 } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
+import { KeyboardRoom } from "../shell/keyboard-room";
 import {
   type Lines,
   largeTextScale,
@@ -1263,8 +1264,7 @@ export function FormSheet({
   useBack(onClose);
   const [initialScrollY] = useState(() => scrollY?.current ?? 0);
   const body = (
-    <KeyboardAvoidingView
-      behavior="padding"
+    <KeyboardRoom
       enabled={ios || (scrollBody && !androidBottom)}
       style={androidBottom ? styles.bottomFormBody : styles.fill}
     >
@@ -1309,7 +1309,7 @@ export function FormSheet({
           {footer}
         </View>
       ) : null}
-    </KeyboardAvoidingView>
+    </KeyboardRoom>
   );
   if (ios)
     return (
