@@ -5,6 +5,10 @@
   justify-items: start;
   min-width: 0;
 }
+.pm-item-choice > p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 
 .pm-item-actions,
 .pm-item-quantity {

@@ -280,7 +280,7 @@
 .pmd-body > .pmd-offline {
   margin: var(--space-md) 0 0;
 }
-.pmd-banner {
+.pmd-body > .pmd-banner {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;

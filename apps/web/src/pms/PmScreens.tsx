@@ -66,6 +66,7 @@ import {
   cycleHappenedText,
   meterSettingRows,
   modeHelp,
+  pmEveryText,
   pmIntervalText,
   pointFormat,
   registerDue,
@@ -1039,7 +1040,7 @@ function PmRecord({
               pm.code ? <span className="hum-tag-id">{pm.code}</span> : null,
             ],
             ["state", <StateBadge key="state" view={view} />],
-            ["interval", pmIntervalText(pm)],
+            ["interval", pmEveryText(pm)],
             [
               "asset",
               pm.asset_name || pm.asset_code ? (
@@ -1225,7 +1226,7 @@ function PmRecord({
                       {nextText(view.next, today)}
                     </p>
                     {view.next.kind === "date" ? (
-                      <p className="pm-meta">{pmIntervalText(pm)}</p>
+                      <p className="pm-meta">{pmEveryText(pm)}</p>
                     ) : null}
                   </>
                 )}
@@ -1278,19 +1279,19 @@ function PmRecord({
                     <p className="pm-readout-words">{failed.title}</p>
                     <p className="pm-meta">{failed.line}</p>
                   </>
-                ) : (
+                ) : view.last ? (
                   <>
                     <OutcomeBadge outcome={view.last} />
-                    {view.last ? (
-                      <p className="pm-meta">
-                        {cycleHappenedText(
-                          view.last,
-                          today,
-                          cycleUnit(view.last),
-                        )}
-                      </p>
-                    ) : null}
+                    <p className="pm-meta">
+                      {cycleHappenedText(
+                        view.last,
+                        today,
+                        cycleUnit(view.last),
+                      )}
+                    </p>
                   </>
+                ) : (
+                  <p className="pm-readout-words">{t("web.pms.noOutcome")}</p>
                 )}
                 {view.last ? (
                   <Governed

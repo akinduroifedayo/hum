@@ -392,7 +392,7 @@ describe("the route page (#522)", () => {
     assert.doesNotMatch(head(wide), /Next due/);
     assert.match(
       wide,
-      /Due and last outcome Open work order .*Next due .*Last outcome .*Schedule Repeats /,
+      /Due and last outcome Next due .*Open work order .*Last outcome .*Schedule Repeats /,
     );
     narrow = true;
     try {

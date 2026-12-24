@@ -14,6 +14,7 @@ import {
   meterSettingRows,
   modeHelp,
   opensAtText,
+  pmEveryText,
   pmIntervalText,
   previewCurrentLines,
   previewFollowingText,
@@ -367,13 +368,16 @@ describe("Next due words (#519 Next due on the PM page)", () => {
     assert.deepEqual(meter, {
       point: "14,520 hr",
       sub: "Run hours · forecast about 29 Dec",
-      caption: "260 of 500 hr · work order at 14,470 hr",
+      caption: "260 of 500 hr used · work order at 14,470 hr",
       help: null,
       likely_first: true,
     });
     assert.equal(time?.point, "12 Feb 2027");
     assert.equal(time?.sub, "Time");
-    assert.equal(time?.caption, "24 of 90 days · work order on 5 Feb 2027");
+    assert.equal(
+      time?.caption,
+      "24 of 90 days used · work order on 5 Feb 2027",
+    );
     assert.equal(time?.likely_first, false);
     assert.equal(
       dueFooterText(due, null),
@@ -389,7 +393,7 @@ describe("Next due words (#519 Next due on the PM page)", () => {
     const due = view(pmRow({ state: "paused" }));
     assert.deepEqual(
       due.rows.map((r) => dueRowText(r, today, timeZone).caption),
-      ["260 of 500 hr", "24 of 90 days"],
+      ["260 of 500 hr used", "24 of 90 days used"],
     );
     assert.equal(opensAtText(due.opens_at, "hr", today), null);
   });
@@ -592,6 +596,15 @@ describe("register words (#519 PM register)", () => {
     assert.equal(pmIntervalText(meterOnlyRow()), "500 hr");
     assert.equal(
       pmIntervalText(pmRow({ meter_id: null, meter_interval: null })),
+      "Every 90 days",
+    );
+  });
+
+  it("reads as a rule in the record's head, where no column names it", () => {
+    assert.equal(pmEveryText(pmRow()), "Every 90 days or 500 hr");
+    assert.equal(pmEveryText(meterOnlyRow()), "Every 500 hr");
+    assert.equal(
+      pmEveryText(pmRow({ meter_id: null, meter_interval: null })),
       "Every 90 days",
     );
   });

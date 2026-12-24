@@ -21,6 +21,16 @@
     text-decoration: underline;
   }
 }
+/* Two crumbs: the list's stays whole, and a long route name stays on one line. The title under it has the whole name. */
+.pm-crumbs > li:first-child:nth-last-child(2) {
+  flex-shrink: 0;
+}
+.sheet-crumbs.at-crumbs.pm-crumbs > li:last-child:nth-child(2) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* The crumb is a PM page's only way back to the list, so a phone keeps it. */
 @media (max-width: 640px) {
   .sheet-crumbs.at-crumbs.pm-crumbs li:not(:last-child) {
@@ -320,6 +330,9 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.pm-facts .audit-link {
+  text-align: start;
+}
 .pm-actions {
   display: flex;
   flex-wrap: wrap;
@@ -406,6 +419,7 @@
   color: var(--text-secondary);
   font-size: 13px;
   line-height: 20px;
+  text-wrap: balance;
 }
 .pm-eyebrow,
 .pm-meta {
@@ -971,6 +985,10 @@
   .pm-record {
     --pm-inset: 16px;
   }
+  .pm-body > .pm-nameplate .pm-title {
+    font-size: 22px;
+    line-height: 28px;
+  }
   .pm-nameplate > .pm-actions {
     justify-content: flex-start;
     width: 100%;
@@ -1001,6 +1019,7 @@
     border-bottom: 0;
   }
   .pm-history-table td {
+    height: auto;
     padding: 0;
     border-bottom: 0;
   }
@@ -1605,6 +1624,9 @@ button.pm-asset-head:hover .pm-asset-name {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: var(--space-lg);
+  }
+  .pm-side-column .route-settings > div:nth-child(2) {
+    border-top: 0;
   }
 }
 .pm-contents > legend + .pm-contents-rows {

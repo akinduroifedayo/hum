@@ -468,12 +468,12 @@ export function dueRowText(row: PmDueRow, today: string, timeZone: string) {
           ? session.t("session.pm-meter.next.timeOnly")
           : session.t("session.pm-meter.next.time"),
         caption: row.order_on
-          ? session.t("session.pm-meter.next.timeUseOrder", {
+          ? t("web.pm-meter.timeUsedOrder", {
               used: row.used,
               interval: row.interval,
               date: pmDayText(row.order_on, today),
             })
-          : session.t("session.pm-meter.next.timeUse", {
+          : t("web.pm-meter.timeUsed", {
               used: row.used,
               interval: row.interval,
             }),
@@ -522,11 +522,11 @@ export function dueRowText(row: PmDueRow, today: string, timeZone: string) {
           interval: readingText(tidy(row.interval), unit),
         };
         caption = order
-          ? session.t("session.pm-meter.next.meterUseOrder", {
+          ? t("web.pm-meter.meterUsedOrder", {
               ...use,
               reading: order,
             })
-          : session.t("session.pm-meter.next.meterUse", use);
+          : t("web.pm-meter.meterUsed", use);
       }
       return {
         point: readingText(tidy(row.due), unit),
@@ -715,6 +715,19 @@ export function pmIntervalText(pm: PmRow) {
         reading,
       })
     : intervalText(pm.interval_days);
+}
+
+/** The same interval on the PM page, where no `Interval` column names it: `Every 500 hr`. */
+export function pmEveryText(pm: PmRow) {
+  const unit = pm.meter?.unit;
+  if (pm.meter_interval == null || !unit) return pmIntervalText(pm);
+  const reading = readingText(pm.meter_interval, unit);
+  return pm.interval_days === null
+    ? t("web.pm-meter.every", { reading })
+    : t("web.pm-meter.everyBoth", {
+        days: daysText(pm.interval_days),
+        reading,
+      });
 }
 
 /**

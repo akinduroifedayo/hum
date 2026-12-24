@@ -485,6 +485,16 @@ describe("PM page with meter triggers (#519)", () => {
     }
   });
 
+  it("names both intervals in the head, and says No outcome yet as the figure", () => {
+    const shown = render(
+      { kind: "page", id: PM },
+      { detail: detailOf(pmRow(), { outcomes: [] }) },
+    );
+    const head = shown.slice(0, shown.indexOf("PM contents"));
+    assert.match(head, / Every 90 days or 500 hr /);
+    assert.match(shown, /Last outcome No outcome yet Schedule /);
+  });
+
   it("says why there is no forecast and gives no chip", () => {
     const pm = meterOnlyRow({
       triggers: {

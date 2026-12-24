@@ -302,10 +302,10 @@ describe("PM page and register (#519)", () => {
     );
     assert.match(
       text(html),
-      /12 Feb 2027 Time 24 of 90 days · work order on 5 Feb 2027/,
+      /12 Feb 2027 Time 24 of 90 days used · work order on 5 Feb 2027/,
     );
     assert.match(text(html), /Whichever comes first\./);
-    assert.match(text(html), /260 of 500 hr/, "the use is said in words");
+    assert.match(text(html), /260 of 500 hr used/, "the use is said in words");
     assert.doesNotMatch(html, /style=|<svg/, "with no bar or icon for it");
   });
 

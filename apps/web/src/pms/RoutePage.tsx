@@ -309,21 +309,18 @@ function RouteReadout({
     !paused &&
     (done === null || done.done < done.of) &&
     pmOrderLate(open, { today });
-  const nextDue = (
-    <PmFigure label={t("web.routes.nextDue")}>
-      <p className="pm-readout-words">{routeNextText(view.next, today)}</p>
-      {view.next.kind === "date" ? (
-        <p className="route-second">
-          {routeDueDayText(view.next.due_on, pm, today)}
-        </p>
-      ) : paused ? (
-        <p className="route-second">{t("web.routes.resumes")}</p>
-      ) : null}
-    </PmFigure>
-  );
   return (
     <PmFigures>
-      {open ? null : nextDue}
+      <PmFigure label={t("web.routes.nextDue")}>
+        <p className="pm-readout-words">{routeNextText(view.next, today)}</p>
+        {view.next.kind === "date" ? (
+          <p className="route-second">
+            {routeDueDayText(view.next.due_on, pm, today)}
+          </p>
+        ) : paused ? (
+          <p className="route-second">{t("web.routes.resumes")}</p>
+        ) : null}
+      </PmFigure>
       <PmFigure label={t("web.routes.openOrder")}>
         {open ? (
           <>
@@ -356,7 +353,6 @@ function RouteReadout({
           </>
         )}
       </PmFigure>
-      {open ? nextDue : null}
       <PmFigure label={t("web.routes.lastOutcome")}>
         {last ? (
           <RouteOutcomeView
@@ -365,7 +361,7 @@ function RouteReadout({
             {...(last.due_on && { day: routeDayText(last.due_on) })}
           />
         ) : (
-          <p className="pm-muted">{t("web.routes.noOutcome")}</p>
+          <p className="pm-readout-words">{t("web.routes.noOutcome")}</p>
         )}
       </PmFigure>
     </PmFigures>

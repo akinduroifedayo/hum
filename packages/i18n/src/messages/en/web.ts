@@ -6441,6 +6441,13 @@ export const web = {
   "web.pm-meter.intervalBoth": "{days} or {reading}",
   "web.pm-meter.meterEvery": "{meter} · every {reading}",
   "web.pm-meter.every": "Every {reading}",
+  "web.pm-meter.everyBoth": "Every {days} or {reading}",
+  "web.pm-meter.meterUsed": "{used} of {interval} used",
+  "web.pm-meter.meterUsedOrder":
+    "{used} of {interval} used · work order at {reading}",
+  "web.pm-meter.timeUsed": "{used} of {interval} days used",
+  "web.pm-meter.timeUsedOrder":
+    "{used} of {interval} days used · work order on {date}",
   "web.pm-meter.startThisCycle": "{reading} · this cycle",
   "web.pm-meter.lead": "Lead",
   "web.pm-meter.leadShare": "{percent}% ({reading})",
