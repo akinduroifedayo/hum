@@ -55,9 +55,9 @@ function AuthorGauge({
           <span>{shortAmount(end, series.unit)}</span>
         </p>
       </div>
-      {plot.references.map(({ name, value: at }) => (
+      {plot.references.map(({ name, value: at, figure }) => (
         <p key={`${name}:${at}`}>
-          {name} {shortAmount(at, series.unit)}
+          {name} {figure}
         </p>
       ))}
     </section>
@@ -211,6 +211,16 @@ export function AuthorChart({
           {axes.x ? <p className="rb-axis-title is-below">{axes.x}</p> : null}
         </div>
       </div>
+      {plot.references.length > 0 ? (
+        <ul className="author-legend">
+          {inOrder(plot.references).map(({ item: { label, figure }, key }) => (
+            <li key={key}>
+              <span className="author-key is-own" aria-hidden="true" />
+              {label} <b>{figure}</b>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <Figures plot={plot} caption={caption} numbered={numbered} />
     </div>
   );

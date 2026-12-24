@@ -45,9 +45,16 @@ export interface PlotSeries {
 export interface PlotReference {
   /** What the author called it. */
   name: string;
+  /** Its name, saying it is the author's own and not a target. */
   label: string;
   value: number;
+  /** The value in full. */
+  figure: string;
 }
+
+/** The series an author's own line is read against. */
+export const readOf = (series: readonly PlotSeries[]): PlotSeries | undefined =>
+  series.find(({ mark }) => mark !== "bar") ?? series[0];
 
 export interface PlotAxes {
   x: string | null;
@@ -291,6 +298,8 @@ function drawnPlot(
 ): Plot {
   const { options } = result.chart;
   const axes = options && "axes" in options ? options.axes : null;
+  const words = (value: number | null, unit: ReportChartUnit) =>
+    amountText(value, unit, { currency: currencyOf(result) });
   const series = drawing.series.map((each, at): PlotSeries => {
     const { trend } = each;
     return {
@@ -311,6 +320,7 @@ function drawnPlot(
             },
     };
   });
+  const read = readOf(series);
   return {
     kind: "plot",
     places: drawing.places.map(placeText),
@@ -319,11 +329,12 @@ function drawnPlot(
         ? [...previousSeries(result, drawing.places.length), ...series]
         : series,
     references:
-      options && "references" in options
+      read && options && "references" in options
         ? options.references.map((each) => ({
             name: each.label,
             label: reportReferenceText(each),
             value: each.value,
+            figure: words(each.value, read.unit),
           }))
         : [],
     axes: axes
@@ -341,10 +352,7 @@ function drawnPlot(
     donut: options?.view === "donut",
     legend: options?.legend ?? "none",
     values: options?.labels === "values",
-    text: (each, place) =>
-      amountText(each.values[place] ?? null, each.unit, {
-        currency: currencyOf(result),
-      }),
+    text: (each, place) => words(each.values[place] ?? null, each.unit),
     detail: drawnDetail(drawing, result, timeZone),
   };
 }

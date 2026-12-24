@@ -2,9 +2,11 @@ import {
   alongLine,
   type Box,
   clearSpot,
+  LETTER,
   LINE,
   wordsWidth,
 } from "@hum/session/chart-marks";
+import { cutTo } from "../../charts/marks.ts";
 import { boxOf, fitWords, type PartWords } from "../../charts/parts.ts";
 import {
   type AuthorDrawing,
@@ -12,7 +14,7 @@ import {
   partName,
   shortAmount,
 } from "./author-words.ts";
-import type { PlotSeries } from "./plot-model.ts";
+import { type PlotSeries, readOf } from "./plot-model.ts";
 
 /** Between the parts of a stack or a pie, and between neighbouring columns. */
 export const GAP = 2;
@@ -161,7 +163,7 @@ function besideColumns(
 /**
  * The words drawn on a plot, each clear of the others: the author's own lines
  * first, then parts, then amounts with the latest first. Amounts that don't fit
- * are only in the figures.
+ * are only in the figures, and a line's whole name is under the plot.
  */
 export function plotLabels(
   plot: AuthorDrawing,
@@ -169,12 +171,15 @@ export function plotLabels(
 ): { labels: PlotLabel[]; numbered: boolean } {
   const { area, middle, up } = scales;
   const boxAt = columnBoxes(plot, scales);
-  const read = plot.series.find(({ mark }) => mark !== "bar") ?? plot.series[0];
+  const read = readOf(plot.series);
   if (!read) return { labels: [], numbered: false };
-  const levels = plot.references.map(({ name, value }) => ({
-    text: `${name} ${shortAmount(value, read.unit)}`,
-    y: up(read, value),
-  }));
+  const levels = plot.references.map(({ name, value }) => {
+    const amount = shortAmount(value, read.unit);
+    const most = Math.floor(area.width / LETTER) - amount.length - 1;
+    // Half of the plot leaves a cut name room to sit clear of the marks.
+    const said = name.length > most ? cutTo(Math.floor(most / 2), name) : name;
+    return { text: `${said} ${amount}`, y: up(read, value) };
+  });
   const marks = [
     ...columnsOf(plot).flatMap((series) =>
       plot.places.flatMap((_, place) => boxAt(series, place) ?? []),
