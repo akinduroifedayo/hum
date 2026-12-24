@@ -504,7 +504,8 @@ describe("a section with nothing in it", () => {
         drawn.parts.filter(
           (p) =>
             typeof p.type !== "function" &&
-            styleOf(p).borderRadius === phoneSizes.card.radius &&
+            styleOf(p).borderColor &&
+            styleOf(p).backgroundColor &&
             has(p, theOne(drawn, text)),
         ).length;
       const empty = await screens["Reports, nothing open"]?.(look);
@@ -513,6 +514,11 @@ describe("a section with nothing in it", () => {
       // One card each: no card stands inside another.
       assert.equal(cards(empty, "Backlog is clear"), 1);
       assert.equal(cards(lost, "PM compliance didn’t load"), 1);
+      const due = await reports(
+        () => ({ compliance: pmSite([], true) }),
+        "PMs due",
+      )(look);
+      assert.equal(cards(due, "Couldn’t load these cycles"), 1);
       theOne(lost, "77.5 h");
     });
 });
