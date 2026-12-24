@@ -528,8 +528,11 @@ export function SiteCards({
   );
 }
 
+/** Hours for a narrow day column: the figure and its unit stay on one line. */
+const cellHours = (hours: number) => hoursText(hours).replaceAll(" ", "\u00a0");
+
 function cellText(cell: PlannerCapacityCell): string {
-  const booked = hoursText(cell.booked);
+  const booked = cellHours(cell.booked);
   if (cell.kind === "off_shift")
     return cell.booked > 0
       ? t("web.home.planner.offBooked", { booked })
@@ -540,13 +543,13 @@ function cellText(cell: PlannerCapacityCell): string {
       : t("web.home.planner.noCrew", { booked });
   return t("web.home.planner.booked", {
     booked,
-    available: hoursText(cell.available),
+    available: cellHours(cell.available),
   });
 }
 
 function cellNote(cell: PlannerCapacityCell): string | null {
   if (cell.kind === "working" && cell.over > 0)
-    return t("web.home.planner.over", { hours: hoursText(cell.over) });
+    return t("web.home.planner.over", { hours: cellHours(cell.over) });
   return cell.unestimated > 0
     ? t("web.home.planner.unestimated", { count: cell.unestimated })
     : null;

@@ -327,6 +327,23 @@ describe("This week on Home", () => {
     assert.equal(rows[0]?.[2], "0 h", "and stay out of the day's total");
   });
 
+  it("keeps a figure on the same line as its unit in a crew's day", () => {
+    const card = cardOf(
+      draw(
+        plan(
+          [staffed, second],
+          on("2026-12-07", { estimated_hours: 40 }),
+          // Crew A has no shift on a Sunday, so these hours are booked off shift.
+          on("2026-12-13", { estimated_hours: 14 }),
+        ),
+      ),
+      "This week",
+    );
+    assert.match(card, /40\u00a0h of \d/);
+    assert.match(card, /\u00a0h over/);
+    assert.match(card, /Off shift, 14\u00a0h booked/);
+  });
+
   it("says Not known for hours left while work has no estimate, and how much is over", () => {
     const html = draw(
       plan(
