@@ -578,10 +578,10 @@ describe("a request's choice Hum couldn't save", () => {
     assert.ok(sheet.problem);
   });
 
-  /** Rejects the first request, opens the second, then lets the answer land. */
-  const rejectThenMove = async (answer: unknown) => {
+  /** Rejects the first request and leaves its answer to `land`. */
+  const rejectLate = async () => {
     const toasts: string[] = [];
-    let land: (answer: unknown) => void = noop;
+    let answer: (answer: unknown) => void = noop;
     const mounted = mount(TriagePage as Drawn["type"], {
       api: {
         list: async () => ({
@@ -591,7 +591,7 @@ describe("a request's choice Hum couldn't save", () => {
         suggest: async () => ({ ok: true, value: null }),
         decide: () =>
           new Promise((done) => {
-            land = done;
+            answer = done;
           }),
       },
       siteId: SITE,
@@ -616,14 +616,31 @@ describe("a request's choice Hum couldn't save", () => {
     const sheet = () => one(mounted.tree(), "RequestSheet").props;
     sheet().onPanel("reject");
     sheet().onDecide({ kind: "reject", reason: "Wrong machine" });
-    elements(mounted.tree())
-      .filter((element) => nameOf(element) === "RequestCard")
-      .find((card) => card.props.request.id === asked(2).id)
-      ?.props.onOpen();
+    return {
+      toasts,
+      mounted,
+      sheet,
+      open: (n: number) => {
+        elements(mounted.tree())
+          .filter((element) => nameOf(element) === "RequestCard")
+          .find((card) => card.props.request.id === asked(n).id)
+          ?.props.onOpen();
+        mounted.tree();
+      },
+      land: async (with_: unknown) => {
+        answer(with_);
+        await settle();
+        await settle();
+      },
+    };
+  };
+
+  /** Rejects the first request, opens the second, then lets the answer land. */
+  const rejectThenMove = async (answer: unknown) => {
+    const { toasts, mounted, sheet, open, land } = await rejectLate();
+    open(2);
     sheet().onPanel("reject");
-    land(answer);
-    await settle();
-    await settle();
+    await land(answer);
     // The second request keeps the form the person opened on it.
     assert.equal(sheet().request.id, asked(2).id);
     assert.equal(sheet().panel, "reject");
@@ -647,6 +664,41 @@ describe("a request's choice Hum couldn't save", () => {
       ok: true,
       value: { request: asked(1, { state: "rejected" }), work_order: null },
     });
+    assert.equal(toasts.length, 1);
+    assert.match(toasts[0] ?? "", /Bottling hall/);
+  });
+
+  for (const [what, cards] of [
+    ["its own card again", [1]],
+    ["another request and came back", [2, 1]],
+  ] as const) {
+    it(`answers on the page after the person opened ${what}`, async () => {
+      const failed = await rejectLate();
+      for (const card of cards) failed.open(card);
+      await failed.land({ ok: false, error: { error: "internal" } });
+      assert.equal(failed.sheet().request.id, asked(1).id);
+      assert.deepEqual(failed.toasts, []);
+      assert.equal(
+        elements(failed.mounted.tree()).filter((e) => e.props.role === "alert")
+          .length,
+        1,
+      );
+
+      const saved = await rejectLate();
+      for (const card of cards) saved.open(card);
+      await saved.land({
+        ok: true,
+        value: { request: asked(1, { state: "rejected" }), work_order: null },
+      });
+      assert.equal(saved.sheet().request.id, asked(2).id);
+      assert.equal(saved.toasts.length, 1);
+    });
+  }
+
+  it("names the request in a toast when the page is gone before the answer", async () => {
+    const { toasts, land } = await rejectLate();
+    unmountAll();
+    await land({ ok: false, error: { error: "internal" } });
     assert.equal(toasts.length, 1);
     assert.match(toasts[0] ?? "", /Bottling hall/);
   });

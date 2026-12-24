@@ -28,6 +28,7 @@ import {
   type RefObject,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -259,8 +260,8 @@ export function TriagePage({
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
-  /** Goes up each time the person opens a request, so a late answer can tell. */
-  const visit = useRef(0);
+  /** The request on screen, so a late answer can tell. Null once the page is gone. */
+  const onScreen = useRef<string | null>(null);
   const searchRef = filterRef;
   const drawerId = useId();
 
@@ -287,6 +288,13 @@ export function TriagePage({
       ? undefined
       : shown[0]);
   const current = request ?? null;
+  const currentId = current?.id ?? null;
+  useLayoutEffect(() => {
+    onScreen.current = currentId;
+    return () => {
+      onScreen.current = null;
+    };
+  }, [currentId]);
   const suggestion = current ? suggestions[current.id] : null;
   const pending = current?.state === "sent" && !first;
   const panel = openForm(opened, current);
@@ -296,7 +304,6 @@ export function TriagePage({
   }, [selected, shown]);
 
   const choose = (id: string) => {
-    visit.current++;
     setSelected(id);
     setOpened(null);
     setProblem(null);
@@ -311,16 +318,16 @@ export function TriagePage({
     setProblem(null);
     const following = nextRequest(waiting, current.id);
     const place = placeName(current, assetById, placeById);
-    const asked = visit.current;
     const result = await decide(current.id, {
       ...decision,
       ...(suggestion ? { suggestion_id: suggestion.id } : {}),
     });
     sending.current = false;
     setBusy(false);
-    // The answer can come after the person opened another request: what is on
-    // screen then stays theirs, and the toast names the request it is about.
-    const moved = visit.current !== asked;
+    // The answer can come after the person opened another request or left the
+    // page: what is on screen then stays theirs, and the toast names the
+    // request it is about.
+    const moved = onScreen.current !== current.id;
     if (result.ok) {
       notify(decisionToast(result.value, place), true);
       if (!moved) {
