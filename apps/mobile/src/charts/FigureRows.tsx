@@ -39,20 +39,26 @@ export function FigureRows({
   const { colors, fontScale, platform } = useShell();
   const [all, setAll] = useState(false);
   const [width, setWidth] = useState(0);
-  const widths = columnWidths(
-    head,
-    rows.flatMap(({ figures }) =>
-      typeof figures === "string" ? [] : [figures],
-    ),
-    fontScale,
-  );
-  const chevron = platform === "ios" && rows.some(({ onPress }) => onPress);
-  const taken =
-    widths.reduce((sum, wide) => sum + wide + spacing.sm, 0) +
-    (chevron ? CHEVRON + spacing.sm : 0);
-  const stacked =
-    fontScale >= largeTextScale ||
-    (width > 0 && width - taken < DATE * fontScale);
+  const opens = rows.some(({ onPress }) => onPress);
+  const chevron = platform === "ios" && opens;
+  const widthsOn = (lines: 1 | 2) =>
+    columnWidths(
+      head,
+      rows.flatMap(({ figures }) =>
+        typeof figures === "string" ? [] : [figures],
+      ),
+      fontScale,
+      lines,
+    );
+  const fits = (widths: readonly number[]) =>
+    width === 0 ||
+    width -
+      widths.reduce((sum, wide) => sum + wide + spacing.sm, 0) -
+      (chevron ? CHEVRON + spacing.sm : 0) >=
+      DATE * fontScale;
+  const oneLine = widthsOn(1);
+  const widths = fits(oneLine) ? oneLine : widthsOn(2);
+  const stacked = fontScale >= largeTextScale || !fits(widths);
   const shown = all ? rows : rows.slice(0, FIRST_ROWS);
   return (
     <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
@@ -85,6 +91,7 @@ export function FigureRows({
           widths={widths}
           stacked={stacked}
           chevron={chevron}
+          tall={opens}
         />
       ))}
       {rows.length > FIRST_ROWS ? (
@@ -97,10 +104,12 @@ export function FigureRows({
             },
           ]}
         >
-          <TextAction
-            label={all ? showFewer : showAll(rows.length)}
-            onPress={() => setAll((was) => !was)}
-          />
+          <View style={styles.flush}>
+            <TextAction
+              label={all ? showFewer : showAll(rows.length)}
+              onPress={() => setAll((was) => !was)}
+            />
+          </View>
         </View>
       ) : null}
     </View>
@@ -113,12 +122,15 @@ function Row({
   widths,
   stacked,
   chevron,
+  tall,
 }: {
   row: FigureRow;
   head: readonly string[];
   widths: readonly number[];
   stacked: boolean;
   chevron: boolean;
+  /** Rows of one list are one height, whether or not each opens. */
+  tall: boolean;
 }) {
   const { colors, platform, type } = useShell();
   const named =
@@ -139,6 +151,9 @@ function Row({
   );
   const body = (
     <>
+      {chosen ? (
+        <View style={[styles.picked, { backgroundColor: colors.focusBg }]} />
+      ) : null}
       <View style={styles.date}>
         <HumText
           type="meta"
@@ -183,8 +198,7 @@ function Row({
     styles.row,
     styles.line,
     { borderColor: colors.hairline },
-    chosen && { backgroundColor: colors.focusBg },
-    onPress && { minHeight: touchTarget[platform].size },
+    tall && { minHeight: touchTarget[platform].size },
   ];
   return onPress ? (
     <Press
@@ -211,11 +225,21 @@ function Row({
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  /** The picked row's colour runs past its words, which keep the card's edge. */
+  picked: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    left: -spacing.sm,
+    right: -spacing.sm,
+  },
   line: {
     minHeight: 40,
     paddingVertical: spacing.sm,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
+  /** Takes back the button's own side padding. */
+  flush: { marginLeft: -spacing.sm },
   date: { flex: 1, minWidth: 0 },
   figure: { textAlign: "right" },
   more: {

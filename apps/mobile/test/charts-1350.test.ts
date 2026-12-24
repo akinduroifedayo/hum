@@ -30,8 +30,9 @@ const {
   placeOf,
   placeWords,
   plotHeight,
+  uprightPath,
 } = plot;
-const { touch } = chartMarks;
+const { alongLine, touch } = chartMarks;
 
 const platforms = ["ios", "android"] as const;
 const LARGE = 2;
@@ -226,6 +227,7 @@ describe("the phone plot's rules", () => {
         }));
         const { last, level } = placeWords({
           lines: [line],
+          grid: [],
           last: String(near),
           level: { y: yOf(40), name: "Limit 40" },
           width: 300,
@@ -242,11 +244,79 @@ describe("the phone plot's rules", () => {
   });
 
   it("gives every column room for its widest figure", () => {
-    const [narrow, wide] = columnWidths(["Due", "Due"], [["7", "123456"]], 1);
+    const [narrow, wide] = columnWidths(
+      ["Due", "Due"],
+      [["7", "123456"]],
+      1,
+      2,
+    );
     assert.ok((wide ?? 0) > (narrow ?? 0));
-    assert.deepEqual(columnWidths(["Rate"], [["100%"]], 2), [
+    // `Due` is wider than its letters are counted, and never breaks in two.
+    assert.ok((narrow ?? 0) >= 25);
+    assert.deepEqual(columnWidths(["Rate"], [["100%"]], 2, 1), [
       Math.ceil(2 * figureWidth("100%", 14)),
     ]);
+    const [two] = columnWidths(["Not on time"], [["7"]], 1, 2);
+    const [one] = columnWidths(["Not on time"], [["7"]], 1, 1);
+    assert.ok((one ?? 0) >= 11 * 7 && (two ?? 0) < (one ?? 0));
+  });
+
+  it("breaks the picked line where words sit on it", () => {
+    const words = { x: 90, y: 40, width: 20, height: 16 };
+    assert.equal(uprightPath(100, 20, 170, [null]), "M100 20L100 170");
+    assert.equal(
+      uprightPath(100, 20, 170, [words, null]),
+      "M100 20L100 40M100 56L100 170",
+    );
+    assert.equal(uprightPath(60, 20, 170, [words]), "M60 20L60 170");
+    assert.equal(
+      uprightPath(100, 20, 170, [{ ...words, y: 16 }, words]),
+      "M100 32L100 40M100 56L100 170",
+    );
+  });
+
+  it("finds a clear place for a limit's name between two lines", () => {
+    const yOf = heightOf(60, 1);
+    const lineOf = (values: readonly number[]) =>
+      values.map((value, at) => ({
+        x: placeOf(at, values.length, 312),
+        y: yOf(value),
+      }));
+    const now = lineOf([51, 46, 44, 45, 41, 43, 40, 42, 38, 36, 37, 33, 31]);
+    const then = lineOf([40, 41, 43, 46, 44, 47, 49, 48, 52, 50, 47, 49, 51]);
+    const { level } = placeWords({
+      lines: [now, then],
+      grid: [yOf(60), yOf(30), yOf(0)],
+      last: "31",
+      level: { y: yOf(45), name: "Limit 45" },
+      width: 312,
+      floor: yOf(0),
+      scale: 1,
+    });
+    assert.ok(level);
+    for (const mark of [...alongLine(now), ...alongLine(then)])
+      assert.ok(!touch(level, mark));
+  });
+
+  it("keeps a limit's name off the scale and off a reading on its own", () => {
+    const yOf = heightOf(50, 1);
+    const grid = [yOf(50), yOf(25), yOf(0)];
+    const dot = { x: 20, y: yOf(41) };
+    const { level } = placeWords({
+      lines: [[dot, null, { x: 292, y: yOf(31) }]],
+      grid,
+      last: "31",
+      level: { y: yOf(45), name: "Limit 45" },
+      width: 300,
+      floor: yOf(0),
+      scale: 1,
+    });
+    assert.ok(level);
+    for (const y of grid)
+      assert.ok(!touch(level, { x: 0, y, width: 300, height: 0 }));
+    assert.ok(
+      !touch(level, { x: dot.x - 3, y: dot.y - 3, width: 6, height: 6 }),
+    );
   });
 });
 
@@ -593,7 +663,7 @@ describe("the phone backlog trend", () => {
         /^Now, This period .*41.*, Previous period .*8/,
       );
       assert.match(rows[1] ?? "", /Not loaded/);
-      assert.match(rows[2] ?? "", /No reading/);
+      assert.match(rows[2] ?? "", /No record/);
       const opening = partsOf(drawn, "Press");
       assert.equal(opening.length, 1);
       assert.deepEqual(chosenRows(drawn), [rows[2]]);

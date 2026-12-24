@@ -147,7 +147,17 @@ export function ChartPlot({
                     key={x}
                     style={[
                       styles.name,
-                      { left, width: wide, alignItems: align },
+                      { maxWidth: width },
+                      // Counted, not measured, so a name may run a little wider.
+                      align === "flex-start"
+                        ? { left }
+                        : align === "flex-end"
+                          ? { right: width - left - wide }
+                          : {
+                              left: left - spacing.sm,
+                              width: wide + 2 * spacing.sm,
+                              alignItems: align,
+                            },
                     ]}
                   >
                     <View

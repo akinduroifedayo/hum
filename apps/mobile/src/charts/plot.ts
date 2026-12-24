@@ -39,6 +39,10 @@ export const strongAxisText = {
   fontWeight: "600",
 } as const satisfies PhoneTextStyle;
 
+/** Room for words, which run wider than counted when they are short. */
+const ROOM = 4;
+const roomFor = (words: string): number => wordsWidth(words) + ROOM;
+
 /** Zero, the middle and a round top over every value, highest first. */
 export function chartTicks(
   values: readonly Reading[],
@@ -106,7 +110,7 @@ export function placeNames(
     height: 1,
   });
   for (const name of names) {
-    const wide = Math.min((wordsWidth(name.text) + 4) * scale, width);
+    const wide = Math.min(roomFor(name.text) * scale, width);
     const middle = name.x - wide / 2;
     const left = Math.min(Math.max(0, middle), width - wide);
     const placed: PlacedName = {
@@ -122,12 +126,43 @@ export function placeNames(
   return kept;
 }
 
+/** The places a level's name is tried along its line, the ends and middle first. */
+const ALONG = [0, 0.5, 1, 0.25, 0.75, 0.125, 0.375, 0.625, 0.875];
+
+/** An upright line in pieces, broken where words sit on it. */
+export function uprightPath(
+  x: number,
+  top: number,
+  floor: number,
+  words: readonly (Box | null)[],
+): string {
+  let from = top;
+  const pieces: string[] = [];
+  for (const box of words
+    .filter((each) => each !== null)
+    .filter((each) => x > each.x && x < each.x + each.width)
+    .sort((a, b) => a.y - b.y)) {
+    if (box.y > from) pieces.push(`M${x} ${from}L${x} ${box.y}`);
+    from = Math.max(from, box.y + box.height);
+  }
+  if (from < floor) pieces.push(`M${x} ${from}L${x} ${floor}`);
+  return pieces.join("");
+}
+
+const around = ({ x, y }: Point): Box => ({
+  x: x - 4,
+  y: y - 4,
+  width: 8,
+  height: 8,
+});
+
 /**
  * Where the last reading's words and a level's name are clear of the lines and
  * of each other. A name longer than the plot has no place in it.
  */
 export function placeWords({
   lines,
+  grid,
   last,
   level,
   width,
@@ -136,6 +171,8 @@ export function placeWords({
 }: {
   /** The current line first. */
   lines: readonly (readonly (Point | null)[])[];
+  /** Where the lines of the scale sit. */
+  grid: readonly number[];
   last: string | null;
   level: { y: number; name: string } | null;
   width: number;
@@ -145,7 +182,11 @@ export function placeWords({
   const plot = { x: 0, y: 0, width, height: floor };
   const height = LINE * scale;
   const gap = 6;
-  const marks = lines.flatMap(alongLine);
+  const marks = [
+    ...grid.map((y) => ({ x: 0, y: y - 0.5, width, height: 1 })),
+    ...lines.flatMap(alongLine),
+    ...lines.flat().flatMap((dot) => (dot ? [around(dot)] : [])),
+  ];
   const point = lines[0]?.findLast((each) => each !== null);
   let spoken: Box | null = null;
   if (last !== null && point) {
@@ -184,8 +225,8 @@ export function placeWords({
     last: spoken,
     level: clearSpot(
       [level.y - height - 2, level.y + 2].flatMap((y) =>
-        [0, (width - wide) / 2, width - wide].map((x) => ({
-          x,
+        ALONG.map((along) => ({
+          x: along * (width - wide),
           y,
           width: wide,
           height,
@@ -204,8 +245,8 @@ function headWidth(words: string): number {
   return Math.min(
     ...parts.map((_, at) =>
       Math.max(
-        wordsWidth(parts.slice(0, at + 1).join(" ")),
-        wordsWidth(parts.slice(at + 1).join(" ")),
+        roomFor(parts.slice(0, at + 1).join(" ")),
+        roomFor(parts.slice(at + 1).join(" ")),
       ),
     ),
   );
@@ -215,17 +256,21 @@ function headWidth(words: string): number {
 export const figureWidth = (words: string, size = 12): number =>
   (words.length * 8 * size) / 12;
 
-/** The width of each column of figures, at the reader's text size. */
+/**
+ * The width of each column of figures, at the reader's text size, with its
+ * name on one line or on two.
+ */
 export function columnWidths(
   head: readonly string[],
   rows: readonly (readonly string[])[],
   scale: number,
+  lines: 1 | 2,
 ): number[] {
   return head.map((name, at) =>
     Math.ceil(
       scale *
         Math.max(
-          headWidth(name),
+          lines === 1 ? roomFor(name) : headWidth(name),
           ...rows.map((cells) => figureWidth(cells[at] ?? "", 14)),
         ),
     ),

@@ -19,6 +19,7 @@ import {
   placeWords,
   plotHeight,
   strongAxisText,
+  uprightPath,
 } from "./plot.ts";
 
 const EARLIER = "5 4";
@@ -79,6 +80,7 @@ export function LineChart({
       lines: [current, ...(previous ? [previous] : [])].map((readings) =>
         pointsOf(readings, width),
       ),
+      grid: ticks.map(yOf),
       last,
       level: level && { y: yOf(level.at), name: level.name },
       width,
@@ -173,7 +175,10 @@ export function LineChart({
                   />
                 ) : null}
                 <Path
-                  d={`M${x} ${yOf(ticks[0] ?? 1)}L${x} ${yOf(0)}`}
+                  d={uprightPath(x, yOf(ticks[0] ?? 1), yOf(0), [
+                    words.last,
+                    words.level,
+                  ])}
                   stroke={colors.hairlineStrong}
                   strokeWidth={1}
                 />
