@@ -46,6 +46,7 @@ import { AuthApp } from "./auth/AuthApp.tsx";
 import { memoryStore } from "./device.ts";
 import { createPreviewLocationsApi } from "./locations/preview-api.ts";
 import { createPreviewAssetsApi } from "./locations/preview-assets-api.ts";
+import { keepNumbersFromWheel } from "./number-wheel.ts";
 import { createPeopleApi } from "./people-api.ts";
 import { mayManagePeople } from "./people-model.ts";
 import { PublicApp } from "./requests/PublicApp.tsx";
@@ -59,6 +60,7 @@ import { pageForPath } from "./tokens-sample.ts";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root element missing from index.html");
+keepNumbersFromWheel();
 
 // Development builds preview any role with the sample session, signed in or not.
 const previewRole = roleFromSearch(window.location.search, import.meta.env.DEV);

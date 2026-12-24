@@ -61,10 +61,19 @@
 .guest-main > .guest-panel:is(.is-plain, .state-failed) {
   padding: var(--nq-pad);
 }
+.guest-group-title,
+.guest-panel > .wo-media > h2,
+.guest-main > .co-section > .co-head h2 {
+  margin: 0;
+  font-size: var(--type-title-section-size);
+  font-weight: var(--type-title-section-weight);
+  letter-spacing: var(--type-title-section-tracking);
+  line-height: var(--type-title-section-line-height);
+}
 /* The panel's 48px header, over a line that runs edge to edge. */
 .guest-panel:not(.is-plain, .state-failed) > .guest-group-title,
 .guest-panel > .wo-media > h2,
-.guest-main > .co-section > .co-head:first-child {
+.guest-main > .co-section > .co-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -75,14 +84,9 @@
   padding: 7px var(--nq-pad);
   border-bottom: 1px solid var(--border-hairline);
 }
-.guest-group-title,
-.guest-panel > .wo-media > h2,
-.guest-main > .co-section > .co-head h2 {
-  margin: 0;
-  font-size: var(--type-title-section-size);
-  font-weight: var(--type-title-section-weight);
-  letter-spacing: var(--type-title-section-tracking);
-  line-height: var(--type-title-section-line-height);
+/* Offline, the close-out opens with its note, above the header. */
+.guest-main > .co-section > .state-offline {
+  margin-top: var(--nq-pad);
 }
 .guest-panel > .hum-btn {
   justify-self: start;

@@ -109,6 +109,7 @@ type FakeField = {
   type: string;
   checked?: boolean;
   readOnly?: boolean;
+  role?: string;
   disabled?: boolean;
   hidden?: boolean;
   focused: number;
@@ -129,7 +130,10 @@ function field(
     focused: 0,
     scrolled: false,
     ...more,
-    matches: (selector) => selector === ":disabled" && Boolean(f.disabled),
+    matches: (selector) =>
+      selector === ":disabled"
+        ? Boolean(f.disabled)
+        : selector === `button[role="${f.role}"]`,
     getClientRects: () => ({ length: f.hidden ? 0 : 1 }),
     focus(options?: FocusOptions) {
       f.focused += 1;
@@ -161,6 +165,30 @@ describe("a dialog with no named target opens on its first field (#881 B)", () =
       name,
     ];
     assert.equal(firstField(asFields(fields)), name);
+  });
+
+  it("takes Hum's Select, a button, for the field it is", () => {
+    const site = field("Site", "button", { role: "combobox" });
+    const locked = field("Type", "button", {
+      role: "combobox",
+      disabled: true,
+    });
+    const opener = field("More", "button");
+    assert.equal(
+      firstField(asFields([locked, opener, site, field("Name")])),
+      site,
+    );
+    let asked = "";
+    const body = {
+      contains: () => false,
+      querySelectorAll: (selector: string) => {
+        asked = selector;
+        return [site];
+      },
+    };
+    focusFirstField(body as unknown as HTMLElement, { activeElement: null });
+    assert.match(asked, /button\[role="combobox"\]/);
+    assert.equal(site.focused, 1);
   });
 
   it("stands a radio for its group: the chosen one, else the first", () => {

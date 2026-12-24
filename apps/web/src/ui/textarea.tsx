@@ -40,15 +40,15 @@ import { Label } from "./label.tsx";
  *                  TextareaBase → error → help (+ optional character count).
  *
  * What a textarea adds over the single-line field:
- *   - `rows` sets the resting height (3 lines by default)
- *   - `autoResize` grows the field a line at a time up to `maxRows`, then
- *     scrolls
- *   - `resize` exposes the native grab handle, off when `autoResize` is on
- *   - `showCount` pairs with `maxLength` for a count beside the help line
+ *   - it opens at `rows` (three lines) and grows a line at a time to
+ *     `maxRows` (eight), then scrolls; `autoResize={false}` holds it at
+ *     `rows`, with the native grab handle `resize` names
+ *   - `showCount` pairs with `maxLength` for a count beside the help line,
+ *     shown once the text comes close to the limit
  *
  * Hum's look is Input's (1px `--border-control` edge, `--radius-md`, Hum's
- * focus ring, `--signal-redline` edge while invalid, the 0.45 disabled fade)
- * with 8px above and below the text and 12px to its sides. BoardUI's
+ * focus ring, `--signal-redline-text` edge while invalid, the elevated fill
+ * while disabled) with 8px above and below the text and 12px to its sides. BoardUI's
  * `small` size is out (Hum's web fields have one size).
  */
 
@@ -84,14 +84,9 @@ const textareaStyles = {
     "relative box-border flex w-full min-w-0 flex-col",
     "rounded-md border border-solid border-border-input bg-background-primary-default",
     "px-3 py-2 font-sans text-body text-text-primary",
-    "ui-hover:not-data-invalid:not-data-readonly:not-data-disabled:border-border-button-hover",
-    "data-focus-within:not-data-invalid:border-text-primary data-focus-within:ui-focus-ring",
-    "ui-focus:not-data-invalid:border-text-primary ui-focus:ui-focus-ring",
+    "data-focus-within:ui-focus-ring ui-focus:ui-focus-ring",
     "data-invalid:border-border-error-default",
-    "data-readonly:bg-input-disabled-background data-readonly:text-text-secondary",
-    "ui-disabled",
-    // A read-only field keeps its 3:1 outline while its form saves.
-    "data-readonly:data-disabled:opacity-100",
+    "ui-locked",
   ].join(" "),
 
   textarea: [
@@ -107,16 +102,20 @@ const textareaStyles = {
   },
 
   footer: "flex w-full min-w-0 items-start justify-between gap-3",
-  count: "ms-auto shrink-0 font-sans text-help text-text-tertiary tabular-nums",
+  count: "ms-auto shrink-0 font-sans text-meta text-text-tertiary tabular-nums",
 } as const;
 
-/** Fallback line box for `text-body` (13/18) before styles resolve. */
-const FALLBACK_LINE_HEIGHT = 18;
+/** Fallback line box for `text-body` (14/20) before styles resolve. */
+const FALLBACK_LINE_HEIGHT = 20;
+
+/** The count shows for the last tenth of what fits. */
+const isNearLimit = (count: number, maxLength: number) =>
+  count >= maxLength * 0.9;
 
 export function TextareaBase({
   rows = 3,
-  autoResize = false,
-  maxRows,
+  autoResize = true,
+  maxRows = 8,
   resize = "vertical",
   isReadOnly,
   fieldClassName,
@@ -151,11 +150,11 @@ export function TextareaBase({
     const line =
       Number.parseFloat(window.getComputedStyle(field).lineHeight) ||
       FALLBACK_LINE_HEIGHT;
-    const ceiling = maxRows ? maxRows * line : Number.POSITIVE_INFINITY;
+    const ceiling = maxRows * line;
     field.style.height = "0px";
     const next = Math.max(field.scrollHeight, rows * line);
     field.style.height = `${Math.min(next, ceiling)}px`;
-    field.style.maxHeight = maxRows ? `${ceiling}px` : "";
+    field.style.maxHeight = `${ceiling}px`;
     field.style.overflowY = next > ceiling ? "auto" : "hidden";
   };
 
@@ -215,7 +214,7 @@ export interface TextareaProps
   placeholder?: string;
   /** Hard character limit, enforced by the browser. */
   maxLength?: number;
-  /** Show the character count beside the help line (`12/280` with `maxLength`). */
+  /** Show the count beside the help line (`265/280`) close to `maxLength`. */
   showCount?: boolean;
 }
 
@@ -248,6 +247,8 @@ export function Textarea({
     () => (defaultValue ?? "").length,
   );
   const count = value !== undefined ? value.length : typedLength;
+  const saysCount =
+    showCount && maxLength !== undefined && isNearLimit(count, maxLength);
   const { helpId, describedBy } = useFieldHelp(hint, ariaDescribedBy);
 
   return (
@@ -278,13 +279,13 @@ export function Textarea({
             fieldClassName={fieldClassName}
           />
           <FieldErrorLine>{errorMessage}</FieldErrorLine>
-          {hint || showCount ? (
+          {hint || saysCount ? (
             <div className={textareaStyles.footer}>
               <FieldHelp id={helpId}>{hint}</FieldHelp>
-              {showCount ? (
+              {saysCount ? (
                 // A number, not words: no catalog entry.
                 <span className={textareaStyles.count}>
-                  {maxLength ? `${count}/${maxLength}` : count}
+                  {`${count}/${maxLength}`}
                 </span>
               ) : null}
             </div>
