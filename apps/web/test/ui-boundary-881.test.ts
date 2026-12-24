@@ -61,6 +61,7 @@ const SHIPPED_PARTS = [
   "src/ui/spinner.tsx",
   "src/ui/switch.tsx",
   "src/ui/table.tsx",
+  "src/ui/tabs.tsx",
   "src/ui/theme.css",
   "src/ui/time-field.tsx",
   "src/ui/tooltip.tsx",
@@ -89,6 +90,7 @@ const SCREEN_PARTS = new Set([
   "@/select.tsx",
   "@/switch.tsx",
   "@/table.tsx",
+  "@/tabs.tsx",
   "@/time-field.tsx",
 ]);
 const PART_PACKAGES =

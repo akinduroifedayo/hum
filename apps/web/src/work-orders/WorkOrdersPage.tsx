@@ -154,6 +154,7 @@ import {
   TriagePage,
 } from "../requests/TriagePage.tsx";
 import { Icon } from "../shell/Icon.tsx";
+import { liftToast } from "../shell/lift-toast.ts";
 import {
   EmptyView,
   LoadFailed,
@@ -593,23 +594,6 @@ export function WorkOrdersPage({
   const listRef = useRef<HTMLElement>(null);
   const railId = useId();
   const barReasonId = useId();
-  const pinActionBar = useCallback((bar: HTMLDivElement | null) => {
-    const shell = bar?.closest<HTMLElement>(".shell");
-    if (!bar || !shell) return;
-    const updateInset = () => {
-      shell.style.setProperty(
-        "--toast-action-bar-height",
-        `${bar.offsetHeight}px`,
-      );
-    };
-    const resize = new ResizeObserver(updateInset);
-    resize.observe(bar);
-    updateInset();
-    return () => {
-      resize.disconnect();
-      shell.style.removeProperty("--toast-action-bar-height");
-    };
-  }, []);
 
   useEffect(() => {
     if (opening === null) return;
@@ -1315,12 +1299,10 @@ export function WorkOrdersPage({
       </main>
     );
 
-  const boardSwitch = (waiting: number | null, navigation = false) => (
+  const boardSwitch = (workOrders: number | null) => (
     <BoardSwitch
-      navigation={navigation}
       board={board}
-      requests={waiting}
-      workOrders={orders.filter((w) => !isLocked(w.status)).length}
+      workOrders={workOrders}
       showRequests={triages}
       onBoard={(next) =>
         leaveRecord(() => {
@@ -1333,7 +1315,7 @@ export function WorkOrdersPage({
 
   const boardBar = (
     <header className="work-board-bar">
-      {boardSwitch(null, true)}
+      {boardSwitch(null)}
       {board === "work_orders" && mayCreate ? (
         <button
           type="button"
@@ -1418,6 +1400,7 @@ export function WorkOrdersPage({
           places={places}
           online={online}
           layout={layout}
+          narrow={recordWidth === "narrow" || recordWidth === "phone"}
           filterRef={filterRef}
           drawer={drawer}
           notify={notify}
@@ -1594,7 +1577,11 @@ export function WorkOrdersPage({
       search={
         <Search query={query} filterRef={filterRef} onQuery={searchQueue} />
       }
-      boards={boardSwitch(null)}
+      boards={boardSwitch(
+        list.kind === "loading" || view === null
+          ? null
+          : orders.filter((w) => !isLocked(w.status)).length,
+      )}
       skeleton={<QueueSkeleton />}
       filterRef={filterRef}
       tabsAsMenu={recordWidth === "mid"}
@@ -2441,7 +2428,7 @@ export function WorkOrdersPage({
           )}
         </div>
         {order && pinned ? (
-          <div ref={pinActionBar} className="wo-bar" inert={arrows.waiting}>
+          <div ref={liftToast} className="wo-bar" inert={arrows.waiting}>
             {barPrimary === "resume" ? (
               resumeAction
             ) : pinnedButton ? (

@@ -13,7 +13,7 @@ class Node extends EventTarget {
 export const page = Object.assign(new Node(), {
   nodeType: 9,
   activeElement: null,
-  querySelector: () => null,
+  querySelectorAll: () => [],
 });
 Object.assign(globalThis, {
   window: Object.assign(new EventTarget(), {

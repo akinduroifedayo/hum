@@ -4284,7 +4284,6 @@ export const web = {
   "web.triage-copy.triageCopy.search": "Find a request",
   "web.triage-copy.triageCopy.searchLabel": "Find a request by place or words",
   "web.triage-copy.triageCopy.waiting": "{n} waiting",
-  "web.triage-copy.triageCopy.oldestFirst": "Oldest first",
   "web.triage-copy.triageCopy.footer": "Oldest first · {n} waiting",
   "web.triage-copy.triageCopy.suggestedFooter":
     "By urgency, then oldest · {n} waiting",
@@ -4308,7 +4307,6 @@ export const web = {
   "web.triage-copy.triageCopy.emptyTitle": "No requests waiting",
   "web.triage-copy.triageCopy.emptyBody":
     "New ones show up here within seconds of being sent.",
-  "web.triage-copy.triageCopy.decidedToday": "Decided today {n}",
   "web.triage-copy.triageCopy.decidedLine":
     "Approved {a} · Merged {m} · Rejected {r}",
   "web.triage-copy.triageCopy.noMatches": "No waiting requests match “{q}”.",
@@ -4328,8 +4326,6 @@ export const web = {
   "web.triage-copy.triageCopy.states.rejected": "Rejected",
   "web.triage-copy.triageCopy.waitingSince":
     "Waiting for triage · sent {at}, {ago}",
-  "web.triage-copy.triageCopy.fromLabel": "From the QR label, no account",
-  "web.triage-copy.triageCopy.signedIn": "Signed in",
   "web.triage-copy.triageCopy.requesterSees":
     "The requester sees the request’s state, and the work order’s status, on their link. Nothing is sent to them.",
   "web.triage-copy.triageCopy.photo": "Photo {n}",
@@ -4338,7 +4334,6 @@ export const web = {
   "web.triage-copy.triageCopy.approve": "Approve into work order",
   "web.triage-copy.triageCopy.merge": "Merge…",
   "web.triage-copy.triageCopy.reject": "Reject…",
-  "web.triage-copy.triageCopy.keyHint": "Key {key}",
   "web.triage-copy.triageCopy.cancel": "Cancel",
   "web.triage-copy.triageCopy.approveTitle": "Approve into a work order",
   "web.triage-copy.triageCopy.title": "Title",
@@ -4396,6 +4391,7 @@ export const web = {
   "web.triage-copy.triageCopy.decidedWhat.rejected": "rejected this request",
   "web.triage-copy.triageCopy.decidedNote":
     "First decision to reach Hum stands. Nothing you started was saved.",
+  "web.triage-copy.triageCopy.youTyped": "What you typed",
   "web.triage-copy.triageCopy.nextRequest": "Next request",
   "web.triage-copy.triageCopy.noConnection":
     "No connection. Your reason stays in the box; decide when Hum is back. Nothing is saved or sent from this browser.",
@@ -6194,9 +6190,8 @@ export const web = {
     "From the QR label on {place} · no account",
   "web.requestView.fromLabelSignedIn":
     "From the QR label on {place} · signed in",
-  "web.requestView.approvedLine": "Approved into {code} by {name} · {time}",
-  "web.requestView.mergedLine": "Merged into {code} by {name} · {time}",
-  "web.requestView.rejectedLine": "Rejected by {name} · {time}",
+  "web.requestView.decision": "Decision",
+  "web.requestView.decidedBy": "By {name} · {time}",
   "web.requestView.whereItStands": "Where it stands",
   "web.requestView.nextStep": "Next step",
   "web.requestView.nextStepBody":
@@ -6206,7 +6201,6 @@ export const web = {
   "web.requestView.noOtherOpenWork": "No other open work",
   "web.requestView.whereItWent": "Where it went",
   "web.requestView.workOrder": "Work order",
-  "web.requestView.openOrder": "Open {code}",
   "web.requestView.alsoOpenOn": "Also open on {place}",
   "web.requestView.carryPhotoAndComments": {
     one: "The request’s photo and comments are on it too.",
@@ -8820,6 +8814,7 @@ export const web = {
   "web.parts-copy.partsCopy.scopeLocal": "Local",
   "web.parts-copy.partsCopy.scopeShared": "Shared",
   "web.parts-copy.partsCopy.availableShort": "{countText} {unit} available",
+  "web.parts-copy.partsCopy.onHandShort": "{countText} on hand",
   "web.parts-copy.partsCopy.siteTotalsHeading": "{siteName} totals",
   "web.parts-copy.partsCopy.metricOnHand": "On hand",
   "web.parts-copy.partsCopy.metricReserved": "Reserved",
@@ -8854,6 +8849,15 @@ export const web = {
   "web.parts-copy.partsCopy.selectPromptTitle": "Select a part",
   "web.parts-copy.partsCopy.selectPromptBody":
     "Choose a part from the list to inspect its site totals, bins, and activity.",
+  "web.parts-copy.partsCopy.recordLoading": "Loading part",
+  "web.parts-copy.partsCopy.recordFailedTitle": "Could not load this part",
+  "web.parts-copy.partsCopy.listRefusedTitle": "You can't open Parts here",
+  "web.parts-copy.partsCopy.listRefusedBody":
+    "Your access at this site doesn't include parts. A Manager or Admin can help.",
+  "web.parts-copy.partsCopy.recordRefusedTitle":
+    "You can't open this part here",
+  "web.parts-copy.partsCopy.recordRefusedBody":
+    "It may be kept at another site, or your access may have changed. A Manager or Admin can help.",
   "web.parts-copy.partsCopy.loadFailedTitle": "Could not load parts",
   "web.parts-copy.partsCopy.loadFailedBody":
     "Check your connection and try again.",

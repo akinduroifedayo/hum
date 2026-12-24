@@ -10,4 +10,4 @@
  */
 @import "./ui/theme.css";
 @source not "./ui/**";
-@source "./ui/{badge,button-group,button,chart,checkbox,checkbox-glyph,close-button,combobox,command-palette,context-menu,counter,cx,date-field,date-value,direction,empty,form-check,glyph,hint-text,icon-button,input,input-group,item,kbd,label,menu,menu-styles,popover,radio,segmented-control,select-options,select,spinner,switch,table,time-field,tooltip,use-dismiss-on-outside-press}.{ts,tsx}";
+@source "./ui/{badge,button-group,button,chart,checkbox,checkbox-glyph,close-button,combobox,command-palette,context-menu,counter,cx,date-field,date-value,direction,empty,form-check,glyph,hint-text,icon-button,input,input-group,item,kbd,label,menu,menu-styles,popover,radio,segmented-control,select-options,select,spinner,switch,table,tabs,time-field,tooltip,use-dismiss-on-outside-press}.{ts,tsx}";

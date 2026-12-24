@@ -642,6 +642,23 @@ const hosts: Record<string, Host[]> = {
       ["bg-ground", "bg-sheet"],
     ),
   ],
+  "parts/PartStock.tsx": [
+    own(
+      "Part record on its way",
+      [
+        [
+          "parts/PartsPage.tsx",
+          /parts-detail-pane part-record"[\s\S]*<PartRecordSkeleton \/>/,
+        ],
+        pageGround("parts-catalogue.css", ".parts-detail-pane"),
+        [
+          "part-record.css",
+          /\.part-record\s+:is\(\s*\.part-panel,[^{}]*\{[^}]*background: var\(--bg-sheet\)/,
+        ],
+      ],
+      ["bg-ground", "bg-sheet"],
+    ),
+  ],
   "people/PeoplePage.tsx": [
     tray("People tray", [
       "people/PeoplePage.tsx",
@@ -936,8 +953,19 @@ const hosts: Record<string, Host[]> = {
       ["bg-ground", "bg-sheet"],
     ),
   ],
-  "requests/TriagePage.tsx": [
-    sheet("Triage", ["requests/TriagePage.tsx", /shell-sheet|wo-sheet/]),
+  "requests/RequestRecord.tsx": [
+    own(
+      "Request record",
+      [
+        cssPaint("request-view.css", ".rq-panel", "bg-sheet"),
+        ["requests/RequestRecord.tsx", /className="rq-panel rq-skeleton"/],
+      ],
+      ["bg-sheet"],
+    ),
+    tray("Request list rows", [
+      "requests/TriagePage.tsx",
+      /shell-tray wo-tray triage-tray/,
+    ]),
   ],
   "schedule/CrewsShiftsPage.tsx": [
     sheet("Crews and shifts", ["schedule/CrewsShiftsPage.tsx", /shell-sheet/]),

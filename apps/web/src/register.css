@@ -471,8 +471,6 @@
   }
 }
 .shell .hum-type-title-page,
-.shell .req-card .req-title,
-.shell .req-guard .req-guard-title,
 .shell h1 {
   letter-spacing: var(--type-title-page-tracking);
   line-height: var(--type-title-page-line-height);
@@ -824,9 +822,6 @@
     user-select: none;
     cursor: col-resize;
   }
-}
-.parts-totals-grid .parts-metric-value {
-  letter-spacing: -0.04em;
 }
 .shell .pm-list-tools .pm-fold {
   font-size: 13px;
@@ -1182,7 +1177,6 @@ hr.list-divider {
   display: block;
   font-size: 12px;
 }
-.stock-location-head,
 .pm-asset-tools {
   display: flex;
   align-items: center;
@@ -1190,13 +1184,6 @@ hr.list-divider {
   gap: 10px;
   flex-wrap: wrap;
 }
-.stock-location-head {
-  margin-bottom: 8px;
-}
-.stock-location-head h3 {
-  margin: 0;
-}
-.stock-location-head > .quick-trigger,
 .pm-asset-tools > .quick-trigger,
 .pmc-name > .quick-trigger {
   font: 550 13px / 1.3 var(--font-sans);
@@ -1287,40 +1274,63 @@ button.quick-line:enabled:is(:hover, :focus-visible) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 16px;
   min-width: 0;
-  padding: 11px clamp(16px, 2vw, 32px);
-  background: var(--bg-sheet);
+  padding-inline: 24px;
+  background: var(--bg-ground);
   border-bottom: 1px solid var(--border-hairline);
 }
-.work-board-bar .work-board-switch {
-  height: auto;
-  padding: 3px;
-  gap: 2px;
-  border-radius: 11px;
+/* The boards, as underline tabs on the ground (DESIGN.md, Tabs). */
+:is(.work-board-bar, .nq-tools) .work-board-tabs {
+  flex: 0 1 auto;
+  gap: 20px;
+  height: 48px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
 }
-.work-board-switch button {
-  min-height: 36px;
-  padding: 6px 15px;
+/* The same tabs among a work order list's tools, while a work order is open. */
+.nq-tools .work-board-tabs {
+  height: 40px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+@media (pointer: coarse) {
+  .nq-tools .work-board-tabs {
+    height: 44px;
+  }
+}
+.work-board-tabs > button {
+  flex: none;
   font-size: 14px;
-  letter-spacing: -0.018em;
+  font-weight: 500;
+  line-height: 20px;
 }
-.work-board-switch .wo-board-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.work-board-tabs > button[data-selected] {
+  font-weight: 600;
 }
-.work-board-switch .wo-board-label svg {
-  display: block;
-  flex-shrink: 0;
+.work-board-tabs > button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+  box-shadow: none;
 }
-.work-board-switch button[data-selected] .wo-board-label {
-  color: var(--register-key);
+.work-board-tabs .motion-thumb {
+  background: var(--link-fg);
+}
+.work-board-count {
+  margin-inline-start: 6px;
+  color: var(--text-secondary);
+  font-weight: 400;
 }
 .work-board-bar > .hum-btn {
-  min-height: 38px;
-  border-radius: 8px;
   flex-shrink: 0;
+  min-height: 32px;
+  height: 32px;
+  border-radius: 8px;
+}
+@media (pointer: coarse) {
+  .work-board-bar > .hum-btn {
+    height: 44px;
+  }
 }
 @media (min-width: 768px) and (min-height: 680px) {
   .shell:has(> .work-board-bar):has(> .shell-status[data-workspace]) {
@@ -1333,21 +1343,12 @@ button.quick-line:enabled:is(:hover, :focus-visible) {
 .is-narrow .work-board-bar {
   grid-row: 2;
   grid-column: 1;
+  padding-inline: 16px;
 }
 .is-narrow:has(> .work-board-bar) .shell-bar {
   grid-row: 4;
 }
 @media (max-width: 640px) {
-  .work-board-bar {
-    padding: 10px;
-  }
-  .work-board-switch button {
-    padding: 6px 8px;
-    font-size: 13px;
-  }
-  .work-board-switch .wo-board-label svg {
-    display: none;
-  }
   .work-board-bar .wo-new-short,
   .work-board-bar .wo-new-full {
     display: none;

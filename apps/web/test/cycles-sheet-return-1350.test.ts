@@ -91,7 +91,7 @@ function drawnPage(opens: string[]) {
     body,
     activeElement: body as object,
     asked: undefined as object | undefined,
-    querySelector: () => heading,
+    querySelectorAll: () => [heading],
   };
   const dialog = {
     open: false,
