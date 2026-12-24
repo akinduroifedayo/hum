@@ -284,6 +284,133 @@ const fit: Move = (lines, name) => {
   ];
 };
 
+/**
+ * Counting a bin: the field says its unit itself. Closing it while it saves
+ * still does nothing, but the button is not grey.
+ */
+const count: Move = (lines, name) => {
+  if (!/^counts?:/.test(name)) return lines;
+  return lines
+    .filter((line) => line !== "Counted quantity · ea")
+    .map((line) =>
+      line
+        .replace(/^Counted quantity = /, "Counted quantity, ea = ")
+        .replace("[Cancel] dimmed", "[Cancel]"),
+    );
+};
+
+/**
+ * Spares with a number: a row says its number, its job and its state in one
+ * stop, a fact is one stop, and an answer that may have arrived is plain text
+ * in place of two dimmed buttons.
+ */
+const spares: Move = (lines, name) => {
+  if (!name.startsWith("spares:")) return lines;
+  const after: Lines = [];
+  for (const line of lines) {
+    const last = after.at(-1) ?? "";
+    if (line === "Serialised spares") after.push(`# ${line}`);
+    else if (/^\[MS-\d+\]$/.test(last))
+      after[after.length - 1] =
+        `[${last.slice(1, -1)}, ${line.replace(" · ", ", ")}]`;
+    else if (last === "Return bin" || last === "Projected available")
+      after[after.length - 1] = `${last}, ${line}`;
+    else if (line === "[Fail] dimmed")
+      after.splice(-2, 2, "Inspection result, Pass");
+    else after.push(line);
+  }
+  return after;
+};
+
+/**
+ * A transfer: its title and the names of its parts are headings, a field says
+ * its name and its unit itself, and a fact is one stop.
+ */
+const transfer: Move = (lines, name) => {
+  if (!/^(transfers|notice):/.test(name)) return lines;
+  const labels = [
+    "Transfer stock",
+    "From",
+    "To",
+    "Receiving site",
+    "Destination bin",
+    "Shipment date",
+    "Quantity",
+    "On hand",
+    "Source on hand",
+    "In transit",
+    "Destination on hand stays unchanged",
+  ];
+  const after: Lines = [];
+  for (const line of lines) {
+    const said = line.replaceAll(" → ", " to ");
+    const last = after.at(-1) ?? "";
+    if (/^(Transfer history|Serial numbers)$/.test(line))
+      after.push(`# ${line}`);
+    else if (line === "Transfer stock" && !after.includes("# Transfer stock"))
+      after.push("# Transfer stock");
+    else if (!labels.includes(last))
+      after.push(
+        said.startsWith("[")
+          ? said.replaceAll(" · ", ", ")
+          : said.replace(/^Quantity = /, "Quantity, ea = "),
+      );
+    // The button under a name says the name too.
+    else
+      after[after.length - 1] = line.startsWith("[")
+        ? line
+        : `${last}, ${said}`;
+  }
+  return after;
+};
+
+// Issuing and bringing back. An issue is one row, read in one stop, and its
+// two buttons share a line, so what the history opens stands under both. The
+// sheet is the one every form uses: its title is a heading, each fact is read
+// with its name, and the quantity carries its unit and stands before the
+// buttons for one less and one more.
+const issuing: Move = (lines, name) => {
+  if (!/^(issues|issue|return):/.test(name)) return lines;
+  const facts = ["Issued", "Already returned", "Remaining to return"];
+  const named =
+    /^(Charge to|Picked for job|On hand|Stays charged|Credit|Dec 9, 2026.*|Oil filter|Gasket paper) · (?!P-)/;
+  const unit = name.includes("no bins") ? "kg" : "ea";
+  const after: Lines = [];
+  let history: Lines | null = null;
+  for (const [i, line] of lines.entries()) {
+    const last = after.at(-1) ?? "";
+    if (/^(Issue part|Return unused)$/.test(line)) after.push(`# ${line}`);
+    else if (/^Issued \w+ \d+, /.test(line) && name.startsWith("issues:"))
+      after.push([...after.splice(-2), line].join(", "));
+    else if (
+      /, Issued \w+ \d+, /.test(last) &&
+      /^(No cost|Pending|Count variance offset)/.test(line)
+    )
+      after[after.length - 1] = `${last}, ${line.replace(" · ", ", ")}`;
+    else if (facts.includes(last)) after[after.length - 1] = `${last}, ${line}`;
+    else if (line === "Feed pump 2") after.push(`Asset, ${line}`);
+    else if (line === "Quantity") continue;
+    else if (line.startsWith("Quantity = "))
+      after.splice(-1, 0, line.replace("Quantity", `Quantity, ${unit}`));
+    else if (line === "[Clear]") after.splice(-1, 0, "[Clear search]");
+    else if (line === "[Return history]" && lines[i + 1]?.startsWith("Dec 9"))
+      history = [line];
+    else if (history && line === "[Return unused]") {
+      after.push(history[0] ?? "", line, ...history.slice(1));
+      history = null;
+    } else {
+      const said = named.test(line)
+        ? line.replaceAll(" · ", ", ").replace(" → ", " to ")
+        : /^\[.* · P-\d+\]$/.test(line)
+          ? line.replace(" · ", ", ")
+          : line;
+      if (history) history.push(said);
+      else after.push(said);
+    }
+  }
+  return after;
+};
+
 const moves: Move[] = [
   search,
   // The grey rows that stand in for the list say what is loading.
@@ -318,6 +445,10 @@ const moves: Move[] = [
   movementFilters,
   vendorEditor,
   fit,
+  count,
+  spares,
+  transfer,
+  issuing,
 ];
 
 export const moved = (name: string, before: Lines, platform: string): Lines =>

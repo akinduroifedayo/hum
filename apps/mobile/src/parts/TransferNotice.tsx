@@ -4,17 +4,11 @@ import {
   type Shipment,
   transferWords as w,
 } from "@hum/session";
-import { spacing } from "@hum/tokens";
 import { useEffect, useState } from "react";
-import { Modal, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { HumText, useShell } from "../shell/ui";
+import { FormSheet, SecondaryAction } from "../asset-types/ui";
 import type { PartsApi } from "./api.ts";
-import { Transfers } from "./Transfers.tsx";
-import {
-  VendorButton as Button,
-  VendorNote as Note,
-} from "./vendor-controls.tsx";
+import { Quiet } from "./facts";
+import { TransferNote, Transfers } from "./Transfers.tsx";
 
 export function TransferNotice({
   api,
@@ -33,7 +27,6 @@ export function TransferNotice({
   onSignedOut: () => void;
   onClose: () => void;
 }) {
-  const { colors } = useShell();
   const [attempt, setAttempt] = useState(0);
   const [record, setRecord] = useState<{
     shipment: Shipment;
@@ -63,40 +56,48 @@ export function TransferNotice({
     };
   }, [api, site, projectionId, online, attempt, onSignedOut, record]);
 
+  if (record)
+    return (
+      <Transfers
+        api={api.transfers}
+        site={site}
+        session={session}
+        part={record.part}
+        record={{
+          id: record.shipment.id,
+          read: () => api.lookup(site, projectionId),
+        }}
+        online={online}
+        signedOut={onSignedOut}
+        updated={() => {}}
+        history={false}
+        onClose={onClose}
+      />
+    );
+  const trouble = online ? error : w.offline;
   return (
-    <Modal presentationStyle="pageSheet" visible onRequestClose={onClose}>
-      <SafeAreaView style={{ flex: 1, backgroundColor: colors.surface }}>
-        {record ? (
-          <Transfers
-            api={api.transfers}
-            site={site}
-            session={session}
-            part={record.part}
-            record={{
-              id: record.shipment.id,
-              read: () => api.lookup(site, projectionId),
-            }}
-            online={online}
-            signedOut={onSignedOut}
-            updated={() => {}}
-            history={false}
-            onClose={onClose}
-          />
-        ) : (
-          <View style={{ padding: spacing.md, gap: spacing.md }}>
-            <HumText type="title-section" color={colors.textPrimary}>
-              {w.heading}
-            </HumText>
-            <Note>{!online ? w.offline : error || w.load}</Note>
-            {online && error ? (
-              <Button onPress={() => setAttempt((n) => n + 1)}>
-                {w.retry}
-              </Button>
-            ) : null}
-            <Button onPress={onClose}>{w.cancel}</Button>
-          </View>
-        )}
-      </SafeAreaView>
-    </Modal>
+    <FormSheet
+      androidSystemInsets
+      title={w.heading}
+      dismiss={{ label: w.cancel }}
+      onClose={onClose}
+    >
+      {trouble ? (
+        <TransferNote
+          action={
+            online ? (
+              <SecondaryAction
+                label={w.retry}
+                onPress={() => setAttempt((n) => n + 1)}
+              />
+            ) : undefined
+          }
+        >
+          {trouble}
+        </TransferNote>
+      ) : (
+        <Quiet live>{w.load}</Quiet>
+      )}
+    </FormSheet>
   );
 }

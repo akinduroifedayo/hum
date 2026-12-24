@@ -722,7 +722,7 @@ const onIssues = (
   );
 const alone = { job: undefined, part: filter };
 const none = { list: ok({ issues: [] }) };
-const FILTER = "Oil filter · P-1041";
+const FILTER = "Oil filter, P-1041";
 const queued = {
   issues: [],
   returns: [],
@@ -848,15 +848,15 @@ export const issueShows: Record<string, Show> = {
     {},
     {},
     "Issue part",
-    "Bearing grease · P-1043",
+    "Bearing grease, P-1043",
   ),
   "issue: more than there is": onIssues(
     none,
     {},
     {},
     "Issue part",
-    "Drive belt · P-1042",
-    ["Quantity", "4"],
+    "Drive belt, P-1042",
+    ["Quantity, ea", "4"],
   ),
   "issue: with no job": onIssues(none, alone, {}, "Issue part"),
   "issue: with no job, a cost centre": onIssues(
@@ -879,7 +879,7 @@ export const issueShows: Record<string, Show> = {
     {},
     {},
     "Issue part",
-    "Drive belt · P-1042",
+    "Drive belt, P-1042",
     "Issue 1 ea",
   ),
   "issue: one with a number": onIssues(
@@ -890,7 +890,7 @@ export const issueShows: Record<string, Show> = {
       availableSerials: ok(["MS-0007", "MS-0011"]),
     },
     "Issue part",
-    "Mechanical seal · P-1045",
+    "Mechanical seal, P-1045",
   ),
   "issue: one with a number, chosen": onIssues(
     none,
@@ -900,7 +900,7 @@ export const issueShows: Record<string, Show> = {
       availableSerials: ok(["MS-0007", "MS-0011"]),
     },
     "Issue part",
-    "Mechanical seal · P-1045",
+    "Mechanical seal, P-1045",
     "MS-0011",
   ),
   "issue: one with a number, none left": onIssues(
@@ -908,21 +908,21 @@ export const issueShows: Record<string, Show> = {
     {},
     { listParts: ok({ parts: [kit] }), availableSerials: ok([]) },
     "Issue part",
-    "Mechanical seal · P-1045",
+    "Mechanical seal, P-1045",
   ),
   "issue: one with a number, reading them": onIssues(
     none,
     {},
     { listParts: ok({ parts: [kit] }), availableSerials: never },
     "Issue part",
-    "Mechanical seal · P-1045",
+    "Mechanical seal, P-1045",
   ),
   "issue: one with a number, they failed": onIssues(
     none,
     {},
     { listParts: ok({ parts: [kit] }), availableSerials: lost },
     "Issue part",
-    "Mechanical seal · P-1045",
+    "Mechanical seal, P-1045",
   ),
   "return: some": onIssues({}, {}, {}, "Return unused"),
   "return: too many": onIssues(
@@ -930,7 +930,7 @@ export const issueShows: Record<string, Show> = {
     {},
     {},
     "Return unused",
-    ["Quantity", "9"],
+    ["Quantity, ea", "9"],
     "Return 9 ea",
   ),
   "return: not saved": onIssues({}, {}, {}, "Return unused", "Return 1 ea"),
@@ -999,23 +999,40 @@ export const spareShows: Record<string, Show> = {
   "spares: failed": onSpares({ serialSpares: lost }),
   "spares: none": onSpares({ serialSpares: ok({ tracked: true, spares: [] }) }),
   "spares: five": onSpares(),
-  "spares: one to inspect": onSpares({}, {}, "MS-0007"),
+  "spares: one to inspect": onSpares(
+    {},
+    {},
+    "MS-0007, WO-2050, Awaiting inspection",
+  ),
   "spares: one to inspect, by someone who may not": onSpares(
     {},
     { mayInspect: false },
-    "MS-0007",
+    "MS-0007, WO-2050, Awaiting inspection",
   ),
-  "spares: one that failed the inspection": onSpares({}, {}, "MS-0007", "Fail"),
+  "spares: one that failed the inspection": onSpares(
+    {},
+    {},
+    "MS-0007, WO-2050, Awaiting inspection",
+    "Fail",
+  ),
   "spares: an inspection not sent": onSpares(
     {},
     {},
-    "MS-0007",
+    "MS-0007, WO-2050, Awaiting inspection",
     "Pass",
     "Record inspection",
   ),
-  "spares: one to release": onSpares({}, {}, "MS-0008"),
-  "spares: one that failed": onSpares({}, {}, "MS-0009"),
-  "spares: one released": onSpares({}, {}, "MS-0010"),
+  "spares: one to release": onSpares(
+    {},
+    {},
+    "MS-0008, WO-2050, Passed, awaiting release",
+  ),
+  "spares: one that failed": onSpares({}, {}, "MS-0009, Failed, unavailable"),
+  "spares: one released": onSpares(
+    {},
+    {},
+    "MS-0010, WO-2050, Released to stock",
+  ),
 };
 
 // Moving stock to another bin.
@@ -1169,7 +1186,7 @@ export const transferShows: Record<string, Show> = {
   "transfers: one on its way": onTransfers(
     {},
     past,
-    "In transit · 2 ea · Hillside depot / Stores / D-02 → Riverside plant / Main store / A-01 · 2026-12-09",
+    "In transit, 2 ea, Hillside depot / Stores / D-02 to Riverside plant / Main store / A-01, 2026-12-09",
   ),
   "notice: loading": onNotice({ lookup: never }),
   "notice: a transfer": onNotice(),

@@ -41,6 +41,7 @@ const more = [
   "parts/BinCountSheet.tsx",
   "parts/vendor-controls.tsx",
   "parts/facts.tsx",
+  "parts/scan-sheet.tsx",
   "asset-types/ui.tsx",
   "audit/ui.tsx",
   "auth/ui.tsx",
