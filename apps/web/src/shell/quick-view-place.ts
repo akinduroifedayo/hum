@@ -29,7 +29,7 @@ export function quickViewPlace(
       top: `${top}px`,
       bottom: "auto",
       maxHeight: `${window.height - top - EDGE}px`,
-      transformOrigin: right ? "left top" : "right top",
+      transformOrigin: right ? "0 0" : "100% 0",
     };
   }
   const left = inside(button.left, width, window.width);
