@@ -3,8 +3,9 @@ import type { ReactNode } from "react";
 
 /**
  * A record's side column: underline tabs over one panel. The panel starts
- * at its top on every change of tab. `children` is null when the chosen
- * tab's content is the page beside it (a reading's Overview when narrow).
+ * at its top on every change of tab. A tab whose content is the page itself
+ * (a meter's Overview when narrow) names that part of the page in `panelId`,
+ * and `children` is null while it is chosen.
  */
 export function SideTabs<Id extends string>({
   label,
@@ -14,7 +15,7 @@ export function SideTabs<Id extends string>({
   children,
 }: {
   label: string;
-  tabs: readonly { id: Id; label: string }[];
+  tabs: readonly { id: Id; label: string; panelId?: string }[];
   selected: Id;
   onSelect: (id: Id) => void;
   children: ReactNode;
@@ -29,7 +30,15 @@ export function SideTabs<Id extends string>({
     >
       <TabsList className="side-tabs-list" aria-label={label}>
         {tabs.map((tab) => (
-          <TabsTab key={tab.id} value={tab.id}>
+          <TabsTab
+            key={tab.id}
+            value={tab.id}
+            render={
+              tab.panelId ? (
+                <button type="button" aria-controls={tab.panelId} />
+              ) : undefined
+            }
+          >
             {/* In an element of our own, so `Activity · 103` is read out
                 as words (src/jsx/spoken.ts). */}
             <span>{tab.label}</span>

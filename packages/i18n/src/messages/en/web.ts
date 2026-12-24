@@ -146,6 +146,21 @@ export const web = {
   "web.purchases.loadFailed": "Couldn’t load purchases",
   "web.purchases.moreFailed": "Couldn’t load more purchases.",
   "web.purchases.recordFailed": "This purchase didn’t load.",
+  "web.purchases.ordered": "Ordered",
+  "web.purchases.amount": "Amount",
+  "web.purchases.madeFor": "What it is for",
+  "web.purchases.enterDelivery": "Enter the units that arrived.",
+  "web.purchases.leftOver": "Held and still due",
+  "web.purchases.rejectReason": "Write a reason to reject.",
+  "web.purchases.closeReason": "Write a reason to close units.",
+  "web.purchases.dateFailed": "The date didn’t save. Try again.",
+  "web.purchases.optionsFailed":
+    "The parts, vendors or prices didn’t load. Try again.",
+  "web.purchases.binsFailed": "The storerooms didn’t load. Try again.",
+  "web.purchases.draftIncomplete":
+    "Choose a part, where it goes, a vendor and the units first.",
+  "web.purchases.changeFailed":
+    "This change didn’t go through. Check what you entered and try again.",
   "web.documents-copy.words.partFile": "Part · {name} · {file}",
   "web.comments.photo": "Comment photo",
   "web.comments.uploading": "Uploading",
@@ -473,8 +488,14 @@ export const web = {
     "{name}: Hum didn’t save your choice on {agent}’s proposal. If it’s still waiting, try again.",
   "web.agent-proposals-copy.proposalsCopy.lateGone":
     "{name}: {agent}’s proposal isn’t here any more, so nothing was saved.",
-  "web.agent-proposals-copy.proposalsCopy.notUndone":
-    "Hum couldn’t undo your choice. The proposal has changed since, or isn’t here any more.",
+  "web.agent-proposals-copy.proposalsCopy.lateUnsure":
+    "{name}: The connection dropped, so Hum can’t tell if your choice on {agent}’s proposal was saved. Check the proposal.",
+  "web.agent-proposals-copy.proposalsCopy.undoRefused":
+    "{name}: Hum couldn’t undo your choice on {agent}’s proposal. It has changed since, or isn’t here any more.",
+  "web.agent-proposals-copy.proposalsCopy.undoTooLate":
+    "{name}: It was too late to undo your choice on {agent}’s proposal.",
+  "web.agent-proposals-copy.proposalsCopy.undoUnsure":
+    "{name}: Hum can’t tell if your choice on {agent}’s proposal was undone. Check the proposal.",
   "web.agent-proposals-copy.proposalsCopy.keepProposal": "Keep proposal",
   "web.agent-proposals-copy.proposalsCopy.rejectProposal": "Reject proposal",
   "web.agent-proposals-copy.proposalsCopy.emptyTitle": "Nothing to review",
@@ -4384,6 +4405,8 @@ export const web = {
   "web.triage-copy.triageCopy.failed": "Hum couldn’t save that. Try again.",
   "web.triage-copy.triageCopy.lateNotSaved":
     "Hum didn’t save your choice on the {place} request. If it’s still waiting, try again.",
+  "web.triage-copy.triageCopy.lateUnsure":
+    "The connection dropped, so Hum can’t tell if your choice on the {place} request was saved. Check the request.",
   "web.triage-copy.triageCopy.lateGone":
     "The {place} request isn’t at this site any more, so your choice wasn’t saved.",
   "web.triage-copy.triageCopy.lateRoleChanged":
