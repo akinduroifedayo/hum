@@ -6168,12 +6168,10 @@ export const web = {
   },
   "web.mailService.offline":
     "No connection. Mail settings need a connection to save or test. What you type stays.",
-  "web.mailService.loadFailedPill": "Load failed",
   "web.mailService.loadFailedTitle": "Couldn’t load mail service",
   "web.mailService.loadFailedBody":
     "Hum couldn’t reach the server. Nothing was changed.",
   "web.mailService.offlineLoadBody": "Connect to Hum to load mail service.",
-  "web.mailService.tryAgain": "Try again",
   "web.mailService.refusedTitle": "Your role changed",
   "web.mailService.refusedBody":
     "You no longer manage the mail service at {site}. Ask an Admin there if you need access.",

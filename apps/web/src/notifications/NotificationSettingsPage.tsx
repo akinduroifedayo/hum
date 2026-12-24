@@ -19,13 +19,21 @@ import {
 } from "@hum/session";
 import { iconSize } from "@hum/tokens";
 import { useEffect, useRef, useState } from "react";
+import { TimeField } from "@/time-field.tsx";
 import { AiSwitch } from "../ai/AiSettingsPage.tsx";
 import { createCaller, humFetch } from "../api-call.ts";
+import { SettingsFoot } from "../settings/SettingsFoot.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { RecordSearch } from "../shell/RecordSearch.tsx";
 import { SectionMenu } from "../shell/SectionMenu.tsx";
-import { OfflineNote, SkeletonLines, TryAgain } from "../shell/States.tsx";
+import {
+  LoadFailed,
+  OfflineNote,
+  SkeletonLines,
+  TryAgain,
+} from "../shell/States.tsx";
 import { copy } from "../shell-model.ts";
+import { statesCopy } from "../states-copy.ts";
 import { PushModeSection } from "./PushModeSection.tsx";
 
 const call = createCaller(humFetch, parseNotificationSettingsError);
@@ -70,7 +78,6 @@ export function NotificationSettingsPage({
   const [editor, setEditor] = useState<Editor | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
   const [query, setQuery] = useState("");
   const dirty =
     editor?.mode === "mine"
@@ -82,7 +89,9 @@ export function NotificationSettingsPage({
         );
   const [reload, setReload] = useState(0);
   const activeSave = useRef<AbortController | null>(null);
-  const error = useRef<HTMLDivElement>(null);
+  const error = useRef<HTMLParagraphElement>(null);
+  const quietFrom = useRef<HTMLInputElement>(null);
+  const quietTo = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (problem) error.current?.scrollIntoView({ block: "nearest" });
   }, [problem]);
@@ -111,7 +120,6 @@ export function NotificationSettingsPage({
     const init = { method: "GET", signal: request.signal } as const;
     setProblem(null);
     setEditor(null);
-    setSaved(false);
     void (async () => {
       const result =
         mode === "mine"
@@ -183,21 +191,40 @@ export function NotificationSettingsPage({
 
   const edit = (next: Editor) => {
     setEditor(next);
-    setSaved(false);
     setProblem(null);
   };
-  const disabled =
-    !online || saving || problem === "changed" || problem === "noAccess";
+  const reloadAll = () => {
+    setEditor(null);
+    setReload((value) => value + 1);
+  };
+  /** Puts back what Hum has. A page that changed elsewhere is read again. */
+  const discard = () => {
+    if (!editor) return;
+    if (problem === "changed") reloadAll();
+    else
+      edit(
+        editor.mode === "mine"
+          ? { ...editor, draft: myNotificationDraft(editor.view) }
+          : { ...editor, draft: editor.view.events },
+      );
+  };
+  const disabled = saving || problem === "changed" || problem === "noAccess";
   const quiet = editor?.mode === "mine" ? editor.draft.quiet : null;
   const invalidHours = quiet !== null && parseQuietHours(quiet) === null;
+  const wrongHours = {
+    from: invalidHours && !quiet.from,
+    to: invalidHours && (!quiet.to || quiet.to === quiet.from),
+  };
 
   const save = async () => {
-    if (!editor || !dirty || disabled || invalidHours || activeSave.current)
+    if (!editor || !dirty || !online || disabled || activeSave.current) return;
+    if (invalidHours) {
+      (wrongHours.from ? quietFrom : quietTo).current?.focus();
       return;
+    }
     const request = new AbortController();
     activeSave.current = request;
     setProblem(null);
-    setSaved(false);
     setSaving(true);
     const result =
       editor.mode === "mine"
@@ -263,7 +290,7 @@ export function NotificationSettingsPage({
         ? { mode: "mine", view, draft: myNotificationDraft(view) }
         : { mode: "site", view, draft: view.events },
     );
-    setSaved(true);
+    onNotice?.(words.saved);
   };
 
   const events =
@@ -287,8 +314,25 @@ export function NotificationSettingsPage({
     editor?.view.mail ?? false,
     pushMode,
   );
+  const switchRow = (
+    label: string,
+    checked: boolean,
+    onChange: (on: boolean) => void,
+  ) => (
+    <div className="ai-row ai-switch-row">
+      <span className="ai-row-text ai-row-label">{label}</span>
+      <div className="ai-lane">
+        <AiSwitch
+          label={label}
+          checked={checked}
+          disabled={disabled}
+          onChange={onChange}
+        />
+      </div>
+    </div>
+  );
   return (
-    <main className="notif-page">
+    <main className="notif-page notif-settings-page">
       {mode === "site" ? (
         <header className="sheet-head notif-settings-head">
           <ol className="sheet-crumbs is-chevron at-crumbs">
@@ -302,238 +346,252 @@ export function NotificationSettingsPage({
           <SectionMenu scope=".notif-page" headings=".notif-settings h2" />
         </header>
       ) : null}
-      <div
-        className={
-          mode === "site"
-            ? "notif-settings notif-settings-body"
-            : "notif-page-column notif-settings notif-settings-personal"
-        }
-      >
-        {mode === "mine" ? (
-          <button
-            type="button"
-            className="notif-text-btn notif-back"
-            onClick={onBack}
-          >
-            <Icon id="chevron-right" size={iconSize.compact} />
-            {words.back}
-          </button>
-        ) : null}
-        <h1
-          ref={heading}
-          tabIndex={-1}
-          className={mode === "site" ? "hum-type-title-page" : undefined}
+      <div className="notif-settings-scroll">
+        <div
+          className={
+            mode === "site"
+              ? "notif-settings notif-settings-body"
+              : "notif-page-column notif-settings notif-settings-personal"
+          }
         >
-          {words.title}
-        </h1>
-        {mode === "site" ? (
-          <section>
-            <h2>{words.siteDefaults}</h2>
-            <p>{siteName}</p>
-            <p>{words.defaultsHelp}</p>
-          </section>
-        ) : null}
-        {mode === "site" ? (
-          <div className="notif-settings-side">
-            <PushModeSection
-              online={online}
-              onNotice={onNotice}
-              onSessionChanged={onSessionChanged}
-            />
-            {onOpenDeliveryLog ? (
-              <section className="notif-delivery-log">
-                <h2>{t("web.deliveryLog.title")}</h2>
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--secondary"
-                  onClick={() => onOpenDeliveryLog(editor?.view.mail ?? false)}
-                >
-                  {t("web.deliveryLog.openLog")}
-                </button>
-              </section>
-            ) : null}
-          </div>
-        ) : null}
-        {!online ? <OfflineNote body={words.offline} /> : null}
-        {online && !editor && !problem ? (
-          <SkeletonLines label={words.loadingLabel} />
-        ) : null}
-        {problem && !(problem === "load" && !online) ? (
-          <div role="alert" ref={error}>
-            <p>
-              {
-                {
-                  load: words.loadFailed,
-                  save: words.saveFailed,
-                  changed: words.changed,
-                  noAccess: words.noAccess,
-                  badTimeZone: words.badTimeZone,
-                }[problem]
-              }
+          {mode === "mine" ? (
+            <button
+              type="button"
+              className="notif-text-btn notif-back"
+              onClick={onBack}
+            >
+              <Icon id="chevron-right" size={iconSize.compact} />
+              {words.back}
+            </button>
+          ) : null}
+          <h1
+            ref={heading}
+            tabIndex={-1}
+            className={mode === "site" ? "hum-type-title-page" : undefined}
+          >
+            {words.title}
+          </h1>
+          {!online ? <OfflineNote body={words.offline} /> : null}
+          {problem === "noAccess" ? (
+            <p role="alert" ref={error}>
+              {words.noAccess}
             </p>
-            {online && (problem === "load" || problem === "changed") ? (
-              <TryAgain
-                onClick={() => {
-                  setEditor(null);
-                  setReload((value) => value + 1);
-                }}
-                label={problem === "changed" ? words.reload : words.retry}
-              />
-            ) : null}
-          </div>
-        ) : null}
-        {editor ? (
-          <>
-            <div className="notif-settings-editor">
-              <div className="notif-settings-channels">
-                {pushMode === "off" ? (
-                  <p role="status">{words.pushOff}</p>
-                ) : null}
-                <div className="notif-settings-search">
-                  <RecordSearch
-                    label={words.find}
-                    query={query}
-                    onChange={setQuery}
-                  />
-                  <span role="status">
-                    {matches.length
-                      ? `${matches.length} / ${events.length}`
-                      : words.empty}
-                  </span>
-                </div>
-                <table className="notif-settings-matrix">
-                  <thead>
-                    <tr>
-                      <th scope="col">{words.event}</th>
-                      <th scope="col">{words.inbox}</th>
-                      {channels.map((channel) => (
-                        <th scope="col" key={channel}>
-                          {words[channel]}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {matches.map((event) => {
-                      const label = notificationEventLabel(event.kind);
-                      return (
-                        <tr key={event.kind}>
-                          <th scope="row">
-                            <span>{label}</span>
-                            {editor.mode === "mine" &&
-                              "custom" in event &&
-                              channels.map((channel) => {
-                                if (event.custom?.[channel] === undefined)
-                                  return null;
-                                const follow = words.follow(
-                                  words[channel],
-                                  event.site[channel],
-                                );
-                                return (
-                                  <button
-                                    key={channel}
-                                    type="button"
-                                    className="notif-text-btn notif-follow"
-                                    disabled={disabled}
-                                    aria-label={words.channelFor(follow, label)}
-                                    onClick={() => {
-                                      edit({
-                                        ...editor,
-                                        draft: {
-                                          ...editor.draft,
-                                          choices: followSiteChannel(
-                                            editor.draft.choices,
-                                            event.kind,
-                                            channel,
-                                          ),
-                                        },
-                                      });
-                                      document
-                                        .getElementById(
-                                          `delivery-${event.kind}-${channel}`,
-                                        )
-                                        ?.focus();
-                                    }}
-                                  >
-                                    {follow}
-                                  </button>
-                                );
-                              })}
-                          </th>
-                          <td>
-                            <Icon id="lock" size={iconSize.small} />
-                            <span className="sr-only">{words.inboxLocked}</span>
-                          </td>
-                          {channels.map((channel) => (
-                            <td key={channel}>
-                              <AiSwitch
-                                id={`delivery-${event.kind}-${channel}`}
-                                label={words.channelFor(words[channel], label)}
-                                checked={event[channel]}
-                                disabled={disabled}
-                                onChange={(on) => {
-                                  if (editor.mode === "mine") {
-                                    const choices = editor.draft.choices;
-                                    edit({
-                                      ...editor,
-                                      draft: {
-                                        ...editor.draft,
-                                        choices: {
-                                          ...choices,
-                                          [event.kind]: {
-                                            ...choices[event.kind],
-                                            [channel]: on,
-                                          },
-                                        },
-                                      },
-                                    });
-                                  } else {
-                                    edit({
-                                      ...editor,
-                                      draft: editor.draft.map((row) =>
-                                        row.kind === event.kind
-                                          ? { ...row, [channel]: on }
-                                          : row,
-                                      ),
-                                    });
-                                  }
-                                }}
-                              />
-                            </td>
-                          ))}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-                {!editor.view.mail ? <p>{words.noMail}</p> : null}
-                {editor.mode === "mine" &&
-                Object.keys(editor.draft.choices).length > 0 &&
-                !query ? (
-                  <button
-                    type="button"
-                    className="hum-btn hum-btn--secondary"
-                    disabled={disabled}
-                    onClick={() =>
-                      edit({
-                        ...editor,
-                        draft: { ...editor.draft, choices: {} },
-                      })
-                    }
-                  >
-                    {words.reset}
-                  </button>
+          ) : null}
+          <div className="settings-page is-wide notif-settings-columns">
+            {mode === "site" ? (
+              <div className="notif-settings-side">
+                <PushModeSection
+                  online={online}
+                  onNotice={onNotice}
+                  onSessionChanged={onSessionChanged}
+                />
+                {onOpenDeliveryLog ? (
+                  <section className="form-panel notif-delivery-log">
+                    <div className="ai-row">
+                      <h2 className="ai-row-text ai-row-label">
+                        {t("web.deliveryLog.title")}
+                      </h2>
+                      <div className="ai-lane">
+                        <button
+                          type="button"
+                          className="hum-btn hum-btn--secondary"
+                          onClick={() =>
+                            onOpenDeliveryLog(editor?.view.mail ?? false)
+                          }
+                        >
+                          {t("web.deliveryLog.openLog")}
+                        </button>
+                      </div>
+                    </div>
+                  </section>
                 ) : null}
               </div>
-              {editor.mode === "mine" ? (
-                <section className="notif-settings-hours">
-                  <h2>{words.quietHours}</h2>
-                  <div className="notif-settings-shift">
-                    <h3>{words.offShift}</h3>
+            ) : null}
+            {editor || (online && problem !== "noAccess") ? (
+              <section className="form-panel notif-settings-channels">
+                {mode === "site" ? (
+                  <>
+                    <div className="form-panel-head">
+                      <h2>{words.siteDefaults}</h2>
+                      <p>{siteName}</p>
+                    </div>
+                    <p className="ai-row-detail">{words.defaultsHelp}</p>
+                  </>
+                ) : null}
+                {editor ? (
+                  <>
+                    {pushMode === "off" ? (
+                      <p role="status" className="ai-row-detail">
+                        {words.pushOff}
+                      </p>
+                    ) : null}
+                    <div className="notif-settings-search">
+                      <RecordSearch
+                        label={words.find}
+                        query={query}
+                        onChange={setQuery}
+                      />
+                      <span role="status">
+                        {matches.length
+                          ? `${matches.length} / ${events.length}`
+                          : words.empty}
+                      </span>
+                    </div>
+                    <table className="notif-settings-matrix">
+                      <thead>
+                        <tr>
+                          <th scope="col">{words.event}</th>
+                          <th scope="col">{words.inbox}</th>
+                          {channels.map((channel) => (
+                            <th scope="col" key={channel}>
+                              {words[channel]}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {matches.map((event) => {
+                          const label = notificationEventLabel(event.kind);
+                          return (
+                            <tr key={event.kind}>
+                              <th scope="row">
+                                <span>{label}</span>
+                                {editor.mode === "mine" &&
+                                  "custom" in event &&
+                                  channels.map((channel) => {
+                                    if (event.custom?.[channel] === undefined)
+                                      return null;
+                                    const follow = words.follow(
+                                      words[channel],
+                                      event.site[channel],
+                                    );
+                                    return (
+                                      <button
+                                        key={channel}
+                                        type="button"
+                                        className="notif-text-btn notif-follow"
+                                        disabled={disabled}
+                                        aria-label={words.channelFor(
+                                          follow,
+                                          label,
+                                        )}
+                                        onClick={() => {
+                                          edit({
+                                            ...editor,
+                                            draft: {
+                                              ...editor.draft,
+                                              choices: followSiteChannel(
+                                                editor.draft.choices,
+                                                event.kind,
+                                                channel,
+                                              ),
+                                            },
+                                          });
+                                          document
+                                            .getElementById(
+                                              `delivery-${event.kind}-${channel}`,
+                                            )
+                                            ?.focus();
+                                        }}
+                                      >
+                                        {follow}
+                                      </button>
+                                    );
+                                  })}
+                              </th>
+                              <td>
+                                <Icon id="lock" size={iconSize.small} />
+                                <span className="sr-only">
+                                  {words.inboxLocked}
+                                </span>
+                              </td>
+                              {channels.map((channel) => (
+                                <td key={channel}>
+                                  <AiSwitch
+                                    id={`delivery-${event.kind}-${channel}`}
+                                    label={words.channelFor(
+                                      words[channel],
+                                      label,
+                                    )}
+                                    checked={event[channel]}
+                                    disabled={disabled}
+                                    onChange={(on) => {
+                                      if (editor.mode === "mine") {
+                                        const choices = editor.draft.choices;
+                                        edit({
+                                          ...editor,
+                                          draft: {
+                                            ...editor.draft,
+                                            choices: {
+                                              ...choices,
+                                              [event.kind]: {
+                                                ...choices[event.kind],
+                                                [channel]: on,
+                                              },
+                                            },
+                                          },
+                                        });
+                                      } else {
+                                        edit({
+                                          ...editor,
+                                          draft: editor.draft.map((row) =>
+                                            row.kind === event.kind
+                                              ? { ...row, [channel]: on }
+                                              : row,
+                                          ),
+                                        });
+                                      }
+                                    }}
+                                  />
+                                </td>
+                              ))}
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                    {!editor.view.mail ? (
+                      <p className="ai-row-detail">{words.noMail}</p>
+                    ) : null}
+                    {editor.mode === "mine" &&
+                    Object.keys(editor.draft.choices).length > 0 &&
+                    !query ? (
+                      <button
+                        type="button"
+                        className="hum-btn hum-btn--secondary"
+                        disabled={disabled}
+                        onClick={() =>
+                          edit({
+                            ...editor,
+                            draft: { ...editor.draft, choices: {} },
+                          })
+                        }
+                      >
+                        {words.reset}
+                      </button>
+                    ) : null}
+                  </>
+                ) : problem === "load" ? (
+                  <LoadFailed
+                    title={words.loadFailed}
+                    body={statesCopy.serverBody}
+                    onRetry={reloadAll}
+                  />
+                ) : (
+                  <SkeletonLines label={words.loadingLabel} />
+                )}
+              </section>
+            ) : null}
+            {editor?.mode === "mine" ? (
+              <section className="form-panel notif-settings-hours">
+                <h2>{words.quietHours}</h2>
+                <div className="ai-row">
+                  <div className="ai-row-text">
+                    <h3 className="ai-row-label">{words.offShift}</h3>
                     {editor.view.crews.length === 0 ? (
-                      <p>{words.noCrew}</p>
+                      <p className="ai-row-detail">{words.noCrew}</p>
                     ) : (
-                      <ul>
+                      <ul className="ai-row-detail">
                         {editor.view.crews.map(({ id, name, shift }) => (
                           <li key={id}>
                             {shift
@@ -549,42 +607,45 @@ export function NotificationSettingsPage({
                       </ul>
                     )}
                   </div>
-                  <div className="notif-settings-switch-row">
-                    <span>{words.ownQuiet}</span>
-                    <AiSwitch
-                      label={words.ownQuiet}
-                      checked={quiet !== null}
-                      disabled={disabled}
-                      onChange={(on) =>
-                        edit({
-                          ...editor,
-                          draft: {
-                            ...editor.draft,
-                            quiet: on
-                              ? {
-                                  from: "22:00",
-                                  to: "06:00",
-                                  time_zone:
-                                    Intl.DateTimeFormat().resolvedOptions()
-                                      .timeZone,
-                                }
-                              : null,
-                          },
-                        })
-                      }
-                    />
-                  </div>
-                  {quiet ? (
-                    <>
+                </div>
+                {switchRow(words.ownQuiet, quiet !== null, (on) =>
+                  edit({
+                    ...editor,
+                    draft: {
+                      ...editor.draft,
+                      quiet: on
+                        ? {
+                            from: "22:00",
+                            to: "06:00",
+                            time_zone:
+                              Intl.DateTimeFormat().resolvedOptions().timeZone,
+                          }
+                        : null,
+                    },
+                  }),
+                )}
+                {quiet ? (
+                  <div className="ai-row is-dependent">
+                    <div className="ai-row-text">
                       <div className="notif-settings-range">
                         {(["from", "to"] as const).map((field) => (
-                          <label key={field}>
-                            {words[field]}
-                            <input
-                              className="hum-input"
-                              type="time"
+                          <label key={field} className="hum-field">
+                            <span className="hum-label">{words[field]}</span>
+                            <TimeField
+                              ref={field === "from" ? quietFrom : quietTo}
                               value={quiet[field]}
                               disabled={disabled}
+                              aria-invalid={wrongHours[field] || undefined}
+                              aria-describedby={
+                                wrongHours[field]
+                                  ? "notif-quiet-wrong"
+                                  : undefined
+                              }
+                              isNextDay={
+                                field === "to" &&
+                                !invalidHours &&
+                                quiet.to < quiet.from
+                              }
                               onChange={(e) =>
                                 edit({
                                   ...editor,
@@ -601,55 +662,62 @@ export function NotificationSettingsPage({
                           </label>
                         ))}
                       </div>
-                      <p>{words.timeZone(quiet.time_zone)}</p>
                       {invalidHours ? (
-                        <p role="alert">{words.invalidHours}</p>
+                        <p
+                          id="notif-quiet-wrong"
+                          className="hum-field-error"
+                          role="alert"
+                        >
+                          {words.invalidHours}
+                        </p>
                       ) : null}
-                    </>
-                  ) : null}
-                  <div className="notif-settings-switch-row">
-                    <span>{words.urgent}</span>
-                    <AiSwitch
-                      label={words.urgent}
-                      checked={editor.draft.any_hour_urgent}
-                      disabled={disabled}
-                      onChange={(on) =>
-                        edit({
-                          ...editor,
-                          draft: { ...editor.draft, any_hour_urgent: on },
-                        })
-                      }
-                    />
+                      <p className="ai-row-detail">
+                        {words.timeZone(quiet.time_zone)}
+                      </p>
+                    </div>
                   </div>
-                  <p role="status">
-                    {notificationQuietLine(editor.view, timeZone)}
-                  </p>
-                </section>
-              ) : null}
-            </div>
-            <div className="notif-settings-actions">
-              <span role="status">
-                {saved
-                  ? words.saved
-                  : dirty && !saving
-                    ? invalidHours
-                      ? words.invalidHours
-                      : words.unsaved
-                    : null}
-              </span>
-              <button
-                type="button"
-                className="hum-btn hum-btn--primary"
-                disabled={disabled || !dirty || invalidHours}
-                aria-busy={saving}
-                onClick={save}
-              >
-                {saving ? words.saving : words.save}
-              </button>
-            </div>
-          </>
-        ) : null}
+                ) : null}
+                {switchRow(words.urgent, editor.draft.any_hour_urgent, (on) =>
+                  edit({
+                    ...editor,
+                    draft: { ...editor.draft, any_hour_urgent: on },
+                  }),
+                )}
+                <p role="status" className="ai-row-detail">
+                  {notificationQuietLine(editor.view, timeZone)}
+                </p>
+              </section>
+            ) : null}
+          </div>
+        </div>
       </div>
+      <SettingsFoot
+        words={words}
+        wide
+        dirty={dirty && problem !== "noAccess"}
+        saving={saving}
+        blocked={
+          problem === "changed"
+            ? words.changed
+            : online
+              ? undefined
+              : statesCopy.noConnection
+        }
+        wrong={invalidHours ? words.invalidHours : undefined}
+        failed={
+          problem === "save"
+            ? words.saveFailed
+            : problem === "badTimeZone"
+              ? words.badTimeZone
+              : undefined
+        }
+        onSave={() => void save()}
+        onDiscard={discard}
+      >
+        {online && problem === "changed" ? (
+          <TryAgain onClick={reloadAll} label={words.reload} />
+        ) : null}
+      </SettingsFoot>
     </main>
   );
 }
