@@ -374,6 +374,78 @@ it("g2. DESIGN.md combined sample: 14,520 hr or 12 Feb 2027, order on 5 Feb; ope
   assert.equal(page.pm.next_due_reading, 15_620);
 });
 
+it("g4. an open combined order is late exactly when completing it now would be, also after an edit to its intervals or its triggers", async () => {
+  const day0 = "2027-08-02";
+  const noMeter = { meter_id: null, meter_interval: null, start_reading: null };
+  const noTime = { interval_days: null, start_on: null, lead_days: null };
+  const cases: [
+    string,
+    Record<string, unknown>,
+    { days: number; day: number; reading: number; late: boolean },
+  ][] = [
+    ["not edited", {}, { days: 10, day: 11, reading: 520, late: false }],
+    ["not edited", {}, { days: 10, day: 12, reading: 520, late: true }],
+    ["not edited", {}, { days: 9, day: 10, reading: 552, late: false }],
+    ["not edited", {}, { days: 10, day: 9, reading: 552, late: true }],
+    // Time governs at 120% of the 10 days it was raised with, not of 100.
+    [
+      "days raised to 100",
+      { interval_days: 100 },
+      { days: 10, day: 12, reading: 520, late: true },
+    ],
+    // Time governs at 111% to 110.4%, and its window is still open.
+    [
+      "days raised to 90",
+      { interval_days: 90 },
+      { days: 9, day: 10, reading: 552, late: false },
+    ],
+    [
+      "meter interval raised",
+      { meter_interval: 5000 },
+      { days: 10, day: 9, reading: 552, late: true },
+    ],
+    // The PM no longer reads the meter, so its last reading stays 460.
+    [
+      "meter trigger removed",
+      noMeter,
+      { days: 10, day: 9, reading: 552, late: false },
+    ],
+    [
+      "meter trigger removed",
+      noMeter,
+      { days: 10, day: 12, reading: 552, late: true },
+    ],
+    [
+      "time trigger removed",
+      noTime,
+      { days: 10, day: 12, reading: 520, late: true },
+    ],
+  ];
+  for (const [n, [name, change, at]] of cases.entries()) {
+    const say = `${name}: ${at.days} days, day ${at.day}, ${at.reading} hr`;
+    setDay(day0);
+    const asset = await makeAsset(`Coolant Pump CP-${n + 1}`);
+    const meter = await makeMeter(asset, 0);
+    const { pm } = await makePm(asset, {
+      mode: "floating",
+      ...meterTrigger(meter, 500, 0),
+      ...timeTrigger(day0, at.days, 2),
+    });
+    setDay(plus(day0, at.days - 2));
+    await read(meter, 460);
+    await sweep();
+    const order = await openOrder(pm.id);
+    assert.equal(order?.late, false, say);
+    if (Object.keys(change).length > 0) await edit(pm.id, change);
+    setDay(plus(day0, at.day));
+    await read(meter, at.reading);
+    assert.equal((await openOrder(pm.id))?.late, at.late, say);
+    await complete(order?.id);
+    const [done] = (await detail(pm.id)).outcomes;
+    assert.equal(done.outcome === "late", at.late, `${say}: ${done.outcome}`);
+  }
+});
+
 it("g3. DESIGN.md never-behind sample: start 13,400 every 500 with 14,280 last confirmed gives next due 14,400, lead 14,350, forecast about 19 Dec", async () => {
   setDay("2026-11-14");
   const asset = await makeAsset("Air Compressor AC-4");
