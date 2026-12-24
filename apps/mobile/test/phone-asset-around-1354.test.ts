@@ -4,10 +4,12 @@ import { humTheme } from "@hum/tokens";
 import { emptyTypes, loadError, typesScreen } from "../src/asset-types/copy.ts";
 import { labelCopy } from "../src/labels/copy.ts";
 import { fabFill } from "../src/shell/fab.ts";
+import { screenMargin } from "../src/shell/layout.ts";
 import { type Part, platforms, styleOf } from "./draw-part.ts";
 import { does, isIn, shows } from "./phone-assets-scene.ts";
 import { placeRecord, tap } from "./phone-record-scene.ts";
 import type { Drawn } from "./render-bar.ts";
+import { frame } from "./yoga-style.ts";
 
 // What stands around an asset on phones (#1354): its label buttons, the choice
 // chips, and the asset types with nothing to list.
@@ -47,12 +49,16 @@ describe("the label buttons (#1354)", () => {
         assert.deepEqual(does(drawn), labels);
         for (const label of labels) tap(drawn, label);
         assert.deepEqual(did, ["scan", "edit", "print"]);
+        const marks: string[] = [];
         for (const button of drawn.parts.filter((p) => p.type === "Press")) {
+          for (const p of drawn.parts.filter(isIn(button)))
+            if (p.type === "Icon") marks.push(String(p.props.name));
           const { borderColor, borderWidth } = styleOf(button);
           assert.equal(borderWidth, 1);
           // The shared outlined button's line, not a card's faint one.
           assert.equal(borderColor, humTheme[scheme].hairlineStrong);
         }
+        assert.deepEqual(marks, ["scan", "pencil", "share"]);
       });
 });
 
@@ -170,6 +176,10 @@ describe("asset types with nothing to list (#1354)", () => {
         loadError.action,
       ]);
       assert.deepEqual(buttons, [loadError.action]);
+      const [box] = named(drawn, "EmptyState");
+      assert.ok(box);
+      const { x, width } = frame(box.node);
+      assert.deepEqual([x, 390 - x - width], [screenMargin, screenMargin]);
       tap(drawn, loadError.action);
       assert.deepEqual(went, [["retry"]]);
     });

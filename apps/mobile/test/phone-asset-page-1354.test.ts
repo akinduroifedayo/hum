@@ -155,6 +155,17 @@ describe("the top of an asset's page (#1354)", () => {
     assert.ok(shows(show()).includes(path.short));
   });
 
+  it("opens the picture, and quiets a retired machine's", () => {
+    const picture = (state: string) =>
+      partOf(
+        head({ asset: asset({ asset_type_id: "t1", state } as never) })(),
+        "AssetPicture",
+      )[0]?.props;
+    assert.equal(picture("in_service")?.openable, true);
+    assert.equal(picture("in_service")?.muted, false);
+    assert.equal(picture("retired")?.muted, true);
+  });
+
   it("keeps the picture for a machine that has one to show", () => {
     const pictures = (props: Record<string, unknown>) =>
       partOf(head(props)(), "AssetPicture").length;
@@ -343,14 +354,18 @@ describe("recording when a machine stopped and ran again (#1354)", () => {
       },
     ]);
     const restart = form("restart");
+    // The box holds minutes; what is sent keeps the seconds.
+    const later = NOW + 27_350;
+    mock.timers.setTime(later);
     tap(restart.show(), now(restart.show()));
     tap(restart.show(), save);
+    mock.timers.setTime(NOW);
     assert.deepEqual(restart.sent, [
       [
         "dt1",
         {
           kind: "downtime_restart",
-          restarted_at: new Date(NOW).toISOString(),
+          restarted_at: new Date(later).toISOString(),
         },
       ],
     ]);
@@ -402,6 +417,111 @@ describe("recording when a machine stopped and ran again (#1354)", () => {
         },
       ],
     ]);
+  });
+});
+
+describe("a machine's stops, on its page and a work order (#1354)", () => {
+  const say = t as (key: string) => string;
+  const words = (key: string) =>
+    say(`mobile.assets.DowntimePanel.AssetDowntimePanel.${key}`);
+  const recordStop = words("label.3");
+  const correct = words("label.4");
+  const open = {
+    id: "dt1",
+    site_id: "s1",
+    asset_id: "a1",
+    work_order_id: "w1",
+    stopped_at: at(18),
+    restarted_at: null,
+    version: 2,
+  };
+  const panel = (props: Record<string, unknown>) =>
+    placeRecord(
+      "assets/DowntimePanel.tsx",
+      "AssetDowntimePanel",
+    )({
+      asset: { id: "a1", name: "Wash tank" },
+      interval: null,
+      timeZone: TZ,
+      orderId: "w1",
+      mayRecord: true,
+      mayCorrect: true,
+      actions: { record: none, change: none },
+      onOpenOrder: none,
+      ...props,
+    });
+
+  it("hears that it hasn't restarted, where a dash is shown", () => {
+    const drawn = panel({ interval: open });
+    const line = drawn.parts.find(
+      (p) => p.type === "HumText" && p.props.accessibilityLabel,
+    );
+    assert.ok(line);
+    assert.match(String(line.props.accessibilityLabel), /not yet/);
+    const shown = shows(drawn).find((said) => said.includes("–"));
+    assert.ok(shown, shows(drawn).join(" | "));
+    assert.doesNotMatch(shown, /not yet/);
+  });
+
+  for (const platform of ["ios", "android"] as const)
+    it(`${platform}: stands in the one card of its work order`, () => {
+      const drawn = placeRecord(
+        "work-orders/WorkOrdersScreen.tsx",
+        "PhoneWorkOrderDowntime",
+        { platform, more: ["assets/DowntimePanel.tsx"] },
+        { mayRecordDowntimeOn: () => true },
+      )({
+        data: {
+          roles: [],
+          personId: "p1",
+          schedule: { crews: [] },
+          timeZone: TZ,
+          may: () => true,
+          downtime: { record: none, change: none },
+        },
+        asset: { id: "a1", name: "Wash tank", downtime: open },
+        order: { id: "w1" },
+        onOpenOrder: none,
+      });
+      assert.ok(does(drawn).includes(words("label.2")));
+      const [card, ...more] = partOf(drawn, "Panel");
+      assert.ok(card);
+      assert.equal(more.length, 0);
+      // The work order's page already keeps the side margin.
+      assert.equal(frame(card.node).x, 0);
+    });
+
+  it("records a stop only on a work order", () => {
+    assert.ok(does(panel({})).includes(recordStop));
+    assert.ok(!does(panel({ orderId: undefined })).includes(recordStop));
+  });
+
+  it("corrects a stop once it has reached the server", () => {
+    assert.ok(does(panel({ interval: open })).includes(correct));
+    const waiting = { ...open, version: 0 };
+    assert.ok(!does(panel({ interval: waiting })).includes(correct));
+  });
+});
+
+describe("a nameplate value to check (#1354)", () => {
+  it("is in the text font, beside its mark", () => {
+    const drawn = placeRecord(
+      "assets/AssetDetails.tsx",
+      "AssetDetails",
+    )({
+      asset: asset({ make: "Halden" }),
+      mark: (field: string) =>
+        field === "make" ? h("View", { testID: "mark" }) : null,
+    });
+    assert.equal(
+      drawn.parts.filter((p) => p.props.testID === "mark").length,
+      1,
+    );
+    const value = drawn.parts.find(
+      (p) => p.type === "HumText" && p.props.children === "Halden",
+    );
+    assert.ok(value);
+    assert.equal(value.props.mono, undefined);
   });
 });
 

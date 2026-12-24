@@ -35,7 +35,7 @@ const cost = {
   direct: none,
   work_orders: 1,
 };
-const ready = (key: string) => ({
+const ready = (key: string, count: number) => ({
   status: "ready",
   key,
   readout: model.costReadout(cost),
@@ -56,22 +56,20 @@ const ready = (key: string) => ({
           work_order: { id: "wo-a", code: "WO-1" },
           amount: "12.50",
           hours_ms: null,
-          lines: [
-            {
-              id: "o1",
-              cost_id: "o1",
-              work_order_id: "wo-a",
-              description: "Grease",
-              amount: "12.50",
-              category: { key: "consumables", name: "Consumables" },
-              receipt_media_id: null,
-              recorded_at: "2026-12-04T15:00:00Z",
-              made_offline: false,
-              added_by: "p2",
-              added_by_name: "Sam Kim",
-              corrections: [],
-            },
-          ],
+          lines: Array.from({ length: count }, (_, i) => ({
+            id: `o${i}`,
+            cost_id: `o${i}`,
+            work_order_id: "wo-a",
+            description: "Grease",
+            amount: "12.50",
+            category: { key: "consumables", name: "Consumables" },
+            receipt_media_id: null,
+            recorded_at: "2026-12-04T15:00:00Z",
+            made_offline: false,
+            added_by: "p2",
+            added_by_name: "Sam Kim",
+            corrections: [],
+          })),
         },
       ],
       lines: 1,
@@ -91,7 +89,7 @@ const said = (d: Drawn) =>
 
 async function draw(
   platform: "ios" | "android",
-  { children = 0, answers = true } = {},
+  { children = 0, answers = true, lines = 1 } = {},
 ) {
   const extra = {
     ...session,
@@ -141,7 +139,7 @@ async function draw(
   };
   const api = {
     readRollup: (_scope: unknown, key: string) =>
-      answers ? Promise.resolve(ready(key)) : new Promise(() => {}),
+      answers ? Promise.resolve(ready(key, lines)) : new Promise(() => {}),
   };
   const show = () =>
     m
@@ -252,6 +250,21 @@ describe("the asset cost roll-up keeps the page's side margin (P1)", () => {
         assert.equal(amount.props.mono, undefined);
         assert.equal(amount.props.tabular, true);
       }
+    });
+
+    it(`writes each line of an entry in the text font: ${platform}`, async () => {
+      const { show, expand } = await draw(platform, { lines: 2 });
+      const entry = expand().parts.filter(
+        (p) => (p.props.state as { expanded?: boolean })?.expanded === false,
+      );
+      assert.equal(entry.length, 1);
+      const before = said(show()).filter((words) => words === "USD 12.50");
+      (entry[0]?.props.onPress as () => void)();
+      const amounts = show().parts.filter(
+        (p) => p.type === "HumText" && textOf(p.props.children) === "USD 12.50",
+      );
+      assert.equal(amounts.length, before.length + 2);
+      for (const amount of amounts) assert.equal(amount.props.mono, undefined);
     });
 
     it(`puts the loading skeleton on it too: ${platform}`, async (t) => {

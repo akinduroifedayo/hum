@@ -1,9 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
+import { buildAssetTree } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import { assetCopy as formWords } from "../src/assets/copy.ts";
-import { type Look, platforms } from "./draw-part.ts";
-import { does, shows } from "./phone-assets-scene.ts";
+import {
+  criticalityCopy,
+  assetCopy as formWords,
+  lifecycleCopy,
+} from "../src/assets/copy.ts";
+import { type Look, type Part, platforms } from "./draw-part.ts";
+import { does, isIn, placeRows, shows } from "./phone-assets-scene.ts";
 import {
   assets,
   button,
@@ -18,7 +23,8 @@ import {
   tap,
   write,
 } from "./phone-record-scene.ts";
-import type { Drawn } from "./render-bar.ts";
+import { type Drawn, h } from "./render-bar.ts";
+import { frame } from "./yoga-style.ts";
 
 // How an asset's sheets behave on phones (#1354): DESIGN.md "Asset and
 // meters" and "Forms and fields › Phones".
@@ -30,24 +36,28 @@ const named = (drawn: Drawn, name: string) =>
   drawn.parts.filter(
     (p) => typeof p.type === "function" && p.type.name === name,
   );
-/** Everything written in the code font. */
-const inCodeFont = (part: unknown): string[] => {
-  if (Array.isArray(part)) return part.flatMap(inCodeFont);
+const codes = (part: unknown): string[] => {
+  if (Array.isArray(part)) return part.flatMap(codes);
   const props = (part as { props?: Record<string, unknown> } | null)?.props;
   if (!props) return [];
   if (props.mono) return [[props.children].flat(9).join("")];
-  return inCodeFont(props.children);
+  return codes(props.children);
 };
+/** What is written in the code font, once each. */
+const inCodeFont = (parts: readonly Part[]) => [
+  ...new Set(parts.flatMap(codes)),
+];
 
 describe("a new asset with something to fix (#1354)", () => {
   /** The form, with the fields' places down it and where it goes. */
-  const form = (look: Look = {}, props: object = {}) => {
+  const form = (look: Look = {}, props: object = {}, over: object = {}) => {
     const went: unknown[] = [];
     const show = placeRecord("assets/AssetForm.tsx", "AssetForm", look, {
       AccessibilityInfo: {
         sendAccessibilityEvent: (node: { name: string }, kind: string) =>
           went.push([node.name, kind]),
       },
+      ...over,
     });
     const sent: unknown[] = [];
     const draw = () => {
@@ -156,6 +166,31 @@ describe("a new asset with something to fix (#1354)", () => {
     assert.equal(Boolean(mono("Serial number")), true);
   });
 
+  it("keeps the photo unless the tick is taken off", async () => {
+    const kept: unknown[] = [];
+    const { draw, sent } = form(
+      {},
+      {
+        offline: true,
+        nameplateReader: {},
+        onSaved: (_id: string, photoWaits: boolean) => kept.push(photoWaits),
+      },
+      { useDocumentsApi: () => ({}) },
+    );
+    write(draw(), "Name *", "Rinse pump");
+    const [plate] = named(draw(), "NameplatePanel");
+    assert.ok(plate, "no way to add a photo");
+    (plate.props.onPhoto as (photo: object) => void)({ uri: "photo" });
+    const tick = () => button(draw(), "Keep this photo on the asset");
+    assert.deepEqual(tick().props.state, { checked: true, disabled: false });
+    assert.equal(tick().props.hint, "Connection needed to keep the photo.");
+    tap(draw(), "Keep this photo on the asset");
+    assert.deepEqual(tick().props.state, { checked: false, disabled: false });
+    tap(draw(), "Add");
+    assert.equal(sent.length, 1);
+    assert.deepEqual(kept, [false]);
+  });
+
   it("says it works with no signal before the first field", () => {
     const drawn = form({}, { offline: true }).draw();
     assert.deepEqual(shows(drawn).slice(1, 3), [
@@ -240,10 +275,7 @@ describe("an asset's choices are rows of one card (#1354)", () => {
         chosen: false,
         onPress: none,
       });
-      assert.deepEqual(
-        [...new Set(drawn.parts.flatMap(inCodeFont))],
-        ["LOC-0004"],
-      );
+      assert.deepEqual(inCodeFont(drawn.parts), ["LOC-0004"]);
       assert.deepEqual(shows(drawn), ["Dock", "LOC-0004 · 1 asset"]);
     });
   }
@@ -275,6 +307,106 @@ describe("an asset's choices are rows of one card (#1354)", () => {
       rows(inside).map((p) => labelOf(p).split(",")[0]),
       ["Wash line", "Bay two"],
     );
+  });
+
+  it("Android: a crumb goes back up, and an asset shows its ID", () => {
+    const draw = sheet(
+      "assets/Lifecycle.tsx",
+      "MoveSheet",
+      { asset: inner },
+      { platform: "android" },
+    );
+    const inside = draw();
+    const holder = button(inside, "Wash tank, AST-0001, Here now");
+    assert.deepEqual(inCodeFont(inside.parts.filter(isIn(holder))), [
+      "AST-0001",
+    ]);
+    tap(inside, "Open Packing hall");
+    assert.deepEqual(
+      rows(draw()).map((p) => labelOf(p).split(",")[0]),
+      ["Wash line", "Bay two"],
+    );
+    tap(draw(), "Open Lakeside Plant");
+    assert.deepEqual(
+      rows(draw()).map((p) => labelOf(p).split(",")[0]),
+      ["Packing hall", "Dock"],
+    );
+  });
+
+  for (const platform of platforms)
+    it(`${platform}: says so when no place is found`, () => {
+      const draw = sheet(
+        "assets/Lifecycle.tsx",
+        "MoveSheet",
+        { asset: { ...tank, location_id: "gone" } },
+        { platform },
+      );
+      assert.ok(!shows(draw()).includes(lifecycleCopy.noPlaces));
+      write(draw(), "Find a location or asset", "zzz");
+      assert.deepEqual(rows(draw()), []);
+      assert.ok(shows(draw()).includes(lifecycleCopy.noPlaces));
+    });
+
+  it("iPhone: a place inside another starts further in", () => {
+    const drawn = sheet("assets/Lifecycle.tsx", "MoveSheet", {})();
+    const start = (label: string) => {
+      const row = button(drawn, label);
+      const mark = drawn.parts.filter(isIn(row)).find((p) => p.type === "Icon");
+      assert.ok(mark, `no icon in ${label}`);
+      return frame(mark.node).x;
+    };
+    assert.equal(
+      start("Wash line") - start("Packing hall"),
+      spacing.lg,
+      "one level in",
+    );
+    assert.equal(start("Dock"), start("Packing hall"));
+  });
+
+  it("retires what is inside only when it is asked to", () => {
+    const sent: unknown[] = [];
+    const draw = sheet("assets/Lifecycle.tsx", "RetireSheet", {
+      send: (command: unknown) => {
+        sent.push(command);
+        return { ok: true, id: "a1" };
+      },
+    });
+    assert.ok(chosen(draw())[0]?.startsWith(lifecycleCopy.moveUp("Wash line")));
+    tap(draw(), lifecycleCopy.retireToo);
+    assert.equal(chosen(draw()).length, 1);
+    assert.ok(chosen(draw())[0]?.startsWith(lifecycleCopy.retireToo));
+    write(draw(), lifecycleCopy.reason, "Replaced");
+    tap(draw(), lifecycleCopy.retireConfirm);
+    assert.deepEqual(sent, [
+      {
+        kind: "retire",
+        reason: "Replaced",
+        children: "retire",
+        child_ids: ["a2"],
+      },
+    ]);
+  });
+
+  it("opens the retired asset that must come back first", () => {
+    const opened: string[] = [];
+    const away = { ...inner, state: "retired" as const };
+    const draw = sheet("assets/Lifecycle.tsx", "RestoreSheet", {
+      asset: away,
+      tree: buildAssetTree(placeRows(), [{ ...tank, state: "retired" }, away]),
+      onOpenParent: (id: string) => opened.push(id),
+    });
+    tap(draw(), lifecycleCopy.openParent("Wash tank"));
+    assert.deepEqual(opened, ["a1"]);
+  });
+
+  it("asks for the four answers in a quiet note", () => {
+    const drawn = sheet("assets/ScoreSheet.tsx", "ScoreSheet", {
+      personName: "Dana Lee",
+    })();
+    const note = named(drawn, "Note").find(
+      (p) => p.props.title === criticalityCopy.unscoredTitle,
+    );
+    assert.equal(note?.props.tone, "neutral");
   });
 
   it("asks what happens to the assets inside before it retires", () => {
@@ -341,4 +473,98 @@ describe("a nameplate photo on phones (#1354)", () => {
       const mark = named(row(true), "ChosenMark")[0];
       assert.equal(mark?.props.many, true);
     });
+});
+
+describe("the main photo's choices (#1354)", () => {
+  const photo = (id: string, over: object = {}) => ({
+    photo: { kind: "work_photo", id },
+    title: "Seal before the change",
+    code: "WO-0012",
+    number: 2,
+    added_at: "2026-12-10T15:00:00.000Z",
+    ...over,
+  });
+  const screen = () => {
+    const asked: unknown[] = [];
+    let finish: (answer: unknown) => void = none;
+    const show = placeRecord(
+      "assets/MainPhotoScreen.tsx",
+      "MainPhotoScreen",
+      { more: ["documents/ui.tsx"] },
+      {
+        samePhoto: (a: { id: string } | null, b: { id: string } | null) =>
+          a?.id === b?.id,
+        usePictureAccess: () => access,
+        useDocumentsApi: () => null,
+        parseAssetPhotos: none,
+        documentStyles: {},
+        apiCaller: () => call,
+        ScreenBar: (p: { leading: unknown }) =>
+          h("View", { children: p.leading }),
+        BarButton: (p: Record<string, unknown>) => h("Press", p),
+      },
+    );
+    const list = {
+      main_photo: { kind: "work_photo", id: "p1" },
+      may_edit: true,
+      photos: [
+        photo("p1"),
+        photo("p2", { title: "Nameplate", code: null, number: 3 }),
+      ],
+    };
+    const call = (_path: string, init: { method: string; body?: unknown }) => {
+      if (init.method === "GET")
+        return Promise.resolve({ kind: "ok", value: list });
+      asked.push(init.body);
+      return new Promise((done) => {
+        finish = done;
+      });
+    };
+    const access = { server: "s", token: "t", online: true, onChanged: none };
+    const said: string[] = [];
+    const draw = () =>
+      show({
+        assetId: "a1",
+        name: "Wash tank",
+        timeZone: "UTC",
+        onClose: none,
+        onSaved: (text: string) => said.push(text),
+      });
+    return { draw, asked, said, finish: (answer: unknown) => finish(answer) };
+  };
+  const settle = () => new Promise((done) => setImmediate(done));
+
+  it("chooses one of them, and holds them still while it saves", async () => {
+    const { draw, asked, said, finish } = screen();
+    draw();
+    await settle();
+    const rows = () => press(draw()).filter((p) => p.props.role === "radio");
+    const states = () => rows().map((p) => p.props.state);
+    assert.deepEqual(states(), [
+      { checked: true, disabled: false },
+      { checked: false, disabled: false },
+    ]);
+    const drawn = draw();
+    const first = button(drawn, labelOf(rows()[0] as Part));
+    assert.deepEqual(inCodeFont(drawn.parts.filter(isIn(first))), ["WO-0012"]);
+    // Nothing new is chosen yet.
+    assert.deepEqual(button(draw(), formWords.useMainPhoto).props.state, {
+      disabled: true,
+      busy: false,
+    });
+    tap(draw(), "Nameplate");
+    assert.deepEqual(states(), [
+      { checked: false, disabled: false },
+      { checked: true, disabled: false },
+    ]);
+    tap(draw(), formWords.useMainPhoto);
+    assert.deepEqual(asked, [{ main_photo: { kind: "work_photo", id: "p2" } }]);
+    assert.deepEqual(states(), [
+      { checked: false, disabled: true },
+      { checked: true, disabled: true },
+    ]);
+    finish({ kind: "ok", value: undefined });
+    await settle();
+    assert.deepEqual(said, [formWords.mainPhotoChosen]);
+  });
 });
