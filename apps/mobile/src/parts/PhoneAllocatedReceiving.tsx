@@ -74,6 +74,7 @@ export function PhoneAllocatedReceiving({
   const [refused, setRefused] = useState(false);
   const abort = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState(false);
   useEffect(() => () => abort.current?.abort(), []);
 
   const lines = order.lines
@@ -190,6 +191,7 @@ export function PhoneAllocatedReceiving({
         await reconcile(payload, controller);
         return;
       }
+      setSending(true);
       const answer = await api.receiveAllocated(
         order.order.site_id,
         order.order.id,
@@ -197,6 +199,7 @@ export function PhoneAllocatedReceiving({
         controller.signal,
       );
       if (controller.signal.aborted) return;
+      setSending(false);
       setRefused(answer.kind === "refused");
       if (answer.kind === "ok") {
         onUnconfirmed(false);
@@ -296,6 +299,7 @@ export function PhoneAllocatedReceiving({
       ];
   const problem = review
     ? submitted &&
+      !sending &&
       (refused ? changeProblem("refused") : receivingCopy.unconfirmed)
     : !plan.quantities
       ? receivingCopy.invalid
