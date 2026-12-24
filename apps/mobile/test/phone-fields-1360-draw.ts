@@ -217,6 +217,8 @@ type Answers = {
   work?: "corrective" | "preventive";
   listsKnown?: boolean;
   online?: boolean;
+  /** What is recorded on the job already. */
+  shown?: Props;
   save?: () => unknown;
   complete?: () => unknown;
 };
@@ -270,7 +272,7 @@ export const sheetProps = (
     closeOut: null,
     workedMs: 3_600_000,
   }),
-  shown: null,
+  shown: answers.shown ?? null,
   sheet: {
     ...session.timeSheet([], [], "2026-12-12T15:00:00Z"),
     worked_ms: 3_600_000,

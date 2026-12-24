@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { platforms } from "./draw-part.ts";
+import { closeOutSheet } from "./phone-fields-1360-draw.ts";
 import { read, states } from "./phone-fields-1360-states.ts";
 import { today } from "./phone-fields-1360-today.ts";
 
@@ -95,3 +96,15 @@ for (const [name, open] of Object.entries(states))
           `${platform} at ${fontScale}`,
         );
   });
+
+test("a note takes nothing away that is recorded already", () => {
+  const screen = closeOutSheet({
+    work: "preventive",
+    shown: { cause: { key: "wear" }, note: "Belt was loose" },
+  });
+  screen.type("Belt was loose again");
+  screen.tap("Complete");
+  assert.deepEqual(screen.did[1], {
+    complete: { note: "Belt was loose again" },
+  });
+});

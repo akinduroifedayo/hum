@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { humTheme } from "@hum/tokens";
 import { type Look, type Part, platforms, styleOf } from "./draw-part.ts";
 import {
+  closeOutSheet,
   inputs,
   type Screen,
   sheetParts,
@@ -102,6 +103,26 @@ describe("one field on every screen", () => {
           readable(style.borderColor, [colors.surface, colors.canvas], 3);
         }
       }
+  });
+
+  it("stands on the page, not in a card", () => {
+    const { surface } = humTheme.light;
+    for (const name of [
+      "typed, nothing yet",
+      "note, nothing yet",
+      "reason, nothing chosen",
+      "follow-up, as Hum heard it",
+      "search, open",
+    ]) {
+      const drawn = state(name).now();
+      for (const input of inputs(drawn)) {
+        const box = boxOf(drawn, input);
+        const card = drawn.parts.find(
+          (p) => has(p, box) && styleOf(p).backgroundColor === surface,
+        );
+        assert.equal(card, undefined, `${name} is in a card`);
+      }
+    }
   });
 
   it("says its name over the box, and aloud", () => {
@@ -211,6 +232,18 @@ describe("what is wrong", () => {
           readable(redlineText, [surface, canvas]);
         });
       }
+  });
+
+  it("leaves the note alone when another field is refused", () => {
+    const screen = closeOutSheet({
+      work: "preventive",
+      complete: () => ({ ok: false, field: "cause", problem: "too_long" }),
+    });
+    screen.tap("Complete");
+    const drawn = screen.now();
+    assert.equal(screen.did.length, 2, JSON.stringify(screen.did));
+    const { borderColor } = styleOf(boxOf(drawn, inputOf(drawn)));
+    assert.equal(borderColor, humTheme.light.controlLine);
   });
 
   it("is said once, where the box isn't the one to change", () => {
