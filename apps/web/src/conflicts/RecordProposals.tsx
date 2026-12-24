@@ -23,12 +23,13 @@ import {
   type ProposalPick,
   refusalOf,
   startUndo,
+  undoLine,
   withDecided,
 } from "../agent-proposals-model.ts";
 import { LoadFailed } from "../shell/States.tsx";
 import type { ToastAction } from "../shell/Toast.tsx";
 import { ProposalBlock } from "./ProposalBlock.tsx";
-import { ProposalUndoToast } from "./ProposalUndoToast.tsx";
+import { UndoToast } from "./UndoToast.tsx";
 import { useProposalUndo } from "./useProposalUndo.ts";
 
 const POLL_MS = 15_000;
@@ -205,7 +206,7 @@ export function RecordProposals({
     setBusy(false);
     if (!result.ok) {
       if (!here.current) {
-        notify(lateLine(view, refusalOf(result.error, decision.kind)));
+        notify(lateLine(view, result.error));
         onCountsChanged?.();
       } else if (result.error.error === "no_connection") say(offlineLine());
       else refused(view, result.error, decision.kind, say);
@@ -227,7 +228,8 @@ export function RecordProposals({
           : undefined,
       );
       changed.current();
-    } else undoing.start(startUndo(view.id, text, Date.now()));
+    } else if (here.current) undoing.start(startUndo(view, text, Date.now()));
+    else notify(text, true);
     return true;
   };
 
@@ -241,11 +243,10 @@ export function RecordProposals({
       put(result.value.proposal);
       onCountsChanged?.();
     } else {
-      const view =
-        load.kind === "loaded"
-          ? load.proposals.find((p) => p.id === u.id)
-          : undefined;
-      if (view) refused(view, result.error, "undo");
+      notify(undoLine(u.view, result.error));
+      reload();
+      changed.current();
+      onCountsChanged?.();
     }
   };
 
@@ -291,7 +292,7 @@ export function RecordProposals({
         />
       ))}
       {undoing.undo ? (
-        <ProposalUndoToast
+        <UndoToast
           text={undoing.undo.text}
           onUndo={() => void undo()}
           onHold={undoing.hold}

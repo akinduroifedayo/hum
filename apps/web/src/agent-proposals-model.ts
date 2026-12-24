@@ -427,7 +427,7 @@ export type Refusal =
   | { kind: "toast"; text: string };
 
 /** What the person asked for when Hum refused. Reject's dialog stays open. */
-export type ProposalAct = "confirm" | "reject" | "undo";
+export type ProposalAct = "confirm" | "reject";
 
 /**
  * The proposal as someone who may no longer decide it sees it. The names it
@@ -441,14 +441,49 @@ export function barredView(view: AgentProposalView): AgentProposalView {
  * What a toast says when a decision is refused after its proposal left the
  * screen: which proposal, unless the refusal already stands on its own.
  */
-export function lateLine(view: AgentProposalView, refusal: Refusal): string {
+export function lateLine(
+  view: AgentProposalView,
+  failure: ProposalFailure,
+): string {
+  const refusal = refusalOf(failure);
   if (refusal.kind === "barred") return refusal.text;
   if ("toast" in refusal && refusal.toast) return refusal.toast;
-  const name = view.record?.code ?? newRecordWord(view.kind);
-  return refusal.kind === "gone"
-    ? copy.lateGone(name, view.agent.name)
-    : copy.lateNotSaved(name, view.agent.name);
+  // Hum may have saved it: only its answer is known to be lost.
+  const say =
+    failure.error === "no_connection"
+      ? copy.lateUnsure
+      : refusal.kind === "gone"
+        ? copy.lateGone
+        : copy.lateNotSaved;
+  return say(recordName(view), view.agent.name);
 }
+
+/**
+ * What a toast says when an Undo didn't go through. Its proposal has left the
+ * list, so the toast names it.
+ */
+export function undoLine(
+  view: AgentProposalView,
+  failure: ProposalFailure,
+): string {
+  const say = () => {
+    switch (failure.error) {
+      case "undo_too_late":
+        return copy.undoTooLate;
+      // It may be waiting again, so this doesn't say the choice was kept.
+      case "undo_unavailable":
+      case "not_found":
+      case "role_refused":
+        return copy.undoRefused;
+      default:
+        return copy.undoUnsure;
+    }
+  };
+  return say()(recordName(view), view.agent.name);
+}
+
+const recordName = (view: AgentProposalView) =>
+  view.record?.code ?? newRecordWord(view.kind);
 
 export function refusalOf(
   failure: ProposalFailure,
@@ -488,16 +523,9 @@ export function refusalOf(
         decided: failure.decided,
       };
     case "role_refused":
-      if (act !== "undo") return { kind: "barred", text: copy.roleRefused };
-      return { kind: "reload", toast: copy.notUndone };
+      return { kind: "barred", text: copy.roleRefused };
     case "not_found":
-      if (act !== "undo") return { kind: "gone", text: copy.gone };
-      return { kind: "reload", toast: copy.notUndone };
-    // It may be waiting again, so this doesn't say the choice was kept.
-    case "undo_unavailable":
-      return { kind: "reload", toast: copy.notUndone };
-    case "undo_too_late":
-      return { kind: "reload", toast: conflictsCopy.tooLateToUndo };
+      return { kind: "gone", text: copy.gone };
     case "person_only":
       return { kind: "toast", text: failure.reason };
     case "work_order_shift_off":
@@ -583,12 +611,19 @@ export function decisionToast(
 /** An Undo this browser shows for a decision it just took. */
 export interface ProposalUndo extends UndoTimer {
   id: string;
+  /** The proposal as it was when the person decided it. */
+  view: AgentProposalView;
   text: string;
 }
 
-export function startUndo(id: string, text: string, now: number): ProposalUndo {
+export function startUndo(
+  view: AgentProposalView,
+  text: string,
+  now: number,
+): ProposalUndo {
   return {
-    id,
+    id: view.id,
+    view,
     text,
     left: UNDO_MS,
     startedAt: now,
