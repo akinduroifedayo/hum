@@ -133,9 +133,17 @@ export function LineChart({
         }}
         foot={(width) =>
           level && !wordsIn(width).level ? (
-            <HumText type="meta" text={strongAxisText} color={levelLook.words}>
-              {level.name}
-            </HumText>
+            <View style={styles.named}>
+              <LineKey color={levelLook.stroke} width={levelLook.width} />
+              <HumText
+                type="meta"
+                text={strongAxisText}
+                color={levelLook.words}
+                style={styles.shrink}
+              >
+                {level.name}
+              </HumText>
+            </View>
           ) : null
         }
       >
@@ -296,4 +304,6 @@ function PlotWords({
 const styles = StyleSheet.create({
   chart: { gap: spacing.sm },
   words: { position: "absolute" },
+  named: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  shrink: { flexShrink: 1 },
 });

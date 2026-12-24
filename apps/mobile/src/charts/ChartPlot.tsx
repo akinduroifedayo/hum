@@ -66,6 +66,13 @@ export function ChartPlot({
   const scaleWidth = Math.max(
     ...ticks.map((tick) => figureWidth(tickText(tick)) * fontScale),
   );
+  const beside = scaleWidth + spacing.sm;
+  // Large names need the room under the scale too.
+  const placed =
+    width > 0
+      ? placeNames(names(width), width, fontScale, large ? beside : 0)
+      : [];
+  const rows = placed.some(({ text }) => text.includes("\n")) ? 2 : 1;
   return (
     <View style={styles.graph}>
       <View
@@ -135,57 +142,54 @@ export function ChartPlot({
           </View>
         </GestureDetector>
         <View
-          style={{ height: line + 2 }}
+          style={{ height: rows * line + 2 }}
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
         >
-          {width > 0
-            ? placeNames(names(width), width, fontScale).map(
-                ({ x, left, width: wide, text, weight, align }) => (
-                  <View
-                    key={x}
-                    style={[
-                      styles.name,
-                      // One too wide for the plot runs on under the scale.
-                      { maxWidth: width + spacing.sm + scaleWidth },
-                      // Counted, not measured, so a name may run a little wider.
-                      align === "flex-start"
-                        ? { left }
-                        : align === "flex-end"
-                          ? { right: width - left - wide }
-                          : {
-                              left: left - spacing.sm,
-                              width: wide + 2 * spacing.sm,
-                              alignItems: align,
-                            },
-                    ]}
-                  >
-                    <View
-                      style={
-                        weight === "chosen" && [
-                          styles.chosen,
-                          { borderColor: colors.dataSeries1 },
-                        ]
-                      }
-                    >
-                      <HumText
-                        type="meta"
-                        text={weight === "plain" ? axisText : strongAxisText}
-                        tabular
-                        lines={{ normal: 1, large: 1 }}
-                        color={
-                          weight === "plain"
-                            ? colors.textSecondary
-                            : colors.textPrimary
-                        }
-                      >
-                        {text}
-                      </HumText>
-                    </View>
-                  </View>
-                ),
-              )
-            : null}
+          {placed.map(({ x, left, width: wide, text, weight, align }) => (
+            <View
+              key={x}
+              style={[
+                styles.name,
+                // One too wide for the plot runs on under the scale.
+                { maxWidth: beside + width },
+                // Counted, not measured, so a name may run a little wider.
+                align === "flex-start"
+                  ? { left }
+                  : align === "flex-end"
+                    ? { right: width - left - wide }
+                    : {
+                        left: left - spacing.sm,
+                        width: wide + 2 * spacing.sm,
+                        alignItems: align,
+                      },
+              ]}
+            >
+              <View
+                style={
+                  weight === "chosen" && [
+                    styles.chosen,
+                    { borderColor: colors.dataSeries1 },
+                  ]
+                }
+              >
+                <HumText
+                  type="meta"
+                  text={weight === "plain" ? axisText : strongAxisText}
+                  tabular
+                  lines={{ normal: 1, large: text.includes("\n") ? 2 : 1 }}
+                  style={styles[align]}
+                  color={
+                    weight === "plain"
+                      ? colors.textSecondary
+                      : colors.textPrimary
+                  }
+                >
+                  {text}
+                </HumText>
+              </View>
+            </View>
+          ))}
         </View>
         {width > 0 ? foot?.(width) : null}
       </View>
@@ -219,20 +223,31 @@ export function ChartLegend({
   );
 }
 
-export function LineKey({ color, dash }: { color: string; dash?: string }) {
+export function LineKey({
+  color,
+  dash,
+  width = 1.75,
+}: {
+  color: string;
+  dash?: string;
+  width?: number;
+}) {
   return (
     <Svg width={20} height={4}>
       <Path
         d="M0 2L20 2"
         stroke={color}
-        strokeWidth={1.75}
+        strokeWidth={width}
         strokeDasharray={dash}
       />
     </Svg>
   );
 }
 
-/** The picked place in words, and a button to each side of it. */
+/**
+ * The picked place in words, and a button to each side of it. Large words get
+ * the card's whole width, under the buttons, which then stay in one place.
+ */
 export function ChartControls({
   earlier,
   later,
@@ -242,11 +257,22 @@ export function ChartControls({
   later: { label: string; onStep: (() => void) | undefined };
   children: ReactNode;
 }) {
-  return (
-    <View style={styles.controls}>
-      <View style={styles.fill}>{children}</View>
+  const { fontScale } = useShell();
+  const steps = (
+    <View style={styles.steps}>
       <ChartStep delta={-1} {...earlier} />
       <ChartStep delta={1} {...later} />
+    </View>
+  );
+  return fontScale >= largeTextScale ? (
+    <View style={styles.stacked}>
+      {steps}
+      {children}
+    </View>
+  ) : (
+    <View style={styles.controls}>
+      <View style={styles.fill}>{children}</View>
+      {steps}
     </View>
   );
 }
@@ -258,8 +284,13 @@ const styles = StyleSheet.create({
   tick: { position: "absolute", right: 0 },
   grid: { position: "absolute", left: 0, top: 0 },
   name: { position: "absolute", top: 0 },
+  "flex-start": { textAlign: "left" },
+  center: { textAlign: "center" },
+  "flex-end": { textAlign: "right" },
   chosen: { borderBottomWidth: 2 },
   legend: { flexDirection: "row", flexWrap: "wrap", gap: spacing.md },
   key: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   controls: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  stacked: { gap: spacing.sm },
+  steps: { flexDirection: "row", justifyContent: "flex-end", gap: spacing.sm },
 });

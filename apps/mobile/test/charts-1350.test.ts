@@ -205,7 +205,7 @@ describe("the phone plot's rules", () => {
           weight: at === 9 ? ("chosen" as const) : ("plain" as const),
         }));
         const kept = placeNames(names, width, scale);
-        assert.equal(kept[0]?.text, "19 December");
+        assert.equal(kept[0]?.text.replace("\n", " "), "19 December");
         for (const [at, one] of kept.entries()) {
           assert.ok(one.left >= 0 && one.left + one.width <= width + 0.01);
           for (const other of kept.slice(at + 1))
@@ -229,6 +229,51 @@ describe("the phone plot's rules", () => {
         [0, 200, "flex-end"],
       );
     }
+  });
+
+  it("breaks an unfinished date in two at large text to keep the first one", () => {
+    // The room in a card on a small iPhone and on the usual one.
+    for (const card of [317, 344])
+      for (const figures of [1, 2])
+        for (const [scale, last] of [
+          [1.6, "23 Dec so far"],
+          [3.571, "23 Dec\nso far"],
+        ] as const) {
+          const before = 8 + 8 * figures * scale;
+          const width = card - before;
+          const placed = (chosen: number) =>
+            placeNames(
+              [
+                ...(chosen === 6
+                  ? []
+                  : [
+                      { at: chosen, text: "19 Dec", weight: "chosen" as const },
+                    ]),
+                { at: 6, text: "23 Dec so far", weight: "strong" as const },
+                { at: 0, text: "17 Dec", weight: "plain" as const },
+              ].map(({ at, ...name }) => ({
+                ...name,
+                x: ((at + 0.5) * width) / 7,
+              })),
+              width,
+              scale,
+              before,
+            );
+          const both = placed(6);
+          assert.deepEqual(
+            both.map(({ text }) => text),
+            [last, "17 Dec"],
+            `${card} ${figures} ${scale}`,
+          );
+          for (const { left, width: wide } of both)
+            assert.ok(left >= -before && left + wide <= width + 0.01);
+          // Its lines stay when another date is picked, so nothing below moves.
+          assert.ok(
+            !placed(1).some(
+              ({ text }) => text.startsWith("23") && text !== last,
+            ),
+          );
+        }
   });
 
   it("keeps the last reading and a limit's name clear of each other", () => {
@@ -332,6 +377,69 @@ describe("the phone plot's rules", () => {
       !touch(level, { x: dot.x - 3, y: dot.y - 3, width: 6, height: 6 }),
     );
   });
+
+  it("moves the last reading's words off a line that crosses beside it", () => {
+    const yOf = heightOf(100, 1);
+    const lineOf = (values: readonly (number | null)[]) =>
+      values.map((value, at) =>
+        value === null
+          ? null
+          : { x: placeOf(at, values.length, 312), y: yOf(value) },
+      );
+    const now = lineOf([100, 100, 80, 67, null, null, 100, 75, 100, 75]);
+    const then = lineOf([67, 75, 100, 60, 100, 75, 100, 50, 80, 100]);
+    const { last } = placeWords({
+      lines: [now, then],
+      grid: [yOf(100), yOf(50), yOf(0)],
+      last: "75% so far",
+      level: null,
+      width: 312,
+      floor: yOf(0),
+      scale: 1,
+    });
+    assert.ok(last);
+    for (const mark of [...alongLine(now), ...alongLine(then)])
+      assert.ok(!touch(last, mark));
+  });
+
+  for (const scale of [2, 3.571])
+    it(`keeps words at ${scale} times the size by their dot and off every line`, () => {
+      const width = 334 - figureWidth("60") * scale - 8;
+      const yOf = heightOf(60, scale);
+      const lineOf = (values: readonly number[]) =>
+        values.map((value, at) => ({
+          x: placeOf(at, values.length, width),
+          y: yOf(value),
+        }));
+      const now = lineOf([48, 46, 44, 45, 41, 43, 40, 42, 38, 36, 37, 33, 31]);
+      const then = lineOf([40, 41, 43, 46, 44, 47, 49, 48, 52, 50, 47, 49, 51]);
+      const place = (limit: number) =>
+        placeWords({
+          lines: [now, then],
+          grid: [yOf(60), yOf(30), yOf(0)],
+          last: "31",
+          level: { y: yOf(limit), name: `Limit ${limit}` },
+          width,
+          floor: yOf(0),
+          scale,
+        });
+      const { last, level } = place(45);
+      assert.ok(last);
+      // The letters stand inside their line, which is mostly empty this large.
+      const letters = {
+        ...last,
+        y: last.y + last.height / 4,
+        height: last.height / 2,
+      };
+      for (const mark of [...alongLine(now), ...alongLine(then)])
+        assert.ok(!touch(letters, mark));
+      assert.ok(!touch(letters, { x: 0, y: yOf(45), width, height: 1 }));
+      const dot = now.at(-1);
+      assert.ok(dot && Math.abs(letters.y - dot.y) < last.height);
+      // Every place on this limit's line is over a reading, so it has none.
+      assert.equal(level, null);
+      assert.ok(place(33).level);
+    });
 });
 
 const days = (count: number) =>
@@ -439,6 +547,13 @@ describe("the phone line chart", () => {
       { fontScale: LARGE },
     );
     assert.equal(wordsOf(drawn).filter((words) => words === name).length, 1);
+    // Beside a piece of its line, as no line runs under the name there.
+    assert.equal(
+      partsOf(drawn, "LineKey").filter(
+        ({ color }) => color === themeForScheme("light").dataLimit,
+      ).length,
+      1,
+    );
   });
 
   it("drops the middle date and tick at the largest text", () => {
@@ -449,6 +564,18 @@ describe("the phone line chart", () => {
     assert.ok(large.includes("10 Dec") && large.includes("0"));
     assert.equal(large.includes("6 Dec"), false);
     assert.equal(large.includes("20"), false);
+  });
+
+  it("puts the picked date under the buttons at the largest text", () => {
+    const order = (fontScale: number) =>
+      show({}, { fontScale }).parts.flatMap(({ type, props }) => {
+        if (typeof type === "function" && type.name === "ChartStep")
+          return ["step"];
+        const words = type === "HumText" ? textOf(props.children) : "";
+        return words.startsWith("10 Dec: ") ? [words] : [];
+      });
+    assert.deepEqual(order(1), ["10 Dec: 33", "step", "step"]);
+    assert.deepEqual(order(LARGE), ["step", "step", "10 Dec: 33"]);
   });
 
   for (const platform of platforms)

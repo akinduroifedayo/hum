@@ -12,6 +12,7 @@ import {
   type PhoneTextStyle,
   phoneSizes,
 } from "@hum/tokens";
+import { largeTextScale } from "../shell/layout.ts";
 
 export const plotHeight = 184;
 /** Room at both ends, so a dot on the edge is drawn whole. */
@@ -86,6 +87,7 @@ export interface AxisName {
   weight: "chosen" | "strong" | "plain";
 }
 
+/** Its text may hold a line break. */
 export interface PlacedName extends AxisName {
   left: number;
   width: number;
@@ -93,34 +95,70 @@ export interface PlacedName extends AxisName {
   align: "flex-start" | "center" | "flex-end";
 }
 
+/** Words on two lines, broken where they need the least room. */
+function onTwoLines(words: string): string[] {
+  const parts = words.split(" ");
+  const breaks = parts.map((_, at) => [
+    parts.slice(0, at + 1).join(" "),
+    parts.slice(at + 1).join(" "),
+  ]);
+  const least = Math.min(...breaks.map(roomForLines));
+  return breaks.find((lines) => roomForLines(lines) === least) ?? [words];
+}
+const roomForLines = (lines: readonly string[]): number =>
+  Math.max(...lines.map(roomFor));
+
+/** Clear space between two names. */
+const APART = 8;
+/** What a space takes less than a letter. */
+const NARROWER = 4;
+/** Large names have no room to spare, so their spaces are counted as spaces. */
+const nameWidth = (words: string, scale: number): number =>
+  scale *
+  (scale >= largeTextScale
+    ? wordsWidth(words) - NARROWER * (words.split(" ").length - 1)
+    : roomFor(words));
+
 /**
  * Names under a plot, the most important first. One that would touch a name
  * already there is left out, so names never overlap and the first always shows.
+ * At large text the longest takes two lines if it leaves no room for another.
  */
 export function placeNames(
   names: readonly AxisName[],
   width: number,
   scale: number,
+  /** Free room to the left of the plot. */
+  before = 0,
 ): PlacedName[] {
+  const rooms = names.map(({ text }) => nameWidth(text, scale));
+  const longest = Math.max(...rooms);
+  const breaks =
+    scale >= largeTextScale &&
+    names.length > 1 &&
+    longest + Math.min(...rooms) + APART > before + width;
   const kept: PlacedName[] = [];
   const box = ({ left, width: wide }: PlacedName): Box => ({
-    x: left - 4,
+    x: left - APART / 2,
     y: 0,
-    width: wide + 8,
+    width: wide + APART,
     height: 1,
   });
-  for (const name of names) {
-    const full = roomFor(name.text) * scale;
-    const wide = Math.min(full, width);
+  for (const [at, name] of names.entries()) {
+    const lines =
+      breaks && rooms[at] === longest ? onTwoLines(name.text) : [name.text];
+    const full = Math.max(...lines.map((line) => nameWidth(line, scale)));
+    const wide = Math.min(full, before + width);
     const middle = name.x - wide / 2;
-    const left = Math.min(Math.max(0, middle), width - wide);
+    const left = Math.min(Math.max(0 - before, middle), width - wide);
     const placed: PlacedName = {
       ...name,
+      text: lines.join("\n").trim(),
       left,
       width: wide,
-      // One too wide for the plot keeps its end in it.
+      // One with too little room keeps its end in the plot.
       align:
-        full > width || middle > left
+        full > wide || middle > left
           ? "flex-end"
           : middle < left
             ? "flex-start"
@@ -164,7 +202,8 @@ const around = ({ x, y }: Point): Box => ({
 
 /**
  * Where the last reading's words and a level's name are clear of the lines and
- * of each other. A name longer than the plot has no place in it.
+ * of each other. A name longer than the plot has no place in it, and nor does
+ * a large one that only fits over a line.
  */
 export function placeWords({
   lines,
@@ -186,10 +225,16 @@ export function placeWords({
   scale: number;
 }): { last: Box | null; level: Box | null } {
   const plot = { x: 0, y: 0, width, height: floor };
-  const height = LINE * scale;
   const gap = 6;
-  const marks = [
-    ...grid.map((y) => ({ x: 0, y: y - 0.5, width, height: 1 })),
+  const large = scale >= largeTextScale;
+  // Large letters leave more of their line empty, which may lie over a mark.
+  const over = 4 * Math.max(0, scale - 1);
+  const inkOf = (under: number) =>
+    LINE * scale - over - under * Math.max(0, scale - 1);
+  const lineOf = (ink: Box | null): Box | null =>
+    ink && { ...ink, y: ink.y - over, height: LINE * scale };
+  const scaleLines = grid.map((y) => ({ x: 0, y: y - 0.5, width, height: 1 }));
+  const readings = [
     ...lines.flatMap(alongLine),
     ...lines.flat().flatMap((dot) => (dot ? [around(dot)] : [])),
   ];
@@ -197,6 +242,8 @@ export function placeWords({
   let spoken: Box | null = null;
   if (last !== null && point) {
     const wide = wordsWidth(last) * scale;
+    // Figures and `so far` have nothing under their line.
+    const height = inkOf(3);
     const x = Math.min(Math.max(0, point.x - wide / 2), width - wide);
     const spot = (left: number, y: number): Box => ({
       x: left,
@@ -204,58 +251,59 @@ export function placeWords({
       width: wide,
       height,
     });
-    spoken = clearSpot(
-      [
-        spot(x, point.y - gap - height),
-        spot(x, point.y + gap),
-        spot(point.x - gap - wide, point.y - height / 2),
-        spot(x, point.y - gap - 2 * height),
-        spot(x, point.y + gap + height),
-      ],
-      plot,
-      [],
-      level
-        ? [
-            ...marks,
-            ...alongLine([
-              { x: 0, y: level.y },
-              { x: width, y: level.y },
-            ]),
-          ]
-        : marks,
-    );
+    const aboveAndBelow = (rows: number) => [
+      spot(x, point.y - gap - (1 + rows) * height),
+      spot(x, point.y + gap + rows * height),
+    ];
+    const beside = [
+      ...aboveAndBelow(0),
+      spot(point.x - gap - wide, point.y - height / 2),
+    ];
+    const drawn = level
+      ? [
+          ...readings,
+          ...alongLine([
+            { x: 0, y: level.y },
+            { x: width, y: level.y },
+          ]),
+        ]
+      : readings;
+    // Large words stay by their dot, even with a line of the scale behind them.
+    const kept = large ? drawn : [...scaleLines, ...drawn];
+    spoken =
+      clearSpot(
+        beside.filter((each) => !kept.some((mark) => touch(each, mark))),
+        plot,
+        [],
+        scaleLines,
+      ) ??
+      clearSpot(
+        [...beside, ...[0.5, 1, 1.5, 2, 2.5, 3].flatMap(aboveAndBelow)],
+        plot,
+        [],
+        [...scaleLines, ...drawn],
+      );
   }
-  if (!level) return { last: spoken, level: null };
+  if (!level) return { last: lineOf(spoken), level: null };
   const wide = wordsWidth(level.name) * scale;
-  return {
-    last: spoken,
-    level: clearSpot(
-      [level.y - height - 2, level.y + 2].flatMap((y) =>
-        ALONG.map((along) => ({
-          x: along * (width - wide),
-          y,
-          width: wide,
-          height,
-        })),
-      ),
-      plot,
-      spoken ? [spoken] : [],
-      marks,
+  const height = inkOf(1);
+  const named = clearSpot(
+    [level.y - height - 2, level.y + 2].flatMap((y) =>
+      ALONG.map((along) => ({
+        x: along * (width - wide),
+        y,
+        width: wide,
+        height,
+      })),
     ),
-  };
-}
-
-/** The least room a column's name needs on two lines. */
-function headWidth(words: string): number {
-  const parts = words.split(" ");
-  return Math.min(
-    ...parts.map((_, at) =>
-      Math.max(
-        roomFor(parts.slice(0, at + 1).join(" ")),
-        roomFor(parts.slice(at + 1).join(" ")),
-      ),
-    ),
+    plot,
+    spoken ? [spoken] : [],
+    [...scaleLines, ...readings],
   );
+  // Small words may brush a line. Large ones would hide it.
+  const hides =
+    large && named !== null && readings.some((mark) => touch(named, mark));
+  return { last: lineOf(spoken), level: hides ? null : lineOf(named) };
 }
 
 /** Even-width figures are wider than letters. */
@@ -276,7 +324,7 @@ export function columnWidths(
     Math.ceil(
       scale *
         Math.max(
-          lines === 1 ? roomFor(name) : headWidth(name),
+          lines === 1 ? roomFor(name) : roomForLines(onTwoLines(name)),
           ...rows.map((cells) => figureWidth(cells[at] ?? "", 14)),
         ),
     ),
