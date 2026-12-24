@@ -134,6 +134,9 @@ export const fieldGap = 6;
 /** A note starts at three lines, grows to eight, then scrolls. */
 export const noteLines = { least: 3, most: 8 } as const;
 
+/** The line round the field in use. */
+export const focusedLine = 2;
+
 /**
  * The box round a field, a choice or a date (DESIGN.md *Forms and fields*,
  * Phones). `picked` is the field the nameplate box points to.
@@ -151,7 +154,7 @@ export function fieldBox(
   return {
     minHeight: look[platform].row,
     borderRadius: radius.action,
-    borderWidth: on ? 2 : 1,
+    borderWidth: on ? focusedLine : 1,
     borderColor: wrong
       ? colors.redlineText
       : on

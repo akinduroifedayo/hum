@@ -79,8 +79,8 @@ export function PmNextDue({
           : noPoint}
         {children}
       </Section>
-      {footer ? <Footnote>{footer}</Footnote> : null}
-      {held ? <Footnote>{held}</Footnote> : null}
+      {footer ? <Footnote align="start">{footer}</Footnote> : null}
+      {held ? <Footnote align="start">{held}</Footnote> : null}
       {check ? (
         <Note
           tone="amber"

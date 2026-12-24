@@ -17,7 +17,7 @@ import {
   pmSavedOrderText,
   type WorkOrder,
 } from "@hum/session";
-import { numberText, readingText } from "../meters/copy.ts";
+import { numberText, readingRangeText, readingText } from "../meters/copy.ts";
 import type { PmDetail } from "./api.ts";
 import { pmCopy } from "./copy.ts";
 import {
@@ -144,13 +144,8 @@ export function versionMeter(
 const openFormat = (unit: string | null, day?: (iso: string) => string) => ({
   ...pointFormat(unit, day),
   dayRange: rangeText,
-  readingRange: (from: number, through: number) => {
-    const range = t("mobile.pms.meter.readingRange", {
-      from: numberText(from),
-      to: numberText(through),
-    });
-    return unit ? t("mobile.meters.numberUnit", { value: range, unit }) : range;
-  },
+  readingRange: (from: number, through: number) =>
+    readingRangeText(from, through, unit),
 });
 
 /** `Open work order` on a meter or combined order: its points, windows and caption. Null on a dated-only order. */

@@ -2490,11 +2490,13 @@ function ProposalTextEditor({
               <PrimaryButton label={words.done} onPress={done} />
               <TextButton
                 label={words.ai.leaveOut}
+                align="stretch"
                 tone="neutral"
                 onPress={() => onSave(null)}
               />
               <TextButton
                 label={words.cancel}
+                align="stretch"
                 tone="neutral"
                 onPress={onCancel}
               />

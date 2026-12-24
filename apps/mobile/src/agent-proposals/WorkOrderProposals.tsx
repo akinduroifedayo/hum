@@ -326,9 +326,9 @@ export function RecordProposals({
   const undoNow = async (view: AgentProposalView) => {
     setUndo(null);
     const answer = await proposals.api.undo(view.id);
+    proposals.undone(view.id);
     if (answer.kind === "ok") {
       replace(answer.value.proposal);
-      proposals.undone(view.id);
     } else {
       say(undoLine(view, answer));
       reload();

@@ -239,7 +239,8 @@ function columnOf(
 ) {
   const left = (bar.left * width) / drawnOver;
   const slot = (bar.slot * width) / drawnOver;
-  const size = Math.max(1, Math.min(slot - Math.max(2, slot * 0.3), 38));
+  // Readings of one day share its room, so the gap shrinks with the slot.
+  const size = Math.max(1, Math.min(slot * 0.7, 38));
   const { height, capped } = usageBarHeight(bar, top, yOf(0) - yOf(top));
   return {
     left,
@@ -273,6 +274,8 @@ function Column({
     top,
     yOf,
   );
+  // An outline stays hollow on the thinnest column.
+  const line = Math.min(1.5, size / 3);
   return (
     <G>
       {picked ? (
@@ -286,13 +289,13 @@ function Column({
       ) : null}
       {bar.flagged ? (
         <Rect
-          x={x + 0.75}
-          y={y + 0.75}
-          width={Math.max(0, size - 1.5)}
-          height={Math.max(0, height - 1.5)}
+          x={x + line / 2}
+          y={y + line / 2}
+          width={size - line}
+          height={Math.max(0, height - line)}
           fill="none"
           stroke={colors.dataLimit}
-          strokeWidth={1.5}
+          strokeWidth={line}
         />
       ) : (
         <Rect

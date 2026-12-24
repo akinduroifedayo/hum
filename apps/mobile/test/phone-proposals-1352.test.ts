@@ -612,7 +612,7 @@ describe("a choice that comes back late", () => {
     assert.equal(left, 0, "the page they are on now stays");
   });
 
-  it("says that an Undo didn't go through, and doesn't put the proposal back", async () => {
+  it("says that an Undo didn't go through, and lets the list say where the proposal stands", async () => {
     const page = preview({
       reject: async () => decided,
       undo: async () => tooLate,
@@ -636,7 +636,7 @@ describe("a choice that comes back late", () => {
     toast.action.onPress();
     await page.settle();
     assert.equal(page.told.at(-1)?.text, undoLine(change(), tooLate));
-    assert.ok(!page.calls.includes("undone"));
+    assert.ok(page.calls.includes("undone"));
   });
 
   const record = (
@@ -697,5 +697,7 @@ describe("a choice that comes back late", () => {
     page.press("Undo");
     await page.settle();
     assert.ok(screen(page.show()).includes(undoLine(change(), tooLate)));
+    // The list was told it was decided, so it hears of the Undo as well.
+    assert.ok(page.calls.includes("undone"));
   });
 });
