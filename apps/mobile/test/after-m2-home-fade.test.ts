@@ -28,13 +28,15 @@ describe("the fade under Android's add button (P9)", () => {
     assert.deepEqual(addFadeOf(at), {
       bottom: barHeight,
       height: 96,
-      listEnd: barHeight + 88,
+      listEnd: 88,
     });
-    assert.equal(addFadeOf(at)?.listEnd, barHeight + 16 + layout.fabSize + 16);
+    assert.equal(addFadeOf(at)?.listEnd, 16 + layout.fabSize + 16);
   });
 
   it("stays off the gesture inset on Home when the bar isn't there", () => {
-    assert.equal(addFadeOf({ ...at, barHeight: 0 })?.bottom, 24);
+    const bare = addFadeOf({ ...at, barHeight: 0 });
+    assert.equal(bare?.bottom, 24);
+    assert.equal(bare?.listEnd, 24 + 88);
   });
 
   it("draws only while the add button shows", () => {
@@ -61,8 +63,39 @@ describe("the fade under Android's add button (P9)", () => {
     );
     assert.match(
       shell,
-      /paddingBottom:\s*addFade\?\.listEnd \?\?\s*messagesBottom - scrollEndInset \+ spacing\["3xl"\]/,
+      /paddingBottom:\s*addFade\?\.listEnd \?\?\s*pageEnd - scrollEndInset \+ spacing\["3xl"\]/,
     );
+  });
+
+  // Android's tab bar is in line below the page, so counting its height again
+  // left an empty band of that height above it (#1351).
+  it("leaves room only for what covers the page's end", () => {
+    const { pageEndOf } = layout;
+    const page = { ...at, floating: 96 };
+    assert.equal(pageEndOf(page), 88);
+    assert.equal(pageEndOf({ ...page, add: false }), 16);
+    assert.equal(pageEndOf({ ...page, barHeight: 0 }), 24 + 88);
+    assert.equal(pageEndOf({ ...page, add: false, barHeight: 0 }), 24 + 16);
+    assert.equal(pageEndOf({ ...page, platform: "ios" }), 96);
+  });
+
+  // Work orders and Stock put their add button in the bar. At large text the
+  // page still stopped 88dp above the tabs for a button that was not there.
+  it("keeps no room for an add button that is in the bar", () => {
+    assert.match(
+      shell,
+      /const floatingAdd = register \|\| stockRoot \? null : add;/,
+    );
+    assert.match(shell, /: floatingAdd\s*\? fabClearance\s*: 0/);
+    assert.match(shell, /\{floatingAdd && !purchaseVisible \? \(/);
+    assert.equal(shell.match(/add: Boolean\(floatingAdd\)/g)?.length, 2);
+    assert.doesNotMatch(shell, /Boolean\(add\)/);
+  });
+
+  // The request list has no margin of its own at large text, so it needs the
+  // whole room or its last row stays under the bar or the button.
+  it("gives the request list the whole room at every text size", () => {
+    assert.match(shell, /bottom: pageEnd,\s*opened: requestOpen/);
   });
 
   // The iPhone fade grows once the floating bar is measured. react-native-svg

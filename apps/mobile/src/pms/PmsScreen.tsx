@@ -24,25 +24,16 @@ import {
   pmSwitchOffer,
   pmTriggerChoice,
   routesByAsset,
-  spokenText,
   type WorkSubType,
 } from "@hum/session";
-import { nativeTextStyle, radius, spacing } from "@hum/tokens";
-import {
-  Fragment,
-  type ReactNode,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { spacing } from "@hum/tokens";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   Animated,
   Keyboard,
   ScrollView,
   StyleSheet,
-  TextInput,
   View,
 } from "react-native";
 import type { AskParts } from "../ask/AskHum";
@@ -64,7 +55,7 @@ import {
   Chip,
   useRecordActivity,
 } from "../audit/ui";
-import { Note, TextButton, useBackground } from "../auth/ui";
+import { Note, SearchField, TextButton, useBackground } from "../auth/ui";
 import { RowPill } from "../locations/LocationRow";
 import { stateTag } from "../locations/view.ts";
 import type { PartsApi } from "../parts/api.ts";
@@ -72,12 +63,13 @@ import { useBack } from "../shell/back-handler.ts";
 import { tabLabels } from "../shell/copy.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
-import { barShowsTitle, touchTarget } from "../shell/layout.ts";
+import { barShowsTitle } from "../shell/layout.ts";
 import type { PmsOpen } from "../shell/pm-trail.ts";
 import { LoadFailedNote } from "../shell/states";
-import { HumText, Press, useShell } from "../shell/ui";
+import { HumText, LargeTitle, Press, useShell } from "../shell/ui";
 import { useDisclosure } from "../shell/useDisclosure";
 import { Banner, BarButton, ScreenBar, Snackbar } from "../sites/ui";
+import { ListRow } from "../work-orders/blocks";
 import type { PmDetail, PmsApi } from "./api.ts";
 import {
   afterSaveWords,
@@ -107,6 +99,7 @@ import { dueLine, intervalText, opensAtText } from "./meter-text.ts";
 import {
   happenedText,
   mayEdit,
+  missedWhileOff,
   nextText,
   openOrderText,
   outcomePill,
@@ -115,6 +108,7 @@ import {
   pausedLine,
   pmEntries,
   refusalText,
+  rowNextText,
   settledSkips,
   skipOffer,
   skipUndoable,
@@ -127,6 +121,7 @@ import {
   workTypeText,
 } from "./model.ts";
 import { PmDueLine } from "./PmDueLine";
+import { LateOpen, PmFact, PmHead, RowNote, usePillInk } from "./PmFacts";
 import { PmForm } from "./PmForm";
 import { PmNextDue } from "./PmNextDue";
 import {
@@ -731,14 +726,7 @@ function PmList({
               }
               note={alsoOn(onRoutes.get(group.asset.id))}
             >
-              {group.items.map((item) => (
-                <ListItem
-                  key={itemKey(item)}
-                  item={item}
-                  byId={byId}
-                  onOpen={onOpen}
-                />
-              ))}
+              {group.items.flatMap((item) => listRows(item, byId, onOpen))}
             </AssetGroup>
           ))}
         </>
@@ -755,7 +743,12 @@ function PmList({
           ios && showNew ? (
             <View style={styles.barEnd}>
               {ask?.trigger(true)}
-              <BarButton label={pmCopy.newPm} align="end" onPress={onNew} />
+              <BarButton
+                label={pmCopy.newPm}
+                link
+                align="end"
+                onPress={onNew}
+              />
             </View>
           ) : (
             ask?.trigger(true)
@@ -777,13 +770,7 @@ function PmList({
       >
         {ios || !barShowsTitle(platform, fontScale) ? (
           <View style={[styles.titleBlock, ios ? null : styles.margin]}>
-            <HumText
-              type="title-page"
-              color={colors.textPrimary}
-              accessibilityRole="header"
-            >
-              {pmCopy.title}
-            </HumText>
+            <LargeTitle kind="record" text={pmCopy.title} />
             {data.held && assetPms + shownRoutes > 0 ? (
               <HumText type="body" color={colors.textSecondary}>
                 {routes.length === 0
@@ -827,11 +814,13 @@ function PmList({
         ) : null}
         {filtering ? (
           <>
-            <SearchField
-              placeholder={routes.length > 0 ? routeCopy.search : pmCopy.search}
-              value={query}
-              onChange={setQuery}
-            />
+            <View style={ios ? null : styles.margin}>
+              <SearchField
+                label={routes.length > 0 ? routeCopy.search : pmCopy.search}
+                value={query}
+                onChangeText={setQuery}
+              />
+            </View>
             <View style={[styles.filterRow, ios ? null : styles.margin]}>
               <Chip
                 label={`${pmCopy.filterLabel}, ${pmCopy.filters[state]}`}
@@ -888,19 +877,15 @@ const kindChoices = (["all", "assets", "routes"] as const).map((value) => ({
 const alsoOn = (count: number | undefined) =>
   count ? routeCopy.alsoOn(count) : undefined;
 
-const itemKey = (item: PmListItem<PmEntry["node"]["pm"]>) =>
-  item.kind === "row" ? item.row.pm.id : `week:${item.week_start}`;
-
-function ListItem({
-  item,
-  byId,
-  onOpen,
-}: {
-  item: PmListItem<PmEntry["node"]["pm"]>;
-  byId: ReadonlyMap<string, PmEntry>;
-  onOpen: (id: string) => void;
-}) {
-  const { colors } = useShell();
+/**
+ * A week's PMs as rows of the asset's card. The week stands over its first
+ * row, so the card draws the lines between rows by itself.
+ */
+function listRows(
+  item: PmListItem<PmEntry["node"]["pm"]>,
+  byId: ReadonlyMap<string, PmEntry>,
+  onOpen: (id: string) => void,
+): ReactNode[] {
   const row = (view: PmEntry["view"]) => (
     <PmRow
       key={view.pm.id}
@@ -909,25 +894,30 @@ function ListItem({
       onPress={() => onOpen(view.pm.id)}
     />
   );
-  if (item.kind === "row") return row(item.row);
+  if (item.kind === "row") return [row(item.row)];
+  return item.rows.map((view, i) =>
+    i === 0 ? (
+      <View key={view.pm.id}>
+        <WeekBand week={item.week_start} />
+        {row(view)}
+      </View>
+    ) : (
+      row(view)
+    ),
+  );
+}
+
+function WeekBand({ week }: { week: string }) {
+  const { colors, type } = useShell();
   return (
-    <View>
-      <HumText
-        type="meta"
-        color={colors.textSecondary}
-        style={[styles.band, styles.strong]}
-      >
-        {weekBandText(item.week_start)}
-      </HumText>
-      {item.rows.map((view, i) => (
-        <Fragment key={view.pm.id}>
-          {i > 0 ? (
-            <View style={[styles.line, { backgroundColor: colors.hairline }]} />
-          ) : null}
-          {row(view)}
-        </Fragment>
-      ))}
-    </View>
+    <HumText
+      type="meta"
+      text={type.rowMeta}
+      color={colors.textSecondary}
+      style={[styles.band, styles.strong]}
+    >
+      {weekBandText(week)}
+    </HumText>
   );
 }
 
@@ -940,17 +930,29 @@ function PmRow({
   entry: PmEntry | undefined;
   onPress: () => void;
 }) {
-  const { colors, platform } = useShell();
-  const ios = platform === "ios";
+  const { colors, type } = useShell();
   const sync = entry?.node.sync ?? "synced";
   const interval = intervalText(view.pm);
   const due = entry ? dueLine(entry.due) : null;
   const state = statePill(view);
   const paused = pausedLine(view);
   const last = view.last ? outcomePill(view.last.outcome) : null;
+  const missed = missedWhileOff(view.next, view.last);
   const pill = sync === "synced" ? null : { ...stateTag(sync), reason: null };
+  const next = rowNextText(view);
+  const dated = view.next.kind === "date";
   return (
-    <Press
+    <ListRow
+      title={view.pm.title}
+      quiet={view.state === "ended"}
+      figure={due?.lead ?? (dated && next ? next : undefined)}
+      under={
+        // The interval is a number with its unit: it wraps, never cut.
+        <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+          {[view.pm.code, interval].filter(Boolean).join(" · ")}
+        </HumText>
+      }
+      state={<RowPill pill={state} />}
       label={[
         view.pm.title,
         view.pm.code,
@@ -963,135 +965,33 @@ function PmRow({
               ...due.lines,
               due.check,
             ]
-          : [nextText(view.next)]),
+          : [next]),
         state.label,
         paused,
         view.open?.code && routeCopy.orderOpen(view.open.code),
-        pmCopy.lastOutcome,
-        last?.label ?? pmCopy.noCyclesYet,
+        ...(missed
+          ? []
+          : [pmCopy.lastOutcome, last?.label ?? pmCopy.noCyclesYet]),
         pill?.label,
       ]
         .filter(Boolean)
         .join(", ")}
       onPress={onPress}
-      style={[styles.row, { minHeight: ios ? 60 : 72, paddingVertical: 16 }]}
     >
-      <View style={[styles.fill, { gap: 6 }]}>
-        <HumText
-          type="body-large"
-          color={colors.textPrimary}
-          lines={{ normal: 2, large: "wrap" }}
-        >
-          <HumText
-            type="body-large"
-            style={styles.strong}
-            color={colors.textPrimary}
-          >
-            {view.pm.title}
-          </HumText>
-        </HumText>
-        <HumText type="body" color={colors.textSecondary}>
-          {[view.pm.code, interval].filter(Boolean).join(" · ")}
-        </HumText>
-        {due && entry ? (
-          <>
-            <PmDueLine view={entry.due} />
-            <View style={styles.pills}>
-              <RowPill pill={state} />
-            </View>
-          </>
-        ) : (
-          <View style={styles.pills}>
-            <HumText type="body" color={colors.textPrimary}>
-              {nextText(view.next)}
-            </HumText>
-            <RowPill pill={state} />
-          </View>
-        )}
-        {paused ? (
-          <HumText type="meta" color={colors.textSecondary}>
-            {paused}
-          </HumText>
-        ) : null}
-        {view.open?.code && (
-          <View style={styles.pills}>
-            <Icon name="work-order" size={14} color={colors.textSecondary} />
-            <HumText type="meta" color={colors.textSecondary}>
-              {routeCopy.orderOpen(view.open.code)}
-            </HumText>
-          </View>
-        )}
-        {last && (
-          <View style={styles.pills}>
-            <HumText type="meta" color={colors.textSecondary}>
-              {pmCopy.lastOutcome}
-            </HumText>
-            <RowPill pill={last} />
-          </View>
-        )}
-        {pill ? <RowPill pill={pill} /> : null}
-      </View>
-      {ios ? (
-        <Icon name="chevron-right" size={14} color={colors.textMuted} />
+      {due && entry ? <PmDueLine view={entry.due} /> : null}
+      {due || dated || !next ? null : <RowNote text={next} />}
+      {paused ? <RowNote text={paused} /> : null}
+      {view.open?.code ? (
+        <RowNote icon="work-order" text={routeCopy.orderOpen(view.open.code)} />
       ) : null}
-    </Press>
-  );
-}
-
-function SearchField({
-  placeholder,
-  value,
-  onChange,
-}: {
-  placeholder: string;
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  const { colors, platform, scheme } = useShell();
-  const ios = platform === "ios";
-  return (
-    <View
-      style={[
-        styles.search,
-        ios ? null : styles.margin,
-        {
-          minHeight: touchTarget[platform].size,
-          borderRadius: ios ? radius.md + 2 : radius.pill,
-          backgroundColor: colors.surface,
-          borderColor:
-            ios && scheme === "light" ? colors.hairline : colors.hairlineStrong,
-        },
-      ]}
-    >
-      <Icon name="search" size={18} color={colors.textMuted} />
-      <TextInput
-        value={value}
-        onChangeText={onChange}
-        placeholder={placeholder}
-        placeholderTextColor={colors.textMuted}
-        selectionColor={colors.focus}
-        accessibilityLabel={spokenText(placeholder)}
-        autoCorrect={false}
-        spellCheck={false}
-        returnKeyType="search"
-        style={[
-          styles.searchInput,
-          {
-            color: colors.textPrimary,
-            fontSize: nativeTextStyle(platform, "body-large").fontSize,
-          },
-        ]}
-      />
-      {value ? (
-        <Press
-          label={pmCopy.clearSearch}
-          onPress={() => onChange("")}
-          style={styles.clear}
-        >
-          <Icon name="close" size={16} color={colors.textMuted} />
-        </Press>
+      {last && !missed ? (
+        <RowNote
+          icon={last.icon}
+          text={`${pmCopy.lastOutcome} · ${last.label}`}
+        />
       ) : null}
-    </View>
+      {pill ? <RowPill pill={pill} /> : null}
+    </ListRow>
   );
 }
 
@@ -1125,7 +1025,7 @@ function PmPage({
   onIntervalApproved: (detail: PmDetail) => void;
   onMessage: (text: string) => void;
 }) {
-  const { colors, platform, fontScale } = useShell();
+  const { platform } = useShell();
   const bottomInset = useBottomInset();
   const background = useBackground();
   const ios = platform === "ios";
@@ -1187,7 +1087,8 @@ function PmPage({
       <Layer covered={pages.length > 0}>
         <ScreenBar
           kind="screen"
-          title={ios ? null : (pm?.code ?? pmCopy.title)}
+          title={pm?.code ?? pmCopy.title}
+          titleIsLabel
           back={{ label: backLabel, onPress: onBack }}
           trailing={ask?.trigger(true)}
         />
@@ -1200,41 +1101,12 @@ function PmPage({
             { paddingBottom: bottomInset + spacing["3xl"] },
           ]}
         >
-          {ios || !barShowsTitle(platform, fontScale) ? (
-            <View style={[styles.titleBlock, ios ? null : styles.margin]}>
-              <HumText
-                type="title-page"
-                color={colors.textPrimary}
-                accessibilityRole="header"
-              >
-                {title}
-              </HumText>
-              {entry ? (
-                <HumText type="body" color={colors.textSecondary}>
-                  {[pm?.code, entry.asset.name, entry.asset.code]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </HumText>
-              ) : null}
-            </View>
-          ) : (
-            <View style={[styles.titleBlock, styles.margin]}>
-              <HumText
-                type="title-section"
-                color={colors.textPrimary}
-                accessibilityRole="header"
-              >
-                {title}
-              </HumText>
-              {entry ? (
-                <HumText type="body" color={colors.textSecondary}>
-                  {[entry.asset.name, entry.asset.code]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </HumText>
-              ) : null}
-            </View>
-          )}
+          <PmHead
+            title={title}
+            code={pm?.code ?? null}
+            pill={entry ? statePill(entry.view) : null}
+            line={entry ? [entry.asset.name, entry.asset.code] : []}
+          />
           {entry ? (
             <PageBody
               data={data}
@@ -1403,21 +1275,36 @@ function PageBody({
     cycleStart: pm.triggers?.meter?.start ?? null,
   });
   const anyOpen = entry.open;
+  const openText = anyOpen
+    ? (openOrderLines(anyOpen, unit) ?? openOrderText(anyOpen))
+    : unit !== null
+      ? opensAtText(entry.due, unit)
+      : null;
+  // Only the server scores the window, so a synced row alone never says it.
+  const served = shown(remote)?.open;
+  const late =
+    served?.late === true &&
+    served.id === anyOpen?.id &&
+    view.state !== "paused";
+  const openValue = anyOpen
+    ? (anyOpen.code ?? pmCopy.openWorkOrder)
+    : pmCopy.noneOpen;
   const openRow = (
-    <InfoRow
+    <PmFact
+      icon="work-order"
       label={pmCopy.openWorkOrder}
-      value={anyOpen ? (anyOpen.code ?? pmCopy.openWorkOrder) : pmCopy.noneOpen}
-      detail={
-        anyOpen
-          ? (openOrderLines(anyOpen, unit) ??
-            openOrderText(anyOpen) ??
-            undefined)
-          : unit !== null
-            ? (opensAtText(entry.due, unit) ?? undefined)
-            : undefined
-      }
+      value={openValue}
+      state={late ? <LateOpen /> : undefined}
+      lines={[openText]}
+      spoken={[
+        pmCopy.openWorkOrder,
+        late ? pmCopy.lateOpen : null,
+        openText,
+        openValue,
+      ]
+        .filter(Boolean)
+        .join(", ")}
       onPress={anyOpen ? () => onOpenWorkOrder(anyOpen.id) : undefined}
-      plain={!anyOpen}
     />
   );
 
@@ -1497,16 +1384,11 @@ function PageBody({
             : null
         }
         noPoint={
-          <InfoRow
+          <PmFact
+            icon="calendar"
             label={pmCopy.nextDue}
             value={nextText(view.next)}
-            spoken={[
-              pmCopy.nextDue,
-              nextText(view.next),
-              statePill(view).label,
-            ].join(", ")}
-            trailing={<RowPill pill={statePill(view)} />}
-            plain
+            spoken={[pmCopy.nextDue, nextText(view.next)].join(", ")}
           />
         }
       >
@@ -1731,34 +1613,30 @@ function LastOutcomeRow({
   detail: readonly PmOutcome[] | undefined;
   unit: string | null;
 }) {
-  const failed = last && lastOutcomeFailed(last, detail, unit);
-  if (failed)
+  const ink = usePillInk(
+    last ? outcomePill(last.outcome) : { label: "", tone: "slate" },
+  );
+  if (!last)
     return (
-      <InfoRow
+      <PmFact
+        icon="history"
         label={pmCopy.lastOutcome}
-        value={failed.title}
-        detail={failed.detail}
-        spoken={[pmCopy.lastOutcome, failed.title, failed.detail].join(", ")}
-        plain
+        value={pmCopy.noCyclesYet}
+        spoken={[pmCopy.lastOutcome, pmCopy.noCyclesYet].join(", ")}
       />
     );
-  const happened = last
-    ? (cycleRowText(last, unit)?.detail ?? happenedText(last))
-    : "";
-  return last ? (
-    <InfoRow
+  const failed = lastOutcomeFailed(last, detail, unit);
+  const value = failed?.title ?? outcomePill(last.outcome).label;
+  const happened =
+    failed?.detail ?? cycleRowText(last, unit)?.detail ?? happenedText(last);
+  return (
+    <PmFact
+      {...ink}
       label={pmCopy.lastOutcome}
-      detail={happened}
-      spoken={[
-        pmCopy.lastOutcome,
-        outcomePill(last.outcome).label,
-        happened,
-      ].join(", ")}
-      trailing={<RowPill pill={outcomePill(last.outcome)} />}
-      plain
+      value={value}
+      lines={[happened]}
+      spoken={[pmCopy.lastOutcome, value, happened].filter(Boolean).join(", ")}
     />
-  ) : (
-    <InfoRow label={pmCopy.lastOutcome} value={pmCopy.noCyclesYet} plain />
   );
 }
 
@@ -1773,13 +1651,12 @@ function SettingRows({ rows }: { rows: readonly SettingRow[] }) {
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
   barEnd: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   centre: { textAlign: "center" },
   strong: { fontWeight: "600" },
   iosBody: { paddingHorizontal: spacing.lg, gap: spacing.lg },
   androidBody: { paddingTop: spacing.sm, gap: spacing.md },
-  titleBlock: { gap: spacing.unit, paddingHorizontal: spacing.unit },
+  titleBlock: { gap: spacing.unit },
   margin: { marginHorizontal: spacing.lg },
   bleed: { marginHorizontal: -spacing.lg },
   pad: { padding: spacing.lg, gap: spacing.unit },
@@ -1788,35 +1665,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     paddingVertical: spacing["2xl"],
   },
-  search: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingLeft: spacing.md,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  searchInput: { flex: 1, minWidth: 0, paddingVertical: spacing.sm },
-  clear: {
-    width: 44,
-    alignSelf: "stretch",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-  },
   band: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
-  line: { height: StyleSheet.hairlineWidth, marginLeft: spacing.lg },
-  pills: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: spacing.sm,
-  },
   filterRow: {
     flexDirection: "row",
     flexWrap: "wrap",

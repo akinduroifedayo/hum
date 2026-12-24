@@ -45,19 +45,15 @@ import {
   radius,
   spacing,
 } from "@hum/tokens";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   Alert,
-  Keyboard,
-  KeyboardAvoidingView,
-  LayoutAnimation,
   Modal,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
   TextInput,
-  useWindowDimensions,
   View,
 } from "react-native";
 import { PrimaryButton, TextButton } from "../auth/ui";
@@ -71,6 +67,7 @@ import {
 } from "../shell/DetentSheet";
 import { useBottomInset, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
+import { KeyboardRoom } from "../shell/keyboard-room";
 import { largeTextScale } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
@@ -83,8 +80,6 @@ import {
   type DraftSource,
   draftValue,
   draftWaitingLine,
-  followKeyboardTop,
-  formSheetKeyboardInset,
   offeredEdits,
   offlineCaptureLine,
   proposalOf,
@@ -1648,7 +1643,7 @@ function PickListScreen({
   };
   return (
     <Layer over={over} onClose={onBack}>
-      <KeyboardAvoidingView behavior="padding" style={styles.fill}>
+      <KeyboardRoom>
         <ScrollView
           contentContainerStyle={[
             styles.content,
@@ -1732,7 +1727,7 @@ function PickListScreen({
             />
           ) : null}
         </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardRoom>
     </Layer>
   );
 }
@@ -1784,7 +1779,7 @@ export function ConfirmForScreen({
   };
   return (
     <Layer over={over} onClose={onCancel}>
-      <KeyboardAvoidingView behavior="padding" style={styles.fill}>
+      <KeyboardRoom>
         <PinnedBarScope
           bar={
             <PinnedActionBar style={styles.footer}>
@@ -1881,7 +1876,7 @@ export function ConfirmForScreen({
             </ScrollView>
           )}
         </PinnedBarScope>
-      </KeyboardAvoidingView>
+      </KeyboardRoom>
     </Layer>
   );
 }
@@ -2497,45 +2492,6 @@ function ProposalEditor({
   );
 }
 
-// Android uses KeyboardAvoidingView. iOS recomputes the inset on each render.
-function useFormSheetKeyboardInset(ios: boolean): number | null {
-  const { height } = useWindowDimensions();
-  const [keyboardTop, setKeyboardTop] = useState<number | null>(null);
-  useLayoutEffect(() => {
-    if (!ios) return;
-    return followKeyboardTop(Keyboard, (top, event) => {
-      // KeyboardAvoidingView's animation, so the bar rides with the keyboard.
-      if (event?.duration) {
-        const duration = Math.max(event.duration, 10);
-        LayoutAnimation.configureNext({
-          duration,
-          update: { duration, type: LayoutAnimation.Types[event.easing] },
-        });
-      }
-      setKeyboardTop(top);
-    });
-  }, [ios]);
-  return ios ? formSheetKeyboardInset(height, keyboardTop) : null;
-}
-
-function KeyboardClear({
-  inset,
-  children,
-}: {
-  inset: number | null;
-  children: ReactNode;
-}) {
-  if (inset === null)
-    return (
-      <KeyboardAvoidingView behavior="padding" style={styles.fill}>
-        {children}
-      </KeyboardAvoidingView>
-    );
-  return (
-    <View style={[styles.fill, { paddingBottom: inset }]}>{children}</View>
-  );
-}
-
 function ProposalTextEditor({
   field,
   initial,
@@ -2555,7 +2511,6 @@ function ProposalTextEditor({
 }) {
   const { colors, platform } = useShell();
   const fieldStyle = useFieldStyle();
-  const keyboardInset = useFormSheetKeyboardInset(platform === "ios");
   const [parts, setParts] = useState<CloseOutDraft>(() => ({
     ...draftOf(null),
     parts: Array.isArray(initial)
@@ -2594,7 +2549,7 @@ function ProposalTextEditor({
   };
   return (
     <Layer over="proposal" onClose={onCancel}>
-      <KeyboardClear inset={keyboardInset}>
+      <KeyboardRoom>
         <PinnedBarScope
           bar={
             <PinnedActionBar style={styles.footer}>
@@ -2659,7 +2614,7 @@ function ProposalTextEditor({
             </ScrollView>
           )}
         </PinnedBarScope>
-      </KeyboardClear>
+      </KeyboardRoom>
     </Layer>
   );
 }

@@ -380,18 +380,18 @@ p.route-none {
 .route-fields > .route-grid > :nth-child(-n + 2) {
   grid-column: span 3;
 }
+@media (pointer: coarse) {
+  .route-builder .hum-btn {
+    min-height: 44px;
+  }
+  .route-builder .co-icon-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
 .route-field {
   display: grid;
-  gap: var(--space-sm);
-}
-.route-days {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-}
-.pm-card .route-days > .hum-input {
-  flex-shrink: 0;
-  width: 72px;
+  gap: 6px;
 }
 .route-preview {
   display: flex;
@@ -516,6 +516,9 @@ p.route-none {
   margin: 0;
   padding: 0 var(--space-lg) var(--space-md);
 }
+.hum-field-error.route-walk-error {
+  padding-inline-start: calc(var(--space-lg) + 20px);
+}
 .route-walk ~ .route-walk-error,
 .route-plate-head + .route-walk-error {
   padding-top: var(--space-md);
@@ -600,10 +603,6 @@ p.route-none {
 }
 
 /* Add assets */
-.route-add-search .hum-input {
-  height: var(--height-input);
-  font-size: inherit;
-}
 .route-picks {
   max-height: min(48vh, 420px);
   overflow: auto;
@@ -717,13 +716,6 @@ p.route-none {
   .route-fields > .route-grid,
   .route-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .route-builder :is(.hum-input, .hum-btn) {
-    min-height: 44px;
-  }
-  .route-builder .co-icon-button {
-    min-width: 44px;
-    min-height: 44px;
   }
   .route-preview-dot {
     display: none;

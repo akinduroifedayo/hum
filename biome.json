@@ -38,6 +38,21 @@
   },
   "linter": {
     "rules": {
+      "a11y": {
+        "noLabelWithoutControl": {
+          "level": "error",
+          "options": {
+            "inputComponents": [
+              "DateField",
+              "DateTimeField",
+              "InputGroupInput",
+              "Select",
+              "TimeField",
+              "UnitInput"
+            ]
+          }
+        }
+      },
       "style": {
         "noRestrictedImports": {
           "level": "error",

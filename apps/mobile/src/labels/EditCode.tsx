@@ -3,12 +3,11 @@ import {
   codeProblem,
   type LabelRecord,
   normaliseCode,
-  spokenText,
 } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { spacing } from "@hum/tokens";
 import { useState } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
-import { PrimaryButton } from "../auth/ui";
+import { StyleSheet, View } from "react-native";
+import { Field, PrimaryButton } from "../auth/ui";
 import { useBack } from "../shell/back-handler.ts";
 import { FullScreenTask, Screen } from "../shell/frame";
 import { screenMargin } from "../shell/layout.ts";
@@ -25,7 +24,7 @@ export function EditCode({
   onClose: () => void;
   onSave: (code: string) => string | null;
 }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   const [draft, setDraft] = useState(record.code ?? "");
   const [error, setError] = useState<string | null>(null);
   useBack(onClose);
@@ -45,11 +44,17 @@ export function EditCode({
           }
         />
         <View style={styles.form}>
-          <HumText type="body" color={colors.textPrimary}>
+          <HumText
+            type="body-large"
+            text={type.rowTitle}
+            color={colors.textPrimary}
+          >
             {record.name}
           </HumText>
-          <TextInput
-            accessibilityLabel={spokenText(words.code)}
+          <Field
+            label={words.code}
+            mono
+            error={error ?? undefined}
             autoCapitalize="characters"
             autoCorrect={false}
             value={draft}
@@ -57,20 +62,7 @@ export function EditCode({
               setDraft(text);
               setError(null);
             }}
-            style={[
-              styles.input,
-              {
-                color: colors.textPrimary,
-                backgroundColor: colors.surface,
-                borderColor: error ? colors.redline : colors.hairline,
-              },
-            ]}
           />
-          {error ? (
-            <HumText type="meta" color={colors.redline}>
-              {error}
-            </HumText>
-          ) : null}
           <PrimaryButton label={words.saveCode} onPress={save} />
         </View>
       </Screen>
@@ -80,11 +72,5 @@ export function EditCode({
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  form: { padding: screenMargin, gap: spacing.md },
-  input: {
-    minHeight: 48,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    padding: spacing.md,
-  },
+  form: { padding: screenMargin, gap: spacing.lg },
 });

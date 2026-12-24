@@ -208,9 +208,7 @@ export function UploadDocumentForm({
           <HumText type="title-section" color={colors.textPrimary}>
             {file.name}
           </HumText>
-          <DocumentMeta type="meta" color={colors.textSecondary}>
-            {fileSizeText(file.size)}
-          </DocumentMeta>
+          <DocumentMeta>{fileSizeText(file.size)}</DocumentMeta>
         </View>
       ) : null}
       <View style={documentStyles.actions}>
@@ -266,9 +264,6 @@ export function UploadDocumentForm({
         <DocumentMeta
           accessibilityRole="progressbar"
           accessibilityValue={{ min: 0, max: 100, now: percent }}
-          type="telemetry"
-          mono
-          color={colors.textSecondary}
         >
           {percent === 0
             ? t("mobile.documents.DocumentForms.UploadDocumentForm")

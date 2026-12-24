@@ -101,11 +101,44 @@ function Lead({ initials }: { initials: string | null }) {
   );
 }
 
+/** A row's third line: icons and words that wrap, no pills. */
+export function ThirdItems({ items }: { items: readonly ThirdItem[] }) {
+  const { type } = useShell();
+  const toneColor = useToneColor();
+  return (
+    <View style={styles.third}>
+      {items.map(({ key, icon, label, tone }) =>
+        icon ? (
+          <StatusLine
+            key={key}
+            size="row"
+            icon={icon}
+            label={label}
+            color={toneColor(tone)}
+          />
+        ) : (
+          <HumText
+            key={key}
+            type="body"
+            text={type.rowMeta}
+            color={toneColor(tone)}
+          >
+            {label}
+          </HumText>
+        ),
+      )}
+    </View>
+  );
+}
+
 export function WorkOrderRow({
   row,
+  inCard = false,
   onPress,
 }: {
   row: WorkRow;
+  /** In a `Panel`, which draws the lines. The title then has two lines. */
+  inCard?: boolean;
   onPress: () => void;
 }) {
   const { colors, type, fontScale } = useShell();
@@ -123,40 +156,65 @@ export function WorkOrderRow({
       color={toneColor(row.state.tone)}
     />
   );
+  const day = row.day.text ? (
+    <HumText
+      type="body"
+      text={type.rowMeta}
+      tabular
+      color={row.day.late ? colors.redlineText : colors.textSecondary}
+      style={[
+        styles.day,
+        row.day.late && styles.strong,
+        // Beside the first of two title lines, whatever the second does.
+        inCard && !large && { lineHeight: type.rowTitle.lineHeight },
+      ]}
+    >
+      {row.day.text}
+    </HumText>
+  ) : null;
   return (
     <Press
       label={row.spoken}
       onPress={onPress}
-      style={styles.row}
+      style={inCard ? styles.cardRow : styles.row}
       pressedStyle={{ backgroundColor: colors.surfaceElevated }}
     >
-      <View style={[styles.inside, { borderBottomColor: colors.hairline }]}>
+      <View
+        style={[
+          styles.inside,
+          !inCard && {
+            borderBottomWidth: 1,
+            borderBottomColor: colors.hairline,
+          },
+        ]}
+      >
         <View style={styles.first}>
           <PriorityBars priority={row.priority} />
-          <View style={[styles.words, large ? styles.stack : styles.titleLine]}>
+          <View
+            style={[
+              styles.words,
+              large ? styles.stack : styles.titleLine,
+              inCard && !large && styles.top,
+            ]}
+          >
+            {inCard && large ? day : null}
             <HumText
               type="body-large"
               text={type.rowTitle}
               color={row.cancelled ? colors.textSecondary : colors.textPrimary}
-              lines={{ normal: 1, large: "wrap" }}
+              lines={{ normal: inCard ? 2 : 1, large: "wrap" }}
               maxScale={wholeWordScale(
                 row.title,
                 type.rowTitle.fontSize,
-                width - screenMargin * 2 - spacing["2xl"],
+                width -
+                  (screenMargin + (inCard ? phoneSizes.panel.padding : 0)) * 2 -
+                  spacing["2xl"],
               )}
               style={large ? undefined : styles.fill}
             >
               {row.title}
             </HumText>
-            <HumText
-              type="body"
-              text={type.rowMeta}
-              tabular
-              color={row.day.late ? colors.redlineText : colors.textSecondary}
-              style={[styles.day, row.day.late && styles.strong]}
-            >
-              {row.day.text}
-            </HumText>
+            {inCard && large ? null : day}
           </View>
         </View>
         <View style={[styles.under, large ? styles.stack : styles.secondLine]}>
@@ -182,27 +240,8 @@ export function WorkOrderRow({
           {large ? null : <Lead initials={row.lead} />}
         </View>
         {row.third.length > 0 ? (
-          <View style={[styles.under, styles.third]}>
-            {row.third.map(({ key, icon, label, tone }) =>
-              icon ? (
-                <StatusLine
-                  key={key}
-                  size="row"
-                  icon={icon}
-                  label={label}
-                  color={toneColor(tone)}
-                />
-              ) : (
-                <HumText
-                  key={key}
-                  type="body"
-                  text={type.rowMeta}
-                  color={toneColor(tone)}
-                >
-                  {label}
-                </HumText>
-              ),
-            )}
+          <View style={styles.under}>
+            <ThirdItems items={row.third} />
           </View>
         ) : null}
         {planned || start ? (
@@ -237,10 +276,8 @@ export function WorkOrderRow({
 const styles = StyleSheet.create({
   // Edge to edge, so the tint is; the line and the words keep the margin.
   row: { marginHorizontal: -screenMargin, paddingHorizontal: screenMargin },
-  inside: {
-    paddingVertical: phoneSizes.row.paddingVertical,
-    borderBottomWidth: 1,
-  },
+  cardRow: { paddingHorizontal: phoneSizes.panel.padding },
+  inside: { paddingVertical: phoneSizes.row.paddingVertical },
   first: { flexDirection: "row", alignItems: "flex-start" },
   // The bars' column: the words of every row start past it.
   lane: { width: spacing["2xl"] },
@@ -251,6 +288,7 @@ const styles = StyleSheet.create({
     alignItems: "baseline",
     gap: spacing.md,
   },
+  top: { alignItems: "flex-start" },
   stack: { flexDirection: "column", gap: spacing.unit },
   fill: { flex: 1 },
   shrink: { flexShrink: 1 },

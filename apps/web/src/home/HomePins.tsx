@@ -58,6 +58,7 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
+import { Select } from "@/select.tsx";
 import { type AskedChart, pinOrigin } from "../ask/ask-model.ts";
 import { createHomePinsApi } from "../home-pins-api.ts";
 import { createHomeWidgetsApi } from "../home-widgets-api.ts";
@@ -643,7 +644,7 @@ function PinTools({
       </label>
       <label className="home-inline">
         <span>{t("web.home.edit.color")}</span>
-        <select
+        <Select
           className="hum-input"
           value={color}
           onChange={(event) => {
@@ -658,12 +659,12 @@ function PinTools({
               {colorText(each)}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       {sections.length > 0 ? (
         <label className="home-inline">
           <span>{t("web.home.edit.section")}</span>
-          <select
+          <Select
             className="hum-input"
             value={place.section_id ?? ""}
             onChange={(event) =>
@@ -681,7 +682,7 @@ function PinTools({
                 {section.heading ?? t("web.home.edit.unnamedSection")}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
       ) : null}
     </fieldset>
@@ -752,7 +753,7 @@ function DesignTools({
     <div className="home-design">
       <label className="home-inline">
         <span>{t("web.home.edit.spacing")}</span>
-        <select
+        <Select
           className="hum-input"
           value={design.spacing}
           onChange={(event) => {
@@ -764,11 +765,11 @@ function DesignTools({
         >
           <option value="standard">{t("web.home.edit.standard")}</option>
           <option value="compact">{t("web.home.edit.compact")}</option>
-        </select>
+        </Select>
       </label>
       <label className="home-inline">
         <span>{t("web.home.edit.density")}</span>
-        <select
+        <Select
           className="hum-input"
           value={design.density}
           onChange={(event) => {
@@ -780,7 +781,7 @@ function DesignTools({
         >
           <option value="standard">{t("web.home.edit.standard")}</option>
           <option value="compact">{t("web.home.edit.compact")}</option>
-        </select>
+        </Select>
       </label>
       <button
         type="button"
@@ -855,7 +856,7 @@ function DesignTools({
             />
             <label className="home-inline">
               <span>{t("web.home.edit.fold")}</span>
-              <select
+              <Select
                 className="hum-input"
                 value={section.fold}
                 onChange={(event) => {
@@ -870,7 +871,7 @@ function DesignTools({
                     {foldText(each)}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
             <button
               type="button"

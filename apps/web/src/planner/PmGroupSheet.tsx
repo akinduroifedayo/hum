@@ -7,7 +7,9 @@ import {
   weekPmSheetLines,
 } from "@hum/session";
 import { type FormEvent, useState } from "react";
+import { flushSync } from "react-dom";
 import { plannerWeekCopy } from "../planner-week-copy.ts";
+import { focusFirstWrong } from "../shell/field-check.ts";
 import { Icon } from "../shell/Icon.tsx";
 import {
   countedOnceText,
@@ -191,8 +193,11 @@ export function MoveBackDialog({
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const missing = reasonError(reason);
-    setProblem(missing);
-    if (missing) return;
+    flushSync(() => setProblem(missing));
+    if (missing) {
+      focusFirstWrong(event.currentTarget as HTMLFormElement);
+      return;
+    }
     setSending(true);
     setFailed(null);
     const why = await onMove(reason.trim());
@@ -214,20 +219,24 @@ export function MoveBackDialog({
           <textarea
             className="hum-input wk-textarea"
             value={reason}
+            readOnly={sending}
             maxLength={500}
             aria-invalid={problem !== null}
-            aria-describedby="pw-back-help"
+            aria-describedby={problem ? "pw-back-error" : "pw-back-help"}
             onChange={(e) => {
               setReason(e.target.value);
               if (e.target.value.trim() !== "") setProblem(null);
             }}
           />
-          <span
-            id="pw-back-help"
-            className={problem ? "hum-field-error" : "hum-type-meta"}
-          >
-            {problem ?? workOrdersCopy.requiresReason}
-          </span>
+          {problem ? (
+            <span id="pw-back-error" className="hum-field-error" role="alert">
+              {problem}
+            </span>
+          ) : (
+            <span id="pw-back-help" className="hum-field-help">
+              {workOrdersCopy.requiresReason}
+            </span>
+          )}
         </label>
         {failed ? (
           <p className="wk-inline-error" role="alert">

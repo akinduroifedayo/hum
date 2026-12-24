@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { humTheme } from "@hum/tokens";
+import { humTheme, phoneType } from "@hum/tokens";
 import {
   fieldWraps,
   formLook,
@@ -18,9 +18,15 @@ describe("auth screen look", () => {
     assert.deepEqual(formLook(false), { opacity: 1, pressable: true });
   });
 
-  it("sets titles bold on iOS and as Material Headline on Android", () => {
-    assert.equal(look.ios.titleWeight, "700");
-    assert.equal(look.android.titleWeight, "400");
+  it("sets a page's title bold on both phones, in the record title's size", () => {
+    const size = { ios: [28, 33, "700"], android: [26, 33, "700"] };
+    for (const platform of ["ios", "android"] as const) {
+      const title = phoneType[platform].recordTitle;
+      assert.deepEqual(
+        [title.fontSize, title.lineHeight, title.fontWeight],
+        size[platform],
+      );
+    }
   });
 
   it("borders a redline note in the signal colour at 24%, as on web", () => {

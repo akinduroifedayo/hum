@@ -13,6 +13,7 @@ import {
   openHomeLayout,
 } from "@hum/session";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { Select } from "@/select.tsx";
 import { createHomeDefaultsApi } from "../home-defaults-api.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { SkeletonLines } from "../shell/States.tsx";
@@ -106,8 +107,8 @@ export function LayoutMenu({
       </summary>
       <div className="home-layouts-panel">
         <label className="home-field">
-          <span>{t("web.home.layouts.show")}</span>
-          <select
+          <span className="hum-label">{t("web.home.layouts.show")}</span>
+          <Select
             className="hum-input"
             value={layoutOption(shown)}
             onChange={(event) => {
@@ -136,12 +137,12 @@ export function LayoutMenu({
                 {t("web.home.layouts.published", { name: each.name })}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         {naming ? (
           <form className="home-actions" onSubmit={submit}>
             <label className="home-field">
-              <span>{t("web.home.layouts.name")}</span>
+              <span className="hum-label">{t("web.home.layouts.name")}</span>
               <input
                 // biome-ignore lint/a11y/noAutofocus: the person just asked to type a name.
                 autoFocus
@@ -149,6 +150,7 @@ export function LayoutMenu({
                 value={name}
                 maxLength={MAX_SAVED_VIEW_NAME}
                 required
+                readOnly={busy}
                 onChange={(event) => setName(event.target.value)}
               />
             </label>
@@ -156,6 +158,7 @@ export function LayoutMenu({
               type="submit"
               className="hum-btn hum-btn--secondary"
               disabled={!online || busy || !name.trim()}
+              aria-busy={busy || undefined}
             >
               {t("web.home.layouts.save")}
             </button>
@@ -490,8 +493,8 @@ export function HomeFilterBar({
           const known = options.some(({ id }) => id === value);
           return (
             <label key={field} className="home-field">
-              <span>{label}</span>
-              <select
+              <span className="hum-label">{label}</span>
+              <Select
                 className="hum-input"
                 value={value}
                 disabled={!online}
@@ -510,7 +513,7 @@ export function HomeFilterBar({
                     {option.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
           );
         })}

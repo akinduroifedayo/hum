@@ -1,76 +1,38 @@
-import { disabledOpacity, radius, spacing } from "@hum/tokens";
+import { disabledOpacity, spacing } from "@hum/tokens";
 import type { ReactNode, Ref } from "react";
 import type { HostInstance } from "react-native";
 import { StyleSheet, View } from "react-native";
-import { buttonLook, filledFieldLook, withAlpha } from "../../primitives.ts";
+import { fieldBox } from "../../auth/look.ts";
+import { buttonLook } from "../../primitives.ts";
 import { Icon } from "../../shell/icons";
 import { touchTarget } from "../../shell/layout.ts";
 import { HumText, Press, useShell } from "../../shell/ui";
+import { Panel, StatusLine } from "../../work-orders/blocks";
 
-// The parts of Hum's draft review (#525): the AI chip and tinted value of
-// #154, the dashed empty field, a row's buttons and its source link.
+// The parts of Hum's draft review (#525): the AI mark, a value and its
+// field, a row's buttons and its source link.
 
-/** `AI` or `AI · 10`: spoken as part of the field's name, never alone. */
-export function AiChip({ label }: { label: string }) {
-  const { colors, platform } = useShell();
+/** `AI` or `AI · 10`. Spoken: a value to confirm has no other word for it. */
+export function AiMark({ label }: { label: string }) {
+  const { colors } = useShell();
   return (
-    <View
-      accessible={false}
-      importantForAccessibility="no-hide-descendants"
-      style={[
-        styles.chip,
-        {
-          minHeight: platform === "ios" ? 18 : 22,
-          backgroundColor: colors.focusBg,
-          borderColor: withAlpha(colors.focus, 0.3),
-        },
-      ]}
-    >
-      {/* A chip is one short code: it keeps one line at every text size. */}
-      <HumText
-        type="meta"
-        mono
-        color={colors.focus}
-        lines={{ normal: 1, large: 1 }}
-      >
-        {label}
-      </HumText>
-    </View>
+    <StatusLine size="row" icon="sparkles" label={label} color={colors.focus} />
   );
 }
 
-/** One field of the draft: an inset card on iPhone, an outlined card on Android. */
-export function DraftCard({
-  tinted = false,
-  children,
-}: {
-  tinted?: boolean;
-  children: ReactNode;
-}) {
-  const { colors, platform, scheme } = useShell();
-  const ios = platform === "ios";
+/** One field of the draft, or one thing Hum says about it, in its own card. */
+export function DraftCard({ children }: { children: ReactNode }) {
   return (
-    <View
-      style={[
-        styles.card,
-        {
-          borderRadius: ios ? radius.lg : radius.md,
-          backgroundColor:
-            ios && scheme === "dark" ? colors.surfaceElevated : colors.surface,
-          borderColor: tinted ? withAlpha(colors.focus, 0.4) : colors.hairline,
-          borderWidth: ios && !tinted ? 0 : 1,
-        },
-      ]}
-    >
-      {children}
-    </View>
+    <Panel>
+      <View style={styles.card}>{children}</View>
+    </Panel>
   );
 }
 
 /**
- * A field's value. `ai` is the tinted field of #154, `struck` a cleared
- * value with no field around it, `empty` the dashed input of `No support
- * found`. With `onPress` the value opens its editor.
+ * A field's value. `struck` is a cleared value with no field around it,
+ * `empty` the field of `No support found`. With `onPress` the value opens
+ * its editor.
  */
 export function DraftValue({
   text,
@@ -79,23 +41,16 @@ export function DraftValue({
   onPress,
 }: {
   text: string;
-  look: "ai" | "plain" | "struck" | "empty";
+  look: "plain" | "struck" | "empty";
   spoken?: string;
   onPress?: () => void;
 }) {
   const { colors, platform } = useShell();
-  const box = look !== "struck";
   const body = (
     <>
       <HumText
         type="body-large"
-        color={
-          look === "empty"
-            ? colors.textMuted
-            : look === "struck"
-              ? colors.textSecondary
-              : colors.textPrimary
-        }
+        color={look === "plain" ? colors.textPrimary : colors.textSecondary}
         style={[styles.fill, look === "struck" && styles.struck]}
       >
         {text}
@@ -107,21 +62,7 @@ export function DraftValue({
   );
   const style = [
     styles.value,
-    box && {
-      minHeight: touchTarget[platform].size,
-      borderRadius: radius.md,
-      borderWidth: 1,
-      paddingHorizontal: spacing.md,
-    },
-    look === "ai" && filledFieldLook(colors),
-    look === "plain" && {
-      backgroundColor: colors.surface,
-      borderColor: colors.controlLine,
-    },
-    look === "empty" && {
-      borderColor: colors.controlLine,
-      borderStyle: "dashed" as const,
-    },
+    look !== "struck" && [fieldBox(colors, platform, {}), styles.field],
   ];
   return onPress ? (
     <Press label={spoken ?? text} onPress={onPress} style={style}>
@@ -173,7 +114,7 @@ export function RowButton({
         styles.button,
         {
           minHeight: touchTarget[platform].size,
-          borderRadius: platform === "ios" ? look.borderRadius : radius.pill,
+          borderRadius: look.borderRadius,
           backgroundColor: look.backgroundColor,
           borderColor: look.borderColor,
           borderWidth: look.borderWidth,
@@ -220,14 +161,8 @@ export function SourceLink({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  chip: {
-    alignSelf: "flex-start",
-    justifyContent: "center",
-    paddingHorizontal: spacing.unit + 2,
-    borderRadius: radius.xs,
-    borderWidth: 1,
-  },
-  card: { padding: spacing.md, gap: spacing.sm },
+  card: { padding: spacing.lg, gap: spacing.sm },
+  field: { paddingHorizontal: spacing.md },
   value: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   struck: { textDecorationLine: "line-through" },
   button: {

@@ -46,6 +46,7 @@ import {
   useState,
 } from "react";
 import { Checkbox } from "@/checkbox.tsx";
+import { DateField } from "@/date-field.tsx";
 import {
   Menu,
   MenuItem,
@@ -61,6 +62,7 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
+import { TimeField } from "@/time-field.tsx";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
 import { critChip } from "../criticality-model.ts";
 import { mediaCopy } from "../media-copy.ts";
@@ -685,7 +687,8 @@ function FormDialog({
               {problems.urgency ? (
                 <p
                   id={`${urgencyName}-error`}
-                  className="hum-field-error at-error"
+                  className="hum-field-error"
+                  role="alert"
                 >
                   {problems.urgency}
                 </p>
@@ -1697,8 +1700,7 @@ function PlanDialog({
               ))
             )}
             {"assignees" in shown && shown.assignees ? (
-              <p className="hum-field-error at-error wo-plan-error">
-                <Icon id="alert" size={14} />
+              <p className="hum-field-error" role="alert">
                 {shown.assignees}
               </p>
             ) : null}
@@ -1749,7 +1751,7 @@ function PlanDialog({
               />
             ) : null}
           </fieldset>
-          <Row label={words.crew} error={shown.crew ?? null} errorIcon>
+          <Row label={words.crew} error={shown.crew ?? null}>
             {(control) => (
               <select
                 {...control}
@@ -1770,16 +1772,11 @@ function PlanDialog({
             )}
           </Row>
           <div className="wo-plan-when">
-            <Row
-              label={words.day}
-              error={"day" in shown ? shown.day : null}
-              errorIcon
-            >
+            <Row label={words.day} error={"day" in shown ? shown.day : null}>
               {(control) => (
-                <input
+                <DateField
                   {...control}
-                  type="date"
-                  className="hum-input at-input wo-mono"
+                  today={context.today}
                   value={plan.scheduled_day ?? ""}
                   disabled={busy}
                   onChange={(e) =>
@@ -1792,7 +1789,6 @@ function PlanDialog({
               label={words.shift}
               help={shiftPatternHelp(plan.scheduled_shift_id, context.shifts)}
               error={shown.shift ?? null}
-              errorIcon
             >
               {(control) => (
                 <select
@@ -1828,13 +1824,10 @@ function PlanDialog({
           <Row
             label={words.startTimeOptional}
             error={"start" in shown ? shown.start : null}
-            errorIcon
           >
             {(control) => (
-              <input
+              <TimeField
                 {...control}
-                type="time"
-                className="hum-input at-input wo-mono"
                 value={plan.scheduled_start_time ?? ""}
                 disabled={busy}
                 onChange={(e) =>

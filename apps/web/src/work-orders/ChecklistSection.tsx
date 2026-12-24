@@ -1065,7 +1065,7 @@ export function StepEditor({
           {checklistStepKinds.map((kind) => (
             <RadioChoice
               key={kind}
-              className={`cl-kind${draft.kind === kind ? " is-selected" : ""}`}
+              className="hum-choice-tile cl-kind"
               value={kind}
             >
               {({ isSelected, isFocusVisible }) => (

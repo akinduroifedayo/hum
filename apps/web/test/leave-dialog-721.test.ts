@@ -74,7 +74,7 @@ describe("below 768px the leave dialog is a bottom sheet (#721)", () => {
   it("anchors a content-height sheet to the bottom with a 14px top radius", () => {
     assert.ok(block, "a max-width: 767px block styles .at-confirm-sheet");
     const sheet = rule(block, ".at-dialog.at-confirm-sheet");
-    assert.match(sheet, /width:\s*100vw/);
+    assert.match(rule(block, ".at-dialog"), /min-width:\s*100vw/);
     assert.match(sheet, /height:\s*auto/);
     assert.match(sheet, /margin:\s*auto 0 0/);
     // A modal dialog is fixed with inset 0, so height: auto would stretch to
@@ -116,9 +116,10 @@ describe("below 768px the leave dialog is a bottom sheet (#721)", () => {
     assert.doesNotMatch(buttons, /order:/, "buttons keep order 0");
   });
 
-  it("comes after the 640px full-screen dialog rule, so it wins there too", () => {
-    const fullScreen = css.indexOf("@media (max-width: 640px)");
-    const sheet = css.indexOf(".at-dialog.at-confirm-sheet");
-    assert.ok(fullScreen > 0 && sheet > fullScreen);
+  it("comes after the full-screen rule for dialogs with fields, so it wins", () => {
+    assert.match(rule(block, ".at-dialog"), /height:\s*100dvh/);
+    const fullScreen = block.indexOf("\n  .at-dialog {");
+    const sheet = block.indexOf(".at-dialog.at-confirm-sheet");
+    assert.ok(fullScreen >= 0 && sheet > fullScreen);
   });
 });

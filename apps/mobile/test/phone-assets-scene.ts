@@ -146,6 +146,7 @@ const phone = {
   Linking: { openSettings: press },
   Modal: slot(),
   KeyboardAvoidingView: slot(),
+  KeyboardRoom: slot(),
   SafeAreaProvider: slot(),
   SafeAreaView: slot(),
   Screen: slot(),

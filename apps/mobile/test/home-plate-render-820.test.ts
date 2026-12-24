@@ -1,23 +1,22 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { nativeLift, radius, shadows } from "@hum/tokens";
-import { look } from "../src/auth/look.ts";
+import { phoneSizes, phoneType } from "@hum/tokens";
 import {
   plateActionsOf,
-  platePillOf,
-  plateReadoutOf,
+  plateFactsOf,
+  plateStateOf,
 } from "../src/home/home.ts";
-import { buttonLook } from "../src/primitives.ts";
 import { formatPhoneDuration } from "../src/work-orders/hold-model.ts";
+import { metaLine } from "../src/work-orders/model.ts";
 import type { StartOffer } from "../src/work-orders/today.ts";
 import { type Drawn, h, mount, type World } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
-// The Now plate (#820, DESIGN.md *Now plate and Later today*), rendered as
-// shipped and laid out by Yoga with TodayScreen's own stylesheet: the lift
-// only while the job is in progress, the buttons' sizes by platform, and at
-// the largest text sizes the buttons stacked, one readout cell per line and
-// the pill on its own line.
+// The Now plate (#820, #1351, DESIGN.md *Now plate and Later today* and
+// *Home › Phones*), rendered as shipped and laid out by Yoga with
+// TodayScreen's own stylesheet: navy only while the person's timer runs, no
+// shadow ever, the buttons' sizes, the facts in words, and at the largest text
+// sizes the buttons stacked, one fact per line and the state on its own line.
 
 const WORDS: Record<string, string> = {
   "mobile.work-orders.TodayScreen.TodayCard.label": "Start work",
@@ -25,6 +24,8 @@ const WORDS: Record<string, string> = {
   "mobile.work-orders.TodayScreen.TodayCard.label.3": "Put on hold",
   "mobile.work-orders.TodayScreen.TodayCard.label.4": "More",
   "mobile.work-orders.TodayScreen.TodayCard.2": "Put on hold…",
+  "mobile.work-orders.TodayScreen.fact.myTime": "My time",
+  "mobile.work-orders.TodayScreen.fact.myTimeIs": "My time 1 h 35 min",
 };
 
 const order = {
@@ -46,14 +47,20 @@ function draw(
   inProgress: boolean,
   {
     contractIdle = false,
-    start = inProgress ? "start_timer" : "start_work",
+    running = false,
+    scheme = "light",
+    start = running ? null : inProgress ? "start_timer" : "start_work",
     unmet = [],
+    blocked = false,
     opened = [],
     started = [],
   }: {
     contractIdle?: boolean;
+    running?: boolean;
+    scheme?: "light" | "dark";
     start?: StartOffer;
     unmet?: string[];
+    blocked?: boolean;
     opened?: string[];
     started?: string[];
   } = {},
@@ -67,9 +74,10 @@ function draw(
   return mount(world, "work-orders/TodayScreen.tsx", "NowPlate", {
     useShell: () => ({
       colors: new Proxy({}, { get: (_, k) => String(k) }),
+      type: phoneType[platform],
       platform,
       fontScale,
-      scheme: "light",
+      scheme,
       motion: { pressScale: 0.97 },
     }),
     t: (key: string) => WORDS[key] ?? key,
@@ -81,21 +89,16 @@ function draw(
     unbroken: (s: string) => s,
     codeOf: (o: { code: string }) => o.code,
     placeParts: () => ["Line 2", "Filler 3"],
-    metaLine: (parts: string[]) => parts.join(" · "),
-    workOrderPill: () => null,
+    metaLine,
+    syncItemOf: () => null,
     mayPhoneHold: () => true,
     plateActionsOf,
-    platePillOf,
-    plateReadoutOf,
+    plateStateOf,
+    plateFactsOf,
     formatPhoneDuration,
-    buttonLook,
-    look,
-    readoutWords: {
-      myTime: "my time",
-      steps: "steps",
-      priority: "priority",
-      estimate: "estimate",
-    },
+    plateTitle: { fontSize: 20, lineHeight: 26, fontWeight: "600" },
+    plateTime: { fontSize: 28, lineHeight: 34, fontWeight: "600" },
+    StatusLine: StatusChip,
     StatusChip,
     NotReadyChip: StatusChip,
     HumText,
@@ -104,8 +107,12 @@ function draw(
       row: {
         order: { ...order, status: inProgress ? "in_progress" : "scheduled" },
         section: inProgress ? "active" : "up_next",
-        readiness: unmet.length ? { kind: "warn", unmet } : { kind: "ready" },
-        timer: { state: inProgress ? "stopped" : "none" },
+        readiness: unmet.length
+          ? { kind: blocked ? "blocked" : "warn", unmet }
+          : { kind: "ready" },
+        timer: {
+          state: running ? "running" : inProgress ? "stopped" : "none",
+        },
         my_time_ms: 95 * 60_000,
         start,
         carried_from: null,
@@ -140,11 +147,16 @@ const deep = (style: unknown): Record<string, unknown> =>
 function StatusChip() {
   return h("View", { style: { width: 96, height: 22 } });
 }
-/** The harness lays text out at its role's size; the title's and the
- * readout label's own sizes are paint here. */
-function HumText({ style, ...props }: { style?: unknown }): unknown {
-  const { fontSize: _, ...rest } = deep(style);
-  return h("HumText", { ...props, style: rest });
+/** Text at the size its style gives it. */
+function HumText({
+  style,
+  text,
+  ...props
+}: {
+  style?: unknown;
+  text?: unknown;
+}): unknown {
+  return h("HumText", { ...props, style: deep([text, style]) });
 }
 
 const parts = (d: Drawn) => d.parts;
@@ -156,6 +168,15 @@ const button = (d: Drawn, label: string) => {
   assert.equal(found.length, 1, `one ${label}`);
   return frame((found[0] as Drawn["parts"][number]).node);
 };
+const pressOf = (d: Drawn, label: string) => {
+  const found = parts(d).find(
+    (p) => p.type === "Press" && p.props.label === label,
+  );
+  assert.ok(found, label);
+  return found;
+};
+const said = (d: Drawn) => parts(d).filter((p) => p.type === "HumText");
+const words = (d: Drawn) => said(d).map((p) => String(p.props.children));
 const textAt = (d: Drawn, said: string) => {
   const found = parts(d).find(
     (p) => p.type === "HumText" && p.props.children === said,
@@ -167,41 +188,122 @@ const plateStyle = (
   d: Drawn, // Parts are listed inside out: the plate's own box comes last.
 ) => deep(parts(d).findLast((p) => p.type === "View")?.props.style);
 
-describe("the Now plate's lift (#820)", () => {
-  it("lifts the plate only while its job is in progress", () => {
-    const lifted = plateStyle(draw("ios", 1, true));
-    const lift = nativeLift("ios", "light");
-    assert.equal(lifted.boxShadow, lift.boxShadow);
-    assert.equal(lifted.borderWidth, 0);
-    const flatPlate = plateStyle(draw("ios", 1, false));
-    assert.equal(flatPlate.boxShadow, shadows.light.sheet, "the sheet shadow");
-    assert.notEqual(flatPlate.boxShadow, lift.boxShadow);
-    assert.equal(flatPlate.backgroundColor, "surface");
+describe("the Now plate's card (#1351)", () => {
+  it("is navy only while the person's timer runs, and white with a line otherwise", () => {
+    const running = plateStyle(draw("ios", 1, true, { running: true }));
+    assert.equal(running.backgroundColor, "railBg");
+    assert.equal(running.borderColor, "railBg");
+    for (const d of [draw("ios", 1, true), draw("ios", 1, false)]) {
+      const plate = plateStyle(d);
+      assert.equal(plate.backgroundColor, "surface");
+      assert.equal(plate.borderColor, "hairline");
+    }
+    const dark = draw("ios", 1, true, { running: true, scheme: "dark" });
+    assert.equal(plateStyle(dark).borderColor, "railOutline");
+  });
+
+  it("has one shape in every state, and never a shadow", () => {
+    for (const platform of ["ios", "android"] as const)
+      for (const d of [
+        draw(platform, 1, true, { running: true }),
+        draw(platform, 1, true),
+        draw(platform, 1, false),
+        draw(platform, 1, false, { contractIdle: true }),
+      ]) {
+        const plate = plateStyle(d);
+        assert.equal(plate.borderRadius, phoneSizes.panel.radius);
+        assert.equal(plate.borderWidth, 1);
+        assert.equal(plate.boxShadow ?? plate.elevation, undefined);
+      }
+  });
+
+  it("draws every word on the navy card in the rail's own colours", () => {
+    const d = draw("ios", 1, true, { running: true });
+    const inks = parts(d)
+      .filter((p) => p.type === "HumText" || p.type === "Icon")
+      .map((p) => p.props.color);
+    assert.deepEqual(
+      [...new Set(inks)].sort(),
+      ["railText", "railTextQuiet"],
+      "white and the rail's quiet text",
+    );
+  });
+});
+
+describe("the Now plate's words (#1351)", () => {
+  it("shows my time large beside its name while the timer runs", () => {
+    const d = draw("ios", 1, true, { running: true });
+    const time = said(d).find((p) => p.props.children === "1 h 35 min");
+    assert.equal(deep(time?.props.style).fontSize, 28);
+    assert.ok(textAt(d, "My time").x > textAt(d, "1 h 35 min").x);
+    textAt(d, "Priority 2 · Estimate 1.5 h");
+  });
+
+  it("puts my time first in the words when the timer isn't running", () => {
+    const d = draw("ios", 1, true);
+    assert.ok(!words(d).includes("1 h 35 min"), "no large time");
+    textAt(d, "My time 1 h 35 min · Priority 2 · Estimate 1.5 h");
+  });
+
+  it("says no time for a job that hasn't started", () => {
+    const d = draw("ios", 1, false);
+    assert.ok(!words(d).some((text) => /My time/.test(text)));
+    textAt(d, "Priority 2 · Estimate 1.5 h");
+  });
+
+  it("sets only the ID in the code face", () => {
+    const d = draw("ios", 1, true, { running: true });
+    assert.deepEqual(
+      said(d)
+        .filter((p) => p.props.mono)
+        .map((p) => p.props.children),
+      ["WO-2048"],
+    );
   });
 });
 
 describe("the Now plate's buttons (#820)", () => {
-  it("iOS: Start work beside More, 50pt high at the action radius, Start work the wider", () => {
-    const d = draw("ios", 1, false);
-    const start = button(d, "Start work");
-    const more = button(d, "More");
-    assert.equal(start.y, more.y, "one row");
-    assert.ok(start.height >= 50 && more.height >= 50);
-    assert.ok(start.width > more.width, "the primary takes the free width");
-    const press = parts(d).find(
-      (p) => p.type === "Press" && p.props.label === "Start work",
-    );
-    assert.equal(deep(press?.props.style).borderRadius, radius.action);
+  for (const platform of ["ios", "android"] as const)
+    it(`${platform}: Start work beside More, 48 high, Start work the wider`, () => {
+      const d = draw(platform, 1, false);
+      const start = button(d, "Start work");
+      const more = button(d, "More");
+      assert.equal(start.y, more.y, "one row");
+      assert.equal(start.height, phoneSizes.check.buttonHeight);
+      assert.equal(more.height, start.height);
+      assert.equal(more.width, more.height, "More is square");
+      assert.ok(start.width > more.width, "the primary takes the free width");
+      assert.equal(
+        deep(pressOf(d, "Start work").props.style).borderRadius,
+        phoneSizes.check.buttonRadius,
+      );
+    });
+
+  it("gives Put on hold… the whole width while the timer runs, outlined on the navy card", () => {
+    const d = draw("ios", 1, true, { running: true });
+    const hold = button(d, "Put on hold");
+    assert.equal(hold.width, 390 - 32 - 2 - 2 * phoneSizes.panel.padding);
+    const look = deep(pressOf(d, "Put on hold").props.style);
+    assert.equal(look.backgroundColor, "transparent");
+    assert.equal(look.borderColor, "railTextQuiet");
   });
 
-  it("Android: Material's 48dp full-round buttons", () => {
-    const d = draw("android", 1, true);
-    assert.ok(button(d, "Start my timer").height >= 48);
-    assert.ok(button(d, "Put on hold").height >= 48);
-    const press = parts(d).find(
-      (p) => p.type === "Press" && p.props.label === "Put on hold",
+  it("locks Start work while a permit or lockout holds it, and still opens why", () => {
+    const started: string[] = [];
+    const d = draw("ios", 1, false, {
+      unmet: ["permit_or_lockout"],
+      blocked: true,
+      started,
+    });
+    const press = pressOf(d, "Start work");
+    assert.deepEqual(press.props.state, { disabled: true, busy: false });
+    (press.props.onPress as () => void)();
+    assert.deepEqual(started, ["wo-1"]);
+    const warned = pressOf(
+      draw("ios", 1, false, { unmet: ["parts_kitted"] }),
+      "Start work",
     );
-    assert.equal(deep(press?.props.style).borderRadius, radius.pill);
+    assert.equal(warned.props.state, undefined, "a warning doesn't lock it");
   });
 
   for (const platform of ["ios", "android"] as const)
@@ -211,6 +313,11 @@ describe("the Now plate's buttons (#820)", () => {
       const hold = button(d, "Put on hold");
       assert.ok(hold.y >= start.y + start.height, "hold under the primary");
       assert.equal(start.width, hold.width);
+      const next = draw(platform, 2, false);
+      assert.equal(
+        button(next, "More").width,
+        button(next, "Start work").width,
+      );
     });
 });
 
@@ -220,10 +327,6 @@ describe("a working Supervisor's plate (specs/reports.md, starting layout 4)", (
     assert.ok(plate);
     return frame(plate.node).height;
   };
-  const said = (d: Drawn) =>
-    parts(d)
-      .filter((p) => p.type === "HumText")
-      .map((p) => String(p.props.children));
   const press = (d: Drawn, label: RegExp) => {
     const found = parts(d).find(
       (p) => p.type === "Press" && label.test(String(p.props.label)),
@@ -243,14 +346,16 @@ describe("a working Supervisor's plate (specs/reports.md, starting layout 4)", (
           started,
         });
         assert.ok(height(summary) < height(draw(platform, fontScale, false)));
-        assert.ok(said(summary).includes(order.title));
-        assert.ok(!said(summary).includes("estimate"), "no readout");
+        assert.ok(words(summary).includes(order.title));
+        assert.ok(
+          !words(summary).some((text) => /Estimate/.test(text)),
+          "no facts line",
+        );
         press(summary, /^Start work$/);
         press(summary, /^More$/);
         press(summary, /^WO-2048, /);
         assert.deepEqual([started, opened], [["wo-1"], ["wo-1", "wo-1"]]);
-        const least = platform === "ios" ? 50 : 48;
-        assert.ok(button(summary, "Start work").height >= least);
+        assert.ok(Math.round(button(summary, "Start work").height) >= 48);
       });
 
   it("keeps the not-ready warning on the summary, and offers no start the person lacks", () => {
@@ -260,7 +365,11 @@ describe("a working Supervisor's plate (specs/reports.md, starting layout 4)", (
       unmet: ["parts_kitted"],
     });
     assert.ok(
-      said(d).includes("mobile.work-orders.TodayScreen.TodayCard.unmet"),
+      parts(d).some(
+        (p) =>
+          p.type === StatusChip &&
+          p.props.label === "mobile.work-orders.TodayScreen.TodayCard.unmet",
+      ),
     );
     assert.ok(
       !parts(d).some(
@@ -269,46 +378,44 @@ describe("a working Supervisor's plate (specs/reports.md, starting layout 4)", (
     );
   });
 
-  it("draws a job in progress as the full, lifted plate", () => {
+  it("draws a job in progress as the full plate", () => {
     const active = draw("ios", 1, true, { contractIdle: true });
     assert.equal(height(active), height(draw("ios", 1, true)));
-    assert.ok(said(active).includes("my time"));
-    assert.equal(
-      plateStyle(active).boxShadow,
-      nativeLift("ios", "light").boxShadow,
-    );
+    textAt(active, "My time 1 h 35 min · Priority 2 · Estimate 1.5 h");
   });
 });
 
 describe("the Now plate at the largest sizes (#820)", () => {
-  it("puts one readout cell per line, label then value", () => {
-    const d = draw("ios", 2, true);
-    const time = textAt(d, "my time");
-    const priority = textAt(d, "priority");
-    const estimate = textAt(d, "estimate");
-    assert.ok(priority.y > time.y && estimate.y > priority.y);
-    assert.equal(time.x, priority.x);
+  it("puts one fact per line, with nothing between them", () => {
+    textAt(
+      draw("ios", 2, true),
+      "My time 1 h 35 min\nPriority 2\nEstimate 1.5 h",
+    );
   });
 
-  it("puts the readout cells side by side at normal sizes", () => {
-    const d = draw("ios", 1, true);
-    assert.equal(textAt(d, "my time").y, textAt(d, "priority").y);
-    assert.ok(textAt(d, "priority").x > textAt(d, "my time").x);
+  it("stacks my time over its name while the timer runs", () => {
+    const d = draw("ios", 2, true, { running: true });
+    const time = textAt(d, "1 h 35 min");
+    const name = textAt(d, "My time");
+    // Yoga puts each line on the pixel grid, so they may meet within one.
+    assert.ok(name.y + 1 > time.y + time.height);
+    assert.equal(name.x, time.x);
   });
 
-  it("drops the In progress pill to its own line under the code", () => {
-    const pill = (d: Drawn) => {
+  it("drops the In progress state to its own line under the code", () => {
+    const state = (d: Drawn) => {
       const found = parts(d).find((p) => p.type === StatusChip);
-      assert.ok(found, "the In progress pill");
+      assert.ok(found, "the In progress state");
       return frame(found.node);
     };
     const code = (d: Drawn) => textAt(d, "WO-2048");
     const large = draw("ios", 2, true);
-    assert.ok(pill(large).y >= code(large).y + code(large).height);
+    assert.ok(state(large).y >= code(large).y + code(large).height);
     assert.ok(
-      pill(large).y >= textAt(large, "09:30").y + textAt(large, "09:30").height,
+      state(large).y >=
+        textAt(large, "09:30").y + textAt(large, "09:30").height,
     );
     const normal = draw("ios", 1, true);
-    assert.ok(pill(normal).y < code(normal).y + code(normal).height);
+    assert.ok(state(normal).y < code(normal).y + code(normal).height);
   });
 });

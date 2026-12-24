@@ -27,14 +27,18 @@ export function ActionButton({
   locked = false,
   disabled = false,
   busy = false,
+  expanded,
   capped = false,
   style,
   onPress,
 }: {
   label: string;
   spoken?: string;
-  /** `danger` is outlined, with its words in red. */
-  tone?: "primary" | "secondary" | "danger" | "destructive";
+  /**
+   * `danger` is outlined, with its words in red. `rail` is the outlined button
+   * on the running job's navy card.
+   */
+  tone?: "primary" | "secondary" | "danger" | "destructive" | "rail";
   /** `bar` is 56 high for a screen's main action, `list` 48 for one inside it. */
   size?: "bar" | "list";
   icon?: IconName;
@@ -47,6 +51,8 @@ export function ActionButton({
   /** Grey without a lock, and it does nothing. */
   disabled?: boolean;
   busy?: boolean;
+  /** Whether what it folds is open. */
+  expanded?: boolean | undefined;
   /**
    * Stops at the pinned bar's text size. On iPhone it keeps one line, and a
    * long press shows the words whole; on Android a long label wraps.
@@ -59,17 +65,24 @@ export function ActionButton({
   const off = locked || disabled || (!onPress && !busy);
   const paint = off
     ? lockedButton(colors)
-    : buttonLook(colors, scheme, tone, "default", motion);
+    : tone === "rail"
+      ? {
+          backgroundColor: "transparent",
+          borderColor: colors.railTextQuiet,
+          color: colors.railText,
+        }
+      : buttonLook(colors, scheme, tone, "default", motion);
   const bar = size === "bar";
   const { barButton, check } = phoneSizes;
   const minHeight = bar ? barButton.height : check.buttonHeight;
   const mark = locked ? "lock" : icon;
   const oneLine = capped && platform === "ios";
+  const fold = expanded === undefined ? undefined : { expanded };
   return (
     <Press
       label={spoken}
       largeContentTitle={oneLine ? label : undefined}
-      state={off || busy ? { disabled: true, busy } : undefined}
+      state={off || busy ? { disabled: true, busy, ...fold } : fold}
       onPress={disabled || busy ? undefined : onPress}
       style={[
         styles.button,

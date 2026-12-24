@@ -13,7 +13,6 @@ export const pmCopy = {
   title: t("mobile.pms.copy.title"),
   back: t("mobile.pms.copy.back"),
   newPm: t("mobile.pms.copy.newPm"),
-  clearSearch: t("mobile.pms.copy.clearSearch"),
   workOrderBack: t("mobile.pms.copy.workOrderBack"),
   cancel: t("mobile.pms.copy.cancel"),
   close: t("mobile.pms.copy.close"),
@@ -74,6 +73,8 @@ export const pmCopy = {
 
   nextDue: t("mobile.pms.copy.nextDue"),
   openWorkOrder: t("mobile.pms.copy.openWorkOrder"),
+  /** The scheduler's word on the open order: its on-time window has closed. */
+  lateOpen: t("mobile.pm-compliance.status.lateOpen"),
   lastOutcome: t("mobile.pms.copy.lastOutcome"),
   noneOpen: t("mobile.pms.copy.noneOpen"),
   history: t("mobile.pms.copy.history"),

@@ -385,77 +385,12 @@
   border-left: 1px solid var(--border-hairline);
 }
 .lst-section {
-  margin: 0 0 var(--space-sm);
-  padding: 0;
+  margin: 0;
   color: var(--text-primary);
   font: 600 14px / 20px var(--font-sans);
 }
-/* The sizes: one outlined box, split by lines (DESIGN.md, Choices in a box). */
-.lst-sizes {
-  min-inline-size: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.lst-size-box {
-  display: grid;
-  gap: 1px;
-  overflow: clip;
-  border: 1px solid var(--border-control);
-  border-radius: var(--radius-md);
-  background: var(--bg-sheet);
-}
-.lst-size,
-.lst-size-row {
-  box-sizing: border-box;
-  min-height: 44px;
-  padding: var(--space-sm) var(--space-md);
-  box-shadow: 0 0 0 1px var(--border-hairline);
-  cursor: pointer;
-}
-.lst-size {
-  display: grid;
-  gap: 2px;
-}
-.lst-size-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-unit) var(--space-md);
-}
-@media (hover: hover) and (pointer: fine) {
-  :is(.lst-size, .lst-size-row):hover {
-    background: var(--bg-elevated);
-  }
-}
-:is(.lst-size, .lst-size-row):active {
-  background: var(--bg-tray);
-}
-:is(.lst-size, .lst-size-row):has(:checked) {
-  background: var(--signal-focus-bg);
-}
-:is(.lst-size, .lst-size-row):has(:focus-visible) {
-  outline: var(--focus-width) solid var(--focus-ring);
-  outline-offset: calc(-1 * var(--focus-width));
-}
-.lst-size-name {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-sm);
-  font-weight: 500;
-}
-:has(:checked) > .lst-size-name {
-  font-weight: 600;
-}
-.lst-size-name svg {
-  color: var(--link-fg);
-}
-.lst-size .lst-muted,
 .lst-measure {
-  color: var(--text-secondary);
-  font: 400 12.5px / 18px var(--font-sans);
+  display: block;
   font-variant-numeric: tabular-nums;
 }
 .lst-group {
@@ -463,9 +398,6 @@
   gap: var(--space-sm);
   padding-top: var(--space-lg);
   border-top: 1px solid var(--border-hairline);
-}
-.lst-group .lst-section {
-  margin: 0;
 }
 .lst-rail-foot {
   display: grid;
