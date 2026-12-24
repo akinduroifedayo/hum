@@ -35,6 +35,7 @@ const more = [
   "auth/ui.tsx",
   "locations/LocationRow.tsx",
   "shell/SiteSheet.tsx",
+  "sites/ui.tsx",
 ];
 
 const base = {

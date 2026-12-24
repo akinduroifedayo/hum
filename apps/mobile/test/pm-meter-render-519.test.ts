@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { t } from "@hum/i18n/mobile";
 import { t as sessionText } from "@hum/i18n/session";
 import { type PmTriggerPreview, pmDueView } from "@hum/session";
+import { formLook } from "../src/auth/look.ts";
 import { pmCopy } from "../src/pms/copy.ts";
 import {
   type MeterFormAt,
@@ -57,6 +58,7 @@ const extra = {
   sessionText,
   pmCopy,
   TRIGGERS: ["time", "meter", "both"],
+  useFormLook: () => formLook(false),
   ...text,
   ...Object.fromEntries(parts.map((name) => [name, stub(name)])),
   // yoga-style reads borderStyle as layout, so the dashed rule is left out.

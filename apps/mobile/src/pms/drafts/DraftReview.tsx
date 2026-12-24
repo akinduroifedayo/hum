@@ -923,6 +923,7 @@ function RejectSheet({
         <>
           <ActionButton
             label={copy.reject}
+            tone="destructive"
             busy={busy}
             disabled={!online || reason.trim() === ""}
             onPress={() => void confirm()}

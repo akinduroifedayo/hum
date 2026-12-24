@@ -3,6 +3,8 @@ import { describe, it, mock } from "node:test";
 import { pmDraftReviewCopy, pmDueView } from "@hum/session";
 import { humTheme } from "@hum/tokens";
 import { contrastRatio } from "../../../packages/tokens/src/contrast.ts";
+import { fieldBox, formLook } from "../src/auth/look.ts";
+import { pmCopy } from "../src/pms/copy.ts";
 import { barShowsTitle } from "../src/shell/layout.ts";
 import {
   type Look,
@@ -11,14 +13,21 @@ import {
   schemes,
   styleOf,
 } from "./draw-part.ts";
-import { at, saidBy } from "./phone-pms-1355-draw.ts";
+import { at, heard, saidBy } from "./phone-pms-1355-draw.ts";
 import {
   draftReview,
   entries,
   lateDetail,
   ORDER,
+  offRoute,
   page,
+  pmList,
+  rejectSheet,
+  routeRow,
+  row,
+  setupPage,
   shows,
+  triggerCards,
   wholes,
 } from "./phone-pms-1355-samples.ts";
 import { draftJson } from "./pm-draft-samples.ts";
@@ -273,6 +282,34 @@ describe("the PM list", () => {
       }
   });
 
+  it("says once that a PM or a route is off, on screen and spoken", () => {
+    const { offPm, offPaused, offMeter } = entries;
+    for (const look of plain)
+      for (const show of [
+        row(offPm),
+        row(offPaused),
+        row(offMeter),
+        routeRow(offRoute),
+      ]) {
+        const drawn = show(at, look);
+        for (const said of [
+          texts(drawn).map(saidBy).join(" | "),
+          heard(drawn).join(" | "),
+        ])
+          assert.equal(said.split("Switched off").length - 1, 1, said);
+      }
+  });
+
+  it("still says an import switched a PM off, and how the last cycle of one that is on ended", () => {
+    const off = row(entries.offImported)(at);
+    words(off, "Imported switched off for review");
+    assert.ok(
+      texts(shows.rowOpen(at)).some((p) =>
+        /^Last\soutcome\s·\sOn\stime$/.test(saidBy(p)),
+      ),
+    );
+  });
+
   it("names readings to check in amber beside the warning icon", () => {
     const meter = pmRow().meter;
     assert.ok(meter);
@@ -339,6 +376,17 @@ describe("a PM draft", () => {
     }
   });
 
+  it("asks before it ends the draft, with the one red fill", () => {
+    for (const look of plain) {
+      const { redline } = humTheme[look.scheme];
+      const [reject] = rejectSheet(at, look).parts.filter(
+        (p) => p.type === "Press",
+      );
+      assert.equal(reject?.props.label, pmDraftReviewCopy.reject);
+      assert.equal(styleOf(reject).backgroundColor, redline);
+    }
+  });
+
   it("has no dashed edge: that means a place to drop or capture", () => {
     for (const show of [wholes.draft, shows.draftNone, shows.draftConfirmed])
       for (const look of plain)
@@ -347,5 +395,107 @@ describe("a PM draft", () => {
             (p) => styleOf(p).borderStyle !== "dashed",
           ),
         );
+  });
+});
+
+describe("the parts every screen shares, on the PM screens", () => {
+  const list = pmList([entries.open, entries.offPm]);
+  const cardsOf = (drawn: Drawn) =>
+    drawn.parts.filter((p) => styleOf(p).borderRadius === 18);
+
+  it("writes the words that act in a top bar in the colour of a link", () => {
+    for (const look of plain) {
+      const { link } = humTheme[look.scheme];
+      assert.equal(inkOf(words(setupPage(at, look), pmCopy.done)), link);
+      // Android has the round button instead.
+      if (look.platform === "ios")
+        assert.equal(inkOf(words(list(at, look), pmCopy.newPm)), link);
+    }
+  });
+
+  it("starts a page's name and its folded headings where its cards start", () => {
+    for (const look of plain.filter((l) => l.platform === "ios"))
+      for (const [show, name] of [
+        [list, "PMs"],
+        [wholes.pmOn, "Compressor service"],
+        [wholes.pmOn, "Cycle history"],
+        [shows.routePage, "Cycle history"],
+      ] as const) {
+        const drawn = show(at, look);
+        const [card] = cardsOf(drawn);
+        assert.ok(card, "a card");
+        const start = frame(words(drawn, name).node).x;
+        assert.equal(start, frame(card.node).x, name);
+      }
+  });
+
+  it("puts the choice of trigger in a card with a line round it", () => {
+    for (const look of plain) {
+      const drawn = triggerCards(at, look);
+      const [card] = cardsOf(drawn);
+      assert.ok(card, "a card");
+      assert.equal(styleOf(card).borderColor, humTheme[look.scheme].hairline);
+      assert.ok(Number(styleOf(card).borderWidth) > 0);
+      assert.equal(
+        drawn.parts.filter((p) => p.type === "Press" && has(card, p)).length,
+        3,
+      );
+    }
+  });
+
+  it("draws the search box as every other field is drawn", () => {
+    for (const look of plain) {
+      const drawn = list(at, look);
+      const input = drawn.parts.find((p) => p.props.returnKeyType === "search");
+      assert.ok(input, "the search field");
+      const box = drawn.parts
+        .filter((p) => has(p, input) && styleOf(p).borderWidth)
+        .at(0);
+      const { backgroundColor, borderColor, borderWidth } = styleOf(box);
+      const field = fieldBox(humTheme[look.scheme], look.platform, {});
+      assert.deepEqual(
+        { backgroundColor, borderColor, borderWidth },
+        {
+          backgroundColor: field.backgroundColor,
+          borderColor: field.borderColor,
+          borderWidth: field.borderWidth,
+        },
+      );
+    }
+  });
+
+  it("locks the choice of trigger and the form's rows while the form is sent", () => {
+    const pressed: string[] = [];
+    const drawnWhile = (busy: boolean) => {
+      const extra = { useFormLook: () => formLook(busy) };
+      return [
+        triggerCards(at, {}, extra),
+        at(
+          "../asset-types/ui.tsx",
+          "InfoRow",
+          {},
+          extra,
+        )({
+          label: "Checklist",
+          value: "3 steps",
+          onPress: () => pressed.push("row"),
+        }),
+      ];
+    };
+    for (const busy of [false, true])
+      for (const drawn of drawnWhile(busy)) {
+        const buttons = drawn.parts.filter((p) => p.type === "Press");
+        assert.ok(buttons.length > 0);
+        for (const button of buttons) {
+          assert.equal(
+            typeof button.props.onPress,
+            busy ? "undefined" : "function",
+          );
+          const dim = drawn.parts.filter(
+            (p) => has(p, button) && styleOf(p).opacity === 0.6,
+          );
+          assert.equal(dim.length, busy ? 1 : 0, "dimmed once");
+        }
+      }
   });
 });

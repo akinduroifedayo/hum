@@ -6,7 +6,7 @@ import type {
   WorkOrder,
 } from "@hum/session";
 import { pmStaleRows } from "@hum/session";
-import { humTheme } from "@hum/tokens";
+import { humTheme, nativeFontFamilies } from "@hum/tokens";
 import * as draftCopy from "../src/pms/drafts/copy.ts";
 import * as model from "../src/pms/model.ts";
 import { type RouteEntry, routeEntries } from "../src/pms/route-model.ts";
@@ -464,7 +464,76 @@ export const lateDetail = {
   meter_note: null,
   linked_procedures: [],
 };
-export const entries = { open, pausedOpen };
+/** PMs that are off: by a person, by an import, and with the asset out too. */
+const gone = [outcome({ outcome: "switched_off" })];
+const isOff = {
+  switched_off: true,
+  switched_off_reason: "Line rebuilt",
+  switched_off_by_name: "Ann Lee",
+  switched_off_at: "2026-11-20T09:00:00Z",
+  switched_off_by_import: false,
+  next_due_on: null,
+};
+const offPm = entryOf(dated(isOff), { outcomes: gone });
+const offPaused = entryOf(dated(isOff), {
+  outcomes: gone,
+  asset: "out_of_service",
+});
+const offMeter = entryOf(metered({ ...isOff, next_due_reading: null }), {
+  outcomes: gone,
+});
+const offImported = entryOf(
+  dated({
+    switched_off: true,
+    switched_off_by_import: true,
+    next_due_on: null,
+  }),
+);
+export const entries = {
+  none,
+  open,
+  pausedOpen,
+  offPm,
+  offPaused,
+  offMeter,
+  offImported,
+};
+export const offRoute = routeOf(
+  pmRow_(isOff),
+  outcomeRow(3001, { outcome: "switched_off", checkpoints: [] }),
+);
+
+/** A page the form pushes, with `Done` in its bar. */
+export const setupPage = (at: Draw, look: Look = {}) =>
+  at("PmPages.tsx", "PushedPage", look, {
+    ...pageFrame,
+    ScreenBar: (p: { trailing?: unknown }) => p.trailing ?? null,
+    useBackground: canvas(look),
+    barShowsTitle,
+    swallowBack: press,
+  })({
+    title: "Checklist",
+    back: { label: "New PM", onPress: press },
+    done: press,
+    children: null,
+  });
+
+export const triggerCards = (at: Draw, look: Look = {}, extra = {}) =>
+  at("PmTriggerSetup.tsx", "TriggerCards", look, {
+    TRIGGERS: ["time", "meter", "both"],
+    ...extra,
+  })({ trigger: "time", onPick: press });
+
+export const rejectSheet = (at: Draw, look: Look = {}) =>
+  at("drafts/DraftReview.tsx", "RejectSheet", look, {
+    FormSheet: (p: { footer: unknown; children: unknown }) => [
+      p.children,
+      p.footer,
+    ],
+    FieldGroup: () => null,
+    // A reason is typed.
+    useState: (first: unknown) => [first === "" ? "Broken" : first, press],
+  })({ online: true, onReject: press, onClose: press });
 
 /** Hum's draft of a PM, whole: its fields and its foot. */
 export const draftReview =
@@ -484,6 +553,39 @@ export const draftReview =
       onClose: press,
       onSaved: press,
       onGone: press,
+    });
+
+/** The PM list as a planner sees it, with the bar's own button in it. */
+export const pmList =
+  (pms: readonly model.PmEntry[], over: Record<string, unknown> = {}) =>
+  (at: Draw, look: Look = {}) =>
+    at("PmsScreen.tsx", "PmList", look, {
+      ...pageFrame,
+      ScreenBar: (p: { trailing?: unknown }) => p.trailing ?? null,
+      useBackground: canvas(look),
+      barShowsTitle,
+      alsoOn: () => undefined,
+      kindChoices: [
+        { value: "all", label: "All" },
+        { value: "routes", label: "Routes" },
+      ],
+      TextInput: "View",
+      TextScaleOverride: null,
+      useContext: () => null,
+      nativeFontFamilies,
+      Chip: () => null,
+      Fab: () => null,
+      fabHeight: 56,
+    })({
+      ask: null,
+      data: data({ held: true, failed: false, siteName: "Plant 1", ...over }),
+      entries: pms,
+      routes: [route],
+      backLabel: "More",
+      onBack: press,
+      onOpen: press,
+      onNew: press,
+      onStale: press,
     });
 
 /** Whole pages, drawn with their bar and head. */

@@ -10,7 +10,14 @@ import { spacing } from "@hum/tokens";
 import { type ReactNode, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { OptionSheet, SecondaryAction } from "../asset-types/ui";
-import { ChoiceField, Field, FieldGroup, Footnote, Note } from "../auth/ui";
+import {
+  ChoiceField,
+  Field,
+  FieldGroup,
+  Footnote,
+  Note,
+  useFormLook,
+} from "../auth/ui";
 import type { MeterAsset, MetersContext } from "../meters/context.ts";
 import type { PhoneMeterActions } from "../meters/data.ts";
 import { MeterForm } from "../meters/MeterSheets";
@@ -114,11 +121,13 @@ function TriggerCards({
   onPick: (trigger: PmTriggerChoice) => void;
 }) {
   const { colors, platform, type } = useShell();
+  const form = useFormLook();
   const ios = platform === "ios";
   return (
     <View
       accessibilityRole="radiogroup"
       accessibilityLabel={spokenText(pmCopy.trigger)}
+      style={{ opacity: form.opacity }}
     >
       <Panel>
         {TRIGGERS.map((choice) => {
@@ -131,7 +140,7 @@ function TriggerCards({
               label={`${label}, ${help}`}
               role={ios ? "button" : "radio"}
               state={ios ? { selected: chosen } : { checked: chosen }}
-              onPress={() => onPick(choice)}
+              onPress={form.pressable ? () => onPick(choice) : undefined}
               style={styles.card}
             >
               {ios ? null : <ChosenMark chosen={chosen} />}

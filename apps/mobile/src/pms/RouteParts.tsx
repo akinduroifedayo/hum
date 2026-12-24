@@ -26,7 +26,12 @@ import { ScreenBar } from "../sites/ui";
 import { ListRow } from "../work-orders/blocks";
 import { Lane } from "../work-orders/step-blocks";
 import { pmCopy } from "./copy.ts";
-import { refusalText, skipUndoable, statePill } from "./model.ts";
+import {
+  missedWhileOff,
+  refusalText,
+  skipUndoable,
+  statePill,
+} from "./model.ts";
 import {
   PmFact,
   PmHead,
@@ -79,6 +84,9 @@ export function RouteListRow({
   const last = pm.last_outcome
     ? routeOutcomeText(pm.last_outcome, pm.stops)
     : null;
+  const result = missedWhileOff(view.next, pm.last_outcome)
+    ? null
+    : (last?.pill.label ?? routeCopy.noOutcome);
   const flag = routeRowFlag(view);
   const pill =
     node.sync === "synced" ? null : { ...stateTag(node.sync), reason: null };
@@ -94,10 +102,10 @@ export function RouteListRow({
         pm.title,
         pm.code,
         line,
-        next,
+        next === state.label ? null : next,
         order,
         state.label,
-        last?.pill.label ?? routeCopy.noOutcome,
+        result,
         last?.detail,
         flag,
         pill?.label,
@@ -109,10 +117,7 @@ export function RouteListRow({
       <RowNote text={routeListLine(pm)} />
       {dated || next === state.label ? null : <RowNote text={next} />}
       {order ? <RowNote icon="work-order" text={order} /> : null}
-      <RowNote
-        icon={last?.pill.icon}
-        text={last?.pill.label ?? routeCopy.noOutcome}
-      />
+      {result ? <RowNote icon={last?.pill.icon} text={result} /> : null}
       {last?.detail ? <RowNote text={last.detail} /> : null}
       {flag ? <RowNote text={flag} /> : null}
       {pill ? <RowPill pill={pill} /> : null}

@@ -115,7 +115,13 @@ export function PushedPage({
         back={back}
         trailing={
           done ? (
-            <BarButton label={pmCopy.done} strong align="end" onPress={done} />
+            <BarButton
+              label={pmCopy.done}
+              strong
+              link
+              align="end"
+              onPress={done}
+            />
           ) : (
             trailing
           )
@@ -693,7 +699,7 @@ export function VersionPage({
 const styles = StyleSheet.create({
   iosBody: { paddingHorizontal: spacing.lg, gap: spacing.lg },
   androidBody: { paddingTop: spacing.sm, gap: spacing.md },
-  titleBlock: { gap: spacing.unit, paddingHorizontal: spacing.unit },
+  titleBlock: { gap: spacing.unit },
   margin: { marginHorizontal: spacing.lg },
   empty: { gap: spacing.unit, paddingVertical: spacing.lg },
 });

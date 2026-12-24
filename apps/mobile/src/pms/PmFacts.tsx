@@ -246,7 +246,7 @@ const styles = StyleSheet.create({
   number: { minWidth: 20, textAlign: "right" },
   note: { flexDirection: "row", alignItems: "center", gap: spacing.unit },
   words: { flexShrink: 1 },
-  head: { gap: spacing.sm, paddingHorizontal: spacing.unit },
+  head: { gap: spacing.sm },
   margin: { marginHorizontal: spacing.lg },
   row: { alignItems: "flex-start" },
   text: { flex: 1, gap: 2 },

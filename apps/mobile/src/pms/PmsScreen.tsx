@@ -99,6 +99,7 @@ import { dueLine, intervalText, opensAtText } from "./meter-text.ts";
 import {
   happenedText,
   mayEdit,
+  missedWhileOff,
   nextText,
   openOrderText,
   outcomePill,
@@ -107,6 +108,7 @@ import {
   pausedLine,
   pmEntries,
   refusalText,
+  rowNextText,
   settledSkips,
   skipOffer,
   skipUndoable,
@@ -741,7 +743,12 @@ function PmList({
           ios && showNew ? (
             <View style={styles.barEnd}>
               {ask?.trigger(true)}
-              <BarButton label={pmCopy.newPm} align="end" onPress={onNew} />
+              <BarButton
+                label={pmCopy.newPm}
+                link
+                align="end"
+                onPress={onNew}
+              />
             </View>
           ) : (
             ask?.trigger(true)
@@ -929,14 +936,15 @@ function PmRow({
   const state = statePill(view);
   const paused = pausedLine(view);
   const last = view.last ? outcomePill(view.last.outcome) : null;
+  const missed = missedWhileOff(view.next, view.last);
   const pill = sync === "synced" ? null : { ...stateTag(sync), reason: null };
-  const next = nextText(view.next);
+  const next = rowNextText(view);
   const dated = view.next.kind === "date";
   return (
     <ListRow
       title={view.pm.title}
       quiet={view.state === "ended"}
-      figure={due?.lead ?? (dated ? next : undefined)}
+      figure={due?.lead ?? (dated && next ? next : undefined)}
       under={[view.pm.code, interval].filter(Boolean).join(" · ")}
       state={<RowPill pill={state} />}
       label={[
@@ -955,8 +963,9 @@ function PmRow({
         state.label,
         paused,
         view.open?.code && routeCopy.orderOpen(view.open.code),
-        pmCopy.lastOutcome,
-        last?.label ?? pmCopy.noCyclesYet,
+        ...(missed
+          ? []
+          : [pmCopy.lastOutcome, last?.label ?? pmCopy.noCyclesYet]),
         pill?.label,
       ]
         .filter(Boolean)
@@ -964,12 +973,12 @@ function PmRow({
       onPress={onPress}
     >
       {due && entry ? <PmDueLine view={entry.due} /> : null}
-      {due || dated || next === state.label ? null : <RowNote text={next} />}
+      {due || dated || !next ? null : <RowNote text={next} />}
       {paused ? <RowNote text={paused} /> : null}
       {view.open?.code ? (
         <RowNote icon="work-order" text={routeCopy.orderOpen(view.open.code)} />
       ) : null}
-      {last ? (
+      {last && !missed ? (
         <RowNote
           icon={last.icon}
           text={`${pmCopy.lastOutcome} · ${last.label}`}
@@ -1641,7 +1650,7 @@ const styles = StyleSheet.create({
   strong: { fontWeight: "600" },
   iosBody: { paddingHorizontal: spacing.lg, gap: spacing.lg },
   androidBody: { paddingTop: spacing.sm, gap: spacing.md },
-  titleBlock: { gap: spacing.unit, paddingHorizontal: spacing.unit },
+  titleBlock: { gap: spacing.unit },
   margin: { marginHorizontal: spacing.lg },
   bleed: { marginHorizontal: -spacing.lg },
   pad: { padding: spacing.lg, gap: spacing.unit },
