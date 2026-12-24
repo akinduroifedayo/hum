@@ -375,6 +375,16 @@ export function answerProblems(failure: AssetsFailure): AssetProblems | null {
   };
 }
 
+/** What the draft holds for a field that a problem names. */
+export function assetDraftValue(draft: AssetDraft, field: string): string {
+  if (field === "name") return draft.name;
+  if (field === "type") return draft.typeId;
+  if (field === "location") return draft.locationId;
+  if (field === "parent") return draft.parentId ?? "";
+  const plate = nameplateFields.find((key) => key === field);
+  return (plate ? draft.nameplate[plate] : draft.fields[field]) ?? "";
+}
+
 type WriteAsset =
   | { ok: false; problems: AssetProblems }
   | { ok: true; kind: "create"; body: NewAsset }

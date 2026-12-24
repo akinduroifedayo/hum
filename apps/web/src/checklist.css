@@ -107,12 +107,6 @@
   align-items: center;
   gap: var(--space-sm);
   padding: var(--space-sm);
-  border: 1px solid var(--border-control);
-  border-radius: var(--radius-sm);
-}
-
-.cl-kind.is-selected {
-  border-color: var(--text-primary);
 }
 
 .cl-limits {

@@ -17,9 +17,11 @@ import {
 } from "@hum/session";
 import { settle } from "@hum/tokens";
 import {
+  type FocusEvent,
   type FormEvent,
   type ReactNode,
   useEffect,
+  useId,
   useRef,
   useState,
 } from "react";
@@ -27,6 +29,7 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
+import { DateTimeField } from "@/time-field.tsx";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
 import type {
   MeterDecision,
@@ -47,7 +50,10 @@ import {
   storedFlagText,
 } from "../meters-copy.ts";
 import { onChoice } from "../segments.ts";
+import { FieldValue } from "../shell/FieldValue.tsx";
 import { Icon } from "../shell/Icon.tsx";
+import { UnitInput } from "../shell/UnitInput.tsx";
+import { useFieldCheck } from "../shell/useFieldCheck.ts";
 import type { Meters } from "./useMeters.ts";
 
 type Recovery = "done" | "retry" | "unknown";
@@ -254,7 +260,8 @@ function RecordInput({
   at,
   draft,
   setDraft,
-  tried,
+  error,
+  onLeave,
   frozen,
 }: {
   meter: MeterSummary;
@@ -262,11 +269,11 @@ function RecordInput({
   at: string;
   draft: string;
   setDraft: (value: string) => void;
-  tried: boolean;
+  error: string | undefined;
+  onLeave: (event: FocusEvent) => void;
   frozen: boolean;
 }) {
   const [previewDraft, setPreviewDraft] = useState("");
-  const [blurred, setBlurred] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setPreviewDraft(draft), 500);
     return () => clearTimeout(timer);
@@ -297,32 +304,22 @@ function RecordInput({
         </span>
       </div>
       <div className="meter-input-line">
-        <Row
-          label={meter.name}
-          hideLabel
-          error={
-            draft.trim() && value === null && (blurred || tried)
-              ? t("web.meters.numberError")
-              : null
-          }
-        >
+        <Row label={meter.name} hideLabel error={error}>
           {(control) => (
-            <div className="meter-dial-input">
-              <input
-                {...control}
-                className="hum-input meter-mono"
-                inputMode="decimal"
-                value={draft}
-                placeholder={t("web.meters.skip")}
-                disabled={frozen}
-                onChange={(e) => setDraft(e.target.value)}
-                onBlur={() => {
-                  setBlurred(true);
-                  setPreviewDraft(draft);
-                }}
-              />
-              <span className="meter-mono">{meter.unit}</span>
-            </div>
+            <UnitInput
+              {...control}
+              unit={meter.unit}
+              className="meter-mono"
+              inputMode="decimal"
+              value={draft}
+              placeholder={t("web.meters.skip")}
+              disabled={frozen}
+              onChange={(e) => setDraft(e.target.value)}
+              onBlur={(e) => {
+                onLeave(e);
+                setPreviewDraft(draft);
+              }}
+            />
           )}
         </Row>
         {last && value !== null ? (
@@ -373,14 +370,22 @@ export function RecordDialog({
 }) {
   const [at] = useState(() => new Date().toISOString());
   const [draft, setDraft] = useState<Record<string, string>>({});
-  const [tried, setTried] = useState(false);
+  const check = useFieldCheck(
+    Object.fromEntries(
+      rows.flatMap(({ id }) =>
+        draft[id]?.trim() && numberInput(draft[id]) === null
+          ? [[id, t("web.meters.numberError")]]
+          : [],
+      ),
+    ),
+  );
   const attempt = useRef<MeterReadingInput[]>([]);
   const write = useWrite(meters, meters.reloadAfterSave);
   const count = rows.filter((meter) => draft[meter.id]?.trim()).length;
   const close = () => meters.showTask(null);
 
   function submit() {
-    setTried(true);
+    check.askAll();
     const pending: MeterReadingInput[] = [];
     for (const meter of rows) {
       const raw = draft[meter.id]?.trim();
@@ -433,7 +438,11 @@ export function RecordDialog({
       body={rows.map((meter) => (
         <RecordInput
           key={meter.id}
-          {...{ meter, timeZone, at, tried }}
+          {...{ meter, timeZone, at }}
+          error={check.problems[meter.id]}
+          onLeave={(event) =>
+            check.leave(meter.id, event, draft[meter.id] ?? "")
+          }
           frozen={write.busy || write.checkFirst}
           draft={draft[meter.id] ?? ""}
           setDraft={(value) =>
@@ -456,7 +465,7 @@ export function EditMeterDialog({
   const [unit, setUnit] = useState(meter?.kind === "counter" ? meter.unit : "");
   const [start, setStart] = useState("");
   const [multiple, setMultiple] = useState(String(meter?.flag_multiple ?? 3));
-  const [tried, setTried] = useState(false);
+  const kindId = useId();
   const [unknownAdd, setUnknownAdd] = useState(false);
   const write = useWrite(meters, meters.reloadAfterSave);
   const locked =
@@ -470,9 +479,15 @@ export function EditMeterDialog({
   const badMultiple =
     meters.actions.flagAt && (flagMultiple === null || flagMultiple <= 0);
   const label = t(meter ? "web.meters.edit" : "web.meters.add");
+  const check = useFieldCheck({
+    name: badName ? t("web.meters.nameError") : undefined,
+    unit: badUnit && !locked ? t("web.meters.unitError") : undefined,
+    start: badStart ? t("web.meters.numberError") : undefined,
+    multiple: badMultiple ? t("web.meters.flagAtError") : undefined,
+  });
 
   function submit() {
-    setTried(true);
+    check.askAll();
     if (badName || (badUnit && !locked) || badStart || badMultiple) return;
     const payload: MeterFields = {
       name: name.trim(),
@@ -529,10 +544,7 @@ export function EditMeterDialog({
           {unknownAdd ? (
             <p role="status">{t("web.meters.unknownAdd")}</p>
           ) : null}
-          <Row
-            label={t("web.meters.name")}
-            error={tried && badName ? t("web.meters.nameError") : null}
-          >
+          <Row label={t("web.meters.name")} error={check.problems.name}>
             {(control) => (
               <input
                 {...control}
@@ -546,54 +558,56 @@ export function EditMeterDialog({
               />
             )}
           </Row>
-          <fieldset
-            className="wo-fieldset meter-kind-field"
-            disabled={locked || write.busy || write.checkFirst}
-          >
-            <legend className="hum-label">{t("web.meters.kind")}</legend>
-            <SegmentedControl
-              className="meter-segments"
-              aria-label={t("web.meters.kind")}
-              isDisabled={locked || write.busy || write.checkFirst}
-              selectedKeys={[(locked ? meter?.kind : kind) ?? kind]}
-              onSelectionChange={onChoice<"hours" | "counter">(setKind)}
+          {locked ? (
+            <FieldValue label={t("web.meters.kind")}>
+              {kindText(meter?.kind ?? kind)}
+            </FieldValue>
+          ) : (
+            <div className="hum-field">
+              <span id={kindId} className="hum-label">
+                {t("web.meters.kind")}
+              </span>
+              <SegmentedControl
+                isField
+                className="meter-segments"
+                aria-labelledby={kindId}
+                isDisabled={write.busy || write.checkFirst}
+                selectedKeys={[kind]}
+                onSelectionChange={onChoice<"hours" | "counter">(setKind)}
+              >
+                {(["hours", "counter"] as const).map((k) => (
+                  <SegmentedControlItem key={k} id={k}>
+                    {kindText(k)}
+                  </SegmentedControlItem>
+                ))}
+              </SegmentedControl>
+            </div>
+          )}
+          {locked || kind === "hours" ? (
+            <FieldValue
+              label={t("web.meters.unit")}
+              help={
+                (locked ? meter?.kind : kind) === "hours"
+                  ? t("web.meters.hourUnitHelp")
+                  : null
+              }
             >
-              {(["hours", "counter"] as const).map((k) => (
-                <SegmentedControlItem key={k} id={k}>
-                  {kindText(k)}
-                </SegmentedControlItem>
-              ))}
-            </SegmentedControl>
-          </fieldset>
-          <Row
-            label={t("web.meters.unit")}
-            help={
-              (locked ? meter?.kind : kind) === "hours"
-                ? t("web.meters.hourUnitHelp")
-                : undefined
-            }
-            error={
-              tried && badUnit && !locked ? t("web.meters.unitError") : null
-            }
-          >
-            {(control) => (
-              <input
-                {...control}
-                className="hum-input at-input"
-                value={
-                  locked
-                    ? (meter?.unit ?? "")
-                    : kind === "hours"
-                      ? t("web.meters.hourUnit")
-                      : unit
-                }
-                readOnly={locked || kind === "hours"}
-                disabled={write.busy || write.checkFirst}
-                maxLength={32}
-                onChange={(e) => setUnit(e.target.value)}
-              />
-            )}
-          </Row>
+              {locked ? meter?.unit : t("web.meters.hourUnit")}
+            </FieldValue>
+          ) : (
+            <Row label={t("web.meters.unit")} error={check.problems.unit}>
+              {(control) => (
+                <input
+                  {...control}
+                  className="hum-input at-input"
+                  value={unit}
+                  disabled={write.busy || write.checkFirst}
+                  maxLength={32}
+                  onChange={(e) => setUnit(e.target.value)}
+                />
+              )}
+            </Row>
+          )}
           {locked ? (
             <p className="meter-icon-line">
               <Icon id="lock" size={14} />
@@ -603,16 +617,18 @@ export function EditMeterDialog({
           {showStart ? (
             <Row
               label={t("web.meters.startingReading")}
-              error={tried && badStart ? t("web.meters.numberError") : null}
+              error={check.problems.start}
             >
               {(control) => (
-                <input
+                <UnitInput
                   {...control}
-                  className="hum-input meter-mono"
+                  unit={kind === "hours" ? t("web.meters.hourUnit") : unit}
+                  className="meter-mono"
                   inputMode="decimal"
                   value={start}
                   disabled={write.busy || write.checkFirst}
                   onChange={(e) => setStart(e.target.value)}
+                  onBlur={(e) => check.leave("start", e, start)}
                 />
               )}
             </Row>
@@ -621,7 +637,7 @@ export function EditMeterDialog({
             <Row
               label={t("web.meters.flagAt")}
               help={t("web.meters.flagAtSettingHelp")}
-              error={tried && badMultiple ? t("web.meters.flagAtError") : null}
+              error={check.problems.multiple}
             >
               {(control) => (
                 <input
@@ -631,17 +647,17 @@ export function EditMeterDialog({
                   value={multiple}
                   disabled={write.busy || write.checkFirst}
                   onChange={(e) => setMultiple(e.target.value)}
+                  onBlur={(e) => check.leave("multiple", e, multiple)}
                 />
               )}
             </Row>
           ) : (
-            <div>
-              <strong>{t("web.meters.flagAt")}</strong>
-              <p className="meter-mono">
-                {t("web.meters.multiple", { multiple })}
-              </p>
-              <small>{t("web.meters.adminSets")}</small>
-            </div>
+            <FieldValue
+              label={t("web.meters.flagAt")}
+              help={t("web.meters.adminSets")}
+            >
+              {t("web.meters.multiple", { multiple })}
+            </FieldValue>
           )}
         </>
       }
@@ -763,7 +779,9 @@ export function ReadingDecisionDialog({
 }) {
   const { write, decide } = useDecision(meters, history);
   const [reason, setReason] = useState("");
-  const [tried, setTried] = useState(false);
+  const check = useFieldCheck({
+    reason: reason.trim() ? undefined : t("web.meters.reasonHelp"),
+  });
   const checking = kind === "check";
   const meter = history.meter;
   const current = history.readings.find((r) => r.id === reading.id);
@@ -794,7 +812,7 @@ export function ReadingDecisionDialog({
         ) : null
       }
       onSubmit={() => {
-        setTried(true);
+        check.askAll();
         if (checking)
           decide(
             { kind: "confirm", reading_id: reading.id },
@@ -834,9 +852,7 @@ export function ReadingDecisionDialog({
               <Row
                 label={t("web.meters.reason")}
                 help={t("web.meters.reasonHelp")}
-                error={
-                  tried && !reason.trim() ? t("web.meters.reasonHelp") : null
-                }
+                error={check.problems.reason}
               >
                 {(control) => (
                   <textarea
@@ -876,7 +892,6 @@ export function ResetDialog({
     () => reading?.recorded_at ?? new Date().toISOString(),
   );
   const [when, setWhen] = useState(() => siteDateTimeInput(initial, timeZone));
-  const [tried, setTried] = useState(false);
   const meter = history.meter;
   const last = history.last_confirmed;
   const at =
@@ -885,6 +900,20 @@ export function ResetDialog({
       : siteInstantOf(when, timeZone);
   const finalValue = numberInput(old);
   const startValue = numberInput(start);
+  const check = useFieldCheck({
+    old:
+      finalValue === null || finalValue < Math.max(last?.value ?? 0, 0)
+        ? t("web.meters.resetFinalError")
+        : undefined,
+    start:
+      startValue === null || startValue < 0
+        ? t("web.meters.resetStartError")
+        : undefined,
+    when:
+      !at || (last && Date.parse(at) < Date.parse(last.at))
+        ? t("web.meters.resetAtError")
+        : undefined,
+  });
   const current = reading && history.readings.find((r) => r.id === reading.id);
   const preview =
     at && finalValue !== null && startValue !== null
@@ -907,7 +936,7 @@ export function ResetDialog({
       note={t("web.meters.dueShift")}
       onClose={() => meters.showTask(null)}
       onSubmit={() => {
-        setTried(true);
+        check.askAll();
         if (!preview || !at || finalValue === null || startValue === null)
           return;
         decide(
@@ -928,6 +957,7 @@ export function ResetDialog({
       body={
         <>
           <SegmentedControl
+            isField
             className="meter-segments"
             aria-label={t("web.meters.reset")}
             isDisabled={editDisabled}
@@ -957,21 +987,17 @@ export function ResetDialog({
                   })
                 : undefined
             }
-            error={
-              tried &&
-              (finalValue === null ||
-                finalValue < Math.max(last?.value ?? 0, 0))
-                ? t("web.meters.resetFinalError")
-                : null
-            }
+            error={check.problems.old}
           >
             {(control) => (
-              <input
+              <UnitInput
                 {...control}
-                className="hum-input meter-mono"
+                unit={meter.unit}
+                className="meter-mono"
                 inputMode="decimal"
                 value={old}
                 onChange={(e) => setOld(e.target.value)}
+                onBlur={(e) => check.leave("old", e, old)}
                 required
                 disabled={editDisabled}
               />
@@ -980,37 +1006,30 @@ export function ResetDialog({
           <Row
             label={t("web.meters.newStart")}
             help={t("web.meters.newStartHelp")}
-            error={
-              tried && (startValue === null || startValue < 0)
-                ? t("web.meters.resetStartError")
-                : null
-            }
+            error={check.problems.start}
           >
             {(control) => (
-              <input
+              <UnitInput
                 {...control}
-                className="hum-input meter-mono"
+                unit={meter.unit}
+                className="meter-mono"
                 inputMode="decimal"
                 value={start}
                 onChange={(e) => setStart(e.target.value)}
+                onBlur={(e) => check.leave("start", e, start)}
                 required
                 disabled={editDisabled}
               />
             )}
           </Row>
-          <Row
-            label={t("web.meters.changedWhen")}
-            error={
-              tried && (!at || (last && Date.parse(at) < Date.parse(last.at)))
-                ? t("web.meters.resetAtError")
-                : null
-            }
-          >
+          <Row label={t("web.meters.changedWhen")} error={check.problems.when}>
             {(control) => (
-              <input
+              <DateTimeField
                 {...control}
-                className="hum-input at-input"
-                type="datetime-local"
+                today={siteDateTimeInput(
+                  new Date().toISOString(),
+                  timeZone,
+                ).slice(0, 10)}
                 value={when}
                 onChange={(e) => setWhen(e.target.value)}
                 required

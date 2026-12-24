@@ -78,8 +78,9 @@
   min-width: 200px;
   max-width: 360px;
 }
-.pm-filter > select {
-  min-width: 160px;
+.pm-filter {
+  display: block;
+  width: 176px;
 }
 /* On the wash's top 150px: secondary, never muted (DESIGN.md "Pass 2 look"). */
 .pm-list-count {
@@ -618,7 +619,7 @@
 }
 .pm-card {
   display: grid;
-  gap: var(--space-md);
+  gap: var(--space-lg);
   min-width: 0;
   margin: 0;
   padding: var(--space-lg);
@@ -639,55 +640,24 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
-  gap: var(--space-md);
+  gap: var(--space-lg);
 }
-/* The side card's columns are narrow enough for a label to wrap; its pairs
-   have no help lines, so lining up the controls keeps each pair level. */
+/* The side card's pairs stack before a field gets narrower than 160px. */
 .pm-setup-side .pm-grid {
-  align-items: end;
+  grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
 }
 .pm-card .hum-input {
   width: 100%;
   min-width: 0;
-}
-.pm-readonly {
-  background: var(--bg-elevated);
-  color: var(--text-secondary);
-}
-.pm-field {
-  display: grid;
-  gap: 6px;
-}
-
-.pm-mode-options {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-sm);
-}
-.pm-mode {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-sm);
-  padding: var(--space-md);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
-  cursor: pointer;
-}
-.pm-mode.is-chosen {
-  border-color: var(--border-strong);
-}
-.pm-mode > span:last-child {
-  display: grid;
-  gap: 2px;
-}
-.pm-mode-title {
-  font-weight: 600;
 }
 .pm-preview {
   background: var(--bg-elevated);
 }
 .pm-preview .pm-settings dd {
   font-feature-settings: var(--type-telemetry-features);
+}
+.pm-preview .pm-settings > div:first-child {
+  padding-top: 0;
 }
 .pm-preview-note {
   margin: 0;
@@ -992,8 +962,7 @@
     justify-content: flex-start;
     width: 100%;
   }
-  .pm-grid,
-  .pm-mode-options {
+  .pm-grid {
     grid-template-columns: minmax(0, 1fr);
   }
   /* A phone stacks each cycle: due point and outcome, then what happened.
@@ -1312,7 +1281,10 @@
 .pm-contents-panel {
   display: grid;
   gap: var(--space-md);
-  padding: 0 var(--space-lg) var(--space-lg);
+  padding: var(--space-lg);
+}
+.pm-parts > .hum-btn {
+  justify-self: start;
 }
 .pm-checklist,
 .pm-instructions,
@@ -1355,16 +1327,6 @@
   display: grid;
   gap: var(--space-sm);
 }
-.pm-part-fields {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 120px 44px;
-  align-items: end;
-  gap: var(--space-sm);
-}
-.pm-part-remove {
-  justify-self: center;
-  margin-bottom: 4px;
-}
 
 .pm-order-card {
   display: flex;
@@ -1389,12 +1351,6 @@
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-@media (width < 768px) {
-  .pm-part-fields {
-    grid-template-columns: minmax(0, 1fr) 96px 44px;
-  }
 }
 .pm-list-sheet .pm-list-head {
   padding-block: 22px 16px;
@@ -1570,8 +1526,11 @@ button.pm-asset-head:hover .pm-asset-name {
   font-size: 12.5px;
   line-height: 18px;
 }
-.pm-sheet :is(.pm-side, .pm-card) .pm-settings > div {
+.pm-sheet .pm-side .pm-settings > div {
   grid-template-columns: 84px minmax(0, 1fr);
+}
+.pm-sheet .pm-card .pm-settings > div {
+  grid-template-columns: minmax(84px, 2fr) minmax(0, 3fr);
 }
 .pm-sheet .pm-settings dt {
   overflow-wrap: anywhere;
@@ -1628,14 +1587,10 @@ button.pm-asset-head:hover .pm-asset-name {
     border-top: 0;
   }
 }
-.pm-contents > legend + .pm-contents-rows {
-  border-top: 0;
-  margin-top: calc(-1 * var(--space-md));
-}
 .pm-contents > .pm-contents-rows {
-  border-inline: 0;
+  border: 0;
   border-radius: 0;
-  margin-inline: calc(-1 * var(--space-lg));
+  margin: calc(-1 * var(--space-lg));
 }
 .pm-setup > .pm-setup-head,
 .pm-sheet .pm-setup-actions {
@@ -1672,7 +1627,7 @@ button.pm-asset-head:hover .pm-asset-name {
 @media (pointer: fine) {
   /* One row of 32px controls */
   .pm-list-tools .hum-btn,
-  .pm-filter > select {
+  .pm-filter .hum-input {
     height: 32px;
     min-height: 32px;
     padding-block: 0;

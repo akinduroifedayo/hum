@@ -4,10 +4,8 @@ import {
   type AssetDocuments,
   type DocumentSummary,
   type Pm,
-  type PmDraftView,
   parsePmDraftCreated,
   parsePmDraftList,
-  parsePmDraftView,
   pmDraftErrorText,
 } from "@hum/session";
 import { aiAcceptanceApi } from "../src/ai/api.ts";
@@ -28,105 +26,23 @@ import {
   technicalDocuments,
   toleranceOf,
 } from "../src/pms/drafts/model.ts";
+import {
+  ASSET,
+  cited,
+  DRAFT,
+  documentSource,
+  draftJson,
+  MANUAL,
+  PM_ID,
+  PROCEDURE,
+  SERVER,
+  SITE,
+  step,
+  view,
+} from "./pm-draft-samples.ts";
 
 // Hum's PM drafts on the phone (#525): the calls, and what each answer does.
 
-const SERVER = "https://hum.example.test";
-const SITE = "00000000-0000-4000-8000-000000000525";
-const ASSET = "1b2c3d4e-5f60-4718-8293-a4b5c6d7e525";
-const DRAFT = "2c3d4e5f-6071-4829-93a4-b5c6d7e8f525";
-const MANUAL = "3d4e5f60-7182-4930-a4b5-c6d7e8f90525";
-const PROCEDURE = "4e5f6071-8293-4a41-b5c6-d7e8f9010525";
-const PM_ID = "5f607182-93a4-4b52-86d7-e8f901120525";
-
-const step = (title: string) => ({
-  section: "",
-  kind: "pass_fail",
-  title,
-  required: true,
-  reading_min: null,
-  reading_max: null,
-  reading_unit: null,
-});
-const cited = { kind: "page", page: 42, heading: "Service", quote: "monthly" };
-
-function field(key: string, state: string, ai_value: unknown, value: unknown) {
-  const decided = state === "confirmed" || state === "cleared";
-  return {
-    key,
-    state,
-    ai_value,
-    value,
-    why: ai_value === null ? null : "the manual says so.",
-    source: ai_value === null ? null : cited,
-    decided_by_name: decided ? "Sample Planner" : null,
-    decided_at: decided ? "2026-12-12T10:00:00.000Z" : null,
-  };
-}
-
-const documentSource = {
-  kind: "document",
-  document_id: MANUAL,
-  version_id: "v1",
-  title: "Sample pump manual",
-  number: 1,
-  file_name: "pump-manual.pdf",
-  pages_read: 84,
-  pages_total: 84,
-};
-
-function draftJson() {
-  return {
-    id: DRAFT,
-    state: "ready",
-    pm_id: null,
-    asset: { id: ASSET, name: "Sample Pump P-1", code: "P-1" },
-    start_on: "2027-01-04",
-    source: documentSource,
-    language: "en",
-    requested_by: "p1",
-    requested_by_name: "Sample Planner",
-    created_at: "2026-12-12T09:00:00.000Z",
-    decided_by_name: null,
-    decided_at: null,
-    reject_reason: null,
-    revision: 3,
-    fields: [
-      field("title", "ai", "Seal check", "Seal check"),
-      field("mode", "ai", "fixed", "fixed"),
-      field("interval_days", "confirmed", 30, 30),
-      field("lead_days", "no_support", null, null),
-      field("estimated_hours", "no_support", null, null),
-      field("urgency", "ai", "normal", "normal"),
-      field(
-        "checklist.1",
-        "ai",
-        step("Check the seal"),
-        step("Check the seal"),
-      ),
-      field("checklist.2", "cleared", step("Drain the casing"), null),
-      field(
-        "checklist.3",
-        "ai",
-        step("Wipe the guard"),
-        step("Wipe the guard"),
-      ),
-      field(
-        "parts.1",
-        "ai",
-        { name: "Seal kit SK-4", quantity: 1 },
-        { name: "Seal kit SK-4", quantity: 1 },
-      ),
-    ],
-    counts: { drafted: 6, ai: 5, confirmed: 1, edited: 0, cleared: 1 },
-    cited_pages: [{ page: 42, text: "Service\nCheck the seal monthly." }],
-    safety_left_out: [],
-    procedure_id: null,
-    procedures: [],
-    may_decide: true,
-  };
-}
-const view: PmDraftView = parsePmDraftView(draftJson());
 // A draft refusal that names no field.
 const unplaced = { field: null, problem: null, index: null };
 

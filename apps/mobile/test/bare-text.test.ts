@@ -12,6 +12,7 @@ const boxes = new Set([
   "Animated.View",
   "ScrollView",
   "KeyboardAvoidingView",
+  "KeyboardRoom",
   "Modal",
   "Pressable",
   "Press",

@@ -24,7 +24,7 @@ function bar(fontScale: number) {
       useBottomInset: () => 0,
       useTopInset: () => 0,
       Modal: (props: { children: unknown }) => props.children,
-      KeyboardAvoidingView: () => null,
+      KeyboardRoom: () => null,
       ScrollView: () => null,
       typePage: {},
       fieldForm: {},

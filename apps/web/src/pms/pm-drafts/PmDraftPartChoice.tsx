@@ -51,7 +51,9 @@ export function PmDraftPartChoice({
           {part.linked.part_code} · {pmPartLine(part.linked)}
         </p>
       ) : part.warning ? (
-        <p className="at-error">{part.warning}</p>
+        <p className="hum-field-error" role="alert">
+          {part.warning}
+        </p>
       ) : part.suggestion ? (
         <p>
           {copy.suggested} · {part.suggestion.part_code} ·{" "}

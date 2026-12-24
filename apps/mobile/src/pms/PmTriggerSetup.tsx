@@ -10,13 +10,21 @@ import { spacing } from "@hum/tokens";
 import { type ReactNode, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { OptionSheet, SecondaryAction } from "../asset-types/ui";
-import { ChoiceField, Field, FieldGroup, Footnote, Note } from "../auth/ui";
+import {
+  ChoiceField,
+  Field,
+  FieldGroup,
+  Footnote,
+  Note,
+  useFormLook,
+} from "../auth/ui";
 import type { MeterAsset, MetersContext } from "../meters/context.ts";
 import type { PhoneMeterActions } from "../meters/data.ts";
 import { MeterForm } from "../meters/MeterSheets";
 import { ChosenMark } from "../shell/SiteSheet";
 import { LoadFailedNote, SkeletonBars } from "../shell/states";
 import { HumText, Press, useShell } from "../shell/ui";
+import { Panel } from "../work-orders/blocks";
 import { pmCopy } from "./copy.ts";
 import type { MeterBlock } from "./meter-form.ts";
 import type { ProblemFocus } from "./problem-focus.ts";
@@ -104,7 +112,7 @@ export function PmTriggerSetup({
   );
 }
 
-/** iOS: an inset group with a check on the chosen row. Android: radio rows. */
+/** A card with a check on the chosen row on iPhone, radio rows on Android. */
 function TriggerCards({
   trigger,
   onPick,
@@ -112,49 +120,51 @@ function TriggerCards({
   trigger: PmTriggerChoice;
   onPick: (trigger: PmTriggerChoice) => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, type } = useShell();
+  const form = useFormLook();
   const ios = platform === "ios";
   return (
     <View
       accessibilityRole="radiogroup"
       accessibilityLabel={spokenText(pmCopy.trigger)}
-      style={[
-        styles.cards,
-        ios && { backgroundColor: colors.surface, borderRadius: 10 },
-      ]}
+      style={{ opacity: form.opacity }}
     >
-      {TRIGGERS.map((choice, i) => {
-        const chosen = choice === trigger;
-        const label = sessionText(`session.pm-meter.trigger.${choice}`);
-        const help = sessionText(`session.pm-meter.trigger.${choice}Help`);
-        return (
-          <Press
-            key={choice}
-            label={`${label}, ${help}`}
-            role={ios ? "button" : "radio"}
-            state={ios ? { selected: chosen } : { checked: chosen }}
-            onPress={() => onPick(choice)}
-            style={[
-              styles.card,
-              i > 0 && {
-                borderTopWidth: StyleSheet.hairlineWidth,
-                borderTopColor: colors.hairline,
-              },
-            ]}
-          >
-            {ios ? null : <ChosenMark chosen={chosen} />}
-            <View style={styles.fill}>
-              <HumText type="body-large" color={colors.textPrimary}>
-                {label}
-              </HumText>
-              <HumText type="meta" color={colors.textSecondary}>
-                {help}
-              </HumText>
-            </View>
-            {ios ? <ChosenMark chosen={chosen} /> : null}
-          </Press>
-        );
-      })}
+      <Panel>
+        {TRIGGERS.map((choice) => {
+          const chosen = choice === trigger;
+          const label = sessionText(`session.pm-meter.trigger.${choice}`);
+          const help = sessionText(`session.pm-meter.trigger.${choice}Help`);
+          return (
+            <Press
+              key={choice}
+              label={`${label}, ${help}`}
+              role={ios ? "button" : "radio"}
+              state={ios ? { selected: chosen } : { checked: chosen }}
+              onPress={form.pressable ? () => onPick(choice) : undefined}
+              style={styles.card}
+            >
+              {ios ? null : <ChosenMark chosen={chosen} />}
+              <View style={styles.fill}>
+                <HumText
+                  type="body"
+                  text={type.fact}
+                  color={colors.textPrimary}
+                >
+                  {label}
+                </HumText>
+                <HumText
+                  type="body"
+                  text={type.rowMeta}
+                  color={colors.textSecondary}
+                >
+                  {help}
+                </HumText>
+              </View>
+              {ios ? <ChosenMark chosen={chosen} /> : null}
+            </Press>
+          );
+        })}
+      </Panel>
     </View>
   );
 }
@@ -341,7 +351,6 @@ function Readout({ text }: { text: string }) {
 const styles = StyleSheet.create({
   setup: { gap: spacing.lg },
   fill: { flex: 1, gap: 2 },
-  cards: { overflow: "hidden" },
   card: {
     flexDirection: "row",
     alignItems: "center",

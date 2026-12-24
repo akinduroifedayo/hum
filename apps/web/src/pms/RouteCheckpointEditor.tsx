@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/web";
 import type { MeterSummary, RouteStopReading } from "@hum/session";
 import { type ReactNode, useId, useState } from "react";
+import { Select } from "@/select.tsx";
 import { meterDate, readingText } from "../meters-copy.ts";
 import { stopLabel } from "../routes-copy.ts";
 import type { RouteDraftStop, RouteProblem } from "../routes-model.ts";
@@ -276,7 +277,7 @@ function ReadingRow({
                 : null}
         </p>
       </div>
-      <select
+      <Select
         className="hum-input route-required"
         aria-label={t("web.routes.readingNeeded", { meter: name })}
         value={reading.required ? "required" : "optional"}
@@ -284,7 +285,7 @@ function ReadingRow({
       >
         <option value="required">{t("web.routes.required")}</option>
         <option value="optional">{t("web.routes.optional")}</option>
-      </select>
+      </Select>
       <button
         type="button"
         className="co-icon-button"
@@ -314,7 +315,7 @@ function MeterChoice({
       <label className="hum-label" htmlFor={id}>
         {t("web.routes.pickMeter")}
       </label>
-      <select
+      <Select
         id={id}
         className="hum-input"
         // biome-ignore lint/a11y/noAutofocus: the button that opened it is gone.
@@ -327,7 +328,7 @@ function MeterChoice({
             {m.name}
           </option>
         ))}
-      </select>
+      </Select>
       <button
         type="button"
         className="hum-btn hum-btn--secondary"

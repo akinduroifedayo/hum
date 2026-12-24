@@ -7,8 +7,8 @@ import {
   mainPhotoMimeTypes,
   titleFromFileName,
 } from "@hum/session";
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
-import { RadioChoice, RadioGroup } from "@/radio.tsx";
+import { type FormEvent, useEffect, useRef, useState } from "react";
+import { RadioGroup } from "@/radio.tsx";
 import { Modal } from "../asset-types/TypeDialogs.tsx";
 import type { AssetsResult } from "../assets-api.ts";
 import { mainPhotoCopy as words } from "../assets-copy.ts";
@@ -20,6 +20,7 @@ import {
   type UploadPorts,
   uploadFile,
 } from "../documents-model.ts";
+import { Choice } from "../shell/Choice.tsx";
 import { Icon } from "../shell/Icon.tsx";
 
 export interface MainPhotoAccess {
@@ -76,7 +77,6 @@ export function MainPhotoDialog({
   const [busy, setBusy] = useState<false | "saving" | number>(false);
   const [problem, setProblem] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const legendId = useId();
 
   useEffect(() => {
     let live = true;
@@ -172,7 +172,7 @@ export function MainPhotoDialog({
       onSubmit={onSubmit}
       body={
         load.kind === "loading" ? (
-          <p className="at-help" role="status">
+          <p className="hum-field-help" role="status">
             {words.loading}
           </p>
         ) : load.kind === "failed" ? (
@@ -187,12 +187,12 @@ export function MainPhotoDialog({
             </button>
           </div>
         ) : !mayEdit ? (
-          <p className="at-help">{words.readOnly}</p>
+          <p className="hum-field-help">{words.readOnly}</p>
         ) : (
           <>
             {photos.length > 0 ? (
               <RadioGroup
-                aria-labelledby={legendId}
+                aria-label={words.title}
                 name="asset-main-photo"
                 value={picked ? keyOf(picked) : null}
                 onChange={(key) =>
@@ -202,29 +202,19 @@ export function MainPhotoDialog({
                   )
                 }
                 isDisabled={sending}
-                optionsClassName=""
+                optionsClassName="hum-choices"
               >
-                <fieldset
-                  role="presentation"
-                  className="asset-choices"
-                  disabled={sending}
-                >
-                  <legend id={legendId} className="sr-only">
-                    {words.title}
-                  </legend>
-                  {photos.map((choice) => (
-                    <PhotoChoice
-                      key={keyOf(choice.photo)}
-                      choice={choice}
-                      timeZone={timeZone}
-                      current={sameChoice(choice.photo, current)}
-                      checked={sameChoice(choice.photo, picked)}
-                    />
-                  ))}
-                </fieldset>
+                {photos.map((choice) => (
+                  <PhotoChoice
+                    key={keyOf(choice.photo)}
+                    choice={choice}
+                    timeZone={timeZone}
+                    current={sameChoice(choice.photo, current)}
+                  />
+                ))}
               </RadioGroup>
             ) : (
-              <p className="at-help">{words.none}</p>
+              <p className="hum-field-help">{words.none}</p>
             )}
             {access.upload ? (
               <div className="asset-photo-upload">
@@ -251,7 +241,7 @@ export function MainPhotoDialog({
                     ? words.uploading(busy)
                     : words.upload}
                 </button>
-                <span className="at-help">{words.uploadHelp}</span>
+                <span className="hum-field-help">{words.uploadHelp}</span>
               </div>
             ) : null}
           </>
@@ -288,6 +278,7 @@ export function MainPhotoDialog({
               type="submit"
               className="hum-btn hum-btn--primary"
               disabled={sending || !picked || sameChoice(picked, current)}
+              aria-busy={busy === "saving" || undefined}
             >
               {busy === "saving" ? words.saving : words.use}
             </button>
@@ -302,12 +293,10 @@ function PhotoChoice({
   choice,
   timeZone,
   current,
-  checked,
 }: {
   choice: AssetPhotoChoice;
   timeZone: string;
   current: boolean;
-  checked: boolean;
 }) {
   // A work photo reads `WO-12 · Photo 2`, a document image `Version 3` (#298).
   const source =
@@ -317,31 +306,28 @@ function PhotoChoice({
         ? words.version(choice.number)
         : `${choice.code} · ${words.photo(choice.number)}`;
   return (
-    <RadioChoice
-      className={`asset-choice asset-photo-choice${checked ? " is-chosen" : ""}`}
+    <Choice
       value={keyOf(choice.photo)}
-    >
-      <img
-        className="asset-photo-thumb"
-        src={thumbOf(choice.photo)}
-        alt=""
-        width={40}
-        height={40}
-        loading="lazy"
-        decoding="async"
-      />
-      <span>
-        <span className="asset-choice-title">
+      lead={
+        <img
+          className="asset-photo-thumb"
+          src={thumbOf(choice.photo)}
+          alt=""
+          width={40}
+          height={40}
+          loading="lazy"
+          decoding="async"
+        />
+      }
+      name={
+        <>
           {choice.title}
           {current ? <span className="at-tag">{words.current}</span> : null}
-        </span>
-        <span className="at-help">
-          {[source, words.verified(choice.added_at, timeZone)]
-            .filter(Boolean)
-            .join(" · ")}
-        </span>
-      </span>
-      {checked ? <Icon id="check" size={16} /> : null}
-    </RadioChoice>
+        </>
+      }
+      help={[source, words.verified(choice.added_at, timeZone)]
+        .filter(Boolean)
+        .join(" · ")}
+    />
   );
 }

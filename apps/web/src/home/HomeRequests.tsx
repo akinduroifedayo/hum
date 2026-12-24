@@ -171,7 +171,7 @@ function Report({
       ) : (
         <>
           <label className="home-field">
-            <span>{t("web.home.requests.find")}</span>
+            <span className="hum-label">{t("web.home.requests.find")}</span>
             <input
               className="hum-input"
               type="search"

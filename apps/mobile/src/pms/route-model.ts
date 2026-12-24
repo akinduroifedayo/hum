@@ -112,6 +112,14 @@ export function routeLineText(pm: RouteRow): string {
   );
 }
 
+/** `4 checkpoints · Every 7 days`, under a route's place in the list. */
+export function routeListLine(pm: RouteRow): string {
+  return [
+    routeCopy.checkpointCount(routeLiveStops(pm).length),
+    pmCopy.every(pm.interval_days),
+  ].join(" · ");
+}
+
 export function routePageLine(pm: RouteRow): string {
   return routeCopy.pageLine(routePathText(pm), pmCopy.every(pm.interval_days));
 }

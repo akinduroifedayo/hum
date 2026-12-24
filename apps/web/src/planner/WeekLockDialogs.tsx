@@ -1,5 +1,7 @@
 import { type FormEvent, type ReactNode, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useModalDialog } from "../modal-dialog.ts";
+import { focusFirstWrong } from "../shell/field-check.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { IconId } from "../shell-model.ts";
 import { weekCopy as words } from "../week-copy.ts";
@@ -146,7 +148,8 @@ export function UnlockWeekDialog({
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (reason.trim() === "") {
-      setMissing(true);
+      flushSync(() => setMissing(true));
+      focusFirstWrong(event.currentTarget as HTMLFormElement);
       return;
     }
     setSending("sending");
@@ -172,6 +175,7 @@ export function UnlockWeekDialog({
           <textarea
             className="hum-input wk-textarea"
             value={reason}
+            readOnly={sending === "sending"}
             maxLength={500}
             aria-invalid={missing}
             aria-describedby={missing ? "wk-unlock-missing" : undefined}
@@ -181,7 +185,11 @@ export function UnlockWeekDialog({
             }}
           />
           {missing ? (
-            <span id="wk-unlock-missing" className="hum-field-error">
+            <span
+              id="wk-unlock-missing"
+              className="hum-field-error"
+              role="alert"
+            >
               {words.unlockReasonMissing}
             </span>
           ) : null}

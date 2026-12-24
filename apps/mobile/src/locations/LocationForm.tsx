@@ -12,6 +12,7 @@ import {
 import { Field, FieldGroup, Note, useBackground } from "../auth/ui";
 import { ActionButton } from "../shell/action-button";
 import { SheetInsets, useBottomInset, useTopInset } from "../shell/frame";
+import { KeyboardRoom } from "../shell/keyboard-room";
 import { HumText, useShell } from "../shell/ui";
 import { BarButton, ScreenBar } from "../sites/ui";
 import { locationForm, renameDialog } from "./copy.ts";
@@ -85,7 +86,7 @@ export function LocationForm({
               />
             }
           />
-          <KeyboardAvoidingView behavior="padding" style={styles.fill}>
+          <KeyboardRoom>
             <ScrollView
               keyboardDismissMode={ios ? "interactive" : "on-drag"}
               keyboardShouldPersistTaps="handled"
@@ -136,7 +137,7 @@ export function LocationForm({
               </FieldGroup>
               {ios ? <Footnote>{locationForm.codeHelp}</Footnote> : null}
             </ScrollView>
-          </KeyboardAvoidingView>
+          </KeyboardRoom>
         </View>
       </SheetInsets>
     </Modal>
