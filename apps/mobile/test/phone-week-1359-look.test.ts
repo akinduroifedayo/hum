@@ -586,33 +586,31 @@ describe("a pair of PMs", () => {
 });
 
 describe("Draft week", () => {
+  const placements = [
+    {
+      work_order_id: "wo-2604",
+      day: "2026-12-17",
+      shift_id: "s-day",
+      crew_id: "c-a",
+      reason: "Room on this shift.",
+    },
+    {
+      work_order_id: "wo-2602",
+      day: "2026-12-17",
+      shift_id: "s-day",
+      crew_id: "c-a",
+      reason: "Room on this shift.",
+    },
+  ];
+  const drafts = (placed: typeof placements) => ({
+    draft: async () => ({
+      kind: "ok",
+      value: { kind: "placements", placements: placed, held: [] },
+    }),
+  });
   const draft = {
     orders: [...busyThursday, ...waiting],
-    api: {
-      draft: async () => ({
-        kind: "ok",
-        value: {
-          kind: "placements",
-          placements: [
-            {
-              work_order_id: "wo-2604",
-              day: "2026-12-17",
-              shift_id: "s-day",
-              crew_id: "c-a",
-              reason: "Room on this shift.",
-            },
-            {
-              work_order_id: "wo-2602",
-              day: "2026-12-17",
-              shift_id: "s-day",
-              crew_id: "c-a",
-              reason: "Room on this shift.",
-            },
-          ],
-          held: [],
-        },
-      }),
-    },
+    api: drafts(placements),
   };
   everyLook("counts a quarter of an hour over", async (look) => {
     const colors = humTheme[look.scheme];
@@ -635,6 +633,40 @@ describe("Draft week", () => {
       assert.equal(paint(drawn, String(edit.props.label), look.scheme), "text");
       isTarget(edit, look.platform);
     }
+  });
+
+  /** How far the icon in front of these words stands in from their line. */
+  const inset = (drawn: Drawn, words: string) => {
+    const row = line(drawn, words);
+    const [icon] = icons(drawn, row);
+    assert.ok(icon);
+    return frame(icon.node).x - frame(row.node).x;
+  };
+  everyLook("starts the icon of what is wrong on the edge", async (look) => {
+    const week = await openWeek(look, draft);
+    await week.tap("Week options", "Draft week");
+    assert.equal(inset(week.drawn, "1 placement needs changes"), 0);
+    await week.tap("Edit placement, WO-2604, Repair the case sealer door");
+    assert.equal(inset(week.drawn, "Not ready · Parts kitted"), 0);
+    // The day shift doesn't run on a Sunday.
+    await week.tap("Sun 20 Dec");
+    for (const problem of [
+      "Day shift is off on Sun 20 Dec. It works Mon 14 – Fri 18 and Mon 21 – Fri 25.",
+      "Working that day: Weekend shift",
+    ])
+      assert.equal(inset(week.drawn, problem), 0, problem);
+    const unsent = await openWeek(look, {
+      orders: [...placed, ...waiting],
+      api: {
+        ...drafts(placements.slice(1)),
+        confirm: async () => ({ kind: "unreachable" }),
+      },
+    });
+    await unsent.tap("Week options", "Draft week", "Confirm Draft week");
+    assert.equal(
+      inset(unsent.drawn, "Couldn’t confirm the draft. Nothing was scheduled."),
+      0,
+    );
   });
 });
 
