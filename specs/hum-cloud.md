@@ -88,7 +88,7 @@ From the team's side: Hum Cloud runs the same open-source server self-hosters ru
 Built with the self-host install package in build order step 4b, straight after M3 PM (decision 8). Two stages:
 
 - **Pilot** (end of 4b): everything below unless marked otherwise, on web and phone. Checked against the acceptance criteria and all seven of `main`'s hosted-pilot checks before any site enrolls.
-- **Public opening:** waits for Launch 1 (approvals and the rest of step 8), its release testing, and the pre-launch gates (Q7). Adds the open public sign-up page, public store listings, and restoring from Hum's own export plus the full in-app export from step 7.
+- **Public opening:** waits for Launch 1 (the rest of step 7, which holds approval rules since 2026-12-24), its release testing, and the pre-launch gates (Q7). Adds the open public sign-up page, public store listings, and restoring from Hum's own export plus the full in-app export from step 7.
 
 1. **Hosting model:** one copy per customer (decision 1), on Fly.io in Chicago (Q3).
 2. **Sign-up (Q24):** a sign-up form at `humcmms.com` that needs a pilot code. It shows "$59 per site a month after 30 days, no card" before anything else. The email is confirmed before a copy is made; setup then starts by itself, with no team step. Only the person who confirmed may complete first run on their copy, and the first Admin's email is the confirmed one. The confirmation email comes from the control service, because no copy exists yet. The open public page (no code) waits for public opening.

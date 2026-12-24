@@ -9,29 +9,44 @@ import {
   type Session,
   type StockView,
   countRegisterWords as shelf,
-  spokenText,
   stockList,
   stockViewWords,
 } from "@hum/session";
-import { radius, shadows, spacing } from "@hum/tokens";
+import { spacing } from "@hum/tokens";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import {
-  Modal,
-  Pressable,
   ScrollView,
   StyleSheet,
-  TextInput,
   type TextInputInstance,
   View,
 } from "react-native";
 import type { AskParts } from "../ask/AskHum";
-import { Segments } from "../asset-types/ui";
-import type { AuditAccess } from "../audit/ui";
+import {
+  FormSheet,
+  SearchEmpty,
+  SectionTitle,
+  Segments,
+  SkeletonRows,
+} from "../asset-types/ui";
+import { type AuditAccess, Chip } from "../audit/ui";
+import {
+  Field,
+  FieldGroup,
+  Note,
+  SearchField,
+  SegmentedField,
+  useBackground,
+} from "../auth/ui";
+import { ActionButton } from "../shell/action-button";
 import { useBack } from "../shell/back-handler.ts";
 import { Screen, useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
-import { HumText, Press, useShell } from "../shell/ui";
-import { BackControl } from "../sites/ui";
+import { barShowsTitle, touchTarget } from "../shell/layout.ts";
+import { EmptyState } from "../shell/parts";
+import { LoadFailedNote } from "../shell/states";
+import { HumText, LargeTitle, Press, useShell } from "../shell/ui";
+import { Banner, ScreenBar } from "../sites/ui";
+import { ListRow, Notice, Panel, StatusLine } from "../work-orders/blocks";
 import type { PartsApi } from "./api.ts";
 import { BinCountSheet } from "./BinCountSheet";
 import { stockCopy as words } from "./copy.ts";
@@ -84,8 +99,9 @@ export function StockScreen({
   /** Ask Hum for the Stock list, which draws its own header. */
   ask?: AskParts | null;
 }) {
-  const { colors, scheme, reduceMotion, platform } = useShell();
-  const [searchFocused, setSearchFocused] = useState(false);
+  const { colors, platform, type, fontScale } = useShell();
+  const background = useBackground();
+  const titleInBody = platform === "ios" || !barShowsTitle(platform, fontScale);
   const bottomInset = useBottomInset();
   const perms = stockPermissions(session);
   const mayCount = mayHere(session, "recordBinCount");
@@ -311,9 +327,6 @@ export function StockScreen({
     };
   }, [siteId, state.openPartId, api, online, perms.mayRead]);
 
-  const scrimColor =
-    scheme === "dark" ? shadows.dark.scrim : shadows.light.scrim;
-
   const handleSavePart = async () => {
     if (!online) {
       setAddPartFormError(words.offlineSaveBlocked);
@@ -371,7 +384,7 @@ export function StockScreen({
   // Pushed full record screen (plain ground, no top-level wash).
   if (state.siteId === siteId && state.openPartId !== null && state.openPart) {
     return (
-      <Screen style={[styles.fill, { backgroundColor: colors.surface }]}>
+      <Screen style={[styles.fill, { backgroundColor: background }]}>
         <PartRecordView
           siteId={siteId}
           siteName={siteName}
@@ -447,6 +460,13 @@ export function StockScreen({
       )}
       <Screen style={styles.fill}>
         {ask?.strip}
+        {showCounts ? (
+          <ScreenBar
+            kind="screen"
+            title={titleInBody ? null : words.counts}
+            back={{ label: words.title, onPress: closeCounts }}
+          />
+        ) : null}
         <ScrollView
           keyboardShouldPersistTaps="handled"
           accessibilityElementsHidden={!!countTarget}
@@ -466,116 +486,52 @@ export function StockScreen({
             { paddingBottom: bottomInset + 84 },
           ]}
         >
-          <View style={[styles.listHeader, showCounts && styles.countHeader]}>
-            {showCounts ? (
-              <BackControl label={words.title} onPress={closeCounts} />
-            ) : null}
-            <HumText
-              type="large-title"
-              style={{
-                fontSize: platform === "ios" ? 34 : 26,
-                letterSpacing: -0.8,
-                flexGrow: 1,
-              }}
-              accessibilityRole="header"
-              color={colors.textPrimary}
-            >
-              {showCounts ? words.counts : words.title}
-            </HumText>
-
-            {showCounts ? null : ask?.trigger(true)}
-            {perms.mayRead && !showCounts ? (
-              <Press
-                label={words.counts}
-                onPress={openCounts}
-                style={[
-                  styles.countsControl,
-                  {
-                    borderColor: colors.hairline,
-                    backgroundColor: colors.surface,
-                  },
-                ]}
-              >
-                <Icon name="checklist" size={18} color={colors.textSecondary} />
-                <HumText type="row-title" color={colors.textPrimary}>
-                  {words.counts}
-                </HumText>
-              </Press>
-            ) : null}
-            {addAction && !showCounts ? (
-              <Press
-                label={addAction.label}
-                onPress={addAction.onPress}
-                style={{
-                  width: 48,
-                  height: 48,
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <View
-                  style={{
-                    width: 34,
-                    height: 34,
-                    borderRadius: platform === "ios" ? 17 : 10,
-                    alignItems: "center",
-                    justifyContent: "center",
-                    backgroundColor: colors.ctaPrimaryBg,
-                  }}
+          {!showCounts ? (
+            <View style={styles.listHeader}>
+              <LargeTitle kind="root" text={words.title} style={styles.title} />
+              {ask?.trigger(true)}
+              {perms.mayRead ? (
+                <ActionButton
+                  tone="secondary"
+                  size="list"
+                  icon="checklist"
+                  label={words.counts}
+                  onPress={openCounts}
+                />
+              ) : null}
+              {addAction ? (
+                <Press
+                  label={addAction.label}
+                  onPress={addAction.onPress}
+                  style={[
+                    styles.add,
+                    {
+                      width: touchTarget[platform].size,
+                      height: touchTarget[platform].size,
+                    },
+                  ]}
                 >
-                  <Icon name="plus" size={20} color={colors.ctaPrimaryFg} />
-                </View>
-              </Press>
-            ) : null}
-          </View>
-
-          <View style={styles.searchRow}>
-            <View
-              style={[
-                styles.find,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: searchFocused
-                    ? colors.focus
-                    : colors.hairlineStrong,
-                },
-              ]}
-            >
-              <Icon name="search" size={18} color={colors.textSecondary} />
-              <TextInput
-                onFocus={() => setSearchFocused(true)}
-                onBlur={() => setSearchFocused(false)}
-                autoCorrect={false}
-                spellCheck={false}
-                autoCapitalize="none"
-                returnKeyType="search"
-                value={searchText}
-                onChangeText={find}
-                placeholder={
-                  showCounts ? shelf.search : words.searchPlaceholder
-                }
-                placeholderTextColor={colors.textMuted}
-                accessibilityLabel={spokenText(
-                  showCounts ? shelf.search : words.searchPlaceholder,
-                )}
-                style={[styles.searchInput, { color: colors.textPrimary }]}
-              />
+                  <View
+                    style={[
+                      styles.addMark,
+                      platform === "ios" ? styles.addIos : styles.addAndroid,
+                      { backgroundColor: colors.ctaPrimaryBg },
+                    ]}
+                  >
+                    <Icon name="plus" color={colors.ctaPrimaryFg} size={21} />
+                  </View>
+                </Press>
+              ) : null}
             </View>
-            {hasQuery ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => find("")}
-                style={[
-                  styles.secondaryBtn,
-                  { borderColor: colors.hairlineStrong },
-                ]}
-              >
-                <HumText type="row-title" color={colors.textPrimary}>
-                  {words.clear}
-                </HumText>
-              </Pressable>
-            ) : null}
-          </View>
+          ) : titleInBody ? (
+            <LargeTitle kind="record" text={words.counts} />
+          ) : null}
+
+          <SearchField
+            label={showCounts ? shelf.search : words.searchPlaceholder}
+            value={searchText}
+            onChangeText={find}
+          />
 
           {!showCounts &&
           state.load.kind === "loaded" &&
@@ -589,91 +545,36 @@ export function StockScreen({
             />
           ) : null}
           {state.load.kind === "loaded" && state.load.offline ? (
-            <View
-              style={[
-                styles.banner,
-                {
-                  backgroundColor: colors.surfaceElevated,
-                  borderColor: colors.hairline,
-                },
-              ]}
-            >
-              <HumText type="meta" color={colors.textSecondary}>
-                {words.offlineCached}
-              </HumText>
-            </View>
+            <Banner
+              icon="no-connection"
+              lead={words.offlineCached}
+              body=""
+              inset
+            />
           ) : null}
 
           {state.load.kind === "loading" ? (
-            <View style={styles.skeletonGroup}>
-              {[0, 1, 2, 3].map((i) => (
-                <View
-                  key={i}
-                  style={[
-                    styles.skeletonRow,
-                    { borderBottomColor: colors.hairline },
-                  ]}
-                >
-                  <View
-                    style={[
-                      styles.skeletonBar,
-                      { backgroundColor: colors.skeleton, width: "65%" },
-                    ]}
-                  />
-                  <View
-                    style={[
-                      styles.skeletonBar,
-                      { backgroundColor: colors.skeleton, width: "35%" },
-                    ]}
-                  />
-                </View>
-              ))}
-            </View>
+            <SkeletonRows flush rows={4} label={words.loading} />
           ) : state.load.kind === "offline_unavailable" ? (
-            <View style={styles.emptyCard}>
-              <HumText type="row-title" color={colors.textPrimary}>
-                {words.offlineUnavailableTitle}
-              </HumText>
-              <HumText type="meta" color={colors.textSecondary}>
-                {words.offlineUnavailableBody}
-              </HumText>
-            </View>
+            <Banner
+              icon="no-connection"
+              lead={words.offlineUnavailableTitle}
+              body={words.offlineUnavailableBody}
+              inset
+            />
           ) : state.load.kind === "failed" ? (
-            <View style={styles.emptyCard}>
-              <HumText type="row-title" color={colors.textPrimary}>
-                {words.loadFailedTitle}
-              </HumText>
-              <HumText type="meta" color={colors.textSecondary}>
-                {words.loadFailedBody}
-              </HumText>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => void loadList(siteId, state.query)}
-                style={[
-                  styles.secondaryBtn,
-                  { borderColor: colors.hairlineStrong },
-                ]}
-              >
-                <HumText type="row-title" color={colors.textPrimary}>
-                  {words.tryAgain}
-                </HumText>
-              </Pressable>
-            </View>
+            <LoadFailedNote
+              title={words.loadFailedTitle}
+              body={words.loadFailedBody}
+              action={{
+                label: words.tryAgain,
+                onPress: () => void loadList(siteId, state.query),
+              }}
+            />
           ) : showCounts ? (
             state.siteId === siteId && (
-              <View style={{ gap: spacing.sm }}>
-                <View style={styles.listHeader}>
-                  <HumText
-                    type="title-section"
-                    accessibilityRole="header"
-                    color={colors.textPrimary}
-                  >
-                    {words.dueBins}
-                  </HumText>
-                  <HumText type="telemetry" mono color={colors.textSecondary}>
-                    {dueBins.length}
-                  </HumText>
-                </View>
+              <View style={styles.counts}>
+                <SectionTitle title={words.dueBins} count={dueBins.length} />
                 {counts && (rooms.length > 1 || counts.room !== null) ? (
                   <ScrollView
                     horizontal
@@ -685,490 +586,270 @@ export function StockScreen({
                       { id: null, name: shelf.all, count: total },
                       ...rooms,
                     ].map((room) => (
-                      <Press
+                      <Chip
                         key={room.id ?? "all"}
                         label={`${room.name}, ${room.count}`}
-                        state={{ selected: room.id === counts.room }}
+                        name={room.name}
+                        count={room.count}
+                        chosen={room.id === counts.room}
                         onPress={() => setCounts({ ...counts, room: room.id })}
-                        style={[
-                          styles.room,
-                          {
-                            borderColor:
-                              room.id === counts.room
-                                ? colors.textPrimary
-                                : colors.hairlineStrong,
-                            backgroundColor:
-                              room.id === counts.room
-                                ? colors.surface
-                                : undefined,
-                          },
-                        ]}
-                      >
-                        <HumText type="body" color={colors.textPrimary}>
-                          {room.name}
-                        </HumText>
-                        <HumText type="meta" mono color={colors.textSecondary}>
-                          {room.count}
-                        </HumText>
-                      </Press>
+                      />
                     ))}
                   </ScrollView>
                 ) : null}
                 {countNotice?.site === siteId && (
-                  <HumText
-                    type="body"
+                  <Notice
+                    icon={
+                      countNotice.words === words.binCount.recorded
+                        ? "check"
+                        : "clock"
+                    }
                     color={colors.textPrimary}
-                    accessibilityLiveRegion="polite"
-                  >
-                    {countNotice.words}
-                  </HumText>
+                    title={countNotice.words}
+                  />
                 )}
                 {dueBins.length === 0 ? (
-                  <HumText type="meta" color={colors.textSecondary}>
+                  <HumText type="body" color={colors.textSecondary}>
                     {counts?.room || hasQuery ? shelf.empty : words.noDueBins}
                   </HumText>
                 ) : (
-                  <View
-                    style={[
-                      styles.listGroup,
-                      styles.dueGroup,
-                      {
-                        backgroundColor: colors.surface,
-                        borderColor: colors.hairline,
-                      },
-                    ]}
-                  >
-                    {dueBins.map(({ part, bin }, index) => (
-                      <View
-                        key={bin.id}
-                        style={[
-                          styles.countRow,
-                          index > 0 && {
-                            borderTopWidth: StyleSheet.hairlineWidth,
-                            borderTopColor: colors.hairline,
-                          },
-                        ]}
-                      >
-                        <Press
-                          label={`${part.name}, ${bin.storeroom_name}, ${bin.bin_name}`}
-                          onPress={() =>
-                            dispatch({ type: "open", partId: part.id, part })
-                          }
-                          pressedStyle={{
-                            backgroundColor: colors.surfaceSubtle,
-                          }}
-                          style={[styles.listRowMain, styles.countPart]}
-                        >
-                          <HumText
-                            type="meta"
-                            mono
-                            color={colors.textSecondary}
-                          >
-                            {bin.bin_name}
-                            {bin.count_schedule?.priority
-                              ? ` · ${shelf.priority}`
-                              : ""}
-                          </HumText>
-                          <HumText type="row-title" color={colors.textPrimary}>
-                            {part.name}
-                          </HumText>
-                          <HumText type="meta" color={colors.textSecondary}>
-                            {bin.storeroom_name} · {part.code}
-                          </HumText>
-                        </Press>
-                        {pendingCounts?.has(bin.id) ? (
-                          <HumText type="meta" color={colors.textSecondary}>
-                            {words.binCount.pending}
-                          </HumText>
-                        ) : mayCount &&
-                          api.submitBinCount &&
-                          typeof bin.balance_version === "number" ? (
-                          <Press
-                            label={`${words.binCount.action}, ${part.name}, ${bin.storeroom_name}, ${bin.bin_name}`}
-                            state={{ disabled: !online && !api.queueBinCount }}
-                            style={[
-                              styles.countAction,
-                              {
-                                borderColor: colors.hairlineStrong,
-                                opacity:
-                                  !online && !api.queueBinCount ? 0.5 : 1,
-                              },
-                            ]}
-                            onPress={
-                              !online && !api.queueBinCount
-                                ? undefined
-                                : () => {
-                                    if (
-                                      typeof bin.balance_version === "number"
-                                    ) {
-                                      setCountNotice(undefined);
-                                      setCountTarget({
-                                        siteId,
-                                        bin,
-                                        part: part.name,
-                                        unit: part.stock_unit,
-                                        version: bin.balance_version,
-                                      });
-                                    }
-                                  }
+                  <Panel>
+                    {dueBins.map(({ part, bin }) => {
+                      const version = bin.balance_version;
+                      const priority = bin.count_schedule?.priority
+                        ? shelf.priority
+                        : null;
+                      return (
+                        <View key={bin.id}>
+                          <ListRow
+                            label={[
+                              part.name,
+                              bin.storeroom_name,
+                              bin.bin_name,
+                              priority,
+                            ]
+                              .filter(Boolean)
+                              .join(", ")}
+                            title={bin.bin_name}
+                            titleLines="wrap"
+                            onPress={() =>
+                              dispatch({
+                                type: "open",
+                                partId: part.id,
+                                part,
+                              })
                             }
                           >
-                            <HumText
-                              type="row-title"
-                              color={colors.textPrimary}
-                            >
-                              {words.binCount.action}
-                            </HumText>
-                          </Press>
-                        ) : null}
-                      </View>
-                    ))}
-                  </View>
+                            {[
+                              part.name,
+                              `${bin.storeroom_name} · ${part.code}`,
+                              priority,
+                            ].map((line, i) =>
+                              line ? (
+                                <HumText
+                                  key={line}
+                                  type="body"
+                                  text={type.rowMeta}
+                                  color={
+                                    i === 0
+                                      ? colors.textPrimary
+                                      : colors.textSecondary
+                                  }
+                                >
+                                  {line}
+                                </HumText>
+                              ) : null,
+                            )}
+                          </ListRow>
+                          {pendingCounts?.has(bin.id) ? (
+                            <View style={styles.countEnd}>
+                              <StatusLine
+                                size="row"
+                                icon="clock"
+                                color={colors.amberText}
+                                label={words.binCount.pending}
+                              />
+                            </View>
+                          ) : mayCount &&
+                            api.submitBinCount &&
+                            typeof version === "number" ? (
+                            <View style={styles.countEnd}>
+                              <ActionButton
+                                tone="secondary"
+                                size="list"
+                                label={words.binCount.action}
+                                spoken={`${words.binCount.action}, ${part.name}, ${bin.storeroom_name}, ${bin.bin_name}`}
+                                disabled={!online && !api.queueBinCount}
+                                onPress={() => {
+                                  setCountNotice(undefined);
+                                  setCountTarget({
+                                    siteId,
+                                    bin,
+                                    part: part.name,
+                                    unit: part.stock_unit,
+                                    version,
+                                  });
+                                }}
+                              />
+                            </View>
+                          ) : null}
+                        </View>
+                      );
+                    })}
+                  </Panel>
                 )}
               </View>
             )
+          ) : state.load.parts.length === 0 && hasQuery ? (
+            <SearchEmpty
+              title={words.noMatchesTitle}
+              body={words.noMatchesBody}
+              reset={{
+                label: words.clear,
+                onPress: () => dispatch({ type: "query_changed", query: "" }),
+              }}
+            />
           ) : state.load.parts.length === 0 ? (
-            <View style={styles.emptyCard}>
-              <HumText type="row-title" color={colors.textPrimary}>
-                {hasQuery ? words.noMatchesTitle : words.emptyCatalogueTitle}
-              </HumText>
-              <HumText type="meta" color={colors.textSecondary}>
-                {hasQuery ? words.noMatchesBody : words.emptyCatalogueBody}
-              </HumText>
-              {hasQuery ? (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => dispatch({ type: "query_changed", query: "" })}
-                  style={[
-                    styles.secondaryBtn,
-                    { borderColor: colors.hairlineStrong },
-                  ]}
-                >
-                  <HumText type="row-title" color={colors.textPrimary}>
-                    {words.clear}
-                  </HumText>
-                </Pressable>
-              ) : perms.mayAddPart ? (
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={!online}
-                  onPress={() => setAddPartOpen(true)}
-                  style={[
-                    styles.primaryBtn,
-                    { backgroundColor: colors.ctaPrimaryBg },
-                  ]}
-                >
-                  <HumText type="row-title" color={colors.ctaPrimaryFg}>
-                    {words.addPart}
-                  </HumText>
-                </Pressable>
+            <>
+              <EmptyState
+                title={words.emptyCatalogueTitle}
+                body={words.emptyCatalogueBody}
+                action={
+                  perms.mayAddPart && online
+                    ? {
+                        label: words.addPart,
+                        onPress: () => setAddPartOpen(true),
+                      }
+                    : null
+                }
+              />
+              {perms.mayAddPart && !online ? (
+                <ActionButton
+                  tone="secondary"
+                  size="list"
+                  label={words.addPart}
+                  disabled
+                  onPress={() => {}}
+                />
               ) : null}
-            </View>
+            </>
           ) : stock.rows.length === 0 ? (
-            <View style={styles.emptyCard}>
-              <HumText type="row-title" color={colors.textPrimary}>
-                {stockViewWords.empty}
-              </HumText>
-              <Press
-                label={stockViewWords.clear}
-                onPress={() => setView("all")}
-                style={[
-                  styles.secondaryBtn,
-                  { borderColor: colors.hairlineStrong },
-                ]}
-              >
-                <HumText type="row-title" color={colors.textPrimary}>
-                  {stockViewWords.clear}
-                </HumText>
-              </Press>
-            </View>
+            <SearchEmpty
+              title={stockViewWords.empty}
+              body={null}
+              reset={{
+                label: stockViewWords.clear,
+                onPress: () => setView("all"),
+              }}
+            />
           ) : (
-            <View
-              style={[
-                styles.listGroup,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.hairline,
-                },
-              ]}
-            >
+            <Panel>
               {stock.rows.map(
-                (
-                  { part, totals: { available, on_hand, reserved }, bin },
-                  idx,
-                ) => {
+                ({ part, totals: { available, reserved }, bin }) => {
                   const scope =
                     part.scope === "shared"
                       ? words.scopeShared
                       : words.scopeLocal;
+                  const held =
+                    reserved > 0 ? `${words.reserved} ${reserved}` : null;
+                  const noneFree = available <= 0;
                   return (
-                    <Press
+                    <ListRow
                       key={part.id}
                       label={[
                         part.name,
                         part.code,
                         scope,
-                        ...(bin ? [bin] : []),
+                        bin,
                         words.availableLine(available, part.stock_unit),
-                        ...(reserved > 0
-                          ? [`${words.reserved} ${reserved}`]
-                          : []),
-                      ].join(", ")}
+                        noneFree && words.noneFree,
+                        held,
+                      ]
+                        .filter(Boolean)
+                        .join(", ")}
+                      title={part.name}
+                      figure={`${available} ${part.stock_unit}`}
+                      figureColor={noneFree ? colors.amberText : undefined}
+                      under={
+                        <HumText
+                          type="body"
+                          text={type.rowMeta}
+                          color={colors.textSecondary}
+                        >
+                          {[part.code, scope, bin, held]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </HumText>
+                      }
+                      state={
+                        noneFree ? (
+                          <StatusLine
+                            size="row"
+                            icon="warning"
+                            color={colors.amberText}
+                            label={words.noneFree}
+                          />
+                        ) : undefined
+                      }
                       onPress={() =>
                         dispatch({ type: "open", partId: part.id, part })
                       }
-                      pressedStyle={{ backgroundColor: colors.surfaceSubtle }}
-                      style={[
-                        styles.listRow,
-                        idx > 0 && {
-                          borderTopWidth: StyleSheet.hairlineWidth,
-                          borderTopColor: colors.hairline,
-                        },
-                      ]}
-                    >
-                      <View style={styles.listRowMain}>
-                        <View style={styles.partMeta}>
-                          <HumText
-                            type="meta"
-                            mono
-                            color={colors.textSecondary}
-                          >
-                            {part.code}
-                          </HumText>
-                          <HumText type="meta" color={colors.textSecondary}>
-                            {scope}
-                          </HumText>
-                        </View>
-                        <HumText
-                          type="row-title"
-                          style={{ fontWeight: "600" }}
-                          color={colors.textPrimary}
-                        >
-                          {part.name}
-                        </HumText>
-                        <View
-                          style={[
-                            styles.partMeta,
-                            { alignItems: "center", rowGap: 4 },
-                          ]}
-                        >
-                          {bin ? (
-                            <View
-                              style={{
-                                flexDirection: "row",
-                                alignItems: "center",
-                                gap: 4,
-                                flexShrink: 1,
-                              }}
-                            >
-                              <Icon
-                                name="pin"
-                                size={14}
-                                color={colors.textSecondary}
-                              />
-                              <HumText
-                                type="meta"
-                                color={colors.textSecondary}
-                                style={{ flexShrink: 1 }}
-                              >
-                                {bin}
-                              </HumText>
-                            </View>
-                          ) : null}
-                          {reserved > 0 ? (
-                            <HumText type="meta" color={colors.amberText}>
-                              {words.reserved} {reserved}
-                            </HumText>
-                          ) : null}
-                        </View>
-                      </View>
-                      <View style={styles.quantity}>
-                        {reserved > 0 &&
-                        on_hand > 0 &&
-                        available >= 0 &&
-                        available + reserved === on_hand ? (
-                          <View
-                            accessible={false}
-                            style={{
-                              height: 4,
-                              width: 48,
-                              backgroundColor: colors.amberText,
-                              borderRadius: 3,
-                              overflow: "hidden",
-                            }}
-                          >
-                            <View
-                              style={{
-                                height: 4,
-                                width: `${(100 * available) / on_hand}%`,
-                                backgroundColor: colors.focus,
-                              }}
-                            />
-                          </View>
-                        ) : null}
-                        <HumText
-                          type="telemetry"
-                          style={{
-                            fontVariant: ["tabular-nums"],
-                            fontWeight: "600",
-                            fontSize: 17,
-                            lineHeight: 23,
-                          }}
-                          color={
-                            available <= 0
-                              ? colors.amberText
-                              : colors.textPrimary
-                          }
-                          mono
-                        >
-                          {available}{" "}
-                          <HumText type="meta" color={colors.textSecondary}>
-                            {part.stock_unit}
-                          </HumText>
-                        </HumText>
-                        <HumText type="meta" color={colors.textSecondary}>
-                          {words.available}
-                        </HumText>
-                      </View>
-                    </Press>
+                    />
                   );
                 },
               )}
-            </View>
+            </Panel>
           )}
         </ScrollView>
 
-        <Modal
-          visible={addPartOpen}
-          transparent
-          animationType={reduceMotion ? "none" : "slide"}
-          onRequestClose={() => setAddPartOpen(false)}
-        >
-          <View style={[styles.modalBackdrop, { backgroundColor: scrimColor }]}>
-            <View
-              style={[styles.modalCard, { backgroundColor: colors.surface }]}
-            >
-              <HumText type="title-section" color={colors.textPrimary}>
-                {words.addPartTitle}
-              </HumText>
-
-              <TextInput
+        {addPartOpen ? (
+          <FormSheet
+            title={words.addPartTitle}
+            androidSystemInsets
+            dismiss={{ label: words.cancel }}
+            confirm={{
+              label: words.save,
+              disabled: false,
+              busy: savingPart,
+              onPress: () => void handleSavePart(),
+            }}
+            onClose={() => setAddPartOpen(false)}
+          >
+            {addPartFormError ? (
+              <Note tone="redline" icon="alert" body={addPartFormError} />
+            ) : null}
+            <FieldGroup>
+              <Field
                 ref={nameInputRef}
+                label={words.nameLabel}
                 value={newName}
                 onChangeText={setNewName}
-                placeholder={words.nameLabel}
-                placeholderTextColor={colors.textMuted}
-                style={[
-                  styles.input,
-                  {
-                    color: colors.textPrimary,
-                    borderColor: colors.hairlineStrong,
-                  },
-                ]}
+                error={addPartErrors.name}
               />
-              {addPartErrors.name ? (
-                <HumText type="meta" color={colors.redlineText}>
-                  {addPartErrors.name}
-                </HumText>
-              ) : null}
-
-              <TextInput
+              <Field
                 ref={unitInputRef}
+                label={words.stockUnitLabel}
                 value={newUnit}
                 onChangeText={setNewUnit}
-                placeholder={words.stockUnitLabel}
-                placeholderTextColor={colors.textMuted}
-                style={[
-                  styles.input,
-                  {
-                    color: colors.textPrimary,
-                    borderColor: colors.hairlineStrong,
-                  },
-                ]}
+                error={addPartErrors.stock_unit}
               />
-              {addPartErrors.stock_unit ? (
-                <HumText type="meta" color={colors.redlineText}>
-                  {addPartErrors.stock_unit}
-                </HumText>
-              ) : null}
-
-              <View style={styles.chipRow}>
-                {perms.mayEditLocal ? (
-                  <Pressable
-                    onPress={() => setNewScope("local")}
-                    style={[
-                      styles.choiceChip,
-                      {
-                        borderColor:
-                          newScope === "local"
-                            ? colors.focus
-                            : colors.hairlineStrong,
-                      },
-                    ]}
-                  >
-                    <HumText type="body" color={colors.textPrimary}>
-                      {words.scopeLocal}
-                    </HumText>
-                  </Pressable>
-                ) : null}
-                {perms.mayEditShared ? (
-                  <Pressable
-                    onPress={() => setNewScope("shared")}
-                    style={[
-                      styles.choiceChip,
-                      {
-                        borderColor:
-                          newScope === "shared"
-                            ? colors.focus
-                            : colors.hairlineStrong,
-                      },
-                    ]}
-                  >
-                    <HumText type="body" color={colors.textPrimary}>
-                      {words.scopeShared}
-                    </HumText>
-                  </Pressable>
-                ) : null}
-              </View>
-              {addPartErrors.scope ? (
-                <HumText type="meta" color={colors.redlineText}>
-                  {addPartErrors.scope}
-                </HumText>
-              ) : null}
-              {addPartFormError ? (
-                <HumText type="meta" color={colors.redlineText}>
-                  {addPartFormError}
-                </HumText>
-              ) : null}
-
-              <View style={styles.modalActions}>
-                <Pressable
-                  onPress={() => setAddPartOpen(false)}
-                  style={[
-                    styles.secondaryBtn,
-                    { borderColor: colors.hairlineStrong },
-                  ]}
-                >
-                  <HumText type="row-title" color={colors.textPrimary}>
-                    {words.cancel}
-                  </HumText>
-                </Pressable>
-                <Pressable
-                  disabled={savingPart}
-                  onPress={() => void handleSavePart()}
-                  style={[
-                    styles.primaryBtn,
-                    { backgroundColor: colors.ctaPrimaryBg },
-                  ]}
-                >
-                  <HumText type="row-title" color={colors.ctaPrimaryFg}>
-                    {savingPart ? words.saving : words.save}
-                  </HumText>
-                </Pressable>
-              </View>
-            </View>
-          </View>
-        </Modal>
+              <SegmentedField
+                label={words.scopeLabel}
+                value={newScope}
+                onChange={setNewScope}
+                choices={[
+                  ...(perms.mayEditLocal
+                    ? [{ value: "local" as const, label: words.scopeLocal }]
+                    : []),
+                  ...(perms.mayEditShared
+                    ? [{ value: "shared" as const, label: words.scopeShared }]
+                    : []),
+                ]}
+                error={addPartErrors.scope}
+              />
+            </FieldGroup>
+          </FormSheet>
+        ) : null}
       </Screen>
     </>
   );
@@ -1177,148 +858,26 @@ export function StockScreen({
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   listContent: {
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
-    gap: spacing.md,
+    gap: spacing.lg,
   },
-  searchRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   listHeader: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
     flexWrap: "wrap",
     gap: spacing.sm,
   },
-  countHeader: { justifyContent: "flex-start" },
-  countsControl: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    minHeight: 48,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  find: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    borderWidth: 1,
-    borderRadius: radius.md,
-  },
-  searchInput: { flex: 1, minHeight: 48, fontSize: 16 },
-  quantity: { maxWidth: "46%", alignItems: "flex-end", gap: spacing.unit },
-  partMeta: { flexDirection: "row", flexWrap: "wrap", columnGap: spacing.sm },
-  input: {
-    minHeight: 44,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderWidth: 1,
-    borderRadius: radius.sm,
-    fontSize: 15,
-  },
-  banner: {
-    padding: spacing.sm,
-    borderWidth: 1,
-    borderRadius: radius.sm,
-    gap: spacing.sm,
-  },
-  listGroup: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.lg,
-    overflow: "hidden",
-  },
+  title: { flexGrow: 1 },
+  counts: { gap: spacing.md },
   roomList: { gap: spacing.sm },
-  room: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    minHeight: 48,
-    borderWidth: 1,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
+  countEnd: {
+    alignItems: "flex-start",
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.md,
   },
-  dueGroup: { alignSelf: "stretch" },
-  countRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    alignItems: "center",
-    gap: spacing.sm,
-  },
-  countPart: {
-    minHeight: 48,
-    justifyContent: "center",
-    gap: spacing.unit,
-  },
-  countAction: {
-    minHeight: 48,
-    justifyContent: "center",
-    alignItems: "center",
-    borderRadius: radius.md,
-    borderWidth: 1,
-    paddingHorizontal: spacing.sm,
-  },
-  listRow: {
-    minHeight: 60,
-    padding: spacing.md,
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: spacing.sm,
-  },
-  listRowMain: { flex: 1, minWidth: 140, gap: 4 },
-  emptyCard: { padding: spacing.lg, gap: spacing.sm, alignItems: "flex-start" },
-  skeletonGroup: { gap: spacing.unit },
-  skeletonRow: {
-    height: 60,
-    justifyContent: "center",
-    gap: 8,
-    borderBottomWidth: 1,
-  },
-  skeletonBar: { height: 12, borderRadius: 4 },
-  secondaryBtn: {
-    minHeight: 44,
-    paddingHorizontal: spacing.md,
-    borderWidth: 1,
-    borderRadius: radius.sm,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-  },
-  primaryBtn: {
-    minHeight: 44,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.sm,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  modalBackdrop: {
-    flex: 1,
-    justifyContent: "center",
-    padding: spacing.md,
-  },
-  modalCard: {
-    borderRadius: radius.md,
-    padding: spacing.lg,
-    gap: spacing.md,
-  },
-  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
-  choiceChip: {
-    minHeight: 44,
-    paddingHorizontal: spacing.md,
-    borderWidth: 1,
-    borderRadius: radius.sm,
-    justifyContent: "center",
-  },
-  modalActions: {
-    flexDirection: "row",
-    justifyContent: "flex-end",
-    gap: spacing.sm,
-  },
+  add: { alignItems: "center", justifyContent: "center" },
+  addMark: { alignItems: "center", justifyContent: "center" },
+  addIos: { width: 30, height: 30, borderRadius: 15 },
+  addAndroid: { width: 38, height: 38, borderRadius: 12 },
 });
