@@ -555,8 +555,9 @@
   .lst-head {
     min-height: auto;
   }
+  /* The title's line keeps room for the close button and the gap before it. */
   .lst-crumb {
-    flex-basis: calc(100% - 44px);
+    flex-basis: calc(100% - 44px - var(--space-md));
     order: 1;
   }
   .lst-head .lst-icon-btn {

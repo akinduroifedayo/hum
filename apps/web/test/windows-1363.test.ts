@@ -245,10 +245,14 @@ describe("a document's parts (#1363)", () => {
 
   it("start under the file in one column, never over its foot", () => {
     const css = "documents.css";
-    const rows = styleOf(css, ".doc-page-body", "@media (max-width: 960px)");
+    const narrow = "@media (max-width: 960px)";
     assert.equal(
-      rows["grid-template-rows"],
-      `minmax(${styleOf(css, ".doc-pdf")["min-height"]}, 1fr) auto`,
+      styleOf(css, ".doc-page-body", narrow)["grid-template-rows"],
+      "minmax(280px, 1fr) auto",
+    );
+    assert.equal(
+      styleOf(css, ".doc-page-body .doc-pdf", narrow)["min-height"],
+      "0",
     );
   });
 
