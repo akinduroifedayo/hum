@@ -275,13 +275,11 @@
   font: 620 16px / 1.35 var(--font-sans);
   color: var(--text-primary);
 }
-.parts-bin-table .is-num,
 .cost-row,
 .co-time-row,
 .lst-copies-row {
   font-variant-numeric: tabular-nums;
 }
-.parts-storeroom-row,
 .part-vendors-column-heads {
   color: var(--text-secondary);
 }
@@ -290,26 +288,6 @@
 .part-vendors-row {
   row-gap: 8px;
   flex-wrap: wrap;
-}
-.parts-detail-body .parts-storeroom-row td {
-  padding-block: 10px;
-  background: var(--bg-tray);
-  font-weight: 600;
-}
-.parts-bin-table tbody tr:not(.parts-storeroom-row) > td {
-  padding-block: 10px;
-}
-.parts-detail-body .parts-stock-target {
-  padding-block: 12px;
-}
-.parts-detail-body .parts-metric-value {
-  letter-spacing: -0.028em;
-}
-.parts-detail-body .parts-documents-section {
-  padding-top: 18px;
-}
-.parts-detail-body .parts-bin-table-wrap {
-  scroll-padding-inline: 16px;
 }
 .purchase-approval-settings {
   overflow: auto;
@@ -819,7 +797,6 @@
 }
 @media (hover: hover) and (pointer: fine) {
   :is(
-      .parts-bin-table,
       .labour-rate-table,
       .notif-settings-matrix,
       .sites-table,

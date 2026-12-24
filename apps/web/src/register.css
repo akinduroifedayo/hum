@@ -861,9 +861,6 @@
     cursor: col-resize;
   }
 }
-.parts-totals-grid .parts-metric-value {
-  letter-spacing: -0.04em;
-}
 .shell .pm-list-tools .pm-fold {
   font-size: 13px;
   white-space: nowrap;
@@ -1247,7 +1244,6 @@ hr.list-divider {
   display: block;
   font-size: 12px;
 }
-.stock-location-head,
 .pm-asset-tools {
   display: flex;
   align-items: center;
@@ -1255,13 +1251,6 @@ hr.list-divider {
   gap: 10px;
   flex-wrap: wrap;
 }
-.stock-location-head {
-  margin-bottom: 8px;
-}
-.stock-location-head h3 {
-  margin: 0;
-}
-.stock-location-head > .quick-trigger,
 .pm-asset-tools > .quick-trigger,
 .pmc-name > .quick-trigger {
   font: 550 13px / 1.3 var(--font-sans);
