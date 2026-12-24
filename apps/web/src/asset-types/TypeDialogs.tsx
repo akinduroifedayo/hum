@@ -45,7 +45,7 @@ import {
 } from "../asset-types-model.ts";
 import { focusFirstField, useModalDialog } from "../modal-dialog.ts";
 import { FieldValue } from "../shell/FieldValue.tsx";
-import { focusFirstWrong } from "../shell/field-check.ts";
+import { focusAfterAnswer, focusFirstWrong } from "../shell/field-check.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { IconId } from "../shell-model.ts";
 import { submitInPlace } from "../submit-in-place.ts";
@@ -174,8 +174,9 @@ export function Modal({
   const openFirst = useModalDialog(ref);
   // An answer that refuses a field puts focus on it, as a wrong form does.
   const sent = useRef(busy);
+  const left = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
-    if (sent.current && !busy) focusFirstWrong(bodyRef.current);
+    if (sent.current && !busy) focusAfterAnswer(bodyRef.current, left.current);
     sent.current = busy;
   }, [busy]);
   return (
@@ -184,6 +185,9 @@ export function Modal({
       className={`at-dialog is-${width} ${className}`}
       aria-labelledby={titleId}
       aria-describedby={intro ? introId : undefined}
+      onFocus={(e) => {
+        left.current = e.target;
+      }}
       onCancel={(e) => {
         // A Modal opened over another dialog closes alone.
         e.stopPropagation();

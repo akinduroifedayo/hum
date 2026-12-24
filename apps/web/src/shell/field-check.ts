@@ -55,3 +55,17 @@ export function focusFirstWrong(form: ParentNode | null): boolean {
   (wrong.closest(".hum-field") ?? wrong).scrollIntoView({ block: "nearest" });
   return true;
 }
+
+/**
+ * Focus once an answer is in: on the first field it refused, else back where
+ * the save left from. A field is locked while it saves and so loses focus.
+ */
+export function focusAfterAnswer(
+  form: ParentNode | null,
+  left: HTMLElement | null,
+) {
+  if (focusFirstWrong(form) || !left?.isConnected) return;
+  const { activeElement, body } = left.ownerDocument;
+  if (activeElement === null || activeElement === body)
+    left.focus({ preventScroll: true });
+}

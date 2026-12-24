@@ -718,6 +718,29 @@ describe("the shared dialog pieces", () => {
     assert.ok(!words(page.tree()).includes(newNotScoredUnnamed));
   });
 
+  it("a save that failed gives focus back to the field it left from", () => {
+    const body = {};
+    const at = (activeElement: unknown) => {
+      let focused = 0;
+      const field = {
+        isConnected: true,
+        ownerDocument: { activeElement, body },
+        focus: () => focused++,
+      };
+      const props = { title: "Add bin", intro: "", onClose };
+      const page = form(Modal, { ...props, busy: false });
+      one(page.tree(), "dialog").props.onFocus({ target: field });
+      page.update({ ...props, busy: true });
+      page.tree();
+      assert.equal(focused, 0, "nothing moves while it sends");
+      page.update({ ...props, busy: false });
+      page.tree();
+      return focused;
+    };
+    assert.equal(at(body), 1, "a locked field lost focus");
+    assert.equal(at({}), 0, "focus is somewhere, so it stays there");
+  });
+
   it("a dialog whose title says it all has no empty line under it", () => {
     const dialog = (intro: string) =>
       form(Modal, { title: "Add bin", intro, busy: false }).tree();
