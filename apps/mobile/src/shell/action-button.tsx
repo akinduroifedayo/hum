@@ -43,7 +43,10 @@ export function ActionButton({
   /** Grey without a lock, and it does nothing. */
   disabled?: boolean;
   busy?: boolean;
-  /** One line up to the bar's text cap; a long press shows the words whole. */
+  /**
+   * Stops at the pinned bar's text size. On iPhone it keeps one line, and a
+   * long press shows the words whole; on Android a long label wraps.
+   */
   capped?: boolean;
   style?: StyleProp<ViewStyle>;
   onPress: (() => void) | undefined;
@@ -56,10 +59,11 @@ export function ActionButton({
   const bar = size === "bar";
   const { barButton, check } = phoneSizes;
   const mark = locked ? "lock" : icon;
+  const oneLine = capped && platform === "ios";
   return (
     <Press
       label={spoken}
-      largeContentTitle={capped ? label : undefined}
+      largeContentTitle={oneLine ? label : undefined}
       state={off || busy ? { disabled: true, busy } : undefined}
       onPress={disabled || busy ? undefined : onPress}
       style={[
@@ -80,13 +84,13 @@ export function ActionButton({
       ) : mark ? (
         <Icon name={mark} size={iconSize.standard} color={paint.color} />
       ) : null}
-      {/* A capped bar button keeps one line; a long press shows it whole. */}
       <HumText
         type="body-large"
         text={phoneType[platform][bar ? "barButton" : "rowTitle"]}
         color={paint.color}
         maxScale={capped ? pinnedAction.maxScale : undefined}
-        lines={capped ? { normal: 1, large: 1 } : undefined}
+        // iPhone shows a cut label whole on a long press. Android has none.
+        lines={oneLine ? { normal: 1, large: 1 } : undefined}
         style={styles.label}
       >
         {label}

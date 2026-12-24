@@ -57,13 +57,15 @@ for (const platform of ["ios", "android"] as const) {
     );
     host.online = false;
     const offline = frames();
-    assert.ok(
-      !offline
-        .at(-1)
-        ?.parts.some(
-          (p) =>
-            p.props.onPress || /Actions for|Move/.test(String(p.props.label)),
-        ),
+    // Offline nothing can be pressed, and the one label is the state's word.
+    const left = offline.at(-1)?.parts ?? [];
+    assert.deepEqual(
+      left.filter((p) => p.props.onPress),
+      [],
+    );
+    assert.deepEqual(
+      left.flatMap((p) => p.props.label ?? []),
+      ["Held"],
     );
     for (const frame of [...first, ...next, ...offline])
       frame.root.freeRecursive();

@@ -129,7 +129,7 @@ export function capScale(
   if (roleMax === undefined) return callerMax;
   return Math.min(callerMax, roleMax);
 }
-/** The pinned bar's one action at large text sizes: 56pt, one line to 1.6×. */
+/** The pinned bar's one action at large text sizes: 56pt high, its text to 1.6×. */
 export const pinnedAction = { height: 56, maxScale: 1.6 };
 
 /** A text's line limit: a count, or `"wrap"` for as many lines as it needs. */
