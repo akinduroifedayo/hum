@@ -8,6 +8,7 @@ import type {
 } from "@hum/session";
 import * as session from "@hum/session";
 import type { Answer } from "../src/auth/api.ts";
+import { chartCard } from "../src/charts/plot.ts";
 import type { ComplianceError } from "../src/pm-compliance/api.ts";
 import { complianceCache } from "../src/pm-compliance/cache.ts";
 import * as copy from "../src/pm-compliance/copy.ts";
@@ -204,7 +205,7 @@ const extra = {
   ...model,
   LEFT_OUT: ["paused", "switched_off"],
   noStore: {},
-  nativeLift: () => ({}),
+  chartCard,
   usePad: () => ({}),
   useSyncExternalStore: (_: unknown, version: () => number) => version(),
   ...Object.fromEntries(parts.map((name) => [name, stub(name)])),

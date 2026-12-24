@@ -57,6 +57,15 @@ export const plannerWeekCopy = {
   offShift: t("web.planner-week-copy.plannerWeekCopy.offShift"),
   offShiftCrews: t("web.planner-week-copy.plannerWeekCopy.offShiftCrews"),
   notReady: t("web.planner-week-copy.plannerWeekCopy.notReady"),
+  /** A shift's block names a missing check in one word, and says it in full. */
+  shortChecks: {
+    permit_or_lockout: t("web.planner.shortCheck.permit"),
+    parts_kitted: t("web.planner.shortCheck.parts"),
+    machine_available: t("web.planner.shortCheck.machine"),
+    tools_or_contractor_booked: t("web.planner.shortCheck.tools"),
+  },
+  notReadyChecks: (checks: string) =>
+    t("web.planner.notReadyChecks", { checks }),
   chooseShift: t("web.planner-week-copy.plannerWeekCopy.chooseShift"),
   planWorkOrder: t("web.planner-week-copy.plannerWeekCopy.planWorkOrder"),
   openWorkOrder: t("web.planner-week-copy.plannerWeekCopy.openWorkOrder"),

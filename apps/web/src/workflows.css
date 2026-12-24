@@ -38,65 +38,6 @@
   border-radius: 6px;
   vertical-align: middle;
 }
-.auth-canvas .auth-sheet,
-.req-card {
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sheet);
-  box-shadow: none;
-}
-.auth-canvas .auth-head h1,
-.req-card .req-title,
-.guest-body .guest-title {
-  font-size: clamp(23px, 2vw, 29px);
-  letter-spacing: -0.035em;
-  line-height: 1.18;
-  text-wrap: balance;
-}
-.auth-canvas .auth-help,
-.req-card .hum-type-body {
-  max-width: 56ch;
-  line-height: 1.55;
-  color: var(--text-secondary);
-}
-.auth-sheet .auth-input,
-.auth-sheet .auth-primary,
-.req-card :is(input:not([type="checkbox"], [type="radio"]), textarea) {
-  border-radius: 9px;
-  min-height: 42px;
-}
-.req-card :is(input:not([type="checkbox"], [type="radio"]), textarea) {
-  font-size: 16px;
-}
-.auth-sheet .auth-field-group,
-.req-card .req-section {
-  row-gap: 16px;
-}
-.auth-sheet .choose-row,
-.guest-list .guest-row,
-.guest-body .guest-work-head {
-  padding-block: 14px;
-}
-.auth-sheet .choose-row.is-last,
-.guest-row:focus-within {
-  background: var(--tab-current-bg);
-}
-.auth-sheet .choose-list {
-  scroll-padding-block: 12px;
-}
-.req-section .req-label,
-.guest-group-title {
-  font-weight: 600;
-  line-height: 1.4;
-}
-.req-card .req-actions,
-.guest-body .guest-actions {
-  padding-top: 16px;
-  border-top: 1px solid var(--border-hairline);
-}
-.req-card .req-progress-bar {
-  border-radius: 6px;
-  overflow: hidden;
-}
 .notif-day > summary,
 .can-do > details > summary {
   cursor: pointer;
@@ -172,9 +113,6 @@
   gap: 6px;
   align-items: center;
 }
-.triage-title-text .wo-title {
-  font-weight: 650;
-}
 .co-panel .co-section {
   padding-block: 18px;
   border-block-start: 1px solid var(--border-hairline);
@@ -183,7 +121,6 @@
   border-radius: 8px;
   color: var(--signal-amber-text);
 }
-.triage-rail-item,
 .comment-row {
   padding-block: 12px;
 }
@@ -275,13 +212,11 @@
   font: 620 16px / 1.35 var(--font-sans);
   color: var(--text-primary);
 }
-.parts-bin-table .is-num,
 .cost-row,
 .co-time-row,
 .lst-copies-row {
   font-variant-numeric: tabular-nums;
 }
-.parts-storeroom-row,
 .part-vendors-column-heads {
   color: var(--text-secondary);
 }
@@ -290,26 +225,6 @@
 .part-vendors-row {
   row-gap: 8px;
   flex-wrap: wrap;
-}
-.parts-detail-body .parts-storeroom-row td {
-  padding-block: 10px;
-  background: var(--bg-tray);
-  font-weight: 600;
-}
-.parts-bin-table tbody tr:not(.parts-storeroom-row) > td {
-  padding-block: 10px;
-}
-.parts-detail-body .parts-stock-target {
-  padding-block: 12px;
-}
-.parts-detail-body .parts-metric-value {
-  letter-spacing: -0.028em;
-}
-.parts-detail-body .parts-documents-section {
-  padding-top: 18px;
-}
-.parts-detail-body .parts-bin-table-wrap {
-  scroll-padding-inline: 16px;
 }
 .purchase-approval-settings {
   overflow: auto;
@@ -518,7 +433,6 @@
   }
 }
 .pm-body .pm-title,
-.wo-title-block .wo-title,
 .pmc-head-titles h1 {
   text-wrap: balance;
   overflow-wrap: anywhere;
@@ -812,14 +726,12 @@
   .inbox-actions .hum-btn,
   .co-actions .hum-btn,
   .triage-panel .hum-btn,
-  .guest-actions .hum-btn,
   .req-actions .hum-btn {
     min-height: 42px;
   }
 }
 @media (hover: hover) and (pointer: fine) {
   :is(
-      .parts-bin-table,
       .labour-rate-table,
       .notif-settings-matrix,
       .sites-table,
@@ -834,11 +746,9 @@
     .wo-hold-settings-row,
     .doc-row,
     .ai-section-link,
-    .guest-row,
     .cost-row,
     .sch-list > li,
-    .can-do li,
-    .choose-row
+    .can-do li
   ):hover {
     background-color: var(--bg-elevated);
   }
@@ -988,12 +898,6 @@
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
-.triage-body .wo-problem-text {
-  font-size: 16px;
-  line-height: 1.55;
-  max-width: 65ch;
-  overflow-wrap: anywhere;
-}
 .triage-panel .wo-note,
 .triage-panel .wo-priority-card {
   line-height: 1.5;
@@ -1073,14 +977,6 @@
   color: var(--text-secondary);
   font-size: var(--type-meta-size);
   font-variant-numeric: tabular-nums;
-}
-.wk-section .wk-baseline {
-  padding: 12px 14px;
-  border-radius: var(--radius-md);
-  background: var(--bg-tray);
-}
-.wk-baseline + .wk-baseline {
-  margin-top: 6px;
 }
 .wk-change .wk-change-body {
   row-gap: 6px;
@@ -1283,15 +1179,6 @@
   flex-wrap: wrap;
 }
 
-.auth-sheet .auth-help,
-.auth-sheet .auth-lock,
-.req-guard .req-guard-title {
-  line-height: 1.45;
-}
-.auth-sheet .auth-bars {
-  gap: 6px;
-}
-.auth-form .auth-link,
 .site-form .site-form-close,
 .notif-panel-head .notif-icon-btn {
   min-height: 36px;
@@ -1307,23 +1194,18 @@
 .notif-panel-foot .notif-text-btn {
   min-height: 40px;
 }
-.inbox-sheet-body .inbox-entered,
-.rv-card .rv-note,
-.req-card .req-reason {
+.inbox-sheet-body .inbox-entered {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   line-height: 1.5;
 }
-.inbox-sheet-body .inbox-record-tile,
-.rv-card .rv-asset {
+.inbox-sheet-body .inbox-record-tile {
   min-width: 0;
   gap: 10px;
 }
-.inbox-sheet-body .inbox-kv,
-.rv-card .rv-card-rows {
+.inbox-sheet-body .inbox-kv {
   row-gap: 10px;
 }
-.rv-page .rv-title,
 .req-status-follow .copy-label,
 .inbox-sheet-body .inbox-record-name {
   overflow-wrap: anywhere;
@@ -1338,8 +1220,7 @@
   .asset-form .asset-form-grid,
   .audit-export .audit-export-fields,
   .cost-form-columns,
-  .site-form .site-code-row,
-  .auth-form .auth-pair {
+  .site-form .site-code-row {
     grid-template-columns: minmax(0, 1fr);
     flex-wrap: wrap;
   }
@@ -1360,8 +1241,8 @@
   .wk-section .wk-change-title {
     row-gap: 4px;
   }
-  .wk-change .wk-mono-line,
-  .wk-change-title .wk-mono {
+  .wk-change .wk-figures,
+  .wk-change-title .wk-figures {
     white-space: normal;
     overflow-wrap: anywhere;
   }
@@ -1369,12 +1250,11 @@
   .parts-dialog-actions .hum-btn,
   .tsp-foot-actions .hum-btn,
   .inbox-footer .hum-btn,
-  .lbl-code-actions .hum-btn,
-  .auth-form .auth-link {
+  .lbl-code-actions .hum-btn {
     min-height: 44px;
   }
   .lst-row .lst-row-text,
-  .wk-draft-row .wk-mono {
+  .wk-draft-row .wk-figures {
     min-width: 0;
     overflow-wrap: anywhere;
   }

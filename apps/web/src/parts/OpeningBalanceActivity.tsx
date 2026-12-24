@@ -129,58 +129,60 @@ export function OpeningBalanceActivity({
   return (
     <div className="opening-balance-activity">
       {offline && <div role="status">{t("session.openingBalance.cached")}</div>}
-      {batches.map((batch) => {
-        const { money, quantity } = openingBalanceFormats(batch.currency);
-        return (
-          <details className="opening-balance-row" key={batch.id}>
-            <summary>
-              <strong>{t("session.openingBalance.title")}</strong>
-              <time dateTime={batch.postedAt}>
-                {openingBalanceDate(batch.postedAt, timeZone)}
-              </time>
-            </summary>
-            <div className="opening-balance-detail">
-              <dl className="opening-balance-amounts">
-                <div>
-                  <dt>{t("session.openingBalance.value")}</dt>
-                  <dd>{money(batch.siteOpeningValue)}</dd>
-                </div>
-                <div>
-                  <dt>{t("session.openingBalance.average")}</dt>
-                  <dd>{money(batch.averagePerStockUnit)}</dd>
-                </div>
-              </dl>
-              {batch.storerooms.map((room) => (
-                <div key={room.id}>
-                  <h3>{room.name}</h3>
-                  {room.bins.map((bin) => (
-                    <div className="opening-balance-bin" key={bin.id}>
-                      <h4>{bin.name}</h4>
-                      <ul>
-                        {bin.lines.map((line) => (
-                          <li
-                            className="opening-balance-equation"
-                            key={line.id}
-                          >
-                            {t("session.openingBalance.line", {
-                              quantity: t("session.openingBalance.quantity", {
-                                quantity: quantity(line.quantity),
-                                unit: part.stock_unit,
-                              }),
-                              cost: money(line.unitCost),
-                              value: money(line.value),
-                            })}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
-                </div>
-              ))}
-            </div>
-          </details>
-        );
-      })}
+      <div className="part-panel part-movements">
+        {batches.map((batch) => {
+          const { money, quantity } = openingBalanceFormats(batch.currency);
+          return (
+            <details className="opening-balance-row" key={batch.id}>
+              <summary>
+                <strong>{t("session.openingBalance.title")}</strong>
+                <time dateTime={batch.postedAt}>
+                  {openingBalanceDate(batch.postedAt, timeZone)}
+                </time>
+              </summary>
+              <div className="opening-balance-detail">
+                <dl className="opening-balance-amounts">
+                  <div>
+                    <dt>{t("session.openingBalance.value")}</dt>
+                    <dd>{money(batch.siteOpeningValue)}</dd>
+                  </div>
+                  <div>
+                    <dt>{t("session.openingBalance.average")}</dt>
+                    <dd>{money(batch.averagePerStockUnit)}</dd>
+                  </div>
+                </dl>
+                {batch.storerooms.map((room) => (
+                  <div key={room.id}>
+                    <h3>{room.name}</h3>
+                    {room.bins.map((bin) => (
+                      <div className="opening-balance-bin" key={bin.id}>
+                        <h4>{bin.name}</h4>
+                        <ul>
+                          {bin.lines.map((line) => (
+                            <li
+                              className="opening-balance-equation"
+                              key={line.id}
+                            >
+                              {t("session.openingBalance.line", {
+                                quantity: t("session.openingBalance.quantity", {
+                                  quantity: quantity(line.quantity),
+                                  unit: part.stock_unit,
+                                }),
+                                cost: money(line.unitCost),
+                                value: money(line.value),
+                              })}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </details>
+          );
+        })}
+      </div>
     </div>
   );
 }

@@ -169,11 +169,6 @@ export function ReportForm({
     true,
     <>
       <aside className="req-context">
-        {info.place.kind === "location" ? (
-          <span className="req-drawing" aria-hidden="true">
-            <Icon id="pin" size={96} />
-          </span>
-        ) : null}
         <ol className="req-steps">
           {words.steps.map((step) => (
             <li key={step}>{step}</li>
@@ -603,7 +598,7 @@ function EmailField({
 }
 
 /** `Request sent` and the link to keep (146-08). */
-function SentCard({
+export function SentCard({
   site,
   token,
   email,
@@ -615,14 +610,18 @@ function SentCard({
   onAnother: () => void;
 }) {
   const url = requestLink(window.location.origin, token);
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => title.current?.focus(), []);
   return (
-    <section className="req-card req-sent" aria-labelledby="req-sent-title">
-      <span className="req-sent-check" aria-hidden="true">
-        <Icon id="check" size={28} />
-      </span>
-      <h1 id="req-sent-title" className="req-title">
-        {words.sentTitle}
-      </h1>
+    <section className="req-card" aria-labelledby="req-sent-title">
+      <div className="req-sent-head">
+        <span className="req-sent-tick" aria-hidden="true">
+          <Icon id="check" size={24} />
+        </span>
+        <h1 id="req-sent-title" ref={title} tabIndex={-1} className="req-title">
+          {words.sentTitle}
+        </h1>
+      </div>
       <p className="hum-type-body">{words.sentBody(site)}</p>
       <div className="req-follow">
         <p className="req-label">{words.keepLink}</p>

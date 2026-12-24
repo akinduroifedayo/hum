@@ -40,8 +40,9 @@ const read = (path: string) => readFileSync(join(src, path), "utf8");
 function fn(source: string, start: string): string {
   const at = source.indexOf(start);
   assert.ok(at >= 0, `${start} not found`);
-  const end = source.indexOf("\nfunction ", at + start.length);
-  return source.slice(at, end > 0 ? end : undefined);
+  const next = /\n(?:export )?function /g;
+  next.lastIndex = at + start.length;
+  return source.slice(at, next.exec(source)?.index);
 }
 
 function filled(text: string, email: string): FormState {
@@ -239,16 +240,20 @@ describe("who sees the address (acceptance 5, 6)", () => {
       assert.doesNotMatch(read(path), /\/email\b|api\.email|readAddress/, path);
   });
 
-  it("puts the line above the photos in triage and after the asset row in the read-only view", () => {
-    const sheet = fn(read("requests/TriagePage.tsx"), "function RequestSheet(");
-    assert.ok(
-      sheet.indexOf("{email ? (") < sheet.indexOf('className="wo-photos"'),
-    );
-    assert.ok(sheet.indexOf("{email ? (") > sheet.indexOf("wo-problem-text"));
-    const view = read("requests/RequestViewPage.tsx");
-    const line = view.indexOf("{email ? <p");
-    assert.ok(line > view.indexOf("triage-asset-meta rv-asset-meta"));
-    assert.ok(line < view.indexOf('className="rv-photos"'));
+  it("puts the line with who sent the request, in triage and in the read-only view", () => {
+    for (const path of [
+      "requests/TriagePage.tsx",
+      "requests/RequestViewPage.tsx",
+    ]) {
+      const page = read(path);
+      const record = page.slice(
+        page.indexOf("<RequestRecord"),
+        page.indexOf("</RequestRecord>"),
+      );
+      assert.match(record, /\{email \?/, path);
+    }
+    const record = read("requests/RequestRecord.tsx");
+    assert.ok(record.indexOf("{children}") > record.indexOf("{source}"));
   });
 });
 
@@ -264,7 +269,7 @@ describe("triage's closing line about the requester (#288)", () => {
     const sheet = fn(read("requests/TriagePage.tsx"), "function RequestSheet(");
     assert.match(
       sheet,
-      /\{saysNothingSent\(emailUpdates\) \? \(\s*<p className="at-help">\{words\.requesterSees\}<\/p>/,
+      /\{saysNothingSent\(emailUpdates\) \? \(?\s*<p>\{words\.requesterSees\}<\/p>/,
     );
     assert.equal(sheet.match(/words\.requesterSees/g)?.length, 1);
     const sees = t("web.triage-copy.triageCopy.requesterSees");

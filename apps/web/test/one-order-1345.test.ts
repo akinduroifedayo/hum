@@ -4,7 +4,7 @@ import {
   defaultOrderDisplay,
   type OrderDisplay,
 } from "../src/work-orders-model.ts";
-import { drawPage, job, type Props } from "./work-orders-page.ts";
+import { drawPage, job, type Props, type Use } from "./work-orders-page.ts";
 
 // The page's clock is Tuesday 22 December 2026, 10:00 in Chicago.
 const orders = [
@@ -161,5 +161,30 @@ describe("one order for the table, both lists, the pager and the arrow keys (#13
         ["false", "false", "false", "false", "false"],
       );
     }
+  });
+});
+
+describe("the tabs over the lists", () => {
+  it("counts the open work orders in the list beside a record, and not over the board", () => {
+    const tab = (opening: string | null, uses?: Use[]) =>
+      [
+        ...drawPage({
+          orders,
+          width: 1280,
+          opening,
+          choices: { display: defaultOrderDisplay },
+          uses,
+        }).html.matchAll(/aria-label="(Work orders[^"]*)"/g),
+      ].map((match) => match[1]);
+    const openFilters: Use = {
+      what: "the list's filters",
+      when: (type, props) =>
+        type === "button" && props["aria-label"] === "Filters",
+      fire: (props) => (props.onClick as () => void)(),
+    };
+    assert.ok(tab("tonight", [openFilters]).includes("Work orders 6"));
+    const board = tab(null);
+    assert.ok(board.includes("Work orders"));
+    assert.ok(!board.some((name) => /\d/.test(name ?? "")));
   });
 });

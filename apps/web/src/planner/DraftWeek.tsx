@@ -363,9 +363,7 @@ function PlacementEditor({
       </label>
       {preview?.ok ? (
         <div className="wk-editor-preview" id={`${id}-preview`}>
-          <span
-            className={`wk-mono-line${preview.overloaded ? " is-over" : ""}`}
-          >
+          <span className={`wk-figures${preview.overloaded ? " is-over" : ""}`}>
             {preview.text}
           </span>
           {preview.reading ? <PmReading {...preview.reading} /> : null}
@@ -467,7 +465,7 @@ function PlacementRow({
         <span className="wk-clamp-2" title={row.order.title}>
           {row.order.title}
         </span>
-        <span className="wk-mono">{view.hours}</span>
+        <span className="wk-figures">{view.hours}</span>
       </div>
       <span className="wk-meta">{view.place}</span>
       {view.reading ? <PmReading {...view.reading} /> : null}
@@ -696,7 +694,7 @@ export function DraftWeekSheet({
         </p>
       ) : null}
       <div className="wk-review-summary" tabIndex={-1} id="wk-draft-summary">
-        <p className="wk-mono" aria-live="polite">
+        <p className="wk-figures" aria-live="polite">
           {sheet.summary}
         </p>
         {impact.review ? null : <p className="wk-meta">{words.draftNote}</p>}
@@ -736,7 +734,7 @@ export function DraftWeekSheet({
             <span>
               {shortDay(cell.day)} · {cell.name}
             </span>
-            <span className="wk-mono">{cell.load}</span>
+            <span className="wk-figures">{cell.load}</span>
             <span className="wk-review-over">
               <Icon id="warning" size={15} />
               {cell.excess}
@@ -774,7 +772,7 @@ export function DraftWeekSheet({
               {view.groupHead ? (
                 <li className="wk-draft-group-head">
                   <span>{view.groupHead.text}</span>
-                  <span className="wk-mono">{view.groupHead.hours}</span>
+                  <span className="wk-figures">{view.groupHead.hours}</span>
                 </li>
               ) : null}
               <PlacementRow
