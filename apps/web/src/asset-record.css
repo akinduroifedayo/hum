@@ -1073,9 +1073,6 @@
   color: var(--text-secondary);
   font-weight: 400;
 }
-.asset-page .cost-bar {
-  display: none;
-}
 .asset-page .cost-readout[data-columns] .cost-tiles {
   grid-template-columns: minmax(0, 1fr);
   gap: 1px;
@@ -1109,9 +1106,6 @@
   font-size: 12.5px;
   font-weight: 400;
   line-height: 18px;
-}
-.asset-page .cost-tile-name > svg {
-  display: none;
 }
 .asset-page .cost-tile .cost-tile-amount {
   color: var(--text-primary);
