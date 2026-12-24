@@ -109,7 +109,7 @@ import {
   RolePanel,
   SiteLeadCard,
 } from "../home/HomePanels";
-import { HomeEditButton } from "../home/HomeWidgets";
+import { HomeEditButton, HomeSaveBar } from "../home/HomeWidgets";
 import { InsightJobs } from "../home/InsightJobs";
 import type { InsightJobs as InsightJobsReader } from "../home/insight-jobs.ts";
 import { backToHome, type HomeLeft, homeOffset } from "../home/leaving.ts";
@@ -127,6 +127,7 @@ import { phoneHomeDestinations } from "../home/shortcuts.ts";
 import {
   type HomeOpeners,
   useBacklogBefore,
+  useHomeEditing,
   useHomeLayout,
   useHomeMonitor,
   useSiteRank,
@@ -1457,6 +1458,8 @@ function Frame({
     : undefined;
   const homeLayout = useHomeLayout(phoneHome);
   const homeSiteRank = useSiteRank(phoneHome);
+  const homeEditing = useHomeEditing(phoneHome);
+  const [saveBarHeight, setSaveBarHeight] = useState(0);
   const homeScroll = useRef(0);
   const [homeLeft, setHomeLeft] = useState<HomeLeft | null>(null);
   // Held by its Home, so another site, role or sign-in closes the page.
@@ -1483,6 +1486,9 @@ function Frame({
   // A site switch or role change that drops the open tab goes Home.
   const tab = tabAfterChange(chosen, layout);
   const register = tab === "work" && !!workOrders;
+  /** Home while a person arranges it: `Save` over the tabs, and nothing to add. */
+  const arranging =
+    tab === "home" && homeEditing?.phase === "editing" ? homeEditing : null;
   const { colors } = baseShell;
   useEffect(() => {
     if (tab !== chosen) setTab(tab);
@@ -1730,61 +1736,62 @@ function Frame({
 
   const stockRoot = tab === "stock" && !stockRecordOpen && !!parts;
   const showAddPart = stockRoot && mayAdd("stock", held);
-  const add = showAddPart
-    ? null
-    : tab === "assets" &&
-        mayEdit &&
-        assets.query === null &&
-        assets.asset?.state !== "retired" &&
-        (!assets.asset || assets.level !== null)
-      ? {
-          label: assets.addLabel,
-          onPress: assets.add,
-          icon: "plus" as const,
-          request: false,
-        }
+  const add =
+    showAddPart || arranging
+      ? null
       : tab === "assets" &&
-          flags?.mayFlag &&
-          primaryAction("assets", held) === "flag" &&
-          assets.query === null
+          mayEdit &&
+          assets.query === null &&
+          assets.asset?.state !== "retired" &&
+          (!assets.asset || assets.level !== null)
         ? {
-            label: assets.asset
-              ? flagCopy.flagNotInHum
-              : flagCopy.flagEquipment,
-            onPress: () =>
-              setFlagsOpen({
-                kind: "raise",
-                start: {
-                  location_id: assets.asset?.location_id ?? assets.level,
-                  near_asset_id: assets.asset?.id ?? null,
-                  name: "",
-                },
-              }),
-            icon: "flag" as const,
+            label: assets.addLabel,
+            onPress: assets.add,
+            icon: "plus" as const,
             request: false,
           }
-        : !rootAdd || adding.kind === "none"
-          ? null
-          : adding.kind === "sheet"
-            ? {
-                label: addSheet.title,
-                onPress: () => setAddOpen(true),
-                icon: "plus" as const,
-                request: false,
-              }
-            : adding.kind === "request"
+        : tab === "assets" &&
+            flags?.mayFlag &&
+            primaryAction("assets", held) === "flag" &&
+            assets.query === null
+          ? {
+              label: assets.asset
+                ? flagCopy.flagNotInHum
+                : flagCopy.flagEquipment,
+              onPress: () =>
+                setFlagsOpen({
+                  kind: "raise",
+                  start: {
+                    location_id: assets.asset?.location_id ?? assets.level,
+                    near_asset_id: assets.asset?.id ?? null,
+                    name: "",
+                  },
+                }),
+              icon: "flag" as const,
+              request: false,
+            }
+          : !rootAdd || adding.kind === "none"
+            ? null
+            : adding.kind === "sheet"
               ? {
-                  label: addSheet.request,
-                  onPress: () => runAdd("request"),
-                  icon: "plus" as const,
-                  request: true,
-                }
-              : {
-                  label: addSheet[adding.action],
-                  onPress: () => runAdd(adding.action),
+                  label: addSheet.title,
+                  onPress: () => setAddOpen(true),
                   icon: "plus" as const,
                   request: false,
-                };
+                }
+              : adding.kind === "request"
+                ? {
+                    label: addSheet.request,
+                    onPress: () => runAdd("request"),
+                    icon: "plus" as const,
+                    request: true,
+                  }
+                : {
+                    label: addSheet[adding.action],
+                    onPress: () => runAdd(adding.action),
+                    icon: "plus" as const,
+                    request: false,
+                  };
   const ios = platform === "ios";
   const dark = scheme === "dark";
   const { width } = useWindowDimensions();
@@ -2273,9 +2280,10 @@ function Frame({
   const fabBottom = ios
     ? bottomInset
     : (barHeight > 0 ? barHeight : safeBottom) + spacing.lg;
+  const saveBar = arranging ? saveBarHeight : 0;
   const messagesBottom = ios
-    ? barHeight + bottomInset + spacing.md
-    : fabBottom + (add ? fabSize + spacing.lg : 0);
+    ? (saveBar || barHeight + bottomInset) + spacing.md
+    : fabBottom + saveBar + (add ? fabSize + spacing.lg : 0);
   useEffect(() => {
     if (!ios) onExportNoticeBottom?.(messagesBottom);
   }, [ios, messagesBottom, onExportNoticeBottom]);
@@ -3579,6 +3587,22 @@ function Frame({
           />
         ) : null}
 
+        {/* On iPhone the tabs float over this bar's end. On Android it is in
+            line above them. */}
+        {arranging && phoneHome ? (
+          <View
+            style={ios ? styles.iosSaveBar : undefined}
+            onLayout={(e) => setSaveBarHeight(e.nativeEvent.layout.height)}
+          >
+            <HomeSaveBar
+              arrange={phoneHome.arrange}
+              editing={arranging}
+              below={
+                ios ? barHeight + bottomInset : barHeight > 0 ? 0 : safeBottom
+              }
+            />
+          </View>
+        ) : null}
         {purchaseTyping ? null : ios ? (
           <IosBottom
             items={layout.bar}
@@ -4140,6 +4164,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.md,
   },
+  iosSaveBar: { position: "absolute", left: 0, right: 0, bottom: 0 },
   iosBar: {
     flex: 1,
     padding: spacing.unit,

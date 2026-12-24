@@ -8,10 +8,11 @@ import {
   type HomeStart as SharedStart,
   spokenText,
 } from "@hum/session";
-import { disabledOpacity, spacing } from "@hum/tokens";
+import { disabledOpacity, iconSize, spacing } from "@hum/tokens";
 import { useState, useSyncExternalStore } from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
 import { TextButton } from "../auth/ui";
+import { ActionButton } from "../shell/action-button";
 import { Icon } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
@@ -72,7 +73,7 @@ export function HomeStart({
   online: boolean;
   timeZone: string;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, type, platform } = useShell();
   const { status, opened, shown, preview, busy, problem } =
     useSyncExternalStore(start.subscribe, start.state);
   const { editing } = useSyncExternalStore(arrange.subscribe, arrange.state);
@@ -82,7 +83,7 @@ export function HomeStart({
   if (!opened || !shown)
     return status === "failed" ? (
       <View style={styles.tight}>
-        <HumText type="body" color={colors.textSecondary}>
+        <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
           {t("mobile.home.m5.start.loadFailed")}
         </HumText>
         <TextButton
@@ -127,7 +128,7 @@ export function HomeStart({
     <View style={styles.stack}>
       {choosing ? (
         <HomeCard title={t("mobile.home.m5.start.chooseTitle")}>
-          <HumText type="body" color={colors.textSecondary}>
+          <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
             {t("mobile.home.m5.start.siteScope")}
           </HumText>
           {shown.options.map(card)}
@@ -184,14 +185,15 @@ export function HomeStart({
       ) : null}
       {open && !choosing && defaults.length > 0 ? (
         <HomeCard title={t("mobile.home.m5.start.siteTitle")}>
-          <HumText type="body" color={colors.textSecondary}>
+          <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
             {t("mobile.home.m5.start.siteScope")}
           </HumText>
           {defaults.map(card)}
           {shared.kind === "default" ? (
-            <TextButton
+            <ActionButton
               label={t("mobile.home.m5.start.useOwn")}
-              align="start"
+              tone="secondary"
+              size="list"
               disabled={off}
               onPress={() =>
                 void save(
@@ -206,7 +208,7 @@ export function HomeStart({
         </HomeCard>
       ) : null}
       {!online && (open || choosing) ? (
-        <HumText type="meta" color={colors.textSecondary}>
+        <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
           {t("mobile.home.m5.start.offline")}
         </HumText>
       ) : null}
@@ -217,7 +219,7 @@ export function HomeStart({
       ) : null}
       <View accessibilityLiveRegion="polite">
         {said && !problem ? (
-          <HumText type="meta" color={colors.textSecondary}>
+          <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
             {said}
           </HumText>
         ) : null}
@@ -225,7 +227,8 @@ export function HomeStart({
       {preview && previewed ? (
         <View style={styles.stack}>
           <HumText
-            type="title-section"
+            type="body"
+            text={{ ...type.rowMeta, lineHeight: 20, fontWeight: "600" }}
             color={colors.textPrimary}
             accessibilityRole="header"
           >
@@ -256,7 +259,7 @@ function LayoutChoice({
   off: boolean;
   onChoose: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, type, platform } = useShell();
   return (
     <Press
       label={[name, detail].filter(Boolean).join(", ")}
@@ -270,16 +273,22 @@ function LayoutChoice({
       ]}
     >
       <View style={styles.words}>
-        <HumText type="row-title" color={colors.textPrimary}>
+        <HumText
+          type="body-large"
+          text={type.rowTitle}
+          color={colors.textPrimary}
+        >
           {name}
         </HumText>
         {detail ? (
-          <HumText type="meta" color={colors.textSecondary}>
+          <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
             {detail}
           </HumText>
         ) : null}
       </View>
-      {chosen ? <Icon name="check" size={18} color={colors.focus} /> : null}
+      {chosen ? (
+        <Icon name="check" size={iconSize.standard} color={colors.focus} />
+      ) : null}
     </Press>
   );
 }
@@ -299,41 +308,49 @@ function PublishedRow({
   onPreview: () => void;
   onUse: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   return (
     <View style={styles.tight}>
-      <HumText type="row-title" color={colors.textPrimary}>
+      <HumText
+        type="body-large"
+        text={type.rowTitle}
+        color={colors.textPrimary}
+      >
         {name}
       </HumText>
-      <HumText type="body" color={colors.textSecondary}>
+      <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
         {summary}
       </HumText>
       {current ? (
-        <HumText type="meta" color={colors.textSecondary}>
+        <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
           {t("mobile.home.m5.start.current")}
         </HumText>
       ) : null}
       <View style={styles.actions}>
-        <TextButton
+        <ActionButton
           label={
             previewing
               ? t("mobile.home.m5.start.previewClose")
               : t("mobile.home.m5.start.preview")
           }
-          accessibilityLabel={spokenText(
+          spoken={
             previewing
               ? t("mobile.home.m5.start.previewCloseNamed", { name })
-              : t("mobile.home.m5.start.previewNamed", { name }),
-          )}
+              : t("mobile.home.m5.start.previewNamed", { name })
+          }
+          tone="secondary"
+          size="list"
+          style={styles.action}
           disabled={off && !previewing}
           onPress={onPreview}
         />
         {current ? null : (
-          <TextButton
+          <ActionButton
             label={t("mobile.home.m5.start.use")}
-            accessibilityLabel={spokenText(
-              t("mobile.home.m5.start.useNamed", { name }),
-            )}
+            spoken={t("mobile.home.m5.start.useNamed", { name })}
+            tone="secondary"
+            size="list"
+            style={styles.action}
             disabled={off}
             onPress={onUse}
           />
@@ -358,7 +375,7 @@ export function PublishedWidgets({
     compliance: (view: PmComplianceViewSettings) => void;
   };
 }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   const state = useSyncExternalStore(board.subscribe, board.state);
   const { widgets } = useSyncExternalStore(monitor.subscribe, monitor.current);
   const { layout } = state;
@@ -369,7 +386,7 @@ export function PublishedWidgets({
   if (layout.value === null)
     return (
       <View style={styles.tight}>
-        <HumText type="body" color={colors.textSecondary}>
+        <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
           {layout.expired
             ? t("mobile.home.m5.expired")
             : layout.failure
@@ -425,10 +442,6 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     paddingVertical: spacing.sm,
   },
-  actions: {
-    flexDirection: "row",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: spacing.lg,
-  },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  action: { flexGrow: 1 },
 });

@@ -12,8 +12,9 @@ import { useState, useSyncExternalStore } from "react";
 import { StyleSheet, View } from "react-native";
 import { TextButton } from "../auth/ui";
 import type { BacklogRange } from "../backlog/api.ts";
+import { ActionButton } from "../shell/action-button";
 import { HumText, useShell } from "../shell/ui";
-import { HomeCard, HomeLink } from "./HomeParts";
+import { HomeCard } from "./HomeParts";
 import { Line } from "./HomeWidgets";
 import { homeInsightView } from "./insight.ts";
 import type { PhoneHome } from "./phone-home.ts";
@@ -40,7 +41,7 @@ export function HomeInsight({
   timeZone: string;
   online: boolean;
 } & HomeInsightActions) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   const [explained, setExplained] = useState(false);
   const shown = useSyncExternalStore(monitor.subscribe, monitor.current);
   const state = useSyncExternalStore(insight.subscribe, insight.state);
@@ -71,63 +72,72 @@ export function HomeInsight({
     : where
       ? [where]
       : [];
+  const quiet = (words: string) => (
+    <HumText
+      key={words}
+      type="body"
+      text={type.rowMeta}
+      color={colors.textSecondary}
+    >
+      {words}
+    </HumText>
+  );
+  const action = (
+    label: string,
+    onPress: () => void,
+    more: { disabled?: boolean; expanded?: boolean } = {},
+  ) => (
+    <ActionButton
+      key={label}
+      label={label}
+      tone="secondary"
+      size="list"
+      style={styles.action}
+      onPress={onPress}
+      {...more}
+    />
+  );
   return (
     <HomeCard title={t("mobile.home.m5.insight.title")}>
-      <HumText type="body" color={colors.textPrimary}>
+      <HumText type="body" text={type.fact} color={colors.textPrimary}>
         {backlogChangeText(change, timeZone)}
       </HumText>
-      {facts.map((fact) => (
-        <HumText key={fact} type="body" color={colors.textSecondary}>
-          {fact}
-        </HumText>
-      ))}
-      <View>
-        <HomeLink
-          label={
-            explained
-              ? backlogChangeCopy.closeExplain
-              : backlogChangeCopy.explain
-          }
-          expanded={explained}
-          onPress={() => setExplained(!explained)}
-        />
-        <HomeLink
-          label={backlogChangeCopy.viewJobs}
-          onPress={() => onOpenJobs(dates)}
-        />
-        {onOpenReport ? (
-          <HomeLink
-            label={t("mobile.home.m5.insight.report")}
-            onPress={() => onOpenReport(dates)}
-          />
-        ) : null}
-        {onAsk ? (
-          <HomeLink
-            icon="comment"
-            label={backlogChangeCopy.askHum}
-            onPress={() => onAsk(staleSince === null ? dates : null)}
-          />
-        ) : null}
-      </View>
+      {facts.map(quiet)}
       {failed}
-      {staleSince === null ? null : (
-        <HumText type="meta" color={colors.textSecondary}>
-          {t("mobile.home.m5.couldNotRefresh", {
-            time: siteClock(staleSince, timeZone),
-          })}
-        </HumText>
-      )}
+      {staleSince === null
+        ? null
+        : quiet(
+            t("mobile.home.m5.couldNotRefresh", {
+              time: siteClock(staleSince, timeZone),
+            }),
+          )}
       <View style={styles.actions}>
-        <TextButton
-          label={backlogChangeCopy.dismiss}
-          disabled={locked}
-          onPress={() => void insight.dismiss(change.after.as_of)}
-        />
-        <TextButton
-          label={backlogChangeCopy.hide}
-          disabled={locked}
-          onPress={() => void insight.setHidden(true)}
-        />
+        {action(
+          explained
+            ? backlogChangeCopy.closeExplain
+            : backlogChangeCopy.explain,
+          () => setExplained(!explained),
+          { expanded: explained },
+        )}
+        {action(backlogChangeCopy.viewJobs, () => onOpenJobs(dates))}
+        {onOpenReport
+          ? action(t("mobile.home.m5.insight.report"), () =>
+              onOpenReport(dates),
+            )
+          : null}
+        {onAsk
+          ? action(backlogChangeCopy.askHum, () =>
+              onAsk(staleSince === null ? dates : null),
+            )
+          : null}
+        {action(
+          backlogChangeCopy.dismiss,
+          () => void insight.dismiss(change.after.as_of),
+          { disabled: locked },
+        )}
+        {action(backlogChangeCopy.hide, () => void insight.setHidden(true), {
+          disabled: locked,
+        })}
       </View>
     </HomeCard>
   );
@@ -141,10 +151,6 @@ function placeOfChange({ attribution }: BacklogChange): string | null {
 
 const styles = StyleSheet.create({
   tight: { gap: spacing.sm },
-  actions: {
-    flexDirection: "row",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: spacing.lg,
-  },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  action: { flexGrow: 1 },
 });

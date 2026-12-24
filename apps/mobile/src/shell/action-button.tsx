@@ -27,6 +27,7 @@ export function ActionButton({
   locked = false,
   disabled = false,
   busy = false,
+  expanded,
   capped = false,
   style,
   onPress,
@@ -50,6 +51,8 @@ export function ActionButton({
   /** Grey without a lock, and it does nothing. */
   disabled?: boolean;
   busy?: boolean;
+  /** Whether what it folds is open. */
+  expanded?: boolean | undefined;
   /**
    * Stops at the pinned bar's text size. On iPhone it keeps one line, and a
    * long press shows the words whole; on Android a long label wraps.
@@ -74,11 +77,12 @@ export function ActionButton({
   const minHeight = bar ? barButton.height : check.buttonHeight;
   const mark = locked ? "lock" : icon;
   const oneLine = capped && platform === "ios";
+  const fold = expanded === undefined ? undefined : { expanded };
   return (
     <Press
       label={spoken}
       largeContentTitle={oneLine ? label : undefined}
-      state={off || busy ? { disabled: true, busy } : undefined}
+      state={off || busy ? { disabled: true, busy, ...fold } : fold}
       onPress={disabled || busy ? undefined : onPress}
       style={[
         styles.button,

@@ -2,6 +2,15 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
+import {
+  motionFor,
+  phoneType,
+  resolvedColors,
+  type Scheme,
+  themeForScheme,
+} from "@hum/tokens";
+import { authorColor } from "../src/charts/author-color.ts";
+import type { HomeEditing } from "../src/home/arrange.ts";
 import { isCompact } from "../src/home/arrange.ts";
 import * as ages from "../src/home/backlog-ages.ts";
 import {
@@ -11,6 +20,7 @@ import {
   type WidgetFace,
 } from "../src/home/figures.ts";
 import type { CrewMember, ReviewRow } from "../src/home/role-today.ts";
+import { pinnedBar } from "../src/shell/pinned-bar-surface.ts";
 import { formatPhoneDuration } from "../src/work-orders/hold-model.ts";
 import { unbroken } from "../src/work-orders/model.ts";
 import { type Drawn, h, mount, type World } from "./render-bar.ts";
@@ -33,6 +43,7 @@ const shared = {
   t,
   unbroken,
   isCompact,
+  authorColor,
   ChartLegend: stub("ChartLegend"),
   Segments: stub("Segments"),
   StateLine: stub("StateLine"),
@@ -463,6 +474,8 @@ it("draws a neutral miss with the warning icon and no amber", () => {
       mount(world("ios"), "home/HomeWidgets.tsx", "Line", {
         ...shared,
         useShell: () => ({
+          type: phoneType.ios,
+          fontScale: 1,
           colors: {
             amberText: "amber",
             clearText: "clear",
@@ -494,22 +507,189 @@ it("draws a neutral miss with the warning icon and no amber", () => {
   assert.deepEqual(look(null), [["Off target", "secondary"]]);
 });
 
-describe("a compact widget", () => {
-  const face: WidgetFace = {
-    id: "pin-1",
-    name: "Line backlog",
-    state: "shown",
-    opens: { kind: "backlog", view: session.openingBacklogView },
-    value: "6 work orders",
-    detail: "Labour hours: 6.0 h",
-    lines: [{ key: "count", text: "Over target", tone: "amber" }],
-    bars: [{ key: "a", label: "Line 1", value: "6", share: 1 }],
-    more: null,
-    notes: [],
-    warning: "Over target",
-    as_of: "2026-12-03T18:00:00.000Z",
-    stale: false,
+const face: WidgetFace = {
+  id: "pin-1",
+  name: "Line backlog",
+  state: "shown",
+  opens: { kind: "backlog", view: session.openingBacklogView },
+  value: "6 work orders",
+  detail: "Labour hours: 6.0 h",
+  lines: [{ key: "count", text: "Over target", tone: "amber" }],
+  bars: [{ key: "a", label: "Line 1", value: "6", share: 1 }],
+  more: null,
+  notes: [],
+  warning: "Over target",
+  as_of: "2026-12-03T18:00:00.000Z",
+  stale: false,
+};
+
+describe("a widget's bars", () => {
+  const colorsOf = (color: "iris" | "teal" | "rose", scheme: Scheme) =>
+    last(
+      mount(
+        world("ios"),
+        "home/HomeWidgets.tsx",
+        "WidgetCard",
+        {
+          ...shared,
+          useShell: () => ({
+            platform: "ios",
+            scheme,
+            fontScale: 1,
+            type: phoneType.ios,
+            colors: themeForScheme(scheme),
+          }),
+        },
+        ["home/HomeParts.tsx"],
+      ).show(() => ({
+        face,
+        compact: false,
+        color,
+        timeZone: "America/Chicago",
+        link: null,
+        onRetry: null,
+        tools: null,
+      })),
+    )
+      .parts.map(({ props }) => Object.assign({}, ...[props.style].flat(3)))
+      .filter(({ height }) => height === 8);
+
+  for (const scheme of ["light", "dark"] as const)
+    it(`takes the colour its author chose in ${scheme}, square and with no track`, () => {
+      const named = resolvedColors(scheme);
+      for (const [color, token] of [
+        ["iris", "data-series-1"],
+        ["teal", "data-series-2"],
+        ["rose", "data-series-3"],
+      ] as const) {
+        const bars = colorsOf(color, scheme);
+        assert.equal(bars.length, 1);
+        assert.equal(bars[0].backgroundColor, named[token]);
+        assert.equal(bars[0].borderRadius, undefined);
+      }
+    });
+});
+
+describe("arranging", () => {
+  const editing: HomeEditing = {
+    phase: "editing",
+    draft: {
+      surface: "phone",
+      layout_id: null,
+      revision: 1,
+      placements: [],
+      design: session.plainHomeDesign,
+      to_add: [],
+    },
+    dirty: true,
+    busy: false,
+    problem: null,
   };
+  const colors = themeForScheme("light");
+  const painted = (platform: "ios" | "android") => ({
+    ...shared,
+    useShell: () => ({
+      platform,
+      scheme: "light",
+      fontScale: 1,
+      type: phoneType[platform],
+      colors,
+      motion: motionFor(false),
+    }),
+  });
+  const button = (drawn: Drawn, label: string) => {
+    const found = drawn.parts.find(
+      ({ type, props }) => type === "Press" && props.label === label,
+    );
+    assert.ok(found, label);
+    const { state } = found.props;
+    return {
+      ...found,
+      off: state instanceof Object && "disabled" in state,
+      filled:
+        Object.assign({}, ...[found.props.style].flat(3)).backgroundColor ===
+        colors.ctaPrimaryBg,
+    };
+  };
+  const labels = (drawn: Drawn) =>
+    presses(drawn).map(({ props }) => props.label);
+
+  for (const platform of ["ios", "android"] as const) {
+    const bar = (over: Partial<HomeEditing>) => {
+      const asked: string[] = [];
+      const drawn = last(
+        mount(
+          world(platform),
+          "home/HomeWidgets.tsx",
+          "HomeSaveBar",
+          {
+            ...painted(platform),
+            pinnedBar,
+            useBottomInset: () => 34,
+            BarScope: {},
+            useContext: () => ({ keyboard: false }),
+          },
+          ["shell/pinned-bar.tsx"],
+        ).show(() => ({
+          arrange: {
+            save: () => asked.push("save"),
+            reload: () => asked.push("reload"),
+          },
+          editing: { ...editing, ...over },
+          below: 0,
+        })),
+      );
+      return { drawn, asked };
+    };
+
+    it(`saves from the bottom bar on ${platform} once something changed`, () => {
+      const { drawn, asked } = bar({});
+      const save = button(drawn, "Save");
+      assert.equal(save.off, false);
+      assert.equal(save.filled, true);
+      assert.ok(frame(save.node).height >= targets[platform]);
+      run(save.props.onPress);
+      assert.deepEqual(asked, ["save"]);
+      assert.equal(button(bar({ dirty: false }).drawn, "Save").off, true);
+      assert.equal(button(bar({ busy: true }).drawn, "Saving…").off, true);
+    });
+
+    it(`reads this Home again on ${platform} where another device changed it`, () => {
+      const { drawn, asked } = bar({ problem: "changed" });
+      assert.deepEqual(labels(drawn), ["Load latest"]);
+      run(button(drawn, "Load latest").props.onPress);
+      assert.deepEqual(asked, ["reload"]);
+      const failed = bar({ problem: "failed" }).drawn;
+      assert.deepEqual(labels(failed), ["Save"]);
+      assert.ok(said(failed).length > 1);
+    });
+  }
+
+  it("keeps the card's own actions outlined, and Save out of it", () => {
+    const card = (phase: HomeEditing["phase"]) =>
+      last(
+        mount(world("ios"), "home/HomeWidgets.tsx", "EditBar", painted("ios"), [
+          "home/HomeParts.tsx",
+        ]).show(() => ({
+          editing: { ...editing, phase },
+          onResume: () => {},
+          onReset: () => {},
+          onDiscard: () => {},
+          onReload: () => {},
+        })),
+      );
+    for (const [phase, names] of [
+      ["editing", ["Reset", "Discard"]],
+      ["asking", ["Discard", "Resume"]],
+    ] as const) {
+      const drawn = card(phase);
+      assert.deepEqual(labels(drawn), names);
+      for (const name of names) assert.equal(button(drawn, name).filled, false);
+    }
+  });
+});
+
+describe("a compact widget", () => {
   const show = (compact: boolean) =>
     said(
       last(

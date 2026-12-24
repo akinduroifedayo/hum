@@ -8,11 +8,12 @@ import {
   visiblePivotHeaders,
 } from "@hum/session";
 import { currentDots, previousDots, splitLine } from "@hum/session/chart-marks";
-import { resolvedColors, spacing } from "@hum/tokens";
+import { spacing } from "@hum/tokens";
 import { type ReactNode, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 import { InfoRow, TextAction } from "../asset-types/ui";
+import { authorColor } from "../charts/author-color.ts";
 import { chartCard } from "../charts/plot.ts";
 import { soFar } from "../pm-compliance/history-copy.ts";
 import { trendMarks } from "../pm-compliance/trend-marks.ts";
@@ -228,10 +229,7 @@ function PictureView({
 function useMarkColor() {
   const { colors, scheme } = useShell();
   return ({ before, color }: Pick<PlotSeries, "before" | "color">): string => {
-    if (before) return colors.dataLastPeriod;
-    if (color === "iris") return colors.dataSeries1;
-    const named = resolvedColors(scheme);
-    return named[color === "teal" ? "data-series-2" : "data-series-3"];
+    return before ? colors.dataLastPeriod : authorColor(color, scheme);
   };
 }
 
