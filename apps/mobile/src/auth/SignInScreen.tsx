@@ -7,7 +7,7 @@ import {
   type TextInputInstance,
   View,
 } from "react-native";
-import { largeTextScale } from "../shell/layout.ts";
+import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { authApi, type PhoneSignIn } from "./api.ts";
 import {
@@ -338,7 +338,7 @@ export function SignInScreen({
           <Press
             label={`${notYou} ${sessionEnded.differentEmail}`}
             onPress={() => dispatch({ type: "different-email" })}
-            style={styles.notYou}
+            style={[styles.notYou, { minHeight: touchTarget[platform].size }]}
           >
             <HumText type="body" color={colors.textMuted} style={styles.center}>
               {notYouLead}
@@ -417,7 +417,6 @@ const styles = StyleSheet.create({
   center: { textAlign: "center" },
   strong: { fontWeight: "600" },
   notYou: {
-    minHeight: 44,
     marginVertical: -spacing.md,
     justifyContent: "center",
   },

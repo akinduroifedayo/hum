@@ -3,6 +3,7 @@ import {
   defaultLabelOptions,
   type LabelRecord,
   type LabelSize,
+  type LabelStock,
   labelCount,
   labelKey,
   labelSizes,
@@ -11,10 +12,16 @@ import {
   spokenText,
   type Units,
 } from "@hum/session";
-import { nativeMonoFallback, radius, spacing } from "@hum/tokens";
+import { nativeMonoFallback, spacing } from "@hum/tokens";
 import { useMemo, useState } from "react";
-import { Modal, ScrollView, StyleSheet, TextInput, View } from "react-native";
-import { PrimaryButton } from "../auth/ui";
+import { Modal, ScrollView, StyleSheet, Switch, View } from "react-native";
+import {
+  PrimaryButton,
+  SearchField,
+  SegmentedField,
+  TextButton,
+} from "../auth/ui";
+import { switchLook } from "../primitives";
 import { useBack } from "../shell/back-handler.ts";
 import { filterOptions } from "../shell/filter-options.ts";
 import { Screen, useBottomInset } from "../shell/frame";
@@ -22,6 +29,7 @@ import { screenMargin, touchTarget } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
 import { BarButton, ScreenBar, Snackbar } from "../sites/ui";
+import { Panel, PanelRow } from "../work-orders/blocks";
 import { labelCopy as words } from "./copy.ts";
 import { PhoneLabel } from "./PhoneLabel";
 import {
@@ -47,7 +55,7 @@ export function PrintScreen({
   onPrint: (print: PhonePrint) => Promise<void>;
   onClose: () => void;
 }) {
-  const { colors, platform, reduceMotion } = useShell();
+  const { colors, platform, reduceMotion, type } = useShell();
   const bottomInset = useBottomInset();
   const target = touchTarget[platform].size;
   const [options, setOptions] = useState(() => defaultLabelOptions(units));
@@ -102,6 +110,22 @@ export function PrintScreen({
     }
   };
 
+  const step = (label: string, mark: string, onPress?: () => void) => (
+    <Press
+      label={label}
+      onPress={onPress}
+      style={[styles.step, { width: target, height: target }]}
+    >
+      <HumText
+        type="body-large"
+        text={type.barButton}
+        color={onPress ? colors.link : colors.textMuted}
+      >
+        {mark}
+      </HumText>
+    </Press>
+  );
+
   return (
     <Modal
       animationType={reduceMotion ? "none" : "slide"}
@@ -119,18 +143,12 @@ export function PrintScreen({
         <PinnedBarScope
           bar={
             <PinnedActionBar>
-              <Press
+              <TextButton
                 label={words.share}
-                onPress={mayPrint ? () => run("share") : undefined}
-                style={[
-                  styles.step,
-                  { minHeight: target, opacity: mayPrint ? 1 : 0.45 },
-                ]}
-              >
-                <HumText type="body" color={colors.textPrimary}>
-                  {words.share}
-                </HumText>
-              </Press>
+                align="stretch"
+                disabled={!mayPrint}
+                onPress={() => void run("share")}
+              />
               <PrimaryButton
                 label={words.print(labels)}
                 loadingLabel={words.preparing}
@@ -148,147 +166,101 @@ export function PrintScreen({
                 clearance === null ? null : { paddingBottom: clearance },
               ]}
             >
-              <View style={styles.chips} accessibilityRole="radiogroup">
-                {labelSizes.map((size: LabelSize) => {
-                  const on = options.size === size;
-                  return (
-                    <Press
-                      key={size}
-                      label={words.sizes[size]}
-                      role="radio"
-                      state={{ selected: on }}
-                      onPress={() => setOptions((o) => ({ ...o, size }))}
-                      style={[
-                        styles.chip,
-                        {
-                          minHeight: target,
-                          borderColor: on
-                            ? colors.textPrimary
-                            : colors.hairline,
-                          backgroundColor: on
-                            ? colors.surfaceElevated
-                            : colors.surface,
-                        },
-                      ]}
-                    >
-                      <HumText
-                        type="body"
-                        color={on ? colors.textPrimary : colors.textPrimary}
-                      >
-                        {words.sizes[size]}
-                      </HumText>
-                    </Press>
-                  );
-                })}
-              </View>
+              <SegmentedField<LabelSize>
+                label={words.labelSize}
+                choices={labelSizes.map((size) => ({
+                  value: size,
+                  label: words.sizes[size],
+                }))}
+                value={options.size}
+                onChange={(size) => setOptions((old) => ({ ...old, size }))}
+              />
               {options.size === "sheet" ? (
-                <View style={styles.chips}>
-                  {labelStocks.map((stock) => (
-                    <Press
-                      key={stock}
-                      label={words.stock[stock]}
-                      role="radio"
-                      state={{ selected: options.stock === stock }}
-                      onPress={() => setOptions((old) => ({ ...old, stock }))}
-                      style={[
-                        styles.chip,
-                        {
-                          minHeight: target,
-                          borderColor:
-                            options.stock === stock
-                              ? colors.textPrimary
-                              : colors.hairline,
-                        },
-                      ]}
-                    >
-                      <HumText type="meta" color={colors.textPrimary}>
-                        {words.stock[stock]}
-                      </HumText>
-                    </Press>
-                  ))}
-                  <Press
-                    label={words.cutGuides}
-                    role="checkbox"
-                    state={{ checked: options.cut_guides }}
-                    onPress={() =>
-                      setOptions((old) => ({
-                        ...old,
-                        cut_guides: !old.cut_guides,
-                      }))
+                <>
+                  <SegmentedField<LabelStock>
+                    label={words.paperStock}
+                    choices={labelStocks.map((stock) => ({
+                      value: stock,
+                      label: words.stock[stock],
+                    }))}
+                    value={options.stock}
+                    onChange={(stock) =>
+                      setOptions((old) => ({ ...old, stock }))
                     }
-                    style={[
-                      styles.chip,
-                      {
-                        minHeight: target,
-                        borderColor: options.cut_guides
-                          ? colors.textPrimary
-                          : colors.hairline,
-                      },
-                    ]}
-                  >
-                    <HumText type="meta" color={colors.textPrimary}>
-                      {words.cutGuides}
-                    </HumText>
-                  </Press>
-                </View>
-              ) : null}
-              <View
-                style={[
-                  styles.preview,
-                  { backgroundColor: colors.surfaceSubtle },
-                ]}
-              >
-                {first ? (
-                  <PhoneLabel
-                    record={first}
-                    server={server}
-                    size={options.size}
-                    stock={options.stock}
-                    width={options.size === "standard" ? 160 : 260}
-                    monoFamily={nativeMonoFallback[platform]}
                   />
+                  <Panel>
+                    <PanelRow>
+                      <HumText
+                        type="body-large"
+                        text={type.fact}
+                        color={colors.textPrimary}
+                        style={styles.fill}
+                        accessible={false}
+                        accessibilityElementsHidden
+                        importantForAccessibility="no-hide-descendants"
+                      >
+                        {words.cutGuides}
+                      </HumText>
+                      <Switch
+                        accessibilityLabel={spokenText(words.cutGuides)}
+                        value={options.cut_guides}
+                        onValueChange={(cut_guides) =>
+                          setOptions((old) => ({ ...old, cut_guides }))
+                        }
+                        {...switchLook(colors)}
+                      />
+                    </PanelRow>
+                  </Panel>
+                </>
+              ) : null}
+              <View style={styles.preview}>
+                {first ? (
+                  <View
+                    style={[styles.paper, { borderColor: colors.hairline }]}
+                  >
+                    <PhoneLabel
+                      record={first}
+                      server={server}
+                      size={options.size}
+                      stock={options.stock}
+                      width={options.size === "standard" ? 160 : 260}
+                      monoFamily={nativeMonoFallback[platform]}
+                    />
+                  </View>
                 ) : (
-                  <HumText type="body" color={colors.textMuted}>
+                  <HumText
+                    type="body"
+                    text={type.fact}
+                    color={colors.textSecondary}
+                  >
                     {words.nothingChosen}
                   </HumText>
                 )}
               </View>
               {queued ? (
-                <HumText type="meta" color={colors.textSecondary}>
+                <HumText
+                  type="meta"
+                  text={type.rowMeta}
+                  color={colors.textSecondary}
+                >
                   {words.queuedNote(queued.name)}
                 </HumText>
               ) : null}
-              <Press
+              <TextButton
                 label={finding === null ? words.addMore : words.doneChoosing}
                 onPress={() => setFinding(finding === null ? "" : null)}
-                style={[styles.step, { minHeight: target }]}
-              >
-                <HumText type="body" color={colors.textPrimary}>
-                  {finding === null ? words.addMore : words.doneChoosing}
-                </HumText>
-              </Press>
+              />
               {finding !== null ? (
-                <TextInput
-                  accessibilityLabel={spokenText(words.findLabel)}
-                  placeholder={words.findLabel}
-                  placeholderTextColor={colors.textMuted}
+                <SearchField
+                  label={words.findLabel}
                   value={finding}
-                  returnKeyType="search"
-                  clearButtonMode="while-editing"
                   onChangeText={setFinding}
-                  autoCorrect={false}
-                  spellCheck={false}
-                  style={{
-                    minHeight: target,
-                    color: colors.textPrimary,
-                    backgroundColor: colors.surface,
-                    paddingHorizontal: spacing.md,
-                  }}
                 />
               ) : null}
               {finding !== null ? (
                 <HumText
                   type="meta"
+                  text={type.rowMeta}
                   color={colors.textSecondary}
                   accessibilityLiveRegion="polite"
                 >
@@ -300,69 +272,67 @@ export function PrintScreen({
                     : t("mobile.review.noLabels")}
                 </HumText>
               ) : null}
-              {shown.map((r) => {
-                const key = labelKey(r);
-                const n = copies.get(key) ?? 0;
-                return (
-                  <View
-                    key={key}
-                    style={[
-                      styles.row,
-                      {
-                        borderColor:
-                          r.code === null ? colors.amber : colors.hairline,
-                      },
-                    ]}
-                  >
-                    <View style={styles.rowText}>
-                      <HumText
-                        type="body"
-                        color={colors.textPrimary}
-                        lines={{ normal: 2, large: "wrap" }}
-                      >
-                        {r.name}
-                      </HumText>
-                      <HumText
-                        type="meta"
-                        color={colors.textSecondary}
-                        mono={r.code !== null}
-                      >
-                        {r.code ?? `${words.noCodeYet} · ${words.queued}`}
-                      </HumText>
-                    </View>
-                    <View
-                      style={styles.stepper}
-                      accessibilityLabel={spokenText(words.copiesOf(r.name))}
-                    >
-                      <Press
-                        label={n <= 1 ? words.remove(r.name) : words.fewer}
-                        onPress={n > 0 ? () => setCount(key, n - 1) : undefined}
-                        style={[styles.step, { width: target, height: target }]}
-                      >
-                        <HumText type="body" color={colors.textPrimary}>
-                          {words.fewerMark}
-                        </HumText>
-                      </Press>
-                      <HumText type="body" color={colors.textPrimary} mono>
-                        {words.copies(n)}
-                      </HumText>
-                      <Press
-                        label={words.more}
-                        onPress={
-                          n >= MAX_LABEL_COPIES
-                            ? undefined
-                            : () => setCount(key, n + 1)
-                        }
-                        style={[styles.step, { width: target, height: target }]}
-                      >
-                        <HumText type="body" color={colors.textPrimary}>
-                          {words.moreMark}
-                        </HumText>
-                      </Press>
-                    </View>
-                  </View>
-                );
-              })}
+              {shown.length > 0 ? (
+                <Panel>
+                  {shown.map((r) => {
+                    const key = labelKey(r);
+                    const n = copies.get(key) ?? 0;
+                    return (
+                      <PanelRow key={key} style={styles.row}>
+                        <View style={styles.rowText}>
+                          <HumText
+                            type="body-large"
+                            text={type.rowTitle}
+                            color={colors.textPrimary}
+                            lines={{ normal: 2, large: "wrap" }}
+                          >
+                            {r.name}
+                          </HumText>
+                          <HumText
+                            type="meta"
+                            text={type.rowMeta}
+                            color={
+                              r.code === null
+                                ? colors.amberText
+                                : colors.textSecondary
+                            }
+                            mono={r.code !== null}
+                          >
+                            {r.code ?? `${words.noCodeYet} · ${words.queued}`}
+                          </HumText>
+                        </View>
+                        <View
+                          style={styles.stepper}
+                          accessibilityLabel={spokenText(
+                            words.copiesOf(r.name),
+                          )}
+                        >
+                          {step(
+                            n <= 1 ? words.remove(r.name) : words.fewer,
+                            words.fewerMark,
+                            n > 0 ? () => setCount(key, n - 1) : undefined,
+                          )}
+                          <HumText
+                            type="body"
+                            text={type.fact}
+                            color={colors.textPrimary}
+                            tabular
+                          >
+                            {words.copies(n)}
+                          </HumText>
+                          {step(
+                            words.more,
+                            words.moreMark,
+                            n >= MAX_LABEL_COPIES
+                              ? undefined
+                              : () => setCount(key, n + 1),
+                          )}
+                        </View>
+                      </PanelRow>
+                    );
+                  })}
+                </Panel>
+              ) : null}
             </ScrollView>
           )}
         </PinnedBarScope>
@@ -380,34 +350,11 @@ export function PrintScreen({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  body: { padding: screenMargin, gap: spacing.md },
-  chips: { flexDirection: "row", gap: spacing.sm, flexWrap: "wrap" },
-  chip: {
-    paddingHorizontal: spacing.md,
-    justifyContent: "center",
-    borderRadius: radius.pill,
-    borderWidth: 1,
-  },
-  preview: {
-    alignItems: "center",
-    justifyContent: "center",
-    padding: spacing.lg,
-    borderRadius: radius.lg,
-    minHeight: 140,
-  },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
-    borderWidth: 1,
-    borderRadius: radius.md,
-  },
+  body: { padding: screenMargin, gap: spacing.lg },
+  preview: { alignItems: "center", justifyContent: "center", minHeight: 140 },
+  paper: { borderWidth: 1 },
+  row: { paddingRight: spacing.unit, paddingVertical: spacing.sm },
   rowText: { flex: 1, gap: 2 },
-  stepper: { flexDirection: "row", alignItems: "center", gap: spacing.unit },
-  step: {
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  stepper: { flexDirection: "row", alignItems: "center" },
+  step: { alignItems: "center", justifyContent: "center" },
 });

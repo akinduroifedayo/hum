@@ -1,8 +1,10 @@
 import type { LabelRecord } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import { StyleSheet, View } from "react-native";
+import { TextButton } from "../auth/ui";
+import { ActionButton } from "../shell/action-button";
 import { Icon, type IconName } from "../shell/icons";
-import { screenMargin, touchTarget } from "../shell/layout.ts";
+import { largeTextScale, screenMargin, touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { labelCopy as words } from "./copy.ts";
 import { type OpenedLabel as Opened, openedLine } from "./lookup.ts";
@@ -26,34 +28,19 @@ export function LabelActions({
   scan?: boolean;
   mayEditCode?: boolean;
 }) {
-  const { colors, platform } = useShell();
   if (!labels) return null;
   const { print, editCode } = labels;
   const record = records?.[0];
   const button = (label: string, icon: IconName, onPress: () => void) => (
-    <Press
+    <ActionButton
       key={label}
       label={label}
+      tone="secondary"
+      size="list"
+      icon={icon}
       onPress={onPress}
-      style={[
-        styles.button,
-        scan && styles.fit,
-        {
-          minHeight: touchTarget[platform].size,
-          borderColor: colors.hairline,
-          backgroundColor: colors.surface,
-        },
-      ]}
-    >
-      <Icon name={icon} color={colors.textPrimary} />
-      <HumText
-        type="body"
-        color={colors.textPrimary}
-        style={scan && styles.shrink}
-      >
-        {label}
-      </HumText>
-    </Press>
+      style={styles.fit}
+    />
   );
   return (
     <View style={[styles.row, styles.actions]}>
@@ -81,22 +68,38 @@ export function OpenedLabel({
   kind: LabelRecord["kind"];
   id: string;
 }) {
-  const { colors } = useShell();
+  const { colors, platform, fontScale, type } = useShell();
+  const target = touchTarget[platform].size;
+  const large = fontScale >= largeTextScale;
   const opened = labels?.opened;
   if (!opened || opened.record.kind !== kind || opened.record.id !== id)
     return null;
   return (
-    <View style={[styles.banner, { backgroundColor: colors.surfaceSubtle }]}>
-      <HumText type="meta" color={colors.textPrimary}>
+    <View
+      style={[
+        styles.opened,
+        large && styles.openedStack,
+        {
+          backgroundColor: colors.surfaceElevated,
+          borderColor: colors.hairline,
+        },
+      ]}
+    >
+      <HumText
+        type="meta"
+        text={type.rowMeta}
+        color={colors.textPrimary}
+        style={[styles.openedWords, large ? null : styles.fill]}
+      >
         {openedLine(opened)}
       </HumText>
-      <View style={styles.row}>
-        <Press label={words.scanNext} onPress={labels.scan}>
-          <HumText type="meta" color={colors.textPrimary}>
-            {words.scanNext}
-          </HumText>
-        </Press>
-        <Press label={words.dismiss} onPress={labels.dismissOpened}>
+      <View style={styles.openedActions}>
+        <TextButton label={words.scanNext} align="row" onPress={labels.scan} />
+        <Press
+          label={words.dismiss}
+          onPress={labels.dismissOpened}
+          style={[styles.dismiss, { width: target, height: target }]}
+        >
           <Icon name="close" color={colors.textSecondary} />
         </Press>
       </View>
@@ -105,17 +108,24 @@ export function OpenedLabel({
 }
 
 const styles = StyleSheet.create({
-  banner: { borderRadius: radius.md, padding: spacing.md, gap: spacing.sm },
-  row: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
-  actions: { marginHorizontal: screenMargin },
-  button: {
+  opened: {
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
+    marginHorizontal: screenMargin,
+    paddingLeft: spacing.md,
     borderWidth: 1,
-    borderRadius: radius.md,
+    borderRadius: radius.action,
   },
+  openedStack: { flexDirection: "column", alignItems: "stretch" },
+  openedWords: { paddingVertical: spacing.md },
+  openedActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-end",
+  },
+  dismiss: { alignItems: "center", justifyContent: "center" },
+  fill: { flex: 1 },
+  row: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  actions: { marginHorizontal: screenMargin },
   fit: { maxWidth: "100%" },
-  shrink: { flexShrink: 1 },
 });

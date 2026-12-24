@@ -753,7 +753,7 @@ function RecordDocuments({
       );
     return (
       <>
-        <DocumentMeta type="telemetry" color={colors.textSecondary}>
+        <DocumentMeta>
           {documentFileLine(file)}
           {current.versions[0]?.id !== file.id
             ? ` · ${t("mobile.documents.earlier")}`
@@ -842,7 +842,7 @@ function RecordDocuments({
                   body={item.refusal?.reason}
                   action={
                     <View style={documentStyles.stack}>
-                      <HumText type="meta" mono color={colors.textSecondary}>
+                      <HumText type="meta" color={colors.textSecondary}>
                         {t("mobile.documents.fitVersion", {
                           version: item.versionNumber,
                         })}
@@ -881,7 +881,7 @@ function RecordDocuments({
                 />
               ) : (
                 <View key={item.noteId} style={documentStyles.stack}>
-                  <HumText type="meta" mono color={colors.amberText}>
+                  <HumText type="meta" color={colors.amberText}>
                     {t("mobile.documents.pendingVersion", {
                       heading: offlineNoteCopy.pendingHeading,
                       state: noteStateLabel(item.state),
@@ -907,7 +907,7 @@ function RecordDocuments({
                 />
                 {current.notes.map((note) => (
                   <View key={note.id} style={documentStyles.stack}>
-                    <HumText type="meta" mono color={colors.textSecondary}>
+                    <HumText type="meta" color={colors.textSecondary}>
                       {t(
                         "mobile.documents.DocumentsEntry.RecordDocuments.content.3",
                         {
