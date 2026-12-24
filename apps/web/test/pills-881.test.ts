@@ -59,7 +59,6 @@ describe("status pills are the Badge part (#881)", () => {
       "work-orders/HoldPanel.tsx",
       "work-orders/WorkOrdersPage.tsx",
       "requests/RequestLinksPage.tsx",
-      "requests/Frame.tsx",
       "requests/StatusPage.tsx",
       "people/PeoplePage.tsx",
       "people/PersonPage.tsx",

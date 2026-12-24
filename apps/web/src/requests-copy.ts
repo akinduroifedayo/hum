@@ -1,9 +1,5 @@
 import { t } from "@hum/i18n/web";
-import {
-  type RequestState,
-  type WorkOrderStatus,
-  workOrderStatusLabels,
-} from "@hum/session";
+import type { RequestState } from "@hum/session";
 
 /** `1 photo`, `5 photos`: every limit reads its number and handles 1. */
 export function count(
@@ -151,7 +147,6 @@ export const requestsCopy = {
     rejected: t("web.requests-copy.requestsCopy.headline.rejected"),
   } satisfies Record<RequestState, string>,
   workStatus: t("web.requests-copy.requestsCopy.workStatus"),
-  workStatusLabel: (status: WorkOrderStatus) => workOrderStatusLabels[status],
   rejectedAt: (when: string, site: string) =>
     t("web.requests-copy.requestsCopy.rejectedAt", { when, site }),
   reportAgain: t("web.requests-copy.requestsCopy.reportAgain"),

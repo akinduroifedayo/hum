@@ -1,8 +1,6 @@
 import { t } from "@hum/i18n/web";
 import {
   bySuggestedUrgency,
-  criticalityLevel,
-  mainPhotoPath,
   nextRequest,
   type PrioritySetting,
   type RequestSuggestion,
@@ -10,6 +8,7 @@ import {
   type SiteRequest,
   siteClock,
   siteDayTime,
+  siteStepTime,
   type TriageDecision,
   titleFromRequest,
   triageQueue,
@@ -23,7 +22,9 @@ import {
   workTypes,
 } from "@hum/session";
 import {
+  createElement,
   type FormEvent,
+  Fragment,
   type ReactNode,
   type RefObject,
   useEffect,
@@ -41,17 +42,21 @@ import {
 } from "@/segmented-control.tsx";
 import { proposalsCopy } from "../agent-proposals-copy.ts";
 import { Row } from "../asset-types/TypeDialogs.tsx";
-import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
-import { RequestMark } from "../conflicts/AgentMark.tsx";
-import { AssetPicture } from "../locations/AssetPicture.tsx";
+import { useRecordActivity } from "../audit/RecordActivity.tsx";
 import { requestViewCopy as viewWords } from "../request-view-copy.ts";
 import {
+  carryOver,
   emailLine,
   leftAddress,
+  placeLine,
+  requestCard,
   saysNothingSent,
+  sourceLine,
+  stateLine,
 } from "../request-view-model.ts";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { liftToast } from "../shell/lift-toast.ts";
 import {
   LoadFailed,
   LongWaitLoader,
@@ -65,13 +70,11 @@ import { triageCopy as words } from "../triage-copy.ts";
 import {
   type ApproveDraft,
   age,
-  ago,
   approveErrors,
   decidedFirstText,
   decisionToast,
   failureReloads,
   failureText,
-  historyOn,
   keyAction,
   mergeTargets,
   type OpenedForm,
@@ -82,96 +85,103 @@ import {
   REASON_MAX,
   rejectError,
   searchRequests,
-  type TriageAsset,
   type TriageForm,
   type TriagePlace,
-  waitingOn,
   withStarter,
 } from "../triage-model.ts";
-import { mediaContentPath } from "../work-orders-api.ts";
+import type { WorkAsset } from "../work-orders/WorkOrderDialogs.tsx";
 import { codeOf } from "../work-orders-model.ts";
+import {
+  RequestDetails,
+  RequestOutcome,
+  RequestRecord,
+  RequestRowsSkeleton,
+  RequestSide,
+  RequestSideSkeleton,
+  type RequestSideTab,
+  RequestSkeleton,
+} from "./RequestRecord.tsx";
 import { RequestStatePill } from "./StatePill.tsx";
 import { useSuggestions } from "./useSuggestions.ts";
 import { useTriage } from "./useTriage.ts";
 
 export type Board = "requests" | "work_orders" | "week";
 
-/** `Requests N | Work orders M | Planner’s week`: Requests only when `showRequests` (`147`, `#174`). */
-export function BoardSwitch({
-  navigation = false,
-  board,
-  requests,
+/** The boards this person gets, with the open work orders counted when given. */
+export function boardTabs({
   workOrders,
-  showRequests = true,
+  showRequests,
+}: {
+  workOrders: number | null;
+  showRequests: boolean;
+}): { id: Board; label: string; count: number | null; spoken?: string }[] {
+  const tabs: ReturnType<typeof boardTabs> = [
+    { id: "work_orders", label: words.workOrders, count: workOrders },
+    {
+      id: "week",
+      label: t("web.requests.TriagePage.BoardSwitch.label"),
+      count: null,
+      spoken: t("web.requests.TriagePage.BoardSwitch.aria-label"),
+    },
+  ];
+  return showRequests
+    ? [{ id: "requests", label: words.requests, count: null }, ...tabs]
+    : tabs;
+}
+
+/** `Requests | Work orders | Week`, over the page each one opens. */
+export function BoardSwitch({
+  board,
   onBoard,
+  ...counts
 }: {
   board: Board;
-  navigation?: boolean;
-  requests: number | null;
-  workOrders: number | null;
-  showRequests?: boolean;
   onBoard: (board: Board) => void;
-}) {
-  const boards: readonly Board[] = showRequests
-    ? ["requests", "work_orders", "week"]
-    : ["work_orders", "week"];
+} & Parameters<typeof boardTabs>[0]) {
+  const row = useRef<HTMLDivElement>(null);
+  const tabs = boardTabs(counts);
+  const open = tabs.findIndex((tab) => tab.id === board);
+  useLayoutEffect(() => {
+    row.current?.children[open]?.scrollIntoView({
+      block: "nearest",
+      inline: "nearest",
+    });
+  }, [open]);
   return (
     <SegmentedControl
-      className={navigation ? "triage-board work-board-switch" : "triage-board"}
-      presentation="segments"
+      ref={row}
+      className="work-board-tabs"
+      presentation="navigation"
       aria-label={words.switchLabel}
       selectedKeys={[board]}
       onSelectionChange={onChoice<Board>(onBoard)}
     >
-      {boards.map((b) => {
-        const count = navigation
-          ? null
-          : b === "requests"
-            ? requests
-            : b === "work_orders"
-              ? workOrders
-              : null;
-        const label =
-          b === "requests"
-            ? words.requests
-            : b === "work_orders"
-              ? words.workOrders
-              : t("web.requests.TriagePage.BoardSwitch.label");
+      {tabs.map(({ id, label, count, spoken }) => {
+        const shown = count?.toLocaleString("en-US");
         return (
           <SegmentedControlItem
-            key={b}
-            id={b}
-            fitLabel
-            aria-label={
-              b === "week"
-                ? t("web.requests.TriagePage.BoardSwitch.aria-label")
-                : undefined
-            }
+            key={id}
+            id={id}
+            aria-label={spoken ?? (shown ? `${label} ${shown}` : label)}
           >
-            <span className="wo-board-label">
-              <Icon
-                id={
-                  b === "week"
-                    ? "calendar"
-                    : b === "requests"
-                      ? "inbox"
-                      : "work-order"
-                }
-                size={17}
-              />
-              {label}
-            </span>
-            {count === null ? null : (
-              <span className="wo-view-count">
-                {" "}
-                · {count.toLocaleString("en-US")}
-              </span>
-            )}
+            {label}
+            {shown ? <span className="work-board-count">{shown}</span> : null}
           </SegmentedControlItem>
         );
       })}
     </SegmentedControl>
   );
+}
+
+/** What a person wrote themselves, so it isn't lost when the choice can't be made. */
+export function typedIn(
+  decision: TriageDecision,
+  request: SiteRequest,
+): string | null {
+  if (decision.kind === "reject") return decision.reason.trim();
+  if (decision.kind !== "approve") return null;
+  const title = decision.title.trim();
+  return title === titleFromRequest(request.description) ? null : title;
 }
 
 type Panel = TriageForm | null;
@@ -185,11 +195,13 @@ export interface TriagePageProps {
   timeZone: string;
   orders: readonly WorkOrder[];
   setting: PrioritySetting | null;
-  assets: readonly TriageAsset[];
+  assets: readonly WorkAsset[];
   assetTypes?: ReadonlyMap<string, { drawing: string | null }>;
   places: readonly TriagePlace[];
   online: boolean;
   layout: Layout;
+  /** Below 768, where a photo is tapped, not clicked. */
+  narrow: boolean;
   filterRef: RefObject<HTMLInputElement | null>;
   drawer: { open: boolean; onOpen: () => void; onClose: () => void };
   notify: (text: string, done?: boolean) => void;
@@ -216,6 +228,7 @@ export function TriagePage({
   places,
   online,
   layout,
+  narrow,
   filterRef,
   drawer,
   notify,
@@ -256,7 +269,11 @@ export function TriagePage({
   const [likelyOnly, setLikelyOnly] = useState(false);
   const [selected, setSelected] = useState(initialRequestId);
   const [opened, setOpened] = useState<OpenedForm | null>(null);
-  const [first, setFirst] = useState<TriageResult | null>(null);
+  /** Someone else decided it first: what they chose, and what was typed here. */
+  const [first, setFirst] = useState<{
+    result: TriageResult;
+    typed: string | null;
+  } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
@@ -295,9 +312,64 @@ export function TriagePage({
       onScreen.current = null;
     };
   }, [currentId]);
+  // The form a choice was made in is gone after it, so focus goes on to the
+  // next request, or to the page when none is left. The queue is in a closed
+  // drawer when the page is narrow, and there the request itself takes it.
+  const goOn = useRef(false);
+  const sheet = useRef<HTMLElement>(null);
+  const queueList = useRef<HTMLUListElement>(null);
+  const firstNote = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!goOn.current) return;
+    goOn.current = false;
+    const row = compact
+      ? null
+      : queueList.current?.querySelector<HTMLElement>(
+          `[data-request="${currentId}"]`,
+        );
+    (row ?? sheet.current)?.focus();
+  }, [currentId, compact]);
+  // Another request starts at its first words, not where the last one was.
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (currentId && body.current) body.current.scrollTop = 0;
+  }, [currentId]);
+  useEffect(() => {
+    if (first) firstNote.current?.focus();
+  }, [first]);
   const suggestion = current ? suggestions[current.id] : null;
   const pending = current?.state === "sent" && !first;
   const panel = openForm(opened, current);
+  // An opened form comes into view with its heading in focus. Cancel or Esc
+  // goes back to the button that opened it (`147`, Keyboard).
+  const opener = useRef<Element | null>(null);
+  const closed = useRef<TriageForm | null>(null);
+  useEffect(() => {
+    if (panel) {
+      const form = sheet.current?.querySelector(".triage-panel");
+      form?.querySelector("h2")?.focus({ preventScroll: true });
+      form?.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    const form = closed.current;
+    closed.current = null;
+    if (!form) return;
+    const from = opener.current;
+    if (from instanceof HTMLButtonElement && from.isConnected) from.focus();
+    else
+      sheet.current
+        ?.querySelector<HTMLElement>(`.triage-bar [data-form="${form}"]`)
+        ?.focus();
+  }, [panel]);
+
+  // The send button is off while the answer is on its way, so a decision that
+  // wasn't saved gives it focus back, beside the message.
+  useEffect(() => {
+    if (problem && document.activeElement === document.body)
+      sheet.current
+        ?.querySelector<HTMLElement>('.triage-panel [type="submit"]')
+        ?.focus();
+  }, [problem]);
 
   useEffect(() => {
     if (selected === null && shown[0]) setSelected(shown[0].id);
@@ -331,6 +403,7 @@ export function TriagePage({
     if (result.ok) {
       notify(decisionToast(result.value, place), true);
       if (!moved) {
+        goOn.current = true;
         setOpened(null);
         setSelected(following?.id ?? null);
       }
@@ -349,12 +422,13 @@ export function TriagePage({
       );
     else if (result.error.error === "request_decided") {
       setOpened(null);
-      setFirst(
-        result.error.current ?? {
+      setFirst({
+        result: result.error.current ?? {
           request: { ...current, decided_by_name: null },
           work_order: null,
         },
-      );
+        typed: typedIn(decision, current),
+      });
     } else setProblem(failureText(result.error));
     if (failureReloads(result.error)) {
       reload();
@@ -362,10 +436,30 @@ export function TriagePage({
     }
   };
 
-  // Keys: J/K move, A/M/R open a decision, `/` finds (`147`, Keyboard).
+  const showPanel = (next: Panel) => {
+    if (next === null) closed.current = panel;
+    else if (panel === null) opener.current = document.activeElement;
+    setOpened(next && current ? { form: next, request: current.id } : null);
+    setProblem(null);
+  };
+
+  // Keys: J/K move, A/M/R open a decision, Esc closes it, `/` finds (`147`,
+  // Keyboard).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
+      if (e.key === "Escape") {
+        // A search with words in it clears them first.
+        const clears =
+          target instanceof HTMLInputElement &&
+          target.type === "search" &&
+          target.value !== "";
+        const here =
+          target === document.body || sheet.current?.contains(target);
+        if (panel && here && !clears && !busy && !e.defaultPrevented)
+          showPanel(null);
+        return;
+      }
       const typing =
         target !== null &&
         (target.isContentEditable ||
@@ -453,7 +547,16 @@ export function TriagePage({
           </fieldset>
         ) : null}
       </div>
-      <ul className="wo-queue" aria-label={words.queueLabel(siteName)}>
+      <ul
+        ref={queueList}
+        className="wo-queue"
+        aria-label={words.queueLabel(siteName)}
+      >
+        {list.kind === "loading" ? (
+          <AfterFrame>
+            <RequestRowsSkeleton />
+          </AfterFrame>
+        ) : null}
         {(
           [
             [words.beforeToday, queue.before],
@@ -468,9 +571,7 @@ export function TriagePage({
                 <span>
                   {label} <span className="row-quantity">{rows.length}</span>
                 </span>
-                <span className="wo-mono">
-                  {words.oldest(age(rows[0]?.created_at ?? "", now))}
-                </span>
+                <span>{words.oldest(age(rows[0]?.created_at ?? "", now))}</span>
               </p>
               <ul className="triage-group-rows">
                 {rows.map((r) => (
@@ -486,7 +587,10 @@ export function TriagePage({
                         "—"
                       }
                       openWork={openWorkOn(orders, r.asset_id)[0] ?? null}
-                      timeZone={timeZone}
+                      time={(group === queue.today ? siteClock : siteStepTime)(
+                        r.created_at,
+                        timeZone,
+                      )}
                       onOpen={() => choose(r.id)}
                     />
                   </li>
@@ -534,18 +638,18 @@ export function TriagePage({
       waiting={queue.waiting}
       orders={orders}
       asset={current.asset_id ? assetById.get(current.asset_id) : undefined}
-      place={locationLine(current.location_id, placeById)}
+      place={placeLine(current.location_id, placeById)}
       now={now}
       timeZone={timeZone}
       onOpenOrder={onOpenOrder}
       onOpenRequest={choose}
     />
+  ) : list.kind === "loading" ? (
+    <AfterFrame>
+      <RequestSideSkeleton />
+    </AfterFrame>
   ) : null;
 
-  const showPanel = (next: Panel) => {
-    setOpened(next && current ? { form: next, request: current.id } : null);
-    setProblem(null);
-  };
   const showingRequest = list.kind !== "loading" && current !== null && !first;
   const problemNote = problem ? (
     <div className="wo-note is-redline" role="alert">
@@ -559,6 +663,7 @@ export function TriagePage({
       className="hum-btn hum-btn--secondary"
       disabled={!online}
       aria-keyshortcuts="R"
+      data-form="reject"
       onClick={() => showPanel("reject")}
     >
       <Icon id="close" size={16} />
@@ -571,6 +676,7 @@ export function TriagePage({
       className="hum-btn hum-btn--secondary"
       disabled={!online}
       aria-keyshortcuts="M"
+      data-form="merge"
       onClick={() => showPanel("merge")}
     >
       <Icon id="link" size={16} />
@@ -609,9 +715,10 @@ export function TriagePage({
           {tray}
         </aside>
       )}
-      <main className="shell-sheet wo-sheet">
-        <header className="sheet-head wo-head">
-          {compact ? (
+      <main ref={sheet} className="shell-sheet wo-sheet" tabIndex={-1}>
+        {showingRequest ? null : <h1 className="sr-only">{words.requests}</h1>}
+        {compact ? (
+          <header className="sheet-head wo-head">
             <button
               type="button"
               className="hum-btn hum-btn--secondary sheet-tray-button"
@@ -629,14 +736,9 @@ export function TriagePage({
                 words.queueButton(queue.waiting.length)
               )}
             </button>
-          ) : null}
-          {showingRequest ? (
-            <span className="hum-type-title-section">{words.requests}</span>
-          ) : (
-            <h1 className="hum-type-title-page">{words.requests}</h1>
-          )}
-        </header>
-        <div className="wo-body triage-body">
+          </header>
+        ) : null}
+        <div ref={body} className="wo-body triage-body">
           {!online && !nothingLoaded ? (
             <div className="wo-note" role="status">
               <Icon id="wifi-off" size={16} />
@@ -661,25 +763,37 @@ export function TriagePage({
             </div>
           ) : null}
           {first ? (
-            <div className="wo-note" role="status">
+            <div
+              ref={firstNote}
+              className="wo-note triage-first"
+              role="status"
+              tabIndex={-1}
+            >
               <Icon id="history" size={16} />
               <div>
                 <p className="wo-note-title">
-                  {decidedFirstText(first, timeZone)}
+                  {wholeCodes(decidedFirstText(first.result, timeZone))}
                 </p>
                 <p>{words.decidedNote}</p>
+                {first.typed ? (
+                  <dl className="triage-typed">
+                    <dt>{words.youTyped}</dt>
+                    <dd>{first.typed}</dd>
+                  </dl>
+                ) : null}
               </div>
               {queue.waiting.length > 0 ? (
                 <button
                   type="button"
                   className="hum-btn hum-btn--secondary"
-                  onClick={() =>
+                  onClick={() => {
+                    goOn.current = true;
                     choose(
-                      nextRequest(queue.waiting, first.request.id)?.id ??
+                      nextRequest(queue.waiting, first.result.request.id)?.id ??
                         queue.waiting[0]?.id ??
                         "",
-                    )
-                  }
+                    );
+                  }}
                 >
                   {words.nextRequest}
                 </button>
@@ -708,7 +822,10 @@ export function TriagePage({
                     : null) ?? "",
                 ) ?? null
               }
-              place={locationLine(current.location_id, placeById)}
+              place={placeLine(current.location_id, placeById)}
+              source={sourceLine(current, assetById, placeById)}
+              card={requestCard(current, orders, assetById, placeById)}
+              narrow={narrow}
               readAddress={readAddress}
               problem={panel ? problemNote : null}
               placeShort={placeName(current, assetById, placeById)}
@@ -736,12 +853,13 @@ export function TriagePage({
           {compact ? rail : null}
         </div>
         {pending && panel === null ? (
-          <div className="wo-bar triage-bar">
+          <div ref={liftToast} className="wo-bar triage-bar">
             <button
               type="button"
               className="hum-btn hum-btn--primary"
               disabled={!online}
               aria-keyshortcuts="A"
+              data-form="approve"
               onClick={() => showPanel("approve")}
             >
               <Icon id="status-approved" size={16} />
@@ -755,7 +873,10 @@ export function TriagePage({
         ) : null}
       </main>
       {compact ? null : (
-        <aside className="shell-rail wo-rail" aria-label={words.railLabel}>
+        <aside
+          className="shell-rail wo-rail triage-rail"
+          aria-label={words.railLabel}
+        >
           {rail}
         </aside>
       )}
@@ -763,53 +884,19 @@ export function TriagePage({
   );
 }
 
+/** Skeletons wait as long here as they do in the page beside them. */
+function AfterFrame({ children }: { children: ReactNode }) {
+  return useLoadingPhase() !== "frame" ? children : null;
+}
+
 function TriageLoading() {
   const phase = useLoadingPhase();
   return (
     <div className="state-loading wo-page" role="status" aria-busy="true">
       <span className="sr-only">{words.loading}</span>
-      {phase !== "frame" ? (
-        <>
-          <span className="hum-skeleton wo-skel-meta" />
-          <span className="hum-skeleton wo-skel-title" />
-          <span className="hum-skeleton wo-skel-block" />
-        </>
-      ) : null}
+      {phase !== "frame" ? <RequestSkeleton /> : null}
       {phase === "long-wait" ? <LongWaitLoader /> : null}
     </div>
-  );
-}
-
-function locationLine(
-  locationId: string,
-  places: ReadonlyMap<string, TriagePlace>,
-): string {
-  const place = places.get(locationId);
-  if (!place) return "—";
-  const parents = place.path ? place.path.split(" › ").reverse() : [];
-  return [place.name, ...parents].join(" · ");
-}
-
-function RequestAssetMeta({
-  asset,
-  place,
-}: {
-  asset: TriageAsset;
-  place: string;
-}) {
-  const level = criticalityLevel(asset.criticality);
-  return (
-    <span className="triage-asset-meta">
-      {asset.code ? <span className="hum-tag-id">{asset.code}</span> : null}
-      <span>{place}</span>
-      {level ? (
-        <span className="hum-tag-id">
-          {t("web.requests.TriagePage.RequestAssetMeta", { level })}
-        </span>
-      ) : (
-        <span>{t("web.requests.TriagePage.RequestAssetMeta.2")}</span>
-      )}
-    </span>
   );
 }
 
@@ -820,7 +907,7 @@ function RequestCard({
   selected,
   place,
   openWork,
-  timeZone,
+  time,
   onOpen,
 }: {
   request: SiteRequest;
@@ -829,7 +916,8 @@ function RequestCard({
   selected: boolean;
   place: string;
   openWork: WorkOrder | null;
-  timeZone: string;
+  /** The clock time, with the day before it when that isn't today. */
+  time: string;
   onOpen: () => void;
 }) {
   return (
@@ -837,13 +925,12 @@ function RequestCard({
       type="button"
       className={`wo-card triage-card${selected ? " is-selected" : ""}`}
       aria-current={selected ? "true" : undefined}
+      data-request={request.id}
       onClick={onOpen}
     >
       <span className="wo-card-line">
         <span className="triage-card-place">{place}</span>
-        <span className="wo-mono triage-card-time">
-          {siteClock(request.created_at, timeZone)}
-        </span>
+        <span className="triage-card-time">{time}</span>
       </span>
       <span className="wo-card-title">{request.description}</span>
       {suggestion?.urgency || duplicate ? (
@@ -884,6 +971,31 @@ function RequestCard({
   );
 }
 
+/** Words with each code in them, such as `WO-0021`, kept on one line. */
+export const wholeCodes = (text: string) =>
+  createElement(
+    Fragment,
+    null,
+    ...text
+      .split(/([A-Z]+-\d+)/)
+      .map((part, i) =>
+        i % 2
+          ? createElement("span", { className: "triage-code" }, part)
+          : part,
+      ),
+  );
+
+/** A decision that can't be sent yet: the first field to fix takes focus. */
+function toFirstProblem(form: HTMLFormElement) {
+  requestAnimationFrame(() => {
+    const field = form.querySelector<HTMLElement>(
+      'input[aria-invalid="true"],textarea[aria-invalid="true"],[role="radiogroup"][aria-invalid="true"] input',
+    );
+    field?.focus({ preventScroll: true });
+    field?.scrollIntoView({ block: "center" });
+  });
+}
+
 function RequestSheet({
   request,
   suggestion,
@@ -891,6 +1003,9 @@ function RequestSheet({
   asset,
   assetType,
   place,
+  source,
+  card,
+  narrow,
   readAddress,
   problem,
   placeShort,
@@ -909,9 +1024,12 @@ function RequestSheet({
   request: SiteRequest;
   suggestion?: RequestSuggestion | null;
   related?: SiteRequest;
-  asset: TriageAsset | undefined;
+  asset: WorkAsset | undefined;
   assetType: { drawing: string | null } | null;
   place: string;
+  source: string;
+  card: ReturnType<typeof requestCard>;
+  narrow: boolean;
   readAddress?: (requestId: string) => Promise<TriageResultOf<string | null>>;
   /** Why the open panel's choice wasn't saved. */
   problem: ReactNode;
@@ -995,8 +1113,10 @@ function RequestSheet({
     if (
       Object.keys(approveErrors({ ...draft, urgency })).length > 0 ||
       !urgency
-    )
+    ) {
+      toFirstProblem(e.currentTarget as HTMLFormElement);
       return;
+    }
     onDecide({
       kind: "approve",
       work_order_id: workOrderId,
@@ -1008,7 +1128,10 @@ function RequestSheet({
   const onMerge = (e: FormEvent) => {
     e.preventDefault();
     setTriedMerge(true);
-    if (!picked) return;
+    if (!picked) {
+      toFirstProblem(e.currentTarget as HTMLFormElement);
+      return;
+    }
     onDecide({
       kind: "merge",
       work_order_id: picked.id,
@@ -1018,7 +1141,10 @@ function RequestSheet({
   const onReject = (e: FormEvent) => {
     e.preventDefault();
     setTriedReject(true);
-    if (rejectError(reason)) return;
+    if (rejectError(reason)) {
+      toFirstProblem(e.currentTarget as HTMLFormElement);
+      return;
+    }
     onDecide({ kind: "reject", reason });
   };
   const cancel = (
@@ -1037,84 +1163,33 @@ function RequestSheet({
       className="wo-page triage-request"
       data-reviewing={panel !== null || undefined}
     >
-      <div className="wo-title-block">
-        <p className="wo-meta">
-          <RequestStatePill
-            state={request.state}
-            label={words.states[request.state]}
-          />
-        </p>
-        <div className="triage-title-row">
-          {asset ? (
-            <AssetPicture
-              src={
-                asset.main_photo
-                  ? mainPhotoPath(asset.id, asset.main_photo)
-                  : null
-              }
-              name={asset.name}
-              type={assetType}
-              slot="work"
-            />
-          ) : null}
-          <div className="triage-title-text">
-            <h1 className="wo-title">{asset?.name ?? place}</h1>
-            {asset ? <RequestAssetMeta asset={asset} place={place} /> : null}
-          </div>
-        </div>
-        <p className="hum-type-meta at-help">
-          {[
-            request.created_by ? words.fromPerson : words.fromLabel,
-            words.waitingSince(
-              siteDayTime(request.created_at, timeZone),
-              ago(request.created_at, now),
-            ),
-          ].join(" · ")}
-        </p>
-        <RequestMark request={request} now={now} timeZone={timeZone} />
-      </div>
-      <section className="wo-plan">
-        <p className="wo-problem-text" id={sourceId}>
-          {request.description}
-        </p>
+      <RequestRecord
+        request={request}
+        asset={asset}
+        assetType={assetType}
+        place={place}
+        source={source}
+        since={stateLine(request, null, now, timeZone)}
+        narrow={narrow}
+        textId={sourceId}
+        now={now}
+        timeZone={timeZone}
+      >
         {email ? (
-          <p className="hum-type-meta at-help triage-email">
-            {address ? viewWords.emailWithAddress(email, address) : email}
-          </p>
+          <p>{address ? viewWords.emailWithAddress(email, address) : email}</p>
         ) : null}
-        {request.photos.length > 0 ? (
-          <ul className="wo-photos">
-            {request.photos.map((photo, i) => (
-              <li key={photo.id} className="wo-photo">
-                {photo.verified_at ? (
-                  <a
-                    className="wo-photo-tile"
-                    href={mediaContentPath(photo.id)}
-                    target="_blank"
-                    rel="noopener"
-                    aria-label={words.openPhoto(i + 1)}
-                  >
-                    <img
-                      src={mediaContentPath(photo.id)}
-                      alt={words.photo(i + 1)}
-                      loading="lazy"
-                    />
-                    <Icon id="eye" size={16} />
-                  </a>
-                ) : (
-                  <span className="wo-photo-tile is-waiting">
-                    <Icon id="clock" size={16} />
-                    <span className="sr-only">{words.photoWaiting}</span>
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        {saysNothingSent(emailUpdates) ? (
-          <p className="at-help">{words.requesterSees}</p>
-        ) : null}
-      </section>
+        {saysNothingSent(emailUpdates) ? <p>{words.requesterSees}</p> : null}
+      </RequestRecord>
+      {decided ? (
+        <RequestOutcome
+          request={request}
+          card={card}
+          carried={carryOver(request.photos, false)}
+          planners={null}
+          timeZone={timeZone}
+          onOpenOrder={onOpenOrder}
+        />
+      ) : null}
       {proposals}
 
       {!decided && (suggestion?.urgency || suggestedMatch) ? (
@@ -1163,8 +1238,15 @@ function RequestSheet({
       ) : null}
 
       {decided || panel === null ? null : panel === "approve" ? (
-        <form className="triage-panel" onSubmit={onApprove} noValidate>
-          <h2 className="hum-type-title-section">{words.approveTitle}</h2>
+        <form
+          key="approve"
+          className="triage-panel"
+          onSubmit={onApprove}
+          noValidate
+        >
+          <h2 className="hum-type-title-section" tabIndex={-1}>
+            {words.approveTitle}
+          </h2>
           <Row
             label={words.title}
             help={words.titleHelp}
@@ -1215,6 +1297,11 @@ function RequestSheet({
               }
               isDisabled={busy}
               isInvalid={Boolean(approveProblems.urgency)}
+              aria-describedby={
+                approveProblems.urgency
+                  ? `triage-urgency-${request.id}-problem`
+                  : undefined
+              }
               optionsClassName="wo-urgency"
             >
               {urgencies.map((u) => (
@@ -1234,7 +1321,10 @@ function RequestSheet({
               ))}
             </RadioGroup>
             {approveProblems.urgency ? (
-              <p className="hum-field-error at-error">
+              <p
+                id={`triage-urgency-${request.id}-problem`}
+                className="hum-field-error at-error"
+              >
                 {approveProblems.urgency}
               </p>
             ) : null}
@@ -1254,11 +1344,13 @@ function RequestSheet({
             <div className="wo-note triage-duplicate-note" role="note">
               <Icon id="alert" size={16} />
               <p className="triage-duplicate-copy">
-                {words.openWorkNote(
-                  placeShort,
-                  codeOf(existing),
-                  workOrderStatusLabels[existing.status],
-                  existing.priority,
+                {wholeCodes(
+                  words.openWorkNote(
+                    placeShort,
+                    codeOf(existing),
+                    workOrderStatusLabels[existing.status],
+                    existing.priority,
+                  ),
                 )}
               </p>
               <button
@@ -1289,8 +1381,15 @@ function RequestSheet({
           </div>
         </form>
       ) : panel === "merge" ? (
-        <form className="triage-panel" onSubmit={onMerge} noValidate>
-          <h2 className="hum-type-title-section">{words.mergeTitle}</h2>
+        <form
+          key="merge"
+          className="triage-panel"
+          onSubmit={onMerge}
+          noValidate
+        >
+          <h2 className="hum-type-title-section" tabIndex={-1}>
+            {words.mergeTitle}
+          </h2>
           <label className="tray-filter wo-search">
             <Icon id="search" size={14} />
             <span className="sr-only">{words.mergeSearchLabel}</span>
@@ -1308,6 +1407,12 @@ function RequestSheet({
             value={mergeTarget ?? null}
             onChange={setTarget}
             isDisabled={busy}
+            isInvalid={triedMerge && !picked}
+            aria-describedby={
+              triedMerge && !picked
+                ? `triage-merge-${request.id}-problem`
+                : undefined
+            }
             optionsClassName=""
           >
             <fieldset role="presentation" className="wo-fieldset">
@@ -1356,7 +1461,12 @@ function RequestSheet({
                 <p className="at-help">{words.noOpenWork}</p>
               ) : null}
               {triedMerge && !picked ? (
-                <p className="hum-field-error at-error">{words.pickTarget}</p>
+                <p
+                  id={`triage-merge-${request.id}-problem`}
+                  className="hum-field-error at-error"
+                >
+                  {words.pickTarget}
+                </p>
               ) : null}
             </fieldset>
           </RadioGroup>
@@ -1392,8 +1502,15 @@ function RequestSheet({
           </div>
         </form>
       ) : (
-        <form className="triage-panel" onSubmit={onReject} noValidate>
-          <h2 className="hum-type-title-section">{words.rejectTitle}</h2>
+        <form
+          key="reject"
+          className="triage-panel"
+          onSubmit={onReject}
+          noValidate
+        >
+          <h2 className="hum-type-title-section" tabIndex={-1}>
+            {words.rejectTitle}
+          </h2>
           <Row label={words.reasonLabel} error={reasonProblem}>
             {(control) => (
               <textarea
@@ -1449,133 +1566,17 @@ function RequestSheet({
 
 function RequestRail({
   request,
-  waiting,
-  orders,
-  asset,
   place,
-  now,
-  timeZone,
-  onOpenOrder,
-  onOpenRequest,
-}: {
-  request: SiteRequest;
+  ...details
+}: Omit<Parameters<typeof RequestDetails>[0], "waiting" | "onOpenRequest"> & {
   waiting: readonly SiteRequest[];
-  orders: readonly WorkOrder[];
-  asset: TriageAsset | undefined;
-  place: string;
-  now: Date;
-  timeZone: string;
-  onOpenOrder: (id: string) => void;
   onOpenRequest: (id: string) => void;
 }) {
-  const [tab, setTab] = useState<"detail" | "activity">("detail");
+  const [tab, setTab] = useState<RequestSideTab>("detail");
   const activity = useRecordActivity("request", request.id, place);
-  const open = openWorkOn(orders, request.asset_id);
-  const history = historyOn(orders, request.asset_id, now);
-  const others = waitingOn(waiting, request);
-  const orderList = (rows: readonly WorkOrder[]) =>
-    rows.length === 0 ? (
-      words.railNone
-    ) : (
-      <ul className="triage-rail-list">
-        {rows.map((w) => (
-          <li key={w.id} className="triage-rail-item">
-            <button
-              type="button"
-              className="wo-link"
-              onClick={() => onOpenOrder(w.id)}
-            >
-              {`${codeOf(w)} · ${w.title}`}
-            </button>
-            <span className="at-help">
-              {`${workOrderStatusLabels[w.status]} · ${siteDayTime(w.created_at, timeZone)}`}
-            </span>
-          </li>
-        ))}
-      </ul>
-    );
   return (
-    <div className="wo-rail-inner">
-      {activity ? (
-        <div className="comment-mode rail-head">
-          <button
-            type="button"
-            aria-pressed={tab === "detail"}
-            onClick={() => setTab("detail")}
-          >
-            {t("web.comments.details")}
-          </button>
-          <button
-            type="button"
-            aria-pressed={tab === "activity"}
-            onClick={() => setTab("activity")}
-          >
-            {activity.total === null
-              ? t("web.comments.activity")
-              : `${t("web.comments.activity")} · ${activity.total}`}
-          </button>
-        </div>
-      ) : null}
-      <div className="rail-body">
-        {tab === "activity" && activity ? (
-          <RecordActivity activity={activity} />
-        ) : (
-          <dl className="asset-rail-items">
-            {asset ? (
-              <div>
-                <dt>{words.railAsset}</dt>
-                <dd className="triage-title-text">
-                  {asset.name}
-                  <RequestAssetMeta asset={asset} place={place} />
-                </dd>
-              </div>
-            ) : null}
-            {asset ? null : (
-              <div>
-                <dt>{words.railPlace}</dt>
-                <dd>{place}</dd>
-              </div>
-            )}
-            {asset ? (
-              <>
-                <div>
-                  <dt>{words.railOpenWork}</dt>
-                  <dd>{orderList(open)}</dd>
-                </div>
-                <div>
-                  <dt>{words.railWaiting}</dt>
-                  <dd>
-                    {others.length === 0 ? (
-                      words.railNone
-                    ) : (
-                      <ul className="triage-rail-list">
-                        {others.map((r) => (
-                          <li key={r.id} className="triage-rail-item">
-                            <button
-                              type="button"
-                              className="wo-link"
-                              onClick={() => onOpenRequest(r.id)}
-                            >
-                              {r.description}
-                            </button>
-                            <span className="at-help">
-                              {ago(r.created_at, now)}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </dd>
-                </div>
-                <div>
-                  <dt>{words.railHistory}</dt>
-                  <dd>{orderList(history)}</dd>
-                </div>
-              </>
-            ) : null}
-          </dl>
-        )}
-      </div>
-    </div>
+    <RequestSide activity={activity} tab={tab} onTab={setTab}>
+      <RequestDetails request={request} place={place} {...details} />
+    </RequestSide>
   );
 }
