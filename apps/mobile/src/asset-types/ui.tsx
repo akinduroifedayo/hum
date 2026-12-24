@@ -163,7 +163,6 @@ function CardSection({
   action,
   foot,
   flush,
-  group,
   rows,
 }: {
   title?: string;
@@ -172,7 +171,6 @@ function CardSection({
   action?: { label: string; icon?: IconName; onPress: () => void };
   foot?: string;
   flush: boolean;
-  group?: string;
   rows: readonly ReactElement[];
 }) {
   const { colors, platform, fontScale } = useShell();
@@ -220,14 +218,7 @@ function CardSection({
           {action ? <TextAction {...action} /> : null}
         </View>
       ) : null}
-      {rows.length > 0 ? (
-        <View
-          accessibilityRole={group ? "radiogroup" : undefined}
-          accessibilityLabel={spokenText(group)}
-        >
-          <Panel>{rows}</Panel>
-        </View>
-      ) : null}
+      {rows.length > 0 ? <Panel>{rows}</Panel> : null}
       {foot ? (
         <HumText
           type="body"
@@ -253,7 +244,6 @@ export function Section({
   action,
   foot,
   flush = false,
-  group,
   children,
 }: {
   foldable?: boolean;
@@ -267,15 +257,13 @@ export function Section({
   bare?: boolean;
   /** Android: the page around it already keeps the side margins. */
   flush?: boolean;
-  /** Its rows are one choice, read out as this group. */
-  group?: string;
   children?: ReactNode;
 }) {
   const rows = Children.toArray(children).filter(isValidElement);
   if (foldable && title && !action && !note && rows.length > 0) {
     return (
       <ReferenceGroup key={title} title={title} count={count}>
-        <Section flush={flush} foot={foot} group={group}>
+        <Section flush={flush} foot={foot}>
           {children}
         </Section>
       </ReferenceGroup>
@@ -289,7 +277,6 @@ export function Section({
       action={action}
       foot={foot}
       flush={flush}
-      group={group}
       rows={rows}
     />
   );
