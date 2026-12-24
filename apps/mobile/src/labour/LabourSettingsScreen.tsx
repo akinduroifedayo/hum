@@ -130,6 +130,7 @@ export function LabourSettingsScreen({
   const { colors, platform, fontScale } = useShell();
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
+  const pad = [styles.group, !ios && styles.side];
   const api = useMemo(() => labourApi(server, token), [server, token]);
   const [labour, setLabour] = useState<SiteLabour | null>(null);
   const [problem, setProblem] = useState<
@@ -523,43 +524,42 @@ export function LabourSettingsScreen({
           />
         ) : null}
         {problem === "loading" && !labour && !offline ? (
-          <View style={styles.padded}>
+          <View style={pad}>
             <SkeletonBars shape="settings" label={t("mobile.labour.loading")} />
           </View>
         ) : null}
         {labour && today && draft ? (
           <View style={styles.editor}>
-            <HumText
-              type="body-large"
-              color={colors.textPrimary}
-              style={styles.padded}
-            >
+            <HumText type="body-large" color={colors.textPrimary} style={pad}>
               {draft.name}
             </HumText>
-            <FieldGroup>
-              <Field
-                label={t("mobile.labour.hourly")}
-                value={draft.rate}
-                placeholder={t("mobile.labour.useDefault")}
-                keyboardType="decimal-pad"
-                editable={!saving}
-                error={draftError ?? undefined}
-                onChangeText={(rate) => {
-                  setDraftError(null);
-                  setDraft((d) => (d ? { ...d, rate } : d));
-                }}
-              />
-              <DateField
-                label={t("mobile.labour.appliesFrom")}
-                value={draft.from}
-                today={today}
-                minimum={today}
-                disabled={saving}
-                help={t("mobile.labour.fixed")}
-                onChange={(from) => setDraft((d) => (d ? { ...d, from } : d))}
-              />
-            </FieldGroup>
-            <View style={styles.padded}>
+            <View style={pad}>
+              {" "}
+              <FieldGroup>
+                <Field
+                  label={t("mobile.labour.hourly")}
+                  value={draft.rate}
+                  placeholder={t("mobile.labour.useDefault")}
+                  keyboardType="decimal-pad"
+                  editable={!saving}
+                  error={draftError ?? undefined}
+                  onChangeText={(rate) => {
+                    setDraftError(null);
+                    setDraft((d) => (d ? { ...d, rate } : d));
+                  }}
+                />
+                <DateField
+                  label={t("mobile.labour.appliesFrom")}
+                  value={draft.from}
+                  today={today}
+                  minimum={today}
+                  disabled={saving}
+                  help={t("mobile.labour.fixed")}
+                  onChange={(from) => setDraft((d) => (d ? { ...d, from } : d))}
+                />
+              </FieldGroup>
+            </View>
+            <View style={pad}>
               <PrimaryButton
                 label={t("mobile.labour.save")}
                 loadingLabel={t("mobile.labour.saving")}
@@ -577,11 +577,7 @@ export function LabourSettingsScreen({
         ) : null}
         {labour && setting && !draft && !scope ? (
           <View style={styles.editor}>
-            <HumText
-              type="body-large"
-              color={colors.textPrimary}
-              style={styles.padded}
-            >
+            <HumText type="body-large" color={colors.textPrimary} style={pad}>
               {setting.kind === "visibility"
                 ? t("mobile.labour.open")
                 : setting.category.key === null
@@ -592,7 +588,6 @@ export function LabourSettingsScreen({
             </HumText>
             {setting.kind === "visibility" ? (
               <SheetSection
-                first
                 title={t("mobile.labour.openLabel")}
                 foot={t(
                   setting.open
@@ -623,33 +618,32 @@ export function LabourSettingsScreen({
               </SheetSection>
             ) : (
               <>
-                <FieldGroup>
-                  <Field
-                    label={t("mobile.labour.categoryName")}
-                    value={setting.category.name}
-                    maxLength={4 * MAX_TIME_CATEGORY_LENGTH}
-                    editable={!settingSaving}
-                    onChangeText={(name) => patchCategory({ name })}
-                  />
-                  {setting.kind === "time" ? (
+                <View style={pad}>
+                  {" "}
+                  <FieldGroup>
                     <Field
-                      label={t("mobile.labour.multiplier")}
-                      value={setting.category.multiplier}
-                      keyboardType="decimal-pad"
+                      label={t("mobile.labour.categoryName")}
+                      value={setting.category.name}
+                      maxLength={4 * MAX_TIME_CATEGORY_LENGTH}
                       editable={!settingSaving}
-                      onChangeText={(multiplier) =>
-                        patchCategory({ multiplier })
-                      }
+                      onChangeText={(name) => patchCategory({ name })}
                     />
-                  ) : null}
-                </FieldGroup>
+                    {setting.kind === "time" ? (
+                      <Field
+                        label={t("mobile.labour.multiplier")}
+                        value={setting.category.multiplier}
+                        keyboardType="decimal-pad"
+                        editable={!settingSaving}
+                        onChangeText={(multiplier) =>
+                          patchCategory({ multiplier })
+                        }
+                      />
+                    ) : null}
+                  </FieldGroup>
+                </View>
                 {setting.kind === "time" &&
                 setting.category.key === NORMAL_CATEGORY ? (
-                  <HumText
-                    type="meta"
-                    color={colors.textSecondary}
-                    style={styles.padded}
-                  >
+                  <HumText type="meta" color={colors.textSecondary} style={pad}>
                     {t("mobile.labour.normalKept")}
                   </HumText>
                 ) : setting.category.key !== null ? (
@@ -696,7 +690,7 @@ export function LabourSettingsScreen({
                 }
               />
             ) : null}
-            <View style={styles.padded}>
+            <View style={pad}>
               <PrimaryButton
                 label={t("mobile.labour.saveSetting")}
                 loadingLabel={t("mobile.labour.saving")}
@@ -714,7 +708,7 @@ export function LabourSettingsScreen({
         ) : null}
         {labour && today && scope && !draft ? (
           <View style={styles.editor}>
-            <SheetSection first title={t("mobile.labour.people")}>
+            <SheetSection title={t("mobile.labour.people")}>
               <SheetButton
                 label={t("mobile.labour.everyone", {
                   site: site.name,
@@ -743,7 +737,7 @@ export function LabourSettingsScreen({
                 />
               ))}
             </SheetSection>
-            <View style={styles.padded}>
+            <View style={pad}>
               <Panel>
                 <DateRow
                   label={t("mobile.labour.from")}
@@ -762,7 +756,7 @@ export function LabourSettingsScreen({
             {exportMessage ? (
               <Banner icon="alert" lead={exportMessage} body="" inset={ios} />
             ) : null}
-            <View style={styles.padded}>
+            <View style={pad}>
               <HumText type="meta" color={colors.textSecondary}>
                 {t("mobile.labour.csvHelp")}
               </HumText>
@@ -784,7 +778,6 @@ export function LabourSettingsScreen({
         {labour && !draft && !scope && !setting ? (
           <>
             <SheetSection
-              first
               title={t("mobile.labour.siteCurrency", {
                 site: site.name,
                 currency: labour.currency,
@@ -1038,6 +1031,7 @@ const styles = StyleSheet.create({
   androidBody: { paddingTop: spacing.sm, gap: spacing.lg },
   largeTitle: { paddingHorizontal: spacing.unit },
   androidTitle: { marginHorizontal: spacing.lg },
-  padded: { paddingHorizontal: spacing.lg, gap: spacing.sm },
+  group: { gap: spacing.sm },
+  side: { paddingHorizontal: spacing.lg },
   editor: { gap: spacing.lg },
 });

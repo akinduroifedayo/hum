@@ -721,6 +721,7 @@ export function SearchField({
   value,
   onChangeText,
   placeholder = label,
+  spellCheck = false,
   ...input
 }: Pick<
   TextInputProps,
@@ -729,6 +730,8 @@ export function SearchField({
   label: string;
   value: string;
   onChangeText: (value: string) => void;
+  /** Only where the words typed can be kept as the answer. */
+  spellCheck?: boolean;
 }) {
   const { colors, platform, type } = useShell();
   const [focused, setFocused] = useState(false);
@@ -762,7 +765,7 @@ export function SearchField({
         returnKeyType="search"
         autoCapitalize="none"
         autoCorrect={false}
-        spellCheck={false}
+        spellCheck={spellCheck}
         clearButtonMode="never"
         onFocus={(e) => {
           setFocused(true);

@@ -14,6 +14,7 @@ import Yoga, {
   PositionType,
   Wrap,
 } from "yoga-layout";
+import { fieldGap } from "../src/auth/look.ts";
 import { STRIP_CELL_PADDING } from "../src/cost/strip.ts";
 import * as layout from "../src/shell/layout.ts";
 import { pinnedBar } from "../src/shell/pinned-bar-surface.ts";
@@ -73,6 +74,7 @@ export function stylesOf(file: string, name = "styles"): Record<string, Style> {
     // The pinned bar's measures, which its stylesheet reads.
     pinnedBar,
     STRIP_CELL_PADDING,
+    fieldGap,
     skeletonBar,
     StyleSheet: { hairlineWidth: 0.5, absoluteFill: {} },
   };

@@ -123,6 +123,7 @@ function Body({
           label={searchLabel}
           value={query}
           onChangeText={setQuery}
+          spellCheck={allowCustom}
         />
       </View>
       <FlatList

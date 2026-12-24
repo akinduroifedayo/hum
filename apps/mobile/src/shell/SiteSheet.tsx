@@ -1,13 +1,8 @@
 import { currentSite, roleName, type Session, spokenText } from "@hum/session";
 import { iconSize, peopleStyle, radius, shadows, spacing } from "@hum/tokens";
-import {
-  Children,
-  Fragment,
-  isValidElement,
-  type ReactNode,
-  useRef,
-} from "react";
+import { type ReactNode, useRef } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Panel } from "../work-orders/blocks";
 import { comingLater, sheet } from "./copy.ts";
 import { useBottomInset, useTopInset } from "./frame";
 import { Icon, type IconName } from "./icons";
@@ -34,97 +29,44 @@ const linkIcons: Record<LinkId | ScreenId, IconName> = {
   settings: "sliders",
 };
 
+/** A grouped card of settings rows, under its name and over its help. */
 export function SheetSection({
   title,
-  first = false,
   foot,
   radioGroup = false,
   children,
 }: {
   title: string | null;
-  first?: boolean;
   foot?: string;
   radioGroup?: boolean;
   children: ReactNode;
 }) {
-  const { colors, platform, scheme } = useShell();
-  if (platform === "android")
-    return (
-      <View
-        accessible={false}
-        accessibilityRole={radioGroup ? "radiogroup" : undefined}
-        accessibilityLabel={spokenText(
-          radioGroup ? (title ?? undefined) : undefined,
-        )}
-        style={[
-          styles.flatSection,
-          !first && {
-            borderTopWidth: StyleSheet.hairlineWidth,
-            borderTopColor: colors.hairlineStrong,
-          },
-        ]}
-      >
-        {title ? (
-          <HumText
-            type="meta"
-            color={colors.textSecondary}
-            accessibilityRole="header"
-            style={styles.flatTitle}
-          >
-            {title}
-          </HumText>
-        ) : null}
-        {children}
-        {foot ? (
-          <HumText
-            type="meta"
-            color={colors.textSecondary}
-            style={styles.flatFoot}
-          >
-            {foot}
-          </HumText>
-        ) : null}
-      </View>
-    );
+  const { colors, platform, type } = useShell();
   return (
-    <View style={styles.section}>
+    <View
+      accessible={false}
+      accessibilityRole={radioGroup ? "radiogroup" : undefined}
+      accessibilityLabel={spokenText(
+        radioGroup ? (title ?? undefined) : undefined,
+      )}
+      style={[styles.section, platform === "android" && styles.insetSection]}
+    >
       {title ? (
         <HumText
-          type="meta"
-          color={colors.textMuted}
+          type="body-large"
+          text={type.rowTitle}
+          color={colors.textPrimary}
           accessibilityRole="header"
-          accessibilityLabel={spokenText(title)}
-          style={styles.sectionTitle}
         >
-          {title.toUpperCase()}
+          {title}
         </HumText>
       ) : null}
-      <View
-        style={[
-          styles.group,
-          {
-            backgroundColor:
-              scheme === "dark" ? colors.surfaceElevated : colors.surface,
-            borderColor: scheme === "dark" ? colors.hairline : "transparent",
-          },
-        ]}
-      >
-        {Children.toArray(children).map((row, i) => (
-          <Fragment key={isValidElement(row) ? row.key : i}>
-            {i > 0 ? (
-              <View
-                style={[styles.divider, { backgroundColor: colors.hairline }]}
-              />
-            ) : null}
-            {row}
-          </Fragment>
-        ))}
-      </View>
+      <Panel>{children}</Panel>
       {foot ? (
         <HumText
           type="body"
-          color={colors.textMuted}
-          style={styles.sectionTitle}
+          color={colors.textSecondary}
+          style={styles.sectionFoot}
         >
           {foot}
         </HumText>
@@ -385,14 +327,14 @@ export function SheetRows({
   onMessage: (message: string) => void;
   onSignOut: () => void;
 }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors, scheme } = useShell();
   const avatar = inverse(colors, scheme);
   const groups = sheetGroups(session, typesCount);
   const choosing = (groups.find((g) => g.id === "site")?.rows.length ?? 0) > 1;
   return (
-    <View style={platform === "ios" ? styles.rows : undefined}>
+    <View style={styles.rows}>
       {lead}
-      <SheetSection title={null} first={!lead}>
+      <SheetSection title={null}>
         <SheetButton
           label={session.person.name}
           detail={accountLine(session)}
@@ -481,7 +423,8 @@ export function SiteSheet({
       }}
       scrollEventThrottle={16}
       contentContainerStyle={[
-        ios ? styles.content : styles.flatContent,
+        styles.content,
+        ios && styles.iosContent,
         { paddingBottom: bottomInset + spacing["2xl"] },
       ]}
     >
@@ -616,24 +559,12 @@ export function SiteSheet({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  content: { paddingHorizontal: spacing.lg, gap: spacing["2xl"] },
+  content: { gap: spacing["2xl"] },
+  iosContent: { paddingHorizontal: spacing.lg },
   rows: { gap: spacing["2xl"] },
-  flatContent: {},
   section: { gap: spacing.sm },
-  flatSection: { paddingVertical: spacing.sm },
-  flatFoot: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
-  flatTitle: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.sm,
-  },
-  sectionTitle: { paddingHorizontal: spacing.lg },
-  group: {
-    borderRadius: radius.sheet,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: "hidden",
-  },
-  divider: { height: StyleSheet.hairlineWidth, marginLeft: spacing.lg },
+  insetSection: { marginHorizontal: spacing.lg },
+  sectionFoot: { paddingHorizontal: spacing.unit },
   row: {
     flexDirection: "row",
     alignItems: "center",

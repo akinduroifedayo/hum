@@ -401,11 +401,7 @@ export function AiSettingsScreen({
               }
             />
             {line ? <LineText line={line} /> : null}
-            <SheetSection
-              title={aiCopy.providerGroup}
-              first
-              foot={aiCopy.webOnly}
-            >
+            <SheetSection title={aiCopy.providerGroup} foot={aiCopy.webOnly}>
               <SwitchRow
                 label={aiCopy.atSite}
                 value={view.mode !== "off"}
@@ -463,7 +459,6 @@ export function AiSettingsScreen({
           <BusyForm value={!recordingsEditable}>
             <SheetSection
               title={aiCopy.retention}
-              first={!view}
               foot={aiCopy.retentionDetail}
               radioGroup
             >

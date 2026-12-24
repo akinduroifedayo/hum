@@ -24,7 +24,7 @@ describe("iPhone batch 9 fix-forward (#505)", () => {
     const screen = read("../src/labour/LabourSettingsScreen.tsx");
     assert.match(screen, /t\("mobile\.labour\.appliesFrom"\)/);
     // The export period keeps From / Through.
-    assert.match(screen, /\? t\("mobile\.labour\.from"\)/);
+    assert.match(screen, /label=\{t\("mobile\.labour\.from"\)\}/);
   });
 
   it("at large text the voice note time stays on the button's line (#282)", () => {

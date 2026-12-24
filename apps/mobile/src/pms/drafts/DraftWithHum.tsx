@@ -354,8 +354,7 @@ function SourcePage({
   onCreate: () => void;
   onClose: () => void;
 }) {
-  const { colors, platform } = useShell();
-  const _ios = platform === "ios";
+  const { colors } = useShell();
   const pad = usePad();
   const copy = pmDraftReviewCopy;
   const words = source?.kind === "words" ? source.text : "";
@@ -385,7 +384,7 @@ function SourcePage({
         </View>
       )}
       {!assetPicked ? (
-        <SheetSection title={copy.fromDocument} first>
+        <SheetSection title={copy.fromDocument}>
           {say(copy.pickAsset)}
         </SheetSection>
       ) : documents === "loading" ? (
@@ -393,7 +392,7 @@ function SourcePage({
       ) : documents === "failed" ? (
         say(draftsCopy.documentsFailed)
       ) : list && list.length > 0 ? (
-        <SheetSection title={copy.fromDocument} first radioGroup>
+        <SheetSection title={copy.fromDocument} radioGroup>
           {list.map((document) => {
             const chosen =
               source?.kind === "document" && source.id === document.id;
@@ -411,7 +410,7 @@ function SourcePage({
           })}
         </SheetSection>
       ) : (
-        <SheetSection title={copy.fromDocument} first>
+        <SheetSection title={copy.fromDocument}>
           {say(copy.noDocuments)}
         </SheetSection>
       )}
