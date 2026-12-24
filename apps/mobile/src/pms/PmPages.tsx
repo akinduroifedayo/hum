@@ -25,7 +25,7 @@ import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { barShowsTitle } from "../shell/layout.ts";
 import { LoadFailedNote } from "../shell/states";
-import { HumText, useShell } from "../shell/ui";
+import { HumText, LargeTitle, useShell } from "../shell/ui";
 import { Banner, BarButton, ScreenBar } from "../sites/ui";
 import type { PmDetail } from "./api.ts";
 import {
@@ -35,7 +35,6 @@ import {
   type RemoteView,
   readStatus,
   remoteView,
-  stepLine,
   versionByLine,
   versionRowLines,
 } from "./contents.ts";
@@ -46,6 +45,7 @@ import {
   versionMeter,
 } from "./meter-page.ts";
 import { toleranceSource, toleranceText, workTypeText } from "./model.ts";
+import { StepRow } from "./PmFacts";
 import type { PhonePms } from "./PmsScreen";
 
 /** A layer under a pushed page: still drawn, but out of reach and unread. */
@@ -140,13 +140,7 @@ export function PushedPage({
           ) : null
         ) : (
           <View style={[styles.titleBlock, ios ? null : styles.margin]}>
-            <HumText
-              type="title-page"
-              color={colors.textPrimary}
-              accessibilityRole="header"
-            >
-              {title}
-            </HumText>
+            <LargeTitle kind="record" text={title} />
             {detail ? (
               <HumText type="body" color={colors.textSecondary}>
                 {detail}
@@ -335,12 +329,7 @@ function ChecklistRows({ steps }: { steps: readonly ChecklistStepFields[] }) {
           count={section.steps.length}
         >
           {section.steps.map(({ index, step }) => (
-            <InfoRow
-              key={index}
-              label={step.title}
-              detail={stepLine(step)}
-              plain
-            />
+            <StepRow key={index} number={index + 1} step={step} />
           ))}
         </Section>
       ))}
