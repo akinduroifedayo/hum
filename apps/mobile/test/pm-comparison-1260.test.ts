@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { it, mock } from "node:test";
+import * as i18n from "@hum/i18n/mobile";
 import * as session from "@hum/session";
+import type { FigureRow } from "../src/charts/FigureRows.tsx";
 import * as comparisonCopy from "../src/pm-compliance/comparison-copy.ts";
 import * as copy from "../src/pm-compliance/copy.ts";
+import * as historyCopy from "../src/pm-compliance/history-copy.ts";
 import * as marks from "../src/pm-compliance/trend-marks.ts";
 import { type Drawn, h, mount, type World } from "./render-bar.ts";
 
@@ -12,15 +15,15 @@ const stub = (name: string) =>
       h("View", { children: props.children ?? [] }),
   })[name];
 const extra = {
+  ...i18n,
   ...session,
   ...copy,
   ...comparisonCopy,
-  ...marks,
+  ...historyCopy,
   Section: stub("Section"),
   InfoRow: stub("InfoRow"),
-  Svg: () => h("View"),
-  Path: "Path",
-  Circle: "Circle",
+  LineChart: stub("LineChart"),
+  FigureRows: stub("FigureRows"),
 };
 
 const step = (from: string, to: string, due: number, on_time: number) => ({
@@ -65,8 +68,14 @@ function show(
     "pm-compliance/PeriodComparison.tsx",
     "PeriodComparison",
     extra,
+    ["pm-compliance/PeriodFigures.tsx"],
   )
-    .show(() => ({ value, comparison: { ...comparison, ...over }, onOpen }))
+    .show(() => ({
+      value,
+      comparison: { ...comparison, ...over },
+      target: null,
+      onOpen,
+    }))
     .at(-1);
   assert.ok(drawn);
   return drawn;
@@ -92,22 +101,28 @@ for (const platform of ["ios", "android"] as const) {
 
   it(`reads every step of the trend as a row, and opens only counted ones, on ${platform}`, () => {
     const onOpen = mock.fn<(period: session.PmCompliancePeriod) => void>();
-    const rows = named(show(platform, {}, onOpen), "InfoRow").slice(3);
+    const rows = named(show(platform, {}, onOpen), "FigureRows").flatMap(
+      (table) => table.rows as FigureRow[],
+    );
     assert.deepEqual(
-      rows.map((r) => [r.detail, r.value, r.plain]),
+      rows.map(({ date, figures }) => [date, figures]),
       [
-        ["2 of 2 on time", "100%", false],
-        ["No cycles due", undefined, true],
-        ["2 of 3 on time", "67%", false],
-        ["0 of 1 on time", "0%", false],
-        ["3 of 3 on time", "100%", false],
-        ["No cycles due", undefined, true],
+        ["6 Dec so far", ["2", "1", "3", "67%"]],
+        ["5 Dec", "No cycles due"],
+        ["4 Dec", ["2", "0", "2", "100%"]],
+        ["3 Dec", "No cycles due"],
+        ["2 Dec", ["3", "0", "3", "100%"]],
+        ["1 Dec", ["0", "1", "1", "0%"]],
       ],
     );
-    for (const row of rows) (row.onPress as (() => void) | undefined)?.();
+    assert.deepEqual(
+      rows.filter(({ chosen }) => chosen).map(({ date }) => date),
+      ["6 Dec so far", "3 Dec"],
+    );
+    for (const row of rows) row.onPress?.();
     assert.deepEqual(
       onOpen.mock.calls.map((call) => call.arguments[0].from),
-      ["2026-12-04", "2026-12-06", "2026-12-01", "2026-12-02"],
+      ["2026-12-06", "2026-12-04", "2026-12-02", "2026-12-01"],
     );
   });
 }
@@ -129,14 +144,16 @@ it("says history is missing or partial instead of a change", () => {
   );
 });
 
-it("hides the drawn lines from a screen reader, and draws none without two points", () => {
+it("says each step of the lines to a screen reader, and draws none without two points", () => {
   const lines = (drawn: Drawn) => named(drawn, "TrendLines").length;
   const drawn = show("ios");
   assert.equal(lines(drawn), 1);
-  const hidden = drawn.parts.find(
-    (p) => p.type === "View" && p.props.accessibilityElementsHidden === true,
-  );
-  assert.equal(hidden?.props.importantForAccessibility, "no-hide-descendants");
+  const [chart] = named(drawn, "LineChart");
+  assert.ok(chart);
+  assert.deepEqual((chart.sayAt as (at: number) => string[])(1), [
+    "5 Dec · No cycles due",
+    "Previous period · 2 Dec · 3 of 3 on time · 100%",
+  ]);
   const quiet = comparison.trend.current.map((s) => ({
     ...s,
     due: 0,

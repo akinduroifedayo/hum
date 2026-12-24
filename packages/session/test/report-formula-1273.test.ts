@@ -261,6 +261,46 @@ describe("showing figures too long for a JS number", () => {
   });
 });
 
+describe("showing many figures", () => {
+  it("builds one formatter for each language and way of writing a number", () => {
+    const real = Intl.NumberFormat;
+    let built = 0;
+    Intl.NumberFormat = new Proxy(real, {
+      construct(target, args: ConstructorParameters<typeof real>) {
+        built += 1;
+        return new target(...args);
+      },
+    });
+    try {
+      const shown = (unit: FormulaUnit, locale: string) =>
+        [1234.5, 20, 3].map((value) =>
+          formulaAmountText(
+            { state: "known", value: String(value), unit },
+            locale,
+          ),
+        );
+      const euros = { kind: "money", currency: "EUR" } as const;
+      assert.deepEqual(
+        [
+          shown({ kind: "hours" }, "en-IE"),
+          shown({ kind: "percent" }, "en-IE"),
+          shown(euros, "en-IE"),
+          shown({ kind: "hours" }, "de-AT"),
+        ],
+        [
+          ["1,234.5 h", "20 h", "3 h"],
+          ["1,234.5%", "20%", "3%"],
+          ["€1,234.50", "€20.00", "€3.00"],
+          ["1 234,5 h", "20 h", "3 h"],
+        ],
+      );
+      assert.equal(built, 3);
+    } finally {
+      Intl.NumberFormat = real;
+    }
+  });
+});
+
 describe("zero, missing, no result and restricted", () => {
   const average: FormulaExpression = {
     kind: "average",
