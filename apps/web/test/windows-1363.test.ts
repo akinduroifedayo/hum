@@ -49,9 +49,11 @@ const versionOf = (number: number, mime_type: string): DocumentFile => ({
   number,
   file_name: `pump-manual-${number}.pdf`,
   mime_type,
-  size_bytes: 1200,
+  byte_size: 1200,
   verified_at: "2026-03-02T10:00:00.000Z",
   created_by_name: "Priya Nair",
+  digest: "abc",
+  part_size: 1200,
 });
 const detailOf = (over: Partial<DocumentDetail>): DocumentDetail => ({
   id: "d1",
@@ -60,7 +62,14 @@ const detailOf = (over: Partial<DocumentDetail>): DocumentDetail => ({
   archived_at: null,
   versions: [versionOf(2, "application/pdf"), versionOf(1, "application/pdf")],
   notes: [],
-  powers: { edit: true, note: true, keep_on_phones: true },
+  powers: {
+    open: true,
+    edit: true,
+    note: true,
+    approve: true,
+    use_version: true,
+    keep_on_phones: true,
+  },
   max_file_bytes: 10_000_000,
   ...over,
 });
@@ -160,7 +169,9 @@ describe("the one filled button in a document (#1363)", () => {
     const dialog = await open(detailOf({}), {
       approve: { ...approve, onApprove: async () => null },
     });
-    one(dialog.tree(), "Viewer").props.report(drawnOnScreen);
+    const { report } = one(dialog.tree(), "Viewer").props;
+    report({ kind: "opening", versionId: "v2" });
+    report(drawnOnScreen);
     assert.deepEqual(filled(dialog.tree()), [words.approve(2)]);
     press(dialog.tree(), words.markNeedsUpdate);
     assert.deepEqual(filled(dialog.tree()), [words.sendNote]);
