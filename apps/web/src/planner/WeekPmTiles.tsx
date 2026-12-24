@@ -149,7 +149,7 @@ function BlockMark({
     return (
       <span className="pw-block-mark is-amber">
         <Icon id="warning" size={iconSize.compact} />
-        <span>{`${words.notReady}\u00a0· ${firstCheck(unmetLabels)}`}</span>
+        <span>{`${words.notReady} · ${firstCheck(unmetLabels)}`}</span>
       </span>
     );
   if (lines?.reading === "late")

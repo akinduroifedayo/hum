@@ -817,14 +817,21 @@
   flex-wrap: wrap;
   gap: 0 var(--space-sm);
 }
-.pw-block-mark,
+/* Its words wrap under the icon, so a narrow day still fits "Not ready" on a line. */
+.pw-block-mark {
+  min-width: 0;
+}
+.pw-block-mark > .shell-icon {
+  display: inline-block;
+  margin-inline-end: var(--space-unit);
+  vertical-align: -2px;
+}
 .wk-tile-breakin {
   display: inline-flex;
   align-items: flex-start;
   gap: var(--space-unit);
   min-width: 0;
 }
-.pw-block-mark > .shell-icon,
 .wk-tile-breakin > .shell-icon {
   flex-shrink: 0;
   margin-block: 2px;
