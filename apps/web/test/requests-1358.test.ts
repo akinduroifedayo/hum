@@ -6,6 +6,7 @@ import { describe, it } from "node:test";
 import type { RequestStatus, SiteRequest, WorkOrder } from "@hum/session";
 import { decidedBy, requestCard } from "../src/request-view-model.ts";
 import type { RequestsApi } from "../src/requests-api.ts";
+import { liftToast } from "../src/shell/lift-toast.ts";
 
 // Deciding a request and tracking its outcome on web (#1358): the decision
 // and the work are two facts, on the staff page and on the requester's.
@@ -291,5 +292,45 @@ describe("the request screen, web (#1358)", () => {
       layer("requests.css", ".triage-bar") <
         layer("shell.css", ".shell-tray.is-drawer"),
     );
+  });
+
+  it("lifts a toast over the decision buttons on a narrow page, and lets go when they leave", () => {
+    const seen: Array<string | null> = [];
+    const shell = {
+      style: {
+        setProperty: (name: string, value: string) =>
+          seen.push(`${name} ${value}`),
+        removeProperty: () => seen.push(null),
+      },
+    };
+    const bar = { offsetHeight: 108, closest: () => shell };
+    const before = globalThis.ResizeObserver;
+    let grown = () => {};
+    globalThis.ResizeObserver = class {
+      constructor(measure: () => void) {
+        grown = measure;
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+    try {
+      const letGo = liftToast(bar as unknown as HTMLElement);
+      bar.offsetHeight = 64;
+      grown();
+      letGo?.();
+    } finally {
+      globalThis.ResizeObserver = before;
+    }
+    assert.deepEqual(seen, [
+      "--toast-action-bar-height 108px",
+      "--toast-action-bar-height 64px",
+      null,
+    ]);
+    const page = readFileSync(
+      new URL("../src/requests/TriagePage.tsx", import.meta.url),
+      "utf8",
+    );
+    assert.match(page, /<div ref=\{liftToast\} className="wo-bar triage-bar">/);
   });
 });

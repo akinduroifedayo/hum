@@ -154,6 +154,7 @@ import {
   TriagePage,
 } from "../requests/TriagePage.tsx";
 import { Icon } from "../shell/Icon.tsx";
+import { liftToast } from "../shell/lift-toast.ts";
 import {
   EmptyView,
   LoadFailed,
@@ -598,23 +599,6 @@ export function WorkOrdersPage({
   const listRef = useRef<HTMLElement>(null);
   const railId = useId();
   const barReasonId = useId();
-  const pinActionBar = useCallback((bar: HTMLDivElement | null) => {
-    const shell = bar?.closest<HTMLElement>(".shell");
-    if (!bar || !shell) return;
-    const updateInset = () => {
-      shell.style.setProperty(
-        "--toast-action-bar-height",
-        `${bar.offsetHeight}px`,
-      );
-    };
-    const resize = new ResizeObserver(updateInset);
-    resize.observe(bar);
-    updateInset();
-    return () => {
-      resize.disconnect();
-      shell.style.removeProperty("--toast-action-bar-height");
-    };
-  }, []);
 
   useEffect(() => {
     if (opening === null) return;
@@ -2454,7 +2438,7 @@ export function WorkOrdersPage({
           )}
         </div>
         {order && pinned ? (
-          <div ref={pinActionBar} className="wo-bar" inert={arrows.waiting}>
+          <div ref={liftToast} className="wo-bar" inert={arrows.waiting}>
             {barPrimary === "resume" ? (
               resumeAction
             ) : pinnedButton ? (

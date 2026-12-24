@@ -55,6 +55,7 @@ import {
 } from "../request-view-model.ts";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { liftToast } from "../shell/lift-toast.ts";
 import {
   LoadFailed,
   LongWaitLoader,
@@ -336,6 +337,11 @@ export function TriagePage({
         );
     (row ?? sheet.current)?.focus();
   }, [currentId, compact]);
+  // Another request starts at its first words, not where the last one was.
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (currentId && body.current) body.current.scrollTop = 0;
+  }, [currentId]);
   useEffect(() => {
     if (first) firstNote.current?.focus();
   }, [first]);
@@ -346,7 +352,6 @@ export function TriagePage({
   // goes back to the button that opened it (`147`, Keyboard).
   const opener = useRef<Element | null>(null);
   const closed = useRef<TriageForm | null>(null);
-  const bar = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (panel) {
       const form = sheet.current?.querySelector(".triage-panel");
@@ -360,7 +365,9 @@ export function TriagePage({
     const from = opener.current;
     if (from instanceof HTMLButtonElement && from.isConnected) from.focus();
     else
-      bar.current?.querySelector<HTMLElement>(`[data-form="${form}"]`)?.focus();
+      sheet.current
+        ?.querySelector<HTMLElement>(`.triage-bar [data-form="${form}"]`)
+        ?.focus();
   }, [panel]);
 
   // The send button is off while the answer is on its way, so a decision that
@@ -728,7 +735,7 @@ export function TriagePage({
             </button>
           </header>
         ) : null}
-        <div className="wo-body triage-body">
+        <div ref={body} className="wo-body triage-body">
           {!online && !nothingLoaded ? (
             <div className="wo-note" role="status">
               <Icon id="wifi-off" size={16} />
@@ -843,7 +850,7 @@ export function TriagePage({
           {compact ? rail : null}
         </div>
         {pending && panel === null ? (
-          <div ref={bar} className="wo-bar triage-bar">
+          <div ref={liftToast} className="wo-bar triage-bar">
             <button
               type="button"
               className="hum-btn hum-btn--primary"
