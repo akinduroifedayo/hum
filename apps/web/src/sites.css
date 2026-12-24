@@ -866,10 +866,6 @@
   background: var(--bg-sheet);
   margin-inline: var(--space-2xl);
 }
-/* An empty or restricted page is its words, with no tile and no scene. */
-.sites-sheet :is(.state-plate, .state-tile) {
-  display: none;
-}
 .sites-sheet .sites-title {
   padding-inline: var(--space-2xl);
 }

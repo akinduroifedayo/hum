@@ -1632,7 +1632,6 @@ function History({
       <ol className="inbox-history">
         {steps.map((s) => (
           <li key={s.key}>
-            <span className="inbox-history-dot" aria-hidden="true" />
             <span className="inbox-history-body">
               <strong>{copy.edited(field)}</strong>
               <span className="inbox-meta">

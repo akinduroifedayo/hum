@@ -5,6 +5,7 @@ import { afterEach, describe, it } from "node:test";
 import type { SiteRequest } from "@hum/session";
 import ts from "typescript";
 import type { ReviewItem } from "../src/review-model.ts";
+import { cssRules } from "./css-rules.ts";
 
 // The Inbox's and Requests' markup (#1352): a row's second line carries its
 // words whole, a choice that wasn't saved says so above its buttons, and a
@@ -240,6 +241,35 @@ describe("the Inbox and requests to decide", () => {
       readFileSync(new URL("requests.css", src), "utf8"),
       /\n\.is-compact \.wo-page\.triage-request \{\s*max-width: none;/,
     );
+  });
+
+  // What a page never shows is left out of it, not drawn and then hidden.
+  it("hides no picture or icon at every width", () => {
+    const hidden = [
+      "agent-proposals",
+      "asset-types",
+      "conflicts",
+      "default-pms",
+      "labour/labour-settings",
+      "mail-service",
+      "request-view",
+      "requests",
+      "sites",
+    ].flatMap((sheet) =>
+      cssRules(readFileSync(new URL(`${sheet}.css`, src), "utf8"))
+        .filter(
+          (rule) =>
+            rule.within.length === 0 &&
+            rule.declarations.some(
+              ([name, value]) => name === "display" && value === "none",
+            ),
+        )
+        .flatMap((rule) => rule.selectors)
+        .filter((one) =>
+          /\b(svg|dot)$|-(plate|tile|icon)\b|:first-child:not\(h1\)/.test(one),
+        ),
+    );
+    assert.deepEqual(hidden, []);
   });
 
   it("fits the list, the item and the side column in a window from 1280", () => {

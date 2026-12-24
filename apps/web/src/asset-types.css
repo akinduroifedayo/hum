@@ -1442,11 +1442,6 @@ button.at-crumb {
 .at-sheet .at-archived {
   background: var(--bg-sheet);
 }
-/* An empty or restricted page is its words, with no tile and no scene. */
-.at-sheet :is(.state-plate, .state-tile),
-.at-empty > :first-child:not(h1) {
-  display: none;
-}
 .at-page .at-nameplate {
   border-bottom: 0;
   padding-bottom: 0;

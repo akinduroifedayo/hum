@@ -32,7 +32,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { Badge } from "@/badge.tsx";
 import { Checkbox } from "@/checkbox.tsx";
 import { Radio, RadioGroup } from "@/radio.tsx";
 import {
@@ -779,9 +778,7 @@ function RequestAssetMeta({
           {t("web.requests.TriagePage.RequestAssetMeta", { level })}
         </span>
       ) : (
-        <Badge color="amber">
-          {t("web.requests.TriagePage.RequestAssetMeta.2")}
-        </Badge>
+        <span>{t("web.requests.TriagePage.RequestAssetMeta.2")}</span>
       )}
     </span>
   );

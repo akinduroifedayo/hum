@@ -639,15 +639,6 @@ kbd {
   padding: var(--space-sm) 0;
   border-bottom: 1px solid var(--border-hairline);
 }
-.inbox-history-dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  margin-top: 5px;
-  border-radius: 50%;
-  background: var(--border-strong);
-  display: none;
-}
 .inbox-history-body {
   display: grid;
   flex: 1;
@@ -1019,9 +1010,6 @@ kbd {
 .inbox-sheet.is-list,
 .shell-rail.inbox-rail {
   background: var(--bg-sheet);
-}
-.inbox-work .state-tile.is-clear {
-  display: none;
 }
 @media (width < 768px) {
   .inbox-work,

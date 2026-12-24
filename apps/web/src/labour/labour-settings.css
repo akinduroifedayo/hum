@@ -616,10 +616,6 @@
 .labour-sheet .audit-strip {
   background: var(--bg-sheet);
 }
-/* An empty or restricted page is its words, with no tile and no scene. */
-.labour-sheet :is(.state-plate, .state-tile) {
-  display: none;
-}
 .labour-body .labour-columns,
 .labour-columns > .labour-settings {
   gap: var(--space-lg);

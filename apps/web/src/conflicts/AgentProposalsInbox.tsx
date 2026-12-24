@@ -503,11 +503,7 @@ export function AgentProposalsInbox({
         onRetry={reloadQueue}
       />
     ) : queue.kind === "loaded" && rows.length === 0 ? (
-      <EmptyView
-        art={{ icon: "approval", tone: "clear" }}
-        title={copy.emptyTitle}
-        body={copy.emptyBody}
-      />
+      <EmptyView title={copy.emptyTitle} body={copy.emptyBody} />
     ) : compact && queue.kind === "loaded" && !row ? null : !row ||
       !detail ||
       detail.kind === "loading" ? (

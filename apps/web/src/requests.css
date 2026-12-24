@@ -876,15 +876,6 @@
 .triage-request > .triage-panel {
   margin-top: 0;
 }
-/* `Not scored` is a quiet fact, here and on the request's own page. */
-.triage-asset-meta [data-badge="amber"] {
-  color: var(--text-secondary);
-  font-size: inherit;
-  font-weight: 400;
-}
-.triage-asset-meta [data-badge="amber"] svg {
-  display: none;
-}
 /* Inside a panel a message is its words, not a second box. */
 .triage-panel :is(.wo-note, .triage-duplicate-copy) {
   background: none;
@@ -912,9 +903,6 @@
   background: none;
   border: 0;
   padding: 0;
-}
-.rv-refused .req-guard-tile {
-  display: none;
 }
 .wo-sheet:has(> .triage-body),
 .wo-sheet:has(> .triage-body) .sheet-head,
