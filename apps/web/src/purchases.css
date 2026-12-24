@@ -124,10 +124,6 @@
   padding: var(--space-2xl);
   text-align: center;
 }
-.purchase-standby > .shell-icon {
-  color: var(--text-secondary);
-  display: none;
-}
 .purchase-choice {
   position: relative;
 }

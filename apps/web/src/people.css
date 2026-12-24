@@ -1405,43 +1405,31 @@
   border-top: 0;
   padding-top: 0;
 }
-.person-row:not(.agent-row) .person-row-text {
+/* One line. A role that doesn't fit beside the name goes under it, whole. */
+.person-row .person-row-text {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--space-sm);
+  gap: 0 var(--space-sm);
 }
-.person-row:not(.agent-row) .person-row-meta {
-  flex: 0 9999 auto;
-  min-width: 0;
+.person-row .person-row-name {
+  max-width: 100%;
 }
-/* Agents: the same one line. Who it acts for is on its page, and still read out. */
+.person-row .person-row-meta {
+  white-space: normal;
+}
+/* Agents: the same, with its state and key ending. Who it acts for is on its
+   page, and still read out. */
 .agent-row .person-row-text {
   position: relative;
-  display: flex;
   align-items: center;
-  gap: var(--space-sm);
-}
-.agent-row .agent-row-name {
-  flex: 0 1 auto;
-  min-width: 0;
 }
 .agent-row .agent-row-foot {
-  flex: 1 9999 auto;
+  flex: 1 1 auto;
   flex-wrap: nowrap;
 }
-/* A state is never cut: the name gives way to it. */
-.agent-row .agent-row-foot:not(:has(> .agent-row-writes)) {
-  min-width: max-content;
-}
-.agent-row .agent-row-writes {
-  flex-shrink: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 .agent-row .agent-row-roles {
-  flex: 1 1 0;
-  width: 0;
+  flex: 1 1 auto;
 }
 .people-list li {
   border-bottom: 1px solid var(--border-hairline);

@@ -949,7 +949,6 @@ export function LivePurchases({
           !failed &&
           !matches.length && (
             <div className="purchase-standby">
-              <Icon id={narrowed ? "search" : "receipt"} size={24} />
               <h2 className="hum-type-title-page">
                 {matchingAllocations.length
                   ? t("web.purchases.chooseOrder")

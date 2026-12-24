@@ -1467,7 +1467,6 @@
     display: flex;
     width: fit-content;
     margin-inline-start: 0;
-    white-space: nowrap;
   }
   .asset-register
     .asset-table:has(.register-alert, .review-chip)
