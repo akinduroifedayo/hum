@@ -389,6 +389,14 @@ export interface WorkRow {
   spoken: string;
 }
 
+/** The lead's name, or null with none or one this phone doesn't know. */
+export function leadNameOf(
+  order: Pick<WorkOrderNode, "lead_id">,
+  people: ListSite["schedule"]["people"],
+): string | null {
+  return order.lead_id ? (namesOf([order.lead_id], people)[0] ?? null) : null;
+}
+
 export function workRowOf(
   order: WorkOrderNode,
   site: ListSite,
@@ -407,9 +415,7 @@ export function workRowOf(
   const plan = planMeta(order, site.schedule, large);
   const needsDayAndShift = plan?.needsDayAndShift ?? false;
   const start = hasUnmetChecks(order) ? startReadiness(order.readiness) : null;
-  const lead = order.lead_id
-    ? (namesOf([order.lead_id], site.schedule.people)[0] ?? null)
-    : null;
+  const lead = leadNameOf(order, site.schedule.people);
   const day = finishDayOf(order, site.timeZone, now);
   const hold =
     order.status === "on_hold"

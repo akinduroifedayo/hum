@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { t } from "@hum/i18n/mobile";
+import * as session from "@hum/session";
 import {
   humTheme,
   type NativePlatform,
   phoneType,
   type Scheme,
 } from "@hum/tokens";
+import { laterTimeOf } from "../src/home/home.ts";
 import { buttonLook } from "../src/primitives.ts";
 import {
   recordTextMaxScale,
@@ -17,6 +19,7 @@ import {
 import { workOrderCopy } from "../src/work-orders/copy.ts";
 import { formatPhoneDuration } from "../src/work-orders/hold-model.ts";
 import * as list from "../src/work-orders/list.ts";
+import * as model from "../src/work-orders/model.ts";
 import { type Drawn, h, mount } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
@@ -133,6 +136,83 @@ const row = (over: Partial<list.WorkRow> = {}, look: Look = {}) =>
   mounted("work-orders/WorkOrderRow.tsx", "WorkOrderRow", look)
     .show(() => ({ row: { ...plain, ...over }, onPress: () => {} }))
     .at(-1) as Drawn;
+
+describe("a Later today row on Home (#1351)", () => {
+  const spoken = (over: Record<string, unknown>) => {
+    const drawn = mounted(
+      "work-orders/TodayScreen.tsx",
+      "LaterRow",
+      {},
+      {
+        ...session,
+        ...model,
+        laterTimeOf,
+      },
+    )
+      .show(() => ({
+        row: {
+          order: {
+            id: "w1",
+            code: "WO-1",
+            title: "Replace the drive belt",
+            status: "scheduled",
+            priority: 2,
+            asset_id: null,
+            location_id: null,
+            lead_id: null,
+            scheduled_start_time: "09:30",
+            estimated_hours: null,
+            readiness: [],
+            finish_by: "2026-12-24T15:00:00Z",
+            unplanned: false,
+            sync: "synced",
+            media: null,
+            ...over,
+          },
+          section: "up_next",
+          readiness: { kind: "ready" },
+          timer: { state: "none" },
+          my_time_ms: 0,
+          start: "start_work",
+          carried_from: null,
+          completed_at: null,
+          sync: "synced",
+        },
+        data: {
+          orders: [],
+          assets: [],
+          places: [],
+          holds: [],
+          holdReasons: [],
+          timeZone: "UTC",
+          schedule: {
+            shifts: [],
+            crews: [],
+            people: [{ id: "p1", name: "Dana Reyes" }],
+          },
+        },
+        onOpen: () => {},
+      }))
+      .at(-1) as Drawn;
+    return {
+      drawn,
+      label: String(drawn.parts.find((p) => p.type === "Press")?.props.label),
+    };
+  };
+
+  it("says the lead and Unplanned, as it shows them", () => {
+    const { drawn, label } = spoken({ lead_id: "p1", unplanned: true });
+    textOf(drawn, "DR");
+    textOf(drawn, "Unplanned");
+    assert.match(label, /, Lead Dana Reyes, Unplanned$/);
+  });
+
+  it("says neither where it shows neither", () => {
+    const { label } = spoken({});
+    assert.match(label, /^WO.1, 09:30, Replace the drive belt, /);
+    assert.doesNotMatch(label, /Lead|Unplanned/);
+  });
+});
 
 describe("a row", () => {
   it("is 12, 22, 2, 24, 12 high and a 1px line, whatever it lacks", () => {

@@ -193,6 +193,17 @@ export function plateActionsOf({
   };
 }
 
+/** Whether the plate has the screen's one filled button. A locked start isn't filled. */
+export function plateFilledOf({
+  start,
+  blocked,
+}: {
+  start: StartOffer;
+  blocked: boolean;
+}): boolean {
+  return start === "start_work" ? !blocked : start !== null;
+}
+
 /** The first line's state: `In progress`, else `Not ready` when a check is unmet. */
 export function plateStateOf({
   inProgress,
