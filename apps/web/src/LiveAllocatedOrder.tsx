@@ -191,8 +191,9 @@ export function LiveAllocatedOrder({
       status: record.order.status,
       actions,
       siteCurrency,
-      // An order for several requests doesn't say what the first was in.
-      currencies: [undefined],
+      // Only a request in the site's currency can be split or amended, so the
+      // lines are enough to tell.
+      currencies: record.lines.map((line) => line.terms.currency),
     });
   const amendForm = record && draft && (
     <section className="purchase-part">

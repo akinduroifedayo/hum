@@ -255,11 +255,7 @@ describe("why a purchase can't be decided here (#1357)", () => {
   });
 
   it("does not blame the limit when another currency may be why", () => {
-    for (const currencies of [
-      ["USD", "CAD"],
-      ["CAD", "USD"],
-      [undefined, "USD"],
-    ])
+    for (const currencies of [["USD", "CAD"], ["CAD", "USD"], []])
       assert.equal(
         purchaseDecisionNote({ ...pending, currencies, actions: ["reject"] }),
         null,

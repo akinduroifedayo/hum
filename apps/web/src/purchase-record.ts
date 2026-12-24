@@ -60,13 +60,14 @@ export function purchaseDecisionNote({
   status: PurchaseOrderRecord["status"];
   actions: readonly PurchaseAction[];
   siteCurrency: string;
-  /** What Hum decides on: the first request's currency and the order's. One
-   * the page can't tell is undefined, and then the limit may not be why. */
-  currencies: readonly (string | undefined)[];
+  /** All the currencies Hum decides on. The limit is in the site's, so with
+   * another one, or none known, it may not be why. */
+  currencies: readonly string[];
 }): string | null {
   if (status !== "pending" || actions.includes("approve")) return null;
   if (!actions.includes("reject")) return w.required;
-  return currencies.every((currency) => currency === siteCurrency)
+  return currencies.length > 0 &&
+    currencies.every((currency) => currency === siteCurrency)
     ? w.over
     : null;
 }

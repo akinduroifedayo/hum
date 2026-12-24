@@ -647,12 +647,13 @@ export function LivePurchases({
   ];
   const filled = filledPurchaseAction(actions);
   const decisionNote =
+    row &&
     quote &&
     purchaseDecisionNote({
       status: quote.status,
       actions: available,
       siteCurrency: site.currency,
-      currencies: [row?.terms.currency, quote.currency],
+      currencies: [row.terms.currency, quote.currency],
     });
   const standby =
     pane === "none" &&

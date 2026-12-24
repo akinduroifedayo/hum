@@ -8,6 +8,7 @@ import {
   nameOf,
   unmountAll,
 } from "./drive-component.ts";
+import { field, open as fields, question, settle, type } from "./drive-form.ts";
 
 const { LiveAllocatedOrder } = await import("../src/LiveAllocatedOrder.tsx");
 
@@ -35,22 +36,33 @@ const line = (part_name: string, total_minor: string, currency = "USD") => ({
   },
 });
 
+const revision = {
+  token: "reviewed",
+  preview: {
+    status: "pending",
+    currency: "USD",
+    lines: [line("Bearing", "24300")],
+  },
+};
+
 const realFetch = globalThis.fetch;
 const page = globalThis as { document?: unknown };
 const realDocument = page.document;
-let lines: unknown[] = [];
+let order: Record<string, unknown> = {};
+let closed = 0;
 
 beforeEach(() => {
   page.document = new EventTarget();
-  globalThis.fetch = async () =>
-    Response.json({
-      order: { id: ORDER, site_id: SITE, status: "pending", version: 1 },
-      vendor_name: "Northwind Bearings",
-      can_edit: false,
-      vendors: [],
-      available_actions: ["approve", "reject"],
-      lines,
-    });
+  order = {
+    order: { id: ORDER, site_id: SITE, status: "pending", version: 1 },
+    vendor_name: "Northwind Bearings",
+    can_edit: false,
+    vendors: [],
+    available_actions: ["approve", "reject"],
+  };
+  closed = 0;
+  globalThis.fetch = async (url) =>
+    Response.json(String(url).endsWith("/preview") ? revision : order);
 });
 afterEach(() => {
   unmountAll();
@@ -58,15 +70,17 @@ afterEach(() => {
   page.document = realDocument;
 });
 
-async function open(...record: unknown[]) {
-  lines = record;
+async function open(...lines: unknown[]) {
+  order.lines = lines;
   const view = mount(LiveAllocatedOrder as Drawn["type"], {
     site: SITE,
     zone: "America/Chicago",
     id: ORDER,
     siteCurrency: "USD",
     online: true,
-    close() {},
+    close() {
+      closed += 1;
+    },
     onSaved() {},
   });
   for (let i = 0; i < 10; i++) {
@@ -76,6 +90,7 @@ async function open(...record: unknown[]) {
   const part = (name: string) =>
     elements(view.tree()).find((element) => nameOf(element) === name)?.props;
   return {
+    view,
     head: part("PurchaseHead"),
     order: part("PurchaseLines"),
     foot: JSON.stringify(part("PurchaseFoot")?.note),
@@ -108,4 +123,30 @@ describe("an order made from several requests (#1357)", () => {
     assert.equal(head?.total, undefined);
     assert.ok(!foot.includes(w.total));
   });
+});
+
+describe("why an order made from several requests can't be approved here", () => {
+  const usd = [line("Bearing", "24300"), line("Shaft seal", "4960")];
+  const cad = line("Grease", "11760", "CAD");
+  const cases: [string, unknown[], string[], boolean][] = [
+    ["says the limit is why", usd, ["reject"], true],
+    [
+      "doesn't when a line is in another currency",
+      [...usd, cad],
+      ["reject"],
+      false,
+    ],
+    ["doesn't when the first line is", [cad, ...usd], ["reject"], false],
+    ["doesn't without lines", [], ["reject"], false],
+    ["doesn't when Approve is there", usd, ["approve", "reject"], false],
+  ];
+  for (const [name, lines, actions, said] of cases)
+    it(name, async () => {
+      order.available_actions = actions;
+      const { view } = await open(...lines);
+      const reasons = elements(view.tree()).filter(
+        ({ type, props }) => type === "p" && props.children === w.over,
+      );
+      assert.equal(reasons.length, said ? 1 : 0);
+    });
 });
