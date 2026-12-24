@@ -1437,6 +1437,16 @@
     height: 40px;
     padding-block: 4px;
   }
+  /* Who took a reading and how it came in share one line. The way it
+     came in drops under the name only when the column is too narrow. */
+  .asset-page .meter-log-by > span {
+    display: inline;
+  }
+  .asset-page .meter-log-by .meter-source {
+    display: inline-flex;
+    margin-inline-start: 8px;
+    vertical-align: top;
+  }
   .asset-page .asset-meter-table td {
     height: var(--record-row);
     padding-block: 7px;
