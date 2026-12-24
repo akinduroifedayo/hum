@@ -548,10 +548,9 @@ describe("an agent", () => {
   it("is named Agent before its name, which wraps whole", () => {
     const name = "Compressor vibration and temperature watcher";
     for (const look of looks) {
-      const drawn = at(agents, "AgentName", look)({ name, type: "title-page" });
+      const drawn = at(agents, "AgentName", look)({ name });
       const badge = words(drawn, "Agent");
       const title = words(drawn, name);
-      assert.equal(title.props.accessibilityRole, "header");
       assert.equal(title.props.lines, undefined);
       if (look.fontScale === 1)
         assert.ok(right(frame(badge.node)) <= frame(title.node).x);

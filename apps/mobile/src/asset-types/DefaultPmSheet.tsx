@@ -28,6 +28,7 @@ import { useState } from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
 import { ChoiceField, Field, FieldGroup, FieldPair, Note } from "../auth/ui";
 import { pmCopy } from "../pms/copy.ts";
+import { useProblemFocus } from "../pms/problem-focus";
 import { ActionButton } from "../shell/action-button";
 import { Icon } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
@@ -176,6 +177,7 @@ function EditSheet({
   const [removing, setRemoving] = useState(false);
   const [stepMenu, setStepMenu] = useState<string | null>(null);
   const [focusKey, setFocusKey] = useState<string | null>(null);
+  const problem = useProblemFocus<DefaultPmFormField>();
 
   const change = (next: DefaultPmForm) => {
     setForm(next);
@@ -212,6 +214,7 @@ function EditSheet({
       AccessibilityInfo.announceForAccessibility(
         defaultPmProblemSummary(found),
       );
+      problem.focus(found[0]?.field);
       return;
     }
     setSaving(true);
@@ -232,7 +235,10 @@ function EditSheet({
       if (r.kind === "conflict") return setConflict(r.text);
       if (r.kind === "field") {
         const at = defaultPmFieldOf(r.field);
-        if (at) return setServed({ field: at, text: r.text });
+        if (at) {
+          setServed({ field: at, text: r.text });
+          return problem.focus(at);
+        }
       }
       setFailed({ text: r.text, retry: r.kind === "form" });
     });
@@ -347,7 +353,13 @@ function EditSheet({
                     defaultPmFormText.stepPlace(i + 1),
                   )}
                   onPress={() => openStepMenu(step.key, i + 1)}
-                  style={styles.stepMenu}
+                  style={[
+                    styles.stepMenu,
+                    {
+                      minWidth: touchTarget[platform].size,
+                      minHeight: touchTarget[platform].size,
+                    },
+                  ]}
                 >
                   <Icon
                     name={ios ? "more-horizontal" : "more-vertical"}
@@ -388,6 +400,7 @@ function EditSheet({
       {notes}
       <FieldGroup>
         <Field
+          ref={problem.input("title")}
           label={defaultPmFieldLabels.title}
           value={form.title}
           onChangeText={(title) => change({ ...form, title })}
@@ -400,6 +413,7 @@ function EditSheet({
       </FieldGroup>
       <FieldPair>
         <Field
+          ref={problem.input("interval")}
           label={defaultPmFieldLabels.interval}
           value={form.interval}
           onChangeText={(interval) => change({ ...form, interval })}
@@ -408,6 +422,7 @@ function EditSheet({
           unit={defaultPmFormText.days()}
         />
         <Field
+          ref={problem.input("lead")}
           label={defaultPmFieldLabels.lead}
           value={form.lead}
           onChangeText={(lead) => change({ ...form, lead })}
@@ -416,25 +431,15 @@ function EditSheet({
           unit={defaultPmFormText.leadUnit()}
         />
       </FieldPair>
-      {ios ? (
-        <FieldGroup>
-          <ChoiceField
-            label={defaultPmFieldLabels.steps}
-            value={String(form.steps.length)}
-            error={errorFor("steps")}
-            onPress={() => setSteps(true)}
-          />
-        </FieldGroup>
-      ) : (
-        <Section>
-          <InfoRow
-            label={defaultPmFieldLabels.steps}
-            value={String(form.steps.length)}
-            detail={errorFor("steps")}
-            onPress={() => setSteps(true)}
-          />
-        </Section>
-      )}
+      <FieldGroup>
+        <ChoiceField
+          ref={problem.choice("steps")}
+          label={defaultPmFieldLabels.steps}
+          value={String(form.steps.length)}
+          error={errorFor("steps")}
+          onPress={() => setSteps(true)}
+        />
+      </FieldGroup>
       <ChangesBox
         lines={defaultPmChanges(pm ? "edit" : "add", {
           type: type.name,
@@ -490,6 +495,7 @@ function EditSheet({
       confirmLook="text"
       onClose={close}
       footer={footer}
+      scroll={problem.scroll}
     >
       {steps ? stepsPage : fields}
       {stepMenu ? (
@@ -553,8 +559,6 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   stepMenu: {
-    minWidth: touchTarget.ios.size,
-    minHeight: touchTarget.ios.size,
     alignItems: "center",
     justifyContent: "center",
   },

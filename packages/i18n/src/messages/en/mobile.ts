@@ -336,7 +336,6 @@ export const mobile = {
   "mobile.asset-types.copy.typesScreen.newType": "New asset type",
   "mobile.asset-types.copy.typesScreen.find.summary": "Find type or field",
   "mobile.asset-types.copy.typesScreen.mostUsed": "Most used",
-  "mobile.asset-types.copy.typesScreen.clearSearch": "Clear search",
   "mobile.asset-types.copy.typesScreen.all": "All",
   "mobile.asset-types.copy.typesScreen.starter": "Starter",
   "mobile.asset-types.copy.typesScreen.custom": "Custom",
@@ -430,9 +429,6 @@ export const mobile = {
     "New {type} assets with no parent asset start as Not scored and are treated as C for priority.",
   "mobile.asset-types.copy.typePage.editDefaults": "Edit defaults",
   "mobile.asset-types.copy.typePage.setDefaults": "Set defaults",
-  "mobile.asset-types.copy.typePage.spareParts": "Spare parts list",
-  "mobile.asset-types.copy.typePage.laterParts":
-    "Nothing yet · Added in a later version of Hum",
   "mobile.asset-types.copy.typePage.drawingGroup": "Icon",
   "mobile.asset-types.copy.typePage.noDrawing": "Generic icon",
   "mobile.asset-types.copy.typePage.chooseDrawing": "Choose icon",
@@ -2296,7 +2292,6 @@ export const mobile = {
   "mobile.people.copy.peopleScreen.noPermission":
     "No permissions match “{query}”.",
   "mobile.people.copy.peopleScreen.filter": "Filter name or email",
-  "mobile.people.copy.peopleScreen.clearFilter": "Clear filter",
   "mobile.people.copy.peopleScreen.loading": "Loading people",
   "mobile.people.copy.peopleScreen.you": "(you)",
   "mobile.people.copy.peopleScreen.invited": "Invited",

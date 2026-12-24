@@ -1,12 +1,11 @@
 import type { AssetType, AssetTypeCommand, AssetTypeField } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { spacing } from "@hum/tokens";
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { noteBorder } from "../auth/look.ts";
 import { Note, TextButton } from "../auth/ui";
 import { ActionButton } from "../shell/action-button";
-import { Icon } from "../shell/icons";
 import { HumText, useShell } from "../shell/ui";
+import { Notice, Panel } from "../work-orders/blocks";
 import { removeField, saveError } from "./copy.ts";
 import { removeImpact } from "./page.ts";
 import type { Outcome } from "./TypeScreen";
@@ -33,7 +32,7 @@ export function RemoveFieldSheet({
   onDone: () => void;
   onClose: () => void;
 }) {
-  const { colors, scheme } = useShell();
+  const { colors, type: roles } = useShell();
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   // A failure from before the drop must not come back on reconnect.
@@ -95,123 +94,80 @@ export function RemoveFieldSheet({
         <Note tone="redline" icon="alert" body={failed} />
       ) : null}
       {impact.impact ? (
-        <View
-          accessible
-          style={[
-            styles.impact,
-            {
-              backgroundColor: colors.amberBg,
-              borderColor: noteBorder(colors.amber),
-            },
-          ]}
-        >
-          <View style={styles.impactHead}>
-            <Icon name="alert" size={20} color={colors.amberText} />
-            <HumText
-              type="body-large"
-              color={colors.textPrimary}
-              style={[styles.fill, styles.strong]}
-            >
-              {impact.impact}
-            </HumText>
-          </View>
-          {impact.samples.length > 0 ? (
-            <View
-              style={[
-                styles.samples,
-                {
-                  backgroundColor:
-                    scheme === "dark" ? colors.surfaceElevated : colors.surface,
-                  borderColor: colors.hairline,
-                },
-              ]}
-            >
-              {impact.samples.map((s) => (
-                <View key={s.code} style={styles.sample}>
-                  <HumText type="body" mono color={colors.textSecondary}>
-                    {s.code}
-                  </HumText>
+        <Notice
+          icon="alert"
+          color={colors.amberText}
+          title={impact.impact}
+          action={
+            impact.samples.length > 0 ? (
+              <View accessible style={styles.samples}>
+                {impact.samples.map((s) => (
+                  <View key={s.code} style={styles.sample}>
+                    <HumText type="body" mono color={colors.textSecondary}>
+                      {s.code}
+                    </HumText>
+                    <HumText
+                      type="body-large"
+                      text={roles.fact}
+                      tabular
+                      color={colors.textPrimary}
+                      style={styles.value}
+                    >
+                      {s.value}
+                    </HumText>
+                  </View>
+                ))}
+                {impact.more ? (
                   <HumText
                     type="body"
-                    mono
-                    color={colors.textPrimary}
-                    style={styles.value}
+                    text={roles.rowMeta}
+                    color={colors.textSecondary}
                   >
-                    {s.value}
+                    {impact.more}
                   </HumText>
-                </View>
-              ))}
-              {impact.more ? (
-                <HumText type="meta" color={colors.textSecondary}>
-                  {impact.more}
-                </HumText>
-              ) : null}
-            </View>
-          ) : null}
-        </View>
+                ) : null}
+              </View>
+            ) : undefined
+          }
+        />
       ) : (
         <Note tone="neutral" icon="info" body={removeField.none(type.name)} />
       )}
-      <View
-        style={[
-          styles.rules,
-          {
-            backgroundColor:
-              scheme === "dark" ? colors.surfaceElevated : colors.surface,
-            borderColor: colors.hairline,
-          },
-        ]}
-      >
-        <HumText
-          type="body-large"
-          color={colors.textPrimary}
-          style={styles.strong}
-        >
-          {removeField.rulesTitle}
-        </HumText>
-        {impact.rules.map((rule) => (
-          <HumText key={rule} type="body" color={colors.textSecondary}>
-            {removeField.bullet(rule)}
+      <Panel kind="lead">
+        <View style={styles.head}>
+          <HumText
+            type="body-large"
+            text={roles.rowTitle}
+            color={colors.textPrimary}
+          >
+            {removeField.rulesTitle}
           </HumText>
-        ))}
-      </View>
+          {impact.rules.map((rule) => (
+            <HumText
+              key={rule}
+              type="body-large"
+              text={roles.fact}
+              color={colors.textSecondary}
+            >
+              {removeField.bullet(rule)}
+            </HumText>
+          ))}
+        </View>
+      </Panel>
     </FormSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
   strong: { fontWeight: "600" },
   head: { gap: spacing.sm },
-  impact: {
-    gap: spacing.md,
-    padding: spacing.lg,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-  },
-  impactHead: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: spacing.md,
-  },
-  samples: {
-    gap: spacing.sm,
-    padding: spacing.md,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
+  samples: { gap: spacing.sm, marginTop: spacing.sm },
   sample: {
     flexDirection: "row",
     flexWrap: "wrap",
+    alignItems: "baseline",
     columnGap: spacing.md,
     rowGap: spacing.unit,
-    paddingVertical: spacing.unit,
   },
-  value: { marginLeft: "auto", flexShrink: 1, fontVariant: ["tabular-nums"] },
-  rules: {
-    gap: spacing.sm,
-    padding: spacing.lg,
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
+  value: { marginLeft: "auto", flexShrink: 1 },
 });
