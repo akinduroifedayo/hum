@@ -1,0 +1,587 @@
+import * as session from "@hum/session";
+import type { Answer } from "../src/auth/api.ts";
+import type { ComplianceError } from "../src/pm-compliance/api.ts";
+import { complianceCache } from "../src/pm-compliance/cache.ts";
+import { complianceStore } from "../src/pm-compliance/store.ts";
+import type { Look } from "./draw-part.ts";
+import {
+  goOffline,
+  NOW,
+  never,
+  ok,
+  pmCycle,
+  type Show,
+  type Step,
+  says,
+  siteOf,
+  uuid,
+  walk,
+  ZONE,
+} from "./phone-reports-1350-samples.ts";
+
+// PM compliance at the invented site of `phone-reports-1350-samples.ts`, as
+// its server answers it. Today is Tue 22 Dec 2026.
+
+const TODAY = "2026-12-22";
+const down = { kind: "unreachable" as const };
+const gone = {
+  kind: "refused" as const,
+  error: { error: "not_found" },
+};
+const day = (n: number) => session.pmIsoDay(session.pmDay(TODAY) + n);
+
+const outcomes: readonly session.PmCycleOutcome[] = [
+  "on_time",
+  "late",
+  "on_time",
+  "on_time",
+  "overdue",
+  "on_time",
+  "early",
+  "skipped",
+  "on_time",
+  "paused",
+  "on_time",
+  "switched_off",
+];
+/** One cycle every other day, back from today; the newest first. */
+export const cycles: session.PmComplianceCycle[] = outcomes.map(
+  (outcome, n) => {
+    const on = day(-2 * n);
+    const act = outcome === "skipped" || outcome === "switched_off";
+    return pmCycle(n + 1, {
+      outcome,
+      cycle: n + 1,
+      due_on: on,
+      on,
+      done_on: ["on_time", "early", "late"].includes(outcome) ? on : null,
+      still_open: outcome === "overdue",
+      ...(outcome === "late"
+        ? { window_closed_on: day(-2 * n - 3), days_after_window: 3 }
+        : {}),
+      ...(act
+        ? {
+            reason: "The line was down for the week.",
+            by: { id: uuid(31), name: "Site planner" },
+            at: "2026-12-08T15:00:00.000Z",
+          }
+        : {}),
+      work_order:
+        n < 2 ? { id: uuid(100 + n), number: `WO-${2601 + n}` } : null,
+      crew: n % 4 === 3 ? null : { id: uuid(21), name: "Packaging crew" },
+    } as Partial<session.PmComplianceCycle>);
+  },
+);
+const earlier = cycles.map((cycle, n) => ({
+  ...cycle,
+  on: day(-31 - 2 * n),
+  outcome: outcomes[(n + 1) % outcomes.length] as session.PmCycleOutcome,
+}));
+
+const groupsOf = <T>(
+  all: session.PmComplianceCycle[],
+  of: (cycle: session.PmComplianceCycle) => T,
+) => {
+  const groups = new Map<string, { one: T; rows: typeof all }>();
+  for (const cycle of all) {
+    const key = JSON.stringify(of(cycle));
+    const group = groups.get(key) ?? { one: of(cycle), rows: [] };
+    group.rows.push(cycle);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+};
+
+export interface PmSite {
+  cycles: session.PmComplianceCycle[];
+  target: number | null;
+  /** The period before, or the answer an older server gives without one. */
+  earlier: session.PmComplianceCycle[] | null;
+  off: boolean;
+  machines: number;
+  summary: null | "never" | "down" | "gone";
+  behind: null | "never" | "down" | "gone";
+  recovery: null | "never" | "down" | "gone" | "none";
+}
+const site: PmSite = {
+  cycles,
+  target: 90,
+  earlier,
+  off: true,
+  machines: 2,
+  summary: null,
+  behind: null,
+  recovery: null,
+};
+const definition = (target: number | null) => ({
+  metric: "Cycles done inside their window, out of the cycles that were due.",
+  target: target === null ? null : `The site’s target is ${target}%.`,
+  route: "A route counts once for each machine on it.",
+});
+const rangeOf = (range: session.PmComplianceRange) =>
+  range.kind === "dates"
+    ? { from: range.from, to: range.to, today: TODAY }
+    : { from: day(1 - range.days), to: TODAY, today: TODAY };
+const inside = (
+  { from, to }: { from: string; to: string },
+  all: session.PmComplianceCycle[],
+) => all.filter(({ on }) => on >= from && on <= to);
+
+export function answerOf(
+  site: PmSite,
+  range: session.PmComplianceRange,
+  query: string,
+): session.PmComplianceAnswer {
+  const days = rangeOf(range);
+  const only = new URLSearchParams(query);
+  const kept = inside(days, site.cycles).filter(
+    ({ asset, crew, pm }) =>
+      (!only.has("asset") || only.get("asset") === asset.id) &&
+      (!only.has("location") || only.get("location") === asset.location?.id) &&
+      (!only.has("crew") || only.get("crew") === (crew?.id ?? "none")) &&
+      (!only.has("pm") || only.get("pm") === pm.id),
+  );
+  const part = ["asset", "location", "crew", "pm"].some((key) => only.has(key));
+  const target = part ? null : site.target;
+  const buckets = (all: session.PmComplianceCycle[], back: number) =>
+    session.pmComplianceBuckets(
+      {
+        from: session.pmDay(days.from) - back,
+        to: session.pmDay(days.to) - back,
+      },
+      { start: session.pmDay(days.from) - back, width: 3 },
+      all,
+    );
+  const span = session.pmDay(days.to) - session.pmDay(days.from) + 1;
+  const past = session.pmComplianceTotals(site.earlier ?? []);
+  const total = session.pmComplianceTotals;
+  const machines = [
+    ...groupsOf(kept, ({ asset }) => asset),
+    ...Array.from({ length: Math.max(0, site.machines - 2) }, (_, n) => ({
+      one: {
+        id: uuid(500 + n),
+        name: `Conveyor ${n + 1}`,
+        code: `CV-${String(n + 1).padStart(2, "0")}`,
+      } as session.PmComplianceCycle["asset"],
+      rows: kept.slice(0, 1),
+    })),
+  ];
+  return {
+    ...(part ? { scope: "subset" as const } : {}),
+    range: days,
+    definition: definition(target),
+    site: siteOf(kept, target),
+    periods: session.pmCompliancePeriods(days, kept),
+    ...(site.earlier && !part
+      ? {
+          comparison: {
+            previous: {
+              from: session.pmIsoDay(session.pmDay(days.from) - span),
+              to: session.pmIsoDay(session.pmDay(days.from) - 1),
+              due: past.due,
+              on_time: past.counts.on_time,
+              left_out: past.left_out,
+            },
+            recorded_from: "2026-06-01",
+            trend: {
+              current: buckets(kept, 0),
+              previous: buckets(site.earlier, span),
+            },
+          },
+        }
+      : {}),
+    crews: groupsOf(kept, ({ crew }) => crew).map(({ one, rows }) => ({
+      ...total(rows),
+      crew: one,
+    })),
+    assets: machines.map(({ one, rows }) => ({ ...total(rows), asset: one })),
+    locations: groupsOf(kept, ({ asset }) => asset.location ?? null).map(
+      ({ one, rows }) => ({ ...total(rows), location: one }),
+    ),
+    plans: groupsOf(kept, ({ pm }) => pm).map(({ one, rows }) => ({
+      ...total(rows),
+      plan: one,
+    })),
+    switched_off: site.off
+      ? {
+          pms: 1,
+          cycles: 1,
+          list: [
+            {
+              pm: {
+                id: "pm-off",
+                number: "PM-0140",
+                name: "Check the old wrapper",
+                kind: "asset",
+                mode: "fixed",
+              },
+              asset: { id: uuid(11), name: "Case Sealer CS-3", code: "CS-3" },
+              cycles: 1,
+              periods: [
+                {
+                  at: "2026-12-01T15:00:00.000Z",
+                  by: { id: uuid(31), name: "Site planner" },
+                  reason: "The wrapper is being replaced.",
+                  until: null,
+                },
+              ],
+            },
+          ] as never,
+        }
+      : { pms: 0, cycles: 0, list: [] },
+    assets_with_cycles: machines.length,
+  };
+}
+
+const recovery: session.PmRecoveryAnswer = {
+  today: TODAY,
+  rows: [
+    {
+      pm: { id: "pm-5", number: "PM-0125", name: "Clean the belts" },
+      work_order: { id: uuid(100), number: "WO-2601" },
+      window: {
+        kind: "time",
+        due_on: day(-8),
+        from: day(-9),
+        through: day(-7),
+      },
+      status: "late",
+      missing_reading: false,
+    },
+    {
+      pm: { id: "pm-6", number: "PM-0126", name: "Change the oil" },
+      work_order: { id: uuid(101), number: "WO-2602" },
+      window: {
+        kind: "meter",
+        due: 1500,
+        from: 1450,
+        through: 1550,
+        reading: null,
+        unit: "hr",
+      },
+      status: null,
+      missing_reading: true,
+    },
+  ],
+};
+
+/** The page’s own store, so a step can change what the server answers. */
+export function complianceProps(over: Partial<PmSite> = {}) {
+  const net: PmSite = { ...site, ...over };
+  const reply = async <T>(
+    how: string | null,
+    value: () => T,
+  ): Promise<Answer<T, ComplianceError>> =>
+    how === "never"
+      ? never()
+      : how === "down"
+        ? down
+        : how === "gone"
+          ? gone
+          : ok(value());
+  const saved = new Map<string, string>();
+  const store = complianceStore({
+    api: {
+      summary: (range, filters) =>
+        reply(net.summary, () =>
+          answerOf(
+            net,
+            range as never,
+            session.pmComplianceSummaryQuery(range as never, filters),
+          ),
+        ),
+      cycles: (range, scope, filters) =>
+        reply(net.behind, () => {
+          const query = new URLSearchParams(
+            session.pmComplianceFiltersQuery(
+              filters ?? { crew: null, asset: null, location: null, pm: null },
+            ),
+          );
+          const { group, period } = scope;
+          if (group.kind === "crew")
+            query.set("crew", group.crew?.id ?? "none");
+          if (group.kind === "asset") query.set("asset", group.asset.id);
+          if (group.kind === "location")
+            query.set("location", group.location?.id ?? "none");
+          if (group.kind === "plan") query.set("pm", group.plan.id);
+          const days = period ?? rangeOf(range as never);
+          return {
+            range: { ...days, today: TODAY },
+            definition: definition(net.target),
+            cycles: inside(days, net.cycles).filter(
+              ({ asset, crew, pm }) =>
+                (!query.has("asset") || query.get("asset") === asset.id) &&
+                (!query.has("location") ||
+                  query.get("location") === asset.location?.id) &&
+                (!query.has("crew") ||
+                  query.get("crew") === (crew?.id ?? "none")) &&
+                (!query.has("pm") || query.get("pm") === pm.id),
+            ),
+          } as session.PmComplianceCyclesAnswer;
+        }),
+      recovery: () =>
+        reply(net.recovery, () =>
+          net.recovery === "none" ? { today: TODAY, rows: [] } : recovery,
+        ),
+    },
+    cache: complianceCache(
+      {
+        get: (key) => saved.get(key) ?? null,
+        set: (key, value) => void saved.set(key, value),
+        clear: () => saved.clear(),
+      },
+      { server: "https://hum.example.test", personId: "p1", siteId: "s1" },
+    ),
+    now: () => NOW,
+    onLost: () => {},
+  });
+  return {
+    net,
+    store,
+    siteName: "Dallas Plant 02",
+    timeZone: ZONE,
+    online: true,
+    covered: false,
+    backLabel: "Reports",
+    onClose: () => {},
+    onOpenPm: () => {},
+    orderLinks: { visible: new Set([uuid(100)]), open: () => {} },
+    views: { api: { save: never }, onSaved: () => {}, onLost: () => {} },
+  };
+}
+
+/** What the server answers from now on; a filter or a period asks again. */
+const net =
+  (change: Partial<PmSite>): Step =>
+  ({ props }) =>
+    void Object.assign(props.net as PmSite, change);
+
+const before = {
+  status: "planned",
+  lead_id: null,
+  crew_id: null,
+  scheduled_day: null,
+  scheduled_shift_id: null,
+  scheduled_start_time: null,
+} as const;
+const crews = [
+  {
+    id: uuid(21),
+    site_id: "s1",
+    name: "Packaging crew",
+    shift_id: null,
+    member_ids: [],
+    archived_at: null,
+    version: 1,
+  },
+];
+/** What a Planner gets with the page: the work can be planned from here. */
+const planning = {
+  api: {
+    review: async () =>
+      ok({
+        rows: [
+          {
+            work_order: {
+              id: uuid(100),
+              number: "WO-2601",
+              title: "Clean the belts",
+              version: 3,
+            },
+            before,
+            after: { ...before, crew_id: uuid(21) },
+            problem: null,
+            after_window: true,
+            outside_baseline: false,
+            needs_reason: false,
+            unmet: [],
+          },
+        ],
+        loads: [],
+      }),
+    confirm: async () => ok({ saved: 1 }),
+  },
+  schedule: { shifts: [], crews, people: [] },
+  onSaved: () => {},
+  onRefused: () => {},
+};
+
+const compliance =
+  (
+    over: Partial<PmSite> = {},
+    props: Record<string, unknown> = {},
+    ...steps: Step[]
+  ): Show =>
+  async (look?: Look) =>
+    says(
+      await walk(
+        "pm-compliance/PmComplianceScreens.tsx",
+        "PmComplianceReport",
+        { ...complianceProps(over), ...props },
+        steps,
+        look,
+      ),
+    );
+
+const slot: session.RecoveryPlanJob = {
+  work_order_id: uuid(100),
+  code: "WO-2601",
+  title: "Clean the belts",
+  status: "at_risk",
+  criticality: "A",
+  closes_on: null,
+  outcome: {
+    kind: "slot",
+    day: "2026-12-23",
+    shift_id: "s1",
+    crew_id: null,
+    shift_name: "Day shift",
+    crew_name: null,
+  },
+};
+const held: session.RecoveryPlanJob = {
+  ...slot,
+  work_order_id: uuid(101),
+  code: "WO-2602",
+  title: "Change the oil",
+  status: "late",
+  outcome: { kind: "held", reason: { kind: "late" } },
+};
+/** The plan Hum suggests under the work that needs attention. */
+const plan =
+  (
+    answer: () => Promise<unknown> = async () => ok(suggested([slot, held])),
+    props: Record<string, unknown> = {},
+  ): Show =>
+  async (look?: Look) =>
+    says(
+      await walk(
+        "pm-compliance/RecoveryPlanSection.tsx",
+        "RecoveryPlanSection",
+        {
+          api: { recoveryPlan: answer },
+          changes: 0,
+          online: true,
+          covered: false,
+          timeZone: ZONE,
+          onReview: () => {},
+          onOpenPlanner: () => {},
+          ...props,
+        },
+        [],
+        look,
+      ),
+    );
+const suggested = (jobs: session.RecoveryPlanJob[], can_apply = true) => ({
+  week_start: "2026-12-21",
+  today: TODAY,
+  can_apply,
+  locked_weeks: [],
+  jobs,
+});
+
+const RANGE = "Range: Last 30 days";
+const RECOVERY = "PM work needing attention";
+export const complianceShows: Record<string, Show> = {
+  "PM compliance": compliance(),
+  "PM compliance, no target": compliance({ target: null }),
+  "PM compliance, target met": compliance({ target: 50 }),
+  "PM compliance, nothing due": compliance({ cycles: [], off: false }),
+  "PM compliance, four periods": compliance({
+    cycles: cycles.slice(0, 4),
+    earlier: null,
+  }),
+  "PM compliance, an older server": compliance({ earlier: null }),
+  "PM compliance, trend first": compliance({}, {}, "Timeline"),
+  "PM compliance, how it’s counted": compliance({}, {}, "How this is counted"),
+  "PM compliance, many machines": compliance({ machines: 12 }),
+  "PM compliance, its range": compliance({}, {}, RANGE),
+  "PM compliance, its own dates": compliance({}, {}, RANGE, "Choose dates"),
+  "PM compliance, a filter": compliance({}, {}, "Crew"),
+  "PM compliance, one crew": compliance({}, {}, "Crew", "Packaging crew"),
+  "PM compliance, saving a view": compliance({}, {}, "Save this view"),
+  "PM compliance, loading": compliance({ summary: "never" }),
+  "PM compliance, not loaded": compliance({ summary: "down" }),
+  "PM compliance, a range that didn’t load": compliance(
+    {},
+    {},
+    net({ summary: "down" }),
+    RANGE,
+    "Last 7 days",
+  ),
+  "PM compliance, no access": compliance({ summary: "gone" }),
+  "PM compliance, no signal": compliance({}, {}, goOffline),
+  "PM compliance, one crew, no signal": compliance(
+    {},
+    {},
+    "Crew",
+    "Packaging crew",
+    goOffline,
+  ),
+  "PM compliance, no signal, nothing saved": compliance({}, { online: false }),
+  "PM compliance, a crew": compliance({}, {}, "Packaging crew"),
+  "PM compliance, the PMs behind it": compliance({}, {}, "Due cycles, 10"),
+  "PM compliance, the PMs behind it, reader": compliance(
+    {},
+    { onOpenPm: null, orderLinks: null },
+    "Due cycles, 10",
+  ),
+  "PM compliance, the PMs behind it, none late": compliance({}, {}, "Overdue"),
+  "PM compliance, the PMs behind it, loading": compliance(
+    { behind: "never" },
+    {},
+    "Due cycles, 10",
+  ),
+  "PM compliance, the PMs behind it, not loaded": compliance(
+    { behind: "down" },
+    {},
+    "Due cycles, 10",
+  ),
+  "PM compliance, the PMs behind it, no access": compliance(
+    { behind: "gone" },
+    {},
+    "Due cycles, 10",
+  ),
+  "PM compliance, the PMs behind it, no signal": compliance(
+    {},
+    {},
+    "Due cycles, 10",
+    goOffline,
+  ),
+  "PM recovery": compliance({}, {}, RECOVERY),
+  "PM recovery, planner": compliance({}, { planning }, RECOVERY),
+  "PM recovery, planner, all chosen": compliance(
+    {},
+    { planning },
+    RECOVERY,
+    "Select all",
+  ),
+  "PM recovery, changing the work": compliance(
+    {},
+    { planning },
+    RECOVERY,
+    "Select all",
+    "Change",
+  ),
+  "PM recovery, the change reviewed": compliance(
+    {},
+    { planning },
+    RECOVERY,
+    "Select all",
+    "Change",
+    "Crew",
+    "Packaging crew",
+    "Review changes",
+  ),
+  "PM recovery, none": compliance({ recovery: "none" }, {}, RECOVERY),
+  "PM recovery, loading": compliance({ recovery: "never" }, {}, RECOVERY),
+  "PM recovery, not loaded": compliance({ recovery: "down" }, {}, RECOVERY),
+  "PM recovery, no access": compliance({ recovery: "gone" }, {}, RECOVERY),
+  "PM recovery, no signal": compliance({}, {}, RECOVERY, goOffline),
+  "Suggested plan": plan(),
+  "Suggested plan, reader": plan(async () => ok(suggested([slot], false))),
+  "Suggested plan, nothing to plan": plan(async () => ok(suggested([]))),
+  "Suggested plan, loading": plan(never),
+  "Suggested plan, not loaded": plan(async () => down),
+  "Suggested plan, no signal": plan(never, { online: false }),
+};
