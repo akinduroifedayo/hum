@@ -456,6 +456,158 @@ describe("what the panel draws", () => {
   });
 });
 
+describe("the panel’s one filled button and its field", () => {
+  const css = read("ask/ask.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  /** What every rule outside a media query says for exactly this selector. */
+  const rule = (selector: string) => {
+    const found = css
+      .replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*\s*\}/g, "")
+      .split("}")
+      .map((part) => part.split("{"))
+      .filter((part) => part.length === 2 && part[0]?.trim() === selector)
+      .map((part) => part[1]);
+    assert.ok(found.length > 0, selector);
+    return found.join("");
+  };
+  const buttons = (html: string) =>
+    (html.match(/<button[^>]*>.*?<\/button>/g) ?? []).map((tag) => ({
+      className: /class="([^"]*)"/.exec(tag)?.[1] ?? "",
+      label: tag.replace(/<[^>]*>/g, ""),
+      tag,
+    }));
+
+  it("outlines Review draft, leaves Reject draft as text and fills only Send", async () => {
+    const { open, draw } = setup("WO-0001");
+    await open(
+      jobScope,
+      { kind: "draft", draft: followUp },
+      { kind: "draft", draft: { ...followUp, title: "Another" } },
+    );
+    const drawn = buttons(
+      draw({}, jobScope, { onReviewDraft: () => {} }).panel,
+    );
+    const look = (label: string) =>
+      drawn.filter((b) => b.label === label).map((b) => b.className);
+    assert.deepEqual(
+      look("Review draft"),
+      Array(2).fill("hum-btn hum-btn--secondary"),
+    );
+    assert.deepEqual(look("Reject draft"), Array(2).fill("ask-text"));
+    const filled = drawn.filter(({ className }) => {
+      const names = className.split(" ");
+      return names.includes("hum-btn") && !names.includes("hum-btn--secondary");
+    });
+    assert.deepEqual(filled, []);
+    assert.match(
+      rule(".ask-text"),
+      /border: 0;[\s\S]*background: transparent;/,
+    );
+    assert.equal(css.match(/background: var\(--btn-primary-bg\)/g)?.length, 1);
+    assert.match(rule(".ask-send"), /background: var\(--btn-primary-bg\)/);
+  });
+
+  it("shows a Send that can’t send as a quiet button, not a faded blue", () => {
+    assert.match(
+      rule(".ask-send:disabled"),
+      /background: var\(--bg-elevated\);\s+color: var\(--text-secondary\);/,
+    );
+    assert.doesNotMatch(css, /opacity: var\(--opacity-disabled\)/);
+  });
+
+  it("puts the focus ring around the whole question box, and only there", () => {
+    assert.match(
+      rule(".ask-composer:has(textarea:focus-visible)"),
+      /outline: var\(--focus-width\) solid var\(--focus-ring\);/,
+    );
+    assert.match(
+      rule(".shell .ask-composer textarea:focus-visible"),
+      /outline: 0;/,
+    );
+  });
+
+  it("suggests rows before the first question and outlined buttons after", async () => {
+    const { open, draw } = setup();
+    await open(line3);
+    const before = draw().panel;
+    assert.match(before, /<ul class="ask-starters"/);
+    assert.doesNotMatch(before, /ask-chips|hum-btn/);
+    await open(line3, jobs("1"));
+    const { panel } = draw();
+    const list = /<ul class="ask-chips".*?<\/ul>/.exec(panel)?.[0] ?? "";
+    const chips = buttons(list);
+    assert.ok(chips.length > 0);
+    for (const { className } of chips)
+      assert.equal(className, "hum-btn hum-btn--secondary");
+    assert.doesNotMatch(rule(".ask-chips .hum-btn"), /radius/);
+    assert.ok(
+      buttons(draw({ online: false }).panel)
+        .filter(({ className }) => className.includes("hum-btn"))
+        .every(({ tag }) => / disabled=""/.test(tag)),
+    );
+  });
+
+  it("shows four jobs, then the rest in place", async () => {
+    const { open, draw } = setup();
+    await open(line3, jobs("1", "2", "3", "4", "5", "6", "7", "8", "9"));
+    const { panel } = draw();
+    assert.equal(panel.match(/class="ask-record"/g)?.length, 4);
+    assert.match(
+      panel,
+      /<button[^>]*class="ask-text ask-more" aria-expanded="false">Show all 9</,
+    );
+  });
+
+  it("leaves room for a focus ring, the typed line and a low window’s answer", () => {
+    assert.match(rule(".ask-body"), /scroll-padding: var\(--space-sm\);/);
+    const box = rule(".ask-composer textarea");
+    assert.match(box, /margin: -5px 0 -5px -5px;/);
+    assert.match(box, /scroll-padding-block: 11px;/);
+    const low = css.split("@media (max-height: 600px)").slice(1);
+    assert.equal(low.length, 2);
+    assert.match(low[0] ?? "", /\.is-sheet \.ask-form \{/);
+    // Only a mouse gets the smaller buttons; a finger keeps 44px.
+    assert.match(low[1] ?? "", /^ and \(pointer: fine\) \{/);
+    assert.doesNotMatch(
+      (low[0] ?? "").split("@media")[0] ?? "",
+      /min-height|width/,
+    );
+  });
+
+  it("marks a note about a job or draft that is gone with the warning icon, not a fill", () => {
+    assert.match(
+      read("ask/AskHum.tsx"),
+      /className="ask-notice" role="alert">\s+<Icon id="warning" size=\{16\} \/>\s+<span>\{notice\}<\/span>/,
+    );
+    assert.match(
+      rule(".ask-panel .ask-notice"),
+      /color: var\(--signal-amber-text\);/,
+    );
+    assert.doesNotMatch(css, /signal-amber-bg/);
+  });
+
+  it("outlines the window and the minimized bar, and lines the sheet’s top edge", () => {
+    for (const box of [".ask-panel", ".ask-pill"])
+      assert.match(rule(box), /border: 1px solid var\(--border-hairline\);/);
+    assert.match(rule(".ask-panel.is-sheet"), /border-width: 1px 0 0;/);
+  });
+
+  it("gives every control on the sheet 44px", () => {
+    assert.match(
+      rule(
+        ".is-sheet :is(.ask-starters button, .ask-text, .ask-scope button, .hum-btn)",
+      ),
+      /min-height: 44px;/,
+    );
+    for (const one of [".is-sheet .ask-icon", ".is-sheet .ask-send"])
+      assert.match(rule(one), /width: 44px;\s+height: 44px;/);
+    assert.match(
+      rule(".is-sheet .ask-composer textarea"),
+      /min-height: 54px;[\s\S]*font-size: 16px;/,
+    );
+    assert.match(rule(".ask-records button"), /min-height: 56px;/);
+  });
+});
+
 describe("what the page on screen asks about", () => {
   const at = (page: string, over: object = {}) =>
     askContext({

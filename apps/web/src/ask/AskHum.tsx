@@ -283,7 +283,8 @@ function Conversation({
             )}
             {notice ? (
               <p className="ask-notice" role="alert">
-                {notice}
+                <Icon id="warning" size={16} />
+                <span>{notice}</span>
               </p>
             ) : null}
             <Starters
@@ -420,6 +421,7 @@ function Starters({
         <li key={starter.text}>
           <button
             type="button"
+            className={chips ? "hum-btn hum-btn--secondary" : undefined}
             disabled={disabled}
             onClick={() => onPick(starter)}
           >
@@ -479,7 +481,7 @@ function Turns({
                   {onReview ? (
                     <button
                       type="button"
-                      className="hum-btn"
+                      className="hum-btn hum-btn--secondary"
                       onClick={() => onReview(at)}
                     >
                       {t("web.ask.reviewDraft")}
@@ -487,7 +489,7 @@ function Turns({
                   ) : null}
                   <button
                     type="button"
-                    className="hum-btn hum-btn--secondary"
+                    className="ask-text"
                     onClick={() => onReject(at)}
                   >
                     {t("web.ask.rejectDraft")}
@@ -534,7 +536,7 @@ function Records({
       {orders.length > FIRST_RECORDS ? (
         <button
           type="button"
-          className="ask-more"
+          className="ask-text ask-more"
           aria-expanded={all}
           onClick={() => setAll(!all)}
         >
