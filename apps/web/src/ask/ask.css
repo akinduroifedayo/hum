@@ -139,7 +139,11 @@
 }
 .ask-resize::before {
   position: absolute;
-  inset: 4px 0 0 4px;
+  top: 4px;
+  left: 4px;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
   border: solid var(--border-control);
   border-width: 1.5px 0 0 1.5px;
   border-start-start-radius: var(--radius-lg);
@@ -148,13 +152,14 @@
 .shell .ask-resize:focus-visible {
   outline-offset: -2px;
 }
+/* A finger gets 44px for the corner, and the grip starts after it. */
 @media (pointer: coarse) {
   .ask-resize {
-    width: 28px;
-    height: 20px;
+    width: 44px;
+    height: 44px;
   }
-  .ask-resize::before {
-    inset: 4px 12px 4px 4px;
+  .ask-panel:not(.is-sheet) .ask-head {
+    padding-inline-start: 44px;
   }
 }
 
@@ -277,7 +282,7 @@
 .ask-panel .ask-records {
   margin-top: var(--space-lg);
 }
-.ask-records button {
+.ask-panel .ask-records li > button {
   min-height: 56px;
 }
 .ask-record {
@@ -296,6 +301,7 @@
   font-size: var(--type-meta-size);
   font-weight: 400;
   line-height: var(--type-meta-line-height);
+  overflow-wrap: anywhere;
 }
 .ask-code {
   font-family: var(--font-mono);

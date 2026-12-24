@@ -48,6 +48,7 @@ import {
   toggleExpanded,
   wholeSiteScope,
 } from "../src/ask/ask-model.ts";
+import { compareWeight, cssRules, weight } from "./css-rules.ts";
 
 const src = new URL("../src/", import.meta.url);
 registerHooks({
@@ -603,7 +604,45 @@ describe("the panel’s one filled button and its field", () => {
       rule(".is-sheet .ask-composer textarea"),
       /min-height: 54px;[\s\S]*font-size: 16px;/,
     );
-    assert.match(rule(".ask-records button"), /min-height: 56px;/);
+  });
+
+  it("wraps a long asset name in a job’s row, even one without a space", () => {
+    assert.match(rule(".ask-record-meta"), /overflow-wrap: anywhere;/);
+  });
+
+  it("keeps a job’s row 56px or taller under a finger too", () => {
+    const row = ".ask-panel .ask-records li > button";
+    assert.match(rule(row), /min-height: 56px;/);
+    const touch = cssRules(read("workflows.css"))
+      .filter(
+        ({ within, declarations }) =>
+          within.includes("@media (pointer: coarse)") &&
+          declarations.some(([name]) => name === "min-height"),
+      )
+      .flatMap(({ selectors }) => selectors)
+      .filter((selector) => /^:root :is\( ?button,/.test(selector));
+    assert.equal(touch.length, 1);
+    for (const selector of touch)
+      assert.ok(compareWeight(weight(row), weight(selector)) > 0);
+  });
+
+  it("starts the grip after the resize corner under a finger", () => {
+    const touch = (selector: string) =>
+      Object.fromEntries(
+        cssRules(css)
+          .filter(
+            (one) =>
+              one.within.includes("@media (pointer: coarse)") &&
+              one.selectors.includes(selector),
+          )
+          .flatMap(({ declarations }) => declarations),
+      );
+    const corner = touch(".ask-resize");
+    assert.equal(corner.width, "44px");
+    assert.equal(
+      touch(".ask-panel:not(.is-sheet) .ask-head")["padding-inline-start"],
+      corner.width,
+    );
   });
 });
 
