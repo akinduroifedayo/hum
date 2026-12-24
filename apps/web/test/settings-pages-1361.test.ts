@@ -211,6 +211,22 @@ describe("settings rows and fields", () => {
   });
 });
 
+describe("the app frame", () => {
+  // Words only a screen reader gets are placed off the page's flow. A page that
+  // doesn't hold them hands them to the app's frame, and a jump to a section
+  // then pushes the whole app out of view.
+  for (const [page, file] of Object.entries({
+    ".settings-page": "settings.css",
+    ".audit-body": "audit.css",
+    ".dlog-page": "delivery-log.css",
+    ".labour-body": "labour/labour-settings.css",
+    ".notif-settings-scroll": "notifications.css",
+  }))
+    it(`stays put while ${page} scrolls`, () => {
+      assert.equal(looks(cssRules(read(file)), page).position, "relative");
+    });
+});
+
 describe("audit rows", () => {
   const rules = cssRules(read("audit.css"));
   it("shows what a value was and what it is, each cut on its own", () => {

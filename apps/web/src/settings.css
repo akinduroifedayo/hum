@@ -1,8 +1,11 @@
 /* Settings pages (DESIGN.md › Forms and fields, Settings): white panels on the
    ground, one row per setting, and a foot that comes with the first change. */
 
-/* The panels, one under the other, beside the settings menu. */
+/* The panels, one under the other, beside the settings menu. The page holds the
+   words only a screen reader gets, so they scroll with it and a jump to a
+   section never moves the whole app. */
 .settings-page {
+  position: relative;
   box-sizing: border-box;
   display: grid;
   gap: var(--space-lg);

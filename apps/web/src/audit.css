@@ -17,7 +17,9 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* It holds the words only a screen reader gets, like `.settings-page`. */
 .audit-body {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow: auto;

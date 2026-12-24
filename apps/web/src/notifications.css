@@ -572,7 +572,9 @@
   flex-direction: column;
   overflow: clip;
 }
+/* It holds the words only a screen reader gets, like `.settings-page`. */
 .notif-settings-scroll {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;

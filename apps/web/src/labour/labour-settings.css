@@ -10,7 +10,9 @@
   padding-block: var(--space-unit);
 }
 
+/* It holds the words only a screen reader gets, like `.settings-page`. */
 .labour-body {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow: auto;

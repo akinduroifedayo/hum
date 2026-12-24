@@ -1,7 +1,9 @@
 /* Manage › Notifications › Delivery log (#413, DESIGN.md "Delivery log (Notifications rule 11)").
    Reuses the audit trail's chips, menus, footer and states so the two logs read alike. */
 
+/* It holds the words only a screen reader gets, like `.settings-page`. */
 .dlog-page {
+  position: relative;
   grid-column: 2 / -1;
   grid-row: 1;
   display: flex;
