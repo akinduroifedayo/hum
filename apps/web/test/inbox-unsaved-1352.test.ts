@@ -495,6 +495,7 @@ describe("an agent proposal answered late", () => {
     const { proposalsCopy } = await import("../src/agent-proposals-copy.ts");
     const toasts: string[] = [];
     const reads: string[] = [];
+    let counts = 0;
     let answer: (answer: unknown) => void = noop;
     let hold: (() => void)[] | null = null;
     let readable = true;
@@ -535,7 +536,9 @@ describe("an agent proposal answered late", () => {
       segments: null,
       notify: (text: string) => toasts.push(text),
       onOpenRecord: noop,
-      onCountsChanged: noop,
+      onCountsChanged: () => {
+        counts++;
+      },
     });
     const drain = async () => {
       mounted.tree();
@@ -552,6 +555,7 @@ describe("an agent proposal answered late", () => {
       proposalsCopy,
       toasts,
       reads,
+      counts: () => counts,
       mounted,
       props,
       openOther: async () => {
@@ -648,12 +652,14 @@ describe("an agent proposal answered late", () => {
     assert.deepEqual(toasts, ["Confirmed 1 change to WO-1042"]);
   });
 
-  it("names the proposal when Hum refuses its Undo", async () => {
-    const { toasts, mounted, land } = await confirmFirst();
+  it("names the proposal when Hum refuses its Undo, and reads the counts again", async () => {
+    const { toasts, counts, mounted, land } = await confirmFirst();
     await land({ ok: true, value: { proposal } });
     assert.deepEqual(toasts, []);
+    const before = counts();
     one(mounted.tree(), "UndoToast").props.onUndo();
     await settle();
+    assert.equal(counts(), before + 1);
     assert.deepEqual(toasts, [
       "WO-1042: Hum couldn’t undo your choice on Plant Copilot’s proposal. It has changed since, or isn’t here any more.",
     ]);

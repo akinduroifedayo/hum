@@ -537,7 +537,7 @@ describe("refused decisions", () => {
       );
     assert.equal(
       undoLine(createView(), { error: "undo_too_late" }),
-      "New work order: Too late to undo your choice on Plant Copilot’s proposal, so it was kept.",
+      "New work order: It was too late to undo your choice on Plant Copilot’s proposal.",
     );
   });
 

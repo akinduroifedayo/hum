@@ -178,19 +178,34 @@ describe("the toast region", () => {
 describe("an Undo toast", () => {
   afterEach(unmountAll);
 
-  it("lets its time run again when it goes from under the pointer", () => {
+  const drawn = () => {
     const holds: [string, boolean][] = [];
     const card = mount(UndoCard as unknown as Drawn["type"], {
       text: "Rejected Plant Copilot’s proposal",
       onUndo: () => {},
       onHold: (hold: string, on: boolean) => holds.push([hold, on]),
     });
-    elements(card.tree())[0]?.props.onMouseEnter();
+    const on = () => elements(card.tree())[0]?.props;
+    return { holds, on };
+  };
+
+  it("lets its time run again when it goes from under the pointer", () => {
+    const { holds, on } = drawn();
+    on()?.onMouseEnter();
     assert.deepEqual(holds, [["hover", true]]);
     unmountAll();
-    assert.deepEqual(holds.slice(1), [
+    // The choice's row holds the same time, so its focus isn't let go here.
+    assert.deepEqual(holds.slice(1), [["hover", false]]);
+  });
+
+  it("lets go of nothing when neither the pointer nor the focus is on it", () => {
+    const { holds, on } = drawn();
+    on()?.onMouseEnter();
+    on()?.onMouseLeave();
+    unmountAll();
+    assert.deepEqual(holds, [
+      ["hover", true],
       ["hover", false],
-      ["focus", false],
     ]);
   });
 });

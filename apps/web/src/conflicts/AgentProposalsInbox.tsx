@@ -386,6 +386,7 @@ export function AgentProposalsInbox({
       notify(undoLine(u.view, result.error));
       closed.current.add(u.id);
       reloadQueue();
+      counts.current();
     }
   };
 

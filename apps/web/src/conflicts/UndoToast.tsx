@@ -40,18 +40,25 @@ export function UndoToast(props: UndoToastProps) {
 
 export function UndoCard({ text, onUndo, onHold }: UndoToastProps) {
   // The card is drawn again when a dialog opens or closes, and the one that
-  // goes away never hears the pointer or the focus leave it.
-  const hold = useRef(onHold);
-  hold.current = onHold;
+  // goes away never hears the pointer or the focus leave it. It lets go only
+  // of what it holds: the choice's row in the list can hold the same time.
+  const tell = useRef(onHold);
+  tell.current = onHold;
+  const held = useRef(new Set<Hold>());
+  const hold: OnHold = (by, on) => {
+    if (on) held.current.add(by);
+    else held.current.delete(by);
+    onHold(by, on);
+  };
   useLayoutEffect(
     () => () => {
-      hold.current("hover", false);
-      hold.current("focus", false);
+      for (const by of held.current) tell.current(by, false);
+      held.current.clear();
     },
     [],
   );
   return (
-    <div className="shell-toast" data-theme="dark" {...holdHandlers(onHold)}>
+    <div className="shell-toast" data-theme="dark" {...holdHandlers(hold)}>
       <Icon id="check-circle" size={16} />
       <span>{text}</span>
       <button type="button" className="shell-toast-action" onClick={onUndo}>

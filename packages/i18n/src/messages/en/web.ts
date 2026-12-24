@@ -478,7 +478,7 @@ export const web = {
   "web.agent-proposals-copy.proposalsCopy.undoRefused":
     "{name}: Hum couldn’t undo your choice on {agent}’s proposal. It has changed since, or isn’t here any more.",
   "web.agent-proposals-copy.proposalsCopy.undoTooLate":
-    "{name}: Too late to undo your choice on {agent}’s proposal, so it was kept.",
+    "{name}: It was too late to undo your choice on {agent}’s proposal.",
   "web.agent-proposals-copy.proposalsCopy.undoUnsure":
     "{name}: Hum can’t tell if your choice on {agent}’s proposal was undone. Check the proposal.",
   "web.agent-proposals-copy.proposalsCopy.keepProposal": "Keep proposal",
