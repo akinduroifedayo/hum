@@ -39,7 +39,7 @@ describe("PM screens keep what they said", () => {
     for (const platform of platforms)
       it(`${name} on ${platform}`, () => {
         // The code may stand in the top bar on one phone and under it on the other.
-        const said = heard(show(at, { platform })).filter(
+        const said = heard(show(at, { platform }), platform).filter(
           (line) => !line.startsWith("bar: "),
         );
         const was = moved(today[name] ?? []);

@@ -105,16 +105,25 @@ const labelOf = ({ type, props }: Part) =>
  * What a screen reader hears, in order: a button as `[words]`, dimmed when it
  * can't be pressed, a heading as `# words`, any other words as they are.
  */
-export function heard(drawn: Drawn): string[] {
+export function heard(
+  drawn: Drawn,
+  platform: "ios" | "android" = "ios",
+): string[] {
   const whole = drawn.parts.filter(
     (p) =>
       labelOf(p) !== undefined &&
       (p.type === "Press" || p.props.accessible || p.type === "HumText"),
   );
-  const folded = drawn.parts.filter((p) => styleOf(p).display === "none");
+  const silent = drawn.parts.filter(
+    (p) =>
+      styleOf(p).display === "none" ||
+      (platform === "ios"
+        ? p.props.accessibilityElementsHidden === true
+        : p.props.importantForAccessibility === "no-hide-descendants"),
+  );
   return drawn.parts.flatMap((part) => {
     if (typeof part.type === "function") return [];
-    if (folded.some((f) => holds(f.path, part.path))) return [];
+    if (silent.some((s) => holds(s.path, part.path))) return [];
     if (whole.some((w) => holds(w.path, part.path))) return [];
     const label = labelOf(part);
     if (part.type === "Press")

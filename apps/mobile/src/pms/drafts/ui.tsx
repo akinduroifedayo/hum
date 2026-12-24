@@ -12,22 +12,11 @@ import { Panel, StatusLine } from "../../work-orders/blocks";
 // The parts of Hum's draft review (#525): the AI mark, a value and its
 // field, a row's buttons and its source link.
 
-/** `AI` or `AI · 10`: spoken as part of the field's name, never alone. */
+/** `AI` or `AI · 10`. Spoken: a value to confirm has no other word for it. */
 export function AiMark({ label }: { label: string }) {
   const { colors } = useShell();
   return (
-    <View
-      accessible={false}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    >
-      <StatusLine
-        size="row"
-        icon="sparkles"
-        label={label}
-        color={colors.focus}
-      />
-    </View>
+    <StatusLine size="row" icon="sparkles" label={label} color={colors.focus} />
   );
 }
 

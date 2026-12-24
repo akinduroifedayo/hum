@@ -930,6 +930,7 @@ function PmRow({
   entry: PmEntry | undefined;
   onPress: () => void;
 }) {
+  const { colors, type } = useShell();
   const sync = entry?.node.sync ?? "synced";
   const interval = intervalText(view.pm);
   const due = entry ? dueLine(entry.due) : null;
@@ -945,7 +946,12 @@ function PmRow({
       title={view.pm.title}
       quiet={view.state === "ended"}
       figure={due?.lead ?? (dated && next ? next : undefined)}
-      under={[view.pm.code, interval].filter(Boolean).join(" · ")}
+      under={
+        // The interval is a number with its unit: it wraps, never cut.
+        <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+          {[view.pm.code, interval].filter(Boolean).join(" · ")}
+        </HumText>
+      }
       state={<RowPill pill={state} />}
       label={[
         view.pm.title,

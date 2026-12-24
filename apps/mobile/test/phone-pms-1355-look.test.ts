@@ -226,8 +226,11 @@ describe("a PM's page", () => {
     (row.props.onPress as () => void)();
     assert.deepEqual(opened, [ORDER]);
   });
-  it("doesn't say late on a paused PM, or before the server has said so", () => {
-    for (const drawn of [late("pausedOpen")(at), shows.pageOpen(at)])
+  it("doesn't say late on a paused PM, before the server has said so, or for another work order", () => {
+    const other = page(entries.open, {
+      detail: { ...lateDetail, open: { ...lateDetail.open, id: "other" } },
+    });
+    for (const drawn of [late("pausedOpen")(at), shows.pageOpen(at), other(at)])
       assert.ok(!texts(drawn).some((p) => saidBy(p).startsWith("Late")));
   });
 });
@@ -279,6 +282,17 @@ describe("the PM list", () => {
         const drawn = show(at, look);
         iconBeside(drawn, state);
         assert.deepEqual(plates(drawn, words(drawn, state), look.scheme), []);
+      }
+  });
+
+  it("wraps a PM's interval, and never cuts it", () => {
+    for (const look of plain)
+      for (const show of [shows.rowDated, shows.rowBoth, shows.rowPaused]) {
+        const line = texts(show(at, look)).find((p) =>
+          saidBy(p).startsWith("PM-0042 · Every "),
+        );
+        assert.ok(line, "the code and interval stand in one line of words");
+        assert.equal(line.props.lines, undefined);
       }
   });
 
@@ -337,6 +351,13 @@ describe("the PM list", () => {
 });
 
 describe("a PM draft", () => {
+  it("says AI before a value that is still Hum's, on both phones", () => {
+    for (const platform of platforms) {
+      const said = heard(shows.draftAi(at, { platform }), platform);
+      assert.deepEqual(said.slice(0, 3), ["Interval", "AI", "Every 90 days"]);
+    }
+  });
+
   it("marks an AI value with the icon and a word, with no plate", () => {
     for (const look of plain) {
       const drawn = shows.draftAi(at, look);

@@ -640,10 +640,14 @@ describe("PM list row", () => {
     );
   const listed = (drawn: Drawn) => named(drawn, "ListRow")[0] ?? {};
   const label = (drawn: Drawn) => String(listed(drawn).label);
+  const under = (drawn: Drawn) =>
+    words(
+      (listed(drawn).under as { props: { children: unknown } }).props.children,
+    );
 
   it("reads a meter-only PM's interval, due reading and lead", () => {
     const drawn = draw(entryOf(synced(noTime)));
-    assert.equal(listed(drawn).under, "PM-0042 · Every 500 hr");
+    assert.equal(under(drawn), "PM-0042 · Every 500 hr");
     assert.equal(listed(drawn).figure, "Due 14,520 hr");
     assert.match(label(drawn), /Every 500 hr/);
     assert.match(label(drawn), /14,520 hr/);
@@ -665,7 +669,7 @@ describe("PM list row", () => {
   it("reads a time-only PM as on main", () => {
     const entry = entryOf(timeOnly());
     const drawn = draw(entry);
-    assert.equal(listed(drawn).under, "PM-0042 · Every 90 days");
+    assert.equal(under(drawn), "PM-0042 · Every 90 days");
     assert.equal(listed(drawn).figure, model.nextText(entry.view.next));
   });
 });

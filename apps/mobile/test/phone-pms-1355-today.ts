@@ -201,7 +201,7 @@ export const today: Record<string, string[]> = {
   draftAi: [
     "Interval",
     "AI",
-    "[Interval, AI suggestion, not confirmed, Every 90 days]",
+    "Every 90 days",
     "[Page 42 · Maintenance schedule]",
     "Suggested because the manual says so.",
     "[Confirm Interval]",

@@ -418,7 +418,7 @@ const draftRow =
         source: { text: "Page 42 · Maintenance schedule", page: 42 },
         note: null,
         hint: "Set it yourself",
-        editable: true,
+        editable: false,
         decidedBy: null,
         actions: ["confirm", "edit", "clear"],
         ...over,
@@ -647,9 +647,14 @@ export const shows = {
     shown: null,
     drafted: null,
     source: null,
+    editable: true,
     actions: ["edit"],
   }),
-  draftConfirmed: draftRow({ state: "confirmed", actions: ["edit", "undo"] }),
+  draftConfirmed: draftRow({
+    state: "confirmed",
+    editable: true,
+    actions: ["edit", "undo"],
+  }),
   checklist: (at: Draw, look = {}) =>
     at("PmPages.tsx", "ChecklistRows", look)({ steps }),
 };
