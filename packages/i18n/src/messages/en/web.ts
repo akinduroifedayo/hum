@@ -4279,7 +4279,6 @@ export const web = {
   "web.triage-copy.triageCopy.search": "Find a request",
   "web.triage-copy.triageCopy.searchLabel": "Find a request by place or words",
   "web.triage-copy.triageCopy.waiting": "{n} waiting",
-  "web.triage-copy.triageCopy.oldestFirst": "Oldest first",
   "web.triage-copy.triageCopy.footer": "Oldest first · {n} waiting",
   "web.triage-copy.triageCopy.suggestedFooter":
     "By urgency, then oldest · {n} waiting",
@@ -4303,7 +4302,6 @@ export const web = {
   "web.triage-copy.triageCopy.emptyTitle": "No requests waiting",
   "web.triage-copy.triageCopy.emptyBody":
     "New ones show up here within seconds of being sent.",
-  "web.triage-copy.triageCopy.decidedToday": "Decided today {n}",
   "web.triage-copy.triageCopy.decidedLine":
     "Approved {a} · Merged {m} · Rejected {r}",
   "web.triage-copy.triageCopy.noMatches": "No waiting requests match “{q}”.",
@@ -4323,8 +4321,6 @@ export const web = {
   "web.triage-copy.triageCopy.states.rejected": "Rejected",
   "web.triage-copy.triageCopy.waitingSince":
     "Waiting for triage · sent {at}, {ago}",
-  "web.triage-copy.triageCopy.fromLabel": "From the QR label, no account",
-  "web.triage-copy.triageCopy.signedIn": "Signed in",
   "web.triage-copy.triageCopy.requesterSees":
     "The requester sees the request’s state, and the work order’s status, on their link. Nothing is sent to them.",
   "web.triage-copy.triageCopy.photo": "Photo {n}",
@@ -4333,7 +4329,6 @@ export const web = {
   "web.triage-copy.triageCopy.approve": "Approve into work order",
   "web.triage-copy.triageCopy.merge": "Merge…",
   "web.triage-copy.triageCopy.reject": "Reject…",
-  "web.triage-copy.triageCopy.keyHint": "Key {key}",
   "web.triage-copy.triageCopy.cancel": "Cancel",
   "web.triage-copy.triageCopy.approveTitle": "Approve into a work order",
   "web.triage-copy.triageCopy.title": "Title",
@@ -4391,6 +4386,7 @@ export const web = {
   "web.triage-copy.triageCopy.decidedWhat.rejected": "rejected this request",
   "web.triage-copy.triageCopy.decidedNote":
     "First decision to reach Hum stands. Nothing you started was saved.",
+  "web.triage-copy.triageCopy.youTyped": "What you typed",
   "web.triage-copy.triageCopy.nextRequest": "Next request",
   "web.triage-copy.triageCopy.noConnection":
     "No connection. Your reason stays in the box; decide when Hum is back. Nothing is saved or sent from this browser.",
@@ -6189,9 +6185,8 @@ export const web = {
     "From the QR label on {place} · no account",
   "web.requestView.fromLabelSignedIn":
     "From the QR label on {place} · signed in",
-  "web.requestView.approvedLine": "Approved into {code} by {name} · {time}",
-  "web.requestView.mergedLine": "Merged into {code} by {name} · {time}",
-  "web.requestView.rejectedLine": "Rejected by {name} · {time}",
+  "web.requestView.decision": "Decision",
+  "web.requestView.decidedBy": "By {name} · {time}",
   "web.requestView.whereItStands": "Where it stands",
   "web.requestView.nextStep": "Next step",
   "web.requestView.nextStepBody":
@@ -6201,7 +6196,6 @@ export const web = {
   "web.requestView.noOtherOpenWork": "No other open work",
   "web.requestView.whereItWent": "Where it went",
   "web.requestView.workOrder": "Work order",
-  "web.requestView.openOrder": "Open {code}",
   "web.requestView.alsoOpenOn": "Also open on {place}",
   "web.requestView.carryPhotoAndComments": {
     one: "The request’s photo and comments are on it too.",

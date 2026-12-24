@@ -108,17 +108,24 @@ describe("work order and request title facts (#821)", () => {
     );
   });
 
-  it("uses the page title role for Requests until a selected request has the title", () => {
+  it("names the page Requests until a selected request has the title", () => {
     const page = read("requests/TriagePage.tsx");
     assert.match(
       page,
-      /\{showingRequest \? \(\s*<span className="hum-type-title-section">\{words\.requests\}<\/span>\s*\) : \(\s*<h1 className="hum-type-title-page">\{words\.requests\}<\/h1>/,
+      /\{showingRequest \? null : <h1 className="sr-only">\{words\.requests\}<\/h1>\}/,
     );
-    assert.match(page, /:\s*showingRequest \? \(\s*<RequestSheet/);
     assert.match(
       page,
-      /<h1 className="wo-title">\{asset\?\.name \?\? place\}<\/h1>[\s\S]*?<p className="hum-type-meta at-help">\s*\{\[[\s\S]*?words\.waitingSince\(/,
+      /<h2 className="tray-title">\s*<span className="hum-type-title-section">\s*\{words\.requests\}/,
     );
+    assert.match(page, /:\s*showingRequest \? \(\s*<RequestSheet/);
+    // The person's own words are the request's title (Records, Request).
+    assert.match(
+      read("requests/RequestRecord.tsx"),
+      /<h1 className="rq-words" id=\{textId\}>\s*\{request\.description\}\s*<\/h1>/,
+    );
+    assert.match(page, /<RequestRecord\b/);
+    assert.equal(page.match(/<h1\b/g)?.length, 1);
   });
 
   it("keeps the request detail and compact rail keys distinct", () => {

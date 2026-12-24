@@ -13,7 +13,6 @@ import {
   carryOver,
   crewsWith,
   crumbLabel,
-  decidedLine,
   emailOpenState,
   headNote,
   mentionTarget,
@@ -25,6 +24,7 @@ import {
   requestRoute,
   requestViewState,
   sourceLine,
+  stateLine,
   stillFailingLine,
 } from "../src/request-view-model.ts";
 import type { TriageAsset, TriagePlace } from "../src/triage-model.ts";
@@ -160,30 +160,17 @@ describe("the request sheet's lines", () => {
     );
   });
 
-  it("writes who decided and when", () => {
-    const orders = [order({})];
-    const decided = {
-      decided_by_name: "Priya Nair",
-      decided_at: "2026-12-03T13:52:00.000Z",
-      work_order_id: "w1",
-    };
-    assert.equal(
-      decidedLine(request({ state: "approved", ...decided }), orders, ZONE),
-      "Approved into WO-1053 by Priya Nair · 07:52",
-    );
-    assert.equal(
-      decidedLine(request({ state: "merged", ...decided }), orders, ZONE),
-      "Merged into WO-1053 by Priya Nair · 07:52",
-    );
-    assert.equal(
-      decidedLine(
-        request({ state: "rejected", ...decided, work_order_id: null }),
-        orders,
-        ZONE,
-      ),
-      "Rejected by Priya Nair · 07:52",
-    );
-    assert.equal(decidedLine(request(), orders, ZONE), null);
+  it("says how old a request shown offline is, decided or not, and how long one has waited", () => {
+    const now = new Date("2026-12-03T13:46:00.000Z");
+    const at = "2026-12-03T13:44:00.000Z";
+    const line = (
+      state: SiteRequest["state"],
+      staleSince: string | null = null,
+    ) => stateLine(request({ state }), staleSince, now, ZONE);
+    for (const state of ["sent", "approved", "merged", "rejected"] as const)
+      assert.equal(line(state, at), "Last updated 07:44", state);
+    assert.match(line("sent") ?? "", /07:38.*8 min ago/);
+    assert.equal(line("approved"), null);
   });
 
   it("captions photos only when one can open, click or tap", () => {
