@@ -139,6 +139,7 @@ export function SheetScrollView({
     reduceMotion,
     obscured: obscured ?? 0,
     start: props.contentOffset?.y ?? 0,
+    insets: props.automaticallyAdjustKeyboardInsets === true,
   });
   // At half the content can't scroll: the sheet shows its top (G1 States;
   // #824 G1, design ruling 7654506274), however far it was scrolled at full.

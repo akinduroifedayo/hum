@@ -13,6 +13,7 @@ import {
   followKeyboardTop,
   formSheetKeyboardInset,
 } from "../work-orders/close-out-draft-model";
+import { probe } from "./keyboard-probe";
 import { useShell } from "./ui";
 
 /**
@@ -51,7 +52,7 @@ function useKeyboardInset(follows: boolean): number {
     if (!follows) return;
     return followKeyboardTop(Keyboard, (top, event) => {
       // KeyboardAvoidingView's animation, so the bar rides with the keyboard.
-      if (event?.duration) {
+      if (event?.duration && probe.mode !== "noanim") {
         const duration = Math.max(event.duration, 10);
         LayoutAnimation.configureNext({
           duration,

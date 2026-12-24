@@ -3,6 +3,7 @@ import {
   type ComponentRef,
   createContext,
   type RefObject,
+  useEffect,
   useRef,
 } from "react";
 import {
@@ -15,6 +16,7 @@ import {
   type View,
 } from "react-native";
 import { focusedLine, revealOffset } from "../auth/look.ts";
+import { moved, probe, say } from "./keyboard-probe.ts";
 
 type Span = { top: number; bottom: number };
 
@@ -27,7 +29,7 @@ export type ViewRef = ComponentRef<typeof View>;
  * off as focus leaves it.
  */
 export const RevealField = createContext<(field: ViewRef, on: boolean) => void>(
-  () => {},
+  (_field, on) => say("a field on a page where nothing asks", { on }),
 );
 
 /** What a form's scroll view and the fields in it share. */
@@ -77,7 +79,9 @@ export function useFocusReveal({
   reduceMotion,
   obscured,
   start,
+  insets,
 }: {
+  insets: boolean;
   ios: boolean;
   reduceMotion: boolean;
   obscured: number;
@@ -87,16 +91,25 @@ export function useFocusReveal({
   const offset = useRef(start);
   const height = useRef<number | null>(null);
   const holder = useRef<ViewRef | null>(null);
-  const reveal = () => {
+  const covered = useRef(0);
+  const reveal = (why: string) => {
+    // As it is today, nothing asks on a page iOS keeps clear by itself.
+    if (insets && probe.mode !== "again")
+      return say("a field in use, and nothing asks on this page", { why });
     const input = TextInput.State.currentlyFocusedInput();
     const view = scroll.current;
     const content = view?.getInnerViewRef();
-    const shows = height.current === null ? null : height.current - obscured;
+    const shows = height.current === null
+        ? null
+        : height.current - Math.max(obscured, covered.current);
     if (!input || !view || !content || shows === null) return;
     if (!ios && !Keyboard.isVisible()) return;
     const go = (field: Span, group: Span) =>
       content.measure((_x, _y, _w, tall) => {
-        const end = Math.max(tall - (height.current ?? 0), 0);
+        const end = Math.max(
+          tall - (height.current ?? 0) + covered.current,
+          0,
+        );
         const at = Math.min(offset.current, end);
         const y = revealOffset({
           offset: at,
@@ -104,6 +117,16 @@ export function useFocusReveal({
           group,
           field,
           margin: spacing.lg,
+        });
+        say("ask", {
+          why,
+          to: Math.round((y ?? at) * 10) / 10,
+          stands: Math.round(offset.current * 10) / 10,
+          shows: Math.round(shows * 10) / 10,
+          content: Math.round(tall * 10) / 10,
+          covered: Math.round(covered.current * 10) / 10,
+          field: [Math.round(field.top), Math.round(field.bottom)],
+          group: [Math.round(group.top), Math.round(group.bottom)],
         });
         if (y !== null || ios)
           view.scrollTo({ y: y ?? at, animated: !reduceMotion });
@@ -131,6 +154,25 @@ export function useFocusReveal({
       () => {},
     );
   };
+  const again = useRef(reveal);
+  again.current = reveal;
+  useEffect(() => {
+    const up = Keyboard.addListener("keyboardDidShow", (e) => {
+      if (probe.mode !== "again") return;
+      if (!insets) return again.current("the keyboard is up");
+      scroll.current?.measureInWindow((_x, y, _w, h) => {
+        covered.current = Math.max(y + h - e.endCoordinates.screenY, 0);
+        again.current("the keyboard is up");
+      });
+    });
+    const down = Keyboard.addListener("keyboardWillHide", () => {
+      covered.current = 0;
+    });
+    return () => {
+      up.remove();
+      down.remove();
+    };
+  }, [insets]);
   return {
     scroll,
     onField: (field, on) => {
@@ -138,17 +180,21 @@ export function useFocusReveal({
       if (on) holder.current = field;
       else if (known) holder.current = null;
       // One already in use that says so again has grown.
-      if (on && (known || Keyboard.isVisible())) reveal();
+      if (on && (known || Keyboard.isVisible()))
+        reveal(known ? "the field grew" : "a field, keyboard up");
     },
     onScroll: (event) => {
       offset.current = event.nativeEvent.contentOffset.y;
+      moved(insets ? "page" : "form", event);
     },
     onLayout: (event) => {
       height.current = event.nativeEvent.layout.height;
-      reveal();
+      say("the body is laid out", { shows: height.current });
+      reveal("the body is laid out");
     },
     onFocus: () => {
-      if (Keyboard.isVisible()) reveal();
+      say("a field takes focus", { keyboard: Keyboard.isVisible() });
+      if (Keyboard.isVisible()) reveal("focus, keyboard up");
     },
   };
 }
