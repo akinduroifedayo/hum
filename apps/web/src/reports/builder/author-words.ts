@@ -36,14 +36,43 @@ export function placeName(
     : name;
 }
 
-/** A figure short enough for a scale or a mark. */
-export const shortAmount = (value: number, unit: ReportChartUnit): string => {
-  const amount = value.toLocaleString(undefined, {
-    notation: "compact",
-    maximumFractionDigits: 1,
-  });
+const inWords = (
+  value: number,
+  unit: ReportChartUnit,
+  format: Intl.NumberFormatOptions,
+): string => {
+  const amount = value.toLocaleString(undefined, format);
   return unit === "percent" || unit === "share" ? `${amount}%` : amount;
 };
+
+/** A figure short enough for a scale or a mark. */
+export const shortAmount = (value: number, unit: ReportChartUnit): string =>
+  inWords(value, unit, { notation: "compact", maximumFractionDigits: 1 });
+
+const longest = (words: readonly string[]): number =>
+  Math.max(...words.map(({ length }) => length));
+
+/** A scale's amounts, only as long as it takes to tell them all apart. */
+export function scaleAmounts(
+  values: readonly number[],
+  unit: ReportChartUnit,
+): string[] {
+  const written = (notation: "standard" | "compact", decimals: number) =>
+    values.map((value) =>
+      inWords(value, unit, { notation, maximumFractionDigits: decimals }),
+    );
+  const apart = (words: string[]) =>
+    new Set(words).size === new Set(values).size;
+  const short = written("compact", 1);
+  if (apart(short)) return short;
+  const [least = short] = [
+    written("standard", 6),
+    ...[2, 3, 4, 5, 6].map((decimals) => written("compact", decimals)),
+  ]
+    .filter(apart)
+    .toSorted((one, other) => longest(one) - longest(other));
+  return least;
+}
 
 /** The words for a mark: its share when that is what it draws. */
 export function markText(

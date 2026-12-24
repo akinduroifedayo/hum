@@ -563,9 +563,6 @@
   gap: var(--space-md);
   color: var(--text-secondary);
 }
-.req-refusal-meta time {
-  font-family: var(--font-mono);
-}
 .req-refusal-values {
   display: grid;
   gap: var(--space-unit);
@@ -673,7 +670,7 @@
   max-width: 120px;
   font-variant-numeric: tabular-nums;
 }
-@container ai-content (width >= 21rem) {
+@container ai-content (width >= 20rem) {
   .req-limit .auth-field {
     grid-template-columns: minmax(0, 1fr) 96px;
     gap: var(--space-unit) var(--space-lg);
@@ -697,7 +694,6 @@
   align-items: center;
   gap: var(--space-sm);
   color: var(--text-secondary);
-  font-family: var(--font-mono);
   font-size: var(--helper-size);
 }
 .req-code-line {
@@ -762,4 +758,183 @@
   overflow: hidden;
   text-overflow: ellipsis;
   flex-shrink: 1;
+}
+
+@media (width >= 1280px) {
+  /* An open dock leaves less room. The details column gives way first, then
+     the list, so the request keeps its 540px and nothing runs off the window. */
+  .shell:has(.triage-body):not(.is-compact, .is-narrow) {
+    --rail-width: clamp(
+      260px,
+      calc(100vw - var(--dock-width) - 300px - var(--work-sheet-min)),
+      340px
+    );
+    --tray-width: min(
+      300px,
+      calc(100vw - var(--dock-width) - 260px - var(--work-sheet-min))
+    );
+  }
+}
+@media (width >= 1296px) {
+  .shell:has(.triage-body):not(.is-compact, .is-narrow):not(
+    :has(.dock-toggle[aria-expanded="true"])
+  ) {
+    --tray-width: 340px;
+  }
+}
+@media (width >= 1440px) {
+  .shell:has(.triage-body):not(.is-compact, .is-narrow):not(
+    :has(.dock-toggle[aria-expanded="true"])
+  ) {
+    --tray-width: 376px;
+  }
+}
+@media (width >= 1490px) {
+  .shell:has(.triage-body):not(.is-compact, .is-narrow) {
+    --tray-width: 376px;
+  }
+}
+.triage-tray .triage-group {
+  align-items: center;
+  box-sizing: border-box;
+  gap: var(--space-sm);
+  margin: 0;
+  min-height: 30px;
+  padding: 0 var(--space-unit);
+  white-space: nowrap;
+}
+.triage-group .row-quantity {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.triage-group-rows {
+  border-top: 1px solid var(--border-hairline);
+  margin-inline: calc(-1 * var(--space-sm));
+}
+.triage-group-rows > li {
+  border-bottom: 1px solid var(--border-hairline);
+}
+.triage-card {
+  align-content: center;
+  border: 0;
+  border-radius: 0;
+  gap: 2px;
+  min-height: 56px;
+  padding: var(--space-sm) var(--space-md);
+}
+.triage-card.is-selected {
+  background: var(--signal-focus-bg);
+}
+.triage-card:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+.triage-card .triage-card-place {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.triage-card.is-selected .triage-card-place {
+  font-weight: 600;
+}
+.triage-card .wo-card-title {
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  display: -webkit-box;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.triage-ai {
+  border-radius: 0;
+  box-shadow: none;
+  color: var(--link-fg);
+  font-size: var(--type-meta-size);
+  font-weight: 500;
+  gap: var(--space-unit);
+  line-height: 18px;
+  min-height: 18px;
+  padding: 0;
+  white-space: normal;
+}
+.triage-ai svg {
+  flex: none;
+}
+.triage-card .wo-card-meta {
+  color: var(--text-secondary);
+  line-height: 18px;
+}
+.triage-card .wo-card-meta > .shell-icon {
+  display: inline-block;
+  margin-inline-end: var(--space-unit);
+  vertical-align: -2px;
+}
+.triage-request > .triage-panel {
+  margin-top: 0;
+}
+/* Inside a panel a message is its words, not a second box. */
+.triage-panel :is(.wo-note, .triage-duplicate-copy) {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+@media (width >= 768px) {
+  .triage-bar {
+    display: flex;
+    padding: var(--space-md) var(--space-2xl);
+  }
+  .triage-bar .hum-btn {
+    flex: none;
+    height: var(--height-btn-primary);
+    min-height: 0;
+    width: auto;
+  }
+}
+@media (width >= 768px) and (pointer: coarse) {
+  .triage-bar .hum-btn {
+    height: 44px;
+  }
+}
+.rv-refused .req-guard {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.wo-sheet:has(> .triage-body),
+.wo-sheet:has(> .triage-body) .sheet-head,
+.wo-sheet:has(> .triage-body) .state-long-wait {
+  background: var(--bg-ground);
+}
+.is-compact .wo-sheet:has(> .triage-body) ~ .shell-rail {
+  background: var(--bg-sheet);
+}
+.triage-request > :is(.wo-plan, .triage-panel),
+.triage-body > .wo-rail-inner {
+  background: var(--bg-sheet);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet);
+}
+.triage-request > :is(.wo-plan, .triage-panel) {
+  padding: var(--space-lg);
+}
+/* One column: the request's panel is as wide as the details panel under it. */
+.is-compact .wo-page.triage-request {
+  max-width: none;
+}
+.triage-body > .wo-rail-inner > *,
+.triage-body > .wo-rail-inner > .rail-body {
+  padding-inline: var(--space-lg);
+}
+/* A count, a time or a reading is Geist with level digits. Codes stay mono. */
+.req-timeline time,
+.req-refusal-meta time,
+.req-code-counts,
+.triage-tray :is(.wo-mono, .wo-queue-foot) {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  word-spacing: normal;
 }

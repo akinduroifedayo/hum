@@ -492,24 +492,11 @@
 .shell :is(th, .hum-type-meta) {
   font-variant-numeric: tabular-nums;
 }
-.shell .settings-item.is-current {
-  background: var(--tab-current-bg);
-  color: var(--tab-current-fg);
-  border-color: transparent;
-}
-.shell .person-row[aria-current="true"] {
-  border-color: transparent;
-  background: var(--signal-focus-bg);
-  color: var(--tab-current-fg);
-}
 .shell .settings-item .shell-icon {
   flex: none;
 }
 .shell .settings-head {
   padding-block: 20px 12px;
-}
-.shell .settings-head h2 {
-  font-size: 18px;
 }
 .shell .settings-group {
   font-weight: 600;
@@ -524,13 +511,10 @@
   background: var(--btn-primary-bg);
   color: var(--btn-primary-fg);
 }
-.shell .ai-settings-grid .ai-group {
-  font-family: var(--font-sans);
-  font-size: 12px;
-  letter-spacing: 0.035em;
-}
-.shell .ai-settings-grid .ai-row {
-  padding-block: 13px;
+@media (width < 768px) {
+  .shell .ai-settings-grid .ai-row {
+    padding-block: 13px;
+  }
 }
 @media (hover: hover) and (pointer: fine) {
   .shell :is(.ai-switch-row, .ai-section-link):hover {
@@ -691,14 +675,6 @@
   font-weight: 650;
   color: var(--text-secondary);
 }
-.settings-nav .settings-item {
-  font-size: 14px;
-  font-weight: 510;
-}
-.settings-nav .settings-item.is-current {
-  background: var(--register-tint);
-  color: var(--register-key);
-}
 .pri-table .pri-select {
   font-weight: 560;
   border-color: var(--border-control);
@@ -713,10 +689,6 @@
 .pri-table .pri-select option {
   background: var(--bg-sheet);
   color: var(--text-primary);
-}
-.pri-table .pri-cell:focus-within,
-.pri-table tbody tr:focus-within th {
-  background: var(--register-tint);
 }
 
 /* The tools lie over the row's own button, so a press that just misses one of
@@ -969,15 +941,6 @@ hr.list-divider {
   max-width: 65ch;
   line-height: 1.5;
 }
-.shell .ai-section h2,
-.shell .ai-settings-grid h2,
-.shell .sites-body .hum-type-title-section {
-  line-height: 1.3;
-  font-size: 17px;
-}
-.shell .sites-body .hum-type-title-section {
-  letter-spacing: -0.02em;
-}
 .shell .sch-cell.is-on {
   box-shadow: none;
   background: var(--register-tint);
@@ -992,8 +955,10 @@ hr.list-divider {
   font-weight: 650;
   font-size: 15px;
 }
-.shell .sch-row {
-  padding-block: 18px;
+@media (width < 768px) {
+  .shell .sch-row {
+    padding-block: 18px;
+  }
 }
 .shell .audit-row td {
   line-height: 1.4;

@@ -24,21 +24,20 @@ import {
   withRole,
 } from "@hum/session";
 import ts from "typescript";
+import { dragHome, edgeScroll } from "../src/home/home-drag.ts";
 import {
   createHomeEditor,
   type HomeEditorApi,
 } from "../src/home/home-editor.ts";
 import {
-  ageBar,
   agedBacklog,
-  barAfterKey,
+  ageRows,
   dropOnHome,
   homeDuties,
-  homeLift,
   homeSections,
+  listedBacklog,
   type OwnJob,
   ownJobOf,
-  pmTiles,
   splitBacklog,
 } from "../src/home/home-model.ts";
 import { codeOf } from "../src/work-orders-model.ts";
@@ -81,7 +80,10 @@ registerHooks({
 
 const { createElement } = createRequire(import.meta.url)("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { BacklogAges, PmFigure } = await import("../src/home/HomeBacklog.tsx");
+const { default: PmColumns } = await import("../src/home/PmColumns.tsx");
+const { AgeRows, BacklogAges, PmFigure } = await import(
+  "../src/home/HomeBacklog.tsx"
+);
 const { HomeDutyGroups } = await import("../src/home/HomeParts.tsx");
 const { CrewSections } = await import("../src/home/HomeWork.tsx");
 const { ReportViews } = await import("../src/reports/ReportViews.tsx");
@@ -458,21 +460,70 @@ describe("backlog ages", () => {
     );
   });
 
-  it("scales each bar to the oldest job and keeps a new one visible", () => {
-    assert.deepEqual(
-      [100, 50, 1, 0].map((days) => ageBar(days, 100)),
-      [1, 0.5, 0.08, 0.08],
-    );
-    assert.equal(ageBar(0, 0), 0.08);
+  /** One job at each day, so every edge between two ages is covered. */
+  const edges = () => {
+    const days = [0, 7, 8, 14, 15, 30, 31, 400];
+    return days.map((each, at) => ({
+      order: order(String(each), at % 2 === 0 ? 1 : 3),
+      days: each,
+    }));
+  };
+
+  it("sorts each age into one of four rows, and keeps an empty one", () => {
+    const listed = (days: number[]) =>
+      ageRows(
+        edges().filter((job) => days.includes(job.days)),
+        "all",
+      ).map(({ age, jobs }) => [age.id, jobs.map((job) => job.days)]);
+    assert.deepEqual(listed([0, 7, 8, 14, 15, 30, 31, 400]), [
+      ["week", [0, 7]],
+      ["fortnight", [8, 14]],
+      ["month", [15, 30]],
+      ["older", [31, 400]],
+    ]);
+    assert.deepEqual(listed([400]), [
+      ["week", []],
+      ["fortnight", []],
+      ["month", []],
+      ["older", [400]],
+    ]);
   });
 
-  it("moves between bars with the keyboard and stops at each end", () => {
-    assert.equal(barAfterKey("ArrowRight", 1, 3), 2);
-    assert.equal(barAfterKey("ArrowRight", 2, 3), 2);
-    assert.equal(barAfterKey("ArrowLeft", 0, 3), 0);
-    assert.equal(barAfterKey("Home", 2, 3), 0);
-    assert.equal(barAfterKey("End", 0, 3), 2);
-    assert.equal(barAfterKey("Enter", 0, 3), null);
+  it("draws every bar to one scale, which a split keeps", () => {
+    const jobs = [
+      { order: order("a", 1), days: 1 },
+      { order: order("b", 2), days: 2 },
+      { order: order("c", 3), days: 3 },
+      { order: order("d", 4), days: 4 },
+      { order: order("e", 1), days: 40 },
+    ];
+    const shares = (split: "all" | "high" | "other") =>
+      ageRows(jobs, split).map((row) => [row.highShare, row.otherShare]);
+    const none = [0, 0];
+    assert.deepEqual(shares("all"), [[0.5, 0.5], none, none, [0.25, 0]]);
+    assert.deepEqual(shares("high"), [[0.5, 0], none, none, [0.25, 0]]);
+    assert.deepEqual(shares("other"), [[0, 0.5], none, none, none]);
+    assert.deepEqual(
+      ageRows([], "all").map((row) => [row.highShare, row.otherShare]),
+      [none, none, none, none],
+    );
+  });
+
+  it("lists exactly the work orders each count stands for", () => {
+    const all = { aged: edges(), unknown: [order("lost", 2)] };
+    const counts = { all: 9, high: 5, other: 4 };
+    for (const split of ["all", "high", "other"] as const) {
+      const rows = ageRows(all.aged, split);
+      for (const { age, jobs } of rows)
+        assert.deepEqual(listedBacklog(all, split, age.id), jobs);
+      const everyJob = listedBacklog(all, split, null);
+      assert.equal(everyJob.length, counts[split]);
+      // The four rows and the unknown ages add up to the whole list.
+      const counted = rows.reduce((sum, { jobs }) => sum + jobs.length, 0);
+      const undated = everyJob.filter(({ days }) => days === null).length;
+      assert.equal(counted + undated, counts[split]);
+      assert.equal(undated, split === "other" ? 0 : 1);
+    }
   });
 
   it("splits priorities 1 and 2 from the rest", () => {
@@ -513,50 +564,88 @@ describe("backlog ages", () => {
     );
   };
 
-  it("draws one named bar for each job, oldest first, with one Tab stop", () => {
+  /** Each age row's name, count, and whether it is the chosen one. */
+  const ages = (html: string) => {
+    const [list = ""] = /<ul class="home-ages"[\s\S]*?<\/ul>/.exec(html) ?? [];
+    return [...list.matchAll(/<button([^>]*)>([\s\S]*?)<\/button>/g)].map(
+      ([, attributes = "", body = ""]) => [
+        /home-age-name">([^<]*)/.exec(body)?.[1],
+        /<strong>([^<]*)/.exec(body)?.[1],
+        attributes.includes("aria-current"),
+      ],
+    );
+  };
+
+  it("gives each age a button with its exact count, and lists the oldest first", () => {
     const html = draw([
       began("1", "2026-12-20T15:00:00.000Z"),
       began("2", "2026-08-01T15:00:00.000Z"),
     ]);
-    const bars = /<fieldset class="home-bars"[\s\S]*?<\/fieldset>/.exec(html);
-    const [drawn = ""] = bars ?? [];
-    assert.deepEqual(
-      [...drawn.matchAll(/<button[^>]*aria-label="([^"]*)"/g)].map(
-        ([, name]) => name,
-      ),
-      [
-        "WO-2, Job 2, priority 3, open 142 days",
-        "WO-1, Job 1, priority 1, open 1 day",
-      ],
-    );
-    assert.equal(drawn.match(/tabindex="0"/gi)?.length, 1);
-    assert.equal(drawn.match(/data-high/g)?.length, 1);
-    assert.match(html, /142 days open[\s\S]*1 day open/);
+    assert.deepEqual(ages(html), [
+      ["Up to 7 days", "1", false],
+      ["8 to 14 days", "0", false],
+      ["15 to 30 days", "0", false],
+      ["Over 30 days", "1", false],
+    ]);
+    assert.match(html, /All 2[\s\S]*High 1[\s\S]*Other 1/);
+    assert.match(html, /Priority 1 and 2[\s\S]*Priority 3 and 4/);
+    assert.match(html, /<h3>Oldest work orders<\/h3>[\s\S]*Job 2[\s\S]*Job 1/);
   });
 
-  it("names a bar for a job still waiting for its code", () => {
+  it("opens an age from its row, and closes it on a second press", () => {
+    const pressed: unknown[] = [];
+    const press = (chosen: "older" | null) => {
+      const list = AgeRows({
+        rows: ageRows(edges(), "all"),
+        chosen,
+        onChoose: (age) => pressed.push(age),
+      }) as unknown as {
+        props: {
+          children: {
+            props: { children: { props: Record<string, unknown> } };
+          }[];
+        };
+      };
+      const buttons = list.props.children.map((row) => row.props.children);
+      for (const { props } of buttons) (props.onClick as () => void)();
+      return buttons.map(({ props }) => props["aria-current"]);
+    };
+    assert.deepEqual(press(null), [undefined, undefined, undefined, undefined]);
+    assert.deepEqual(press("older"), [undefined, undefined, undefined, "true"]);
+    assert.deepEqual(pressed, [
+      "week",
+      "fortnight",
+      "month",
+      "older",
+      "week",
+      "fortnight",
+      "month",
+      null,
+    ]);
+  });
+
+  it("names a listed job still waiting for its code", () => {
     const html = draw(
       [began("1", "2026-12-20T15:00:00.000Z")],
       [{ ...order("1", 1), code: null }],
     );
-    const [, name = ""] = /<button[^>]*aria-label="([^"]*)"/.exec(html) ?? [];
-    assert.equal(
-      name,
-      `${codeOf({ code: null })}, Job 1, priority 1, open 1 day`,
-    );
-    assert.doesNotMatch(name, /null|undefined/);
+    assert.ok(html.includes(codeOf({ code: null })));
+    assert.doesNotMatch(html, /null|undefined/);
   });
 
-  it("draws no bar for a job whose age isn't known", () => {
+  it("counts a job whose age isn't known in no row, and says so", () => {
     const html = draw([began("1", "2026-12-20T15:00:00.000Z")]);
-    assert.doesNotMatch(html, /WO-2, Job 2, priority 3, open/);
+    assert.deepEqual(
+      ages(html).map(([, count]) => count),
+      ["1", "0", "0", "0"],
+    );
     assert.match(html, /1 work order has no known age/);
   });
 
   it("guesses no age while work orders are unread", () => {
     const html = draw(null);
     assert.match(html, /Ages show once work orders load\./);
-    assert.doesNotMatch(html, /home-bars/);
+    assert.deepEqual(ages(html), []);
     assert.match(html, /Job 1/);
   });
 
@@ -631,7 +720,7 @@ describe("the PM compliance target on Home", () => {
   it("says No target set with or without PMs due, and keeps the counts", () => {
     const shown = drawPm({});
     assert.match(shown, /75%[\s\S]*No target set/);
-    assert.match(shown, /9 on time[\s\S]*3 not on time/);
+    assert.match(shown, /75%[\s\S]*9 of 12 on time[\s\S]*No target set/);
     const empty = drawPm(nothingDue);
     assert.match(empty, /No PMs were due\.[\s\S]*No target set/);
     for (const html of [shown, empty]) {
@@ -666,6 +755,104 @@ describe("the PM compliance target on Home", () => {
   });
 });
 
+describe("the PM compliance periods on Home", () => {
+  /** One-day periods from 1 July, each `[on time, due]`. */
+  const days = (...counts: [number, number][]) =>
+    counts.map(([on_time, due], at) => {
+      const day = `2026-07-${String(at + 1).padStart(2, "0")}`;
+      return { from: day, to: day, on_time, due };
+    });
+  const draw = (periods: object[] | undefined, today = "2026-07-20") =>
+    renderToStaticMarkup(
+      createElement(PmFigure, {
+        answer: {
+          range: { today },
+          periods,
+          site: {
+            due: 21,
+            left_out: 0,
+            rate: 86,
+            counts: { on_time: 18 },
+            target: 90,
+            state: "below_target",
+          },
+        },
+      }),
+    );
+  const list = (html: string) =>
+    [...html.slice(html.indexOf("<tbody>")).matchAll(/<tr>(.*?)<\/tr>/g)].map(
+      ([, row = ""]) =>
+        [...row.matchAll(/<t[hd]\b[^>]*>(.*?)<\/t[hd]>/g)].map(
+          ([, cell]) => cell,
+        ),
+    );
+  /** The columns, or the room kept for them while their file loads. */
+  const drawn = (html: string) => /min-height:160px|"pmc-plot"/.test(html);
+  const six = days([4, 5], [3, 3], [0, 0], [2, 4], [1, 2], [6, 7]);
+
+  it("goes from the rate to the count, the target, the columns and the list", () => {
+    const html = draw(six);
+    assert.match(
+      html,
+      /86%[\s\S]*18 of 21 on time[\s\S]*Below the site target of 90%[\s\S]*(min-height:160px|"pmc-plot")[\s\S]*<table/,
+    );
+    assert.doesNotMatch(html, /Each tile|home-tiles/);
+  });
+
+  it("lists every drawn period's exact figures, newest first", () => {
+    assert.deepEqual(list(draw(six)), [
+      ["6 Jul", "6 of 7", "86%"],
+      ["5 Jul", "1 of 2", "50%"],
+      ["4 Jul", "2 of 4", "50%"],
+      ["3 Jul", "None due"],
+      ["2 Jul", "3 of 3", "100%"],
+      ["1 Jul", "4 of 5", "80%"],
+    ]);
+  });
+
+  it("keeps only the list for four periods with a PM due", () => {
+    const html = draw(days([4, 5], [0, 0], [3, 3], [2, 4], [0, 0], [0, 2]));
+    assert.equal(drawn(html), false);
+    assert.deepEqual(
+      list(html).map(([period]) => period),
+      ["6 Jul", "4 Jul", "3 Jul", "1 Jul"],
+    );
+  });
+
+  it("shows the figures alone when the periods can't be read", () => {
+    for (const periods of [undefined, []]) {
+      const html = draw(periods);
+      assert.match(html, /86%[\s\S]*18 of 21 on time/);
+      assert.equal(drawn(html), false);
+      assert.doesNotMatch(html, /<table/);
+    }
+  });
+
+  it("says so far only on a period that includes today", () => {
+    const today = draw(six, "2026-07-06");
+    assert.equal(list(today)[0]?.[0], "6 Jul so far");
+    assert.doesNotMatch(list(today).slice(1).join(), /so far/);
+    assert.doesNotMatch(draw(six), /so far/);
+    const week = { from: "2026-06-29", to: "2026-07-05", on_time: 1, due: 2 };
+    assert.match(list(draw([week]))[0]?.[0] ?? "", />29 Jun–5 Jul</);
+  });
+
+  it("draws the columns 160px high with Reports' own chart", () => {
+    const html = renderToStaticMarkup(
+      createElement(PmColumns, { periods: six, unfinished: true }),
+    );
+    assert.match(html, /class="pmc-plot" style="--plot-height:160px"/);
+    assert.match(
+      html,
+      /data-series="on_time"[\s\S]*On time[\s\S]*data-series="missed"[\s\S]*Not on time/,
+    );
+    assert.match(
+      html,
+      /<span>1 Jul<\/span><span>4 Jul<\/span><span>6 Jul so far<\/span>/,
+    );
+  });
+});
+
 describe("Reports opened from Home", () => {
   it("keeps all three reports, and offers Home only when it opened them", () => {
     const views = (onHome?: () => void) =>
@@ -683,21 +870,6 @@ describe("Reports opened from Home", () => {
       /Back to Home/,
     );
     assert.doesNotMatch(views(), /Back to Home/);
-  });
-});
-
-describe("PM tiles and the lifted card", () => {
-  it("draws one tile for each PM, then shares that never hide a miss", () => {
-    assert.deepEqual(pmTiles(9, 12), { on: 9, off: 3, each: "pm" });
-    assert.deepEqual(pmTiles(199, 200), { on: 19, off: 1, each: "share" });
-  });
-
-  it("lifts one thing, a running job first", () => {
-    const site = ["approval", "offTarget"] as const;
-    assert.equal(homeLift({ running: true, reviews: 2, site }), "job");
-    assert.equal(homeLift({ running: false, reviews: 2, site }), "review");
-    assert.equal(homeLift({ running: false, reviews: 0, site }), "target");
-    assert.equal(homeLift({ running: false, reviews: 0, site: [] }), null);
   });
 });
 
@@ -727,6 +899,25 @@ describe("dropping a widget", () => {
     );
     assert.equal(dropOnHome(start, "gone", "a"), start);
     assert.equal(dropOnHome(start, "a", "a"), start);
+  });
+
+  it("follows a widget dragged across others, there and back", () => {
+    const start = content("a", "b", "c");
+    const after = (...over: string[]) =>
+      idsOf(dragHome(start, { id: "a", over }));
+    assert.deepEqual(after(), ["a", "b", "c"]);
+    assert.deepEqual(after("b"), ["b", "a", "c"]);
+    assert.deepEqual(after("b", "c"), ["b", "c", "a"]);
+    assert.deepEqual(after("b", "c", "b"), ["a", "b", "c"]);
+  });
+
+  it("scrolls the page only near its edges, and faster closer to them", () => {
+    const sheet = { top: 100, bottom: 900 };
+    const at = (y: number) => edgeScroll(y, sheet, 10);
+    assert.equal(at(500), 0);
+    assert.ok(at(120) < at(150) && at(150) < 0);
+    assert.ok(at(880) > at(850) && at(850) > 0);
+    assert.equal(at(2000), at(900));
   });
 });
 

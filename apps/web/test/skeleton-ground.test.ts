@@ -201,19 +201,6 @@ const homeCard = (name: string, ...proofs: Host["proofs"]) =>
     [HOME_CARD, cssPaint("home/home.css", ".home-card", "bg-sheet"), ...proofs],
     ["bg-sheet"],
   );
-const liftedHomeCard = (name: string, ...proofs: Host["proofs"]) =>
-  own(
-    name,
-    [
-      HOME_CARD,
-      [
-        "home/home.css",
-        /\.home-card\[data-lifted\]\s*\{[^}]*background:\s*var\(--lift-bg\)/,
-      ],
-      ...proofs,
-    ],
-    ["bg-sheet"],
-  );
 const homeGround = (name: string, ...proofs: Host["proofs"]) =>
   own(name, [WASHED_PAINT, HOME_FRAME, ...proofs], ["bg-ground"]);
 
@@ -486,15 +473,11 @@ const hosts: Record<string, Host[]> = {
       "Loading rows shared by Home cards",
       [
         "home/HomeParts.tsx",
-        /return <SkeletonLines label=\{t\("web.home.loading", \{ name \}\)\} \/>/,
+        /<WidgetFailed[\s\S]*?\) : \(\s*<SkeletonLines label=\{t\("web.home.loading", \{ name \}\)\} \/>/,
       ],
       [
         "home/HomePage.tsx",
         /<HomeCard\s+title=\{t\("web.home.backlog.title"\)\}[\s\S]*?<SlotBody/,
-      ],
-      [
-        "home/HomeDuties.tsx",
-        /<HomeCard\s+title=\{name\}\s+count=\{slot\.value\?\.data\.orders\.length\}[\s\S]*?<SlotBody/,
       ],
       ["home/HomeBacklog.tsx", /<HomeCard[\s\S]*?<SlotBody/],
       ["home/HomePins.tsx", /<HomeCard[\s\S]*?<SlotBody/],
@@ -519,11 +502,11 @@ const hosts: Record<string, Host[]> = {
       "home/HomeRequests.tsx",
       /!state\.loaded \? \([\s\S]*?<SkeletonLines/,
     ]),
-    liftedHomeCard(
+    homeCard(
       "Report a problem, loading places or a form",
       [
         "home/HomeRequests.tsx",
-        /<HomeCard\s+title=\{t\("web.home.requests.report"\)\}\s+span="full"\s+lifted[\s\S]*?<PlaceReport[\s\S]*?places\.kind === "loading" \? \(\s*<SkeletonLines/,
+        /<HomeCard\s+title=\{t\("web.home.requests.report"\)\}\s+span="full"\s+actions=[\s\S]*?<PlaceReport[\s\S]*?places\.kind === "loading" \? \(\s*<SkeletonLines/,
       ],
       [
         "home/HomeRequests.tsx",
@@ -547,15 +530,12 @@ const hosts: Record<string, Host[]> = {
         /count=\{today \? orders\.length : undefined\}[\s\S]*?<SkeletonLines/,
       ],
     ),
-    homeCard("Selected shift job detail before loading", [
-      "home/HomeWork.tsx",
-      /detail\.state === "loading" \? \(\s*<SkeletonLines/,
-    ]),
-    liftedHomeCard(
-      "Selected running shift job detail before loading",
+    // The dark card needs a running timer, which a loading detail can't show yet.
+    homeCard(
+      "Selected shift job detail before loading",
       [
         "home/HomeWork.tsx",
-        /lifted=\{selected\.order\.status === "in_progress"\}\s*>\s*<JobDetail/,
+        /lifted=\{\s*selected\.detail\.state === "ready" &&\s*selected\.detail\.time\.myTimer\.running\s*\}\s*>\s*<JobDetail/,
       ],
       [
         "home/HomeWork.tsx",
@@ -609,8 +589,8 @@ const hosts: Record<string, Host[]> = {
   "notifications/NotificationList.tsx": [
     own(
       "Notifications page",
-      [cssPaint("notifications.css", ".notif-page", "bg-sheet")],
-      ["bg-sheet"],
+      [pageGround("notifications.css", ".notif-page")],
+      ["bg-ground", "bg-sheet"],
     ),
     own(
       "Notifications panel (elevated in dark, so the skeleton has an inset sheet)",
@@ -627,8 +607,8 @@ const hosts: Record<string, Host[]> = {
   "notifications/NotificationSettingsPage.tsx": [
     own(
       "Notification settings",
-      [cssPaint("notifications.css", ".notif-page", "bg-sheet")],
-      ["bg-sheet"],
+      [pageGround("notifications.css", ".notif-page")],
+      ["bg-ground", "bg-sheet"],
     ),
   ],
   "people/PeoplePage.tsx": [
@@ -919,10 +899,10 @@ const hosts: Record<string, Host[]> = {
     own(
       "Request view",
       [
-        cssPaint("request-view.css", ".rv-page", "bg-sheet"),
+        pageGround("request-view.css", ".rv-page"),
         ["requests/RequestViewPage.tsx", /<div className="rv-page">/],
       ],
-      ["bg-sheet"],
+      ["bg-ground", "bg-sheet"],
     ),
   ],
   "requests/TriagePage.tsx": [

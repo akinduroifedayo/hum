@@ -23,6 +23,7 @@ import {
   historyOn,
   keyAction,
   mergeTargets,
+  openForm,
   openWorkOn,
   placeLine,
   placeName,
@@ -411,6 +412,17 @@ describe("triage api", () => {
     }) as typeof fetch);
     const failed = await offline.decide(req, { kind: "reject", reason: "x" });
     assert.deepEqual(failed, { ok: false, error: { error: "no_connection" } });
+  });
+
+  it("shows a form only on the waiting request it was opened for", () => {
+    const asked = request();
+    const opened = { form: "merge", request: asked.id } as const;
+    assert.equal(openForm(opened, asked), "merge");
+    assert.equal(openForm(null, asked), null);
+    // A list read again: decided by someone else, gone, or another in its place.
+    assert.equal(openForm(opened, { ...asked, state: "approved" }), null);
+    assert.equal(openForm(opened, null), null);
+    assert.equal(openForm(opened, request()), null);
   });
 
   it("lists the site's requests", async () => {
