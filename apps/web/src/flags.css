@@ -129,17 +129,19 @@
   box-sizing: border-box;
   height: var(--web-row-height);
 }
+/* The person's words are the widest column (#1354). */
 .flg-table th:nth-child(2) {
-  width: 200px;
+  width: 22%;
 }
-.flg-table th:nth-child(3) {
-  width: 120px;
-}
+.flg-table th:nth-child(3),
 .flg-table th:nth-child(4) {
-  width: 128px;
+  width: 108px;
 }
 .flg-table th:last-child {
-  width: 96px;
+  width: 64px;
+}
+.flg-table:not(:has(th:nth-child(5))) th:last-child {
+  width: 104px;
 }
 /* The quiet line's way onwards: its button fills the cell (#822). */
 .flg-next td {
@@ -158,9 +160,13 @@
   background: none;
   color: var(--text-primary);
   font: inherit;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
+  overflow-wrap: anywhere;
   text-align: left;
-  text-overflow: ellipsis;
+  white-space: normal;
   cursor: pointer;
 }
 /* Under the quiet line (#822), which the chips' margin meets at 18px: the
@@ -459,5 +465,52 @@
 @media (min-width: 768px) {
   .flg-table tbody > tr > td {
     padding-block: var(--space-unit);
+  }
+}
+/* A narrow window: the words first, then where, who and when on one line
+   under them. */
+@media (width < 768px) {
+  .flg-table:not(.flg-next),
+  .flg-table:not(.flg-next) tbody {
+    display: block;
+  }
+  .flg-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .flg-table:not(.flg-next) tbody tr {
+    display: grid;
+    grid-template-columns:
+      minmax(0, max-content) minmax(0, max-content) minmax(max-content, 1fr)
+      auto;
+    gap: 2px 10px;
+    padding: 8px;
+    border-bottom: var(--hairline-width) solid var(--border-hairline);
+  }
+  .flg-table:not(.flg-next) tbody td {
+    grid-row: 2;
+    height: auto;
+    padding: 0;
+    border: 0;
+    color: var(--text-secondary);
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .flg-table:not(.flg-next) tbody td:first-child {
+    grid-area: 1 / 1 / auto / 4;
+    contain: inline-size;
+    color: var(--text-primary);
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .flg-table:not(.flg-next) tbody td:last-child {
+    grid-area: 1 / 4;
+    align-self: center;
+  }
+  .flg-table tbody tr.is-selected {
+    background: var(--tree-selected-bg);
   }
 }

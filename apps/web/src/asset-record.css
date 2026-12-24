@@ -296,7 +296,7 @@
   line-height: 18px;
 }
 .asset-page .asset-section-title h2 > .at-count {
-  margin-inline-start: 8px;
+  margin-inline-start: 4px;
 }
 .asset-section-title
   > :is(.hum-btn, .wo-toggle, .meter-actions, .meter-segments),
@@ -1044,7 +1044,7 @@
 .asset-page .cost-tile {
   background: var(--bg-sheet);
 }
-@container (width >= 400px) {
+@container (width >= 320px) {
   .asset-page .cost-readout[data-columns] .cost-tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1282,7 +1282,15 @@
 /* A meter: its readings, and from 1280 its details beside them. */
 .meter-page .wo-record-left {
   container-type: inline-size;
+}
+.meter-page.is-two .wo-record-left {
   padding-block-start: 16px;
+}
+.meter-page:not(.is-two) > .wo-record-body {
+  row-gap: 0;
+}
+.meter-page .asset-record-title {
+  flex-basis: min(220px, 100%);
 }
 .meter-page .wo-record-left[hidden] {
   display: none;
@@ -1418,10 +1426,54 @@
   }
 }
 
+/* A narrow window: a row's words take the whole width, one line after
+   another, and nothing is squeezed beside a date. */
 @media (width < 768px) {
   .asset-record-title h1 {
     font-size: 22px;
     line-height: 28px;
+  }
+  .asset-record-actions {
+    margin-inline-start: 0;
+  }
+  .asset-page .wo-asset-row {
+    grid-template-areas:
+      "title title state"
+      "code facts facts"
+      "time time time";
+  }
+  .asset-page .wo-asset-time {
+    justify-content: flex-start;
+    text-align: start;
+  }
+  .asset-page .parts-fit-row {
+    align-items: stretch;
+    gap: 0;
+  }
+  .asset-page .parts-fit-row-actions {
+    margin-inline-end: 0;
+    padding: 0 var(--record-pad) 12px;
+  }
+  .asset-page .meter-table tbody tr {
+    padding-inline: var(--record-pad);
+  }
+  .asset-page .meter-table tbody td {
+    height: auto;
+    padding-inline-end: 0;
+  }
+  .asset-page .meter-table tbody td:first-child {
+    padding-inline-start: 0;
+  }
+  .asset-page .meter-history-table .meter-log-menu {
+    grid-row: 1 / span 2;
+  }
+}
+@media (width < 480px) {
+  .asset-record-actions:has(> .asset-lead-button) {
+    flex: 1 1 100%;
+  }
+  .asset-lead-button {
+    flex: 1 1 100%;
   }
 }
 @media (pointer: coarse) {
@@ -1429,8 +1481,17 @@
   .asset-page :is(.hum-btn, .wo-toggle, .asset-cost-scope, .cost-chip) {
     min-height: 44px;
   }
+  .asset-page :is(.doc-trail-button, .doc-download) {
+    height: 44px;
+  }
   .asset-facts .asset-inline-action {
     margin-block: -12px;
+  }
+  .asset-record-title > .field-review-mark {
+    margin-block: -8px;
+  }
+  .asset-facts dd:has(> .asset-fact-value > .asset-rail-path) {
+    align-items: center;
   }
   .asset-page .meter-overflow-button {
     width: 44px;

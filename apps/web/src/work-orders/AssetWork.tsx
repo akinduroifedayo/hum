@@ -221,7 +221,8 @@ export function AssetWork({
       <section className="asset-section wo-asset-work">
         <div className="asset-section-title">
           <h2 className="hum-type-title-section">
-            {words.openWork} {work ? work.open.length : ""}
+            {words.openWork}{" "}
+            {work ? <span className="at-count">{work.open.length}</span> : null}
           </h2>
           {children ? (
             <Toggle
@@ -252,7 +253,10 @@ export function AssetWork({
       <section className="asset-section wo-asset-work">
         <div className="asset-section-title">
           <h2 className="hum-type-title-section">
-            {words.workHistory} {work ? work.history.length : ""}
+            {words.workHistory}{" "}
+            {work ? (
+              <span className="at-count">{work.history.length}</span>
+            ) : null}
           </h2>
           {children && !onlyHere ? (
             <p>{words.includesChildren(children)}</p>

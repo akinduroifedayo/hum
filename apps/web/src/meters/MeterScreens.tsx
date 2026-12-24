@@ -264,9 +264,8 @@ export function AssetMeters({ meters, timeZone }: PageProps) {
     <section className="asset-section meter-section">
       <div className="asset-section-title meter-section-head">
         <h2 className="hum-type-title-section">
-          {rows
-            ? t("web.meters.metersCount", { count: rows.length })
-            : t("web.meters.meters")}
+          {t("web.meters.meters")}{" "}
+          {rows ? <span className="at-count">{rows.length}</span> : null}
         </h2>
         <div className="meter-actions">
           {actions.edit && rows?.length ? <AddMeter meters={meters} /> : null}
@@ -895,7 +894,8 @@ function Readings({
       <section className="asset-section meter-section">
         <div className="asset-section-title meter-section-head">
           <h2 className="hum-type-title-section">
-            {t("web.meters.readings", { count: counts.all })}
+            {t("web.meters.readingsTitle")}{" "}
+            <span className="at-count">{counts.all}</span>
           </h2>
           <SegmentedControl
             className="meter-segments"

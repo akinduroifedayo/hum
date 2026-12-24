@@ -5641,7 +5641,6 @@ export const web = {
   "web.notifications.olderFailed": "Couldn’t load older notifications.",
   "web.meters.meter": "Meter",
   "web.meters.meters": "Meters",
-  "web.meters.metersCount": "Meters {count}",
   "web.meters.railCount": "Meters · {count}",
   "web.meters.add": "Add meter",
   "web.meters.edit": "Edit meter",
@@ -5686,7 +5685,7 @@ export const web = {
   "web.meters.chartAverage": "avg {value} a day",
   "web.meters.chartFlagged":
     "Hatched: the flagged reading. Not counted until someone checks it.",
-  "web.meters.readings": "Readings {count}",
+  "web.meters.readingsTitle": "Readings",
   "web.meters.filters": "Reading filters",
   "web.meters.all": "All",
   "web.meters.toCheck": "To check {count}",
