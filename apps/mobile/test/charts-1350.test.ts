@@ -1018,15 +1018,16 @@ describe("a chart an author chose, on the phone", () => {
   it("works its figures out once, however often the page around it changes", () => {
     const pictureOf = mock.fn(reportModel.pictureOf);
     const headlineOf = mock.fn(reportModel.headlineOf);
-    const result = session.reportBacklogResult(
-      session.newReportChart("c1", "backlog_count"),
-      {
-        site_id: "s1",
-        as_of: "2026-12-14T15:00:00.000Z",
-        orders: [],
-        definition: { metric: "Open work orders.", ages: "Since reported." },
-      },
-    );
+    const chart = session.newReportChart("c1", "backlog_count");
+    assert.ok(chart.measure === "backlog_count");
+    const result = session.reportBacklogResult(chart, {
+      state: "available",
+      site_id: "s1",
+      as_of: "2026-12-14T15:00:00.000Z",
+      definition: "Open work orders.",
+      orders: [],
+      limits: { count: null, hours: null },
+    });
     const show = draw(
       "reports/CustomReportChart.tsx",
       "CustomReportChart",
