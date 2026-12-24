@@ -245,6 +245,7 @@ export function PhonePurchaseAllocations({
           action={
             <ActionButton
               label={w.refreshRequests}
+              tone="secondary"
               size="list"
               onPress={() => {
                 setReview(undefined);
@@ -335,6 +336,7 @@ export function PhonePurchaseAllocations({
               ))}
               <ActionButton
                 label={w.addVendor}
+                tone="secondary"
                 icon="plus"
                 size="list"
                 disabled={busy || !online || !source.allocation_remaining}
@@ -465,6 +467,7 @@ function AllocationRow({
       {discard ? (
         <ActionButton
           label={w.discard}
+          tone="secondary"
           size="list"
           disabled={!enabled}
           onPress={discard}

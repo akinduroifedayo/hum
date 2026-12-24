@@ -68,6 +68,7 @@ export function ShortagePurchaseScreen({
             <ActionButton
               size="list"
               label={shortagePurchaseWords.addBin()}
+              tone="secondary"
               disabled={!online}
               onPress={() => place({ part, refresh })}
             />

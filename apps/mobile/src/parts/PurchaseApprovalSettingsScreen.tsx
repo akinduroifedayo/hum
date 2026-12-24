@@ -218,6 +218,7 @@ export function PurchaseApprovalSettingsScreen({
                   <ActionButton
                     size="list"
                     label={note.action}
+                    tone="secondary"
                     disabled={!online || busy}
                     onPress={() => retry(attempt + 1)}
                   />

@@ -494,6 +494,7 @@ export function PurchaseDraftScreen({
               <ActionButton
                 size="list"
                 label={problem === "unknown" ? receivingCopy.refresh : w.retry}
+                tone="secondary"
                 disabled={busy || (problem === "unknown" && offline)}
                 onPress={() => {
                   if (problem === "unknown") return void check();
@@ -544,6 +545,7 @@ export function PurchaseDraftScreen({
               <ActionButton
                 size="list"
                 label={shortagePurchaseWords.refreshBins()}
+                tone="secondary"
                 disabled={offline || busy}
                 onPress={() => retry((n) => n + 1)}
               />
@@ -569,6 +571,7 @@ export function PurchaseDraftScreen({
         <ActionButton
           size="list"
           label={replenishmentWords.matchingRequest()}
+          tone="secondary"
           disabled={offline}
           onPress={() => onOpenRequest(matchingRequest)}
         />
@@ -703,6 +706,7 @@ export function PurchaseDraftScreen({
           <ActionButton
             size="list"
             label={w.job}
+            tone="secondary"
             expanded={showJobs}
             disabled={busy}
             onPress={() => setShowJobs(!showJobs)}

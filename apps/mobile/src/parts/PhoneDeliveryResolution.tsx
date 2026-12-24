@@ -232,6 +232,7 @@ export function PhoneDeliveryResolution({
           <ActionButton
             size="list"
             label={receivingCopy.refresh}
+            tone="secondary"
             disabled={busy || !online}
             onPress={() => void run(checkOutcome)}
           />

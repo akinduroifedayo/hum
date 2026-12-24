@@ -409,7 +409,10 @@ const splitReceiving = (more: Record<string, unknown> = {}) =>
     instead: null,
     ...more,
   });
-const resolution = (more: object = {}, props: Record<string, unknown> = {}) =>
+export const resolution = (
+  more: object = {},
+  props: Record<string, unknown> = {},
+) =>
   screen("PhoneDeliveryResolution.tsx", "PhoneDeliveryResolution", {
     api: {
       previewHeldAmendment: () =>
@@ -432,7 +435,7 @@ const resolution = (more: object = {}, props: Record<string, unknown> = {}) =>
 const sources = (more: object = {}) => [
   request({ status: "approved", allocation_remaining: 12, ...more }),
 ];
-const allocations = (props: Record<string, unknown> = {}) =>
+export const allocations = (props: Record<string, unknown> = {}) =>
   screen("PhonePurchaseAllocations.tsx", "PhonePurchaseAllocations", {
     api: {},
     catalogue: catalogue(),
@@ -466,7 +469,7 @@ const w = session.purchaseCopy;
 const received = session.receivingCopy;
 const returns = session.purchaseExceptionCopy;
 
-const decisions = { available_actions: ["approve", "reject"] };
+export const decisions = { available_actions: ["approve", "reject"] };
 const history = (more: object) =>
   receiving({ history: [{ ...receipt, ...more }] });
 const amendment = (more: object = {}) => ({
