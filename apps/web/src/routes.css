@@ -20,8 +20,7 @@
   overflow-wrap: anywhere;
 }
 .route-stop-name,
-.route-name-line,
-.route-title-line {
+.route-name-line {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -153,26 +152,12 @@ p.route-none {
   color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
-.route-readout-value,
-.route-readout .route-outcome-title {
-  margin: 0;
-  color: var(--text-primary);
-  font-size: var(--type-title-section-size);
-  font-weight: 600;
-}
-.route-readout .route-outcome-title.is-clear {
-  color: var(--signal-clear-text);
-}
-.route-readout .route-outcome-title.is-amber {
-  color: var(--signal-amber-text);
-}
 .route-retired {
   display: flex;
   align-items: baseline;
   gap: var(--space-sm);
   padding: var(--space-md) var(--space-lg);
   border-bottom: 1px solid var(--border-hairline);
-  background: var(--bg-elevated);
 }
 .route-retired > .shell-icon {
   flex-shrink: 0;
@@ -187,7 +172,6 @@ p.route-none {
   margin-left: auto;
 }
 .route-stops,
-.route-cycles,
 .route-walk,
 .route-readings,
 .route-picks {
@@ -196,30 +180,22 @@ p.route-none {
   list-style: none;
 }
 .route-stop {
-  display: flex;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) fit-content(40%);
   align-items: center;
-  gap: var(--space-lg);
-  padding: var(--space-md) var(--space-lg);
+  gap: 0 var(--space-md);
+  box-sizing: border-box;
+  min-height: 56px;
+  padding: 5px var(--space-lg);
+}
+.route-stop-place {
+  text-align: right;
 }
 .route-stop + .route-stop,
-.route-cycle + .route-cycle,
 .route-walk-item + .route-walk-item,
 .route-reading + .route-reading,
 .route-picks > li + li {
   border-top: 1px solid var(--border-hairline);
-}
-.route-progress {
-  width: 100%;
-  max-width: 300px;
-  height: 5px;
-  border-radius: var(--radius-pill);
-  overflow: hidden;
-  background: var(--border-hairline);
-}
-.route-progress > span {
-  display: block;
-  height: 100%;
-  background: var(--signal-clear-text);
 }
 .route-instructions summary,
 .route-stop-state {
@@ -233,7 +209,7 @@ p.route-none {
 }
 .route-instructions summary {
   cursor: pointer;
-  min-height: 30px;
+  min-height: 24px;
   gap: var(--space-unit);
   color: var(--text-primary);
   border-radius: var(--radius-sm);
@@ -279,7 +255,7 @@ p.route-none {
   color: var(--text-secondary);
 }
 .route-stop:has(.route-instructions[open]) {
-  align-items: flex-start;
+  align-items: baseline;
 }
 @media (pointer: coarse) {
   .route-instructions summary {
@@ -308,14 +284,12 @@ p.route-none {
   margin: 0;
   color: var(--text-secondary);
 }
-.route-cycle {
-  display: grid;
-  grid-template-columns: 96px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-lg);
-  min-height: 56px;
-  box-sizing: border-box;
-  padding: var(--space-sm) var(--space-lg);
+.route-cycles td {
+  padding-block: var(--space-sm);
+}
+.route-cycles :is(th, td):last-child {
+  width: 1px;
+  white-space: nowrap;
 }
 .route-settings {
   margin: 0;
@@ -664,16 +638,8 @@ p.route-none {
   .route-fields > .route-grid > :nth-child(-n + 2) {
     grid-column: auto;
   }
-  .route-builder-columns,
-  .route-page .pm-columns {
+  .route-builder-columns {
     grid-template-columns: minmax(0, 1fr);
-  }
-  /* One column: the checkpoints, the cycles, the schedule, then Activity. */
-  .route-page .pm-main {
-    display: contents;
-  }
-  .route-page .pm-main > .pm-section {
-    order: 1;
   }
   .route-arrows > .co-icon-button {
     width: 44px;
@@ -708,7 +674,6 @@ p.route-none {
   .route-none-row .route-none {
     padding: var(--space-md) var(--space-lg);
   }
-  .route-page .pm-nameplate,
   .route-builder-head {
     flex-direction: column;
     align-items: stretch;
@@ -727,20 +692,27 @@ p.route-none {
     text-align: left;
   }
   .route-stop {
-    flex-wrap: wrap;
-    gap: var(--space-unit) var(--space-md);
+    grid-template-columns: 20px minmax(0, 1fr);
+    padding-block: var(--space-sm);
+  }
+  .route-stop-place {
+    grid-column: 2;
+    text-align: left;
   }
   .route-stop .route-left-out {
     margin-inline-start: 0;
   }
-  .route-cycle {
+  /* The date and its work order share a line; the outcome has the next. */
+  .route-cycles tbody tr {
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--space-unit) var(--space-md);
-    padding-block: var(--space-md);
+    row-gap: var(--space-unit);
   }
-  .route-cycle > .route-outcome {
-    grid-column: 1 / -1;
-    grid-row: 2;
+  .route-cycles td:nth-child(2) {
+    grid-area: 2 / 1 / auto / -1;
+  }
+  .route-cycles td:last-child {
+    grid-column: 2;
+    width: auto;
   }
   .route-fields > .route-grid,
   .route-grid {

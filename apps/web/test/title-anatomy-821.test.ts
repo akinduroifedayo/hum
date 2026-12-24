@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { cssRules } from "./css-rules.ts";
 
 // #821 (X1): a web title block is the eyebrow or ID above, the one Barlow
 // title (26px; the planner's 24px), then the facts under it.
@@ -108,17 +109,53 @@ describe("work order and request title facts (#821)", () => {
     );
   });
 
-  it("uses the page title role for Requests until a selected request has the title", () => {
+  it("names the page Requests until a selected request has the title", () => {
     const page = read("requests/TriagePage.tsx");
     assert.match(
       page,
-      /\{showingRequest \? \(\s*<span className="hum-type-title-section">\{words\.requests\}<\/span>\s*\) : \(\s*<h1 className="hum-type-title-page">\{words\.requests\}<\/h1>/,
+      /\{showingRequest \? null : <h1 className="sr-only">\{words\.requests\}<\/h1>\}/,
     );
-    assert.match(page, /:\s*showingRequest \? \(\s*<RequestSheet/);
     assert.match(
       page,
-      /<h1 className="wo-title">\{asset\?\.name \?\? place\}<\/h1>[\s\S]*?<p className="hum-type-meta at-help">\s*\{\[[\s\S]*?words\.waitingSince\(/,
+      /<h2 className="tray-title">\s*<span className="hum-type-title-section">\s*\{words\.requests\}/,
     );
+    assert.match(page, /:\s*showingRequest \? \(\s*<RequestSheet/);
+    // The person's own words are the request's title (Records, Request).
+    assert.match(
+      read("requests/RequestRecord.tsx"),
+      /<h1 className="rq-words" id=\{textId\}>\s*\{request\.description\}\s*<\/h1>/,
+    );
+    assert.match(page, /<RequestRecord\b/);
+    assert.equal(page.match(/<h1\b/g)?.length, 1);
+  });
+
+  it("sets a request's words as text, 16/24, over the shell's title rule", () => {
+    // One class alone loses to `.shell h1`, the look of a page's title.
+    const rules = readdirSync(new URL("../src/", import.meta.url))
+      .filter((name) => name.endsWith(".css"))
+      .flatMap((name) => cssRules(read(name)))
+      .filter(({ within }) => within.length === 0);
+    const weight = (selector: string) =>
+      (selector.match(/\./g)?.length ?? 0) * 10 +
+      (/\bh1$/.test(selector) ? 1 : 0);
+    const winner = (property: string) =>
+      rules
+        .flatMap(({ selectors, declarations }) =>
+          selectors
+            .filter((selector) =>
+              /^(?:h1|\.shell h1|(?:.* )?\.rq-words)$/.test(selector),
+            )
+            .flatMap((selector) =>
+              declarations
+                .filter(([name]) => name === property)
+                .map(([, value]) => ({ value, weight: weight(selector) })),
+            ),
+        )
+        .reduce((best, next) => (next.weight >= best.weight ? next : best))
+        .value;
+    assert.equal(winner("font-size"), "16px");
+    assert.equal(winner("line-height"), "24px");
+    assert.equal(winner("letter-spacing"), "0");
   });
 
   it("keeps the request detail and compact rail keys distinct", () => {

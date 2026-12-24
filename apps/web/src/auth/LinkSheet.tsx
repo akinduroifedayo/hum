@@ -11,18 +11,27 @@ import { firstName } from "../device.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { Field, PasswordInput, Primary, SheetNote } from "./Field.tsx";
 
-function LockedInput({ control, value }: { control: object; value: string }) {
+/** The email the link is for. The hidden field names the account to a password manager. */
+function LockedEmail({ value }: { value: string }) {
+  const labelId = useId();
   return (
-    <div className="auth-input-wrap">
+    // biome-ignore lint/a11y/useSemanticElements: one value with its name, not a set of controls.
+    <div className="hum-field" role="group" aria-labelledby={labelId}>
+      <span id={labelId} className="hum-label">
+        {authCopy.email}
+      </span>
+      <p className="hum-type-body auth-locked">
+        <Icon id="lock" size={iconSize.small} />
+        {value}
+      </p>
       <input
-        {...control}
-        className="hum-input auth-input has-trailing is-locked"
+        type="email"
+        name="email"
+        autoComplete="username"
         readOnly
+        hidden
         value={value}
       />
-      <span className="auth-lock" aria-hidden="true">
-        <Icon id="lock" size={iconSize.compact} />
-      </span>
     </div>
   );
 }
@@ -62,7 +71,7 @@ function BrokenSheet({
   useEffect(() => buttonRef.current?.focus(), []);
   return (
     <section className="auth-sheet" aria-labelledby={titleId}>
-      <div className="auth-tile is-broken" aria-hidden="true">
+      <div className="auth-mark is-broken" aria-hidden="true">
         <Icon id="link-off" size={iconSize.prominent} />
       </div>
       <header className="auth-head">
@@ -162,11 +171,7 @@ export function LinkSheet({
         <form className="auth-form" onSubmit={submit} noValidate>
           <Note note={step.note} />
           <div className={`auth-fields${busy ? " is-busy" : ""}`}>
-            <Field label={authCopy.email}>
-              {(control) => (
-                <LockedInput control={control} value={info.person.email} />
-              )}
-            </Field>
+            <LockedEmail value={info.person.email} />
             {invite ? (
               <Field
                 label={authCopy.yourName}

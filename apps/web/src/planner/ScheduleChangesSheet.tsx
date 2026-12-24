@@ -29,7 +29,7 @@ function ChangeRow({ row }: { row: ScheduleChangeRow }) {
           <span className="wk-clamp-2">{row.title}</span>
         </div>
         {row.icon !== "lock" ? (
-          <span className="wk-mono-line">{row.move}</span>
+          <span className="wk-figures">{row.move}</span>
         ) : null}
         <span className="wk-meta">{row.by}</span>
         {row.reason ? (

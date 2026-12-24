@@ -43,6 +43,7 @@ import {
   type ReadingFocus,
 } from "./IntervalReadingLinks.tsx";
 import { type IntervalLeft, PmIntervalDialog } from "./PmIntervalDialogs.tsx";
+import { AiMark } from "./pm-drafts/AiMark.tsx";
 import { useWidth } from "./pm-drafts/use-width.ts";
 import { type Pms, usePmRead } from "./usePms.ts";
 
@@ -278,7 +279,7 @@ function ProposalCard({
       <div className="pm-interval-head">
         <div className="pm-interval-words">
           <p className="pm-interval-from-hum">
-            <span className="plate-chip">{pmDraftReviewCopy.aiChip}</span>
+            <AiMark>{pmDraftReviewCopy.aiChip}</AiMark>
             {intervalProposalHead(proposal.proposed_at, proposal.time_zone)}
           </p>
           <h2 id={titleId} className="pm-interval-title">

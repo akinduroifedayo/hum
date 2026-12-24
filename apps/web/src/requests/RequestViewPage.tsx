@@ -1,14 +1,5 @@
 import { t } from "@hum/i18n/web";
-import {
-  criticalityLevel,
-  mainPhotoPath,
-  type Session,
-  type SiteRequest,
-  siteClock,
-  siteDayTime,
-  type WorkOrder,
-  workOrderStatusLabels,
-} from "@hum/session";
+import { type Session, type SiteRequest, siteClock } from "@hum/session";
 import {
   createContext,
   type ReactNode,
@@ -30,13 +21,7 @@ import {
 } from "../activity-return.ts";
 import { landRequest } from "../activity-return-dom.ts";
 import type { AssetsApi } from "../assets-api.ts";
-import {
-  RecordActivity,
-  type RecordActivityState,
-  useRecordActivity,
-} from "../audit/RecordActivity.tsx";
-import { RequestMark } from "../conflicts/AgentMark.tsx";
-import { AssetPicture } from "../locations/AssetPicture.tsx";
+import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
 import { useModalDialog } from "../modal-dialog.ts";
 import type {
   NotificationsApi,
@@ -47,12 +32,10 @@ import {
   carryOver,
   crewsWith,
   crumbLabel,
-  decidedLine,
   emailLine,
   emailOpenState,
   headNote,
   mentionTarget,
-  photoCaption,
   placeLine,
   plannersHere,
   requestCard,
@@ -60,6 +43,7 @@ import {
   requestRoute,
   requestViewState,
   sourceLine,
+  stateLine,
   stillFailingLine,
   subjectName,
 } from "../request-view-model.ts";
@@ -70,16 +54,18 @@ import { useLoadingPhase } from "../shell/useLoadingPhase.ts";
 import { type Layout, copy as shellCopy } from "../shell-model.ts";
 import type { TriageApi } from "../triage-api.ts";
 import { triageCopy } from "../triage-copy.ts";
-import { ago, historyOn, openWorkOn, placeName } from "../triage-model.ts";
-import { StoppedSignal } from "../work-orders/AssetDowntime.tsx";
+import { placeName } from "../triage-model.ts";
 import type { WorkAsset, WorkPlace } from "../work-orders/WorkOrderDialogs.tsx";
-import {
-  mediaContentPath,
-  type SiteWorkOrdersView,
-  type WorkOrdersApi,
-} from "../work-orders-api.ts";
+import type { SiteWorkOrdersView, WorkOrdersApi } from "../work-orders-api.ts";
 import { codeOf } from "../work-orders-model.ts";
-import { RequestStatePill } from "./StatePill.tsx";
+import {
+  RequestDetails,
+  RequestOutcome,
+  RequestRecord,
+  RequestSide,
+  RequestSideSkeleton,
+  RequestSkeleton,
+} from "./RequestRecord.tsx";
 import { useTriage } from "./useTriage.ts";
 
 /**
@@ -378,20 +364,13 @@ function CrumbSkeleton() {
   ) : null;
 }
 
-/** S1: static bars for the head, title, meta and a photo tile; no picture placeholder. */
+/** S1: static bars in the record's own shape. */
 function SheetSkeleton() {
   const phase = useLoadingPhase();
   return (
     <div className="state-loading wo-page" role="status" aria-busy="true">
       <h1 className="sr-only">{words.loading}</h1>
-      {phase !== "frame" ? (
-        <>
-          <span className="hum-skeleton wo-skel-meta" aria-hidden="true" />
-          <span className="hum-skeleton wo-skel-title" aria-hidden="true" />
-          <span className="hum-skeleton wo-skel-meta" aria-hidden="true" />
-          <span className="hum-skeleton rv-skel-photo" aria-hidden="true" />
-        </>
-      ) : null}
+      {phase !== "frame" ? <RequestSkeleton /> : null}
       {phase === "long-wait" ? <LongWaitLoader /> : null}
     </div>
   );
@@ -399,14 +378,7 @@ function SheetSkeleton() {
 
 function RailSkeleton() {
   const phase = useLoadingPhase();
-  if (phase === "frame") return null;
-  return (
-    <div className="rv-rail-skeleton" aria-hidden="true">
-      <span className="hum-skeleton wo-skel-meta" />
-      <span className="hum-skeleton wo-skel-block" />
-      <span className="hum-skeleton wo-skel-block" />
-    </div>
-  );
+  return phase !== "frame" ? <RequestSideSkeleton /> : null;
 }
 
 type OrdersState =
@@ -611,7 +583,6 @@ function RequestView({
       commentId={commentId}
       focusCrumb={!commentId && !arrival}
       timeZone={timeZone}
-      online={online}
       layout={layout}
       narrow={narrow}
       assetById={assetById}
@@ -652,7 +623,6 @@ function ShownRequest({
   commentId,
   focusCrumb,
   timeZone,
-  online,
   layout,
   narrow,
   assetById,
@@ -675,7 +645,6 @@ function ShownRequest({
   /** Focus starts on the crumb: not for a mention or an open from Activity (#768). */
   focusCrumb: boolean;
   timeZone: string;
-  online: boolean;
   layout: Layout;
   narrow: boolean;
   assetById: ReadonlyMap<string, WorkAsset>;
@@ -835,16 +804,9 @@ function ShownRequest({
       onDraftChange={setDraft}
     />
   ) : null;
-  const details = (
-    <RequestDetails
-      request={request}
-      orders={workOrders}
-      asset={request.asset_id ? assetById.get(request.asset_id) : undefined}
-      place={placeLine(request.location_id, placeById)}
-      timeZone={timeZone}
-      onOpenOrder={onOpenOrder}
-    />
-  );
+  const now = new Date();
+  const asset = request.asset_id ? assetById.get(request.asset_id) : undefined;
+  const email = emailLine(request.email_updates);
 
   return (
     <Sheet
@@ -869,14 +831,22 @@ function ShownRequest({
       }
       rail={
         where === "rail" ? (
-          <RailTabs
+          <RequestSide
             activity={activity}
             tab={tab}
             onTab={setTab}
-            label={activityLabel}
+            activityBody={activityBody}
           >
-            {tab === "activity" && activityBody ? activityBody : details}
-          </RailTabs>
+            <RequestDetails
+              request={request}
+              orders={workOrders}
+              asset={asset}
+              place={placeLine(request.location_id, placeById)}
+              now={now}
+              timeZone={timeZone}
+              onOpenOrder={onOpenOrder}
+            />
+          </RequestSide>
         ) : null
       }
     >
@@ -892,23 +862,36 @@ function ShownRequest({
           </div>
         </div>
       ) : null}
-      <RequestSheet
-        request={request}
-        card={card}
-        stale={stale}
-        at={at}
-        orders={workOrders}
-        planners={orders.kind === "loading" ? null : plannersHere(people)}
-        hasComments={(thread?.comments.length ?? 0) > 0}
-        asset={request.asset_id ? assetById.get(request.asset_id) : undefined}
-        assetTypes={assetTypes}
-        placeById={placeById}
-        assetById={assetById}
-        timeZone={timeZone}
-        narrow={narrow}
-        onOpenOrder={onOpenOrder}
-        proposals={proposals}
-      />
+      <article className="wo-page">
+        <RequestRecord
+          request={request}
+          asset={asset}
+          assetType={assetTypes.get(asset?.asset_type_id ?? "") ?? null}
+          place={placeLine(
+            asset?.location_id ?? request.location_id,
+            placeById,
+          )}
+          source={sourceLine(request, assetById, placeById)}
+          since={stateLine(request, stale ? at : null, now, timeZone)}
+          narrow={narrow}
+          now={now}
+          timeZone={timeZone}
+        >
+          {email ? <p>{email}</p> : null}
+        </RequestRecord>
+        {proposals}
+        <RequestOutcome
+          request={request}
+          card={card}
+          carried={carryOver(
+            request.photos,
+            (thread?.comments.length ?? 0) > 0,
+          )}
+          planners={orders.kind === "loading" ? null : plannersHere(people)}
+          timeZone={timeZone}
+          onOpenOrder={onOpenOrder}
+        />
+      </article>
       {where === "section" && activityBody ? (
         <section className="rv-activity" aria-labelledby={`${sideId}-title`}>
           <h2 id={`${sideId}-title`} className="hum-type-title-section">
@@ -923,45 +906,6 @@ function ShownRequest({
         </ActivitySheet>
       ) : null}
     </Sheet>
-  );
-}
-
-/** The ≥1280 rail: `Details | Activity · N`, Activity first. */
-function RailTabs({
-  activity,
-  tab,
-  onTab,
-  label,
-  children,
-}: {
-  activity: RecordActivityState | null;
-  tab: "detail" | "activity";
-  onTab: (tab: "detail" | "activity") => void;
-  label: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="wo-rail-inner">
-      {activity ? (
-        <div className="comment-mode rail-head">
-          <button
-            type="button"
-            aria-pressed={tab === "detail"}
-            onClick={() => onTab("detail")}
-          >
-            {t("web.comments.details")}
-          </button>
-          <button
-            type="button"
-            aria-pressed={tab === "activity"}
-            onClick={() => onTab("activity")}
-          >
-            {label}
-          </button>
-        </div>
-      ) : null}
-      <div className="rail-body">{children}</div>
-    </div>
   );
 }
 
@@ -1005,292 +949,5 @@ function ActivitySheet({
       </div>
       <div className="rv-side-body">{children}</div>
     </dialog>
-  );
-}
-
-function OrderLinks({
-  rows,
-  onOpenOrder,
-}: {
-  rows: readonly WorkOrder[];
-  onOpenOrder: (id: string) => void;
-}) {
-  if (rows.length === 0)
-    return <span className="rv-muted">{words.noOtherOpenWork}</span>;
-  return (
-    <ul className="triage-rail-list">
-      {rows.map((w) => (
-        <li key={w.id}>
-          <button
-            type="button"
-            className="wo-link"
-            onClick={() => onOpenOrder(w.id)}
-          >
-            {`${codeOf(w)} · ${w.title}`}
-          </button>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function RequestSheet({
-  request,
-  card,
-  stale,
-  at,
-  orders,
-  planners,
-  hasComments,
-  asset,
-  assetTypes,
-  assetById,
-  placeById,
-  timeZone,
-  narrow,
-  onOpenOrder,
-  proposals,
-}: {
-  request: SiteRequest;
-  card: ReturnType<typeof requestCard>;
-  stale: boolean;
-  at: string;
-  orders: readonly WorkOrder[];
-  /** Null until the site's people are known. */
-  planners: string[] | null;
-  hasComments: boolean;
-  asset: WorkAsset | undefined;
-  assetTypes: ReadonlyMap<string, { drawing: string | null }>;
-  assetById: ReadonlyMap<string, WorkAsset>;
-  placeById: ReadonlyMap<string, WorkPlace>;
-  timeZone: string;
-  narrow: boolean;
-  onOpenOrder: (id: string) => void;
-  proposals?: ReactNode;
-}) {
-  const now = new Date();
-  const stateLine = stale
-    ? triageCopy.lastUpdated(siteClock(at, timeZone))
-    : (decidedLine(request, orders, timeZone) ??
-      triageCopy.waitingSince(
-        siteDayTime(request.created_at, timeZone),
-        ago(request.created_at, now),
-      ));
-  const caption = photoCaption(request.photos, narrow);
-  const level = asset ? criticalityLevel(asset.criticality) : null;
-  const carried = carryOver(request.photos, hasComments);
-  const email = emailLine(request.email_updates);
-  return (
-    <article className="wo-page rv-request">
-      <div className="wo-title-block">
-        <p className="wo-meta">
-          <RequestStatePill
-            state={request.state}
-            label={triageCopy.states[request.state]}
-          />
-        </p>
-        <h1 className="hum-type-title-page rv-title">{request.description}</h1>
-        <p className="hum-type-meta at-help">
-          {sourceLine(request, assetById, placeById)}
-        </p>
-        <p className="hum-type-meta at-help">{stateLine}</p>
-        <RequestMark request={request} now={now} timeZone={timeZone} />
-      </div>
-      {asset ? (
-        <div className="triage-title-row rv-asset">
-          <AssetPicture
-            src={
-              asset.main_photo
-                ? mainPhotoPath(asset.id, asset.main_photo)
-                : null
-            }
-            name={asset.name}
-            type={assetTypes.get(asset.asset_type_id ?? "") ?? null}
-            slot="work"
-          />
-          <p className="triage-asset-meta rv-asset-meta">
-            <span className="rv-asset-name">{asset.name}</span>
-            {asset.code ? (
-              <span className="hum-tag-id">{asset.code}</span>
-            ) : null}
-            <span>{placeLine(asset.location_id, placeById)}</span>
-            {level ? (
-              <span className="hum-tag-id">
-                {t("web.requests.TriagePage.RequestAssetMeta", { level })}
-              </span>
-            ) : (
-              <span>{t("web.requests.TriagePage.RequestAssetMeta.2")}</span>
-            )}
-            {asset.downtime?.restarted_at === null ? <StoppedSignal /> : null}
-          </p>
-        </div>
-      ) : (
-        <p className="triage-asset-meta">
-          {placeLine(request.location_id, placeById)}
-        </p>
-      )}
-      {email ? <p className="hum-type-meta at-help">{email}</p> : null}
-      {proposals}
-      {request.photos.length > 0 ? (
-        <div className="rv-photos">
-          <ul className="wo-photos">
-            {request.photos.map((photo, i) => (
-              <li key={photo.id} className="wo-photo">
-                {photo.verified_at ? (
-                  <a
-                    className="wo-photo-tile"
-                    href={mediaContentPath(photo.id)}
-                    target="_blank"
-                    rel="noopener"
-                    aria-label={triageCopy.openPhoto(i + 1)}
-                  >
-                    <img
-                      src={mediaContentPath(photo.id)}
-                      alt={triageCopy.photo(i + 1)}
-                      loading="lazy"
-                    />
-                  </a>
-                ) : (
-                  <span className="wo-photo-tile is-waiting">
-                    <Icon id="clock" size={16} />
-                    <span className="sr-only">{triageCopy.photoWaiting}</span>
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-          {caption ? <p className="at-help">{caption}</p> : null}
-        </div>
-      ) : null}
-      {card.kind === "rejected" ? (
-        <section className="rv-card" aria-labelledby="rv-card-title">
-          <h2 id="rv-card-title" className="hum-type-title-section">
-            {triageCopy.reasonLabel}
-          </h2>
-          <p className="wo-problem-text">{card.reason}</p>
-        </section>
-      ) : card.kind === "stands" ? (
-        <section className="rv-card" aria-labelledby="rv-card-title">
-          <h2 id="rv-card-title" className="hum-type-title-section">
-            {words.whereItStands}
-          </h2>
-          <dl className="rv-card-rows">
-            <div>
-              <dt>{words.nextStep}</dt>
-              <dd>
-                {words.nextStepBody}
-                {planners && planners.length > 0
-                  ? ` ${words.plannersHere(planners.join(", "))}`
-                  : null}
-              </dd>
-            </div>
-            <div>
-              <dt>{words.openWorkOn(card.place)}</dt>
-              <dd>
-                <OrderLinks rows={card.open} onOpenOrder={onOpenOrder} />
-              </dd>
-            </div>
-          </dl>
-        </section>
-      ) : (
-        <section className="rv-card" aria-labelledby="rv-card-title">
-          <h2 id="rv-card-title" className="hum-type-title-section">
-            {words.whereItWent}
-          </h2>
-          <dl className="rv-card-rows">
-            <div>
-              <dt>{words.workOrder}</dt>
-              <dd className="rv-went">
-                <span>
-                  {card.order
-                    ? `${card.code} · ${card.order.title}`
-                    : card.code}
-                </span>
-                {card.order ? (
-                  <button
-                    type="button"
-                    className="hum-btn hum-btn--secondary"
-                    onClick={() => card.order && onOpenOrder(card.order.id)}
-                  >
-                    {words.openOrder(card.code)}
-                  </button>
-                ) : null}
-              </dd>
-            </div>
-            {carried ? <p className="rv-carried">{carried}</p> : null}
-            <div>
-              <dt>{words.alsoOpenOn(card.place)}</dt>
-              <dd>
-                <OrderLinks rows={card.also} onOpenOrder={onOpenOrder} />
-              </dd>
-            </div>
-          </dl>
-        </section>
-      )}
-    </article>
-  );
-}
-
-/** The rail's Details: the asset or place, its open work and its history. */
-function RequestDetails({
-  request,
-  orders,
-  asset,
-  place,
-  timeZone,
-  onOpenOrder,
-}: {
-  request: SiteRequest;
-  orders: readonly WorkOrder[];
-  asset: WorkAsset | undefined;
-  place: string;
-  timeZone: string;
-  onOpenOrder: (id: string) => void;
-}) {
-  const now = new Date();
-  const list = (rows: readonly WorkOrder[]) =>
-    rows.length === 0 ? (
-      triageCopy.railNone
-    ) : (
-      <ul className="triage-rail-list">
-        {rows.map((w) => (
-          <li key={w.id} className="triage-rail-item">
-            <button
-              type="button"
-              className="wo-link"
-              onClick={() => onOpenOrder(w.id)}
-            >
-              {`${codeOf(w)} · ${w.title}`}
-            </button>
-            <span className="at-help">{`${workOrderStatusLabels[w.status]} · ${siteDayTime(w.created_at, timeZone)}`}</span>
-          </li>
-        ))}
-      </ul>
-    );
-  return (
-    <dl className="asset-rail-items">
-      {asset ? (
-        <div>
-          <dt>{triageCopy.railAsset}</dt>
-          <dd>{asset.name}</dd>
-        </div>
-      ) : null}
-      <div>
-        <dt>{triageCopy.railPlace}</dt>
-        <dd>{place}</dd>
-      </div>
-      {asset ? (
-        <>
-          <div>
-            <dt>{triageCopy.railOpenWork}</dt>
-            <dd>{list(openWorkOn(orders, request.asset_id))}</dd>
-          </div>
-          <div>
-            <dt>{triageCopy.railHistory}</dt>
-            <dd>{list(historyOn(orders, request.asset_id, now))}</dd>
-          </div>
-        </>
-      ) : null}
-    </dl>
   );
 }
