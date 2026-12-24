@@ -519,7 +519,7 @@ The person an approval rule names to decide, or any one holder of the role it na
 The person an approval rule names to decide when the approver has not.
 
 **Started before approval**:
-Recorded on emergency work, or on work done offline, that began while its approval was still waiting. Emergency work is a work order with urgency Emergency, or an on-the-spot Breakdown or Safety work order.
+Recorded on work that was under way while its approval was waiting: emergency work or work done offline that began before the decision, and work that had already started when an edit reopened its approval. Emergency work is a work order with urgency Emergency, or an on-the-spot Breakdown or Safety work order.
 
 ### Notifications and comments
 
