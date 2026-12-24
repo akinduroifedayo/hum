@@ -4,6 +4,7 @@ import * as tokens from "@hum/tokens";
 import ts from "typescript";
 import Yoga, {
   Align,
+  Display,
   Edge,
   FlexDirection,
   Gutter,
@@ -76,6 +77,8 @@ export function stylesOf(file: string, name = "styles"): Record<string, Style> {
     STRIP_CELL_PADDING,
     fieldGap,
     skeletonBar,
+    ROW: 48,
+    touch: 48,
     StyleSheet: { hairlineWidth: 0.5, absoluteFill: {} },
   };
   const names = new Proxy(scope, {
@@ -110,6 +113,10 @@ const direction: Record<string, FlexDirection> = {
 const position: Record<string, PositionType> = {
   absolute: PositionType.Absolute,
   relative: PositionType.Relative,
+};
+const display: Record<string, Display> = {
+  flex: Display.Flex,
+  none: Display.None,
 };
 const wrap: Record<string, Wrap> = { wrap: Wrap.Wrap, nowrap: Wrap.NoWrap };
 const overflow: Record<string, Overflow> = {
@@ -147,6 +154,7 @@ const paint = new Set([
   "letterSpacing",
   "lineHeight",
   "textAlignVertical",
+  "textDecorationLine",
 ]);
 
 function pick<T>(table: Record<string, T>, value: unknown, key: string): T {
@@ -168,6 +176,7 @@ function apply(node: Node, style: Style) {
     else if (key === "alignSelf") node.setAlignSelf(pick(align, value, key));
     else if (key === "justifyContent")
       node.setJustifyContent(pick(justify, value, key));
+    else if (key === "display") node.setDisplay(pick(display, value, key));
     else if (key === "position")
       node.setPositionType(pick(position, value, key));
     else if (key === "flexWrap") node.setFlexWrap(pick(wrap, value, key));
