@@ -968,6 +968,26 @@ describe("how the audit trail looks", () => {
       const part = words(drawn, line);
       assert.ok(!part.props.mono && part.props.tabular, line);
     }
+    const kinds = stage("audit/ui.tsx", "KindFilter", { more, extra: phone })({
+      chips: [
+        { value: null, label: "All", count: 1086 },
+        { value: "Edited", label: "Edited", count: 7 },
+      ],
+      value: null,
+      onChange: press,
+    });
+    for (const [name, count] of [
+      ["All ", "1,086"],
+      ["Edited ", "7"],
+    ] as const) {
+      const whole = words(kinds, name + count);
+      assert.ok(!whole.props.mono, count);
+      const [, figure] = whole.props.children as {
+        props: Record<string, unknown>;
+      }[];
+      assert.equal(figure?.props.children, count);
+      assert.ok(!figure.props.mono && figure.props.tabular, count);
+    }
   });
 
   it("can be tapped wherever it offers to go on", () => {
