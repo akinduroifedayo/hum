@@ -38,51 +38,6 @@
   border-radius: 6px;
   vertical-align: middle;
 }
-.auth-canvas .auth-sheet {
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sheet);
-  box-shadow: none;
-}
-.auth-canvas .auth-head h1,
-.guest-body .guest-title {
-  font-size: clamp(23px, 2vw, 29px);
-  letter-spacing: -0.035em;
-  line-height: 1.18;
-  text-wrap: balance;
-}
-.auth-canvas .auth-help {
-  max-width: 56ch;
-  line-height: 1.55;
-  color: var(--text-secondary);
-}
-.auth-sheet .auth-input,
-.auth-sheet .auth-primary {
-  border-radius: 9px;
-  min-height: 42px;
-}
-.auth-sheet .auth-field-group {
-  row-gap: 16px;
-}
-.auth-sheet .choose-row,
-.guest-list .guest-row,
-.guest-body .guest-work-head {
-  padding-block: 14px;
-}
-.auth-sheet .choose-row.is-last,
-.guest-row:focus-within {
-  background: var(--tab-current-bg);
-}
-.auth-sheet .choose-list {
-  scroll-padding-block: 12px;
-}
-.guest-group-title {
-  font-weight: 600;
-  line-height: 1.4;
-}
-.guest-body .guest-actions {
-  padding-top: 16px;
-  border-top: 1px solid var(--border-hairline);
-}
 .notif-day > summary,
 .can-do > details > summary {
   cursor: pointer;
@@ -737,7 +692,6 @@
   .inbox-actions .hum-btn,
   .co-actions .hum-btn,
   .triage-panel .hum-btn,
-  .guest-actions .hum-btn,
   .req-actions .hum-btn {
     min-height: 42px;
   }
@@ -758,11 +712,9 @@
     .wo-hold-settings-row,
     .doc-row,
     .ai-section-link,
-    .guest-row,
     .cost-row,
     .sch-list > li,
-    .can-do li,
-    .choose-row
+    .can-do li
   ):hover {
     background-color: var(--bg-elevated);
   }
@@ -1186,14 +1138,6 @@
   flex-wrap: wrap;
 }
 
-.auth-sheet .auth-help,
-.auth-sheet .auth-lock {
-  line-height: 1.45;
-}
-.auth-sheet .auth-bars {
-  gap: 6px;
-}
-.auth-form .auth-link,
 .site-form .site-form-close,
 .notif-panel-head .notif-icon-btn {
   min-height: 36px;
@@ -1235,8 +1179,7 @@
   .asset-form .asset-form-grid,
   .audit-export .audit-export-fields,
   .cost-form-columns,
-  .site-form .site-code-row,
-  .auth-form .auth-pair {
+  .site-form .site-code-row {
     grid-template-columns: minmax(0, 1fr);
     flex-wrap: wrap;
   }
@@ -1265,8 +1208,7 @@
   .parts-dialog-actions .hum-btn,
   .tsp-foot-actions .hum-btn,
   .inbox-footer .hum-btn,
-  .lbl-code-actions .hum-btn,
-  .auth-form .auth-link {
+  .lbl-code-actions .hum-btn {
     min-height: 44px;
   }
   .wk-draft-row .wk-figures {
