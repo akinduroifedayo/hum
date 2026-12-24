@@ -176,7 +176,7 @@
   padding-block-start: 14px;
 }
 .settings-page .form-panel > p + p.ai-row-detail:has(+ .ai-features) {
-  padding-block-start: var(--space-xs);
+  padding-block-start: var(--space-unit);
 }
 /* The name opens the feature's own page from anywhere left of the switch. */
 .settings-page .ai-features .ai-row-link {
@@ -227,7 +227,7 @@
   min-height: 32px;
 }
 .ai-keep .ai-keep-days {
-  margin: var(--space-xs) 0 var(--space-sm) 26px;
+  margin: var(--space-unit) 0 var(--space-sm) 26px;
 }
 .ai-keep-days > .hum-input {
   width: 120px;
