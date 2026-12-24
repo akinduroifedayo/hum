@@ -1,8 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import { iconSize, spacing } from "@hum/tokens";
-import { requireOptionalNativeModule } from "expo";
-import { Asset } from "expo-asset";
-import { type ComponentProps, useEffect, useState } from "react";
+import type { ComponentProps } from "react";
 import { StyleSheet, View } from "react-native";
 import { SecondaryAction, Tag } from "../asset-types/ui";
 import { Note, SearchField } from "../auth/ui";
@@ -10,39 +8,18 @@ import { Icon, type IconName } from "../shell/icons";
 import { HumText, useShell } from "../shell/ui";
 import { ListRow, StatusLine } from "../work-orders/blocks";
 
-// i18n-ignore: native font registration identifier
-const monoFamily = "JetBrainsMono";
-// i18n-ignore: Expo native module identifier
-const fontLoaderModuleName = "ExpoFontLoader";
-const monoAsset: number = require("@hum/labels/fonts/JetBrainsMono-Bold.ttf");
-let monoLoad: Promise<boolean> | undefined;
-
-export function DocumentMeta(props: ComponentProps<typeof HumText>) {
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    let live = true;
-    monoLoad ??= (async () => {
-      const loader = requireOptionalNativeModule<{
-        loadAsync: (family: string, uri: string) => Promise<void>;
-      }>(fontLoaderModuleName);
-      if (!loader) return false;
-      const asset = await Asset.fromModule(monoAsset).downloadAsync();
-      if (!asset.localUri) return false;
-      await loader.loadAsync(monoFamily, asset.localUri);
-      return true;
-    })().catch(() => false);
-    void monoLoad.then((loaded) => {
-      if (live) setReady(loaded);
-    });
-    return () => {
-      live = false;
-    };
-  }, []);
+/** A quiet line about a file: what it is, its version and size, or its pages. */
+export function DocumentMeta(
+  props: Omit<ComponentProps<typeof HumText>, "type" | "text" | "color">,
+) {
+  const { colors, type } = useShell();
   return (
     <HumText
       {...props}
-      mono
-      style={ready ? { fontFamily: monoFamily } : props.style}
+      type="meta"
+      text={type.rowMeta}
+      tabular
+      color={colors.textSecondary}
     />
   );
 }
@@ -50,23 +27,12 @@ export function DocumentMeta(props: ComponentProps<typeof HumText>) {
 export interface RowAvailability {
   text: string;
   icon?: IconName;
-  mono?: boolean;
   quiet?: boolean;
 }
 
 /** How a file stands on this phone, as words. `quiet` is for a file that waits. */
-export function Availability({ text, icon, mono, quiet }: RowAvailability) {
-  const { colors } = useShell();
-  return mono ? (
-    <DocumentMeta
-      type="meta"
-      color={quiet ? colors.textSecondary : colors.textPrimary}
-    >
-      {text}
-    </DocumentMeta>
-  ) : (
-    <Tag label={text} icon={icon} strong={!quiet} />
-  );
+export function Availability({ text, icon, quiet }: RowAvailability) {
+  return <Tag label={text} icon={icon} strong={!quiet} />;
 }
 
 /** One file of a card: its type, its title, where it comes from and its state. */
@@ -118,21 +84,16 @@ export function DocumentRow({
       title={title}
       titleLines={2}
       quiet={muted}
-      under={
-        detail ? (
-          <DocumentMeta type="meta" color={colors.textSecondary}>
-            {detail}
-          </DocumentMeta>
-        ) : undefined
-      }
+      under={detail ? <DocumentMeta>{detail}</DocumentMeta> : undefined}
+      // Spoken in the order it is shown.
       label={[
         title,
-        chip,
         detail,
         ...status.map((line) => line.text),
+        chip,
+        badge,
         shown?.text,
         trailing,
-        badge,
       ]
         .filter(Boolean)
         .join(", ")}

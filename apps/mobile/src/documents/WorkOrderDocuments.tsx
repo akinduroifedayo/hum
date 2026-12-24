@@ -595,7 +595,6 @@ function rowAvailability(
     case "on_phone":
       return { text: availability.text, icon: "phone" };
     case "saving":
-      return { text: availability.text, mono: true };
     case "device_full":
       return { text: availability.text };
     case "connection_needed":
@@ -865,9 +864,7 @@ function RowScreen({
     online && !!list.powers?.approve && approvesOnScreen(row, file.id);
   return (
     <>
-      <DocumentMeta type="telemetry" color={colors.textSecondary}>
-        {documentFileLine(file)}
-      </DocumentMeta>
+      <DocumentMeta>{documentFileLine(file)}</DocumentMeta>
       {row.safety || status.length ? (
         <View style={documentStyles.stack}>
           {row.safety ? <Tag label={copy.safety} strong /> : null}

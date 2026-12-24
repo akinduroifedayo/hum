@@ -184,7 +184,6 @@ test("model formats part technical document provenance, phone availability and o
     technicalRowAvailability({ kind: "saving", percent: 40 }, true),
     {
       text: "Saving · 40%",
-      mono: true,
       quiet: true,
     },
   );

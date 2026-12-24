@@ -636,10 +636,7 @@ describe("a document", () => {
     onPress: press,
   };
   const row = (over: Record<string, unknown>, look?: Look) =>
-    at(documents, "DocumentRow", look, {
-      DocumentMeta: (p: Record<string, unknown>) =>
-        h("HumText", { ...p, mono: true }),
-    })({ ...props, ...over });
+    at(documents, "DocumentRow", look)({ ...props, ...over });
 
   it("is its type, its title and its state in words", () => {
     for (const look of looks) {
@@ -656,12 +653,13 @@ describe("a document", () => {
       );
       const press = button(
         drawn,
-        "Compressor service manual, Safety procedure, Version 4, Waiting for review, Saved on this phone, 3 notes, Needs update",
+        "Compressor service manual, Version 4, Waiting for review, Safety procedure, Needs update, Saved on this phone, 3 notes",
       );
       isTarget(press, look.platform);
       const mark = icon(drawn, "document-file");
       assert.equal(mark.props.color, colors.textSecondary);
-      assert.equal(words(drawn, "Version 4").props.mono, true);
+      // The line isn't a code, so it is in plain letters (#1363).
+      assert.ok(!words(drawn, "Version 4").props.mono);
       const update = icon(drawn, "warning");
       assert.equal(update.props.color, colors.amberText);
       readable(update.props.color, [colors.surface, colors.canvas]);

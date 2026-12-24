@@ -746,10 +746,10 @@ export function Chip({
   shown?: string;
   /** The words wrap between words from large text, and the chip keeps to its row (#931). */
   wrap?: boolean;
-  /** With `count` or `detail`: the name in body text, then the mono part. */
+  /** With `count` or `detail`: the name, then the figure in quiet text. */
   name?: string;
   count?: number;
-  /** A mono amount after the name, like an asset's cost total. */
+  /** An amount after the name, like an asset's cost total. */
   detail?: string;
   chosen: boolean;
   radio?: boolean;

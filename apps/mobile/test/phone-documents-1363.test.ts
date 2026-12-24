@@ -4,10 +4,18 @@ import { describe, it, mock } from "node:test";
 import { fileURLToPath } from "node:url";
 import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
-import { humTheme } from "@hum/tokens";
+import { humTheme, phoneType } from "@hum/tokens";
 import ts from "typescript";
-import { documentCopy, documentPreviewHeight } from "../src/documents/model.ts";
-import { shownCopy } from "../src/documents/work-order-documents.ts";
+import {
+  documentCopy,
+  documentEditActions,
+  documentPreviewHeight,
+} from "../src/documents/model.ts";
+import {
+  shownCopy,
+  workOrderDocumentsCopy,
+} from "../src/documents/work-order-documents.ts";
+import { emptyDocumentCache } from "./document-cache-fixture.ts";
 import { type Look, stage, styleOf } from "./draw-part.ts";
 import {
   around,
@@ -19,10 +27,13 @@ import {
   isTarget,
   looks,
   named,
+  never,
   press,
   pressable,
   readable,
+  said,
   screen,
+  set,
   tap,
   typeName,
   words,
@@ -33,7 +44,8 @@ import { frame, stylesOf } from "./yoga-style.ts";
 // A document of #1363, drawn from its shipped source: DESIGN.md "Command menu,
 // labels, scanning, documents and the audit trail", Phones.
 
-mock.timers.enable({ apis: ["setTimeout"] });
+// A part's list asks again every few seconds: no clock runs here.
+mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
 
 /** Files kept in this test and nowhere else. */
 let fetches: () => boolean = () => true;
@@ -113,9 +125,6 @@ const viewer = (
         if (ref) ref.current = page;
         return h("View", { style: [{ flex: 1 }, p.style] });
       },
-      // The mono face loads on the phone; its words are what count here.
-      DocumentMeta: (p: Record<string, unknown>) =>
-        h("HumText", { ...p, mono: true }),
       ...look.extra,
     },
   });
@@ -339,6 +348,178 @@ describe("how a document looks", () => {
       inside(drawn);
     }
   });
+});
+
+describe("the words about a file", () => {
+  const folder = new URL("../src/documents/", import.meta.url);
+
+  it("are in plain letters: none of them is a code", () => {
+    // The code face is asked for with `mono`, or by the telemetry role.
+    for (const name of readdirSync(folder).filter((n) => n.endsWith(".tsx")))
+      assert.doesNotMatch(
+        readFileSync(new URL(name, folder), "utf8"),
+        /\bmono\b|"telemetry"/,
+        name,
+      );
+    for (const look of looks) {
+      const colors = humTheme[look.scheme];
+      const part = (name: string) =>
+        stage("documents/ui.tsx", name, {
+          ...look,
+          more: ["asset-types/ui.tsx"],
+        });
+      const count = "0 documents";
+      const line = "Asset · Drive Motor M-304 · PDF · v1 · 9 KB";
+      const saving = "Saving · 40%";
+      const row = part("DocumentRow")({
+        icon: "file",
+        title: "Documents",
+        detail: count,
+        onPress: press,
+      });
+      const drawn = [
+        words(row, count),
+        words(part("DocumentMeta")({ children: line }), line),
+        words(part("Availability")({ text: saving, quiet: true }), saving),
+      ];
+      const { fontSize, lineHeight } = phoneType[look.platform].rowMeta;
+      for (const text of drawn) {
+        assert.equal(text.props.mono, undefined, said(text));
+        assert.notEqual(text.props.type, "telemetry", said(text));
+        set(text, `${fontSize}/${lineHeight}`);
+        readable(text.props.color, [colors.canvas, colors.surface]);
+      }
+    }
+  });
+});
+
+describe("a file's row for a screen reader", () => {
+  it("is read in the order it is shown", () => {
+    for (const look of looks) {
+      const row = (over: Record<string, unknown>) => {
+        const drawn = stage("documents/ui.tsx", "DocumentRow", {
+          ...look,
+          more: ["asset-types/ui.tsx"],
+        })({ icon: "file", title: "Pump manual", onPress: press, ...over });
+        const lines = drawn.parts.filter((p) => typeName(p) === "HumText");
+        // As the eye meets them: down the row, then along each line.
+        const shown = lines
+          .map((p) => ({ text: said(p), at: frame(p.node) }))
+          .sort((a, b) => a.at.y - b.at.y || a.at.x - b.at.x)
+          .map((p) => p.text);
+        assert.equal(pressable(drawn)[0]?.props.label, shown.join(", "));
+        return shown;
+      };
+      const all = {
+        detail: "PDF · v4",
+        status: [{ text: "Waiting for review", icon: "approval" }],
+        chip: "Safety procedure",
+        badge: "Needs update",
+        availability: "On this phone",
+        trailing: "Download",
+      };
+      assert.deepEqual(row(all), [
+        "Pump manual",
+        "PDF · v4",
+        "Waiting for review",
+        "Safety procedure",
+        "Needs update",
+        "On this phone",
+        "Download",
+      ]);
+      row({ ...all, status: [], badge: undefined });
+      row({ detail: "2 documents" });
+    }
+  });
+});
+
+describe("a list of documents on its way", () => {
+  /** Both lists: a record's own, and the one a work order opens. */
+  const lists = {
+    record: {
+      file: "documents/DocumentsEntry.tsx",
+      name: "RecordDocuments",
+      props: {
+        owner: { kind: "part", id: "p1", name: "Oil seal 6204" },
+        access: {
+          online: true,
+          session: { currentSiteCode: "NRP", person: { name: "Avery" } },
+          api: { owner: never, asset: never },
+        },
+      },
+      label: t(
+        "mobile.documents.DocumentsEntry.RecordDocuments.content.accessibilityLabel",
+      ),
+    },
+    "work order": {
+      file: "documents/WorkOrderDocuments.tsx",
+      name: "ReadingListScreen",
+      props: {
+        list: null,
+        online: true,
+        failed: false,
+        code: "WO-2418",
+        canAdd: false,
+        onOpen: press,
+        onAdd: press,
+        onRetry: press,
+      },
+      label: t(
+        "mobile.documents.WorkOrderDocuments.ReadingListScreen.accessibilityLabel",
+      ),
+    },
+  };
+  /** The blocks that stand for rows: their places inside the loading part. */
+  const blocks = (drawn: Drawn, colour: string) => {
+    const [loading, ...more] = drawn.parts.filter(
+      (p) => p.props.accessibilityRole === "progressbar",
+    );
+    assert.ok(loading && !more.length, "one loading part");
+    const from = frame(loading.node);
+    const places = drawn.parts
+      .filter((p) => styleOf(p).backgroundColor === colour)
+      .map((p) => {
+        assert.ok(has(loading, p), "a block outside the loading part");
+        const box = frame(p.node);
+        return [box.x - from.x, box.y - from.y, box.width, box.height].map(
+          (n) => Math.round(n),
+        );
+      });
+    return { loading, places };
+  };
+
+  for (const [name, list] of Object.entries(lists))
+    it(`is the shared loading rows, and says it is loading: ${name}`, () => {
+      for (const look of looks) {
+        const colour = humTheme[look.scheme].skeleton;
+        const drawn = stage(list.file, list.name, {
+          ...look,
+          more: ["documents/ui.tsx", "asset-types/ui.tsx"],
+          extra: {
+            ...session,
+            ...device,
+            ...emptyDocumentCache,
+            t,
+            copy: name === "record" ? documentCopy : workOrderDocumentsCopy,
+            documentCopy,
+            documentEditActions,
+            documentPowersIn: () => ({ open: true, edit: false, note: false }),
+            useArrivalFocus: () => ({ title: null, pending: false }),
+          },
+        })(list.props);
+        const { loading, places } = blocks(drawn, colour);
+        assert.equal(loading.props.accessible, true);
+        assert.equal(loading.props.accessibilityLabel, list.label);
+        assert.deepEqual(loading.props.accessibilityState, { busy: true });
+        const shared = stage(
+          "asset-types/ui.tsx",
+          "SkeletonRows",
+          look,
+        )({ flush: true, rows: 3, label: list.label });
+        assert.ok(places.length >= 9, "three rows of a mark and two lines");
+        assert.deepEqual(places, blocks(shared, colour).places);
+      }
+    });
 });
 
 describe("the buttons in documents", () => {

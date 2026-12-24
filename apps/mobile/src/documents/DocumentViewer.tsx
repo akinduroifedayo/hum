@@ -403,11 +403,7 @@ export function DocumentViewer({
             />
           ) : null}
           <View style={styles.pageNumber}>
-            <DocumentMeta
-              type="meta"
-              color={colors.textSecondary}
-              accessibilityLiveRegion="polite"
-            >
+            <DocumentMeta accessibilityLiveRegion="polite">
               {t("mobile.documents.DocumentViewer.DocumentViewer.2", {
                 page: pages.page,
                 pages: pages.pages,

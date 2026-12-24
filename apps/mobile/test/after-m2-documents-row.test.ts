@@ -24,7 +24,6 @@ const extra = {
   ...emptyDocumentCache,
   documentList: (answer: unknown) => answer,
   useArrivalFocus: () => ({ title: null, pending: false, skip: () => {} }),
-  DocumentMeta: "HumText",
 };
 const files = [
   "documents/DocumentsEntry.tsx",
