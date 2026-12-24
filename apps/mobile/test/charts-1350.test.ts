@@ -966,4 +966,38 @@ describe("a chart an author chose, on the phone", () => {
       }
     }
   });
+
+  it("breaks no word beside Cancel while a report loads", () => {
+    const state = { running: true, progress: { done: 1, total: 6 } };
+    for (const [platform, fontScale] of [
+      ["ios", 1],
+      ["ios", 3.571],
+      ["android", 2],
+    ] as const)
+      for (let width = 343; width <= 398; width += 5) {
+        const drawn = draw(
+          "reports/CustomReportScreen.tsx",
+          "RunStatus",
+          { store: { cancel() {} }, state, online: true },
+          { platform, fontScale, width },
+          {
+            usePad: () => null,
+            TextAction: ({ label }: { label: string }) =>
+              h("View", {
+                children: h("HumText", { type: "body", children: label }),
+              }),
+          },
+        )();
+        const [title, , cancel] = drawn.parts
+          .filter(({ type }) => type === "HumText")
+          .map(({ node }) => frame(node));
+        assert.ok(title && cancel && cancel.x + cancel.width < width + 1);
+        // `Preparing`, the longest word, is about 5 letter heights wide.
+        assert.ok(
+          title.width >= 5 * 17 * fontScale,
+          `${width}: ${title.width}`,
+        );
+        assert.equal(cancel.x > 0, fontScale === 1);
+      }
+  });
 });
