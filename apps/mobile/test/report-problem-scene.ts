@@ -4,8 +4,9 @@ import {
   requestDescriptionProblem,
   spokenText,
 } from "@hum/session";
+import { phoneType } from "@hum/tokens";
 import { Edge, type Node } from "yoga-layout";
-import { look, revealOffset } from "../src/auth/look.ts";
+import * as authLook from "../src/auth/look.ts";
 import { flagCopy } from "../src/flags/copy.ts";
 import * as primitives from "../src/primitives.ts";
 import { detentSheet } from "../src/shell/copy.ts";
@@ -283,6 +284,9 @@ export function reportScene({
   // view's focus reveal (what a field group registers with), #824 G1.
   const SheetOpening = context<unknown>(null);
   const FieldReveal = context<unknown>(null);
+  // auth/ui.tsx's: a shared field outside a sign-in screen.
+  const RevealField = context<unknown>(() => {});
+  const TextScaleOverride = context<unknown>(undefined);
   const contexts = [
     SheetScroll,
     BarScope,
@@ -343,8 +347,9 @@ export function reportScene({
     ...detentModel,
     followSheetKeyboardTop,
     formSheetKeyboardInset,
-    look,
-    revealOffset,
+    ...authLook,
+    RevealField,
+    TextScaleOverride,
     pinnedBar,
     t,
     spokenText,
@@ -363,6 +368,7 @@ export function reportScene({
       scheme,
       reduceMotion,
       motion: { pressScale: 1 },
+      type: phoneType[platform],
     }),
     useBack: () => {},
     // frame.tsx's hooks, read from the safe-area context SheetInsets sets.

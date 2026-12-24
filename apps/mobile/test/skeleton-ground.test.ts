@@ -257,7 +257,8 @@ const handDrawn: {
   ground: (scheme: Scheme, platform: World["platform"]) => ThemeKey[];
 }[] = [
   {
-    // The shared loading rows, in a card: people, types, both documents lists.
+    // The shared loading rows, in a card: people, types, both documents lists
+    // and the notifications.
     file: "asset-types/ui.tsx",
     name: "Loading rows",
     fill: /function SkeletonRows[\s\S]*?const fill = \{ backgroundColor: ([^}]+?) \}/,
@@ -284,13 +285,6 @@ const handDrawn: {
     name: "Pending comment photo tile",
     fill: /styles\.photo,\s*\{ backgroundColor: ([^}]+?) \}/,
     ground: () => ["canvas", "surface"],
-  },
-  {
-    // Inbox feed, on the PhoneShell page ground.
-    file: "inbox/NotificationFeed.tsx",
-    name: "Notification feed skeleton",
-    fill: /function FeedSkeleton[\s\S]*?const fill = ([^;]+);/,
-    ground: () => ["canvas"],
   },
   {
     // The rows a work order's checklist, route, parts, time and activity

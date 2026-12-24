@@ -11,7 +11,7 @@ import { Tag } from "../asset-types/ui";
 import { Note, TextButton } from "../auth/ui";
 import { SKELETON_DELAY_MS } from "../inbox/notifications.ts";
 import { SkeletonBars } from "../shell/states";
-import { HumText, RecordTag, useShell } from "../shell/ui";
+import { HumText, LargeTitle, RecordTag, useShell } from "../shell/ui";
 import { blockCopy, decisionCopy, queueCopy } from "./copy.ts";
 import {
   approvedToast,
@@ -21,9 +21,11 @@ import {
   createTitle,
   decisionOutcome,
   type EditLists,
+  lateLine,
   mergeNote,
   type ProposalPick,
   placeLine,
+  undoLine,
   withDecision,
 } from "./model.ts";
 import { ProposalBlock } from "./ProposalBlock";
@@ -60,7 +62,7 @@ export function CreatePreview({
   priorityOf: (workOrderId: string) => Priority | null;
   onDone: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   const { api } = proposals;
   const [view, setView] = useState<AgentProposalView | null>(null);
   const [failed, setFailed] = useState(false);
@@ -68,12 +70,12 @@ export function CreatePreview({
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const live = useRef(true);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    live.current = true;
+    return () => {
       live.current = false;
-    },
-    [],
-  );
+    };
+  }, []);
   const load = useCallback(() => {
     setFailed(false);
     void api.detail(proposalId).then((answer) => {
@@ -94,14 +96,28 @@ export function CreatePreview({
     return () => clearTimeout(timer);
   }, []);
 
+  /** Back to the list, unless the person is already somewhere else. */
+  const leave = () => {
+    if (live.current) onDone();
+  };
+
   const decide = async (
     shown: AgentProposalView,
     send: () => ReturnType<typeof api.confirm>,
     done: (decided: AgentProposalView, created: CreatedRecord | null) => void,
   ): Promise<void> => {
     setBusy(true);
-    const outcome = decisionOutcome(await send(), timeZone);
-    if (!live.current) return;
+    const answer = await send();
+    const outcome = decisionOutcome(answer, timeZone);
+    if (!live.current) {
+      // The person has moved on: what they see now stays, and the toast tells them.
+      if (outcome.kind === "done") done(outcome.view, outcome.created);
+      else if (answer.kind !== "ok") {
+        toast({ text: lateLine(shown, answer) });
+        proposals.sync();
+      }
+      return;
+    }
     setBusy(false);
     setFailed(outcome.kind === "failed");
     setProblem(outcome.kind === "refused" ? outcome.line : null);
@@ -158,7 +174,7 @@ export function CreatePreview({
         } else if (decided.undo_until)
           undoToast(shown, decided, confirmedToast(shown, pick));
         else proposals.decided(shown.id, Date.now());
-        onDone();
+        leave();
       },
     );
   };
@@ -179,7 +195,10 @@ export function CreatePreview({
         label: decisionCopy.undo,
         onPress: () => {
           toast(null);
-          void api.undo(shown.id).then(() => proposals.undone(shown.id));
+          void api.undo(shown.id).then((answer) => {
+            if (answer.kind === "ok") proposals.undone(shown.id);
+            else toast({ text: undoLine(shown, answer) });
+          });
         },
       },
     });
@@ -191,7 +210,7 @@ export function CreatePreview({
       () => api.reject(shown.id, reason),
       (decided) => {
         undoToast(shown, decided, decisionCopy.rejected(shown.agent.name));
-        onDone();
+        leave();
       },
     );
 
@@ -202,6 +221,7 @@ export function CreatePreview({
       <SkeletonBars shape="document" label={queueCopy.title} />
     ) : null;
 
+  const place = placeLine(view);
   return (
     <View style={styles.page}>
       <View style={styles.head}>
@@ -212,16 +232,12 @@ export function CreatePreview({
             <RecordTag code={view.record.code} />
           ) : null}
         </View>
-        <HumText
-          type="title-page"
-          color={colors.textPrimary}
-          accessibilityRole="header"
-        >
-          {createTitle(view)}
-        </HumText>
-        <HumText type="meta" color={colors.textSecondary}>
-          {placeLine(view)}
-        </HumText>
+        <LargeTitle kind="record" text={createTitle(view)} />
+        {place ? (
+          <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+            {place}
+          </HumText>
+        ) : null}
       </View>
       {failed ? <FailedNote onRetry={load} /> : null}
       <ProposalBlock

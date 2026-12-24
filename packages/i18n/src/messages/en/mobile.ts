@@ -5193,6 +5193,23 @@ export const mobile = {
     "Created {code} from {agent}’s proposal",
   "mobile.agent-proposals.copy.decision.open": "Open {code}",
   "mobile.agent-proposals.copy.decision.undo": "Undo",
+  "mobile.agent-proposals.copy.decision.newWorkOrder": "New work order",
+  "mobile.agent-proposals.copy.decision.newAsset": "New asset",
+  "mobile.agent-proposals.copy.decision.newLocation": "New location",
+  "mobile.agent-proposals.copy.decision.lateNotSaved":
+    "{name}: Hum didn’t save your choice on {agent}’s proposal. If it’s still waiting, try again.",
+  "mobile.agent-proposals.copy.decision.lateGone":
+    "{name}: {agent}’s proposal isn’t here any more, so nothing was saved.",
+  "mobile.agent-proposals.copy.decision.lateUnsure":
+    "{name}: The connection dropped, so Hum can’t tell if your choice on {agent}’s proposal was saved. Check the proposal.",
+  "mobile.agent-proposals.copy.decision.roleRefused":
+    "Your roles here changed, so nothing was saved.",
+  "mobile.agent-proposals.copy.decision.undoRefused":
+    "{name}: Hum couldn’t undo your choice on {agent}’s proposal. It has changed since, or isn’t here any more.",
+  "mobile.agent-proposals.copy.decision.undoTooLate":
+    "{name}: It was too late to undo your choice on {agent}’s proposal.",
+  "mobile.agent-proposals.copy.decision.undoUnsure":
+    "{name}: Hum can’t tell if your choice on {agent}’s proposal was undone. Check the proposal.",
   "mobile.agent-proposals.copy.reject.title": "Reject {agent}’s proposal?",
   "mobile.agent-proposals.copy.reject.reason":
     "Reason · required, {agent} gets this back",

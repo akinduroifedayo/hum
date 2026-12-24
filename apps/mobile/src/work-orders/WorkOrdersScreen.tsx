@@ -1771,6 +1771,7 @@ function WorkOrderPage({
         <WorkOrderProposals
           proposals={data.proposals}
           state={agentProposals}
+          onMessage={onMessage}
           code={code}
           timeZone={data.timeZone}
           lists={{

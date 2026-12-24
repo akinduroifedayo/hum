@@ -1015,6 +1015,63 @@ export function decisionOutcome(
   }
 }
 
+type NoDecision = Exclude<
+  Answer<AgentProposalDecision, AgentProposalError>,
+  { kind: "ok" }
+>;
+
+/** Which proposal a line is about once it has left the screen. */
+function recordName(view: AgentProposalView): string {
+  if (view.record) return view.record.code;
+  switch (view.kind) {
+    case "asset_create":
+      return decisionCopy.newAsset;
+    case "location_create":
+      return decisionCopy.newLocation;
+    default:
+      return decisionCopy.newWorkOrder;
+  }
+}
+
+/** What to say when a choice isn't saved after its proposal left the screen. */
+export function lateLine(view: AgentProposalView, answer: NoDecision): string {
+  const named = [recordName(view), view.agent.name] as const;
+  // Hum may have saved it: only its answer is known to be lost.
+  if (answer.kind === "unreachable") return decisionCopy.lateUnsure(...named);
+  const { error } = answer;
+  switch (error.error) {
+    case "role_refused":
+      return decisionCopy.roleRefused;
+    case "not_found":
+      return decisionCopy.lateGone(...named);
+    case "work_order_locked":
+    case "asset_retired":
+      if ("proposal" in error && error.proposal.record)
+        return closedLine(
+          error.proposal.record.code,
+          error.proposal.closed_as ??
+            (error.error === "asset_retired" ? "retired" : "closed"),
+        );
+  }
+  return decisionCopy.lateNotSaved(...named);
+}
+
+/** What to say when an Undo didn't go through. */
+export function undoLine(view: AgentProposalView, answer: NoDecision): string {
+  const named = [recordName(view), view.agent.name] as const;
+  switch (answer.kind === "refused" ? answer.error.error : null) {
+    case "undo_too_late":
+      return decisionCopy.undoTooLate(...named);
+    // It may be waiting again, so this doesn't say the choice was kept.
+    case "undo_unavailable":
+    case "not_found":
+    case "role_refused":
+      return decisionCopy.undoRefused(...named);
+    default:
+      return decisionCopy.undoUnsure(...named);
+  }
+}
+
 /** Why a proposal closed: `Lena Okafor approved this request at 09:14. Plant Copilot’s proposal is closed.`, or `AST-0304 is Retired, …`. */
 function closedProposalLine(view: AgentProposalView, timeZone: string): string {
   const decision = view.request_decision;

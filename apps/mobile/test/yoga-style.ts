@@ -147,6 +147,7 @@ const paint = new Set([
   "letterSpacing",
   "lineHeight",
   "textAlignVertical",
+  "textDecorationLine",
 ]);
 
 function pick<T>(table: Record<string, T>, value: unknown, key: string): T {
