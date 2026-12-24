@@ -192,6 +192,7 @@ function LibraryDialog({
         {step.kind === "home" ? (
           <>
             <SegmentedControl
+              className="rl-tabs"
               aria-label={t("web.report-library.parts")}
               selectedKeys={[tab]}
               onSelectionChange={onChoice<LibraryTab>(setTab)}

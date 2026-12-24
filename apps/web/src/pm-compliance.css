@@ -903,15 +903,6 @@ details.pmc-cycles-note {
     display: grid;
     justify-content: start;
   }
-  .pmc-card-foot {
-    display: block;
-  }
-  .pmc-card-foot p {
-    display: inline;
-  }
-  .pmc-card-foot p + p::before {
-    content: " ";
-  }
   .pmc-how,
   .pmc-skeleton.is-how {
     padding: 0;
@@ -1256,6 +1247,9 @@ details.pmc-how[open] summary {
   .pmc-filters {
     --height-input: 44px;
     --height-btn-secondary: 44px;
+  }
+  .pmc-filters :is(.record-picker, .rb-field) {
+    grid-template-columns: auto minmax(0, 184px);
   }
 }
 @media (max-width: 767px) {

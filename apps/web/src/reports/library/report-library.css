@@ -97,6 +97,9 @@
   padding: var(--space-lg) var(--rl-side) var(--space-2xl);
   overflow-y: auto;
 }
+.rl-tabs {
+  justify-self: start;
+}
 .rl-stack,
 .rl-form,
 .rl-field {

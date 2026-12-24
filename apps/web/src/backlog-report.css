@@ -1,7 +1,11 @@
 /* The measure, its figure and how it is counted, in one panel. */
 .blg-overview > .pmc-how {
+  display: block;
   padding: var(--space-md) var(--space-lg);
   border-top: 1px solid var(--border-hairline);
+}
+.blg-overview > .pmc-how > summary {
+  align-content: center;
 }
 .blg-overview > .pmc-how > p {
   max-width: 68ch;
@@ -153,7 +157,7 @@ button.blg-row {
   }
   .blg-table tbody td {
     display: grid;
-    grid-template-columns: 84px minmax(0, 1fr);
+    grid-template-columns: 96px minmax(0, 1fr);
     gap: var(--space-sm);
   }
   .blg-table tbody td::before {
