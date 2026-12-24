@@ -254,12 +254,13 @@ describe("the asset cost roll-up keeps the page's side margin (P1)", () => {
 
     it(`writes each line of an entry in the text font: ${platform}`, async () => {
       const { show, expand } = await draw(platform, { lines: 2 });
-      const entry = expand().parts.filter(
+      const [entry, ...others] = expand().parts.filter(
         (p) => (p.props.state as { expanded?: boolean })?.expanded === false,
       );
-      assert.equal(entry.length, 1);
+      assert.ok(entry);
+      assert.equal(others.length, 0);
       const before = said(show()).filter((words) => words === "USD 12.50");
-      (entry[0]?.props.onPress as () => void)();
+      (entry.props.onPress as () => void)();
       const amounts = show().parts.filter(
         (p) => p.type === "HumText" && textOf(p.props.children) === "USD 12.50",
       );
