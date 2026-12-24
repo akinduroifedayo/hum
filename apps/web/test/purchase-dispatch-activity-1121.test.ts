@@ -86,12 +86,12 @@ it("single and combined order pages show the dispatch inside Activity", () => {
   for (const [file, opens, entry] of [
     [
       "PurchaseOrderPage.tsx",
-      "result?.order?.dispatch) && (",
-      "<PurchaseDispatchEntry\n              dispatch={order.dispatch}\n              zone={site.time_zone}",
+      "order?.dispatch) && (",
+      "<PurchaseDispatchEntry\n                dispatch={order.dispatch}\n                zone={site.time_zone}",
     ],
     [
       "LiveAllocatedOrder.tsx",
-      "|| Boolean(dispatch)) && (",
+      "Boolean(dispatch)) && (",
       "<PurchaseDispatchEntry dispatch={dispatch} zone={zone} />",
     ],
   ] as const) {

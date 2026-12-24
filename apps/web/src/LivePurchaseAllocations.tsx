@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   type AllocationBatch,
   type AllocationFault,
@@ -16,16 +17,117 @@ import {
   parseSavedAllocations,
   purchaseDestinationLabel,
   purchaseJobLabel,
-  purchasePackLine,
   purchaseCopy as w,
 } from "@hum/session";
 import { useEffect, useRef, useState } from "react";
 import { createCaller, humFetch } from "./api-call.ts";
 import { Row } from "./asset-types/TypeDialogs.tsx";
+import {
+  PurchaseFoot,
+  PurchaseHead,
+  PurchaseLines,
+  PurchasePanel,
+} from "./PurchaseRecordParts.tsx";
 import { webPartVendorApi } from "./parts/vendor-api.ts";
+import { purchaseDay, purchaseLine } from "./purchase-record.ts";
+import { SkeletonLines, TryAgain } from "./shell/States.tsx";
 
 const call = createCaller(humFetch, () => null);
 const empty = (): AllocationLineDraft => ({ offer: "", units: "", jobs: {} });
+
+function AllocationRow({
+  source,
+  row,
+  rows,
+  offers,
+  fault,
+  locked,
+  onChange,
+  onDiscard,
+}: {
+  source: PurchaseRequestRecord;
+  row: AllocationLineDraft;
+  rows: AllocationLineDraft[];
+  offers: PartVendorSummary[];
+  fault: AllocationFault["field"] | undefined;
+  locked: boolean;
+  onChange: (next: AllocationLineDraft) => void;
+  onDiscard: (() => void) | undefined;
+}) {
+  const error = (field: string) => (fault === field ? w.allocationError : null);
+  return (
+    <fieldset className="purchase-entry-row" disabled={locked}>
+      <Row label={w.vendor} error={error("offer")}>
+        {(control) => (
+          <select
+            {...control}
+            className="hum-input at-input"
+            value={row.offer}
+            onChange={(e) => onChange({ ...row, offer: e.currentTarget.value })}
+          >
+            <option value="">{w.vendor}</option>
+            {offers
+              .filter(
+                (offer) =>
+                  offer.part_id === source.part_id && offer.last_price !== null,
+              )
+              .map((offer) => (
+                <option key={offer.id} value={offer.id}>
+                  {offer.vendor_name}
+                </option>
+              ))}
+          </select>
+        )}
+      </Row>
+      <Row label={w.units} error={error("units")}>
+        {(control) => (
+          <input
+            {...control}
+            className="hum-input at-input"
+            inputMode="numeric"
+            value={row.units}
+            onChange={(e) => onChange({ ...row, units: e.currentTarget.value })}
+          />
+        )}
+      </Row>
+      {source.allocation_jobs?.map((job) => (
+        <Row
+          key={job.work_order_id}
+          label={`${purchaseJobLabel(job)} · ${w.jobUnits} ${job.units}`}
+          error={error(job.work_order_id)}
+        >
+          {(control) => (
+            <input
+              {...control}
+              className="hum-input at-input"
+              inputMode="numeric"
+              value={row.jobs[job.work_order_id] ?? ""}
+              onChange={(e) =>
+                onChange({
+                  ...row,
+                  jobs: {
+                    ...row.jobs,
+                    [job.work_order_id]: e.currentTarget.value,
+                  },
+                })
+              }
+            />
+          )}
+        </Row>
+      ))}
+      {allocationRowText(row, rows, offers, Boolean(source.destination)).map(
+        (text) => (
+          <p key={text}>{text}</p>
+        ),
+      )}
+      {onDiscard && (
+        <button type="button" className="purchase-link" onClick={onDiscard}>
+          {w.discard}
+        </button>
+      )}
+    </fieldset>
+  );
+}
 
 export function LivePurchaseAllocations({
   site,
@@ -107,15 +209,20 @@ export function LivePurchaseAllocations({
     setInvalid(undefined);
     setFailed(false);
   }
+  const reading = online && (loading || (!offers && !failed));
+  const stopped = !online
+    ? w.live
+    : reading
+      ? null
+      : sources.length === 0
+        ? w.denied
+        : offers?.length === 0
+          ? w.noOffers
+          : !review && sources.some((source) => !source.allocation_remaining)
+            ? w.noBalance
+            : null;
   async function submit() {
-    if (
-      !online ||
-      loading ||
-      request.current ||
-      !offers?.length ||
-      !sources.length
-    )
-      return;
+    if (stopped || reading || request.current || !offers) return;
     const controller = new AbortController();
     request.current = controller;
     setFailed(false);
@@ -164,268 +271,200 @@ export function LivePurchaseAllocations({
       }
     }
   }
+  const requestName = (source: PurchaseRequestRecord | undefined) =>
+    source?.code ? (
+      <>
+        <span className="wo-code">{source.code}</span> · {source.part_name}
+      </>
+    ) : (
+      source?.part_name
+    );
+  const destinationText = ({
+    destination,
+  }: Pick<PurchaseRequestRecord, "destination">) =>
+    destination
+      ? `${directPurchaseCopy.label(destination.line_kind)} · ${purchaseDestinationLabel(destination)}`
+      : null;
+  const reviewed = online && sources.length > 0 ? review?.value.preview : null;
   return (
-    <section
-      ref={pane}
-      className="parts-detail-pane purchase-detail purchase-stack purchase-allocation"
-    >
-      <button
-        type="button"
-        className="purchase-link"
-        disabled={busy}
-        onClick={() => (review ? setReview(undefined) : onBack())}
-      >
-        {w.back}
-      </button>
-      <h2 className="hum-type-title-page">
-        {review ? w.reviewOrders : sources.length > 1 ? w.combine : w.split}
-      </h2>
-      {online && !loading && sources.length === 0 && (
-        <p role="alert">{w.denied}</p>
-      )}
-      {!online && <p role="status">{w.live}</p>}
-      {failed && (
-        <div role="alert">
-          <p>{w.allocationRefresh}</p>
-          <button
-            className="hum-btn"
-            type="button"
-            onClick={() => {
-              setReview(undefined);
-              setOffers(undefined);
-              setFailed(false);
-              setAttempt((n) => n + 1);
-              refresh();
-            }}
-          >
-            {w.refreshRequests}
-          </button>
-        </div>
-      )}
-      {loading || (!offers && !failed && online) ? (
-        <div role="status" className="purchase-section">
-          {w.loadingOffers}
-          <div aria-hidden="true" className="purchase-allocation-loading">
-            <span className="hum-skeleton" />
-            <span className="hum-skeleton" />
-            <span className="hum-skeleton" />
-          </div>
-        </div>
-      ) : null}
-      {online && !loading && offers?.length === 0 && <p>{w.noOffers}</p>}
-      {review && online && sources.length > 0 && (
-        <p role="status">
-          {w.total} ·{" "}
-          {formatMinor(
-            review.value.preview.reduce(
-              (sum, order) => sum + BigInt(order.total_minor),
-              0n,
-            ),
-          )}{" "}
-          {review.value.preview[0]?.currency}
-        </p>
-      )}
-      {review && online && sources.length > 0
-        ? review.value.preview.map((order) => (
-            <section key={order.vendor_id} className="purchase-section">
-              <h3>
-                {
-                  offers?.find((offer) => offer.vendor_id === order.vendor_id)
-                    ?.vendor_name
-                }
-              </h3>
-              <p>
-                {formatMinor(BigInt(order.total_minor))} {order.currency} ·{" "}
-                {allocationApprovalText(order)}
-              </p>
-              {order.lines.map((line) => {
-                const source = sources.find(({ id }) => id === line.request_id);
-                const destination = source?.destination;
-                return (
-                  <div key={line.request_id}>
-                    <strong>
-                      {source?.code ? (
-                        <>
-                          <span className="wo-code">{source.code}</span> ·{" "}
-                          {source.part_name}
-                        </>
-                      ) : (
-                        source?.part_name
-                      )}
-                    </strong>
-                    {destination && (
-                      <p>
-                        {directPurchaseCopy.label(destination.line_kind)} ·{" "}
-                        {purchaseDestinationLabel(destination)}
-                      </p>
-                    )}
+    <div className="purchase-record" aria-busy={busy || undefined}>
+      <div className="purchase-scroll">
+        <section
+          ref={pane}
+          className="parts-detail-pane purchase-detail purchase-allocation"
+        >
+          <PurchaseHead
+            back={
+              <button
+                type="button"
+                className="purchase-back"
+                disabled={busy}
+                onClick={() => (review ? setReview(undefined) : onBack())}
+              >
+                {w.back}
+              </button>
+            }
+            title={
+              <h2 className="hum-type-title-page">
+                {review
+                  ? w.reviewOrders
+                  : sources.length > 1
+                    ? w.combine
+                    : w.split}
+              </h2>
+            }
+          />
+          {failed && (
+            <div className="purchase-problem" role="alert">
+              <p>{w.allocationRefresh}</p>
+              <TryAgain
+                label={w.refreshRequests}
+                onClick={() => {
+                  setReview(undefined);
+                  setOffers(undefined);
+                  setFailed(false);
+                  setAttempt((n) => n + 1);
+                  refresh();
+                }}
+              />
+            </div>
+          )}
+          {reading && (
+            <div className="purchase-panel purchase-loading">
+              <SkeletonLines label={w.loadingOffers} />
+            </div>
+          )}
+          {reviewed
+            ? reviewed.map((order) => (
+                <PurchasePanel
+                  key={order.vendor_id}
+                  title={
+                    offers?.find((offer) => offer.vendor_id === order.vendor_id)
+                      ?.vendor_name
+                  }
+                >
+                  <PurchaseLines
+                    unitsLabel={t("web.purchases.ordered")}
+                    lines={order.lines.map((line) => {
+                      const source = sources.find(
+                        ({ id }) => id === line.request_id,
+                      );
+                      return {
+                        ...purchaseLine({
+                          id: line.request_id,
+                          part: [source?.code, source?.part_name]
+                            .filter(Boolean)
+                            .join(" · "),
+                          currency: order.currency,
+                          terms: line.terms,
+                        }),
+                        notes: [
+                          (source && destinationText(source)) ?? "",
+                          `${w.assigned} ${line.units} · ${w.packExcess} ${line.terms.stock_units - line.units}`,
+                          `${w.expected} ${purchaseDay(line.terms.expected_date)}`,
+                        ].filter(Boolean),
+                      };
+                    })}
+                    total={`${formatMinor(BigInt(order.total_minor))} ${order.currency}`}
+                  />
+                  <p className="purchase-panel-body">
+                    {allocationApprovalText(order)}
+                  </p>
+                </PurchasePanel>
+              ))
+            : sources.map((source) => (
+                <PurchasePanel key={source.id} title={requestName(source)}>
+                  <div className="purchase-panel-body">
+                    {source.destination && <p>{destinationText(source)}</p>}
                     <p>
-                      {w.assigned} {line.units} · {purchasePackLine(line.terms)}{" "}
-                      · {destination ? w.units : w.stockUnits}{" "}
-                      {line.terms.stock_units} · {w.packExcess}{" "}
-                      {line.terms.stock_units - line.units}
+                      {w.requested} {source.terms.stock_units} ·{" "}
+                      {allocationBalanceText(source, fields(source.id))}
                     </p>
-                    <p>
-                      {w.expected} {line.terms.expected_date ?? "–"} ·{" "}
-                      {line.terms.total_cost} {order.currency}
-                    </p>
-                  </div>
-                );
-              })}
-            </section>
-          ))
-        : sources.map((source) => (
-            <section key={source.id} className="purchase-section">
-              <h3>
-                {source.code ? (
-                  <>
-                    <span className="wo-code">{source.code}</span> ·{" "}
-                    {source.part_name}
-                  </>
-                ) : (
-                  source.part_name
-                )}
-              </h3>
-              {source.destination && (
-                <p>
-                  {directPurchaseCopy.label(source.destination.line_kind)} ·{" "}
-                  {purchaseDestinationLabel(source.destination)}
-                </p>
-              )}
-              <p>
-                {w.requested} {source.terms.stock_units} ·{" "}
-                {allocationBalanceText(source, fields(source.id))}
-              </p>
-              {!source.allocation_remaining && <p>{w.noBalance}</p>}
-              {fields(source.id).map((row, index, all) => {
-                function update(next: AllocationLineDraft) {
-                  setFields(
-                    source.id,
-                    all.map((field, i) => (i === index ? next : field)),
-                  );
-                }
-                const error = (field: string) =>
-                  invalid?.invalid === source.id &&
-                  invalid.row === index &&
-                  invalid.field === field
-                    ? w.allocationError
-                    : null;
-                return (
-                  <fieldset
-                    key={index}
-                    className="purchase-entry-row"
-                    disabled={busy || !online || !source.allocation_remaining}
-                  >
-                    <Row label={w.vendor} error={error("offer")}>
-                      {(control) => (
-                        <select
-                          {...control}
-                          className="hum-input at-input"
-                          value={row.offer}
-                          onChange={(e) =>
-                            update({ ...row, offer: e.currentTarget.value })
-                          }
-                        >
-                          <option value="">{w.vendor}</option>
-                          {offers
-                            ?.filter(
-                              (offer) =>
-                                offer.part_id === source.part_id &&
-                                offer.last_price !== null,
-                            )
-                            .map((offer) => (
-                              <option key={offer.id} value={offer.id}>
-                                {offer.vendor_name}
-                              </option>
-                            ))}
-                        </select>
-                      )}
-                    </Row>
-                    <Row label={w.units} error={error("units")}>
-                      {(control) => (
-                        <input
-                          {...control}
-                          className="hum-input at-input"
-                          inputMode="numeric"
-                          value={row.units}
-                          onChange={(e) =>
-                            update({ ...row, units: e.currentTarget.value })
-                          }
-                        />
-                      )}
-                    </Row>
-                    {source.allocation_jobs?.map((job) => (
-                      <Row
-                        key={job.work_order_id}
-                        label={`${purchaseJobLabel(job)} · ${w.jobUnits} ${job.units}`}
-                        error={error(job.work_order_id)}
-                      >
-                        {(control) => (
-                          <input
-                            {...control}
-                            className="hum-input at-input"
-                            inputMode="numeric"
-                            value={row.jobs[job.work_order_id] ?? ""}
-                            onChange={(e) =>
-                              update({
-                                ...row,
-                                jobs: {
-                                  ...row.jobs,
-                                  [job.work_order_id]: e.currentTarget.value,
-                                },
-                              })
+                    {!source.allocation_remaining && <p>{w.noBalance}</p>}
+                    {source.allocation_remaining
+                      ? fields(source.id).map((row, index, all) => (
+                          <AllocationRow
+                            key={index}
+                            source={source}
+                            row={row}
+                            rows={sources.flatMap(({ id }) => fields(id))}
+                            offers={offers ?? []}
+                            fault={
+                              invalid?.invalid === source.id &&
+                              invalid.row === index
+                                ? invalid.field
+                                : undefined
+                            }
+                            locked={busy || !online}
+                            onChange={(next) =>
+                              setFields(
+                                source.id,
+                                all.map((field, i) =>
+                                  i === index ? next : field,
+                                ),
+                              )
+                            }
+                            onDiscard={
+                              all.length > 1
+                                ? () =>
+                                    setFields(
+                                      source.id,
+                                      all.filter((_, i) => i !== index),
+                                    )
+                                : undefined
                             }
                           />
-                        )}
-                      </Row>
-                    ))}
-                    {allocationRowText(
-                      row,
-                      sources.flatMap(({ id }) => fields(id)),
-                      offers ?? [],
-                      Boolean(source.destination),
-                    ).map((text) => (
-                      <p key={text}>{text}</p>
-                    ))}
-                    {all.length > 1 && (
+                        ))
+                      : null}
+                    {source.allocation_remaining ? (
                       <button
                         type="button"
                         className="purchase-link"
+                        disabled={busy || !online}
                         onClick={() =>
-                          setFields(
-                            source.id,
-                            all.filter((_, i) => i !== index),
-                          )
+                          setFields(source.id, [...fields(source.id), empty()])
                         }
                       >
-                        {w.discard}
+                        {w.addVendor}
                       </button>
-                    )}
-                  </fieldset>
-                );
-              })}
-              <button
-                type="button"
-                className="purchase-link"
-                disabled={busy || !online || !source.allocation_remaining}
-                onClick={() =>
-                  setFields(source.id, [...fields(source.id), empty()])
-                }
-              >
-                {w.addVendor}
-              </button>
-            </section>
-          ))}
-      <button
-        type="button"
-        className="hum-btn"
-        disabled={
-          !online || loading || busy || !offers?.length || !sources.length
+                    ) : null}
+                  </div>
+                </PurchasePanel>
+              ))}
+        </section>
+      </div>
+      <PurchaseFoot
+        note={
+          <>
+            {reviewed && (
+              <p role="status">
+                {w.total} ·{" "}
+                <strong>
+                  {formatMinor(
+                    reviewed.reduce(
+                      (sum, order) => sum + BigInt(order.total_minor),
+                      0n,
+                    ),
+                  )}{" "}
+                  {reviewed[0]?.currency}
+                </strong>
+              </p>
+            )}
+            {stopped && <p role="status">{stopped}</p>}
+          </>
         }
-        onClick={() => void submit()}
       >
-        {review ? w.saveOrders : w.reviewOrders}
-      </button>
-    </section>
+        <button
+          type="button"
+          className="hum-btn"
+          disabled={Boolean(stopped) || reading || busy || !offers}
+          aria-busy={busy || undefined}
+          onClick={() => void submit()}
+        >
+          {busy && <span className="hum-spinner" aria-hidden="true" />}
+          {review ? w.saveOrders : w.reviewOrders}
+        </button>
+      </PurchaseFoot>
+    </div>
   );
 }

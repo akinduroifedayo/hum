@@ -859,25 +859,6 @@
     cursor: col-resize;
   }
 }
-.shell .purchase-facts section {
-  overflow: hidden;
-  padding: 0;
-}
-.shell .purchase-facts .purchase-term-row {
-  margin: 0;
-}
-.shell .purchase-facts dd {
-  font-weight: 550;
-}
-.shell .purchase-summary .purchase-price strong {
-  font-size: 26px;
-  letter-spacing: -0.04em;
-}
-.shell .purchase-summary .purchase-price small {
-  font-size: 14px;
-  letter-spacing: 0;
-  color: var(--text-secondary);
-}
 .parts-totals-grid .parts-metric-value {
   letter-spacing: -0.04em;
 }

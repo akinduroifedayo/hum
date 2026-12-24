@@ -199,6 +199,19 @@ const homeCard = (name: string, ...proofs: Host["proofs"]) =>
 const homeGround = (name: string, ...proofs: Host["proofs"]) =>
   own(name, [WASHED_PAINT, HOME_FRAME, ...proofs], ["bg-ground"]);
 
+const purchasePanel = (name: string, file: string) =>
+  own(
+    name,
+    [
+      [file, /"purchase-panel purchase-loading">\s*<SkeletonLines/],
+      [
+        "purchases.css",
+        /\n\.purchase-panel,[^{]*\{[^}]*background: var\(--bg-sheet\)/,
+      ],
+    ],
+    ["bg-sheet"],
+  );
+
 /**
  * Every web file that draws a placeholder, with each host it sits on and the
  * ground token that host paints (`proofs` are the lines that paint it, so a
@@ -206,17 +219,26 @@ const homeGround = (name: string, ...proofs: Host["proofs"]) =>
  */
 const hosts: Record<string, Host[]> = {
   "LivePurchaseAllocations.tsx": [
+    purchasePanel("Offers for a split order", "LivePurchaseAllocations.tsx"),
+  ],
+  "PurchaseOrderPage.tsx": [
     own(
-      "Purchase allocation loading rows",
+      "The activity beside a purchase order",
       [
         [
-          "LivePurchaseAllocations.tsx",
-          /parts-detail-pane purchase-detail purchase-stack purchase-allocation/,
+          "PurchaseOrderPage.tsx",
+          /className="purchase-activity"[\s\S]*?<h2>\{w\.activity\}<\/h2>\s*\{read\.loading && \(\s*<div aria-hidden="true">\s*<SkeletonLines/,
         ],
-        pageGround("parts-catalogue.css", ".parts-detail-pane"),
+        [
+          "purchases.css",
+          /\n\.purchase-activity \{[^}]*background: var\(--bg-sheet\)/,
+        ],
       ],
-      ["bg-ground", "bg-sheet"],
+      ["bg-sheet"],
     ),
+  ],
+  "PurchaseRecordParts.tsx": [
+    purchasePanel("A purchase order", "PurchaseRecordParts.tsx"),
   ],
   "ai/AiAcceptance.tsx": [
     sheet("AI settings, a Manager's Features list", [

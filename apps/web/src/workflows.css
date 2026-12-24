@@ -244,19 +244,6 @@
 .labour-rate-table td {
   padding-block: 12px;
 }
-.purchase-summary .purchase-overline {
-  gap: 10px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-.purchase-overline .record-index {
-  margin-left: auto;
-  order: 1;
-}
-.purchase-summary .purchase-price strong {
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.035em;
-}
 .purchase-filter .audit-chip {
   border-radius: 8px;
 }
@@ -264,44 +251,25 @@
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
 }
-.purchase-facts h3,
 .parts-detail-body h3,
 .doc-section-head h2,
 .cost-ledger-head h2 {
   font: 620 16px / 1.35 var(--font-sans);
   color: var(--text-primary);
 }
-.purchase-facts dd,
 .parts-bin-table .is-num,
-.purchase-term-row,
 .cost-row,
 .co-time-row,
 .lst-copies-row {
   font-variant-numeric: tabular-nums;
 }
-.purchase-facts dd {
-  font-weight: 550;
-}
-.purchase-facts dt,
 .parts-storeroom-row,
 .part-vendors-column-heads {
   color: var(--text-secondary);
 }
-.purchase-fields .purchase-offer,
-.purchase-section .purchase-entry-row {
-  padding-block: 10px;
-  align-items: start;
-}
-.purchase-term-row:has(.purchase-changed) {
-  background: var(--signal-amber-bg);
-}
-.purchase-changed {
-  color: var(--signal-amber-text);
-}
 .parts-detail-head .parts-detail-actions,
 .parts-bins-head,
-.part-vendors-row,
-.purchase-actions.purchase-line {
+.part-vendors-row {
   row-gap: 8px;
   flex-wrap: wrap;
 }
@@ -748,7 +716,6 @@
     .doc-dialog-actions,
     .lst-modal-foot,
     .add-foot,
-    .purchase-actions,
     .co-actions,
     .notif-settings-actions
   )
@@ -791,9 +758,6 @@
   .pmc-head,
   .pm-actions {
     flex-wrap: wrap;
-  }
-  .purchase-summary .purchase-overline {
-    gap: 6px;
   }
   .person-page .can-do {
     grid-template-columns: 1fr;
@@ -859,7 +823,6 @@
     .cost-row,
     .sch-list > li,
     .can-do li,
-    .purchase-term-row:not(:has(.purchase-changed)),
     .choose-row
   ):hover {
     background-color: var(--bg-elevated);
@@ -1253,7 +1216,6 @@
 }
 
 .purchase-approval-settings :is(input, select),
-.purchase-stack .purchase-term-row,
 .parts-dialog .parts-field input,
 .cost-form-columns input,
 .lst-stepper {
