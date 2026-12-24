@@ -180,6 +180,45 @@ test("lists scoped records and sends a pending order decision at the reviewed ve
   ]);
 });
 
+test("a submit is refused only when Hum said no, and unreachable when nobody knows", async () => {
+  const input = {
+    operation_id: "0f0b9d3e-0000-4000-8000-000000000001",
+    part_bin_id: "bin-a",
+    part_vendor_id: "offer-a",
+    units: 2,
+    jobs: [],
+  };
+  const submit = async (fetch: () => Promise<Response>) =>
+    (
+      await phonePurchases("https://example.invalid", "invented-token", {
+        fetch,
+      }).submit("site-a", input, signal)
+    ).kind;
+  for (const status of [400, 403, 409, 422])
+    assert.equal(
+      await submit(async () => Response.json({ error: "no" }, { status })),
+      "refused",
+      String(status),
+    );
+  for (const status of [500, 502, 503])
+    assert.equal(
+      await submit(async () => new Response("", { status })),
+      "unreachable",
+      String(status),
+    );
+  assert.equal(
+    await submit(async () => {
+      throw new TypeError("connection lost");
+    }),
+    "unreachable",
+  );
+  // An answer cut off half way says nothing about what was saved.
+  assert.equal(
+    await submit(async () => new Response('{"request":', { status: 201 })),
+    "unreachable",
+  );
+});
+
 test("previews and creates a site request, then submits a versioned order amendment", async () => {
   const input = { part_bin_id: "bin-a", part_vendor_id: "offer-a", units: 2 };
   const created = { ...request, order: null, status: "pending" };

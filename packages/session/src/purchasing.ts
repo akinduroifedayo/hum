@@ -381,6 +381,8 @@ export const purchaseDestinationLabel = (
     : (destination.work_order_code ?? t("session.purchases.job"));
 
 export type NewPurchaseRequest = {
+  /** One per draft, sent with every submit of it. An older app sends none. */
+  operation_id?: string;
   part_bin_id: string | null;
   destination?: DirectPurchaseDestination;
   part_vendor_id: string;
