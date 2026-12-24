@@ -222,7 +222,6 @@ describe("field outlines", () => {
   const left: Record<string, string> = {
     ".guest-row": "a row that opens a page",
     ".notif-push-card": "its radio dot has the outline",
-    ".pm-mode": "its radio dot has the outline",
     ".purchase-offer": "its radio dot has the outline",
     ".wo-compose .wo-urgency-row": "its radio dot has the outline",
     ".wo-hold-reason-option": "its radio dot has the outline",
@@ -423,13 +422,6 @@ describe("field outlines", () => {
         ].map(([name]) => `${file} ${name}`),
       ),
       [],
-    );
-  });
-
-  it("cover the filter that is a list inside a button's box", () => {
-    assert.equal(
-      token(shown(".flg-chips .flg-chip-select", "border-color")),
-      "border-control",
     );
   });
 

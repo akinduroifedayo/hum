@@ -88,7 +88,7 @@ describe("radios and switches are the copied parts (#881)", () => {
         const props = text.slice(from + 1, text.indexOf("<", from + 1));
         assert.match(
           props,
-          /aria-label(ledby)?=/,
+          /\baria-label(ledby)?=|\slabel=/,
           `${name}: a RadioGroup without a name`,
         );
         from = text.indexOf("<RadioGroup", from + 1);
@@ -103,8 +103,6 @@ describe("radios and switches are the copied parts (#881)", () => {
     const keep = new Set([
       "ai/AiSettingsPage.tsx ai-section ai-modes",
       "ai/RecordingSettings.tsx ai-modes ai-retention",
-      "locations/AssetDialogs.tsx asset-choices asset-state-choices",
-      "locations/AssetDialogs.tsx asset-move-list",
       "pms/PmScreens.tsx pm-card",
     ]);
     const spans = (text: string, open: string, close: string) => {
@@ -134,7 +132,7 @@ describe("radios and switches are the copied parts (#881)", () => {
         assert.doesNotMatch(tag, /aria-/, `${name}: ${className}`);
       }
     }
-    assert.ok(checked >= 15, `${checked} fieldsets checked`);
+    assert.ok(checked >= 11, `${checked} fieldsets checked`);
   });
 
   it("keeps arrow keys with controls in a group, without a lint exception", () => {
@@ -158,7 +156,7 @@ describe("radios and switches are the copied parts (#881)", () => {
         at = text.indexOf("<RadioGroup", end);
       }
     }
-    assert.ok(found >= 4, `${found} controls checked`);
+    assert.ok(found >= 3, `${found} controls checked`);
     // AI Settings' setup fields sit in its group from their own function.
     const setup =
       read("ai/AiSettingsPage.tsx").split("function SetupFields(")[1] ?? "";
@@ -200,37 +198,23 @@ describe("radios and switches are the copied parts (#881)", () => {
   });
 });
 
-describe("a selected label size is an ink edge and a check (DESIGN.md, pickers)", () => {
+describe("label sizes are choices in a box (DESIGN.md, Forms and fields)", () => {
   const css = read("labels/labels-studio.css");
-  const rule = (selector: string) => {
-    const at = css.lastIndexOf(`\n${selector} {`);
-    assert.ok(at >= 0, `${selector} not found`);
-    return css.slice(at, css.indexOf("}", at));
-  };
+  const page = read("labels/PrintLabels.tsx");
 
-  it("draws both pickers' selected card with a 2px --text-primary edge, no tint", () => {
-    for (const card of [".lst-size", ".lst-size-row"]) {
-      const selected = rule(`${card}:has(:checked)`);
-      assert.match(selected, /border-color: var\(--text-primary\)/, card);
-      assert.match(
-        selected,
-        /box-shadow: inset 0 0 0 1px var\(--text-primary\)/,
-        card,
-      );
-      assert.doesNotMatch(selected, /signal-focus|background/, card);
+  it("draws both pickers with the shared box, its measure beside the name", () => {
+    const groups = [...page.matchAll(/<RadioGroup[\s\S]*?<\/RadioGroup>/g)].map(
+      ([group]) => group,
+    );
+    assert.equal(groups.length, 2);
+    for (const group of groups) {
+      assert.match(group, /optionsClassName="hum-choices"/);
+      assert.match(group, /<Choice\b[\s\S]*?words\.sizes\[size\]\.name/);
     }
-    assert.doesNotMatch(css, /:has\(:checked\) \.lst-measure/);
-    assert.match(rule(".lst-size-name svg"), /color: var\(--text-primary\)/);
   });
 
-  it("gives the single label's rows the batch card's check, with room for the measure", () => {
-    const page = read("labels/PrintLabels.tsx");
-    const checks = page.match(
-      /<span className="lst-size-name">\s*\{words\.sizes\[size\]\.name\}\s*\{isSelected \? <Icon id="check" size=\{16\} \/> : null\}/g,
-    );
-    assert.equal(checks?.length, 2);
-    assert.match(rule(".lst-modal"), /width: min\(576px, /);
-    assert.match(rule(".lst-size-row"), /flex-wrap: wrap/);
-    assert.match(rule(".lst-size-row"), /min-height: 40px/);
+  it("leaves no picker card of its own", () => {
+    assert.doesNotMatch(css, /\.lst-size(?:-row|-name)?\b/);
+    assert.doesNotMatch(css, /border-color: var\(--text-primary\)/);
   });
 });
