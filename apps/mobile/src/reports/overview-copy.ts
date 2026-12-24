@@ -176,16 +176,23 @@ export function pmChangeText(answer: PmComplianceAnswer): string {
     : t("mobile.reportsOverview.pmDown", { count });
 }
 
-const pointValue = ({ state, value }: TrendPoint, measure: BacklogMeasure) =>
+export const pointValue = (
+  { state, value }: TrendPoint,
+  measure: BacklogMeasure,
+) =>
   state === "loading"
     ? overviewCopy.loading
     : state === "failed"
       ? t("mobile.reportsOverview.notLoaded")
       : measureText(value, measure);
 
+/** The last point is now, not a day's end. */
+export const pointDate = ({ at, day }: TrendPoint, year = true): string =>
+  at === null ? overviewCopy.now : dayText(day, year);
+
 export const pointText = (point: TrendPoint, measure: BacklogMeasure): string =>
   t("mobile.reportsOverview.point", {
-    date: point.at === null ? overviewCopy.now : dayText(point.day),
+    date: pointDate(point),
     value: pointValue(point, measure),
   });
 

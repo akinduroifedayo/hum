@@ -187,36 +187,6 @@ export function daysOpen(
   return Math.max(0, daysBetween(opened, siteToday(now, timeZone)));
 }
 
-/** Five even whole-number gridlines, highest first, with every value under the top. */
-export function axisTicks(values: readonly (number | null)[]): number[] {
-  const least = Math.max(1, Math.max(0, ...values.map((v) => v ?? 0)) / 4);
-  const unit = 10 ** Math.floor(Math.log10(least));
-  const step = [1, 2, 3, 4, 5, 6, 8, 10].find((each) => each * unit >= least);
-  return [4, 3, 2, 1, 0].map((line) => line * (step ?? 10) * unit);
-}
-
-/** One closed shape per unbroken run, so the fill never crosses a gap. */
-export function areaPath(
-  dots: readonly { at: number; x: number; y: number }[],
-  floor: number,
-): string {
-  const runs: { at: number; x: number; y: number }[][] = [];
-  for (const dot of dots) {
-    const run = runs.at(-1);
-    if (run && run.at(-1)?.at === dot.at - 1) run.push(dot);
-    else runs.push([dot]);
-  }
-  return runs
-    .flatMap((run) => {
-      const first = run[0];
-      const last = run.at(-1);
-      if (!first || !last || run.length < 2) return [];
-      const top = run.map(({ x, y }) => `L${x} ${y}`).join("");
-      return [`M${first.x} ${floor}${top}L${last.x} ${floor}Z`];
-    })
-    .join("");
-}
-
 export interface PriorityPair {
   readonly priority: Priority;
   readonly orders: readonly BacklogOrder[];
