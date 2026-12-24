@@ -118,6 +118,32 @@
 .asset-page > .asset-note p {
   flex: 0 1 auto;
 }
+.asset-page :is(.review-banner, .late-banner) {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 0;
+  padding: 12px 0 0;
+  border-radius: 0;
+  background: none;
+  font-size: 13px;
+  line-height: 20px;
+}
+.asset-page :is(.review-banner, .late-banner) > .shell-icon {
+  flex: none;
+}
+.asset-page :is(.review-banner-title, .late-banner-title) {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.asset-page :is(.review-banner, .late-banner) > .hum-btn {
+  margin-inline-start: 4px;
+}
+.asset-page .late-cards {
+  margin: 12px 0 0;
+}
+.asset-record-title > .field-review-mark {
+  margin-inline-start: 0;
+}
 
 /* Body: the record, and from 1280 its details beside it. */
 .asset-page > .wo-record-body {
@@ -269,6 +295,9 @@
   font-variant-numeric: tabular-nums;
   line-height: 18px;
 }
+.asset-page .asset-section-title h2 > .at-count {
+  margin-inline-start: 8px;
+}
 .asset-section-title
   > :is(.hum-btn, .wo-toggle, .meter-actions, .meter-segments),
 .asset-page .doc-add {
@@ -348,7 +377,9 @@
 }
 .asset-facts .asset-inline-action {
   flex: none;
+  max-width: 100%;
   margin-block: -2px;
+  text-align: start;
 }
 .asset-facts dd.asset-fact-note {
   display: grid;
@@ -428,10 +459,18 @@
   padding: 12px var(--record-pad) 0;
   border-block-start: 1px solid var(--border-hairline);
 }
+.asset-page .side-panel:has(> .open-clashes:first-child) {
+  padding-block-start: 16px;
+}
 .side-panel > .lbl-card {
   gap: 8px;
   border-radius: 0;
   background: none;
+}
+.side-panel:not(:has(> .asset-facts)) > .lbl-card {
+  margin-block-start: 12px;
+  padding: 12px 0 0;
+  border-block-start: 1px solid var(--border-hairline);
 }
 .side-panel .lbl-card-head h3 {
   color: var(--text-primary);
@@ -487,6 +526,30 @@
   .asset-page.is-two .wo-record-right .side-panel > .audit-activity-head {
     top: 48px;
   }
+}
+
+/* A location's side column is the shell's rail: its tabs stay in view and
+   the panel scrolls under them. */
+.shell-rail > .side-tabs {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.shell-rail > .side-tabs > .side-tabs-list {
+  flex-shrink: 0;
+  box-sizing: border-box;
+  height: var(--sheet-head-height);
+  padding: 0 var(--space-lg);
+  border-block-end: 1px solid var(--border-hairline);
+}
+.shell-rail > .side-tabs > .side-panel.rail-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.is-compact .shell-rail > .side-tabs > .side-tabs-list {
+  padding: 0 var(--space-2xl);
 }
 
 /* Rows: 56px, the title, then its code and facts; state and date right. */
@@ -545,6 +608,14 @@
   gap: 0 10px;
   min-width: 0;
   color: var(--text-secondary);
+}
+.asset-page .wo-asset-row .wo-unmet {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.asset-page .wo-unmet svg {
+  margin: 0;
 }
 .asset-page .wo-asset-row > .wo-code {
   grid-area: code;
@@ -721,6 +792,12 @@
 .asset-children > .loc-table :is(th, td):last-child {
   padding-inline-end: var(--record-pad);
 }
+.asset-children > .loc-table td {
+  padding-block: 6px;
+}
+.asset-children > .loc-table td > .review-chip {
+  margin-inline-start: 0;
+}
 .asset-children > .loc-table tbody tr:last-child td {
   border-block-end: 0;
 }
@@ -744,9 +821,22 @@
 .asset-page .parts-fit-head {
   justify-content: space-between;
 }
-.asset-page .parts-fit-section > * + .parts-fit-head {
-  border-block-start: 1px solid var(--border-hairline);
-  margin-block-start: var(--record-pad);
+.asset-page .parts-fit-section > p:not([class]) {
+  margin: 12px 0 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  line-height: 20px;
+}
+.asset-page .parts-fit-section > p:not([class]) > strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.asset-page .parts-fit-list + p:not([class]) {
+  margin-block-start: calc(var(--record-pad) + 12px);
+}
+.asset-page .parts-fit-list:has(+ p) > li:last-child {
+  border-block-end: 1px solid var(--border-hairline);
 }
 .asset-page .parts-fit-error {
   margin-block-end: 24px;
@@ -832,6 +922,12 @@
   font-weight: 500;
   line-height: 18px;
 }
+.asset-page :is(.doc-group-title > .hum-type-telemetry, .doc-meta) {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  word-spacing: normal;
+}
 .asset-page .doc-section-head + .doc-group,
 .asset-page .doc-section-head + :not(p) > .doc-group:first-child {
   margin-block-start: -12px;
@@ -859,7 +955,13 @@
 }
 .asset-page .doc-row-main {
   min-height: var(--record-row);
-  padding: 8px 8px 8px var(--record-pad);
+  padding: 8px 0 8px var(--record-pad);
+}
+.asset-page .doc-trail {
+  padding: 0;
+}
+.asset-page .doc-download {
+  margin-inline: 8px 0;
 }
 .asset-page .doc-title {
   font-size: 14px;
@@ -880,7 +982,7 @@
 .asset-page .cost-section {
   display: block;
 }
-.asset-page .asset-cost-head {
+.asset-page .cost-section > .asset-cost-head {
   margin-block-end: 0;
 }
 .asset-page .asset-cost-heading {
@@ -890,11 +992,16 @@
   gap: 0 8px;
 }
 .asset-page .cost-readout {
+  container-type: inline-size;
   gap: 0;
 }
 .asset-page .cost-total {
   align-items: baseline;
+  margin: 0;
   padding-block: 12px;
+}
+.asset-page .cost-section .wo-mono-reading {
+  word-spacing: normal;
 }
 .asset-page .cost-total-figure {
   font-family: var(--font-sans);
@@ -906,6 +1013,7 @@
 .asset-page .cost-currency {
   font-size: 13px;
   font-weight: 400;
+  line-height: 1;
   letter-spacing: 0;
 }
 .asset-page .cost-total-label {
@@ -919,15 +1027,32 @@
 .asset-page .cost-bar {
   display: none;
 }
-.asset-page .cost-tiles {
+.asset-page .cost-readout[data-columns] .cost-tiles {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
   margin: 0 calc(-1 * var(--record-pad)) calc(-1 * var(--record-pad));
   border-block-end: 0;
   border-radius: 0 0 9px 9px;
+  background: var(--border-hairline);
   overflow: clip;
 }
-.asset-page .cost-tile {
+.asset-page .cost-readout[data-columns] .cost-tiles > .cost-tile {
   gap: 2px;
   padding: 12px var(--record-pad);
+  border: 0;
+}
+.asset-page .cost-tile {
+  background: var(--bg-sheet);
+}
+@container (width >= 400px) {
+  .asset-page .cost-readout[data-columns] .cost-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (width >= 800px) {
+  .asset-page .cost-readout[data-columns] .cost-tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 .asset-page .cost-tile-name {
   color: var(--text-secondary);
@@ -936,7 +1061,7 @@
   line-height: 18px;
 }
 .asset-page .cost-tile-name > svg {
-  flex: none;
+  display: none;
 }
 .asset-page .cost-tile .cost-tile-amount {
   color: var(--text-primary);
@@ -983,7 +1108,7 @@
   ) {
   color: var(--btn-primary-fg);
 }
-.asset-page .asset-record-ledger {
+.asset-page .asset-pane > .asset-record-ledger {
   padding-block-start: 12px;
 }
 .asset-page .asset-cost-scope {
@@ -1039,6 +1164,9 @@
 .asset-page .cost-days {
   gap: 0;
   margin: 8px calc(-1 * var(--record-pad)) 0;
+}
+.asset-page .cost-days:last-child {
+  margin-block-end: calc(-1 * var(--record-pad));
 }
 .asset-page .cost-day-head {
   padding: 6px var(--record-pad);
@@ -1133,6 +1261,7 @@
   color: var(--text-secondary);
   font-size: 13px;
   font-weight: 400;
+  line-height: 1;
   letter-spacing: 0;
 }
 .record-figures.is-words .record-figure {
@@ -1153,6 +1282,7 @@
 /* A meter: its readings, and from 1280 its details beside them. */
 .meter-page .wo-record-left {
   container-type: inline-size;
+  padding-block-start: 16px;
 }
 .meter-page .wo-record-left[hidden] {
   display: none;

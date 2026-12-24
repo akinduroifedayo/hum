@@ -206,7 +206,6 @@ export function AssetSparePartsSection({
       aria-labelledby={headingId}
       data-testid="asset-spare-parts"
     >
-      <PartCost site={siteId} scope={{ asset_id: assetId }} online={online} />
       <div className="parts-fit-head">
         <div className="parts-fit-title-wrap">
           <h2 id={headingId} className="hum-type-title-section">
@@ -371,6 +370,8 @@ export function AssetSparePartsSection({
           )}
         </>
       )}
+
+      <PartCost site={siteId} scope={{ asset_id: assetId }} online={online} />
 
       {adding && canEdit ? (
         <LinkPartDialog

@@ -461,7 +461,7 @@ export function FlagRail({ flags, site }: { flags: Flags; site: FlagSite }) {
       </dd>
       {near ? (
         <>
-          <dt>{words.near}</dt>
+          <dt>{words.nearAsset}</dt>
           <dd>{[near.code, near.name].filter(Boolean).join(" ")}</dd>
         </>
       ) : null}

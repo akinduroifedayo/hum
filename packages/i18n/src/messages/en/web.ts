@@ -2581,6 +2581,7 @@ export const web = {
   "web.flags-copy.flagsCopy.nameLong": "Use 200 characters or fewer.",
   "web.flags-copy.flagsCopy.location": "Location",
   "web.flags-copy.flagsCopy.near": "Found on or near (optional)",
+  "web.flags-copy.flagsCopy.nearAsset": "Found on or near",
   "web.flags-copy.flagsCopy.nearNone": "None",
   "web.flags-copy.flagsCopy.photo": "Photo (optional)",
   "web.flags-copy.flagsCopy.takePhoto": "Take a photo",

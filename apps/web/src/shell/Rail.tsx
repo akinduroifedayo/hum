@@ -42,56 +42,63 @@ export function Rail({
     location ? `${location.code} ${location.name}` : "",
     Boolean(tabs && location),
   );
+  const body = (
+    <>
+      {tabs && assets.railTab === "activity" ? (
+        <OpenClashes table="location" id={selected} />
+      ) : null}
+      {tabs && assets.railTab === "activity" && record ? (
+        <RecordActivity activity={record} />
+      ) : tabs && assets.railTab === "activity" ? (
+        <ActivityList
+          activity={assets.activity}
+          place={{ kind: "location", id: selected }}
+          timeZone={assets.timeZone}
+          onRetry={assets.reloadActivity}
+        />
+      ) : load.kind === "loaded" && !loading ? (
+        <>
+          <Details
+            state={state}
+            siteName={siteName}
+            siteCode={siteCode}
+            assetCount={assetCount}
+            assets={assets}
+          />
+          {qrCard}
+        </>
+      ) : load.kind === "loading" || loading ? (
+        <div className="loc-rail-skeleton" aria-hidden="true">
+          {[60, 200, 180, 190, 170].map((w) => (
+            <span key={w} className="hum-skeleton" style={{ width: w }} />
+          ))}
+        </div>
+      ) : null}
+    </>
+  );
   return (
     <aside className="shell-rail" aria-label={words.detailsLabel}>
-      <div className="rail-head">
-        {tabs ? (
-          <RailTabs
-            assets={assets}
-            count={
-              record
-                ? record.total
-                : assets.activity?.ok
-                  ? assets.activity.value.events.length
-                  : null
-            }
-          />
-        ) : (
-          <h2 className="loc-rail-heading">{words.details}</h2>
-        )}
-      </div>
-      <div className="rail-body">
-        {tabs && assets.railTab === "activity" ? (
-          <OpenClashes table="location" id={selected} />
-        ) : null}
-        {tabs && assets.railTab === "activity" && record ? (
-          <RecordActivity activity={record} />
-        ) : tabs && assets.railTab === "activity" ? (
-          <ActivityList
-            activity={assets.activity}
-            place={{ kind: "location", id: selected }}
-            timeZone={assets.timeZone}
-            onRetry={assets.reloadActivity}
-          />
-        ) : load.kind === "loaded" && !loading ? (
-          <>
-            <Details
-              state={state}
-              siteName={siteName}
-              siteCode={siteCode}
-              assetCount={assetCount}
-              assets={assets}
-            />
-            {qrCard}
-          </>
-        ) : load.kind === "loading" || loading ? (
-          <div className="loc-rail-skeleton" aria-hidden="true">
-            {[60, 200, 180, 190, 170].map((w) => (
-              <span key={w} className="hum-skeleton" style={{ width: w }} />
-            ))}
+      {tabs ? (
+        <RailTabs
+          assets={assets}
+          count={
+            record
+              ? record.total
+              : assets.activity?.ok
+                ? assets.activity.value.events.length
+                : null
+          }
+        >
+          {body}
+        </RailTabs>
+      ) : (
+        <>
+          <div className="rail-head">
+            <h2 className="loc-rail-heading">{words.details}</h2>
           </div>
-        ) : null}
-      </div>
+          <div className="rail-body">{body}</div>
+        </>
+      )}
     </aside>
   );
 }
