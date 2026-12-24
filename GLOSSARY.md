@@ -447,7 +447,7 @@ A record, manual page or reading that an AI answer links to as its support.
 An outside AI program connected through the API or MCP server, acting as a named user or service account with a role. Its changes are proposals unless an admin has granted it direct writes.
 
 **Direct-write grant**:
-An admin's recorded permission for one named agent to make one kind of change without a person confirming each time.
+An admin's recorded permission for one named agent or integration to make one kind of change without a person confirming each time.
 _Avoid_: Bot
 
 **Service account**:

@@ -3246,7 +3246,7 @@ PM rule 10, WO rule 18, slice #517 (its acceptance checks, screens included, are
   1. Title row (lane icon `40`, name `20/600`, `Counter · cycles · <asset>`), then three inline pairs, no hero numbers: `Last confirmed`, `Forecast` (projected dates by PM, sub `Average use per day, last 30 days`, or `No forecast` / `A forecast needs two confirmed readings in the last 30 days.`, or `No forecast` / `A forecast needs readings at least a day apart in the last 30 days.` when the confirmed readings span less than 1 day), `Flag at` (configured multiple, e.g. `3 ×` / `the 30-day average, set by an Admin`).
   2. **Amber note** when a reading waits: `1 reading to check` / `140 cycles on 8 Dec 09:41 is lower than the last confirmed reading (8,412). It's saved. Hum leaves it out of the forecast and due points until someone confirms it or records a rollover or replacement.` + secondary `Confirm reading` + secondary `Record rollover or replacement` (Team lead, Planner, Supervisor). Other roles read `A Team lead, Planner or Supervisor can confirm it.`
   3. **`Use per day · Last 30 days`:** bars show daily use calculated between confirmed readings (square columns in `--data-series-1`), placed on the later reading's date. Leave gaps on days without a usable reading interval. An interval between confirmed readings less than 1 day apart is not usable: it draws no bar and shows no rate, in a tooltip or anywhere else. Add the average as a `1px` solid `--border-control` line labelled `avg 41 a day` only when there is a forecast rate; with `No forecast` (including confirmed readings less than a day apart) there is no average line. When a flagged reading has a calculable rate, show it as a column with a `1.5px` solid outline in `--data-limit`, no fill and no hatching, with the caption `The flagged reading. Not counted until someone checks it.` No chart before two confirmed readings in the period, or while the confirmed readings in the window span less than 1 day; the `Forecast` pair already says why. For a meter PM, the reading ruler shows the due point and a lead tick at the due point minus the configured lead share of the interval. The default share is 10%, so a 500-hour cycle due at 500 has its lead tick at 450 confirmed hours. A confirmed reading reaching the tick raises work according to PM rules 4 and 5, regardless of forecast. Advance the next due point under PM rule 3's Never behind rule.
-  4. **`Readings N`** with a segmented filter `All | To check N | Void N`. Table `When | Reading | Use | By · source | (status) | ⋯`: `Reading` and `Use` right-aligned (header too) so tabular digits line up by place; use since previous in mono (`+38`); source as a `12px` icon + word under the name (`Typed`, `Scanned`, `Route checkpoint`, `Sensor` later); status column holds the flag reason, `Flagged, confirmed by <name> <date>` muted, muted `ban` icon and `Void · <name>: <reason>` with the reading struck through (when and the role are in Activity), or a rollover/replacement row. The row's `⋯` (Team lead, Planner, Supervisor; a voided row has none) is a `28px` hit area around the `16px` icon (WCAG 2.2 target size) and holds `Show in Activity` and `Void reading…`.
+  4. **`Readings N`** with a segmented filter `All | To check N | Void N`. Table `When | Reading | Use | By · source | (status) | ⋯`: `Reading` and `Use` right-aligned (header too) so tabular digits line up by place; use since previous in mono (`+38`); source as a `12px` icon + word under the name (`Typed`, `Scanned`, `Route checkpoint`, `Sensor` later; from M6 `API`, after the program’s badge and name, *Integrations and four more writes for outside programs (#1462)*); status column holds the flag reason, `Flagged, confirmed by <name> <date>` muted, muted `ban` icon and `Void · <name>: <reason>` with the reading struck through (when and the role are in Activity), or a rollover/replacement row. The row's `⋯` (Team lead, Planner, Supervisor; a voided row has none) is a `28px` hit area around the `16px` icon (WCAG 2.2 target size) and holds `Show in Activity` and `Void reading…`.
   - **Void reading (`520px`, `530-03`):** title `Void this reading?`, sub `<meter> · <asset>`; a readout of the reading (`6 Dec 17:30 · Sam Ortiz · Typed`) beside `Last confirmed before it`; body `It stays in the history, struck through, with who voided it, when and why. It's never deleted. It counts for nothing: new readings compare with the last confirmed reading that isn't void, and the forecast and due points are worked out again.`; required `Reason` (`Required. Everyone who opens the meter sees it.`); footer `Goes in Activity and the audit trail.`, `Cancel` + ink `Void reading` (not destructive red: nothing is lost). A void is never deleted or undone. A work order already raised from the reading stays, and a finished cycle isn't scored again. The correct value is recorded as a new reading.
   - Rail: `Kind`, `Unit`, `Asset` (+ mono code chip), `Flag at` (`3 × the 30-day average · Admin`), `Added`, `Counts: Confirmed readings only`. `Activity · N` gains the `Readings` kind.
 - **Record readings (web `560px` dialog, `530-03`):** title `Record readings`, sub `<asset> · <code>`. One block per meter, hairline-divided: lane icon + name, trailing `Last confirmed 14,280 hr · 7 Dec 08:55`; a mono `hum-input` (`200px`) with the unit as a muted suffix and placeholder `Leave blank to skip`; a live `+18 hr since 7 Dec` beside it. Footer `Taken now, 8 Dec 09:41. Readings are added, never edited.` + `Cancel` + primary `Save N readings` (counts filled fields). A blank field is skipped, never an error. Bad input (letters, two decimal points) uses `hum-field-error` under the field on blur: `Use numbers only, like 14,298.` A failed save keeps the dialog and everything typed, with a red note at the top: `Couldn't save. Nothing was saved, and what you typed is still here. Try Save again.` (`530-03`).
@@ -4243,12 +4243,13 @@ Every change to a work order, asset, part, PM, role or setting records who, when
   - Time zone note. Buttons: `Cancel` and primary `Export 1,284 entries` (the count is always on the button).
   - iOS/Android: `Export` sits in the top app bar.
   - At or under the background-export threshold this dialog is unchanged and the file downloads at once. Over it, see **Background export**.
-- **Sources (Foundation rule 13, `56-22`, `56-24`):** every entry records one source: `Person`, `Import`, `Sensor feed`, `Agent` or `Hum`. In the foundation people make every change, so entries are `Person`, with one exception: `Hum` records the sign-in lock (`Sign-in locked after 10 wrong tries`, see **What an entry shows**). The field, the filter and the labels below are built now so later sources land without a redraw.
+- **Sources (Foundation rule 13, `56-22`, `56-24`):** every entry records one source: `Person`, `Import`, `Sensor feed`, `Agent` or `Hum`. In the foundation people make every change, so entries are `Person`, with one exception: `Hum` records the sign-in lock (`Sign-in locked after 10 wrong tries`, see **What an entry shows**). The field, the filter and the labels below are built now so later sources land without a redraw. From M6 `Integration` is a source too, after `Agent` (*Integrations and four more writes for outside programs (#1462)*).
   - **Person:** unchanged. `<Name> · <Role>` in the `Who` cell, avatar and role in the entry panel.
   - **Automatic sources are never shown as people.** No avatar circle, no initials, no person silhouette, no made-up name. They use a line glyph drawn to the SIG-02 drafting spec (`24×24` viewBox, `2px` safe margin, round caps and joins, `1.55px` stroke at `14–16px`, `1.4px` at `20px` and up, monochrome ink):
     - `Import`: a tray with a down arrow.
     - `Sensor feed`: a dot with two pairs of arcs.
     - `Agent`: a chamfered square with two linked nodes. Never sparkles.
+    - `Integration` (from M6): a plug. In the `Who` cell its badge is its mark, as for an agent.
     - `Hum`: the monochrome Hum mark (*Hum mark: files and sizes*). Hum acts only as the system (the sign-in lock), never as a person.
   - **Table `Who` cell (web):** 14px glyph in `#4C5059` (`#D2D4DA` dark) + label at 13/400 `#14161C` + ` · <name>` muted `#636A75` (`Import · assets-dallas-02.csv`, `Sensor feed · Line 3 PLC`). With no name, the label stands alone. An agent uses the existing `Agent` audit badge (AI rule 7) + the agent's name, with no glyph: the badge is its mark.
   - **Source tile (entry panel, Run panel, phone rows):** a square, never a circle. `28px`, `6px` radius on web; `36px`, `8px` radius on phones. Tray fill `#ECEEF2` with an inset 1px hairline `rgba(20,22,28,0.08)` and the glyph in `#14161C`; dark `#1B1E24`, `rgba(255,255,255,0.08)`, `#F3F4F8`.
@@ -4741,6 +4742,7 @@ The planner's queue of new requests: approve one into a work order, merge it int
   - **Q8:** only a Planner triages requests and picks their urgency (role table).
   - **Q9:** the requester leaves urgency to the Planner. After approval or merge, the requester sees the request state and the work order’s status (WO rule 3).
   - **Q13:** work approved from a request starts Approved (WO rule 24).
+- **Raised by a program (from M6):** `Raised by` shows the agent or integration by glyph and name in the row and by badge and name on the request. Triage treats it like any other (*Integrations and four more writes for outside programs (#1462)*).
 - **Review history:** `147-21` records the alternate roles, requester-supplied urgency, request-state-only view and different starting status. The early merge boards show waiting requests in the search. In the settled flow a waiting request can be an additional source, and the merge target is an existing work order.
 - **References (Mobbin):** Linear (web, grouped list with counts), Klaviyo Helpdesk (web, three panes with actions in the header), Quo (web, matching records in a side rail, used for likely duplicates), Rover (iOS, request inbox rows and filter chips), Slack Later (iOS, inline row actions with counts). Taken as patterns only.
 - **Competitor checks (`147-22` to `147-24`, same scale, cropped real screens):** `147-22` web queue vs Atlas (work orders table; requests are a menu item with a count) and UpKeep (work order grab cards; contact details in the capture blurred by us); `147-23` deciding vs Atlas's work order drawer; `147-24` phone vs MaintainX (work order with an AI brief and a sparkle button), UpKeep and Atlas (status-bucket homes). None of the captures shows a competitor approving, merging or rejecting a request, or any offline state. Better in ours: the request, photo, Hum's reasons and the asset's open work on one screen, so a duplicate is caught before it becomes a second work order.
@@ -5589,7 +5591,7 @@ Approved by Ife on 2026-12-07 (relayed by the product lead), direction A, “One
   - **iPhone:** a `Write a comment…` field at the top of Activity opens a form sheet with the composer and the keyboard. The pinned `Start` / `Resume work` bar stays the view’s one pinned action.
   - **Android:** an Extended FAB, `Comment` (`comment` icon), on the Activity tab. It opens the composer as a Material 3 bottom sheet over the keyboard (design lead’s call; only the FAB is drawn).
 - **Comment row:**
-  - avatar (`28px` web / `34pt` phone);
+  - avatar (`28px` web / `34pt` phone). From M6 a program’s comment has its tile and badge here instead (*Integrations and four more writes for outside programs (#1462)*);
   - the name, and the role at the time the comment was posted (`Dana Reyes · Team lead`);
   - mono time;
   - the body (`13/19` web, `16/22` phone);
@@ -5840,6 +5842,8 @@ Approved by Ife on 2026-12-08: layout B + A, with the small calls recorded in [I
 
 *Inbox and requests to decide* sets how a proposal looks; the behaviour here stands.
 
+**From M6,** *Integrations and four more writes for outside programs (#1462)*, the next section, adds programs that aren’t AI and four more kinds of write. Until it is built, the app follows this section alone.
+
 An outside agent is an AI program that connects through Hum’s API or MCP server with its own key and a role. By default every change it makes is a **proposal** that a person confirms, the same as Hum’s own AI. An Admin can grant it direct writes, make it read-only, or revoke its key.
 
 - **Sample agents (boards and copy):** `Plant Copilot` (service account, Planner at D02 and FW1, 2 direct-write grants at D02, key `…7Q2m`), `Lena’s assistant` (acts for Lena Okafor, own key), `Parts Sync` (Storekeeper at D02, read-only), `ERP bridge (old)` (key revoked). These are agents, not people, so they aren’t in the *Sample Cast* table. Write names with typographic apostrophes.
@@ -5952,6 +5956,152 @@ An outside agent is an AI program that connects through Hum’s API or MCP serve
 - **Do:** name the agent and the role it acted as on every proposal; show Now and Proposed side by side in the record’s words; say plainly when an agent gave no support or the record changed since; keep the person as who on every decision.
 - **Don’t:** use the `AI · N` chip, sparkles or an avatar for an agent; send a notification for an agent proposal; colour a proposal crimson or count it in `N need review`; pick a stale value for the person; offer `Send back to agent` in V1; show a grant switch for a never-grantable row; show a key a second time; put grants or new keys on phones; build a separate agents list; preselect or mark the agent’s urgency; show a working switch for a write agents can’t do yet; write part of a call directly and propose the rest; write an agent’s title or description directly; offer Undo on a confirmed create or triage approve; place a create proposal on a record.
 - **Variants considered (`554-00`):** C, a rail tab on the record, was dropped (Ife, 2026-12-08): the rail is too narrow for the Now → Proposed table and doesn’t exist on phones.
+
+### Integrations and four more writes for outside programs (#1462)
+
+What changes in M6 for a program that connects with its own key. It can now be an **agent** (AI) or an **integration** (not AI), and there are four new things either one may do: move a work order's status, comment on a work order, raise a request and record a meter reading. Rules: API and MCP rules 1 and 2, AI rules 4 to 7, Comments rules 1 to 3, 6, 7 and 10, Approval rules 5, 6 and 12, PM rule 10, WO rules 6 and 22. Terms: GLOSSARY *Agent*, *Integration*, *Direct-write grant*, *Service account*, *Proposal*.
+
+This section adds to *Outside agents: proposals and agent settings (#229, #554)*. Everything there stands unless this section says otherwise, and until the M6 build the app follows that section alone. No new tokens and no new pattern. Boards: Paper Cloud file `Hum · M6 Move-in and integrations`, page `#1462 Agents and integrations`, boards 1 to 6. Where a board and this text differ, the text wins.
+
+**Sample programs (invented).** `Shift Log` (integration, Planner at D02, four direct writes, key `…9K3f`), `Line Watch` (integration, Planner at D02, proposals only, `…2Hd6`), `Meter Bridge` (integration, Technician at D02, `…4T8c`), beside the agents `Plant Copilot`, `Lena’s assistant` and `Parts Sync`.
+
+**How a program is marked, everywhere**
+- An integration gets an `Integration` badge in exactly the style of the `Agent` badge, then its name. Its glyph is a plug, in the same square tile an agent's glyph sits in. Never an avatar, initials, sparkles or an AI chip.
+- `Integration` never appears without the program's name, and the name never appears alone. Where a row has room only for the glyph and the name (the queue, a triage row), a screen reader says `Integration Line Watch`.
+- Copy that names the kind follows the kind: `About this integration`, `Added by Priya Natarajan`, `Revoke Shift Log’s key?`. Copy that covers both says `agent or integration`. The queue keeps its name, `Agent proposals`: one queue, one name.
+- The kind is chosen once and can't be changed, so an old entry always reads as it did. Every program added before M6 stays an agent.
+
+**Adding one (web, Admin; board 1)**
+- One list holds both. In People & roles the segment `Agents` becomes `Agents & integrations`, the button becomes `Add agent or integration`, the count under the list reads `3 agents, 2 integrations` (a kind with none is left out), and the Manage row reads `Agents and integrations`. The list isn't split or filtered by kind: the badge says it.
+- The button opens the usual side sheet, titled `Add an agent or integration`. The fields, in order:
+  1. `What is it?`: two cards side by side, a radio group, with **nothing chosen**. `Agent`: `An AI program, such as an assistant that plans work.` `Integration`: `A program that isn’t AI, such as a sensor gateway or an ERP.` Under both: `Both follow the same rules: a key, a role, and changes that wait for a person until you allow them.`
+  2. `Name`.
+  3. `Acts for`: `Nobody, it’s a service account`, or a person.
+  4. The role editor, as today, with only the sites and roles this Admin may give.
+- Under the fields, once a kind and a name are given, a quiet block shows the mark it will carry (tile, badge, name, a time), with `Everything it does will be marked like this. The kind can’t be changed later.`
+- The filled button names the choice: `Add integration and issue key` or `Add agent and issue key`. Before a kind is chosen it reads `Add and issue key`; pressing it with something missing marks the first missing field (`Choose what it is.`, `Give it a name.`) and moves focus there. The key is then shown once, as today.
+
+**What it may do directly (web, Admin; board 2)**
+- The panel is titled `What Shift Log may do directly`, with `At Dallas Plant 02. Anything switched off still works, but waits for a person to confirm it.` Its rows sit in three groups with `30px` headings, in this order. The new rows are in bold:
+
+| Group | Rows |
+|---|---|
+| Work orders | `Create, assign and schedule work orders`; `Edit a work order’s title, work type, sub-type, description and estimate`; `Override a work order’s priority with a reason`; **`Move a work order’s status`**; **`Comment on work orders`** |
+| Requests | **`Raise requests`**; `Triage requests and pick their urgency` |
+| Assets and meters | `Add and edit assets and locations`; **`Record meter readings`** |
+
+- A row shows only when the program's role could do that by hand at that site. A group with no row is left out. The five older rows keep their words and promises.
+- Each row has its title, one line under it, and a switch. Off, the line is `Proposals only`. On, it is the row's promise:
+
+| Row | On | Shown when the role can |
+|---|---|---|
+| `Move a work order’s status` | `Moves it as far as a Planner may. Every check a person’s move passes still applies.` (the program's own role; with two roles, `Moves it as far as its roles allow. …`) | make any status move |
+| `Comment on work orders` | `Posts directly, marked as written by Shift Log. People it mentions are told.` | comment on a record |
+| `Raise requests` | `Sends them straight to triage. A person still approves each one.` | send a request |
+| `Record meter readings` | `Records them directly. A reading that looks wrong is still flagged for a person.` | record a reading |
+
+- **All four start off**, for new programs and for those added before M6. No older grant covers any of them: a program that may plan work orders still can't move a status.
+- A switch saves at once with a toast that repeats the promise: `Shift Log now moves work order status directly at D02. Every check still applies.`, `Shift Log now comments on work orders directly at D02.`, `Shift Log now sends requests straight to triage at D02.`, `Shift Log now records meter readings directly at D02.` Off: `Shift Log now proposes: <row> at D02.`
+- One switch covers every move the role may make: start, hold, resume, complete, move back, cancel, close and reopen. There is no switch per status.
+- Writes a program still can't do stay collapsed under the groups as today. On an integration's page the words are `not yet for integrations`.
+
+**Never granted (board 2 shows four of the rows; all of them stay)**
+- Help line: `No agent or integration can be given these.`
+- `Comment on a record and mention people` stays locked, with its own line: `A person always does this, except on a work order, which has its own grant above.` When the program's role can't comment there is no grant above, and the line is `A person always does this`.
+- `Post a message to a requester on their request` stays locked with no exception, and so do the rest.
+
+**The four proposals (boards 3 and 4)**
+
+Each uses the proposal block as it is: badge and name, `proposed 07:52, acting as Planner at D02`, what would change, `Why:`, sources, then `Confirm`, `Edit` and `Reject`, outlined.
+
+| Proposal | Rows in the block | Waits | Row in the queue |
+|---|---|---|---|
+| Status move | `Status`, `Now` → `Proposed`, each with its icon and word, then every value the move carries (`Hold reason`, a cancel reason, close-out fields) | On the work order and in the queue | `Put it on hold`, `Start it`, `Complete it` |
+| Comment | `Comment`, in full. `Tells`: `Dana Reyes, when you confirm` (absent when nobody is mentioned) | On the work order and in the queue | `New comment` |
+| Meter reading | `Meter`, `Last reading` → `New reading`, each with its unit and the date it was read | On the asset and in the queue | `New reading, Run hours` |
+| Request | `On` (asset or place), `What’s wrong`, photos when there are any | In the queue only: there is no record yet | `New request on M-304` |
+
+- **Who can confirm:** only a person whose own role could make that change at that site. Others who can read the record see the block with the usual line naming who can. Requesters and Viewers never see the queue.
+- **The queue** lists all kinds together, oldest first. The filter chips per program give way to one select, `From: everyone`, because a site can now have many programs.
+- **`Edit`** opens the usual controls in place. A comment, reading or request a person changed before confirming still reads as the program's, and says `Edited and confirmed by Priya Nair`.
+- **Undo.** After `Confirm` on a status move, a comment or a reading, the toast offers `Undo` for 10 seconds. Nothing is saved and nobody is told until those seconds end. Hum then checks once more and saves once; if a check now fails, a toast gives the reason and the proposal comes back to the queue. The wait runs in Hum, so closing the page doesn't cancel it. A confirmed request has made a record, so it has no Undo: `Request sent to triage` with `Open request`.
+
+**Status move**
+- **Checked twice.** Hum runs the checks a person's move gets (the role, the move table, readiness, required close-out fields, approval) when the program asks, and again on `Confirm`. A move that fails when asked is refused with the reason. It never becomes a proposal and leaves nothing on the work order.
+- **Something changed while it waited.** An amber note above the table gives the reason in the words a person would get, `Confirm` is disabled, and the words beside the buttons say what it waits for. For approval: `Can’t start yet. This work order is waiting for approval from Grace Mensah.` and `Waits for the approval`. After a rejection: `Can’t start. Grace Mensah rejected the approval.` and `Needs a new approval`. The note goes and `Confirm` comes back as soon as the reason does. `Edit` and `Reject` stay.
+- The approval words are set with the approval screens (#1460); this section follows them.
+- Work already started can still go On hold and resume, whatever its approval says.
+- **Status moved by someone else meanwhile:** the usual changed-since pattern. A proposed status the work order can no longer move to can't be picked, and its reason sits under it.
+- **`Edit`** offers only the statuses the person's own role may move to from here, and the fields that status needs.
+- **A sign-off is a person's.** If the move needs one, the program can only propose it, even under a grant: without a grant, `Confirm` opens the person's own complete or close sheet with the values filled in, and that sheet's button makes the move, with no Undo. Under a grant the call is refused with `A person must sign this off.`
+- No program marks a readiness check, a permit or a lockout, and none makes work emergency.
+
+**Comment**
+- The text shows in full, with mentions as they will read. A name the program can't mention (a person or crew who can't read the work order) is refused when it asks, not dropped.
+- On a Closed or Cancelled work order it can still be confirmed, as a person's comment could be posted.
+- Mentions tell people as any comment does. The notification names the program with its badge: `Plant Copilot mentioned you on WO-1042`.
+- The program's 15 minutes to edit start when the comment is posted, not when it was proposed. It can withdraw its own comment at any time. Nobody else edits it once it is posted.
+
+**Meter reading**
+- A reading that would be flagged from a person is flagged here, and the block says so before anyone confirms: `54 hours in 1 day. An hour meter can’t run more than 24 hours a day. If you confirm it, it’s saved as flagged and doesn’t count towards due points until someone checks it.` The first sentences are the flag's usual words. `Confirm` stays available.
+- Confirming the proposal isn't confirming the flag. The flag waits in the meter's `To check` list for a role that may clear it, as always.
+- If a newer reading arrives first, `Last reading` updates in place with `Changed` beside it and the flag check runs again.
+- A program never confirms a flag, voids a reading or records a rollover.
+
+**Request**
+- The preview is a page of its own, titled `New request on M-304`. No urgency control: the Planner picks it at triage.
+- Once confirmed, or sent under a grant, it is a request like any other: same place in the queue, same duplicate check, same `Approve into work order`, `Merge…` and `Reject…`. Email words and `To requester` behave as for a requester who gave no email.
+
+**How it reads afterwards (board 5)**
+
+| Place | Confirmed by a person | Written under a grant |
+|---|---|---|
+| Comment in Activity | Program tile in the avatar's place, badge and name, time, the text, then `Confirmed by Priya Nair` | The same, ending `Written under grant` |
+| Status move in Activity | The person who confirmed made the change, with `Proposed by Line Watch · confirmed by Priya Nair` under it, as any confirmed proposal | Program tile, badge and name, time, `Moved the work order to On hold. Reason: Waiting for parts.`, `Written under grant` |
+| Meter history | Badge and name with the source word `API`, then `Confirmed by Marco Vélez` | Badge and name, `API` |
+| Triage row and request | Row: `Raised by`, glyph, name. Request: `Raised by`, badge, name, time, `confirmed by Lena Okafor` | The same, without the person |
+| Audit trail | A comment, request or reading is recorded as made by the program, with `confirmed by …`. The decision is recorded as the person's, as today | Recorded as made by the program, with the grant it used |
+
+- **Never a person's words.** Everywhere a program's comment or request is read (a work order made from the request, an export, a print, a notification, search, a phone with no signal), the badge and name come with it.
+- **Audit trail source.** `Integration` is a source of its own, after `Agent`: `Person`, `Import`, `Sensor feed`, `Agent`, `Integration`, `Hum`. The `Who` cell shows the badge and name, with no glyph. The filter, the grouped lines and the export carry it too. Older entries don't change.
+
+**On the phone (board 6; iPhone and Android)**
+- `Agent proposals` holds all four kinds beside the older ones, oldest first. A row has the record's icon, the record's name, what would change, then the program's glyph and name, and the age.
+- The page: the record's name, the program's tile, badge and name with `Proposed 07:52, acting as Planner at D02`, any amber note, what would change as one card, `Why` and its sources as another. A status move shows `Scheduled → In progress` on one line and stacks when it doesn't fit.
+- `Confirm`, `Edit` and `Reject` stack at full width in the solid bar at the foot, outlined, with `Nothing saved until you confirm` above them. A `Confirm` that can't be used shows a lock, and the line above the buttons says what it waits for.
+- **No signal:** the list and every proposal already on the phone can be read. The note reads `No connection since 09:20. You can read proposals. Confirm, Edit and Reject come back when you reconnect.` The three buttons are gone, and nothing is kept to send later.
+- Adding a program, grants and new keys stay on the web: `Agents, integrations, grants and new keys are set on the web.`
+
+**States**
+
+| State | What shows |
+|---|---|
+| No programs yet | `No agents or integrations connected`, `Add one to give it a role and a key. It can read what that role can and propose changes for a person to confirm.` and `Add agent or integration` |
+| Nothing waiting | `Nothing to review`, as today |
+| Loading, couldn't load, someone decided first | As *Outside agents* |
+| Add fails | The sheet stays open with everything typed, and the message above the buttons: `Couldn’t add Meter Bridge. Nothing was saved.` No key was issued |
+| Read-only, key revoked, person's access ended | As *Outside agents*. The four new switches pause with the rest |
+| Work order closed, or asset retired, while a proposal waits | As *Outside agents*: `Confirm` is refused where a person's same change would be, the proposal closes and the program gets the reason. A waiting comment can still be confirmed |
+| Offline, web | Proposals can be read, no decision buttons. Settings are read-only |
+| Role changed so a row no longer applies | The row goes: a program never writes past its role. Its waiting proposals stay for a person to decide |
+
+**Width, long text and large text**
+- From 1280 the page has its list, the program and the key column. From 768 to 1279 the key column moves under the program's panels. Below 768 it is one column with Back.
+- The two kind cards stack when either would be under `180px`. The sheet fills the screen below 768.
+- Program names wrap beside the badge and never push it out; in list rows they end in `…`. Comments, reasons and `What’s wrong` always show in full. At 200% text, `Now` sits above `Proposed`, and each switch goes under its words.
+
+**Keyboard and screen readers**
+- `What is it?` is one tab stop: arrow keys choose, and the card's sentence is read with its name. Choosing a kind announces the new button name only when focus reaches it.
+- Each switch's name is its row title, and its line is its description. Its group heading is announced on entry.
+- A status row reads `Status, from In progress to On hold`. A disabled `Confirm` can still take focus and reads its reason. When the reason goes, `You can confirm now` is announced politely, once.
+- Queue keys stay `J`, `K`, `C`, `E`. `C` does nothing while `Confirm` is disabled.
+
+**Motion.** Nothing new. The mark preview fades in over `150ms`; notes and status words don't animate. Reduce Motion: no fade.
+
+- **Do:** put the kind and the name on everything a program wrote; say what a switch allows and what it still can't; give the reason a move is held, with the name of who it waits for; show who a comment will tell before it is confirmed.
+- **Don't:** use *Connector*, *bot* or *API user* on screen; make a separate list or a different set of rules for integrations; choose a kind for the Admin; switch on a new grant because an older one was on; put a program's comment under the name of the person who confirmed it; show a refused call as a proposal; let one confirmation both save a reading and clear its flag.
+- **References (Mobbin):** [Figma, connector settings](https://mobbin.com/screens/7bd717fe-d815-4484-bec4-da5c1a081cd5) (one row for each thing it may do, asking first by default), [incident.io on Slack, app permissions](https://mobbin.com/screens/2f1ac8d9-baab-40e2-83b3-bd82d4a66dbd) (groups with plain verbs), [ClickUp, choosing permissions](https://mobbin.com/screens/cdcbf8d3-e0e7-4634-b98d-b7f4b0e05481) (two cards with one line each before any detail), [Base44, comments](https://mobbin.com/screens/2a85a34f-951a-4bc4-b602-6ea764c7a28a) (a badge beside the author's name), [Linear, issue activity](https://mobbin.com/screens/f00cc4fb-4083-43fc-a0fb-703a6c4ef771) (comments and changes in one stream). Patterns only.
+- **Design lead's calls:** one list for both kinds; nothing preselected; one switch for all status moves; `Undo` holding the save for 10 seconds; the filter as a select; keeping the queue's name.
 
 ### Complete State Matrix (Mandatory for Every Surface)
 
