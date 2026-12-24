@@ -7,12 +7,11 @@ import {
   partMovementCostLabel,
   partUsagePath,
   partUsagePeriod,
-  purchaseCopy,
   type SuggestedUsageScope,
   siteDayTime,
   siteToday,
 } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { phoneSizes, spacing } from "@hum/tokens";
 import {
   type ReactNode,
   useEffect,
@@ -20,18 +19,32 @@ import {
   useRef,
   useState,
 } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
-import { OptionSheet, SecondaryAction } from "../asset-types/ui";
+import { StyleSheet, View } from "react-native";
+import { OptionSheet, SecondaryAction, TextAction } from "../asset-types/ui";
 import { DateRow } from "../auth/DateField";
-import { HumText, useShell } from "../shell/ui";
+import { ChoiceField } from "../auth/ui";
 import { Panel } from "../work-orders/blocks";
 import type { PartsApi } from "./api.ts";
+import { Fact, FoldRow, Quiet } from "./facts";
 
 const modes = [
   { id: "activity", label: t("session.partUsage.activity") },
   { id: "all", label: t("session.partUsage.all") },
   { id: "usage", label: t("session.partUsage.usage") },
 ] as const;
+
+/** `4.000` reads as `4`, as the same stock does on Details. */
+function plainQuantity(quantity: string) {
+  return quantity.includes(".") ? quantity.replace(/\.?0+$/, "") : quantity;
+}
+
+/** A movement's quantity with its sign: what left stock, or came into it. */
+function signedQuantity(row: Pick<PartUsageMovement, "kind" | "quantity">) {
+  const quantity = plainQuantity(row.quantity);
+  if (Number(quantity) === 0) return quantity;
+  if (quantity.startsWith("-")) return `−${quantity.slice(1)}`;
+  return `${row.kind === "issue" ? "−" : "+"}${quantity}`;
+}
 
 function MovementRow({
   row,
@@ -47,103 +60,67 @@ function MovementRow({
   const [expanded, setExpanded] = useState(false);
   const [showOriginal, setShowOriginal] = useState(false);
   const original = row.originalIssue;
-  const { colors } = useShell();
   const happened = siteDayTime(row.madeAt, zone);
   const posted = siteDayTime(row.postedAt, zone);
-  const quantity = row.kind === "issue" ? `−${row.quantity}` : row.quantity;
   return (
-    <View style={[styles.row, { borderColor: colors.hairline }]}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded }}
-        onPress={() => setExpanded(!expanded)}
-        style={styles.stack}
-      >
-        <HumText type="row-title" color={colors.textPrimary}>
-          {t(`session.partUsage.${row.kind}`)}
-        </HumText>
-        <HumText type="meta" color={colors.textSecondary}>
-          {happened}
-        </HumText>
-        <HumText type="meta" color={colors.textSecondary}>
-          {quantity} {unit} · {row.place} / {row.bin}
-        </HumText>
-      </Pressable>
-      {expanded && (
-        <View style={styles.stack}>
-          {row.workOrderCode &&
-            (onOpenWorkOrder && row.workOrderId ? (
-              <SecondaryAction
-                label={row.workOrderCode}
-                onPress={() => {
-                  if (row.workOrderId) onOpenWorkOrder(row.workOrderId);
-                }}
-              />
-            ) : (
-              <HumText type="meta" color={colors.textSecondary}>
-                {row.workOrderCode}
-              </HumText>
-            ))}
-          {row.assetName && (
-            <HumText type="meta" color={colors.textSecondary}>
-              {row.assetName}
-            </HumText>
-          )}
-          {row.kind !== "receipt" && row.sourceRef && (
-            <HumText type="meta" color={colors.textSecondary}>
-              {row.sourceRef}
-            </HumText>
-          )}
-          {original && (
-            <>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ expanded: showOriginal }}
-                onPress={() => setShowOriginal(!showOriginal)}
-              >
-                <HumText type="row-title" color={colors.textPrimary}>
-                  {t("session.partUsage.originalIssue")}
-                </HumText>
-              </Pressable>
-              {showOriginal && (
-                <View style={styles.stack}>
-                  <HumText type="meta" color={colors.textSecondary}>
-                    {siteDayTime(original.madeAt, zone)} · {original.quantity}{" "}
-                    {unit}
-                  </HumText>
-                  {original.amount !== null && original.currency && (
-                    <HumText type="meta" color={colors.textSecondary}>
-                      {t("session.partUsage.postedCost")} {original.amount}{" "}
-                      {original.currency}
-                    </HumText>
-                  )}
-                </View>
-              )}
-            </>
-          )}
-          {row.amount !== null && row.currency && (
-            <HumText type="meta" color={colors.textSecondary}>
-              {partMovementCostLabel(row)} {row.amount} {row.currency}
-            </HumText>
-          )}
-          {happened !== posted && (
-            <HumText type="meta" color={colors.textSecondary}>
-              {t("session.partUsage.posted", { time: posted })}
-            </HumText>
-          )}
-          {row.countedInId && (
-            <HumText type="meta" color={colors.textSecondary}>
-              {t("session.partUsage.counted")}
-            </HumText>
-          )}
-          {row.pending && (
-            <HumText type="meta" color={colors.textSecondary}>
-              {t("session.partUsage.pending")}
-            </HumText>
-          )}
-        </View>
+    <FoldRow
+      title={t(`session.partUsage.${row.kind}`)}
+      figure={`${signedQuantity(row)} ${unit}`}
+      lines={[happened, `${row.place} / ${row.bin}`]}
+      open={expanded}
+      onPress={() => setExpanded(!expanded)}
+    >
+      <View style={styles.detail}>
+        {row.workOrderCode &&
+          (onOpenWorkOrder && row.workOrderId ? (
+            <TextAction
+              label={row.workOrderCode}
+              onPress={() => {
+                if (row.workOrderId) onOpenWorkOrder(row.workOrderId);
+              }}
+            />
+          ) : (
+            <Quiet>{row.workOrderCode}</Quiet>
+          ))}
+        {row.assetName && <Quiet>{row.assetName}</Quiet>}
+        {row.kind !== "receipt" && row.sourceRef && (
+          <Quiet>{row.sourceRef}</Quiet>
+        )}
+      </View>
+      {original && (
+        <FoldRow
+          title={t("session.partUsage.originalIssue")}
+          lines={[]}
+          open={showOriginal}
+          onPress={() => setShowOriginal(!showOriginal)}
+        >
+          <View style={styles.detail}>
+            <Quiet>
+              {siteDayTime(original.madeAt, zone)} ·{" "}
+              {plainQuantity(original.quantity)} {unit}
+            </Quiet>
+            {original.amount !== null && original.currency && (
+              <Quiet>
+                {t("session.partUsage.postedCost")} {original.amount}{" "}
+                {original.currency}
+              </Quiet>
+            )}
+          </View>
+        </FoldRow>
       )}
-    </View>
+      <View style={styles.detail}>
+        {row.amount !== null && row.currency && (
+          <Quiet>
+            {partMovementCostLabel(row)} {row.amount} {row.currency}
+          </Quiet>
+        )}
+        {happened !== posted && (
+          <Quiet>{t("session.partUsage.posted", { time: posted })}</Quiet>
+        )}
+        {row.countedInId && <Quiet>{t("session.partUsage.counted")}</Quiet>}
+        {row.pending && <Quiet>{t("session.partUsage.pending")}</Quiet>}
+      </View>
+    </FoldRow>
   );
 }
 
@@ -168,7 +145,6 @@ export function PartMovementActivity({
   suggestedUsage?: SuggestedUsageScope;
   children: ReactNode;
 }) {
-  const { colors } = useShell();
   const [mode, setMode] = useState<PartUsageMode | null>(
     suggestedUsage ? "usage" : null,
   );
@@ -264,9 +240,9 @@ export function PartMovementActivity({
 
   return (
     <View style={styles.stack}>
-      <SecondaryAction
-        label={pickedMode?.label ?? t("session.partUsage.activity")}
-        spoken={t("session.partUsage.stockMovements")}
+      <ChoiceField
+        label={t("session.partUsage.stockMovements")}
+        value={pickedMode?.label ?? t("session.partUsage.activity")}
         onPress={() => setPicker("mode")}
       />
       {picker === "mode" && (
@@ -288,18 +264,16 @@ export function PartMovementActivity({
         <>
           {pickedRoom ? (
             <>
-              <HumText type="meta" color={colors.textSecondary}>
-                {t("session.partUsage.place")}
-              </HumText>
-              <SecondaryAction
-                label={pickedRoom.name}
+              <ChoiceField
+                label={t("session.partUsage.place")}
+                value={pickedRoom.name}
                 onPress={() => setPicker("room")}
               />
               <Panel>
                 <DateRow
                   label={t("session.partUsage.from")}
                   value={from}
-                  empty={purchaseCopy.unknown}
+                  empty={t("session.partUsage.anyDay")}
                   today={siteToday(new Date(), zone)}
                   disabled={!online}
                   onChange={(day) => {
@@ -314,7 +288,7 @@ export function PartMovementActivity({
                 <DateRow
                   label={t("session.partUsage.through")}
                   value={through}
-                  empty={purchaseCopy.unknown}
+                  empty={t("session.partUsage.anyDay")}
                   today={siteToday(new Date(), zone)}
                   disabled={!online}
                   onChange={(day) => {
@@ -335,61 +309,51 @@ export function PartMovementActivity({
               )}
             </>
           ) : (
-            <HumText type="meta" color={colors.textSecondary}>
-              {t("session.partUsage.unplaced")}
-            </HumText>
+            <Quiet>{t("session.partUsage.unplaced")}</Quiet>
           )}
-          {loading && (
-            <HumText type="meta" color={colors.textSecondary}>
-              {t("session.openingBalance.loading")}
-            </HumText>
-          )}
-          {failure && (
-            <HumText type="meta" color={colors.textSecondary}>
-              {failure}
-            </HumText>
-          )}
+          {loading && <Quiet live>{t("session.openingBalance.loading")}</Quiet>}
+          {failure && <Quiet live>{failure}</Quiet>}
           {!online && (
-            <HumText type="meta" color={colors.textSecondary}>
+            <Quiet>
               {view
                 ? t("session.partUsage.cached", {
                     time: siteDayTime(view.at, zone),
                   })
                 : t("session.openingBalance.offline")}
-            </HumText>
+            </Quiet>
           )}
           {view && mode === "usage" && (
-            <View style={styles.stack}>
-              {[
-                [t("session.partUsage.issued"), view.page.usage.issued],
-                [t("session.partUsage.returned"), view.page.usage.returned],
-                [t("session.partUsage.netUsed"), view.page.usage.netUsed],
-              ].map(([label, value]) => (
-                <View key={label}>
-                  <HumText type="meta" color={colors.textSecondary}>
-                    {label}
-                  </HumText>
-                  <HumText type="row-title" color={colors.textPrimary} mono>
-                    {value} {part.stock_unit}
-                  </HumText>
-                </View>
-              ))}
-            </View>
+            <Panel>
+              <Fact
+                label={t("session.partUsage.issued")}
+                value={`${plainQuantity(view.page.usage.issued)} ${part.stock_unit}`}
+              />
+              <Fact
+                label={t("session.partUsage.returned")}
+                value={`${plainQuantity(view.page.usage.returned)} ${part.stock_unit}`}
+              />
+              <Fact
+                label={t("session.partUsage.netUsed")}
+                value={`${plainQuantity(view.page.usage.netUsed)} ${part.stock_unit}`}
+              />
+            </Panel>
           )}
           {view?.page.movements.length === 0 && (
-            <HumText type="meta" color={colors.textSecondary}>
-              {t("session.partUsage.empty")}
-            </HumText>
+            <Quiet>{t("session.partUsage.empty")}</Quiet>
           )}
-          {view?.page.movements.map((row) => (
-            <MovementRow
-              key={`${row.kind}/${row.id}`}
-              row={row}
-              zone={zone}
-              unit={part.stock_unit}
-              onOpenWorkOrder={onOpenWorkOrder}
-            />
-          ))}
+          {view?.page.movements.length ? (
+            <Panel>
+              {view.page.movements.map((row) => (
+                <MovementRow
+                  key={`${row.kind}/${row.id}`}
+                  row={row}
+                  zone={zone}
+                  unit={part.stock_unit}
+                  onOpenWorkOrder={onOpenWorkOrder}
+                />
+              ))}
+            </Panel>
+          ) : null}
           {view?.page.nextCursor && online && !loading && (
             <SecondaryAction
               label={t("session.partUsage.older")}
@@ -420,10 +384,5 @@ export function PartMovementActivity({
 
 const styles = StyleSheet.create({
   stack: { gap: spacing.sm },
-  row: {
-    gap: spacing.md,
-    padding: spacing.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.md,
-  },
+  detail: { gap: spacing.unit, paddingHorizontal: phoneSizes.panel.padding },
 });

@@ -204,6 +204,33 @@ export const mobile = {
   "mobile.purchases.unitsIncreased": "Units increased by {count}.",
   "mobile.purchases.costIncreased": "Total increased by {amount}.",
   "mobile.purchases.unitCostIncreased": "Price per stock unit increased.",
+  "mobile.purchases.waiting": "Waiting for you",
+  "mobile.purchases.loading": "Loading purchases…",
+  "mobile.purchases.loadingRecord": "Loading purchase…",
+  "mobile.purchases.loadFailed": "Couldn’t load purchases",
+  "mobile.purchases.recordFailed": "This purchase didn’t load.",
+  "mobile.purchases.noOrders": "No purchase orders yet",
+  "mobile.purchases.noRequests": "No purchase requests yet",
+  "mobile.purchases.changeRefused":
+    "This change didn’t go through. Check the latest version before you try again.",
+  "mobile.purchases.changeUnknown":
+    "Hum didn’t answer, so it isn’t known whether this change was saved. Check the recorded status before you try again.",
+  "mobile.purchases.requestUnknown":
+    "Hum didn’t answer, so it isn’t known whether this request was saved. Submit it again from here and it won’t be raised twice.",
+  "mobile.purchases.enterDelivery": "Enter the units that arrived.",
+  "mobile.purchases.rejectReason": "Write a reason to reject.",
+  "mobile.purchases.closeReason": "Write a reason to close units.",
+  "mobile.purchases.dateFailed": "The date didn’t save. Try again.",
+  "mobile.purchases.optionsFailed":
+    "The parts, vendors or prices didn’t load. Try again.",
+  "mobile.purchases.draftIncomplete":
+    "Choose a part, where it goes, a vendor and the units first.",
+  "mobile.purchases.draftRefused":
+    "This change didn’t go through. Check what you entered and try again.",
+  "mobile.purchases.settingsFailed": "The purchasing settings didn’t load.",
+  "mobile.purchases.settingsLoading": "Loading purchasing settings…",
+  "mobile.purchases.leftOver": "Held and still due",
+  "mobile.purchases.madeFor": "What it is for",
   "mobile.documents.fitVersion": "v{version}",
   "mobile.documents.pendingVersion": "{heading} · {state} · v{version}",
   "mobile.documents.refusedNote": "Needs update · Version {version}",
@@ -5902,6 +5929,8 @@ export const mobile = {
   "mobile.parts.copy.stockCopy.reserved": "Reserved",
   "mobile.parts.copy.stockCopy.available": "Available",
   "mobile.parts.copy.stockCopy.onOrder": "On order",
+  "mobile.parts.copy.stockCopy.noneFree": "None free",
+  "mobile.parts.copy.stockCopy.loading": "Loading stock",
   "mobile.parts.copy.stockCopy.counts": "Counts",
   "mobile.parts.copy.stockCopy.backFromCounts": "Back to Stock",
   "mobile.parts.copy.binCount.action": "Count bin",
@@ -5986,6 +6015,7 @@ export const mobile = {
   "mobile.parts.copy.stockCopy.alreadyPlaced":
     "This part is already in that bin.",
   "mobile.parts.fitCopy.heading": "Spare parts",
+  "mobile.parts.fitCopy.loading": "Loading spare parts",
   "mobile.parts.fitCopy.technicalDocuments": "Technical documents",
   "mobile.parts.fitCopy.emptyTitle": "No spare parts yet",
   "mobile.parts.fitCopy.emptyAssetBody":

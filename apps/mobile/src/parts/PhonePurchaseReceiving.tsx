@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   allocatedReceiptOrder,
   directPurchaseCopy,
@@ -7,21 +8,32 @@ import {
   purchaseDestinationLabel,
   receiptQuantities,
   receivedTotalText,
+  receivingCopy,
   receivingJobs,
-  receivingCopy as w,
+  spokenParts,
 } from "@hum/session";
+import { spacing } from "@hum/tokens";
 import { useEffect, useRef, useState } from "react";
-import { View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Section } from "../asset-types/ui";
 import { newDeviceId } from "../auth/device-id.ts";
-import { useShell } from "../shell/ui";
-import { PurchaseField } from "./PurchaseFixtureScreen.tsx";
-import { withCode } from "./purchase-code.tsx";
-import type { PhonePurchases } from "./purchase-order-api.ts";
+import { ActionButton } from "../shell/action-button";
+import { ListRow, Panel, PanelRow } from "../work-orders/blocks";
 import {
-  VendorButton as Button,
-  VendorNote as Note,
-} from "./vendor-controls.tsx";
+  type PurchaseBarAction,
+  type PurchaseLeave,
+  PurchasePage,
+} from "./PurchasePage.tsx";
+import {
+  PurchaseCodeLine,
+  PurchaseFact,
+  PurchaseField,
+  PurchaseWords,
+} from "./PurchaseParts.tsx";
+import { changeProblem } from "./purchase-look.ts";
+import type { PhonePurchases } from "./purchase-order-api.ts";
 
+/** Where a delivery's units go: the request behind them, and its jobs. */
 export function PhoneReceiptSources({
   source,
   part,
@@ -36,48 +48,56 @@ export function PhoneReceiptSources({
   part: string | undefined;
   onOpenRequest: (id: string) => void;
   onOpenJob?: ((id: string) => void) | undefined;
+  /** Nothing opens from here while a receipt isn't settled. */
   disabled?: boolean;
 }) {
-  const { colors } = useShell();
   const [open, setOpen] = useState(false);
+  const code = source.request_code;
+  const title = part ?? code ?? purchaseCopy.request;
   return (
-    <View>
-      <Button onPress={() => setOpen(!open)}>{w.source}</Button>
-      {open && (
-        <>
-          <Button
-            disabled={disabled}
-            onPress={() => onOpenRequest(source.request_id)}
-          >
-            {source.request_code || part
-              ? withCode(
-                  [source.request_code, part].filter(Boolean).join(" · "),
-                  source.request_code,
-                  { type: "row-title", color: colors.textPrimary },
-                )
-              : purchaseCopy.request}
-          </Button>
-          {receivingJobs(source).map(({ id, label }) =>
-            onOpenJob ? (
-              <Button
-                key={id}
-                disabled={disabled}
-                onPress={() => onOpenJob(id)}
-              >
-                {label}
-              </Button>
-            ) : (
-              <Note key={id}>{label}</Note>
-            ),
-          )}
-        </>
-      )}
+    <View style={styles.block}>
+      <ActionButton
+        size="list"
+        tone="secondary"
+        label={receivingCopy.source}
+        expanded={open}
+        onPress={() => setOpen(!open)}
+      />
+      {open ? (
+        <Panel>
+          <ListRow
+            title={title}
+            titleLines="wrap"
+            under={
+              part && code ? (
+                <PurchaseCodeLine text={code} code={code} />
+              ) : undefined
+            }
+            label={spokenParts(part && code ? [code, part] : [title])}
+            onPress={
+              disabled ? undefined : () => onOpenRequest(source.request_id)
+            }
+          />
+          {receivingJobs(source).map(({ id, label }) => (
+            <ListRow
+              key={id}
+              title={label}
+              titleLines="wrap"
+              label={label}
+              onPress={onOpenJob && !disabled ? () => onOpenJob(id) : undefined}
+            />
+          ))}
+        </Panel>
+      ) : null}
     </View>
   );
 }
 
+/** One delivery of one order line: enter what came, look, then record it. */
 export function PhonePurchaseReceiving({
   api,
+  leave,
+  siteName,
   order,
   allocationLine,
   online,
@@ -86,6 +106,8 @@ export function PhonePurchaseReceiving({
   onOpenJob,
 }: {
   api: PhonePurchases;
+  leave: PurchaseLeave;
+  siteName: string;
   order: PurchaseOrderRecord;
   allocationLine?: string;
   online: boolean;
@@ -94,23 +116,38 @@ export function PhonePurchaseReceiving({
   onOpenJob?: ((id: string) => void) | undefined;
 }) {
   const [live, setLive] = useState<PurchaseOrderRecord | null>(order);
-  const { colors } = useShell();
   const [draft, setDraft] = useState({
     packs: "",
     looseUnits: "",
     damagedUnits: "",
   });
   const [review, setReview] = useState<number | null>(null);
-  const [failure, setFailure] = useState(false);
+  /** Hum refused the delivery, or nobody knows whether it was recorded. */
+  const [failure, setFailure] = useState<"refused" | "unreachable" | null>(
+    null,
+  );
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
   const pending = useRef<AbortController | null>(null);
   const operation = useRef<string | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
 
+  const service = order.destination?.line_kind === "service";
+  const receivingTitle = service
+    ? directPurchaseCopy.completeService
+    : receivingCopy.open;
   const data = live?.receiving;
   if (!live || !data || !online || !data.enabled)
-    return <Note>{online ? purchaseCopy.denied : purchaseCopy.live}</Note>;
+    return (
+      <PurchasePage
+        leave={leave}
+        name={receivingTitle}
+        site={siteName}
+        offline={online ? undefined : purchaseCopy.live}
+      >
+        {online ? <PurchaseWords>{purchaseCopy.denied}</PurchaseWords> : null}
+      </PurchasePage>
+    );
 
   const delivery = {
     packs: Number(draft.packs),
@@ -122,18 +159,20 @@ export function PhonePurchaseReceiving({
     outstanding: failure && review !== null ? review : data.due,
     wholePackOnly: live.terms.whole_pack_only,
   });
-  const service = live.destination?.line_kind === "service";
-  const receivingTitle = service ? directPurchaseCopy.completeService : w.open;
   const fields = [
     {
       key: "packs",
       label:
-        service && live.terms.pack_size === 1 ? purchaseCopy.units : w.packs,
+        service && live.terms.pack_size === 1
+          ? purchaseCopy.units
+          : receivingCopy.packs,
     },
     ...(!live.terms.whole_pack_only && (!service || live.terms.pack_size > 1)
-      ? [{ key: "looseUnits" as const, label: w.loose }]
+      ? [{ key: "looseUnits" as const, label: receivingCopy.loose }]
       : []),
-    ...(!service ? [{ key: "damagedUnits" as const, label: w.damaged }] : []),
+    ...(!service
+      ? [{ key: "damagedUnits" as const, label: receivingCopy.damaged }]
+      : []),
   ] as const;
   const changed = review !== null && data.due !== review;
   async function record() {
@@ -167,7 +206,7 @@ export function PhonePurchaseReceiving({
     if (answer.kind === "refused" && answer.error === "version_changed") {
       operation.current = null;
     }
-    setFailure(true);
+    setFailure(answer.kind === "refused" ? "refused" : "unreachable");
     await reconcile(live, controller);
   }
   async function reconcile(
@@ -211,27 +250,138 @@ export function PhonePurchaseReceiving({
     setLive(refreshed);
     if (!operation.current) {
       setReview(null);
-      setFailure(false);
+      setFailure(null);
     }
     setChecked(true);
   }
+  const reviewing = review !== null && quantities ? quantities : null;
+  const typed = Object.values(draft).some(Boolean);
+  const check = () => {
+    if (pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setBusy(true);
+    void reconcile(live, controller);
+  };
+  const actions: PurchaseBarAction[] = reviewing
+    ? [
+        ...(failure && !checked
+          ? [
+              {
+                id: "refresh",
+                label: receivingCopy.refresh,
+                disabled: busy,
+                onPress: check,
+              },
+            ]
+          : []),
+        {
+          id: "back",
+          label: receivingCopy.back,
+          disabled: busy || failure !== null,
+          onPress: () => {
+            setReview(null);
+            setFailure(null);
+            setChecked(false);
+            if (changed) operation.current = null;
+          },
+        },
+        {
+          id: "record",
+          label: service
+            ? directPurchaseCopy.completeService
+            : receivingCopy.record,
+          filled: true,
+          disabled: busy || (failure ? !checked : changed),
+          onPress: () => void record(),
+        },
+      ]
+    : [
+        {
+          id: "review",
+          label: receivingCopy.review,
+          filled: true,
+          disabled: !quantities,
+          onPress: () => setReview(data.due),
+        },
+      ];
   return (
-    <>
-      <Note>
-        {withCode(
-          [receivingTitle, live.code, live.vendor].filter(Boolean).join(" · "),
-          live.code,
-          { type: "meta", color: colors.textSecondary },
-        )}
-      </Note>
-      {live.destination && (
-        <Note>
-          {directPurchaseCopy.label(live.destination.line_kind)} ·{" "}
-          {purchaseDestinationLabel(live.destination)}
-        </Note>
-      )}
-      <Note>{`${w.packSize} ${live.terms.pack_size} · ${w.due} ${data.due}`}</Note>
-      {review === null ? (
+    <PurchasePage
+      leave={leave}
+      name={receivingTitle}
+      title={live.vendor}
+      state={
+        live.code ? (
+          <PurchaseCodeLine text={live.code} code={live.code} />
+        ) : null
+      }
+      site={siteName}
+      busy={busy}
+      message={
+        reviewing
+          ? failure
+            ? {
+                text: changed
+                  ? receivingCopy.changed
+                  : failure === "refused"
+                    ? changeProblem("refused")
+                    : receivingCopy.unconfirmed,
+                problem: true,
+              }
+            : null
+          : !quantities && typed
+            ? { text: receivingCopy.invalid, problem: true }
+            : null
+      }
+      notes={[
+        !reviewing && !typed ? t("mobile.purchases.enterDelivery") : null,
+      ]}
+      actions={actions}
+    >
+      <Panel>
+        {live.destination ? (
+          <PanelRow>
+            <PurchaseWords>
+              {`${directPurchaseCopy.label(live.destination.line_kind)} · ${purchaseDestinationLabel(live.destination)}`}
+            </PurchaseWords>
+          </PanelRow>
+        ) : null}
+        <PurchaseFact
+          label={receivingCopy.packSize}
+          value={String(live.terms.pack_size)}
+        />
+        <PurchaseFact label={receivingCopy.due} value={String(data.due)} />
+      </Panel>
+      {reviewing ? (
+        <>
+          <Section flush title={receivingCopy.review}>
+            <PurchaseFact
+              label={receivingCopy.accepted}
+              value={String(reviewing.accepted)}
+            />
+            <PurchaseFact
+              label={receivingCopy.damaged}
+              value={String(reviewing.damaged)}
+              warning={reviewing.damaged > 0}
+            />
+            <PurchaseFact
+              label={receivingCopy.held}
+              value={String(reviewing.held)}
+            />
+            <PurchaseFact
+              label={receivingCopy.due}
+              value={String(reviewing.due)}
+            />
+          </Section>
+          <PhoneReceiptSources
+            source={data}
+            part={live.part}
+            onOpenRequest={onOpenRequest}
+            onOpenJob={onOpenJob}
+            disabled={busy || failure !== null}
+          />
+        </>
+      ) : (
         <>
           {fields.map(({ key, label }) => (
             <PurchaseField
@@ -245,69 +395,17 @@ export function PhonePurchaseReceiving({
               }}
             />
           ))}
-          {quantities && !service && (
-            <Note>
+          {quantities && !service ? (
+            <PurchaseWords>
               {receivedTotalText(quantities, Boolean(live.destination))}
-            </Note>
-          )}
-          {!quantities && Object.values(draft).some(Boolean) && (
-            <Note error>{w.invalid}</Note>
-          )}
-          <Button disabled={!quantities} onPress={() => setReview(data.due)}>
-            {w.review}
-          </Button>
+            </PurchaseWords>
+          ) : null}
         </>
-      ) : (
-        quantities && (
-          <>
-            <Note>{`${w.accepted} ${quantities.accepted}`}</Note>
-            <Note>{`${w.damaged} ${quantities.damaged}`}</Note>
-            <Note>{`${w.held} ${quantities.held}`}</Note>
-            <Note>{`${w.due} ${quantities.due}`}</Note>
-            <PhoneReceiptSources
-              source={data}
-              part={live.part}
-              onOpenRequest={onOpenRequest}
-              onOpenJob={onOpenJob}
-              disabled={busy || failure}
-            />
-            {failure && (
-              <Note error>{changed ? w.changed : w.unconfirmed}</Note>
-            )}
-            {failure && !checked && (
-              <Button
-                disabled={busy}
-                onPress={() => {
-                  if (pending.current) return;
-                  const controller = new AbortController();
-                  pending.current = controller;
-                  setBusy(true);
-                  void reconcile(live, controller);
-                }}
-              >
-                {w.refresh}
-              </Button>
-            )}
-            <Button
-              disabled={busy || failure}
-              onPress={() => {
-                setReview(null);
-                setFailure(false);
-                setChecked(false);
-                if (changed) operation.current = null;
-              }}
-            >
-              {w.back}
-            </Button>
-            <Button
-              disabled={busy || (failure ? !checked : changed)}
-              onPress={() => void record()}
-            >
-              {service ? directPurchaseCopy.completeService : w.record}
-            </Button>
-          </>
-        )
       )}
-    </>
+    </PurchasePage>
   );
 }
+
+const styles = StyleSheet.create({
+  block: { gap: spacing.md },
+});
