@@ -184,7 +184,7 @@ function AgentListRow({
         type="button"
         className="person-row agent-row"
         aria-current={selected ? "true" : undefined}
-        title={[row.name, agentRowSubLine(row, new Date()), roles]
+        title={[row.name, agentRowSubLine(row, new Date()), roles, meta?.text]
           .filter(Boolean)
           .join(" · ")}
         onClick={onPick}

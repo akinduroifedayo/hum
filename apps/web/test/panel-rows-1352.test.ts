@@ -37,8 +37,18 @@ describe("People and Agents rows (#1352)", () => {
     assert.match(row, /calc\(14px - var\(--hairline-width\)\)/);
   });
 
-  it("cuts the role and the key before the agent's name", () => {
-    assert.match(body(css, ".agent-row .agent-row-foot"), /flex: 1 9999 auto;/);
+  it("puts what doesn't fit beside the name under it, and cuts no state", () => {
+    assert.match(body(css, ".person-row .person-row-text"), /flex-wrap: wrap;/);
+    assert.match(
+      body(css, ".person-row .person-row-meta"),
+      /white-space: normal;/,
+    );
+    assert.doesNotMatch(css, /9999/);
+    assert.doesNotMatch(
+      body(css, ".agent-row-writes"),
+      /overflow|ellipsis|shrink|min-width/,
+    );
+    // The rows with less room keep the state and drop the role and key ending.
     assert.match(
       css,
       /@container people-row \(width < 420px\) \{\s*\.agent-row :is\(\.agent-row-roles, \.agent-row-key:not\(\.agent-row-writes\)\) \{\s*position: absolute;/,

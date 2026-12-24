@@ -8,6 +8,7 @@ const { useFolded } = await import("../src/shell/FilterFold.tsx");
 // them are drawn, which has focus and which has its menu open. Taking away the
 // one with focus gives focus to the page, as a browser does.
 const page = "page";
+const search = "search";
 const filter = "filter";
 const foldButton = "filter button";
 const foldedFilter = "filter in the opened row";
@@ -26,7 +27,8 @@ function register(need = 700, minWidth?: number) {
   let resized = () => {};
   let asked = 0;
   const frames = new Map<number, () => void>();
-  const heard: Record<string, () => void> = {};
+  const heard: Record<string, (event?: object) => void> = {};
+  const changes: boolean[] = [];
   Object.assign(globalThis, {
     HTMLElement: Box,
     getComputedStyle: () => ({ display: "block" }),
@@ -56,6 +58,7 @@ function register(need = 700, minWidth?: number) {
   });
   const Row = () => {
     const [ref, folded] = useFolded(...((minWidth ? [minWidth] : []) as []));
+    if (changes.at(-1) !== folded) changes.push(folded);
     return { type: "div", props: { ref, folded } };
   };
   const row = mount(Row as Drawn["type"], {});
@@ -65,18 +68,23 @@ function register(need = 700, minWidth?: number) {
     if (gone.includes(focus)) focus = page;
     return now;
   };
-  const search = new Box();
+  const field = new Box();
   const controls = new Box();
   Object.defineProperty(controls, "offsetTop", {
     get: () => (!folded() && width < need + label ? 40 : 0),
   });
   one(row.tree(), "div").props.ref({
-    children: [search, controls],
+    children: [field, controls],
     get clientWidth() {
       return width;
     },
-    contains: (it: string) => [filter, foldButton, foldedFilter].includes(it),
+    contains: (it: string) =>
+      [search, filter, foldButton, foldedFilter].includes(it),
     querySelector: () => (menu === "open" ? {} : null),
+    addEventListener: (name: string, run: () => void) => {
+      heard[name] = run;
+    },
+    removeEventListener: () => {},
   });
   return {
     folded,
@@ -98,6 +106,20 @@ function register(need = 700, minWidth?: number) {
       if (to !== page) heard.focusin?.();
       folded();
     },
+    /** The pointer goes down on a control, in a browser that focuses none. */
+    press() {
+      folded();
+      focus = page;
+      heard.pointerdown?.();
+      heard.focusout?.();
+      folded();
+    },
+    pointer(name: "pointerup" | "pointercancel" | "pointermove", buttons = 0) {
+      heard[name]?.({ type: name, buttons });
+      folded();
+    },
+    /** Every time the row folded or unfolded, so a button drawn again shows. */
+    changes,
     menu(to: typeof menu) {
       menu = to;
       row.update({});
@@ -220,5 +242,46 @@ describe("A chosen filter with longer words (#1353)", () => {
     row.go("list");
     row.frame(4);
     assert.equal(row.folded(), true);
+  });
+});
+
+describe("A click in a browser that doesn't focus buttons (#1353)", () => {
+  for (const [name, wide] of [
+    ["the filter button, in a page grown wide", 1000],
+    ["the filter button, in a page still narrow", 500],
+  ] as const)
+    it(`lands on ${name}`, () => {
+      const row = register(700);
+      row.resize(500);
+      row.go(search);
+      row.resize(wide);
+      const before = row.changes.length;
+      row.press();
+      row.frame(6);
+      assert.deepEqual(row.changes.slice(before), [], "the button is replaced");
+      row.pointer("pointerup");
+      assert.equal(row.folded(), true, "the click comes after the press ends");
+      row.frame(4);
+      assert.equal(row.folded(), wide === 500);
+    });
+
+  it("lets the row settle when the press ends some other way", () => {
+    for (const end of [
+      "pointercancel",
+      // A native list keeps the end of the press to itself.
+      "pointermove",
+    ] as const) {
+      const row = register(700);
+      row.resize(500);
+      row.press();
+      row.resize(1000);
+      row.pointer("pointermove", 1);
+      row.frame(6);
+      assert.equal(row.folded(), true, "still pressed");
+      row.pointer(end);
+      row.frame(4);
+      assert.equal(row.folded(), false);
+      unmountAll();
+    }
   });
 });
