@@ -11,7 +11,13 @@ import {
   pmComplianceTrend,
   pmComplianceTrendDraws,
 } from "@hum/session";
-import { type ComponentType, lazy, Suspense, useMemo } from "react";
+import {
+  type ComponentProps,
+  type ComponentType,
+  lazy,
+  Suspense,
+  useMemo,
+} from "react";
 import { ChartFigures } from "../charts/chart-figures.tsx";
 import {
   pmComparisonChangeText,
@@ -22,6 +28,7 @@ import {
   pmComplianceDatesText,
   pmComplianceRateText,
 } from "../pm-compliance-copy.ts";
+import { pmCompliancePeriodKey } from "../pm-compliance-model.ts";
 import "../pm-comparison.css";
 
 export type TrendPlotProps = {
@@ -37,15 +44,18 @@ const TrendPlot = lazy<ComponentType<TrendPlotProps>>(() =>
 );
 
 type Open = (period: PmCompliancePeriod) => void;
+type KeptFigures = ComponentProps<typeof ChartFigures>["kept"];
 
 export function PmComparison({
   value,
   comparison,
   open,
+  figures,
 }: {
   value: Pick<PmComplianceAnswer, "range" | "scope" | "site">;
   comparison: PmComplianceComparison;
   open: Open;
+  figures?: KeptFigures;
 }) {
   const rows = useMemo(() => pmComplianceTrend(comparison), [comparison]);
   const unfinished = rows.at(-1)?.current.period.to === value.range.today;
@@ -85,7 +95,12 @@ export function PmComparison({
               />
             </Suspense>
           ) : null}
-          <StepFigures rows={rows} unfinished={unfinished} open={open} />
+          <StepFigures
+            rows={rows}
+            unfinished={unfinished}
+            open={open}
+            kept={figures}
+          />
         </>
       ) : null}
       <footer className="pmc-plate-foot">
@@ -106,7 +121,11 @@ function StepFigures({
   rows,
   unfinished,
   open,
-}: Pick<TrendPlotProps, "rows" | "unfinished"> & { open: Open }) {
+  kept,
+}: Pick<TrendPlotProps, "rows" | "unfinished"> & {
+  open: Open;
+  kept: KeptFigures;
+}) {
   const figure = (point: PmComplianceTrendPoint, dates: string) =>
     point.rate === null ? (
       pmComparisonPointText(point)
@@ -114,6 +133,7 @@ function StepFigures({
       <button
         type="button"
         aria-label={openName(point, dates)}
+        data-opens={pmCompliancePeriodKey(point.period)}
         onClick={() => open(point.period)}
       >
         {pmComparisonPointText(point)}
@@ -123,6 +143,7 @@ function StepFigures({
     rate === null ? "is-number is-words" : "is-number";
   return (
     <ChartFigures
+      kept={kept}
       caption={t("web.pmCompare.trend")}
       head={
         <>
@@ -184,6 +205,7 @@ function WholePeriod({
           type="button"
           className="pmc-cell-link"
           aria-label={openName(point)}
+          data-opens={pmCompliancePeriodKey(period)}
           onClick={() => open(period)}
         >
           {counts}

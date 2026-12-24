@@ -9,14 +9,18 @@ export function ChartFigures({
   caption,
   head,
   rows,
+  kept,
 }: {
   caption: string;
   /** Column headings. */
   head: ReactNode;
   /** One `tr` each, newest first when they are dates. */
   rows: ReactNode[];
+  /** Whether every row shows, for a page that keeps it. */
+  kept?: readonly [all: boolean, setAll: (all: boolean) => void];
 }) {
-  const [all, setAll] = useState(false);
+  const own = useState(false);
+  const [all, setAll] = kept ?? own;
   return (
     <div className={all ? "chart-figures-box is-all" : "chart-figures-box"}>
       <table className="chart-figures">

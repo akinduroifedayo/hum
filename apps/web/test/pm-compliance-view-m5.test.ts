@@ -13,6 +13,7 @@ import ts from "typescript";
 import { createPmComplianceApi } from "../src/pm-compliance-api.ts";
 import {
   noPmComplianceFilters,
+  pmComplianceAskKey,
   pmComplianceCyclesQuery,
   pmComplianceFilterChoices,
   pmComplianceFiltered,
@@ -233,6 +234,9 @@ describe("the PM compliance report", () => {
     return renderToStaticMarkup(
       createElement(PmComplianceReport, {
         pmc: {
+          place: {
+            current: { ask: "", tables: {}, top: null, cycle: null },
+          },
           may: true,
           online: true,
           range: shown.range,
@@ -317,6 +321,28 @@ describe("the PM compliance report", () => {
     assert.ok(at(compared, "pmcmp") < at(compared, "pmc-overview"));
   });
 
+  it("keeps the filters in one row, usable while the first numbers load", () => {
+    const row = (html: string) =>
+      /<section class="pmc-filters">([\s\S]*?)<\/section>/.exec(html)?.[1] ??
+      "";
+    assert.match(
+      row(draw(part, { filters: forDays })),
+      /Show first[\s\S]*Clear filters<\/button>(<p class="pmc-note">[^<]*<\/p>)?$/,
+    );
+    const loading = draw(whole, {}, { report: null, loading: true });
+    assert.match(loading, /hum-skeleton/);
+    assert.match(row(loading), /Show first/);
+    assert.doesNotMatch(loading, /90%|Below target/);
+    const failed = draw(whole, {}, { report: null, failed: "server_error" });
+    assert.equal(row(failed), "");
+  });
+
+  it("marks a missed target in amber and lifts no panel", () => {
+    const html = draw(whole);
+    assert.match(html, /is-amber/);
+    assert.doesNotMatch(html, /class="[^"]*\blift\b/);
+  });
+
   it("says a failed filter changed nothing and keeps the numbers", () => {
     const html = draw(
       whole,
@@ -325,6 +351,32 @@ describe("the PM compliance report", () => {
     );
     assert.match(html, /The filters and dates stay as they were/);
     assert.match(html, /90%/);
+  });
+
+  it("keeps a table's search for the site it was typed at, and no other", () => {
+    const at = (site: string) =>
+      draw(
+        whole,
+        {},
+        {
+          place: {
+            current: {
+              ask: `s1/${pmComplianceAskKey(openingPmComplianceView)}`,
+              tables: { asset: { sort: null, all: false, query: "zzz" } },
+              top: null,
+              cycle: null,
+            },
+          },
+          report: {
+            ...openingPmComplianceView,
+            site,
+            value: whole,
+            at: "2026-12-12T10:00:00.000Z",
+          },
+        },
+      );
+    assert.match(at("s1"), /value="zzz"/);
+    assert.doesNotMatch(at("s2"), /value="zzz"/);
   });
 
   it("shows no filters, choices or numbers once access ends", () => {

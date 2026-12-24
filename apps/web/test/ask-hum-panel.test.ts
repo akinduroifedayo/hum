@@ -1121,6 +1121,7 @@ describe("the ways into Ask Hum", () => {
             loading: false,
             failed: null,
             retry: () => {},
+            place: { current: null },
             view: { ...openingBacklogView, presentation: "bars" },
             show: () => {},
             backlog: {

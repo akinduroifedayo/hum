@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/web";
 import { type PmCompliancePeriod, pmComplianceShare } from "@hum/session";
 import {
+  type ComponentProps,
   type CSSProperties,
   lazy,
   memo,
@@ -17,6 +18,7 @@ import {
 } from "@/item.tsx";
 import { ChartFigures } from "../charts/chart-figures.tsx";
 import { pmComplianceRateText } from "../pm-compliance-copy.ts";
+import { pmCompliancePeriodKey } from "../pm-compliance-model.ts";
 import { pmDayText, pmRangeText } from "../pms-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { overviewTicks } from "./overview/overview-model.ts";
@@ -32,6 +34,8 @@ export type PlotProps = {
   /** The last period ends today, so more can still fall due in it. */
   unfinished: boolean;
 };
+
+type KeptFigures = ComponentProps<typeof ChartFigures>["kept"];
 
 function dates(p: PmCompliancePeriod) {
   return p.from === p.to
@@ -91,13 +95,24 @@ export function CycleTimeline({
   periods,
   today,
   open,
+  day: startDay = null,
+  onDay,
+  figures,
 }: {
   periods: PmCompliancePeriod[];
   today: string;
   open: (period: PmCompliancePeriod) => void;
+  /** The period to start on: the newest with work when left out. */
+  day?: string | null;
+  onDay?: (day: string | null) => void;
+  figures?: KeptFigures;
 }) {
   const populated = periods.filter((row) => row.due > 0);
-  const [day, setDay] = useState<string | null>(null);
+  const [day, setDay] = useState(startDay);
+  const pick = (day: string | null) => {
+    setDay(day);
+    onDay?.(day);
+  };
   const rows = useMemo(
     () => periods.map((p) => ({ ...p, missed: p.due - p.on_time })),
     [periods],
@@ -131,6 +146,7 @@ export function CycleTimeline({
               <button
                 type="button"
                 aria-label={label(row, when(row))}
+                data-opens={pmCompliancePeriodKey(row)}
                 onClick={() => open(row)}
               >
                 <ItemContent>
@@ -152,6 +168,7 @@ export function CycleTimeline({
         <button
           type="button"
           className="pmc-history-readout"
+          data-opens={pmCompliancePeriodKey(selected)}
           disabled={!selected.due}
           onClick={() => open(selected)}
           aria-description={
@@ -193,10 +210,11 @@ export function CycleTimeline({
             min={0}
             max={periods.length - 1}
             value={index}
+            data-opens={pmCompliancePeriodKey(selected)}
             aria-label={t("web.pmHistory.controls")}
             aria-valuetext={`${when(selected)}, ${selected.due ? result(selected) : t("web.pmHistory.noDue")}`}
             onChange={(e) =>
-              setDay(periods[e.currentTarget.valueAsNumber]?.from ?? null)
+              pick(periods[e.currentTarget.valueAsNumber]?.from ?? null)
             }
             onPointerMove={(e) => {
               if (
@@ -209,7 +227,7 @@ export function CycleTimeline({
               const at = Math.floor(
                 ((e.clientX - rect.left) / rect.width) * periods.length,
               );
-              if (periods[at]) setDay(periods[at].from);
+              if (periods[at]) pick(periods[at].from);
             }}
             onKeyDown={(e) => {
               if (selected.due && (e.key === "Enter" || e.key === " ")) {
@@ -233,7 +251,7 @@ export function CycleTimeline({
           </span>
         </div>
       </div>
-      <PeriodTable rows={rows} when={when} open={open} />
+      <PeriodTable rows={rows} when={when} open={open} kept={figures} />
     </section>
   );
 }
@@ -243,10 +261,12 @@ function PeriodTable({
   rows,
   when,
   open,
+  kept,
 }: {
   rows: PlotProps["rows"];
   when: (period: PmCompliancePeriod) => string;
   open: (period: PmCompliancePeriod) => void;
+  kept: KeptFigures;
 }) {
   const figures = [
     t("web.pmHistory.onTime"),
@@ -256,6 +276,7 @@ function PeriodTable({
   ];
   return (
     <ChartFigures
+      kept={kept}
       caption={t("web.pmHistory.controls")}
       head={
         <>
@@ -284,6 +305,7 @@ function PeriodTable({
               <button
                 type="button"
                 aria-label={label(row, when(row))}
+                data-opens={pmCompliancePeriodKey(row)}
                 onClick={() => open(row)}
               >
                 {when(row)}

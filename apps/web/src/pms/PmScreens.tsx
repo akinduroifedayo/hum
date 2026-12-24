@@ -536,7 +536,6 @@ function PmRegister({ pms, siteName, timeZone, onOpenWorkOrder }: PageProps) {
       ) : empty && pms.kind !== "route" ? (
         <EmptyView
           className="pm-empty"
-          art="plate"
           title={t("web.pms.emptyTitle")}
           body={
             pms.may.build

@@ -1441,11 +1441,6 @@ button.audit-activity-more {
 .audit-sheet :is(.audit-strip, .audit-preparing) {
   background: var(--bg-sheet);
 }
-/* An empty or restricted page is its words, with no tile and no scene. */
-.audit-sheet :is(.state-plate, .state-tile),
-.agents-empty > .audit-source-tile {
-  display: none;
-}
 .audit-ledger tbody tr:last-child > :first-child {
   border-end-start-radius: calc(var(--radius-sheet) - 1px);
 }
