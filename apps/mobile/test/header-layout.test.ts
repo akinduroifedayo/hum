@@ -395,7 +395,6 @@ const callers = [
   ["cost/CorrectOtherCostSheet.tsx", "header", true],
   ["work-orders/PartsRequired.tsx", "sheetHead", true], // reserve and move
   ["work-orders/PartKit.tsx", "sheetHead", true],
-  ["parts/ShortagePurchaseScreen.tsx", "sheetHead", true],
   ["asset-types/NewTypeSheet.tsx", "bar", true], // the drawing picker
   ["locations/MovePicker.tsx", "sheetHead", false],
   ["people/AddPersonSheet.tsx", "sheetHead", false],

@@ -457,15 +457,15 @@ export function transferView(props: TransferProps) {
         !pending &&
         !attempt,
       retry: !!attempt,
-      rows: rows.map((r) => ({
-        id: r.id,
-        label: [
-          r.status === "received" ? w.received : w.transit,
-          amount(r.quantity),
-          path(r.source) + " → " + path(r.destination),
-          r.shipment_date,
-        ].join(" · "),
-      })),
+      rows: rows.map((r) => {
+        const row = {
+          state: r.status === "received" ? w.received : w.transit,
+          amount: amount(r.quantity),
+          path: path(r.source) + " → " + path(r.destination),
+          date: r.shipment_date,
+        };
+        return { id: r.id, ...row, label: Object.values(row).join(" · ") };
+      }),
     };
   }
   async function submit() {

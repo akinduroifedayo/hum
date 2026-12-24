@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/mobile";
 
 export const fitCopy = {
   heading: t("mobile.parts.fitCopy.heading"),
+  loading: t("mobile.parts.fitCopy.loading"),
   technicalDocuments: t("mobile.parts.fitCopy.technicalDocuments"),
   emptyTitle: t("mobile.parts.fitCopy.emptyTitle"),
   emptyAssetBody: t("mobile.parts.fitCopy.emptyAssetBody"),

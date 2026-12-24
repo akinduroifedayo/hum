@@ -3,21 +3,22 @@ import {
   currentSite,
   mayHere,
   type Session,
+  spokenText,
   vendorErrorCopy,
   vendorOfferCopy,
   vendorCopy as words,
 } from "@hum/session";
+import { phoneSizes, spacing } from "@hum/tokens";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
-import { AppState, Pressable, View } from "react-native";
-import { HumText, useShell } from "../shell/ui";
+import { AppState, StyleSheet, View } from "react-native";
+import { SecondaryAction, SectionTitle } from "../asset-types/ui";
+import { Note, TextButton } from "../auth/ui";
+import { ActionButton } from "../shell/action-button";
+import { HumText, Press, useShell } from "../shell/ui";
+import { Notice, Panel, PanelRow } from "../work-orders/blocks";
 import type { PartsApi } from "./api.ts";
+import { Fact, Quiet } from "./facts";
 import { VendorEditor } from "./VendorEditor.tsx";
-import {
-  VendorButton,
-  VendorNote,
-  VendorValue,
-  vendorStyles,
-} from "./vendor-controls.tsx";
 
 export function VendorOffers({
   siteId,
@@ -36,7 +37,7 @@ export function VendorOffers({
   online: boolean;
   onSignedOut: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, platform, type } = useShell();
   const owner = useMemo(
     () => createPartVendorState(api.partVendors(siteId, partId)),
     [api, siteId, partId],
@@ -66,129 +67,133 @@ export function VendorOffers({
   }, [state.read, onSignedOut]);
 
   return (
-    <View style={vendorStyles.body}>
-      <View style={vendorStyles.actions}>
-        <HumText
-          accessibilityRole="header"
-          type="meta"
-          color={colors.textSecondary}
-        >
-          {words.heading}
-        </HumText>
+    <View style={styles.vendors}>
+      <View style={styles.head}>
+        <SectionTitle title={words.heading} />
         {mayEdit && state.offers ? (
-          <VendorButton
+          <TextButton
+            align="row"
+            icon="plus"
+            label={words.choose}
             disabled={disabled}
             onPress={() => void owner.chooseVendor()}
-          >
-            {words.choose}
-          </VendorButton>
+          />
         ) : null}
       </View>
       {!online && state.read !== "denied" && state.read !== "signed_out" ? (
-        <VendorNote>
+        <Quiet live>
           {state.offers ? words.cached : words.offlineUnavailable}
-        </VendorNote>
+        </Quiet>
       ) : null}
       {state.read === "denied" || state.read === "signed_out" ? (
-        <VendorNote>{words.accessLost}</VendorNote>
+        <Quiet live>{words.accessLost}</Quiet>
       ) : null}
       {online && state.read === "loading" ? (
-        <View style={state.offers ? undefined : vendorStyles.loading}>
-          <VendorNote>{words.loading}</VendorNote>
+        <View style={state.offers ? undefined : styles.loading}>
+          <Quiet live>{words.loading}</Quiet>
         </View>
       ) : null}
       {online && state.read === "failed" ? (
-        <View style={vendorStyles.actions}>
-          <VendorNote>{words.readFailed}</VendorNote>
-          <VendorButton onPress={owner.load}>{words.retry}</VendorButton>
-        </View>
+        <Notice
+          icon="alert"
+          color={colors.textPrimary}
+          iconColor={colors.textSecondary}
+          title={words.readFailed}
+          action={<SecondaryAction label={words.retry} onPress={owner.load} />}
+        />
       ) : null}
-      {state.offers?.length === 0 ? (
-        <VendorNote>{words.empty}</VendorNote>
-      ) : null}
+      {state.offers?.length === 0 ? <Quiet live>{words.empty}</Quiet> : null}
       {state.offers?.map((offer) => {
         const copy = vendorOfferCopy(offer, unit);
         const inspected = selected?.id === offer.id;
+        const about = offer.is_preferred
+          ? `${copy.scope} · ${words.preferred}`
+          : copy.scope;
         return (
-          <View
+          <Panel
             key={offer.id}
-            style={[
-              vendorStyles.card,
-              { borderColor: inspected ? colors.focus : colors.hairline },
-            ]}
+            style={inspected && { borderColor: colors.focus }}
           >
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ selected: inspected }}
+            <Press
+              label={spokenText(`${offer.vendor_name}, ${about}`)}
+              state={{ selected: inspected }}
               onPress={() => owner.inspect(offer.id)}
-              style={vendorStyles.pick}
+              style={[
+                styles.pick,
+                { minHeight: phoneSizes.fact.tappable[platform] },
+              ]}
+              pressedStyle={{ backgroundColor: colors.surfaceElevated }}
             >
-              <HumText type="row-title" color={colors.textPrimary}>
+              <HumText
+                type="body-large"
+                text={type.rowTitle}
+                color={colors.textPrimary}
+              >
                 {offer.vendor_name}
               </HumText>
-              <HumText type="meta" color={colors.textSecondary}>
-                {copy.scope}
-                {offer.is_preferred ? <> · {words.preferred}</> : null}
-              </HumText>
-            </Pressable>
-            <VendorValue label={words.perUnit(unit)} value={copy.unit} />
-            <VendorValue label={words.lastPrice} value={copy.pack} />
+              <Quiet>{about}</Quiet>
+            </Press>
+            <Fact label={words.perUnit(unit)} value={copy.unit} />
+            <Fact label={words.lastPrice} value={copy.pack} />
             {offer.last_price === null ? (
-              <VendorNote>{copy.contents}</VendorNote>
+              <PanelRow>
+                <Quiet>{copy.contents}</Quiet>
+              </PanelRow>
             ) : null}
-            <VendorValue label={words.lead} value={copy.lead} />
-            <VendorValue label={words.expected} value={copy.date} />
+            <Fact label={words.lead} value={copy.lead} />
+            <Fact label={words.expected} value={copy.date} />
             {inspected ? (
-              <View style={vendorStyles.body}>
-                <VendorNote>
+              <PanelRow>
+                <Quiet live>
                   {offer.whole_pack_only
                     ? words.wholePack
                     : words.individualUnits}
-                </VendorNote>
-                {offer.vendor_part_number ? (
-                  <VendorValue
-                    label={words.vendorNumber}
-                    value={offer.vendor_part_number}
-                  />
-                ) : null}
-              </View>
+                </Quiet>
+              </PanelRow>
             ) : null}
-          </View>
+            {inspected && offer.vendor_part_number ? (
+              <Fact
+                label={words.vendorNumber}
+                value={offer.vendor_part_number}
+              />
+            ) : null}
+          </Panel>
         );
       })}
       {selected ? (
-        <View style={vendorStyles.actions}>
+        <View style={styles.actions}>
           {mayEdit ? (
             <>
-              <VendorButton
+              <ActionButton
+                tone="secondary"
+                size="list"
+                label={words.prefer}
                 disabled={disabled || selected.is_preferred}
                 onPress={() => void owner.prefer(selected.id)}
-              >
-                {words.prefer}
-              </VendorButton>
-              <VendorButton
+              />
+              <ActionButton
+                tone="secondary"
+                size="list"
+                label={words.editTerms}
                 disabled={disabled}
                 onPress={() => owner.editTerms(selected)}
-              >
-                {words.editTerms}
-              </VendorButton>
+              />
             </>
           ) : null}
           {(selected.vendor_scope === "shared" ? mayEditShared : mayEdit) ? (
-            <VendorButton
+            <ActionButton
+              tone="secondary"
+              size="list"
+              label={words.editVendor}
               disabled={disabled}
               onPress={() => void owner.editVendor(selected.vendor_id)}
-            >
-              {words.editVendor}
-            </VendorButton>
+            />
           ) : null}
         </View>
       ) : null}
-      {state.busy && !state.editor ? (
-        <VendorNote>{words.saving}</VendorNote>
-      ) : null}
+      {state.busy && !state.editor ? <Quiet live>{words.saving}</Quiet> : null}
       {state.error && !state.editor ? (
-        <VendorNote error>{vendorErrorCopy(state.error)}</VendorNote>
+        <Note tone="redline" icon="alert" body={vendorErrorCopy(state.error)} />
       ) : null}
       {state.editor && (mayEdit || mayEditShared) ? (
         <VendorEditor
@@ -204,3 +209,21 @@ export function VendorOffers({
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  vendors: { gap: spacing.sm },
+  head: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "space-between",
+    columnGap: spacing.md,
+  },
+  loading: { minHeight: 96 },
+  pick: {
+    justifyContent: "center",
+    paddingHorizontal: phoneSizes.panel.padding,
+    paddingVertical: phoneSizes.row.paddingVertical,
+  },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+});

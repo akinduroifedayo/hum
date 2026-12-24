@@ -2,7 +2,10 @@ import type { ReactNode } from "react";
 import { HumText } from "../shell/ui";
 import { unbroken } from "../work-orders/model.ts";
 
-type Style = Pick<React.ComponentProps<typeof HumText>, "type" | "color">;
+type Style = Pick<
+  React.ComponentProps<typeof HumText>,
+  "type" | "text" | "color"
+>;
 
 /** A line of text with its purchase code in the record code style, kept whole. */
 export function withCode(
