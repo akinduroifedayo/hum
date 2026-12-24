@@ -12,7 +12,6 @@ import {
   type TechnicalOwnerKind,
   technicalFileMatches,
 } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
 import {
   createContext,
   useCallback,
@@ -32,12 +31,13 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Section } from "../asset-types/ui";
+import { Section, SkeletonRows } from "../asset-types/ui";
 import { switchLook } from "../primitives.ts";
 import { ActionButton } from "../shell/action-button";
 import { SkeletonBars } from "../shell/states";
 import { HumText, useShell } from "../shell/ui";
 import { PageTitle, ScreenBar, useArrivalFocus } from "../sites/ui";
+import { Notice, StatusLine } from "../work-orders/blocks";
 import { documentsApi } from "./api.ts";
 import { DocumentNoteForm, UploadDocumentForm } from "./DocumentForms";
 import { DocumentViewer } from "./DocumentViewer";
@@ -174,7 +174,6 @@ function TechnicalDocumentRow({
     documentViewOf(row.newest.mime_type) === "download";
   return (
     <DocumentRow
-      grouped
       title={row.title}
       detail={technicalDocumentDetail(row, source)}
       availability={availability}
@@ -567,24 +566,13 @@ function RecordDocuments({
             />
           ) : null}
           {online && !list && !listError ? (
-            <View
-              accessibilityLabel={spokenText(
-                t(
-                  "mobile.documents.DocumentsEntry.RecordDocuments.content.accessibilityLabel",
-                ),
+            <SkeletonRows
+              flush
+              rows={3}
+              label={t(
+                "mobile.documents.DocumentsEntry.RecordDocuments.content.accessibilityLabel",
               )}
-              accessibilityRole="progressbar"
-            >
-              {[0, 1, 2].map((key) => (
-                <View
-                  key={key}
-                  style={[
-                    styles.skeleton,
-                    { backgroundColor: colors.skeleton },
-                  ]}
-                />
-              ))}
-            </View>
+            />
           ) : null}
           {list && list.count === 0 ? (
             <HumText type="title-section" color={colors.textPrimary}>
@@ -602,6 +590,7 @@ function RecordDocuments({
           {list &&
             groups?.map((group) => (
               <Section
+                flush
                 key={group.source}
                 title={
                   inline
@@ -679,11 +668,10 @@ function RecordDocuments({
           <HumText type="body" color={colors.textSecondary}>
             {current.title}
           </HumText>
-          <Section>
+          <Section flush>
             {current.versions.map((version, index) => (
               <DocumentRow
                 key={version.id}
-                grouped
                 title={t(
                   "mobile.documents.DocumentsEntry.RecordDocuments.content.title",
                   { number: version.number },
@@ -846,56 +834,51 @@ function RecordDocuments({
             ) : null}
             {localNotes.map((item) =>
               item.state === "needs_review" ? (
-                <View
+                <Notice
                   key={item.noteId}
-                  style={[
-                    styles.refusedCard,
-                    { backgroundColor: colors.redlineBg },
-                  ]}
-                >
-                  <HumText type="title-section" color={colors.redlineText}>
-                    {offlineNoteCopy.needsReview}
-                  </HumText>
-                  {item.refusal ? (
-                    <HumText type="body" color={colors.redlineText}>
-                      {item.refusal.reason}
-                    </HumText>
-                  ) : null}
-                  <HumText type="meta" mono color={colors.textSecondary}>
-                    {t("mobile.documents.fitVersion", {
-                      version: item.versionNumber,
-                    })}
-                  </HumText>
-                  <HumText type="body" color={colors.textPrimary}>
-                    {item.note}
-                  </HumText>
-                  <View style={documentStyles.actions}>
-                    <ActionButton
-                      tone="secondary"
-                      size="list"
-                      label={offlineNoteCopy.editRetry}
-                      onPress={() =>
-                        push({
-                          kind: "note",
-                          id: current.id,
-                          version: item.versionId,
-                          initialNote: item.note,
-                          replacingNoteId: item.noteId,
-                        })
-                      }
-                    />
-                    <ActionButton
-                      tone="danger"
-                      size="list"
-                      label={offlineNoteCopy.discard}
-                      onPress={() =>
-                        void discardOfflineDocumentNote(item.noteId).catch(() =>
-                          setDiscardFailed(true),
-                        )
-                      }
-                    />
-                  </View>
-                </View>
+                  icon="alert"
+                  color={colors.redlineText}
+                  title={offlineNoteCopy.needsReview}
+                  body={item.refusal?.reason}
+                  action={
+                    <View style={documentStyles.stack}>
+                      <HumText type="meta" mono color={colors.textSecondary}>
+                        {t("mobile.documents.fitVersion", {
+                          version: item.versionNumber,
+                        })}
+                      </HumText>
+                      <HumText type="body" color={colors.textPrimary}>
+                        {item.note}
+                      </HumText>
+                      <View style={documentStyles.actions}>
+                        <ActionButton
+                          tone="secondary"
+                          size="list"
+                          label={offlineNoteCopy.editRetry}
+                          onPress={() =>
+                            push({
+                              kind: "note",
+                              id: current.id,
+                              version: item.versionId,
+                              initialNote: item.note,
+                              replacingNoteId: item.noteId,
+                            })
+                          }
+                        />
+                        <ActionButton
+                          tone="danger"
+                          size="list"
+                          label={offlineNoteCopy.discard}
+                          onPress={() =>
+                            void discardOfflineDocumentNote(item.noteId).catch(
+                              () => setDiscardFailed(true),
+                            )
+                          }
+                        />
+                      </View>
+                    </View>
+                  }
+                />
               ) : (
                 <View key={item.noteId} style={documentStyles.stack}>
                   <HumText type="meta" mono color={colors.amberText}>
@@ -917,9 +900,11 @@ function RecordDocuments({
           <>
             {current.notes.length ? (
               <View style={documentStyles.stack}>
-                <HumText type="title-section" color={colors.amberText}>
-                  {copy.needsUpdate}
-                </HumText>
+                <StatusLine
+                  icon="warning"
+                  color={colors.amberText}
+                  label={copy.needsUpdate}
+                />
                 {current.notes.map((note) => (
                   <View key={note.id} style={documentStyles.stack}>
                     <HumText type="meta" mono color={colors.textSecondary}>
@@ -969,7 +954,6 @@ function RecordDocuments({
         content(true)
       ) : (
         <DocumentRow
-          inset
           icon="file"
           title={label}
           detail={
@@ -1046,10 +1030,4 @@ function RecordDocuments({
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  skeleton: { height: 50, marginBottom: spacing.unit, borderRadius: radius.md },
-  refusedCard: {
-    gap: spacing.sm,
-    padding: spacing.md,
-    borderRadius: radius.lg,
-  },
 });

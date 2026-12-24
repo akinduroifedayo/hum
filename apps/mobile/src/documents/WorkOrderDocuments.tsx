@@ -8,7 +8,7 @@ import {
   technicalFileMatches,
   type WorkOrderDocuments,
 } from "@hum/session";
-import { iconSize, nativeType, phoneSizes, radius, spacing } from "@hum/tokens";
+import { iconSize, nativeType, phoneSizes, spacing } from "@hum/tokens";
 import {
   type ReactNode,
   useCallback,
@@ -27,15 +27,14 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Section } from "../asset-types/ui";
+import { Section, SkeletonRows, Tag } from "../asset-types/ui";
 import { switchLook } from "../primitives.ts";
 import { ActionButton } from "../shell/action-button";
-import { Icon } from "../shell/icons";
 import { screenMargin, wholeWordScale } from "../shell/layout.ts";
 import { SkeletonBars } from "../shell/states";
-import { HumText, Press, RecordTag, useShell } from "../shell/ui";
+import { HumText, RecordTag, useShell } from "../shell/ui";
 import { Banner, PageTitle, useArrivalFocus } from "../sites/ui";
-import { Panel, PanelRow } from "../work-orders/blocks";
+import { Panel, PanelRow, StatusLine } from "../work-orders/blocks";
 import { Lane } from "../work-orders/step-blocks";
 import type { DocumentsApi } from "./api.ts";
 import { UploadDocumentForm } from "./DocumentForms";
@@ -50,6 +49,7 @@ import {
   usePhoneCopy,
 } from "./phone-copies.ts";
 import {
+  Availability,
   DocumentMeta,
   DocumentProblem,
   DocumentRow,
@@ -504,24 +504,20 @@ function ReadingListScreen({
         <DocumentProblem text={documentCopy.connection} offline />
       ) : null}
       {online && !list && !failed ? (
-        <View
-          accessibilityLabel={spokenText(
-            t(
-              "mobile.documents.WorkOrderDocuments.ReadingListScreen.accessibilityLabel",
-            ),
+        <SkeletonRows
+          flush
+          rows={3}
+          label={t(
+            "mobile.documents.WorkOrderDocuments.ReadingListScreen.accessibilityLabel",
           )}
-          accessibilityRole="progressbar"
-        >
-          {[0, 1, 2].map((key) => (
-            <View
-              key={key}
-              style={[styles.skeleton, { backgroundColor: colors.skeleton }]}
-            />
-          ))}
-        </View>
+        />
       ) : null}
       {list ? (
-        <Section title={copy.instructions} count={list.instructions.length}>
+        <Section
+          flush
+          title={copy.instructions}
+          count={list.instructions.length}
+        >
           {list.instructions.length ? (
             list.instructions.map((row) => (
               <ReadingRowView
@@ -543,7 +539,7 @@ function ReadingListScreen({
         </Section>
       ) : null}
       {list && list.groups.length === 0 ? (
-        <Section foldable title={copy.technical} count={0}>
+        <Section flush foldable title={copy.technical} count={0}>
           <HumText
             type="body"
             color={colors.textSecondary}
@@ -563,6 +559,7 @@ function ReadingListScreen({
       ) : null}
       {groups?.map((group) => (
         <Section
+          flush
           key={group.source}
           title={`${copy.technical} · ${technicalGroupTitle(group)}`}
           count={group.rows.length}
@@ -622,7 +619,6 @@ function ReadingRowView({
   return (
     <View>
       <DocumentRow
-        grouped
         icon={fileIcon(row.open)}
         title={row.title}
         detail={row.detail}
@@ -656,16 +652,14 @@ function ReadingRowView({
 function RetryLine({ text }: { text: string }) {
   const { colors } = useShell();
   return (
-    <Press label={text} onPress={retryPhoneCopies} style={styles.retry}>
-      <Icon name="alert" size={16} color={colors.redlineText} />
-      <HumText
-        type="meta"
+    <PanelRow label={text} onPress={retryPhoneCopies}>
+      <StatusLine
+        size="row"
+        icon="alert"
         color={colors.redlineText}
-        style={documentStyles.fill}
-      >
-        {text}
-      </HumText>
-    </Press>
+        label={text}
+      />
+    </PanelRow>
   );
 }
 
@@ -876,62 +870,23 @@ function RowScreen({
       </DocumentMeta>
       {row.safety || status.length ? (
         <View style={documentStyles.stack}>
-          {row.safety ? (
-            <View style={[styles.chip, { borderColor: colors.hairlineStrong }]}>
-              <HumText type="meta" color={colors.textPrimary}>
-                {copy.safety}
-              </HumText>
-            </View>
-          ) : null}
+          {row.safety ? <Tag label={copy.safety} strong /> : null}
           {status.map((text) => (
-            <View key={text} style={styles.statusLine}>
-              <Icon
-                name={statusIcon(text)}
-                size={16}
-                color={colors.textSecondary}
-              />
-              <HumText
-                type="body"
-                color={row.muted ? colors.textMuted : colors.textSecondary}
-                style={documentStyles.fill}
-              >
-                {text}
-              </HumText>
-            </View>
+            <Tag key={text} label={text} icon={statusIcon(text)} />
           ))}
         </View>
       ) : null}
       {shown ? (
-        <View style={styles.statusLine}>
-          {shown.icon ? (
-            <Icon name={shown.icon} size={16} color={colors.textSecondary} />
-          ) : null}
-          {shown.mono ? (
-            <DocumentMeta type="meta" color={colors.textSecondary}>
-              {shown.text}
-            </DocumentMeta>
-          ) : (
-            <HumText type="body" color={colors.textSecondary}>
-              {shown.text}
-            </HumText>
-          )}
-        </View>
+        <Availability {...shown} quiet />
       ) : availability?.kind === "failed" ? (
-        <RetryLine text={availability.text} />
+        <Panel>
+          <RetryLine text={availability.text} />
+        </Panel>
       ) : null}
       {!online ? <OfflineNote /> : null}
       {change ? (
         <View style={documentStyles.stack}>
-          <View style={styles.statusLine}>
-            <Icon name="work-order" size={16} color={colors.textSecondary} />
-            <HumText
-              type="body"
-              color={colors.textPrimary}
-              style={documentStyles.fill}
-            >
-              {change.issued}
-            </HumText>
-          </View>
+          <Tag label={change.issued} icon="work-order" strong />
           <View style={documentStyles.actions}>
             <ActionButton
               tone="secondary"
@@ -970,22 +925,24 @@ function RowScreen({
         />
       ) : null}
       {waiting?.kind === "review" ? (
-        <DocumentRow
-          icon={waiting.icon}
-          title={copy.review(waiting.version.number)}
-          status={[
-            {
-              text: t(
-                "mobile.documents.WorkOrderDocuments.RowScreen.status.text",
-                {
-                  number: waiting.version.number,
-                },
-              ),
-              icon: "approval",
-            },
-          ]}
-          onPress={() => onOpenVersion(waiting.version.version_id)}
-        />
+        <Panel>
+          <DocumentRow
+            icon={waiting.icon}
+            title={copy.review(waiting.version.number)}
+            status={[
+              {
+                text: t(
+                  "mobile.documents.WorkOrderDocuments.RowScreen.status.text",
+                  {
+                    number: waiting.version.number,
+                  },
+                ),
+                icon: "approval",
+              },
+            ]}
+            onPress={() => onOpenVersion(waiting.version.version_id)}
+          />
+        </Panel>
       ) : null}
       {actions.keep !== null ? (
         <View style={documentStyles.switchRow}>
@@ -1034,23 +991,6 @@ function RowScreen({
 const styles = StyleSheet.create({
   entryWords: { flexGrow: 1, flexShrink: 1, flexBasis: 0, gap: 2 },
   screen: { flex: 1 },
-  skeleton: { height: 50, marginBottom: spacing.unit, borderRadius: radius.md },
   empty: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
-  retry: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.unit,
-    minHeight: 44,
-    paddingHorizontal: spacing.lg,
-  },
   rowAction: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md },
-  statusLine: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  chip: {
-    alignSelf: "flex-start",
-    minHeight: 22,
-    justifyContent: "center",
-    paddingHorizontal: spacing.sm,
-    borderWidth: 1,
-    borderRadius: radius.status,
-  },
 });

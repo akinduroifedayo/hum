@@ -1,12 +1,14 @@
 import { t } from "@hum/i18n/mobile";
-import { disabledOpacity, radius, spacing } from "@hum/tokens";
+import { iconSize, spacing } from "@hum/tokens";
 import { requireOptionalNativeModule } from "expo";
 import { Asset } from "expo-asset";
 import { type ComponentProps, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { SearchField } from "../auth/ui";
+import { SecondaryAction, Tag } from "../asset-types/ui";
+import { Note, SearchField } from "../auth/ui";
 import { Icon, type IconName } from "../shell/icons";
-import { HumText, Press, useShell } from "../shell/ui";
+import { HumText, useShell } from "../shell/ui";
+import { ListRow, StatusLine } from "../work-orders/blocks";
 
 // i18n-ignore: native font registration identifier
 const monoFamily = "JetBrainsMono";
@@ -45,114 +47,6 @@ export function DocumentMeta(props: ComponentProps<typeof HumText>) {
   );
 }
 
-export function DocumentAction({
-  label,
-  icon,
-  onPress,
-  disabled = false,
-  primary = false,
-  destructive = false,
-}: {
-  label: string;
-  onPress: () => void;
-  disabled?: boolean;
-  primary?: boolean;
-  icon?: IconName;
-  destructive?: boolean;
-}) {
-  const { colors, scheme } = useShell();
-  return (
-    <Press
-      label={label}
-      onPress={disabled ? undefined : onPress}
-      state={{ disabled }}
-      style={[
-        styles.button,
-        icon && styles.pageAction,
-        primary
-          ? { backgroundColor: colors.ctaPrimaryBg }
-          : {
-              backgroundColor:
-                scheme === "dark" ? colors.surfaceElevated : colors.surface,
-              borderWidth: 1,
-              borderColor: colors.hairlineStrong,
-            },
-        { opacity: disabled ? disabledOpacity : 1 },
-      ]}
-    >
-      {icon ? (
-        <Icon name={icon} size={22} color={colors.textPrimary} />
-      ) : (
-        <HumText
-          type="body"
-          color={
-            primary
-              ? colors.ctaPrimaryFg
-              : destructive
-                ? colors.redlineText
-                : colors.textPrimary
-          }
-          style={styles.strong}
-        >
-          {label}
-        </HumText>
-      )}
-    </Press>
-  );
-}
-
-function DocumentPill({
-  label,
-  icon,
-  tone = "neutral",
-  mono = false,
-}: {
-  label: string;
-  icon?: IconName;
-  tone?: "neutral" | "quiet" | "amber";
-  mono?: boolean;
-}) {
-  const { colors } = useShell();
-  const fg =
-    tone === "amber"
-      ? colors.amberText
-      : tone === "quiet"
-        ? colors.textSecondary
-        : colors.textPrimary;
-  return (
-    <View
-      style={[
-        styles.pill,
-        tone === "amber"
-          ? { backgroundColor: colors.amberBg }
-          : tone === "quiet"
-            ? { backgroundColor: colors.surfaceSubtle }
-            : { borderWidth: 1, borderColor: colors.hairlineStrong },
-      ]}
-    >
-      {icon ? <Icon name={icon} size={14} color={fg} /> : null}
-      {mono ? (
-        <DocumentMeta
-          type="meta"
-          color={fg}
-          lines={{ normal: 1, large: "wrap" }}
-        >
-          {label}
-        </DocumentMeta>
-      ) : (
-        <HumText
-          type="meta"
-          color={fg}
-          style={styles.strong}
-          lines={{ normal: 1, large: "wrap" }}
-        >
-          {label}
-        </HumText>
-      )}
-    </View>
-  );
-}
-
 export interface RowAvailability {
   text: string;
   icon?: IconName;
@@ -160,6 +54,22 @@ export interface RowAvailability {
   quiet?: boolean;
 }
 
+/** How a file stands on this phone, as words. `quiet` is for a file that waits. */
+export function Availability({ text, icon, mono, quiet }: RowAvailability) {
+  const { colors } = useShell();
+  return mono ? (
+    <DocumentMeta
+      type="meta"
+      color={quiet ? colors.textSecondary : colors.textPrimary}
+    >
+      {text}
+    </DocumentMeta>
+  ) : (
+    <Tag label={text} icon={icon} strong={!quiet} />
+  );
+}
+
+/** One file of a card: its type, its title, where it comes from and its state. */
 export function DocumentRow({
   icon,
   title,
@@ -171,8 +81,6 @@ export function DocumentRow({
   status = [],
   offline = false,
   muted = false,
-  grouped = false,
-  inset = false,
   onPress,
 }: {
   icon: "file" | "image" | "table";
@@ -181,16 +89,12 @@ export function DocumentRow({
   availability?: string | RowAvailability;
   trailing?: string;
   badge?: string;
-  /** A neutral word chip with no glyph, such as Safety procedure. */
+  /** A word with no glyph, such as Safety procedure. */
   chip?: string;
   status?: ReadonlyArray<{ text: string; icon: IconName }>;
   offline?: boolean;
   /** Shown only to those who manage documents: quieter ink. */
   muted?: boolean;
-  /** Inside a `Section` group, which draws the hairlines. */
-  grouped?: boolean;
-  /** On a page that leaves the side margin to its rows. */
-  inset?: boolean;
   onPress: () => void;
 }) {
   const { colors } = useShell();
@@ -202,10 +106,25 @@ export function DocumentRow({
           quiet: offline,
         }
       : availability;
-  const pills = shown || badge || trailing || chip;
-  const ink = muted ? colors.textMuted : colors.textPrimary;
   return (
-    <Press
+    <ListRow
+      leading={
+        <Icon
+          name={`document-${icon}`}
+          size={iconSize.prominent}
+          color={colors.textSecondary}
+        />
+      }
+      title={title}
+      titleLines={2}
+      quiet={muted}
+      under={
+        detail ? (
+          <DocumentMeta type="meta" color={colors.textSecondary}>
+            {detail}
+          </DocumentMeta>
+        ) : undefined
+      }
       label={[
         title,
         chip,
@@ -218,71 +137,30 @@ export function DocumentRow({
         .filter(Boolean)
         .join(", ")}
       onPress={onPress}
-      style={[
-        styles.row,
-        grouped
-          ? styles.grouped
-          : {
-              borderBottomWidth: StyleSheet.hairlineWidth,
-              borderColor: colors.hairline,
-            },
-        inset && styles.inset,
-      ]}
     >
-      <View style={styles.lane}>
-        <Icon
-          name={`document-${icon}`}
-          size={20}
-          color={muted ? colors.textMuted : colors.textSecondary}
-        />
-      </View>
-      <View style={styles.rowText}>
-        <HumText type="body-large" color={ink} style={styles.strong}>
-          {title}
-        </HumText>
-        {detail ? (
-          <DocumentMeta
-            type="meta"
-            color={muted ? colors.textMuted : colors.textSecondary}
-          >
-            {detail}
-          </DocumentMeta>
-        ) : null}
-        {status.map((line) => (
-          <View key={line.text} style={styles.statusLine}>
-            <Icon name={line.icon} size={14} color={colors.textSecondary} />
-            <HumText
-              type="meta"
-              color={muted ? colors.textMuted : colors.textSecondary}
-              style={styles.fill}
-            >
-              {line.text}
-            </HumText>
-          </View>
-        ))}
-        {pills ? (
-          <View style={styles.pills}>
-            {chip ? <DocumentPill label={chip} /> : null}
-            {badge ? (
-              <DocumentPill label={badge} icon="warning" tone="amber" />
-            ) : null}
-            {shown ? (
-              <DocumentPill
-                label={shown.text}
-                icon={shown.icon}
-                tone={shown.quiet ? "quiet" : "neutral"}
-                mono={shown.mono}
-              />
-            ) : null}
-            {trailing ? <DocumentPill label={trailing} /> : null}
-          </View>
-        ) : null}
-      </View>
-      <Icon name="chevron-right" size={16} color={colors.textMuted} />
-    </Press>
+      {status.map((line) => (
+        <Tag key={line.text} label={line.text} icon={line.icon} />
+      ))}
+      {shown || badge || trailing || chip ? (
+        <View style={styles.words}>
+          {chip ? <Tag label={chip} strong /> : null}
+          {badge ? (
+            <StatusLine
+              size="row"
+              icon="warning"
+              color={colors.amberText}
+              label={badge}
+            />
+          ) : null}
+          {shown ? <Availability {...shown} /> : null}
+          {trailing ? <Tag label={trailing} strong /> : null}
+        </View>
+      ) : null}
+    </ListRow>
   );
 }
 
+/** What went wrong with a file, or that it needs a connection. */
 export function DocumentProblem({
   text,
   retry,
@@ -292,44 +170,20 @@ export function DocumentProblem({
   retry?: () => void;
   offline?: boolean;
 }) {
-  const { colors } = useShell();
   return (
-    <View
-      style={[
-        styles.problem,
-        offline
-          ? {
-              borderTopWidth: StyleSheet.hairlineWidth,
-              borderBottomWidth: StyleSheet.hairlineWidth,
-              borderColor: colors.hairline,
-              borderRadius: 0,
-              paddingHorizontal: 0,
-            }
-          : { backgroundColor: colors.redlineBg },
-      ]}
-    >
-      <View style={styles.problemLine}>
-        <Icon
-          name={offline ? "no-connection" : "alert"}
-          size={18}
-          color={offline ? colors.textSecondary : colors.redlineText}
-        />
-        <HumText
-          accessibilityLiveRegion="polite"
-          type="body"
-          color={offline ? colors.textSecondary : colors.redlineText}
-          style={styles.fill}
-        >
-          {text}
-        </HumText>
-      </View>
-      {retry ? (
-        <DocumentAction
-          label={t("mobile.documents.ui.DocumentProblem.label")}
-          onPress={retry}
-        />
-      ) : null}
-    </View>
+    <Note
+      tone={offline ? "neutral" : "redline"}
+      icon={offline ? "no-connection" : "alert"}
+      body={text}
+      action={
+        retry ? (
+          <SecondaryAction
+            label={t("mobile.documents.ui.DocumentProblem.label")}
+            onPress={retry}
+          />
+        ) : undefined
+      }
+    />
   );
 }
 
@@ -379,48 +233,10 @@ export const documentStyles = StyleSheet.create({
 });
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  strong: { fontWeight: "600" },
-  pageAction: { minWidth: 50, alignItems: "center", alignSelf: "center" },
-  button: {
-    minHeight: 50,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    justifyContent: "center",
-    alignSelf: "flex-start",
-    borderRadius: radius.md,
-    maxWidth: "100%",
-  },
-  row: {
-    minHeight: 50,
-    paddingVertical: spacing.sm,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-  },
-  grouped: { paddingHorizontal: spacing.lg },
-  inset: { paddingHorizontal: spacing.lg },
-  lane: { width: 24, alignItems: "center" },
-  rowText: { flex: 1, gap: spacing.unit },
-  pills: {
+  words: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: spacing.sm,
-    paddingTop: 2,
-  },
-  pill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.unit,
-    minHeight: 22,
-    paddingHorizontal: spacing.sm,
-    borderRadius: radius.status,
-  },
-  statusLine: { flexDirection: "row", alignItems: "center", gap: spacing.unit },
-  problem: { padding: spacing.md, borderRadius: radius.md, gap: spacing.sm },
-  problemLine: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: spacing.sm,
+    columnGap: spacing.md,
+    rowGap: spacing.unit,
   },
 });

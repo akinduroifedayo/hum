@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { humTheme, phoneSizes, phoneType } from "@hum/tokens";
 import { contrastRatio } from "../../../packages/tokens/src/contrast.ts";
+import { formLook } from "../src/auth/look.ts";
 import { choiceLook } from "../src/primitives.ts";
 import { rowMark } from "../src/shell/layout.ts";
 import { offlineGlyph } from "../src/shell/states-model.ts";
@@ -518,7 +519,11 @@ describe("a notice", () => {
           body: "Changes are kept on this phone.",
           action: { label: "Try again", onPress: press },
         },
-        { ...look, extra: { offlineGlyph } },
+        {
+          ...look,
+          extra: { offlineGlyph, useFormLook: () => formLook(false) },
+          more: ["auth/ui.tsx"],
+        },
       );
       groupedCard(cardOf(drawn), look.scheme);
       const action = pressable(drawn)[0] as Part;

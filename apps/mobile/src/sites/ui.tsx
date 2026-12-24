@@ -892,22 +892,12 @@ export function Banner({
   inset?: boolean;
   action?: { label: string; onPress: () => void };
 }) {
-  const { colors, scheme, platform, fontScale } = useShell();
+  const { colors, scheme, fontScale } = useShell();
   const below = fontScale >= largeTextScale;
   const button = action ? (
-    <Press
-      label={action.label}
-      onPress={action.onPress}
-      style={[
-        styles.bannerAction,
-        below && styles.bannerActionBelow,
-        { minHeight: touchTarget[platform].size },
-      ]}
-    >
-      <HumText type="body" color={colors.link} style={styles.strong}>
-        {action.label}
-      </HumText>
-    </Press>
+    <View style={below ? null : styles.bannerSide}>
+      <TextButton {...action} align={below ? "start" : "row"} />
+    </View>
   ) : undefined;
   return (
     <Notice
@@ -1106,6 +1096,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
   },
   snackbarTold: { paddingVertical: spacing.md, paddingRight: spacing.lg },
+  /** The words end at the card's padding: the button's own padding goes past it. */
+  bannerSide: { marginRight: -spacing.sm },
   bannerAction: { justifyContent: "center", paddingHorizontal: spacing.unit },
-  bannerActionBelow: { alignSelf: "flex-start", paddingHorizontal: 0 },
 });

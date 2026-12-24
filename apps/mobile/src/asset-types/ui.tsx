@@ -59,14 +59,24 @@ import { Panel } from "../work-orders/blocks";
 import { fieldForm, saveError, typePage, typesScreen } from "./copy.ts";
 
 /** A quiet word about a thing: its kind, its role, where it came from. No box. */
-export function Tag({ label, icon }: { label: string; icon?: IconName }) {
+export function Tag({
+  label,
+  icon,
+  strong = false,
+}: {
+  label: string;
+  icon?: IconName;
+  /** A word people act on, such as `Safety procedure`: full ink and weight. */
+  strong?: boolean;
+}) {
   const { colors, type, fontScale } = useShell();
+  const color = strong ? colors.textPrimary : colors.textSecondary;
   const words = (
     <HumText
       type="meta"
       text={type.rowMeta}
-      color={colors.textSecondary}
-      style={styles.shrink}
+      color={color}
+      style={[styles.shrink, strong && styles.strong]}
     >
       {label}
     </HumText>
@@ -80,11 +90,7 @@ export function Tag({ label, icon }: { label: string; icon?: IconName }) {
           { height: type.rowMeta.lineHeight * fontScale },
         ]}
       >
-        <Icon
-          name={icon}
-          size={iconSize.compact}
-          color={colors.textSecondary}
-        />
+        <Icon name={icon} size={iconSize.compact} color={color} />
       </View>
       {words}
     </View>

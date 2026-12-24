@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { t } from "@hum/i18n/mobile";
-import { type Drawn, render, type World } from "./render-bar.ts";
+import { formLook } from "../src/auth/look.ts";
+import { type Drawn, mount, type World } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
 // #734.1: the inset error note under Time worked, laid out by Yoga with the
@@ -18,13 +19,17 @@ const at = (fontScale: number, width = 375): World => ({
 });
 
 const note = (w: World) =>
-  render(w, "sites/ui.tsx", "Banner", () => ({
-    icon: "alert",
-    lead: t("mobile.cost.time.loadFailedTitle"),
-    body: "",
-    inset: true,
-    action: { label: t("mobile.cost.CostReadout.retry"), onPress: noop },
-  })).at(-1) as Drawn;
+  mount(w, "sites/ui.tsx", "Banner", { useFormLook: () => formLook(false) }, [
+    "auth/ui.tsx",
+  ])
+    .show(() => ({
+      icon: "alert",
+      lead: t("mobile.cost.time.loadFailedTitle"),
+      body: "",
+      inset: true,
+      action: { label: t("mobile.cost.CostReadout.retry"), onPress: noop },
+    }))
+    .at(-1) as Drawn;
 
 const typeName = (type: unknown) =>
   typeof type === "function" ? type.name : String(type);
