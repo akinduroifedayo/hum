@@ -763,6 +763,12 @@ export function AssetPage({
             <TabsList
               className="asset-panes-list"
               aria-label={t("web.assets.sections")}
+              // A tab cut off at the edge of a narrow window comes into view.
+              onClick={({ target }) =>
+                (target as Element)
+                  .closest('[role="tab"]')
+                  ?.scrollIntoView({ block: "nearest", inline: "nearest" })
+              }
             >
               <TabsTab value="work">{t("web.assets.maintenance")}</TabsTab>
               {meters ? (

@@ -262,7 +262,9 @@ export function AssetWork({
             <p>{words.includesChildren(children)}</p>
           ) : null}
         </div>
-        {work === null ? null : work.history.length === 0 ? (
+        {work === null ? (
+          <span className="hum-skeleton wo-skel-row" aria-hidden="true" />
+        ) : work.history.length === 0 ? (
           <p className="asset-empty">{words.noWorkHistory}</p>
         ) : (
           <ul className="wo-asset-rows">{work.history.map(rowFor)}</ul>

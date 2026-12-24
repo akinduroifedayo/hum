@@ -54,7 +54,7 @@
   padding: 0;
   list-style: none;
   color: var(--text-secondary);
-  font-size: 14px;
+  font-size: 13px;
   line-height: 20px;
 }
 .asset-record-line > li {
@@ -80,6 +80,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  justify-content: flex-end;
   max-width: 100%;
   margin-inline-start: auto;
 }
@@ -89,8 +90,10 @@
 .asset-lead-button {
   height: var(--height-btn-secondary);
 }
+/* The note takes its own line and never pushes the buttons apart. */
 .asset-lead-note {
-  flex-basis: 100%;
+  width: 0;
+  min-width: 100%;
 }
 
 /* One line about the record, under the head: an icon and today's words. */
@@ -140,6 +143,13 @@
 }
 .asset-page .late-cards {
   margin: 12px 0 0;
+}
+.asset-page .late-card {
+  padding: 12px var(--record-pad);
+  border-radius: 10px;
+}
+.asset-page > .state-failed {
+  padding: 12px 0 0;
 }
 .asset-record-title > .field-review-mark {
   margin-inline-start: 0;
@@ -298,6 +308,9 @@
 .asset-page .asset-section-title h2 > .at-count {
   margin-inline-start: 4px;
 }
+.asset-page .apm-head h2 {
+  display: block;
+}
 .asset-section-title
   > :is(.hum-btn, .wo-toggle, .meter-actions, .meter-segments),
 .asset-page .doc-add {
@@ -316,10 +329,39 @@
   font-size: 13px;
   line-height: 20px;
 }
+.asset-page
+  :is(.asset-pane, .wo-record-left, .wo-record-right)
+  > :is(.state-failed, .loc-failed) {
+  padding-block: 14px;
+}
 .asset-page .state-failed :is(h2, h3) {
   font-size: 14px;
   font-weight: 600;
   line-height: 20px;
+}
+/* No connection, or a list that did not load: an icon and today's words on
+   the panel, not a second box inside it. */
+.asset-page :is(.auth-note.tone-neutral, .doc-error) {
+  gap: 0 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 13px;
+  line-height: 20px;
+}
+.asset-page .auth-note.tone-neutral > .shell-icon {
+  margin-block: 2px 0;
+}
+.asset-page
+  :is(.asset-pane, .wo-record-left, .wo-record-right)
+  > .state-section-offline {
+  box-sizing: border-box;
+  padding: 14px var(--record-pad);
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+  background: var(--bg-sheet);
 }
 .asset-page .asset-section :is(.at-banner, .loc-failed) {
   margin: 0;
@@ -363,17 +405,13 @@
 .asset-fact-value {
   min-width: 0;
 }
-.asset-fact-value > small {
+.asset-fact-value > :is(small, .asset-fact-aside) {
   display: block;
   color: var(--text-secondary);
   font-family: var(--font-sans);
   font-size: 12.5px;
   font-weight: 400;
   line-height: 18px;
-}
-.asset-fact-aside {
-  color: var(--text-secondary);
-  font-weight: 400;
 }
 .asset-facts .asset-inline-action {
   flex: none;
@@ -666,6 +704,9 @@
 .asset-page .wo-skel-row {
   height: 32px;
 }
+.asset-page .dpm-skeleton-row {
+  border: 0;
+}
 .asset-stopped {
   display: inline-flex;
   align-items: center;
@@ -694,7 +735,7 @@
 .asset-page .asset-downtime-actions:empty {
   display: none;
 }
-.asset-page .asset-downtime > .asset-downtime-actions {
+.asset-page .asset-downtime > * + .asset-downtime-actions {
   margin-block-start: 8px;
 }
 .asset-page .asset-downtime-actions > p {
@@ -985,6 +1026,9 @@
 .asset-page .cost-section > .asset-cost-head {
   margin-block-end: 0;
 }
+.asset-page .cost-section > .asset-cost-head + .state-section-offline {
+  margin-block-start: 12px;
+}
 .asset-page .asset-cost-heading {
   flex: 1 1 200px;
   flex-flow: row wrap;
@@ -1043,6 +1087,7 @@
 }
 .asset-page .cost-tile {
   background: var(--bg-sheet);
+  transition: none;
 }
 @container (width >= 320px) {
   .asset-page .cost-readout[data-columns] .cost-tiles {
@@ -1434,6 +1479,7 @@
     line-height: 28px;
   }
   .asset-record-actions {
+    justify-content: flex-start;
     margin-inline-start: 0;
   }
   .asset-page .wo-asset-row {
@@ -1488,7 +1534,7 @@
     margin-block: -12px;
   }
   .asset-record-title > .field-review-mark {
-    margin-block: -8px;
+    margin-block: -8px -2px;
   }
   .asset-facts dd:has(> .asset-fact-value > .asset-rail-path) {
     align-items: center;
