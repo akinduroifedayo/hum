@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it, mock } from "node:test";
+import { t } from "@hum/i18n/mobile";
 import type {
   PmComplianceCyclesAnswer,
   PmCycleOutcome,
   PmRecoveryAnswer,
 } from "@hum/session";
 import * as session from "@hum/session";
+import { phoneType } from "@hum/tokens";
 import type { Answer } from "../src/auth/api.ts";
 import { chartCard } from "../src/charts/plot.ts";
 import type { ComplianceError } from "../src/pm-compliance/api.ts";
@@ -180,6 +182,8 @@ const stub = (name: string) =>
       h("View", { children: props.children ?? [] }),
   })[name];
 const parts = [
+  "Chip",
+  "DateField",
   "EmptyBlock",
   "FormSheet",
   "InfoRow",
@@ -197,9 +201,11 @@ const parts = [
   "Segments",
   "SkeletonBars",
   "SkeletonRows",
+  "TextAction",
 ];
 const extra = {
   iconSize: { small: 16 },
+  t,
   useBottomInset: () => 24,
   ...session,
   ...copy,
@@ -207,6 +213,7 @@ const extra = {
   LEFT_OUT: ["paused", "switched_off"],
   noStore: {},
   chartCard,
+  fieldBox: () => ({}),
   usePad: () => ({}),
   useSyncExternalStore: (_: unknown, version: () => number) => version(),
   ...Object.fromEntries(parts.map((name) => [name, stub(name)])),
@@ -268,6 +275,7 @@ function opened(
     "pm-compliance/PmComplianceScreens.tsx",
     "PmComplianceReport",
     { ...extra, ...more },
+    ["reports/ReportParts.tsx"],
   );
   const props = {
     store,
@@ -766,18 +774,23 @@ describe("a saved PM compliance view reopened on a phone", () => {
     return { asked, show };
   }
   const title = (drawn: Drawn) => named(drawn, "PushedPage")[0]?.detail;
+  /** The filters that can be opened: what each says, shows and whether it narrows. */
+  const filters = (drawn: Drawn) =>
+    named(drawn, "Chip").map(({ label, shown, chosen }) => [
+      label,
+      shown,
+      chosen,
+    ]);
 
   it("asks with the view's range and filters, shows them, and judges no target", async () => {
     const { asked, show } = filtered();
     const drawn = await show();
     assert.deepEqual(asked, [["summary", opening.range, opening.filters]]);
     assert.equal(title(drawn), "Dallas Plant 02 · Part of the site");
-    assert.deepEqual(
-      named(drawn, "InfoRow")
-        .filter((row) => ["Crew", "Asset"].includes(String(row.label)))
-        .map((row) => row.detail),
-      ["Packaging crew", "Not in these dates"],
-    );
+    assert.deepEqual(filters(drawn).slice(0, 2), [
+      ["Crew, Packaging crew", "Crew: Packaging crew", true],
+      ["Asset, Not in these dates", "Asset: Not in these dates", true],
+    ]);
     const words = said(within(drawn, "NumberCard"));
     assert.ok(words.includes("Targets apply to the whole site"));
     assert.ok(!words.includes("No target set"));
@@ -793,11 +806,11 @@ describe("a saved PM compliance view reopened on a phone", () => {
 
   it("shows the whole site once its filters are cleared, in the same range", async () => {
     const { asked, show } = filtered();
-    const section = named(await show(), "Section").find(
-      (part) => part.title === copy.complianceCopy.filters,
+    const clear = named(await show(), "TextAction").find(
+      (part) => part.label === session.backlogReportCopy.clearFilters,
     );
-    assert.ok(section);
-    (section.action as { onPress: () => void }).onPress();
+    assert.ok(typeof clear?.onPress === "function");
+    clear.onPress();
     const drawn = await show();
     assert.deepEqual(asked.at(-1), [
       "summary",
@@ -869,10 +882,12 @@ describe("a saved PM compliance view reopened on a phone", () => {
     assert.equal((await order("comparison"))[0], "comparison");
   });
 
-  const pressRow = (drawn: Drawn, label: string) => {
-    const row = named(drawn, "InfoRow").find((part) => part.label === label);
-    assert.ok(typeof row?.onPress === "function", label);
-    row.onPress();
+  const pressFilter = (drawn: Drawn, name: string) => {
+    const chip = named(drawn, "Chip").find((part) =>
+      String(part.label).startsWith(`${name}, `),
+    );
+    assert.ok(typeof chip?.onPress === "function", name);
+    chip.onPress();
   };
 
   it("offers the whole site's groups, keeps one that is gone, and tells the shell", async () => {
@@ -885,7 +900,7 @@ describe("a saved PM compliance view reopened on a phone", () => {
       assert.ok(sheet);
       return (sheet.options as { id: string }[]).map(({ id }) => id);
     };
-    pressRow(await show(), "Asset");
+    pressFilter(await show(), "Asset");
     assert.deepEqual(await ids(), ["", "gone"]);
     assert.equal(asked.length, 2);
     assert.deepEqual(asked[1], ["summary", opening.range, undefined]);
@@ -893,7 +908,7 @@ describe("a saved PM compliance view reopened on a phone", () => {
     assert.ok(typeof assets?.onClose === "function");
     assets.onClose();
 
-    pressRow(await show(), "Crew");
+    pressFilter(await show(), "Crew");
     assert.deepEqual(await ids(), ["", "c1"]);
     const crews = named(await show(), "OptionSheet")[0];
     assert.ok(typeof crews?.onPick === "function");
@@ -903,10 +918,11 @@ describe("a saved PM compliance view reopened on a phone", () => {
     assert.deepEqual(asked.at(-1), ["summary", opening.range, next]);
     assert.deepEqual(heard, [opening.filters, next]);
     assert.equal(named(drawn, "OptionSheet").length, 0);
-    assert.equal(
-      named(drawn, "InfoRow").find((row) => row.label === "Crew")?.detail,
+    assert.deepEqual(filters(drawn)[0], [
+      "Crew, All crews",
       "All crews",
-    );
+      false,
+    ]);
   });
 
   it("saves the range, filters and part on screen, only with a connection", async () => {
@@ -940,16 +956,12 @@ describe("a saved PM compliance view reopened on a phone", () => {
         (part) => part.label !== copy.complianceCopy.saveView,
       ),
     );
-    const rows = named(offline, "InfoRow").filter((row) =>
-      ["Crew", "Asset", "Location", "PM"].includes(String(row.label)),
-    );
-    assert.deepEqual(
-      rows.map(({ label, plain }) => [label, plain]),
-      [
-        ["Crew", true],
-        ["Asset", true],
-      ],
-    );
+    // Offline they are words only, and only the ones that narrow the page.
+    assert.deepEqual(filters(offline), []);
+    assert.deepEqual(said(within(offline, "FilterChips")), [
+      "Crew: Packaging crew",
+      "Asset: Not in these dates",
+    ]);
   });
 });
 
@@ -1285,6 +1297,7 @@ const inks = (platform: World["platform"]) => ({
     colors: new Proxy({}, { get: (_, name) => name }),
     platform,
     scheme: "light",
+    type: phoneType[platform],
   }),
 });
 

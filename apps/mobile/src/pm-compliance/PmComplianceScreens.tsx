@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   backlogReportCopy,
   judgePmCompliance,
@@ -30,10 +31,7 @@ import {
   siteToday,
   spokenText,
 } from "@hum/session";
-import { iconSize, radius, spacing } from "@hum/tokens";
-import DateTimePicker, {
-  DateTimePickerAndroid,
-} from "@react-native-community/datetimepicker";
+import { iconSize, phoneSizes, radius, spacing } from "@hum/tokens";
 import {
   type ReactNode,
   useEffect,
@@ -53,9 +51,12 @@ import {
   Segments,
   SkeletonRows,
 } from "../asset-types/ui";
-import { ChoiceField, FieldGroup, Note, PrimaryButton } from "../auth/ui";
+import { DateField } from "../auth/DateField";
+import { fieldBox } from "../auth/look.ts";
+import { Note, PrimaryButton } from "../auth/ui";
 import { chartCard } from "../charts/plot.ts";
 import { EmptyBlock, Layer, PushedPage, usePad } from "../pms/PmPages";
+import { FilterChips, ReportFigure } from "../reports/ReportParts";
 import { ActionButton } from "../shell/action-button";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
@@ -75,7 +76,6 @@ import {
   cyclesText,
   cyclesTitle,
   datesText,
-  dayText,
   doneOnTimeText,
   filterChoices,
   filterFieldText,
@@ -109,7 +109,6 @@ import {
 import {
   assetRows,
   type CompliancePage,
-  calendarDay,
   closePage,
   datesProblem,
   look,
@@ -154,7 +153,7 @@ export function StateLine({
   state: PmComplianceState;
   tone: "amber" | "clear" | null;
 }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   const words = stateText(state);
   if (words === null) return null;
   const color =
@@ -171,8 +170,13 @@ export function StateLine({
         : null;
   return (
     <View style={styles.inline}>
-      {icon ? <Icon name={icon} size={16} color={color} /> : null}
-      <HumText type="body" color={color} style={[styles.strong, styles.shrink]}>
+      {icon ? <Icon name={icon} size={iconSize.small} color={color} /> : null}
+      <HumText
+        type="body"
+        text={type.rowMeta}
+        color={color}
+        style={[styles.strong, styles.shrink]}
+      >
         {words}
       </HumText>
     </View>
@@ -202,13 +206,14 @@ export function NumberCard({
   more: string | null;
   children?: ReactNode;
 }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   const target = part ? null : site.target;
-  const subset = part ? (
-    <HumText type="meta" color={colors.textSecondary}>
-      {backlogReportCopy.targetSubset}
+  const quiet = (words: string) => (
+    <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+      {words}
     </HumText>
-  ) : null;
+  );
+  const subset = part ? quiet(backlogReportCopy.targetSubset) : null;
   return (
     <View
       style={[
@@ -217,37 +222,22 @@ export function NumberCard({
       ]}
     >
       {historyFirst ? history : null}
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          flexWrap: "wrap",
-          justifyContent: "space-between",
-          gap: 8,
-        }}
+      <HumText
+        type="title-section"
+        text={type.rowTitle}
+        color={colors.textPrimary}
+        accessibilityRole="header"
       >
-        <View style={{ flexGrow: 1, width: 120, flexShrink: 1 }}>
-          <HumText
-            type="title-section"
-            color={colors.textPrimary}
-            accessibilityRole="header"
-          >
-            {site.rate === null
-              ? complianceCopy.nothingDue
-              : onOpenOutcome
-                ? outcomeText("on_time")
-                : complianceCopy.title}
-          </HumText>
-        </View>
-        {onOpenOutcome ? null : children}
-      </View>
+        {site.rate === null
+          ? complianceCopy.nothingDue
+          : onOpenOutcome
+            ? outcomeText("on_time")
+            : complianceCopy.title}
+      </HumText>
+      {onOpenOutcome ? null : children}
       {site.rate === null ? (
         <>
-          {target === null ? null : (
-            <HumText type="body" color={colors.textSecondary}>
-              {targetText(target)}
-            </HumText>
-          )}
+          {target === null ? null : quiet(targetText(target))}
           {subset ??
             (site.state === "no_target_set" ? (
               <StateLine state={site.state} tone={tone} />
@@ -259,38 +249,23 @@ export function NumberCard({
           accessibilityLabel={spokenText(
             spokenNumber(site.rate, target, site.state, part),
           )}
-          style={styles.number}
+          style={styles.lines}
         >
-          <HumText
-            type="readout-total"
-            color={colors.textPrimary}
-            style={[styles.tabular, styles.complianceRate]}
-          >
-            {rateText(site.rate)}
-          </HumText>
-          <View style={styles.target}>
-            {target === null ? null : (
-              <HumText type="meta" color={colors.textSecondary}>
-                {targetText(target)}
-              </HumText>
-            )}
-            {subset ?? <StateLine state={site.state} tone={tone} />}
-          </View>
+          <ReportFigure value={rateText(site.rate)} />
+          {target === null ? null : quiet(targetText(target))}
+          {subset ?? <StateLine state={site.state} tone={tone} />}
         </View>
       )}
       <View style={styles.lines}>
-        <HumText type="body" color={colors.textPrimary} style={styles.tabular}>
+        <HumText
+          type="body"
+          text={type.fact}
+          tabular
+          color={colors.textPrimary}
+        >
           {sentence}
         </HumText>
-        {more ? (
-          <HumText
-            type="meta"
-            color={colors.textSecondary}
-            style={styles.tabular}
-          >
-            {more}
-          </HumText>
-        ) : null}
+        {more ? quiet(more) : null}
       </View>
       {!history && site.due > 0 ? (
         <OutcomeBar totals={site} onOpen={onOpenOutcome} />
@@ -308,7 +283,7 @@ function OutcomeBar({
   totals: PmComplianceTotals;
   onOpen?: ((outcome: PmCycleOutcome) => void) | undefined;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, type } = useShell();
   const ink = {
     on_time: colors.clearText,
     early: colors.tabCurrentFg,
@@ -338,12 +313,18 @@ function OutcomeBar({
               <View style={[styles.marker, { backgroundColor: ink[key] }]} />
               <HumText
                 type="meta"
+                text={type.rowMeta}
                 color={colors.textPrimary}
-                style={{ flexShrink: 1 }}
+                style={styles.shrink}
               >
                 {outcomeText(key)}
               </HumText>
-              <HumText type="meta" mono color={colors.textPrimary}>
+              <HumText
+                type="meta"
+                text={type.rowMeta}
+                tabular
+                color={colors.textPrimary}
+              >
                 {totals.counts[key]}
               </HumText>
             </>
@@ -354,23 +335,17 @@ function OutcomeBar({
               label={`${outcomeText(key)}, ${cyclesText(totals.counts[key])}`}
               onPress={() => onOpen(key)}
               style={[
+                styles.inline,
                 styles.legendButton,
                 { minHeight: touchTarget[platform].size },
               ]}
             >
-              <View
-                style={[
-                  styles.legendValue,
-                  { backgroundColor: colors.surfaceSubtle },
-                ]}
-              >
-                {items}
-                <Icon
-                  name="chevron-right"
-                  size={14}
-                  color={colors.textSecondary}
-                />
-              </View>
+              {items}
+              <Icon
+                name="chevron-right"
+                size={iconSize.compact}
+                color={colors.textSecondary}
+              />
             </Press>
           ) : (
             <View key={key} style={styles.inline}>
@@ -952,6 +927,8 @@ function ReportFilters({
   online: boolean;
   onChange: (filters: PmComplianceFilters) => void;
 }) {
+  const { colors, type } = useShell();
+  const pad = usePad();
   const every = "";
   const [picking, setPicking] = useState<PmComplianceFilterField | null>(null);
   useEffect(() => {
@@ -984,28 +961,37 @@ function ReportFilters({
   const part = partOfSite(filters);
   return (
     <>
-      <Section
-        title={complianceCopy.filters}
-        action={
-          part
-            ? {
-                label: backlogReportCopy.clearFilters,
-                onPress: () => onChange(wholeSiteFilters),
-              }
-            : undefined
-        }
-        foot={part ? complianceCopy.filtersNote : undefined}
-      >
-        {fields.map((field) => (
-          <InfoRow
-            key={field}
-            plain={!online}
-            label={filterFieldText(field).label}
-            detail={lineOf(field)?.value ?? filterFieldText(field).all}
-            onPress={online ? () => pick(field) : undefined}
-          />
-        ))}
-      </Section>
+      <View style={[pad, styles.section]}>
+        <Section flush title={complianceCopy.filters} />
+        <FilterChips
+          chips={fields.map((field) => {
+            const { label: name, all } = filterFieldText(field);
+            const value = lineOf(field)?.value;
+            return {
+              key: field,
+              label: `${name}, ${value ?? all}`,
+              shown: value
+                ? t("mobile.customReport.fact", { name, value })
+                : all,
+              chosen: value !== undefined,
+              onPress: online ? () => pick(field) : undefined,
+            };
+          })}
+          clear={
+            part
+              ? {
+                  label: backlogReportCopy.clearFilters,
+                  onPress: () => onChange(wholeSiteFilters),
+                }
+              : null
+          }
+        />
+        {part ? (
+          <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+            {complianceCopy.filtersNote}
+          </HumText>
+        ) : null}
+      </View>
       {picking ? (
         <OptionSheet
           title={filterFieldText(picking).label}
@@ -1031,7 +1017,7 @@ function RangeButton({
   dates: { from: string; to: string } | null;
   onPress: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, type } = useShell();
   const pad = usePad();
   const label = rangeText(range);
   const detail =
@@ -1040,22 +1026,14 @@ function RangeButton({
     <Press
       label={complianceCopy.rangeLabel(detail ? `${label}, ${detail}` : label)}
       onPress={onPress}
-      style={[
-        styles.range,
-        pad,
-        {
-          minHeight: touchTarget[platform].size,
-          backgroundColor: colors.surface,
-          borderColor: colors.hairlineStrong,
-        },
-      ]}
+      style={[styles.range, pad, fieldBox(colors, platform, {})]}
     >
       <View style={styles.fill}>
-        <HumText type="body-large" color={colors.textPrimary}>
+        <HumText type="body-large" text={type.fact} color={colors.textPrimary}>
           {label}
         </HumText>
         {detail ? (
-          <HumText type="body" color={colors.textSecondary}>
+          <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
             {detail}
           </HumText>
         ) : null}
@@ -1080,52 +1058,14 @@ function DatesSheet({
   onClose: () => void;
   onApply: (from: string, to: string) => void;
 }) {
-  const { platform } = useShell();
   const [from, setFrom] = useState(start?.from ?? "");
   const [to, setTo] = useState(start?.to ?? "");
-  const [choosing, setChoosing] = useState<"from" | "to" | null>(null);
   const [tried, setTried] = useState(false);
   const problem = datesProblem(from, to, today);
-  const max = new Date(`${today}T12:00:00`);
-  const choose = (which: "from" | "to") => {
-    const set = which === "from" ? setFrom : setTo;
-    const value = new Date(
-      `${(which === "from" ? from : to) || today}T12:00:00`,
-    );
-    if (platform === "android")
-      DateTimePickerAndroid.open({
-        mode: "date",
-        value,
-        maximumDate: max,
-        onValueChange: (_, date) => set(calendarDay(date)),
-      });
-    else setChoosing((was) => (was === which ? null : which));
-  };
-  const field = (which: "from" | "to") => {
-    const day = which === "from" ? from : to;
-    const label = which === "from" ? complianceCopy.first : complianceCopy.last;
-    return (
-      <View key={which} style={styles.section}>
-        <FieldGroup>
-          <ChoiceField
-            label={label}
-            value={day ? dayText(day) : complianceCopy.useDate}
-            onPress={() => choose(which)}
-          />
-        </FieldGroup>
-        {platform === "ios" && choosing === which ? (
-          <DateTimePicker
-            mode="date"
-            display="inline"
-            maximumDate={max}
-            value={new Date(`${day || today}T12:00:00`)}
-            onValueChange={(_, date) =>
-              (which === "from" ? setFrom : setTo)(calendarDay(date))
-            }
-          />
-        ) : null}
-      </View>
-    );
+  const ends = {
+    empty: complianceCopy.useDate,
+    today,
+    maximum: today,
   };
   return (
     <FormSheet
@@ -1141,8 +1081,18 @@ function DatesSheet({
       }}
       onClose={onClose}
     >
-      {field("from")}
-      {field("to")}
+      <DateField
+        {...ends}
+        label={complianceCopy.first}
+        value={from}
+        onChange={setFrom}
+      />
+      <DateField
+        {...ends}
+        label={complianceCopy.last}
+        value={to}
+        onChange={setTo}
+      />
       {tried && problem ? (
         <Note
           tone="redline"
@@ -1476,7 +1426,7 @@ function OutcomeRow({
   share: number | null;
   onOpen: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, type } = useShell();
   const live = opens(count);
   const ink = live ? colors.textPrimary : colors.textMuted;
   const value = [share === null ? null : rateText(share), String(count)]
@@ -1485,11 +1435,17 @@ function OutcomeRow({
   const body = (
     <>
       <Icon name={outcomeIcons[outcome]} size={18} color={ink} />
-      <HumText type="body-large" color={ink} style={styles.fill}>
+      <HumText
+        type="body-large"
+        text={type.fact}
+        color={ink}
+        style={styles.fill}
+      >
         {outcomeText(outcome)}
       </HumText>
       <HumText
         type="body-large"
+        text={type.fact}
         color={live ? colors.textSecondary : colors.textMuted}
         style={styles.tabular}
       >
@@ -1500,7 +1456,10 @@ function OutcomeRow({
       ) : null}
     </>
   );
-  const row = [styles.outcome, { minHeight: platform === "ios" ? 44 : 56 }];
+  const row = [
+    styles.outcome,
+    { minHeight: phoneSizes.fact.tappable[platform] },
+  ];
   const spoken = `${outcomeText(outcome)}, ${value}`;
   return live ? (
     <Press label={spoken} onPress={onOpen} style={row}>
@@ -1525,21 +1484,26 @@ function SwitchedOffRow({
   row: PmComplianceSwitchedOff;
   timeZone: string;
 }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   return (
     <View accessible style={styles.block}>
-      <HumText type="row-title" color={colors.textPrimary}>
+      <HumText type="row-title" text={type.rowTitle} color={colors.textPrimary}>
         {row.pm.name}
       </HumText>
-      <MetaLine parts={offMeta(row)} type="meta" color={colors.textSecondary} />
+      <MetaLine
+        parts={offMeta(row)}
+        type="meta"
+        color={colors.textSecondary}
+        style={type.rowMeta}
+      />
       {row.periods.map((period) => (
         <View key={period.at} style={styles.lines}>
           {period.reason ? (
-            <HumText type="body" color={colors.textPrimary}>
+            <HumText type="body" text={type.rowMeta} color={colors.textPrimary}>
               {quoteText(period.reason)}
             </HumText>
           ) : null}
-          <HumText type="body" color={colors.textSecondary}>
+          <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
             {offPeriodText(period, timeZone)}
           </HumText>
         </View>
@@ -1785,7 +1749,7 @@ function CycleRow({
   timeZone: string;
   onOpen: (() => void) | null;
 }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   const line = pmComplianceCycleLine(cycle);
   const status = statusText(line.status, timeZone);
   const meta = cycleMeta(cycle);
@@ -1801,7 +1765,11 @@ function CycleRow({
   const body = (
     <>
       <View style={[styles.fill, styles.lines]}>
-        <HumText type="row-title" color={colors.textPrimary}>
+        <HumText
+          type="row-title"
+          text={type.rowTitle}
+          color={colors.textPrimary}
+        >
           {cycle.pm.name}
         </HumText>
         <View>
@@ -1809,11 +1777,13 @@ function CycleRow({
             parts={meta.slice(0, 2)}
             type="meta"
             color={colors.textSecondary}
+            style={type.rowMeta}
           />
           <MetaLine
             parts={meta.slice(2)}
             type="meta"
             color={colors.textSecondary}
+            style={type.rowMeta}
           />
         </View>
         <View style={styles.inline}>
@@ -1822,12 +1792,22 @@ function CycleRow({
             size={16}
             color={colors.textPrimary}
           />
-          <HumText type="body" color={colors.textPrimary} style={styles.fill}>
+          <HumText
+            type="body"
+            text={type.rowMeta}
+            color={colors.textPrimary}
+            style={styles.fill}
+          >
             {status}
           </HumText>
         </View>
         {extra.map((text) => (
-          <HumText key={text} type="body" color={colors.textSecondary}>
+          <HumText
+            key={text}
+            type="body"
+            text={type.rowMeta}
+            color={colors.textSecondary}
+          >
             {text}
           </HumText>
         ))}
@@ -1862,7 +1842,12 @@ function CycleRow({
         style={[styles.inline, styles.orderLink]}
       >
         <Icon name="work" size={16} color={colors.textSecondary} />
-        <HumText type="body" color={colors.textPrimary} style={styles.strong}>
+        <HumText
+          type="body"
+          text={type.fact}
+          color={colors.textPrimary}
+          style={styles.strong}
+        >
           {order.number}
         </HumText>
         <Icon name="chevron-right" size={15} color={colors.textSecondary} />
@@ -2038,7 +2023,7 @@ function RecoveryRow({
   onOpen: (() => void) | null;
   onOrder: ((id: string) => void) | null;
 }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   const { pm, work_order: order } = row;
   const name = pm.name ?? pm.number ?? recoveryCopy.title;
   const meta = recoveryMeta(row);
@@ -2047,22 +2032,36 @@ function RecoveryRow({
   const body = (
     <>
       <View style={[styles.fill, styles.lines]}>
-        <HumText type="row-title" color={colors.textPrimary}>
+        <HumText
+          type="row-title"
+          text={type.rowTitle}
+          color={colors.textPrimary}
+        >
           {name}
         </HumText>
-        <MetaLine parts={meta} type="meta" color={colors.textSecondary} />
+        <MetaLine
+          parts={meta}
+          type="meta"
+          color={colors.textSecondary}
+          style={type.rowMeta}
+        />
         <View style={styles.inline}>
           <Icon
             name={recoveryIcons[row.status ?? "unknown"]}
             size={16}
             color={colors.textPrimary}
           />
-          <HumText type="body" color={colors.textPrimary} style={styles.fill}>
+          <HumText
+            type="body"
+            text={type.rowMeta}
+            color={colors.textPrimary}
+            style={styles.fill}
+          >
             {status}
           </HumText>
         </View>
         {missing ? (
-          <HumText type="body" color={colors.textSecondary}>
+          <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
             {missing}
           </HumText>
         ) : null}
@@ -2096,7 +2095,12 @@ function RecoveryRow({
         style={[styles.inline, styles.orderLink]}
       >
         <Icon name="work" size={16} color={colors.textSecondary} />
-        <HumText type="body" color={colors.textPrimary} style={styles.strong}>
+        <HumText
+          type="body"
+          text={type.fact}
+          color={colors.textPrimary}
+          style={styles.strong}
+        >
           {order.number}
         </HumText>
         <Icon name="chevron-right" size={15} color={colors.textSecondary} />
@@ -2120,7 +2124,7 @@ function RecoveryRow({
               <Icon name="check" size={16} color={colors.textPrimary} />
             ) : null}
           </View>
-          <HumText type="body" color={colors.textPrimary}>
+          <HumText type="body" text={type.rowMeta} color={colors.textPrimary}>
             {pmRecoveryChooseText(order.number)}
           </HumText>
         </Press>
@@ -2136,45 +2140,12 @@ const styles = StyleSheet.create({
   inline: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   shrink: { flexShrink: 1 },
   section: { gap: spacing.sm },
-  explainer: { borderTopWidth: StyleSheet.hairlineWidth },
+  explainer: { borderTopWidth: 1 },
   lines: { gap: spacing.unit },
-  number: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    columnGap: spacing.xl,
-    rowGap: spacing.sm,
-    alignItems: "center",
-  },
-  complianceRate: {
-    fontSize: 44,
-    lineHeight: 50,
-    letterSpacing: -0.7,
-    fontWeight: "600",
-  },
-  target: { gap: spacing.unit, maxWidth: "100%" },
-  legend: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    columnGap: spacing.sm,
-    rowGap: spacing.sm,
-  },
-  legendButton: { justifyContent: "center", maxWidth: "100%" },
-  legendValue: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.unit,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.sm,
-  },
-  outcomeBar: {
-    flexDirection: "row",
-    gap: 2,
-    height: 8,
-    borderRadius: radius.sm,
-    overflow: "hidden",
-  },
-  marker: { width: 9, height: 9, borderRadius: 3 },
+  legend: { flexDirection: "row", flexWrap: "wrap", columnGap: spacing.lg },
+  legendButton: { maxWidth: "100%" },
+  outcomeBar: { flexDirection: "row", gap: 2, height: 8 },
+  marker: { width: 10, height: 10 },
   failed: { padding: spacing.lg, gap: spacing.sm },
   failedLine: { flexDirection: "row", alignItems: "center", gap: spacing.unit },
   retry: { alignSelf: "flex-start", marginTop: spacing.unit },
@@ -2183,9 +2154,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.md,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
   },
   outcome: {

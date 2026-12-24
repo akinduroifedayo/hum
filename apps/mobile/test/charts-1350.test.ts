@@ -779,12 +779,12 @@ describe("the phone PM history", () => {
     assert.ok(wordsOf(drawn).includes("6 Dec so far"));
   });
 
-  it("stays a list with four periods or fewer", () => {
+  it("stays a list with four periods or fewer, newest first", () => {
     const drawn = history({ periods: periods.slice(2) });
     assert.equal(partsOf(drawn, "Rect").length, 0);
     assert.deepEqual(
       partsOf(drawn, "PeriodResult").map(({ date }) => date),
-      ["4 Dec", "5 Dec", "6 Dec"],
+      ["6 Dec", "5 Dec", "4 Dec"],
     );
   });
 
