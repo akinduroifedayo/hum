@@ -8,16 +8,53 @@ import {
   type SerialSpares,
   serialSpareCommand,
   serialSpareState,
+  spokenText,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { StyleSheet, View } from "react-native";
+import { FormSheet, SecondaryAction, SectionTitle } from "../asset-types/ui";
 import { newDeviceId } from "../auth/device-id.ts";
-import { PrimaryButton, TextButton } from "../auth/ui";
+import {
+  BusyForm,
+  Note,
+  PlainField,
+  PrimaryButton,
+  SegmentedField,
+  TextButton,
+} from "../auth/ui";
+import type { IconName } from "../shell/icons";
 import { HumText, useShell, useShellStatus } from "../shell/ui";
-import { ScreenBar } from "../sites/ui";
+import { ListRow, Notice, Panel, StatusLine } from "../work-orders/blocks";
 import type { PartsApi } from "./api.ts";
+import { Fact, Quiet } from "./facts";
+
+const stateIcon: Record<ReturnType<typeof serialSpareState>, IconName> = {
+  awaiting_inspection: "clock",
+  passed: "check",
+  failed: "alert",
+  released: "check",
+  pending: "clock",
+};
+
+/** Where a spare stands: its icon and its words. */
+function SpareState({
+  state,
+  size,
+}: {
+  state: ReturnType<typeof serialSpareState>;
+  size?: "row";
+}) {
+  const { colors } = useShell();
+  return (
+    <StatusLine
+      size={size}
+      icon={stateIcon[state]}
+      label={t(`session.serial-spare.${state}`)}
+      color={state === "failed" ? colors.redlineText : colors.textSecondary}
+    />
+  );
+}
 
 export function PhoneSerialSpares({
   api,
@@ -82,60 +119,60 @@ export function PhoneSerialSpares({
   const spare = list?.spares.find((row) => row.cycle.id === open);
   return (
     <View style={styles.section}>
-      <HumText type="meta" color={colors.textSecondary}>
-        {t("session.serial-spare.heading")}
-      </HumText>
+      <SectionTitle title={t("session.serial-spare.heading")} />
       {failed ? (
-        <>
-          <HumText type="body" color={colors.textPrimary}>
-            {t("session.serial-spare.unavailable")}
-          </HumText>
-          {online && (
-            <TextButton
-              label={t("session.serial-spare.retry")}
-              onPress={() => void read()}
-            />
-          )}
-        </>
+        <Notice
+          icon="alert"
+          color={colors.textPrimary}
+          iconColor={colors.textSecondary}
+          title={t("session.serial-spare.unavailable")}
+          action={
+            online ? (
+              <SecondaryAction
+                label={t("session.serial-spare.retry")}
+                onPress={() => void read()}
+              />
+            ) : undefined
+          }
+        />
       ) : !list ? (
-        <HumText type="body" color={colors.textPrimary}>
-          {t("session.serial-spare.loading")}
-        </HumText>
+        <Quiet live>{t("session.serial-spare.loading")}</Quiet>
       ) : list.spares.length === 0 ? (
-        <HumText type="body" color={colors.textPrimary}>
-          {t("session.serial-spare.empty")}
-        </HumText>
+        <Quiet>{t("session.serial-spare.empty")}</Quiet>
       ) : null}
-      {!online && (
-        <HumText type="meta" color={colors.textSecondary}>
-          {t("session.serial-spare.offline")}
-        </HumText>
-      )}
-      {list?.spares.map((row) => (
-        <View
-          key={row.cycle.id}
-          style={[styles.row, { borderColor: colors.hairline }]}
-        >
-          <TextButton
-            align="start"
-            label={row.cycle.serial_number}
-            onPress={() => {
-              setOpen(row.cycle.id);
-              if (online) void read();
-            }}
-          />
-          <HumText type="meta" color={colors.textSecondary}>
-            {[
-              row.repair_order?.code,
-              t(
-                `session.serial-spare.${serialSpareState(row, device?.pending(site, row.cycle.id))}`,
-              ),
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </HumText>
-        </View>
-      ))}
+      {!online && <Quiet live>{t("session.serial-spare.offline")}</Quiet>}
+      {list && list.spares.length > 0 ? (
+        <Panel>
+          {list.spares.map((row) => {
+            const state = serialSpareState(
+              row,
+              device?.pending(site, row.cycle.id),
+            );
+            return (
+              <ListRow
+                key={row.cycle.id}
+                title={row.cycle.serial_number}
+                titleLines="wrap"
+                under={row.repair_order?.code}
+                state={<SpareState size="row" state={state} />}
+                label={spokenText(
+                  [
+                    row.cycle.serial_number,
+                    row.repair_order?.code,
+                    t(`session.serial-spare.${state}`),
+                  ]
+                    .filter(Boolean)
+                    .join(", "),
+                )}
+                onPress={() => {
+                  setOpen(row.cycle.id);
+                  if (online) void read();
+                }}
+              />
+            );
+          })}
+        </Panel>
+      ) : null}
       {spare && (
         <SerialSpareSheet
           key={spare.cycle.id}
@@ -199,7 +236,7 @@ function SerialSpareSheet({
     command: SerialSpareCommand,
   ) => Promise<"saved" | "uncertain" | "changed">;
 }) {
-  const { colors, reduceMotion } = useShell();
+  const { colors, type } = useShell();
   const [choice, setChoice] = useState<SerialSpareOutcome | null>(null);
   const [retry, setRetry] = useState<SerialSpareCommand | null>(null);
   const [message, setMessage] = useState<"uncertain" | "changed" | null>(null);
@@ -227,178 +264,138 @@ function SerialSpareSheet({
     if (result === "saved") close();
     if (result === "changed") setChoice(null);
   }
-  const closeIfIdle = () => {
-    if (!running.current) close();
-  };
   return (
-    <Modal
-      animationType={reduceMotion ? "none" : "slide"}
-      presentationStyle="fullScreen"
-      onRequestClose={closeIfIdle}
+    <FormSheet
+      androidSystemInsets
+      title={t(`session.serial-spare.${label}`)}
+      dismiss={{
+        label: t(
+          inspect || release
+            ? "session.serial-spare.cancel"
+            : "session.serial-spare.done",
+        ),
+      }}
+      onClose={() => {
+        if (!running.current) close();
+      }}
+      footer={
+        inspect || release ? (
+          <PrimaryButton
+            label={t(
+              retry
+                ? "session.serial-spare.retry"
+                : `session.serial-spare.${label}`,
+            )}
+            loading={busy}
+            disabled={busy || (inspect && !choice)}
+            onPress={() => void submit()}
+          />
+        ) : undefined
+      }
     >
-      <SafeAreaView
-        edges={["left", "right", "bottom"]}
-        style={[styles.fill, { backgroundColor: colors.surface }]}
-        accessibilityViewIsModal
-      >
-        <ScreenBar
-          kind="screen"
-          title={t(`session.serial-spare.${label}`)}
-          dismiss={{
-            disabled: busy,
-            cancel: t(
-              inspect || release
-                ? "session.serial-spare.cancel"
-                : "session.serial-spare.done",
-            ),
-            close: t("session.serial-spare.cancel"),
-            onPress: closeIfIdle,
-          }}
-        />
-        <ScrollView contentContainerStyle={styles.body}>
-          <HumText type="row-title" color={colors.textPrimary}>
-            {part.name}
-          </HumText>
-          <HumText type="body" color={colors.textPrimary} mono>
-            {spare.cycle.serial_number}
-          </HumText>
-          {spare.repair_order &&
-            (onOpenRepairOrder ? (
-              <TextButton
-                align="start"
-                label={t("session.serial-spare.openOrder", {
-                  code: spare.repair_order.code,
-                })}
-                onPress={() => {
-                  close();
-                  if (spare.repair_order)
-                    onOpenRepairOrder(spare.repair_order.id);
-                }}
-              />
-            ) : (
-              <HumText type="body" color={colors.textPrimary}>
-                {t("session.serial-spare.order")} · {spare.repair_order.code}
-              </HumText>
-            ))}
-          <HumText
-            type="body"
-            color={colors.textPrimary}
-            accessibilityLiveRegion="polite"
-          >
-            {t(`session.serial-spare.${serialSpareState(spare, pending)}`)}
-          </HumText>
-          {spare.inspector && (
-            <HumText type="body" color={colors.textPrimary}>
-              {t("session.serial-spare.inspector", {
-                name: spare.inspector.name,
-                at: new Date(spare.inspector.at).toLocaleString(),
+      <View style={styles.head}>
+        <HumText
+          type="body-large"
+          text={type.rowTitle}
+          color={colors.textPrimary}
+        >
+          {part.name}
+        </HumText>
+        <HumText
+          type="body-large"
+          text={type.fact}
+          mono
+          color={colors.textPrimary}
+        >
+          {spare.cycle.serial_number}
+        </HumText>
+        {spare.repair_order &&
+          (onOpenRepairOrder ? (
+            <TextButton
+              align="start"
+              label={t("session.serial-spare.openOrder", {
+                code: spare.repair_order.code,
               })}
-            </HumText>
-          )}
-          {spare.state.kind === "passed" && (
-            <>
-              <HumText type="meta" color={colors.textPrimary}>
-                {t("session.serial-spare.bin")}
-              </HumText>
-              <HumText type="body" color={colors.textPrimary}>
-                {spare.return_bin}
-              </HumText>
-              <HumText type="meta" color={colors.textPrimary}>
-                {t("session.serial-spare.projected")}
-              </HumText>
-              <HumText type="body" color={colors.textPrimary} mono>
-                {spare.projected_available}
-              </HumText>
-            </>
-          )}
-          {spare.state.kind === "failed" && (
-            <HumText type="body" color={colors.textPrimary}>
-              {t("session.serial-spare.failedHelp")}
-            </HumText>
-          )}
-          {!online && (
-            <HumText type="body" color={colors.textPrimary}>
-              {t(
-                spare.eligibility.release
-                  ? "session.serial-spare.releaseOffline"
-                  : "session.serial-spare.offline",
-              )}
-            </HumText>
-          )}
-          {inspect && (
-            <>
-              <HumText type="meta" color={colors.textPrimary}>
-                {t("session.serial-spare.result")}
-              </HumText>
-              <View style={styles.choices} accessibilityRole="radiogroup">
-                {(["pass", "fail"] as const).map((outcome) => (
-                  <Pressable
-                    key={outcome}
-                    accessibilityRole="radio"
-                    accessibilityState={{
-                      checked: choice === outcome,
-                      disabled: busy || Boolean(retry),
-                    }}
-                    style={[
-                      styles.choice,
-                      {
-                        borderColor:
-                          choice === outcome
-                            ? colors.textPrimary
-                            : colors.hairline,
-                      },
-                    ]}
-                    disabled={busy || Boolean(retry)}
-                    onPress={() => setChoice(outcome)}
-                  >
-                    <HumText type="row-title" color={colors.textPrimary}>
-                      {t(`session.serial-spare.${outcome}`)}
-                    </HumText>
-                  </Pressable>
-                ))}
-              </View>
-            </>
-          )}
-          {message && (
-            <HumText
-              type="body"
-              color={colors.textPrimary}
-              accessibilityLiveRegion="assertive"
-            >
-              {t(`session.serial-spare.${message}`)}
-            </HumText>
-          )}
-        </ScrollView>
-        {(inspect || release) && (
-          <View style={styles.footer}>
-            <PrimaryButton
-              label={t(
-                retry
-                  ? "session.serial-spare.retry"
-                  : `session.serial-spare.${label}`,
-              )}
-              loading={busy}
-              disabled={busy || (inspect && !choice)}
-              onPress={() => void submit()}
+              onPress={() => {
+                close();
+                if (spare.repair_order)
+                  onOpenRepairOrder(spare.repair_order.id);
+              }}
             />
-          </View>
+          ) : (
+            <Quiet>
+              {t("session.serial-spare.order")} · {spare.repair_order.code}
+            </Quiet>
+          ))}
+        <View accessibilityLiveRegion="polite">
+          <SpareState state={serialSpareState(spare, pending)} />
+        </View>
+        {spare.inspector && (
+          <Quiet>
+            {t("session.serial-spare.inspector", {
+              name: spare.inspector.name,
+              at: new Date(spare.inspector.at).toLocaleString(),
+            })}
+          </Quiet>
         )}
-      </SafeAreaView>
-    </Modal>
+      </View>
+      {spare.state.kind === "passed" && (
+        <Panel>
+          <Fact
+            label={t("session.serial-spare.bin")}
+            value={spare.return_bin}
+          />
+          <Fact
+            label={t("session.serial-spare.projected")}
+            value={String(spare.projected_available)}
+          />
+        </Panel>
+      )}
+      {spare.state.kind === "failed" && (
+        <Quiet>{t("session.serial-spare.failedHelp")}</Quiet>
+      )}
+      {!online && (
+        <Quiet live>
+          {t(
+            spare.eligibility.release
+              ? "session.serial-spare.releaseOffline"
+              : "session.serial-spare.offline",
+          )}
+        </Quiet>
+      )}
+      {inspect && (
+        <BusyForm value={busy}>
+          {retry && choice ? (
+            // The answer may have arrived, so it stays what it is.
+            <PlainField
+              label={t("session.serial-spare.result")}
+              value={t(`session.serial-spare.${choice}`)}
+            />
+          ) : (
+            <SegmentedField
+              label={t("session.serial-spare.result")}
+              choices={(["pass", "fail"] as const).map((value) => ({
+                value,
+                label: t(`session.serial-spare.${value}`),
+              }))}
+              value={choice}
+              onChange={setChoice}
+            />
+          )}
+        </BusyForm>
+      )}
+      {message && (
+        <Note
+          tone={message === "uncertain" ? "redline" : "amber"}
+          icon="alert"
+          body={t(`session.serial-spare.${message}`)}
+        />
+      )}
+    </FormSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
   section: { gap: spacing.sm },
-  row: { borderTopWidth: StyleSheet.hairlineWidth, paddingBottom: spacing.sm },
-  body: { gap: spacing.md, padding: spacing.lg },
-  choices: { flexDirection: "row", flexWrap: "wrap", gap: spacing.md },
-  choice: {
-    minHeight: 48,
-    justifyContent: "center",
-    borderWidth: 1,
-    paddingHorizontal: spacing.lg,
-  },
-  footer: { padding: spacing.lg },
+  head: { gap: spacing.unit },
 });

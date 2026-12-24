@@ -5903,6 +5903,8 @@ export const mobile = {
   "mobile.parts.copy.stockCopy.reserved": "Reserved",
   "mobile.parts.copy.stockCopy.available": "Available",
   "mobile.parts.copy.stockCopy.onOrder": "On order",
+  "mobile.parts.copy.stockCopy.noneFree": "None free",
+  "mobile.parts.copy.stockCopy.loading": "Loading stock",
   "mobile.parts.copy.stockCopy.counts": "Counts",
   "mobile.parts.copy.stockCopy.backFromCounts": "Back to Stock",
   "mobile.parts.copy.binCount.action": "Count bin",
@@ -5987,6 +5989,7 @@ export const mobile = {
   "mobile.parts.copy.stockCopy.alreadyPlaced":
     "This part is already in that bin.",
   "mobile.parts.fitCopy.heading": "Spare parts",
+  "mobile.parts.fitCopy.loading": "Loading spare parts",
   "mobile.parts.fitCopy.technicalDocuments": "Technical documents",
   "mobile.parts.fitCopy.emptyTitle": "No spare parts yet",
   "mobile.parts.fitCopy.emptyAssetBody":
