@@ -1298,9 +1298,9 @@ function PageBody({
       lines={[openText]}
       spoken={[
         pmCopy.openWorkOrder,
+        openValue,
         late ? pmCopy.lateOpen : null,
         openText,
-        openValue,
       ]
         .filter(Boolean)
         .join(", ")}

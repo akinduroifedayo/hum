@@ -231,6 +231,7 @@ import { useBottomInset, useTopInset } from "./frame";
 import { showFullLabel } from "./full-label";
 import { GuestAccount } from "./GuestAccount";
 import { Icon, type IconName } from "./icons";
+import { KeyboardRoom } from "./keyboard-room";
 import {
   addFadeOf,
   chip,
@@ -1965,6 +1966,13 @@ function Frame({
   const inboxFetching = tab === "inbox" && fetching !== null;
   const inboxPushed =
     inboxDetail || inboxFetching || (tab === "inbox" && inboxList !== null);
+  // A request scrolls itself, under a bar that stands in place of the tabs.
+  const inboxRequest =
+    inboxDetail &&
+    !inboxFetching &&
+    (inbox.requests?.data.rows ?? []).some(
+      (r) => requestItemId(r.request.id) === inboxId,
+    );
   const inboxPop = () => {
     if (inboxDetail) setInboxDetail(null);
     else if (inboxFetching) setFetching(null);
@@ -2307,11 +2315,13 @@ function Frame({
     barHeight,
     safeBottom,
   });
-  const bottomFade = ios
-    ? large
-      ? null
-      : { bottom: 0, height: Math.ceil(bottomInset + barHeight + spacing.xl) }
-    : addFade;
+  const bottomFade = inboxRequest
+    ? null
+    : ios
+      ? large
+        ? null
+        : { bottom: 0, height: Math.ceil(bottomInset + barHeight + spacing.xl) }
+      : addFade;
   const scrollEndInset = large
     ? ios
       ? messagesBottom
@@ -3018,6 +3028,27 @@ function Frame({
     tab === "assets" && flags && (flags.mayFlag || flags.mayHandle) ? (
       <FlagEntries flags={flags} onOpen={setFlagsOpen} />
     ) : null;
+  const inboxTab = (
+    <InboxTab
+      inbox={inbox.data}
+      openId={inboxDetail ? inboxId : null}
+      onOpen={setInboxDetail}
+      deviceId={inbox.deviceId}
+      timeZone={site.time_zone}
+      locationTree={assets.tree}
+      siteName={site.name}
+      nameOf={inbox.nameOf}
+      requests={inbox.requests}
+      held={held}
+      list={inboxList}
+      onList={setInboxList}
+      feed={feed}
+      swipeRead={swipeRead}
+      onTarget={openTarget}
+      proposals={inboxProposals}
+      actions={{ ...inbox.actions, openRecord: openInboxRecord }}
+    />
+  );
   const body = (
     <View
       accessibilityElementsHidden={accessibilityHidden}
@@ -3290,6 +3321,19 @@ function Frame({
               onScrolled: setListScrolled,
             }}
           />
+        ) : inboxRequest ? (
+          <>
+            <View style={{ paddingTop: topInset + spacing.sm }}>
+              <InboxBar
+                back={inboxBack}
+                background={colors.canvas}
+                onBack={inboxPop}
+                ask={askParts}
+              />
+              {askParts?.strip}
+            </View>
+            <KeyboardRoom key={inboxId}>{inboxTab}</KeyboardRoom>
+          </>
         ) : (
           <>
             <View style={{ paddingTop: topInset + spacing.sm }}>
@@ -3516,25 +3560,7 @@ function Frame({
                   onBack={() => setFetching(null)}
                 />
               ) : (
-                <InboxTab
-                  inbox={inbox.data}
-                  openId={inboxDetail ? inboxId : null}
-                  onOpen={setInboxDetail}
-                  deviceId={inbox.deviceId}
-                  timeZone={site.time_zone}
-                  locationTree={assets.tree}
-                  siteName={site.name}
-                  nameOf={inbox.nameOf}
-                  requests={inbox.requests}
-                  held={held}
-                  list={inboxList}
-                  onList={setInboxList}
-                  feed={feed}
-                  swipeRead={swipeRead}
-                  onTarget={openTarget}
-                  proposals={inboxProposals}
-                  actions={{ ...inbox.actions, openRecord: openInboxRecord }}
-                />
+                inboxTab
               )}
             </ScrollView>
           </>
@@ -3609,7 +3635,7 @@ function Frame({
             />
           </View>
         ) : null}
-        {purchaseTyping ? null : ios ? (
+        {purchaseTyping || inboxRequest ? null : ios ? (
           <IosBottom
             items={layout.bar}
             active={barSelection(tab, layout)}

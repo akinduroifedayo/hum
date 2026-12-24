@@ -379,6 +379,41 @@ for (const platform of ["ios", "android"] as const) {
       assert.deepEqual(opened, ["1", "2", "3"]);
     });
 
+    it("points on from a crew member at work, on iPhone, and from nobody else", () => {
+      const icons = (status: CrewMember["status"]) =>
+        last(
+          mount(
+            world(platform),
+            "home/RoleTodayScreen.tsx",
+            "MemberRow",
+            { ...shared, formatPhoneDuration },
+            ["home/HomeParts.tsx"],
+          ).show(() => ({
+            member: {
+              id: "p1",
+              name: "Ash Moreno",
+              initial: "A",
+              status,
+              statusText: "WO-1",
+              label: "Ash Moreno, WO-1",
+              place: null,
+              startedAt: null,
+              blocked: [],
+              upcoming: [],
+            },
+            now: 0,
+            onOpen: () => {},
+          })),
+        )
+          .parts.filter(({ type }) => type === "Icon")
+          .map(({ props }) => props.name);
+      assert.deepEqual(
+        icons({ kind: "working", orderId: "1", code: "WO-1" }),
+        platform === "ios" ? ["chevron-right"] : [],
+      );
+      assert.deepEqual(icons({ kind: "free" }), []);
+    });
+
     it("asks about the backlog only where Ask Hum is offered", () => {
       let asked = 0;
       const show = (onAsk?: () => void) =>

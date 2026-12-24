@@ -1,4 +1,5 @@
 import {
+  type AgentProposalDecision,
   type AgentProposalView,
   type Priority,
   type ProposalTarget,
@@ -11,6 +12,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Note, TextButton } from "../auth/ui";
 import { PhoneHoldUndoBar } from "../work-orders/HoldSection";
+import type { ProposalsAnswer } from "./api.ts";
 import { blockCopy, decisionCopy } from "./copy.ts";
 import {
   approvedToast,
@@ -20,9 +22,11 @@ import {
   type DecisionOutcome,
   decisionOutcome,
   type EditLists,
+  lateLine,
   mergeNote,
   type ProposalPick,
   refreshAfterUndo,
+  undoLine,
   withDecision,
 } from "./model.ts";
 import { ProposalBlock } from "./ProposalBlock";
@@ -135,6 +139,7 @@ export function RecordProposals({
   onReveal,
   onOpenWorkOrder,
   toast,
+  onMessage,
   priorityOf,
   onOpenMade,
 }: {
@@ -149,6 +154,8 @@ export function RecordProposals({
   onOpenWorkOrder?: (id: string) => void;
   /** The shell's toast, for a page under no sheet. */
   toast?: (toast: PreviewToast | null) => void;
+  /** Without a toast: says a late answer once this page is closed. */
+  onMessage?: (text: string) => void;
   /** A merge target's priority, for the note under a merge proposal. */
   priorityOf?: (workOrderId: string) => Priority | null;
   /** The work order a triage approve made, from its toast. */
@@ -160,15 +167,24 @@ export function RecordProposals({
   const [refused, setRefused] = useState<{ id: string; line: string } | null>(
     null,
   );
-  const [undo, setUndo] = useState<{ id: string; text: string } | null>(null);
+  const [undo, setUndo] = useState<{
+    view: AgentProposalView;
+    text: string;
+  } | null>(null);
+  /** A choice or Undo that didn't go through, for a page with no toast. */
+  const [missed, setMissed] = useState<string | null>(null);
+  const here = useRef(true);
+  const shown = useRef(views);
+  shown.current = views;
   const revealed = useRef(false);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
       for (const timer of timers.current) clearTimeout(timer);
-    },
-    [],
-  );
+    };
+  }, []);
   // Back online, the blocks read again and the buttons return.
   useEffect(() => {
     if (proposals.online) setFailedDecision(false);
@@ -178,6 +194,25 @@ export function RecordProposals({
   };
   const replace = (view: AgentProposalView) =>
     setViews((was) => was.map((v) => (v.id === view.id ? view : v)));
+
+  const say = (text: string) => {
+    if (toast) toast({ text });
+    else if (here.current) setMissed(text);
+    else onMessage?.(text);
+  };
+  /** An answer whose block has left the screen: the block can't show it. */
+  const cameLate = (
+    view: AgentProposalView,
+    answer: ProposalsAnswer<AgentProposalDecision>,
+  ) => {
+    if (answer.kind === "ok") return false;
+    if (here.current && shown.current.some((v) => v.id === view.id))
+      return false;
+    say(lateLine(view, answer));
+    reload();
+    proposals.sync();
+    return true;
+  };
 
   const settle = (
     view: AgentProposalView,
@@ -205,16 +240,16 @@ export function RecordProposals({
                 label: decisionCopy.undo,
                 onPress: () => {
                   toast(null);
-                  void undoNow(view.id);
+                  void undoNow(view);
                 },
               },
             });
-          else {
-            setUndo({ id: view.id, text });
+          else if (here.current) {
+            setUndo({ view, text });
             later(UNDO_MS, () =>
-              setUndo((was) => (was?.id === view.id ? null : was)),
+              setUndo((was) => (was?.view.id === view.id ? null : was)),
             );
-          }
+          } else onMessage?.(text);
         }
         const after = refreshAfterUndo(outcome.view, Date.now());
         later(after ?? 0, () => {
@@ -260,11 +295,13 @@ export function RecordProposals({
     });
   const confirm = async (view: AgentProposalView, pick: ProposalPick) => {
     setBusy(view.id);
+    setMissed(null);
     const answer = await proposals.api.confirm(
       view.id,
       confirmBody(view, pick),
     );
     setBusy(null);
+    if (cameLate(view, answer)) return;
     const outcome = decisionOutcome(answer, timeZone);
     settle(
       view,
@@ -276,24 +313,29 @@ export function RecordProposals({
   };
   const reject = async (view: AgentProposalView, reason: string) => {
     setBusy(view.id);
+    setMissed(null);
     const answer = await proposals.api.reject(view.id, reason);
     setBusy(null);
+    if (cameLate(view, answer)) return;
     settle(
       view,
       decisionOutcome(answer, timeZone),
       decisionCopy.rejected(view.agent.name),
     );
   };
-  const undoNow = async (id: string) => {
+  const undoNow = async (view: AgentProposalView) => {
     setUndo(null);
-    const answer = await proposals.api.undo(id);
+    const answer = await proposals.api.undo(view.id);
     if (answer.kind === "ok") {
       replace(answer.value.proposal);
-      proposals.undone(id);
-    } else reload();
+      proposals.undone(view.id);
+    } else {
+      say(undoLine(view, answer));
+      reload();
+    }
   };
 
-  if (views.length === 0 && !failed) return null;
+  if (views.length === 0 && !failed && !undo && !missed) return null;
   return (
     <View
       style={styles.stack}
@@ -307,10 +349,11 @@ export function RecordProposals({
         <PhoneHoldUndoBar
           text={undo.text}
           undoLabel={decisionCopy.undo}
-          onUndo={() => void undoNow(undo.id)}
+          onUndo={() => void undoNow(undo.view)}
           onDismiss={() => setUndo(null)}
         />
       ) : null}
+      {missed ? <Note tone="neutral" icon="alert" body={missed} /> : null}
       {failed || failedDecision ? (
         <Note
           tone="neutral"
@@ -388,5 +431,5 @@ export function RequestProposals({
 }
 
 const styles = StyleSheet.create({
-  stack: { gap: spacing.md },
+  stack: { gap: spacing.xl },
 });

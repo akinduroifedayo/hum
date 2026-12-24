@@ -27,12 +27,13 @@ import {
   workOrderStatusLabels,
 } from "@hum/session";
 import type { Json } from "@hum/sync";
-import { radius, spacing } from "@hum/tokens";
+import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import { type ReactNode, useEffect, useState } from "react";
-import { AccessibilityInfo, StyleSheet, TextInput, View } from "react-native";
+import { AccessibilityInfo, StyleSheet, View } from "react-native";
 import { CreatePreview } from "../agent-proposals/CreatePreview";
 import {
   proposalsWaiting,
+  REJECT_COUNTER_FROM,
   waitingRequestIds,
 } from "../agent-proposals/model.ts";
 import { ProposalsList } from "../agent-proposals/ProposalsList";
@@ -41,10 +42,18 @@ import {
   proposalOfItem,
 } from "../agent-proposals/phone.ts";
 import { RequestProposals } from "../agent-proposals/WorkOrderProposals";
-import { InfoRow, Section } from "../asset-types/ui";
+import { InfoRow, Section, Tag } from "../asset-types/ui";
 import { timeText } from "../audit/model.ts";
 import { newDeviceId } from "../auth/device-id.ts";
-import { Field, SegmentedField, TextButton } from "../auth/ui";
+import {
+  Field,
+  FieldGroup,
+  Note,
+  PlainField,
+  SearchField,
+  SegmentedField,
+  TextButton,
+} from "../auth/ui";
 import {
   discardOfflineDocumentNote,
   offlineNoteCopy,
@@ -54,18 +63,18 @@ import { RowPill } from "../locations/LocationRow";
 import { MovePicker } from "../locations/MovePicker";
 import type { Tree } from "../locations/view.ts";
 import { reviewedMovementFields } from "../parts/part-issue-review.ts";
-import { buttonLook } from "../primitives.ts";
 import {
   type PhoneRequests,
   RequestSheet,
   RequestsSection,
   requestItemId,
 } from "../requests/RequestsSection";
-import { ActionButton } from "../shell/action-button";
 import { Icon } from "../shell/icons";
-import { largeTextScale, screenMargin, touchTarget } from "../shell/layout.ts";
+import { largeTextScale } from "../shell/layout.ts";
 import { QuietLine } from "../shell/parts";
-import { HumText, Press, RecordTag, useShell } from "../shell/ui";
+import { HumText, LargeTitle, RecordTag, useShell } from "../shell/ui";
+import { ListRow, Notice, Panel, PanelRow } from "../work-orders/blocks";
+import { ChoiceCard, ChoiceRow } from "../work-orders/step-blocks";
 import {
   clashTitle,
   inboxCopy as copy,
@@ -77,6 +86,7 @@ import {
   settledFirstBody,
   settledFirstTitle,
 } from "./copy.ts";
+import { ItemButton } from "./ItemButton";
 import {
   acceptEffectOf,
   acceptsAsNote,
@@ -113,9 +123,10 @@ function NoteReview({
   const [text, setText] = useState(item.note);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   async function resolve(discard: boolean) {
     setBusy(true);
+    setFailed(false);
     try {
       if (discard) await discardOfflineDocumentNote(item.noteId);
       else await replaceRefusedDocumentNote(item.noteId, text, newDeviceId());
@@ -125,36 +136,43 @@ function NoteReview({
       setBusy(false);
     }
   }
+  const label = t("mobile.documents.refusedNote", {
+    version: item.versionNumber,
+  });
   return (
-    <View style={{ padding: spacing.md, gap: spacing.sm }}>
-      <HumText type="meta" color={colors.textSecondary}>
+    <View style={styles.note}>
+      <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
         {item.refusal?.reason}
       </HumText>
-      <Field
-        label={t("mobile.documents.refusedNote", {
-          version: item.versionNumber,
-        })}
-        value={text}
-        onChangeText={setText}
-        maxLength={MAX_DOCUMENT_NOTE}
-        editable={!discardOnly && !busy}
-        multiline
-      />
+      {discardOnly ? (
+        <PlainField label={label} value={text} />
+      ) : (
+        <Field
+          label={label}
+          value={text}
+          onChangeText={setText}
+          maxLength={MAX_DOCUMENT_NOTE}
+          editable={!busy}
+          multiline
+        />
+      )}
       {failed ? (
-        <HumText type="body" color={colors.textPrimary}>
-          {t("mobile.documents.noteStorageFailed")}
-        </HumText>
+        <Note
+          tone="redline"
+          icon="alert"
+          body={t("mobile.documents.noteStorageFailed")}
+        />
       ) : null}
       {!discardOnly ? (
-        <ActionButton
+        <ItemButton
           label={offlineNoteCopy.editRetry}
           disabled={busy || !!documentTextProblem(text, MAX_DOCUMENT_NOTE)}
           onPress={() => void resolve(false)}
         />
       ) : null}
-      <TextButton
+      <ItemButton
         label={offlineNoteCopy.discard}
-        align="stretch"
+        tone="danger"
         disabled={busy}
         onPress={() => void resolve(true)}
       />
@@ -267,7 +285,7 @@ export function InboxTab({
 
   if (requests && requestRow)
     return (
-      <View style={styles.page}>
+      <View style={styles.fill}>
         <RequestSheet
           row={requestRow}
           requests={requests}
@@ -439,7 +457,7 @@ export function InboxTab({
     <PushIn>
       {notice}
       {notes.length > 0 ? (
-        <Section title={copy.notAppliedYours} count={notes.length}>
+        <Section flush title={copy.notAppliedYours} count={notes.length}>
           {notes.map((note) => (
             <NoteReview
               key={note.noteId}
@@ -451,6 +469,7 @@ export function InboxTab({
       ) : null}
       {items.length > 0 ? (
         <Section
+          flush
           title={inbox.discardOnly ? copy.notAppliedYours : copy.section}
           count={
             inbox.needsReview -
@@ -470,7 +489,8 @@ export function InboxTab({
         </Section>
       ) : null}
       {review.length > 0 ? (
-        <LateSection
+        <Section
+          flush
           title={copy.reviewQueue}
           count={review.filter((i) => !i.decision).length}
         >
@@ -493,10 +513,10 @@ export function InboxTab({
               />
             ),
           )}
-        </LateSection>
+        </Section>
       ) : null}
       {inbox.sent.length > 0 ? (
-        <LateSection title={copy.sentForReview} count={inbox.sent.length}>
+        <Section flush title={copy.sentForReview} count={inbox.sent.length}>
           {inbox.sent.map((i) => (
             <LateRow
               key={i.id}
@@ -506,45 +526,9 @@ export function InboxTab({
               onOpen={() => onOpen(i.id)}
             />
           ))}
-        </LateSection>
+        </Section>
       ) : null}
     </PushIn>
-  );
-}
-
-function LateSection({
-  title,
-  count,
-  children,
-}: {
-  title: string;
-  count: number;
-  children: ReactNode;
-}) {
-  const { colors, platform } = useShell();
-  if (platform === "ios")
-    return (
-      <Section title={title} count={count}>
-        {children}
-      </Section>
-    );
-  return (
-    <View style={[styles.lateSection, { borderColor: colors.hairlineStrong }]}>
-      <View style={styles.lateSectionHeader}>
-        <HumText
-          type="body"
-          color={colors.textPrimary}
-          accessibilityRole="header"
-          style={[styles.fill, styles.lateSectionTitle]}
-        >
-          {title}
-        </HumText>
-        <HumText type="meta" mono color={colors.textSecondary}>
-          {count.toLocaleString("en-US")}
-        </HumText>
-      </View>
-      {children}
-    </View>
   );
 }
 
@@ -574,7 +558,7 @@ function LateRow({
   timeZone: string;
   onOpen: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, type } = useShell();
   const { entry } = item;
   const comparison = wasNowOf(entry);
   const first = comparison.length === 1 ? comparison[0]?.field : undefined;
@@ -608,37 +592,34 @@ function LateRow({
   ]
     .filter(Boolean)
     .join(" · ");
+  const code = item.record?.code ?? null;
   return (
-    <Press
+    <ListRow
+      leading={<KindIcon table={entry.table_name} />}
+      title={lateName(item)}
+      titleLines={2}
+      under={
+        hasCode(code, entry.table_name) ? (
+          <RowCode code={code} table={entry.table_name} />
+        ) : null
+      }
+      state={
+        <RowPill
+          pill={{ label: lateLabel(entry), tone: "amber", icon: "warning" }}
+        />
+      }
       label={[item.record?.code, lateName(item), line, meta, lateLabel(entry)]
         .filter(Boolean)
         .join(", ")}
       onPress={onOpen}
-      style={[
-        styles.row,
-        { paddingHorizontal: platform === "ios" ? spacing.lg : screenMargin },
-      ]}
     >
-      <KindTile table={entry.table_name} />
-      <View style={styles.rowText}>
-        <RowCode code={item.record?.code ?? null} table={entry.table_name} />
-        <HumText type="body-large" color={colors.textPrimary}>
-          {lateName(item)}
-        </HumText>
-        <HumText type="meta" color={colors.textSecondary}>
-          {line}
-        </HumText>
-        <HumText type="meta" color={colors.textMuted}>
-          {meta}
-        </HumText>
-        <RowPill
-          pill={{ label: lateLabel(entry), tone: "amber", icon: "warning" }}
-        />
-      </View>
-      {platform === "ios" ? (
-        <Icon name="chevron-right" size={14} color={colors.textMuted} />
-      ) : null}
-    </Press>
+      <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+        {line}
+      </HumText>
+      <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+        {meta}
+      </HumText>
+    </ListRow>
   );
 }
 
@@ -654,22 +635,19 @@ function DecidedRow({
   now: number;
   actions: InboxActions;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, type } = useShell();
   return (
-    <View
-      style={[
-        styles.decided,
-        { paddingHorizontal: platform === "ios" ? spacing.lg : screenMargin },
-      ]}
-    >
+    <View style={styles.decided}>
       <View style={styles.recordName}>
         {item.record?.code ? (
           <RowCode code={item.record.code} table={item.record.table ?? null} />
         ) : null}
         <HumText
-          type="meta"
-          color={colors.textSecondary}
-          lines={{ normal: 1, large: "wrap" }}
+          type="body-large"
+          text={type.rowTitle}
+          color={colors.textPrimary}
+          lines={{ normal: 2, large: "wrap" }}
+          style={styles.shrink}
         >
           {lateName(item)}
         </HumText>
@@ -695,7 +673,6 @@ function DecisionBar({
   now: number;
   actions: InboxActions;
 }) {
-  const { colors } = useShell();
   const effect = decisionEffect(item, decision);
   const line =
     effect.kind === "reject"
@@ -708,26 +685,101 @@ function DecisionBar({
       ? copy.decisionSends
       : decision.state === "uploading"
         ? copy.decisionSending
-        : null;
+        : undefined;
   return (
-    <View style={[styles.chosen, { backgroundColor: colors.surfaceSubtle }]}>
-      <View style={styles.fill}>
-        <HumText type="body" color={colors.textPrimary}>
+    <KeptLine
+      line={line}
+      state={state}
+      onUndo={
+        mayUndo(decision, now) && decision.state !== "uploading"
+          ? () => actions.undoDecision(decision)
+          : undefined
+      }
+    />
+  );
+}
+
+/** What was chosen or decided, how far it got, and its `Undo` while there is time. */
+function KeptLine({
+  line,
+  state,
+  onUndo,
+}: {
+  line: string;
+  state?: string;
+  onUndo?: () => void;
+}) {
+  const { colors, fontScale, type } = useShell();
+  const stacked = fontScale >= largeTextScale;
+  return (
+    <View style={[styles.kept, stacked && styles.stacked]}>
+      <View style={stacked ? undefined : styles.fill}>
+        <HumText type="body-large" text={type.fact} color={colors.textPrimary}>
           {line}
         </HumText>
         {state ? (
-          <HumText type="meta" color={colors.textSecondary}>
+          <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
             {state}
           </HumText>
         ) : null}
       </View>
-      {mayUndo(decision, now) && decision.state !== "uploading" ? (
+      {onUndo ? (
         <TextButton
-          align="stretch"
+          align={stacked ? "start" : "row"}
           label={copy.undo}
-          onPress={() => actions.undoDecision(decision)}
+          onPress={onUndo}
         />
       ) : null}
+    </View>
+  );
+}
+
+/** One line of help over the button it explains. */
+function Choose({ help, children }: { help: string; children: ReactNode }) {
+  const { colors, type } = useShell();
+  return (
+    <View style={styles.choose}>
+      <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+        {help}
+      </HumText>
+      {children}
+    </View>
+  );
+}
+
+/** A label and its value in the columns that `Was` and `Now` share. */
+function Aligned({
+  label,
+  value,
+  mono,
+  quiet = false,
+}: {
+  label: string;
+  value: string;
+  mono: boolean;
+  quiet?: boolean;
+}) {
+  const { colors, fontScale, type } = useShell();
+  const stacked = fontScale >= largeTextScale;
+  return (
+    <View style={[styles.aligned, stacked && styles.stacked]}>
+      <HumText
+        type="body"
+        text={type.rowMeta}
+        color={colors.textSecondary}
+        style={stacked ? undefined : styles.alignedLabel}
+      >
+        {label}
+      </HumText>
+      <HumText
+        type="body-large"
+        text={type.fact}
+        mono={mono}
+        color={quiet ? colors.textSecondary : colors.textPrimary}
+        style={stacked ? undefined : styles.fill}
+      >
+        {value}
+      </HumText>
     </View>
   );
 }
@@ -749,7 +801,7 @@ function LateSheet({
   actions: InboxActions;
   onDone: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, platform, type } = useShell();
   const { entry, decision } = item;
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
@@ -782,9 +834,11 @@ function LateSheet({
       : problem === "too_long"
         ? copy.rejectTooLong
         : null;
+  // Android reads the field's own live region; iOS has none, so it is told.
   useEffect(() => {
-    if (rejecting && error) AccessibilityInfo.announceForAccessibility(error);
-  }, [error, rejecting]);
+    if (platform === "ios" && rejecting && error)
+      AccessibilityInfo.announceForAccessibility(error);
+  }, [error, platform, rejecting]);
   const decider = entry.resolved_name ?? "";
   const outcome =
     entry.pending || entry.status === "open" ? null : entry.resolution;
@@ -819,64 +873,66 @@ function LateSheet({
   const rejectHelp = stock
     ? partText("session.part-issue.stockSettlementHelp")
     : copy.rejectHelp(name, noun(entry.table_name));
+  const title =
+    entry.late_reason === "retired"
+      ? isMovement || WORK_ORDER_ENTRY_TABLES.includes(entry.table_name)
+        ? copy.lateTitleAssetRetired
+        : copy.lateTitleRetired(noun(entry.table_name))
+      : entry.late_reason === "closed"
+        ? copy.lateTitleLocked("closed")
+        : entry.late_reason === "cancelled"
+          ? copy.lateTitleLocked("cancelled")
+          : entry.late_reason === "completed"
+            ? copy.lateTitleCompleted(name)
+            : entry.late_reason === "signed_off"
+              ? copy.resultAfterSignOff
+              : entry.late_reason === "count_replayed"
+                ? copy.countReplayed
+                : entry.late_reason === "count_timing"
+                  ? copy.countTiming
+                  : entry.late_reason === "count_discrepancy"
+                    ? copy.countDiscrepancy
+                    : copy.lateTitleAccess(name);
+  const reasonLength = [...reason.trim()].length;
+  const search = assetQuery.trim().toLowerCase();
+  const assets =
+    actions.partRechargeAssets?.filter(
+      (asset) =>
+        asset.id === selectedAsset?.id ||
+        asset.name.toLowerCase().includes(search),
+    ) ?? [];
   return (
     <View style={styles.sheet}>
       {!reviewer && outcome ? (
-        <View
-          style={[
-            styles.card,
-            {
-              borderColor: colors.hairline,
-              backgroundColor: colors.surfaceSubtle,
-            },
-          ]}
-        >
-          <View style={styles.lateOutcomeHeading}>
-            <RowPill
-              pill={{ label: result.label, tone: "slate", icon: result.icon }}
-            />
-            <HumText type="meta" color={colors.textSecondary}>
-              {[decider, at(entry.resolved_at)].filter(Boolean).join(" · ")}
-            </HumText>
-          </View>
+        <Panel kind="lead" style={styles.outcome}>
+          <RowPill
+            pill={{ label: result.label, tone: "slate", icon: result.icon }}
+          />
+          <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+            {[decider, at(entry.resolved_at)].filter(Boolean).join(" · ")}
+          </HumText>
           {outcome === "rejected" && entry.reject_reason ? (
-            <HumText type="body" color={colors.textPrimary}>
+            <HumText
+              type="body-large"
+              text={type.fact}
+              color={colors.textPrimary}
+            >
               {copy.quotedReason(entry.reject_reason)}
             </HumText>
           ) : null}
-        </View>
+        </Panel>
       ) : null}
       <RecordLine record={item.record} actions={actions} />
       <View style={styles.heading}>
         <RowPill
           pill={{ label: lateLabel(entry), tone: "amber", icon: "warning" }}
         />
+        <LargeTitle kind="record" text={title} />
         <HumText
-          type="title-section"
-          color={colors.textPrimary}
-          accessibilityRole="header"
+          type="body-large"
+          text={type.fact}
+          color={colors.textSecondary}
         >
-          {entry.late_reason === "retired"
-            ? isMovement || WORK_ORDER_ENTRY_TABLES.includes(entry.table_name)
-              ? copy.lateTitleAssetRetired
-              : copy.lateTitleRetired(noun(entry.table_name))
-            : entry.late_reason === "closed"
-              ? copy.lateTitleLocked("closed")
-              : entry.late_reason === "cancelled"
-                ? copy.lateTitleLocked("cancelled")
-                : entry.late_reason === "completed"
-                  ? copy.lateTitleCompleted(name)
-                  : entry.late_reason === "signed_off"
-                    ? copy.resultAfterSignOff
-                    : entry.late_reason === "count_replayed"
-                      ? copy.countReplayed
-                      : entry.late_reason === "count_timing"
-                        ? copy.countTiming
-                        : entry.late_reason === "count_discrepancy"
-                          ? copy.countDiscrepancy
-                          : copy.lateTitleAccess(name)}
-        </HumText>
-        <HumText type="body" color={colors.textSecondary}>
           {picked
             ? copy.lateChoiceBody(
                 name,
@@ -899,68 +955,84 @@ function LateSheet({
                 )}
         </HumText>
       </View>
-      <View
-        style={[
-          styles.card,
-          { backgroundColor: colors.surface, borderColor: colors.hairline },
-        ]}
-      >
-        {stock ? (
-          <>
-            <InfoRow
-              label={partText("session.part-issue.stockRecorded")}
-              value={[stock.part, stock.movement, stock.quantity]
-                .filter(Boolean)
-                .join(" · ")}
-            />
-            {isWorkOrderStatus(item.now.state) ? (
-              <HumText type="meta" color={colors.textSecondary}>
+      {stock ? (
+        <Panel>
+          <InfoRow
+            plain
+            label={partText("session.part-issue.stockRecorded")}
+            detail={[stock.part, stock.movement, stock.quantity]
+              .filter(Boolean)
+              .join(" · ")}
+          />
+          {isWorkOrderStatus(item.now.state) ? (
+            <PanelRow>
+              <HumText
+                type="body"
+                text={type.rowMeta}
+                color={colors.textSecondary}
+              >
                 {workOrderStatusLabels[item.now.state]}
               </HumText>
-            ) : null}
-            {item.now.assetRetired && entry.late_reason !== "retired" ? (
-              <HumText type="meta" color={colors.textSecondary}>
+            </PanelRow>
+          ) : null}
+          {item.now.assetRetired && entry.late_reason !== "retired" ? (
+            <PanelRow>
+              <HumText
+                type="body"
+                text={type.rowMeta}
+                color={colors.textSecondary}
+              >
                 {copy.lateTitleAssetRetired}
               </HumText>
-            ) : null}
-            {stock.charge !== null ? (
-              <InfoRow label={stock.chargeLabel} value={stock.charge} />
-            ) : null}
-          </>
-        ) : null}
-        {rows.map((row) => {
-          const was =
-            showCurrent && field && current ? current[field] : row.was;
-          const mono =
-            /serial|code/i.test(row.field) ||
-            typeof was === "number" ||
-            typeof row.now === "number";
-          return (
-            <View key={row.field} style={styles.lateComparison}>
-              <HumText type="meta" color={colors.textSecondary}>
-                {row.field}
-              </HumText>
-              {!showCurrent && (was === null || was === "") ? null : (
-                <>
-                  <HumText type="meta" color={colors.textMuted}>
-                    {showCurrent ? copy.currentLabel : copy.wasLabel}
-                  </HumText>
-                  <HumText type="body" mono={mono} color={colors.textSecondary}>
-                    {was === undefined ? copy.newRecord : show(was)}
-                  </HumText>
-                </>
-              )}
-              <HumText type="meta" color={colors.textMuted}>
-                {entry.op === "choice" ? copy.pickedLabel(name) : copy.nowLabel}
-              </HumText>
-              <HumText type="body" mono={mono} color={colors.textPrimary}>
-                {show(row.now)}
-              </HumText>
-            </View>
-          );
-        })}
-      </View>
+            </PanelRow>
+          ) : null}
+          {stock.charge !== null ? (
+            <InfoRow plain label={stock.chargeLabel} detail={stock.charge} />
+          ) : null}
+        </Panel>
+      ) : null}
+      {rows.length > 0 ? (
+        <Panel>
+          {rows.map((row) => {
+            const was =
+              showCurrent && field && current ? current[field] : row.was;
+            const mono =
+              /serial|code/i.test(row.field) ||
+              typeof was === "number" ||
+              typeof row.now === "number";
+            return (
+              <PanelRow key={row.field} style={styles.compared}>
+                <HumText
+                  type="body-large"
+                  text={type.rowTitle}
+                  color={colors.textPrimary}
+                >
+                  {row.field}
+                </HumText>
+                {!showCurrent && (was === null || was === "") ? null : (
+                  <Aligned
+                    label={showCurrent ? copy.currentLabel : copy.wasLabel}
+                    value={was === undefined ? copy.newRecord : show(was)}
+                    mono={mono}
+                    quiet
+                  />
+                )}
+                <Aligned
+                  label={
+                    entry.op === "choice"
+                      ? copy.pickedLabel(name)
+                      : copy.nowLabel
+                  }
+                  value={show(row.now)}
+                  mono={mono}
+                />
+              </PanelRow>
+            );
+          })}
+        </Panel>
+      ) : null}
       <Section
+        flush
         title={
           isApprovalHold(entry) ? copy.whyApprovalIsNeeded : copy.whyItsLate
         }
@@ -973,6 +1045,7 @@ function LateSheet({
         }
       >
         <InfoRow
+          plain
           label={
             picked
               ? entry.client_made_offline
@@ -985,6 +1058,7 @@ function LateSheet({
           value={at(made)}
         />
         <InfoRow
+          plain
           label={
             {
               retired: copy.retiredAt,
@@ -1001,111 +1075,94 @@ function LateSheet({
           value={at(entry.late_at)}
         />
         <InfoRow
+          plain
           label={picked ? copy.choiceReceived : copy.receivedByHum}
           value={at(entry.client_received_at)}
         />
       </Section>
       {!reviewer || (entry.status !== "open" && !decision) ? (
         outcome === null ? (
-          <View
-            style={[styles.chosen, { backgroundColor: colors.surfaceSubtle }]}
-          >
-            <HumText type="body" color={colors.textPrimary} style={styles.fill}>
-              {copy.waitingForReview}
-            </HumText>
-          </View>
+          <Notice color={colors.textPrimary} title={copy.waitingForReview} />
         ) : null
       ) : decision ? (
-        <DecisionBar
-          item={item}
-          decision={decision}
-          now={now}
-          actions={actions}
-        />
+        <Panel>
+          <PanelRow>
+            <DecisionBar
+              item={item}
+              decision={decision}
+              now={now}
+              actions={actions}
+            />
+          </PanelRow>
+        </Panel>
       ) : rejecting ? (
-        <View style={styles.correct}>
-          <HumText type="meta" color={colors.textSecondary}>
-            {reasonLabel}
-          </HumText>
-          <CorrectedField
-            accessibilityLabel={spokenText(reasonLabel)}
+        <View style={styles.form}>
+          <Field
+            label={reasonLabel}
+            multiline
             value={reason}
-            onChange={(t) => setReason(t)}
-            problem={error}
-            date={false}
+            onChangeText={setReason}
+            error={error ?? undefined}
+            help={
+              reasonLength >= REJECT_COUNTER_FROM
+                ? copy.reasonCount(reasonLength, MAX_REJECT_REASON_LENGTH)
+                : undefined
+            }
           />
-          <HumText type="meta" mono color={colors.textMuted}>
-            {copy.reasonCount(
-              [...reason.trim()].length,
-              MAX_REJECT_REASON_LENGTH,
-            )}
-          </HumText>
-          {isMovement && (
-            <View style={styles.correct}>
-              <SegmentedField
-                label={
-                  stock?.targetLabel ??
-                  partText("session.part-issue.rechargeTarget")
-                }
-                choices={[
-                  {
-                    value: "centre",
-                    label: partText("session.part-issue.centre"),
-                  },
-                  {
-                    value: "asset",
-                    label: partText("session.part-issue.asset"),
-                  },
-                ]}
-                value={charge}
-                onChange={(next) => {
-                  setCharge(next);
-                  setTarget("");
-                }}
+          {isMovement ? (
+            <SegmentedField
+              label={
+                stock?.targetLabel ??
+                partText("session.part-issue.rechargeTarget")
+              }
+              choices={[
+                {
+                  value: "centre",
+                  label: partText("session.part-issue.centre"),
+                },
+                {
+                  value: "asset",
+                  label: partText("session.part-issue.asset"),
+                },
+              ]}
+              value={charge}
+              onChange={(next) => {
+                setCharge(next);
+                setTarget("");
+              }}
+            />
+          ) : null}
+          {isMovement && charge === "centre" ? (
+            <Field
+              label={partText("session.part-issue.centre")}
+              value={target}
+              onChangeText={setTarget}
+              autoCorrect={false}
+            />
+          ) : isMovement && charge === "asset" ? (
+            <>
+              <SearchField
+                label={partText("session.part-issue.asset")}
+                value={assetQuery}
+                onChangeText={setAssetQuery}
               />
-              {charge === "centre" ? (
-                <CorrectedField
-                  accessibilityLabel={spokenText(
-                    partText("session.part-issue.centre"),
-                  )}
-                  value={target}
-                  onChange={setTarget}
-                  date={false}
-                  problem={null}
-                />
-              ) : charge === "asset" ? (
-                <>
-                  <CorrectedField
-                    accessibilityLabel={spokenText(
-                      partText("session.part-issue.asset"),
-                    )}
-                    value={assetQuery}
-                    onChange={setAssetQuery}
-                    date={false}
-                    problem={null}
-                  />
-                  {actions.partRechargeAssets
-                    ?.filter(
-                      ({ id, name }) =>
-                        id === selectedAsset?.id ||
-                        name
-                          .toLowerCase()
-                          .includes(assetQuery.trim().toLowerCase()),
-                    )
-                    .map(({ id, name }) => (
-                      <ActionButton
-                        key={id}
-                        label={name}
-                        tone={target === id ? "primary" : "secondary"}
-                        onPress={() => setTarget(id)}
-                      />
-                    ))}
-                </>
+              {assets.length > 0 ? (
+                <ChoiceCard label={partText("session.part-issue.asset")}>
+                  {assets.map(({ id, name }) => (
+                    <ChoiceRow
+                      key={id}
+                      label={name}
+                      chosen={target === id}
+                      onPress={() => setTarget(id)}
+                    />
+                  ))}
+                </ChoiceCard>
               ) : null}
-            </View>
-          )}
-          <ActionButton
+            </>
+          ) : null}
+          <ItemButton
             label={copy.rejectEntry}
+            tone="danger"
             disabled={isMovement && (!!problem || !recharge)}
             onPress={() => {
               setTried(true);
@@ -1127,9 +1184,9 @@ function LateSheet({
         </View>
       ) : (
         <>
-          <View style={styles.choiceCard}>
-            <HumText type="meta" color={colors.textSecondary}>
-              {note
+          <Choose
+            help={
+              note
                 ? [
                     item.now.state === "retired"
                       ? copy.staysRetired(lateName(item))
@@ -1143,9 +1200,11 @@ function LateSheet({
                   ? copy.acceptChoiceHelp(name, picked.field, show(picked.now))
                   : isMovement
                     ? partText("session.part-issue.acceptStockHelp")
-                    : copy.acceptHelp(name)}
-            </HumText>
-            <ActionButton
+                    : copy.acceptHelp(name)
+            }
+          >
+            <ItemButton
+              tone="primary"
               label={
                 {
                   keep_as_note: copy.keepAsNote,
@@ -1160,21 +1219,21 @@ function LateSheet({
                 onDone();
               }}
             />
-          </View>
-          <View style={styles.choiceCard}>
-            <HumText type="meta" color={colors.textSecondary}>
-              {[picked ? copy.rejectChoiceEffect : unchanged, rejectHelp]
-                .filter(Boolean)
-                .join(" ")}
-            </HumText>
-            <SecondaryButton
+          </Choose>
+          <Choose
+            help={[picked ? copy.rejectChoiceEffect : unchanged, rejectHelp]
+              .filter(Boolean)
+              .join(" ")}
+          >
+            <ItemButton
               label={copy.rejectWithReason}
+              tone="danger"
               onPress={() => {
                 setTried(false);
                 setRejecting(true);
               }}
             />
-          </View>
+          </Choose>
         </>
       )}
       <Footer
@@ -1250,103 +1309,77 @@ function InboxRow({
   timeZone: string;
   onOpen: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, type } = useShell();
   const record = item.record;
-  const pill =
+  const chosen =
     item.kind === "clash" && item.choice
-      ? {
-          label: copy.chosenWaiting.split(" · ")[0] ?? "",
-          tone: "amber" as const,
-          reason: null,
-        }
+      ? (copy.chosenWaiting.split(" · ")[0] ?? "")
       : null;
   const status =
-    pill?.label ?? (item.kind === "settled_first" ? null : copy.needsReview);
+    chosen ?? (item.kind === "settled_first" ? null : copy.needsReview);
   const title =
     record?.name ||
     (item.kind === "not_applied" ? notAppliedTitle(item.refusal) : "");
+  const code = record?.code ?? null;
+  const table =
+    record?.table ??
+    (item.kind === "not_applied" ? item.refusal.change.table : null);
   return (
-    <Press
+    <ListRow
+      leading={<KindIcon table={record?.table ?? null} />}
+      title={title}
+      titleLines={2}
+      under={
+        hasCode(code, table) ? <RowCode code={code} table={table} /> : null
+      }
+      state={
+        status ? (
+          <RowPill
+            pill={
+              chosen
+                ? { label: status, tone: "amber" }
+                : { label: status, tone: "redline" }
+            }
+          />
+        ) : null
+      }
       label={[record?.code, title, rowLine(item, timeZone, now), status]
         .filter(Boolean)
         .join(", ")}
       onPress={onOpen}
-      style={[
-        styles.row,
-        { paddingHorizontal: platform === "ios" ? spacing.lg : screenMargin },
-      ]}
     >
-      <KindTile table={record?.table ?? null} />
-      <View style={styles.rowText}>
-        <RowCode
-          code={record?.code ?? null}
-          table={
-            record?.table ??
-            (item.kind === "not_applied" ? item.refusal.change.table : null)
-          }
-        />
-        <HumText
-          type="body-large"
-          color={colors.textPrimary}
-          lines={{ normal: 2, large: "wrap" }}
-        >
-          {title}
-        </HumText>
-        <HumText
-          type="meta"
-          color={colors.textSecondary}
-          lines={{ normal: 3, large: "wrap" }}
-        >
-          {rowLine(item, timeZone, now)}
-        </HumText>
-      </View>
-      {pill ? (
-        <RowPill pill={pill} />
-      ) : (
-        <View
-          style={[
-            styles.dot,
-            {
-              backgroundColor:
-                item.kind === "settled_first"
-                  ? colors.textMuted
-                  : colors.redline,
-            },
-          ]}
-        />
-      )}
-      {platform === "ios" ? (
-        <Icon name="chevron-right" size={18} color={colors.textMuted} />
-      ) : null}
-    </Press>
+      <HumText
+        type="body"
+        text={type.rowMeta}
+        color={colors.textSecondary}
+        lines={{ normal: 3, large: "wrap" }}
+      >
+        {rowLine(item, timeZone, now)}
+      </HumText>
+    </ListRow>
   );
 }
 
-function KindTile({ table }: { table: string | null }) {
+function KindIcon({ table }: { table: string | null }) {
   const { colors } = useShell();
   return (
-    <View
-      style={[
-        styles.tile,
-        {
-          backgroundColor: colors.surfaceElevated,
-          borderColor: colors.hairline,
-        },
-      ]}
-    >
-      <Icon
-        name={
-          table === "document_note"
-            ? "document-file"
-            : table === "location"
-              ? "pin"
-              : "assets-tile"
-        }
-        size={20}
-        color={colors.textSecondary}
-      />
-    </View>
+    <Icon
+      name={
+        table === "document_note"
+          ? "document-file"
+          : table === "location"
+            ? "pin"
+            : "assets-tile"
+      }
+      size={iconSize.prominent}
+      color={colors.textSecondary}
+    />
   );
+}
+
+/** Whether `RowCode` has something to say: a code, or that a coded thing has none yet. */
+function hasCode(code: string | null, table: string | null): boolean {
+  return Boolean(code) || table === "asset" || table === "location";
 }
 
 function RowCode({
@@ -1356,8 +1389,8 @@ function RowCode({
   code: string | null;
   table: string | null;
 }) {
-  const { colors } = useShell();
-  if (!code && table !== "asset" && table !== "location") return null;
+  const { colors, type } = useShell();
+  if (!hasCode(code, table)) return null;
   // A work order or asset code is the tag chip (as on web, recordCodeClass);
   // any other code stays plain mono.
   if (code && (table === "work_order" || table === "asset")) {
@@ -1365,9 +1398,10 @@ function RowCode({
   }
   return (
     <HumText
-      type="meta"
+      type="body"
+      text={type.rowMeta}
       mono={Boolean(code)}
-      color={code ? colors.textSecondary : colors.textMuted}
+      color={colors.textSecondary}
       lines={{ normal: 1, large: 1 }}
     >
       {code || copy.noCode}
@@ -1386,7 +1420,7 @@ function Heading({
   body?: string;
   neutral?: boolean;
 }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   return (
     <View style={styles.heading}>
       <RowPill
@@ -1396,15 +1430,13 @@ function Heading({
           icon: neutral ? "history" : "alert",
         }}
       />
-      <HumText
-        type="title-section"
-        color={colors.textPrimary}
-        accessibilityRole="header"
-      >
-        {title}
-      </HumText>
+      <LargeTitle kind="record" text={title} />
       {body ? (
-        <HumText type="body" color={colors.textSecondary}>
+        <HumText
+          type="body-large"
+          text={type.fact}
+          color={colors.textSecondary}
+        >
           {body}
         </HumText>
       ) : null}
@@ -1412,37 +1444,7 @@ function Heading({
   );
 }
 
-function SecondaryButton({
-  label,
-  onPress,
-}: {
-  label: string;
-  onPress: () => void;
-}) {
-  const { colors, scheme, platform, motion } = useShell();
-  const look = buttonLook(colors, scheme, "secondary", "default", motion);
-  return (
-    <Press
-      label={label}
-      onPress={onPress}
-      style={[
-        styles.secondary,
-        {
-          backgroundColor: look.backgroundColor,
-          borderColor: look.borderColor,
-          borderWidth: look.borderWidth,
-          borderRadius: platform === "ios" ? radius.lg : radius.pill,
-          minHeight: platform === "ios" ? 50 : touchTarget.android.size,
-        },
-      ]}
-    >
-      <HumText type="body-large" color={look.color} style={styles.strong}>
-        {label}
-      </HumText>
-    </Press>
-  );
-}
-
+/** One side of a clash. Both sides are drawn alike: neither is marked or preferred. */
 function ValueCard({
   comparedWith,
   label,
@@ -1460,137 +1462,71 @@ function ValueCard({
   value: string;
   meta: string[];
   was?: string;
-  children?: React.ReactNode;
+  /** The button that keeps this side. */
+  children?: ReactNode;
 }) {
-  const { colors } = useShell();
+  const { colors, fontScale, type } = useShell();
+  // DESIGN.md "Inbox and requests to decide": the value a side holds is 22/28 600.
+  const valueText = { ...type.rowTitle, fontSize: 22, lineHeight: 28 };
   const mono = auditMonoValue(field, value);
   const difference =
     mono && comparedWith ? codeDifference(value, comparedWith) : null;
+  const stacked = fontScale >= largeTextScale;
   return (
-    <View
-      style={[
-        styles.card,
-        { backgroundColor: colors.surface, borderColor: colors.hairlineStrong },
-      ]}
-    >
-      <View style={styles.cardHead}>
-        <HumText
-          type="body"
-          color={colors.textPrimary}
-          style={[styles.fill, styles.strong]}
-        >
-          {label}
-        </HumText>
-        <View style={[styles.cardTag, { borderColor: colors.hairlineStrong }]}>
+    <Panel kind="lead">
+      <View style={styles.value}>
+        <View style={[styles.valueHead, stacked && styles.stacked]}>
           <HumText
-            type="meta"
-            mono
+            type="body-large"
+            text={type.rowTitle}
             color={colors.textPrimary}
-            lines={{ normal: 1, large: 1 }}
+            style={stacked ? undefined : styles.fill}
           >
-            {tag}
+            {label}
           </HumText>
+          <Tag label={tag} />
         </View>
-      </View>
-      <HumText
-        type="title-section"
-        mono={mono}
-        color={colors.textPrimary}
-        style={mono ? styles.monoValue : null}
-        accessibilityLabel={spokenText(difference ? value : undefined)}
-      >
-        {difference ? (
-          <>
-            {difference.before}
-            <HumText
-              type="title-section"
-              mono
-              color={colors.textPrimary}
-              style={[
-                styles.monoValue,
-                {
+        <HumText
+          type="body-large"
+          text={valueText}
+          mono={mono}
+          color={colors.textPrimary}
+          accessibilityLabel={spokenText(difference ? value : undefined)}
+        >
+          {difference ? (
+            <>
+              {difference.before}
+              <HumText
+                type="body-large"
+                text={valueText}
+                mono
+                color={colors.textPrimary}
+                style={{
                   backgroundColor: colors.focusBg,
                   textDecorationLine: "underline",
-                },
-              ]}
-            >
-              {difference.changed}
-            </HumText>
-            {difference.after}
-          </>
-        ) : (
-          value
-        )}
-      </HumText>
-      {meta.map((line) => (
-        <HumText key={line} type="meta" color={colors.textMuted}>
-          {line}
+                }}
+              >
+                {difference.changed}
+              </HumText>
+              {difference.after}
+            </>
+          ) : (
+            value
+          )}
         </HumText>
-      ))}
-      {was ? (
-        <View style={[styles.was, { borderTopColor: colors.hairline }]}>
-          <HumText type="meta" color={colors.textSecondary}>
-            {was}
+        {[...meta, ...(was ? [was] : [])].map((line) => (
+          <HumText
+            key={line}
+            type="body"
+            text={type.rowMeta}
+            color={colors.textSecondary}
+          >
+            {line}
           </HumText>
-        </View>
-      ) : null}
+        ))}
+      </View>
       {children}
-    </View>
-  );
-}
-
-function CorrectedField({
-  accessibilityLabel,
-  value,
-  onChange,
-  problem,
-  date,
-  numeric,
-}: {
-  accessibilityLabel?: string;
-  value: string;
-  onChange: (text: string) => void;
-  problem: string | null;
-  date: boolean;
-  numeric?: boolean;
-}) {
-  const { colors, platform } = useShell();
-  return (
-    <View style={styles.field}>
-      <TextInput
-        accessibilityLabel={spokenText(accessibilityLabel)}
-        value={value}
-        onChangeText={onChange}
-        placeholder={
-          date
-            ? t("mobile.inbox.InboxTab.CorrectedField.placeholder")
-            : undefined
-        }
-        placeholderTextColor={colors.textMuted}
-        autoCorrect={false}
-        keyboardType={
-          numeric
-            ? platform === "ios"
-              ? "numbers-and-punctuation"
-              : "numeric"
-            : undefined
-        }
-        style={[
-          styles.input,
-          {
-            borderColor: problem ? colors.redline : colors.hairlineStrong,
-            backgroundColor: colors.surface,
-            color: colors.textPrimary,
-            minHeight: touchTarget[platform].size,
-          },
-        ]}
-      />
-      {problem ? (
-        <HumText type="meta" color={colors.redlineText}>
-          {problem}
-        </HumText>
-      ) : null}
-    </View>
+    </Panel>
   );
 }
 
@@ -1613,7 +1549,7 @@ function ClashSheet({
   show: (value: unknown) => string;
   actions: InboxActions;
 }) {
-  const { colors } = useShell();
+  const { colors, platform, type } = useShell();
   const c = item.conflict;
   const at = (iso: string) => timeText(iso, new Date(now), timeZone);
   const made = madeAt(c.client_made_at, c.client_received_at);
@@ -1685,7 +1621,14 @@ function ClashSheet({
                 show: show(c.base_value),
               })
         }
-      />
+      >
+        {item.choice ? null : (
+          <ItemButton
+            label={copy.keepDevice}
+            onPress={() => actions.settle(item, "device")}
+          />
+        )}
+      </ValueCard>
       <ValueCard
         label={copy.alreadyInHum}
         tag={copy.server}
@@ -1694,7 +1637,14 @@ function ClashSheet({
         comparedWith={show(c.client_value)}
         meta={last ? [`${last.name ?? ""} · ${at(last.at)}`] : []}
         was={serverWas}
-      />
+      >
+        {item.choice ? null : (
+          <ItemButton
+            label={copy.keepServer}
+            onPress={() => actions.settle(item, "server")}
+          />
+        )}
+      </ValueCard>
       {item.choice ? (
         <ChosenBar
           choice={item.choice}
@@ -1703,77 +1653,83 @@ function ClashSheet({
           item={item}
           actions={actions}
         />
+      ) : !kind ? null : !correcting ? (
+        <Panel>
+          <PanelRow
+            label={`${copy.neither} ${copy.enterCorrected}`}
+            onPress={() => {
+              setText(typeof item.now.value === "string" ? item.now.value : "");
+              setProblem(null);
+              setCorrecting(true);
+            }}
+          >
+            <View style={styles.fill}>
+              <HumText
+                type="body"
+                text={type.rowMeta}
+                color={colors.textSecondary}
+              >
+                {copy.neither}
+              </HumText>
+              <HumText
+                type="body-large"
+                text={type.rowTitle}
+                color={colors.link}
+              >
+                {copy.enterCorrected}
+              </HumText>
+            </View>
+            {platform === "ios" ? (
+              <Icon
+                name="chevron-right"
+                size={iconSize.compact}
+                color={colors.textMuted}
+              />
+            ) : null}
+          </PanelRow>
+        </Panel>
+      ) : kind === "location" ? (
+        <MovePicker
+          tree={locationTree}
+          site={siteName}
+          moving={c.record_id}
+          onMove={(parent) => {
+            actions.settle(item, "corrected", parent);
+            return { ok: true, id: c.record_id };
+          }}
+          onMessage={() => {}}
+          onCancel={() => setCorrecting(false)}
+          onComplete={() => setCorrecting(false)}
+        />
       ) : (
-        <>
-          <SecondaryButton
-            label={copy.keepDevice}
-            onPress={() => actions.settle(item, "device")}
+        <View style={styles.form}>
+          <Field
+            label={field}
+            value={text}
+            onChangeText={(next) => {
+              setText(next);
+              setProblem(null);
+            }}
+            autoCorrect={false}
+            placeholder={
+              kind === "date"
+                ? t("mobile.inbox.InboxTab.CorrectedField.placeholder")
+                : undefined
+            }
+            error={problem ?? undefined}
+            help={copy.correctedHelp}
           />
-          <SecondaryButton
-            label={copy.keepServer}
-            onPress={() => actions.settle(item, "server")}
+          <ItemButton
+            label={copy.saveCorrected}
+            tone="primary"
+            onPress={save}
           />
-          {kind === "location" ? (
-            correcting ? (
-              <MovePicker
-                tree={locationTree}
-                site={siteName}
-                moving={c.record_id}
-                onMove={(parent) => {
-                  actions.settle(item, "corrected", parent);
-                  return { ok: true, id: c.record_id };
-                }}
-                onMessage={() => {}}
-                onCancel={() => setCorrecting(false)}
-                onComplete={() => setCorrecting(false)}
-              />
-            ) : (
-              <SecondaryButton
-                label={copy.enterCorrected}
-                onPress={() => setCorrecting(true)}
-              />
-            )
-          ) : null}
-          {kind === "text" || kind === "date" ? (
-            correcting ? (
-              <View style={styles.correct}>
-                <CorrectedField
-                  value={text}
-                  onChange={(t) => {
-                    setText(t);
-                    setProblem(null);
-                  }}
-                  problem={problem}
-                  date={kind === "date"}
-                />
-                <HumText type="meta" color={colors.textSecondary}>
-                  {copy.correctedHelp}
-                </HumText>
-                <ActionButton label={copy.saveCorrected} onPress={save} />
-                <TextButton
-                  align="stretch"
-                  label={copy.cancel}
-                  onPress={() => setCorrecting(false)}
-                />
-              </View>
-            ) : (
-              <View style={styles.correct}>
-                <HumText type="body" color={colors.textSecondary}>
-                  {copy.neither}
-                </HumText>
-                <SecondaryButton
-                  label={copy.enterCorrected}
-                  onPress={() => {
-                    setText(
-                      typeof item.now.value === "string" ? item.now.value : "",
-                    );
-                    setCorrecting(true);
-                  }}
-                />
-              </View>
-            )
-          ) : null}
-        </>
+          <TextButton
+            align="stretch"
+            label={copy.cancel}
+            onPress={() => setCorrecting(false)}
+          />
+        </View>
       )}
       <Footer text={copy.clashFooter} />
     </View>
@@ -1793,7 +1749,6 @@ function ChosenBar({
   item: Clash;
   actions: InboxActions;
 }) {
-  const { colors } = useShell();
   const waiting =
     choice.state === "saved_on_device" || choice.state === "queued";
   const kept =
@@ -1802,27 +1757,28 @@ function ChosenBar({
       : choice.keep === "server"
         ? show(item.now.value)
         : show(choice.value);
-  const line = waiting
-    ? copy.chosenWaiting
-    : choice.state === "uploading"
-      ? copy.chosenSending
-      : copy.chosen(
-          kept,
-          choice.keep === "device" ? copy.fromDevice : copy.fromHum,
-        );
   return (
-    <View style={[styles.chosen, { backgroundColor: colors.surfaceSubtle }]}>
-      <HumText type="body" color={colors.textPrimary} style={styles.fill}>
-        {line}
-      </HumText>
-      {mayUndo(choice, now) && choice.state !== "uploading" ? (
-        <TextButton
-          align="stretch"
-          label={copy.undo}
-          onPress={() => actions.undo(choice)}
+    <Panel>
+      <PanelRow>
+        <KeptLine
+          line={
+            waiting
+              ? copy.chosenWaiting
+              : choice.state === "uploading"
+                ? copy.chosenSending
+                : copy.chosen(
+                    kept,
+                    choice.keep === "device" ? copy.fromDevice : copy.fromHum,
+                  )
+          }
+          onUndo={
+            mayUndo(choice, now) && choice.state !== "uploading"
+              ? () => actions.undo(choice)
+              : undefined
+          }
         />
-      ) : null}
-    </View>
+      </PanelRow>
+    </Panel>
   );
 }
 
@@ -1833,20 +1789,25 @@ function RecordLine({
   record: RecordRef | null;
   actions: InboxActions;
 }) {
-  const { colors, fontScale } = useShell();
+  const { colors, fontScale, type } = useShell();
   if (!record) return null;
   const stacked = fontScale >= largeTextScale;
   return (
-    <View style={[styles.recordLine, stacked && styles.recordLineStacked]}>
+    <View style={[styles.recordLine, stacked && styles.stacked]}>
       <View style={[styles.recordName, stacked ? undefined : styles.fill]}>
         {record.code ? <RecordTag code={record.code} /> : null}
-        <HumText type="body" color={colors.textSecondary}>
+        <HumText
+          type="body-large"
+          text={type.fact}
+          color={colors.textSecondary}
+          style={styles.shrink}
+        >
           {record.name}
         </HumText>
       </View>
       {record.table === "request" ? null : (
         <TextButton
-          align="stretch"
+          align={stacked ? "start" : "row"}
           label={copy.openRecord(noun(record.table))}
           onPress={() => actions.openRecord(record)}
         />
@@ -1856,11 +1817,23 @@ function RecordLine({
 }
 
 function Footer({ text }: { text: string }) {
-  const { colors } = useShell();
+  const { colors, fontScale, type } = useShell();
   return (
     <View style={styles.footer}>
-      <Icon name="lock" size={14} color={colors.textMuted} />
-      <HumText type="meta" color={colors.textMuted} style={styles.fill}>
+      <View
+        style={[
+          styles.footerIcon,
+          { height: type.rowMeta.lineHeight * fontScale },
+        ]}
+      >
+        <Icon name="lock" size={iconSize.compact} color={colors.textMuted} />
+      </View>
+      <HumText
+        type="body"
+        text={type.rowMeta}
+        color={colors.textSecondary}
+        style={styles.fill}
+      >
         {text}
       </HumText>
     </View>
@@ -1873,17 +1846,7 @@ const TOLD_MS = 4000;
 /** A short message read out politely, like the web's toast (#304). */
 function ToldNotice({ text }: { text: string }) {
   const { colors } = useShell();
-  return (
-    <View
-      accessibilityLiveRegion="polite"
-      accessibilityRole="alert"
-      style={[styles.told, { backgroundColor: colors.surfaceSubtle }]}
-    >
-      <HumText type="body" color={colors.textPrimary}>
-        {text}
-      </HumText>
-    </View>
-  );
+  return <Notice color={colors.textPrimary} title={text} style={styles.told} />;
 }
 
 function NotAppliedSheet({
@@ -1901,7 +1864,7 @@ function NotAppliedSheet({
   onDone: () => void;
   onDiscarded?: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, platform, type } = useShell();
   const { refusal } = item;
   const { change } = refusal;
   const choices = notAppliedChoices(refusal, !discardOnly);
@@ -1917,7 +1880,10 @@ function NotAppliedSheet({
       ]),
     ),
   );
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<{
+    field: string;
+    text: string;
+  } | null>(null);
   const checklistEntry = change.table === "checklist_result";
   const checklistValue = checklistEntry
     ? checklistValueOf(change.fields)
@@ -1950,7 +1916,7 @@ function NotAppliedSheet({
       const value = checklistEntry
         ? correctedChecklistValue(f, drafts[f] ?? "")
         : correctedValue(change.table, f, drafts[f] ?? "");
-      if (!value) return setProblem(copy.correctedProblem);
+      if (!value) return setProblem({ field: f, text: copy.correctedProblem });
       fields[f] = value.value;
     }
     actions.resend(change.change_id, fields);
@@ -1970,56 +1936,65 @@ function NotAppliedSheet({
         }
       />
       {change.table === "request" ? (
-        <Section title={copy.whatYouEntered}>
-          <InfoRow
-            label={copy.yourDecision}
-            value={decisionText(change.fields)}
-            plain={discardOnly}
-          />
+        <Section flush title={copy.whatYouEntered}>
+          <PanelRow>
+            <PlainField
+              label={copy.yourDecision}
+              value={decisionText(change.fields)}
+            />
+          </PanelRow>
         </Section>
       ) : null}
       {entered.length > 0 ? (
-        <Section title={copy.whatYouEntered}>
+        <Section flush title={copy.whatYouEntered}>
           {entered.map(([field, value]) => (
-            <InfoRow
-              key={field}
-              // Discard-only (#259, #304): plain text, never a button.
-              plain={discardOnly}
-              label={labelOf(field)}
-              value={
-                field === "outcome" && checklistEntry
-                  ? value === "pass"
-                    ? t("mobile.inbox.InboxTab.NotAppliedSheet.value")
-                    : t("mobile.inbox.InboxTab.NotAppliedSheet.value.2")
-                  : show(value)
-              }
-            />
+            <PanelRow key={field}>
+              <PlainField
+                label={labelOf(field)}
+                value={
+                  field === "outcome" && checklistEntry
+                    ? value === "pass"
+                      ? t("mobile.inbox.InboxTab.NotAppliedSheet.value")
+                      : t("mobile.inbox.InboxTab.NotAppliedSheet.value.2")
+                    : show(value)
+                }
+              />
+            </PanelRow>
           ))}
         </Section>
       ) : null}
-      {movementBalance && (
-        <View style={styles.correct}>
-          <HumText type="body" color={colors.textSecondary}>
-            {partText("session.part-issue.balanceChanged")}
-          </HumText>
-          <HumText type="body" color={colors.textPrimary}>
-            {movementBalance.kind === "issue"
-              ? `${partText("session.part-issue.onHand")} · ${movementBalance.onHand}`
-              : `${partText("session.part-issue.returned")} · ${movementBalance.returned} · ${partText("session.part-issue.remaining")} · ${movementBalance.remaining}`}
-          </HumText>
-          <CorrectedField
-            accessibilityLabel={spokenText(
-              partText("session.part-issue.quantity"),
-            )}
+      {movementBalance ? (
+        <View style={styles.form}>
+          <View>
+            <HumText
+              type="body-large"
+              text={type.fact}
+              color={colors.textSecondary}
+            >
+              {partText("session.part-issue.balanceChanged")}
+            </HumText>
+            <HumText
+              type="body-large"
+              text={type.fact}
+              color={colors.textPrimary}
+            >
+              {movementBalance.kind === "issue"
+                ? `${partText("session.part-issue.onHand")} · ${movementBalance.onHand}`
+                : `${partText("session.part-issue.returned")} · ${movementBalance.returned} · ${partText("session.part-issue.remaining")} · ${movementBalance.remaining}`}
+            </HumText>
+          </View>
+          <Field
+            label={partText("session.part-issue.quantity")}
             value={drafts.quantity ?? ""}
-            onChange={(quantity) => {
+            onChangeText={(quantity) => {
               setDrafts((old) => ({ ...old, quantity }));
               setProblem(null);
             }}
-            problem={problem}
-            date={false}
+            autoCorrect={false}
+            error={problem?.text}
           />
-          <ActionButton
+          <ItemButton
+            tone="primary"
             label={copy.resend}
             onPress={() => {
               const fields = reviewedMovementFields(
@@ -2027,13 +2002,14 @@ function NotAppliedSheet({
                 drafts.quantity ?? "",
               );
               if (!fields) {
-                setProblem(
-                  partText(
+                setProblem({
+                  field: "quantity",
+                  text: partText(
                     movementBalance.kind === "return"
                       ? "session.part-issue.returnLimit"
                       : "session.part-issue.invalid",
                   ),
-                );
+                });
                 return;
               }
               actions.resend(change.change_id, fields);
@@ -2041,33 +2017,37 @@ function NotAppliedSheet({
             }}
           />
         </View>
-      )}
+      ) : null}
       {correcting && choices.correct ? (
-        <View style={styles.correct}>
-          {choices.fields.map((f) => (
-            <View key={f} style={styles.field}>
-              <HumText type="meta" color={colors.textSecondary}>
-                {labelOf(f)}
-              </HumText>
-              <CorrectedField
+        <View style={styles.form}>
+          <FieldGroup>
+            {choices.fields.map((f) => (
+              <Field
+                key={f}
+                label={labelOf(f)}
                 value={drafts[f] ?? ""}
-                onChange={(t) => {
-                  setDrafts((d) => ({ ...d, [f]: t }));
+                onChangeText={(text) => {
+                  setDrafts((d) => ({ ...d, [f]: text }));
                   setProblem(null);
                 }}
-                problem={null}
-                accessibilityLabel={spokenText(labelOf(f))}
-                date={correctionFor(change.table, f) === "date"}
-                numeric={checklistEntry && f === "reading"}
+                autoCorrect={false}
+                placeholder={
+                  correctionFor(change.table, f) === "date"
+                    ? t("mobile.inbox.InboxTab.CorrectedField.placeholder")
+                    : undefined
+                }
+                keyboardType={
+                  checklistEntry && f === "reading"
+                    ? platform === "ios"
+                      ? "numbers-and-punctuation"
+                      : "numeric"
+                    : undefined
+                }
+                error={problem?.field === f ? problem.text : undefined}
               />
-            </View>
-          ))}
-          {problem ? (
-            <HumText type="meta" color={colors.redlineText}>
-              {problem}
-            </HumText>
-          ) : null}
-          <ActionButton label={copy.resend} onPress={send} />
+            ))}
+          </FieldGroup>
+          <ItemButton label={copy.resend} tone="primary" onPress={send} />
           <TextButton
             align="stretch"
             label={copy.cancel}
@@ -2077,7 +2057,8 @@ function NotAppliedSheet({
       ) : (
         <>
           {readingUnavailable ? (
-            <ActionButton
+            <ItemButton
+              tone="primary"
               label={t("mobile.inbox.InboxTab.NotAppliedSheet.label")}
               onPress={() => {
                 actions.resend(change.change_id, {});
@@ -2085,29 +2066,25 @@ function NotAppliedSheet({
               }}
             />
           ) : choices.correct && !movementBalance ? (
-            <View style={styles.choiceCard}>
-              <HumText type="meta" color={colors.textSecondary}>
-                {copy.correctHelp}
-              </HumText>
-              <ActionButton
+            <Choose help={copy.correctHelp}>
+              <ItemButton
+                tone="primary"
                 label={copy.correctAndResend}
                 onPress={() => setCorrecting(true)}
               />
-            </View>
+            </Choose>
           ) : null}
-          <View style={styles.choiceCard}>
-            <HumText type="meta" color={colors.textSecondary}>
-              {copy.discardHelp}
-            </HumText>
-            <SecondaryButton
+          <Choose help={copy.discardHelp}>
+            <ItemButton
               label={copy.discard}
+              tone="danger"
               onPress={() => {
                 actions.discard(change.change_id);
                 onDiscarded?.();
                 onDone();
               }}
             />
-          </View>
+          </Choose>
         </>
       )}
       <Footer text={copy.notAppliedFooter} />
@@ -2184,12 +2161,13 @@ function SettledFirstSheet({
         ]}
       />
       {item.record ? (
-        <SecondaryButton
+        <ItemButton
           label={copy.editField(field)}
           onPress={() => item.record && actions.openRecord(item.record)}
         />
       ) : null}
-      <ActionButton
+      <ItemButton
+        tone="primary"
         label={copy.ok}
         onPress={() => {
           actions.discard(item.attempt.change.change_id);
@@ -2203,89 +2181,26 @@ function SettledFirstSheet({
 
 const styles = StyleSheet.create({
   page: { gap: spacing.md },
-  told: {
-    borderRadius: radius.md,
-    padding: spacing.md,
-    marginBottom: spacing.sm,
-  },
-  lateSection: {
-    marginTop: spacing.sm,
-    borderRadius: 12,
-    borderWidth: 1,
-    overflow: "hidden",
-  },
-  lateSectionTitle: { fontWeight: "500" },
-  lateSectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    padding: spacing.md,
-  },
-  lateOutcomeHeading: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: spacing.sm,
-  },
-  lateComparison: { gap: spacing.unit, paddingVertical: spacing.sm },
-  sheet: { gap: spacing.md },
-  row: {
-    minHeight: 64,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  rowText: { flex: 1, gap: spacing.unit / 2 },
-  tile: {
-    width: 32,
-    height: 32,
-    borderRadius: radius.sm,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  dot: { width: 7, height: 7, borderRadius: 4 },
-  heading: { gap: spacing.sm, alignItems: "flex-start" },
-  card: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
+  told: { marginBottom: spacing.sm },
+  outcome: { gap: spacing.unit },
+  compared: {
+    flexDirection: "column",
+    alignItems: "stretch",
     gap: spacing.unit,
   },
-  cardHead: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  cardTag: {
-    minHeight: 20,
-    justifyContent: "center",
-    paddingHorizontal: 6,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.tag,
-  },
-  monoValue: { fontSize: 24, lineHeight: 30 },
-  was: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: spacing.sm,
-    marginTop: spacing.unit,
-  },
-  secondary: {
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: spacing.lg,
-  },
-  strong: { fontWeight: "600" },
-  correct: { gap: spacing.sm },
-  field: { gap: spacing.unit },
-  input: {
-    borderWidth: 1,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-  },
-  chosen: {
+  aligned: { flexDirection: "row", alignItems: "baseline", gap: spacing.md },
+  alignedLabel: { width: 88 },
+  sheet: { gap: spacing.lg },
+  heading: { gap: spacing.sm, alignItems: "flex-start" },
+  value: { gap: spacing.unit },
+  valueHead: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  form: { gap: spacing.md },
+  note: { padding: phoneSizes.panel.padding, gap: spacing.md },
+  kept: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.sm,
-    borderRadius: radius.lg,
-    padding: spacing.md,
   },
   recordLine: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   recordName: {
@@ -2294,9 +2209,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
   },
-  recordLineStacked: { flexDirection: "column", alignItems: "stretch" },
+  stacked: { flexDirection: "column", alignItems: "stretch" },
   footer: { flexDirection: "row", gap: spacing.sm, alignItems: "flex-start" },
-  choiceCard: { gap: spacing.sm },
+  footerIcon: { justifyContent: "center" },
+  choose: { gap: spacing.sm },
   fill: { flex: 1 },
-  decided: { gap: spacing.unit, paddingVertical: spacing.sm },
+  shrink: { flexShrink: 1 },
+  decided: {
+    gap: spacing.unit,
+    paddingHorizontal: phoneSizes.panel.padding,
+    paddingVertical: phoneSizes.row.paddingVertical,
+  },
 });

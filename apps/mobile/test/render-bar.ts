@@ -108,6 +108,8 @@ export interface World {
   pill?: SyncPill;
   /** Where a screen reader's focus was moved to, in order. */
   focus?: unknown[];
+  /** The screen may draw nothing for now: its data isn't here yet, say. */
+  mayBeEmpty?: boolean;
 }
 
 /** One component instance's hooks: state kept across renders, in call order. */
@@ -587,8 +589,8 @@ export function mount(
           drawing = null;
         }
         hooks.sweep();
-        assert.ok(top, "the screen draws nothing");
-        const root = box({ width: world.width }, [top]);
+        assert.ok(top || world.mayBeEmpty, "the screen draws nothing");
+        const root = box({ width: world.width }, top ? [top] : []);
         root.calculateLayout(world.width, undefined);
         frames.push({ root, parts });
         const before = hooks.snapshot();

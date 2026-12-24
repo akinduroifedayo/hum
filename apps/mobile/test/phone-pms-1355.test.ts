@@ -14,11 +14,15 @@ mock.timers.enable({ apis: ["Date"], now: new Date(now) });
 const contents = "# PM contents";
 const platforms = ["ios", "android"] as const;
 
+const shownFirst =
+  /^(\[?)(Open work order|Next due)(, .+), (WO-\d+|None open|\w{3} \d+ \w{3})(\]?)$/;
+
 /**
  * What moved with the redesign, and nothing else. A PM's state stands once,
  * under its name, so `Next due` no longer repeats it. A meter PM's points each
  * say `Next due` themselves instead of sharing a heading. A route's code
- * stands in the top bar, as a work order's does.
+ * stands in the top bar, as a work order's does. The open work order and a
+ * route's next day stand above their own lines, so they are said first.
  */
 function moved(lines: readonly string[]): string[] {
   let points = false;
@@ -30,7 +34,11 @@ function moved(lines: readonly string[]): string[] {
     if (/^\[?Open work order/.test(line)) points = false;
     if (line === "PM-0040") return [];
     if (points) return [`Next due, ${line}`];
-    return [line.replace(/^(Next due, .*), (On|Paused|Ended)$/, "$1")];
+    return [
+      line
+        .replace(/^(Next due, .*), (On|Paused|Ended)$/, "$1")
+        .replace(shownFirst, "$1$2, $4$3$5"),
+    ];
   });
 }
 

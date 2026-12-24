@@ -28,18 +28,18 @@ import {
   trimCommentDraft,
 } from "@hum/session";
 import type { DeviceStore, MediaItem } from "@hum/sync/device";
-import {
-  nativeFontFamilies,
-  nativeTextStyle,
-  phoneSizes,
-  phoneType,
-  radius,
-  spacing,
-} from "@hum/tokens";
+import { phoneType, radius, spacing } from "@hum/tokens";
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { Alert, Image, StyleSheet, TextInput, View } from "react-native";
-import { PrimaryButton, TextButton } from "../auth/ui";
+import { Alert, Image, StyleSheet, View } from "react-native";
+import {
+  Field,
+  Note,
+  PrimaryButton,
+  SegmentedField,
+  TextButton,
+} from "../auth/ui";
+import { ItemButton } from "../inbox/ItemButton";
 import { Avatar } from "../people/ui";
 import {
   DetentSheet,
@@ -52,12 +52,7 @@ import { Attachments, PhotoCamera } from "../work-orders/Attachments";
 import { Panel, PanelRow } from "../work-orders/blocks";
 import { workOrderCopy } from "../work-orders/copy.ts";
 import type { AttachResult } from "../work-orders/media.ts";
-import {
-  ChoiceCard,
-  ChoiceRow,
-  StepButton,
-  StepNote,
-} from "../work-orders/step-blocks";
+import { StepButton, StepNote } from "../work-orders/step-blocks";
 import { initialsOf } from "../work-orders/step-model.ts";
 import { SyncState, TimelineRow } from "../work-orders/Timeline";
 
@@ -531,35 +526,41 @@ export function PhoneCommentRow({
               entry.change.record_id === comment.id,
           )
           .map((entry) => (
-            <View key={entry.change.change_id}>
-              <HumText type="body" color={colors.textSecondary}>
-                {entry.detail === "comment_edit_window"
+            <Note
+              key={entry.change.change_id}
+              tone="neutral"
+              icon="alert"
+              title={
+                entry.detail === "comment_edit_window"
                   ? t("mobile.comments.lateEdit")
-                  : t("mobile.comments.writeFailed")}
-              </HumText>
-              <HumText type="body" color={colors.textSecondary}>
-                {typeof entry.change.fields.body === "string"
+                  : t("mobile.comments.writeFailed")
+              }
+              body={
+                typeof entry.change.fields.body === "string"
                   ? entry.change.fields.body
-                  : ""}
-              </HumText>
-              {entry.detail === "comment_edit_window" &&
-              thread.mayWrite &&
-              (!comment.toRequester || thread.mayMessage) ? (
-                <TextButton
-                  align={align}
-                  label={t("mobile.comments.postNew")}
-                  onPress={() => retry(entry)}
-                />
-              ) : null}
-              <TextButton
-                align={align}
-                label={t("mobile.comments.discard")}
-                onPress={() => {
-                  thread.store.discard(entry.change.change_id);
-                  thread.write();
-                }}
-              />
-            </View>
+                  : ""
+              }
+              action={
+                <View style={styles.refusal}>
+                  {entry.detail === "comment_edit_window" &&
+                  thread.mayWrite &&
+                  (!comment.toRequester || thread.mayMessage) ? (
+                    <ItemButton
+                      label={t("mobile.comments.postNew")}
+                      onPress={() => retry(entry)}
+                    />
+                  ) : null}
+                  <ItemButton
+                    label={t("mobile.comments.discard")}
+                    tone="danger"
+                    onPress={() => {
+                      thread.store.discard(entry.change.change_id);
+                      thread.write();
+                    }}
+                  />
+                </View>
+              }
+            />
           ))
       : null;
   const waiting =
@@ -687,7 +688,7 @@ function ComposerSheet({
   close: () => void;
   label: string;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, type } = useShell();
   const edit = active.comment;
   const draftKey = `${thread.ref.table} ${thread.ref.id} ${edit?.id ?? "new"}`;
   const [kept] = useState(() => commentDrafts.get(draftKey));
@@ -848,26 +849,22 @@ function ComposerSheet({
               onPress={leave}
             />
             {thread.mayMessage && !edit && !saved ? (
-              <ChoiceCard label={t("mobile.comments.comment")}>
-                <ChoiceRow
-                  label={t("mobile.comments.internal")}
-                  chosen={!message}
-                  onPress={() => setMessage(false)}
-                />
-                <ChoiceRow
-                  label={t("mobile.comments.toRequester")}
-                  chosen={message}
-                  onPress={() => setMessage(true)}
-                />
-              </ChoiceCard>
+              <SegmentedField<"internal" | "requester">
+                label={t("mobile.comments.comment")}
+                value={message ? "requester" : "internal"}
+                choices={[
+                  { value: "internal", label: t("mobile.comments.internal") },
+                  {
+                    value: "requester",
+                    label: t("mobile.comments.toRequester"),
+                  },
+                ]}
+                onChange={(to) => setMessage(to === "requester")}
+              />
             ) : null}
-
-            {message ? (
-              <HumText type="meta" color={colors.textSecondary}>
-                {t("mobile.comments.reach")}
-              </HumText>
-            ) : null}
-            <TextInput
+            <Field
+              label={t("mobile.comments.write")}
+              help={message ? t("mobile.comments.reach") : undefined}
               multiline
               autoFocus
               editable={!saved && !busy}
@@ -880,64 +877,58 @@ function ComposerSheet({
               onSelectionChange={(event) =>
                 setCaret(event.nativeEvent.selection.end)
               }
-              accessibilityLabel={spokenText(t("mobile.comments.write"))}
-              placeholder={t("mobile.comments.write")}
-              placeholderTextColor={colors.textSecondary}
-              style={[
-                nativeTextStyle(platform, "body"),
-                styles.input,
-                {
-                  color: colors.textPrimary,
-                  borderColor: message ? colors.textPrimary : colors.hairline,
-                },
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: message ? colors.focus : colors.controlLine,
-                },
-              ]}
             />
             {query && picks.length ? (
-              <View>
-                <HumText type="meta" color={colors.textSecondary}>
+              <View style={styles.picks}>
+                <HumText
+                  type="body"
+                  text={type.rowMeta}
+                  color={colors.textSecondary}
+                >
                   {thread.ref.table === "request"
                     ? t("mobile.comments.canReadRequest")
                     : t("mobile.comments.canRead", { record: label })}
                 </HumText>
-                {picks.map((pick) => {
-                  const label = `${pick.name} · ${pick.detail}`;
-                  const choose = () => {
-                    const word = `@${pick.name} `;
-                    const text =
-                      body.slice(0, query.start) + word + body.slice(caret);
-                    setMentions([
-                      ...moveCommentMentions(body, text, mentions),
-                      {
-                        kind: pick.kind,
-                        id: pick.id,
-                        label: pick.name,
-                        at: query.start,
-                      },
-                    ]);
-                    setCaret(query.start + word.length);
-                    setBody(text);
-                  };
-                  return (
-                    <Panel key={pick.id} style={styles.pick}>
-                      <PanelRow label={label} onPress={choose}>
-                        <HumText
-                          type="body-large"
-                          color={colors.textPrimary}
-                          style={styles.name}
-                        >
-                          {pick.name}
-                        </HumText>
-                        <HumText type="meta" color={colors.textSecondary}>
-                          {pick.detail}
-                        </HumText>
-                      </PanelRow>
-                    </Panel>
-                  );
-                })}
+                <Panel>
+                  {picks.map((pick) => (
+                    <PanelRow
+                      key={pick.id}
+                      label={`${pick.name} · ${pick.detail}`}
+                      onPress={() => {
+                        const word = `@${pick.name} `;
+                        const text =
+                          body.slice(0, query.start) + word + body.slice(caret);
+                        setMentions([
+                          ...moveCommentMentions(body, text, mentions),
+                          {
+                            kind: pick.kind,
+                            id: pick.id,
+                            label: pick.name,
+                            at: query.start,
+                          },
+                        ]);
+                        setCaret(query.start + word.length);
+                        setBody(text);
+                      }}
+                    >
+                      <HumText
+                        type="body-large"
+                        text={type.fact}
+                        color={colors.textPrimary}
+                        style={styles.name}
+                      >
+                        {pick.name}
+                      </HumText>
+                      <HumText
+                        type="body"
+                        text={type.rowMeta}
+                        color={colors.textSecondary}
+                      >
+                        {pick.detail}
+                      </HumText>
+                    </PanelRow>
+                  ))}
+                </Panel>
               </View>
             ) : null}
             {recording ? (
@@ -1061,7 +1052,8 @@ const styles = StyleSheet.create({
   },
   photo: { width: 72, height: 72, borderRadius: radius.sm },
   write: { paddingVertical: spacing.sm },
-  pick: { marginTop: spacing.sm },
+  picks: { gap: spacing.sm },
+  refusal: { alignSelf: "stretch", gap: spacing.sm },
   name: { flex: 1 },
   modal: { flex: 1, justifyContent: "flex-end" },
   sheet: {
@@ -1070,14 +1062,6 @@ const styles = StyleSheet.create({
     // grabber's 60 x 33 area ends, so the grabber never takes its target.
     paddingTop: spacing.md,
     paddingBottom: spacing.xl,
-    gap: spacing.sm,
-  },
-  input: {
-    minHeight: 96,
-    borderWidth: 1,
-    textAlignVertical: "top",
-    fontFamily: nativeFontFamilies.sans,
-    borderRadius: phoneSizes.check.buttonRadius,
-    padding: spacing.md,
+    gap: spacing.md,
   },
 });
