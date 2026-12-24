@@ -328,7 +328,7 @@ function RouteBody({
     label,
     value,
     lines: [detail],
-    spoken: [label, detail, value].filter(Boolean).join(", "),
+    spoken: [label, value, detail].filter(Boolean).join(", "),
   });
   const nextDue = (
     <PmFact
