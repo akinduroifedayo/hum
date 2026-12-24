@@ -21,7 +21,8 @@ export function Rail({
   state: LocationsState;
   siteName: string;
   siteCode: string;
-  assetCount: number;
+  /** Null until the assets are read, and when they could not be (#1354). */
+  assetCount: number | null;
   /** A location's Activity: assets that moved in and out of it (#71). */
   assets?: Assets;
   qrCard?: ReactNode;
@@ -105,7 +106,7 @@ function Details({
   state: LocationsState;
   siteName: string;
   siteCode: string;
-  assetCount: number;
+  assetCount: number | null;
   assets?: Assets;
 }) {
   const { load, selected } = state;
@@ -125,7 +126,8 @@ function Details({
       words.number(self ? tree.countBelow(self.id) : rows.length),
     ],
   );
-  items.push([assetsCopy.inAll, words.number(assetCount)]);
+  if (assetCount !== null)
+    items.push([assetsCopy.inAll, words.number(assetCount)]);
   const full = self ? [siteName, ...path.map((p) => p.name), self.name] : [];
   const activity = assets?.activity?.ok ? assets.activity.value : null;
   const place = self ? { kind: "location" as const, id: self.id } : null;

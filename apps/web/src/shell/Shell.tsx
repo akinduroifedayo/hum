@@ -2165,7 +2165,7 @@ export function Shell({
         (load.rows.length === 0 ||
           (locations.state.selected === null &&
             !assets.activeAsset &&
-            assets.rows.length > 0))));
+            (assets.view === null || assets.rows.length > 0)))));
   const [openPartId, setOpenPartId] = useState<string | null>(null);
   const [partOrigin, setPartOrigin] = useState<SparePartOrigin | null>(null);
   const [restoreSparePart, setRestoreSparePart] = useState<{
@@ -2769,9 +2769,11 @@ export function Shell({
       siteName={site.name}
       siteCode={site.code}
       assetCount={
-        locations.state.selected === null
-          ? assets.rows.length
-          : assets.tree.countIn(locations.state.selected)
+        !assets.view?.ok
+          ? null
+          : locations.state.selected === null
+            ? assets.rows.length
+            : assets.tree.countIn(locations.state.selected)
       }
       qrCard={qrCard(
         selectedLocation

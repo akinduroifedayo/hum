@@ -57,6 +57,7 @@ export function Tray({
         : searchAssets(assets.tree, assets.rows, query, MATCH_LIMIT),
     [assets.tree, assets.rows, query],
   );
+  const counted = Boolean(assets.view?.ok);
   const rows = useMemo(
     () =>
       assetNavigation({
@@ -67,6 +68,7 @@ export function Tray({
         locationSearch: search,
         assetSearch,
         list,
+        counted,
       }),
     [
       assets.tree,
@@ -77,6 +79,7 @@ export function Tray({
       search,
       assetSearch,
       list,
+      counted,
     ],
   );
   const count = (search?.total ?? 0) + (assetSearch?.total ?? 0);

@@ -238,7 +238,7 @@ export function WorkSheet({
     !form &&
     !meter &&
     !asset &&
-    assets.rows.length > 0;
+    (assets.view === null || assets.rows.length > 0);
   const [showLocations, setShowLocations] = useState(false);
   const expanded =
     !atSite || edit.kind !== "none" || (showLocations && !drawer);
@@ -940,6 +940,9 @@ function Contents({
     selected === null ? assets.rows.length : assets.tree.countIn(selected);
   const all = selected === null ? total : tree.countBelow(selected);
   const locationsOnly = roots.length === 0;
+  // Before the assets are read, or when they could not be, nothing here knows
+  // how many there are: no figure and no "nothing inside", never a zero.
+  const counted = Boolean(assets.view?.ok);
 
   const saving = edit.kind !== "none" && edit.phase === "saving";
   const problem = edit.kind !== "none" ? edit.problem : null;
@@ -1001,18 +1004,21 @@ function Contents({
             <p className="loc-subtitle">
               {locationsOnly
                 ? words.locationCount(all)
-                : words.inside(direct, all)}{" "}
-              ·{" "}
-              {locationsOnly
-                ? assetWords.count(countIn)
-                : assetWords.inside(roots.length, countIn)}
+                : words.inside(direct, all)}
+              {counted
+                ? ` · ${
+                    locationsOnly
+                      ? assetWords.count(countIn)
+                      : assetWords.inside(roots.length, countIn)
+                  }`
+                : null}
             </p>
           ) : null}
         </div>
       )}
       {self ? <ReviewBanner table="location" id={self.id} /> : null}
       {proposals ? <div className="loc-proposals">{proposals}</div> : null}
-      {expanded ? (
+      {expanded && (counted || count > 0 || edit.kind === "adding") ? (
         <>
           <ContextMenuTrigger onOpen={onOpenMenu}>
             <table
@@ -1077,7 +1083,7 @@ function Contents({
                     <ContentRow
                       key={row.id}
                       row={row}
-                      inside={assets.tree.countIn(row.id)}
+                      inside={counted ? assets.tree.countIn(row.id) : null}
                       mayOpenMenu={mayOpenMenu}
                       onOpen={() => onOpenLocation(row.id)}
                       onMenu={(at) => openMenu(row.id, at)}
@@ -1115,7 +1121,8 @@ function Contents({
           <TablePager page={currentPage} count={count} onPage={setPage} />
         </>
       ) : null}
-      {locationsOnly && countIn > 0 && assets.view?.ok ? (
+      {assets.view === null ? <AssetsSkeleton /> : null}
+      {locationsOnly && countIn > 0 && counted ? (
         <AssetRegister
           location={selected}
           assets={assets}
@@ -1144,7 +1151,8 @@ function ContentRow({
   labelSelection,
 }: {
   row: LocationRow;
-  inside: number;
+  /** How many assets it holds; null until they are read. */
+  inside: number | null;
   mayOpenMenu: boolean;
   onOpen: () => void;
   onMenu: (at: MenuPoint) => void;
@@ -1183,7 +1191,7 @@ function ContentRow({
       </td>
       <td className="asset-col-type">{words.location}</td>
       <td className="asset-col-state loc-count">
-        {assetWords.count(inside)}
+        {inside === null ? null : assetWords.count(inside)}
         <ReviewBadge table="location" id={row.id} />
       </td>
       <td className="asset-col-crit" />
@@ -1204,6 +1212,38 @@ function ContentRow({
         ) : null}
       </td>
     </tr>
+  );
+}
+
+/** The assets' own rows, still to come: the columns and still bars (#1354). */
+function AssetsSkeleton() {
+  return (
+    <div role="status" aria-busy="true" aria-label={assetWords.loadList}>
+      <table className="loc-table asset-table">
+        <thead>
+          <AssetColumns />
+        </thead>
+        <tbody>
+          {[180, 240, 140, 220, 200, 240].map((w, i) => (
+            <tr key={i} className="is-skeleton">
+              <td className="loc-col-code">
+                <span className="hum-skeleton" style={{ width: 62 }} />
+              </td>
+              <td>
+                <span className="hum-skeleton" style={{ width: w }} />
+              </td>
+              <td className="asset-col-type">
+                <span className="hum-skeleton" style={{ width: 70 }} />
+              </td>
+              <td className="asset-col-state">
+                <span className="hum-skeleton" style={{ width: 70 }} />
+              </td>
+              <td className="asset-col-crit" />
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
