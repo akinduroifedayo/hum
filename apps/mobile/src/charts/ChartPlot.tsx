@@ -289,7 +289,12 @@ const styles = StyleSheet.create({
   "flex-end": { textAlign: "right" },
   chosen: { borderBottomWidth: 2 },
   legend: { flexDirection: "row", flexWrap: "wrap", gap: spacing.md },
-  key: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  key: {
+    maxWidth: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
   controls: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   stacked: { gap: spacing.sm },
   steps: { flexDirection: "row", justifyContent: "flex-end", gap: spacing.sm },

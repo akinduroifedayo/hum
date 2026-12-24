@@ -494,7 +494,12 @@ const styles = StyleSheet.create({
   },
   plot: { gap: spacing.sm, paddingHorizontal: spacing.lg },
   legend: { flexDirection: "row", flexWrap: "wrap", gap: spacing.md },
-  key: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  key: {
+    maxWidth: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
   shrink: { flexShrink: 1 },
   bar: {
     gap: spacing.unit,

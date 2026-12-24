@@ -19,6 +19,7 @@ import * as reportModel from "../src/reports/custom-report-model.ts";
 import * as overviewCopy from "../src/reports/overview-copy.ts";
 import type { TrendPoint } from "../src/reports/overview-model.ts";
 import { type Drawn, h, mount } from "./render-bar.ts";
+import { frame } from "./yoga-style.ts";
 
 const {
   chartTicks,
@@ -904,5 +905,40 @@ describe("a chart an author chose, on the phone", () => {
     );
     assert.ok(fills.every(({ borderRadius }) => borderRadius === undefined));
     assert.ok(wordsOf(drawn).includes("Wed so far"));
+  });
+
+  it("keeps the names in the key inside the card at the largest text", () => {
+    const names = ["PM compliance", "Previous period"];
+    const Svg = ({ width, height }: { width: number; height: number }) =>
+      h("View", { style: { width, height } });
+    const lines = {
+      ...plotted,
+      series: names.map((name) => series(name, "teal", [1, 2, 3])),
+    };
+    for (let width = 300; width <= 380; width += 4) {
+      const look = { fontScale: 3.571, width };
+      const items = names.map((label) => ({
+        label,
+        mark: h("View", { style: { width: 20, height: 4 } }),
+      }));
+      for (const [file, name, props] of [
+        ["charts/ChartPlot.tsx", "ChartLegend", { items }],
+        ["reports/CustomReportChart.tsx", "Lines", { plot: lines }],
+      ] as const) {
+        const drawn = draw(file, name, props, look, { Svg, plotHeight: 160 })();
+        const keys = drawn.parts.filter(
+          ({ type, props }) =>
+            type === "HumText" && names.includes(textOf(props.children)),
+        );
+        assert.equal(keys.length, names.length);
+        for (const { node, props } of keys) {
+          const { x, width: wide } = frame(node);
+          assert.ok(
+            x + wide <= width,
+            `${name}: ${textOf(props.children)} at ${width}`,
+          );
+        }
+      }
+    }
   });
 });
