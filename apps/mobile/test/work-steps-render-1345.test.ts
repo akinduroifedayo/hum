@@ -428,6 +428,43 @@ describe("the checklist", () => {
     );
   });
 
+  it("warns right under the field and keeps both limits after it", () => {
+    const draw = section();
+    press(button(draw(), checklistCopy.passA11y(seal)));
+    const place = (drawn: Drawn) => at(saying(drawn, limits)).y;
+    const underField = place(draw());
+    for (const typed of ["12.4", "1.2"]) {
+      typeReading(draw(), typed);
+      const drawn = draw();
+      const warning = texts(drawn).find((p) =>
+        words(p.props.children).startsWith(`${checklistCopy.outsideLimits} · `),
+      );
+      assert.ok(warning, `${typed} is said to be outside its limits`);
+      assert.equal(at(warning).y, underField);
+      assert.ok(place(drawn) > underField, "both limits follow the warning");
+    }
+  });
+
+  it("puts the warning in the line TalkBack already watches", () => {
+    const draw = section();
+    press(button(draw(), checklistCopy.passA11y(seal)));
+    // React keeps a line's native view only while its path stays the same.
+    const watched = (starts: string) =>
+      draw()
+        .parts.filter(
+          (p) =>
+            p.type === "View" &&
+            p.props.accessibilityLiveRegion === "polite" &&
+            words(p.props.children).startsWith(starts),
+        )
+        .map((p) => p.path);
+    const before = watched(limits);
+    assert.equal(before.length, 1);
+    typeReading(draw(), "12.4");
+    assert.deepEqual(watched(checklistCopy.outsideLimits), before);
+    assert.deepEqual(watched(limits), [], "the limits are not read out again");
+  });
+
   it("keeps a typed reading open when the person moves to another step", () => {
     const draw = section();
     press(button(draw(), checklistCopy.passA11y(seal)));

@@ -675,6 +675,10 @@ function ChecklistRow({
                 ) : limits ? (
                   <StepNote>{limits}</StepNote>
                 ) : null}
+                {/* TalkBack reads words that change in a line already there. */}
+                {outside && limits ? (
+                  <StepNote polite={false}>{limits}</StepNote>
+                ) : null}
               </>
             ) : (
               <StepInput

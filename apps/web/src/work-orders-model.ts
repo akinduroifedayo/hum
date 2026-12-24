@@ -78,14 +78,14 @@ import { workOrdersCopy as words } from "./work-orders-copy.ts";
 
 export type WorkOrderView = "open" | "closed";
 
-/** The page for a role that can't read work orders (a Requester): a plain note, and no request for the list. */
+/** The page for a role that can't read work orders (a Requester): what's missing, who can help, and no request for the list. */
 export function noReadOf(
   session: Session,
 ): { title: string; body: string } | null {
   if (mayHere(session, "readSiteRecords")) return null;
   return {
-    title: words.noReadTitle,
-    body: words.noReadBody(currentSite(session).name),
+    title: words.noReadBody(currentSite(session).name),
+    body: t("web.pms.listAccessBody"),
   };
 }
 
@@ -928,15 +928,6 @@ export function dayAndShiftText(
 ): string {
   if (needsDayAndShift(order)) return NEEDS_DAY_AND_SHIFT;
   return dayAndShift(order, shifts) ?? words.notScheduled;
-}
-
-/** A queue card's day and shift: nothing when it isn't scheduled. */
-export function cardDayAndShift(
-  order: WorkOrder,
-  shifts: readonly SiteShift[],
-): string | null {
-  if (needsDayAndShift(order)) return NEEDS_DAY_AND_SHIFT;
-  return dayAndShift(order, shifts);
 }
 
 /**

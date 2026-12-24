@@ -14,7 +14,6 @@ const rule = (css: string, selector: string) => {
 };
 
 const trays = [
-  "work-orders/WorkOrdersPage.tsx",
   "requests/TriagePage.tsx",
   "shell/Tray.tsx",
   "asset-types/AssetTypesPage.tsx",

@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { t } from "@hum/i18n/web";
-import { costWaitsOnDetail } from "../src/cost-model.ts";
 import { detailAfter } from "../src/work-orders-model.ts";
 
 // #767: sections inside an open record follow the Offline rule (DESIGN.md
@@ -79,58 +78,35 @@ describe("#767 in-record sections offline", () => {
     const cost = read("cost/CostSection.tsx");
     assert.match(
       cost,
-      /if \(state\.kind === "loading" && \(!online \|\| detailStuck\)\)\s*setState\(\{ kind: "failed", previous: null \}\);/,
+      /if \(state\.kind === "loading" && !online\)\s*setState\(\{ kind: "failed", previous: null \}\);/,
     );
   });
 
-  it("WO Cost: a failed work order read gives Cost a Try again that reads the detail, not a skeleton forever", () => {
+  it("a failed work order read shows one Try again for the whole record, that reads the detail", () => {
     // Two failures in one clock tick share `tried`; each is still a new
-    // attempt, so Cost goes back to Error + Try again (#775 round 2).
+    // attempt, so the page draws the later one (#775 round 2).
     const fail = { ok: false as const, error: { error: "unavailable" } };
     const now = "2026-12-09T18:00:00.000Z";
     const first = detailAfter(undefined, fail as never, now);
     const second = detailAfter(first, fail as never, now);
-    const wait = (
-      asked: object | null,
-      attempt: object | null,
-      online = true,
-    ) => costWaitsOnDetail({ key: null, attempt, online, asked });
-    assert.equal(wait(null, first), false, "failed on mount: show Try again");
-    assert.equal(wait(first, first), true, "asked for this one: busy");
-    assert.equal(
-      wait(first, second),
-      false,
-      "same tried, new failure: Try again",
-    );
-    assert.equal(wait(first, null), true, "detail retry in flight or loaded");
-    assert.equal(
-      costWaitsOnDetail({
-        key: "1:0",
-        attempt: second,
-        online: true,
-        asked: first,
-      }),
-      true,
-      "a key reads the cost itself",
-    );
-    const cost = read("cost/CostSection.tsx");
-    assert.match(
-      cost,
-      /const detailStuck = !costWaitsOnDetail\(\{\s*key,\s*attempt: detailFailed\?\.attempt \?\? null,\s*online,\s*asked,\s*\}\);/,
-    );
-    assert.match(
-      cost,
-      /onRetry=\{\(\) => \{\s*if \(key === null && detailFailed\) \{\s*setAsked\(detailFailed\.attempt\);\s*detailFailed\.retry\(\);\s*\} else refresh\(\);\s*setState\(\{ kind: "loading" \}\);/,
-    );
-  });
-
-  it("a work order shown from its row reads its detail once on reconnect, through Cost", () => {
+    assert.equal(first.kind, "failed");
+    assert.equal(second.kind, "failed");
+    assert.notEqual(second, first);
     const page = read("work-orders/WorkOrdersPage.tsx");
+    // Cost is drawn only from a record that was read, never a failed one.
     assert.match(
       page,
-      /<CostSection[\s\S]*?detailFailed=\{\s*state\?\.kind === "failed"\s*\? \{\s*attempt: state,\s*retry: \(\) => loadDetail\(order\.id\),?\s*\}\s*: null\s*\}/,
+      /\{detail && order && !\(loading \|\| failed\) \? \(\s*<CostSection/,
     );
-    // A second reader on the page would race OpenFailed's and Cost's.
+    assert.match(
+      page,
+      /\) : failed \? \([\s\S]{0,120}<OpenFailed[\s\S]{0,200}offline=\{!online\}\s*onRetry=\{\(\) => selected !== null && loadDetail\(selected\)\}/,
+    );
+    assert.match(
+      fn(page, "function OpenFailed("),
+      /<LoadFailed[\s\S]*offline=\{offline\}\s*onRetry=\{onRetry\}/,
+    );
+    // A second reader on the page would race OpenFailed's.
     assert.doesNotMatch(page, /detailFailed && selected !== null\) loadDetail/);
   });
 

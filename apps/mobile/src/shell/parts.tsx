@@ -182,7 +182,6 @@ export function EmptyState({
         {
           backgroundColor: colors.surface,
           borderColor: colors.hairline,
-          boxShadow: undefined,
         },
       ]}
     >

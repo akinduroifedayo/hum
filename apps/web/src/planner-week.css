@@ -464,7 +464,6 @@
   text-align: left;
   font: inherit;
   cursor: pointer;
-  transition: background-color var(--duration-press) var(--ease-out);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -479,7 +478,10 @@
     background: var(--nav-hover-bg);
   }
 }
+/* The chosen day has a fill of its own, so a press there is darker than on the
+   other days: the hours take full ink. With no fade, as on a held row. */
 .pw-day-head:active {
+  --text-secondary: var(--text-primary);
   background: var(--nav-press-bg);
 }
 .pw-grid[data-day] th[aria-current="date"] .pw-day-title {
