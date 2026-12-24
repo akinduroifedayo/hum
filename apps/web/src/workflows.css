@@ -1050,14 +1050,6 @@
   font-size: var(--type-meta-size);
   font-variant-numeric: tabular-nums;
 }
-.wk-section .wk-baseline {
-  padding: 12px 14px;
-  border-radius: var(--radius-md);
-  background: var(--bg-tray);
-}
-.wk-baseline + .wk-baseline {
-  margin-top: 6px;
-}
 .wk-change .wk-change-body {
   row-gap: 6px;
 }
@@ -1330,8 +1322,8 @@
   .wk-section .wk-change-title {
     row-gap: 4px;
   }
-  .wk-change .wk-mono-line,
-  .wk-change-title .wk-mono {
+  .wk-change .wk-figures,
+  .wk-change-title .wk-figures {
     white-space: normal;
     overflow-wrap: anywhere;
   }
@@ -1344,7 +1336,7 @@
     min-height: 44px;
   }
   .lst-row .lst-row-text,
-  .wk-draft-row .wk-mono {
+  .wk-draft-row .wk-figures {
     min-width: 0;
     overflow-wrap: anywhere;
   }

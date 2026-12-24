@@ -1,17 +1,19 @@
-/* Planner's week (#174): Quiet Flow + Hum accents, tokens only. */
+/* The planner's week (#174, #1359): the grid with its backlog, tokens only.
+   Its lock, band, changes and draft are in week.css. */
 
 .shell:not(.is-compact):has(> .pw-sheet) {
   grid-template-columns: var(--dock-width) minmax(0, 1fr);
 }
 
 .pw-sheet {
+  --pw-side: var(--space-2xl);
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
   flex: 1;
   overflow: hidden;
-  background: var(--bg-sheet);
+  background: var(--bg-ground);
   color: var(--text-primary);
 }
 
@@ -19,14 +21,14 @@
   overflow-y: auto;
 }
 
+/* Head: the title and its line, then the controls, on the ground. */
 .pw-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-md);
-  padding: var(--space-lg) var(--space-xl);
-  border-bottom: 1px solid var(--border-hairline);
+  gap: var(--space-sm) var(--space-xl);
+  padding: var(--space-lg) var(--pw-side) var(--space-md);
 }
 
 .pw-head-left {
@@ -35,9 +37,11 @@
   gap: var(--space-unit);
   min-width: 0;
 }
+.pw-head-left p {
+  margin: 0;
+}
 
-/* The planner's page title is 24px, Barlow's one other page size (DESIGN.md
-   Typography), capped at 40px like every title (#817). */
+/* Capped at 40px like every title (#817). */
 .hum-type-title-page.pw-title {
   font-size: min(1.5rem, 40px);
 }
@@ -50,19 +54,44 @@
 
 .pw-head-controls {
   display: flex;
+  flex: 1 1 auto;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--space-sm);
+}
+.pw-week-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+  min-width: 0;
+  margin-inline-end: auto;
+}
+.pw-head-controls button[aria-expanded="true"],
+.pw-size[aria-pressed="true"] {
+  background: var(--tab-current-bg);
+  color: var(--tab-current-fg);
 }
 
 .pw-week-stepper {
   display: inline-flex;
-  align-items: center;
-  gap: var(--space-unit);
+  align-items: stretch;
+  overflow: hidden;
   border: 1px solid var(--border-control);
   border-radius: var(--radius-md);
   background: var(--bg-sheet);
-  padding: 2px;
+}
+.pw-week-stepper > * + * {
+  border-inline-start: 1px solid var(--border-hairline);
+}
+.pw-week-stepper .quick-trigger,
+.pw-step-btn {
+  min-height: 30px;
+  border-radius: 0;
+}
+.pw-week-stepper .quick-trigger {
+  padding-inline: var(--space-sm);
 }
 
 .pw-step-btn {
@@ -70,48 +99,73 @@
   align-items: center;
   justify-content: center;
   min-width: 32px;
-  min-height: 32px;
-  border: 0;
-  border-radius: var(--radius-sm);
+  border-block: 0;
+  border-inline-end: 0;
   background: transparent;
-  color: var(--text-primary);
+  color: var(--text-secondary);
+  font: 500 20px / 1 var(--font-sans);
   cursor: pointer;
 }
-
-.pw-step-btn:hover {
-  background: var(--bg-tray);
+.pw-step-btn:first-child {
+  border-inline-start: 0;
 }
-
 .pw-step-btn:focus-visible {
   outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline-offset: -2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .pw-step-btn:hover {
+    background: var(--nav-hover-bg);
+  }
 }
 
 .pw-week-range {
-  padding: 0 var(--space-sm);
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
+.pw-insights > .quick-trigger {
+  padding-inline: 10px;
+  border: 1px solid var(--border-control);
+  background: var(--bg-sheet);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+/* Schedule band: today's readouts, one under the other in their quick view. */
+.pw-insights .wk-band {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-md);
+  margin: 0;
+  border: 0;
+}
+.pw-insights .wk-band > .wk-readout {
+  grid-column: auto;
+  padding: 10px 0 0;
+  border: 0;
+  border-top: 1px solid var(--border-hairline);
+}
+
+/* Summary: one row on the ground, a line above it. */
 .pw-summary-strip {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-md);
-  padding: var(--space-md) var(--space-xl);
-  border-bottom: 1px solid var(--border-hairline);
-  background: var(--bg-tray);
+  gap: var(--space-sm) var(--space-lg);
+  padding: var(--space-sm) var(--pw-side) var(--space-md);
+  border-top: 1px solid var(--border-hairline);
 }
 
 .pw-summary-total {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-unit) var(--space-md);
+  gap: 0 var(--space-md);
+  min-height: 32px;
 }
 .pw-estimates {
   border-inline-start: 1px solid var(--border-strong);
@@ -120,11 +174,49 @@
 }
 
 .pw-ratio-hero {
-  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
   font-variant-numeric: tabular-nums;
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--text-primary);
+}
+
+/* While something is dragged, the shift's before and after stand on the total.
+   The total keeps its room, so nothing under the pointer moves. */
+.pw-summary-total:has(.pw-projection) {
+  position: relative;
+  align-self: stretch;
+}
+.pw-summary-total:has(.pw-projection) > :not(.pw-projection) {
+  visibility: hidden;
+}
+.pw-projection {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  font-size: var(--type-meta-size);
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.pw-projection > strong {
+  flex-shrink: 0;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pw-projection > .pw-load-warning {
+  font-weight: 600;
+  line-height: inherit;
+  text-wrap: balance;
+}
+.pw-projection > .pw-load-warning > .shell-icon {
+  margin-block: 1px;
+}
+.pw-projection[data-alert="refused"] > :last-child {
+  color: var(--signal-redline-text);
 }
 
 .pw-filters {
@@ -133,41 +225,48 @@
   align-items: center;
   gap: var(--space-sm);
 }
-
-.pw-select {
-  height: 34px;
-  padding: 0 var(--space-md);
-  border: 1px solid var(--border-control);
-  border-radius: var(--radius-md);
-  background: var(--bg-sheet);
-  color: var(--text-primary);
-  font-size: 13px;
+.pw-filters .audit-chip-wrap {
+  max-width: 190px;
 }
 
-.pw-banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-sm);
-  padding: var(--space-sm) var(--space-xl);
-  border-bottom: 1px solid var(--border-hairline);
-  background: var(--signal-amber-bg);
-  color: var(--signal-amber-text);
-  font-size: 13px;
-}
-
+/* Notices: a line round them and no fill; the icon and title carry the tone. */
+.pw-banner,
 .pw-drop-notice {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: var(--space-sm) var(--space-md);
+  padding: var(--space-md);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-sheet);
+  font-size: 14px;
+  line-height: 20px;
+}
+.pw-sheet > .pw-drop-notice {
+  margin: 0 var(--pw-side) var(--space-md);
+}
+.pw-notice-words {
+  display: flex;
+  flex: 1 1 24rem;
   gap: var(--space-sm);
-  padding: var(--space-md) var(--space-xl);
-  border-bottom: 1px solid var(--border-hairline);
-  background: var(--signal-redline-bg);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pw-notice-words > .shell-icon {
+  flex-shrink: 0;
+  margin-block-start: 2px;
+}
+.pw-notice-words strong {
+  font-weight: 600;
+}
+.pw-drop-notice .pw-notice-words > .shell-icon,
+.pw-drop-notice .pw-notice-words strong {
   color: var(--signal-redline-text);
-  font-size: 13px;
+}
+.pw-banner .pw-notice-words > .shell-icon {
+  color: var(--signal-amber-text);
 }
 
 .pw-drop-actions {
@@ -177,48 +276,85 @@
   gap: var(--space-sm);
 }
 
+/* The backlog and the grid: white panels on the ground. */
 .pw-body {
   display: flex;
+  gap: var(--space-lg);
   flex: 1;
   min-height: 0;
   position: relative;
+  padding: 0 var(--pw-side) var(--space-lg);
+}
+.pw-panel,
+.pw-backlog,
+.pw-grid-wrap,
+.pw-agenda-crew {
+  box-sizing: border-box;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet);
+  background: var(--bg-sheet);
+}
+/* A week with nothing to draw says so on a panel of its own. */
+.pw-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  margin: 0 var(--pw-side) var(--space-lg);
+  padding: var(--space-lg);
+}
+.pw-panel > * {
+  margin: 0;
+}
+.pw-panel > .wo-empty {
+  align-self: center;
+  margin-block: var(--space-3xl);
 }
 
-/* Backlog drawer */
+/* Backlog */
 .pw-backlog {
-  width: 268px;
   flex: 0 0 268px;
   display: flex;
   flex-direction: column;
-  border-right: 1px solid var(--border-hairline);
-  background: var(--bg-tray);
+  width: 268px;
   min-height: 0;
+  overflow: hidden;
+}
+@media (min-width: 1380px) {
+  .pw-body > .pw-backlog {
+    flex-basis: clamp(278px, 20vw, 330px);
+  }
 }
 
 .pw-backlog-head {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+  align-items: center;
   gap: var(--space-sm);
-  padding: var(--space-md) var(--space-lg) var(--space-sm);
+  flex-shrink: 0;
+  min-height: 48px;
+  padding: 0 var(--space-lg);
+  border-bottom: 1px solid var(--border-hairline);
+}
+.pw-backlog-head > h2 {
+  margin: 0;
 }
 
 .pw-backlog-meta {
-  font-family: var(--font-mono);
+  margin-inline-start: auto;
+  font-size: var(--type-meta-size);
+  line-height: 18px;
   font-variant-numeric: tabular-nums;
-  font-size: 12px;
   color: var(--text-secondary);
 }
 
-/* The SegmentedControl part draws the track and thumb. */
 .pw-backlog-tabs {
   align-self: flex-start;
-  margin: 0 var(--space-lg) var(--space-sm);
+  margin: var(--space-md) var(--space-lg) var(--space-sm);
 }
 
 .pw-backlog-search-wrap {
   position: relative;
-  margin: 0 var(--space-md) var(--space-sm);
+  margin: 0 var(--space-lg) var(--space-md);
 }
 .pw-backlog-search-wrap > svg {
   position: absolute;
@@ -230,6 +366,7 @@
 }
 
 .pw-backlog-search {
+  box-sizing: border-box;
   width: 100%;
   height: 32px;
   padding: 0 var(--space-sm) 0 32px;
@@ -243,41 +380,38 @@
 }
 
 .pw-backlog-list {
+  position: relative;
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  padding: var(--space-sm) var(--space-md) var(--space-lg);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-sm);
 }
-/* Backlog clear (#822): 18px under the search, whose wrap and this list
-   already leave 16px; on the backlog title's left edge. */
 .pw-backlog-list > .state-quiet {
-  margin: calc(18px - 2 * var(--space-sm)) 0 0
-    calc(var(--space-lg) - var(--space-md));
+  margin: var(--space-unit) var(--space-lg) var(--space-lg);
 }
 
+/* A row for each piece of work, 1px lines between. */
 .pw-backlog-card {
   display: flex;
   flex-direction: column;
   gap: var(--space-unit);
-  padding: var(--space-md);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
-  background: var(--bg-sheet);
-  transition: border-color 120ms ease;
+  padding: var(--space-md) var(--space-lg);
+  border-top: 1px solid var(--border-hairline);
 }
-
 .pw-backlog-card[draggable="true"] {
   cursor: grab;
 }
-
 .pw-backlog-card[draggable="true"]:active {
   cursor: grabbing;
 }
-
-.pw-backlog-card:hover {
-  border-color: var(--border-strong);
+@media (hover: hover) and (pointer: fine) {
+  .pw-backlog-card[draggable="true"]:hover {
+    background: var(--nav-hover-bg);
+  }
+}
+/* What is being dragged stays in its place, at half strength. */
+.pw-backlog-card[data-dragging],
+.pw-tile[data-dragging] {
+  opacity: 0.5;
 }
 
 .pw-card-top {
@@ -295,43 +429,30 @@
 }
 
 .pw-drag-grip {
-  color: var(--text-muted);
+  color: var(--text-secondary);
   font-size: 12px;
   line-height: 1;
   user-select: none;
 }
 
-.pw-code {
-  min-height: 20px;
-  font-size: 11px;
-}
-
 .pw-hours {
-  font-family: var(--font-mono);
+  font-size: var(--type-meta-size);
+  line-height: 18px;
   font-variant-numeric: tabular-nums;
-  font-size: 12px;
   color: var(--text-secondary);
   white-space: nowrap;
 }
 
 .pw-card-title {
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.35;
-  color: var(--text-primary);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  background: transparent;
-  border: 0;
   padding: 0;
-  text-align: left;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: 500 14px / 20px var(--font-sans);
+  text-align: start;
+  overflow-wrap: break-word;
+  min-width: 0;
   cursor: pointer;
-}
-
-.pw-card-title:hover {
-  text-decoration: underline;
 }
 
 .pw-card-status {
@@ -341,67 +462,52 @@
 .pw-not-ready {
   display: flex;
   align-items: flex-start;
-  gap: 5px;
-  font-size: 12px;
-  font-weight: 600;
+  gap: var(--space-unit);
+  font-size: var(--type-meta-size);
+  font-weight: 500;
+  line-height: 18px;
   color: var(--signal-amber-text);
 }
 
 /* The warning keeps its 14px box when the label wraps in a narrow tile. */
 .pw-not-ready > .shell-icon {
   flex-shrink: 0;
-}
-
-.pw-checks-short {
-  display: none;
-}
-
-@container pw-tile (width < 14rem) {
-  .pw-grid .pw-checks-full {
-    display: none;
-  }
-  .pw-grid .pw-checks-short {
-    display: block;
-    min-width: 0;
-    line-height: 1.35;
-    overflow-wrap: anywhere;
-  }
-  .pw-grid .pw-checks-short > span {
-    display: block;
-    font-weight: 500;
-  }
+  margin-block: 2px;
 }
 
 .pw-not-ready-list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  font-weight: 500;
 }
 
 .pw-card-action {
   align-self: flex-start;
-  margin-top: 2px;
+  min-height: 24px;
+  padding: 2px 0;
   border: 0;
   background: transparent;
-  padding: 2px 0;
-  color: var(--text-primary);
-  font-size: 12px;
-  font-weight: 600;
+  color: var(--link-fg);
+  font: 500 13px / 18px var(--font-sans);
+  text-align: start;
   cursor: pointer;
 }
 
-.pw-card-action:hover {
-  text-decoration: underline;
+@media (hover: hover) and (pointer: fine) {
+  .pw-card-title:hover,
+  .pw-card-action:hover {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
 }
 
+.pw-card-title:focus-visible,
 .pw-card-action:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
 }
 
-/* Week 7-day grid */
+/* The grid: one panel, which scrolls sideways before a day gets under 96px. */
 .pw-grid-wrap {
   position: relative;
   flex: 1;
@@ -416,7 +522,13 @@
   border-collapse: separate;
   border-spacing: 0;
   table-layout: fixed;
-  min-width: 840px;
+  min-width: calc(9.5rem + 7 * 96px);
+}
+.pw-grid[data-day] {
+  min-width: 0;
+}
+.pw-grid[data-roomy="true"] {
+  min-width: 1560px;
 }
 
 .pw-grid th,
@@ -424,6 +536,10 @@
   border-bottom: 1px solid var(--border-hairline);
   border-right: 1px solid var(--border-hairline);
   vertical-align: top;
+}
+/* Clear, not gone: the last day keeps the width the others have. */
+.pw-grid :is(th, td):last-child {
+  border-right-color: transparent;
 }
 
 .pw-grid thead th {
@@ -444,7 +560,7 @@
   overflow-wrap: anywhere;
   text-align: left;
   background: var(--bg-sheet);
-  padding: var(--space-md) var(--space-md);
+  padding: var(--space-md);
 }
 
 .pw-grid thead .pw-crew-col {
@@ -484,133 +600,101 @@
   --text-secondary: var(--text-primary);
   background: var(--nav-press-bg);
 }
-.pw-grid[data-day] th[aria-current="date"] .pw-day-title {
-  color: var(--tab-current-fg);
+.pw-grid .pw-day-head {
+  padding: 10px var(--space-sm);
+  gap: var(--space-unit);
 }
-.pw-grid:not([data-day]) thead [aria-current="date"],
+/* Today has its line along the top; the day in view has the chosen fill. */
 .pw-grid thead [data-selected] {
   background: var(--tab-current-bg);
-  box-shadow: inset 0 2px var(--tab-current-fg);
 }
-.pw-day-load {
-  display: block;
-  height: 4px;
-  border-radius: var(--radius-pill);
-  overflow: hidden;
-  margin-block-start: var(--space-unit);
-  background: var(--border-hairline);
-}
-.pw-day-load > span {
-  display: block;
-  height: 100%;
-  background: var(--tab-current-fg);
-}
-.pw-day-head:has(.is-over) .pw-day-load > span {
-  background: var(--signal-amber-text);
+.pw-grid thead [aria-current="date"] {
+  box-shadow: inset 0 2px var(--link-fg);
 }
 .pw-day-title {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 13px;
+  flex-wrap: wrap;
+  gap: 0 var(--space-unit);
+  font-size: var(--type-meta-size);
+  font-weight: 400;
+  line-height: 20px;
+  color: var(--text-secondary);
+}
+.pw-day-title strong {
+  order: -1;
+  font-size: 14px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   color: var(--text-primary);
 }
-
-.pw-day-title.is-over {
-  color: var(--signal-redline-text);
+.pw-grid [aria-current="date"] .pw-day-title strong {
+  color: var(--link-fg);
+}
+.pw-day-title > .shell-icon {
+  color: var(--signal-amber-text);
 }
 
-.pw-day-ratio {
-  font-family: var(--font-mono);
+.pw-day-ratio,
+.pw-cell-ratio {
+  font-size: var(--type-meta-size);
+  font-weight: 400;
+  line-height: 18px;
   font-variant-numeric: tabular-nums;
-  font-size: 12px;
+}
+.pw-day-ratio {
   color: var(--text-secondary);
+}
+
+/* Planned over available: past what is available it is full, in the limit colour. */
+.pw-load {
+  display: block;
+  height: 4px;
+  background: var(--border-hairline);
+}
+.pw-load > span {
+  display: block;
+  height: 100%;
+  background: var(--data-series-1);
+}
+.pw-load[data-over] > span {
+  background: var(--data-limit);
 }
 
 .pw-crew-name {
   font-size: 14px;
-  font-weight: 600;
-  color: var(--text-primary);
+  font-weight: 500;
+  line-height: 20px;
 }
-
 .pw-crew-meta {
-  font-size: 12px;
-  color: var(--text-secondary);
-  margin-top: 2px;
-}
-
-.pw-crew-ratio {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-primary);
-  margin-top: var(--space-sm);
-}
-
-.pw-grid[data-capacity] .pw-cell {
-  padding: var(--space-unit);
-}
-.pw-capacity {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-unit);
-  width: 100%;
-  min-height: 100px;
-  border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
-  padding: var(--space-sm);
-  text-align: start;
-  cursor: pointer;
-  color: var(--text-secondary);
-  font: inherit;
   font-size: var(--type-meta-size);
+  font-weight: 400;
+  line-height: 18px;
+  color: var(--text-secondary);
+}
+.pw-crew-ratio {
+  display: flex;
+  align-items: center;
+  gap: var(--space-unit);
+  margin-block: var(--space-sm) var(--space-unit);
+  font-size: var(--type-meta-size);
+  font-weight: 500;
+  line-height: 18px;
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-  transition: background-color 120ms var(--ease-out);
 }
-.pw-capacity .pw-cell-ratio {
-  white-space: normal;
-  color: var(--text-primary);
-  font-weight: 600;
-}
-.pw-capacity .pw-day-load {
-  width: 100%;
-  margin-block: var(--space-unit) var(--space-sm);
-  height: 6px;
-}
-.pw-load-warning {
+.pw-crew-ratio.is-over {
   color: var(--signal-amber-text);
-  font-weight: 600;
 }
-.is-over .pw-capacity .pw-day-load > span {
-  background: var(--signal-amber-text);
+.pw-crew-col .pw-load {
+  max-width: 112px;
 }
-@media (hover: hover) and (pointer: fine) {
-  .pw-capacity:hover {
-    background: var(--bg-tray);
-  }
-}
-.pw-capacity:active {
-  background: var(--signal-focus-bg);
-  transition-duration: 0ms;
-}
-.pw-capacity:focus-visible,
-.pw-cell-ratio:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
-}
+
+/* A shift */
 .pw-cell {
   padding: var(--space-sm) var(--space-unit);
-  min-height: 112px;
-  background: var(--bg-sheet);
-  transition: background-color 120ms ease;
 }
-
 .pw-cell.is-off {
-  background-color: var(--bg-tray);
+  background-color: var(--bg-elevated);
   background-image: repeating-linear-gradient(
     -45deg,
     transparent,
@@ -619,25 +703,25 @@
     var(--border-hairline) 8px
   );
 }
-
-.pw-cell.is-over {
-  background-color: var(--capacity-over-b);
-}
-
 .pw-cell.is-drop-target {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
+}
+.pw-cell.is-drop-target.is-off {
+  outline-color: var(--signal-redline-text);
 }
 
 .pw-cell-head {
   padding-inline: var(--space-unit);
   display: flex;
   align-items: center;
-  /* A narrow over-capacity cell drops the badge to its own line. */
+  /* A narrow over-capacity cell drops the warning to its own line. */
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: var(--space-unit);
-  margin-bottom: var(--space-sm);
+  gap: 0 var(--space-sm);
+}
+.pw-cell-head + .pw-cell-tiles:not(:empty) {
+  margin-block-start: var(--space-sm);
 }
 
 /* Each value stays whole: never `16.5 / 8` then `h` on the next line. */
@@ -645,98 +729,199 @@
 .pw-cell-delta {
   white-space: nowrap;
 }
-
-.pw-cell-ratio {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 12px;
-  color: var(--text-secondary);
+.pw-cell-label {
+  color: var(--text-primary);
+}
+.pw-cell-ratio:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
 }
 
-.pw-cell-delta {
+.pw-cell-delta,
+.pw-load-warning {
   display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  font-family: var(--font-mono);
+  align-items: flex-start;
+  gap: var(--space-unit);
+  font-size: var(--type-meta-size);
+  font-weight: 500;
+  line-height: 18px;
   font-variant-numeric: tabular-nums;
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--signal-redline-text);
+  color: var(--signal-amber-text);
+}
+.pw-cell-delta > .shell-icon,
+.pw-load-warning > .shell-icon {
+  flex-shrink: 0;
+  margin-block: 2px;
 }
 
 .pw-cell-tiles {
   display: flex;
   flex-direction: column;
-  gap: var(--space-sm);
+  gap: var(--space-unit);
 }
 
-.pw-grid[data-day] .pw-cell {
-  padding: var(--space-md);
+/* In the week view the whole shift is one button, with its work as blocks. */
+.pw-cell:has(> .quick-trigger) {
+  padding: 0;
+  /* A height at all lets the button fill the row: a table cell grows past it. */
+  height: 1px;
 }
-.pw-grid[data-day] .pw-cell-head {
+.pw-cell > .quick-trigger {
+  container: pw-shift / inline-size;
+  width: 100%;
+  height: 100%;
   justify-content: flex-start;
-  gap: var(--space-sm);
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-unit);
+  padding: 7px var(--space-unit) var(--space-sm);
+  border-radius: var(--radius-sm);
+  font-size: var(--type-meta-size);
+  line-height: 18px;
+  text-align: start;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
 }
-.pw-grid[data-day] .pw-cell-ratio {
-  font-weight: 600;
+.pw-cell > .quick-trigger > :not(.pw-block) {
+  margin-inline: var(--space-unit);
 }
-.pw-cell-label {
+.pw-shift-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-sm);
+}
+.pw-shift-line > .pw-cell-ratio {
   color: var(--text-primary);
 }
-.pw-grid[data-day] .pw-tile:not(.is-pm-group) {
-  display: grid;
-  align-items: center;
-  gap: var(--space-unit) var(--space-md);
-  padding: var(--space-md);
-  grid-template-columns: 5.5rem minmax(0, 1fr) 9rem;
+
+.pw-block {
+  display: flex;
+  flex-direction: column;
+  padding: 6px var(--space-sm);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--bg-sheet);
 }
-.pw-grid[data-day] .pw-tile:not(.is-pm-group) > .pw-card-top {
-  grid-area: 1 / 3;
+.pw-block-name {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-weight: 500;
+  line-height: 16px;
+  color: var(--text-primary);
 }
-.pw-grid[data-day] .pw-tile:not(.is-pm-group) > .pw-tile-title {
-  grid-area: 1 / 2;
-  font-size: 14px;
+/* 111px inside the button is a day column of 120px. */
+@container pw-shift (width < 111px) {
+  .pw-block-name {
+    -webkit-line-clamp: 3;
+  }
 }
-.pw-grid[data-day] .pw-tile:not(.is-pm-group) > .pw-pm-id {
-  grid-area: 1 / 1;
+/* The mark goes under the hours when both don't fit on a line. */
+.pw-block-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-sm);
 }
-.pw-grid[data-day]
-  .pw-tile:not(.is-pm-group)
-  > :is(.pw-not-ready, .pw-pm-reading) {
-  grid-column: 2 / -1;
+/* A code moves to the next line whole, and breaks only when a line is too short for it. */
+.pw-code {
+  display: inline-block;
+  max-width: 100%;
 }
+.pw-block-mark {
+  position: relative;
+  min-width: 0;
+}
+.pw-block-mark > .shell-icon {
+  display: inline-block;
+  margin-inline-end: var(--space-unit);
+  vertical-align: -2px;
+}
+.wk-tile-breakin {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--space-unit);
+  min-width: 0;
+}
+.wk-tile-breakin > .shell-icon {
+  flex-shrink: 0;
+  margin-block: 2px;
+}
+.pw-block-mark.is-amber {
+  color: var(--signal-amber-text);
+}
+.wk-tile-breakin {
+  font-size: var(--type-meta-size);
+  line-height: 18px;
+  color: var(--signal-redline-text);
+}
+
+/* Several work orders in one, so it reads as one thing. */
+.pw-block.is-pm-group,
+.pw-tile.is-pm-group {
+  border-color: var(--border-control);
+}
+
+/* Wide columns, the day view and the quick view: the full tile. */
 .pw-tile {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   padding: var(--space-sm);
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: var(--bg-sheet);
+  color: var(--text-primary);
   text-align: left;
   width: 100%;
   cursor: pointer;
   container: pw-tile / inline-size;
 }
+.pw-tile.is-card {
+  cursor: default;
+}
+@media (hover: hover) and (pointer: fine) {
+  .pw-tile:not(.is-card):hover {
+    background: var(--bg-elevated);
+  }
+}
+.pw-tile:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
 
-/* A narrow tile drops its hours under the code rather than past its edge. */
+/* A narrow tile drops its hours under the kind rather than past its edge. */
 .pw-tile .pw-card-top {
   flex-wrap: wrap;
   gap: 0 var(--space-unit);
 }
 
-.pw-tile .pw-hours {
-  font-size: 11px;
+.pw-tile-title {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--text-primary);
+  overflow-wrap: break-word;
 }
 
-/* A tile too tight for icon + word (16px + 4px + `Break-in` at 12px/600,
-   about 65px of content) keeps only the icon. The query measures the content
-   box, inside the tile's padding. Its accessible name still ends
-   "break-in work" (breakInTileName). */
-@container pw-tile (width < 4.1rem) {
-  .wk-tile-breakin-text {
+.pw-checks-short {
+  display: none;
+}
+
+@container pw-tile (width < 14rem) {
+  .pw-grid .pw-checks-full {
     display: none;
+  }
+  .pw-grid .pw-checks-short {
+    display: block;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .pw-grid .pw-checks-short > span {
+    display: block;
+    font-weight: 400;
   }
 }
 
@@ -744,7 +929,7 @@
   .pw-grid .pw-not-ready {
     display: grid;
     grid-template-columns: auto 1fr;
-    gap: 1px var(--space-unit);
+    gap: 0 var(--space-unit);
   }
   .pw-grid .pw-not-ready .pw-checks-short {
     display: contents;
@@ -760,63 +945,27 @@
     overflow: hidden;
   }
 }
-@media (hover: hover) and (pointer: fine) {
-  .pw-tile:hover {
-    border-color: var(--border-strong);
-    background-color: var(--bg-elevated);
-  }
-  .pw-tile:hover .pw-tile-title {
-    text-decoration: underline;
-    text-underline-offset: 2px;
-  }
-}
 
-.pw-tile:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
-/* PMs in the week (#533): a PM tile is elevated with a strong edge; a group
-   takes the control edge so it reads heavier without a new colour. The
-   status colours its icon and words only, never the edge or fill. */
-.pw-tile.is-pm,
-.pw-backlog-card.is-pm-group {
-  border-color: var(--border-strong);
-  background: var(--bg-elevated);
-}
-
-.pw-tile.is-pm-group {
-  border-color: var(--border-control);
-  background: var(--bg-elevated);
-}
-
-.pw-tile.is-card {
-  cursor: default;
-}
-
-.pw-tile-title {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-primary);
-  line-height: 1.3;
-  overflow-wrap: break-word;
-}
-
-.pw-pm-kind {
+.pw-pm-kind,
+.pw-pm-status {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-unit);
   font-size: var(--type-meta-size);
-  color: var(--text-secondary);
+  line-height: 18px;
   overflow-wrap: break-word;
   min-width: 0;
+}
+.pw-pm-kind {
+  color: var(--text-secondary);
 }
 
 /* IDs, hours and readings stay whole; the line wraps between them. */
 .pw-pm-id {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 11px;
+  font-size: 12px;
+  line-height: 18px;
   color: var(--text-secondary);
   overflow-wrap: break-word;
 }
@@ -824,51 +973,33 @@
 .pw-pm-reading {
   display: flex;
   flex-direction: column;
-  gap: 2px;
   margin-top: 2px;
   padding-top: var(--space-unit);
   border-top: 1px solid var(--border-hairline);
 }
 
 .pw-pm-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  font-weight: 600;
+  font-weight: 500;
 }
-
 .pw-pm-kind > .shell-icon,
 .pw-pm-status > .shell-icon,
 .pw-pm-none > .shell-icon {
   flex-shrink: 0;
 }
-
 .pw-pm-status.is-on_time {
   color: var(--signal-clear-text);
 }
-
-.pw-pm-status.is-on_time > .shell-icon {
-  color: var(--signal-clear);
-}
-
-.pw-pm-status.is-early,
-.pw-pm-status.is-early > .shell-icon {
+.pw-pm-status.is-early {
   color: var(--signal-focus);
 }
-
 .pw-pm-status.is-late {
   color: var(--signal-amber-text);
 }
 
-.pw-pm-status.is-late > .shell-icon {
-  color: var(--signal-amber);
-}
-
 /* Reasons and `No forecast` wrap in full; never cut. */
 .pw-pm-reason {
-  font-size: 11px;
-  line-height: 1.35;
+  font-size: var(--type-meta-size);
+  line-height: 18px;
   color: var(--text-secondary);
   overflow-wrap: break-word;
 }
@@ -876,13 +1007,16 @@
 .pw-pm-none {
   display: flex;
   align-items: flex-start;
-  gap: 4px;
+  gap: var(--space-unit);
+}
+.pw-pm-none > .shell-icon {
+  margin-block: 2px;
 }
 
 .pw-pm-members {
   display: flex;
   flex-direction: column;
-  gap: var(--space-unit);
+  gap: var(--space-sm);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -891,7 +1025,6 @@
 .pw-pm-member {
   display: flex;
   flex-direction: column;
-  gap: 1px;
 }
 
 /* The ID and its hours each stay whole; together they wrap between the two. */
@@ -914,70 +1047,90 @@
 }
 
 .pw-pm-member-title {
-  font-size: 12px;
-  color: var(--text-primary);
-  line-height: 1.3;
+  font-size: 13px;
+  line-height: 18px;
   overflow-wrap: break-word;
 }
 
 .pw-pm-more {
-  font-size: 11px;
+  font-size: var(--type-meta-size);
+  line-height: 18px;
   color: var(--text-secondary);
 }
 
-.pw-group-asset,
-.pw-group-place {
-  display: block;
-  overflow-wrap: break-word;
+/* The day view: a tile for each piece of work, in columns. */
+.pw-grid[data-day] .pw-cell {
+  padding: var(--space-md);
+}
+.pw-grid[data-day] .pw-cell-head {
+  justify-content: flex-start;
+  padding-inline: 0;
+}
+.pw-grid[data-day] .pw-tile:not(.is-pm-group) {
+  display: grid;
+  align-items: center;
+  gap: var(--space-unit) var(--space-md);
+  padding: var(--space-md);
+  grid-template-columns: 5.5rem minmax(0, 1fr) 9rem;
+}
+.pw-grid[data-day] .pw-tile:not(.is-pm-group) > .pw-card-top {
+  grid-area: 1 / 3;
+}
+.pw-grid[data-day] .pw-tile:not(.is-pm-group) > .pw-tile-title {
+  grid-area: 1 / 2;
+}
+.pw-grid[data-day] .pw-tile:not(.is-pm-group) > .pw-pm-id {
+  grid-area: 1 / 1;
+}
+.pw-grid[data-day]
+  .pw-tile:not(.is-pm-group)
+  > :is(.pw-not-ready, .pw-pm-reading) {
+  grid-column: 2 / -1;
 }
 
-.pw-group-place {
-  color: var(--text-secondary);
+/* The capacity view: a shift's figures, and no work. */
+.pw-grid[data-capacity] .pw-cell {
+  padding: 0;
 }
-
-.pw-group-note {
+.pw-capacity {
   display: flex;
   flex-direction: column;
   gap: var(--space-unit);
-  padding: var(--space-md);
-  border-radius: var(--radius-md);
-  background: var(--bg-tray);
-  font-size: 13px;
+  width: 100%;
+  min-height: 100px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  padding: 10px var(--space-sm);
+  text-align: start;
+  cursor: pointer;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--type-meta-size);
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  transition: background-color var(--duration-press) var(--ease-out);
+}
+.pw-capacity .pw-cell-ratio {
+  white-space: normal;
   color: var(--text-primary);
-}
-
-.pw-group-note p {
-  margin: 0;
-}
-
-.pw-group-row {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.pw-group-row-title {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
-  color: var(--text-primary);
-  overflow-wrap: break-word;
+  line-height: 20px;
 }
-
-/* The empty week is text only: the crews and shifts stay in view. */
-.pw-week-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-sm);
-  padding: var(--space-lg) var(--space-xl);
+@media (hover: hover) and (pointer: fine) {
+  .pw-capacity:hover {
+    background: var(--nav-hover-bg);
+  }
 }
-
-.pw-week-empty > * {
-  margin: 0;
+.pw-capacity:active {
+  background: var(--signal-focus-bg);
+  transition-duration: 0ms;
 }
-
-.pw-backlog-pms {
-  font-weight: 500;
+.pw-capacity:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
 }
 
 .pw-offline-foot {
@@ -985,46 +1138,45 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-unit) var(--space-sm);
-  padding: var(--space-sm) var(--space-lg);
+  padding: var(--space-sm) var(--pw-side);
   border-top: 1px solid var(--border-hairline);
-  font-size: 12px;
+  font-size: var(--type-meta-size);
+  line-height: 18px;
   color: var(--text-secondary);
 }
-
 .pw-offline-foot > strong {
   color: var(--text-primary);
 }
 
+/* The key stays in view when the days scroll sideways. */
 .pw-grid-foot {
+  position: sticky;
+  left: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-md);
-  padding: var(--space-sm) var(--space-lg);
-  border-top: 1px solid var(--border-hairline);
-  background: var(--bg-sheet);
-  font-size: 12px;
+  padding: var(--space-sm) var(--space-md);
+  font-size: var(--type-meta-size);
+  line-height: 18px;
   color: var(--text-secondary);
 }
-
 .pw-legend-off {
   display: inline-flex;
   align-items: center;
   gap: var(--space-sm);
 }
-
 .pw-legend-swatch {
   width: 16px;
   height: 12px;
-  border-radius: 3px;
   border: 1px solid var(--border-hairline);
-  background-color: var(--bg-tray);
+  background-color: var(--bg-elevated);
   background-image: repeating-linear-gradient(
     -45deg,
     transparent,
     transparent 3px,
-    var(--border-strong) 3px,
-    var(--border-strong) 4px
+    var(--border-hairline) 3px,
+    var(--border-hairline) 4px
   );
 }
 
@@ -1032,20 +1184,18 @@
 @media (max-width: 1279px) and (min-width: 768px) {
   .pw-backlog.is-slideover {
     position: absolute;
-    top: 0;
-    left: 0;
-    bottom: 0;
+    inset: 0 auto var(--space-lg) var(--pw-side);
     z-index: 10;
     box-shadow: var(--shadow-float);
   }
 }
 
-/* Narrow web (<768px) day agenda */
+/* Narrow web (<768px): the day agenda */
 .pw-agenda {
   display: flex;
   flex-direction: column;
   gap: var(--space-md);
-  padding: var(--space-lg);
+  padding: 0 var(--pw-side) var(--space-lg);
 }
 
 .pw-backlog-sheet {
@@ -1062,86 +1212,109 @@
   background: var(--bg-sheet);
   color: var(--text-primary);
 }
-
 .pw-backlog-sheet::backdrop {
   background: var(--scrim);
 }
-
 .pw-backlog-sheet .pw-backlog {
   width: 100%;
-  border-right: 0;
-  background: var(--bg-sheet);
+  border: 0;
 }
 
+/* Seven days as one strip: they share its width at any size. */
 .pw-day-strip {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 4px;
-  border: 0;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-md);
   margin: 0;
   padding: 0;
+  background: var(--bg-sheet);
 }
-
+/* Seven 44px days need 308px, so on the narrowest screen the strip goes edge to edge. */
+@media (max-width: 341px) {
+  .pw-day-strip {
+    margin-inline: calc(-1 * var(--pw-side));
+    border-inline: 0;
+    border-radius: 0;
+  }
+}
 .pw-day-chip {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   gap: 2px;
+  min-width: 0;
   min-height: 52px;
-  padding: var(--space-unit);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
-  background: var(--bg-sheet);
+  padding: var(--space-sm) 0;
+  border: 0;
+  background: transparent;
   color: var(--text-primary);
   cursor: pointer;
 }
-
+.pw-day-chip + .pw-day-chip {
+  border-inline-start: 1px solid var(--border-hairline);
+}
+.pw-day-chip[aria-current="date"] .pw-day-chip-num {
+  color: var(--link-fg);
+}
 .pw-day-chip[aria-pressed="true"] {
-  background: var(--text-primary);
-  color: var(--bg-sheet);
-  border-color: var(--text-primary);
+  background: var(--tab-current-bg);
+  box-shadow: inset 0 -2px var(--link-fg);
+}
+.pw-day-chip:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .pw-day-chip:not([aria-pressed="true"]):hover {
+    background: var(--nav-hover-bg);
+  }
 }
 
+/* The warning goes under the weekday where a chip is too narrow for both. */
 .pw-day-chip-wk {
-  display: inline-flex;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 2px;
-  font-size: 11px;
-  font-weight: 500;
+  justify-content: center;
+  gap: 0 2px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-secondary);
 }
-
+.pw-day-chip-wk > .shell-icon {
+  color: var(--signal-amber-text);
+}
 .pw-day-chip-num {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 500;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.pw-day-chip[aria-pressed="true"] .pw-day-chip-num {
+  font-weight: 600;
 }
 
-.pw-agenda-day-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-md);
-  padding: var(--space-md) 0;
-  border-bottom: 1px solid var(--border-hairline);
-}
-
-.pw-agenda-crew {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-sm);
-  padding: var(--space-md);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
-  background: var(--bg-sheet);
-}
-
+.pw-agenda-day-head,
 .pw-agenda-crew-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: var(--space-sm);
+  gap: var(--space-md);
+}
+.pw-agenda-day-head :is(h2, p) {
+  margin: 0;
+}
+.pw-agenda-crew {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  padding: var(--space-md) var(--space-lg);
+}
+.pw-agenda-crew > .pw-cell-tiles:empty {
+  display: none;
 }
 
 .pw-agenda-off-line {
@@ -1149,15 +1322,17 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-sm);
-  padding: var(--space-md);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
-  background: var(--bg-tray);
+  padding-block: var(--space-md);
+  border-block: 1px solid var(--border-hairline);
   color: var(--text-secondary);
   font-size: 13px;
+  line-height: 18px;
+}
+.pw-backlog-pms {
+  color: var(--text-secondary);
 }
 
-/* Placement preview box inside modal */
+/* What a placement would do to its shift */
 .pw-preview-box {
   display: flex;
   flex-direction: column;
@@ -1165,34 +1340,121 @@
   padding: var(--space-md);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-md);
-  background: var(--bg-tray);
 }
-
 .pw-preview-row {
   flex-wrap: wrap;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-sm);
+  gap: var(--space-unit) var(--space-sm);
   font-size: 13px;
+  line-height: 18px;
 }
-
 .pw-preview-ratio {
-  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-weight: 700;
+  font-weight: 600;
 }
-
 .pw-preview-ratio.is-over {
-  color: var(--signal-redline-text);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-unit);
+  color: var(--signal-amber-text);
+}
+/* The hours planned now, drawn over the hours with this work added. */
+.pw-forecast {
+  display: grid;
+  height: 4px;
+  background: var(--border-hairline);
+}
+.pw-forecast > span {
+  grid-area: 1 / 1;
+  background: var(--data-series-1);
+}
+.pw-forecast > .is-now {
+  background: var(--data-last-period);
+}
+.pw-forecast[data-over] > span {
+  background: var(--data-limit);
 }
 
+/* PMs opened from their group */
+.pw-group-asset,
+.pw-group-place {
+  display: block;
+  overflow-wrap: break-word;
+}
+.pw-group-place {
+  color: var(--text-secondary);
+}
+.pw-group-note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-unit);
+  padding: var(--space-md);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  line-height: 18px;
+}
+.pw-group-note p {
+  margin: 0;
+}
+.pw-group-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pw-group-row-title {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  overflow-wrap: break-word;
+}
+
+/* Loading: the grid's shape in still bars, on its panel. */
+.pw-loading {
+  flex: 1;
+  display: grid;
+  grid-template-columns: clamp(9.5rem, 12vw, 12.5rem) repeat(7, minmax(0, 1fr));
+  grid-template-rows: auto repeat(3, minmax(112px, auto)) 1fr;
+}
+.pw-loading > span {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  border-block-end: 1px solid var(--border-hairline);
+  border-inline-end: 1px solid var(--border-hairline);
+}
+.pw-loading > span:nth-child(8n) {
+  border-inline-end: 0;
+}
 .pw-skeleton {
-  height: 18px;
+  display: block;
+  height: 14px;
   border-radius: var(--radius-sm);
   background: var(--bg-skeleton);
 }
 
+@media (max-width: 767px) {
+  .pw-sheet {
+    --pw-side: var(--space-lg);
+  }
+  .pw-head {
+    padding-block-start: var(--space-md);
+  }
+}
+@media (max-width: 560px) {
+  .pw-week-stepper .quick-trigger {
+    padding-inline: var(--space-unit);
+  }
+  .pw-week-range {
+    font-size: 12px;
+    white-space: normal;
+  }
+}
+
+/* The quick view: a button and the panel it opens, here and in the status bar. */
 .quick-trigger,
 .quick-panel-title button {
   border: 0;
@@ -1210,41 +1472,6 @@
 .quick-panel-title button:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
-}
-.pw-cell:has(> .quick-trigger) {
-  padding: 3px;
-}
-.pw-cell > .quick-trigger {
-  width: 100%;
-  text-align: left;
-  flex-direction: column;
-  align-items: stretch;
-  padding: 6px;
-  gap: 5px;
-  font-size: 12px;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-  color: var(--text-secondary);
-}
-.quick-trigger strong {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  color: var(--text-primary);
-  font-size: 13px;
-}
-.quick-trigger strong svg {
-  color: var(--text-secondary);
-}
-.quick-trigger .pw-cell-ratio {
-  white-space: normal;
-}
-.pw-first-job {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 .quick-panel {
   position: fixed;
@@ -1307,16 +1534,15 @@
 .quick-panel .pw-tile-title {
   font-size: 14px;
 }
-.quick-trigger[aria-expanded="true"],
-.pw-head-controls button[aria-expanded="true"] {
-  background: var(--register-tint);
-  color: var(--register-key);
+.quick-trigger[aria-expanded="true"] {
+  background: var(--tab-current-bg);
+  color: var(--tab-current-fg);
 }
 @media (hover: hover) and (pointer: fine) {
   .quick-trigger:hover,
   .quick-panel-title button:hover {
-    background: var(--register-tint);
-    color: var(--register-key);
+    background: var(--tab-current-bg);
+    color: var(--tab-current-fg);
   }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -1361,280 +1587,11 @@
     transform: translateX(-10px);
   }
 }
-.pw-summary-total:has(.pw-projection) {
-  position: relative;
-  align-self: stretch;
-}
-.pw-summary-total:has(.pw-projection) > :not(.pw-projection) {
-  visibility: hidden;
-}
-.pw-projection {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  font-variant-numeric: tabular-nums;
-  gap: 2px;
-  font-size: 13px;
-  color: var(--register-key);
-  pointer-events: none;
-}
-.pw-projection > * {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.pw-projection[data-alert] {
-  color: var(--signal-redline-text);
-}
-.pw-cell.is-drop-target.is-off {
-  outline-color: var(--signal-redline-text);
-}
-.pw-cell.is-drop-target:not(.is-off) {
-  background: var(--register-tint);
-}
-.pw-forecast {
-  display: grid;
-  height: 7px;
-  background: var(--border-hairline);
-  border-radius: 3px;
-  overflow: hidden;
-}
-.pw-forecast span {
-  grid-area: 1 / 1;
-  background: var(--register-key);
-}
-.pw-forecast span + span {
-  background: var(--text-secondary);
-}
-.pw-forecast[data-over] span:first-child {
-  background: var(--signal-redline-text);
-}
 
-.pw-week-label {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  min-width: 0;
-}
-.pw-week-label .pw-week-stepper {
-  gap: 0;
-  border-color: var(--border-hairline);
-  background: var(--bg-sheet);
-}
-.pw-week-stepper .quick-trigger {
-  font-size: 14px;
-  padding-inline: 8px;
-  min-height: 34px;
-}
-.pw-week-stepper .pw-week-range {
-  font-family: var(--font-sans);
-  font-size: 14px;
-  letter-spacing: -0.015em;
-  padding: 0 4px;
-}
-.pw-week-stepper .pw-step-btn {
-  font: 500 22px / 1 var(--font-sans);
-  color: var(--text-secondary);
-}
-.pw-week-stepper .pw-step-btn:focus-visible {
-  outline-offset: -2px;
-}
-.pw-insights > .quick-trigger {
-  font-size: 13px;
-  font-weight: 550;
-  gap: 7px;
-  padding-inline: 9px;
-  color: var(--text-secondary);
-}
-.pw-insights .wk-band {
-  display: grid;
-  grid-template-columns: 1fr;
-  border: 0;
-  gap: 12px;
-}
-.pw-insights .wk-readout {
-  padding: 10px 0 0;
-  border: 0;
-  border-top: 1px solid var(--border-hairline);
-}
-.pw-insights .wk-readout-line {
-  flex-wrap: wrap;
-  gap: 5px;
-}
-.pw-insights .wk-readout-value {
-  font-family: var(--font-sans);
-  letter-spacing: -0.03em;
-  font-weight: 620;
-}
-.pw-head-controls > .hum-btn[aria-expanded="true"] {
-  border-color: transparent;
-}
-.pw-week-label + .hum-badge {
-  margin-left: 0;
-}
-.pw-filters .audit-chip-wrap {
-  max-width: 190px;
-}
-.pw-filters .audit-chip {
-  border-radius: 8px;
-}
-.pw-summary-total .pw-ratio-hero {
-  font-family: var(--font-sans);
-  font-size: 20px;
-  letter-spacing: -0.035em;
-  font-weight: 620;
-  font-variant-numeric: tabular-nums;
-}
-.pw-summary-strip .pw-filters {
-  gap: 8px;
-}
-.pw-crew-load {
-  display: block;
-  max-width: 112px;
-  overflow: hidden;
-  border-radius: 4px;
-  height: 5px;
-  background: var(--border-hairline);
-  margin-top: 9px;
-}
-.pw-crew-load span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--register-key);
-}
-.pw-crew-load [data-over] {
-  background: var(--signal-redline-text);
-}
-.pw-grid .pw-crew-name {
-  font-size: 14px;
-  letter-spacing: -0.012em;
-  font-weight: 625;
-}
-.pw-grid .pw-crew-meta {
-  line-height: 1.45;
-  font-weight: 450;
-}
-.pw-grid .pw-crew-ratio {
-  margin-top: 12px;
-}
-.pw-grid .pw-crew-ratio,
-.pw-grid .pw-cell-ratio,
-.pw-grid .pw-day-ratio {
-  font-family: var(--font-sans);
-  font-variant-numeric: tabular-nums;
-  font-size: 12px;
-  letter-spacing: 0;
-  font-weight: 510;
-}
-.pw-grid .pw-day-head {
-  padding: 13px 9px;
-  gap: 5px;
-}
-.pw-day-head .pw-day-title {
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: 0;
-  text-transform: none;
-}
-.pw-day-title strong {
-  order: -1;
-  font-variant-numeric: tabular-nums;
-  font-size: 20px;
-  line-height: 26px;
-  letter-spacing: -0.04em;
-  font-weight: 640;
-}
-.pw-grid thead [aria-current="date"] .pw-day-title strong {
-  border-radius: 8px;
-  background: var(--btn-primary-bg);
-  color: var(--btn-primary-fg);
-  min-width: 28px;
-  text-align: center;
-  font-size: 17px;
-}
-.pw-grid thead th[aria-current="date"],
-.pw-grid thead th[data-selected] {
-  box-shadow: none;
-  background: var(--register-tint);
-}
-.pw-grid .pw-cell > .quick-trigger {
-  gap: 6px;
-  padding: 8px 6px;
-  font-size: 12px;
-}
-.pw-cell > .quick-trigger strong {
-  font-size: 13px;
-  letter-spacing: -0.01em;
-  order: -1;
-  font-weight: 625;
-}
-.pw-cell > .quick-trigger .pw-first-job {
-  font-size: 13px;
-  color: var(--text-primary);
-  -webkit-line-clamp: 2;
-  line-height: 1.34;
-  font-weight: 470;
-  letter-spacing: -0.012em;
-}
-.pw-cell > .quick-trigger .pw-load-warning {
-  font-weight: 540;
-  line-height: 1.35;
-  font-size: 12px;
-}
-.pw-grid:not([data-capacity], [data-day], [data-roomy="true"])
-  .pw-cell:not(:has(> .quick-trigger))
-  .pw-cell-ratio {
-  color: var(--text-secondary);
-  font-weight: 400;
-}
-.pw-grid .pw-cell.is-off {
-  background-size: auto;
-  background-image: repeating-linear-gradient(
-    -45deg,
-    transparent,
-    transparent 7px,
-    color-mix(in srgb, var(--border-hairline) 64%, transparent) 7px,
-    color-mix(in srgb, var(--border-hairline) 64%, transparent) 8px
-  );
-}
-.pw-body > .pw-backlog .pw-backlog-card {
-  padding: 13px;
-  gap: 6px;
-  border-radius: var(--radius-sheet);
-}
-.pw-backlog-card .pw-card-title {
-  font: 600 14px / 1.35 var(--font-sans);
-  letter-spacing: -0.015em;
-}
-.pw-backlog-card .pw-hours {
-  font: 560 12px / 1.25 var(--font-sans);
-  font-variant-numeric: tabular-nums;
-}
-.pw-backlog-card .pw-card-action {
-  align-self: stretch;
-  border-top: 1px solid var(--border-hairline);
-  padding-top: 9px;
-  text-align: start;
-  color: var(--register-key);
-}
-@media (min-width: 1380px) {
-  .pw-body > .pw-backlog {
-    flex-basis: clamp(278px, 20vw, 330px);
-  }
-}
-@media (max-width: 560px) {
-  .pw-week-stepper .quick-trigger {
-    padding: 0 3px;
-  }
-  .pw-week-stepper .pw-week-range {
-    font-size: 12px;
-    white-space: normal;
+/* A shift is a cell of the grid, so its hover is the grid's and its words keep their colour. */
+@media (hover: hover) and (pointer: fine) {
+  .pw-cell > .quick-trigger:not([aria-expanded="true"]):hover {
+    background: var(--nav-hover-bg);
+    color: var(--text-secondary);
   }
 }
