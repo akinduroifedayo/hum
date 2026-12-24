@@ -215,9 +215,7 @@ export function PmDraftHost({
             : setPanel({ kind: "choosing", pick: noPick })
         }
       >
-        <span className="plate-chip" aria-hidden="true">
-          {copy.aiChip}
-        </span>
+        <Icon id="sparkles" size={14} />
         {copy.draftWithHum}
       </button>
     ) : null,
