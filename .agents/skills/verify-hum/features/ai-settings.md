@@ -17,7 +17,7 @@ Phone (#407): an Admin opens the site sheet, then `Manage` → `AI settings` (th
 Preconditions: Ada signed in to the fresh self-hosted fixture. The default-off journey requires no provider, token or external service.
 
 1. Verify `AI is off for this site`, the off state of `AI at this site`, and `Provider in use`. Open `Structured close-out`. Verify the disabled `Use AI for structured close-out` switch and the message `Sends nothing while AI is off at this site.`
-2. Return, open `Provider setup` and verify the Off mode is selected. Reopen the settings page and compare its mode against `GET /api/sites/:siteId/ai`. Capture both the scoped UI and the mode.
+2. Return, open `Provider setup` on the same page and verify the Off mode is selected. Reopen the settings page and compare its mode against `GET /api/sites/:siteId/ai`. Capture both the scoped UI and the mode.
 3. To verify a feature change, first supply a configured, approved disposable provider through the installation’s supported setup. With the site enabled, change the Structured close-out switch, choose `Save feature setting`, reopen it, verify the flag in the same GET, then restore it.
 
 ## Driving it on a phone

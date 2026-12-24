@@ -79,6 +79,10 @@ async function start(evidence, options) {
   for (const [name, port] of Object.entries(ports)) {
     if (await portBusy(port)) problems.push(`${name} port ${port} is in use`);
   }
+  if (process.getuid?.() === 0)
+    problems.push(
+      "PostgreSQL won't start as root. Run as a user that owns the checkout.",
+    );
   if (problems.length) throw new Error(problems.join("\n"));
 
   const launcher = processInfo(process.pid);
