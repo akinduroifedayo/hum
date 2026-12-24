@@ -299,6 +299,7 @@ import {
   type ToastMessage,
   toastFor,
 } from "./Toast.tsx";
+import { ToastRegion } from "./ToastRegion.tsx";
 import { Tray } from "./Tray.tsx";
 import { WorkSheet } from "./WorkSheet.tsx";
 
@@ -4482,6 +4483,7 @@ export function Shell({
               }
             />
           ) : null}
+          <ToastRegion />
           <Toast message={toastFor(toast, visitKey)} onDone={clearToast} />
         </div>
       </ShellContexts>

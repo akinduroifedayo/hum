@@ -22,10 +22,6 @@
   --btn-bg: transparent;
   --btn-fg: var(--text-primary);
 }
-.meter-ink {
-  --btn-bg: var(--text-primary);
-  --btn-fg: var(--bg-sheet);
-}
 .meter-mono {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;

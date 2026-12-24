@@ -74,7 +74,7 @@ import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, QuietLine } from "../shell/States.tsx";
 import type { ToastAction } from "../shell/Toast.tsx";
-import { ToastRegion } from "../shell/ToastRegion.tsx";
+import { InToastRegion } from "../shell/ToastRegion.tsx";
 import type { Layout } from "../shell-model.ts";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
 import { AgentProposalsInbox } from "./AgentProposalsInbox.tsx";
@@ -933,7 +933,7 @@ export function ConflictInboxPage({
         ? (rail ?? <aside className="shell-rail inbox-rail" />)
         : null}
       {undoable ? (
-        <ToastRegion className="inbox-toast-region">
+        <InToastRegion>
           <div
             className="shell-toast"
             data-theme="dark"
@@ -949,9 +949,9 @@ export function ConflictInboxPage({
               {copy.undo}
             </button>
           </div>
-        </ToastRegion>
+        </InToastRegion>
       ) : decided ? (
-        <ToastRegion className="inbox-toast-region">
+        <InToastRegion>
           <div
             className="shell-toast"
             data-theme="dark"
@@ -967,7 +967,7 @@ export function ConflictInboxPage({
               {copy.undo}
             </button>
           </div>
-        </ToastRegion>
+        </InToastRegion>
       ) : null}
     </>
   );

@@ -2,7 +2,7 @@ import { iconSize } from "@hum/tokens";
 import { useEffect, useRef, useState } from "react";
 import { copy } from "../shell-model.ts";
 import { Icon } from "./Icon.tsx";
-import { ToastRegion } from "./ToastRegion.tsx";
+import { InToastRegion } from "./ToastRegion.tsx";
 
 /** The toast's one action, such as the ready export's `Download`. */
 export interface ToastAction {
@@ -36,7 +36,7 @@ const visibleMs = 4000;
 const actionMs = 10000;
 
 /** What is left of one message's time. It outlives the card, which is drawn
- *  again when the toast moves into a dialog. */
+ *  again when the toast moves into or out of a dialog. */
 interface Clock {
   message: ToastMessage;
   ms: number;
@@ -58,18 +58,11 @@ export function Toast({
   onDone: () => void;
 }) {
   const clock = useRef<Clock | null>(null);
-  return (
-    <ToastRegion>
-      {message ? (
-        <ToastCard
-          key={message.id}
-          message={message}
-          clock={clock}
-          onDone={onDone}
-        />
-      ) : null}
-    </ToastRegion>
-  );
+  return message ? (
+    <InToastRegion key={message.id}>
+      <ToastCard message={message} clock={clock} onDone={onDone} />
+    </InToastRegion>
+  ) : null;
 }
 
 function ToastCard({

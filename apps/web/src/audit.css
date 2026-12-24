@@ -1722,7 +1722,6 @@ button.audit-activity-more {
   margin-inline-start: auto;
   border-color: transparent;
   background: transparent;
-  box-shadow: none;
   color: var(--text-secondary);
 }
 @media not all and (pointer: coarse) {

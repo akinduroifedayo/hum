@@ -38,7 +38,8 @@ registerHooks({
   },
 });
 
-const { clockFor, Toast } = await import("../src/shell/Toast.tsx");
+const { clockFor } = await import("../src/shell/Toast.tsx");
+const { ToastRegion } = await import("../src/shell/ToastRegion.tsx");
 const { CheckboxGlyph } = await import("../src/ui/checkbox-glyph.tsx");
 const { RadioDot } = await import("../src/ui/radio.tsx");
 const { SwitchTrack } = await import("../src/ui/switch.tsx");
@@ -75,6 +76,14 @@ describe("a button while it is held", () => {
   const rules = cssRules(
     readFileSync(new URL("primitives.css", src), "utf8"),
   ).filter(({ selectors }) => selectors.some((s) => s.startsWith(".hum-btn")));
+  const elsewhere = globSync("**/*.css", { cwd: src })
+    .filter((file) => file !== "primitives.css")
+    .flatMap((file) =>
+      cssRules(readFileSync(new URL(file, src), "utf8")).map((rule) => ({
+        file,
+        ...rule,
+      })),
+    );
   const setBy = (part: RegExp, property: string) =>
     rules.flatMap(({ selectors, declarations }) =>
       selectors.some((selector) => part.test(selector))
@@ -112,31 +121,45 @@ describe("a button while it is held", () => {
   });
 
   it("is shaded by the shared rule alone", () => {
-    for (const file of globSync("**/*.css", { cwd: src }))
-      if (file !== "primitives.css")
-        assert.doesNotMatch(
-          readFileSync(new URL(file, src), "utf8"),
-          /--btn-(hover|press)-overlay:/,
-          file,
-        );
+    for (const { file, selectors, declarations } of elsewhere) {
+      const names = declarations.map(([name]) => name);
+      assert.doesNotMatch(names.join(" "), /--btn-(hover|press)-overlay/, file);
+      // The shade is a shadow, so another shadow on a button would remove it.
+      if (selectors.some((selector) => /\.hum-btn\b/.test(selector)))
+        assert.ok(!names.includes("box-shadow"), `${file}: ${selectors}`);
+    }
+  });
+
+  it("has a fill the shade shows on, never the near-black one", () => {
+    for (const { file, declarations } of elsewhere)
+      for (const [name, value] of declarations)
+        if (name === "--btn-bg")
+          assert.notEqual(value, "var(--text-primary)", file);
+  });
+
+  it("keeps its words at weight 500 on every screen", () => {
+    for (const { file, selectors, declarations } of elsewhere)
+      if (selectors.some((selector) => /\.hum-btn\b/.test(selector)))
+        for (const [name, value] of declarations)
+          if (name === "font-weight")
+            assert.equal(value, "500", `${file}: ${selectors}`);
   });
 });
 
 describe("toasts", () => {
-  const draw = (message: ToastMessage | null) =>
-    renderToStaticMarkup(createElement(Toast, { message, onDone: () => {} }));
+  const place = renderToStaticMarkup(createElement(ToastRegion));
 
   it("speak from a region that is there before the message", () => {
-    const empty = draw(null);
-    assert.match(empty, /role="status"/);
-    assert.match(empty, /aria-live="polite"/);
-    assert.doesNotMatch(empty, /shell-toast"/);
+    assert.match(place, /role="status"/);
+    assert.match(place, /aria-live="polite"/);
+    assert.match(place, /><\/div>$/);
+    // A second toast is read alone.
+    assert.match(place, /aria-atomic="false"/);
   });
 
   it("sit in the browser's top layer, and in reach of a React Aria dialog", () => {
-    const toast = draw({ id: 1, text: "Saved" });
-    assert.match(toast, /popover="manual"/);
-    assert.match(toast, /data-react-aria-top-layer="true"/);
+    assert.match(place, /popover="manual"/);
+    assert.match(place, /data-react-aria-top-layer="true"/);
   });
 
   it("give the next message its full time, also when its id comes back", () => {
@@ -150,13 +173,20 @@ describe("toasts", () => {
     assert.equal(clockFor(clock, { ...first, action }).ms, 10000);
   });
 
-  it("all use that one region", () => {
-    for (const file of globSync("**/*.tsx", { cwd: src })) {
+  it("all go in the one region of their page", () => {
+    const roots = [];
+    for (const file of globSync("**/*.tsx", { cwd: src }).sort()) {
       const text = readFileSync(new URL(file, src), "utf8");
       if (file !== "shell/ToastRegion.tsx")
         assert.doesNotMatch(text, /["`]shell-toast-region/, file);
       if (/className="shell-toast"/.test(text))
-        assert.match(text, /<ToastRegion\b/, file);
+        assert.match(text, /<InToastRegion\b/, file);
+      for (const _ of text.matchAll(/<ToastRegion \/>/g)) roots.push(file);
     }
+    assert.deepEqual(roots, [
+      "guest/GuestShell.tsx",
+      "requests/Frame.tsx",
+      "shell/Shell.tsx",
+    ]);
   });
 });

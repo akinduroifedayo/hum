@@ -1073,10 +1073,12 @@ button.sync-pill {
   min-width: 0;
   max-width: none;
 }
-/* An `Undo` stays reachable above a page toast that is still showing. */
-body:has(.shell-toast-region:not(.inbox-toast-region) > .shell-toast)
-  .inbox-toast-region {
-  translate: 0 -60px;
+/* The newer toast sits above the one still showing, so an `Undo` is never
+   covered and neither moves when the other comes. */
+.shell-toast-region:popover-open {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: var(--space-sm);
 }
 .shell-toast {
   display: flex;

@@ -2,7 +2,7 @@ import type { FocusEvent } from "react";
 import { conflictsCopy } from "../conflicts-copy.ts";
 import type { Hold } from "../conflicts-model.ts";
 import { Icon } from "../shell/Icon.tsx";
-import { ToastRegion } from "../shell/ToastRegion.tsx";
+import { InToastRegion } from "../shell/ToastRegion.tsx";
 
 /** Hover and keyboard focus inside the toast each hold its Undo time. */
 function holdHandlers(onHold: (hold: Hold, on: boolean) => void) {
@@ -32,7 +32,7 @@ export function ProposalUndoToast({
   onHold: (hold: Hold, on: boolean) => void;
 }) {
   return (
-    <ToastRegion className="inbox-toast-region ap-undo-region">
+    <InToastRegion>
       <div className="shell-toast" data-theme="dark" {...holdHandlers(onHold)}>
         <Icon id="check-circle" size={16} />
         <span>{text}</span>
@@ -40,6 +40,6 @@ export function ProposalUndoToast({
           {conflictsCopy.undo}
         </button>
       </div>
-    </ToastRegion>
+    </InToastRegion>
   );
 }
