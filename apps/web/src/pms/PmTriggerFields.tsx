@@ -120,43 +120,41 @@ function TimeBlock({
     value: string,
   ) => onDraft((was) => ({ ...was, [key]: value }));
   return (
-    <div className="pm-trigger-block">
-      <div className="pm-grid">
-        <Row
-          id="pm-interval_days"
-          label={t("web.pms.fieldInterval")}
-          help={t("web.pms.fieldIntervalHelp")}
-          error={errorOf("interval_days")}
-        >
-          {(control) => (
-            <input
-              {...control}
-              className="hum-input"
-              inputMode="numeric"
-              value={draft.interval_days}
-              disabled={disabled}
-              onChange={(e) => set("interval_days", e.target.value)}
-              onBlur={() => touch("interval_days")}
-            />
-          )}
-        </Row>
-        <Row
-          id="pm-start_on"
-          label={t("web.pms.fieldStart")}
-          help={t("web.pms.fieldStartHelp")}
-          error={errorOf("start_on")}
-        >
-          {(control) => (
-            <DateField
-              {...control}
-              value={draft.start_on}
-              disabled={disabled}
-              onChange={(e) => set("start_on", e.target.value)}
-              onBlur={() => touch("start_on")}
-            />
-          )}
-        </Row>
-      </div>
+    <div className="pm-trigger-grid">
+      <Row
+        id="pm-interval_days"
+        label={t("web.pms.fieldInterval")}
+        help={t("web.pms.fieldIntervalHelp")}
+        error={errorOf("interval_days")}
+      >
+        {(control) => (
+          <input
+            {...control}
+            className="hum-input"
+            inputMode="numeric"
+            value={draft.interval_days}
+            disabled={disabled}
+            onChange={(e) => set("interval_days", e.target.value)}
+            onBlur={() => touch("interval_days")}
+          />
+        )}
+      </Row>
+      <Row
+        id="pm-start_on"
+        label={t("web.pms.fieldStart")}
+        help={t("web.pms.fieldStartHelp")}
+        error={errorOf("start_on")}
+      >
+        {(control) => (
+          <DateField
+            {...control}
+            value={draft.start_on}
+            disabled={disabled}
+            onChange={(e) => set("start_on", e.target.value)}
+            onBlur={() => touch("start_on")}
+          />
+        )}
+      </Row>
       <Row
         id="pm-lead_days"
         label={t("web.pms.fieldLead")}

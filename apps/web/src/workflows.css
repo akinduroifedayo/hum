@@ -559,7 +559,7 @@
 .at-row-field {
   padding-block: 12px;
 }
-.at-dialog-body .at-row-field {
+:is(.at-dialog-body, .pm-card) .at-row-field {
   padding: 0;
 }
 .doc-row .doc-meta,
@@ -823,9 +823,6 @@
 .pm-contents-head[aria-expanded="true"] {
   background-color: var(--tab-current-bg);
 }
-.pm-contents-panel .pm-checklist {
-  padding-top: 8px;
-}
 .pm-readout-cell .pm-readout-value,
 .pm-carry-count,
 .pm-meta,
@@ -1016,9 +1013,6 @@
 .dpm-remove .at-help {
   line-height: 1.5;
 }
-.loc-draft .loc-draft-input {
-  min-height: 38px;
-}
 .plate-panel
   :is(.plate-photo-actions, .plate-card-actions, .plate-drop-actions),
 .asset-photo-dialog .asset-actions {
@@ -1067,7 +1061,6 @@
 }
 .meter-dialog .meter-dialog-pairs dd {
   overflow-wrap: anywhere;
-  text-align: end;
 }
 
 .purchase-approval-settings :is(input, select),

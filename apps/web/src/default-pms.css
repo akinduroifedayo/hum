@@ -325,6 +325,10 @@
   .dpm-form .at-dialog-note:empty {
     display: none;
   }
+  /* Cancel sits in the head here, so the foot holds one button. */
+  .dpm-form .at-dialog-foot .hum-btn {
+    flex: 1;
+  }
   .dpm-timing {
     grid-template-columns: minmax(0, 1fr);
   }

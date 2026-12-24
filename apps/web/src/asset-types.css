@@ -858,6 +858,7 @@ button.at-crumb {
 }
 .at-row-field {
   display: grid;
+  align-content: start;
   gap: 6px;
 }
 .at-input {
@@ -918,9 +919,9 @@ button.at-crumb {
 .at-summary a {
   color: var(--text-primary);
 }
-.at-kinds legend,
-.at-options legend {
-  padding: 0;
+/* A legend is no grid item, so the fieldset's gap never reaches it. */
+:is(.at-kinds, .at-options, .at-drawings) > legend {
+  padding: 0 0 6px;
 }
 .at-kinds,
 .at-options,
@@ -1011,7 +1012,6 @@ button.at-crumb {
   justify-content: space-between;
   gap: var(--space-md);
   width: 100%;
-  padding: 0;
 }
 .at-drawing-none {
   position: relative;
@@ -1028,17 +1028,24 @@ button.at-crumb {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
   gap: 6px;
-  max-height: 212px;
-  margin-top: 2px;
-  padding: 2px;
-  overflow-y: auto;
+}
+@media (min-width: 768px) {
+  .at-drawing-grid {
+    max-height: 212px;
+    overflow-y: auto;
+  }
 }
 .at-drawing {
   position: relative;
   display: grid;
   justify-items: center;
   gap: 6px;
+  align-content: start;
   padding: var(--space-sm) var(--space-unit);
+}
+/* The grid scrolls, so a ring outside a tile would be cut at its edges. */
+.at-drawing:has(input:focus-visible) {
+  outline-offset: -2px;
 }
 .at-drawing .at-tile {
   border: 0;
@@ -1048,9 +1055,9 @@ button.at-crumb {
   max-width: 100%;
   color: var(--text-secondary);
   font-size: var(--type-meta-size);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 16px;
+  text-align: center;
+  overflow-wrap: break-word;
 }
 
 /* Default criticality instrument */

@@ -449,8 +449,8 @@ button.loc-crumb {
   gap: 6px;
   margin: 6px 0 0;
   color: var(--text-muted);
-  font-size: 12px;
-  line-height: 17px;
+  font-size: var(--type-meta-size);
+  line-height: 18px;
 }
 .loc-draft-note strong {
   color: var(--text-primary);

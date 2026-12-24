@@ -698,7 +698,7 @@ input.hum-input[type="search"] {
   color: var(--text-muted);
 }
 /* A row that opens something else lines up with the options, without a circle. */
-.hum-choice-link {
+.hum-choices .hum-choice-link {
   padding-inline-start: calc(
     var(--space-md) +
     var(--checkbox-size) +

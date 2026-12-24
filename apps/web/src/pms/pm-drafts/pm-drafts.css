@@ -23,7 +23,6 @@
 }
 .pmd-quiet {
   margin: 0;
-  padding: var(--space-md) var(--space-lg);
   color: var(--text-secondary);
 }
 .pmd-quiet-row {
@@ -32,7 +31,6 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-sm);
-  padding-right: var(--space-lg);
 }
 .pmd-text-button,
 .pmd-source-link {
@@ -71,7 +69,7 @@
 .pm-setup-side:has(> .pmd-panel.is-wide) {
   max-width: 440px;
 }
-.pmd-panel {
+.pm-card.pmd-panel {
   gap: 0;
   padding: 0;
   overflow: hidden;
@@ -285,7 +283,7 @@
 .pmd-group + .pmd-group {
   margin-top: var(--space-lg);
 }
-.pmd-section {
+.pm-card.pmd-section {
   gap: 0;
   padding: 0;
 }
@@ -419,7 +417,7 @@
 }
 
 /* The source plate stays in view; a tall page scrolls inside it. */
-.pmd-aside {
+.pm-card.pmd-aside {
   position: sticky;
   top: var(--space-lg);
   gap: 0;

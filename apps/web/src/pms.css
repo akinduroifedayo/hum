@@ -619,7 +619,7 @@
 }
 .pm-card {
   display: grid;
-  gap: var(--space-md);
+  gap: var(--space-lg);
   min-width: 0;
   margin: 0;
   padding: var(--space-lg);
@@ -640,12 +640,11 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
-  gap: var(--space-md);
+  gap: var(--space-lg);
 }
-/* The side card's columns are narrow enough for a label to wrap; its pairs
-   have no help lines, so lining up the controls keeps each pair level. */
+/* The side card's pairs stack before a field gets narrower than 160px. */
 .pm-setup-side .pm-grid {
-  align-items: end;
+  grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
 }
 .pm-card .hum-input {
   width: 100%;
@@ -656,6 +655,9 @@
 }
 .pm-preview .pm-settings dd {
   font-feature-settings: var(--type-telemetry-features);
+}
+.pm-preview .pm-settings > div:first-child {
+  padding-top: 0;
 }
 .pm-preview-note {
   margin: 0;
@@ -1279,7 +1281,10 @@
 .pm-contents-panel {
   display: grid;
   gap: var(--space-md);
-  padding: 0 var(--space-lg) var(--space-lg);
+  padding: var(--space-lg);
+}
+.pm-parts > .hum-btn {
+  justify-self: start;
 }
 .pm-checklist,
 .pm-instructions,
@@ -1521,8 +1526,11 @@ button.pm-asset-head:hover .pm-asset-name {
   font-size: 12.5px;
   line-height: 18px;
 }
-.pm-sheet :is(.pm-side, .pm-card) .pm-settings > div {
+.pm-sheet .pm-side .pm-settings > div {
   grid-template-columns: 84px minmax(0, 1fr);
+}
+.pm-sheet .pm-card .pm-settings > div {
+  grid-template-columns: minmax(84px, 2fr) minmax(0, 3fr);
 }
 .pm-sheet .pm-settings dt {
   overflow-wrap: anywhere;
@@ -1579,14 +1587,10 @@ button.pm-asset-head:hover .pm-asset-name {
     border-top: 0;
   }
 }
-.pm-contents > legend + .pm-contents-rows {
-  border-top: 0;
-  margin-top: calc(-1 * var(--space-md));
-}
 .pm-contents > .pm-contents-rows {
-  border-inline: 0;
+  border: 0;
   border-radius: 0;
-  margin-inline: calc(-1 * var(--space-lg));
+  margin: calc(-1 * var(--space-lg));
 }
 .pm-setup > .pm-setup-head,
 .pm-sheet .pm-setup-actions {

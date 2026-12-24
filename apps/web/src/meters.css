@@ -359,6 +359,14 @@
 .meter-dialog .at-dialog-note {
   flex: 1 1 12em;
 }
+/* Three buttons take the whole row, so the note goes above them. */
+.meter-dialog .at-dialog-foot:has(> .hum-btn:nth-of-type(3)) .at-dialog-note {
+  flex-basis: 100%;
+}
+.meter-dialog .meter-mono::placeholder {
+  font-family: var(--font-sans);
+  word-spacing: normal;
+}
 .meter-dialog .meter-offline,
 .meter-dialog .meter-write-error {
   display: flex;

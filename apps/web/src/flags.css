@@ -372,7 +372,13 @@
 /* One radio group holds both lists; they keep the dialog body's spacing. */
 .flg-attach-lists {
   display: grid;
-  gap: var(--space-lg);
+  gap: var(--space-sm);
+}
+.flg-attach-lists > .flg-group {
+  margin: 0;
+}
+.flg-attach-lists > .hum-choices + .flg-group {
+  margin-top: var(--space-lg);
 }
 .flg-asset-list {
   display: grid;

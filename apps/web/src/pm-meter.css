@@ -1,12 +1,13 @@
 /* #519 meter and whichever-first triggers, on the #518 PM screens (pms.css). */
 .pm-trigger-block {
   display: grid;
-  gap: var(--space-md);
+  gap: var(--space-lg);
 }
 .pm-trigger-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-md);
+  grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
+  align-items: start;
+  gap: var(--space-lg);
 }
 .pm-meter-readout {
   margin: 0;
@@ -51,12 +52,6 @@
 .pm-due-cell {
   display: grid;
   gap: 2px;
-}
-
-@media (max-width: 767px) {
-  .pm-trigger-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 .pm-preview-table {

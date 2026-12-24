@@ -29,6 +29,7 @@
   .plate-layout .plate-panel {
     position: static;
     max-height: none;
+    padding-inline-end: var(--space-lg);
   }
 }
 
@@ -368,6 +369,7 @@
 .flag-nameplate-layout .plate-panel {
   position: static;
   max-height: none;
+  padding: 0;
 }
 .flag-nameplate-fields {
   display: grid;

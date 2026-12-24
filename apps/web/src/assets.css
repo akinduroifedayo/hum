@@ -411,7 +411,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-sm);
-  margin-top: var(--space-md);
 }
 .asset-photo-dialog .at-dialog-foot {
   flex-wrap: wrap;

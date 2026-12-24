@@ -36,74 +36,76 @@ export function PmPlannedParts({
       {parts.length === 0 && editing !== "new" ? (
         <p className="pm-carry-empty">{t("web.pm-contents.noParts")}</p>
       ) : null}
-      <ol className="pm-part-list">
-        {parts.map((part, index) => {
-          const id = `pm-part-${index}-name`;
-          return (
-            <li key={index} className="pm-part">
-              <p>
-                {part.part_code ?? copy.original} ·{pmPartLine(part)}
-              </p>
-              {problem?.index === index ? (
-                <p className="hum-field-error" role="alert">
-                  {problem.problem === "part_not_found"
-                    ? copy.stale
-                    : pmPartProblemText(problem.problem)}
+      {parts.length > 0 ? (
+        <ol className="pm-part-list">
+          {parts.map((part, index) => {
+            const id = `pm-part-${index}-name`;
+            return (
+              <li key={index} className="pm-part">
+                <p>
+                  {part.part_code ?? copy.original} ·{pmPartLine(part)}
                 </p>
-              ) : null}
-              {editing === index ? (
-                <PmPartChoice
-                  pms={pms}
-                  initial={
-                    part.part_id && part.part_code && part.stock_unit
-                      ? {
-                          part_id: part.part_id,
-                          part_code: part.part_code,
-                          name: part.name,
-                          stock_unit: part.stock_unit,
-                        }
-                      : null
-                  }
-                  quantity={part.quantity}
-                  onCancel={() => finish(id)}
-                  onConfirm={(value) => {
-                    onChange(
-                      editPmPart(parts, index, {
-                        ...value,
-                        quantity: String(value.quantity),
-                      }),
-                    );
-                    finish(id);
-                  }}
-                />
-              ) : (
-                <div className="pm-item-actions">
-                  <button
-                    type="button"
-                    id={id}
-                    className="hum-btn hum-btn--secondary"
-                    disabled={!pms.online || editing !== null}
-                    onClick={() => setEditing(index)}
-                  >
-                    {part.part_id ? copy.change : copy.link}
-                  </button>
-                  <button
-                    type="button"
-                    className="hum-btn pm-ghost"
-                    disabled={editing !== null}
-                    onClick={() => {
-                      onChange(removePmPart(parts, index));
-                      finish(addId);
+                {problem?.index === index ? (
+                  <p className="hum-field-error" role="alert">
+                    {problem.problem === "part_not_found"
+                      ? copy.stale
+                      : pmPartProblemText(problem.problem)}
+                  </p>
+                ) : null}
+                {editing === index ? (
+                  <PmPartChoice
+                    pms={pms}
+                    initial={
+                      part.part_id && part.part_code && part.stock_unit
+                        ? {
+                            part_id: part.part_id,
+                            part_code: part.part_code,
+                            name: part.name,
+                            stock_unit: part.stock_unit,
+                          }
+                        : null
+                    }
+                    quantity={part.quantity}
+                    onCancel={() => finish(id)}
+                    onConfirm={(value) => {
+                      onChange(
+                        editPmPart(parts, index, {
+                          ...value,
+                          quantity: String(value.quantity),
+                        }),
+                      );
+                      finish(id);
                     }}
-                  >
-                    {t("web.pm-contents.removePart", { n: index + 1 })}
-                  </button>
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ol>
+                  />
+                ) : (
+                  <div className="pm-item-actions">
+                    <button
+                      type="button"
+                      id={id}
+                      className="hum-btn hum-btn--secondary"
+                      disabled={!pms.online || editing !== null}
+                      onClick={() => setEditing(index)}
+                    >
+                      {part.part_id ? copy.change : copy.link}
+                    </button>
+                    <button
+                      type="button"
+                      className="hum-btn pm-ghost"
+                      disabled={editing !== null}
+                      onClick={() => {
+                        onChange(removePmPart(parts, index));
+                        finish(addId);
+                      }}
+                    >
+                      {t("web.pm-contents.removePart", { n: index + 1 })}
+                    </button>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      ) : null}
       {problem && problem.index === undefined ? (
         <p className="hum-field-error" role="alert">
           {pmPartProblemText(problem.problem)}
