@@ -179,11 +179,13 @@ export function AssetWork({
     <>
       {asset.downtime || mayRecord || options.length > 1 ? (
         <section className="asset-section">
-          <h2 className="hum-type-title-section">
-            {stopped
-              ? t("web.work-orders.AssetWork.AssetWork")
-              : t("web.work-orders.AssetWork.AssetWork.2")}
-          </h2>
+          <div className="asset-section-title">
+            <h2 className="hum-type-title-section">
+              {stopped
+                ? t("web.work-orders.AssetWork.AssetWork")
+                : t("web.work-orders.AssetWork.AssetWork.2")}
+            </h2>
+          </div>
           <AssetDowntimePanel
             asset={asset}
             interval={asset.downtime}
@@ -219,7 +221,8 @@ export function AssetWork({
       <section className="asset-section wo-asset-work">
         <div className="asset-section-title">
           <h2 className="hum-type-title-section">
-            {words.openWork} {work ? work.open.length : ""}
+            {words.openWork}{" "}
+            {work ? <span className="at-count">{work.open.length}</span> : null}
           </h2>
           {children ? (
             <Toggle
@@ -250,13 +253,18 @@ export function AssetWork({
       <section className="asset-section wo-asset-work">
         <div className="asset-section-title">
           <h2 className="hum-type-title-section">
-            {words.workHistory} {work ? work.history.length : ""}
+            {words.workHistory}{" "}
+            {work ? (
+              <span className="at-count">{work.history.length}</span>
+            ) : null}
           </h2>
           {children && !onlyHere ? (
             <p>{words.includesChildren(children)}</p>
           ) : null}
         </div>
-        {work === null ? null : work.history.length === 0 ? (
+        {work === null ? (
+          <span className="hum-skeleton wo-skel-row" aria-hidden="true" />
+        ) : work.history.length === 0 ? (
           <p className="asset-empty">{words.noWorkHistory}</p>
         ) : (
           <ul className="wo-asset-rows">{work.history.map(rowFor)}</ul>
@@ -324,24 +332,26 @@ function WorkRow({
         }
         onClick={(event) => onOpen(event.currentTarget)}
       >
+        <span className="wo-row-head">
+          <span className="wo-row-title">{order.title}</span>{" "}
+          {stopped ? <StoppedSignal /> : null}
+        </span>{" "}
+        <StatusPill
+          className="pill-start wo-asset-status"
+          status={order.status}
+        />{" "}
         <span className="wo-code">
           {order.status === "closed" || cancelled ? (
             <Icon id="lock" size={12} />
           ) : null}
           {codeOf(order)}
         </span>{" "}
-        {isLocked(order.status) ? null : (
-          <span className="wo-row-priority">
-            {words.priority(order.priority)}
-          </span>
-        )}{" "}
-        <StatusPill
-          className="pill-start wo-asset-status"
-          status={order.status}
-        />{" "}
-        <span className="wo-asset-row-text">
-          <span className="wo-row-title">{order.title}</span>{" "}
-          {stopped ? <StoppedSignal /> : null}{" "}
+        <span className="wo-row-facts">
+          {isLocked(order.status) ? null : (
+            <span className="wo-row-priority" data-level={order.priority}>
+              {words.priority(order.priority)}
+            </span>
+          )}{" "}
           <span className="wo-row-meta">{meta}</span>{" "}
           <UnmetChecks order={order} compact />
         </span>{" "}

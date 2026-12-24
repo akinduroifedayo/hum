@@ -53,6 +53,17 @@ react.useSyncExternalStore = (
   server?: () => unknown,
 ) => store(subscribe, get, server ?? get);
 const { createElement } = react;
+// The PM's page reads the window's width; a static render has none.
+let oneColumn = false;
+Object.assign(globalThis, {
+  window: {
+    matchMedia: () => ({
+      matches: oneColumn,
+      addEventListener() {},
+      removeEventListener() {},
+    }),
+  },
+});
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { PmsPage } = await import("../src/pms/PmScreens.tsx");
 const { SwitchDialog } = await import("../src/pms/PmSwitch.tsx");
@@ -363,6 +374,47 @@ describe("PM page with meter triggers (#519)", () => {
     assert.doesNotMatch(shown, /Opens at/);
   });
 
+  it("says an open order is late once its day or its reading has passed", () => {
+    const shown = (open: object, pm: Partial<Row> = {}) =>
+      render(
+        { kind: "page", id: PM },
+        { detail: detailOf(meterOnlyRow(pm), { open }) },
+      );
+    const late = /WO-0412 .*Late · still open/;
+    // The meter's last confirmed reading is 14,280 hr.
+    assert.doesNotMatch(shown(meterOrder), /still open/);
+    assert.doesNotMatch(
+      shown({ ...meterOrder, reading_through: 14_280 }),
+      /still open/,
+    );
+    const past = { ...meterOrder, reading_through: 14_279 };
+    assert.match(shown(past), late);
+    assert.doesNotMatch(
+      shown(past, { state: "paused" }),
+      /still open/,
+      "a paused asset's cycle waits",
+    );
+    const dated = (through: string) =>
+      render(
+        { kind: "page", id: PM },
+        {
+          detail: detailOf(timeRow(), {
+            open: {
+              ...meterOrder,
+              due_on: through,
+              on_time_from: through,
+              on_time_through: through,
+              due_reading: null,
+              reading_from: null,
+              reading_through: null,
+            },
+          }),
+        },
+      );
+    assert.match(dated("2020-12-14"), late);
+    assert.doesNotMatch(dated("2099-12-14"), /still open/);
+  });
+
   it("with an order open, a combined PM's next due is a date on the time grid and no meter point", () => {
     // The server sends no meter facts while a fixed combined PM's order is open.
     const pm = pmRow({
@@ -401,18 +453,46 @@ describe("PM page with meter triggers (#519)", () => {
       next(render(page, { detail: detailOf(floating, { open: meterOrder }) })),
       /After completion/,
     );
-    assert.match(
-      next(
-        render(page, {
-          detail: detailOf(meterOnlyRow({ state: "ended", triggers: null })),
-        }),
-      ),
-      /Ended/,
-    );
+    const ended = render(page, {
+      detail: detailOf(meterOnlyRow({ state: "ended", triggers: null })),
+    });
+    assert.match(next(ended), /No more cycles/);
+    assert.match(ended.slice(0, ended.indexOf("PM contents")), / Ended /);
     assert.match(
       render({ kind: "list" }, { list: [floating] }),
       /After completion/,
     );
+  });
+
+  it("keeps due, open order and last outcome together, and the next due point in the head of a one-column page", () => {
+    const page = { kind: "page", id: PM } as const;
+    const detail = detailOf(pmRow(), { outcomes: [metered] });
+    const head = (shown: string) =>
+      shown.slice(0, shown.indexOf("PM contents"));
+    const wide = render(page, { detail });
+    assert.doesNotMatch(head(wide), /Next due/);
+    assert.match(
+      wide,
+      /Due and last outcome Next due .*Open work order .*Last outcome .*Schedule and work defaults /,
+    );
+    oneColumn = true;
+    try {
+      const narrow = render(page, { detail });
+      assert.match(head(narrow), /Next due 14,520 hr /);
+      assert.equal(narrow.split("Open work order").length, 2);
+    } finally {
+      oneColumn = false;
+    }
+  });
+
+  it("names both intervals in the head, and says No outcome yet as the figure", () => {
+    const shown = render(
+      { kind: "page", id: PM },
+      { detail: detailOf(pmRow(), { outcomes: [] }) },
+    );
+    const head = shown.slice(0, shown.indexOf("PM contents"));
+    assert.match(head, / Every 90 days or 500 hr /);
+    assert.match(shown, /Last outcome No outcome yet Schedule /);
   });
 
   it("says why there is no forecast and gives no chip", () => {

@@ -13,15 +13,12 @@ import {
   retirement,
   whenParts,
 } from "@hum/session";
-import {
-  SegmentedControl,
-  SegmentedControlItem,
-} from "@/segmented-control.tsx";
+import type { ReactNode } from "react";
 import { whenText } from "../asset-lifecycle-model.ts";
 import type { AssetsResult } from "../assets-api.ts";
 import { lifecycleCopy as words } from "../assets-copy.ts";
-import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { SideTabs } from "./SideTabs.tsx";
 import type { Assets } from "./useAssets.ts";
 
 /** State changes and moves on a record, newest first, kept for good (Assets rule 2). */
@@ -87,31 +84,31 @@ export function ActivityList({
   );
 }
 
-/** Details | Activity · N, the rail's two tabs. */
+/** Details and Activity: the record's side column. */
 export function RailTabs({
   assets,
   count,
+  children,
 }: {
   assets: Assets;
   count: number | null;
+  children: ReactNode;
 }) {
   return (
-    <SegmentedControl
-      className="rail-tabs"
-      aria-label={words.railTabs}
-      selectedKeys={[assets.railTab]}
-      onSelectionChange={onChoice<typeof assets.railTab>(assets.setRailTab)}
+    <SideTabs
+      label={words.railTabs}
+      selected={assets.railTab}
+      onSelect={assets.setRailTab}
+      tabs={[
+        { id: "details", label: words.details },
+        {
+          id: "activity",
+          label: count === null ? words.activity : words.activityCount(count),
+        },
+      ]}
     >
-      {(["details", "activity"] as const).map((tab) => (
-        <SegmentedControlItem key={tab} id={tab}>
-          {tab === "details"
-            ? words.details
-            : count === null
-              ? words.activity
-              : words.activityCount(count)}
-        </SegmentedControlItem>
-      ))}
-    </SegmentedControl>
+      {children}
+    </SideTabs>
   );
 }
 

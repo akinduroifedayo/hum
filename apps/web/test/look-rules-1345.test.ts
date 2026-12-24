@@ -439,8 +439,8 @@ describe("field outlines", () => {
             /^color-mix\( ?in srgb, var\(--signal-focus\) (\d+)%, transparent ?\)$/,
           )?.[1],
       );
-    // The nameplate form and the PM draft each name it.
-    assert.equal(shares.length, 2);
+    // The nameplate form names it. A PM draft shows its value as text (#1355).
+    assert.equal(shares.length, 1);
     for (const share of shares)
       for (const scheme of schemes) {
         const colour = resolvedColors(scheme);
@@ -1205,22 +1205,29 @@ describe("the panels of a job's record", () => {
     );
   });
 
-  it("leave its sections a line and room between them", () => {
-    const apart = reaching.find(
-      ({ selector, rule }) =>
-        /\.wo-record-left > section \+ section$/.test(selector) &&
-        says(rule, "border-block-start", "1px solid var(--border-hairline)"),
+  it("leave its sections in panels of their own, with room between them", () => {
+    assert.ok(
+      !reaching.some(({ selector }) => /section \+ section/.test(selector)),
     );
-    assert.ok(apart);
-    assert.ok(says(apart.rule, "padding-block-start", "var(--space-lg)"));
+    for (const side of ["left", "right"]) {
+      const column = `.asset-page .wo-record-${side}`;
+      assert.equal(
+        shown(`${column} > .asset-section`, "border"),
+        "1px solid var(--border-hairline)",
+      );
+      assert.equal(shown(column, "gap"), "16px");
+    }
   });
 
   it("leave a section that didn't load there as on any other page", () => {
     assert.ok(onAsset.has("state-failed"));
     assert.deepEqual(
       reaching
-        .filter(({ selector }) =>
-          /\.wo-record\b.*\.state-(failed|section)/.test(selector),
+        .filter(
+          ({ selector }) =>
+            /\.wo-record\b.*\.state-(failed|section)/.test(selector) &&
+            // The asset's page draws its own (#1354).
+            !selector.startsWith(".asset-page "),
         )
         .map(({ selector }) => selector),
       [],

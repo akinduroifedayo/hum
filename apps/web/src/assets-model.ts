@@ -178,6 +178,7 @@ export function assetNavigation({
   locationSearch,
   assetSearch,
   list,
+  counted = true,
 }: {
   tree: SiteAssetTree;
   assets: readonly AssetRow[];
@@ -186,6 +187,8 @@ export function assetNavigation({
   locationSearch: Search | null;
   assetSearch: AssetTreeSearch | null;
   list: boolean;
+  /** The assets are read: until then a place has no count, never 0 (#1354). */
+  counted?: boolean;
 }): AssetTreeRow[] {
   const search = locationSearch !== null || assetSearch !== null;
   const show = (id: string) =>
@@ -261,7 +264,12 @@ export function assetNavigation({
       ...row,
       hasChildren,
       open,
-      count: asset ? undefined : id === null ? assets.length : tree.countIn(id),
+      count:
+        asset || !counted
+          ? undefined
+          : id === null
+            ? assets.length
+            : tree.countIn(id),
       match: id !== null && match(id),
     });
     if (!open) continue;

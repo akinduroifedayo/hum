@@ -82,16 +82,24 @@ export function PmVersionRow({
 }
 
 function CarryRow({
+  number,
   icon,
   title,
   meta,
 }: {
+  /** A step's place on the checklist, which the list itself says to a reader. */
+  number?: number;
   icon: IconId;
   title: ReactNode;
   meta: string | null;
 }) {
   return (
     <li className="pm-carry-row">
+      {number === undefined ? null : (
+        <span className="pm-carry-number" aria-hidden="true">
+          {number}
+        </span>
+      )}
       <span className="pm-carry-icon" aria-hidden="true">
         <Icon id={icon} size={16} />
       </span>
@@ -186,6 +194,7 @@ export function PmCarries({
                 {section.steps.map(({ index, step }) => (
                   <CarryRow
                     key={index}
+                    number={index + 1}
                     icon={kindIcons[step.kind]}
                     title={step.title}
                     meta={stepMeta(step)}
@@ -500,6 +509,7 @@ function VersionStops({
             {stop.checklist.map((step, index) => (
               <CarryRow
                 key={index}
+                number={index + 1}
                 icon={kindIcons[step.kind]}
                 title={step.title}
                 meta={stepMeta(step)}

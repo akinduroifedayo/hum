@@ -1,0 +1,1555 @@
+/* The asset record and its readings (#1354, DESIGN.md "Record pages"): the
+   head and tabs sit on the ground, every part is one white panel. */
+.asset-page {
+  --record-pad: 16px;
+  --record-head: 48px;
+  --record-row: 56px;
+}
+.asset-record-sheet:has(.asset-page) > .sheet-head {
+  border-bottom: 0;
+  box-shadow: none;
+}
+
+/* Head */
+.asset-record-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+  margin-inline: calc(-1 * var(--asset-inset));
+  padding: 14px var(--asset-inset) 12px;
+  border-block-end: 1px solid var(--header-rule);
+}
+.asset-record-head > .asset-picture {
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+}
+.asset-record-head .asset-picture-tile > svg {
+  width: 28px;
+  height: 28px;
+}
+.asset-record-title {
+  flex: 1 1 min(320px, calc(100% - 68px));
+  min-width: 0;
+}
+.asset-record-title h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 32px;
+  letter-spacing: -0.022em;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.asset-record-head.is-retired h1 {
+  color: var(--text-secondary);
+}
+.asset-record-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 14px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+.asset-record-line > li {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.asset-photo-failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+.asset-record-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-end;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+.asset-record-actions > .loc-actions {
+  display: contents;
+}
+.asset-lead-button {
+  height: var(--height-btn-secondary);
+}
+/* The note takes its own line and never pushes the buttons apart. */
+.asset-lead-note {
+  width: 0;
+  min-width: 100%;
+}
+
+/* One line about the record, under the head: an icon and today's words. */
+.asset-page > :is(.asset-banner, .asset-note) {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 0 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+.asset-page > :is(.asset-banner, .asset-note) > .shell-icon {
+  flex: none;
+  margin-block: 2px;
+}
+.asset-page > .asset-banner > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+.asset-page > .asset-note p {
+  flex: 0 1 auto;
+}
+.asset-page :is(.review-banner, .late-banner) {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 0;
+  padding: 12px 0 0;
+  border-radius: 0;
+  background: none;
+  font-size: 13px;
+  line-height: 20px;
+}
+.asset-page :is(.review-banner, .late-banner) > .shell-icon {
+  flex: none;
+}
+.asset-page :is(.review-banner-title, .late-banner-title) {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.asset-page :is(.review-banner, .late-banner) > .hum-btn {
+  margin-inline-start: 4px;
+}
+.asset-page .late-cards {
+  margin: 12px 0 0;
+}
+.asset-page .late-card {
+  padding: 12px var(--record-pad);
+  border-radius: 10px;
+}
+.asset-page > .state-failed {
+  padding: 12px 0 0;
+}
+.asset-record-title > .field-review-mark {
+  margin-inline-start: 0;
+}
+
+/* Body: the record, and from 1280 its details beside it. */
+.asset-page > .wo-record-body {
+  gap: 16px;
+}
+.asset-page.is-two > .wo-record-body {
+  grid-template-columns: minmax(0, 1fr) 274px;
+}
+.asset-page :is(.wo-record-left, .wo-record-right) {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+/* Tabs: underline, on the ground. */
+.asset-panes,
+.side-tabs {
+  min-width: 0;
+}
+:is(.asset-panes-list, .side-tabs-list) {
+  display: flex;
+  gap: 20px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+:is(.asset-panes-list, .side-tabs-list) [role="tab"] {
+  /* Holds its own hidden spoken words, which are placed absolutely. */
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 2px 2px 0;
+  border: 0;
+  border-block-end: 2px solid transparent;
+  background: none;
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+:is(.asset-panes-list, .side-tabs-list) [role="tab"][aria-selected="true"] {
+  border-block-end-color: var(--link-fg);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+:is(.asset-panes-list, .side-tabs-list) [role="tab"]:focus-visible {
+  border-radius: var(--radius-sm);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -4px;
+}
+@media (hover: hover) and (pointer: fine) {
+  :is(.asset-panes-list, .side-tabs-list) [role="tab"]:hover {
+    color: var(--text-primary);
+  }
+}
+.asset-pane:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.asset-meter-alert {
+  display: inline-flex;
+  color: var(--signal-amber-text);
+}
+.asset-record-sheet > .loc-body:has(.asset-page) {
+  scroll-padding-block-end: 8px;
+}
+@media (width >= 768px) and (height >= 520px) {
+  .asset-record-sheet > .loc-body:has(.asset-page) {
+    scroll-padding-block: 56px 8px;
+  }
+  .asset-panes-list {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--bg-ground);
+  }
+}
+
+/* Panels */
+.asset-page
+  :is(
+    .asset-pane > .asset-section,
+    .asset-pane > .doc-section,
+    .asset-pane > .asset-moved-out,
+    .asset-pane > .state-failed,
+    .wo-record-left > .asset-section,
+    .wo-record-right > .asset-section,
+    .wo-record-left > :is(.state-failed, .loc-failed),
+    .wo-record-right > :is(.state-failed, .loc-failed),
+    .wo-record-left > .meter-skeleton,
+    .side-panel
+  ) {
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0;
+  padding: 0 var(--record-pad) var(--record-pad);
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+  background: var(--bg-sheet);
+}
+.asset-page
+  :is(
+    .asset-section > .asset-section-title,
+    .asset-cost-head,
+    .doc-section-head,
+    .parts-fit-head,
+    .meter-chart-head
+  ) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  box-sizing: border-box;
+  min-height: var(--record-head);
+  margin: 0 calc(-1 * var(--record-pad)) 12px;
+  padding: 7px var(--record-pad);
+  border-block-end: 1px solid var(--border-hairline);
+}
+.asset-page
+  :is(
+    .asset-section > .asset-section-title h2,
+    .asset-cost-head h2,
+    .doc-section-head h2,
+    .parts-fit-head h2,
+    .meter-chart-head h2
+  ) {
+  flex: none;
+  max-width: 100%;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  letter-spacing: -0.006em;
+}
+.asset-page
+  :is(
+    .asset-section-title p,
+    .asset-section-title .at-count,
+    .parts-fit-count,
+    .asset-cost-sub
+  ) {
+  margin: 0;
+  padding: 0;
+  background: none;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+}
+.asset-page .asset-section-title h2 > .at-count {
+  margin-inline-start: 4px;
+}
+.asset-page .apm-head h2 {
+  display: block;
+}
+.asset-section-title
+  > :is(.hum-btn, .wo-toggle, .meter-actions, .meter-segments),
+.asset-page .doc-add {
+  margin-inline-start: auto;
+}
+.asset-page .asset-empty,
+.asset-page :is(.parts-fit-empty, .parts-fit-offline-note, .doc-empty) {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+/* A part that did not load keeps its panel: what failed, and a button. */
+.asset-page .state-failed {
+  gap: 2px;
+  padding-block: 14px;
+  font-size: 13px;
+  line-height: 20px;
+}
+.asset-page
+  :is(.asset-pane, .wo-record-left, .wo-record-right)
+  > :is(.state-failed, .loc-failed) {
+  padding-block: 14px;
+}
+.asset-page .state-failed :is(h2, h3) {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+/* No connection, or a list that did not load: an icon and today's words on
+   the panel, not a second box inside it. */
+.asset-page :is(.auth-note.tone-neutral, .doc-error) {
+  gap: 0 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 13px;
+  line-height: 20px;
+}
+.asset-page .auth-note.tone-neutral > .shell-icon {
+  margin-block: 2px 0;
+}
+.asset-page
+  :is(.asset-pane, .wo-record-left, .wo-record-right)
+  > .state-section-offline {
+  box-sizing: border-box;
+  padding: 14px var(--record-pad);
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+  background: var(--bg-sheet);
+}
+.asset-page .asset-section :is(.at-banner, .loc-failed) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+/* Facts: beside the record the name stands left of its value. */
+.asset-fields,
+.side-panel {
+  container-type: inline-size;
+}
+.asset-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px 24px;
+  margin: 0;
+}
+.asset-facts > div {
+  min-width: 0;
+}
+.asset-facts dt {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.asset-facts dd {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px 8px;
+  margin: 0;
+  color: var(--text-primary);
+  font-weight: 500;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.asset-facts dd:not(.loc-code) {
+  font-size: 13px;
+}
+.asset-fact-value {
+  min-width: 0;
+}
+.asset-fact-value > :is(small, .asset-fact-aside) {
+  display: block;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 18px;
+}
+.asset-facts .asset-inline-action {
+  flex: none;
+  max-width: 100%;
+  margin-block: -2px;
+  text-align: start;
+}
+.asset-facts dd.asset-fact-note {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding-block: 4px 8px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 18px;
+}
+.asset-fact-note p {
+  margin: 0;
+}
+@container (width >= 600px) {
+  .asset-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.asset-page.is-two .wo-record-right .asset-facts {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+.asset-page.is-two .wo-record-right .asset-facts > div {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 0 12px;
+  box-sizing: border-box;
+  min-height: 34px;
+  padding-block: 7px;
+}
+.asset-page.is-two .wo-record-right .asset-facts dt {
+  font-size: 13px;
+  line-height: 20px;
+}
+.asset-page.is-two .wo-record-right .asset-facts dd {
+  flex-wrap: wrap;
+}
+.asset-page.is-two .wo-record-right .asset-fact-note {
+  grid-column: 1 / -1;
+}
+.asset-removed {
+  margin: 12px calc(-1 * var(--record-pad)) 0;
+  padding: 12px var(--record-pad) 0;
+  border-block-start: 1px solid var(--border-hairline);
+}
+.asset-removed h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.asset-detail-skeleton {
+  display: grid;
+  gap: 22px;
+}
+.asset-page .asset-detail-skeleton {
+  padding-block: 16px;
+}
+.asset-detail-skeleton .hum-skeleton {
+  max-width: 100%;
+  height: 12px;
+}
+
+/* The side column: Details or Activity in one panel. */
+.side-panel.rail-body {
+  overflow: visible;
+}
+.asset-page .side-panel:has(> .asset-facts) {
+  padding-block: 12px;
+}
+.asset-page.is-two .wo-record-right .side-panel:has(> .asset-facts) {
+  padding-block: 7px 12px;
+}
+.side-panel:has(> .asset-facts) > * + * {
+  margin: 12px calc(-1 * var(--record-pad)) 0;
+  padding: 12px var(--record-pad) 0;
+  border-block-start: 1px solid var(--border-hairline);
+}
+.asset-page .side-panel:has(> .open-clashes:first-child) {
+  padding-block-start: 16px;
+}
+.side-panel > .lbl-card {
+  gap: 8px;
+  border-radius: 0;
+  background: none;
+}
+.side-panel:not(:has(> .asset-facts)) > .lbl-card {
+  margin-block-start: 12px;
+  padding: 12px 0 0;
+  border-block-start: 1px solid var(--border-hairline);
+}
+.side-panel .lbl-card-head h3 {
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  letter-spacing: -0.006em;
+  text-transform: none;
+}
+.side-panel .lbl-card-head .lbl-mono {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+.side-panel .lbl-card :is(.lbl-muted, .lbl-requests, .flg-link) {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+.side-panel .lbl-requests-title,
+.side-panel .lbl-card .flg-link {
+  color: var(--text-primary);
+}
+.side-panel .lbl-card > .hum-btn {
+  justify-self: start;
+}
+.side-panel .meter-summary-line {
+  font-size: 13px;
+  line-height: 20px;
+}
+@media (height >= 520px) {
+  .asset-page.is-two .wo-record-right {
+    position: sticky;
+    top: 0;
+    grid-auto-rows: max-content;
+    max-height: calc(
+      100dvh -
+      var(--sheet-head-height) -
+      var(--status-height) -
+      var(--asset-inset)
+    );
+    overflow: auto;
+    padding: 0;
+    scroll-padding-block: 56px 8px;
+    scrollbar-width: thin;
+  }
+  .asset-page.is-two .wo-record-right .side-tabs-list {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: var(--bg-ground);
+  }
+  .asset-page.is-two .wo-record-right .side-panel > .audit-activity-head {
+    top: 48px;
+  }
+}
+
+/* A location's side column is the shell's rail: its tabs stay in view and
+   the panel scrolls under them. */
+.shell-rail > .side-tabs {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.shell-rail > .side-tabs > .side-tabs-list {
+  flex-shrink: 0;
+  box-sizing: border-box;
+  height: var(--sheet-head-height);
+  padding: 0 var(--space-lg);
+  border-block-end: 1px solid var(--border-hairline);
+}
+.shell-rail > .side-tabs > .side-panel.rail-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.is-compact .shell-rail > .side-tabs > .side-tabs-list {
+  padding: 0 var(--space-2xl);
+}
+
+/* Rows: 56px, the title, then its code and facts; state and date right. */
+.asset-page :is(.wo-asset-rows, .dpm-rows, .parts-fit-list) {
+  margin: -12px calc(-1 * var(--record-pad)) calc(-1 * var(--record-pad));
+  padding: 0;
+  border: 0;
+  list-style: none;
+}
+.asset-page :is(.wo-asset-rows, .dpm-rows, .parts-fit-list) > li {
+  border: 0;
+}
+.asset-page :is(.wo-asset-rows, .dpm-rows, .parts-fit-list) > li + li {
+  border-block-start: 1px solid var(--border-hairline);
+}
+.asset-page
+  :is(.wo-asset-rows, .dpm-rows, .parts-fit-list)
+  > li:last-child
+  > button {
+  border-end-start-radius: 9px;
+  border-end-end-radius: 9px;
+}
+.asset-page .wo-asset-row {
+  grid-template-columns: max-content minmax(0, 1fr) auto;
+  grid-template-areas:
+    "title title state"
+    "code facts time";
+  align-content: center;
+  align-items: baseline;
+  gap: 2px 10px;
+  box-sizing: border-box;
+  min-height: var(--record-row);
+  padding: 8px var(--record-pad);
+  font-size: 13px;
+  line-height: 18px;
+}
+.asset-page .wo-asset-row .wo-row-head {
+  grid-area: title;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+  min-width: 0;
+}
+.asset-page .wo-asset-row .wo-row-title {
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.asset-page .wo-asset-row .wo-row-facts {
+  grid-area: facts;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 10px;
+  min-width: 0;
+  color: var(--text-secondary);
+}
+.asset-page .wo-asset-row .wo-unmet {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.asset-page .wo-unmet svg {
+  margin: 0;
+}
+.asset-page .wo-asset-row > .wo-code {
+  grid-area: code;
+  grid-column: auto;
+  align-items: baseline;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+.asset-page .wo-asset-row .wo-row-priority {
+  grid-area: auto;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+.asset-page .wo-asset-row .wo-row-priority[data-level="1"] {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.asset-page .wo-asset-row .wo-row-meta {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.asset-page .wo-asset-row > .wo-asset-status {
+  grid-area: state;
+  justify-self: end;
+}
+.asset-page .wo-asset-time {
+  grid-area: time;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0 8px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  text-align: end;
+}
+.asset-page .wo-asset-row:focus-visible,
+.asset-page .dpm-row-open:focus-visible,
+.asset-page .parts-fit-row-main:focus-visible,
+.asset-page .doc-row-main:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -3px;
+  box-shadow: none;
+}
+.asset-page .wo-skel-row {
+  height: 32px;
+}
+.asset-page .dpm-skeleton-row {
+  border: 0;
+}
+.asset-stopped {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.asset-stopped > svg {
+  flex: none;
+}
+.asset-page .asset-downtime {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 20px;
+}
+.asset-page .asset-downtime > p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.asset-page .asset-downtime-actions {
+  align-items: center;
+}
+.asset-page .asset-downtime-actions:empty {
+  display: none;
+}
+.asset-page .asset-downtime > * + .asset-downtime-actions {
+  margin-block-start: 8px;
+}
+.asset-page .asset-downtime-actions > p {
+  flex-basis: 100%;
+  margin: 8px 0 0;
+}
+
+/* PMs on the asset */
+.asset-pm-origin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin: -4px 0 20px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+.asset-pm-origin summary {
+  padding-block: 4px;
+  cursor: pointer;
+}
+.asset-pm-origin details[open] .at-section-note {
+  max-width: 65ch;
+}
+.asset-page .dpm-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--record-row);
+  padding: 0;
+}
+.asset-page .dpm-row > .hum-btn {
+  flex: none;
+  margin-inline-end: var(--record-pad);
+}
+.asset-page .dpm-row-open {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: var(--record-row);
+  padding: 8px var(--record-pad);
+  border-radius: 0;
+}
+.asset-page .apm-row-top {
+  gap: 0 10px;
+}
+.asset-page .dpm-row-title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.asset-page .dpm-row-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.asset-page .apm-code {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+.asset-page .dpm-frequent {
+  padding-inline: var(--record-pad);
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.asset-page .dpm-foot {
+  margin: calc(var(--record-pad) + 12px) 0 0;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.asset-page .dpm-rows:has(+ .dpm-foot) > li:last-child {
+  border-block-end: 1px solid var(--border-hairline);
+}
+
+/* Child assets: the table runs to the panel's edges. */
+.asset-children > .loc-table {
+  width: calc(100% + 2 * var(--record-pad));
+  margin: -12px calc(-1 * var(--record-pad)) calc(-1 * var(--record-pad));
+}
+.asset-children > .loc-table :is(th, td):first-child {
+  padding-inline-start: var(--record-pad);
+}
+.asset-children > .loc-table :is(th, td):last-child {
+  padding-inline-end: var(--record-pad);
+}
+.asset-children > .loc-table td {
+  padding-block: 6px;
+}
+.asset-children > .loc-table td > .review-chip {
+  margin-inline-start: 0;
+}
+.asset-children > .loc-table tbody tr:last-child td {
+  border-block-end: 0;
+}
+.asset-children > .asset-pager {
+  margin: var(--record-pad) calc(-1 * var(--record-pad))
+    calc(-1 * var(--record-pad));
+  padding: 8px var(--record-pad);
+  border-block-start: 1px solid var(--border-hairline);
+}
+.asset-page .asset-moved-out ul {
+  margin: -12px 0 0;
+}
+.asset-page .asset-moved-out li:last-child {
+  border: 0;
+}
+
+/* Spare parts */
+.asset-page .parts-fit-section {
+  display: block;
+}
+.asset-page .parts-fit-head {
+  justify-content: space-between;
+}
+.asset-page .parts-fit-section > p:not([class]) {
+  margin: 12px 0 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  line-height: 20px;
+}
+.asset-page .parts-fit-section > p:not([class]) > strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.asset-page .parts-fit-list + p:not([class]) {
+  margin-block-start: calc(var(--record-pad) + 12px);
+}
+.asset-page .parts-fit-list:has(+ p) > li:last-child {
+  border-block-end: 1px solid var(--border-hairline);
+}
+.asset-page .parts-fit-error {
+  margin-block-end: 24px;
+  padding: 0;
+  border: 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+.asset-page .parts-fit-offline-note {
+  margin-block-end: 24px;
+}
+.asset-page .parts-fit-row {
+  align-items: center;
+  gap: 8px;
+  min-height: var(--record-row);
+  padding: 0;
+}
+.asset-page .parts-fit-row--skeleton {
+  align-items: stretch;
+  padding: 12px var(--record-pad);
+}
+.asset-page .parts-fit-row-main {
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  min-height: var(--record-row);
+  padding: 8px var(--record-pad);
+  border-radius: 0;
+}
+.asset-page .parts-fit-row-top {
+  flex-wrap: nowrap;
+}
+.asset-page .parts-fit-row-name {
+  font-size: 14px;
+  line-height: 20px;
+}
+.asset-page .parts-fit-row-avail {
+  flex: none;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.asset-page .parts-fit-row-meta {
+  gap: 0 10px;
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.asset-page .parts-fit-code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.asset-page .parts-fit-row-meta .parts-scope-badge {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+.asset-page .parts-fit-notes {
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.asset-page .parts-fit-note-source {
+  color: inherit;
+  font-weight: 500;
+}
+.asset-page .parts-fit-row-actions {
+  padding: 0;
+  margin-inline-end: var(--record-pad);
+}
+
+/* Documents */
+.asset-page .doc-group {
+  margin: 0;
+}
+.asset-page .doc-group-title {
+  margin: 0 calc(-1 * var(--record-pad));
+  padding: 6px var(--record-pad);
+  border-block-end: 1px solid var(--border-hairline);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 18px;
+}
+.asset-page :is(.doc-group-title > .hum-type-telemetry, .doc-meta) {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  word-spacing: normal;
+}
+.asset-page .doc-section-head + .doc-group,
+.asset-page .doc-section-head + :not(p) > .doc-group:first-child {
+  margin-block-start: -12px;
+}
+.asset-page .doc-rows {
+  margin-inline: calc(-1 * var(--record-pad));
+  border: 0;
+}
+.asset-page .doc-group + .doc-group .doc-group-title {
+  border-block-start: 1px solid var(--border-hairline);
+}
+.asset-page .doc-row {
+  min-height: var(--record-row);
+  padding: 0 var(--record-pad) 0 0;
+  border: 0;
+}
+.asset-page .doc-row + .doc-row {
+  border-block-start: 1px solid var(--border-hairline);
+}
+.asset-page .doc-row--skeleton {
+  padding-inline: var(--record-pad);
+}
+.asset-page .doc-group:last-child {
+  margin-block-end: calc(-1 * var(--record-pad));
+}
+.asset-page .doc-row-main {
+  min-height: var(--record-row);
+  padding: 8px 0 8px var(--record-pad);
+}
+.asset-page .doc-trail {
+  padding: 0;
+}
+.asset-page .doc-download {
+  margin-inline: 8px 0;
+}
+.asset-page .doc-title {
+  font-size: 14px;
+  line-height: 20px;
+}
+.asset-page .doc-meta {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.asset-page :is(.doc-trail-button, .doc-download) {
+  height: var(--height-btn-secondary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* Cost: the kinds are one figures panel that filters the ledger under it. */
+.asset-page .cost-section {
+  display: block;
+}
+.asset-page .cost-section > .asset-cost-head {
+  margin-block-end: 0;
+}
+.asset-page .cost-section > .asset-cost-head + .state-section-offline {
+  margin-block-start: 12px;
+}
+.asset-page .asset-cost-heading {
+  flex: 1 1 200px;
+  flex-flow: row wrap;
+  align-items: baseline;
+  gap: 0 8px;
+}
+.asset-page .cost-readout {
+  container-type: inline-size;
+  gap: 0;
+}
+.asset-page .cost-total {
+  align-items: baseline;
+  margin: 0;
+  padding-block: 12px;
+}
+.asset-page .cost-section .wo-mono-reading {
+  word-spacing: normal;
+}
+.asset-page .cost-total-figure {
+  font-family: var(--font-sans);
+  font-size: 24px;
+  line-height: 32px;
+  letter-spacing: -0.022em;
+  font-variant-numeric: tabular-nums;
+}
+.asset-page .cost-currency {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0;
+}
+.asset-page .cost-total-label {
+  font-size: 13px;
+  line-height: 20px;
+}
+.asset-page .cost-excluding {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+.asset-page .cost-readout[data-columns] .cost-tiles {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+  margin: 0 calc(-1 * var(--record-pad)) calc(-1 * var(--record-pad));
+  border-block-end: 0;
+  border-radius: 0 0 9px 9px;
+  background: var(--border-hairline);
+  overflow: clip;
+}
+.asset-page .cost-readout[data-columns] .cost-tiles > .cost-tile {
+  gap: 2px;
+  padding: 12px var(--record-pad);
+  border: 0;
+}
+.asset-page .cost-tile {
+  background: var(--bg-sheet);
+  transition: none;
+}
+@container (width >= 320px) {
+  .asset-page .cost-readout[data-columns] .cost-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (width >= 800px) {
+  .asset-page .cost-readout[data-columns] .cost-tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.asset-page .cost-tile-name {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 18px;
+}
+.asset-page .cost-tile .cost-tile-amount {
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 24px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 32px;
+  letter-spacing: -0.022em;
+}
+.asset-page .cost-tile.is-hidden .cost-tile-amount {
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: 0;
+}
+.asset-page .cost-detail-line {
+  justify-content: flex-start;
+  gap: 0 10px;
+}
+.asset-page :is(.cost-tile-detail, .cost-tile-share) {
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+}
+.asset-page button.cost-tile:focus-visible {
+  outline-offset: -3px;
+}
+.asset-page .cost-tile[aria-pressed="true"] {
+  background: var(--btn-primary-bg);
+  box-shadow: none;
+}
+.asset-page
+  .cost-tile[aria-pressed="true"]
+  :is(
+    .cost-tile-name,
+    .cost-tile-amount,
+    .cost-tile-detail,
+    .cost-tile-share,
+    .cost-tile-check
+  ) {
+  color: var(--btn-primary-fg);
+}
+.asset-page .asset-pane > .asset-record-ledger {
+  padding-block-start: 12px;
+}
+.asset-page .asset-cost-scope {
+  min-height: 32px;
+  padding: 6px 12px;
+  border-color: var(--border-strong);
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  line-height: 18px;
+}
+.asset-page .asset-cost-scope-name {
+  font-weight: 500;
+}
+.asset-page
+  .asset-cost-scope
+  :is(.asset-cost-scope-total, .asset-cost-scope-note) {
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+@media (hover: hover) and (pointer: fine) {
+  .asset-page .asset-cost-scope[aria-pressed="false"]:hover {
+    background: var(--bg-elevated);
+  }
+}
+.asset-page .asset-cost-scope[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--btn-primary-bg);
+  box-shadow: none;
+  color: var(--btn-primary-fg);
+}
+.asset-page
+  .asset-cost-scope[aria-pressed="true"]
+  :is(.asset-cost-scope-icon, .asset-cost-scope-total, .asset-cost-scope-note) {
+  color: inherit;
+}
+.asset-page .cost-chip {
+  min-height: 32px;
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  font-weight: 500;
+}
+.asset-page .cost-filter .cost-all {
+  height: 32px;
+}
+.asset-page .asset-cost-ledger-head {
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 20px;
+}
+.asset-page .cost-days {
+  gap: 0;
+  margin: 8px calc(-1 * var(--record-pad)) 0;
+}
+.asset-page .cost-days:last-child {
+  margin-block-end: calc(-1 * var(--record-pad));
+}
+.asset-page .cost-day-head {
+  padding: 6px var(--record-pad);
+  border-block: 1px solid var(--border-hairline);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 18px;
+}
+.asset-page .cost-rows {
+  border: 0;
+}
+.asset-page .asset-cost-group + .asset-cost-group {
+  border-block-start: 1px solid var(--border-hairline);
+}
+.asset-page .cost-row {
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 9px var(--record-pad);
+  border: 0;
+}
+.asset-page .asset-cost-lines .cost-row {
+  border-block-start: 1px solid var(--border-hairline);
+  padding-inline-start: 0;
+}
+.asset-page .asset-cost-lines {
+  margin-inline-start: calc(
+    var(--record-pad) +
+    var(--cost-icon-column) +
+    var(--space-md)
+  );
+}
+.asset-page :is(.cost-row-title, .cost-row-amount) {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+}
+.asset-page .cost-row-amount .wo-mono-reading {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.asset-page .cost-row-meta {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.asset-page .cost-row-meta .wo-mono-reading {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.asset-page .cost-category-chip {
+  padding: 0;
+  border: 0;
+  color: inherit;
+  font-size: inherit;
+  font-weight: 400;
+}
+
+/* Figures: two or more share one panel, split by lines. */
+.record-figures {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+  box-sizing: border-box;
+  margin: 0;
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+  background: var(--border-hairline);
+  overflow: clip;
+}
+.record-figures > div {
+  min-width: 0;
+  padding: 12px var(--record-pad);
+  background: var(--bg-sheet);
+}
+.record-figures :is(dt, dd) {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.record-figures .record-figure {
+  margin-block: 2px;
+  color: var(--text-primary);
+  font-size: 24px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 32px;
+  letter-spacing: -0.022em;
+}
+.record-figure > small {
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0;
+}
+.record-figures.is-words .record-figure {
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: 0;
+}
+.record-figures.is-words .record-figure > small {
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+}
+.record-figures .meter-plans {
+  margin-block-start: 4px;
+  color: var(--text-primary);
+}
+
+/* A meter: its readings, and from 1280 its details beside them. */
+.meter-page .wo-record-left {
+  container-type: inline-size;
+}
+.meter-page.is-two .wo-record-left {
+  padding-block-start: 16px;
+}
+.meter-page:not(.is-two) > .wo-record-body {
+  row-gap: 0;
+}
+.meter-page .asset-record-title {
+  flex-basis: min(220px, 100%);
+}
+.meter-page .wo-record-left[hidden] {
+  display: none;
+}
+@container (width >= 440px) {
+  .record-figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .record-figures > div:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+@container (width >= 680px) {
+  .record-figures {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .record-figures > div:last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+}
+.asset-page .meter-mono {
+  font-family: var(--font-sans);
+  word-spacing: normal;
+}
+.asset-page :is(.meter-meta, .meter-source, .meter-chart figcaption) {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.asset-page .meter-signal {
+  font-weight: 500;
+}
+.asset-page h2.meter-signal {
+  gap: 8px;
+  font-weight: 600;
+}
+.asset-page .meter-check-note p {
+  max-width: 72ch;
+  font-size: 13px;
+  line-height: 20px;
+}
+.asset-page .meter-chart-head {
+  justify-content: space-between;
+}
+.asset-page .meter-empty {
+  padding-block: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+.asset-page .meter-empty strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.asset-page .meter-empty .hum-btn {
+  margin-block-start: 4px;
+}
+.asset-page .meter-skeleton {
+  gap: 8px;
+}
+.wo-record-left > .meter-skeleton {
+  padding-block: var(--record-pad);
+}
+.asset-page .meter-load-note {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+.asset-page .meter-section > .meter-load-note {
+  margin-block-end: 24px;
+}
+.asset-page .meter-table {
+  width: calc(100% + 2 * var(--record-pad));
+  margin: -12px calc(-1 * var(--record-pad)) calc(-1 * var(--record-pad));
+  font-size: 13px;
+  line-height: 20px;
+}
+.asset-page .meter-table tbody tr:last-child td {
+  border-block-end: 0;
+}
+@media (width >= 768px) {
+  .asset-page .meter-table th {
+    height: 32px;
+    padding-block: 0;
+  }
+  .asset-page .meter-table :is(th, td) {
+    padding-inline: 8px;
+  }
+  .asset-page .meter-table :is(th, td):first-child {
+    padding-inline-start: var(--record-pad);
+  }
+  .asset-page .meter-table :is(th, td):last-child {
+    padding-inline-end: var(--record-pad);
+  }
+  .asset-page .meter-history-table td {
+    height: 40px;
+    padding-block: 4px;
+  }
+  /* Who took a reading and how it came in share one line. The way it
+     came in drops under the name only when the column is too narrow. */
+  .asset-page .meter-log-by > span {
+    display: inline;
+  }
+  .asset-page .meter-log-by .meter-source {
+    display: inline-flex;
+    margin-inline-start: 8px;
+    vertical-align: top;
+  }
+  .asset-page .asset-meter-table td {
+    height: var(--record-row);
+    padding-block: 7px;
+  }
+}
+.asset-page .meter-name-text strong {
+  font-size: 14px;
+  line-height: 20px;
+}
+.asset-page .meter-name-button:focus-visible {
+  outline: none;
+}
+.asset-page .meter-name-button:focus-visible::after {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -3px;
+}
+
+/* A row has no fill of its own until the pointer is on it. */
+@media (hover: hover) and (pointer: fine) {
+  .asset-page
+    :is(
+      .wo-asset-row,
+      .dpm-row-open,
+      .parts-fit-row-main,
+      .doc-row-main
+    ):hover {
+    background: var(--bg-elevated);
+  }
+}
+
+/* A narrow window: a row's words take the whole width, one line after
+   another, and nothing is squeezed beside a date. */
+@media (width < 768px) {
+  .asset-record-title h1 {
+    font-size: 22px;
+    line-height: 28px;
+  }
+  .asset-record-actions {
+    justify-content: flex-start;
+    margin-inline-start: 0;
+  }
+  .asset-page .wo-asset-row {
+    grid-template-areas:
+      "title title state"
+      "code facts facts"
+      "time time time";
+  }
+  .asset-page .wo-asset-time {
+    justify-content: flex-start;
+    text-align: start;
+  }
+  .asset-page .parts-fit-row {
+    align-items: stretch;
+    gap: 0;
+  }
+  .asset-page .parts-fit-row-actions {
+    margin-inline-end: 0;
+    padding: 0 var(--record-pad) 12px;
+  }
+  .asset-page .meter-table tbody tr {
+    padding-inline: var(--record-pad);
+  }
+  .asset-page .meter-table tbody td {
+    height: auto;
+    padding-inline-end: 0;
+  }
+  .asset-page .meter-table tbody td:first-child {
+    padding-inline-start: 0;
+  }
+  .asset-page .meter-history-table .meter-log-menu {
+    grid-row: 1 / span 2;
+  }
+}
+@media (width < 480px) {
+  .asset-record-actions:has(> .asset-lead-button) {
+    flex: 1 1 100%;
+  }
+  .asset-lead-button {
+    flex: 1 1 100%;
+  }
+}
+@media (pointer: coarse) {
+  .asset-record-actions .hum-btn,
+  .asset-page :is(.hum-btn, .wo-toggle, .asset-cost-scope, .cost-chip) {
+    min-height: 44px;
+  }
+  .asset-page :is(.doc-trail-button, .doc-download) {
+    height: 44px;
+  }
+  /* They reach past their line, so they lie over the words beside them. */
+  .asset-facts .asset-inline-action {
+    position: relative;
+    margin-block: -12px;
+  }
+  .asset-record-title > .field-review-mark {
+    position: relative;
+    margin-block: -8px -2px;
+  }
+  .asset-facts dd:has(> .asset-fact-value > .asset-rail-path) {
+    align-items: center;
+  }
+  .asset-page .meter-overflow-button {
+    width: 44px;
+    height: 44px;
+  }
+}

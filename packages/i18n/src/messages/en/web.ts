@@ -2593,6 +2593,7 @@ export const web = {
   "web.flags-copy.flagsCopy.nameLong": "Use 200 characters or fewer.",
   "web.flags-copy.flagsCopy.location": "Location",
   "web.flags-copy.flagsCopy.near": "Found on or near (optional)",
+  "web.flags-copy.flagsCopy.nearAsset": "Found on or near",
   "web.flags-copy.flagsCopy.nearNone": "None",
   "web.flags-copy.flagsCopy.photo": "Photo (optional)",
   "web.flags-copy.flagsCopy.takePhoto": "Take a photo",
@@ -5654,7 +5655,6 @@ export const web = {
   "web.notifications.olderFailed": "Couldn’t load older notifications.",
   "web.meters.meter": "Meter",
   "web.meters.meters": "Meters",
-  "web.meters.metersCount": "Meters {count}",
   "web.meters.railCount": "Meters · {count}",
   "web.meters.add": "Add meter",
   "web.meters.edit": "Edit meter",
@@ -5699,7 +5699,7 @@ export const web = {
   "web.meters.chartAverage": "avg {value} a day",
   "web.meters.chartFlagged":
     "Hatched: the flagged reading. Not counted until someone checks it.",
-  "web.meters.readings": "Readings {count}",
+  "web.meters.readingsTitle": "Readings",
   "web.meters.filters": "Reading filters",
   "web.meters.all": "All",
   "web.meters.toCheck": "To check {count}",
@@ -6284,6 +6284,7 @@ export const web = {
   "web.pms.crumbSetup": "Setup",
   "web.pms.editPm": "Edit PM",
   "web.pms.skipCycle": "Skip cycle",
+  "web.pms.dueGroup": "Due and last outcome",
   "web.pms.cardNext": "Next due",
   "web.pms.cardOpen": "Open work order",
   "web.pms.openOrder": "Open work order",
@@ -6343,6 +6344,7 @@ export const web = {
   "web.pms.lateNote":
     "A late completion scores its own cycle. The next date counts from that completion.",
   "web.pms.emptyTitle": "No PMs at this site",
+  "web.pms.emptyAssetTitle": "No asset PMs at this site",
   "web.pms.emptyBody": "Set up recurring maintenance for an asset.",
   "web.pms.emptyViewerBody": "PMs will appear after someone sets them up.",
   "web.pms.noMatchesTitle": "No results for “{query}”",
@@ -6460,6 +6462,13 @@ export const web = {
   "web.pm-meter.intervalBoth": "{days} or {reading}",
   "web.pm-meter.meterEvery": "{meter} · every {reading}",
   "web.pm-meter.every": "Every {reading}",
+  "web.pm-meter.everyBoth": "Every {days} or {reading}",
+  "web.pm-meter.meterUsed": "{used} of {interval} used",
+  "web.pm-meter.meterUsedOrder":
+    "{used} of {interval} used · work order at {reading}",
+  "web.pm-meter.timeUsed": "{used} of {interval} days used",
+  "web.pm-meter.timeUsedOrder":
+    "{used} of {interval} days used · work order on {date}",
   "web.pm-meter.startThisCycle": "{reading} · this cycle",
   "web.pm-meter.lead": "Lead",
   "web.pm-meter.leadShare": "{percent}% ({reading})",
@@ -8521,6 +8530,7 @@ export const web = {
     other: "Also on {count} routes",
   },
   "web.routes.listLoadFailed": "Couldn’t load routes",
+  "web.routes.offlineNoneTitle": "Routes aren’t saved on this device",
   "web.routes.checkpointCount": {
     one: "{count} checkpoint",
     other: "{count} checkpoints",

@@ -461,18 +461,19 @@ export function FlagRail({ flags, site }: { flags: Flags; site: FlagSite }) {
       </dd>
       {near ? (
         <>
-          <dt>{words.near}</dt>
+          <dt>{words.nearAsset}</dt>
           <dd>{[near.code, near.name].filter(Boolean).join(" ")}</dd>
-        </>
-      ) : null}
-      {flag.note ? (
-        <>
-          <dt>{words.noteDetail}</dt>
-          <dd>{flag.note}</dd>
         </>
       ) : null}
     </>
   );
+  // What the person said comes before the photo, the place and who said it.
+  const note = flag.note ? (
+    <dl className="flg-note">
+      <dt className="flg-visually-hidden">{words.noteDetail}</dt>
+      <dd>{flag.note}</dd>
+    </dl>
+  ) : null;
   const open = (dialog: Parameters<typeof dispatch>[0]) => dispatch(dialog);
   const refusal = state.refusal?.flag_id === flag.id ? state.refusal : null;
 
@@ -541,19 +542,25 @@ export function FlagRail({ flags, site }: { flags: Flags; site: FlagSite }) {
             </div>
           </section>
         ) : null}
-        {own ? null : photo}
-        <FlagStatusPill status={flag.status} />
-        <h2 className="hum-type-title-section flg-rail-title">{flag.name}</h2>
-        {own ? (
-          <p className="flg-muted">{words.youFlagged(raisedAt)}</p>
-        ) : (
-          <dl className="flg-facts">
-            <dt>{words.columns.by}</dt>
-            <dd>{mine ? words.you : flag.raised_by_name}</dd>
-            <dt>{words.columns.when}</dt>
-            <dd>{raisedAt}</dd>
-            {submittedFacts}
-          </dl>
+        <header className="flg-rail-head">
+          <h2 className="hum-type-title-section flg-rail-title">{flag.name}</h2>
+          <FlagStatusPill status={flag.status} />
+          {own ? (
+            <p className="flg-muted">{words.youFlagged(raisedAt)}</p>
+          ) : null}
+        </header>
+        {own ? null : (
+          <>
+            {note}
+            {photo}
+            <dl className="flg-facts">
+              {submittedFacts}
+              <dt>{words.columns.by}</dt>
+              <dd>{mine ? words.you : flag.raised_by_name}</dd>
+              <dt>{words.columns.when}</dt>
+              <dd>{raisedAt}</dd>
+            </dl>
+          </>
         )}
         {flag.status === "added" && flag.asset_id ? (
           linked ? (
@@ -589,8 +596,9 @@ export function FlagRail({ flags, site }: { flags: Flags; site: FlagSite }) {
         {own ? (
           <section className="flg-submitted">
             <h3>{words.whatYouSent}</h3>
-            <dl className="flg-facts">{submittedFacts}</dl>
+            {note}
             {photo}
+            <dl className="flg-facts">{submittedFacts}</dl>
           </section>
         ) : null}
         {view.may_handle && mayHandleFlag(flag) ? (
