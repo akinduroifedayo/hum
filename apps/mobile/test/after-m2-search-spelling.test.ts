@@ -73,17 +73,6 @@ describe("spelling in search fields (A4)", () => {
       );
     });
 
-  it("is off in the shared search field, unless the words typed are kept", () => {
-    const shared = fields("auth/ui.tsx").find((f) => named(f) === "label");
-    assert.equal(shared?.autoCorrect, "false");
-    assert.equal(shared?.spellCheck, "spellCheck");
-    const source = readFileSync(new URL("auth/ui.tsx", src), "utf8");
-    assert.match(
-      source,
-      /export function SearchField\([^)]*spellCheck = false,/,
-    );
-  });
-
   it("is off in the PMs' searches, which are the shared field", () => {
     for (const [file, label] of [
       [
@@ -96,6 +85,17 @@ describe("spelling in search fields (A4)", () => {
       assert.ok(field, `no field named ${label} in ${file}`);
       assert.equal(field.spellCheck, undefined);
     }
+  });
+
+  it("is off in the shared search field, unless the words typed are kept", () => {
+    const shared = fields("auth/ui.tsx").find((f) => named(f) === "label");
+    assert.equal(shared?.autoCorrect, "false");
+    assert.equal(shared?.spellCheck, "spellCheck");
+    const source = readFileSync(new URL("auth/ui.tsx", src), "utf8");
+    assert.match(
+      source,
+      /export function SearchField\([^)]*spellCheck = false,/,
+    );
   });
 
   it("is off in a flag's asset search, and not in the flag's own fields", () => {

@@ -20,13 +20,13 @@ const width = 412;
 const extra = {
   t,
   copy: model.documentCopy,
+  useFormLook: () => formLook(false),
   documentEditActions: () => ({ add: false, edit: false }),
   documentPowersIn: () => ({ open: true, edit: false, note: false }),
   ...emptyDocumentCache,
   documentList: (answer: unknown) => answer,
   useArrivalFocus: () => ({ title: null, pending: false, skip: () => {} }),
   DocumentMeta: "HumText",
-  useFormLook: () => formLook(false),
 };
 const files = [
   "documents/DocumentsEntry.tsx",
