@@ -7,6 +7,7 @@ import {
   catalogue,
   decisions,
   line,
+  list,
   notice,
   press,
   ready,
@@ -293,5 +294,43 @@ for (const platform of platforms)
       assert.equal(saveServiceDate.calls.length, 1);
       assert.equal(reads, 2);
       assert.ok(lines.includes(unknown), lines.join(" | "));
+    });
+
+    it("requests that did not load for an order say so, and are read again", async () => {
+      const read = answers(
+        { kind: "unreachable" },
+        { kind: "refused" },
+        {
+          kind: "ok",
+          value: request({ status: "approved", allocation_remaining: 8 }),
+        },
+      );
+      const shown = notice({ ...list(), record: read.ask })(platform);
+      const lines = await does(
+        shown,
+        press("Conveyor bearing"),
+        press("Combine requests · 1 · 8 Stock units"),
+      );
+      assert.ok(lines.includes("Couldn’t load purchases"), lines.join(" | "));
+      assert.ok(!lines.includes(w.denied));
+      assert.ok(!lines.includes(w.noOffers));
+      const gone = await does(shown, press(w.retry));
+      assert.ok(gone.includes(w.denied), gone.join(" | "));
+    });
+
+    it("a low stock alert that did not load says so, and is read again", async () => {
+      const read = answers({ kind: "unreachable" }, { kind: "refused" });
+      const shown = notice(
+        {},
+        { kind: "stockAlert", id: "alert-1" },
+        { prepare: catalogue({ stockAlert: read.ask }) },
+      )(platform);
+      const lines = await does(shown);
+      const failed = "The parts, vendors or prices didn’t load. Try again.";
+      assert.ok(lines.includes(failed), lines.join(" | "));
+      assert.ok(!lines.includes(w.denied));
+      const gone = await does(shown, press(w.retry));
+      assert.equal(read.calls.length, 2);
+      assert.ok(gone.includes(w.denied), gone.join(" | "));
     });
   });

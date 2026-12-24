@@ -127,8 +127,10 @@ export function PurchaseOrderNotice({
     online,
     canReceive,
   ]);
-  const [suggestion, setSuggestion] =
-    useState<ReplenishmentSuggestion | null>();
+  const [suggestion, setSuggestion] = useState<
+    ReplenishmentSuggestion | "refused" | "unreachable"
+  >();
+  const [alertRevision, refreshAlert] = useState(0);
   const readAlert = prepare?.stockAlert;
   const alertId = selection?.kind === "stockAlert" ? selection.id : null;
   useEffect(() => {
@@ -136,16 +138,17 @@ export function PurchaseOrderNotice({
     const controller = new AbortController();
     void readAlert(siteId, alertId, controller.signal).then((answer) => {
       if (!controller.signal.aborted)
-        setSuggestion(answer.kind === "ok" ? answer.value : null);
+        setSuggestion(answer.kind === "ok" ? answer.value : answer.kind);
     });
     return () => controller.abort();
-  }, [alertId, online, readAlert, siteId]);
+  }, [alertId, online, readAlert, siteId, alertRevision]);
   const [editor, setEditor] = useState<"new" | PurchaseRequestRecord | null>(
     null,
   );
   const [picked, setPicked] = useState<string[]>([]);
   const [allocation, setAllocation] = useState<string[] | null>(null);
   const [sources, setSources] = useState<PurchaseRequestRecord[]>([]);
+  const [unloaded, setUnloaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [sourceRevision, refreshSources] = useState(0);
   useEffect(() => {
@@ -164,6 +167,10 @@ export function PurchaseOrderNotice({
               answer.kind === "ok" ? [answer.value] : [],
             )
           : [],
+      );
+      setUnloaded(
+        answers.some((answer) => answer.kind === "unreachable") &&
+          !answers.some((answer) => answer.kind === "refused"),
       );
       setRefreshing(false);
     });
@@ -307,7 +314,7 @@ export function PurchaseOrderNotice({
 
   function page(): ReactNode {
     if (selection?.kind === "stockAlert")
-      return suggestion && prepare ? (
+      return typeof suggestion === "object" && prepare ? (
         <PurchaseDraftScreen
           api={api}
           parts={prepare}
@@ -338,6 +345,15 @@ export function PurchaseOrderNotice({
                 ))}
               </Panel>
             </>
+          ) : online && suggestion === "unreachable" ? (
+            <PurchaseLoadProblem
+              refused={false}
+              title={t("mobile.purchases.optionsFailed")}
+              retry={() => {
+                setSuggestion(undefined);
+                refreshAlert((n) => n + 1);
+              }}
+            />
           ) : (
             <PurchaseWords>{w.denied}</PurchaseWords>
           )}
@@ -408,6 +424,7 @@ export function PurchaseOrderNotice({
           siteName={siteName}
           sources={refreshing || !online ? [] : sources}
           loading={refreshing}
+          unloaded={unloaded}
           online={online}
           onSaved={(id) => {
             back();

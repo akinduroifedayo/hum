@@ -33,6 +33,7 @@ import {
   PurchaseChoice,
   PurchaseFact,
   PurchaseField,
+  PurchaseLoadProblem,
   PurchaseWords,
 } from "./PurchaseParts.tsx";
 import {
@@ -58,6 +59,7 @@ export function PhonePurchaseAllocations({
   onSaved,
   refresh,
   loading,
+  unloaded = false,
 }: {
   api: PhonePurchases;
   catalogue: PartsApi;
@@ -69,6 +71,8 @@ export function PhonePurchaseAllocations({
   onSaved: (id: string) => void;
   refresh: () => void;
   loading: boolean;
+  /** The requests didn't arrive, which is not the same as not being allowed. */
+  unloaded?: boolean;
 }) {
   const [offers, setOffers] = useState<PartVendorSummary[]>();
   const [attempt, setAttempt] = useState(0);
@@ -194,7 +198,7 @@ export function PhonePurchaseAllocations({
       site={siteName}
       offline={online ? undefined : w.live}
       busy={busy}
-      notes={[online && offers?.length === 0 ? w.noOffers : null]}
+      notes={[online && offers?.length === 0 && !unloaded ? w.noOffers : null]}
       foot={
         reviewed && total ? (
           <PurchaseWords strong>
@@ -228,9 +232,15 @@ export function PhonePurchaseAllocations({
         },
       ]}
     >
-      {online && !loading && sources.length === 0 ? (
+      {!online || loading || sources.length > 0 ? null : unloaded ? (
+        <PurchaseLoadProblem
+          refused={false}
+          title={t("mobile.purchases.loadFailed")}
+          retry={refresh}
+        />
+      ) : (
         <PurchaseWords>{w.denied}</PurchaseWords>
-      ) : null}
+      )}
       {failed ? (
         <Note
           tone="redline"
