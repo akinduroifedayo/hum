@@ -11,7 +11,7 @@ import {
 } from "@hum/session";
 import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import {
-  Fragment,
+  type ComponentProps,
   type ReactNode,
   useEffect,
   useMemo,
@@ -28,6 +28,7 @@ import {
 } from "react-native";
 import { OptionSheet, SearchEmpty } from "../asset-types/ui";
 import { TypeIconSvg } from "../assets/picture";
+import { TextButton } from "../auth/ui";
 import {
   PhoneCommentComposer,
   PhoneCommentRow,
@@ -40,11 +41,11 @@ import { choiceLook } from "../primitives.ts";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
-import { largeTextScale, rowMark, touchTarget } from "../shell/layout.ts";
+import { largeTextScale, rowMark } from "../shell/layout.ts";
 import { HumMark } from "../shell/mark";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Banner, ScreenBar } from "../sites/ui";
-import { Panel, StatusLine } from "../work-orders/blocks";
+import { Panel, PanelRow, StatusLine } from "../work-orders/blocks";
 import { StepBones, StepButton } from "../work-orders/step-blocks";
 import { SyncState, TimelineRow } from "../work-orders/Timeline";
 import type { AuditApi } from "./api.ts";
@@ -172,12 +173,14 @@ function Value({
   strong: boolean;
   full: boolean;
 }) {
-  const { colors, platform, fontScale } = useShell();
+  const { colors, platform, type, fontScale } = useShell();
   const [open, setOpen] = useState(false);
+  const text = full ? type.fact : undefined;
   if (value === null)
     return (
       <HumText
         type="body"
+        text={text}
         color={colors.textMuted}
         style={[styles.fill, styles.italic]}
       >
@@ -191,6 +194,7 @@ function Value({
     <View style={styles.fill}>
       <HumText
         type="body"
+        text={text}
         mono={mono}
         tabular={figure && !mono}
         color={strong ? colors.textPrimary : colors.textSecondary}
@@ -206,15 +210,11 @@ function Value({
         {value}
       </HumText>
       {full && long && !open && fontScale < largeTextScale ? (
-        <Press
+        <TextButton
           label={entryCopy.showFull}
+          align="start"
           onPress={() => setOpen(true)}
-          style={styles.inlineAction}
-        >
-          <HumText type="body" color={colors.textPrimary} style={styles.medium}>
-            {entryCopy.showFull}
-          </HumText>
-        </Press>
+        />
       ) : null}
     </View>
   );
@@ -235,15 +235,25 @@ export function WasNow({
   field: AuditField;
   /** The field's name over the block, when an entry changed several. */
   label?: boolean;
+  /** On the entry's own screen, at the size of a fact. */
   full?: boolean;
   showWas?: boolean;
   clash?: boolean;
 }) {
-  const { colors, fontScale } = useShell();
+  const { colors, type, fontScale } = useShell();
   const code = field.format === "code" || legacyCodeFields.has(field.name);
   const large = clash || fontScale >= largeTextScale;
   const rowStyle = large ? styles.stacked : styles.wasRow;
-  const labelWidth = { width: large ? undefined : fontScale > 1.3 ? 36 : 32 };
+  const text = full ? type.fact : undefined;
+  const labelWidth = {
+    width: large
+      ? undefined
+      : full
+        ? 40 * fontScale
+        : fontScale > 1.3
+          ? 36
+          : 32,
+  };
   const mark = field.nameplate;
   const showBefore =
     showWas &&
@@ -282,20 +292,35 @@ export function WasNow({
       style={styles.wasNow}
     >
       {label || clash || mark ? (
-        <HumText type="meta" color={colors.textSecondary} style={styles.strong}>
+        <HumText
+          type="meta"
+          text={full ? type.rowMeta : undefined}
+          color={colors.textSecondary}
+          style={styles.strong}
+        >
           {fieldLabel}
         </HumText>
       ) : null}
       {showBefore ? (
         <View style={rowStyle}>
-          <HumText type="meta" color={colors.textMuted} style={labelWidth}>
+          <HumText
+            type="meta"
+            text={text}
+            color={colors.textMuted}
+            style={labelWidth}
+          >
             {was}
           </HumText>
           <Value code={code} value={field.before} strong={clash} full={full} />
         </View>
       ) : null}
       <View style={rowStyle}>
-        <HumText type="meta" color={colors.textMuted} style={labelWidth}>
+        <HumText
+          type="meta"
+          text={text}
+          color={colors.textMuted}
+          style={labelWidth}
+        >
           {now}
         </HumText>
         <Value code={code} value={field.after} strong full={full} />
@@ -392,7 +417,7 @@ export function EntryRow({
   note?: string | null;
   onPress: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   const meta = entryMeta(entry, now, timeZone);
   const fields = auditDisplayFields(entry);
   const { shown, more } = shownFields(fields);
@@ -526,8 +551,9 @@ export function EntryRow({
         <View style={styles.titleRow}>
           <HumText
             type="body-large"
+            text={type.checkTitle}
             color={colors.textPrimary}
-            style={[styles.strong, styles.shrink]}
+            style={styles.shrink}
           >
             {auditEntryTitle(entry, showRecord)}
           </HumText>
@@ -536,6 +562,7 @@ export function EntryRow({
         <View style={styles.metaRow}>
           <HumText
             type="meta"
+            text={type.rowMeta}
             color={colors.textSecondary}
             lines={{ normal: 1, large: "wrap" }}
             style={styles.shrink}
@@ -544,7 +571,8 @@ export function EntryRow({
           </HumText>
           <HumText
             type="meta"
-            mono
+            text={type.rowMeta}
+            tabular
             color={colors.textSecondary}
             lines={{ normal: 1, large: 1 }}
             style={styles.time}
@@ -560,7 +588,12 @@ export function EntryRow({
   // stop and no entry sheet, since the phone has no page for it.
   if (entry.request) return <View style={styles.entry}>{body}</View>;
   return (
-    <Press label={label} onPress={onPress} style={styles.entry}>
+    <Press
+      label={label}
+      onPress={onPress}
+      style={styles.entry}
+      pressedStyle={{ backgroundColor: colors.surfaceElevated }}
+    >
       {body}
     </Press>
   );
@@ -913,7 +946,6 @@ export function ActivityPanel({
   noteOf?: (entry: AuditEntryView) => string | null;
 }) {
   const { colors } = useShell();
-  const act = colors.link;
   const now = new Date();
   const [open, setOpen] = useState<AuditEntryView | null>(null);
   const { trail: t, load, older, local, kind, thread } = activity;
@@ -1042,15 +1074,11 @@ export function ActivityPanel({
               {load === "failed" ? trail.errorBody : activityCopy.noCache}
             </HumText>
             {load === "failed" && online ? (
-              <Press
+              <TextButton
                 label={trail.tryAgain}
+                align="start"
                 onPress={activity.retry}
-                style={styles.inlineAction}
-              >
-                <HumText type="body" color={act} style={styles.strong}>
-                  {trail.tryAgain}
-                </HumText>
-              </Press>
+              />
             ) : null}
           </View>
         )
@@ -1074,8 +1102,10 @@ export function ActivityPanel({
         />
       ) : null}
       {access?.onOpenTrail && online ? (
-        <Press
+        <TextButton
           label={activityCopy.openTrail}
+          icon="history"
+          align="start"
           onPress={() =>
             access.onOpenTrail?.({
               id: activity.recordId,
@@ -1083,13 +1113,7 @@ export function ActivityPanel({
               label: [code, name].filter(Boolean).join(" "),
             })
           }
-          style={[styles.inlineAction, styles.openTrail, styles.flush]}
-        >
-          <Icon name="history" size={18} color={act} />
-          <HumText type="body" color={act} style={styles.strong}>
-            {activityCopy.openTrail}
-          </HumText>
-        </Press>
+        />
       ) : null}
       {open && access ? (
         <EntryScreen
@@ -1122,7 +1146,6 @@ export function TrailFooter({
   onLookFurther?: () => void;
 }) {
   const { colors } = useShell();
-  const act = colors.link;
   if (footer === "loading")
     return <StepBones label={trail.loadingOlder} rows={3} />;
   if (footer === "more") return null;
@@ -1135,15 +1158,7 @@ export function TrailFooter({
         <HumText type="body" color={colors.textSecondary} style={styles.fill}>
           {trail.olderFailed}
         </HumText>
-        <Press
-          label={trail.tryAgain}
-          onPress={onRetry}
-          style={styles.inlineAction}
-        >
-          <HumText type="body" color={act} style={styles.strong}>
-            {trail.tryAgain}
-          </HumText>
-        </Press>
+        <TextButton label={trail.tryAgain} align="row" onPress={onRetry} />
       </View>
     );
   return (
@@ -1152,40 +1167,61 @@ export function TrailFooter({
         {footer === "offline" ? trail.olderOffline : trail.end(total)}
       </HumText>
       {footer === "end" && onLookFurther ? (
-        <Press
-          label={trail.lookFurther}
-          onPress={onLookFurther}
-          style={styles.inlineAction}
-        >
-          <HumText type="body" color={act} style={styles.strong}>
-            {trail.lookFurther}
-          </HumText>
-        </Press>
+        <TextButton label={trail.lookFurther} onPress={onLookFurther} />
       ) : null}
     </View>
   );
 }
 
-function DetailBlock({
+/** One fact of an entry: its name in quiet words, then what it says. */
+function EntryFact({
   title,
   children,
 }: {
-  title: string;
+  title?: string;
   children: ReactNode;
 }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   return (
-    <View style={styles.detailBlock}>
-      <HumText
-        type="meta"
-        color={colors.textMuted}
-        accessibilityRole="header"
-        style={styles.strong}
-      >
-        {title}
-      </HumText>
+    <PanelRow>
+      <View style={styles.fact}>
+        {title ? (
+          <HumText
+            type="meta"
+            text={type.rowMeta}
+            color={colors.textSecondary}
+            accessibilityRole="header"
+            style={styles.strong}
+          >
+            {title}
+          </HumText>
+        ) : null}
+        {children}
+      </View>
+    </PanelRow>
+  );
+}
+
+/** What a fact says, or with `quiet` the line under it. */
+function FactText({
+  quiet = false,
+  style,
+  children,
+}: {
+  quiet?: boolean;
+  style?: ComponentProps<typeof HumText>["style"];
+  children: ReactNode;
+}) {
+  const { colors, type } = useShell();
+  return (
+    <HumText
+      type="body"
+      text={quiet ? type.rowMeta : type.fact}
+      color={quiet ? colors.textSecondary : colors.textPrimary}
+      style={style}
+    >
       {children}
-    </View>
+    </HumText>
   );
 }
 
@@ -1245,111 +1281,87 @@ export function EntryScreen({
             { paddingBottom: bottomInset + spacing["3xl"] },
           ]}
         >
-          <HumText
-            type="title-section"
-            color={colors.textPrimary}
-            accessibilityRole="header"
-            style={styles.strong}
-          >
-            {auditEntryTitle(entry)}
-          </HumText>
-          <Marks entry={entry} />
-          <HumText type="body" color={colors.textPrimary}>
-            {entry.code ? (
-              <HumText type="body" mono color={colors.textSecondary}>
-                {codeLead}
-              </HumText>
-            ) : null}
-            {entry.name}
-          </HumText>
-          {entry.source === "Person" ? (
-            <DetailBlock title={entryCopy.who}>
-              <HumText type="body-large" color={colors.textPrimary}>
-                {entry.actorName}
-              </HumText>
-              {role ? (
-                <HumText type="body" color={colors.textSecondary}>
-                  {entry.companyRole
-                    ? role
-                    : entryCopy.roleThen(role, siteName)}
+          <View style={styles.entryHead}>
+            <HumText
+              type="title-section"
+              color={colors.textPrimary}
+              accessibilityRole="header"
+              style={styles.strong}
+            >
+              {auditEntryTitle(entry)}
+            </HumText>
+            <Marks entry={entry} />
+            <HumText type="body" color={colors.textPrimary}>
+              {entry.code ? (
+                <HumText type="body" mono color={colors.textSecondary}>
+                  {codeLead}
                 </HumText>
               ) : null}
-              {entry.actorEmail ? (
-                <HumText type="body" color={colors.textSecondary}>
-                  {entry.actorEmail}
-                </HumText>
+              {entry.name}
+            </HumText>
+          </View>
+          <Panel>
+            {entry.source === "Person" ? (
+              <EntryFact title={entryCopy.who}>
+                <FactText>{entry.actorName}</FactText>
+                {role ? (
+                  <FactText quiet>
+                    {entry.companyRole
+                      ? role
+                      : entryCopy.roleThen(role, siteName)}
+                  </FactText>
+                ) : null}
+                {entry.actorEmail ? (
+                  <FactText quiet>{entry.actorEmail}</FactText>
+                ) : null}
+              </EntryFact>
+            ) : (
+              <EntryFact title={entryCopy.source}>
+                <View style={styles.factSource}>
+                  <KindMark entry={entry} />
+                  <FactText style={styles.shrink}>
+                    {entry.source === "Hum"
+                      ? auditSourceName(entry.source)
+                      : [auditSourceName(entry.source), entry.actorName]
+                          .filter(Boolean)
+                          .join(" · ")}
+                  </FactText>
+                </View>
+              </EntryFact>
+            )}
+            <EntryFact title={entryCopy.when}>
+              <FactText>{entryMoment(shownAt(entry), timeZone)}</FactText>
+              {entry.offline ? (
+                <FactText quiet>
+                  {entryCopy.received(entryMoment(entry.receivedAt, timeZone))}
+                </FactText>
               ) : null}
-            </DetailBlock>
-          ) : (
-            <DetailBlock title={entryCopy.source}>
-              <View style={styles.detailSource}>
-                <KindMark entry={entry} />
-                <HumText
-                  type="body-large"
-                  color={colors.textPrimary}
-                  style={styles.shrink}
-                >
-                  {entry.source === "Hum"
-                    ? auditSourceName(entry.source)
-                    : [auditSourceName(entry.source), entry.actorName]
-                        .filter(Boolean)
-                        .join(" · ")}
-                </HumText>
-              </View>
-            </DetailBlock>
-          )}
-          <DetailBlock title={entryCopy.when}>
-            <HumText type="body-large" color={colors.textPrimary}>
-              {entryMoment(shownAt(entry), timeZone)}
-            </HumText>
-            {entry.offline ? (
-              <HumText type="body" color={colors.textSecondary}>
-                {entryCopy.received(entryMoment(entry.receivedAt, timeZone))}
-              </HumText>
-            ) : null}
-            {entry.clockAhead ? (
-              <HumText type="body" color={colors.textSecondary}>
-                {entryCopy.clockAhead}
-              </HumText>
-            ) : null}
-          </DetailBlock>
-          {entry.ai ? (
-            <HumText type="body" color={colors.textSecondary}>
-              {entry.ai.line}
-            </HumText>
-          ) : null}
-          {proposedBy ? (
-            <HumText type="body" color={colors.textSecondary}>
-              {proposedBy}
-            </HumText>
-          ) : null}
-          {underGrant ? (
-            <HumText type="body" color={colors.textSecondary}>
-              {underGrant}
-            </HumText>
-          ) : null}
-          {auditDisplayFields(entry).length > 0 ? (
-            <View style={styles.detailBlock}>
-              {auditDisplayFields(entry).map((f, i, fields) => (
-                <Fragment key={f.name}>
-                  {f.nameplate === "also" &&
-                  fields[i - 1]?.nameplate !== "also" ? (
-                    <HumText type="meta" color={colors.textSecondary}>
-                      {t("mobile.audit.ui.EntryScreen")}
-                    </HumText>
-                  ) : null}
-                  <WasNow field={f} label full clash={entry.clash} />
-                </Fragment>
+              {entry.clockAhead ? (
+                <FactText quiet>{entryCopy.clockAhead}</FactText>
+              ) : null}
+            </EntryFact>
+            {[entry.ai?.line, proposedBy, underGrant]
+              .filter((line) => line)
+              .map((line) => (
+                <EntryFact key={line}>
+                  <FactText>{line}</FactText>
+                </EntryFact>
               ))}
-            </View>
-          ) : null}
-          {entry.reason ? (
-            <DetailBlock title={entryCopy.reason}>
-              <HumText type="body" color={colors.textPrimary}>
-                {quoted}
-              </HumText>
-            </DetailBlock>
-          ) : null}
+            {auditDisplayFields(entry).map((f, i, fields) => (
+              <EntryFact key={f.name}>
+                {f.nameplate === "also" &&
+                fields[i - 1]?.nameplate !== "also" ? (
+                  <FactText quiet>{t("mobile.audit.ui.EntryScreen")}</FactText>
+                ) : null}
+                <WasNow field={f} label full clash={entry.clash} />
+              </EntryFact>
+            ))}
+            {entry.reason ? (
+              <EntryFact title={entryCopy.reason}>
+                <FactText>{quoted}</FactText>
+              </EntryFact>
+            ) : null}
+          </Panel>
           {openRecord ? (
             <StepButton label={openLabel} onPress={openRecord} />
           ) : null}
@@ -1442,13 +1454,6 @@ const styles = StyleSheet.create({
   },
   chipClear: { justifyContent: "center", paddingRight: spacing.sm },
   note: { gap: spacing.sm, padding: spacing.lg },
-  inlineAction: {
-    minHeight: Math.max(touchTarget.ios.size, touchTarget.android.size),
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-  },
-  openTrail: { paddingHorizontal: spacing.lg },
   footerRow: {
     minHeight: 72,
     flexDirection: "row",
@@ -1462,8 +1467,9 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
   },
   detail: { gap: spacing.lg, padding: spacing.lg },
-  detailBlock: { gap: spacing.unit },
-  detailSource: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  entryHead: { gap: spacing.unit },
+  fact: { flex: 1, gap: 2 },
+  factSource: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   lockNote: {
     flexDirection: "row",
     alignItems: "flex-start",

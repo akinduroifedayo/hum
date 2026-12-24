@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
 import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
+import { humTheme, phoneSizes } from "@hum/tokens";
 import { fieldForm, typePage } from "../src/asset-types/copy.ts";
 import * as auditCopy from "../src/audit/copy.ts";
 import * as model from "../src/audit/model.ts";
@@ -10,22 +11,34 @@ import { auditKinds, auditSources } from "../src/audit/types.ts";
 import { timeZoneLabel } from "../src/auth/first-run.ts";
 import { filterOptions } from "../src/shell/filter-options.ts";
 import { offlineGlyph } from "../src/shell/states-model.ts";
-import { type Look, stage } from "./draw-part.ts";
+import { type Look, type Part, stage, styleOf } from "./draw-part.ts";
 import {
+  around,
   button,
   device,
+  filled,
+  has,
+  icons,
+  inside,
+  isTarget,
+  looks,
   named,
   never,
   press,
   pressable,
+  readable,
+  right,
   said,
   screen,
+  set,
   slot,
   tap,
   texts,
   typeName,
+  words,
 } from "./phone-screen.ts";
 import { type Drawn, h } from "./render-bar.ts";
+import { frame } from "./yoga-style.ts";
 
 // The audit trail and one entry of #1363, drawn from their shipped source:
 // DESIGN.md "Command menu, labels, scanning, documents and the audit trail",
@@ -62,6 +75,8 @@ const phone = {
   offlineGlyph,
   fieldForm,
   typePage,
+  // A screen fills the phone from side to side, whatever scrolls in it.
+  StyleSheet: { absoluteFill: { position: "absolute", left: 0, right: 0 } },
   SafeAreaProvider: slot(),
   SafeAreaView: slot(),
   JOB_POLL_MS: 10_000,
@@ -295,8 +310,9 @@ const intro =
   "Every change at North River: who, when, and the value before and after. Entries are kept for good and can’t be edited.";
 const find = "<Find by code or name>";
 const chips = ["[Date]", "[Person]", "[Record]", "[Change]", "[Source: All]"];
+const today = "Today · Wed 2 Dec";
 const movedDay = [
-  "Today · Wed 2 Dec",
+  today,
   "[Moved, Made offline, AST-0304 Main pump, Marta Reyes, Technician · 13:12, Location: Was Line 1, Now Line 3, “Swapped for the spare”]",
 ];
 const listed = [
@@ -357,6 +373,24 @@ const over = (drawn: Drawn) => {
   return lines.slice(
     lines.findIndex((line) => line.startsWith("That’s all")) + 1,
   );
+};
+const bottom = (part: Part) => {
+  const { y, height } = frame(part.node);
+  return y + height;
+};
+/** The card round a part: the closest box with a line. */
+const cardOf = (drawn: Drawn, inner: Part) =>
+  around(drawn, inner, (p) => p.type === "View" && !!styleOf(p).borderWidth);
+/** The words of an entry in the list, in order. */
+const linesOf = (drawn: Drawn, outer: Part) =>
+  texts(drawn).filter((p) => has(outer, p));
+const within = (drawn: Drawn, outer: Part, text: string) => {
+  const found = linesOf(drawn, outer).find((p) => said(p) === text);
+  assert.ok(
+    found,
+    `no ${text} in ${linesOf(drawn, outer).map(said).join(" | ")}`,
+  );
+  return found;
 };
 const lastAsked = (at: { asked: Record<string, unknown>[] }) =>
   at.asked.at(-1) as Record<string, unknown>;
@@ -608,10 +642,7 @@ describe("the audit trail", () => {
         at,
         // The sheet has closed: the end of the list is the last thing there.
         lines,
-        filters: lines.slice(
-          lines.indexOf(find) + 1,
-          lines.indexOf(movedDay[0]),
-        ),
+        filters: lines.slice(lines.indexOf(find) + 1, lines.indexOf(today)),
         asked: lastAsked(at),
       };
     };
@@ -757,6 +788,211 @@ describe("the audit trail", () => {
     assert.equal(lastAsked(agent).actor, "g1");
   });
 });
+
+describe("how the audit trail looks", () => {
+  const radii = (part: Part) => {
+    const s = styleOf(part);
+    return [
+      s.borderTopLeftRadius ?? s.borderRadius,
+      s.borderTopRightRadius ?? s.borderRadius,
+      s.borderBottomRightRadius ?? s.borderRadius,
+      s.borderBottomLeftRadius ?? s.borderRadius,
+    ];
+  };
+
+  it("groups each day's entries in one card under the day", () => {
+    for (const look of looks) {
+      const colors = humTheme[look.scheme];
+      const drawn = audit({}, look).show();
+      const card = (shown: AuditEntryView) => cardOf(drawn, row(drawn, shown));
+      const round = phoneSizes.card.radius;
+      // Two entries on the first day, and six on the next, the last of which
+      // opens nothing.
+      const [first, last] = [card(moved), card(several)];
+      assert.deepEqual(radii(first), [round, round, 0, 0]);
+      assert.deepEqual(radii(last), [0, 0, round, round]);
+      assert.deepEqual(radii(card(role)), [round, round, 0, 0]);
+      for (const middle of [byAgent, byHum, clash, fromPhoto])
+        assert.deepEqual(radii(card(middle)), [0, 0, 0, 0]);
+      const end = cardOf(drawn, words(drawn, "Request approved"));
+      assert.deepEqual(radii(end), [0, 0, round, round]);
+      for (const part of [first, last]) {
+        const s = styleOf(part);
+        assert.equal(s.borderColor, colors.hairline);
+        assert.equal(s.backgroundColor, colors.surface);
+        const { x, width } = frame(part.node);
+        assert.deepEqual([x, x + width], [16, 374]);
+      }
+      // One line between two entries, not one of each.
+      assert.equal(styleOf(first).borderBottomWidth ?? 1, 1);
+      assert.equal(styleOf(last).borderTopWidth, 0);
+      assert.ok(Math.abs(frame(last.node).y - bottom(first)) < 0.34);
+      const day = words(drawn, today);
+      // A phone rounds each box to a device pixel, a third of a point here.
+      const under = (lower: Part, upper: Part) =>
+        frame(lower.node).y >= bottom(upper) - 0.34;
+      assert.ok(under(first, day), "the card isn't under its day");
+      assert.ok(under(words(drawn, "Tue 1 Dec"), last), "the days overlap");
+      inside(drawn);
+    }
+    // A day with one entry is a card of its own.
+    const drawn = audit({ trail: one }).show();
+    const { radius } = phoneSizes.card;
+    assert.deepEqual(radii(cardOf(drawn, row(drawn, moved))), [
+      radius,
+      radius,
+      radius,
+      radius,
+    ]);
+  });
+
+  it("sets an entry's change over the rest, its marks in quiet words", () => {
+    for (const look of looks) {
+      const colors = humTheme[look.scheme];
+      const drawn = audit({}, look).show();
+      const entry = row(drawn, moved);
+      isTarget(entry, look.platform);
+      const change = within(drawn, entry, "Moved");
+      set(change, "16/21", "600");
+      assert.equal(change.props.color, colors.textPrimary);
+      for (const line of ["Marta Reyes, Technician", "13:12"]) {
+        const part = within(drawn, entry, line);
+        set(part, "14/18", "400");
+        assert.equal(part.props.color, colors.textSecondary);
+        assert.ok(!part.props.mono, `${line} is set as a code`);
+      }
+      const marks: [AuditEntryView, string][] = [
+        [moved, "Made offline"],
+        [role, "Company-wide"],
+      ];
+      for (const [shown, mark] of marks) {
+        const part = within(drawn, row(drawn, shown), mark);
+        assert.equal(part.props.color, colors.textSecondary);
+        const boxes = drawn.parts.filter(
+          (p) =>
+            has(row(drawn, shown), p) &&
+            has(p, part) &&
+            (filled(p) || styleOf(p).borderWidth),
+        );
+        assert.deepEqual(boxes.map(typeName), [], `${mark} has a box`);
+      }
+      // The icon has no tile either.
+      const mark = icons(drawn).find((p) => has(entry, p));
+      assert.ok(mark, "the entry has no icon");
+      const tiles = drawn.parts.filter(
+        (p) => has(entry, p) && has(p, mark) && filled(p),
+      );
+      assert.deepEqual(tiles.map(typeName), []);
+      for (const ink of [colors.textPrimary, colors.textSecondary])
+        readable(ink, [colors.surface, colors.surfaceElevated]);
+    }
+  });
+
+  it("has its search field and filters at one height, and outlines one in use", () => {
+    for (const look of looks) {
+      const colors = humTheme[look.scheme];
+      const least = phoneSizes.target[look.platform];
+      const at = audit({}, look);
+      const field = around(
+        at.show(),
+        named(at.show(), "TextInput"),
+        (p) => p.type === "View" && !!styleOf(p).borderWidth,
+      );
+      const box = frame(field.node);
+      assert.ok(box.height >= least - 0.01, `the field is ${box.height}`);
+      assert.deepEqual([box.x, right(box)], [16, 374]);
+      for (const label of ["Date", "Person", "Record", "Change", "Source"]) {
+        const filter = cardOf(at.show(), chip(at.show(), label));
+        assert.ok(frame(filter.node).height >= least - 0.01, label);
+        const s = styleOf(filter);
+        assert.deepEqual([s.borderWidth, s.borderRadius], [1, 12], label);
+      }
+      tap(chip(at.show(), "Date"));
+      tap(button(at.show(), "Today"));
+      const used = styleOf(cardOf(at.show(), chip(at.show(), "Today")));
+      assert.deepEqual(
+        [
+          used.borderWidth,
+          used.borderRadius,
+          used.borderColor,
+          used.backgroundColor,
+        ],
+        [2, 12, colors.link, colors.focusBg],
+      );
+      readable(colors.link, [colors.canvas, colors.focusBg]);
+    }
+  });
+
+  it("keeps an export in a card, filled only when it can be downloaded", async () => {
+    const buttons = {
+      ready: ["Download CSV", true],
+      failed: ["Try again", false],
+      expired: ["Prepare again", false],
+    } as const;
+    for (const look of looks)
+      for (const [state, [label, strong]] of Object.entries(buttons)) {
+        const colors = humTheme[look.scheme];
+        const drawn = (await exported(state, {}, look)).show();
+        const act = button(drawn, label);
+        isTarget(act, look.platform);
+        assert.ok(frame(act.node).height >= 47.99);
+        const face = styleOf(act);
+        assert.equal(face.borderRadius, 12);
+        assert.equal(
+          face.backgroundColor,
+          strong ? colors.ctaPrimaryBg : colors.surface,
+          `${label} in ${look.scheme}`,
+        );
+        const card = cardOf(drawn, words(drawn, stripTitles[state] ?? ""));
+        assert.ok(has(card, act), `${label} is outside the card`);
+        const s = styleOf(card);
+        assert.deepEqual(
+          [s.backgroundColor, s.borderColor],
+          [colors.surface, colors.hairline],
+        );
+        const { x, width } = frame(card.node);
+        assert.deepEqual([x, x + width], [16, 374]);
+        const mark = icons(drawn).find((p) => has(card, p));
+        assert.equal(
+          mark?.props.color,
+          state === "failed" ? colors.redlineText : colors.textSecondary,
+        );
+        readable(mark?.props.color, [colors.surface]);
+        inside(drawn);
+      }
+  });
+
+  it("counts in words, not in the type a code has", () => {
+    const drawn = audit({ online: false }).show();
+    for (const line of ["8 entries", "· as of 14:15"]) {
+      const part = words(drawn, line);
+      assert.ok(!part.props.mono && part.props.tabular, line);
+    }
+  });
+
+  it("can be tapped wherever it offers to go on", () => {
+    for (const look of looks) {
+      const failed = audit(
+        { trail: trailOf([moved], { nextCursor: "c2" }), older: "failed" },
+        look,
+      ).show();
+      isTarget(button(failed, "Try again"), look.platform);
+      const at = audit({}, look);
+      tap(chip(at.show(), "Date"));
+      tap(button(at.show(), "Today"));
+      isTarget(button(at.show(), "Look further back"), look.platform);
+      const none = audit({ trail: null, load: "failed" }, look).show();
+      isTarget(button(none, "Try again"), look.platform);
+      inside(none);
+    }
+  });
+});
+
+const stripTitles: Record<string, string> = {
+  ready: "Your export is ready",
+  failed: "Couldn’t prepare the export",
+  expired: "This download has expired",
+};
 
 const lock =
   "Entries can’t be edited or deleted. Every entry is in the export.";
@@ -958,5 +1194,67 @@ describe("one entry", () => {
     const back = opened(moved);
     tap(button(back.show(), "Back to Audit trail"));
     assert.deepEqual([back.calls, back.lines()], [[], []]);
+  });
+});
+
+describe("how one entry looks", () => {
+  /** The rows of the card, as the words each holds. */
+  const factsOf = (drawn: Drawn) => {
+    const card = cardOf(
+      drawn,
+      texts(drawn)
+        .filter((p) => said(p) === "When")
+        .at(-1) as Part,
+    );
+    const rows = drawn.parts.filter(
+      (p) => typeName(p) === "PanelRow" && has(card, p),
+    );
+    return { card, rows };
+  };
+
+  it("sets who, when, each change and why as facts in one card", () => {
+    for (const look of looks) {
+      const colors = humTheme[look.scheme];
+      const drawn = opened(moved, look).show();
+      const { card, rows } = factsOf(drawn);
+      const s = styleOf(card);
+      assert.deepEqual(
+        [s.borderWidth, s.borderColor, s.borderRadius, s.backgroundColor],
+        [1, colors.hairline, phoneSizes.card.radius, colors.surface],
+      );
+      assert.deepEqual(
+        rows.map((r) => said(linesOf(drawn, r)[0] as Part)),
+        ["Who", "When", "Location", "Reason"],
+      );
+      const line = (i: number, text: string) =>
+        within(drawn, rows[i] as Part, text);
+      for (const [i, head] of ["Who", "When", "Location", "Reason"].entries()) {
+        set(line(i, head), "14/18");
+        assert.equal(line(i, head).props.color, colors.textSecondary);
+      }
+      const facts: [number, string][] = [
+        [0, "Marta Reyes"],
+        [1, "2 Dec 2026 · 13:12 · Central Time (Chicago)"],
+        [2, "Was"],
+        [2, "Line 1"],
+        [2, "Now"],
+        [2, "Line 3"],
+        [3, "“Swapped for the spare”"],
+      ];
+      for (const [i, fact] of facts) set(line(i, fact), "16/22", "400");
+      // What it is now stands out by weight, and nothing is red or green.
+      assert.equal(styleOf(line(2, "Line 3")).fontWeight, "600");
+      assert.equal(styleOf(line(2, "Line 1")).fontWeight, undefined);
+      for (const part of linesOf(drawn, card)) {
+        assert.ok(
+          [colors.textPrimary, colors.textSecondary, colors.textMuted].includes(
+            part.props.color as string,
+          ),
+          `${said(part)} is ${part.props.color}`,
+        );
+        readable(part.props.color, [colors.surface]);
+      }
+      inside(drawn);
+    }
   });
 });

@@ -17,7 +17,6 @@ const SEARCH = [
   ["asset-types/AssetTypesScreen.tsx", "typesScreen.find"],
   ["assets/AndroidMovePicker.tsx", "words.findPlace"],
   ["assets/Lifecycle.tsx", "words.findPlace"],
-  ["audit/AuditTrailScreen.tsx", "words.search"],
   ["labels/ScanScreen.tsx", "words.code"],
   ["locations/AssetsTab.tsx", "searchCopy.label"],
   [
@@ -84,21 +83,24 @@ describe("spelling in search fields (A4)", () => {
     );
   });
 
-  it("is off where labels are found, which is the shared search field", () => {
-    const [find] = fields("labels/PrintScreen.tsx").filter(
-      (f) => named(f) === "words.findLabel",
-    );
-    assert.ok(find);
-    // Nothing turns the shared field's own answer back on.
-    assert.deepEqual(
-      Object.keys(find).filter((p) => /autoCorrect|spellCheck/.test(p)),
-      [],
-    );
-    assert.match(
-      readFileSync(new URL("labels/PrintScreen.tsx", src), "utf8"),
-      /<SearchField\s[^>]*label=\{words\.findLabel\}/,
-    );
-  });
+  // Nothing turns the shared field's own answer back on.
+  for (const [file, label] of [
+    ["audit/AuditTrailScreen.tsx", "words.search"],
+    ["labels/PrintScreen.tsx", "words.findLabel"],
+  ] as [string, string][])
+    it(`is off through the shared search field: ${file}`, () => {
+      const [find] = fields(file).filter((f) => named(f) === label);
+      assert.ok(find, `no field named ${label}`);
+      assert.deepEqual(
+        Object.keys(find).filter((p) => /autoCorrect|spellCheck/.test(p)),
+        [],
+      );
+      assert.ok(
+        readFileSync(new URL(file, src), "utf8")
+          .match(/<SearchField\s[^>]*/g)
+          ?.some((tag) => tag.includes(`label={${label}}`)),
+      );
+    });
 
   it("is off in a flag's asset search, and not in the flag's own fields", () => {
     const all = fields("flags/FlagsScreen.tsx");

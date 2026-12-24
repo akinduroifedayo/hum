@@ -1,15 +1,27 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, it, mock } from "node:test";
+import { fileURLToPath } from "node:url";
 import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
+import { humTheme } from "@hum/tokens";
+import ts from "typescript";
 import { documentCopy, documentPreviewHeight } from "../src/documents/model.ts";
 import { shownCopy } from "../src/documents/work-order-documents.ts";
-import { type Look, stage } from "./draw-part.ts";
+import { type Look, stage, styleOf } from "./draw-part.ts";
 import {
+  around,
   button,
   device,
+  filled,
+  has,
+  inside,
+  isTarget,
+  looks,
   named,
   press,
+  pressable,
+  readable,
   screen,
   tap,
   typeName,
@@ -260,5 +272,131 @@ describe("a document's file", () => {
       uri: "file:///copy/approve.html",
       digest: "digest",
     });
+  });
+});
+
+describe("how a document looks", () => {
+  it("stands its file on the ground colour, in a line with round corners", async () => {
+    for (const look of looks) {
+      const colors = humTheme[look.scheme];
+      const at = await opened({}, look);
+      const drawn = at.tell({ page: 2, pages: 3 });
+      const file = named(drawn, "WebView");
+      const s = styleOf(around(drawn, file, (p) => !!styleOf(p).borderWidth));
+      assert.deepEqual(
+        [s.backgroundColor, s.borderWidth, s.borderColor, s.borderRadius],
+        [colors.canvas, 1, colors.hairline, 12],
+      );
+      assert.equal(styleOf(file).backgroundColor, colors.canvas);
+      // The page inside the frame is the same ground, round a picture too.
+      written.length = 0;
+      await opened({ mime: "image/png" }, look);
+      assert.match(
+        written.join(""),
+        new RegExp(`body\\{margin:0;background:${colors.canvas}\\}`),
+      );
+      readable(words(drawn, "Page 2 of 3").props.color, [
+        colors.canvas,
+        colors.surface,
+      ]);
+    }
+  });
+
+  it("outlines what works on the file, 48 high, and wraps it", async () => {
+    for (const look of looks) {
+      const colors = humTheme[look.scheme];
+      const drawn = (await opened({}, look)).tell({ page: 2, pages: 3 });
+      const all = pressable(drawn);
+      assert.equal(all.length, 6);
+      for (const part of all) {
+        isTarget(part, look.platform);
+        assert.ok(frame(part.node).height >= 47.99, String(part.props.label));
+        const s = styleOf(part);
+        assert.deepEqual(
+          [s.borderWidth, s.borderRadius, s.backgroundColor],
+          [1, 12, colors.surface],
+        );
+      }
+      inside(drawn);
+    }
+  });
+
+  it("says a problem in words with no fill", async () => {
+    for (const look of looks) {
+      const at = await opened({}, look);
+      const drawn = at.tell({ error: true });
+      const again = button(drawn, "Try again");
+      isTarget(again, look.platform);
+      const line = words(drawn, "Couldn’t open file.");
+      const colors = humTheme[look.scheme];
+      const fills = drawn.parts
+        .filter((p) => has(p, line) && filled(p))
+        .map((p) => styleOf(p).backgroundColor);
+      assert.ok(
+        fills.every((fill) => fill === colors.surface),
+        fills.join(),
+      );
+      inside(drawn);
+    }
+  });
+});
+
+describe("the buttons in documents", () => {
+  const folder = new URL("../src/documents/", import.meta.url);
+  /** Every `ActionButton` in the folder: its label and what it is drawn as. */
+  const buttons = readdirSync(folder)
+    .filter((name) => name.endsWith(".tsx"))
+    .flatMap((name) => {
+      const path = fileURLToPath(new URL(name, folder));
+      const source = ts.createSourceFile(
+        path,
+        readFileSync(path, "utf8"),
+        ts.ScriptTarget.Latest,
+        true,
+        ts.ScriptKind.TSX,
+      );
+      const found: { at: string; tone: string; size: string }[] = [];
+      const visit = (node: ts.Node) => {
+        if (
+          ts.isJsxSelfClosingElement(node) &&
+          node.tagName.getText() === "ActionButton"
+        ) {
+          const has = (prop: string) =>
+            node.attributes.properties
+              .find((a) => a.name?.getText() === prop)
+              ?.getText()
+              .slice(prop.length + 1)
+              .replace(/\s+/g, " ") ?? "";
+          found.push({
+            at: `${name} ${has("label")}`,
+            tone: has("tone"),
+            size: has("size"),
+          });
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(source);
+      return found;
+    });
+
+  it("are filled for what was filled, and outlined for the rest", () => {
+    const strong = buttons.filter((b) => b.tone === "");
+    assert.deepEqual(
+      strong.map((b) => b.at),
+      [
+        "DocumentForms.tsx {copy.upload}",
+        // Save or Send, on a note.
+        'DocumentForms.tsx { busy ? t("mobile.documents.DocumentForms.DocumentNoteForm.label.3") : !online && canQueueOffline ? offlineNoteCopy.saveAction : t("mobile.documents.DocumentForms.DocumentNoteForm.label.4") }',
+        "DocumentsEntry.tsx {copy.add}",
+        "WorkOrderDocuments.tsx {copy.approve(actions.approve.number)}",
+      ],
+    );
+    assert.equal(buttons.length, 23);
+    // A filled one is the 56 bar button; an outlined one stands at 48.
+    for (const b of strong) assert.equal(b.size, "", b.at);
+    for (const b of buttons.filter((b) => b.tone !== "")) {
+      assert.match(b.tone, /^"(secondary|danger)"$/, b.at);
+      assert.equal(b.size, '"list"', b.at);
+    }
   });
 });

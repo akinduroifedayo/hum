@@ -85,9 +85,12 @@ export const isTarget = (part: Part, platform: string) => {
   );
 };
 export const inside = (drawn: Drawn) => {
+  const sideways = drawn.parts.filter((p) => p.props.horizontal);
   for (const part of texts(drawn)) {
-    // Words set out only to be measured aren't on the screen.
+    // Words set out only to be measured aren't on the screen, and those in a
+    // row that scrolls sideways can go past its edge.
     if (part.path.includes("/WordWidths>")) continue;
+    if (sideways.some((p) => has(p, part))) continue;
     const box = frame(part.node);
     assert.ok(
       box.x >= -0.5 && right(box) <= 390.5,
@@ -178,11 +181,16 @@ export const device = {
   Linking: { openSettings: press },
   FlatList: (p: Record<string, unknown>) => {
     const rows = p.data as unknown[];
-    const draw = p.renderItem as (row: { item: unknown }) => unknown;
+    const draw = p.renderItem as (row: {
+      item: unknown;
+      index: number;
+    }) => unknown;
     return h("View", {
       children: [
         p.ListHeaderComponent,
-        rows.length ? rows.map((item) => draw({ item })) : p.ListEmptyComponent,
+        rows.length
+          ? rows.map((item, index) => draw({ item, index }))
+          : p.ListEmptyComponent,
         p.ListFooterComponent,
       ],
     });
