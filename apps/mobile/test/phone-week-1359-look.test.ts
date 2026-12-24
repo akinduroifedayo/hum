@@ -42,6 +42,11 @@ import { frame } from "./yoga-style.ts";
 
 const locked = { rows: lockedRows };
 const BACKLOG = "Backlog 5 · 3 PMs to place";
+const LONG =
+  "Packaging hall mechanical and electrical first response crew, nights and weekends";
+const longCrew = {
+  crews: crews.map((c) => (c.id === "c-a" ? { ...c, name: LONG } : c)),
+};
 const PAIR =
   "2 PMs on one asset, Case Sealer CS-3, 1.5 hours, both on time, shared window Tue 15 to Sat 19";
 const TODAY = "Today, Wed 16 Dec, 9.25 / 16 h";
@@ -216,12 +221,8 @@ describe("the week’s day strip", () => {
 });
 
 describe("the week’s crew cards", () => {
-  const LONG =
-    "Packaging hall mechanical and electrical first response crew, nights and weekends";
   everyLook("hold a crew’s whole name and its hours", async (look) => {
-    const { drawn } = await openWeek(look, {
-      crews: crews.map((c) => (c.id === "c-a" ? { ...c, name: LONG } : c)),
-    });
+    const { drawn } = await openWeek(look, longCrew);
     inside(drawn);
     const name = words(drawn, LONG);
     assert.equal(name.props.lines, undefined);
@@ -428,11 +429,14 @@ describe("the Backlog sheet", () => {
       const colors = humTheme[scheme];
       const drawn = await opened({ scheme }, {}, BACKLOG);
       for (const [word, icon] of [
-        ["Approved", "check"],
-        ["Planned", "calendar"],
+        ["Approved", "status-approved"],
+        ["Planned", "status-planned"],
       ] as const) {
         const status = line(drawn, word);
-        assert.equal(icons(drawn, status).length, 1, `${word} ${icon}`);
+        assert.deepEqual(
+          icons(drawn, status).map((p) => p.props.name),
+          [icon],
+        );
         readable(words(drawn, word).props.color, [colors.surface]);
       }
     }
@@ -491,6 +495,31 @@ describe("the placement sheet", () => {
   });
 });
 
+describe("what is missing, and a long crew name, in the placement sheet", () => {
+  everyLook("are there in full", async (look) => {
+    const colors = humTheme[look.scheme];
+    const drawn = await opened(
+      look,
+      longCrew,
+      BACKLOG,
+      "Plan work order",
+      LONG,
+    );
+    inside(drawn);
+    const missing = words(drawn, "Not ready · Parts kitted");
+    assert.equal(missing.props.color, colors.amberText);
+    assert.ok(
+      has(card(drawn, words(drawn, "9 / 8 h → 9.25 / 8 h · +1.25 h")), missing),
+      "beside the hours it warns about",
+    );
+    const crew = button(drawn, LONG);
+    isTarget(crew, look.platform);
+    const name = texts(drawn).find((p) => has(crew, p) && said(p) === LONG);
+    assert.ok(name);
+    assert.equal(name.props.numberOfLines, undefined, "it wraps");
+  });
+});
+
 describe("a pair of PMs", () => {
   everyLook("lists its work in one card", async (look) => {
     const drawn = await opened(look, {}, PAIR);
@@ -502,6 +531,13 @@ describe("a pair of PMs", () => {
       isTarget(row, look.platform);
     const status = line(drawn, "Both on time");
     assert.equal(icons(drawn, status).length, 1);
+    for (const row of pressable(drawn).filter((p) => has(box, p)))
+      assert.deepEqual(lines(drawn, row).slice(2), [
+        String(row.props.label).includes("2556") ? "1 h" : "0.5 h",
+        "Scheduled",
+        "Due Wed 16 Dec",
+        "On time Tue 15 – Sat 19 Dec",
+      ]);
   });
 });
 
@@ -544,6 +580,9 @@ describe("Draft week", () => {
     assert.equal(over.props.color, colors.amberText);
     const box = card(drawn, words(drawn, "Repair the case sealer door"));
     assert.equal(card(drawn, words(drawn, "Clean the sensor heads")), box);
+    const missing = words(drawn, "Not ready · Parts kitted");
+    assert.ok(has(box, missing));
+    assert.equal(missing.props.color, colors.amberText);
     const edits = pressable(drawn).filter((p) =>
       String(p.props.label).startsWith("Edit placement"),
     );
