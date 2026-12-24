@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
+import { humTheme, phoneSizes, phoneType, primitives } from "@hum/tokens";
+import { contrastRatio } from "../../../packages/tokens/src/contrast.ts";
 import { siteChoices } from "../src/auth/choose-site.ts";
 import * as authCopy from "../src/auth/copy.ts";
 import * as firstRunForm from "../src/auth/first-run.ts";
@@ -14,8 +16,16 @@ import { mayHandOff, printOrder } from "../src/labels/print.ts";
 import { header } from "../src/shell/copy.ts";
 import { filterOptions } from "../src/shell/filter-options.ts";
 import { pinnedBar } from "../src/shell/pinned-bar-surface.ts";
-import { type Look, type Part, stage } from "./draw-part.ts";
+import {
+  type Look,
+  type Part,
+  platforms,
+  schemes,
+  stage,
+  styleOf,
+} from "./draw-part.ts";
 import { type Drawn, h } from "./render-bar.ts";
+import { frame } from "./yoga-style.ts";
 
 // Sign-in, the first run, choosing a site, scanning and labels of #1363,
 // drawn from their shipped source: DESIGN.md "Signed-out, report and
@@ -58,6 +68,61 @@ const button = (drawn: Drawn, label: string) => {
   return found;
 };
 const tap = (part: Part) => (part.props.onPress as () => unknown)();
+
+const texts = (drawn: Drawn) => drawn.parts.filter((p) => p.type === "HumText");
+const words = (drawn: Drawn, text: string) => {
+  const found = texts(drawn).find((p) => said(p) === text);
+  assert.ok(found, `no words ${text} in ${texts(drawn).map(said).join(" | ")}`);
+  return found;
+};
+const icons = (drawn: Drawn) => drawn.parts.filter((p) => p.type === "Icon");
+/** The closest part round another that a test picks out. */
+const around = (drawn: Drawn, inner: Part, is: (part: Part) => boolean) => {
+  const found = drawn.parts
+    .filter((p) => has(p, inner) && is(p))
+    .sort((a, b) => b.path.length - a.path.length)[0];
+  assert.ok(found, `nothing round ${said(inner)}`);
+  return found;
+};
+const filled = (part: Part) => styleOf(part).backgroundColor !== undefined;
+const right = (box: { x: number; width: number }) => box.x + box.width;
+const isTarget = (part: Part, platform: string) => {
+  const { width, height } = frame(part.node);
+  const least = (platform === "ios" ? 44 : 48) - 0.01;
+  assert.ok(
+    height >= least && width >= least,
+    `${part.props.label} is ${width} by ${height}`,
+  );
+};
+const inside = (drawn: Drawn) => {
+  for (const part of texts(drawn)) {
+    // Words set out only to be measured aren't on the screen.
+    if (part.path.includes("/WordWidths>")) continue;
+    const box = frame(part.node);
+    assert.ok(
+      box.x >= -0.5 && right(box) <= 390.5,
+      `${said(part)} is cut: ${box.x} to ${right(box)}`,
+    );
+  }
+};
+const readable = (ink: unknown, grounds: unknown[], ratio = 4.5) => {
+  for (const ground of grounds) {
+    const got = contrastRatio(ink as string, ground as string);
+    assert.ok(got >= ratio, `${ink} on ${ground} is ${got.toFixed(2)}`);
+  }
+};
+/** Words set at a size and weight. */
+const set = (part: Part, size: string, weight?: string) => {
+  const text = part.props.text as Record<string, unknown>;
+  assert.equal(`${text.fontSize}/${text.lineHeight}`, size, said(part));
+  if (weight) assert.equal(text.fontWeight, weight, said(part));
+};
+const looks: Required<Pick<Look, "platform" | "scheme" | "fontScale">>[] =
+  platforms.flatMap((platform) =>
+    schemes.flatMap((scheme) =>
+      [1, 1.5, 3.1].map((fontScale) => ({ platform, scheme, fontScale })),
+    ),
+  );
 
 /**
  * What a person meets on the screen, top to bottom: words, `[a button]` and
@@ -293,7 +358,9 @@ const scanAt = (
     },
     StatusBar: () => null,
     Svg: slot(),
-    Path: () => null,
+    Path: function Path() {
+      return h("View", {});
+    },
     impactAsync: async () => {},
     ImpactFeedbackStyle: { Light: "light" },
   });
@@ -361,6 +428,11 @@ const printAt = (
     show: () => show(all),
     tap: (label: string) => {
       tap(button(show(all), label));
+      return show(all);
+    },
+    cutGuides: (on: boolean) => {
+      const guides = named(show(all), "Switch");
+      (guides.props.onValueChange as (on: boolean) => void)(on);
       return show(all);
     },
   };
@@ -494,7 +566,7 @@ const scenes: Record<string, () => Drawn | Promise<Drawn>> = {
   "print, office sheet": () => {
     const at = printAt([pump, fan], [pump]);
     at.tap("Office sheet");
-    return at.tap("Print cut guides (plain paper)");
+    return at.cutGuides(true);
   },
   "print, choosing": () => printAt([pump, fan], [pump]).tap("Add more"),
   "print, none": () => printAt([pump], []).show(),
@@ -517,7 +589,10 @@ const scenes: Record<string, () => Drawn | Promise<Drawn>> = {
     editAt({}, () => "That code is used.").tap("Save code"),
 };
 
-/** Every screen as it was before #1363, and as it still reads. */
+/**
+ * Every screen as it was before #1363, and as it still reads. Only `Label size`
+ * and `Paper stock` are new: the labels a row of equal buttons carries.
+ */
 const reads: Record<string, string[]> = {
   "sign in": [
     "Sign in to Hum",
@@ -869,6 +944,7 @@ const reads: Record<string, string[]> = {
   print: [
     "[Back]",
     "Print QR labels",
+    "Label size",
     "[Small]",
     "[Standard, on]",
     "[Office sheet]",
@@ -890,9 +966,11 @@ const reads: Record<string, string[]> = {
   "print, office sheet": [
     "[Back]",
     "Print QR labels",
+    "Label size",
     "[Small]",
     "[Standard]",
     "[Office sheet, on]",
+    "Paper stock",
     "[5163 · Letter, on]",
     "[L7173 · A4]",
     "[Print cut guides (plain paper), on]",
@@ -908,6 +986,7 @@ const reads: Record<string, string[]> = {
   "print, choosing": [
     "[Back]",
     "Print QR labels",
+    "Label size",
     "[Small]",
     "[Standard, on]",
     "[Office sheet]",
@@ -930,6 +1009,7 @@ const reads: Record<string, string[]> = {
   "print, none": [
     "[Back]",
     "Print QR labels",
+    "Label size",
     "[Small]",
     "[Standard, on]",
     "[Office sheet]",
@@ -941,6 +1021,7 @@ const reads: Record<string, string[]> = {
   "print, sending": [
     "[Back]",
     "Print QR labels",
+    "Label size",
     "[Small]",
     "[Standard, on]",
     "[Office sheet]",
@@ -956,6 +1037,7 @@ const reads: Record<string, string[]> = {
   "print, failed": [
     "[Back]",
     "Print QR labels",
+    "Label size",
     "[Small]",
     "[Standard, on]",
     "[Office sheet]",
@@ -1102,6 +1184,8 @@ describe("every button still does what it did", () => {
     says(at.show(), ["1×", "[Print 1 label]"]);
     at.tap("Office sheet");
     at.tap("L7173 · A4");
+    at.cutGuides(true);
+    at.cutGuides(false);
     await tap(button(at.show(), "Share PDF"));
     at.tap("Standard");
     await tap(button(at.show(), "Print 1 label"));
@@ -1119,5 +1203,304 @@ describe("every button still does what it did", () => {
       },
     ]);
     says(at.tap("Remove Main pump"), ["No labels selected"]);
+  });
+});
+
+describe("sign-in", () => {
+  it("is a title, a sentence and a box for each field with its label above", () => {
+    for (const look of looks) {
+      const drawn = signInAt({}, look)();
+      const title = words(drawn, "Sign in to Hum");
+      set(title, look.platform === "ios" ? "28/33" : "26/33", "700");
+      for (const label of ["Email", "Password"]) {
+        const field = drawn.parts.find(
+          (p) =>
+            typeName(p) === "TextInput" && p.props.accessibilityLabel === label,
+        );
+        assert.ok(field);
+        const above = frame(words(drawn, label).node);
+        const box = frame(field.node);
+        assert.ok(above.y + above.height <= box.y + 0.5, `${label} is above`);
+      }
+      const go = button(drawn, "Sign in");
+      assert.ok(frame(go.node).height >= phoneSizes.barButton.height);
+      for (const press of pressable(drawn)) isTarget(press, look.platform);
+      inside(drawn);
+    }
+  });
+
+  it("asks which site in one grouped card, a row of at least 64 for each", () => {
+    for (const look of looks) {
+      const colors = humTheme[look.scheme];
+      const drawn = chooseAt(profile(2, "SOUTH"), look)();
+      const rows = [
+        "North River Packaging, NORTH, Technician",
+        "South Bay Plant, SOUTH, Planner · Last opened",
+      ].map((label) => button(drawn, label));
+      const cards = rows.map((row) =>
+        around(
+          drawn,
+          row,
+          (p) => styleOf(p).borderRadius === phoneSizes.card.radius,
+        ),
+      );
+      assert.equal(cards[0], cards[1]);
+      assert.equal(styleOf(cards[0]).backgroundColor, colors.surface);
+      assert.equal(styleOf(cards[0]).borderColor, colors.hairline);
+      for (const row of rows) assert.ok(frame(row.node).height >= 64 - 0.01);
+      set(words(drawn, "North River Packaging"), "16/22", "600");
+      inside(drawn);
+    }
+  });
+});
+
+describe("the scanner", () => {
+  const dark = humTheme.dark.inverseBg;
+  /** What the sheet over the camera is made of: its outermost part. */
+  const sheetOf = (drawn: Drawn, title: string) =>
+    around(
+      drawn,
+      words(drawn, title),
+      (p) => styleOf(p).borderTopLeftRadius !== undefined,
+    );
+
+  it("has a solid dark bar, four thin corners and a solid strip under them", () => {
+    for (const look of looks) {
+      const drawn = scanAt({}, look).show();
+      const bar = around(drawn, words(drawn, "Scan QR label"), filled);
+      const strip = around(
+        drawn,
+        words(drawn, "Point at a Hum QR label"),
+        filled,
+      );
+      for (const part of [bar, strip])
+        assert.equal(styleOf(part).backgroundColor, dark);
+      readable(words(drawn, "North River Packaging").props.color, [dark]);
+      const help = words(drawn, "Point at a Hum QR label");
+      set(help, "16/22");
+      readable(help.props.color, [dark]);
+
+      const corners = drawn.parts.filter((p) => typeName(p) === "Path");
+      assert.equal(corners.length, 1);
+      assert.equal(corners[0]?.props.strokeWidth, 2);
+      assert.equal(corners[0]?.props.stroke, primitives.white);
+      // Four corners and nothing else: no line across, no fill.
+      assert.equal(String(corners[0]?.props.d).match(/M/gi)?.length, 4);
+      assert.equal(corners[0]?.props.fill, "none");
+    }
+  });
+
+  it("has two outlined tools under the picture, and Torch filled when on", () => {
+    for (const look of looks) {
+      const at = scanAt({}, look);
+      const drawn = at.show();
+      const tools = ["Type code", "Torch"].map((label) => button(drawn, label));
+      for (const tool of tools) {
+        const style = styleOf(tool);
+        assert.equal(style.borderWidth, 1);
+        assert.equal(style.borderColor, primitives.white);
+        assert.equal(style.backgroundColor, dark);
+        assert.equal(style.borderRadius, phoneSizes.barButton.radius);
+        assert.ok(frame(tool.node).height >= phoneSizes.barButton.height);
+      }
+      const [a, b] = tools.map((tool) => frame(tool.node));
+      assert.ok(a && b && Math.abs(a.width - b.width) <= 0.51);
+      const lit = at.tap("Torch");
+      const torch = button(lit, "Torch");
+      assert.equal(styleOf(torch).backgroundColor, primitives.white);
+      for (const part of lit.parts.filter((p) => has(torch, p)))
+        if (part.props.color !== undefined)
+          readable(part.props.color, [primitives.white]);
+      inside(lit);
+    }
+  });
+
+  it("puts what came of a scan in one sheet with one filled button", async () => {
+    for (const look of looks) {
+      const colors = humTheme[look.scheme];
+      const drawn = await scanAt(
+        {
+          outcome: { outcome: "switch", site_id: "s2", record: pump },
+        },
+        look,
+      ).read();
+      const sheet = sheetOf(drawn, "Asset is at South Bay Plant");
+      assert.equal(styleOf(sheet).backgroundColor, colors.surface);
+      assert.equal(styleOf(sheet).borderTopLeftRadius, phoneSizes.card.radius);
+      set(words(drawn, "Asset is at South Bay Plant"), "20/26", "600");
+      const within = drawn.parts.filter((p) => has(sheet, p));
+      const buttons = within.filter((p) => p.type === "Press");
+      assert.deepEqual(
+        buttons.map((p) => p.props.label),
+        ["Switch to South Bay Plant & open", "Scan again"],
+      );
+      const go = buttons[0] as Part;
+      assert.equal(styleOf(go).backgroundColor, colors.ctaPrimaryBg);
+      assert.ok(frame(go.node).height >= phoneSizes.barButton.height);
+      assert.equal(styleOf(buttons[1]).backgroundColor, undefined);
+      for (const press of buttons) isTarget(press, look.platform);
+      // The record is one stop for a reader, with its code in the mono face.
+      const row = within.find((p) => p.props.accessibilityLabel !== undefined);
+      assert.match(String(row?.props.accessibilityLabel), /^Main pump, A/);
+      assert.equal(words(drawn, "AST-0304").props.mono, true);
+      inside(drawn);
+    }
+  });
+
+  it("lists what a typed code finds as rows, in the shared field", () => {
+    for (const look of looks) {
+      const colors = humTheme[look.scheme];
+      const drawn = scanAt({ matches: [pump, made] }, look).tap("Type code");
+      const field = named(drawn, "TextInput");
+      assert.equal(field.props.accessibilityLabel, "Type code");
+      assert.equal(field.props.autoFocus, true);
+      const label = frame(words(drawn, "Code").node);
+      assert.ok(label.y + label.height <= frame(field.node).y + 0.5);
+      const row = button(drawn, "AST-0304 Main pump");
+      isTarget(row, look.platform);
+      set(words(drawn, "Main pump"), "16/22", "600");
+      assert.equal(words(drawn, "AST-0304").props.mono, true);
+      assert.equal(
+        words(drawn, "No code yet").props.color,
+        colors.textSecondary,
+      );
+      const card = around(
+        drawn,
+        row,
+        (p) => styleOf(p).borderRadius === phoneSizes.card.radius,
+      );
+      assert.ok(has(card, button(drawn, " New motor")));
+      inside(drawn);
+    }
+  });
+
+  it("says the camera is off in words, with one filled way on", () => {
+    for (const look of looks) {
+      const colors = humTheme[look.scheme];
+      const drawn = scanAt({ granted: false, canAskAgain: false }, look).show();
+      assert.deepEqual(
+        icons(drawn).map((p) => p.props.name),
+        ["close"],
+      );
+      const lit = pressable(drawn).filter(
+        (p) => styleOf(p).backgroundColor === colors.ctaPrimaryBg,
+      );
+      assert.deepEqual(
+        lit.map((p) => p.props.label),
+        ["Open Settings"],
+      );
+      for (const press of pressable(drawn)) isTarget(press, look.platform);
+      inside(drawn);
+    }
+  });
+});
+
+describe("printing labels", () => {
+  it("chooses size, paper and cut guides with the shared choices", () => {
+    for (const look of looks) {
+      const colors = humTheme[look.scheme];
+      const at = printAt([pump, fan], [pump], look);
+      const drawn = at.tap("Office sheet");
+      for (const label of ["Small", "Office sheet", "L7173 · A4"])
+        isTarget(button(drawn, label), look.platform);
+      const guides = named(drawn, "Switch");
+      const card = around(
+        drawn,
+        guides,
+        (p) => styleOf(p).borderRadius === phoneSizes.card.radius,
+      );
+      assert.ok(has(card, words(drawn, "Print cut guides (plain paper)")));
+      // The label itself is the printed one, with a line round the paper.
+      const label = named(drawn, "PhoneLabel");
+      const paper = around(
+        drawn,
+        label,
+        (p) => styleOf(p).borderWidth !== undefined,
+      );
+      assert.equal(styleOf(paper).borderWidth, 1);
+      assert.equal(styleOf(paper).borderColor, colors.hairline);
+      assert.equal(label.props.width, 260);
+      inside(drawn);
+    }
+  });
+
+  it("lists the labels in one card, with a code in mono and a wait in amber", () => {
+    for (const look of looks) {
+      const colors = humTheme[look.scheme];
+      const drawn = printAt([pump, fan, made], [pump, made], look).show();
+      const cards = ["Main pump", "New motor"].map((name) => {
+        set(words(drawn, name), "16/22", "600");
+        return around(
+          drawn,
+          words(drawn, name),
+          (p) => styleOf(p).borderRadius === phoneSizes.card.radius,
+        );
+      });
+      assert.equal(cards[0], cards[1]);
+      assert.equal(styleOf(cards[0]).backgroundColor, colors.surface);
+      assert.equal(words(drawn, "AST-0304").props.mono, true);
+      const wait = words(drawn, "No code yet · Queued");
+      assert.equal(wait.props.color, colors.amberText);
+      readable(wait.props.color, [colors.surface]);
+      for (const label of ["Remove Main pump", "One more copy"])
+        isTarget(button(drawn, label), look.platform);
+      // One filled button: what the screen is for.
+      const lit = pressable(drawn).filter(
+        (p) => styleOf(p).backgroundColor === colors.ctaPrimaryBg,
+      );
+      assert.deepEqual(
+        lit.map((p) => p.props.label),
+        ["Print 2 labels"],
+      );
+      inside(drawn);
+    }
+  });
+});
+
+describe("labels on a record", () => {
+  it("are outlined buttons that wrap, and say what they do", () => {
+    for (const look of looks) {
+      const colors = humTheme[look.scheme];
+      const drawn = actionsAt({}, look);
+      for (const press of pressable(drawn)) {
+        const style = styleOf(press);
+        assert.equal(style.backgroundColor, colors.surface);
+        assert.equal(style.borderColor, colors.hairlineStrong);
+        assert.equal(style.borderRadius, phoneSizes.check.buttonRadius);
+        isTarget(press, look.platform);
+      }
+      inside(drawn);
+    }
+  });
+
+  it("say how the record was opened on a strip with the page's margins", () => {
+    for (const look of looks) {
+      const colors = humTheme[look.scheme];
+      const drawn = openedAt("scan", false, look);
+      const line = words(drawn, "Opened from QR scan · AST-0304");
+      const strip = around(drawn, line, filled);
+      assert.equal(styleOf(strip).backgroundColor, colors.surfaceElevated);
+      assert.equal(styleOf(strip).borderColor, colors.hairline);
+      assert.equal(styleOf(strip).marginHorizontal, 16);
+      readable(line.props.color, [colors.surfaceElevated]);
+      for (const press of pressable(drawn)) isTarget(press, look.platform);
+      inside(drawn);
+    }
+  });
+
+  it("edit a code in the shared field, in mono, with what is wrong under it", () => {
+    for (const look of looks) {
+      const colors = humTheme[look.scheme];
+      const drawn = editAt(look, () => "That code is used.").tap("Save code");
+      const field = frame(named(drawn, "TextInput").node);
+      const label = frame(words(drawn, "Code").node);
+      const wrong = words(drawn, "That code is used.");
+      assert.ok(label.y + label.height <= field.y + 0.5);
+      assert.ok(frame(wrong.node).y >= field.y + field.height - 0.5);
+      assert.equal(wrong.props.color, colors.redlineText);
+      set(words(drawn, "Main pump"), "16/22", "600");
+      assert.ok(phoneType[look.platform].rowTitle);
+      inside(drawn);
+    }
   });
 });

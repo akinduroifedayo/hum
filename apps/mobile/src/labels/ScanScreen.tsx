@@ -1,6 +1,6 @@
 import type { LabelRecord, LabelRef, LabelScanOutcome } from "@hum/session";
 import { spokenText } from "@hum/session";
-import { humTheme, primitives, radius, spacing } from "@hum/tokens";
+import { humTheme, phoneSizes, primitives, radius, spacing } from "@hum/tokens";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { ImpactFeedbackStyle, impactAsync } from "expo-haptics";
 import { StatusBar } from "expo-status-bar";
@@ -13,11 +13,10 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  TextInput,
   View,
 } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import { PrimaryButton, TextButton } from "../auth/ui";
+import { Field, PrimaryButton, TextButton } from "../auth/ui";
 import type { RequesterReportSeed } from "../requests/report-api.ts";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset, useSafeWidth, useTopInset } from "../shell/frame";
@@ -32,6 +31,7 @@ import {
 import { BarPill, BarText } from "../shell/parts";
 import { shellSyncPill } from "../shell/sync.ts";
 import { HumText, Press, useShell, useShellStatus } from "../shell/ui";
+import { ListRow, Panel } from "../work-orders/blocks";
 import { labelCopy as words } from "./copy.ts";
 import type { LabelVia, PhoneLabelOutcome } from "./lookup.ts";
 
@@ -82,7 +82,7 @@ export function ScanScreen({
   onTypeInstead?: () => void;
   onClose: () => void;
 }) {
-  const { colors, platform, reduceMotion } = useShell();
+  const { colors, platform, reduceMotion, type } = useShell();
   const ios = platform === "ios";
   const bottomInset = useBottomInset();
   const [permission, requestPermission] = useCameraPermissions();
@@ -184,11 +184,13 @@ export function ScanScreen({
             },
           ]}
         >
-          <Icon name="ban" color={colors.textSecondary} />
-          <HumText type="title-section" color={colors.textPrimary}>
-            {words.camera.off}
-          </HumText>
-          <HumText type="body" color={colors.textSecondary}>
+          <SheetTitle centred>{words.camera.off}</SheetTitle>
+          <HumText
+            type="body"
+            text={type.fact}
+            color={colors.textSecondary}
+            style={styles.centred}
+          >
             {words.camera.offBody}
           </HumText>
           <PrimaryButton
@@ -255,14 +257,21 @@ export function ScanScreen({
                 d="M30 2H10a8 8 0 0 0-8 8v20M206 2h20a8 8 0 0 1 8 8v20M2 206v20a8 8 0 0 0 8 8h20M234 206v20a8 8 0 0 1-8 8h-20"
                 fill="none"
                 stroke={reticle}
-                strokeWidth={3}
+                strokeWidth={2}
                 strokeLinecap="round"
               />
             </Svg>
           </View>
-          <HumText type="body" color={ink}>
-            {step.kind === "checking" ? words.opening : words.point}
-          </HumText>
+          <View style={[styles.help, { backgroundColor: background }]}>
+            <HumText
+              type="body"
+              text={type.fact}
+              color={ink}
+              style={styles.centred}
+            >
+              {step.kind === "checking" ? words.opening : words.point}
+            </HumText>
+          </View>
         </View>
         {!permission?.granted && step.kind === "scanning" ? (
           <View style={styles.permission}>
@@ -284,7 +293,10 @@ export function ScanScreen({
             onPress={typing}
             onLongPress={showFullLabel?.bind(null, words.typeCode)}
             largeContentTitle={ios ? words.typeCode : undefined}
-            style={styles.thumb}
+            style={[
+              styles.thumb,
+              { backgroundColor: background, borderColor: ink },
+            ]}
           >
             <Icon name="search" color={ink} />
             <BarText label="scanTool" color={ink}>
@@ -298,7 +310,13 @@ export function ScanScreen({
               onPress={() => setTorch((t) => !t)}
               onLongPress={showFullLabel?.bind(null, words.torch)}
               largeContentTitle={ios ? words.torch : undefined}
-              style={[styles.thumb, torch ? { backgroundColor: ink } : null]}
+              style={[
+                styles.thumb,
+                {
+                  backgroundColor: torch ? ink : background,
+                  borderColor: ink,
+                },
+              ]}
             >
               <Icon name="torch" color={torch ? background : ink} />
               <BarText label="scanTool" color={torch ? background : ink}>
@@ -431,6 +449,60 @@ function Sheet({
   );
 }
 
+function SheetTitle({
+  centred = false,
+  children,
+}: {
+  centred?: boolean;
+  children: string;
+}) {
+  const { colors, type } = useShell();
+  return (
+    <HumText
+      type="title-section"
+      text={{ ...type.rowTitle, fontSize: 20, lineHeight: 26 }}
+      color={colors.textPrimary}
+      style={centred ? styles.centred : undefined}
+    >
+      {children}
+    </HumText>
+  );
+}
+
+/** A saved record, by name and code: a row of a grouped card. */
+function RecordRow({
+  record,
+  label,
+  onPress,
+}: {
+  record: LabelRecord;
+  label: string;
+  onPress?: () => void;
+}) {
+  const { colors, type } = useShell();
+  const code = record.code ?? (onPress ? words.noCodeYet : null);
+  return (
+    <ListRow
+      title={record.name}
+      titleLines={2}
+      under={
+        code ? (
+          <HumText
+            type="meta"
+            text={type.rowMeta}
+            color={colors.textSecondary}
+            mono
+          >
+            {code}
+          </HumText>
+        ) : undefined
+      }
+      label={label}
+      onPress={onPress}
+    />
+  );
+}
+
 function ResultSheet({
   outcome,
   nameOfSite,
@@ -446,15 +518,13 @@ function ResultSheet({
   onSwitch: (siteId: string, record: LabelRecord) => void;
   onClose: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   const r = words.results;
   const text = (title: string, body: string | null) => (
     <>
-      <HumText type="title-section" color={colors.textPrimary}>
-        {title}
-      </HumText>
+      <SheetTitle>{title}</SheetTitle>
       {body ? (
-        <HumText type="body" color={colors.textSecondary}>
+        <HumText type="body" text={type.fact} color={colors.textSecondary}>
           {body}
         </HumText>
       ) : null}
@@ -467,6 +537,7 @@ function ResultSheet({
           {text(r.unknownCode, r.unknownCodeBody)}
           <HumText
             type="meta"
+            text={type.rowMeta}
             color={colors.textMuted}
             mono
             // DESIGN.md 55-22: the raw payload truncates at every size.
@@ -515,16 +586,14 @@ function ResultSheet({
       return (
         <Sheet>
           {text(r.atSite(outcome.record.kind, site), r.queuedStays)}
-          <View style={[styles.card, { borderColor: colors.hairline }]}>
-            <HumText type="body" color={colors.textPrimary}>
-              {outcome.record.name}
-            </HumText>
-            {outcome.record.code ? (
-              <HumText type="meta" color={colors.textSecondary} mono>
-                {outcome.record.code}
-              </HumText>
-            ) : null}
-          </View>
+          <Panel>
+            <RecordRow
+              record={outcome.record}
+              label={[outcome.record.name, outcome.record.code]
+                .filter(Boolean)
+                .join(", ")}
+            />
+          </Panel>
           <PrimaryButton
             label={r.switchOpen(site)}
             onPress={() => onSwitch(outcome.site_id, outcome.record)}
@@ -549,7 +618,7 @@ function TypeCode({
   onPick: (found: Found) => void;
   onClose: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, type } = useShell();
   const topInset = useTopInset();
   const header = topInset + spacing.sm + touchTarget[platform].size;
   // Lift the absolute sheet when the scanner window stays full height under the keyboard.
@@ -560,53 +629,40 @@ function TypeCode({
       style={[styles.keyboardFrame, { paddingTop: header }]}
     >
       <Sheet docked>
-        <HumText type="title-section" color={colors.textPrimary}>
-          {words.typeTitle}
-        </HumText>
-        <HumText type="meta" color={colors.textSecondary}>
+        <SheetTitle>{words.typeTitle}</SheetTitle>
+        <HumText type="body" text={type.fact} color={colors.textSecondary}>
           {words.typeHint}
         </HumText>
-        <TextInput
+        <Field
+          label={words.code}
+          spoken={words.typeTitle}
+          mono
           defaultValue={query}
           onChangeText={onQuery}
           returnKeyType="search"
           clearButtonMode="while-editing"
-          selectionColor={colors.focus}
           autoFocus
           autoCapitalize="characters"
           autoCorrect={false}
           spellCheck={false}
           placeholder={words.typePlaceholder}
-          placeholderTextColor={colors.textMuted}
-          accessibilityLabel={spokenText(words.typeTitle)}
-          style={[
-            styles.input,
-            { borderColor: colors.hairlineStrong, color: colors.textPrimary },
-          ]}
         />
-        {query.trim() !== "" && matches.length === 0 ? (
-          <HumText type="body" color={colors.textMuted}>
-            {words.noMatch(query.trim())}
-          </HumText>
-        ) : (
-          <View>
+        {matches.length > 0 ? (
+          <Panel>
             {matches.map((m) => (
-              <Press
+              <RecordRow
                 key={`${m.record.kind}:${m.record.id}`}
+                record={m.record}
                 label={`${m.record.code ?? ""} ${m.record.name}`}
                 onPress={() => onPick(m)}
-                style={[styles.match, { borderColor: colors.hairline }]}
-              >
-                <HumText type="meta" color={colors.textSecondary} mono>
-                  {m.record.code ?? words.noCodeYet}
-                </HumText>
-                <HumText type="body" color={colors.textPrimary}>
-                  {m.record.name}
-                </HumText>
-              </Press>
+              />
             ))}
-          </View>
-        )}
+          </Panel>
+        ) : query.trim() !== "" ? (
+          <HumText type="body" text={type.fact} color={colors.textSecondary}>
+            {words.noMatch(query.trim())}
+          </HumText>
+        ) : null}
         <TextButton label={words.results.scanAgain} onPress={onClose} />
       </Sheet>
     </KeyboardAvoidingView>
@@ -629,24 +685,33 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
   },
   permission: { paddingHorizontal: screenMargin, paddingBottom: spacing.lg },
+  centred: { textAlign: "center" },
+  help: {
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.action,
+  },
   bottom: {
     flexDirection: "row",
-    justifyContent: "space-between",
+    gap: spacing.md,
     paddingHorizontal: screenMargin,
   },
   reticle: { flexShrink: 1, height: 236, maxWidth: 236, aspectRatio: 1 },
   thumb: {
+    flexGrow: 1,
+    flexBasis: 0,
     minWidth: 72,
-    minHeight: 56,
+    minHeight: phoneSizes.barButton.height,
     paddingHorizontal: spacing.sm,
     alignItems: "center",
     justifyContent: "center",
     gap: 2,
-    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderRadius: phoneSizes.barButton.radius,
   },
   sheet: {
-    borderTopLeftRadius: radius.sheet,
-    borderTopRightRadius: radius.sheet,
+    borderTopLeftRadius: phoneSizes.card.radius,
+    borderTopRightRadius: phoneSizes.card.radius,
   },
   floating: { position: "absolute", left: 0, right: 0, bottom: 0 },
   sheetBody: { gap: spacing.md, padding: screenMargin },
@@ -659,23 +724,4 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   docked: { flexGrow: 0, flexShrink: 1, minHeight: 0 },
-  card: {
-    padding: spacing.md,
-    borderWidth: 1,
-    borderRadius: radius.md,
-    gap: 2,
-  },
-  input: {
-    minHeight: 48,
-    paddingHorizontal: spacing.md,
-    borderWidth: 1,
-    borderRadius: radius.md,
-    fontSize: 17,
-  },
-  match: {
-    minHeight: 56,
-    justifyContent: "center",
-    paddingVertical: spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
 });

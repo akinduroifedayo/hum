@@ -18,8 +18,7 @@ const SEARCH = [
   ["assets/AndroidMovePicker.tsx", "words.findPlace"],
   ["assets/Lifecycle.tsx", "words.findPlace"],
   ["audit/AuditTrailScreen.tsx", "words.search"],
-  ["labels/PrintScreen.tsx", "words.findLabel"],
-  ["labels/ScanScreen.tsx", "words.typeTitle"],
+  ["labels/ScanScreen.tsx", "words.code"],
   ["locations/AssetsTab.tsx", "searchCopy.label"],
   [
     "parts/StockScreen.tsx",
@@ -82,6 +81,22 @@ describe("spelling in search fields (A4)", () => {
     assert.match(
       source,
       /export function SearchField\([^)]*spellCheck = false,/,
+    );
+  });
+
+  it("is off where labels are found, which is the shared search field", () => {
+    const [find] = fields("labels/PrintScreen.tsx").filter(
+      (f) => named(f) === "words.findLabel",
+    );
+    assert.ok(find);
+    // Nothing turns the shared field's own answer back on.
+    assert.deepEqual(
+      Object.keys(find).filter((p) => /autoCorrect|spellCheck/.test(p)),
+      [],
+    );
+    assert.match(
+      readFileSync(new URL("labels/PrintScreen.tsx", src), "utf8"),
+      /<SearchField\s[^>]*label=\{words\.findLabel\}/,
     );
   });
 
