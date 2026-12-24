@@ -7,11 +7,14 @@ import {
   spokenText,
   visiblePivotHeaders,
 } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { currentDots, previousDots, splitLine } from "@hum/session/chart-marks";
+import { resolvedColors, spacing } from "@hum/tokens";
 import { type ReactNode, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 import { InfoRow, TextAction } from "../asset-types/ui";
+import { chartCard } from "../charts/plot.ts";
+import { soFar } from "../pm-compliance/history-copy.ts";
 import { trendMarks } from "../pm-compliance/trend-marks.ts";
 import { usePad } from "../pms/PmPages";
 import { Icon } from "../shell/icons";
@@ -25,6 +28,7 @@ import {
   lineRates,
   type Picture,
   type PlotPicture,
+  type PlotSeries,
   pictureOf,
   pivotFacts,
   plotRows,
@@ -220,16 +224,40 @@ function PictureView({
   }
 }
 
+/** What an author's colour is on this phone. The period before is quiet. */
+function useMarkColor() {
+  const { colors, scheme } = useShell();
+  return ({ before, color }: Pick<PlotSeries, "before" | "color">): string => {
+    if (before) return colors.dataLastPeriod;
+    if (color === "iris") return colors.dataSeries1;
+    const named = resolvedColors(scheme);
+    return named[color === "teal" ? "data-series-2" : "data-series-3"];
+  };
+}
+
 /** Lines over the report's dates. The rows under it say every figure. */
 function Lines({ plot }: { plot: PlotPicture }) {
   const { colors } = useShell();
+  const colorOf = useMarkColor();
   const [width, setWidth] = useState(0);
-  const lines = lineRates(plot).map((each, at) => ({
-    ...each,
-    ...trendMarks(each.rates, width, plotHeight, inset),
-    color: each.before ? colors.dataLastPeriod : colors.focus,
-    dash: each.before ? "5 4" : at > 0 ? "2 3" : undefined,
-  }));
+  const stroke = 1.75;
+  const marksOf = (rates: readonly (number | null)[]) =>
+    trendMarks(rates, width, plotHeight, inset);
+  const lines = lineRates(plot).map((each) => {
+    const { firm, tail } = splitLine(
+      each.rates,
+      plot.unfinished && !each.before,
+    );
+    const shown = (each.before ? previousDots : currentDots)(each.rates);
+    return {
+      ...each,
+      dots: marksOf(each.rates).dots.filter(({ at }) => shown[at]),
+      path: marksOf(firm).path,
+      tail: tail && marksOf(tail).path,
+      color: colorOf(each),
+      dash: each.before ? "5 4" : undefined,
+    };
+  });
   return (
     <View
       style={styles.plot}
@@ -244,7 +272,7 @@ function Lines({ plot }: { plot: PlotPicture }) {
                 <Path
                   d="M0 2L20 2"
                   stroke={color}
-                  strokeWidth={2}
+                  strokeWidth={stroke}
                   strokeDasharray={dash}
                 />
               </Svg>
@@ -260,7 +288,7 @@ function Lines({ plot }: { plot: PlotPicture }) {
         </View>
       ) : null}
       <View
-        style={styles.graph}
+        style={{ height: plotHeight }}
         onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
       >
         {width > 0 ? (
@@ -276,26 +304,27 @@ function Lines({ plot }: { plot: PlotPicture }) {
                 d={path}
                 fill="none"
                 stroke={color}
-                strokeWidth={2}
+                strokeWidth={stroke}
                 strokeDasharray={dash}
                 strokeLinejoin="round"
               />
             ))}
+            {lines.map(({ key, tail, color }) =>
+              tail ? (
+                <Path
+                  key={`${key}/tail`}
+                  d={tail}
+                  fill="none"
+                  stroke={color}
+                  strokeWidth={stroke}
+                  strokeDasharray="2 3"
+                />
+              ) : null,
+            )}
             {lines.flatMap(({ key, dots, color }) =>
-              dots
-                .filter(
-                  ({ at }) =>
-                    !dots.some((other) => Math.abs(other.at - at) === 1),
-                )
-                .map(({ at, x, y }) => (
-                  <Circle
-                    key={`${key}/${at}`}
-                    cx={x}
-                    cy={y}
-                    r={3}
-                    fill={color}
-                  />
-                )),
+              dots.map(({ at, x, y }) => (
+                <Circle key={`${key}/${at}`} cx={x} cy={y} r={3} fill={color} />
+              )),
             )}
           </Svg>
         ) : null}
@@ -306,8 +335,12 @@ function Lines({ plot }: { plot: PlotPicture }) {
 
 function Bars({ plot }: { plot: PlotPicture }) {
   const { colors } = useShell();
+  const colorOf = useMarkColor();
   const [all, setAll] = useState(false);
-  const rows = plotRows(plot);
+  const rows = plotRows(plot).map(({ unfinished, ...row }) => ({
+    ...row,
+    label: unfinished ? soFar(row.label) : row.label,
+  }));
   const shown = all ? rows : rows.slice(0, FIRST_ROWS);
   return (
     <>
@@ -324,7 +357,7 @@ function Bars({ plot }: { plot: PlotPicture }) {
           <HumText type="body-large" color={colors.textPrimary}>
             {label}
           </HumText>
-          {marks.map(({ key: mark, text, before, width }) => (
+          {marks.map(({ key: mark, text, before, color, width }) => (
             <View key={mark} style={styles.mark}>
               <HumText
                 type="body"
@@ -339,9 +372,7 @@ function Bars({ plot }: { plot: PlotPicture }) {
                     styles.fill,
                     {
                       width: `${Math.max(1, Math.round(100 * width))}%`,
-                      backgroundColor: before
-                        ? colors.dataLastPeriod
-                        : colors.focus,
+                      backgroundColor: colorOf({ before, color }),
                     },
                   ]}
                 />
@@ -446,12 +477,7 @@ function Pivot({
 }
 
 const styles = StyleSheet.create({
-  card: {
-    overflow: "hidden",
-    borderRadius: radius.sheet,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingBottom: spacing.sm,
-  },
+  card: { ...chartCard, overflow: "hidden", paddingBottom: spacing.sm },
   title: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg },
   body: {
     gap: spacing.sm,
@@ -470,12 +496,11 @@ const styles = StyleSheet.create({
   legend: { flexDirection: "row", flexWrap: "wrap", gap: spacing.md },
   key: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   shrink: { flexShrink: 1 },
-  graph: { height: plotHeight },
   bar: {
     gap: spacing.unit,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
   },
   mark: { gap: spacing.unit },
-  fill: { height: 8, borderRadius: radius.xs },
+  fill: { height: 8 },
 });
