@@ -667,7 +667,7 @@ export function PrintLabels({
         <div className="lst-rail-foot">
           <p className="lst-total">
             <span>{words.batchTotal}</span>
-            <span className="lst-mono">
+            <span className="lst-total-count">
               {words.total(summary.labels, summary.pages)}
             </span>
           </p>

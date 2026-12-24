@@ -90,7 +90,7 @@ const styles = {
   empty:
     "flex flex-col items-center gap-1 px-4 py-6 text-center text-body text-text-secondary",
   hints:
-    "sticky bottom-0 z-10 bg-elevated flex min-h-9 shrink-0 flex-wrap items-center gap-x-4 border-0 border-t border-solid border-hairline px-4 text-help text-text-secondary",
+    "sticky bottom-0 z-10 bg-sheet flex min-h-9 shrink-0 flex-wrap items-center gap-x-4 border-0 border-t border-solid border-hairline px-4 text-help text-text-secondary",
   row: [
     "box-border flex w-full shrink-0 cursor-pointer items-center gap-2 rounded-sm px-2 py-2 text-start font-sans text-row-title text-text-primary no-underline outline-none",
     "data-focused:bg-signal-focus-bg data-focused:ui-focus-ring-inset",

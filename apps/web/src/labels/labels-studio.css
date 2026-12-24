@@ -476,14 +476,14 @@
 }
 .lst-total {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: var(--space-sm);
+  gap: 0 var(--space-sm);
   margin: 0 0 var(--space-unit);
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
-.lst-total .lst-mono {
+.lst-total-count {
   color: var(--text-primary);
   font-weight: 600;
 }
