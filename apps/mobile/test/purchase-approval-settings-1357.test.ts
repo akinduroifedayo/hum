@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as session from "@hum/session";
 import { switchLook } from "../src/primitives.ts";
+import type { SyncState } from "../src/shell/sync.ts";
 import { platforms } from "./draw-part.ts";
 import { at } from "./phone-purchases-1357-draw.ts";
 import { heard, tap, typeIn } from "./phone-requests-1358-draw.ts";
@@ -316,6 +317,39 @@ for (const platform of platforms) {
       "This action is unavailable.",
       "[Retry]",
     ]);
+  });
+
+  // They lie over the shell, so they carry its status in their own bar (#241).
+  test(`${platform}: the purchasing settings show the sync pill while sync needs attention`, () => {
+    const bar = (sync: SyncState) =>
+      heard(
+        at(
+          "PurchaseApprovalSettingsScreen.tsx",
+          "PurchaseApprovalSettingsScreen",
+          {
+            platform,
+            extra: {
+              ...session,
+              w: session.purchaseCopy,
+              switchLook,
+              Switch: "View",
+              apiCaller: () => () => new Promise(() => {}),
+              useShellStatus: () => ({ sync }),
+            },
+          },
+        )({
+          server: "http://localhost",
+          token: "token",
+          site: { id: "site-1", name: "Main Plant" },
+          online: true,
+          onClose: () => {},
+        }),
+      );
+    const synced = bar({ kind: "synced", ago: "just-now" });
+    const waiting = bar({ kind: "queued", count: 2 });
+    const pill = waiting.filter((line) => !synced.includes(line));
+    assert.equal(pill.length, 1, waiting.join(" | "));
+    assert.match(pill[0] as string, /^\[Sync: Queued, 2 changes\]/);
   });
 
   test(`${platform}: leaving with unsaved purchasing settings asks first`, async () => {

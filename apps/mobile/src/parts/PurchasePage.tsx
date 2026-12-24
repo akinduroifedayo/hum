@@ -35,6 +35,7 @@ export type PurchaseBarAction = {
  * bar at the foot with the decisions and why one of them is off.
  */
 export function PurchasePage({
+  top,
   leave,
   name,
   title,
@@ -49,9 +50,6 @@ export function PurchasePage({
   room = 0,
   children,
 }: {
-  leave: PurchaseLeave;
-  /** In the top bar: a record's code, or what the page is. */
-  name: string | null;
   /** The page's own title, on the ground, where it isn't the bar's. */
   title?: string;
   /** Under the title: what state it is in. */
@@ -70,7 +68,20 @@ export function PurchasePage({
   /** What a floating button covers at the end of the page. */
   room?: number;
   children: ReactNode;
-}) {
+} & (
+  | {
+      /** A page over the shell brings its own bar, with the sync pill. */
+      top: ReactNode;
+      leave?: never;
+      name?: never;
+    }
+  | {
+      top?: never;
+      leave: PurchaseLeave;
+      /** In the top bar: a record's code, or what the page is. */
+      name: string | null;
+    }
+)) {
   const { colors, platform } = useShell();
   const bottomInset = useBottomInset();
   const said = notes.filter((note): note is string => Boolean(note));
@@ -96,20 +107,24 @@ export function PurchasePage({
       accessibilityViewIsModal
       style={[styles.fill, { backgroundColor: colors.canvas }]}
     >
-      <ScreenBar
-        kind="sheet"
-        title={name}
-        titleIsLabel={title !== undefined}
-        {...(leave.to
-          ? { back: { label: leave.to, onPress: leave.onPress } }
-          : {
-              dismiss: {
-                cancel: transferWords.cancel,
-                close: transferWords.cancel,
-                onPress: leave.onPress,
-              },
-            })}
-      />
+      {leave ? (
+        <ScreenBar
+          kind="sheet"
+          title={name}
+          titleIsLabel={title !== undefined}
+          {...(leave.to
+            ? { back: { label: leave.to, onPress: leave.onPress } }
+            : {
+                dismiss: {
+                  cancel: transferWords.cancel,
+                  close: transferWords.cancel,
+                  onPress: leave.onPress,
+                },
+              })}
+        />
+      ) : (
+        top
+      )}
       <KeyboardRoom>
         <BusyForm value={busy}>
           <PinnedBarScope bar={bar}>

@@ -21,6 +21,7 @@ import { ActionButton } from "../shell/action-button";
 import { useBack } from "../shell/back-handler.ts";
 import { touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
+import { ScreenBar } from "../sites/ui";
 import { Panel } from "../work-orders/blocks";
 import { PurchasePage } from "./PurchasePage.tsx";
 import {
@@ -199,8 +200,14 @@ export function PurchaseApprovalSettingsScreen({
   return (
     <View style={StyleSheet.absoluteFill}>
       <PurchasePage
-        leave={{ to: notificationSettingsCopy.settings, onPress: close }}
-        name={t("mobile.purchase-approval.section")}
+        top={
+          <ScreenBar
+            kind="screen"
+            title={t("mobile.purchase-approval.section")}
+            titleIsLabel
+            back={{ label: notificationSettingsCopy.settings, onPress: close }}
+          />
+        }
         title={t("mobile.purchase-approval.title")}
         site={[site.name, view?.currency].filter(Boolean).join(" · ")}
         offline={online ? undefined : w.live}
