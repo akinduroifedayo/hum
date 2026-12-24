@@ -112,10 +112,12 @@ export function CritChip({ level }: { level: CriticalityLevel | null }) {
 function ReferenceGroup({
   title,
   count,
+  flush,
   children,
 }: {
   title: string;
   count?: number;
+  flush: boolean;
   children: ReactNode;
 }) {
   const { colors, platform } = useShell();
@@ -132,25 +134,11 @@ function ReferenceGroup({
           alignItems: "center",
           minHeight: touchTarget[platform].size,
           gap: spacing.sm,
-          paddingHorizontal: platform === "ios" ? spacing.unit : spacing.lg,
+          // The card below stands this far in, so the name starts with it.
+          paddingHorizontal: platform === "android" && !flush ? spacing.lg : 0,
         }}
       >
-        <HumText
-          type="row-title"
-          color={colors.textPrimary}
-          style={{ flex: 1 }}
-        >
-          {title}
-        </HumText>
-        {count !== undefined ? (
-          <HumText
-            type="meta"
-            color={colors.textSecondary}
-            style={{ fontVariant: ["tabular-nums"] }}
-          >
-            {count.toLocaleString("en-US")}
-          </HumText>
-        ) : null}
+        <SectionTitle title={title} count={count} style={styles.fill} />
         <Icon
           name={expanded ? "chevron-down" : "chevron-right"}
           size={16}
@@ -291,7 +279,7 @@ export function Section({
   const rows = Children.toArray(children).filter(isValidElement);
   if (foldable && title && !action && !note && rows.length > 0) {
     return (
-      <ReferenceGroup key={title} title={title} count={count}>
+      <ReferenceGroup key={title} title={title} count={count} flush={flush}>
         <Section flush={flush} foot={foot}>
           {children}
         </Section>
@@ -1207,6 +1195,16 @@ export type SheetDismissal = { label: string; back?: boolean };
 export function OfflineFormNote() {
   return (
     <Note tone="neutral" icon="no-connection" body={saveError.noConnection} />
+  );
+}
+
+/** Quiet words about the form, on the ground. */
+export function FormHint({ children }: { children: string }) {
+  const { colors, type } = useShell();
+  return (
+    <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+      {children}
+    </HumText>
   );
 }
 

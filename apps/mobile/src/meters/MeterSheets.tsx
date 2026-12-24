@@ -4,6 +4,7 @@ import { iconSize, spacing } from "@hum/tokens";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import {
+  FormHint,
   FormSheet,
   InfoRow,
   OfflineFormNote,
@@ -120,16 +121,6 @@ function Readout({
         </HumText>
       ) : null}
     </View>
-  );
-}
-
-/** Quiet words about the form, on the ground. */
-function FormHint({ children }: { children: string }) {
-  const { colors, type } = useShell();
-  return (
-    <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
-      {children}
-    </HumText>
   );
 }
 
