@@ -1,364 +1,343 @@
 import { t } from "@hum/i18n/mobile";
-import {
-  type PmCompliancePeriod,
-  pmComplianceShare,
-  spokenText,
-} from "@hum/session";
+import { type PmCompliancePeriod, pmComplianceShare } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import { memo, useState } from "react";
+import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import {
-  GestureDetector,
-  useCompetingGestures,
-  usePanGesture,
-  useTapGesture,
-} from "react-native-gesture-handler";
-import { useSharedValue } from "react-native-reanimated";
 import Svg, { Defs, G, Path, Pattern, Rect } from "react-native-svg";
-import { scheduleOnRN } from "react-native-worklets";
-import { ChartStep } from "../shell/ChartStep";
+import { ChartControls, ChartLegend, ChartPlot } from "../charts/ChartPlot";
+import {
+  type AxisName,
+  chartTicks,
+  heightOf,
+  plotHeight,
+} from "../charts/plot.ts";
 import { Icon } from "../shell/icons";
-import { touchTarget } from "../shell/layout.ts";
+import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { datesText, dayText, rateText } from "./copy.ts";
+import { dayText, rateText } from "./copy.ts";
+import { periodDates, periodResult, soFar } from "./history-copy.ts";
+import { PeriodFigures } from "./PeriodFigures";
 
-function date(row: PmCompliancePeriod) {
-  return row.from === row.to
-    ? dayText(row.from, false)
-    : datesText(row.from, row.to);
-}
-function result(row: PmCompliancePeriod) {
-  return row.due
-    ? t("mobile.pmHistory.compare", { onTime: row.on_time, due: row.due })
-    : t("mobile.pmHistory.noDue");
-}
+const strokes = "M-1 1L1 -1 M0 6L6 0 M5 7L7 5";
 
 type Props = {
   periods: PmCompliancePeriod[];
+  /** The site's day. A period that ends on it isn't finished. */
+  today: string;
   open: (period: PmCompliancePeriod) => void;
 };
 
-export function CycleTimeline({ periods, open }: Props) {
-  const populated = periods.filter((p) => p.due);
+/** On time and not on time in one column for each period, or a short list. */
+export function CycleTimeline({ periods, today, open }: Props) {
+  const populated = periods.filter((row) => row.due);
   const last = populated.at(-1);
-  if (!last) return null;
+  const end = periods.at(-1);
+  if (!last || !end) return null;
+  const when = (row: PmCompliancePeriod) =>
+    row === end && end.to === today
+      ? soFar(periodDates(row))
+      : periodDates(row);
   if (populated.length <= 4)
     return (
       <View>
         {populated.map((row) => (
-          <Result key={row.from} row={row} open={open} />
+          <PeriodResult key={row.from} row={row} date={when(row)} open={open} />
         ))}
       </View>
     );
-  return <History periods={periods} open={open} initial={last.from} />;
+  return (
+    <History
+      periods={periods}
+      unfinished={end.to === today}
+      when={when}
+      initial={last.from}
+      open={open}
+    />
+  );
 }
 
-function Result({
+function PeriodResult({
   row,
+  date,
   open,
 }: {
   row: PmCompliancePeriod;
+  date: string;
   open: Props["open"];
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, type } = useShell();
   const rate = pmComplianceShare(row.on_time, row.due);
-  const summary = [result(row), rate === null ? null : rateText(rate)]
+  const summary = [periodResult(row), rate === null ? null : rateText(rate)]
     .filter(Boolean)
     .join(" · ");
   return (
     <Press
       label={
         row.due
-          ? t("mobile.pmHistory.open", { date: date(row), summary })
-          : [date(row), summary].join(" · ")
+          ? t("mobile.pmHistory.open", { date, summary })
+          : [date, summary].join(" · ")
       }
       state={{ disabled: !row.due }}
       onPress={row.due ? () => open(row) : undefined}
       style={[styles.result, { minHeight: touchTarget[platform].size }]}
+      pressedStyle={{ backgroundColor: colors.surfaceElevated }}
     >
       <View style={styles.fill}>
-        <HumText type="body" color={colors.textPrimary} style={styles.date}>
-          {date(row)}
+        <HumText type="meta" text={type.rowTitle} color={colors.textPrimary}>
+          {date}
         </HumText>
-        <HumText type="meta" color={colors.textSecondary} style={styles.values}>
+        <HumText
+          type="meta"
+          text={type.rowMeta}
+          tabular
+          color={colors.textSecondary}
+        >
           {summary}
         </HumText>
       </View>
-      {row.due > 0 && (
-        <Icon name="arrow-up-right" size={16} color={colors.textSecondary} />
-      )}
+      {row.due ? (
+        <Icon name="chevron-right" size={14} color={colors.textMuted} />
+      ) : null}
     </Press>
   );
 }
 
-const Columns = memo(function Columns({
+function History({
   periods,
-  width,
-  max,
+  unfinished,
+  when,
+  initial,
+  open,
 }: {
   periods: PmCompliancePeriod[];
-  width: number;
-  max: number;
+  unfinished: boolean;
+  when: (row: PmCompliancePeriod) => string;
+  initial: string;
+  open: Props["open"];
 }) {
-  const { colors } = useShell();
+  const { colors, fontScale } = useShell();
+  const [chosen, choose] = useState(initial);
+  const count = periods.length;
+  const index = Math.max(
+    0,
+    periods.findIndex(({ from }) => from === chosen),
+  );
+  const selected = periods[index];
+  if (!selected) return null;
+  const pick = (at: number) => {
+    const period = periods[at];
+    if (period) choose(period.from);
+  };
+  const ticks = chartTicks(periods.map(({ due }) => due));
+  const step = (name: string, at: number) => {
+    const to = periods[at];
+    return {
+      label: to ? [name, when(to)].join(" · ") : name,
+      onStep: to ? () => pick(at) : undefined,
+    };
+  };
+  const names = (width: number): AxisName[] => {
+    const slot = width / count;
+    const last = count - 1;
+    const name = (at: number, weight: AxisName["weight"]) => {
+      const row = periods[at];
+      const day = dayText(
+        row ? (at === last ? row.to : row.from) : selected.from,
+        false,
+      );
+      return {
+        x: (at + 0.5) * slot,
+        text: unfinished && at === last ? soFar(day) : day,
+        weight,
+      };
+    };
+    const ends =
+      fontScale >= largeTextScale
+        ? [last, 0]
+        : [last, 0, Math.floor(count / 2)];
+    return [
+      name(index, "chosen"),
+      ...ends
+        .filter((at) => at !== index)
+        .map((at) => name(at, at === last ? "strong" : "plain")),
+    ];
+  };
+  return (
+    <View style={styles.history}>
+      <ChartLegend
+        items={[
+          {
+            label: t("mobile.pmHistory.onTime"),
+            mark: (
+              <View
+                style={[styles.swatch, { backgroundColor: colors.clearText }]}
+              />
+            ),
+          },
+          {
+            label: t("mobile.pmHistory.missed"),
+            mark: (
+              <Svg width={10} height={10}>
+                <Rect width={10} height={10} fill={colors.amberText} />
+                <Path
+                  d="M0 4L4 0 M0 10L10 0 M6 10L10 6"
+                  stroke={colors.surface}
+                  strokeOpacity={0.46}
+                  strokeWidth={1.4}
+                />
+              </Svg>
+            ),
+          },
+        ]}
+      />
+      <ChartPlot
+        label={t("mobile.pmHistory.chart")}
+        said={[when(selected), periodResult(selected)].join(" · ")}
+        ticks={ticks}
+        count={count}
+        columns
+        picked={index}
+        onPick={pick}
+        names={names}
+      >
+        {(width) => (
+          <Columns
+            periods={periods}
+            unfinished={unfinished}
+            picked={index}
+            width={width}
+            top={ticks[0]}
+          />
+        )}
+      </ChartPlot>
+      <ChartControls
+        earlier={step(t("mobile.pmHistory.previous"), index - 1)}
+        later={step(t("mobile.pmHistory.next"), index + 1)}
+      >
+        <PeriodResult row={selected} date={when(selected)} open={open} />
+      </ChartControls>
+      <PeriodFigures
+        rows={periods.map((row) => ({
+          period: row,
+          date: when(row),
+          rate: pmComplianceShare(row.on_time, row.due),
+          none: periodResult(row),
+        }))}
+        chosen={selected.from}
+        open={open}
+      />
+    </View>
+  );
+}
+
+function Columns({
+  periods,
+  unfinished,
+  picked,
+  width,
+  top,
+}: {
+  periods: PmCompliancePeriod[];
+  unfinished: boolean;
+  picked: number;
+  width: number;
+  top: number;
+}) {
+  const { colors, fontScale } = useShell();
+  const yOf = heightOf(top, fontScale);
   const slot = width / periods.length;
-  const size = Math.min(slot * 0.7, 30);
+  const size = Math.min(slot - Math.max(2, slot * 0.3), 38);
   return (
     <Svg width={width} height={plotHeight} pointerEvents="none">
       <Defs>
-        <Pattern
-          id="late-cycle"
-          width={6}
-          height={6}
-          patternUnits="userSpaceOnUse"
-        >
-          <Rect width={6} height={6} fill={colors.amberText} />
-          <Path
-            d="M-1 1L1 -1 M0 6L6 0 M5 7L7 5"
-            stroke={colors.surface}
-            strokeOpacity={0.46}
-            strokeWidth={1.4}
-          />
-        </Pattern>
+        {(["late", "late-so-far"] as const).map((id) => (
+          <Pattern
+            key={id}
+            id={id}
+            width={6}
+            height={6}
+            patternUnits="userSpaceOnUse"
+          >
+            {id === "late" ? (
+              <Rect width={6} height={6} fill={colors.amberText} />
+            ) : null}
+            <Path
+              d={strokes}
+              stroke={id === "late" ? colors.surface : colors.amberText}
+              strokeOpacity={0.46}
+              strokeWidth={1.4}
+            />
+          </Pattern>
+        ))}
       </Defs>
-      {periods.map((p, i) => {
-        const x = (i + 0.5) * slot - size / 2;
-        const total = (plotHeight * p.due) / max;
-        const onTime = (plotHeight * p.on_time) / max;
+      <Rect
+        x={picked * slot}
+        y={yOf(top)}
+        width={slot}
+        height={yOf(0) - yOf(top)}
+        fill={colors.surfaceSubtle}
+      />
+      {periods.map((row, at) => {
+        const x = (at + 0.5) * slot - size / 2;
+        const open = unfinished && at === periods.length - 1;
+        const part = (
+          from: number,
+          to: number,
+          color: string,
+          fill: string,
+        ) => {
+          if (to <= from) return null;
+          const box = {
+            x,
+            y: yOf(to),
+            width: size,
+            height: yOf(from) - yOf(to),
+          };
+          // The outline sits inside the column's own edge.
+          return open ? (
+            <Rect
+              x={box.x + 0.75}
+              y={box.y + 0.75}
+              width={Math.max(0, box.width - 1.5)}
+              height={Math.max(0, box.height - 1.5)}
+              fill={fill}
+              stroke={color}
+              strokeWidth={1.5}
+              strokeDasharray="4 3"
+            />
+          ) : (
+            <Rect {...box} fill={fill} />
+          );
+        };
         return (
-          <G key={p.from}>
-            {total > onTime && (
-              <Rect
-                x={x}
-                y={plotHeight - total}
-                width={size}
-                height={total - onTime}
-                fill="url(#late-cycle)"
-              />
+          <G key={row.from}>
+            {part(
+              row.on_time,
+              row.due,
+              colors.amberText,
+              open ? "url(#late-so-far)" : "url(#late)",
             )}
-            {onTime > 0 && (
-              <Rect
-                x={x}
-                y={plotHeight - onTime}
-                width={size}
-                height={onTime}
-                fill={colors.clearText}
-              />
+            {part(
+              0,
+              row.on_time,
+              colors.clearText,
+              open ? "none" : colors.clearText,
             )}
           </G>
         );
       })}
     </Svg>
   );
-});
-function History({ periods, open, initial }: Props & { initial: string }) {
-  const { colors } = useShell();
-  const [chosen, select] = useState(initial);
-  const [width, setWidth] = useState(0);
-  const last = useSharedValue(-1);
-  const count = periods.length;
-  const index = Math.max(
-    0,
-    periods.findIndex((p) => p.from === chosen),
-  );
-  const setAt = (at: number) => {
-    const period = periods[at];
-    if (period) select(period.from);
-  };
-  const scrub = (x: number) => {
-    "worklet";
-    const at = Math.min(
-      count - 1,
-      Math.max(0, Math.floor((x / Math.max(width, 1)) * count)),
-    );
-    if (at !== last.get()) {
-      last.set(at);
-      scheduleOnRN(setAt, at);
-    }
-  };
-  const pan = usePanGesture({
-    activeOffsetX: [-spacing.sm, spacing.sm],
-    failOffsetY: [-spacing.sm, spacing.sm],
-    maxPointers: 1,
-    onActivate: (e) => {
-      last.set(-1);
-      scrub(e.x);
-    },
-    onUpdate: (e) => scrub(e.x),
-  });
-  const tap = useTapGesture({
-    onActivate: (e) => {
-      last.set(-1);
-      scrub(e.x);
-    },
-  });
-  const gesture = useCompetingGestures(pan, tap);
-  const selected = periods[index],
-    first = periods[0],
-    end = periods.at(-1);
-  if (!selected || !first || !end) return null;
-  const max = Math.max(...periods.map((p) => p.due));
-  const step = (delta: 1 | -1) => {
-    const to = periods[index + delta];
-    const name =
-      delta < 0 ? t("mobile.pmHistory.previous") : t("mobile.pmHistory.next");
-    return (
-      <ChartStep
-        delta={delta}
-        label={to ? [name, date(to)].join(" · ") : name}
-        onStep={to ? () => select(to.from) : undefined}
-      />
-    );
-  };
-  return (
-    <View style={styles.history}>
-      <View style={styles.legend}>
-        <HumText type="meta" style={styles.date} color={colors.textPrimary}>
-          {t("mobile.pmHistory.chart")}
-        </HumText>
-        {[
-          [colors.clearText, t("mobile.pmHistory.onTime")],
-          [colors.amberText, t("mobile.pmHistory.missed")],
-        ].map(([color, label]) => (
-          <View style={styles.key} key={label}>
-            <View style={[styles.swatch, { backgroundColor: color }]}>
-              {color === colors.amberText && (
-                <Svg width={10} height={10}>
-                  <Path
-                    d="M0 4L4 0 M0 10L10 0 M6 10L10 6"
-                    stroke={colors.surface}
-                    strokeOpacity={0.54}
-                    strokeWidth={1.4}
-                  />
-                </Svg>
-              )}
-            </View>
-            <HumText type="meta" color={colors.textSecondary}>
-              {label}
-            </HumText>
-          </View>
-        ))}
-      </View>
-      <View style={styles.graph}>
-        <View
-          style={styles.axis}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
-          {[max, 0].map((value) => (
-            <HumText key={value} type="meta" color={colors.textSecondary}>
-              {value}
-            </HumText>
-          ))}
-        </View>
-        <GestureDetector gesture={gesture}>
-          <View
-            accessible
-            accessibilityRole="adjustable"
-            accessibilityLabel={spokenText(t("mobile.pmHistory.chart"))}
-            accessibilityValue={{
-              min: 1,
-              max: count,
-              now: index + 1,
-              text: spokenText([date(selected), result(selected)].join(" · ")),
-            }}
-            accessibilityActions={[
-              { name: "increment" },
-              { name: "decrement" },
-            ]}
-            onAccessibilityAction={(e) => {
-              const action = e.nativeEvent.actionName;
-              if (action === "increment" || action === "decrement")
-                setAt(index + (action === "increment" ? 1 : -1));
-            }}
-            onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
-            style={[styles.plot, { borderColor: colors.hairlineStrong }]}
-          >
-            {width > 0 && (
-              <>
-                <View
-                  pointerEvents="none"
-                  style={[
-                    styles.cursor,
-                    {
-                      left: (index * width) / count,
-                      width: width / count,
-                      backgroundColor: colors.surfaceSubtle,
-                    },
-                  ]}
-                >
-                  <View
-                    style={[
-                      styles.tick,
-                      { backgroundColor: colors.textPrimary },
-                    ]}
-                  />
-                </View>
-                <Columns periods={periods} width={width} max={max} />
-              </>
-            )}
-          </View>
-        </GestureDetector>
-      </View>
-      <View
-        style={styles.dates}
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      >
-        <HumText type="meta" color={colors.textSecondary}>
-          {dayText(first.from, false)}
-        </HumText>
-        <HumText type="meta" color={colors.textSecondary}>
-          {dayText(end.to, false)}
-        </HumText>
-      </View>
-      <View style={styles.controls}>
-        <View style={styles.fill}>
-          <Result row={selected} open={open} />
-        </View>
-        {step(-1)}
-        {step(1)}
-      </View>
-    </View>
-  );
 }
-const plotHeight = 88;
+
 const styles = StyleSheet.create({
   fill: { flex: 1, minWidth: 0 },
   history: { gap: spacing.sm },
-  graph: { flexDirection: "row", gap: spacing.sm },
-  axis: { justifyContent: "space-between" },
-  plot: {
-    flex: 1,
-    justifyContent: "flex-end",
-    height: plotHeight + 6,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  cursor: { position: "absolute", bottom: 0, top: 0 },
-  tick: { position: "absolute", bottom: -3, left: 0, right: 0, height: 3 },
-  dates: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    flexWrap: "wrap",
-  },
-  controls: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-
-  legend: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: spacing.sm,
-    alignItems: "center",
-  },
-  key: { flexDirection: "row", gap: spacing.unit, alignItems: "center" },
-  swatch: { width: 10, height: 10, borderRadius: 2, overflow: "hidden" },
+  swatch: { width: 10, height: 10 },
   result: {
     flexDirection: "row",
-    gap: spacing.sm,
     alignItems: "center",
+    gap: spacing.sm,
     paddingVertical: spacing.sm,
   },
-  date: { fontWeight: "600" },
-  values: { fontVariant: ["tabular-nums"] },
 });

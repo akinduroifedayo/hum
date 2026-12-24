@@ -27,6 +27,7 @@ import {
   useComplianceStore,
 } from "../pm-compliance/PmComplianceScreens";
 import { Layer, PushedPage, usePad } from "../pms/PmPages";
+import { largeTextScale } from "../shell/layout.ts";
 import { HumText, useShell } from "../shell/ui";
 import { ChartInsight } from "./ChartInsight";
 import { CombinedReports } from "./CombinedReports";
@@ -402,9 +403,10 @@ function RunStatus({
   state: OpenReport;
   online: boolean;
 }) {
-  const { colors } = useShell();
+  const { colors, fontScale } = useShell();
   const pad = usePad();
   const { notice, problem, progress } = state;
+  const large = fontScale >= largeTextScale;
   return (
     <View style={[pad, styles.status]} accessibilityLiveRegion="polite">
       {notice ? (
@@ -422,8 +424,8 @@ function RunStatus({
         />
       ) : null}
       {state.running ? (
-        <View style={styles.running}>
-          <View style={styles.fill}>
+        <View style={large ? styles.runningLarge : styles.running}>
+          <View style={large ? undefined : styles.fill}>
             <HumText type="row-title" color={colors.textPrimary}>
               {t("mobile.customReport.preparing")}
             </HumText>
@@ -744,6 +746,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.sm,
   },
+  runningLarge: { alignItems: "flex-start", gap: spacing.sm },
   group: { gap: spacing.lg },
   waiting: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   pinned: { justifyContent: "center", paddingHorizontal: spacing.sm },
