@@ -73,7 +73,7 @@ const { newCombination } = await import(
 );
 const { ChooseDates } = await import("../src/reports/ChooseDates.tsx");
 const { RecoveryPlan } = await import("../src/reports/RecoveryPlan.tsx");
-const { newScheduleForm } = await import(
+const { createScheduleSession, newScheduleForm } = await import(
   "../src/reports/delivery/schedule-session.ts"
 );
 const { pmComplianceDatesProblemText } = await import(
@@ -98,13 +98,13 @@ const unanswered = (...what: unknown[]) => {
 };
 const network = globalThis.fetch;
 /** Answers the last request; else it waits. */
-let answer: ((body: unknown) => void) | undefined;
+let answer: ((body: unknown, status?: number) => void) | undefined;
 beforeEach(() => {
   sent = [];
   globalThis.fetch = (...what) => {
     sent.push(what);
     return new Promise((done) => {
-      answer = (body) => done(Response.json(body));
+      answer = (body, status = 200) => done(Response.json(body, { status }));
     });
   };
 });
@@ -293,13 +293,14 @@ function handoverLine(decide: (...what: unknown[]) => Promise<unknown>) {
 
 const TAGS = t("web.report-library.tags.label");
 /** A person's own tags on a report. */
-const tags = () =>
+const tags = (over = {}) =>
   form(OrganizeReport, {
     siteId: SITE,
     onSignedOut: noop,
     onChanged: noop,
     report: { report_id: uuid(2), tags: [] },
     folders: [],
+    ...over,
   });
 
 /** The dates that narrow a report's activity. */
@@ -576,6 +577,185 @@ describe("what was picked or written, once the answer is there", () => {
         saved ? [] : [["Parts on Monday.", false]],
       );
     }
+  });
+
+  it("a note that isn't saved is sent again as it was", async () => {
+    const decided: unknown[] = [];
+    const page = handoverLine(async (...what) => decided.push(what) > 1);
+    type(page, t("web.report-delivery.handover.noteLabel"), "Parts on Monday.");
+    for (const [times, left] of [
+      [1, 1],
+      [2, 0],
+    ]) {
+      press(page, t("web.report-delivery.handover.saveNote"));
+      await settle();
+      assert.equal(decided.length, times);
+      const notes = elements(page.tree()).filter((e) => e.type === "textarea");
+      assert.equal(notes.length, left);
+    }
+    assert.deepEqual(decided[1], decided[0]);
+  });
+});
+
+describe("a report's settings Hum didn't save", () => {
+  /** What the form says about its last save. */
+  const notice = (page: Mounted) =>
+    one(mountPart(page, "ActionNotice").tree(), "p").props.children;
+  const failed = t("web.report-library.error.other");
+
+  it("keeps the tags, says why, and sends the same again", async () => {
+    const page = tags();
+    const kept = () => {
+      const { value, disabled } = field(page.tree(), TAGS).props;
+      return [value, disabled];
+    };
+    type(page, TAGS, "pumps, line 3");
+    send(page);
+    answer?.({ error: "internal" }, 500);
+    await settle();
+    assert.deepEqual(
+      [notice(page), kept()],
+      [failed, ["pumps, line 3", false]],
+    );
+
+    send(page);
+    assert.equal(notice(page), undefined, "not while it is sent again");
+    assert.equal(sent.length, 2);
+    assert.deepEqual(sent[1], sent[0]);
+    answer?.({
+      report_id: uuid(2),
+      name: "Sample report",
+      access: "owner",
+      owner: { person_id: uuid(9), name: "Alex Doe" },
+      favorite: false,
+      tags: ["pumps", "line 3"],
+      opened_at: null,
+      folder_ids: [],
+    });
+    await settle();
+    assert.equal(notice(page), t("web.report-library.tags.saved"));
+  });
+
+  it("says so once the report is closed to the person, and keeps the tags", async () => {
+    const page = tags();
+    type(page, TAGS, "pumps");
+    send(page);
+    answer?.({ error: "access_refused" }, 403);
+    await settle();
+    assert.equal(notice(page), t("web.report-library.error.refused"));
+    assert.equal(field(page.tree(), TAGS).props.value, "pumps");
+  });
+
+  it("tells the page once the person is signed out", async () => {
+    let signedOut = 0;
+    const page = tags({ onSignedOut: () => (signedOut += 1) });
+    type(page, TAGS, "pumps");
+    send(page);
+    answer?.({ error: "session_ended" }, 401);
+    await settle();
+    assert.equal(signedOut, 1);
+  });
+});
+
+describe("a report's schedule Hum didn't save", () => {
+  const at = "2026-12-28T13:00:00.000Z";
+  const owner = { person_id: uuid(9), name: "Alex Doe" };
+  const no = (error: string) => ({ ok: false as const, error: { error } });
+  const ok = <T>(value: T) => ({ ok: true as const, value });
+  const save = t("web.report-delivery.schedule.save");
+
+  /** A new schedule, previewed, whose saves get these errors, then are taken. */
+  async function scheduled(...errors: string[]) {
+    const saves: unknown[][] = [];
+    const never = () => new Promise<never>(noop);
+    const session = createScheduleSession({
+      site: SITE,
+      api: {
+        list: async () => ok([]),
+        preview: async () =>
+          ok({
+            next_run_at: at,
+            time_zone: ZONE,
+            mail_ready: true,
+            recipients: [{ ...owner, state: "ready", summary: null }],
+          }),
+        save: async (_site, report, id, body) => {
+          saves.push([id, body]);
+          const error = errors.shift();
+          if (error) return no(error);
+          return ok({
+            ...body,
+            id,
+            report_id: report,
+            revision: 1,
+            time_zone: ZONE,
+            next_run_at: at,
+            paused: null,
+          });
+        },
+        pause: never,
+        resume: never,
+        deliveries: never,
+        retry: never,
+      },
+      sharing: {
+        read: async () => ok({ audiences: [], blocks: [], readers: [] }),
+      },
+      onSignedOut: noop,
+      newId: () => uuid(3),
+    });
+    const report = { saved: { access: "owner", id: uuid(2) } };
+    const props = () => ({
+      online: true,
+      state: session.current(),
+      session,
+      report,
+      person: owner,
+    });
+    const page = form(SchedulePanel, props());
+    session.subscribe(() => page.update(props()));
+    await session.open(report.saved.id, owner);
+    session.add();
+    session.change({ time: "06:15" });
+    await session.preview();
+    const editor = () => mountPart(page, "ScheduleEditor", { redraw: true });
+    return { page, editor, saves };
+  }
+  const alerts = (tree: unknown) =>
+    elements(tree)
+      .filter(({ props }) => props.role === "alert")
+      .map(({ props }) => props.children);
+
+  it("keeps the settings, says why, and sends the same again", async () => {
+    const { page, editor, saves } = await scheduled("internal");
+    const shown = editor();
+    press(shown, save);
+    await settle();
+    const time = t("web.report-delivery.schedule.time");
+    assert.deepEqual(alerts(shown.tree()), [
+      t("web.report-delivery.problem.server"),
+    ]);
+    assert.equal(field(shown.tree(), time).props.value, "06:15");
+
+    press(shown, save);
+    await settle();
+    assert.equal(saves.length, 2);
+    assert.deepEqual(saves[1], saves[0]);
+    const drawn = elements(page.tree()).map(nameOf);
+    assert.ok(!drawn.includes("ScheduleEditor"));
+    assert.ok(drawn.includes("ScheduleRow"));
+  });
+
+  it("closes, and says so, once the report isn't the person's any more", async () => {
+    const { page, editor, saves } = await scheduled("access_refused");
+    press(editor(), save);
+    await settle();
+    assert.equal(saves.length, 1);
+    const drawn = elements(page.tree());
+    assert.deepEqual(
+      drawn.map(({ props }) => [props.role, props.children]),
+      [["status", t("web.report-delivery.gone")]],
+    );
   });
 });
 

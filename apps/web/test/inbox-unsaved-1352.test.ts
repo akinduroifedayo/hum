@@ -254,7 +254,7 @@ for (const [why, answer, says] of [
 const reasonField = (tree: unknown) =>
   one(one(tree, "Row").props.children({}), "textarea");
 
-/** Types a reason, sends it, and checks the dialog still holds it. */
+/** Types a reason, sends it, and checks the dialog holds it. Gives back the send. */
 async function rejectKeepsReason(dialog: Drawn, next: () => Props) {
   const shown = mount(dialog.type, dialog.props);
   let closed = false;
@@ -265,14 +265,18 @@ async function rejectKeepsReason(dialog: Drawn, next: () => Props) {
   reasonField(shown.tree()).props.onChange({
     target: { value: "Wrong machine" },
   });
-  one(shown.tree(), "Modal").props.onSubmit(pressed());
-  await settle();
-  shown.update({ ...next(), onClose });
+  const reject = async () => {
+    one(shown.tree(), "Modal").props.onSubmit(pressed());
+    await settle();
+    shown.update({ ...next(), onClose });
+  };
+  await reject();
   assert.equal(closed, false);
   assert.equal(reasonField(shown.tree()).props.value, "Wrong machine");
   assert.equal(reasonField(shown.tree()).props.disabled, false);
   const [text] = said(shown.tree());
   assert.ok(text);
+  return reject;
 }
 
 const proposal: AgentProposalView = {
@@ -690,16 +694,16 @@ describe("an agent proposal answered late", () => {
 describe("an agent proposal on its record's page", () => {
   const onRecord = async (error: string | null, online = true) => {
     const toasts: string[] = [];
-    let asks = 0;
+    const reasons: unknown[] = [];
     const page = {
       api: {
         // Once refused, the person can't read the record's proposals either.
         onRecord: async () =>
-          asks === 0
+          reasons.length === 0
             ? { ok: true, value: { proposals: [proposal] } }
             : { ok: false, error: { error: "not_found" } },
-        reject: async () => {
-          asks++;
+        reject: async (_id: string, reason: string) => {
+          reasons.push(reason);
           return error
             ? { ok: false, error: { error } }
             : { ok: true, value: { proposal } };
@@ -735,7 +739,7 @@ describe("an agent proposal on its record's page", () => {
       props,
       block,
       dialog,
-      asks: () => asks,
+      reasons,
     };
   };
 
@@ -750,13 +754,24 @@ describe("an agent proposal on its record's page", () => {
     assert.deepEqual(toasts, []);
   });
 
+  it("says why with no connection, and sends the same reason again", async () => {
+    const { props, block, dialog, reasons } = await onRecord("no_connection");
+    const again = await rejectKeepsReason(dialog, () => {
+      block.update(props());
+      return one(block.tree(), "RejectProposalDialog").props;
+    });
+    assert.match(props().problem, /connection/i);
+    await again();
+    assert.deepEqual(reasons, ["Wrong machine", "Wrong machine"]);
+  });
+
   it("says why in the open form when the connection drops first", async () => {
-    const { props, block, dialog, asks } = await onRecord("internal", false);
+    const { props, block, dialog, reasons } = await onRecord("internal", false);
     await rejectKeepsReason(dialog, () => {
       block.update(props());
       return one(block.tree(), "RejectProposalDialog").props;
     });
-    assert.equal(asks(), 0);
+    assert.deepEqual(reasons, []);
     assert.match(
       one(block.tree(), "RejectProposalDialog").props.unsaved,
       /connection/i,
@@ -1072,8 +1087,8 @@ const pressable = (tree: unknown) =>
 
 describe("a clash's form while its choice is sent (#1360)", () => {
   const name = conflictFieldLabel("location", "name");
-  /** The inbox, whose sends never get an answer, and its clash. */
-  function clash() {
+  /** The inbox and its clash. Its sends get these answers in turn, then none. */
+  function clash(...answers: Answer[]) {
     const sent: unknown[] = [];
     const shown = { ...view, review: [late] };
     const { mounted } = inbox(null, {
@@ -1081,9 +1096,9 @@ describe("a clash's form while its choice is sent (#1360)", () => {
         load: { kind: "loaded", view: shown, at: 0 },
         view: shown,
         reload: noop,
-        send: (change: unknown) => {
+        send: async (change: unknown) => {
           sent.push(change);
-          return never();
+          return answers.length > 0 ? answers.shift() : never();
         },
         holdUndo: never,
       },
@@ -1111,6 +1126,26 @@ describe("a clash's form while its choice is sent (#1360)", () => {
     assert.equal(sent.length, 1);
     one(sheet.tree(), "form").props.onKeyDown({ key: "Escape" });
     assert.equal(props().correcting, true, "Escape waits for the answer too");
+  });
+
+  it("sends the same value again when it wasn't saved, and closes once it is", async () => {
+    const taken = { outcome: "applied", change_id: "change-2" };
+    const { sent, props, sheet } = clash(null, REFUSED, taken);
+    props().setCorrecting(true);
+    type(sheet, name, "Pump Room 2");
+    for (const _ of ["no connection", "a refusal"]) {
+      send(sheet);
+      assert.deepEqual(said(sheet.tree()), [null], "not while it is sent");
+      await settle();
+      assert.deepEqual(said(sheet.tree()), [props().unsaved]);
+      assert.ok(props().unsaved);
+      assert.equal(field(sheet.tree(), name).props.value, "Pump Room 2");
+    }
+    send(sheet);
+    await settle();
+    assert.equal(sent.length, 3);
+    assert.deepEqual([sent[1], sent[2]], [sent[0], sent[0]]);
+    assert.deepEqual([props().correcting, props().unsaved], [false, null]);
   });
 
   it("closes on Escape before that", () => {
