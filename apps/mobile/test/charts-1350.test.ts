@@ -45,6 +45,7 @@ const files = [
   "charts/LineChart.tsx",
   "charts/FigureRows.tsx",
   "pm-compliance/PeriodFigures.tsx",
+  "reports/ReportParts.tsx",
 ];
 const viewed =
   (name: string) =>
@@ -958,7 +959,6 @@ describe("a chart an author chose, on the phone", () => {
   ) =>
     draw("reports/CustomReportChart.tsx", name, { plot }, look, {
       plotHeight: 160,
-      FIRST_ROWS: 10,
     })();
 
   for (const scheme of ["light", "dark"] as const)
@@ -1008,7 +1008,7 @@ describe("a chart an author chose, on the phone", () => {
     assert.equal(drawnAt([-10, -20, -30]).base, 8);
   });
 
-  it("draws square bars in the author's colour and says so far", () => {
+  it("draws square bars in the author's colour, and outlines the one so far", () => {
     const bars = {
       ...plotted,
       line: false,
@@ -1019,9 +1019,23 @@ describe("a chart an author chose, on the phone", () => {
     const fills = partsOf(drawn, "View")
       .map(styleOf)
       .filter(({ height }) => height === 8);
+    const [rose, teal] = [named["data-series-3"], named["data-series-2"]];
     assert.deepEqual(
-      [...new Set(fills.map(({ backgroundColor }) => backgroundColor))],
-      [named["data-series-3"], named["data-series-2"]],
+      fills.map(({ backgroundColor }) => backgroundColor),
+      [rose, teal, rose, undefined, undefined],
+    );
+    assert.deepEqual(
+      fills
+        .slice(-2)
+        .map(({ borderColor, borderStyle, borderWidth }) => [
+          borderColor,
+          borderStyle,
+          borderWidth,
+        ]),
+      [
+        [rose, "dashed", 1.5],
+        [teal, "dashed", 1.5],
+      ],
     );
     assert.ok(fills.every(({ borderRadius }) => borderRadius === undefined));
     assert.ok(wordsOf(drawn).includes("Wed so far"));
@@ -1063,7 +1077,7 @@ describe("a chart an author chose, on the phone", () => {
       "CustomReportChart",
       { chart: { result, effect: "none" }, timeZone: "America/Chicago" },
       {},
-      { pictureOf, headlineOf, usePad: () => ({}), FIRST_ROWS: 10 },
+      { pictureOf, headlineOf, Section: mark("Section") },
     );
     show();
     show({ insight: "Reading" });

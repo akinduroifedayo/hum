@@ -19,30 +19,96 @@ const recorded = (name: string): string[] =>
         : [line],
     );
 
+type Lines = readonly string[];
+
+/** These lines say something else now. */
+const said =
+  (changes: Record<string, string[]>) =>
+  (lines: Lines): string[] => {
+    for (const line of Object.keys(changes))
+      assert.ok(lines.includes(line), `${line} was recorded`);
+    return lines.flatMap((line) => changes[line] ?? [line]);
+  };
+/** A filter that narrows the page says so, as every chosen control does. */
+const chosen = (...filters: string[]) =>
+  said(Object.fromEntries(filters.map((each) => [each, [`${each} chosen`]])));
+/** A section with nothing in it keeps its heading. */
+const headed = (heading: string, nothing: string) =>
+  said({ [nothing]: [heading, nothing] });
+/** Columns over dates read newest first, as every other list of dates. */
+const newestFirst = (oldest: string) => (lines: Lines) => {
+  const at = lines.findIndex((line) => line.startsWith(oldest));
+  const count = lines.slice(at).findIndex((line) => line.startsWith("["));
+  assert.ok(at > 0 && count > 1);
+  return [
+    ...lines.slice(0, at),
+    ...lines.slice(at, at + count).reverse(),
+    ...lines.slice(at + count),
+  ];
+};
+const both =
+  (...changes: ((lines: Lines) => string[])[]) =>
+  (lines: Lines) =>
+    changes.reduce((now, change) => change(now), [...lines]);
+
+const authorsColumns = both(
+  newestFirst("Mon 23 Nov to Sun 29 Nov, On time"),
+  // A chart lists 12 before `Show all`, as every other chart does.
+  said({
+    "[Show all 14]": [
+      "CV-06 Conveyor 6, 1 work order",
+      "CV-07 Conveyor 7, 1 work order",
+      "[Show all 14]",
+    ],
+  }),
+);
+
+/** All that is not as it was, and why. Every other screen says the same. */
+const moved: Record<string, (lines: Lines) => string[]> = {
+  "Reports, nothing open": headed("# Open work", "Backlog is clear"),
+  "Reports, one priority": chosen("[Remove filter, P2]"),
+  "Reports, a view with nothing in it": both(
+    chosen("[Priority: Not in Backlog now]", "[Location: Not in Backlog now]"),
+    headed("# Open work", "No work orders match these filters"),
+    // `Clear filters` right under it says what to do.
+    said({ "Clear the filters to see the whole Backlog.": [] }),
+  ),
+  "Views, one opened": chosen(
+    "[Priority: P1]",
+    "[Location: LOC-0001 · Line 3]",
+  ),
+  "A report, its second page": authorsColumns,
+  "A report, a crossed group opened": authorsColumns,
+  "A report, one priority filtered": chosen("[Priority, P1]"),
+};
+
 /** A sheet of choices has Cancel on an iPhone; Android closes it with Back. */
-const noCancel = (lines: readonly string[]) =>
+const noCancel = (lines: Lines) =>
   lines.filter((line) => !/^\[(Cancel|Close)?\]$/.test(line));
 
 describe("Reports and PM compliance keep their words, order and actions", () => {
   it("has every screen it had", () => {
     assert.deepEqual(Object.keys(shows), Object.keys(today));
   });
+  it("changes no other screen", () => {
+    for (const name of Object.keys(moved)) assert.ok(name in today, name);
+  });
   for (const platform of platforms)
     for (const [name, show] of Object.entries(shows))
       it(`${name}, ${platform}`, async () => {
-        const said = await show({ platform });
-        const before = recorded(name);
-        if (platform === "ios") return assert.deepEqual(said, before);
+        const says = await show({ platform });
+        const before = (moved[name] ?? ((lines) => lines))(recorded(name));
+        if (platform === "ios") return assert.deepEqual(says, before);
         // Android says a failed change of range as one line in its Snackbar.
         if (name === "PM compliance, a range that didn’t load") {
           const at = before.indexOf("# Couldn’t load PM compliance");
           const [title = "", why, again] = before.slice(at, at + 3);
-          return assert.deepEqual(said, [
+          return assert.deepEqual(says, [
             "(over the page)",
             `${title.slice(2)}. ${why}`,
             again,
           ]);
         }
-        assert.deepEqual(noCancel(said), noCancel(before));
+        assert.deepEqual(noCancel(says), noCancel(before));
       });
 });

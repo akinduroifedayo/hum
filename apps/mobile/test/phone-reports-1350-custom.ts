@@ -139,15 +139,16 @@ const compliance = (
   from: string,
   to: string,
   cycles: session.PmComplianceCycle[],
-) => ({
-  range: { from, to, today: "2026-12-22" },
-  definition: {
-    metric: "On time over due",
-    target: 90,
-    route: "Per stop",
-  },
-  cycles,
-});
+): session.PmComplianceCyclesAnswer =>
+  ({
+    range: { from, to, today: "2026-12-22" },
+    definition: {
+      metric: "On time over due",
+      target: 90,
+      route: "Per stop",
+    },
+    cycles,
+  }) as unknown as session.PmComplianceCyclesAnswer;
 const then = (from: string, to: string) => ({
   from,
   to,
@@ -168,7 +169,7 @@ export function resultOf(
         "2026-11-23",
         "2026-12-22",
         weeks(Date.parse("2026-11-23"), 1, 0, null, 2, 1),
-      ) as session.PmComplianceCyclesAnswer,
+      ),
     );
     const before = session.reportComplianceResult(
       chart as session.ReportComplianceChart,
@@ -177,7 +178,7 @@ export function resultOf(
         "2026-10-24",
         "2026-11-22",
         weeks(Date.parse("2026-10-24"), 2, 1, 1, 0, 2),
-      ) as session.PmComplianceCyclesAnswer,
+      ),
     );
     return {
       ...now,

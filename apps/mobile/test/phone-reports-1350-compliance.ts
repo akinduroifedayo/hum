@@ -294,7 +294,12 @@ export function complianceProps(over: Partial<PmSite> = {}) {
         reply(net.behind, () => {
           const query = new URLSearchParams(
             session.pmComplianceFiltersQuery(
-              filters ?? { crew: null, asset: null, location: null, pm: null },
+              filters ?? {
+                crew: null,
+                asset: null,
+                location: null,
+                plan: null,
+              },
             ),
           );
           const { group, period } = scope;

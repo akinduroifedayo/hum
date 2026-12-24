@@ -66,6 +66,7 @@ const more = [
   "reports/CustomReportChart.tsx",
   "reports/CustomReportControls.tsx",
   "reports/ReportLibrarySection.tsx",
+  "reports/ReportParts.tsx",
   "reports/TrendChart.tsx",
   "reports/ViewsSheet.tsx",
   "shell/ChartStep.tsx",
@@ -278,7 +279,7 @@ const base = {
 
 /** A file's own `const` numbers the drawing needs, which differ per file. */
 const own: Record<string, Record<string, unknown>> = {
-  "reports/CustomReportScreen.tsx": { FIRST_ROWS: 10, plotHeight: 160 },
+  "reports/CustomReportScreen.tsx": { plotHeight: 160 },
 };
 
 const near = (one: string, other: string) =>

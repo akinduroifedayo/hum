@@ -56,6 +56,7 @@ import {
 import { ChoiceField, FieldGroup, Note, PrimaryButton } from "../auth/ui";
 import { chartCard } from "../charts/plot.ts";
 import { EmptyBlock, Layer, PushedPage, usePad } from "../pms/PmPages";
+import { ActionButton } from "../shell/action-button";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
@@ -412,31 +413,40 @@ export function OfflineLines({
   );
 }
 
-/** What didn't load: the `Load failed` pill, what Hum kept and `Try again`.
- * With no `onRetry` there is no connection: the offline glyph and what comes
- * back, since trying again could only fail (#722). */
+/**
+ * What didn't load: `Load failed`, what Hum kept and `Try again`. With no
+ * `onRetry` there is no connection: the offline glyph and what comes back,
+ * since trying again could only fail (#722).
+ */
 export function LoadFailed({
+  inside = false,
   title,
   body,
   onRetry,
 }: {
+  /** It stands in its section's card, under the section's name. */
+  inside?: boolean;
   title: string;
   body: string;
   onRetry?: () => void;
 }) {
-  const { colors, scheme } = useShell();
+  const { colors, scheme, type } = useShell();
   return (
     <View
       accessibilityLiveRegion="polite"
-      style={[
-        styles.card,
-        { backgroundColor: colors.surface, borderColor: colors.hairline },
-      ]}
+      style={
+        inside
+          ? styles.failed
+          : [
+              styles.card,
+              { backgroundColor: colors.surface, borderColor: colors.hairline },
+            ]
+      }
     >
       {onRetry ? (
-        <View style={[styles.pill, { backgroundColor: colors.redlineBg }]}>
+        <View style={styles.failedLine}>
           <Icon name="alert" size={iconSize.small} color={colors.redlineText} />
-          <HumText type="meta" color={colors.redlineText}>
+          <HumText type="body" text={type.rowMeta} color={colors.redlineText}>
             {complianceCopy.loadFailedPill}
           </HumText>
         </View>
@@ -449,25 +459,22 @@ export function LoadFailed({
       )}
       <HumText
         type="title-section"
+        text={type.rowTitle}
         color={colors.textPrimary}
         accessibilityRole="header"
       >
         {title}
       </HumText>
-      <HumText type="body" color={colors.textSecondary}>
+      <HumText type="body-large" text={type.fact} color={colors.textSecondary}>
         {body}
       </HumText>
       {onRetry ? (
-        <PrimaryButton
+        <ActionButton
           tone="secondary"
+          size="list"
+          icon="sync"
           label={complianceCopy.tryAgain}
-          leading={
-            <Icon
-              name="sync"
-              size={iconSize.small}
-              color={colors.textPrimary}
-            />
-          }
+          style={styles.retry}
           onPress={onRetry}
         />
       ) : null}
@@ -2168,15 +2175,9 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   marker: { width: 9, height: 9, borderRadius: 3 },
-  pill: {
-    alignSelf: "flex-start",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.unit,
-    borderRadius: radius.pill,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-  },
+  failed: { padding: spacing.lg, gap: spacing.sm },
+  failedLine: { flexDirection: "row", alignItems: "center", gap: spacing.unit },
+  retry: { alignSelf: "flex-start", marginTop: spacing.unit },
   card: { ...chartCard, padding: spacing.lg, gap: spacing.md },
   range: {
     flexDirection: "row",

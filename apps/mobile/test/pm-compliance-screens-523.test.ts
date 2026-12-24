@@ -189,6 +189,7 @@ const parts = [
   "Note",
   "OptionSheet",
   "PeriodComparison",
+  "ActionButton",
   "PrimaryButton",
   "PushedPage",
   "SecondaryAction",
@@ -234,7 +235,7 @@ function failedLoad(drawn: Drawn) {
   assert.equal(pages.length, 1);
   const at = `${pages[0]?.path}>`;
   const inside = drawn.parts.filter((p) => p.path.startsWith(at));
-  const button = named({ ...drawn, parts: inside }, "PrimaryButton")[0];
+  const button = named({ ...drawn, parts: inside }, "ActionButton")[0];
   return {
     words: [
       ...said({ ...drawn, parts: inside }),

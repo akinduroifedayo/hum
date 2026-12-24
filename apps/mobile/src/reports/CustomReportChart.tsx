@@ -8,16 +8,14 @@ import {
   visiblePivotHeaders,
 } from "@hum/session";
 import { currentDots, previousDots, splitLine } from "@hum/session/chart-marks";
-import { spacing } from "@hum/tokens";
+import { iconSize, spacing } from "@hum/tokens";
 import { type ReactNode, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
-import { InfoRow, TextAction } from "../asset-types/ui";
+import { InfoRow, Section, TextAction } from "../asset-types/ui";
 import { authorColor } from "../charts/author-color.ts";
-import { chartCard } from "../charts/plot.ts";
 import { soFar } from "../pm-compliance/history-copy.ts";
 import { trendMarks } from "../pm-compliance/trend-marks.ts";
-import { usePad } from "../pms/PmPages";
 import { Icon } from "../shell/icons";
 import { HumText, useShell } from "../shell/ui";
 import {
@@ -34,10 +32,12 @@ import {
   plotRates,
   plotRows,
 } from "./custom-report-model.ts";
+import { ReportFigure } from "./ReportParts";
 
 const plotHeight = 160;
 const inset = 8;
-const FIRST_ROWS = 10;
+/** What a chart lists before `Show all`. */
+export const FIRST_ROWS = 12;
 
 /** One chart of a report: its figure, its marks and the same in words. */
 export function CustomReportChart({
@@ -84,13 +84,7 @@ export function CustomReportChart({
               [now, note, tone?.label].filter(Boolean).join(", "),
             )}
           >
-            <HumText
-              type="title-page"
-              color={colors.textPrimary}
-              style={styles.figures}
-            >
-              {now}
-            </HumText>
+            <ReportFigure value={now} />
             {note ? (
               <HumText type="body" color={colors.textSecondary}>
                 {note}
@@ -138,7 +132,7 @@ export function CustomReportChart({
   );
 }
 
-/** A titled card on both platforms, as the Reports overview draws its charts. */
+/** A chart's grouped card under its name, as the Reports overview draws its own. */
 export function ReportCard({
   title,
   children,
@@ -146,27 +140,10 @@ export function ReportCard({
   title: string;
   children?: ReactNode;
 }) {
-  const { colors } = useShell();
-  const pad = usePad();
   return (
-    <View style={pad}>
-      <View
-        style={[
-          styles.card,
-          { backgroundColor: colors.surface, borderColor: colors.hairline },
-        ]}
-      >
-        <HumText
-          type="title-section"
-          color={colors.textPrimary}
-          accessibilityRole="header"
-          style={styles.title}
-        >
-          {title}
-        </HumText>
-        {children}
-      </View>
-    </View>
+    <Section title={title}>
+      <View style={styles.card}>{children}</View>
+    </Section>
   );
 }
 
@@ -235,7 +212,7 @@ function useMarkColor() {
 
 /** Lines over the report's dates. The rows under it say every figure. */
 function Lines({ plot }: { plot: PlotPicture }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   const colorOf = useMarkColor();
   const [width, setWidth] = useState(0);
   const stroke = 1.75;
@@ -243,20 +220,28 @@ function Lines({ plot }: { plot: PlotPicture }) {
     trendMarks(rates, width, plotHeight, inset);
   const { zero, rates } = plotRates(plot);
   const base = inset + (plotHeight - 2 * inset) * (1 - zero / 100);
-  const lines = plot.series.map(({ key, label, before, color }, of) => {
+  const middle = plot.places.length === 1 ? width / 2 - inset : 0;
+  const lines = plot.series.map(({ key, label, before, color, texts }, of) => {
     const line = rates[of] ?? [];
     const { firm, tail } = splitLine(line, plot.unfinished && !before);
     const shown = (before ? previousDots : currentDots)(line);
     return {
       key,
       label,
-      dots: marksOf(line).dots.filter(({ at }) => shown[at]),
+      dots: marksOf(line)
+        .dots.filter(({ at }) => shown[at])
+        .map(({ at, x, y }) => ({ at, x: x + middle, y, text: texts[at] })),
       path: marksOf(firm).path,
       tail: tail && marksOf(tail).path,
       color: colorOf({ before, color }),
       dash: before ? "5 4" : undefined,
     };
   });
+  const readings = plot.series.flatMap(({ values }) =>
+    values.filter((value) => value !== null),
+  );
+  // One reading alone has no line to read it by, so its figure is beside it.
+  const [lone] = readings.length === 1 ? lines.flatMap(({ dots }) => dots) : [];
   return (
     <View
       style={styles.plot}
@@ -327,60 +312,88 @@ function Lines({ plot }: { plot: PlotPicture }) {
             )}
           </Svg>
         ) : null}
+        {lone ? (
+          <HumText
+            type="meta"
+            text={type.rowMeta}
+            tabular
+            color={colors.textPrimary}
+            style={[
+              styles.lone,
+              { top: Math.max(0, lone.y - type.rowMeta.lineHeight / 2) },
+              lone.x > width / 2
+                ? { right: width - lone.x + inset }
+                : { left: lone.x + inset },
+            ]}
+          >
+            {lone.text}
+          </HumText>
+        ) : null}
       </View>
     </View>
   );
 }
 
 function Bars({ plot }: { plot: PlotPicture }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   const colorOf = useMarkColor();
   const [all, setAll] = useState(false);
-  const rows = plotRows(plot).map(({ unfinished, ...row }) => ({
-    ...row,
-    label: unfinished ? soFar(row.label) : row.label,
-  }));
+  const rows = plotRows(plot);
   const shown = all ? rows : rows.slice(0, FIRST_ROWS);
   return (
     <>
-      {shown.map(({ key, label, marks }) => (
-        <View
-          key={key}
-          accessible
-          accessibilityRole="text"
-          accessibilityLabel={spokenText(
-            [label, ...marks.map(({ text }) => text)].join(", "),
-          )}
-          style={styles.bar}
-        >
-          <HumText type="body-large" color={colors.textPrimary}>
-            {label}
-          </HumText>
-          {marks.map(({ key: mark, text, before, color, from, width }) => (
-            <View key={mark} style={styles.mark}>
-              <HumText
-                type="body"
-                color={before ? colors.textSecondary : colors.textPrimary}
-                style={styles.figures}
-              >
-                {text}
-              </HumText>
-              {width === null ? null : (
-                <View
-                  style={[
-                    styles.fill,
-                    {
-                      marginLeft: `${Math.round(100 * from)}%`,
-                      width: `${Math.max(1, Math.round(100 * width))}%`,
-                      backgroundColor: colorOf({ before, color }),
-                    },
-                  ]}
-                />
-              )}
-            </View>
-          ))}
-        </View>
-      ))}
+      {shown.map(({ key, label, unfinished, marks }) => {
+        const name = unfinished ? soFar(label) : label;
+        return (
+          <View
+            key={key}
+            accessible
+            accessibilityRole="text"
+            accessibilityLabel={spokenText(
+              [name, ...marks.map(({ text }) => text)].join(", "),
+            )}
+            style={[styles.bar, { borderColor: colors.hairline }]}
+          >
+            <HumText
+              type="body-large"
+              text={type.fact}
+              color={colors.textPrimary}
+            >
+              {name}
+            </HumText>
+            {marks.map(({ key: mark, text, before, color, from, width }) => (
+              <View key={mark} style={styles.mark}>
+                <HumText
+                  type="body"
+                  text={type.rowMeta}
+                  tabular
+                  color={before ? colors.textSecondary : colors.textPrimary}
+                >
+                  {text}
+                </HumText>
+                {width === null ? null : (
+                  <View
+                    style={[
+                      styles.fill,
+                      {
+                        marginLeft: `${Math.round(100 * from)}%`,
+                        width: `${Math.max(1, Math.round(100 * width))}%`,
+                      },
+                      // Its days aren't over, so it is only outlined.
+                      unfinished && !before
+                        ? [
+                            styles.open,
+                            { borderColor: colorOf({ before, color }) },
+                          ]
+                        : { backgroundColor: colorOf({ before, color }) },
+                    ]}
+                  />
+                )}
+              </View>
+            ))}
+          </View>
+        );
+      })}
       <ShowAll all={all} count={rows.length} onChange={setAll} />
     </>
   );
@@ -408,18 +421,17 @@ function ShowAll({
   count: number;
   onChange: (all: boolean) => void;
 }) {
+  if (count <= FIRST_ROWS) return null;
   return (
     <View style={styles.actions}>
-      {count > FIRST_ROWS ? (
-        <TextAction
-          label={
-            all
-              ? t("mobile.customReport.showFewer")
-              : t("mobile.customReport.showAll", { count })
-          }
-          onPress={() => onChange(!all)}
-        />
-      ) : null}
+      <TextAction
+        label={
+          all
+            ? t("mobile.customReport.showFewer")
+            : t("mobile.customReport.showAll", { count })
+        }
+        onPress={() => onChange(!all)}
+      />
     </View>
   );
 }
@@ -459,8 +471,8 @@ function Pivot({
                 detail={detail}
                 trailing={
                   <Icon
-                    name={open.has(id) ? "chevron-down" : "plus"}
-                    size={16}
+                    name={open.has(id) ? "chevron-down" : "chevron-right"}
+                    size={iconSize.small}
                     color={colors.textSecondary}
                   />
                 }
@@ -477,14 +489,12 @@ function Pivot({
 }
 
 const styles = StyleSheet.create({
-  card: { ...chartCard, overflow: "hidden", paddingBottom: spacing.sm },
-  title: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg },
+  card: { paddingBottom: spacing.sm },
   body: {
     gap: spacing.sm,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
   },
-  figures: { fontVariant: ["tabular-nums"] },
   tone: { flexDirection: "row", alignItems: "center", gap: spacing.unit },
   note: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
   actions: {
@@ -501,11 +511,14 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   shrink: { flexShrink: 1 },
+  lone: { position: "absolute" },
   bar: {
     gap: spacing.unit,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
+    borderTopWidth: 1,
   },
   mark: { gap: spacing.unit },
   fill: { height: 8 },
+  open: { borderWidth: 1.5, borderStyle: "dashed" },
 });
