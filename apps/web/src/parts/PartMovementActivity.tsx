@@ -346,21 +346,17 @@ export function PartMovementActivity({
               {mode === "usage" && (
                 <div className="part-panel part-figures">
                   <dl>
-                    {[
-                      [t("session.partUsage.issued"), view.page.usage.issued],
-                      [
-                        t("session.partUsage.returned"),
-                        view.page.usage.returned,
-                      ],
-                      [t("session.partUsage.netUsed"), view.page.usage.netUsed],
-                    ].map(([label, value]) => (
-                      <div key={label}>
-                        <dt>{label}</dt>
-                        <dd>
-                          {plainQuantity(value)} <span>{part.stock_unit}</span>
-                        </dd>
-                      </div>
-                    ))}
+                    {(["issued", "returned", "netUsed"] as const).map(
+                      (each) => (
+                        <div key={each}>
+                          <dt>{t(`session.partUsage.${each}`)}</dt>
+                          <dd>
+                            {plainQuantity(view.page.usage[each])}{" "}
+                            <span>{part.stock_unit}</span>
+                          </dd>
+                        </div>
+                      ),
+                    )}
                   </dl>
                 </div>
               )}
