@@ -165,6 +165,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 0 var(--space-md);
+  min-height: 32px;
 }
 .pw-estimates {
   border-inline-start: 1px solid var(--border-strong);
@@ -197,16 +198,22 @@
   font-size: var(--type-meta-size);
   line-height: 16px;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
   pointer-events: none;
 }
 .pw-projection > strong {
+  flex-shrink: 0;
   overflow: hidden;
   font-weight: 500;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.pw-projection[data-alert="over"] > .pw-load-warning {
+.pw-projection > .pw-load-warning {
   font-weight: 600;
+  line-height: inherit;
+  text-wrap: balance;
+}
+.pw-projection > .pw-load-warning > .shell-icon {
+  margin-block: 1px;
 }
 .pw-projection[data-alert="refused"] > :last-child {
   color: var(--signal-redline-text);
@@ -1465,17 +1472,6 @@
 .quick-panel-title button:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
-}
-.quick-trigger strong {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  color: var(--text-primary);
-  font-size: 13px;
-}
-.quick-trigger strong svg {
-  color: var(--text-secondary);
 }
 .quick-panel {
   position: fixed;
