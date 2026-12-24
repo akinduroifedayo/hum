@@ -216,7 +216,7 @@ export function AuthFrame({
 }: {
   header?: ReactNode;
   title: string;
-  help?: string | null;
+  help?: string;
   children: ReactNode;
   primary: ReactNode;
   below?: ReactNode;
@@ -229,10 +229,6 @@ export function AuthFrame({
   const size = look[platform];
   const large = fontScale >= largeTextScale;
   const showMark = !header && !large;
-  const titleScale = Math.min(
-    useContext(TextScaleOverride) ?? 1,
-    largeTextScale,
-  );
   // With the keyboard up the bar keeps only the primary, so the form keeps
   // the room; the footnote scrolls with the form, as at large text.
   const keyboard = useKeyboardShown();
@@ -329,34 +325,7 @@ export function AuthFrame({
                         </View>
                       ) : null}
                       {showMark ? <Mark /> : null}
-                      <View
-                        style={[
-                          styles.titleBlock,
-                          { marginBottom: size.afterTitle },
-                        ]}
-                      >
-                        <HumText
-                          type="large-title"
-                          color={colors.textPrimary}
-                          accessibilityRole="header"
-                          maxScale={largeTextScale}
-                          style={{
-                            fontSize: size.title * titleScale,
-                            lineHeight: size.titleLine * titleScale,
-                            fontWeight: size.titleWeight,
-                          }}
-                        >
-                          {title}
-                        </HumText>
-                        {help ? (
-                          <HumText
-                            type={platform === "ios" ? "body" : "body-large"}
-                            color={colors.textSecondary}
-                          >
-                            {help}
-                          </HumText>
-                        ) : null}
-                      </View>
+                      <AuthTitle title={title} help={help} />
                       {children}
                       {footnoteScrolls ? footnote : null}
                     </ScrollView>
@@ -368,6 +337,34 @@ export function AuthFrame({
         </Screen>
       </RevealField.Provider>
     </FormBusy.Provider>
+  );
+}
+
+/** The large title of a page before Hum opens, with the sentence under it. */
+export function AuthTitle({ title, help }: { title: string; help?: string }) {
+  const { colors, platform, type } = useShell();
+  return (
+    <View
+      style={[styles.titleBlock, { marginBottom: look[platform].afterTitle }]}
+    >
+      <HumText
+        type="large-title"
+        text={type.recordTitle}
+        color={colors.textPrimary}
+        accessibilityRole="header"
+        maxScale={largeTextScale}
+      >
+        {title}
+      </HumText>
+      {help ? (
+        <HumText
+          type={platform === "ios" ? "body" : "body-large"}
+          color={colors.textSecondary}
+        >
+          {help}
+        </HumText>
+      ) : null}
+    </View>
   );
 }
 
