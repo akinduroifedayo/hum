@@ -277,6 +277,21 @@ describe("confirming a close-out", () => {
       assert.equal(summary("edit", [row(label), use]), "close-out");
     });
 
+  it("holds a quantity typed before its part has a name", () => {
+    const add: Use = {
+      what: "Add part",
+      when: (_, props) => [props.children].flat().includes("Add a part"),
+      fire: (props) => (props.onClick as () => void)(),
+    };
+    const last = other(
+      "the new quantity",
+      { target: { value: "3" } },
+      (_, props) => props["aria-label"] === "Part 2 quantity",
+    );
+    assert.equal(summary("edit", [row("Parts used"), add]), null);
+    assert.equal(summary("edit", [row("Parts used"), add, last]), "close-out");
+  });
+
   const panel: Use = {
     what: "Confirm for",
     when: (_, props) => /^Confirm for/.test(String(props.children)),

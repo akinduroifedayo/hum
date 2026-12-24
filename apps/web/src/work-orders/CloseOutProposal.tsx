@@ -23,6 +23,7 @@ import {
   choosePick,
   draftOfCloseOut,
   pickChoices,
+  quantityWaits,
   removePartRow,
   toggleNoParts,
   typeOther,
@@ -305,7 +306,10 @@ function RowEditor({
         : valuesOfDraft(working)[field];
 
   const [opened] = useState(() => JSON.stringify(value()));
-  useUnsavedDraft("close-out", JSON.stringify(value()) !== opened);
+  useUnsavedDraft(
+    "close-out",
+    quantityWaits(working) || JSON.stringify(value()) !== opened,
+  );
 
   const done = () => {
     const v = value();
