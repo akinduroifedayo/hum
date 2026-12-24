@@ -130,18 +130,13 @@
   color: var(--text-secondary);
   font-size: var(--type-meta-size);
 }
-.wk-mono {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-/* Where work moved and how full a shift gets: words and figures, not codes. */
-.wk-mono-line {
+/* Hours, where work moved and how full a shift gets: words and figures, not codes. */
+.wk-figures {
   font-size: 13px;
   line-height: 18px;
   font-variant-numeric: tabular-nums;
 }
-.wk-mono-line.is-over {
+.wk-figures.is-over {
   color: var(--signal-amber-text);
 }
 .wk-clamp-2 {
@@ -359,7 +354,7 @@ summary.wk-section-title {
   min-width: 0;
   font-weight: 600;
 }
-.wk-change-title > .wk-mono {
+.wk-change-title > .wk-figures {
   margin-left: auto;
   flex-shrink: 0;
 }
@@ -550,8 +545,9 @@ summary.wk-section-title {
 .wk-review-summary > p {
   margin: 0;
 }
-.wk-review-summary > .wk-mono {
-  font-size: 15px;
+.wk-review-summary > .wk-figures {
+  font-size: 14px;
+  line-height: 20px;
   font-weight: 600;
 }
 .wk-review-links,

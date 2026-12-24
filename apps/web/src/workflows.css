@@ -1426,8 +1426,8 @@
   .wk-section .wk-change-title {
     row-gap: 4px;
   }
-  .wk-change .wk-mono-line,
-  .wk-change-title .wk-mono {
+  .wk-change .wk-figures,
+  .wk-change-title .wk-figures {
     white-space: normal;
     overflow-wrap: anywhere;
   }
@@ -1440,7 +1440,7 @@
     min-height: 44px;
   }
   .lst-row .lst-row-text,
-  .wk-draft-row .wk-mono {
+  .wk-draft-row .wk-figures {
     min-width: 0;
     overflow-wrap: anywhere;
   }

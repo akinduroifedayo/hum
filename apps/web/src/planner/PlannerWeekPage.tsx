@@ -2168,16 +2168,24 @@ export function PlannerWeekPage({
                   type="button"
                   className="hum-btn"
                   onClick={handleSaveAsPlanned}
+                  aria-busy={saving || undefined}
                   disabled={saving}
                 >
+                  {saving ? (
+                    <span className="hum-spinner" aria-hidden="true" />
+                  ) : null}
                   {words.saveAsPlanned}
                 </button>
               ) : (
                 <button
                   type="submit"
                   className="hum-btn"
+                  aria-busy={saving || undefined}
                   disabled={saving || !placementPreview?.ok}
                 >
+                  {saving ? (
+                    <span className="hum-spinner" aria-hidden="true" />
+                  ) : null}
                   {words.confirmSchedule}
                 </button>
               )}
