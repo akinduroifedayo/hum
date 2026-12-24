@@ -121,6 +121,11 @@
   gap: var(--space-sm);
 }
 
+.cl-limits > .co-field,
+.cl-limits .hum-input {
+  min-width: 0;
+}
+
 .cl-line,
 .cl-result {
   display: flex;

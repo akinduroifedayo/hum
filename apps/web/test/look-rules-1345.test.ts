@@ -1212,3 +1212,14 @@ describe("the sections of a job's checklist", () => {
     assert.deepEqual(drawn(/\.cl-add$/), []);
   });
 });
+
+it("lets a step's minimum, maximum and unit shrink to their thirds", () => {
+  for (const each of [".cl-limits > .co-field", ".cl-limits .hum-input"])
+    assert.ok(
+      written.some(
+        ({ selector, rule }) =>
+          selector === each && says(rule, "min-width", "0"),
+      ),
+      each,
+    );
+});
