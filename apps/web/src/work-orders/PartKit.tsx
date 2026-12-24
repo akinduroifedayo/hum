@@ -23,9 +23,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/table.tsx";
+import { Row } from "../asset-types/TypeDialogs.tsx";
 import { useModalDialog } from "../modal-dialog.ts";
+import { changed } from "../shell/field-check.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { TryAgain } from "../shell/States.tsx";
+import { useLeaveAsk } from "../shell/useLeaveAsk.tsx";
 
 export function PartKit({
   host,
@@ -309,6 +312,8 @@ function KitDialog({
   const [, render] = useReducer((n) => n + 1, 0);
   const pending = host.source.kit?.api.pending(kitScope(host));
   const draft = editor.draft;
+  const [opened] = useState(() => ({ ...draft }));
+  const leave = useLeaveAsk({ dirty: changed(draft, opened), onClose: close });
   const row =
     draft.kind === "pick"
       ? partKitView(kit, host.source.catalog)?.rows.get(draft.reservationId)
@@ -339,107 +344,113 @@ function KitDialog({
   };
 
   return (
-    <dialog
-      ref={dialog}
-      className="at-dialog is-480 wo-kit-dialog"
-      aria-labelledby="wo-kit-dialog-title"
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!editor.busy) close();
-      }}
-    >
-      <form
-        onSubmit={(event) => {
+    <>
+      <dialog
+        ref={dialog}
+        className="at-dialog is-480 wo-kit-dialog"
+        aria-labelledby="wo-kit-dialog-title"
+        onCancel={(event) => {
           event.preventDefault();
-          void submit();
+          if (!editor.busy) leave.close();
         }}
       >
-        <header className="at-dialog-head">
-          <h2
-            className="hum-type-title-section"
-            tabIndex={-1}
-            ref={title}
-            id="wo-kit-dialog-title"
-          >
-            {editor.title}
-          </h2>
-        </header>
-        <div
-          className={`at-dialog-body${editor.busy || pending ? " is-busy" : ""}`}
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+          }}
         >
-          {row && (
-            <p>
-              {row.name} · {row.location}
-            </p>
-          )}
-          {draft.kind === "pick" && row && (
-            <label>
-              {kitWords.quantity(row.unit)}
-              <input
-                className="hum-input"
-                inputMode="decimal"
-                disabled={editor.busy || !!pending}
-                value={draft.quantity}
-                aria-describedby="wo-kit-maximum"
-                onChange={(event) => {
-                  draft.quantity = event.target.value;
-                  render();
-                }}
-              />
-              <span id="wo-kit-maximum">
-                {kitWords.maximum(row.held)} ·{" "}
-                {t("session.part-kit.quantityHelp")}
-              </span>
-            </label>
-          )}
-          {needsSpot ? (
-            <label>
-              {draft.kind === "pick" ? kitWords.spot : kitWords.consolidate}
-              <input
-                className="hum-input"
-                ref={spot}
-                required
-                disabled={editor.busy || !!pending}
-                value={draft.spot}
-                aria-describedby="wo-kit-spot-help"
-                onChange={(event) => {
-                  draft.spot = event.target.value;
-                  render();
-                }}
-              />
-              <span id="wo-kit-spot-help">
-                {t("session.part-kit.spotHelp")}
-              </span>
-            </label>
-          ) : (
-            <p>
-              {kitWords.spot} · {kit.staging_spot}
-            </p>
-          )}
-          {editor.message && <p role="status">{editor.message}</p>}
-        </div>
-        <footer className="at-dialog-foot">
-          <button
-            className="hum-btn hum-btn--secondary"
-            type="button"
-            disabled={editor.busy}
-            onClick={close}
+          <header className="at-dialog-head">
+            <h2
+              className="hum-type-title-section"
+              tabIndex={-1}
+              ref={title}
+              id="wo-kit-dialog-title"
+            >
+              {editor.title}
+            </h2>
+          </header>
+          <div
+            className={`at-dialog-body${editor.busy || pending ? " is-busy" : ""}`}
           >
-            {kitWords.cancel}
-          </button>
-          <button
-            className="hum-btn hum-btn--primary"
-            type="submit"
-            disabled={!editor.canSubmit(host, kit)}
-          >
-            {pending
-              ? pending.phase === "retry"
-                ? kitWords.retry
-                : kitWords.check
-              : editor.title}
-          </button>
-        </footer>
-      </form>
-    </dialog>
+            {row && (
+              <p>
+                {row.name} · {row.location}
+              </p>
+            )}
+            {draft.kind === "pick" && row && (
+              <Row
+                label={kitWords.quantity(row.unit)}
+                help={`${kitWords.maximum(row.held)} · ${t("session.part-kit.quantityHelp")}`}
+              >
+                {(control) => (
+                  <input
+                    {...control}
+                    className="hum-input at-input"
+                    inputMode="decimal"
+                    disabled={editor.busy || !!pending}
+                    value={draft.quantity}
+                    onChange={(event) => {
+                      draft.quantity = event.target.value;
+                      render();
+                    }}
+                  />
+                )}
+              </Row>
+            )}
+            {needsSpot ? (
+              <Row
+                label={
+                  draft.kind === "pick" ? kitWords.spot : kitWords.consolidate
+                }
+                help={t("session.part-kit.spotHelp")}
+              >
+                {(control) => (
+                  <input
+                    {...control}
+                    className="hum-input at-input"
+                    ref={spot}
+                    required
+                    disabled={editor.busy || !!pending}
+                    value={draft.spot}
+                    onChange={(event) => {
+                      draft.spot = event.target.value;
+                      render();
+                    }}
+                  />
+                )}
+              </Row>
+            ) : (
+              <p>
+                {kitWords.spot} · {kit.staging_spot}
+              </p>
+            )}
+            {editor.message && <p role="status">{editor.message}</p>}
+          </div>
+          <footer className="at-dialog-foot">
+            <button
+              className="hum-btn hum-btn--secondary"
+              type="button"
+              disabled={editor.busy}
+              onClick={leave.close}
+            >
+              {kitWords.cancel}
+            </button>
+            <button
+              className="hum-btn hum-btn--primary"
+              type="submit"
+              disabled={!editor.canSubmit(host, kit)}
+            >
+              {pending
+                ? pending.phase === "retry"
+                  ? kitWords.retry
+                  : kitWords.check
+                : editor.title}
+            </button>
+          </footer>
+        </form>
+      </dialog>
+      {leave.question}
+    </>
   );
 }

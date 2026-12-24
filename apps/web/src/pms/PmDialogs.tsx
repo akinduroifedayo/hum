@@ -12,6 +12,8 @@ import type { PmAnswer, PmResult } from "../pms-api.ts";
 import { pausedStateText } from "../pms-copy.ts";
 import { type PmFailure, pmDayText, pmFailure } from "../pms-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { useFieldCheck } from "../shell/useFieldCheck.ts";
+import { useLeaveAsk } from "../shell/useLeaveAsk.tsx";
 
 /**
  * Skip a cycle with a reason (DESIGN.md PM list and PM page › Skip a cycle).
@@ -40,16 +42,22 @@ export function SkipDialog({
 }) {
   const [reason, setReason] = useState("");
   const [becausePaused, setBecausePaused] = useState(target.pausedBy !== null);
-  const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<PmFailure | null>(null);
   const problem = moveReasonProblem(reason);
+  const check = useFieldCheck({
+    reason: problem
+      ? problem === "blank"
+        ? t("web.pms.skipReasonBlank")
+        : t("web.pms.skipReasonTooLong")
+      : undefined,
+  });
+  const leave = useLeaveAsk({ dirty: reason !== "", onClose });
   const order = target.order?.code ?? null;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    setTried(true);
-    if (problem || !online || busy) return;
+    if (check.askAll() || !online || busy) return;
     setBusy(true);
     setFailure(null);
     const result = await onSkip(pmSkipBody(target, reason, becausePaused));
@@ -73,99 +81,97 @@ export function SkipDialog({
           : null;
 
   return (
-    <Modal
-      width={520}
-      className="meter-dialog pm-skip-dialog"
-      title={
-        title ??
-        (target.due_on
-          ? t("web.pms.skipTitle", { date: pmDayText(target.due_on, today) })
-          : t("web.pms.skipTitleNoDate"))
-      }
-      intro={
-        order
-          ? t("web.pms.skipIntroOrder", { code: order })
-          : t("web.pms.skipIntroNoOrder")
-      }
-      busy={busy}
-      onClose={onClose}
-      onSubmit={(event) => void submit(event)}
-      body={
-        <>
-          {!online ? (
-            <p className="meter-offline" role="status">
-              <Icon id="wifi-off" size={16} />
-              {t("web.pms.skipOffline")}
-            </p>
-          ) : null}
-          {failureText ? (
-            <p className="meter-write-error" role="alert">
-              {failureText}
-            </p>
-          ) : null}
-          {target.pausedBy ? (
-            <div className="pm-skip-paused">
-              <Checkbox
-                isSelected={becausePaused}
-                isDisabled={busy}
-                onChange={setBecausePaused}
-              >
-                {t("web.pms.skipBecausePaused")}
-              </Checkbox>
-              {becausePaused ? (
-                <p className="at-help">
-                  {t("web.pms.skipPausedIntro", {
-                    state: pausedStateText(target.pausedBy),
-                  })}
-                </p>
-              ) : null}
-            </div>
-          ) : null}
-          <Row
-            label={t("web.pms.skipReason")}
-            help={t("web.pms.skipReasonHelp")}
-            error={
-              tried && problem
-                ? problem === "blank"
-                  ? t("web.pms.skipReasonBlank")
-                  : t("web.pms.skipReasonTooLong")
-                : null
-            }
-          >
-            {(control) => (
-              <textarea
-                {...control}
-                className="hum-input pm-skip-reason"
-                rows={3}
-                value={reason}
-                disabled={busy}
-                onChange={(e) => setReason(e.target.value)}
-              />
-            )}
-          </Row>
-        </>
-      }
-      note=""
-      actions={
-        <>
-          <button
-            type="button"
-            className="hum-btn hum-btn--ghost meter-dialog-cancel"
-            disabled={busy}
-            onClick={onClose}
-          >
-            {t("web.pms.cancel")}
-          </button>
-          <button
-            type="submit"
-            className="hum-btn hum-btn--primary"
-            aria-busy={busy || undefined}
-            disabled={!online || busy}
-          >
-            {t("web.pms.skipCycle")}
-          </button>
-        </>
-      }
-    />
+    <>
+      <Modal
+        width={520}
+        className="meter-dialog pm-skip-dialog"
+        title={
+          title ??
+          (target.due_on
+            ? t("web.pms.skipTitle", { date: pmDayText(target.due_on, today) })
+            : t("web.pms.skipTitleNoDate"))
+        }
+        intro={
+          order
+            ? t("web.pms.skipIntroOrder", { code: order })
+            : t("web.pms.skipIntroNoOrder")
+        }
+        busy={busy}
+        onClose={leave.close}
+        onSubmit={(event) => void submit(event)}
+        body={
+          <>
+            {!online ? (
+              <p className="meter-offline" role="status">
+                <Icon id="wifi-off" size={16} />
+                {t("web.pms.skipOffline")}
+              </p>
+            ) : null}
+            {failureText ? (
+              <p className="meter-write-error" role="alert">
+                {failureText}
+              </p>
+            ) : null}
+            {target.pausedBy ? (
+              <div className="pm-skip-paused">
+                <Checkbox
+                  isSelected={becausePaused}
+                  isDisabled={busy}
+                  onChange={setBecausePaused}
+                >
+                  {t("web.pms.skipBecausePaused")}
+                </Checkbox>
+                {becausePaused ? (
+                  <p className="at-help">
+                    {t("web.pms.skipPausedIntro", {
+                      state: pausedStateText(target.pausedBy),
+                    })}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+            <Row
+              label={t("web.pms.skipReason")}
+              help={t("web.pms.skipReasonHelp")}
+              error={check.problems.reason}
+            >
+              {(control) => (
+                <textarea
+                  {...control}
+                  className="hum-input pm-skip-reason"
+                  rows={3}
+                  value={reason}
+                  disabled={busy}
+                  onChange={(e) => setReason(e.target.value)}
+                  onBlur={(e) => check.leave("reason", e, reason)}
+                />
+              )}
+            </Row>
+          </>
+        }
+        note=""
+        actions={
+          <>
+            <button
+              type="button"
+              className="hum-btn hum-btn--ghost meter-dialog-cancel"
+              disabled={busy}
+              onClick={leave.close}
+            >
+              {t("web.pms.cancel")}
+            </button>
+            <button
+              type="submit"
+              className="hum-btn hum-btn--primary"
+              aria-busy={busy || undefined}
+              disabled={!online || busy}
+            >
+              {t("web.pms.skipCycle")}
+            </button>
+          </>
+        }
+      />
+      {leave.question}
+    </>
   );
 }
