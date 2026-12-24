@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { t } from "@hum/i18n/web";
 import {
   type Backlog,
+  defaultCloseOutSetting,
   defaultPrioritySetting,
   extraReportField,
   isReportBacklogChart,
@@ -39,6 +40,8 @@ import { CREW_A, DAY_SHIFT, order, SITE, ZONE } from "./week-fixtures.ts";
 
 const { Modal, Primary } = await import("../src/asset-types/TypeDialogs.tsx");
 const { workOrdersCopy } = await import("../src/work-orders-copy.ts");
+const { closeOutCopy } = await import("../src/close-out-copy.ts");
+const { shownDetail } = await import("../src/work-orders-model.ts");
 const { mediaCopy } = await import("../src/media-copy.ts");
 const { readinessCopy } = await import("../src/readiness-copy.ts");
 const { SchedulePanel } = await import(
@@ -80,6 +83,9 @@ const { pmComplianceDatesProblemText } = await import(
   "../src/pm-compliance-copy.ts"
 );
 const { ActivityKindSelect } = await import("../src/audit/RecordActivity.tsx");
+const { CloseOutEditor } = await import(
+  "../src/work-orders/CloseOutSection.tsx"
+);
 const { GuestInvite } = await import("../src/work-orders/GuestInvite.tsx");
 const { WorkOrderDialogs } = await import(
   "../src/work-orders/WorkOrderDialogs.tsx"
@@ -149,8 +155,8 @@ const pressable = (tree: unknown) =>
       : element.type === "button" && !element.props.disabled,
   );
 
-/** One of a work order's dialogs, whose writes never get an answer. */
-function workOrderDialog(name: string, dialog: object, over = {}) {
+/** One of a work order's dialogs. Its writes get no answer, unless `page` does. */
+function workOrderDialog(name: string, dialog: object, over = {}, page = {}) {
   const status = "planned";
   const work = order({ status, ...over });
   const shared = {
@@ -172,6 +178,7 @@ function workOrderDialog(name: string, dialog: object, over = {}) {
     onCreated: noop,
     onNext: noop,
     dialog: { id: work.id, from: status, ...dialog },
+    ...page,
   };
   return mountPart(form(WorkOrderDialogs, shared), name);
 }
@@ -857,6 +864,171 @@ function pressOn(page: Mounted, label: string) {
   document.dispatchEvent(down);
   leave(page, label, "press");
 }
+
+describe("a work order's dialog Hum didn't save", () => {
+  const { refused, serverErrorNote } = workOrdersCopy;
+
+  /** A new priority with its reason. Each send waits for `answered`. */
+  function newPriority() {
+    const told: string[] = [];
+    let answered: (result: unknown) => void = noop;
+    const page = workOrderDialog(
+      "PriorityDialog",
+      { kind: "priority" },
+      {},
+      {
+        works: {
+          changePriority: (...what: unknown[]) => {
+            sent.push(what);
+            return new Promise((done) => {
+              answered = done;
+            });
+          },
+        },
+        onClose: () => told.push("closed"),
+        onRefused: () => told.push("read again"),
+      },
+    );
+    const fields = () => one(page.tree(), "PriorityFields").props;
+    fields().onPick(1);
+    fields().onReason("Leaks more");
+    return {
+      told,
+      send: () => send(page),
+      answer: async (result: unknown) => {
+        answered(result);
+        await settle();
+      },
+      now: () => {
+        const { picked, reason, busy } = fields();
+        return [picked, reason, busy, one(page.tree(), "Modal").props.note];
+      },
+    };
+  }
+
+  it("keeps what was chosen and typed, says why, and sends the same again", async () => {
+    const dialog = newPriority();
+    dialog.send();
+    await dialog.answer({ ok: false, error: { error: "server_error" } });
+    assert.deepEqual(dialog.now(), [1, "Leaks more", false, serverErrorNote]);
+    assert.deepEqual(dialog.told, []);
+
+    dialog.send();
+    assert.deepEqual(dialog.now(), [1, "Leaks more", true, ""]);
+    assert.equal(sent.length, 2);
+    assert.deepEqual(sent[1], sent[0]);
+    await dialog.answer({
+      ok: true,
+      value: { work_order: order({ priority: 1 }) },
+    });
+    assert.deepEqual(dialog.told, ["closed"]);
+  });
+
+  it("says so once the person's role no longer allows it, and keeps what was typed", async () => {
+    const dialog = newPriority();
+    dialog.send();
+    await dialog.answer({ ok: false, error: { error: "role_refused" } });
+    assert.deepEqual(dialog.now(), [
+      1,
+      "Leaks more",
+      false,
+      refused.role_refused,
+    ]);
+    assert.deepEqual(dialog.told, ["read again"]);
+  });
+});
+
+describe("a close-out Hum didn't save", () => {
+  /** A close-out with a problem picked. Each send waits for `answered`. */
+  function closeOut() {
+    const told: string[] = [];
+    let answered: (result: unknown) => void = noop;
+    const work = order({ status: "in_progress" });
+    const page = form(CloseOutEditor, {
+      detail: shownDetail(undefined, work),
+      setting: { kind: "loaded", setting: defaultCloseOutSetting },
+      siteName: "North works",
+      siteCode: "NW",
+      timeZone: ZONE,
+      nowIso: "2026-12-24T10:00:00.000Z",
+      viewer: { id: uuid(9), name: "Alex Doe" },
+      people: [],
+      timeRows: [],
+      works: {
+        editCloseOut: (...what: unknown[]) => {
+          sent.push(what);
+          return new Promise((done) => {
+            answered = done;
+          });
+        },
+      },
+      notify: (text: string) => told.push(text),
+      onRefused: () => told.push("read again"),
+      checklist: null,
+      mayBuildChecklists: false,
+      saveForLater: true,
+      onCancel: () => told.push("cancelled"),
+      onCompleted: () => told.push("closed"),
+      onRetryLists: noop,
+      onReconnect: noop,
+      onChecklistBlocked: noop,
+      checklistReady: true,
+      mayDecideDraft: false,
+    });
+    const problemField = () =>
+      elements(page.tree()).filter((e) => nameOf(e) === "Select")[0]?.props;
+    const picked = defaultCloseOutSetting.lists[work.work_type].problem[0]?.key;
+    problemField()?.onChange({ target: { value: picked } });
+    return {
+      told,
+      picked,
+      send: () => press(page, closeOutCopy.saveForLater),
+      answer: async (result: unknown) => {
+        answered(result);
+        await settle();
+      },
+      now: () => [
+        problemField()?.value,
+        problemField()?.disabled,
+        elements(page.tree())
+          .filter((e) => e.props.role === "alert")
+          .map((e) => elements(e).find(({ type }) => type === "p"))
+          .map((line) => line?.props.children),
+      ],
+    };
+  }
+
+  it("keeps what was picked, says why, and sends the same again", async () => {
+    const page = closeOut();
+    page.send();
+    await page.answer({ ok: false, error: { error: "server_error" } });
+    assert.deepEqual(page.now(), [
+      page.picked,
+      false,
+      [workOrdersCopy.serverErrorNote],
+    ]);
+    assert.deepEqual(page.told, []);
+
+    page.send();
+    assert.deepEqual(page.now(), [page.picked, true, []]);
+    assert.equal(sent.length, 2);
+    assert.deepEqual(sent[1], sent[0]);
+    await page.answer({ ok: true, value: {} });
+    assert.deepEqual(page.told, [closeOutCopy.savedForLater, "closed"]);
+  });
+
+  it("says so once the person's role no longer allows it, and keeps what was picked", async () => {
+    const page = closeOut();
+    page.send();
+    await page.answer({ ok: false, error: { error: "role_refused" } });
+    assert.deepEqual(page.now(), [
+      page.picked,
+      false,
+      [workOrdersCopy.refused.role_refused],
+    ]);
+    assert.deepEqual(page.told, ["read again"]);
+  });
+});
 
 describe("a wrong value in a report's settings", () => {
   for (const [
