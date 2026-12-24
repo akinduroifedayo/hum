@@ -25,7 +25,6 @@ const SEARCH = [
     "showCounts ? shelf.search : words.searchPlaceholder",
   ],
   ["people/PeopleScreen.tsx", "label"],
-  ["pms/PmsScreen.tsx", "placeholder"],
   ["work-orders/WorkOrderList.tsx", 't("mobile.workQueue.find")'],
 ];
 
@@ -72,6 +71,20 @@ describe("spelling in search fields (A4)", () => {
         ["false", "false"],
       );
     });
+
+  it("is off in the PMs' searches, which are the shared field", () => {
+    for (const [file, label] of [
+      [
+        "pms/PmsScreen.tsx",
+        "routes.length > 0 ? routeCopy.search : pmCopy.search",
+      ],
+      ["pms/PmPartChoice.tsx", "copy.search"],
+    ] as const) {
+      const field = fields(file).find((f) => named(f) === label);
+      assert.ok(field, `no field named ${label} in ${file}`);
+      assert.equal(field.spellCheck, undefined);
+    }
+  });
 
   it("is off in the shared search field, unless the words typed are kept", () => {
     const shared = fields("auth/ui.tsx").find((f) => named(f) === "label");

@@ -37,6 +37,7 @@ import SearchX from "lucide-react-native/icons/search-x";
 import Share2 from "lucide-react-native/icons/share-2";
 import ShieldCheck from "lucide-react-native/icons/shield-check";
 import SlidersHorizontal from "lucide-react-native/icons/sliders-horizontal";
+import Sparkles from "lucide-react-native/icons/sparkles";
 import Upload from "lucide-react-native/icons/upload";
 import UserRound from "lucide-react-native/icons/user-round";
 import X from "lucide-react-native/icons/x";
@@ -89,6 +90,7 @@ const actions = {
   calendar: CalendarDays,
   receipt: ReceiptText,
   "shield-check": ShieldCheck,
+  sparkles: Sparkles,
   "more-horizontal": Ellipsis,
   "more-vertical": EllipsisVertical,
   moon: Moon,

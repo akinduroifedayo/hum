@@ -37,14 +37,16 @@ import {
   FieldGroup,
   Footnote,
   Note,
+  PrimaryButton,
   SegmentedField,
   useBackground,
 } from "../auth/ui";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
+import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { useShell } from "../shell/ui";
 import { showDiscardSheet } from "../sites/ask-discard";
-import { BarButton, ScreenBar } from "../sites/ui";
+import { ScreenBar } from "../sites/ui";
 import type { PmDetail } from "./api.ts";
 import { contentsProblem } from "./contents.ts";
 import { pmCopy, pmFieldProblemText } from "./copy.ts";
@@ -304,312 +306,324 @@ export function PmForm({
             close: pmCopy.close,
             onPress: close,
           }}
-          trailing={
-            <BarButton
-              label={pmCopy.savePm}
-              strong
-              align="end"
-              disabled={!data.online || busy}
-              onPress={submit}
-            />
-          }
         />
         <KeyboardAvoidingView behavior="padding" style={styles.fill}>
-          <BusyForm value={busy}>
-            <ScrollView
-              ref={problem.scroll}
-              keyboardDismissMode={ios ? "interactive" : "on-drag"}
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={[
-                styles.body,
-                {
-                  paddingHorizontal: spacing.lg,
-                  paddingBottom: bottomInset + spacing["2xl"],
-                },
-              ]}
-            >
-              {save.offline ? (
-                <Note
-                  tone="neutral"
-                  icon="no-connection"
-                  title={pmCopy.connectToSave}
-                  body={pmCopy.editsStay}
+          <PinnedBarScope
+            bar={
+              <PinnedActionBar>
+                <PrimaryButton
+                  label={pmCopy.savePm}
+                  disabled={!data.online}
+                  loading={busy}
+                  onPress={submit}
                 />
-              ) : null}
-              {failure?.kind === "changed" ? (
-                <Note
-                  tone="amber"
-                  icon="alert"
-                  title={pmCopy.changedTitle}
-                  body={pmCopy.changedBody}
-                />
-              ) : failure && failure.kind !== "contents" ? (
-                <Note
-                  tone="redline"
-                  icon="alert"
-                  body={saveFailureText(failure)}
-                />
-              ) : null}
-              {carried ? (
-                <Note
-                  tone="redline"
-                  icon="alert"
-                  body={
-                    carried.field === "checklist"
-                      ? pmCopy.checklistProblem
-                      : pmCopy.partsProblem
-                  }
-                />
-              ) : null}
-              {attempted && gate.kind === "fix" ? (
-                <Note
-                  tone="redline"
-                  icon="alert"
-                  title={gate.title}
-                  body={gate.body}
-                />
-              ) : null}
-              {savedFirst ? <CurrentPm pm={savedFirst} /> : null}
-              <FieldGroup>
-                {entry ? (
-                  <Field
-                    label={pmCopy.asset}
-                    value={asset?.name ?? entry.asset.name}
-                    editable={false}
-                  />
-                ) : (
-                  <ChoiceField
-                    ref={problem.choice("asset_id")}
-                    label={pmCopy.asset}
-                    value={asset?.name ?? pmCopy.chooseAsset}
-                    error={errorFor("asset_id")}
-                    onPress={() => setPicking("asset")}
-                  />
-                )}
-                <Field
-                  ref={problem.input("title")}
-                  label={pmCopy.titleLabel}
-                  value={draft.title}
-                  onChangeText={(text) => set("title", text)}
-                  onEndEditing={touch("title")}
-                  error={errorFor("title")}
-                  autoCapitalize="sentences"
-                />
-              </FieldGroup>
-              {hum.entry}
-              <PmTriggerSetup
-                draft={draft}
-                block={block}
-                problem={problem}
-                failed={data.meters.failed}
-                addMeter={
-                  data.online && asset
-                    ? data.meters.add({
-                        id: asset.id,
-                        name: asset.name,
-                        code: asset.code,
-                      })
-                    : null
-                }
-                onPickAsset={() => setPicking("asset")}
-                onPickTrigger={(next) =>
-                  setDraft((was) => pickTrigger(was, next))
-                }
-                onPickMeter={(id) =>
-                  setDraft((was) => pickMeter(was, meters ?? [], id))
-                }
-                onChange={(field, text) => set(field, text)}
-                onTouch={(field) => touch(field)()}
-                onRetry={data.meters.retry}
-                onMeterAdded={() =>
-                  setAwaited({
-                    asset_id: draft.asset_id,
-                    meter_id: draft.meter_id,
-                    before: meters ?? [],
-                  })
-                }
-              >
-                <FieldGroup>
-                  <Field
-                    ref={problem.input("interval_days")}
-                    label={pmCopy.interval}
-                    spoken={pmCopy.intervalLabel}
-                    value={draft.interval_days}
-                    onChangeText={(text) => set("interval_days", text)}
-                    onEndEditing={touch("interval_days")}
-                    error={errorFor("interval_days")}
-                    help={pmCopy.intervalHelp}
-                    keyboardType="number-pad"
-                  />
-                </FieldGroup>
-                <FieldGroup>
-                  <DateField
-                    ref={problem.choice("start_on")}
-                    label={pmCopy.startDate}
-                    value={draft.start_on}
-                    empty={pmCopy.startDate}
-                    today={data.today}
-                    error={errorFor("start_on")}
-                    help={pmCopy.startHelp}
-                    onChange={(day) => set("start_on", day)}
-                  />
-                </FieldGroup>
-                {modeField}
-                <FieldGroup>
-                  <Field
-                    ref={problem.input("lead_days")}
-                    label={pmCopy.leadDays}
-                    value={draft.lead_days}
-                    onChangeText={(text) => set("lead_days", text)}
-                    onEndEditing={touch("lead_days")}
-                    error={errorFor("lead_days")}
-                    help={
-                      check.leadMax === null
-                        ? pmCopy.leadHelpNoMax
-                        : pmCopy.leadHelp(check.leadMax)
-                    }
-                    keyboardType="number-pad"
-                  />
-                </FieldGroup>
-              </PmTriggerSetup>
-              {trigger === "meter" ? modeField : null}
-              <FieldGroup>
-                <Field
-                  label={pmCopy.workType}
-                  value={pmCopy.preventive}
-                  editable={false}
-                />
-                <ChoiceField
-                  label={pmCopy.subType}
-                  value={subType?.name ?? pmCopy.none}
-                  onPress={() => setPicking("sub_type")}
-                />
-                <Field
-                  ref={problem.input("estimated_hours")}
-                  label={pmCopy.hoursShort}
-                  spoken={pmCopy.estimatedHours}
-                  value={draft.estimated_hours}
-                  onChangeText={(text) => set("estimated_hours", text)}
-                  onEndEditing={touch("estimated_hours")}
-                  error={errorFor("estimated_hours")}
-                  help={pmCopy.hoursHelp}
-                  keyboardType="decimal-pad"
-                />
-              </FieldGroup>
-              <FieldGroup>
-                <ChoiceField
-                  label={pmCopy.defaultCrew}
-                  value={crew?.name ?? pmCopy.none}
-                  onPress={() => setPicking("crew")}
-                />
-                <ChoiceField
-                  label={pmCopy.urgency}
-                  value={urgencyLabels[draft.urgency]}
-                  onPress={() => setPicking("urgency")}
-                />
-              </FieldGroup>
-              {data.may.editTolerance ? (
-                <>
-                  <SegmentedField
-                    label={pmCopy.tolerance}
-                    value={draft.tolerance}
-                    onChange={(value) => set("tolerance", value)}
-                    choices={[
-                      {
-                        value: "site",
-                        label:
-                          data.facts.siteShare === null
-                            ? pmCopy.toleranceSiteUnknown
-                            : pmCopy.toleranceSite(
-                                String(pmPercent(data.facts.siteShare)),
-                              ),
-                      },
-                      { value: "pm", label: pmCopy.toleranceOwn },
-                    ]}
-                  />
-                  {draft.tolerance === "pm" ? (
-                    <FieldGroup>
-                      <Field
-                        ref={problem.input("tolerance_share")}
-                        label={pmCopy.tolerancePercent}
-                        value={draft.tolerance_percent}
-                        onChangeText={(text) => set("tolerance_percent", text)}
-                        onEndEditing={touch("tolerance_share")}
-                        error={errorFor("tolerance_share")}
-                        help={
-                          toleranceHelp(trigger, true) ?? pmCopy.toleranceHelp
-                        }
-                        keyboardType="decimal-pad"
-                      />
-                    </FieldGroup>
+              </PinnedActionBar>
+            }
+          >
+            {(clearance) => (
+              <BusyForm value={busy}>
+                <ScrollView
+                  ref={problem.scroll}
+                  keyboardDismissMode={ios ? "interactive" : "on-drag"}
+                  keyboardShouldPersistTaps="handled"
+                  contentContainerStyle={[
+                    styles.body,
+                    {
+                      paddingHorizontal: spacing.lg,
+                      paddingBottom:
+                        (clearance ?? bottomInset) + spacing["2xl"],
+                    },
+                  ]}
+                >
+                  {save.offline ? (
+                    <Note
+                      tone="neutral"
+                      icon="no-connection"
+                      title={pmCopy.connectToSave}
+                      body={pmCopy.editsStay}
+                    />
                   ) : null}
-                </>
-              ) : (
-                <FieldGroup>
-                  <Field
-                    label={pmCopy.tolerance}
-                    value={toleranceText(tolerance, hasInterval)}
-                    help={
-                      toleranceHelp(trigger, false) ??
-                      toleranceSource(tolerance)
-                    }
-                    editable={false}
-                  />
-                </FieldGroup>
-              )}
-              <Section title={pmCopy.contents}>
-                <InfoRow
-                  label={pmCopy.checklist}
-                  detail={pmChecklistLine(draft.checklist)}
-                  onPress={() => setSetup("checklist")}
-                />
-                <InfoRow
-                  label={pmCopy.instructions}
-                  detail={
-                    !pmId
-                      ? pmCopy.saveFirstTitle
-                      : cachedDetail
-                        ? pmInstructionsLine(cachedDetail.value.instructions)
-                        : undefined
-                  }
-                  onPress={() => setSetup("instructions")}
-                />
-                <InfoRow
-                  label={pmCopy.parts}
-                  detail={pmPartsLine(draft.parts)}
-                  onPress={() => setSetup("parts")}
-                />
-              </Section>
-              {trigger === "time" ? (
-                <>
-                  <Section title={pmCopy.preview}>
-                    {rows.map((row) => (
-                      <InfoRow
-                        key={row.label}
-                        label={row.label}
-                        value={row.value}
-                        plain
-                      />
-                    ))}
-                  </Section>
-                  {preview.kind === "none" ? (
-                    <Footnote>{pmCopy.previewNone}</Footnote>
-                  ) : preview.kind === "failed" ? (
+                  {failure?.kind === "changed" ? (
+                    <Note
+                      tone="amber"
+                      icon="alert"
+                      title={pmCopy.changedTitle}
+                      body={pmCopy.changedBody}
+                    />
+                  ) : failure && failure.kind !== "contents" ? (
                     <Note
                       tone="redline"
                       icon="alert"
-                      body={pmCopy.previewFailed}
+                      body={saveFailureText(failure)}
                     />
                   ) : null}
-                </>
-              ) : preview.kind !== "ready" ? (
-                <PmMeterPreview
-                  preview={preview}
-                  unit={block.kind === "ready" ? block.unit : null}
-                />
-              ) : null}
-            </ScrollView>
-          </BusyForm>
+                  {carried ? (
+                    <Note
+                      tone="redline"
+                      icon="alert"
+                      body={
+                        carried.field === "checklist"
+                          ? pmCopy.checklistProblem
+                          : pmCopy.partsProblem
+                      }
+                    />
+                  ) : null}
+                  {attempted && gate.kind === "fix" ? (
+                    <Note
+                      tone="redline"
+                      icon="alert"
+                      title={gate.title}
+                      body={gate.body}
+                    />
+                  ) : null}
+                  {savedFirst ? <CurrentPm pm={savedFirst} /> : null}
+                  <FieldGroup>
+                    {entry ? (
+                      <Field
+                        label={pmCopy.asset}
+                        value={asset?.name ?? entry.asset.name}
+                        editable={false}
+                      />
+                    ) : (
+                      <ChoiceField
+                        ref={problem.choice("asset_id")}
+                        label={pmCopy.asset}
+                        value={asset?.name ?? pmCopy.chooseAsset}
+                        error={errorFor("asset_id")}
+                        onPress={() => setPicking("asset")}
+                      />
+                    )}
+                    <Field
+                      ref={problem.input("title")}
+                      label={pmCopy.titleLabel}
+                      value={draft.title}
+                      onChangeText={(text) => set("title", text)}
+                      onEndEditing={touch("title")}
+                      error={errorFor("title")}
+                      autoCapitalize="sentences"
+                    />
+                  </FieldGroup>
+                  {hum.entry}
+                  <PmTriggerSetup
+                    draft={draft}
+                    block={block}
+                    problem={problem}
+                    failed={data.meters.failed}
+                    addMeter={
+                      data.online && asset
+                        ? data.meters.add({
+                            id: asset.id,
+                            name: asset.name,
+                            code: asset.code,
+                          })
+                        : null
+                    }
+                    onPickAsset={() => setPicking("asset")}
+                    onPickTrigger={(next) =>
+                      setDraft((was) => pickTrigger(was, next))
+                    }
+                    onPickMeter={(id) =>
+                      setDraft((was) => pickMeter(was, meters ?? [], id))
+                    }
+                    onChange={(field, text) => set(field, text)}
+                    onTouch={(field) => touch(field)()}
+                    onRetry={data.meters.retry}
+                    onMeterAdded={() =>
+                      setAwaited({
+                        asset_id: draft.asset_id,
+                        meter_id: draft.meter_id,
+                        before: meters ?? [],
+                      })
+                    }
+                  >
+                    <FieldGroup>
+                      <Field
+                        ref={problem.input("interval_days")}
+                        label={pmCopy.interval}
+                        spoken={pmCopy.intervalLabel}
+                        value={draft.interval_days}
+                        onChangeText={(text) => set("interval_days", text)}
+                        onEndEditing={touch("interval_days")}
+                        error={errorFor("interval_days")}
+                        help={pmCopy.intervalHelp}
+                        keyboardType="number-pad"
+                      />
+                    </FieldGroup>
+                    <FieldGroup>
+                      <DateField
+                        ref={problem.choice("start_on")}
+                        label={pmCopy.startDate}
+                        value={draft.start_on}
+                        empty={pmCopy.startDate}
+                        today={data.today}
+                        error={errorFor("start_on")}
+                        help={pmCopy.startHelp}
+                        onChange={(day) => set("start_on", day)}
+                      />
+                    </FieldGroup>
+                    {modeField}
+                    <FieldGroup>
+                      <Field
+                        ref={problem.input("lead_days")}
+                        label={pmCopy.leadDays}
+                        value={draft.lead_days}
+                        onChangeText={(text) => set("lead_days", text)}
+                        onEndEditing={touch("lead_days")}
+                        error={errorFor("lead_days")}
+                        help={
+                          check.leadMax === null
+                            ? pmCopy.leadHelpNoMax
+                            : pmCopy.leadHelp(check.leadMax)
+                        }
+                        keyboardType="number-pad"
+                      />
+                    </FieldGroup>
+                  </PmTriggerSetup>
+                  {trigger === "meter" ? modeField : null}
+                  <FieldGroup>
+                    <Field
+                      label={pmCopy.workType}
+                      value={pmCopy.preventive}
+                      editable={false}
+                    />
+                    <ChoiceField
+                      label={pmCopy.subType}
+                      value={subType?.name ?? pmCopy.none}
+                      onPress={() => setPicking("sub_type")}
+                    />
+                    <Field
+                      ref={problem.input("estimated_hours")}
+                      label={pmCopy.hoursShort}
+                      spoken={pmCopy.estimatedHours}
+                      value={draft.estimated_hours}
+                      onChangeText={(text) => set("estimated_hours", text)}
+                      onEndEditing={touch("estimated_hours")}
+                      error={errorFor("estimated_hours")}
+                      help={pmCopy.hoursHelp}
+                      keyboardType="decimal-pad"
+                    />
+                  </FieldGroup>
+                  <FieldGroup>
+                    <ChoiceField
+                      label={pmCopy.defaultCrew}
+                      value={crew?.name ?? pmCopy.none}
+                      onPress={() => setPicking("crew")}
+                    />
+                    <ChoiceField
+                      label={pmCopy.urgency}
+                      value={urgencyLabels[draft.urgency]}
+                      onPress={() => setPicking("urgency")}
+                    />
+                  </FieldGroup>
+                  {data.may.editTolerance ? (
+                    <>
+                      <SegmentedField
+                        label={pmCopy.tolerance}
+                        value={draft.tolerance}
+                        onChange={(value) => set("tolerance", value)}
+                        choices={[
+                          {
+                            value: "site",
+                            label:
+                              data.facts.siteShare === null
+                                ? pmCopy.toleranceSiteUnknown
+                                : pmCopy.toleranceSite(
+                                    String(pmPercent(data.facts.siteShare)),
+                                  ),
+                          },
+                          { value: "pm", label: pmCopy.toleranceOwn },
+                        ]}
+                      />
+                      {draft.tolerance === "pm" ? (
+                        <FieldGroup>
+                          <Field
+                            ref={problem.input("tolerance_share")}
+                            label={pmCopy.tolerancePercent}
+                            value={draft.tolerance_percent}
+                            onChangeText={(text) =>
+                              set("tolerance_percent", text)
+                            }
+                            onEndEditing={touch("tolerance_share")}
+                            error={errorFor("tolerance_share")}
+                            help={
+                              toleranceHelp(trigger, true) ??
+                              pmCopy.toleranceHelp
+                            }
+                            keyboardType="decimal-pad"
+                          />
+                        </FieldGroup>
+                      ) : null}
+                    </>
+                  ) : (
+                    <FieldGroup>
+                      <Field
+                        label={pmCopy.tolerance}
+                        value={toleranceText(tolerance, hasInterval)}
+                        help={
+                          toleranceHelp(trigger, false) ??
+                          toleranceSource(tolerance)
+                        }
+                        editable={false}
+                      />
+                    </FieldGroup>
+                  )}
+                  <Section title={pmCopy.contents}>
+                    <InfoRow
+                      label={pmCopy.checklist}
+                      detail={pmChecklistLine(draft.checklist)}
+                      onPress={() => setSetup("checklist")}
+                    />
+                    <InfoRow
+                      label={pmCopy.instructions}
+                      detail={
+                        !pmId
+                          ? pmCopy.saveFirstTitle
+                          : cachedDetail
+                            ? pmInstructionsLine(
+                                cachedDetail.value.instructions,
+                              )
+                            : undefined
+                      }
+                      onPress={() => setSetup("instructions")}
+                    />
+                    <InfoRow
+                      label={pmCopy.parts}
+                      detail={pmPartsLine(draft.parts)}
+                      onPress={() => setSetup("parts")}
+                    />
+                  </Section>
+                  {trigger === "time" ? (
+                    <>
+                      <Section title={pmCopy.preview}>
+                        {rows.map((row) => (
+                          <InfoRow
+                            key={row.label}
+                            label={row.label}
+                            value={row.value}
+                            plain
+                          />
+                        ))}
+                      </Section>
+                      {preview.kind === "none" ? (
+                        <Footnote>{pmCopy.previewNone}</Footnote>
+                      ) : preview.kind === "failed" ? (
+                        <Note
+                          tone="redline"
+                          icon="alert"
+                          body={pmCopy.previewFailed}
+                        />
+                      ) : null}
+                    </>
+                  ) : preview.kind !== "ready" ? (
+                    <PmMeterPreview
+                      preview={preview}
+                      unit={block.kind === "ready" ? block.unit : null}
+                    />
+                  ) : null}
+                </ScrollView>
+              </BusyForm>
+            )}
+          </PinnedBarScope>
         </KeyboardAvoidingView>
       </Layer>
       {setup === "checklist" ? (
@@ -714,18 +728,18 @@ function CurrentPm({ pm }: { pm: PmRow }) {
         plain
       />
       {pmHasTime(pm) ? (
-        <>
-          <InfoRow
-            label={pmCopy.startDate}
-            value={dayWithYear(pm.start_on)}
-            plain
-          />
-          <InfoRow
-            label={pmCopy.leadDays}
-            value={pmCopy.days(pm.lead_days)}
-            plain
-          />
-        </>
+        <InfoRow
+          label={pmCopy.startDate}
+          value={dayWithYear(pm.start_on)}
+          plain
+        />
+      ) : null}
+      {pmHasTime(pm) ? (
+        <InfoRow
+          label={pmCopy.leadDays}
+          value={pmCopy.days(pm.lead_days)}
+          plain
+        />
       ) : null}
       <InfoRow
         label={pmCopy.nextDue}

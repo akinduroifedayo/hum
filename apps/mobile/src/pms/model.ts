@@ -212,6 +212,25 @@ export function nextText(next: PmNext): string {
   }
 }
 
+/**
+ * A list row's words on the next cycle, or null for a PM whose state or pause
+ * line already says it is off.
+ */
+export function rowNextText(
+  view: Pick<PmView<PmRow>, "state" | "next" | "pausedBy">,
+): string | null {
+  const { next } = view;
+  const said = view.state === "switched_off" || view.pausedBy !== null;
+  if (next.kind === "switched_off" && !next.imported && said) return null;
+  return nextText(next);
+}
+
+/** Its last cycle went by because it is off, which its row already says. */
+export const missedWhileOff = (
+  next: PmNext,
+  last: { outcome: PmOutcome["outcome"] } | null | undefined,
+): boolean => next.kind === "switched_off" && last?.outcome === "switched_off";
+
 export interface PmPill {
   label: string;
   tone: Tone;
