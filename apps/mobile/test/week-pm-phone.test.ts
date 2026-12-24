@@ -274,7 +274,7 @@ describe("rows, groups and readings (#533)", () => {
     assert.equal(weekPmFormat.reading(3250, "hr"), "3,250 hr");
     assert.equal(
       weekPmFormat.readingRange(14450, 14550, "hr"),
-      "14,450–14,550 hr",
+      "14,450–14,550\u00a0hr",
     );
     assert.equal(weekPmFormat.readingRange(1, 2, null), "1–2");
   });

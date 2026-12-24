@@ -19,7 +19,7 @@ import {
   weekPmsFromSaved,
 } from "@hum/session";
 import type { Answer } from "../auth/api.ts";
-import { numberText, readingText } from "../meters/copy.ts";
+import { numberText, readingRangeText, readingText } from "../meters/copy.ts";
 import type { IconName } from "../shell/icons.tsx";
 import type { SavedWeekPms } from "./week-pms-saved.ts";
 
@@ -33,15 +33,7 @@ import type { SavedWeekPms } from "./week-pms-saved.ts";
 export const weekPmFormat: WeekPmFormat = {
   reading: (value, unit) =>
     unit === null ? numberText(value) : readingText(value, unit),
-  readingRange: (from, through, unit) => {
-    const range = t("mobile.pms.meter.readingRange", {
-      from: numberText(from),
-      to: numberText(through),
-    });
-    return unit === null
-      ? range
-      : t("mobile.meters.numberUnit", { value: range, unit });
-  },
+  readingRange: readingRangeText,
 };
 
 /** `9 PMs due · 1 with no forecast` under the week label; nothing before the week's answer. */

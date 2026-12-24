@@ -22,7 +22,8 @@ const shownFirst =
  * under its name, so `Next due` no longer repeats it. A meter PM's points each
  * say `Next due` themselves instead of sharing a heading. A route's code
  * stands in the top bar, as a work order's does. The open work order and a
- * route's next day stand above their own lines, so they are said first.
+ * route's next day stand above their own lines, so they are said first. A
+ * route's last outcome says its day, which only the eye had before.
  */
 function moved(lines: readonly string[]): string[] {
   let points = false;
@@ -37,6 +38,7 @@ function moved(lines: readonly string[]): string[] {
     return [
       line
         .replace(/^(Next due, .*), (On|Paused|Ended)$/, "$1")
+        .replace(/^(\[?Last outcome, .+), (\d+ late\]?)$/, "$1, Mon 7 Dec, $2")
         .replace(shownFirst, "$1$2, $4$3$5"),
     ];
   });

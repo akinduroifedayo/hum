@@ -28,6 +28,7 @@ import {
   list,
   mine,
   myRequests,
+  orders,
   own,
   ownList,
   phone,
@@ -36,6 +37,7 @@ import {
   sheet,
   shows,
   suggested,
+  suggestion,
   tooMany,
 } from "./phone-requests-1358-samples.ts";
 import type { Drawn } from "./render-bar.ts";
@@ -556,6 +558,107 @@ describe("a request, for whoever decides", () => {
   });
 });
 
+describe("what a decision on a request sends", () => {
+  const sent = (
+    steps: ((drawn: Drawn) => void)[],
+    over: Parameters<typeof suggested>[0] = {},
+  ) => {
+    const calls: [string, Record<string, unknown>][] = [];
+    let done = 0;
+    record(
+      at,
+      {},
+      {
+        requests: suggested({
+          decide: (id, decision) => calls.push([id, { ...decision }]),
+          ...over,
+        }),
+        steps,
+        onDone: () => done++,
+      },
+    );
+    assert.equal(done, calls.length, "it leaves the request once it is sent");
+    return calls;
+  };
+  const asked = request(1).id;
+  const hums = suggestion(1).id;
+  const step = (label: string) => (on: Drawn) => tap(on, label);
+  const approve = "Approve into work order";
+  const merge = "Merge into a work order";
+  const reject = "Reject";
+  const create = "Approve and create work order";
+
+  it("approves with a title, and with nothing while the title is empty", () => {
+    const title = (text: string) => (on: Drawn) => typeIn(on, "Title", text);
+    assert.deepEqual(sent([step(approve), title(" "), step(create)]), []);
+    const [[id, decision] = []] = sent([
+      step(approve),
+      title("Check the drive end"),
+      step(create),
+    ]);
+    assert.equal(id, asked);
+    assert.match(String(decision?.work_order_id), /^[0-9a-f-]{36}$/);
+    assert.deepEqual(
+      { ...decision, work_order_id: "new" },
+      {
+        kind: "approve",
+        work_order_id: "new",
+        title: "Check the drive end",
+        work_type: "corrective",
+        urgency: "high",
+        suggestion_id: hums,
+      },
+    );
+  });
+
+  it("merges the request alone, and the other one along only when it is ticked", () => {
+    const tick = (on: Drawn) => {
+      const box = on.parts.find((p) => p.props.role === "checkbox");
+      assert.ok(box);
+      tap(on, String(box.props.label));
+    };
+    const alone = {
+      kind: "merge",
+      work_order_id: orders[0]?.id,
+      suggestion_id: hums,
+    };
+    assert.deepEqual(sent([step(merge), step("Merge into WO-1042")]), [
+      [asked, alone],
+    ]);
+    const both = (on: Drawn) => {
+      const main = filled(on, "light").map((p) => String(p.props.label));
+      assert.equal(main.length, 1);
+      tap(on, main[0] as string);
+    };
+    assert.deepEqual(sent([step(merge), tick, both]), [
+      [asked, { ...alone, related_request_id: request(2).id }],
+    ]);
+    assert.deepEqual(sent([step(merge), tick, tick, both]), [[asked, alone]]);
+  });
+
+  it("rejects with the reason, and with nothing while there is none", () => {
+    assert.deepEqual(sent([step(reject), step("Reject request")]), []);
+    assert.deepEqual(
+      sent([step(reject), step("Already fixed"), step("Reject request")]),
+      [
+        [
+          asked,
+          { kind: "reject", reason: "Already fixed", suggestion_id: hums },
+        ],
+      ],
+    );
+  });
+
+  it("names no suggestion where Hum made none", () => {
+    assert.deepEqual(
+      sent([step(reject), step("Already fixed"), step("Reject request")], {
+        suggestions: {},
+      }),
+      [[asked, { kind: "reject", reason: "Already fixed" }]],
+    );
+  });
+});
+
 describe("a request in the shell", () => {
   const shell = readFileSync(
     new URL("../src/shell/PhoneShell.tsx", import.meta.url),
@@ -581,6 +684,44 @@ describe("a request in the shell", () => {
       /<InboxBar[\s\S]*?<KeyboardRoom key=\{inboxId\}>\{inboxTab\}<\/KeyboardRoom>/,
     );
     assert.doesNotMatch(page, /<ScrollView/);
+  });
+
+  it("tells the shell how high its bar is, so messages stand above it", () => {
+    const heights: number[] = [];
+    const page = record(
+      at,
+      {},
+      {
+        requests: suggested(),
+        extra: {
+          PinnedBarScope: (p: {
+            onBarHeight?: (height: number) => void;
+            children: (clearance: number | null) => unknown;
+          }) => {
+            p.onBarHeight?.(172);
+            return p.children(null);
+          },
+          useContext: (context: string) =>
+            context === "bar"
+              ? (height: number) => heights.push(height)
+              : () => {},
+        },
+      },
+    );
+    assert.ok(texts(page).length > 0);
+    assert.deepEqual([...new Set(heights)], [172]);
+    assert.match(
+      shell,
+      /<BarInPlaceOfTabs\.Provider value=\{setRequestBar\}>\s*<KeyboardRoom key=\{inboxId\}>\{inboxTab\}/,
+    );
+    assert.match(
+      shell,
+      /const noticesBottom = inboxRequest\s*\? \(requestBar \|\| bottomInset\) \+/,
+    );
+    assert.match(
+      shell,
+      /styles\.messages,\s*\{ bottom: rootHidden \? [^:]+ : noticesBottom \}/,
+    );
   });
 });
 

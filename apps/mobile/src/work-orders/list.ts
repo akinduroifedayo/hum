@@ -463,6 +463,19 @@ export function workRowOf(
   };
 }
 
+/** What the third line says of the plan, in words, for a row that speaks its own label. */
+export function planningWords(
+  order: Pick<WorkOrderNode, "id"> & Parameters<typeof planMeta>[0],
+  site: Pick<ListSite, "schedule" | "week">,
+): string[] {
+  const words: string[] = [];
+  if (planMeta(order, site.schedule, false)?.needsDayAndShift)
+    words.push(NEEDS_DAY_AND_SHIFT);
+  if (site.week?.breakIn?.has(order.id))
+    words.push(t("mobile.work-orders.WorkOrdersScreen.WorkOrdersList.label.3"));
+  return words;
+}
+
 /** The list's row on Home: a time for the finish day, and why it is held. */
 export function homeRowOf(
   order: WorkOrderNode,

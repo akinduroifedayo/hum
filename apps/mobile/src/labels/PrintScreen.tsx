@@ -13,8 +13,15 @@ import {
   type Units,
 } from "@hum/session";
 import { nativeMonoFallback, spacing } from "@hum/tokens";
-import { useMemo, useState } from "react";
-import { Modal, ScrollView, StyleSheet, Switch, View } from "react-native";
+import { type ComponentRef, useMemo, useRef, useState } from "react";
+import {
+  Modal,
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  Switch,
+  View,
+} from "react-native";
 import {
   PrimaryButton,
   SearchField,
@@ -25,6 +32,7 @@ import { switchLook } from "../primitives";
 import { useBack } from "../shell/back-handler.ts";
 import { filterOptions } from "../shell/filter-options.ts";
 import { Screen, useBottomInset } from "../shell/frame";
+import { KeyboardRoom } from "../shell/keyboard-room";
 import { screenMargin, touchTarget } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
@@ -66,6 +74,26 @@ export function PrintScreen({
   const [busy, setBusy] = useState<PhoneHandoff | null>(null);
   const [failed, setFailed] = useState<PhoneHandoff | null>(null);
   useBack(onClose, busy === null);
+  const body = useRef<ScrollViewInstance>(null);
+  const bodyHeight = useRef(0);
+  const search = useRef<ComponentRef<typeof View>>(null);
+  const searching = useRef(false);
+  /**
+   * The keyboard and the bar over it leave the body a strip, and the matches
+   * are under the search box: so the box goes to the strip's top.
+   */
+  const bodyResized = (height: number) => {
+    const shrank = height < bodyHeight.current;
+    bodyHeight.current = height;
+    const content = body.current?.getInnerViewRef();
+    if (!shrank || !searching.current || !content) return;
+    search.current?.measureLayout(content, (_x, y) =>
+      body.current?.scrollTo({
+        y: y - spacing.sm,
+        animated: !reduceMotion,
+      }),
+    );
+  };
 
   const chosen = useMemo(
     () =>
@@ -140,202 +168,215 @@ export function PrintScreen({
             <BarButton label={words.back} icon="close" onPress={onClose} />
           }
         />
-        <PinnedBarScope
-          bar={
-            <PinnedActionBar>
-              <TextButton
-                label={words.share}
-                align="stretch"
-                disabled={!mayPrint}
-                onPress={() => void run("share")}
-              />
-              <PrimaryButton
-                label={words.print(labels)}
-                loadingLabel={words.preparing}
-                loading={busy === "print"}
-                disabled={!mayPrint}
-                onPress={() => run("print")}
-              />
-            </PinnedActionBar>
-          }
-        >
-          {(clearance) => (
-            <ScrollView
-              contentContainerStyle={[
-                styles.body,
-                clearance === null ? null : { paddingBottom: clearance },
-              ]}
-            >
-              <SegmentedField<LabelSize>
-                label={words.labelSize}
-                choices={labelSizes.map((size) => ({
-                  value: size,
-                  label: words.sizes[size],
-                }))}
-                value={options.size}
-                onChange={(size) => setOptions((old) => ({ ...old, size }))}
-              />
-              {options.size === "sheet" ? (
-                <>
-                  <SegmentedField<LabelStock>
-                    label={words.paperStock}
-                    choices={labelStocks.map((stock) => ({
-                      value: stock,
-                      label: words.stock[stock],
-                    }))}
-                    value={options.stock}
-                    onChange={(stock) =>
-                      setOptions((old) => ({ ...old, stock }))
-                    }
-                  />
-                  <Panel>
-                    <PanelRow>
-                      <HumText
-                        type="body-large"
-                        text={type.fact}
-                        color={colors.textPrimary}
-                        style={styles.fill}
-                        accessible={false}
-                        accessibilityElementsHidden
-                        importantForAccessibility="no-hide-descendants"
-                      >
-                        {words.cutGuides}
-                      </HumText>
-                      <Switch
-                        accessibilityLabel={spokenText(words.cutGuides)}
-                        value={options.cut_guides}
-                        onValueChange={(cut_guides) =>
-                          setOptions((old) => ({ ...old, cut_guides }))
-                        }
-                        {...switchLook(colors)}
-                      />
-                    </PanelRow>
-                  </Panel>
-                </>
-              ) : null}
-              <View style={styles.preview}>
-                {first ? (
-                  <View
-                    style={[styles.paper, { borderColor: colors.hairline }]}
-                  >
-                    <PhoneLabel
-                      record={first}
-                      server={server}
-                      size={options.size}
-                      stock={options.stock}
-                      width={options.size === "standard" ? 160 : 260}
-                      monoFamily={nativeMonoFallback[platform]}
+        <KeyboardRoom>
+          <PinnedBarScope
+            bar={
+              <PinnedActionBar>
+                <TextButton
+                  label={words.share}
+                  align="stretch"
+                  disabled={!mayPrint}
+                  onPress={() => void run("share")}
+                />
+                <PrimaryButton
+                  label={words.print(labels)}
+                  loadingLabel={words.preparing}
+                  loading={busy === "print"}
+                  disabled={!mayPrint}
+                  onPress={() => run("print")}
+                />
+              </PinnedActionBar>
+            }
+          >
+            {(clearance) => (
+              <ScrollView
+                ref={body}
+                keyboardShouldPersistTaps="handled"
+                onLayout={(e) => bodyResized(e.nativeEvent.layout.height)}
+                contentContainerStyle={[
+                  styles.body,
+                  clearance === null ? null : { paddingBottom: clearance },
+                ]}
+              >
+                <SegmentedField<LabelSize>
+                  label={words.labelSize}
+                  choices={labelSizes.map((size) => ({
+                    value: size,
+                    label: words.sizes[size],
+                  }))}
+                  value={options.size}
+                  onChange={(size) => setOptions((old) => ({ ...old, size }))}
+                />
+                {options.size === "sheet" ? (
+                  <>
+                    <SegmentedField<LabelStock>
+                      label={words.paperStock}
+                      choices={labelStocks.map((stock) => ({
+                        value: stock,
+                        label: words.stock[stock],
+                      }))}
+                      value={options.stock}
+                      onChange={(stock) =>
+                        setOptions((old) => ({ ...old, stock }))
+                      }
                     />
-                  </View>
-                ) : (
+                    <Panel>
+                      <PanelRow>
+                        <HumText
+                          type="body-large"
+                          text={type.fact}
+                          color={colors.textPrimary}
+                          style={styles.fill}
+                          accessible={false}
+                          accessibilityElementsHidden
+                          importantForAccessibility="no-hide-descendants"
+                        >
+                          {words.cutGuides}
+                        </HumText>
+                        <Switch
+                          accessibilityLabel={spokenText(words.cutGuides)}
+                          value={options.cut_guides}
+                          onValueChange={(cut_guides) =>
+                            setOptions((old) => ({ ...old, cut_guides }))
+                          }
+                          {...switchLook(colors)}
+                        />
+                      </PanelRow>
+                    </Panel>
+                  </>
+                ) : null}
+                <View style={styles.preview}>
+                  {first ? (
+                    <View
+                      style={[styles.paper, { borderColor: colors.hairline }]}
+                    >
+                      <PhoneLabel
+                        record={first}
+                        server={server}
+                        size={options.size}
+                        stock={options.stock}
+                        width={options.size === "standard" ? 160 : 260}
+                        monoFamily={nativeMonoFallback[platform]}
+                      />
+                    </View>
+                  ) : (
+                    <HumText
+                      type="body"
+                      text={type.fact}
+                      color={colors.textSecondary}
+                    >
+                      {words.nothingChosen}
+                    </HumText>
+                  )}
+                </View>
+                {queued ? (
                   <HumText
-                    type="body"
-                    text={type.fact}
+                    type="meta"
+                    text={type.rowMeta}
                     color={colors.textSecondary}
                   >
-                    {words.nothingChosen}
+                    {words.queuedNote(queued.name)}
                   </HumText>
-                )}
-              </View>
-              {queued ? (
-                <HumText
-                  type="meta"
-                  text={type.rowMeta}
-                  color={colors.textSecondary}
-                >
-                  {words.queuedNote(queued.name)}
-                </HumText>
-              ) : null}
-              <TextButton
-                label={finding === null ? words.addMore : words.doneChoosing}
-                onPress={() => setFinding(finding === null ? "" : null)}
-              />
-              {finding !== null ? (
-                <SearchField
-                  label={words.findLabel}
-                  value={finding}
-                  onChangeText={setFinding}
+                ) : null}
+                <TextButton
+                  label={finding === null ? words.addMore : words.doneChoosing}
+                  onPress={() => setFinding(finding === null ? "" : null)}
                 />
-              ) : null}
-              {finding !== null ? (
-                <HumText
-                  type="meta"
-                  text={type.rowMeta}
-                  color={colors.textSecondary}
-                  accessibilityLiveRegion="polite"
-                >
-                  {matches.length
-                    ? t("mobile.review.labels", {
-                        shown: shown.length,
-                        total: matches.length,
-                      })
-                    : t("mobile.review.noLabels")}
-                </HumText>
-              ) : null}
-              {shown.length > 0 ? (
-                <Panel>
-                  {shown.map((r) => {
-                    const key = labelKey(r);
-                    const n = copies.get(key) ?? 0;
-                    return (
-                      <PanelRow key={key} style={styles.row}>
-                        <View style={styles.rowText}>
-                          <HumText
-                            type="body-large"
-                            text={type.rowTitle}
-                            color={colors.textPrimary}
-                            lines={{ normal: 2, large: "wrap" }}
+                {finding !== null ? (
+                  <View ref={search} collapsable={false}>
+                    <SearchField
+                      label={words.findLabel}
+                      value={finding}
+                      onChangeText={setFinding}
+                      onFocus={() => {
+                        searching.current = true;
+                      }}
+                      onBlur={() => {
+                        searching.current = false;
+                      }}
+                    />
+                  </View>
+                ) : null}
+                {finding !== null ? (
+                  <HumText
+                    type="meta"
+                    text={type.rowMeta}
+                    color={colors.textSecondary}
+                    accessibilityLiveRegion="polite"
+                  >
+                    {matches.length
+                      ? t("mobile.review.labels", {
+                          shown: shown.length,
+                          total: matches.length,
+                        })
+                      : t("mobile.review.noLabels")}
+                  </HumText>
+                ) : null}
+                {shown.length > 0 ? (
+                  <Panel>
+                    {shown.map((r) => {
+                      const key = labelKey(r);
+                      const n = copies.get(key) ?? 0;
+                      return (
+                        <PanelRow key={key} style={styles.row}>
+                          <View style={styles.rowText}>
+                            <HumText
+                              type="body-large"
+                              text={type.rowTitle}
+                              color={colors.textPrimary}
+                              lines={{ normal: 2, large: "wrap" }}
+                            >
+                              {r.name}
+                            </HumText>
+                            <HumText
+                              type="meta"
+                              text={type.rowMeta}
+                              color={
+                                r.code === null
+                                  ? colors.amberText
+                                  : colors.textSecondary
+                              }
+                              mono={r.code !== null}
+                            >
+                              {r.code ?? `${words.noCodeYet} · ${words.queued}`}
+                            </HumText>
+                          </View>
+                          <View
+                            style={styles.stepper}
+                            accessibilityLabel={spokenText(
+                              words.copiesOf(r.name),
+                            )}
                           >
-                            {r.name}
-                          </HumText>
-                          <HumText
-                            type="meta"
-                            text={type.rowMeta}
-                            color={
-                              r.code === null
-                                ? colors.amberText
-                                : colors.textSecondary
-                            }
-                            mono={r.code !== null}
-                          >
-                            {r.code ?? `${words.noCodeYet} · ${words.queued}`}
-                          </HumText>
-                        </View>
-                        <View
-                          style={styles.stepper}
-                          accessibilityLabel={spokenText(
-                            words.copiesOf(r.name),
-                          )}
-                        >
-                          {step(
-                            n <= 1 ? words.remove(r.name) : words.fewer,
-                            words.fewerMark,
-                            n > 0 ? () => setCount(key, n - 1) : undefined,
-                          )}
-                          <HumText
-                            type="body"
-                            text={type.fact}
-                            color={colors.textPrimary}
-                            tabular
-                          >
-                            {words.copies(n)}
-                          </HumText>
-                          {step(
-                            words.more,
-                            words.moreMark,
-                            n >= MAX_LABEL_COPIES
-                              ? undefined
-                              : () => setCount(key, n + 1),
-                          )}
-                        </View>
-                      </PanelRow>
-                    );
-                  })}
-                </Panel>
-              ) : null}
-            </ScrollView>
-          )}
-        </PinnedBarScope>
+                            {step(
+                              n <= 1 ? words.remove(r.name) : words.fewer,
+                              words.fewerMark,
+                              n > 0 ? () => setCount(key, n - 1) : undefined,
+                            )}
+                            <HumText
+                              type="body"
+                              text={type.fact}
+                              color={colors.textPrimary}
+                              tabular
+                            >
+                              {words.copies(n)}
+                            </HumText>
+                            {step(
+                              words.more,
+                              words.moreMark,
+                              n >= MAX_LABEL_COPIES
+                                ? undefined
+                                : () => setCount(key, n + 1),
+                            )}
+                          </View>
+                        </PanelRow>
+                      );
+                    })}
+                  </Panel>
+                ) : null}
+              </ScrollView>
+            )}
+          </PinnedBarScope>
+        </KeyboardRoom>
         {failed ? (
           <Snackbar
             text={words.failed}

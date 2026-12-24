@@ -174,7 +174,7 @@ test("model formats part technical document provenance, phone availability and o
 
   assert.equal(
     technicalDocumentDetail(partSummary, "part"),
-    "Part · Oil seal 6204 · PDF · v2 · 2 KB",
+    "Part · Oil seal 6204 · PDF · v2 · 2\u00a0KB",
   );
   assert.deepEqual(technicalRowAvailability({ kind: "on_phone" }, false), {
     text: "On this phone",

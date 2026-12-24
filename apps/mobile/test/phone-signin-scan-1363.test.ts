@@ -14,7 +14,14 @@ import { mayHandOff, printOrder } from "../src/labels/print.ts";
 import { header } from "../src/shell/copy.ts";
 import { filterOptions } from "../src/shell/filter-options.ts";
 import { pinnedBar } from "../src/shell/pinned-bar-surface.ts";
-import { type Look, type Part, stage, styleOf } from "./draw-part.ts";
+import {
+  type Look,
+  type Part,
+  platforms,
+  schemes,
+  stage,
+  styleOf,
+} from "./draw-part.ts";
 import {
   around,
   button,
@@ -37,7 +44,7 @@ import {
   typeName,
   words,
 } from "./phone-screen.ts";
-import { type Drawn, h } from "./render-bar.ts";
+import { type Drawn, h, standInHooks } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
 // Sign-in, the first run, choosing a site, scanning and labels of #1363,
@@ -186,6 +193,7 @@ const scanAt = (
     ...props
   }: Record<string, unknown> & { matches?: Marked[] } = {},
   look: Look = {},
+  extra: Record<string, unknown> = {},
 ) => {
   const show = at("labels/ScanScreen.tsx", "ScanScreen", look, {
     words: labelCopy,
@@ -200,6 +208,7 @@ const scanAt = (
     },
     impactAsync: async () => {},
     ImpactFeedbackStyle: { Light: "light" },
+    ...extra,
   });
   const all = {
     siteName: "North River Packaging",
@@ -244,14 +253,17 @@ const printAt = (
   initial: Marked[],
   look: Look = {},
   onPrint: (print?: unknown) => Promise<void> = never,
+  extra: Record<string, unknown> = {},
 ) => {
   const show = at("labels/PrintScreen.tsx", "PrintScreen", look, {
     words: labelCopy,
     mayHandOff,
     printOrder,
+    KeyboardRoom: slot(),
     PhoneLabel: function PhoneLabel(p: { width: number }) {
       return h("View", { style: { width: p.width, height: 90 } });
     },
+    ...extra,
   });
   const all = {
     records,
@@ -1230,9 +1242,100 @@ describe("the scanner", () => {
       inside(drawn);
     }
   });
+
+  it("keeps the phone's clock light over its dark bar, with the camera and without", () => {
+    function StatusBar() {
+      return h("View", {});
+    }
+    for (const camera of [{}, { granted: false, canAskAgain: false }])
+      for (const scheme of schemes) {
+        const drawn = scanAt(camera, { scheme }, { StatusBar }).show();
+        const bar = around(drawn, words(drawn, "Scan QR label"), filled);
+        assert.equal(styleOf(bar).backgroundColor, dark);
+        assert.equal(named(drawn, "StatusBar").props.style, "light");
+      }
+  });
 });
 
 describe("printing labels", () => {
+  it("brings the search box to the top when the keyboard takes the room under it", () => {
+    for (const platform of platforms) {
+      // The body is as tall as the keyboard leaves it, and its content's
+      // host is what React Native measures the box from.
+      let room = 600;
+      const went: { y: number; animated: boolean }[] = [];
+      const ScrollView = (
+        p: Record<string, unknown> & {
+          ref?: { current: unknown };
+          contentContainerStyle?: unknown;
+        },
+      ) => {
+        const content = standInHooks.useRef(null) as { current: unknown };
+        if (p.ref)
+          p.ref.current = {
+            getInnerViewRef: () => content.current,
+            scrollTo: (to: { y: number; animated: boolean }) => went.push(to),
+          };
+        return h("View", {
+          style: { height: room },
+          onLayout: p.onLayout,
+          testID: p.keyboardShouldPersistTaps,
+          children: h("View", {
+            testID: "content",
+            ref: content,
+            style: p.contentContainerStyle,
+            children: p.children,
+          }),
+        });
+      };
+      const at = printAt([pump, fan], [pump], { platform }, never, {
+        ScrollView,
+      });
+      const drawn = at.tap("Add more");
+      // A tap on a match counts while the keyboard is up.
+      assert.ok(drawn.parts.some((p) => p.props.testID === "handled"));
+      const box = () => named(at.show(), "TextInput");
+      const typing = (on: boolean) =>
+        (box().props[on ? "onFocus" : "onBlur"] as () => void)();
+
+      // Another reason to shrink, with no one in the box, leaves the body.
+      room = 500;
+      at.show();
+      room = 600;
+      at.show();
+      assert.equal(went.length, 0);
+
+      typing(true);
+      room = 220;
+      const shrunk = at.show();
+      const field = around(
+        shrunk,
+        named(shrunk, "TextInput"),
+        (p) => p.props.collapsable === false,
+      );
+      const content = around(
+        shrunk,
+        field,
+        (p) => p.props.testID === "content",
+      );
+      assert.equal(went.length, 1);
+      assert.equal(went[0]?.y, frame(field.node).y - frame(content.node).y - 8);
+      // The box is at the strip's top, and the first match is on the strip.
+      const first = frame(words(shrunk, "Main pump").node);
+      const up = went[0]?.y ?? 0;
+      const top = first.y - frame(content.node).y - up;
+      assert.ok(top + first.height <= room, `${top} of ${room}`);
+
+      // The keyboard going away moves nothing.
+      typing(false);
+      room = 600;
+      at.show();
+      room = 220;
+      at.show();
+      assert.equal(went.length, 1);
+    }
+  });
+
   it("chooses size, paper and cut guides with the shared choices", () => {
     for (const look of looks) {
       const colors = humTheme[look.scheme];

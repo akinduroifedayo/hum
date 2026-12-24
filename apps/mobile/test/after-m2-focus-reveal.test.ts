@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { spacing } from "@hum/tokens";
+import { focusedLine } from "../src/auth/look.ts";
 import type { Drawn } from "./render-bar.ts";
 import {
   fieldLabel,
@@ -14,7 +15,8 @@ import {
 // After-M2 design review, P6: on Android, Add a part took focus in Close-out
 // and the body brought only its text line on screen, flush with the pinned
 // action, so its row was cut. A focused field now shows whole above the
-// pinned action, spacing.lg clear, on Android as on iOS.
+// pinned action, spacing.lg clear of its line, on Android as on iOS.
+const clear = spacing.lg + focusedLine;
 
 const probe = (platform: Platform, above: number, fontScale = 1) => {
   const s = reportScene({
@@ -55,7 +57,7 @@ describe("a focused field shows whole above the pinned action (P6)", () => {
       const s = probe(platform, 560);
       s.focus("Add a part");
       s.keyboardUp();
-      close(clearOf(s, "Add a part").below, spacing.lg);
+      close(clearOf(s, "Add a part").below, clear);
     });
 
   it("when another field takes focus with the keyboard already up", () => {
@@ -63,10 +65,10 @@ describe("a focused field shows whole above the pinned action (P6)", () => {
     s.focus("Add a part");
     s.keyboardUp();
     s.focus("Note");
-    close(clearOf(s, "Note").below, spacing.lg);
+    close(clearOf(s, "Note").below, clear);
     s.scrollTo(600);
     s.focus("Add a part");
-    close(clearOf(s, "Add a part").above, spacing.lg);
+    close(clearOf(s, "Add a part").above, clear);
   });
 
   it("but stays where a person scrolled once the keyboard is down", () => {
@@ -84,12 +86,13 @@ describe("a focused field shows whole above the pinned action (P6)", () => {
     assert.equal(at("scroll"), at("content"));
   });
 
-  it("but at large text Android's own scroll is as it was", () => {
-    const s = probe("android", 560, 2);
-    s.focus("Add a part");
-    s.keyboardUp();
-    close(clearOf(s, "Add a part").below, 0);
-  });
+  for (const platform of ["android", "ios"] as const)
+    it(`at large text, on ${platform}`, () => {
+      const s = probe(platform, 560, 2);
+      s.focus("Add a part");
+      s.keyboardUp();
+      close(clearOf(s, "Add a part").below, clear);
+    });
 });
 
 // A field taller than the body can't show whole: Android's own scroll keeps
@@ -113,5 +116,34 @@ describe("a field taller than the body keeps its caret line (P6)", () => {
         `line ${n} is off screen`,
       );
     }
+  });
+
+  it("with the lines it holds as the keyboard comes up, on both phones", () => {
+    const cases: [Platform, number, number[]][] = [
+      ["ios", 1, [4, 8]],
+      ["ios", 1.353, [8]],
+      ["ios", 1.786, [5]],
+      ["ios", 2.143, [1, 3]],
+      ["ios", 2.643, [1, 3]],
+      ["android", 1, [4, 8]],
+      ["android", 2, [1, 3]],
+    ];
+    for (const [platform, fontScale, counts] of cases)
+      for (const n of counts) {
+        const s = reportScene({ platform, fontScale });
+        s.show();
+        s.focus(fieldLabel);
+        s.type(lines(n));
+        s.keyboardUp();
+        const drawn = s.type(`${lines(n)}.`);
+        const p = partsOf(drawn);
+        const body = s.at(p.scroll);
+        const line = lastLineOf(drawn);
+        assert.ok(
+          line.y >= body.y - 0.5 &&
+            line.y + line.height <= body.y + body.height + 0.5,
+          `${platform} at ${fontScale}: line ${n} is off screen (${line.y} to ${line.y + line.height}, body ${body.y} to ${body.y + body.height})`,
+        );
+      }
   });
 });

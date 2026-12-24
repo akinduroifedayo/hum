@@ -292,6 +292,30 @@ describe("a field", () => {
     }
   });
 
+  it("keeps a long unit on its line, and half the box for the figure in large text", () => {
+    for (const look of looks) {
+      const drawn = place(
+        "Field",
+        look,
+      )({
+        label: "Open the work order",
+        value: "14",
+        unit: "days before",
+        onChangeText: press,
+      });
+      const box = frame(fieldBox(drawn).node);
+      const unit = frame(words(drawn, "days before").node);
+      if (look.fontScale === 1) {
+        // One line of 22, though it takes more than half the box.
+        assert.ok(unit.height < 2 * 22 - 1, `${unit.height} high`);
+      } else
+        assert.ok(unit.width <= box.width / 2 + 0.51, `${unit.width} wide`);
+      const figure = frame(named(drawn, "TextInput").node);
+      assert.ok(figure.width > 0 && right(figure) <= unit.x + 0.51);
+      inside(drawn);
+    }
+  });
+
   it("is plain words, not a greyed box, where nobody can change it", () => {
     for (const look of looks) {
       const drawn = place(
@@ -777,6 +801,33 @@ describe("a form in a sheet", () => {
         }
   });
 
+  it("keeps clear of the phone's bottom edge, but not over a keyboard that covers it", () => {
+    const under = (platform: "ios" | "android", keyboard: boolean) => {
+      const drawn = stage(types, "FormSheet", {
+        platform,
+        extra: {
+          ...phone,
+          useBottomInset: () => 34,
+          useKeyboardShown: () => keyboard,
+        },
+        more: [auth, sheets],
+      })({
+        title: "Add a meter",
+        onClose: press,
+        children: h("View", { style: { height: 200 } }),
+        footer: h("View", { testID: "save", style: { height: 56 } }),
+      });
+      const save = drawn.parts.find((p) => p.props.testID === "save");
+      const bar = hosts(drawn).find((p) => styleOf(p).borderTopWidth === 1);
+      assert.ok(save && bar);
+      return bottom(frame(bar.node)) - bottom(frame(save.node));
+    };
+    for (const platform of platforms) {
+      near(under(platform, false), 34, platform);
+      near(under(platform, true), 16, `${platform}, keyboard up`);
+    }
+  });
+
   it("keeps the confirm on Android at 48, and says when it is off or busy", () => {
     let saved = 0;
     const confirm = {
@@ -925,10 +976,12 @@ describe("a date", () => {
       ["light", humTheme.light.link],
       ["dark", undefined],
     ] as const) {
-      const show = day("DateField", { scheme });
-      tap(button(show(props), `Due, ${dayWithYear("2026-12-23")}`));
-      const picker = named(show(props), "DateTimePicker").props;
-      assert.equal(picker.accentColor, blue);
+      for (const name of ["DateField", "DateRow"] as const) {
+        const show = day(name, { scheme });
+        tap(button(show(props), `Due, ${dayWithYear("2026-12-23")}`));
+        const picker = named(show(props), "DateTimePicker").props;
+        assert.equal(picker.accentColor, blue, name);
+      }
       if (blue) assert.ok(contrastRatio("#FFFFFF", blue) >= 4.5);
     }
     assert.ok(contrastRatio("#FFFFFF", humTheme.dark.link) < 3);
