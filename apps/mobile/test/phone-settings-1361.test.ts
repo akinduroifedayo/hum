@@ -36,7 +36,25 @@ const moved: Record<string, (lines: Lines, platform: string) => string[]> = {
   // A field that already has saved values keeps its kind: it was a button that
   // did nothing, and is now the same words without one.
   "Extra field, its menu": (lines) => plain(lines, "Field type, Number"),
+  // The page is headed by the agent's name, as a person's page is. `Agent`
+  // stood before the name and now opens the line under it, as in the list.
+  ...Object.fromEntries(
+    Object.keys(agentShows)
+      .filter((name) => /^Agent(,|$)/.test(name))
+      .map((name) => [name, namedFirst]),
+  ),
 };
+
+/** `Agent` goes from before the name to the start of the line after it. */
+function namedFirst(lines: Lines) {
+  return lines.flatMap((line, i) =>
+    line === "Agent" && lines[i + 1]?.startsWith("# ")
+      ? []
+      : lines[i - 2] === "Agent" && lines[i - 1]?.startsWith("# ")
+        ? [`Agent · ${line}`]
+        : [line],
+  );
+}
 
 /** The button with these words is the words alone. */
 function plain(lines: Lines, words: string) {
