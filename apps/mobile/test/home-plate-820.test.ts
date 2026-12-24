@@ -8,6 +8,7 @@ import {
   onSpotRowShows,
   plateActionsOf,
   plateFactsOf,
+  plateFilledOf,
   plateStateOf,
   quietLineOf,
 } from "../src/home/home.ts";
@@ -112,6 +113,22 @@ describe("the Now plate's buttons (#820)", () => {
         .secondary,
       "more",
     );
+  });
+
+  it("has the screen's filled button when it offers one, but not a locked start", () => {
+    for (const [start, blocked, filled] of [
+      ["start_work", false, true],
+      ["start_work", true, false],
+      ["start_timer", false, true],
+      ["start_timer", true, true],
+      [null, false, false],
+      [null, true, false],
+    ] as const)
+      assert.equal(
+        plateFilledOf({ start, blocked }),
+        filled,
+        `${start}, blocked ${blocked}`,
+      );
   });
 
   it("shows In progress on a job in progress, Not ready on an unmet check, else the status alone", () => {
