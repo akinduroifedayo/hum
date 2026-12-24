@@ -281,15 +281,17 @@ export function reportScene({
   };
   const SafeAreaInsetsContext = context<typeof insets>(insets);
   // DetentSheet's opening (what its first field reports to) and its scroll
-  // view's focus reveal (what a field group registers with), #824 G1.
+  // view's focus reveal (what a field in use tells), #824 G1.
   const SheetOpening = context<unknown>(null);
   const FieldReveal = context<unknown>(null);
+  const RevealField = context<unknown>(() => {});
   const contexts = [
     SheetScroll,
     BarScope,
     SafeAreaInsetsContext,
     SheetOpening,
     FieldReveal,
+    RevealField,
   ];
   const placed: { top: number; opacity: number }[] = [];
   // The inputs drawn, by accessibility label; the focused one; the body's
@@ -298,7 +300,11 @@ export function reportScene({
     string,
     {
       host: HostRef;
-      props: { onFocus?: () => void; onChangeText?: (s: string) => void };
+      props: {
+        onFocus?: () => void;
+        onBlur?: () => void;
+        onChangeText?: (s: string) => void;
+      };
     }
   >();
   let focused: string | null = null;
@@ -380,11 +386,13 @@ export function reportScene({
       setAccessibilityFocus: () => {},
     },
     SheetScroll,
+    // A page of its own, outside a DetentSheet, scrolls like any page.
+    outsideSheet: { scrollEnabled: true, onScroll: () => {} },
     BarScope,
     SheetOpening,
     FieldReveal,
-    // The auth screens' own reveal and text cap: a sheet sets neither.
-    RevealField: { current: () => {} },
+    RevealField,
+    // The auth screens' own text cap: a sheet sets none.
     TextScaleOverride: { current: undefined },
     ...(firstFieldMeasures
       ? {}
@@ -471,9 +479,11 @@ export function reportScene({
       onScroll?: (e: unknown) => void;
       onFocus?: () => void;
       scrollEnabled?: boolean;
+      contentOffset?: { y: number };
       ref?: unknown;
     }) {
-      const [offset, setOffset] = standInHooks.useState(0) as [
+      const opensAt = props.contentOffset?.y ?? 0;
+      const [offset, setOffset] = standInHooks.useState(opensAt) as [
         number,
         (n: number) => void,
       ];
@@ -490,7 +500,7 @@ export function reportScene({
         } | null;
       };
       was.current ??= {
-        offset: 0,
+        offset: opensAt,
         height: null,
         content: null,
         field: 0,
@@ -651,6 +661,7 @@ export function reportScene({
         value?: string;
         multiline?: boolean;
         onFocus?: () => void;
+        onBlur?: () => void;
         onChangeText?: (s: string) => void;
       }) {
         const host = standInHooks.useRef(null) as HostRef;
@@ -803,7 +814,9 @@ export function reportScene({
     },
     blur() {
       current();
+      const input = focusedInput();
       focused = null;
+      input?.props.onBlur?.();
       return show();
     },
     type(text) {

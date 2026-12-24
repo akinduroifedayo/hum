@@ -215,7 +215,9 @@ function section() {
         "Section",
         "TextAction",
       ),
+      FIRST_ROWS: 12,
     },
+    ["reports/ReportParts.tsx"],
   );
   const draw = (over: Partial<typeof props> = {}) => {
     Object.assign(props, over);
@@ -512,6 +514,7 @@ describe("combined records in the signed-in app", () => {
         usePad: () => null,
         useComplianceStore: () => {},
         shownCharts: () => [],
+        FIRST_ROWS: 12,
         spokenText: (text: unknown) => text,
         AppState: { addEventListener: () => ({ remove: () => {} }) },
         ...stubs(
@@ -528,7 +531,7 @@ describe("combined records in the signed-in app", () => {
           "TextAction",
         ),
       },
-      ["reports/CombinedReports.tsx"],
+      ["reports/CombinedReports.tsx", "reports/ReportParts.tsx"],
     );
     const draw = (online = true) =>
       last(

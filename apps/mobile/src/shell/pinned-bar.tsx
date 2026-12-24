@@ -27,6 +27,12 @@ import { useShell } from "./ui";
  */
 const BarScope = createContext({ keyboard: false });
 
+/** Told the height of a page's own bar where it stands in place of the tabs,
+ * so the shell keeps its messages above it. */
+export const BarInPlaceOfTabs = createContext<(height: number) => void>(
+  () => {},
+);
+
 export function useKeyboardShown(): boolean {
   const { platform } = useShell();
   const ios = platform === "ios";

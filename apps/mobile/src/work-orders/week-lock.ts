@@ -12,6 +12,7 @@ import {
   placementFields,
   plannerWeekLockOf,
   type SiteCrew,
+  type SitePerson,
   type SiteShift,
   shownAt,
   siteClock,
@@ -241,7 +242,12 @@ export function pendingMovesOf(
 
 export type ConfirmedWeekOrder = Pick<
   WorkOrder,
-  "id" | "scheduled_day" | "scheduled_shift_id" | "crew_id" | "status"
+  | "id"
+  | "scheduled_day"
+  | "scheduled_shift_id"
+  | "crew_id"
+  | "lead_id"
+  | "status"
 >;
 
 type ConfirmedReportInputs = Pick<
@@ -283,6 +289,7 @@ export interface WeekLockInput extends ConfirmedReportInputs {
   answer: WeekAnswer | null;
   shifts: readonly SiteShift[];
   crews: readonly SiteCrew[];
+  people: readonly Pick<SitePerson, "id" | "name">[];
 }
 
 /** The record and search pills reflect work in any week that is still locked. */
@@ -314,12 +321,19 @@ export function siteMoment(at: string, timeZone: string): string {
   return `${dayLabel(siteToday(new Date(at), timeZone))} ${siteClock(at, timeZone)}`;
 }
 
+interface Placement {
+  day: string | null;
+  shiftId: string | null;
+  crewId: string | null;
+  leadId: string | null;
+}
+
+type PlacementNames = Pick<WeekLockInput, "shifts" | "crews" | "people">;
+
 /** `Tue 8 · Day shift · Crew A`, or `Backlog` with no day. */
 function placementText(
-  day: string | null,
-  shiftId: string | null,
-  crewId: string | null,
-  ctx: Pick<WeekLockInput, "shifts" | "crews">,
+  { day, shiftId, crewId }: Placement,
+  ctx: PlacementNames,
 ): string {
   if (day === null) return weekCopy.backlog;
   return [
@@ -329,6 +343,30 @@ function placementText(
   ]
     .filter(Boolean)
     .join(" · ");
+}
+
+const placementOf = (order: ConfirmedWeekOrder | undefined): Placement => ({
+  day: order?.scheduled_day ?? null,
+  shiftId: order?.scheduled_shift_id ?? null,
+  crewId: order?.crew_id ?? null,
+  leadId: order?.lead_id ?? null,
+});
+
+/** From where to where. The lead is named when nothing else changed. */
+function moveText(from: Placement, to: Placement, ctx: PlacementNames): string {
+  const was = placementText(from, ctx);
+  const now = placementText(to, ctx);
+  if (was !== now || from.leadId === to.leadId) return `${was} → ${now}`;
+  const led = (place: string, id: string | null) =>
+    [
+      place,
+      id === null
+        ? t("mobile.work-orders.draft-week.draftCopy.noLead")
+        : ctx.people.find((p) => p.id === id)?.name,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  return `${led(was, from.leadId)} → ${led(now, to.leadId)}`;
 }
 
 export function weekLockOf(input: WeekLockInput): WeekLockView {
@@ -441,7 +479,21 @@ export function weekLockOf(input: WeekLockInput): WeekLockView {
       icon: added ? "break-in" : "history",
       code: order?.code ?? entry?.code ?? null,
       title: order?.title ?? entry?.title ?? "",
-      line: `${placementText(c.from_day, c.from_shift_id, c.from_crew_id, input)} → ${placementText(c.to_day, c.to_shift_id, c.to_crew_id, input)}`,
+      line: moveText(
+        {
+          day: c.from_day,
+          shiftId: c.from_shift_id,
+          crewId: c.from_crew_id,
+          leadId: c.from_lead_id,
+        },
+        {
+          day: c.to_day,
+          shiftId: c.to_shift_id,
+          crewId: c.to_crew_id,
+          leadId: c.to_lead_id,
+        },
+        input,
+      ),
       who: `${c.actor_name} · ${siteMoment(shownAt(c), timeZone)}`,
       reason: c.reason,
       breakIn: added,
@@ -471,7 +523,7 @@ export function weekLockOf(input: WeekLockInput): WeekLockView {
             icon: added ? "break-in" : "history",
             code: order.code,
             title: order.title,
-            line: `${placementText(from?.scheduled_day ?? null, from?.scheduled_shift_id ?? null, from?.crew_id ?? null, input)} → ${placementText(order.scheduled_day, order.scheduled_shift_id, order.crew_id, input)}`,
+            line: moveText(placementOf(from), placementOf(order), input),
             who: null,
             reason: move.reason,
             breakIn: false,

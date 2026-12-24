@@ -5,7 +5,7 @@ import {
   phoneSizes,
   spacing,
 } from "@hum/tokens";
-import { type ReactNode, type Ref, useState } from "react";
+import { type ReactNode, type Ref, useContext, useRef, useState } from "react";
 import {
   type HostInstance,
   StyleSheet,
@@ -16,6 +16,7 @@ import {
 } from "react-native";
 import { buttonLook, lockedButton } from "../primitives";
 import { ActionButton } from "../shell/action-button";
+import { RevealField, type ViewRef } from "../shell/focus-reveal.ts";
 import { Icon, type IconName } from "../shell/icons";
 import {
   largeTextScale,
@@ -447,9 +448,18 @@ export function StepInput({
 }) {
   const { colors, type } = useShell();
   const [focused, setFocused] = useState(false);
+  const frame = useRef<ViewRef>(null);
+  const reveal = useContext(RevealField);
   const plain = preserveCase || keyboard === "email-address";
   return (
-    <View style={styles.field}>
+    <View
+      ref={frame}
+      collapsable={false}
+      style={styles.field}
+      onLayout={() => {
+        if (focused && frame.current) reveal(frame.current, true);
+      }}
+    >
       <FieldLabel>{label}</FieldLabel>
       <TextInput
         ref={inputRef}
@@ -460,9 +470,13 @@ export function StepInput({
         onChangeText={onChange}
         onFocus={() => {
           setFocused(true);
+          if (frame.current) reveal(frame.current, true);
           onFocus?.();
         }}
-        onBlur={() => setFocused(false)}
+        onBlur={() => {
+          setFocused(false);
+          if (frame.current) reveal(frame.current, false);
+        }}
         multiline={multiline}
         keyboardType={keyboard}
         autoCapitalize={plain ? "none" : undefined}

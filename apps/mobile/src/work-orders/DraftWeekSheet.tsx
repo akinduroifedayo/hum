@@ -39,7 +39,6 @@ import {
   overloadsOf,
 } from "./draft-week.ts";
 import { unbroken } from "./model.ts";
-import { StepNote } from "./step-blocks";
 import { ReasonField } from "./WeekLockSheets";
 import {
   PlacedHours,
@@ -222,13 +221,11 @@ export function DraftWeekSheet({
                       accessible
                       accessibilityLiveRegion="assertive"
                     >
-                      <StepNote
+                      <StatusLine
                         icon="alert"
                         color={colors.redlineText}
-                        polite={false}
-                      >
-                        {view.flagged}
-                      </StepNote>
+                        label={view.flagged}
+                      />
                     </View>
                   ) : null}
                   <View style={styles.lines}>
@@ -242,13 +239,11 @@ export function DraftWeekSheet({
                     </HumText>
                     {impact.review ? null : <Tag label={draftCopy.intro} />}
                     {impact.blocked && !view.flagged ? (
-                      <StepNote
+                      <StatusLine
                         icon="alert"
                         color={colors.redlineText}
-                        polite={false}
-                      >
-                        {impact.blocked}
-                      </StepNote>
+                        label={impact.blocked}
+                      />
                     ) : null}
                     {impact.unestimated ? (
                       <Tag label={impact.unestimated} />
@@ -352,9 +347,13 @@ export function DraftWeekSheet({
                     </>
                   ) : null}
                   {state.confirmFailed ? (
-                    <StepNote icon="alert" color={colors.redlineText}>
-                      {draftCopy.confirmFailed}
-                    </StepNote>
+                    <View accessibilityLiveRegion="polite">
+                      <StatusLine
+                        icon="alert"
+                        color={colors.redlineText}
+                        label={draftCopy.confirmFailed}
+                      />
+                    </View>
                   ) : null}
                 </ScrollView>
               )}
@@ -664,14 +663,12 @@ function EditPlacement({
               <View accessibilityLiveRegion="polite" style={styles.lines}>
                 {lines.map((line, i) =>
                   !preview?.ok ? (
-                    <StepNote
+                    <StatusLine
                       key={line}
                       icon="alert"
                       color={colors.redlineText}
-                      polite={false}
-                    >
-                      {line}
-                    </StepNote>
+                      label={line}
+                    />
                   ) : i === 0 ? (
                     <PlacedHours
                       key={line}
@@ -679,14 +676,12 @@ function EditPlacement({
                       over={preview.overloadedAfter}
                     />
                   ) : (
-                    <StepNote
+                    <StatusLine
                       key={line}
                       icon="warning"
                       color={colors.amberText}
-                      polite={false}
-                    >
-                      {line}
-                    </StepNote>
+                      label={line}
+                    />
                   ),
                 )}
                 {/* Early or late here warns; it never blocks Update. */}

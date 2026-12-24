@@ -35,6 +35,24 @@ export function readingText(value: number, unit: string) {
   return t("mobile.meters.numberUnit", { value: numberText(value), unit });
 }
 
+/** `14,450–14,550 hr`. The unit stays on the last number's line. */
+export function readingRangeText(
+  from: number,
+  through: number,
+  unit: string | null,
+) {
+  const range = t("mobile.pms.meter.readingRange", {
+    from: numberText(from),
+    to: numberText(through),
+  });
+  return unit
+    ? t("mobile.meters.numberUnit", { value: range, unit }).replace(
+        " ",
+        "\u00a0",
+      )
+    : range;
+}
+
 export function deltaText(value: number, unit: string) {
   return t("mobile.meters.numberUnit", {
     value: `${value >= 0 ? "+" : ""}${numberText(value)}`,

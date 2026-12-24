@@ -26,7 +26,7 @@ import {
   routesByAsset,
   type WorkSubType,
 } from "@hum/session";
-import { spacing } from "@hum/tokens";
+import { phoneSizes, spacing } from "@hum/tokens";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
@@ -59,6 +59,7 @@ import { Note, SearchField, TextButton, useBackground } from "../auth/ui";
 import { RowPill } from "../locations/LocationRow";
 import { stateTag } from "../locations/view.ts";
 import type { PartsApi } from "../parts/api.ts";
+import { ActionButton } from "../shell/action-button";
 import { useBack } from "../shell/back-handler.ts";
 import { tabLabels } from "../shell/copy.ts";
 import { useBottomInset } from "../shell/frame";
@@ -839,7 +840,14 @@ function PmList({
                   onPress={() => setDueFirst(!dueFirst)}
                 />
               )}
-              <SecondaryAction label={pmStaleText.entry()} onPress={onStale} />
+              <ActionButton
+                size="list"
+                tone="secondary"
+                label={pmStaleText.entry()}
+                // As high as the chips it stands beside.
+                style={{ minHeight: phoneSizes.target[platform] }}
+                onPress={onStale}
+              />
             </View>
           </>
         ) : null}

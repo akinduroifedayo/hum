@@ -23,11 +23,9 @@ import {
   ScrollView,
   type ScrollViewInstance,
   type ScrollViewProps,
-  type StyleProp,
   StyleSheet,
   useWindowDimensions,
   View,
-  type ViewStyle,
 } from "react-native";
 import {
   GestureDetector,
@@ -69,6 +67,7 @@ import {
 } from "./detent-sheet.ts";
 import {
   type FocusReveal,
+  RevealField,
   useFocusReveal,
   type ViewRef,
 } from "./focus-reveal.ts";
@@ -110,10 +109,10 @@ export function useSheetScroll(): SheetScrollProps {
 const FieldReveal = createContext<FocusReveal | null>(null);
 
 /**
- * A scroll view that tells its DetentSheet when it is at its top. It keeps a
- * focused field whole above the keyboard's pinned bar (#824 G1,
- * `useFocusReveal`); `obscured` is the docked bar's clearance, when it has
- * one.
+ * The scroll view of a form, in a DetentSheet or on a page of its own. It
+ * keeps the focused field whole above the keyboard's pinned bar, with its
+ * label (#824 G1, `useFocusReveal`); `obscured` is the docked bar's
+ * clearance, when it has one. It tells its DetentSheet when it is at its top.
  */
 export function SheetScrollView({
   ref,
@@ -128,12 +127,12 @@ export function SheetScrollView({
   obscured?: number | null;
 }) {
   const sheet = useSheetScroll();
-  const { platform, fontScale, reduceMotion } = useShell();
+  const { platform, reduceMotion } = useShell();
   const reveal = useFocusReveal({
     ios: platform === "ios",
-    large: fontScale >= largeTextScale,
     reduceMotion,
     obscured: obscured ?? 0,
+    start: props.contentOffset?.y ?? 0,
   });
   // At half the content can't scroll: the sheet shows its top (G1 States;
   // #824 G1, design ruling 7654506274), however far it was scrolled at full.
@@ -165,42 +164,11 @@ export function SheetScrollView({
           onFocus?.(event);
         }}
       >
-        {children}
+        <RevealField.Provider value={reveal.onField}>
+          {children}
+        </RevealField.Provider>
       </ScrollView>
     </FieldReveal.Provider>
-  );
-}
-
-/**
- * A label and its field in a SheetScrollView: revealed together where they
- * fit, and again as the field grows while it is typed in.
- */
-export function SheetFieldGroup({
-  style,
-  children,
-}: {
-  style?: StyleProp<ViewStyle>;
-  children: ReactNode;
-}) {
-  const reveal = useContext(FieldReveal);
-  const wrap = useRef<ViewRef>(null);
-  const groups = reveal?.groups;
-  useEffect(() => {
-    if (!groups) return;
-    groups.add(wrap);
-    return () => {
-      groups.delete(wrap);
-    };
-  }, [groups]);
-  return (
-    <View
-      ref={wrap}
-      collapsable={false}
-      style={style}
-      onLayout={() => reveal?.reveal()}
-    >
-      {children}
-    </View>
   );
 }
 
@@ -684,6 +652,11 @@ export function DetentSheet({
       </GestureHandlerRootView>
     </Modal>
   );
+}
+
+/** A screen over the sheet: its body scrolls by itself, not with the sheet. */
+export function OverSheet({ children }: { children: ReactNode }) {
+  return <SheetScroll.Provider value={null}>{children}</SheetScroll.Provider>;
 }
 
 const styles = StyleSheet.create({

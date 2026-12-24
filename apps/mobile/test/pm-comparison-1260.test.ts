@@ -22,6 +22,7 @@ const extra = {
   ...historyCopy,
   Section: stub("Section"),
   InfoRow: stub("InfoRow"),
+  NothingRow: stub("NothingRow"),
   LineChart: stub("LineChart"),
   FigureRows: stub("FigureRows"),
 };
@@ -159,10 +160,14 @@ it("says each step of the lines to a screen reader, and draws none without two p
     due: 0,
     on_time: 0,
   }));
-  assert.equal(
-    lines(show("ios", { trend: { current: quiet, previous: quiet } })),
-    0,
+  const nothing = show("ios", { trend: { current: quiet, previous: quiet } });
+  assert.equal(lines(nothing), 0);
+  // Each period says it once, not once a date.
+  assert.deepEqual(
+    named(nothing, "NothingRow").map(({ text }) => text),
+    ["No PM cycles fell due", "No PM cycles fell due"],
   );
+  assert.equal(named(nothing, "FigureRows").length, 0);
 });
 
 it("breaks the line at a step with nothing due", () => {

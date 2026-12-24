@@ -204,6 +204,33 @@ export const mobile = {
   "mobile.purchases.unitsIncreased": "Units increased by {count}.",
   "mobile.purchases.costIncreased": "Total increased by {amount}.",
   "mobile.purchases.unitCostIncreased": "Price per stock unit increased.",
+  "mobile.purchases.waiting": "Waiting for you",
+  "mobile.purchases.loading": "Loading purchases…",
+  "mobile.purchases.loadingRecord": "Loading purchase…",
+  "mobile.purchases.loadFailed": "Couldn’t load purchases",
+  "mobile.purchases.recordFailed": "This purchase didn’t load.",
+  "mobile.purchases.noOrders": "No purchase orders yet",
+  "mobile.purchases.noRequests": "No purchase requests yet",
+  "mobile.purchases.changeRefused":
+    "This change didn’t go through. Check the latest version before you try again.",
+  "mobile.purchases.changeUnknown":
+    "Hum didn’t answer, so it isn’t known whether this change was saved. Check the recorded status before you try again.",
+  "mobile.purchases.requestUnknown":
+    "Hum didn’t answer, so it isn’t known whether this request was saved. Submit it again from here and it won’t be raised twice.",
+  "mobile.purchases.enterDelivery": "Enter the units that arrived.",
+  "mobile.purchases.rejectReason": "Write a reason to reject.",
+  "mobile.purchases.closeReason": "Write a reason to close units.",
+  "mobile.purchases.dateFailed": "The date didn’t save. Try again.",
+  "mobile.purchases.optionsFailed":
+    "The parts, vendors or prices didn’t load. Try again.",
+  "mobile.purchases.draftIncomplete":
+    "Choose a part, where it goes, a vendor and the units first.",
+  "mobile.purchases.draftRefused":
+    "This change didn’t go through. Check what you entered and try again.",
+  "mobile.purchases.settingsFailed": "The purchasing settings didn’t load.",
+  "mobile.purchases.settingsLoading": "Loading purchasing settings…",
+  "mobile.purchases.leftOver": "Held and still due",
+  "mobile.purchases.madeFor": "What it is for",
   "mobile.documents.fitVersion": "v{version}",
   "mobile.documents.pendingVersion": "{heading} · {state} · v{version}",
   "mobile.documents.refusedNote": "Needs update · Version {version}",
@@ -309,7 +336,6 @@ export const mobile = {
   "mobile.asset-types.copy.typesScreen.newType": "New asset type",
   "mobile.asset-types.copy.typesScreen.find.summary": "Find type or field",
   "mobile.asset-types.copy.typesScreen.mostUsed": "Most used",
-  "mobile.asset-types.copy.typesScreen.clearSearch": "Clear search",
   "mobile.asset-types.copy.typesScreen.all": "All",
   "mobile.asset-types.copy.typesScreen.starter": "Starter",
   "mobile.asset-types.copy.typesScreen.custom": "Custom",
@@ -403,9 +429,6 @@ export const mobile = {
     "New {type} assets with no parent asset start as Not scored and are treated as C for priority.",
   "mobile.asset-types.copy.typePage.editDefaults": "Edit defaults",
   "mobile.asset-types.copy.typePage.setDefaults": "Set defaults",
-  "mobile.asset-types.copy.typePage.spareParts": "Spare parts list",
-  "mobile.asset-types.copy.typePage.laterParts":
-    "Nothing yet · Added in a later version of Hum",
   "mobile.asset-types.copy.typePage.drawingGroup": "Icon",
   "mobile.asset-types.copy.typePage.noDrawing": "Generic icon",
   "mobile.asset-types.copy.typePage.chooseDrawing": "Choose icon",
@@ -2269,7 +2292,6 @@ export const mobile = {
   "mobile.people.copy.peopleScreen.noPermission":
     "No permissions match “{query}”.",
   "mobile.people.copy.peopleScreen.filter": "Filter name or email",
-  "mobile.people.copy.peopleScreen.clearFilter": "Clear filter",
   "mobile.people.copy.peopleScreen.loading": "Loading people",
   "mobile.people.copy.peopleScreen.you": "(you)",
   "mobile.people.copy.peopleScreen.invited": "Invited",

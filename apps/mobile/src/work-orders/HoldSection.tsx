@@ -24,6 +24,7 @@ import {
 import { PrimaryButton } from "../auth/ui";
 import { segmentedLook } from "../primitives";
 import { useBack } from "../shell/back-handler.ts";
+import { SheetScrollView } from "../shell/DetentSheet";
 import { useSafeWidth } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
@@ -155,7 +156,7 @@ export function PutOnHoldSheet({
             onClose={onClose}
           />
 
-          <ScrollView
+          <SheetScrollView
             ref={scroll}
             style={styles.sheetScroll}
             contentContainerStyle={[styles.sheetContent, styles.content]}
@@ -180,7 +181,7 @@ export function PutOnHoldSheet({
                 error={noteError}
               />
             </HoldFields>
-          </ScrollView>
+          </SheetScrollView>
 
           <HoldFooter
             timers={timersWarning}

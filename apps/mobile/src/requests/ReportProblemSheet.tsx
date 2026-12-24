@@ -15,7 +15,6 @@ import { buttonLook } from "../primitives.ts";
 import {
   DetentSheet,
   type DetentSheetHandle,
-  SheetFieldGroup,
   SheetFirstField,
   SheetScrollView,
 } from "../shell/DetentSheet";
@@ -290,16 +289,14 @@ export function ReportProblemSheet({
                     together above the keyboard's bar (#824 G1). */}
                 <BusyForm value={sending}>
                   <SheetFirstField bar={bar}>
-                    <SheetFieldGroup>
-                      <Field
-                        label={prompt}
-                        maxLength={MAX_REQUEST_TEXT}
-                        multiline
-                        placeholder={t("mobile.requests.report.placeholder")}
-                        onChangeText={setDescription}
-                        value={description}
-                      />
-                    </SheetFieldGroup>
+                    <Field
+                      label={prompt}
+                      maxLength={MAX_REQUEST_TEXT}
+                      multiline
+                      placeholder={t("mobile.requests.report.placeholder")}
+                      onChangeText={setDescription}
+                      value={description}
+                    />
                   </SheetFirstField>
                 </BusyForm>
                 {error ? (

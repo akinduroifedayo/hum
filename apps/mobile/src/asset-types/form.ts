@@ -85,6 +85,14 @@ const formField: Record<string, keyof FieldErrors> = {
   "field.options": "choices",
 };
 
+/** The field form's own order, for the first one to fix. */
+export const fieldOrder: readonly (keyof FieldErrors)[] = [
+  "name",
+  "kind",
+  "unit",
+  "choices",
+];
+
 /** The field form's messages before it is sent, using the shared rules the server applies. */
 export function fieldErrors(
   draft: FieldDraft,
@@ -99,6 +107,23 @@ export function fieldErrors(
   if (!problem) return {};
   const at = formField[problem.field] ?? "name";
   return { [at]: assetTypeProblemMessages[problem.problem] };
+}
+
+/**
+ * The saved choice its message is about: the first empty one, the first said
+ * twice, or the longest. -1 when none is left.
+ */
+export function wrongChoice(options: readonly { label: string }[]): number {
+  const said = options.map((o) => o.label.trim().toLocaleLowerCase());
+  const empty = said.indexOf("");
+  if (empty >= 0) return empty;
+  const twice = said.findIndex((label, i) => said.indexOf(label) < i);
+  if (twice >= 0) return twice;
+  return said.reduce(
+    (longest, label, i) =>
+      longest < 0 || label.length > (said[longest]?.length ?? 0) ? i : longest,
+    -1,
+  );
 }
 
 /** The kind can't change once any asset holds a saved value (Foundation rule 12). */

@@ -219,6 +219,57 @@ test("a submit is refused only when Hum said no, and unreachable when nobody kno
   );
 });
 
+test("after a server error nobody knows if a change was saved, and a no is only a no", async () => {
+  const delivery = {
+    packs: 1,
+    loose_units: 0,
+    damaged_units: 0,
+  } as unknown as Parameters<ReturnType<typeof phonePurchases>["receive"]>[3];
+  const calls: Record<
+    string,
+    (api: ReturnType<typeof phonePurchases>) => Promise<{ kind: string }>
+  > = {
+    decide: (api) =>
+      api.act(
+        { ...request, available_actions: ["dispatch"] },
+        "dispatch",
+        signal,
+      ),
+    amend: (api) => api.amend(request, { version: 3, units: 4 }, signal),
+    "decide a split order": (api) =>
+      api.decideAllocation(
+        "site-a",
+        "split-a",
+        { version: 1, decision: "approve", reason: null },
+        signal,
+      ),
+    "amend a split order": (api) =>
+      api.saveAllocatedRevision("site-a", "split-a", "line-a", {}, signal),
+    receive: (api) => api.receive(order, "operation-a", 4, delivery, signal),
+    "receive a split order": (api) =>
+      api.receiveAllocated("site-a", "split-a", [], signal),
+    "settle held units": (api) => api.resolveDelivery("/api/x", {}, signal),
+    "vendor date": (api) =>
+      api.saveServiceDate("/api/x", { vendor_date: null, version: 1 }, signal),
+    "read a record": (api) =>
+      api.record("site-a", { id: "request-a", kind: "request" }, signal),
+    "read the list": (api) => api.list("site-a", signal),
+  };
+  for (const [name, run] of Object.entries(calls))
+    for (const status of [400, 403, 404, 409, 500, 502, 503])
+      assert.equal(
+        (
+          await run(
+            phonePurchases("https://example.invalid", "invented-token", {
+              fetch: async () => Response.json({ error: "no" }, { status }),
+            }),
+          )
+        ).kind,
+        status < 500 ? "refused" : "unreachable",
+        `${name}, ${status}`,
+      );
+});
+
 test("previews and creates a site request, then submits a versioned order amendment", async () => {
   const input = { part_bin_id: "bin-a", part_vendor_id: "offer-a", units: 2 };
   const created = { ...request, order: null, status: "pending" };

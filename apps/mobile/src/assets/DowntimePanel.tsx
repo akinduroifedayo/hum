@@ -12,8 +12,8 @@ import {
   spokenText,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import { useState } from "react";
-import { StyleSheet } from "react-native";
+import { useRef, useState } from "react";
+import { type ScrollViewInstance, StyleSheet } from "react-native";
 import { FormHint, FormSheet, SecondaryAction } from "../asset-types/ui";
 import { Field, FieldGroup, Note, TextButton } from "../auth/ui";
 import { HumText, useShell } from "../shell/ui";
@@ -144,7 +144,7 @@ function DowntimeForm({
   actions: DowntimeActions;
   onClose: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, reduceMotion } = useShell();
   const [originalStop] = useState(() =>
     mode === "stop"
       ? new Date().toISOString()
@@ -159,6 +159,12 @@ function DowntimeForm({
   const [restartNow, setRestartNow] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
+  // It is said at the top, and `Save` may be pressed from the last field.
+  const refuse = (why: string) => {
+    setProblem(why);
+    scroll.current?.scrollTo({ y: 0, animated: !reduceMotion });
+  };
   const save = () => {
     const stoppedAt =
       stop === localInput(originalStop, timeZone)
@@ -173,11 +179,11 @@ function DowntimeForm({
       stoppedAt &&
       downtimeTimesOf({ stopped_at: stoppedAt, restarted_at: restartedAt });
     if (!times || (!restartedAt && (restart || mode === "restart"))) {
-      setProblem(t("mobile.assets.DowntimePanel.DowntimeForm.save"));
+      refuse(t("mobile.assets.DowntimePanel.DowntimeForm.save"));
       return;
     }
     if (mode === "correct" && moveReasonProblem(reason)) {
-      setProblem(t("mobile.assets.DowntimePanel.DowntimeForm.save.2"));
+      refuse(t("mobile.assets.DowntimePanel.DowntimeForm.save.2"));
       return;
     }
     if (mode === "stop" && orderId)
@@ -209,6 +215,7 @@ function DowntimeForm({
         onPress: save,
       }}
       onClose={onClose}
+      scroll={scroll}
     >
       {problem ? <Note tone="redline" icon="alert" body={problem} /> : null}
       <FormHint>
