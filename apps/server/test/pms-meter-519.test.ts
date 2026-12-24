@@ -446,6 +446,53 @@ it("g4. an open combined order is late exactly when completing it now would be, 
   }
 });
 
+it("g5. an open order is late exactly when completing it now would be, also after its PM moves to another meter", async () => {
+  const day0 = "2027-08-02";
+  const noMeter = { meter_id: null, meter_interval: null, start_reading: null };
+  const noTime = { interval_days: null, start_on: null, lead_days: null };
+  const cases = [
+    { time: false, was: 552, now: 100, outcome: "early" },
+    { time: false, was: 460, now: 10_000, outcome: "late" },
+    { time: true, was: 552, now: 100, outcome: "on_time" },
+    { time: true, was: 460, now: 10_000, outcome: "late" },
+  ];
+  for (const [n, at] of cases.entries()) {
+    const say = `${at.time ? "combined" : "meter only"}: ${at.was} hr, then ${at.now} hr on the other meter`;
+    setDay(day0);
+    const asset = await makeAsset(`Coolant Pump CP-${n + 21}`);
+    const meter = await makeMeter(asset, 0);
+    const other = await makeMeter(asset, at.now);
+    const { pm } = await makePm(asset, {
+      mode: "floating",
+      ...meterTrigger(meter, 500, 0),
+      ...(at.time && timeTrigger(day0, 10, 2)),
+    });
+    setDay(plus(day0, 8));
+    await read(meter, 460);
+    await sweep();
+    const order = await openOrder(pm.id);
+    assert.equal(order?.late, false, say);
+    setDay(plus(day0, 9));
+    if (at.was !== 460) await read(meter, at.was);
+    assert.equal((await openOrder(pm.id))?.late, at.was === 552, say);
+    // Hum refuses the move in one save while the order is open. In two it
+    // takes it: the PM runs by days alone in between.
+    const { version } = (await detail(pm.id)).pm;
+    const move = { version, meter_id: other };
+    const refused = await api("Planner", "PATCH", pmPath(pm.id), move, 400);
+    assert.equal(refused.problem, "order_open", say);
+    await edit(pm.id, { ...noMeter, ...timeTrigger(day0, 10, 2) });
+    await edit(pm.id, {
+      ...meterTrigger(other, 500, 0),
+      ...(!at.time && noTime),
+    });
+    assert.equal((await openOrder(pm.id))?.late, at.outcome === "late", say);
+    await complete(order?.id);
+    const [done] = (await detail(pm.id)).outcomes;
+    assert.equal(done.outcome, at.outcome, say);
+  }
+});
+
 it("g3. DESIGN.md never-behind sample: start 13,400 every 500 with 14,280 last confirmed gives next due 14,400, lead 14,350, forecast about 19 Dec", async () => {
   setDay("2026-11-14");
   const asset = await makeAsset("Air Compressor AC-4");
