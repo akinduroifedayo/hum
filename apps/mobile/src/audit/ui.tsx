@@ -9,7 +9,7 @@ import {
   humMarkTiles,
   spokenText,
 } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { phoneSizes, radius, spacing } from "@hum/tokens";
 import {
   Fragment,
   type ReactNode,
@@ -39,12 +39,13 @@ import { stateTag } from "../locations/view.ts";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
-import { largeTextScale, touchTarget } from "../shell/layout.ts";
+import { chipCorner, largeTextScale, touchTarget } from "../shell/layout.ts";
 import { HumMark } from "../shell/mark";
-import { toneColors } from "../shell/parts";
-import type { Tone } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Banner, ScreenBar } from "../sites/ui";
+import { Panel, StatusLine } from "../work-orders/blocks";
+import { StepBones, StepButton } from "../work-orders/step-blocks";
+import { SyncState, TimelineRow } from "../work-orders/Timeline";
 import type { AuditApi } from "./api.ts";
 import { activity as activityCopy, entry as entryCopy, trail } from "./copy.ts";
 import type { LocalEdit } from "./local.ts";
@@ -136,25 +137,14 @@ const legacyCodeFields = new Set([
 
 /** `Made offline` and `Company-wide`: neutral chips, never signal colours. */
 export function Mark({ label, icon }: { label: string; icon?: IconName }) {
-  const { colors, scheme } = useShell();
-  const dark = scheme === "dark";
+  const { colors } = useShell();
   return (
-    <View
-      style={[
-        styles.mark,
-        {
-          backgroundColor: dark ? colors.surfaceElevated : colors.surfaceSubtle,
-          borderColor: colors.hairlineStrong,
-        },
-      ]}
-    >
-      {icon ? (
-        <Icon name={icon} size={10} color={colors.textSecondary} />
-      ) : null}
-      <HumText type="meta" color={colors.textSecondary} maxScale={1.5}>
-        {label}
-      </HumText>
-    </View>
+    <StatusLine
+      size="row"
+      icon={icon ?? "building"}
+      label={label}
+      color={colors.textSecondary}
+    />
   );
 }
 
@@ -194,12 +184,14 @@ function Value({
       </HumText>
     );
   const long = value.length > LONG_VALUE;
-  const mono = code || /^[\d,.\s]+$/.test(value);
+  const figure = /^[\d,.\s]+$/.test(value);
+  const mono = code;
   return (
     <View style={styles.fill}>
       <HumText
         type="body"
         mono={mono}
+        tabular={figure && !mono}
         color={strong ? colors.textPrimary : colors.textSecondary}
         lines={open ? undefined : { normal: 3, large: "wrap" }}
         style={
@@ -330,6 +322,13 @@ const activityIcons: Record<string, IconName> = {
   Archive: "archive",
 };
 
+const kindIcon = (entry: AuditEntryView): IconName =>
+  entry.request
+    ? requestIcons[entry.request.state]
+    : entry.created
+      ? "plus"
+      : (activityIcons[entry.activityKind] ?? "history");
+
 function KindTile({
   entry,
   activity = false,
@@ -366,13 +365,7 @@ function KindTile({
     <View style={[styles.kindTile, { backgroundColor: tray }]}>
       <Icon
         name={
-          activity
-            ? entry.request
-              ? requestIcons[entry.request.state]
-              : entry.created
-                ? "plus"
-                : (activityIcons[entry.activityKind] ?? "history")
-            : (recordIcons[entry.table] ?? "history")
+          activity ? kindIcon(entry) : (recordIcons[entry.table] ?? "history")
         }
         size={16}
         color={colors.textSecondary}
@@ -440,6 +433,83 @@ export function EntryRow({
   ]
     .filter(Boolean)
     .join(", ");
+  const details = (
+    <>
+      {entry.ai ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {entry.ai.line}
+        </HumText>
+      ) : null}
+      {proposedBy ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {proposedBy}
+        </HumText>
+      ) : null}
+      {underGrant ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {underGrant}
+        </HumText>
+      ) : null}
+      {shown.map((field) => (
+        <WasNow
+          key={field.name}
+          field={field}
+          label={several}
+          clash={entry.clash}
+        />
+      ))}
+      {more ? (
+        <HumText type="meta" color={colors.textSecondary}>
+          {entryCopy.moreFields(more.count, more.first)}
+        </HumText>
+      ) : null}
+      {entry.reason ? (
+        <HumText
+          type="body"
+          color={colors.textSecondary}
+          lines={{ normal: 3, large: "wrap" }}
+        >
+          {quoted}
+        </HumText>
+      ) : null}
+      {note ? (
+        <HumText type="meta" color={colors.textMuted}>
+          {note}
+        </HumText>
+      ) : null}
+    </>
+  );
+  const time = timeText(shownAt(entry), now, timeZone);
+  if (!showRecord)
+    return (
+      <TimelineRow
+        mark={
+          entry.source === "Hum" ? (
+            <HumMark
+              height={humMarkTiles.source.mark}
+              color={colors.textSecondary}
+            />
+          ) : undefined
+        }
+        icon={
+          entry.source === "Person"
+            ? kindIcon(entry)
+            : entry.source === "Hum"
+              ? undefined
+              : sourceIcons[entry.source]
+        }
+        title={auditEntryTitle(entry, showRecord)}
+        time={time}
+        spoken={label}
+        onPress={entry.request ? undefined : onPress}
+      >
+        <HumText type="meta" color={colors.textSecondary}>
+          {entryWho(entry)}
+        </HumText>
+        <Marks entry={entry} />
+        {details}
+      </TimelineRow>
+    );
   const body = (
     <>
       <KindTile entry={entry} activity={!showRecord} />
@@ -485,51 +555,10 @@ export function EntryRow({
             lines={{ normal: 1, large: 1 }}
             style={styles.time}
           >
-            {timeText(shownAt(entry), now, timeZone)}
+            {time}
           </HumText>
         </View>
-        {entry.ai ? (
-          <HumText type="body" color={colors.textSecondary}>
-            {entry.ai.line}
-          </HumText>
-        ) : null}
-        {proposedBy ? (
-          <HumText type="body" color={colors.textSecondary}>
-            {proposedBy}
-          </HumText>
-        ) : null}
-        {underGrant ? (
-          <HumText type="body" color={colors.textSecondary}>
-            {underGrant}
-          </HumText>
-        ) : null}
-        {shown.map((field) => (
-          <WasNow
-            key={field.name}
-            field={field}
-            label={several}
-            clash={entry.clash}
-          />
-        ))}
-        {more ? (
-          <HumText type="meta" color={colors.textSecondary}>
-            {entryCopy.moreFields(more.count, more.first)}
-          </HumText>
-        ) : null}
-        {entry.reason ? (
-          <HumText
-            type="body"
-            color={colors.textSecondary}
-            lines={{ normal: 3, large: "wrap" }}
-          >
-            {quoted}
-          </HumText>
-        ) : null}
-        {note ? (
-          <HumText type="meta" color={colors.textMuted}>
-            {note}
-          </HumText>
-        ) : null}
+        {details}
       </View>
     </>
   );
@@ -577,26 +606,6 @@ export function EntrySkeleton({ rows = 3 }: { rows?: number }) {
   );
 }
 
-function Pill({ label, tone }: { label: string; tone: Tone }) {
-  const { colors, platform } = useShell();
-  const c = toneColors(colors, tone);
-  return (
-    <View
-      style={[
-        styles.pill,
-        {
-          backgroundColor: c.bg,
-          borderRadius: platform === "ios" ? radius.sm : radius.pill,
-        },
-      ]}
-    >
-      <HumText type="meta" color={c.text} style={styles.strong}>
-        {label}
-      </HumText>
-    </View>
-  );
-}
-
 /** A change this phone made, before Hum has it, tagged with its sync state as the header words it. */
 export function LocalEditCard({
   edit,
@@ -607,58 +616,30 @@ export function LocalEditCard({
   timeZone: string;
   now: Date;
 }) {
-  const { colors, scheme } = useShell();
+  const { colors } = useShell();
   const refused = edit.state === "needs_review";
   const time = timeText(edit.madeAt, now, timeZone);
+  const review = () =>
+    Alert.alert(activityCopy.review, activityCopy.reviewLater);
+  const values = edit.fields.map((f) => (
+    <WasNow
+      key={f.label}
+      field={{ name: f.label, before: null, after: f.now }}
+      label={edit.fields.length > 1}
+      showWas={false}
+    />
+  ));
   return (
-    <View
-      style={[
-        styles.card,
-        {
-          backgroundColor:
-            scheme === "dark" ? colors.surfaceElevated : colors.surface,
-          borderColor: colors.hairlineStrong,
-        },
-      ]}
-    >
-      <View style={styles.titleRow}>
-        <HumText
-          type="body-large"
-          color={colors.textPrimary}
-          style={[styles.strong, styles.shrink]}
-        >
-          {edit.title}
-        </HumText>
-        <Pill {...stateTag(edit.state)} />
-      </View>
-      <HumText type="body" color={colors.textSecondary}>
-        {time}
-      </HumText>
-      {edit.fields.map((f) => (
-        <WasNow
-          key={f.label}
-          field={{ name: f.label, before: null, after: f.now }}
-          label={edit.fields.length > 1}
-          showWas={false}
-        />
-      ))}
+    <TimelineRow icon="phone" title={edit.title} time={time}>
+      <SyncState {...stateTag(edit.state)} />
+      {values}
       <HumText type="body" color={colors.textSecondary}>
         {refused ? edit.refusal : activityCopy.queuedNote}
       </HumText>
       {refused ? (
-        <Press
-          label={activityCopy.review}
-          onPress={() =>
-            Alert.alert(activityCopy.review, activityCopy.reviewLater)
-          }
-          style={[styles.secondary, { borderColor: colors.hairlineStrong }]}
-        >
-          <HumText type="body" color={colors.textPrimary} style={styles.strong}>
-            {activityCopy.review}
-          </HumText>
-        </Press>
+        <StepButton label={activityCopy.review} onPress={review} />
       ) : null}
-    </View>
+    </TimelineRow>
   );
 }
 
@@ -676,6 +657,8 @@ export function KindFilter({
   onChange: (value: string | null) => void;
 }) {
   const { colors, fontScale } = useShell();
+  // The chips scroll to the screen's edges, past the page's side margins.
+  const bleed = styles.bleed;
   const [picking, setPicking] = useState(false);
   const scroller = useRef<ScrollViewInstance>(null);
   const spots = useRef(new Map<string, number>());
@@ -689,7 +672,7 @@ export function KindFilter({
   if (fontScale >= largeTextScale) {
     const menu = activityCopy.kindMenu(selected.label);
     return (
-      <View style={styles.chipRow}>
+      <View style={[styles.chipRow, bleed]}>
         <Chip
           label={menu.spoken}
           shown={menu.shown}
@@ -720,6 +703,7 @@ export function KindFilter({
   return (
     <ScrollView
       ref={scroller}
+      style={bleed}
       horizontal
       showsHorizontalScrollIndicator={false}
       accessibilityRole="radiogroup"
@@ -783,7 +767,8 @@ export function Chip({
   onClear?: () => void;
   onPress: () => void;
 }) {
-  const { colors, scheme } = useShell();
+  const { colors, scheme, platform } = useShell();
+  const ink = chosen ? colors.focus : colors.textPrimary;
   const nameLead = `${name} `;
   return (
     <View
@@ -798,6 +783,12 @@ export function Chip({
             : colors.surface,
           borderColor: chosen ? colors.textPrimary : colors.hairlineStrong,
         },
+        {
+          borderRadius:
+            platform === "ios" ? chipCorner : phoneSizes.check.buttonRadius,
+          backgroundColor: chosen ? colors.focusBg : colors.surface,
+          borderColor: chosen ? colors.focus : colors.controlLine,
+        },
       ]}
     >
       <Press
@@ -806,11 +797,13 @@ export function Chip({
         state={radio ? { checked: chosen } : { selected: chosen }}
         onPress={onPress}
         hitSlop={spacing.sm}
-        style={[styles.chipBody, wrap && styles.shrink]}
+        style={[
+          styles.chipBody,
+          wrap && styles.shrink,
+          { minHeight: phoneSizes.target[platform] },
+        ]}
       >
-        {icon ? (
-          <Icon name={icon} size={14} color={colors.textPrimary} />
-        ) : null}
+        {icon ? <Icon name={icon} size={14} color={ink} /> : null}
         {drawing ? (
           <TypeIconSvg
             drawing={drawing}
@@ -821,25 +814,29 @@ export function Chip({
         {name !== undefined && (count !== undefined || detail !== undefined) ? (
           <HumText
             type="body"
-            color={colors.textPrimary}
+            color={ink}
             // Chips never wrap; at large text the kinds become one menu.
             lines={{ normal: 1, large: 1 }}
           >
             <HumText
               type="body"
-              color={colors.textPrimary}
+              color={ink}
               style={chosen ? styles.strong : styles.medium}
             >
               {nameLead}
             </HumText>
-            <HumText type="body" mono color={colors.textSecondary}>
+            <HumText
+              type="body"
+              tabular
+              color={chosen ? ink : colors.textSecondary}
+            >
               {count !== undefined ? count.toLocaleString("en-US") : detail}
             </HumText>
           </HumText>
         ) : (
           <HumText
             type="body"
-            color={colors.textPrimary}
+            color={ink}
             // Chips keep one line; at large text the kinds become one menu,
             // whose words wrap.
             lines={{ normal: 1, large: wrap ? "wrap" : 1 }}
@@ -959,6 +956,7 @@ export function ActivityPanel({
   access,
   name,
   code,
+  flush = false,
   noteOf,
 }: {
   activity: RecordActivity;
@@ -966,9 +964,12 @@ export function ActivityPanel({
   /** The record's name, for the empty kind sentence and the trail link. */
   name: string;
   code?: string | null;
+  /** The page around it already keeps the side margins. */
+  flush?: boolean;
   noteOf?: (entry: AuditEntryView) => string | null;
 }) {
   const { colors } = useShell();
+  const act = colors.link;
   const now = new Date();
   const [open, setOpen] = useState<AuditEntryView | null>(null);
   const { trail: t, load, older, local, kind, thread } = activity;
@@ -1004,8 +1005,40 @@ export function ActivityPanel({
       />
     ) : null;
 
+  const edits = local.map((edit) => (
+    <LocalEditCard key={edit.id} edit={edit} timeZone={zone} now={now} />
+  ));
+  const lines = merged.map((line) => {
+    if (line.kind === "comment") return commentRow(line.comment);
+    if (line.kind === "carried")
+      return (
+        <View key={line.comments[0]?.id}>
+          <HumText
+            type="meta"
+            color={colors.textSecondary}
+            style={styles.carried}
+          >
+            {line.label}
+          </HumText>
+          {line.comments.map(commentRow)}
+        </View>
+      );
+    const e = line.entry;
+    return (
+      <EntryRow
+        key={e.id}
+        entry={e}
+        timeZone={zone}
+        now={now}
+        showRecord={false}
+        note={noteOf?.(e) ?? null}
+        onPress={() => setOpen(e)}
+      />
+    );
+  });
+
   return (
-    <View style={styles.panel}>
+    <View style={[styles.panel, flush ? null : styles.inset]}>
       {chips.length > 1 && (t || thread) ? (
         <KindFilter chips={chips} value={kind} onChange={activity.setKind} />
       ) : null}
@@ -1023,6 +1056,7 @@ export function ActivityPanel({
             load === "unreachable" ? trail.offlineLead : trail.refreshFailed
           }
           body={trail.showingLoaded(clockText(t.loadedAt, zone))}
+          inset
           action={
             online
               ? { label: trail.tryAgain, onPress: activity.retry }
@@ -1040,14 +1074,7 @@ export function ActivityPanel({
           >
             {activityCopy.onPhone}
           </HumText>
-          {local.map((edit) => (
-            <LocalEditCard
-              key={edit.id}
-              edit={edit}
-              timeZone={zone}
-              now={now}
-            />
-          ))}
+          <Panel>{edits}</Panel>
         </View>
       ) : null}
       {kind !== "Comments" && local.length > 0 && t ? (
@@ -1055,7 +1082,7 @@ export function ActivityPanel({
           type="meta"
           color={colors.textSecondary}
           accessibilityRole="header"
-          style={[styles.strong, styles.inHum]}
+          style={[styles.strong, styles.inHum, styles.flush]}
         >
           {activityCopy.inHum(clockText(t.loadedAt, zone))}
         </HumText>
@@ -1063,10 +1090,10 @@ export function ActivityPanel({
       {kind !== "Comments" && t === null && access && !thread ? (
         load === "asking" ? (
           showSkeleton ? (
-            <EntrySkeleton rows={3} />
+            <StepBones label={trail.loadingOlder} rows={3} />
           ) : null
         ) : (
-          <View style={styles.note}>
+          <View style={[styles.note, styles.flush]}>
             <HumText type="body" color={colors.textSecondary}>
               {load === "failed" ? trail.errorBody : activityCopy.noCache}
             </HumText>
@@ -1076,11 +1103,7 @@ export function ActivityPanel({
                 onPress={activity.retry}
                 style={styles.inlineAction}
               >
-                <HumText
-                  type="body"
-                  color={colors.textPrimary}
-                  style={styles.strong}
-                >
+                <HumText type="body" color={act} style={styles.strong}>
                   {trail.tryAgain}
                 </HumText>
               </Press>
@@ -1095,30 +1118,7 @@ export function ActivityPanel({
           onShowAll={() => activity.setKind(null)}
         />
       ) : null}
-      {merged.map((line) => {
-        if (line.kind === "comment") return commentRow(line.comment);
-        if (line.kind === "carried")
-          return (
-            <View key={line.comments[0]?.id}>
-              <HumText type="meta" color={colors.textSecondary}>
-                {line.label}
-              </HumText>
-              {line.comments.map(commentRow)}
-            </View>
-          );
-        const e = line.entry;
-        return (
-          <EntryRow
-            key={e.id}
-            entry={e}
-            timeZone={zone}
-            now={now}
-            showRecord={false}
-            note={noteOf?.(e) ?? null}
-            onPress={() => setOpen(e)}
-          />
-        );
-      })}
+      {merged.length > 0 ? <Panel>{lines}</Panel> : lines}
       {footer && footer !== "end" ? (
         <TrailFooter
           footer={footer}
@@ -1136,10 +1136,10 @@ export function ActivityPanel({
               label: [code, name].filter(Boolean).join(" "),
             })
           }
-          style={[styles.inlineAction, styles.openTrail]}
+          style={[styles.inlineAction, styles.openTrail, styles.flush]}
         >
-          <Icon name="history" size={18} color={colors.textPrimary} />
-          <HumText type="body" color={colors.textPrimary} style={styles.strong}>
+          <Icon name="history" size={18} color={act} />
+          <HumText type="body" color={act} style={styles.strong}>
             {activityCopy.openTrail}
           </HumText>
         </Press>
@@ -1196,15 +1196,7 @@ function EmptyKind({
       <HumText type="body" color={colors.textSecondary} style={styles.centre}>
         {activityCopy.noKind(kind, name)}
       </HumText>
-      <Press
-        label={activityCopy.showAll}
-        onPress={onShowAll}
-        style={[styles.secondary, { borderColor: colors.hairlineStrong }]}
-      >
-        <HumText type="body" color={colors.textPrimary} style={styles.strong}>
-          {activityCopy.showAll}
-        </HumText>
-      </Press>
+      <StepButton label={activityCopy.showAll} onPress={onShowAll} />
     </View>
   );
 }
@@ -1222,11 +1214,16 @@ export function TrailFooter({
   onLookFurther?: () => void;
 }) {
   const { colors } = useShell();
-  if (footer === "loading") return <EntrySkeleton rows={3} />;
+  const act = colors.link;
+  if (footer === "loading")
+    return <StepBones label={trail.loadingOlder} rows={3} />;
   if (footer === "more") return null;
   if (footer === "failed")
     return (
-      <View style={styles.footerRow} accessibilityLiveRegion="polite">
+      <View
+        style={[styles.footerRow, styles.flush]}
+        accessibilityLiveRegion="polite"
+      >
         <HumText type="body" color={colors.textSecondary} style={styles.fill}>
           {trail.olderFailed}
         </HumText>
@@ -1235,7 +1232,7 @@ export function TrailFooter({
           onPress={onRetry}
           style={styles.inlineAction}
         >
-          <HumText type="body" color={colors.textPrimary} style={styles.strong}>
+          <HumText type="body" color={act} style={styles.strong}>
             {trail.tryAgain}
           </HumText>
         </Press>
@@ -1252,7 +1249,7 @@ export function TrailFooter({
           onPress={onLookFurther}
           style={styles.inlineAction}
         >
-          <HumText type="body" color={colors.textPrimary} style={styles.strong}>
+          <HumText type="body" color={act} style={styles.strong}>
             {trail.lookFurther}
           </HumText>
         </Press>
@@ -1305,13 +1302,17 @@ export function EntryScreen({
   backLabel: string;
   onBack: () => void;
 }) {
-  const { colors, platform, scheme, reduceMotion } = useShell();
+  const { colors, reduceMotion } = useShell();
   const bottomInset = useBottomInset();
-  const ios = platform === "ios";
   const role = roleText(entry);
   useBack(onBack);
-  const background =
-    ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
+  const background = colors.canvas;
+  const openRecord = onOpen
+    ? () => {
+        onBack();
+        onOpen();
+      }
+    : null;
   const openLabel = entryCopy.open(entry.name);
   const proposedBy = auditProposedBy(entry);
   const underGrant = auditUnderGrant(entry);
@@ -1441,31 +1442,16 @@ export function EntryScreen({
               </HumText>
             </DetailBlock>
           ) : null}
-          {onOpen ? (
-            <Press
-              label={openLabel}
-              onPress={() => {
-                onBack();
-                onOpen();
-              }}
-              style={[
-                styles.secondary,
-                styles.openRecord,
-                { borderColor: colors.hairlineStrong },
-              ]}
-            >
-              <HumText
-                type="body"
-                color={colors.textPrimary}
-                lines={{ normal: 1, large: "wrap" }}
-                style={[styles.strong, styles.centre]}
-              >
-                {openLabel}
-              </HumText>
-            </Press>
+          {openRecord ? (
+            <StepButton label={openLabel} onPress={openRecord} />
           ) : null}
+
           <View
-            style={[styles.lockNote, { borderTopColor: colors.hairline }]}
+            style={[
+              styles.lockNote,
+              { borderTopColor: colors.hairline },
+              { borderTopWidth: 1 },
+            ]}
             accessible
             accessibilityLabel={spokenText(entryCopy.lock)}
           >
@@ -1487,6 +1473,13 @@ export function EntryScreen({
 const ROW = Math.max(touchTarget.ios.size, touchTarget.android.size);
 
 const styles = StyleSheet.create({
+  // Lines inside Activity start where its cards do.
+  flush: { paddingHorizontal: 0 },
+  bleed: { marginHorizontal: -spacing.lg },
+  carried: {
+    paddingHorizontal: phoneSizes.panel.padding,
+    paddingTop: spacing.md,
+  },
   fill: { flex: 1 },
   shrink: { flexShrink: 1 },
   centre: { textAlign: "center" },
@@ -1495,15 +1488,7 @@ const styles = StyleSheet.create({
   medium: { fontWeight: "500" },
   italic: { fontStyle: "italic" },
   panel: { paddingBottom: spacing.lg },
-  mark: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.unit,
-    minHeight: 18,
-    paddingHorizontal: spacing.unit + 2,
-    borderRadius: radius.xs,
-    borderWidth: 1,
-  },
+  inset: { paddingHorizontal: spacing.lg },
   marks: { flexDirection: "row", flexWrap: "wrap", gap: spacing.unit },
   wasNow: { gap: 2 },
   wasRow: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm },
@@ -1554,23 +1539,6 @@ const styles = StyleSheet.create({
   boneTile: { width: 36, height: 36, borderRadius: radius.md },
   bone: { height: 12, borderRadius: radius.xs },
   boneShort: { width: "35%", marginTop: spacing.sm },
-  pill: { paddingHorizontal: spacing.sm, paddingVertical: 2 },
-  card: {
-    marginHorizontal: spacing.lg,
-    padding: spacing.md,
-    gap: spacing.unit,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  secondary: {
-    alignSelf: "flex-start",
-    minHeight: ROW,
-    justifyContent: "center",
-    paddingHorizontal: spacing.md,
-    marginTop: spacing.unit,
-    borderRadius: radius.md,
-    borderWidth: 1,
-  },
   group: { gap: spacing.sm, paddingTop: spacing.md },
   inHum: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg },
   chipRow: {
@@ -1634,7 +1602,6 @@ const styles = StyleSheet.create({
   detail: { gap: spacing.lg, padding: spacing.lg },
   detailBlock: { gap: spacing.unit },
   detailSource: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  openRecord: { alignSelf: "stretch", paddingVertical: spacing.sm },
   lockNote: {
     flexDirection: "row",
     alignItems: "flex-start",

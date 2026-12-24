@@ -479,6 +479,9 @@ function workOrderDocuments() {
         "ScrollView",
         "SafeAreaView",
         "DocumentsBar",
+        "Panel",
+        "PanelRow",
+        "Lane",
         "DocumentRow",
         "DocumentSearch",
         "DocumentProblem",
@@ -504,7 +507,7 @@ describe("#754 premise on main: Work order documents", () => {
   it("push the list: constant heading, final at arrival", async () => {
     const w = workOrderDocuments();
     await w.settle();
-    w.call("DocumentRow", "onPress");
+    w.call("PanelRow", "onPress");
     w.show();
     assert.equal(w.title(w.first), workOrderDocumentsCopy.entry);
   });
@@ -512,7 +515,7 @@ describe("#754 premise on main: Work order documents", () => {
   it("cached record: the row is in the list, so the heading is final at arrival with no request", async () => {
     const w = workOrderDocuments();
     await w.settle();
-    w.call("DocumentRow", "onPress");
+    w.call("PanelRow", "onPress");
     await w.settle();
     w.call("ReadingListScreen", "onOpen", "lockout");
     const show = w.show();
@@ -523,7 +526,7 @@ describe("#754 premise on main: Work order documents", () => {
   it("add saved (async title): the arrival starts the list request; the first commit says `Connection needed` while online", async () => {
     const w = workOrderDocuments();
     await w.settle();
-    w.call("DocumentRow", "onPress");
+    w.call("PanelRow", "onPress");
     await w.settle();
     w.call("ReadingListScreen", "onAdd");
     await w.settle();
@@ -554,7 +557,7 @@ describe("#754 premise on main: Work order documents", () => {
   it("offline with nothing loaded: a document visit has no row and no request; offline is known at arrival", async () => {
     const w = workOrderDocuments();
     await w.settle();
-    w.call("DocumentRow", "onPress");
+    w.call("PanelRow", "onPress");
     await w.settle();
     w.access.online = false;
     await w.settle();

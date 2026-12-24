@@ -170,8 +170,12 @@ const PAGE_TITLES: Record<string, { text: RegExp; role: "root" | "record" }> = {
     role: "record",
   },
   "locations/AssetsTab.tsx": { text: /text=\{title\}/, role: "record" },
+  "work-orders/RecordTop.tsx": {
+    text: /text=\{unbroken\(title\)\}/,
+    role: "record",
+  },
   "work-orders/WorkOrdersScreen.tsx": {
-    text: /text=\{unbroken\(order\.title\)\}/,
+    text: /text=\{words\.activity\}/,
     role: "record",
   },
 };

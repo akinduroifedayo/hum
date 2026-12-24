@@ -82,7 +82,7 @@ export function DefaultPmsSection({
 
   return (
     <View style={styles.section}>
-      <Section title={defaultPmText.heading()} count={count} inset />
+      <Section title={defaultPmText.heading()} count={count} />
       {look === "loading" ? (
         <View style={edge}>
           <SkeletonRows rows={3} />
@@ -120,7 +120,7 @@ export function DefaultPmsSection({
               {defaultPmText.emptyBody(type.name, { mayEdit })}
             </HumText>
           </View>
-          {note ? <Section inset>{note}</Section> : null}
+          {note ? <Section>{note}</Section> : null}
           {add ? <View style={ios ? null : styles.margin}>{add}</View> : null}
         </>
       ) : (
@@ -137,7 +137,7 @@ export function DefaultPmsSection({
               {defaultPmText.startingPoints()}
             </HumText>
           </View>
-          <Section inset>
+          <Section>
             {visible.map((pm) => {
               const index = pms.indexOf(pm);
               const { interval, lead, steps } = defaultPmSchedule(pm);

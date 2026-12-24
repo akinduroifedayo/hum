@@ -105,7 +105,7 @@ function ReadSheet({
       {removed ? (
         <Note tone="amber" icon="alert" body={defaultPmsCopy.goneTitle} />
       ) : null}
-      <Section inset>
+      <Section>
         <InfoRow
           plain
           label={defaultPmFieldLabels.interval}
@@ -117,7 +117,7 @@ function ReadSheet({
           value={`${pm.lead_days} ${defaultPmFormText.daysBefore()}`}
         />
       </Section>
-      <Section title={defaultPmFieldLabels.steps} count={pm.steps.length} inset>
+      <Section title={defaultPmFieldLabels.steps} count={pm.steps.length}>
         {pm.steps.length === 0 ? (
           <InfoRow plain label={defaultPmStepsLine(0)} />
         ) : (
@@ -431,7 +431,7 @@ function EditSheet({
           />
         </FieldGroup>
       ) : (
-        <Section inset>
+        <Section>
           <InfoRow
             label={defaultPmFieldLabels.steps}
             value={String(form.steps.length)}

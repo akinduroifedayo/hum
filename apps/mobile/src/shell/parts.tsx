@@ -1,6 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import { brandIllustrations, plateScenes, spokenText } from "@hum/session";
-import { type HumColors, radius, shadows, spacing } from "@hum/tokens";
+import { type HumColors, radius, spacing } from "@hum/tokens";
 import { useState } from "react";
 import {
   Pressable,
@@ -10,7 +10,7 @@ import {
   View,
 } from "react-native";
 import { SvgXml } from "react-native-svg";
-import { buttonLook } from "../primitives.ts";
+import { ActionButton } from "./action-button";
 import { showFullLabel } from "./full-label";
 import { Icon, type IconName } from "./icons";
 import {
@@ -171,7 +171,7 @@ export function EmptyState({
     look?: "secondary" | "tonal";
   } | null;
 }) {
-  const { colors, scheme, platform, fontScale, motion } = useShell();
+  const { colors, scheme, platform, fontScale } = useShell();
   const dark = scheme === "dark";
   const ios = platform === "ios";
   const tray = inboxTrayBox(fontScale);
@@ -181,8 +181,7 @@ export function EmptyState({
         styles.empty,
         {
           backgroundColor: colors.surface,
-          borderColor: dark || !ios ? colors.hairline : "transparent",
-          boxShadow: dark ? undefined : shadows.light.sheet,
+          borderColor: colors.hairline,
         },
       ]}
     >
@@ -248,30 +247,13 @@ export function EmptyState({
         {body}
       </HumText>
       {action && action.look !== "tonal" ? (
-        <Press
+        <ActionButton
+          tone="secondary"
+          size="list"
           label={action.label}
+          icon={action.icon}
           onPress={action.onPress}
-          style={[
-            styles.secondary,
-            {
-              minHeight: touchTarget[platform].size,
-              ...secondaryFill(
-                buttonLook(colors, scheme, "secondary", "default", motion),
-              ),
-            },
-          ]}
-        >
-          {action.icon ? (
-            <Icon name={action.icon} size={20} color={colors.textPrimary} />
-          ) : null}
-          <HumText
-            type="body"
-            color={colors.textPrimary}
-            style={styles.tonalText}
-          >
-            {action.label}
-          </HumText>
-        </Press>
+        />
       ) : action ? (
         <Press
           label={action.label}
@@ -345,16 +327,6 @@ export function QuietLine({
   );
 }
 
-/** The standard secondary's fill and edge from its button look. */
-function secondaryFill(look: ReturnType<typeof buttonLook>) {
-  return {
-    backgroundColor: look.backgroundColor,
-    borderColor: look.borderColor,
-    borderWidth: look.borderWidth,
-    borderRadius: look.borderRadius,
-  };
-}
-
 const styles = StyleSheet.create({
   center: { textAlign: "center" },
   quiet: {
@@ -401,13 +373,4 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
   },
   tonalText: { fontWeight: "600", textAlign: "center" },
-  secondary: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    marginTop: spacing.sm,
-  },
 });

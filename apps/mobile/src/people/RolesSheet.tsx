@@ -49,7 +49,7 @@ export function RolesSheet({
   onSave: (edit: RoleEdit) => void;
   onClose: () => void;
 }) {
-  const { colors, platform, scheme, reduceMotion } = useShell();
+  const { colors, platform, reduceMotion } = useShell();
   const bottomInset = useBottomInset();
   // What the last pick cleared (#287); it goes at the next change or save.
   const [cleared, setCleared] = useState<RoleToggleNotice | null>(null);
@@ -58,8 +58,7 @@ export function RolesSheet({
     onSave(next);
   };
   const ios = platform === "ios";
-  const background =
-    ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
+  const background = colors.canvas;
   const site =
     edit.scope === "site"
       ? (person.sites.find((s) => s.id === edit.site_id) ??

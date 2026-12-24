@@ -44,61 +44,28 @@
   text-align: start;
 }
 
-.pmcmp-plot {
+.pmcmp-trend {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  grid-template-rows: auto 148px;
+  grid-template-rows: auto 200px;
   gap: var(--space-sm);
-  min-height: 148px;
+  min-height: 228px;
   padding: 0 var(--space-2xl) var(--space-lg);
 }
-.pmcmp-plot .hum-chart-legend {
-  grid-column: 2;
+.pmcmp-trend .hum-chart {
+  height: 200px;
 }
-.pmcmp-plot .hum-chart {
-  height: 148px;
-  box-shadow:
-    0 1px var(--border-strong),
-    0 -1px var(--border-hairline);
-}
-.pmcmp-plot .pmcmp-key {
+.pmcmp-trend .pmcmp-key {
+  flex: none;
   width: 18px;
   height: 0;
   border-radius: 0;
-  border-top: 2px solid var(--data-series-1);
+  border-top: 1.75px solid var(--data-series-1);
 }
-.pmcmp-plot .pmcmp-key.is-previous {
-  border-top: 2px dashed var(--data-last-period);
+.pmcmp-trend .pmcmp-key.is-previous {
+  border-top: 1.75px dashed var(--data-last-period);
 }
-.pmcmp-axis {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  color: var(--text-muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-}
-
-.pmcmp-steps {
-  table-layout: fixed;
-  border-top: 1px solid var(--border-hairline);
-}
-.pmcmp-steps.pmc-table th,
-.pmcmp-steps.pmc-table td {
-  text-align: start;
-  white-space: normal;
-  padding-inline: var(--space-2xl);
-}
-.pmcmp-steps.pmc-table tbody :is(th, td) {
-  padding-block: var(--space-sm);
-}
-.pmcmp-steps .pmc-meta,
-.pmcmp-none {
-  display: block;
-}
-.pmcmp-none {
-  color: var(--text-muted);
+.pmcmp .chart-figures-box {
+  padding: 0 calc(var(--space-2xl) - 8px) var(--space-lg);
 }
 
 @media (pointer: coarse) {
@@ -111,10 +78,11 @@
     min-height: 44px;
   }
   .pmcmp-summary,
-  .pmcmp-plot,
-  .pmcmp-steps.pmc-table th,
-  .pmcmp-steps.pmc-table td {
+  .pmcmp-trend {
     padding-inline: var(--space-lg);
+  }
+  .pmcmp .chart-figures-box {
+    padding-inline: calc(var(--space-lg) - 8px);
   }
   .pmcmp-summary {
     column-gap: var(--space-lg);

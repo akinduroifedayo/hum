@@ -189,10 +189,14 @@ describe("values in the cascade", () => {
     );
   });
 
-  it("matches every colour in DESIGN.md's table", () => {
-    const rows = [...lookSection(designMd).matchAll(/^\|(.+)\|$/gm)].map((m) =>
-      (m[1] as string).split("|").map((cell) => cell.trim()),
+  it("matches every colour in DESIGN.md's tables", () => {
+    const authors = designMd.slice(
+      designMd.indexOf("#### Chart types an author chooses"),
+      designMd.indexOf("### Reports pages"),
     );
+    const rows = [
+      ...(lookSection(designMd) + authors).matchAll(/^\|(.+)\|$/gm),
+    ].map((m) => (m[1] as string).split("|").map((cell) => cell.trim()));
     let checked = 0;
     for (const cells of rows) {
       const [, tokens = "", ...schemes] = cells;
@@ -222,7 +226,7 @@ describe("values in the cascade", () => {
         });
       });
     }
-    assert.equal(checked, 72);
+    assert.equal(checked, 76);
   });
 
   it("carries the sizes and type DESIGN.md gives", () => {

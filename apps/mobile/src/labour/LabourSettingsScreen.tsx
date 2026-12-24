@@ -128,7 +128,7 @@ export function LabourSettingsScreen({
   onLost: (error: "signed_out" | "session_ended") => void;
   onClose: () => void;
 }) {
-  const { colors, platform, scheme, fontScale } = useShell();
+  const { colors, platform, fontScale } = useShell();
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const api = useMemo(() => labourApi(server, token), [server, token]);
@@ -492,8 +492,7 @@ export function LabourSettingsScreen({
             ? t("mobile.labour.tryAgain")
             : null;
 
-  const background =
-    ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
+  const background = colors.canvas;
   const siteDefault =
     labour && today ? currentDefault(labour, "site_default", today) : null;
   const guestDefault =

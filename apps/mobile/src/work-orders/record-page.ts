@@ -30,20 +30,81 @@ export function backLabelOf({
   return fromInbox ? tabLabels.inbox : workOrderCopy.back;
 }
 
-/** The page maps over this table, so it is the screen's order. */
-export const WORK_ORDER_PAGE = [
-  "nameplate",
-  "exceptions",
-  "status",
-  "lead",
-  "checklist",
-  "execution",
-  "strip",
-  "history",
-  "rest",
-] as const;
+export type PagePart =
+  | "title"
+  | "cancelled"
+  | "exceptions"
+  | "machine"
+  | "hold"
+  | "nextStep"
+  | "route"
+  /** The checks panel, while one isn't met. */
+  | "readiness"
+  /** One row in its place once every check is met, or none was chosen. */
+  | "ready"
+  | "facts"
+  | "problem"
+  | "proposals"
+  | "checklist"
+  | "documents"
+  | "closeOut"
+  /** What the pinned bar has no room for at large text. */
+  | "barRest"
+  | "time"
+  /** The checks where today's page keeps them, once the work is over. */
+  | "checks"
+  | "parts"
+  | "cost"
+  | "history"
+  | "rest";
 
-export type WorkOrderPagePart = (typeof WORK_ORDER_PAGE)[number];
+/**
+ * The record's page, top to bottom (`DESIGN.md`, *Phones*, "Record,
+ * order"). A hold leads whether or not the work had started.
+ */
+export function pageOrder({
+  status,
+  unmet,
+}: {
+  status: WorkOrderStatus;
+  /** How many checks aren't met. */
+  unmet: number;
+}): PagePart[] {
+  const cancelled = status === "cancelled";
+  const done = status === "complete" || status === "closed";
+  const over = done || cancelled;
+  const checks: PagePart = unmet > 0 ? "readiness" : "ready";
+  const complete = status === "complete";
+  const lead: PagePart[] = over
+    ? ["nextStep", "route"]
+    : status === "on_hold"
+      ? ["hold", "route", checks]
+      : status !== "in_progress" && unmet > 0
+        ? ["readiness", "route"]
+        : ["nextStep", "route", checks];
+  return [
+    "title",
+    ...(cancelled ? (["cancelled"] as const) : []),
+    "exceptions",
+    "machine",
+    ...(complete ? lead : []),
+    ...(done ? (["closeOut", "cost"] as const) : []),
+    ...(complete ? [] : lead),
+    "facts",
+    "problem",
+    "proposals",
+    "checklist",
+    "documents",
+    ...(done ? [] : (["closeOut"] as const)),
+    "barRest",
+    "time",
+    ...(over ? (["checks"] as const) : []),
+    "parts",
+    ...(done ? [] : (["cost"] as const)),
+    "history",
+    "rest",
+  ];
+}
 
 interface NextChecklistStep {
   number: number;

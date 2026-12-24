@@ -30,7 +30,7 @@ import { switchLook } from "../primitives.ts";
 import { useBack } from "../shell/back-handler.ts";
 import { useTopInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
-import { largeTextScale } from "../shell/layout.ts";
+import { largeTextScale, recordTextMaxScale } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
 import {
@@ -38,7 +38,8 @@ import {
   formSheetKeyboardInset,
 } from "./close-out-draft-model.ts";
 import { workOrderCopy as words } from "./copy.ts";
-import { Choice, Input, type PhoneWorkOrders } from "./WorkOrdersScreen";
+import { StepInput } from "./step-blocks";
+import { Choice, type PhoneWorkOrders } from "./WorkOrdersScreen";
 
 export function OnTheSpotSheet({
   data,
@@ -175,6 +176,7 @@ export function OnTheSpotSheet({
               accessibilityRole="header"
               type="title-section"
               color={colors.textPrimary}
+              maxScale={recordTextMaxScale}
             >
               {type === "breakdown"
                 ? t("mobile.onTheSpot.titleBreakdown")
@@ -202,7 +204,6 @@ export function OnTheSpotSheet({
                 </HumText>
               ) : null}
               <PrimaryButton
-                gloved
                 label={t("mobile.onTheSpot.start")}
                 leading={
                   <Icon name="play" color={colors.ctaPrimaryFg} size={18} />
@@ -276,7 +277,7 @@ export function OnTheSpotSheet({
               {/* Unstyled, so it lays out as the field it holds: the reveal
                   measures the label's top from it. */}
               <View ref={problem} collapsable={false}>
-                <Input
+                <StepInput
                   label={t("mobile.onTheSpot.problem")}
                   multiline
                   value={title}
@@ -291,7 +292,11 @@ export function OnTheSpotSheet({
               <View
                 style={[styles.toggle, { backgroundColor: colors.surface }]}
               >
-                <HumText type="body-large" color={colors.textPrimary}>
+                <HumText
+                  style={styles.fill}
+                  type="body-large"
+                  color={colors.textPrimary}
+                >
                   {t("mobile.onTheSpot.stopped")}
                 </HumText>
                 <Switch
@@ -437,7 +442,7 @@ const styles = StyleSheet.create({
   toggle: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    gap: spacing.md,
     padding: spacing.md,
     borderRadius: radius.sm,
   },

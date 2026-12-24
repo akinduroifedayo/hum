@@ -24,7 +24,7 @@ export function TypeRows({
   onOpen: (page: TypeSubPage) => void;
 }) {
   return (
-    <Section inset>
+    <Section>
       <InfoRow
         label={typePage.extraFieldsShort}
         value={fields.toLocaleString("en-US")}

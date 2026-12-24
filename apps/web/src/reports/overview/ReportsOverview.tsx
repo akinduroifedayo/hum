@@ -29,6 +29,7 @@ import {
 import { Bookmark, Layers, SlidersHorizontal } from "lucide-react";
 import {
   type FC,
+  type KeyboardEvent,
   lazy,
   type ReactNode,
   type Ref,
@@ -73,7 +74,6 @@ import {
   overviewLimitText,
   overviewOpenedDayText,
   overviewPmText,
-  overviewPreviousText,
   overviewReadingText,
   overviewTrendTitle,
 } from "./overview-copy.ts";
@@ -86,6 +86,7 @@ import {
   type OverviewOpenedLookup,
   type OverviewPmSort,
   type OverviewPoint,
+  type OverviewReading,
   type OverviewRecords,
   type OverviewSort,
   type OverviewSource,
@@ -110,14 +111,12 @@ import type { ReportsOverviewRead } from "./useReportsOverview.ts";
 import "../../pm-compliance.css";
 import "./reports-overview.css";
 
-type OpenOrder = ((id: string) => void) | undefined;
-
-const TrendPlot = lazy(() =>
+const NoPlot = () => null;
+const TrendPlot = lazy<FC<TrendPlotProps>>(() =>
   import("./OverviewPlots.tsx")
     .then((plots) => ({ default: plots.OverviewTrendPlot }))
-    .catch(() => ({ default: TrendReadings })),
+    .catch(() => ({ default: NoPlot })),
 );
-const NoPlot: FC<BreakdownPlotProps> = () => null;
 const BreakdownPlot = lazy<FC<BreakdownPlotProps>>(() =>
   import("./OverviewPlots.tsx")
     .then((plots) => ({ default: plots.OverviewBreakdownPlot }))
@@ -616,8 +615,14 @@ function TrendCard({
   const first = points[0]?.current.day ?? "";
   const last = points.at(-1)?.current.day ?? "";
   const dates = { from: pmDayText(first), to: pmDayText(last) };
+  const select = (ago: number) =>
+    report.show(chooseOverviewOpenedBy(view, ago));
   return (
-    <section className="rov-card wash-card" aria-labelledby={title}>
+    <section
+      className="rov-card wash-card"
+      aria-labelledby={title}
+      data-mark={settings.style === "bars" ? "columns" : undefined}
+    >
       <header className="rov-card-head">
         <div>
           <h2 className="hum-type-title-section" id={title}>
@@ -648,9 +653,6 @@ function TrendCard({
           )}
         </ul>
       </header>
-      <div className="sr-only">
-        <TrendReadings points={points} settings={settings} />
-      </div>
       <div className="rov-plot" data-height={settings.height}>
         <Suspense fallback={null}>
           <TrendPlot
@@ -658,40 +660,72 @@ function TrendCard({
             settings={settings}
             limit={limit}
             selected={view.openedBy}
-            onSelect={(ago) => report.show(chooseOverviewOpenedBy(view, ago))}
+            onSelect={select}
           />
         </Suspense>
       </div>
+      <TrendTable
+        points={points}
+        settings={settings}
+        selected={view.openedBy}
+        onSelect={select}
+      />
       <HistoryNote source={source} report={report} compare={settings.compare} />
     </section>
   );
 }
 
-function TrendReadings({
+/** The trend's exact figures, newest first. */
+export function TrendTable({
   points,
   settings,
-}: Pick<TrendPlotProps, "points" | "settings">) {
+  selected,
+  onSelect,
+}: Pick<TrendPlotProps, "points" | "settings" | "selected"> & {
+  onSelect: (ago: number) => void;
+}) {
+  const figure = (reading: OverviewReading) =>
+    reading.kind === "count" ? "is-number" : "is-number is-words";
   return (
-    <table className="rov-readings">
-      <caption>{overviewTrendTitle(settings)}</caption>
+    <table className="chart-figures">
+      <caption className="sr-only">{overviewTrendTitle(settings)}</caption>
       <thead>
         <tr>
           <th scope="col">{t("web.reports-overview.date")}</th>
-          <th scope="col">{t("web.reports-overview.current")}</th>
+          <th scope="col" className="is-number">
+            {t("web.reports-overview.current")}
+          </th>
           {settings.compare ? (
-            <th scope="col">
+            <th scope="col" className="is-number">
               {t("web.reports-overview.previous", { count: points.length })}
             </th>
           ) : null}
         </tr>
       </thead>
       <tbody>
-        {points.map(({ ago, current, previous }) => (
+        {points.toReversed().map(({ ago, current, previous }) => (
           <tr key={ago}>
-            <th scope="row">{pmDayText(current.day)}</th>
-            <td>{overviewReadingText(current.reading)}</td>
+            <th scope="row">
+              {ago > 0 ? (
+                <button
+                  type="button"
+                  aria-pressed={selected === ago}
+                  onClick={() => onSelect(ago)}
+                >
+                  {pmDayText(current.day)}
+                </button>
+              ) : (
+                pmDayText(current.day)
+              )}
+            </th>
+            <td className={figure(current.reading)}>
+              {overviewReadingText(current.reading)}
+            </td>
             {settings.compare ? (
-              <td>{overviewPreviousText(previous)}</td>
+              <td className={figure(previous.reading)}>
+                <small>{pmDayText(previous.day)}</small>{" "}
+                {overviewReadingText(previous.reading)}
+              </td>
             ) : null}
           </tr>
         ))}
@@ -771,7 +805,11 @@ function BreakdownCard({
   }));
   const choose = (id: string) => show(toggleOverviewFilter(view, by, id));
   return (
-    <section className="rov-card wash-card" aria-labelledby={title}>
+    <section
+      className="rov-card wash-card"
+      aria-labelledby={title}
+      data-mark="columns"
+    >
       <header className="rov-card-head">
         <div>
           <h2 className="hum-type-title-section" id={title}>
@@ -786,8 +824,20 @@ function BreakdownCard({
               : t("web.reports-overview.openOn", { date })}
           </p>
         </div>
+        {compared ? (
+          <ul className="rov-legend">
+            <li>
+              <i className="rov-key is-previous" />
+              {pmDayText(before)}
+            </li>
+            <li>
+              <i className="rov-key" />
+              {date}
+            </li>
+          </ul>
+        ) : null}
       </header>
-      <div className="rov-plot is-small">
+      <div className="rov-plot">
         <Suspense fallback={null}>
           <BreakdownPlot
             rows={rows.map(({ key, group, selectable }) => ({
@@ -795,7 +845,7 @@ function BreakdownCard({
               name: overviewGroupMark(by, group),
               count: group.orders.length,
               before: group.before,
-              dim: chosen !== null && chosen !== key,
+              chosen: chosen === key,
               selectable,
             }))}
             compare={compared}
@@ -803,7 +853,7 @@ function BreakdownCard({
           />
         </Suspense>
       </div>
-      <ul className="rov-groups">
+      <ul className="rov-groups" onKeyDown={moveBetweenGroups}>
         {rows.map(({ key, group, name, selectable }) => {
           const body = (
             <>
@@ -840,6 +890,22 @@ function BreakdownCard({
       ) : null}
     </section>
   );
+}
+
+const STEPS: Partial<Record<string, number>> = {
+  ArrowRight: 1,
+  ArrowDown: 1,
+  ArrowLeft: -1,
+  ArrowUp: -1,
+};
+
+function moveBetweenGroups(event: KeyboardEvent<HTMLUListElement>) {
+  const step = STEPS[event.key];
+  if (!step) return;
+  const groups = [...event.currentTarget.querySelectorAll("button")];
+  const at = groups.findIndex((group) => group === document.activeElement);
+  event.preventDefault();
+  groups[at + step]?.focus();
 }
 
 function Ledger({
