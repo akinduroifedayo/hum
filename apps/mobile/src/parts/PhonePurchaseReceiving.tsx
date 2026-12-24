@@ -30,6 +30,7 @@ import {
   PurchaseField,
   PurchaseWords,
 } from "./PurchaseParts.tsx";
+import { changeProblem } from "./purchase-look.ts";
 import type { PhonePurchases } from "./purchase-order-api.ts";
 
 /** Where a delivery's units go: the request behind them, and its jobs. */
@@ -121,7 +122,10 @@ export function PhonePurchaseReceiving({
     damagedUnits: "",
   });
   const [review, setReview] = useState<number | null>(null);
-  const [failure, setFailure] = useState(false);
+  /** Hum refused the delivery, or nobody knows whether it was recorded. */
+  const [failure, setFailure] = useState<"refused" | "unreachable" | null>(
+    null,
+  );
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
   const pending = useRef<AbortController | null>(null);
@@ -202,7 +206,7 @@ export function PhonePurchaseReceiving({
     if (answer.kind === "refused" && answer.error === "version_changed") {
       operation.current = null;
     }
-    setFailure(true);
+    setFailure(answer.kind === "refused" ? "refused" : "unreachable");
     await reconcile(live, controller);
   }
   async function reconcile(
@@ -246,7 +250,7 @@ export function PhonePurchaseReceiving({
     setLive(refreshed);
     if (!operation.current) {
       setReview(null);
-      setFailure(false);
+      setFailure(null);
     }
     setChecked(true);
   }
@@ -274,10 +278,10 @@ export function PhonePurchaseReceiving({
         {
           id: "back",
           label: receivingCopy.back,
-          disabled: busy || failure,
+          disabled: busy || failure !== null,
           onPress: () => {
             setReview(null);
-            setFailure(false);
+            setFailure(null);
             setChecked(false);
             if (changed) operation.current = null;
           },
@@ -319,7 +323,9 @@ export function PhonePurchaseReceiving({
             ? {
                 text: changed
                   ? receivingCopy.changed
-                  : receivingCopy.unconfirmed,
+                  : failure === "refused"
+                    ? changeProblem("refused")
+                    : receivingCopy.unconfirmed,
                 problem: true,
               }
             : null
@@ -372,7 +378,7 @@ export function PhonePurchaseReceiving({
             part={live.part}
             onOpenRequest={onOpenRequest}
             onOpenJob={onOpenJob}
-            disabled={busy || failure}
+            disabled={busy || failure !== null}
           />
         </>
       ) : (

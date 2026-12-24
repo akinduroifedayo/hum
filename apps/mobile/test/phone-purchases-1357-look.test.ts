@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { purchaseCopy as w } from "@hum/session";
+import { receivingCopy as received, purchaseCopy as w } from "@hum/session";
 import { humTheme } from "@hum/tokens";
 import { contrastRatio } from "../../../packages/tokens/src/contrast.ts";
 import {
@@ -11,11 +11,19 @@ import {
   styleOf,
 } from "./draw-part.ts";
 import {
+  line,
   list,
   notice,
+  opened,
+  ordered,
+  receiving,
+  receivingOrder,
   rows,
+  secondLine,
   settle,
   shows,
+  split,
+  splitOrder,
 } from "./phone-purchases-1357-samples.ts";
 import { heard, holds, isPress, saidBy } from "./phone-requests-1358-draw.ts";
 import type { Drawn } from "./render-bar.ts";
@@ -247,6 +255,85 @@ describe("the buttons of a purchase", () => {
         [w.approve, w.reject],
       );
       const reject = pressed(drawn, w.reject);
+      const { borderWidth, borderColor } = styleOf(reject);
+      assert.deepEqual([borderWidth, borderColor], [1, colors.hairlineStrong]);
+      const word = texts(drawn).find((p) => has(reject, p));
+      assert.equal(word && inkOf(word), colors.redlineText);
+    }
+  });
+
+  // The server says which of these a person may do, and may say any of them:
+  // whoever is above the limit gets Edit and Reject without Approve.
+  const mixes = (may: string[]) =>
+    may.reduce<string[][]>(
+      (all, one) => [...all, ...all.map((mix) => [...mix, one])],
+      [[]],
+    );
+  const words: Record<string, string> = {
+    edit: w.edit,
+    approve: w.approve,
+    reject: w.reject,
+    dispatch: w.dispatch,
+    receive: received.open,
+  };
+  const order = (may: string[]) =>
+    opened(
+      ordered(
+        {
+          available_actions: may.filter((action) => action !== "receive"),
+          ...(may.includes("receive") && { receivingOrder: receivingOrder() }),
+        },
+        { status: "pending", dispatch: undefined },
+      ),
+      {},
+      "order",
+    );
+  const several = (may: string[]) =>
+    split(
+      splitOrder(
+        {},
+        {
+          available_actions: may.filter((action) => action !== "receive"),
+          lines: may.includes("receive")
+            ? [
+                line({ receiving: receiving({ history: [], due: 12 }) }),
+                secondLine(),
+              ]
+            : [line(), secondLine()],
+        },
+      ),
+    );
+  for (const [name, show, may] of [
+    ["an order", order, ["edit", "approve", "reject", "dispatch", "receive"]],
+    ["an order of several lines", several, ["approve", "reject", "receive"]],
+  ] as const)
+    it(`are each there once on ${name}, whatever this person may do, and one is filled`, async () => {
+      for (const platform of platforms)
+        for (const mix of mixes([...may])) {
+          const { drawn } = await settle(show(mix)(platform));
+          const buttons = presses(drawn).map(nameOf);
+          const said = `${platform}, ${mix.join(" and ")}: ${buttons.join(" | ")}`;
+          for (const action of may)
+            assert.equal(
+              buttons.filter((label) => label === words[action]).length,
+              mix.includes(action) ? 1 : 0,
+              `${action} on ${said}`,
+            );
+          const main = filled(drawn, "light");
+          const only = mix.length === 1 && mix[0] === "reject";
+          assert.equal(main.length, mix.length && !only ? 1 : 0, said);
+          assert.ok(!main.includes(w.reject), said);
+        }
+    });
+
+  it("outline Reject beside a filled Edit for someone who may only reject", async () => {
+    for (const look of plain) {
+      const colors = humTheme[look.scheme];
+      const show = order(["edit", "reject"])(look.platform, look);
+      const { drawn } = await settle(show);
+      assert.deepEqual(filled(drawn, look.scheme), [w.edit]);
+      const reject = pressed(drawn, w.reject);
+      assert.ok(has(barOf(drawn), reject));
       const { borderWidth, borderColor } = styleOf(reject);
       assert.deepEqual([borderWidth, borderColor], [1, colors.hairlineStrong]);
       const word = texts(drawn).find((p) => has(reject, p));

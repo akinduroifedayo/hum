@@ -215,6 +215,8 @@ export const mobile = {
     "This change didn’t go through. Check the latest version before you try again.",
   "mobile.purchases.changeUnknown":
     "Hum didn’t answer, so it isn’t known whether this change was saved. Check the recorded status before you try again.",
+  "mobile.purchases.requestUnknown":
+    "Hum didn’t answer, so it isn’t known whether this request was saved. Submit it again from here and it won’t be raised twice.",
   "mobile.purchases.enterDelivery": "Enter the units that arrived.",
   "mobile.purchases.rejectReason": "Write a reason to reject.",
   "mobile.purchases.closeReason": "Write a reason to close units.",

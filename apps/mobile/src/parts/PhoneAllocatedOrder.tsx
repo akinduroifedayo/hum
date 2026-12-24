@@ -325,16 +325,19 @@ export function PhoneAllocatedOrder({
           onPress: () => changeDraft(undefined),
         },
       ]
-    : filled === "receive"
-      ? [{ id: "receive", filled: true, ...receive }]
-      : decisions.map((action) => ({
+    : [
+        ...(filled === "receive"
+          ? [{ id: "receive", filled: true, ...receive }]
+          : []),
+        ...decisions.map((action) => ({
           id: action,
           label: w[action],
           filled: action === filled,
           rejects: action === "reject",
           disabled: busy || (action === "reject" && !reason.trim()),
           onPress: () => void decide(action),
-        }));
+        })),
+      ];
   return (
     <PurchasePage
       leave={leave}

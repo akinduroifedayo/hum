@@ -191,7 +191,7 @@ async function draft(
     told,
     says,
     settle,
-    button: () => shown(label),
+    button: (name = label) => shown(name),
     async press(name = label) {
       assert.equal(shown(name), `[${name}]`);
       tap(frame(), name);
@@ -205,6 +205,9 @@ const unknown =
 const refused =
   "This change didn’t go through. Check what you entered and try again.";
 const again = "That didn’t save. Try again.";
+/** A new request has an id of its own, so sending it twice raises it once. */
+const unanswered =
+  "Hum didn’t answer, so it isn’t known whether this request was saved. Submit it again from here and it won’t be raised twice.";
 const moved = {
   kind: "ok",
   value: { ...approved, order: { ...approved.order, version: 4 } },
@@ -216,7 +219,7 @@ for (const platform of ["ios", "android"] as const)
       const first = await draft(platform);
       await first.press();
       assert.deepEqual(first.results, []);
-      assert.ok(first.says(again));
+      assert.ok(first.says(unanswered));
       first.state.answer = ok;
       await first.press();
       assert.deepEqual(first.results, [saved]);
@@ -228,17 +231,20 @@ for (const platform of ["ios", "android"] as const)
       assert.notEqual(next.sent[0]?.operation_id, first.sent[0]?.operation_id);
     });
 
-    it("says no when Hum refuses a new draft, and asks to try again only when nobody knows", async () => {
-      const { results, state, says, press } = await draft(platform);
+    it("says no when Hum refuses a new draft, and that nobody knows when it didn't answer", async () => {
+      const { results, state, says, button, press } = await draft(platform);
       state.answer = { kind: "refused" };
       await press();
       assert.ok(says(refused));
-      assert.ok(!says(again));
+      assert.ok(!says(unanswered));
 
       state.answer = lost;
       await press();
-      assert.ok(says(again));
+      assert.ok(says(unanswered));
       assert.ok(!says(refused));
+      // Submit sends it again. A second button would only take the words away.
+      assert.equal(button(), `[${session.purchaseCopy.submit}]`);
+      assert.equal(button(session.purchaseCopy.retry), undefined);
       assert.deepEqual(results, []);
     });
 
@@ -311,7 +317,7 @@ for (const platform of ["ios", "android"] as const)
         );
         await press();
         assert.deepEqual(results, []);
-        assert.ok(says(again));
+        assert.ok(says(unanswered));
 
         // The connection drops and comes back, so the screen asks again.
         state.left = 0;

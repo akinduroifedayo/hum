@@ -49,7 +49,7 @@ import {
   PurchaseQuoteView,
   PurchaseWords,
 } from "./PurchaseParts.tsx";
-import { changeProblem } from "./purchase-look.ts";
+import { type DraftProblem, draftProblem } from "./purchase-look.ts";
 import type { PhonePurchases } from "./purchase-order-api.ts";
 
 /** One of a few in a card. More than four stand in a sheet of their own. */
@@ -116,9 +116,6 @@ function PurchasePicker({
     </>
   );
 }
-
-/** What went wrong: a read, a refusal, or a save nobody knows the end of. */
-type DraftProblem = "load" | "refused" | "notSaved" | "unknown";
 
 export function PurchaseDraftScreen({
   api,
@@ -427,7 +424,7 @@ export function PurchaseDraftScreen({
     } else {
       if (coveredDraft) setUnanswered(body);
       if (response.kind === "refused") return setProblem("refused");
-      if (!before) return setProblem("notSaved");
+      if (!before) return setProblem("unanswered");
       setProblem("unknown");
       onUnknown?.();
     }
@@ -481,27 +478,23 @@ export function PurchaseDraftScreen({
           <Note
             tone="redline"
             icon="alert"
-            body={
-              problem === "load"
-                ? t("mobile.purchases.optionsFailed")
-                : problem === "refused"
-                  ? t("mobile.purchases.draftRefused")
-                  : problem === "notSaved"
-                    ? t("mobile.purchases.notSaved")
-                    : changeProblem("unreachable")
-            }
+            body={draftProblem(problem)}
             action={
-              <ActionButton
-                size="list"
-                label={problem === "unknown" ? receivingCopy.refresh : w.retry}
-                tone="secondary"
-                disabled={busy || (problem === "unknown" && offline)}
-                onPress={() => {
-                  if (problem === "unknown") return void check();
-                  setProblem(null);
-                  retry((n) => n + 1);
-                }}
-              />
+              problem === "unanswered" ? null : (
+                <ActionButton
+                  size="list"
+                  label={
+                    problem === "unknown" ? receivingCopy.refresh : w.retry
+                  }
+                  tone="secondary"
+                  disabled={busy || (problem === "unknown" && offline)}
+                  onPress={() => {
+                    if (problem === "unknown") return void check();
+                    setProblem(null);
+                    retry((n) => n + 1);
+                  }}
+                />
+              )
             }
           />
         ) : null

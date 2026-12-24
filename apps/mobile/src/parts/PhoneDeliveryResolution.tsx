@@ -23,6 +23,7 @@ import { Panel, PanelRow } from "../work-orders/blocks";
 import { PurchaseButtons, PurchasePage } from "./PurchasePage.tsx";
 import { PurchaseFact, PurchaseWords } from "./PurchaseParts.tsx";
 import { withCode } from "./purchase-code.tsx";
+import { changeProblem } from "./purchase-look.ts";
 import type { PhonePurchases } from "./purchase-order-api.ts";
 
 type Review =
@@ -35,10 +36,10 @@ type Review =
     };
 
 /**
- * What went wrong: the terms didn't load, another amendment is open, or it
- * isn't known whether the change was saved.
+ * What went wrong: the terms didn't load, another amendment is open, Hum
+ * refused the change, or it isn't known whether the change was saved.
  */
-type Problem = "load" | "open" | "unknown";
+type Problem = "load" | "open" | "refused" | "unknown";
 
 /** What is held or still due on an order, and what this person may do with it. */
 export function PhoneDeliveryResolution({
@@ -125,14 +126,17 @@ export function PhoneDeliveryResolution({
         ? null
         : undefined;
   }
-  async function checkOutcome(signal: AbortSignal): Promise<Problem> {
+  /** Reads the order again. What went wrong stays on the page until then. */
+  async function checkOutcome(
+    signal: AbortSignal,
+    found: "refused" | "unknown",
+  ): Promise<Problem> {
     const current = await readback(signal);
-    if (signal.aborted) return "unknown";
-    if (current !== undefined) {
+    if (!signal.aborted && current !== undefined) {
       setFresh(current);
       setChecked(true);
     }
-    return "unknown";
+    return found;
   }
   async function save(endpoint: string, body: object) {
     await run(async (signal) => {
@@ -150,7 +154,10 @@ export function PhoneDeliveryResolution({
         return "open";
       }
       setChecked(false);
-      return checkOutcome(signal);
+      return checkOutcome(
+        signal,
+        response.kind === "refused" ? "refused" : "unknown",
+      );
     });
   }
   async function confirm() {
@@ -213,7 +220,11 @@ export function PhoneDeliveryResolution({
   const money = (minor: string, currency: string) =>
     `${formatMinor(BigInt(minor))} ${currency}`;
   // Nobody sends it a second time before the order was read again.
-  const unchecked = problem === "unknown" && !checked;
+  const unread =
+    !checked && (problem === "refused" || problem === "unknown")
+      ? problem
+      : null;
+  const unchecked = unread !== null;
   const trouble = problem ? (
     <Note
       tone="redline"
@@ -225,16 +236,18 @@ export function PhoneDeliveryResolution({
             ? words.amendmentAlreadyOpen
             : stale
               ? receivingCopy.changed
-              : receivingCopy.unconfirmed
+              : problem === "refused"
+                ? changeProblem("refused")
+                : receivingCopy.unconfirmed
       }
       action={
-        unchecked ? (
+        unread ? (
           <ActionButton
             size="list"
             label={receivingCopy.refresh}
             tone="secondary"
             disabled={busy || !online}
-            onPress={() => void run(checkOutcome)}
+            onPress={() => void run((signal) => checkOutcome(signal, unread))}
           />
         ) : null
       }

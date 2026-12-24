@@ -26,7 +26,7 @@ import {
   PurchaseField,
   PurchaseWords,
 } from "./PurchaseParts.tsx";
-import { nothingEntered } from "./purchase-look.ts";
+import { changeProblem, nothingEntered } from "./purchase-look.ts";
 import type { PhonePurchases } from "./purchase-order-api.ts";
 
 /** One delivery of an order with several lines: each in turn, then all of it. */
@@ -70,6 +70,8 @@ export function PhoneAllocatedReceiving({
       }[]
     >();
   const [status, setStatus] = useState<"check" | "retry" | "changed">();
+  /** Hum answered no. Without an answer nobody knows if it was recorded. */
+  const [refused, setRefused] = useState(false);
   const abort = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => () => abort.current?.abort(), []);
@@ -195,6 +197,7 @@ export function PhoneAllocatedReceiving({
         controller.signal,
       );
       if (controller.signal.aborted) return;
+      setRefused(answer.kind === "refused");
       if (answer.kind === "ok") {
         onUnconfirmed(false);
         onSaved();
@@ -292,7 +295,8 @@ export function PhoneAllocatedReceiving({
         },
       ];
   const problem = review
-    ? submitted && receivingCopy.unconfirmed
+    ? submitted &&
+      (refused ? changeProblem("refused") : receivingCopy.unconfirmed)
     : !plan.quantities
       ? receivingCopy.invalid
       : status === "changed" && receivingCopy.changed;

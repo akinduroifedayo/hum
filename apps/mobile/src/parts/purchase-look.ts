@@ -107,6 +107,34 @@ export function changeProblem(kind: "refused" | "unreachable"): string {
     : t("mobile.purchases.changeUnknown");
 }
 
+/**
+ * What went wrong with a draft: a read, a refusal, or a save nobody knows the
+ * end of. A new request can be sent again as it is (`unanswered`), since its id
+ * finds what was saved. A change to an order can't (`unknown`), so the order is
+ * read first.
+ */
+export type DraftProblem =
+  | "load"
+  | "refused"
+  | "notSaved"
+  | "unanswered"
+  | "unknown";
+
+export function draftProblem(problem: DraftProblem): string {
+  switch (problem) {
+    case "load":
+      return t("mobile.purchases.optionsFailed");
+    case "refused":
+      return t("mobile.purchases.draftRefused");
+    case "notSaved":
+      return t("mobile.purchases.notSaved");
+    case "unanswered":
+      return t("mobile.purchases.requestUnknown");
+    case "unknown":
+      return changeProblem("unreachable");
+  }
+}
+
 export type PurchaseTermsShown =
   | PurchaseQuote
   | Pick<PurchaseOrderRecord, "terms" | "currency" | "vendor" | "lead_days">;

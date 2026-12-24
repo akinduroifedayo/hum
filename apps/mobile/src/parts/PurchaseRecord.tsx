@@ -147,16 +147,20 @@ export function PurchaseRecord({
           },
           { id: "cancel", label: w.cancel, onPress: onCancel },
         ]
-      : filled === "split" || filled === "receive" || filled === "edit"
-        ? [{ ...other[filled], filled: true }]
-        : decide.map((action) => ({
+      : [
+          ...(filled === "split" || filled === "receive" || filled === "edit"
+            ? [{ ...other[filled], filled: true }]
+            : []),
+          // Whoever may only reject still finds it beside the filled button.
+          ...decide.map((action) => ({
             id: action,
             label: w[action],
             filled: action === filled,
             rejects: action === "reject",
             disabled: busy,
             onPress: () => onAct(action),
-          }));
+          })),
+        ];
   return (
     <PurchasePage
       leave={leave}
