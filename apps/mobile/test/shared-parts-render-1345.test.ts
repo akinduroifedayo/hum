@@ -1,65 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import {
-  humTheme,
-  type NativePlatform,
-  phoneType,
-  type Scheme,
-} from "@hum/tokens";
+import { humTheme, type NativePlatform } from "@hum/tokens";
 import { buttonLook, lockedButton } from "../src/primitives.ts";
-import { type Drawn, h, mount } from "./render-bar.ts";
+import { draw, platforms, schemes, styleOf } from "./draw-part.ts";
+import { h } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
 // Draws the shared pieces from their shipped source.
-
-const schemes = ["light", "dark"] as const;
-const platforms = ["ios", "android"] as const;
-
-const shellOf = (platform: NativePlatform, scheme: Scheme) => ({
-  platform,
-  scheme,
-  fontScale: 1,
-  motion: { pressScale: 0.97 },
-  colors: humTheme[scheme],
-});
-
-function draw(
-  file: string,
-  name: string,
-  props: Record<string, unknown>,
-  {
-    platform = "ios",
-    scheme = "light",
-    fontScale = 1,
-    extra = {},
-  }: {
-    platform?: NativePlatform;
-    scheme?: Scheme;
-    fontScale?: number;
-    extra?: Record<string, unknown>;
-  } = {},
-): Drawn {
-  const shell = { ...shellOf(platform, scheme), fontScale };
-  return mount(
-    {
-      platform,
-      fontScale,
-      width: 390,
-      sync: { kind: "synced", ago: "just-now" },
-    },
-    file,
-    name,
-    {
-      useShell: () => ({ ...shell, type: phoneType[platform] }),
-      ...extra,
-    },
-  )
-    .show(() => props)
-    .at(-1) as Drawn;
-}
-
-const styleOf = (part: Drawn["parts"][number] | undefined) =>
-  Object.assign({}, ...[part?.props.style].flat(9).filter(Boolean));
 
 describe("the pinned bar", () => {
   it("is the solid sheet colour with a 1px line, and no blur or fade", () => {

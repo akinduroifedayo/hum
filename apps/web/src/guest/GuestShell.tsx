@@ -143,7 +143,7 @@ export function GuestShell({
           setRequestLink(false);
         }}
       />
-      <main className="shell-sheet guest-sheet">
+      <main className="shell-sheet is-washed guest-sheet">
         <div className="guest-main">
           {page === "account" ? (
             <Account session={session} onSignOut={onSignOut} />
@@ -202,6 +202,7 @@ function Retry({
       body={offline ? statesCopy.connectGuestWork : statesCopy.serverBody}
       offline={offline}
       onRetry={onRetry}
+      className="guest-panel"
     />
   );
 }
@@ -232,8 +233,11 @@ function Today({
   }, [load]);
 
   const access = (
-    <section className="guest-access" aria-label={guestCopy.accessTitle}>
-      <h2 className="guest-access-title">{guestCopy.accessTitle}</h2>
+    <section
+      className="guest-panel is-plain"
+      aria-label={guestCopy.accessTitle}
+    >
+      <h2 className="guest-group-title">{guestCopy.accessTitle}</h2>
       <p className="guest-body">
         {guestCopy.accessBody(dayWithYear(session.guest.ends_on))}
       </p>
@@ -252,7 +256,10 @@ function Today({
           aria-label={guestCopy.loading}
         >
           {[0, 1, 2].map((i) => (
-            <li key={i} className="guest-row is-skeleton" />
+            <li key={i} className="guest-row is-skeleton">
+              <span className="hum-skeleton" />
+              <span className="hum-skeleton" />
+            </li>
           ))}
         </ul>
       </>
@@ -276,7 +283,7 @@ function Today({
       {title}
       {access}
       {groups.every(([, list]) => list.length === 0) ? (
-        <p className="guest-note">{guestCopy.none}</p>
+        <p className="guest-panel is-plain guest-note">{guestCopy.none}</p>
       ) : (
         groups.map(([heading, list]) =>
           list.length === 0 ? null : (
@@ -374,7 +381,7 @@ function Work({
     return (
       <>
         {back}
-        <p className="guest-note" aria-busy="true">
+        <p className="guest-panel is-plain guest-note" aria-busy="true">
           {guestCopy.loading}
         </p>
       </>
@@ -579,7 +586,7 @@ function Work({
 
       {assignedCount ? (
         <section
-          className="guest-group"
+          className="guest-panel"
           aria-labelledby={`${order.id}-assigned-count`}
         >
           <h2 id={`${order.id}-assigned-count`} className="guest-group-title">
@@ -617,7 +624,7 @@ function Work({
         </section>
       ) : null}
 
-      <section className="guest-group" aria-labelledby={`${order.id}-time`}>
+      <section className="guest-panel" aria-labelledby={`${order.id}-time`}>
         <h2 id={`${order.id}-time`} className="guest-group-title">
           {guestCopy.timeWorked}
         </h2>
@@ -652,8 +659,8 @@ function Work({
         online={online}
       />
 
-      <section className="guest-group" aria-label={guestCopy.photos}>
-        <UploadCard detail={value} />
+      <UploadCard detail={value} />
+      <section className="guest-panel" aria-label={guestCopy.photos}>
         {value.media.length === 0 ? (
           <>
             <h2 className="guest-group-title">{guestCopy.photos}</h2>
@@ -711,22 +718,26 @@ function Account({
   return (
     <>
       <h1 className="guest-title">{guestCopy.account}</h1>
-      <p className="guest-body">
-        <span className="guest-row-title">{session.person.name}</span>{" "}
-        <Badge>{guestCopy.badge}</Badge>
-      </p>
-      <p className="guest-body">{guestCopy.site(currentSite(session).name)}</p>
-      <p className="guest-body">
-        {guestCopy.endsOn(dayWithYear(session.guest.ends_on))}
-      </p>
-      <p className="guest-body">{guestCopy.boundary}</p>
-      <button
-        type="button"
-        className="hum-btn hum-btn--secondary"
-        onClick={onSignOut}
-      >
-        {guestCopy.signOut}
-      </button>
+      <div className="guest-panel is-plain">
+        <p className="guest-body">
+          <span className="guest-row-title">{session.person.name}</span>{" "}
+          <Badge>{guestCopy.badge}</Badge>
+        </p>
+        <p className="guest-body">
+          {guestCopy.site(currentSite(session).name)}
+        </p>
+        <p className="guest-body">
+          {guestCopy.endsOn(dayWithYear(session.guest.ends_on))}
+        </p>
+        <p className="guest-body">{guestCopy.boundary}</p>
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          onClick={onSignOut}
+        >
+          {guestCopy.signOut}
+        </button>
+      </div>
     </>
   );
 }

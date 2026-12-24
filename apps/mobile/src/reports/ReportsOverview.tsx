@@ -55,6 +55,7 @@ import { newDeviceId } from "../auth/device-id.ts";
 import { Note } from "../auth/ui";
 import type { BacklogStore } from "../backlog/store.ts";
 import type { BacklogViewsApi } from "../backlog/views-api.ts";
+import { chartCard } from "../charts/plot.ts";
 import {
   complianceCopy,
   cycleMeta,
@@ -134,7 +135,7 @@ import {
 } from "./overview-model.ts";
 import { type OverviewStore, openingOverviewView } from "./overview-store.ts";
 import { ReportLibrarySection } from "./ReportLibrarySection";
-import { TrendChart } from "./TrendChart";
+import { TrendChart, TrendFigures } from "./TrendChart";
 import { ViewsSheet, type ViewsSheetProps } from "./ViewsSheet";
 
 export interface ReportsOverviewProps {
@@ -502,6 +503,15 @@ function Report({
                 }
               />
             ) : null}
+            <TrendFigures
+              current={current}
+              previous={previous}
+              measure={measure}
+              picked={picked}
+              onOpen={({ at }) =>
+                overview.show({ since: at, tab: "work", all: false })
+              }
+            />
           </Card>
           {change}
         </>
@@ -1121,7 +1131,7 @@ function PriorityRow({
         <View
           style={[
             styles.mark,
-            { width: width(now), backgroundColor: colors.focus },
+            { width: width(now), backgroundColor: colors.dataSeries1 },
           ]}
         />
       ) : null}
@@ -1540,11 +1550,7 @@ const styles = StyleSheet.create({
   },
   progressText: { flexGrow: 1, flexShrink: 1 },
   measures: { gap: spacing.sm },
-  card: {
-    overflow: "hidden",
-    borderRadius: radius.sheet,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
+  card: { ...chartCard, overflow: "hidden" },
   cardHead: {
     gap: spacing.unit,
     paddingHorizontal: spacing.lg,
@@ -1581,5 +1587,5 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   barValue: { fontVariant: ["tabular-nums"] },
-  mark: { height: 8, borderRadius: radius.xs },
+  mark: { height: 8 },
 });

@@ -130,17 +130,6 @@ describe("the overview's numbers", () => {
     assert.equal(model.measuredValue([...none, order("2")], "hours"), 2);
   });
 
-  it("never fills across a gap", () => {
-    const dots = [0, 1, 3, 4].map((at) => ({ at, x: at, y: 1 }));
-    assert.equal(model.areaPath(dots, 9), "M0 9L0 1L1 1L1 9ZM3 9L3 1L4 1L4 9Z");
-  });
-
-  it("draws whole gridlines past every value and limit", () => {
-    assert.deepEqual(model.axisTicks([null, 14, 18]), [20, 15, 10, 5, 0]);
-    assert.deepEqual(model.axisTicks([110, null]), [120, 90, 60, 30, 0]);
-    assert.deepEqual(model.axisTicks([]), [4, 3, 2, 1, 0]);
-  });
-
   it("says the change and its base, or why there is none", () => {
     const three = [order("1"), order("2"), order("3")];
     const change = (start: model.Reading) =>
@@ -746,6 +735,7 @@ function screen({
           "SkeletonRows",
           "TextAction",
           "TrendChart",
+          "TrendFigures",
           "ViewsSheet",
         ].map((name) => [name, stub(name)]),
       ),
@@ -1302,7 +1292,7 @@ describe("the overview on the phone", () => {
           "OptionSheet",
           "Section",
           "SkeletonRows",
-          "WideButton",
+          "ActionButton",
         ].map((name) => [name, stub(name)]),
       ),
     });
@@ -1378,7 +1368,7 @@ describe("the overview on the phone", () => {
     });
     const labels = () => named(draw(), "InfoRow").map(({ label }) => label);
     const save = async () => {
-      call(named(draw(), "WideButton")[0]?.onPress);
+      call(named(draw(), "ActionButton")[0]?.onPress);
       await settle();
     };
     draw();
@@ -1423,7 +1413,7 @@ describe("the overview on the phone", () => {
     await settle();
     call(named(draw(), "Field")[0]?.onChangeText, "Night shift");
     const drawn = draw();
-    const save = named(drawn, "WideButton")[0]?.onPress;
+    const save = named(drawn, "ActionButton")[0]?.onPress;
     await pick("Line 3", "delete");
     assert.equal(confirms.length, 1);
     unmount();

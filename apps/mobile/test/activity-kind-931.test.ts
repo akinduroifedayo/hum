@@ -238,7 +238,7 @@ describe("the kind menu chip's corners (#1345)", () => {
         );
       });
 
-  it("make a one-line iPhone chip a full pill", () => {
+  it("are the 12 of every filter chip on one line", () => {
     const drawn = kindFilter(world("ios", 1.786, 386)).show({
       chips: workOrderChips(),
       value: null,
@@ -249,7 +249,7 @@ describe("the kind menu chip's corners (#1345)", () => {
       {},
       ...[outline.props.style].flat(9).filter(Boolean),
     ) as { borderRadius: number };
-    assert.ok(borderRadius * 2 >= tokens.phoneSizes.target.ios);
+    assert.equal(borderRadius, tokens.phoneSizes.tabs.radius);
   });
 });
 
@@ -368,7 +368,7 @@ function activityPanel(kind: string | null, entries: AuditEntryView[]) {
       PhoneCommentRow: stub("PhoneCommentRow"),
       PhoneCommentComposer: stub("PhoneCommentComposer"),
       EntryRow: stub("EntryRow"),
-      EmptyKind: stub("EmptyKind"),
+      SearchEmpty: stub("SearchEmpty"),
     },
   );
   const frames = panel.show(() => ({
@@ -424,13 +424,16 @@ describe("Activity by kind against the fixture (#931)", () => {
     const { stubs, texts } = activityPanel("Conflicts", []);
     assert.equal(stubs("PhoneCommentRow").length, 0);
     assert.equal(stubs("EntryRow").length, 0);
-    const [empty, ...more] = stubs("EmptyKind");
+    const [empty, ...more] = stubs("SearchEmpty");
     assert.ok(empty, "no empty kind");
     assert.equal(more.length, 0);
-    assert.equal(empty.props.kind, "Conflicts");
-    assert.equal(empty.props.name, WORK_ORDER.name);
+    assert.equal(empty.props.title, activity.noKindTitle);
     assert.equal(
-      activity.noKind("Conflicts", WORK_ORDER.name),
+      (empty.props.reset as { label: string }).label,
+      activity.showAll,
+    );
+    assert.equal(
+      empty.props.body,
       "No conflicts have been settled on Guard rail check. They show here when they are.",
     );
     assert.ok(texts.includes("Kind: Conflicts"), texts.join(" | "));

@@ -84,15 +84,3 @@
 .part-usage-fields .parts-field {
   max-width: 100%;
 }
-
-@media (max-width: 480px) {
-  .part-usage-totals {
-    flex-direction: column;
-  }
-
-  .part-usage-totals > div {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-sm);
-  }
-}

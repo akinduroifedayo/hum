@@ -8,8 +8,9 @@ import {
 import { spacing } from "@hum/tokens";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { FormSheet, WideButton } from "../asset-types/ui";
+import { FormSheet } from "../asset-types/ui";
 import { Field, FieldGroup, Note, TextButton } from "../auth/ui";
+import { ActionButton } from "../shell/action-button";
 import { HumText, useShell } from "../shell/ui";
 import type { PmDetail, PmsApi } from "./api.ts";
 import { pmCopy } from "./copy.ts";
@@ -101,10 +102,10 @@ export function PmControlSheet({
       footer={
         footer ? (
           <>
-            {confirm ? <WideButton {...confirm} /> : null}
-            <WideButton
+            {confirm ? <ActionButton {...confirm} /> : null}
+            <TextButton
               label={confirm ? pmControlText.cancel() : pmCopy.close}
-              tone="text"
+              align="stretch"
               disabled={busy}
               onPress={onClose}
             />

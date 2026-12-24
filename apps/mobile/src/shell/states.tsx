@@ -76,16 +76,7 @@ export function LoadFailedNote({
         bottom={snackbarBottom ?? 0}
       />
     );
-  return (
-    <Banner
-      icon="alert"
-      lead={title}
-      body={body}
-      inset
-      stacked
-      action={action}
-    />
-  );
+  return <Banner icon="alert" lead={title} body={body} inset action={action} />;
 }
 
 const styles = StyleSheet.create({

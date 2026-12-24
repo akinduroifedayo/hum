@@ -7,8 +7,10 @@ import {
   partMovementCostLabel,
   partUsagePath,
   partUsagePeriod,
+  purchaseCopy,
   type SuggestedUsageScope,
   siteDayTime,
+  siteToday,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import {
@@ -20,9 +22,10 @@ import {
 } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { OptionSheet, SecondaryAction } from "../asset-types/ui";
+import { DateRow } from "../auth/DateField";
 import { HumText, useShell } from "../shell/ui";
+import { Panel } from "../work-orders/blocks";
 import type { PartsApi } from "./api.ts";
-import { PurchaseDateField } from "./PurchaseFixtureScreen.tsx";
 
 const modes = [
   { id: "activity", label: t("session.partUsage.activity") },
@@ -292,26 +295,38 @@ export function PartMovementActivity({
                 label={pickedRoom.name}
                 onPress={() => setPicker("room")}
               />
-              <PurchaseDateField
-                label={t("session.partUsage.from")}
-                value={from}
-                change={(value) => {
-                  reset();
-                  setFrom(value);
-                }}
-                disabled={!online}
-                timeZone={zone}
-              />
-              <PurchaseDateField
-                label={t("session.partUsage.through")}
-                value={through}
-                change={(value) => {
-                  reset();
-                  setThrough(value);
-                }}
-                disabled={!online}
-                timeZone={zone}
-              />
+              <Panel>
+                <DateRow
+                  label={t("session.partUsage.from")}
+                  value={from}
+                  empty={purchaseCopy.unknown}
+                  today={siteToday(new Date(), zone)}
+                  disabled={!online}
+                  onChange={(day) => {
+                    reset();
+                    setFrom(day);
+                  }}
+                  onClear={() => {
+                    reset();
+                    setFrom("");
+                  }}
+                />
+                <DateRow
+                  label={t("session.partUsage.through")}
+                  value={through}
+                  empty={purchaseCopy.unknown}
+                  today={siteToday(new Date(), zone)}
+                  disabled={!online}
+                  onChange={(day) => {
+                    reset();
+                    setThrough(day);
+                  }}
+                  onClear={() => {
+                    reset();
+                    setThrough("");
+                  }}
+                />
+              </Panel>
               {online && !loading && (
                 <SecondaryAction
                   label={t("session.partUsage.show")}

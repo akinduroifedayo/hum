@@ -30,7 +30,7 @@ import { pmCopy } from "./copy.ts";
 import { refusalText, skipUndoable, statePill } from "./model.ts";
 import { Layer, PushedPage } from "./PmPages";
 import type { PhonePms } from "./PmsScreen";
-import { SkipSheet, StatusPill } from "./parts";
+import { SkipSheet } from "./parts";
 import { routeCopy } from "./route-copy.ts";
 import {
   type RouteEntry,
@@ -125,9 +125,9 @@ export function RouteListRow({
           </HumText>
         ) : null}
         <View style={styles.wrap}>
-          <StatusPill pill={state} />
+          <RowPill pill={state} />
           {last ? (
-            <StatusPill pill={last.pill} />
+            <RowPill pill={last.pill} />
           ) : (
             <HumText type="meta" color={colors.textSecondary}>
               {routeCopy.noOutcome}
@@ -144,7 +144,7 @@ export function RouteListRow({
             {flag}
           </HumText>
         ) : null}
-        {pill ? <RowPill pill={pill} style={styles.pill} fit /> : null}
+        {pill ? <RowPill pill={pill} /> : null}
       </View>
       {ios ? (
         <Icon name="chevron-right" size={14} color={colors.textMuted} />
@@ -284,7 +284,7 @@ export function RoutePage({
                 </HumText>
                 <View style={styles.wrap}>
                   {pm.code ? <RecordTag code={pm.code} /> : null}
-                  <StatusPill pill={statePill(view)} />
+                  <RowPill pill={statePill(view)} />
                 </View>
                 <HumText type="body" color={colors.textSecondary}>
                   {routePageLine(pm)}
@@ -415,8 +415,6 @@ function RouteBody({
         <View style={pad}>
           <RowPill
             pill={{ label: pmCopy.skipSynced, tone: "clear", reason: null }}
-            style={styles.pill}
-            fit
           />
         </View>
       ) : null}
@@ -440,7 +438,7 @@ function RouteBody({
                   .join(" · ")
               : undefined
           }
-          trailing={last ? <StatusPill pill={last.pill} /> : undefined}
+          trailing={last ? <RowPill pill={last.pill} /> : undefined}
           spoken={
             last
               ? [routeCopy.lastOutcome, last.pill.label, last.detail]
@@ -636,7 +634,7 @@ function RouteHistory({
               key={outcome.id}
               label={day}
               spoken={[day, said.pill.label, detail].filter(Boolean).join(", ")}
-              trailing={<StatusPill pill={said.pill} />}
+              trailing={<RowPill pill={said.pill} />}
               detail={detail || undefined}
               onPress={order ? () => onOpenWorkOrder(order) : undefined}
               plain={!order}
@@ -685,7 +683,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.sm,
   },
-  pill: { alignSelf: "flex-start", marginTop: spacing.unit },
   stopChevron: { justifyContent: "center" },
   stopInstructions: { gap: spacing.md, padding: spacing.lg },
   stopInstruction: {

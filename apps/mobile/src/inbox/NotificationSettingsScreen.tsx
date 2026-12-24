@@ -28,7 +28,7 @@ import {
 } from "react-native";
 import { Section, Segments } from "../asset-types/ui";
 import { apiCaller } from "../auth/api.ts";
-import { Field, PrimaryButton } from "../auth/ui";
+import { Field, PrimaryButton, SearchField } from "../auth/ui";
 import { switchLook } from "../primitives.ts";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
@@ -428,13 +428,9 @@ export function NotificationSettingsScreen({
                     onChange={setPanel}
                   />
                   {panel === "events" ? (
-                    <Field
+                    <SearchField
                       label={words.find}
                       value={query}
-                      autoCorrect={false}
-                      clearButtonMode="while-editing"
-                      autoCapitalize="none"
-                      returnKeyType="search"
                       onChangeText={setQuery}
                     />
                   ) : null}

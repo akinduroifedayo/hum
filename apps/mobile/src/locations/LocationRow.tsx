@@ -1,79 +1,45 @@
-import { radius, spacing } from "@hum/tokens";
+import { phoneSizes } from "@hum/tokens";
 import { useLayoutEffect, useRef, useState } from "react";
-import {
-  Animated,
-  type StyleProp,
-  StyleSheet,
-  View,
-  type ViewInstance,
-  type ViewStyle,
-} from "react-native";
+import { Animated, StyleSheet, View, type ViewInstance } from "react-native";
+import { Tag } from "../asset-types/ui";
 import { assetCopy } from "../assets/copy.ts";
-import { Icon, type IconName } from "../shell/icons";
-import { pill as barPill, screenMargin } from "../shell/layout.ts";
-import { toneColors } from "../shell/parts";
+import { Icon } from "../shell/icons";
 import { HumText, Press, useShell } from "../shell/ui";
+import { ListRow, StatusLine, toneLook } from "../work-orders/blocks";
 import { locations, rowPill } from "./copy.ts";
 import type { Pill, Row } from "./view.ts";
 
-// Amber and focus show the bar pill's dot (DESIGN.md: dot = sync and
-// progress); a neutral pill names its own icon.
-const rowPillIcons: Partial<Record<Pill["tone"], IconName>> = {
-  redline: "alert",
-  clear: "check",
-};
-
+/**
+ * A row's one state: its icon and word in the state's colour, or quiet words
+ * where a slate state brings no icon. With `onPress` it opens its reason.
+ */
 export function RowPill({
   pill,
-  icon,
   onPress,
-  style,
-  fit,
 }: {
   pill: Pill;
-  icon?: IconName;
   onPress?: () => void;
-  style?: StyleProp<ViewStyle>;
-  /** Keep to the width it's given, wrapping its words between words,
-   * rather than run past it: for the largest text sizes (#802). */
-  fit?: boolean;
 }) {
-  const { colors } = useShell();
-  const c = toneColors(colors, pill.tone);
-  const name = icon ?? rowPillIcons[pill.tone];
-  const label = (
-    <View
-      style={[
-        styles.rowPill,
-        { backgroundColor: c.bg },
-        fit && styles.fit,
-        style,
-      ]}
-    >
-      {name ? (
-        <Icon name={name} size={14} color={c.text} />
-      ) : (
-        <View style={[styles.rowPillDot, { backgroundColor: c.dot }]} />
-      )}
-      <HumText
-        type="meta"
-        color={c.text}
-        style={fit ? [styles.strong, styles.shrink] : styles.strong}
-      >
-        {pill.label}
-      </HumText>
-    </View>
+  const { colors, type, platform, fontScale } = useShell();
+  const look = toneLook(colors, pill.tone);
+  const icon = pill.icon ?? look.icon;
+  const line = icon ? (
+    <StatusLine size="row" icon={icon} label={pill.label} color={look.color} />
+  ) : (
+    <Tag label={pill.label} />
   );
-  if (!onPress) return label;
+  if (!onPress) return line;
+  const spare =
+    phoneSizes.target[platform] - type.rowMeta.lineHeight * fontScale;
   return (
     <Press
       label={`${pill.label}. ${pill.reason ?? ""}`}
       hint={locations.reasonHint}
       onPress={onPress}
-      hitSlop={spacing.sm}
-      style={fit ? styles.fit : undefined}
+      hitSlop={Math.max(0, Math.ceil(spare / 2))}
+      style={styles.reason}
     >
-      {label}
+      {line}
     </Press>
   );
 }
@@ -94,8 +60,7 @@ export function LocationRow({
   onMenu?: (top: number | null) => void;
   onMessage?: (text: string) => void;
 }) {
-  const { colors, platform, motion, reduceMotion } = useShell();
-  const ios = platform === "ios";
+  const { colors, type, motion, reduceMotion } = useShell();
   const ref = useRef<ViewInstance>(null);
   const previousCode = useRef(row.code);
   const previousPill = useRef(row.pill);
@@ -137,7 +102,39 @@ export function LocationRow({
     : undefined;
   return (
     <View ref={ref} collapsable={false}>
-      <Press
+      <ListRow
+        leading={<Icon name="pin" size={22} color={colors.textSecondary} />}
+        title={row.name}
+        figure={String(row.assetCount ?? row.inside)}
+        under={
+          <Animated.View style={{ opacity: codeOpacity }}>
+            <HumText
+              type="meta"
+              text={type.rowMeta}
+              mono={code !== null}
+              color={code === null ? colors.textMuted : colors.textSecondary}
+            >
+              {code ?? locations.noCode}
+            </HumText>
+          </Animated.View>
+        }
+        state={
+          row.pill ? (
+            <RowPill
+              pill={row.pill}
+              onPress={
+                reason && onMessage ? () => onMessage(reason) : undefined
+              }
+            />
+          ) : outgoing && !reduceMotion ? (
+            <Animated.View
+              aria-hidden
+              style={{ opacity: Animated.subtract(1, codeOpacity) }}
+            >
+              <RowPill pill={outgoing} />
+            </Animated.View>
+          ) : null
+        }
         label={[
           row.name,
           row.code ?? locations.codeLater,
@@ -152,100 +149,22 @@ export function LocationRow({
         hint={onMenu ? locations.holdForActions : undefined}
         onPress={onOpen}
         onLongPress={menu}
-        style={[
-          styles.row,
-          {
-            minHeight: ios ? 56 : 64,
-            paddingHorizontal: ios ? spacing.lg : screenMargin,
-          },
-        ]}
       >
-        <Icon name="pin" size={22} color={colors.textSecondary} />
-        <View style={styles.rowText}>
-          <View style={styles.nameLine}>
-            <HumText
-              type="body-large"
-              color={colors.textPrimary}
-              lines={{ normal: 2, large: "wrap" }}
-              style={styles.shrink}
-            >
-              {row.name}
-            </HumText>
-            {row.pill ? (
-              <RowPill
-                pill={row.pill}
-                onPress={
-                  reason && onMessage ? () => onMessage(reason) : undefined
-                }
-              />
-            ) : outgoing && !reduceMotion ? (
-              <Animated.View
-                aria-hidden
-                style={{ opacity: Animated.subtract(1, codeOpacity) }}
-              >
-                <RowPill pill={outgoing} />
-              </Animated.View>
-            ) : null}
-          </View>
-          <Animated.View style={{ opacity: codeOpacity }}>
-            <HumText
-              type="meta"
-              mono={code !== null}
-              color={code === null ? colors.textMuted : colors.textSecondary}
-            >
-              {code ?? locations.noCode}
-            </HumText>
-          </Animated.View>
-          {path ? (
-            <HumText
-              type="meta"
-              color={colors.textMuted}
-              lines={{ normal: 2, large: "wrap" }}
-            >
-              {path}
-            </HumText>
-          ) : null}
-        </View>
-        <HumText type="meta" mono color={colors.textSecondary}>
-          {row.assetCount ?? row.inside}
-        </HumText>
-        {ios && onOpen ? (
-          <Icon name="chevron-right" size={14} color={colors.textMuted} />
+        {path ? (
+          <HumText
+            type="meta"
+            text={type.rowMeta}
+            color={colors.textMuted}
+            lines={{ normal: 2, large: "wrap" }}
+          >
+            {path}
+          </HumText>
         ) : null}
-      </Press>
+      </ListRow>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  shrink: { flexShrink: 1 },
-  strong: { fontWeight: "600" },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    paddingVertical: spacing.md,
-  },
-  rowText: { flex: 1, gap: 2 },
-  nameLine: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    columnGap: spacing.sm,
-    rowGap: spacing.unit,
-  },
-  fit: { maxWidth: "100%" },
-  rowPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.unit,
-    minHeight: 22,
-    paddingHorizontal: spacing.sm,
-    borderRadius: radius.status,
-  },
-  rowPillDot: {
-    width: barPill.dot,
-    height: barPill.dot,
-    borderRadius: radius.pill,
-  },
+  reason: { flexShrink: 1 },
 });

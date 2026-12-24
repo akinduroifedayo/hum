@@ -7,7 +7,6 @@ import {
   type TextInputInstance,
   View,
 } from "react-native";
-import { Icon } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { authApi, type PhoneSignIn } from "./api.ts";
@@ -208,11 +207,6 @@ export function SignInScreen({
   const emailField = (
     <Field
       key="email"
-      leading={
-        platform === "android" ? (
-          <Icon name="mail" size={18} color={colors.textSecondary} />
-        ) : undefined
-      }
       ref={emailRef}
       label={signIn.email}
       value={email}
@@ -235,11 +229,6 @@ export function SignInScreen({
   const passwordField = (
     <Field
       key="password"
-      leading={
-        platform === "android" ? (
-          <Icon name="lock" size={18} color={colors.textSecondary} />
-        ) : undefined
-      }
       ref={passwordRef}
       label={signIn.password}
       value={password}
@@ -295,11 +284,6 @@ export function SignInScreen({
       <Field
         key="server-address"
         label={platform === "ios" ? serverCopy.label : serverCopy.address}
-        leading={
-          platform === "android" ? (
-            <Icon name="globe" size={20} color={colors.textSecondary} />
-          ) : undefined
-        }
         value={serverText}
         onChangeText={(text) => {
           setServerText(text);
@@ -408,10 +392,10 @@ export function SignInScreen({
         />
       ) : null}
       <View style={platform === "ios" ? styles.groupIos : styles.groupAndroid}>
-        <FieldGroup aside={platform === "ios" ? useHumCloud : undefined}>
+        <FieldGroup>
           {serverRow}
           {serverField}
-          {platform === "android" ? useHumCloud : null}
+          {useHumCloud}
           {emailField}
           {passwordField}
         </FieldGroup>

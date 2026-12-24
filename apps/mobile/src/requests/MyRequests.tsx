@@ -17,7 +17,7 @@ import { radius, spacing } from "@hum/tokens";
 import { type ReactNode, useState } from "react";
 import { Image, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import type { AskParts } from "../ask/AskHum";
-import { Segments, WideButton } from "../asset-types/ui";
+import { Segments } from "../asset-types/ui";
 import { noSite } from "../auth/copy.ts";
 import { TextButton } from "../auth/ui";
 import { PhoneRequesterMessages } from "../comments/Thread";
@@ -25,6 +25,7 @@ import { flagCopy } from "../flags/copy.ts";
 import { inboxCopy } from "../inbox/copy.ts";
 import { RowPill } from "../locations/LocationRow";
 import { type Pill, recordPill, stateTag } from "../locations/view.ts";
+import { ActionButton } from "../shell/action-button";
 import { useBack } from "../shell/back-handler.ts";
 import { tabLabels } from "../shell/copy.ts";
 import { useBottomInset } from "../shell/frame";
@@ -413,16 +414,12 @@ export function MyRequests({
 }
 
 // Rejected is a neutral decision, so it names its own icon (Inbox's too).
-function decisionIcon(state: SiteRequest["state"] | null) {
-  return state === "rejected" ? ("ban" as const) : undefined;
-}
-
 function decisionPill(state: SiteRequest["state"]): Pill {
   return {
     label: words.state[state],
     tone:
       state === "approved" ? "clear" : state === "rejected" ? "slate" : "focus",
-    reason: null,
+    icon: state === "rejected" ? "ban" : undefined,
   };
 }
 
@@ -499,7 +496,7 @@ function RequestRow({
         {decision ? (
           <View style={styles.decision}>
             {unread ? <UnreadDot /> : null}
-            <RowPill pill={decision} icon={decisionIcon(state)} />
+            <RowPill pill={decision} />
           </View>
         ) : null}
         <RowPill pill={status} />
@@ -577,7 +574,11 @@ function QueuedRequestPage({
         ))}
       </View>
       {refusal || copyPaths ? (
-        <WideButton tone="text" label={inboxCopy.discard} onPress={onDiscard} />
+        <TextButton
+          align="stretch"
+          label={inboxCopy.discard}
+          onPress={onDiscard}
+        />
       ) : null}
     </View>
   );
@@ -715,8 +716,8 @@ function RequestPage({
             </HumText>
           ) : null}
           {change.resends ? (
-            <WideButton
-              tone="text"
+            <TextButton
+              align="stretch"
               label={inboxCopy.discard}
               onPress={() =>
                 discard(change.resends as string, change.change_id)
@@ -758,8 +759,7 @@ function RequestPage({
             {mayEdit &&
             detail === "request_description_invalid" &&
             typeof change.fields.description === "string" ? (
-              <WideButton
-                tone="primary"
+              <ActionButton
                 label={inboxCopy.correctAndResend}
                 onPress={() =>
                   setEdit({
@@ -769,8 +769,8 @@ function RequestPage({
                 }
               />
             ) : null}
-            <WideButton
-              tone="text"
+            <TextButton
+              align="stretch"
               label={inboxCopy.discard}
               onPress={() => discard(change.change_id)}
             />
@@ -820,9 +820,8 @@ function RequestPage({
                     );
                   })}
               </View>
-              <WideButton
+              <ActionButton
                 disabled={used + editingPhotos.size > photoLimit}
-                tone="primary"
                 label={
                   editingPhotos.size
                     ? inboxCopy.correctAndResend
@@ -847,13 +846,12 @@ function RequestPage({
             </>
           ) : (
             <>
-              <WideButton
-                tone="primary"
+              <ActionButton
                 label={inboxCopy.correctAndResend}
                 onPress={() => setEditingPhotos(new Set(photoIds))}
               />
-              <WideButton
-                tone="text"
+              <TextButton
+                align="stretch"
                 label={inboxCopy.discard}
                 onPress={() => {
                   for (const { change } of photos)
@@ -879,8 +877,7 @@ function RequestPage({
             ]}
           />
           {requestDescriptionProblem(edit.text) === null ? (
-            <WideButton
-              tone="primary"
+            <ActionButton
               label={edit.id ? inboxCopy.correctAndResend : words.edit}
               onPress={() => {
                 const fields = { description: edit.text.trim() };
@@ -908,10 +905,7 @@ function RequestPage({
         </HumText>
         {place?.code ? <LabelCode code={place.code} /> : null}
         <View style={styles.trailingLarge}>
-          <RowPill
-            pill={decisionPill(request.state)}
-            icon={decisionIcon(request.state)}
-          />
+          <RowPill pill={decisionPill(request.state)} />
         </View>
         {status ? (
           <HumText type="body" color={colors.textSecondary}>

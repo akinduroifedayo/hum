@@ -887,8 +887,8 @@ button.at-crumb {
 .at-error,
 .at-help {
   margin: 0;
-  font-size: 12px;
-  line-height: 17px;
+  font-size: var(--type-meta-size);
+  line-height: 18px;
 }
 .at-help {
   display: block;

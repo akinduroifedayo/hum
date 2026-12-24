@@ -41,15 +41,15 @@ import {
   proposalOfItem,
 } from "../agent-proposals/phone.ts";
 import { RequestProposals } from "../agent-proposals/WorkOrderProposals";
-import { InfoRow, Section, WideButton } from "../asset-types/ui";
+import { InfoRow, Section } from "../asset-types/ui";
 import { timeText } from "../audit/model.ts";
 import { newDeviceId } from "../auth/device-id.ts";
+import { Field, SegmentedField, TextButton } from "../auth/ui";
 import {
   discardOfflineDocumentNote,
   offlineNoteCopy,
   replaceRefusedDocumentNote,
 } from "../documents/offline-notes.ts";
-import { DocumentField } from "../documents/ui";
 import { RowPill } from "../locations/LocationRow";
 import { MovePicker } from "../locations/MovePicker";
 import type { Tree } from "../locations/view.ts";
@@ -61,6 +61,7 @@ import {
   RequestsSection,
   requestItemId,
 } from "../requests/RequestsSection";
+import { ActionButton } from "../shell/action-button";
 import { Icon } from "../shell/icons";
 import { largeTextScale, screenMargin, touchTarget } from "../shell/layout.ts";
 import { QuietLine } from "../shell/parts";
@@ -129,12 +130,12 @@ function NoteReview({
       <HumText type="meta" color={colors.textSecondary}>
         {item.refusal?.reason}
       </HumText>
-      <DocumentField
+      <Field
         label={t("mobile.documents.refusedNote", {
           version: item.versionNumber,
         })}
         value={text}
-        setValue={setText}
+        onChangeText={setText}
         maxLength={MAX_DOCUMENT_NOTE}
         editable={!discardOnly && !busy}
         multiline
@@ -145,15 +146,15 @@ function NoteReview({
         </HumText>
       ) : null}
       {!discardOnly ? (
-        <WideButton
+        <ActionButton
           label={offlineNoteCopy.editRetry}
           disabled={busy || !!documentTextProblem(text, MAX_DOCUMENT_NOTE)}
           onPress={() => void resolve(false)}
         />
       ) : null}
-      <WideButton
+      <TextButton
         label={offlineNoteCopy.discard}
-        tone="text"
+        align="stretch"
         disabled={busy}
         onPress={() => void resolve(true)}
       />
@@ -631,9 +632,7 @@ function LateRow({
           {meta}
         </HumText>
         <RowPill
-          icon="warning"
-          pill={{ label: lateLabel(entry), tone: "amber", reason: null }}
-          style={styles.latePill}
+          pill={{ label: lateLabel(entry), tone: "amber", icon: "warning" }}
         />
       </View>
       {platform === "ios" ? (
@@ -723,8 +722,8 @@ function DecisionBar({
         ) : null}
       </View>
       {mayUndo(decision, now) && decision.state !== "uploading" ? (
-        <WideButton
-          tone="text"
+        <TextButton
+          align="stretch"
           label={copy.undo}
           onPress={() => actions.undoDecision(decision)}
         />
@@ -834,9 +833,7 @@ function LateSheet({
         >
           <View style={styles.lateOutcomeHeading}>
             <RowPill
-              icon={result.icon}
-              pill={{ label: result.label, tone: "slate", reason: null }}
-              style={{ backgroundColor: colors.surface }}
+              pill={{ label: result.label, tone: "slate", icon: result.icon }}
             />
             <HumText type="meta" color={colors.textSecondary}>
               {[decider, at(entry.resolved_at)].filter(Boolean).join(" · ")}
@@ -852,9 +849,7 @@ function LateSheet({
       <RecordLine record={item.record} actions={actions} />
       <View style={styles.heading}>
         <RowPill
-          icon="warning"
-          pill={{ label: lateLabel(entry), tone: "amber", reason: null }}
-          style={styles.latePill}
+          pill={{ label: lateLabel(entry), tone: "amber", icon: "warning" }}
         />
         <HumText
           type="title-section"
@@ -1047,23 +1042,24 @@ function LateSheet({
           </HumText>
           {isMovement && (
             <View style={styles.correct}>
-              <HumText type="meta" color={colors.textSecondary}>
-                {stock?.targetLabel ??
-                  partText("session.part-issue.rechargeTarget")}
-              </HumText>
-              <WideButton
-                label={partText("session.part-issue.centre")}
-                tone={charge === "centre" ? "primary" : "text"}
-                onPress={() => {
-                  setCharge("centre");
-                  setTarget("");
-                }}
-              />
-              <WideButton
-                label={partText("session.part-issue.asset")}
-                tone={charge === "asset" ? "primary" : "text"}
-                onPress={() => {
-                  setCharge("asset");
+              <SegmentedField
+                label={
+                  stock?.targetLabel ??
+                  partText("session.part-issue.rechargeTarget")
+                }
+                choices={[
+                  {
+                    value: "centre",
+                    label: partText("session.part-issue.centre"),
+                  },
+                  {
+                    value: "asset",
+                    label: partText("session.part-issue.asset"),
+                  },
+                ]}
+                value={charge}
+                onChange={(next) => {
+                  setCharge(next);
                   setTarget("");
                 }}
               />
@@ -1097,10 +1093,10 @@ function LateSheet({
                           .includes(assetQuery.trim().toLowerCase()),
                     )
                     .map(({ id, name }) => (
-                      <WideButton
+                      <ActionButton
                         key={id}
                         label={name}
-                        tone={target === id ? "primary" : "text"}
+                        tone={target === id ? "primary" : "secondary"}
                         onPress={() => setTarget(id)}
                       />
                     ))}
@@ -1108,7 +1104,7 @@ function LateSheet({
               ) : null}
             </View>
           )}
-          <WideButton
+          <ActionButton
             label={copy.rejectEntry}
             disabled={isMovement && (!!problem || !recharge)}
             onPress={() => {
@@ -1123,8 +1119,8 @@ function LateSheet({
               if (!isMovement) onDone();
             }}
           />
-          <WideButton
-            tone="text"
+          <TextButton
+            align="stretch"
             label={copy.cancel}
             onPress={() => setRejecting(false)}
           />
@@ -1149,7 +1145,7 @@ function LateSheet({
                     ? partText("session.part-issue.acceptStockHelp")
                     : copy.acceptHelp(name)}
             </HumText>
-            <WideButton
+            <ActionButton
               label={
                 {
                   keep_as_note: copy.keepAsNote,
@@ -1394,11 +1390,10 @@ function Heading({
   return (
     <View style={styles.heading}>
       <RowPill
-        icon={neutral ? "history" : "alert"}
         pill={{
           label: pill,
           tone: neutral ? "slate" : "redline",
-          reason: null,
+          icon: neutral ? "history" : "alert",
         }}
       />
       <HumText
@@ -1754,9 +1749,9 @@ function ClashSheet({
                 <HumText type="meta" color={colors.textSecondary}>
                   {copy.correctedHelp}
                 </HumText>
-                <WideButton label={copy.saveCorrected} onPress={save} />
-                <WideButton
-                  tone="text"
+                <ActionButton label={copy.saveCorrected} onPress={save} />
+                <TextButton
+                  align="stretch"
                   label={copy.cancel}
                   onPress={() => setCorrecting(false)}
                 />
@@ -1821,8 +1816,8 @@ function ChosenBar({
         {line}
       </HumText>
       {mayUndo(choice, now) && choice.state !== "uploading" ? (
-        <WideButton
-          tone="text"
+        <TextButton
+          align="stretch"
           label={copy.undo}
           onPress={() => actions.undo(choice)}
         />
@@ -1850,8 +1845,8 @@ function RecordLine({
         </HumText>
       </View>
       {record.table === "request" ? null : (
-        <WideButton
-          tone="text"
+        <TextButton
+          align="stretch"
           label={copy.openRecord(noun(record.table))}
           onPress={() => actions.openRecord(record)}
         />
@@ -2024,7 +2019,7 @@ function NotAppliedSheet({
             problem={problem}
             date={false}
           />
-          <WideButton
+          <ActionButton
             label={copy.resend}
             onPress={() => {
               const fields = reviewedMovementFields(
@@ -2072,9 +2067,9 @@ function NotAppliedSheet({
               {problem}
             </HumText>
           ) : null}
-          <WideButton label={copy.resend} onPress={send} />
-          <WideButton
-            tone="text"
+          <ActionButton label={copy.resend} onPress={send} />
+          <TextButton
+            align="stretch"
             label={copy.cancel}
             onPress={() => setCorrecting(false)}
           />
@@ -2082,7 +2077,7 @@ function NotAppliedSheet({
       ) : (
         <>
           {readingUnavailable ? (
-            <WideButton
+            <ActionButton
               label={t("mobile.inbox.InboxTab.NotAppliedSheet.label")}
               onPress={() => {
                 actions.resend(change.change_id, {});
@@ -2094,7 +2089,7 @@ function NotAppliedSheet({
               <HumText type="meta" color={colors.textSecondary}>
                 {copy.correctHelp}
               </HumText>
-              <WideButton
+              <ActionButton
                 label={copy.correctAndResend}
                 onPress={() => setCorrecting(true)}
               />
@@ -2194,7 +2189,7 @@ function SettledFirstSheet({
           onPress={() => item.record && actions.openRecord(item.record)}
         />
       ) : null}
-      <WideButton
+      <ActionButton
         label={copy.ok}
         onPress={() => {
           actions.discard(item.attempt.change.change_id);
@@ -2242,11 +2237,6 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   rowText: { flex: 1, gap: spacing.unit / 2 },
-  latePill: {
-    alignSelf: "flex-start",
-    minHeight: 22,
-    borderRadius: radius.status,
-  },
   tile: {
     width: 32,
     height: 32,

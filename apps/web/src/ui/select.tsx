@@ -1,115 +1,115 @@
 // Copyright (c) 2026 Mertcan Dundar Esmergul (BoardUI)
-// MIT License, see https://github.com/BoardUI/boardui/blob/c87984b/LICENSE
-import type { ReactNode, Ref } from "react";
-import { useLayoutEffect, useRef, useState } from "react";
+// MIT License, see https://github.com/BoardUI/boardui/blob/8190cb4318307e7c3ed193e2a6bc6c18fcc73517/LICENSE
+import { t } from "@hum/i18n/web-ui";
+import {
+  type AriaAttributes,
+  type CSSProperties,
+  type FocusEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  useId,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Button as AriaButton,
-  type FieldErrorProps as AriaFieldErrorProps,
+  Header as AriaHeader,
   ListBox as AriaListBox,
   ListBoxItem as AriaListBoxItem,
   type ListBoxItemProps as AriaListBoxItemProps,
+  ListBoxSection as AriaListBoxSection,
   Popover as AriaPopover,
   Select as AriaSelect,
-  type SelectProps as AriaSelectProps,
-  SelectValue as AriaSelectValue,
-  type SelectValueRenderProps as AriaSelectValueRenderProps,
 } from "react-aria-components";
 import { cx } from "./cx.ts";
 import { useDirection } from "./direction.tsx";
+import { FormCheck } from "./form-check.tsx";
 import { Glyph } from "./glyph.tsx";
-import {
-  FieldErrorLine,
-  FieldHelp,
-  fieldStackClassName,
-  useFieldHelp,
-} from "./input.tsx";
-import { Label } from "./label.tsx";
-import { popMotion } from "./menu.tsx";
+import { FieldProblem } from "./hint-text.tsx";
+import { labelWords, useLabelFocus } from "./label.tsx";
+import { dialogAround, popMotion, themeAround } from "./menu.tsx";
 import {
   MENU_ITEM,
   MENU_ITEM_INTERACTIVE,
   MENU_ITEMS_CONTAINER,
   MENU_POPOVER_SURFACE,
   MENU_POPOVER_WIDTH,
+  MENU_SECTION_HEADER,
 } from "./menu-styles.ts";
+import { type Choice, chosenChoice, readChoices } from "./select-options.ts";
+import { Tooltip, TooltipTrigger } from "./tooltip.tsx";
 import {
   useDismissOnOutsidePress,
   useTriggerToggle,
 } from "./use-dismiss-on-outside-press.ts";
 
 /**
- * Select: the custom picker DESIGN.md wanted for Hum's asset, people and
- * reason pickers (*Component sources*, fit table). Native `<select>`
- * elements elsewhere stay as they are.
+ * Select: Hum's one picker for a fixed list (DESIGN.md › Forms and fields),
+ * with a native `<select>`'s own shape. It takes `<option>` and `<optgroup>`
+ * children, a string `value` and an `onChange` whose event reads
+ * `event.target.value`, so a screen moves over by changing the tag's name
+ * (scripts/move-selects.mjs) and keeps its options, defaults and saved
+ * values. `id`, `ref`, `className` and the `aria-*` props land on the
+ * closed field, as they did on the native one; the surrounding `<label>`
+ * names it and a click on that label moves focus to it without opening it.
  *
- * The trigger wears Input's field look: 34px, a 1px `--border-control` edge
- * on the sheet fill, `--radius-md`, 13px body type, a 16px `chevron-down`
- * in `--text-muted`, as today's field chevron is. Hover takes the
- * `--text-secondary` edge, keyboard focus and the open state the
- * `--text-primary` edge (focus adds Hum's ring), an invalid select the
- * `--signal-redline` edge, and a disabled one the 0.45 fade.
+ *   <Select {...control} value={site} onChange={(e) => pick(e.target.value)}>
+ *     <option value="" disabled>Choose a site</option>
+ *     {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+ *   </Select>
  *
- * The open list shares Hum's menu recipe with Menu and ComboBox
- * (menu-styles.ts): the elevated panel with its hairline and float shadow,
- * `motion-pop` from the trigger, as wide as the trigger and never narrower
- * than 200px, rows lit on hover and keyboard focus, a `check` on the
- * selected row. A long list scrolls plainly at six and a half rows, so it
- * reads as one that scrolls. BoardUI's progressive top blur (ScrollFade) is
- * out (Hum's motion rules forbid blur), and so are its `compact` /
- * `comfortable` densities and `sm` size (Hum's menus have one density and
- * its fields one size).
- *
- * Field layout follows *Field labels (web)*: `label` renders above the
- * trigger through React Aria's Label, which names the select; `hint` and
- * `errorMessage` (Hum's additions) render the help and error lines under it.
- * Without a label, pass `aria-label`. `placeholder` is React Aria's: the
- * trigger shows it until something is selected.
+ * The closed field wears Input's shell with a 16px `chevron-down`; a name too
+ * long for it is cut and shown whole on hover and keyboard focus. The open
+ * list shares Hum's menu recipe with Menu and ComboBox (menu-styles.ts):
+ * `motion-pop` from the field, no motion from the keyboard, rows lit on hover
+ * and focus, a `check` on the chosen one, plain scrolling after six and a
+ * half rows. BoardUI's top blur, densities and `sm` size are out.
  */
 
-export interface SelectProps<T extends object>
-  extends Omit<AriaSelectProps<T>, "children" | "className"> {
-  /** Visible label above the trigger; React Aria wires it as the select's accessible name. */
-  label?: ReactNode;
-  /** Adds `(optional)` after the label (*Optional fields*). */
-  isOptional?: boolean;
-  /** The help line under the trigger (and under the error while invalid). */
-  hint?: ReactNode;
-  /** The error line while the select is invalid (React Aria's FieldError). */
-  errorMessage?: AriaFieldErrorProps["children"];
-  /** Classes on the field stack (e.g. its width). */
+/** What an `onChange` handler reads of the native event. */
+export interface SelectChange {
+  target: { value: string; selectedIndex: number };
+  currentTarget: { value: string; selectedIndex: number };
+}
+
+export interface SelectProps extends AriaAttributes {
+  /** `<option>`, `<optgroup>`, or fragments and lists of them. */
+  children?: ReactNode;
+  value: string | number;
+  onChange: (event: SelectChange) => void;
+  disabled?: boolean;
+  /** Stops a form that checks itself while nothing is chosen. */
+  required?: boolean;
+  id?: string;
   className?: string;
-  triggerClassName?: string;
-  /** Classes for the open popover (e.g. constrain its width). */
-  popoverClassName?: string;
-  children: ReactNode | ((item: T) => ReactNode);
-  items?: Iterable<T>;
-  /** Customise the trigger's rendered value. Falls back to the selected
-   *  item's own content when omitted. */
-  renderValue?:
-    | ReactNode
-    | ((values: AriaSelectValueRenderProps<T>) => ReactNode);
-  ref?: Ref<HTMLDivElement>;
+  style?: CSSProperties;
+  title?: string;
+  autoFocus?: boolean;
+  /** Focus came to the field, or left both it and its open list. */
+  onFocus?: (event: FocusEvent<Element>) => void;
+  onBlur?: (event: FocusEvent<Element>) => void;
+  onMouseEnter?: () => void;
+  onMouseLeave?: () => void;
+  onKeyDown?: (event: KeyboardEvent<HTMLButtonElement>) => void;
+  ref?: Ref<HTMLButtonElement>;
 }
 
 const styles = {
   trigger: [
-    "relative m-0 box-border flex w-full min-w-0 cursor-pointer items-center justify-between gap-2 px-3 text-start",
+    "relative m-0 box-border flex w-full min-w-0 cursor-pointer items-center justify-between gap-2 text-start",
+    // i18n-ignore: Tailwind classes, not words
+    "h-(--height-input) px-3 pointer-coarse:h-11",
     "rounded-md border border-solid border-border-input bg-background-primary-default",
     "font-sans text-body text-text-primary outline-none",
-    "ui-focus:ui-focus-ring",
-    "ui-disabled",
+    "ui-focus:ui-focus-ring aria-invalid:border-border-error-default",
+    "ui-locked",
   ].join(" "),
-  // Input's 34px control.
-  size: "h-(--height-input)",
-  // Not while invalid: the red edge stays.
-  triggerLive: [
-    "ui-hover:border-border-button-hover",
-    // React Aria marks the trigger pressed while the list is open.
-    "ui-press:border-text-primary ui-focus:border-text-primary",
-  ].join(" "),
-  triggerInvalid: "border-border-error-default",
-  value:
-    "min-w-0 flex-1 truncate text-start data-placeholder:text-text-placeholder",
+  value: "min-w-0 flex-1 truncate text-start",
   chevron: "text-text-tertiary",
 } as const;
 
@@ -122,39 +122,50 @@ export const selectListClassName = cx(
   "max-h-55 min-h-0 overflow-y-auto overscroll-contain",
 );
 
-export function Select<T extends object>({
-  label,
-  isOptional,
-  hint,
-  errorMessage,
-  className,
-  triggerClassName,
-  popoverClassName,
+export function Select({
   children,
-  items,
-  renderValue,
+  value,
+  onChange,
+  disabled = false,
+  required = false,
+  id,
+  className,
+  style,
+  title,
+  autoFocus,
+  onFocus,
+  onBlur,
+  onKeyDown,
   ref,
-  isOpen: isOpenProp,
-  defaultOpen,
-  onOpenChange,
-  "aria-describedby": ariaDescribedBy,
-  ...props
-}: SelectProps<T>) {
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledby,
+  "aria-describedby": ariaDescribedby,
+  "aria-invalid": ariaInvalid,
+  "aria-required": ariaRequired,
+  ...rest
+}: SelectProps) {
+  const ownId = useId();
+  const triggerId = id ?? ownId;
+  const problemId = useId();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const valueRef = useRef<HTMLSpanElement>(null);
+  const popoverRef = useRef<HTMLElement>(null);
+  useImperativeHandle(ref, () => triggerRef.current as HTMLButtonElement);
+  useLabelFocus(triggerRef);
+
+  const { all, rows } = useMemo(() => readChoices(children), [children]);
+  const chosen = chosenChoice(all, value);
+  // An example to pick from, in quiet text; "All sites" is a real choice.
+  const isPlaceholder =
+    chosen?.value === "" &&
+    (chosen.isDisabled || required || Boolean(ariaRequired));
+
   // The popover is `isNonModal`: React Aria's modal scroll lock puts
   // `overflow: hidden` on <html>, which yanks a scrolled page every time a
   // select opens. Non-modal skips the lock, but also drops React Aria's
   // outside-press dismissal, so open state is held here and dismissal
   // restored by hand (use-dismiss-on-outside-press.ts).
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const popoverRef = useRef<HTMLElement>(null);
-  const [uncontrolledOpen, setUncontrolledOpen] = useState(
-    defaultOpen ?? false,
-  );
-  const isOpen = isOpenProp ?? uncontrolledOpen;
-  const setOpen = (next: boolean) => {
-    if (isOpenProp === undefined) setUncontrolledOpen(next);
-    onOpenChange?.(next);
-  };
+  const [isOpen, setOpen] = useState(false);
   useDismissOnOutsidePress(isOpen, () => setOpen(false), [
     triggerRef,
     popoverRef,
@@ -162,61 +173,172 @@ export function Select<T extends object>({
   // Pressing the trigger while open closes the popover instead of reopening.
   const allowOpenChange = useTriggerToggle(isOpen, triggerRef);
   const direction = useDirection();
-  const { helpId, describedBy } = useFieldHelp(hint, ariaDescribedBy);
+  const around = isOpen ? triggerRef.current : undefined;
+
+  // The whole name of a value cut short, once it is hovered or focused.
+  const [showsWhole, setShowsWhole] = useState(false);
+  const isTipOpen = showsWhole && !isOpen;
+  const isCut = () => {
+    const text = valueRef.current;
+    return text !== null && text.scrollWidth > text.clientWidth;
+  };
+
+  const isMissing = required && !disabled && (chosen?.value ?? "") === "";
+  const [wasBlocked, setWasBlocked] = useState(false);
+  const saysMissing = isMissing && wasBlocked && !ariaInvalid;
+
+  const parts = (
+    <>
+      <TooltipTrigger
+        isOpen={isTipOpen}
+        onOpenChange={(next) => setShowsWhole(next && isCut())}
+      >
+        <AriaButton
+          ref={triggerRef}
+          className={cx(styles.trigger, className)}
+          style={style}
+          render={(button) => (
+            <button
+              {...button}
+              {...rest}
+              id={triggerId}
+              // biome-ignore lint/a11y/useSemanticElements: a select's own role, with its own list
+              role="combobox"
+              aria-expanded={isOpen}
+              title={title}
+              aria-label={ariaLabel}
+              aria-labelledby={ariaLabelledby}
+              aria-describedby={
+                [saysMissing ? problemId : null, ariaDescribedby]
+                  .filter(Boolean)
+                  .join(" ") || undefined
+              }
+              aria-invalid={ariaInvalid ?? (saysMissing || undefined)}
+              aria-required={ariaRequired ?? (required || undefined)}
+              onKeyDown={(event) => {
+                onKeyDown?.(event);
+                if (!event.defaultPrevented) button.onKeyDown?.(event);
+              }}
+            />
+          )}
+        >
+          <span
+            ref={valueRef}
+            data-slot="field-value"
+            className={cx(styles.value, isPlaceholder && "text-text-tertiary")}
+          >
+            {chosen?.text}
+          </span>
+          <Glyph
+            id="chevron-down"
+            size={16}
+            className={cx(styles.chevron, isOpen && "rotate-180")}
+          />
+        </AriaButton>
+        <Tooltip
+          UNSTABLE_portalContainer={
+            isTipOpen ? dialogAround(triggerRef.current) : undefined
+          }
+        >
+          {chosen?.text}
+        </Tooltip>
+      </TooltipTrigger>
+      {isMissing ? (
+        <FormCheck
+          onBlocked={() => setWasBlocked(true)}
+          focus={() => triggerRef.current?.focus()}
+        />
+      ) : null}
+      {saysMissing ? (
+        <FieldProblem id={problemId}>{t("web-ui.select.missing")}</FieldProblem>
+      ) : null}
+      <AriaPopover
+        ref={popoverRef}
+        isNonModal
+        offset={4}
+        dir={direction}
+        UNSTABLE_portalContainer={dialogAround(around)}
+        data-theme={themeAround(around)}
+        className={() =>
+          cx(selectPanelClassName, MENU_POPOVER_WIDTH, popMotion())
+        }
+      >
+        <SelectList
+          // The field's own name. Pointed at the field, a browser would read
+          // out the chosen value instead.
+          fieldRef={triggerRef}
+          aria-label={ariaLabel}
+          aria-labelledby={ariaLabelledby}
+        >
+          {rows.map((row, at) =>
+            "choices" in row ? (
+              <AriaListBoxSection
+                // biome-ignore lint/suspicious/noArrayIndexKey: an option is known by its place
+                key={`group-${at}`}
+                className="flex flex-col gap-0.5 not-first:pt-1"
+              >
+                <AriaHeader className={MENU_SECTION_HEADER}>
+                  {row.label}
+                </AriaHeader>
+                {row.choices.map(choiceRow)}
+              </AriaListBoxSection>
+            ) : (
+              choiceRow(row)
+            ),
+          )}
+        </SelectList>
+      </AriaPopover>
+    </>
+  );
 
   return (
     <AriaSelect
-      ref={ref}
-      {...props}
-      aria-describedby={describedBy}
+      // React Aria points the open panel at the field by this id.
+      id={triggerId}
+      aria-label={ariaLabel ?? (ariaLabelledby ? undefined : " ")}
+      aria-labelledby={ariaLabelledby}
+      value={chosen ? String(chosen.index) : null}
+      onChange={(key) => {
+        const next = all[Number(key)];
+        if (!next || next.index === chosen?.index) return;
+        const target = { value: next.value, selectedIndex: next.index };
+        onChange({ target, currentTarget: target });
+      }}
+      isDisabled={disabled}
+      autoFocus={autoFocus}
+      validationBehavior="aria"
+      onFocus={onFocus}
+      onBlur={(event) => {
+        const to = event.relatedTarget;
+        if (
+          to &&
+          (to === triggerRef.current || popoverRef.current?.contains(to))
+        )
+          return;
+        onBlur?.(event);
+      }}
       isOpen={isOpen}
       onOpenChange={(next) => allowOpenChange(next) && setOpen(next)}
-      className={cx(fieldStackClassName, className)}
+      // The field itself is the box its form lays out. React Aria adds a hidden
+      // native select for autofill and named forms, which Hum has no use for.
+      className="contents"
+      render={({ children: _, ...root }) => <div {...root}>{parts}</div>}
     >
-      {({ isOpen, isInvalid }) => (
-        <>
-          {label ? <Label isOptional={isOptional}>{label}</Label> : null}
-          <AriaButton
-            ref={triggerRef}
-            className={cx(
-              styles.trigger,
-              styles.size,
-              isInvalid ? styles.triggerInvalid : styles.triggerLive,
-              triggerClassName,
-            )}
-          >
-            <AriaSelectValue className={styles.value}>
-              {renderValue as never /* RAC accepts node or render-prop */}
-            </AriaSelectValue>
-            <Glyph
-              id="chevron-down"
-              size={16}
-              className={cx(styles.chevron, isOpen && "rotate-180")}
-            />
-          </AriaButton>
-          <FieldErrorLine>{errorMessage}</FieldErrorLine>
-          <FieldHelp id={helpId}>{hint}</FieldHelp>
-          <AriaPopover
-            ref={popoverRef}
-            isNonModal
-            offset={4}
-            dir={direction}
-            className={() =>
-              cx(
-                selectPanelClassName,
-                MENU_POPOVER_WIDTH,
-                popMotion(),
-                popoverClassName,
-              )
-            }
-          >
-            <SelectList items={items}>{children}</SelectList>
-          </AriaPopover>
-        </>
-      )}
+      {parts}
     </AriaSelect>
   );
 }
+
+const choiceRow = (choice: Choice) => (
+  <SelectItem
+    key={choice.index}
+    id={String(choice.index)}
+    textValue={choice.text}
+    isDisabled={choice.isDisabled}
+  >
+    {choice.text}
+  </SelectItem>
+);
 
 /**
  * The listbox. Mounted with the popover, so a long list opens with its
@@ -224,14 +346,20 @@ export function Select<T extends object>({
  * its first). React Aria's own scroll on open does not run for a pointer
  * open here; it still keeps the keyboard's row in view.
  */
-function SelectList<T extends object>({
-  items,
+function SelectList({
   children,
+  fieldRef,
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledby,
 }: {
-  items?: Iterable<T>;
-  children: ReactNode | ((item: T) => ReactNode);
-}) {
+  children: ReactNode;
+  fieldRef: RefObject<HTMLButtonElement | null>;
+} & Pick<AriaAttributes, "aria-label" | "aria-labelledby">) {
   const listRef = useRef<HTMLDivElement>(null);
+  // Read once, as the list opens: it keeps its name while it closes.
+  const [words] = useState(() =>
+    fieldRef.current ? labelWords(fieldRef.current, fieldRef.current) : "",
+  );
   useLayoutEffect(() => {
     const list = listRef.current;
     const selected = list?.querySelector<HTMLElement>(
@@ -243,7 +371,14 @@ function SelectList<T extends object>({
     list.scrollTop = top - (list.clientHeight - selected.offsetHeight) / 2;
   }, []);
   return (
-    <AriaListBox ref={listRef} items={items} className={selectListClassName}>
+    <AriaListBox
+      // The field's own name. Pointed at the field, a browser would read out
+      // the chosen value instead.
+      aria-label={ariaLabelledby ? undefined : (ariaLabel ?? words)}
+      aria-labelledby={ariaLabelledby ?? ""}
+      ref={listRef}
+      className={selectListClassName}
+    >
       {children}
     </AriaListBox>
   );
@@ -254,7 +389,7 @@ export interface SelectItemProps
   children?: ReactNode;
 }
 
-/** A row: free-form content, a `check` at its end when selected. */
+/** A row of the open list: its words, a `check` at its end when chosen. */
 export function SelectItem({ className, children, ...props }: SelectItemProps) {
   return (
     <AriaListBoxItem
@@ -265,15 +400,14 @@ export function SelectItem({ className, children, ...props }: SelectItemProps) {
         cx(
           MENU_ITEM,
           MENU_ITEM_INTERACTIVE,
+          "pointer-coarse:min-h-11",
           typeof className === "function" ? className(state) : className,
         )
       }
     >
       {({ isSelected }) => (
         <>
-          <span className="flex min-w-0 flex-1 items-center gap-2">
-            {children}
-          </span>
+          <span className="min-w-0 flex-1 wrap-break-word">{children}</span>
           {isSelected ? (
             <Glyph id="check" size={16} className="text-text-primary" />
           ) : null}

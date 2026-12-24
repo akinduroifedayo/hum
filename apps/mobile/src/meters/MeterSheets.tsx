@@ -27,7 +27,6 @@ import type { MeterAsset, MetersContext } from "./context.ts";
 import {
   kindText,
   meterDate,
-  meterIcon,
   numberText,
   readingText,
   sourceText,
@@ -285,9 +284,6 @@ export function ResetSheet({
   const set = (key: keyof typeof typed) => (value: string) =>
     setTyped((now) => ({ ...now, [key]: value }));
   const unitText = (value: number) => readingText(value, meter.unit);
-  const kindIcon = (
-    <Icon name={meterIcon(meter.kind)} size={14} color={colors.textSecondary} />
-  );
   return (
     <FormSheet
       title={
@@ -337,13 +333,11 @@ export function ResetSheet({
         <FieldGroup>
           <Field
             label={t("mobile.meters.oldFinal")}
-            split
-            labelIcon={kindIcon}
             mono
             keyboardType="decimal-pad"
             value={typed.oldFinal}
             onChangeText={set("oldFinal")}
-            trailing={<Unit unit={meter.unit} />}
+            unit={meter.unit}
             help={
               last
                 ? t("mobile.meters.oldFinalHelp", {
@@ -355,19 +349,16 @@ export function ResetSheet({
           />
           <Field
             label={t("mobile.meters.newStart")}
-            split
-            labelIcon={kindIcon}
             mono
             keyboardType="decimal-pad"
             value={typed.newStart}
             onChangeText={set("newStart")}
-            trailing={<Unit unit={meter.unit} />}
+            unit={meter.unit}
             help={t("mobile.meters.newStartHelp")}
             error={errors.newStart}
           />
           <Field
             label={t("mobile.meters.changedWhen")}
-            split
             mono
             value={typed.when}
             onChangeText={set("when")}
@@ -433,20 +424,6 @@ function MonoValue({ text }: { text: string }) {
   return (
     <HumText type="body-large" mono color={colors.textPrimary}>
       {text}
-    </HumText>
-  );
-}
-
-export function Unit({ unit }: { unit: string }) {
-  const { colors, platform } = useShell();
-  return (
-    <HumText
-      type="body"
-      mono
-      color={colors.textMuted}
-      style={platform === "android" ? styles.androidUnit : undefined}
-    >
-      {unit}
     </HumText>
   );
 }
@@ -521,7 +498,6 @@ export function VoidSheet({
             value={reason}
             onChangeText={setReason}
             maxLength={500}
-            stacked
             wraps
             help={t("mobile.meters.reasonHelp")}
             error={
@@ -686,7 +662,6 @@ export function MeterForm({
               {adding && actions.startingReading ? (
                 <Field
                   label={t("mobile.meters.startingReading")}
-                  split
                   mono
                   keyboardType="decimal-pad"
                   value={typed.start}
@@ -705,7 +680,7 @@ export function MeterForm({
               keyboardType="decimal-pad"
               value={typed.multiple}
               onChangeText={set("multiple")}
-              trailing={<Unit unit="×" />}
+              unit="×"
               help={t("mobile.meters.flagAtSettingHelp")}
               error={errors.multiple}
             />
@@ -745,5 +720,4 @@ const styles = StyleSheet.create({
     minWidth: 0,
     gap: spacing.unit / 2,
   },
-  androidUnit: { paddingRight: spacing.lg },
 });

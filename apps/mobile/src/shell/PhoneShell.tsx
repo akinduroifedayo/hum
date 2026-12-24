@@ -21,6 +21,7 @@ import {
 } from "@hum/session";
 import {
   humTheme,
+  iconSize,
   motion as motionTokens,
   type NativePlatform,
   radius,
@@ -259,7 +260,7 @@ import {
   pmShownIn,
   showPmAt,
 } from "./pm-trail.ts";
-import { IconTile, SheetRows, SiteSheet } from "./SiteSheet";
+import { SheetRows, SiteSheet } from "./SiteSheet";
 import { shortName } from "./session.ts";
 import type { ManageOverlay, ScreenId } from "./sheet.ts";
 import { type SyncPill, shellSyncPill, shownSyncError } from "./sync.ts";
@@ -3667,7 +3668,13 @@ function Frame({
               action === "asset" && assets.level === null && !assets.asset
                 ? t("mobile.add.locationFirst")
                 : undefined,
-            leading: <IconTile name={action} />,
+            leading: (
+              <Icon
+                name={action}
+                size={iconSize.prominent}
+                color={colors.textSecondary}
+              />
+            ),
           }))}
           onPick={(id) => runAdd(id as AddAction)}
           onClose={() => setAddOpen(false)}

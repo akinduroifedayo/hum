@@ -21,10 +21,10 @@ import {
   TextButton,
 } from "../../auth/ui";
 import { useDocumentsAccess } from "../../documents/DocumentsEntry";
-import { Icon } from "../../shell/icons";
-import { Radio, SheetButton, SheetSection } from "../../shell/SiteSheet";
+import { SheetButton, SheetSection } from "../../shell/SiteSheet";
 import { SkeletonBars } from "../../shell/states";
 import { HumText, useShell } from "../../shell/ui";
+import { PanelRow } from "../../work-orders/blocks";
 import type { PmDetail } from "../api.ts";
 import { pmCopy } from "../copy.ts";
 import { PushedPage, usePad } from "../PmPages";
@@ -328,7 +328,6 @@ function EntryRow({
       <ChoiceField
         label={copy.draftWithHum}
         value={online ? copy.entryHead : copy.offlineBody}
-        stacked
         onPress={onOpen}
       />
     </FieldGroup>
@@ -356,19 +355,16 @@ function SourcePage({
   onCreate: () => void;
   onClose: () => void;
 }) {
-  const { colors, platform } = useShell();
-  const ios = platform === "ios";
+  const { colors } = useShell();
   const pad = usePad();
   const copy = pmDraftReviewCopy;
   const words = source?.kind === "words" ? source.text : "";
   const ready = online && sourceBody(source) !== null;
   const list = Array.isArray(documents) ? documents : null;
   const say = (text: string) => (
-    <View style={pad}>
-      <HumText type="body" color={colors.textSecondary}>
-        {text}
-      </HumText>
-    </View>
+    <HumText type="body" color={colors.textSecondary}>
+      {text}
+    </HumText>
   );
   return (
     <PushedPage
@@ -387,15 +383,15 @@ function SourcePage({
         </View>
       )}
       {!assetPicked ? (
-        <SheetSection title={copy.fromDocument} first>
-          {say(copy.pickAsset)}
+        <SheetSection title={copy.fromDocument}>
+          <PanelRow>{say(copy.pickAsset)}</PanelRow>
         </SheetSection>
       ) : documents === "loading" ? (
         <SkeletonBars shape="lines" label={draftsCopy.loadingDocuments} />
       ) : documents === "failed" ? (
-        say(draftsCopy.documentsFailed)
+        <View style={pad}>{say(draftsCopy.documentsFailed)}</View>
       ) : list && list.length > 0 ? (
-        <SheetSection title={copy.fromDocument} first radioGroup>
+        <SheetSection title={copy.fromDocument} radioGroup>
           {list.map((document) => {
             const chosen =
               source?.kind === "document" && source.id === document.id;
@@ -407,30 +403,20 @@ function SourcePage({
                 radio
                 selected={chosen}
                 chevron={false}
-                trailing={
-                  ios ? (
-                    chosen ? (
-                      <Icon name="check" size={22} color={colors.textPrimary} />
-                    ) : null
-                  ) : (
-                    <Radio chosen={chosen} />
-                  )
-                }
                 onPress={() => onSource({ kind: "document", id: document.id })}
               />
             );
           })}
         </SheetSection>
       ) : (
-        <SheetSection title={copy.fromDocument} first>
-          {say(copy.noDocuments)}
+        <SheetSection title={copy.fromDocument}>
+          <PanelRow>{say(copy.noDocuments)}</PanelRow>
         </SheetSection>
       )}
       <View style={[styles.words, pad]}>
         <FieldGroup>
           <Field
             label={copy.fromWords}
-            stacked
             wraps="always"
             value={words}
             placeholder={copy.wordsPlaceholder}

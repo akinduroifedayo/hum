@@ -26,11 +26,10 @@ const tsx = filesUnder(src, ".tsx");
 const css = filesUnder(src, ".css");
 
 describe("one field label style (#653)", () => {
-  it("defines hum-label as the Row title role in the primitives", () => {
+  it("defines hum-label as 13px / 18px 600 in the primitives", () => {
     const rule = read("primitives.css").match(/\n\.hum-label \{[^}]*\}/);
     assert.ok(rule, "primitives.css has no .hum-label rule");
-    assert.match(rule[0], /--type-row-title-size/);
-    assert.match(rule[0], /--type-row-title-weight/);
+    assert.match(rule[0], /font: 600 13px \/ 18px var\(--font-sans\);/);
     assert.doesNotMatch(rule[0], /display: none|clip|position: absolute/);
   });
 
@@ -51,11 +50,11 @@ describe("one field label style (#653)", () => {
     assert.deepEqual(rules, []);
   });
 
-  it("sets the field error to 12px / 17px in the primitives", () => {
+  it("sets the field error in the meta size on 18px in the primitives", () => {
     const rule = read("primitives.css").match(/\n\.hum-field-error \{[^}]*\}/);
     assert.ok(rule, "primitives.css has no .hum-field-error rule");
-    assert.match(rule[0], /font-size: 12px/);
-    assert.match(rule[0], /line-height: 17px/);
+    assert.match(rule[0], /font-size: var\(--type-meta-size\);/);
+    assert.match(rule[0], /line-height: 18px;/);
   });
 
   it("the shared auth Field uses hum-label and puts the error before help", () => {
@@ -332,6 +331,26 @@ describe("dialogs give focus back to their opener (#679)", () => {
     assert.match(read("modal-dialog.ts"), /restoreFocus\(.*pageHeading/);
   });
 
+  it("finds the heading of the page in front, not one waiting under it", async () => {
+    const { pageHeading } = await import("../src/focus-return.ts");
+    const heading = (covered: boolean, name = "") => ({
+      name,
+      tabIndex: 0,
+      hasAttribute: () => false,
+      closest: (at: string) => (at === "[hidden]" && covered ? {} : null),
+    });
+    const parts = heading(true, "Parts");
+    const order = heading(false, "Replace the seal");
+    const said = (inMain: unknown[], all = inMain) =>
+      pageHeading({
+        querySelectorAll: (at: string) => (at === "main h1" ? inMain : all),
+      } as unknown as Document);
+    assert.equal(said([parts, order]), order);
+    assert.equal(order.tabIndex, -1, "a script may focus it");
+    assert.equal(said([parts], [parts, order]), order);
+    assert.equal(said([parts]), null);
+  });
+
   it("the side sheet tells its owner which control asked to close", () => {
     const sheet = read("planner/WeekSheet.tsx");
     assert.match(
@@ -406,11 +425,11 @@ describe("field stacks measure 6px end to end (#653)", () => {
     );
   });
 
-  it("field help is 12px / 17px like the error line", () => {
+  it("field help is the size of the error line", () => {
     const help = read("primitives.css").match(/\n\.hum-field-help \{([^}]*)\}/);
     const rule = help?.[1] ?? "";
-    assert.match(rule, /font-size: var\(--helper-size\);/);
-    assert.match(rule, /line-height: 17px;/);
+    assert.match(rule, /font-size: var\(--type-meta-size\);/);
+    assert.match(rule, /line-height: 18px;/);
   });
 
   it("settings and hold reason labels use hum-label", () => {

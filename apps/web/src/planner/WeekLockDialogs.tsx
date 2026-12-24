@@ -113,6 +113,7 @@ export function LockWeekDialog({
         <button
           type="button"
           className="hum-btn"
+          aria-busy={sending === "sending" || undefined}
           disabled={sending === "sending"}
           onClick={lock}
         >
@@ -202,6 +203,7 @@ export function UnlockWeekDialog({
           <button
             type="submit"
             className="hum-btn"
+            aria-busy={sending === "sending" || undefined}
             disabled={sending === "sending"}
           >
             {sending === "sending"

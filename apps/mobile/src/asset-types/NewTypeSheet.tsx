@@ -6,9 +6,10 @@ import {
   assetTypeDrawings,
   drawingName,
 } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { assetPicture, iconSize, radius, spacing } from "@hum/tokens";
 import { useEffect, useState } from "react";
 import { Modal, ScrollView, StyleSheet, View } from "react-native";
+import { TypeIconSvg } from "../assets/picture";
 import { ChoiceField, Field, FieldGroup, Note } from "../auth/ui";
 import { useBottomInset, useTopInset } from "../shell/frame";
 import { largeTextScale } from "../shell/layout.ts";
@@ -19,7 +20,7 @@ import { newType, saveError, typePage } from "./copy.ts";
 import { refusal, typeNameError } from "./form.ts";
 import { copyableTypes } from "./list.ts";
 import type { Outcome } from "./TypeScreen";
-import { FormSheet, OfflineFormNote, OptionSheet, TypeTile } from "./ui";
+import { FormSheet, OfflineFormNote, OptionSheet } from "./ui";
 
 const BLANK = "";
 const NONE = "none";
@@ -144,7 +145,6 @@ export function NewTypeSheet(props: Props) {
           autoFocus={!editing}
           autoCapitalize="sentences"
           returnKeyType="done"
-          stacked
         />
       </FieldGroup>
       {editing ? null : (
@@ -164,7 +164,11 @@ export function NewTypeSheet(props: Props) {
         />
       </FieldGroup>
       <View style={styles.preview}>
-        <TypeTile drawing={drawing} size={48} />
+        <TypeIconSvg
+          drawing={drawing}
+          size={assetPicture.native.header.icon}
+          color={colors.focus}
+        />
         <HumText type="body" color={colors.textSecondary} style={styles.fill}>
           {drawingLabel(drawing)}
         </HumText>
@@ -187,7 +191,13 @@ export function NewTypeSheet(props: Props) {
               detail: t("mobile.asset-types.NewTypeSheet.fieldCount", {
                 count: type.fields.length,
               }),
-              leading: <TypeTile drawing={type.drawing} size={28} />,
+              leading: (
+                <TypeIconSvg
+                  drawing={type.drawing}
+                  size={iconSize.prominent}
+                  color={colors.focus}
+                />
+              ),
             })),
           ]}
           onPick={(id) => {
@@ -290,7 +300,11 @@ function DrawingPicker({
                   },
                 ]}
               >
-                <TypeTile drawing={id} size={40} />
+                <TypeIconSvg
+                  drawing={id}
+                  size={assetPicture.native.header.icon}
+                  color={colors.focus}
+                />
                 <HumText
                   type="meta"
                   color={colors.textPrimary}

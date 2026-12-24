@@ -1,7 +1,7 @@
 import { radius, spacing } from "@hum/tokens";
 import { StyleSheet, View } from "react-native";
-import { WideButton } from "../asset-types/ui";
 import { timeText } from "../audit/model.ts";
+import { TextButton } from "../auth/ui";
 import { Icon } from "../shell/icons";
 import { HumText, useShell } from "../shell/ui";
 import {
@@ -112,8 +112,8 @@ function LateBanner({
           ))
         : null}
       {itemId !== null && onOpen ? (
-        <WideButton
-          tone="text"
+        <TextButton
+          align="stretch"
           label={inboxCopy.openInReviewQueue}
           onPress={() => onOpen(itemId)}
         />
@@ -200,8 +200,8 @@ function ClashBanner({
         </HumText>
       </View>
       {itemId !== null && onSettle ? (
-        <WideButton
-          tone="text"
+        <TextButton
+          align="stretch"
           label={settleInInbox}
           onPress={() => onSettle(itemId)}
         />

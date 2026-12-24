@@ -22,22 +22,21 @@ import { Label } from "./label.tsx";
  * Number field — a number typed or stepped: a quantity, a meter reading,
  * an interval in days, a percentage.
  *
- *   <NumberField label="Quantity" defaultValue={2} minValue={1} maxValue={50} />
- *   <NumberField label="Interval" defaultValue={30} formatOptions={{ style: "unit", unit: "day" }} />
+ *   <NumberField label="Quantity" defaultValue={2} minValue={1} maxValue={50} hasSteppers />
+ *   <NumberField label="Interval" defaultValue={30} unit="days" />
  *
- * Input's field (34px, 1px `--border-control` edge, Hum's focus ring,
- * `--signal-redline` edge while invalid, the 0.45 disabled fade) with minus
- * and plus steppers at its end: 28px squares on `--radius-sm`, 2px inside
- * the edge, the ghost button's hover and press overlays and its
+ * Input's field with the unit inside it on the right, in quiet text and part
+ * of the spoken name, and tabular figures. `hasSteppers` adds minus and plus
+ * at the end, for small whole counts only: 28px squares on `--radius-sm`,
+ * 2px inside the edge, the ghost button's hover and press overlays and its
  * `scale(0.97)` press. Built on React Aria's NumberField, so the value is
- * formatted and parsed for the locale (currency, percent and unit styles
- * through `formatOptions`), stays within `minValue` and `maxValue` on blur,
- * and the steppers switch off at either limit. Up and Down step it, Home and
- * End jump to the limits, the scroll wheel steps it while it has focus
- * (`isWheelDisabled` turns that off), and holding a stepper repeats it. The
- * steppers' names ("Increase", "Decrease") are React Aria's own, localized.
+ * formatted and parsed for the locale, and the steppers switch off at either
+ * limit. Up and Down step it, Home and End jump to the limits and holding a
+ * stepper repeats it; the scroll wheel never changes it. A number out of
+ * range stays as typed, for the error to name the limit. The steppers' names
+ * ("Increase", "Decrease") are React Aria's own, localized.
  *
- * Field layout follows *Field labels (web)*: label, control, error, help.
+ * Field layout follows *Forms and fields*: label, control, error, help.
  * BoardUI's 32px `small` size and info-icon `tooltip` are out.
  */
 
@@ -52,8 +51,10 @@ export interface NumberFieldProps
   errorMessage?: AriaFieldErrorProps["children"];
   placeholder?: string;
   leadingIcon?: GlyphId;
-  /** Hide the minus and plus buttons; the keys still step the value. */
-  hideSteppers?: boolean;
+  /** What is counted (`days`, `mm`), inside the field and in its spoken name. */
+  unit?: string;
+  /** Minus and plus buttons, for a small whole count. */
+  hasSteppers?: boolean;
   className?: string;
   fieldClassName?: string;
 }
@@ -63,8 +64,7 @@ const STEPPER = [
   "border-0 bg-transparent text-foreground-icon-secondary outline-none",
   "button-press-motion button-shade",
   "ui-hover:not-data-disabled:text-text-primary",
-  // At a limit the stepper goes muted, not faded: the field's own disabled
-  // fade would otherwise stack on it.
+  // At a limit the stepper goes muted, not faded.
   "data-disabled:cursor-not-allowed data-disabled:text-text-disabled",
 ].join(" ");
 
@@ -75,23 +75,33 @@ export function NumberField({
   errorMessage,
   placeholder,
   leadingIcon,
-  hideSteppers = false,
+  unit,
+  hasSteppers = false,
   className,
   fieldClassName,
   "aria-describedby": ariaDescribedBy,
+  "aria-label": ariaLabel,
   ...props
 }: NumberFieldProps) {
   const { helpId, describedBy } = useFieldHelp(hint, ariaDescribedBy);
 
   return (
     <AriaNumberField
+      commitBehavior="validate"
       {...props}
+      isWheelDisabled
+      aria-label={ariaLabel && unit ? `${ariaLabel} ${unit}` : ariaLabel}
       aria-describedby={describedBy}
       className={cx(fieldStackClassName, className)}
     >
       {({ isReadOnly }) => (
         <>
-          {label ? <Label isOptional={isOptional}>{label}</Label> : null}
+          {label ? (
+            <Label isOptional={isOptional}>
+              {label}
+              {unit ? <span className="sr-only"> {unit}</span> : null}
+            </Label>
+          ) : null}
           <InputBase
             placeholder={placeholder}
             leadingIcon={leadingIcon}
@@ -99,16 +109,33 @@ export function NumberField({
             fieldClassName={fieldClassName}
             className="tabular-nums"
             trailingAddon={
-              hideSteppers ? undefined : (
-                <span className="flex shrink-0 items-center gap-0.5">
-                  <AriaButton slot="decrement" className={STEPPER}>
-                    <Glyph id="minus" size={16} />
-                  </AriaButton>
-                  <AriaButton slot="increment" className={STEPPER}>
-                    <Glyph id="plus" size={16} />
-                  </AriaButton>
+              hasSteppers || unit ? (
+                <span
+                  className={cx(
+                    "flex shrink-0 items-center gap-0.5",
+                    !hasSteppers && "pe-2.5",
+                  )}
+                >
+                  {unit ? (
+                    <span
+                      aria-hidden="true"
+                      className="px-1 text-text-tertiary"
+                    >
+                      {unit}
+                    </span>
+                  ) : null}
+                  {hasSteppers ? (
+                    <>
+                      <AriaButton slot="decrement" className={STEPPER}>
+                        <Glyph id="minus" size={16} />
+                      </AriaButton>
+                      <AriaButton slot="increment" className={STEPPER}>
+                        <Glyph id="plus" size={16} />
+                      </AriaButton>
+                    </>
+                  ) : null}
                 </span>
-              )
+              ) : undefined
             }
           />
           <FieldErrorLine>{errorMessage}</FieldErrorLine>

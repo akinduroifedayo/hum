@@ -13,7 +13,7 @@ import { Icon } from "../shell/Icon.tsx";
 import { LikelyFirst } from "./PmTriggerPreview.tsx";
 import "../pm-meter.css";
 
-/** `Next due` on the PM page for a meter or combined PM: one row per trigger (DESIGN.md, Next due on the PM page). */
+/** `Next due` on the PM page for a meter or combined PM: one row per trigger, its use in words (DESIGN.md, Records). */
 export function PmNextDue({
   view,
   today,
@@ -40,7 +40,6 @@ export function PmNextDue({
           const text = dueRowText(row, today, timeZone);
           return (
             <li key={row.kind} className="pm-due-row">
-              <Icon id={text.icon} size={16} />
               <p className="pm-due-point">
                 <span
                   className={
@@ -54,12 +53,6 @@ export function PmNextDue({
                 {text.likely_first ? <LikelyFirst /> : null}
               </p>
               {text.sub ? <p className="pm-meta">{text.sub}</p> : null}
-              {text.bar ? (
-                <span className="pm-due-bar" aria-hidden="true">
-                  <span style={{ width: `${text.bar.used * 100}%` }} />
-                  <i style={{ left: `${text.bar.tick * 100}%` }} />
-                </span>
-              ) : null}
               {text.caption ? (
                 <p className="pm-meta wo-mono-reading">{text.caption}</p>
               ) : null}

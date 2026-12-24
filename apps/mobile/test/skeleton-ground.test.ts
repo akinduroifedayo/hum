@@ -257,18 +257,11 @@ const handDrawn: {
   ground: (scheme: Scheme, platform: World["platform"]) => ThemeKey[];
 }[] = [
   {
-    // Inside the documents page, painted canvas (DocumentsEntry.tsx:602).
-    file: "documents/DocumentsEntry.tsx",
-    name: "Record documents loading blocks",
-    fill: /styles\.skeleton,\s*\{ backgroundColor: ([^}]+?) \}/,
-    ground: () => ["canvas"],
-  },
-  {
-    // Inside the work order documents modal, painted canvas (line 308).
-    file: "documents/WorkOrderDocuments.tsx",
-    name: "Work order documents loading blocks",
-    fill: /styles\.skeleton,\s*\{ backgroundColor: ([^}]+?) \}/,
-    ground: () => ["canvas"],
+    // The shared loading rows, in a card: people, types, both documents lists.
+    file: "asset-types/ui.tsx",
+    name: "Loading rows",
+    fill: /function SkeletonRows[\s\S]*?const fill = \{ backgroundColor: ([^}]+?) \}/,
+    ground: () => ["surface"],
   },
   {
     // Today's first-sync groups, on the PhoneShell page ground.

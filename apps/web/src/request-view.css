@@ -1,5 +1,279 @@
-/* The read-only request page (#706, DESIGN.md "Read-only request view (#706)").
-   Triage's parts (meta row, photo tiles, rail lists) with no tray and no actions. */
+/* One request (DESIGN.md "Asset, PM, part, purchase and request records",
+   Request). `rq-*` is the record itself, the same in Request Triage and on the
+   read-only page; `rv-*` is that page (#706). */
+.rq-panel {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+  background: var(--bg-sheet);
+}
+.rq-panel :is(p, ul, dl, dd, h2) {
+  margin: 0;
+}
+.rq-record {
+  display: grid;
+  gap: 16px;
+}
+/* Two classes, so that the look of a page's title (`.shell h1`) doesn't win. */
+.rq-record > .rq-words {
+  max-width: 640px;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 24px;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+  white-space: pre-wrap;
+}
+.rq-photos {
+  display: grid;
+  gap: 8px;
+}
+.rq-photos ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+.rq-photos li {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+}
+.rq-photos a,
+.rq-photo-waiting {
+  display: block;
+  box-sizing: border-box;
+  overflow: hidden;
+  max-width: 100%;
+  border: 1px solid var(--border-hairline);
+  border-radius: 8px;
+}
+.rq-photos a {
+  min-width: 44px;
+  min-height: 44px;
+}
+.rq-photos a:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+/* The photo keeps its own shape: it is only ever made smaller, never cropped. */
+.rq-photos img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: 200px;
+}
+.rq-photos li:only-child img {
+  max-height: min(320px, 40vh);
+}
+.triage-request[data-reviewing] .rq-photos img {
+  max-height: 112px;
+}
+.rq-photo-waiting {
+  display: grid;
+  place-items: center;
+  width: 120px;
+  height: 90px;
+  background: var(--bg-ground);
+  color: var(--text-secondary);
+}
+.rq-photos p,
+.rq-about-meta,
+.rq-from {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
+.rq-about {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-hairline);
+}
+.rq-about > div {
+  min-width: 0;
+}
+.rq-about-name {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.rq-about-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+  overflow-wrap: anywhere;
+}
+.rq-from {
+  display: grid;
+  gap: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-hairline);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.rq-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+
+/* A name and its fact, a line between rows. */
+.rq-outcome {
+  padding-block: 0;
+}
+.rq-outcome h2 {
+  padding-block: 14px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.rq-outcome dl > div {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  gap: 0 16px;
+  align-items: baseline;
+  padding-block: 11px;
+  border-top: 1px solid var(--border-hairline);
+  font-size: 13px;
+  line-height: 20px;
+}
+.rq-outcome dt {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.rq-outcome dd {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.rq-reason {
+  max-width: 640px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.rq-carried,
+.rq-none {
+  color: var(--text-secondary);
+}
+.rq-orders {
+  display: grid;
+  gap: 10px;
+  padding: 0;
+  list-style: none;
+}
+.rq-order {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 16px;
+}
+.rq-order .wo-link {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.rq-order-state {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+}
+
+/* `Details` and `Activity`, and one panel of what else is known. */
+.rq-side {
+  min-width: 0;
+}
+.rq-details {
+  margin: 0;
+  padding-block: 0;
+}
+.rq-details > div {
+  display: grid;
+  gap: 6px;
+  padding-block: 14px;
+  font-size: 13px;
+  line-height: 20px;
+}
+.rq-details > div + div {
+  border-top: 1px solid var(--border-hairline);
+}
+.rq-details dt {
+  font-size: 14px;
+  font-weight: 600;
+}
+.rq-details dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rq-details .rq-order {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.rq-skeleton {
+  display: grid;
+  gap: 12px;
+}
+.rq-skeleton .hum-skeleton {
+  display: block;
+  width: 60%;
+  height: 16px;
+}
+.rq-skeleton .hum-skeleton:first-child {
+  width: 85%;
+}
+.rq-skeleton .hum-skeleton.rq-skeleton-photo {
+  width: min(320px, 100%);
+  height: 200px;
+  margin-block: 4px;
+}
+.rq-rows-skeleton {
+  margin-inline: calc(-1 * var(--space-sm));
+}
+.rq-rows-skeleton > span {
+  display: grid;
+  align-content: center;
+  gap: 10px;
+  box-sizing: border-box;
+  height: 77px;
+  padding-inline: 12px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+.rq-rows-skeleton .hum-skeleton {
+  display: block;
+  width: 78%;
+  height: 10px;
+}
+.rq-rows-skeleton .hum-skeleton:first-child {
+  width: 50%;
+  height: 12px;
+}
+.rq-rows-skeleton .hum-skeleton:last-child {
+  width: 30%;
+}
+@media (max-width: 767px) {
+  .rq-outcome dl > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+}
 
 .rv-page {
   grid-column: 2 / -1;
@@ -99,77 +373,12 @@
   height: 12px;
   vertical-align: middle;
 }
-.rv-skel-photo {
-  display: block;
-  width: 88px;
-  height: 88px;
-}
-.rv-rail-skeleton {
-  display: grid;
-  gap: var(--space-md);
-  padding: var(--space-xl) var(--space-lg);
-}
-
 .rv-body {
   align-content: start;
 }
-.rv-title {
-  margin: 0;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-.rv-asset-name {
-  color: var(--text-primary);
-  font-weight: 600;
-}
-.rv-photos {
-  display: grid;
-  gap: var(--space-sm);
-}
-.rv-muted {
-  color: var(--text-muted);
-}
-
-.rv-card {
-  display: grid;
-  gap: var(--space-md);
-  padding-top: var(--space-lg);
-  border-top: 1px solid var(--border-hairline);
-}
-.rv-card h2 {
-  margin: 0;
-}
-.rv-card-rows {
-  display: grid;
-  gap: var(--space-lg);
-  margin: 0;
-}
-.rv-card-rows dt {
-  color: var(--text-muted);
-  font-size: var(--helper-size);
-}
-.rv-card-rows dd {
-  margin: var(--space-unit) 0 0;
-}
-.rv-went {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-sm) var(--space-md);
-}
-.rv-carried {
-  margin: 0;
-  color: var(--text-secondary);
-}
-
 .rv-activity {
   display: grid;
-  gap: var(--space-md);
-  padding-top: var(--space-lg);
-  border-top: 1px solid var(--border-hairline);
-}
-.rv-activity h2 {
-  margin: 0;
+  gap: 12px;
 }
 
 /* 768–1279: the rail as a right side sheet from `Activity · N`. */
@@ -295,14 +504,4 @@
 .rv-page .sheet-head,
 .rv-page .state-long-wait {
   background: var(--bg-ground);
-}
-.rv-page :is(.rv-card, .rv-activity),
-.rv-request > :is(.rv-asset, .rv-photos) {
-  background: var(--bg-sheet);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sheet);
-  padding: var(--space-lg);
-}
-.rv-photos .wo-photos {
-  margin-bottom: 0;
 }

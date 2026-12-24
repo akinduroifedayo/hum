@@ -42,7 +42,7 @@ function row(platform: World["platform"], flush: boolean) {
       commentActivity: () => [],
       usePhoneCommentControls: () => ({}),
       useDelayed: () => false,
-      EmptyKind: () => h("Press"),
+      SearchEmpty: () => h("Press"),
     },
   )
     .show(() => ({ activity, access, name: "Drive Motor", flush }))

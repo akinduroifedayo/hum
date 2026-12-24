@@ -170,6 +170,11 @@ const recordPanel = (name: string): Host =>
 /** Details and activity: on the ground beside the panels. */
 const recordPage = (name: string): Host =>
   own(name, [RECORD_PAGE_PAINT], ["bg-ground"]);
+/** The week's panels on its ground (#1359): the grid and a narrow day's crews. */
+const WEEK_PANEL_PAINT: [string, RegExp] = [
+  "planner-week.css",
+  /\n\.pw-grid-wrap,\n\.pw-agenda-crew \{[^}]*?background:\s*var\(--bg-sheet\)/,
+];
 const ASSET_RECORD_PAINT = cssPaint(
   "assets.css",
   ".shell-sheet.asset-record-sheet",
@@ -397,13 +402,13 @@ const hosts: Record<string, Host[]> = {
   ],
   "documents/DocumentDialog.tsx": [
     own(
-      "Document viewer lane (always dark)",
+      "Document reading area",
       [
-        ["documents/DocumentDialog.tsx", /doc-viewer-lane" data-theme="dark"/],
-        cssPaint("documents.css", ".doc-viewer-lane", "bg-inverse"),
+        ["documents/DocumentDialog.tsx", /className="doc-viewer-lane"/],
+        cssPaint("documents.css", ".doc-viewer-lane", "bg-ground"),
       ],
-      ["bg-inverse"],
-      [fill("documents.css", ".doc-viewer-skeleton", "dark")],
+      ["bg-ground"],
+      [fill("documents.css", ".doc-viewer-skeleton")],
     ),
   ],
   "documents/DocumentsSection.tsx": [
@@ -449,9 +454,17 @@ const hosts: Record<string, Host[]> = {
   "guest/GuestShell.tsx": [
     own(
       "Guest list",
-      [SHEET_PAINT, ["guest/GuestShell.tsx", /shell-sheet guest-sheet/]],
+      [
+        [
+          "guest.css",
+          /\.guest-list,[^{}]*\{[^}]*?background:\s*var\(--bg-sheet\)/,
+        ],
+        [
+          "guest/GuestShell.tsx",
+          /className="guest-list"[\s\S]*?className="guest-row is-skeleton">\s*<span className="hum-skeleton" \/>/,
+        ],
+      ],
       ["bg-sheet"],
-      [fill("guest.css", ".guest-row.is-skeleton")],
     ),
   ],
   "hold-reasons/HoldReasonsPage.tsx": [
@@ -637,6 +650,23 @@ const hosts: Record<string, Host[]> = {
       ["bg-ground", "bg-sheet"],
     ),
   ],
+  "parts/PartStock.tsx": [
+    own(
+      "Part record on its way",
+      [
+        [
+          "parts/PartsPage.tsx",
+          /parts-detail-pane part-record"[\s\S]*<PartRecordSkeleton \/>/,
+        ],
+        pageGround("parts-catalogue.css", ".parts-detail-pane"),
+        [
+          "part-record.css",
+          /\.part-record\s+:is\(\s*\.part-panel,[^{}]*\{[^}]*background: var\(--bg-sheet\)/,
+        ],
+      ],
+      ["bg-ground", "bg-sheet"],
+    ),
+  ],
   "people/PeoplePage.tsx": [
     tray("People tray", [
       "people/PeoplePage.tsx",
@@ -649,7 +679,17 @@ const hosts: Record<string, Host[]> = {
   "planner/PlannerWeekPage.tsx": [
     own(
       "Planner week",
-      [cssPaint("planner-week.css", ".pw-sheet", "bg-sheet")],
+      [
+        WEEK_PANEL_PAINT,
+        [
+          "planner/PlannerWeekPage.tsx",
+          /className="pw-agenda-crew">\s*<span className="pw-skeleton"/,
+        ],
+        [
+          "planner/PlannerWeekPage.tsx",
+          /className="pw-grid-wrap">\s*<div className="pw-loading">/,
+        ],
+      ],
       ["bg-sheet"],
       [fill("planner-week.css", ".pw-skeleton")],
     ),
@@ -665,8 +705,8 @@ const hosts: Record<string, Host[]> = {
   "planner/WeekBand.tsx": [
     own(
       "Week band",
-      [cssPaint("planner-week.css", ".pw-sheet", "bg-sheet")],
-      ["bg-sheet"],
+      [cssPaint("planner-week.css", ".pw-sheet", "bg-ground")],
+      ["bg-ground"],
       [fill("week.css", ".wk-skeleton")],
     ),
   ],
@@ -921,8 +961,19 @@ const hosts: Record<string, Host[]> = {
       ["bg-ground", "bg-sheet"],
     ),
   ],
-  "requests/TriagePage.tsx": [
-    sheet("Triage", ["requests/TriagePage.tsx", /shell-sheet|wo-sheet/]),
+  "requests/RequestRecord.tsx": [
+    own(
+      "Request record",
+      [
+        cssPaint("request-view.css", ".rq-panel", "bg-sheet"),
+        ["requests/RequestRecord.tsx", /className="rq-panel rq-skeleton"/],
+      ],
+      ["bg-sheet"],
+    ),
+    tray("Request list rows", [
+      "requests/TriagePage.tsx",
+      /shell-tray wo-tray triage-tray/,
+    ]),
   ],
   "schedule/CrewsShiftsPage.tsx": [
     sheet("Crews and shifts", ["schedule/CrewsShiftsPage.tsx", /shell-sheet/]),

@@ -15,7 +15,6 @@ const src = new URL("../src/", import.meta.url);
 /** Each search field: its file and the words that name it, as written. */
 const SEARCH = [
   ["asset-types/AssetTypesScreen.tsx", "typesScreen.find"],
-  ["asset-types/ui.tsx", "searchLabel"],
   ["assets/AndroidMovePicker.tsx", "words.findPlace"],
   ["assets/Lifecycle.tsx", "words.findPlace"],
   ["audit/AuditTrailScreen.tsx", "words.search"],
@@ -44,7 +43,7 @@ function fields(file: string) {
   const visit = (n: ts.Node) => {
     if (
       ts.isJsxSelfClosingElement(n) &&
-      /^(TextInput|Field|StepInput)$/.test(n.tagName.getText())
+      /^(TextInput|Field|SearchField|StepInput)$/.test(n.tagName.getText())
     ) {
       const props: Record<string, string> = {};
       for (const p of n.attributes.properties)
@@ -75,6 +74,17 @@ describe("spelling in search fields (A4)", () => {
       );
     });
 
+  it("is off in the shared search field, unless the words typed are kept", () => {
+    const shared = fields("auth/ui.tsx").find((f) => named(f) === "label");
+    assert.equal(shared?.autoCorrect, "false");
+    assert.equal(shared?.spellCheck, "spellCheck");
+    const source = readFileSync(new URL("auth/ui.tsx", src), "utf8");
+    assert.match(
+      source,
+      /export function SearchField\([^)]*spellCheck = false,/,
+    );
+  });
+
   it("is off in a flag's asset search, and not in the flag's own fields", () => {
     const all = fields("flags/FlagsScreen.tsx");
     const drawn = fields("work-orders/step-blocks.tsx").find(
@@ -89,7 +99,7 @@ describe("spelling in search fields (A4)", () => {
 
   it("is off in a picker that only finds, not one that keeps what's typed", () => {
     const [field] = fields("auth/Picker.tsx");
-    assert.equal(field?.spellCheck, "allowCustom ? undefined : false");
+    assert.equal(field?.spellCheck, "allowCustom");
   });
 
   it("is left on in every other field", () => {

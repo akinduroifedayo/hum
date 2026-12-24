@@ -112,13 +112,22 @@ export function formulaUnitText(unit: FormulaUnit): string {
   });
 }
 
+const decimalFormats = new Map<string, Intl.NumberFormat>();
+
 /** Formats decimal text without a JS number, which would round long values. */
-export const formulaDecimalText = (
+export function formulaDecimalText(
   value: string,
   locale?: string,
   options: Intl.NumberFormatOptions = { maximumFractionDigits: 4 },
-): string =>
-  new Intl.NumberFormat(locale, options).format(value as `${number}`);
+): string {
+  const key = JSON.stringify([locale, options]);
+  let format = decimalFormats.get(key);
+  if (!format) {
+    format = new Intl.NumberFormat(locale, options);
+    decimalFormats.set(key, format);
+  }
+  return format.format(value as `${number}`);
+}
 
 /** Decimal text with its unit, as the reader's language writes numbers. */
 function figureText(value: string, unit: FormulaUnit, locale?: string): string {

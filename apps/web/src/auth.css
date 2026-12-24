@@ -23,7 +23,7 @@
   /* 40px more below than above: the sheet sits 20px above centre, as drawn. */
   padding: var(--space-3xl) var(--space-2xl)
     calc(var(--space-3xl) + 2 * var(--space-xl));
-  background: var(--bg-tray);
+  background: var(--bg-ground);
 }
 .auth-swap {
   display: grid;
@@ -39,11 +39,10 @@
   box-sizing: border-box;
   width: 100%;
   max-width: 400px;
-  padding: clamp(var(--space-xl), 5vw, var(--space-3xl));
-  border: var(--hairline-width) solid var(--border-hairline);
+  padding: var(--space-3xl);
+  border: 1px solid var(--border-hairline);
   border-radius: var(--radius-sheet);
   background: var(--bg-sheet);
-  box-shadow: var(--shadow-sheet);
   overflow-wrap: anywhere;
 }
 .auth-sheet.is-wide {
@@ -53,24 +52,20 @@
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
-.auth-tile {
+.auth-mark {
   display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  box-sizing: border-box;
-  border-radius: var(--radius-md);
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-hairline);
-  color: var(--text-primary);
+  justify-self: start;
+  margin-bottom: calc(-1 * var(--space-md));
+  color: var(--text-secondary);
+}
+.auth-mark.is-broken {
+  color: var(--signal-redline);
 }
 .auth-head {
   display: grid;
   gap: var(--space-sm);
 }
 .auth-head .hum-type-title-page {
-  font: 700 28px / 1.14 var(--font-display);
-  letter-spacing: var(--type-title-page-tracking);
   text-wrap: balance;
 }
 .auth-help {
@@ -95,15 +90,14 @@
   justify-content: space-between;
   gap: var(--space-md);
 }
-/* The label is the shared hum-label (Row title, 13px / 600). */
 .auth-error,
+.auth-help-text {
+  font-size: var(--type-meta-size);
+  line-height: 18px;
+}
 .auth-foot {
   font-size: 12px;
   line-height: 17px;
-}
-.auth-sheet .auth-input,
-.auth-sheet .auth-primary {
-  min-height: 40px;
 }
 .auth-sheet .auth-input {
   font-size: 14px;
@@ -126,11 +120,11 @@
 }
 .auth-eye {
   position: absolute;
-  inset-inline-end: 3px;
+  inset-inline-end: 2px;
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);
@@ -139,8 +133,8 @@
   cursor: pointer;
 }
 .auth-eye[aria-pressed="true"] {
-  color: var(--tab-current-fg);
-  background: var(--tab-current-bg);
+  color: var(--link-fg);
+  background: var(--signal-focus-bg);
 }
 .auth-pair {
   display: grid;
@@ -148,7 +142,7 @@
   gap: var(--space-lg);
   align-items: start;
 }
-@media (max-width: 479px) {
+@media (max-width: 600px) {
   .auth-pair {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -172,8 +166,6 @@
 .auth-help-text {
   margin: 0;
   color: var(--text-muted);
-  font-size: 12px;
-  line-height: 17px;
 }
 /* Units: two equal segments across the sheet; at 200% a label wraps and the
    track grows taller. */
@@ -274,9 +266,30 @@
 .auth-note.tone-redline p.auth-note-title {
   color: var(--signal-redline-text);
 }
+/* In a signed-out sheet a notice is one outlined group with no fill: only its
+   icon and title carry the tone. */
+.auth-sheet .auth-note {
+  gap: var(--space-unit) var(--space-sm);
+  padding: var(--space-md);
+  border-color: var(--border-hairline);
+  background: none;
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line-height);
+}
+.auth-sheet .auth-note.tone-neutral > .shell-icon {
+  color: var(--text-primary);
+}
+.auth-sheet .auth-note > .shell-icon {
+  margin-block: 2px 0;
+}
 
+/* A long label wraps inside the button; it never pushes the sheet wider. */
 .auth-primary {
   width: 100%;
+  height: auto;
+  min-height: 36px;
+  padding-block: 7px;
+  white-space: normal;
 }
 .auth-primary .hum-spinner {
   width: 14px;
@@ -287,22 +300,37 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: inherit;
+  color: var(--link-fg);
   font: inherit;
   text-decoration: underline;
   text-underline-offset: 2px;
   cursor: pointer;
 }
-.auth-label-row .auth-link {
-  color: var(--text-primary);
-  font-size: 12px;
+/* On its own beside a label or under a notice it is told by its colour; in a
+   sentence it keeps its underline. */
+:is(.auth-label-row, .auth-note-action) .auth-link {
+  font-size: 13px;
   font-weight: 500;
-  line-height: 17px;
+  line-height: 18px;
+  text-decoration: none;
 }
 @media (hover: hover) and (pointer: fine) {
-  .auth-link:hover:not(:disabled) {
-    color: var(--text-primary);
+  :is(.auth-label-row, .auth-note-action) .auth-link:hover:not(:disabled) {
+    text-decoration: underline;
   }
+}
+/* The label's line stays one line tall: the room to press reaches over the
+   gaps above and below it. */
+.auth-label-row .auth-link {
+  position: relative;
+}
+.auth-label-row .auth-link::before {
+  position: absolute;
+  inset: -12px -8px -6px;
+  content: "";
+}
+.auth-form :where(.auth-back, .auth-note-action .auth-link) {
+  min-height: 36px;
 }
 .auth-link:disabled {
   opacity: var(--opacity-disabled);
@@ -361,7 +389,7 @@
   background: var(--border-strong);
 }
 .auth-bars .is-done {
-  background: var(--text-primary);
+  background: var(--link-fg);
 }
 
 @keyframes auth-fade-in {
@@ -379,20 +407,16 @@
 .auth-sheet.is-invite {
   max-width: var(--auth-link-max);
 }
-/* Read-only, one step lighter than an editable field in both themes. */
-.auth-input.is-locked {
-  background: var(--bg-elevated);
-  color: var(--text-secondary);
-}
-.auth-lock {
-  position: absolute;
-  right: var(--space-md);
+/* The email a link is for can't be changed: plain text, with the lock. */
+.auth-locked {
   display: grid;
-  color: var(--text-muted);
-  pointer-events: none;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-sm);
+  margin: 0;
 }
-.auth-tile.is-broken {
-  color: var(--signal-redline);
+.auth-locked > .shell-icon {
+  margin-top: 2px;
+  color: var(--text-secondary);
 }
 
 /* Below 768px: no sidebar and no status bar. The same dock turns into a
@@ -427,8 +451,25 @@
   .auth-frame .auth-canvas {
     padding: var(--space-lg);
   }
-  .auth-sheet .auth-input,
-  .auth-sheet .auth-primary {
+  .auth-sheet {
+    padding: var(--space-2xl);
+  }
+  .auth-sheet .auth-input {
+    font-size: 16px;
+  }
+  .auth-sheet :is(.auth-input, .hum-btn),
+  .auth-form :where(.auth-back, .auth-note-action .auth-link) {
     min-height: 44px;
+  }
+  .auth-label-row .auth-link {
+    line-height: 22px;
+  }
+  .auth-label-row .auth-link::before {
+    inset-block: -16px -6px;
+  }
+  .auth-sheet .auth-eye::before {
+    position: absolute;
+    inset: -6px;
+    content: "";
   }
 }

@@ -7,15 +7,10 @@ import {
   type RoleToggleNotice,
   roleName,
   roleToggleNotice,
+  spokenText,
   type TakenPerson,
 } from "@hum/session";
-import {
-  iconSize,
-  nativeSheet,
-  peopleStyle,
-  radius,
-  spacing,
-} from "@hum/tokens";
+import { iconSize, nativeSheet, radius, spacing } from "@hum/tokens";
 import { useEffect, useReducer, useRef, useState } from "react";
 import {
   AccessibilityInfo,
@@ -26,6 +21,7 @@ import {
   type TextInputInstance,
   View,
 } from "react-native";
+import { Section } from "../asset-types/ui";
 import { Picker } from "../auth/Picker";
 import {
   BusyForm,
@@ -38,8 +34,16 @@ import {
 import { SheetInsets, useBottomInset, useTopInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { PinnedBarScope } from "../shell/pinned-bar";
-import { HumText, Press, ShellProvider, useShell } from "../shell/ui";
+import { ChosenMark } from "../shell/SiteSheet";
+import {
+  HumText,
+  Press,
+  RecordTag,
+  ShellProvider,
+  useShell,
+} from "../shell/ui";
 import { Banner, ScreenBar, SheetHeader } from "../sites/ui";
+import { Panel } from "../work-orders/blocks";
 import {
   addRequest,
   newAddForm,
@@ -50,15 +54,7 @@ import {
 import type { PeopleApi } from "./api.ts";
 import { addPerson, noConnection, refusedAction } from "./copy.ts";
 import { firstName, type SiteChoice, shortDate } from "./model.ts";
-import {
-  ActionRow,
-  Avatar,
-  Card,
-  Chips,
-  CodeTile,
-  PinnedPrimary,
-  SectionTitle,
-} from "./ui";
+import { ActionRow, Avatar, PinnedPrimary, RoleWords } from "./ui";
 import { useMailOn } from "./useMailOn.ts";
 
 export function AddPersonSheet({
@@ -282,7 +278,6 @@ export function AddPersonSheet({
                       change({ type: "typed", field: "name", value })
                     }
                     error={errorFor("name")}
-                    stacked
                     autoCapitalize="words"
                     autoComplete="name"
                     autoFocus
@@ -298,7 +293,6 @@ export function AddPersonSheet({
                       change({ type: "typed", field: "email", value })
                     }
                     error={errorFor("email")}
-                    stacked
                     wraps
                     autoCapitalize="none"
                     autoComplete="email"
@@ -308,7 +302,6 @@ export function AddPersonSheet({
                   />
                   <ChoiceField
                     label={addPerson.site}
-                    stacked
                     value={siteName(grants[0]?.siteId ?? "")}
                     onPress={() => setPicking(0)}
                   />
@@ -318,11 +311,12 @@ export function AddPersonSheet({
                 ) : (
                   <>
                     <View style={styles.section}>
-                      <SectionTitle
+                      <Section
+                        flush
                         title={addPerson.rolesAt(
                           siteName(grants[0]?.siteId ?? ""),
                         )}
-                        aside={addPerson.siteRolesAside(
+                        note={addPerson.siteRolesAside(
                           offeredAtSite(state, grants[0]?.siteId ?? ""),
                         )}
                       />
@@ -343,14 +337,14 @@ export function AddPersonSheet({
                           <FieldGroup>
                             <ChoiceField
                               label={addPerson.site}
-                              stacked
                               value={siteName(grant.siteId)}
                               onPress={() => setPicking(index)}
                             />
                           </FieldGroup>
-                          <SectionTitle
+                          <Section
+                            flush
                             title={addPerson.rolesAt(siteName(grant.siteId))}
-                            aside={addPerson.siteRolesAside(
+                            note={addPerson.siteRolesAside(
                               offeredAtSite(state, grant.siteId),
                             )}
                           />
@@ -362,7 +356,7 @@ export function AddPersonSheet({
                               change({ type: "role", index, role })
                             }
                           />
-                          <Card>
+                          <Panel>
                             <ActionRow
                               icon="close"
                               label={addPerson.removeSite}
@@ -370,15 +364,16 @@ export function AddPersonSheet({
                                 change({ type: "remove-site", index })
                               }
                             />
-                          </Card>
+                          </Panel>
                         </View>
                       );
                     })}
                     {state.companyOpen ? (
                       <View style={styles.section}>
-                        <SectionTitle
+                        <Section
+                          flush
                           title={addPerson.companyRole}
-                          aside={addPerson.companyApplies}
+                          note={addPerson.companyApplies}
                         />
                         <RoleList
                           single
@@ -390,7 +385,7 @@ export function AddPersonSheet({
                         />
                       </View>
                     ) : null}
-                    <Card>
+                    <Panel>
                       {another ? (
                         <ActionRow
                           icon="plus"
@@ -416,7 +411,7 @@ export function AddPersonSheet({
                           }
                         />
                       ) : null}
-                    </Card>
+                    </Panel>
                   </>
                 )}
               </ScrollView>
@@ -472,8 +467,7 @@ function FieldError({ text }: { text: string }) {
 
 /**
  * The roles to pick from, each with its job in one line: checkboxes on
- * Android (a radio for the one company role), trailing checkmarks on iOS. Ink
- * marks, never Marigold, which only fills the one primary.
+ * Android (a radio for the one company role), trailing checkmarks on iOS.
  */
 export function RoleList({
   roles,
@@ -492,7 +486,6 @@ export function RoleList({
 }) {
   const { colors, platform } = useShell();
   const ios = platform === "ios";
-  const tint = colors.focusBg;
   // Read out without moving focus (a polite live region on the web).
   useEffect(() => {
     if (notice) AccessibilityInfo.announceForAccessibility(notice);
@@ -504,13 +497,16 @@ export function RoleList({
         key={roleName(role)}
         label={`${roleName(role)}, ${ROLE_SUMMARIES[role]}`}
         role={single ? "radio" : "checkbox"}
-        state={
-          single && platform === "ios" ? { selected: on } : { checked: on }
-        }
+        state={single && ios ? { selected: on } : { checked: on }}
         onPress={() => onToggle(role)}
-        style={[styles.roleRow, on && { backgroundColor: tint }]}
+        style={styles.roleRow}
+        pressedStyle={{ backgroundColor: colors.surfaceElevated }}
       >
-        {ios ? null : <Mark on={on} round={single} />}
+        {ios ? null : (
+          <View style={styles.mark}>
+            <ChosenMark chosen={on} many={!single} />
+          </View>
+        )}
         <View style={styles.fill}>
           <HumText
             type="body-large"
@@ -525,9 +521,7 @@ export function RoleList({
         </View>
         {ios ? (
           <View style={styles.check}>
-            {on ? (
-              <Icon name="check" size={22} color={colors.textPrimary} />
-            ) : null}
+            <ChosenMark chosen={on} />
           </View>
         ) : null}
       </Press>
@@ -537,66 +531,26 @@ export function RoleList({
   // the member roles (DESIGN.md › Requester in the role picker).
   const solo = !single && roles.includes(REQUESTER);
   const members = solo ? roles.filter((role) => role !== REQUESTER) : roles;
-  const list = (
-    <Card
-      radioGroup={
-        single && platform === "android" ? addPerson.companyRole : undefined
-      }
-    >
-      {members.map(row)}
-    </Card>
-  );
-  if (single) return list;
+  const list = <Panel>{members.map(row)}</Panel>;
+  if (single)
+    return ios ? (
+      list
+    ) : (
+      <View
+        accessibilityRole="radiogroup"
+        accessibilityLabel={spokenText(addPerson.companyRole)}
+      >
+        {list}
+      </View>
+    );
   return (
     <View style={styles.section}>
-      {solo ? <Card>{row(REQUESTER)}</Card> : null}
+      {solo ? <Panel>{row(REQUESTER)}</Panel> : null}
       {list}
       {notice ? (
         <HumText type="meta" color={colors.textSecondary}>
           {notice}
         </HumText>
-      ) : null}
-    </View>
-  );
-}
-
-function Mark({ on, round }: { on: boolean; round: boolean }) {
-  const { colors } = useShell();
-  const edge = on ? colors.textPrimary : colors.textMuted;
-  if (round)
-    return (
-      <View
-        style={[
-          styles.mark,
-          {
-            borderRadius: peopleStyle.native.mark.roundRadius,
-            borderColor: edge,
-          },
-        ]}
-      >
-        {on ? (
-          <View style={[styles.dot, { backgroundColor: colors.textPrimary }]} />
-        ) : null}
-      </View>
-    );
-  return (
-    <View
-      style={[
-        styles.mark,
-        {
-          borderRadius: peopleStyle.native.mark.squareRadius,
-          borderColor: edge,
-          backgroundColor: on ? colors.textPrimary : "transparent",
-        },
-      ]}
-    >
-      {on ? (
-        <Icon
-          name="check"
-          size={iconSize.small}
-          strokeWidth={peopleStyle.native.mark.checkStroke}
-          color={colors.surface}
-        />
       ) : null}
     </View>
   );
@@ -610,72 +564,70 @@ function TakenCard({
   person: TakenPerson;
   organisation: string;
 }) {
-  const { colors, scheme } = useShell();
+  const { colors } = useShell();
   const first = firstName(person.name);
   const ended = person.access === "ended";
   const held = person.company_role
     ? [person.company_role]
     : person.sites.flatMap((s) => s.roles);
   return (
-    <View
-      accessible
-      style={[
-        styles.taken,
-        {
-          backgroundColor: colors.surface,
-          borderColor: scheme === "dark" ? colors.hairline : "transparent",
-        },
-      ]}
-    >
-      <View style={styles.takenHead}>
-        <Avatar initials={initials(person.name)} access={person.access} />
-        <View style={styles.fill}>
-          <HumText
-            type="body-large"
-            color={colors.textPrimary}
-            style={styles.medium}
-          >
-            {ended
-              ? addPerson.taken.title(person.name)
-              : addPerson.taken.here(person.name)}
-          </HumText>
-          {ended && person.ended_at ? (
-            <HumText type="body" color={colors.textSecondary}>
-              {addPerson.taken.ended(
-                held.join(" · "),
-                shortDate(person.ended_at),
-              )}
+    <View accessible>
+      <Panel kind="lead">
+        <View style={styles.takenHead}>
+          <Avatar initials={initials(person.name)} access={person.access} />
+          <View style={styles.fill}>
+            <HumText
+              type="body-large"
+              color={colors.textPrimary}
+              style={styles.medium}
+            >
+              {ended
+                ? addPerson.taken.title(person.name)
+                : addPerson.taken.here(person.name)}
             </HumText>
+            {ended && person.ended_at ? (
+              <HumText type="body" color={colors.textSecondary}>
+                {addPerson.taken.ended(
+                  held.join(" · "),
+                  shortDate(person.ended_at),
+                )}
+              </HumText>
+            ) : null}
+          </View>
+        </View>
+        {ended ? (
+          <HumText type="body" color={colors.textSecondary}>
+            {addPerson.taken.body(organisation, first)}
+          </HumText>
+        ) : null}
+        <View style={[styles.takenRoles, { borderTopColor: colors.hairline }]}>
+          <HumText type="meta" color={colors.textSecondary}>
+            {addPerson.taken.rolesHad(first)}
+          </HumText>
+          {person.sites
+            .filter((s) => s.roles.length > 0)
+            .map((site) => (
+              <View key={site.id} style={styles.takenSite}>
+                <RecordTag code={site.code} />
+                <View style={styles.fill}>
+                  <RoleWords
+                    chips={site.roles.map((label) => ({
+                      label,
+                      inherited: false,
+                    }))}
+                    muted
+                  />
+                </View>
+              </View>
+            ))}
+          {person.company_role ? (
+            <RoleWords
+              chips={[{ label: person.company_role, inherited: false }]}
+              muted
+            />
           ) : null}
         </View>
-      </View>
-      {ended ? (
-        <HumText type="body" color={colors.textSecondary}>
-          {addPerson.taken.body(organisation, first)}
-        </HumText>
-      ) : null}
-      <View style={[styles.takenRoles, { borderTopColor: colors.hairline }]}>
-        <HumText type="meta" color={colors.textSecondary}>
-          {addPerson.taken.rolesHad(first)}
-        </HumText>
-        {person.sites
-          .filter((s) => s.roles.length > 0)
-          .map((site) => (
-            <View key={site.id} style={styles.takenSite}>
-              <CodeTile code={site.code} current />
-              <Chips
-                chips={site.roles.map((label) => ({ label, inherited: false }))}
-                muted
-              />
-            </View>
-          ))}
-        {person.company_role ? (
-          <Chips
-            chips={[{ label: person.company_role, inherited: false }]}
-            muted
-          />
-        ) : null}
-      </View>
+      </Panel>
     </View>
   );
 }
@@ -705,30 +657,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
   },
-  mark: {
-    width: peopleStyle.native.mark.size,
-    height: peopleStyle.native.mark.size,
-    marginTop: spacing.unit / 2,
-    borderWidth: peopleStyle.native.mark.stroke,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  dot: {
-    width: peopleStyle.native.mark.size / 2,
-    height: peopleStyle.native.mark.size / 2,
-    borderRadius: radius.pill,
-  },
+  mark: { marginTop: spacing.unit / 2 },
   check: { width: 22, alignSelf: "center" },
   error: {
     flexDirection: "row",
     gap: spacing.sm,
     paddingHorizontal: spacing.unit,
-  },
-  taken: {
-    gap: spacing.md,
-    padding: spacing.lg,
-    borderRadius: radius.sheet,
-    borderWidth: StyleSheet.hairlineWidth,
   },
   takenHead: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   takenRoles: {
@@ -736,5 +670,5 @@ const styles = StyleSheet.create({
     paddingTop: spacing.md,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  takenSite: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  takenSite: { flexDirection: "row", alignItems: "baseline", gap: spacing.md },
 });

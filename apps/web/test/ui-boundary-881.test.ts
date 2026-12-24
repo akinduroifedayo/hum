@@ -54,6 +54,7 @@ const SHIPPED_PARTS = [
   "src/ui/spinner.tsx",
   "src/ui/switch.tsx",
   "src/ui/table.tsx",
+  "src/ui/tabs.tsx",
   "src/ui/theme.css",
   "src/ui/use-dismiss-on-outside-press.ts",
 ];
@@ -78,9 +79,10 @@ const SCREEN_PARTS = new Set([
   "@/segmented-control.tsx",
   "@/switch.tsx",
   "@/table.tsx",
+  "@/tabs.tsx",
 ]);
 const PART_PACKAGES =
-  /^(react-aria-components|react-aria|@react-aria\/|react-stately|@react-stately\/|motion|framer-motion|tailwind-merge|tailwindcss|@tailwindcss\/)/;
+  /^(react-aria-components|react-aria|@react-aria\/|react-stately|@react-stately\/|@internationalized\/|motion|framer-motion|tailwind-merge|tailwindcss|@tailwindcss\/)/;
 
 function specifiers(file: string, text: string): string[] {
   if (file.endsWith(".css"))

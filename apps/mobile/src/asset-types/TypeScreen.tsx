@@ -10,7 +10,7 @@ import {
   type SessionView,
   spokenText,
 } from "@hum/session";
-import { spacing } from "@hum/tokens";
+import { assetPicture, spacing } from "@hum/tokens";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
@@ -21,6 +21,7 @@ import {
   StyleSheet,
   View,
 } from "react-native";
+import { TypeIconSvg } from "../assets/picture";
 import {
   ActivityPanel,
   type AuditAccess,
@@ -33,6 +34,7 @@ import {
   AssetTypeSparePartsSection,
   type SparePartsAccess,
 } from "../parts/SparePartsSection";
+import { ActionButton } from "../shell/action-button";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
@@ -89,12 +91,10 @@ import {
   OptionSheet,
   SecondaryAction,
   Section,
+  Segments,
   SkeletonRows,
-  Tabs,
   Tag,
   TextAction,
-  TypeTile,
-  WideButton,
 } from "./ui";
 
 /** What a write came back with, for the sheet that sent it. */
@@ -336,7 +336,7 @@ export function TypeScreen({
       >
         <View style={styles.pad}>
           {load === "asking" ? (
-            <SkeletonRows rows={5} />
+            <SkeletonRows rows={5} flush />
           ) : (
             <Note
               tone="neutral"
@@ -464,6 +464,13 @@ export function TypeScreen({
   const total = type.totalCount;
   const activityCount = detail?.activity.length;
 
+  const mark = (
+    <TypeIconSvg
+      drawing={type.drawing}
+      size={assetPicture.native.header.icon}
+      color={archived ? colors.textMuted : colors.focus}
+    />
+  );
   const nameplate = (
     <View style={[styles.nameplate, ios ? null : styles.androidInset]}>
       {!ios ? (
@@ -474,7 +481,7 @@ export function TypeScreen({
       {large ? (
         <>
           <View style={styles.inline}>
-            <TypeTile drawing={type.drawing} size={48} muted={archived} />
+            {mark}
             <Tag
               label={type.starter ? typePage.starterType : typePage.customType}
             />
@@ -500,7 +507,7 @@ export function TypeScreen({
         </>
       ) : (
         <View style={styles.inline}>
-          <TypeTile drawing={type.drawing} size={48} muted={archived} />
+          {mark}
           <View style={styles.fill}>
             <View style={styles.nameLine}>
               <HumText
@@ -871,7 +878,7 @@ export function TypeScreen({
     ) : !detail ? (
       <View style={styles.pad}>
         {load === "asking" ? (
-          <SkeletonRows rows={4} />
+          <SkeletonRows rows={4} flush />
         ) : (
           <HumText type="body" color={colors.textSecondary}>
             {typePage.activityOffline}
@@ -1110,7 +1117,7 @@ export function TypeScreen({
       bar={
         bringBack && ios ? (
           <PinnedActionBar>
-            <WideButton
+            <ActionButton
               label={typePage.bringBack}
               icon="history"
               busy={busy}
@@ -1125,7 +1132,7 @@ export function TypeScreen({
               onPress={() => setOverlay({ kind: "edit-type" })}
             />
             {onNewType ? (
-              <WideButton
+              <ActionButton
                 label={typesScreen.newType}
                 icon="plus"
                 onPress={onNewType}
@@ -1170,7 +1177,10 @@ export function TypeScreen({
 }
 
 /** `Details / Activity · N`. Android's page has no side margin of its own. */
-function TypePageTabs<T extends string>(props: {
+function TypePageTabs<T extends string>({
+  tabs,
+  ...choice
+}: {
   tabs: readonly { value: T; label: string }[];
   value: T;
   onChange: (value: T) => void;
@@ -1178,7 +1188,7 @@ function TypePageTabs<T extends string>(props: {
   const { platform } = useShell();
   return (
     <View style={platform === "ios" ? null : styles.androidTabs}>
-      <Tabs {...props} />
+      <Segments tablist choices={tabs} {...choice} />
     </View>
   );
 }

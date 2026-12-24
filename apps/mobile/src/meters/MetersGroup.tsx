@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { SecondaryAction, Section } from "../asset-types/ui";
 import { PrimaryButton } from "../auth/ui";
-import { RowGroup, SectionHeader } from "../locations/AssetsTab";
+import { SectionHeader } from "../locations/AssetsTab";
 import { RowPill } from "../locations/LocationRow";
 import { stateTag } from "../locations/view.ts";
 import { Icon } from "../shell/icons";
@@ -61,7 +61,6 @@ export function MetersGroup({
           lead={t("mobile.meters.loadFailedTitle")}
           body={t("mobile.meters.offlineBody")}
           inset={ios}
-          stacked
         />
       );
     if (context.load === "failed")
@@ -103,7 +102,7 @@ export function MetersGroup({
       )),
       ...(actions.edit ? [<AddRow key="add" onPress={add} />] : []),
     ];
-    return ios ? <Section>{rows}</Section> : <RowGroup>{rows}</RowGroup>;
+    return <Section>{rows}</Section>;
   };
 
   const title = t("mobile.meters.meters");
@@ -250,11 +249,7 @@ function MeterRow({
           </View>
         ) : null}
         {row.pending ? (
-          <RowPill
-            pill={{ ...stateTag(row.pending), reason: null }}
-            fit
-            style={styles.pill}
-          />
+          <RowPill pill={{ ...stateTag(row.pending), reason: null }} />
         ) : null}
       </View>
       {platform === "ios" ? (
@@ -286,7 +281,6 @@ const styles = StyleSheet.create({
   pad: { paddingHorizontal: screenMargin },
   lead: { minHeight: 24, justifyContent: "center" },
   chevron: { alignSelf: "center" },
-  pill: { alignSelf: "flex-start", marginTop: spacing.unit },
   bold: { fontWeight: "600" },
   addRow: {
     flexDirection: "row",
