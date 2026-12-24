@@ -95,9 +95,9 @@ function section(
       spokenText: (words: unknown) => words,
       t,
       recoveryCopy,
-      usePad: () => ({}),
       ...Object.fromEntries(parts.map((name) => [name, stub(name)])),
     },
+    ["reports/ReportParts.tsx"],
   );
   const props = {
     api: { recoveryPlan },

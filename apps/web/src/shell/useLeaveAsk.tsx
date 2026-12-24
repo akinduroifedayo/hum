@@ -17,6 +17,8 @@ export function useLeaveAsk({
   onClose: () => void;
 }) {
   const [asking, setAsking] = useState(false);
+  // Losing access can take the form away while the question is up.
+  if (asking && !dirty) setAsking(false);
   return {
     close: () => (dirty ? setAsking(true) : onClose()),
     question: asking ? (

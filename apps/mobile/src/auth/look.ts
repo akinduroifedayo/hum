@@ -43,14 +43,6 @@ export function formLook(busy: boolean): {
     : { opacity: 1, pressable: true };
 }
 
-/** A `#RRGGBB` signal colour at 24%, the note border web draws with `color-mix(… 24%, transparent)`. */
-export function noteBorder(signal: string): string {
-  const [r, g, b] = [1, 3, 5].map((i) =>
-    Number.parseInt(signal.slice(i, i + 2), 16),
-  );
-  return `rgba(${r}, ${g}, ${b}, 0.24)`;
-}
-
 /**
  * Whether a field's text wraps: any field but a password at large text, and
  * at every size for fields that explicitly request wrapping on that platform.
@@ -134,6 +126,9 @@ export const fieldGap = 6;
 /** A note starts at three lines, grows to eight, then scrolls. */
 export const noteLines = { least: 3, most: 8 } as const;
 
+/** The line round the field in use. */
+export const focusedLine = 2;
+
 /**
  * The box round a field, a choice or a date (DESIGN.md *Forms and fields*,
  * Phones). `picked` is the field the nameplate box points to.
@@ -151,7 +146,7 @@ export function fieldBox(
   return {
     minHeight: look[platform].row,
     borderRadius: radius.action,
-    borderWidth: on ? 2 : 1,
+    borderWidth: on ? focusedLine : 1,
     borderColor: wrong
       ? colors.redlineText
       : on

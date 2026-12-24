@@ -33,7 +33,11 @@ One of a fixed set that every work order carries: Breakdown, Corrective, Prevent
 _Avoid_: Category
 
 **Status**:
-Where a work order is in its life: Requested, Approved, Planned, Scheduled, In progress, On hold, Complete, Closed, Cancelled. Each change of status keeps its own date.
+Where a work order is in its life: Requested, To plan, Planned, Scheduled, In progress, On hold, Complete, Closed, Cancelled. Each change of status keeps its own date.
+
+**To plan**:
+The status of a work order that triage has accepted and a planner has not yet planned. It was named Approved until 2026-12-24; the app changes with the M6 build.
+_Avoid_: Approved (for a work order's status; that word is for a request's state and for an approval)
 
 **Cancelled**:
 A work order stopped for good before Complete, with a reason. It is locked, kept, and no longer open. Skipping a PM cycle cancels its work order.
@@ -47,7 +51,7 @@ _Avoid_: "Parts ready" as a status
 One condition for starting: parts kitted, machine available, permit or lockout in place, tools or contractor booked. Each is switched on only for work orders that need it. Non-stock items count under parts kitted; bought services count under tools or contractor booked.
 
 **On hold**:
-Work has started and stopped for a stated reason. Time on hold is counted separately from working time.
+Work is paused for a stated reason, before or after it has started. Time on hold is counted separately from working time.
 
 **Hold reason**:
 The required reason a work order is on hold, picked from a list that ships with defaults and that an admin can change.
@@ -107,7 +111,7 @@ A named working period on a day. Work orders are scheduled to a day and shift, n
 The hours a crew or shift has available, shown against the hours planned into it.
 
 **Backlog**:
-Count Approved and Planned work orders and Scheduled orders missing a day or shift. Exclude all other statuses. Count each order once.
+Count To plan and Planned work orders and Scheduled orders missing a day or shift. Exclude all other statuses. Count each order once.
 
 **Planned crew size**:
 How many people a work order needs, as a whole number a planner enters. It doesn't depend on who is assigned.
@@ -447,7 +451,24 @@ An admin's recorded permission for one named agent to make one kind of change wi
 _Avoid_: Bot
 
 **Service account**:
-A non-person user with a role, used by an agent or an integration.
+A non-person user with a role, used by an agent, an integration or a webhook.
+
+**Integration**:
+An outside program that is not AI, connected through the API with an API key. It follows the same rules as an agent.
+_Avoid_: Connector (that word is for the ERP connectors)
+
+**API key**:
+What an agent or an integration signs in with. It acts as a named user or service account, limited to that role and to the grants an admin gave it.
+
+**Similar past fixes**:
+Up to three earlier work orders most like the one a person has open, shown with what fixed them. The list is plain matching; a summary on top of it is AI.
+
+**Approver's brief**:
+The short AI summary on top of the approver's screen, with links to its sources. It decides nothing.
+
+**First week list**:
+The short list of setup steps the first Admin sees after first run, titled "Your first week". A step is done when the real thing has happened in Hum.
+_Avoid_: Onboarding, wizard, tour
 
 ### Plans and licence
 
@@ -467,7 +488,7 @@ The cloud plan that adds single sign-on and provisioning, big-ERP connectors (bu
 People and their site roles created, changed and removed automatically from the company's identity system.
 
 **Approval chain**:
-An approval rule with two or more approvers in order. Enterprise on the cloud.
+An approval rule with two or more approvers in order. Not in Launch 1; considered after it. Enterprise on the cloud once built.
 
 **Pushed policy**:
 A setting a company-level admin sets once and locks for every site.
@@ -486,7 +507,19 @@ _Avoid_: Status (for an asset), health
 ### Approvals
 
 **Approval rule**:
-A condition an admin switches on that makes a work order wait for a named person's approval, for example by work type, estimated cost or site. None are on by default.
+A condition an admin switches on that makes a matching work order wait for one approver before work can start, for example by work type, estimated cost, site, or an asset or location. It has one step, with a backup. None are on by default.
+
+**Approval**:
+Where a work order stands against an approval rule, shown beside its status: Waiting for approval, Approved, Rejected or Started before approval. A work order no rule matches has none.
+
+**Approver**:
+The person an approval rule names to decide, or any one holder of the role it names.
+
+**Backup approver**:
+The person an approval rule names to decide when the approver has not.
+
+**Started before approval**:
+Recorded on work that was under way while its approval was waiting: emergency work or work done offline that began before the decision, and work that had already started when an edit reopened its approval. Emergency work is a work order with urgency Emergency, or an on-the-spot Breakdown or Safety work order.
 
 ### Notifications and comments
 
@@ -501,8 +534,18 @@ The list of a person's notifications on web and phone. It keeps every notificati
 Hours when a person gets no pushes. Held pushes wait in the notification inbox. For a person in a crew, any time when none of their crews at that site is on shift counts as quiet hours too.
 
 **Event**:
-Something that happens to a record that notifications, webhooks and automation rules can respond to, such as a work order being assigned or a part falling below its minimum.
+Something that happens to a record that notifications, webhooks and automation rules can respond to, such as a work order being assigned or a part falling below its minimum. A webhook can take any event. An automation rule cannot start from one caused by a rule, an import or a restore.
 _Avoid_: Trigger (that word is for PMs and condition triggers)
+
+**Webhook**:
+A standing setup by an admin: an address outside Hum and the events to send to it. It runs as a service account and sends only what that role may see. It can be paused, and is switched off after repeated failures. One send is a webhook delivery.
+
+**Webhook delivery**:
+One send of one event to one webhook, with its result. Retries of it share one delivery ID.
+_Avoid_: Delivery on its own (notifications have deliveries too)
+
+**Webhook delivery log**:
+The list of a site's webhook deliveries and their results, kept 30 days, from which an admin can send one again. Not the notification delivery log, which is kept 90 days.
 
 **Comment**:
 A note a person adds to a record's discussion. It is only ever added, never changes the record, and is never deleted; its author can edit it for a short time or withdraw it.
@@ -534,6 +577,36 @@ _Avoid_: Additional cost, expense
 **Automation rule**:
 A standing instruction at a site: when an event happens and the rule's conditions match, Hum takes the rule's actions. A rule fills gaps and notifies; it never changes stock, orders or statuses, and never overwrites what a person set. It is not AI. A condition trigger is one kind of automation rule.
 _Avoid_: Workflow
+
+### Import, export and restore
+
+**Import**:
+Bringing records into Hum from CSV or Excel files out of another system.
+_Avoid_: Migration (marketing only), upload, sync
+
+**Import batch**:
+Everything one import created or refreshed, kept together so it can be undone.
+
+**Column mapping**:
+Which column of a file goes to which Hum field, and which of its words mean which Hum values. It can be saved and reused inside the company.
+_Avoid_: Preset, import template
+
+**Refresh**:
+Updating an imported record from a newer file because nobody changed it in Hum since.
+_Avoid_: Sync, overwrite
+
+**Hum is sure, Needs a look, Can't place**:
+The three groups the import review sorts Hum's proposals into.
+
+**Not invited**:
+The status of a person who came in by import and has no access, role or invitation yet. It sits beside Invited.
+
+**Full export**:
+The open, documented package of everything in a Hum, apart from keys, secrets, passwords and sign-in sessions.
+_Avoid_: Backup (that word is for the self-hoster's database backup)
+
+**Restore**:
+Loading a full export into a clean install.
 
 ### Launch 2 terms
 

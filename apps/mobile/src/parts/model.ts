@@ -186,14 +186,6 @@ export function stockPermissions(session: Session) {
   };
 }
 
-/** Switch 4 metrics to 2 pairs then 1 column before crowding (DESIGN.md #1102). */
-export function metricsColumnsFor(width: number, fontScale: number): 4 | 2 | 1 {
-  const effective = width / Math.max(fontScale, 1);
-  if (effective < 260) return 1;
-  if (effective < 460) return 2;
-  return 4;
-}
-
 /** Filter cached parts locally when offline. */
 export function filterOfflineParts(
   parts: readonly PartSummary[],

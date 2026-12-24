@@ -39,7 +39,7 @@ export function ArrangeSheet({
       onClose={onClose}
       androidSystemInsets
     >
-      <Section bare>
+      <Section>
         <View style={styles.row}>
           <HumText
             type="body-large"

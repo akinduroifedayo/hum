@@ -224,12 +224,18 @@ export function AssetDetails({
           const label = nameplateLabels[key];
           const value = asset[key] ?? copy.mapEmpty;
           const review = mark?.(key);
+          const mono = key === "serial_number";
           return review ? (
-            <NameplateReviewRow key={key} label={label} value={value}>
+            <NameplateReviewRow
+              key={key}
+              label={label}
+              value={value}
+              mono={mono}
+            >
               {review}
             </NameplateReviewRow>
           ) : (
-            <InfoRow key={key} label={label} value={value} />
+            <InfoRow key={key} label={label} value={value} mono={mono} />
           );
         })}
         {extra?.live.map(({ field, value }) => (
@@ -283,10 +289,12 @@ export function AssetDetails({
 function NameplateReviewRow({
   label,
   value,
+  mono,
   children,
 }: {
   label: string;
   value: string;
+  mono: boolean;
   children: ReactNode;
 }) {
   const { colors, fontScale, type } = useShell();
@@ -300,6 +308,7 @@ function NameplateReviewRow({
         <HumText
           type="body-large"
           text={type.fact}
+          mono={mono}
           tabular
           color={colors.textSecondary}
           style={styles.reviewValue}

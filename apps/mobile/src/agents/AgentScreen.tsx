@@ -16,6 +16,7 @@ import {
   View,
 } from "react-native";
 import { Section, Tag } from "../asset-types/ui";
+import { TextButton } from "../auth/ui";
 import {
   loadError,
   noConnection,
@@ -28,13 +29,13 @@ import { switchLook } from "../primitives.ts";
 import { ActionButton } from "../shell/action-button";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
-import { largeTextScale, touchTarget } from "../shell/layout.ts";
-import { HumText, Press, RecordTag, useShell } from "../shell/ui";
+import { largeTextScale, screenMargin } from "../shell/layout.ts";
+import { HumText, LargeTitle, RecordTag, useShell } from "../shell/ui";
 import { Banner } from "../sites/ui";
-import { ListRow, Panel, PanelRow } from "../work-orders/blocks";
+import { ListRow, Notice, Panel, PanelRow } from "../work-orders/blocks";
 import type { AgentsApi } from "./api.ts";
 import { askRevoke } from "./ask-revoke";
-import { agentScreen, readOnly, revokeKey } from "./copy.ts";
+import { agentRow, agentScreen, readOnly, revokeKey } from "./copy.ts";
 import {
   agentKeyOffNote,
   agentOutcome,
@@ -48,7 +49,7 @@ import {
   readOnlyRow,
   revokedLine,
 } from "./model.ts";
-import { AgentMark, AgentName } from "./ui";
+import { AgentPlate } from "./ui";
 
 /** DESIGN *Loading*: skeletons show only after 300ms, static. */
 const SKELETON_MS = 300;
@@ -91,7 +92,8 @@ export function AgentScreen({
   /** Opens the audit trail filtered to this agent; null without the trail. */
   onOpenTrail?: ((agent: { id: string; name: string }) => void) | null;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, type, fontScale } = useShell();
+  const large = fontScale >= largeTextScale;
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const [detail, setDetail] = useState<AgentDetail | null>(
@@ -231,12 +233,25 @@ export function AgentScreen({
         ]}
       >
         {shown ? (
-          <View style={styles.header}>
-            <AgentMark />
-            <View style={styles.fill}>
-              <AgentName name={shown.name} type="title-page" />
-              <HumText type="body" color={colors.textSecondary}>
-                {agentSubLine(shown)}
+          <View style={[styles.header, large && styles.stacked]}>
+            <AgentPlate />
+            <View style={[styles.who, large ? null : styles.fill]}>
+              <LargeTitle
+                text={shown.name}
+                kind="record"
+                margin={
+                  large
+                    ? undefined
+                    : screenMargin +
+                      (peopleStyle.native.avatar.detail + spacing.lg) / 2
+                }
+              />
+              <HumText
+                type="body-large"
+                text={type.fact}
+                color={colors.textSecondary}
+              >
+                {[agentRow.badge, agentSubLine(shown)].join(" · ")}
               </HumText>
             </View>
           </View>
@@ -295,34 +310,17 @@ function KeyOffNote({
   detail: AgentDetail;
   timeZone: string;
 }) {
-  const { colors, scheme } = useShell();
+  const { colors } = useShell();
   const note = agentKeyOffNote(detail, timeZone);
   if (!note) return null;
   return (
-    <View
-      accessible
-      style={[
-        styles.note,
-        {
-          backgroundColor: colors.surface,
-          borderColor: scheme === "dark" ? colors.hairline : "transparent",
-        },
-      ]}
-    >
-      <Icon
-        name="people"
-        size={iconSize.standard}
-        color={colors.textSecondary}
-      />
-      <View style={styles.fill}>
-        <HumText type="body" color={colors.textPrimary} style={styles.strong}>
-          {note.title}
-        </HumText>
-        <HumText type="body" color={colors.textSecondary}>
-          {note.body}
-        </HumText>
-      </View>
-    </View>
+    <Notice
+      icon="people"
+      color={colors.textPrimary}
+      iconColor={colors.textSecondary}
+      title={note.title}
+      body={note.body}
+    />
   );
 }
 
@@ -347,7 +345,7 @@ function Sections({
   onReadOnly: (on: boolean) => void;
   onOpenTrail: (() => void) | null;
 }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   const now = new Date();
   const roles = agentRoles(detail);
   const onlyAdmin = onlyAdminLine(detail);
@@ -426,24 +424,42 @@ function Sections({
             return (
               <View key={key.id} style={styles.keyRow}>
                 <View accessible style={styles.keyLines}>
-                  <HumText type="body-large" color={colors.textPrimary}>
+                  <HumText
+                    type="body-large"
+                    text={type.rowTitle}
+                    color={colors.textPrimary}
+                  >
                     {`${line.lead} `}
-                    <HumText type="body-large" mono color={colors.textPrimary}>
+                    <HumText
+                      type="body-large"
+                      text={type.rowTitle}
+                      mono
+                      color={colors.textPrimary}
+                    >
                       {line.lastFour}
                     </HumText>
                   </HumText>
                   {line.off ? (
-                    <HumText type="body" color={colors.textPrimary}>
+                    <HumText
+                      type="body"
+                      text={type.rowMeta}
+                      color={colors.textPrimary}
+                    >
                       {line.off}
                     </HumText>
                   ) : null}
-                  <HumText type="body" color={colors.textSecondary}>
+                  <HumText
+                    type="body"
+                    text={type.rowMeta}
+                    color={colors.textSecondary}
+                  >
                     {line.meta}
                   </HumText>
                 </View>
                 {detail.may_act ? (
                   <ActionButton
-                    tone="secondary"
+                    tone="danger"
+                    size="list"
                     label={agentScreen.revoke}
                     disabled={!mayRevoke(detail, key.id, live)}
                     busy={revoking === key.id}
@@ -462,6 +478,7 @@ function Sections({
               />
               <HumText
                 type="body"
+                text={type.rowMeta}
                 color={colors.textSecondary}
                 style={styles.fill}
               >
@@ -470,7 +487,7 @@ function Sections({
             </View>
           ) : null}
         </Panel>
-        <HumText type="meta" color={colors.textMuted}>
+        <HumText type="body" color={colors.textSecondary}>
           {agentScreen.webOnly}
         </HumText>
       </View>
@@ -480,58 +497,79 @@ function Sections({
             {activity.lastChange ? (
               <View accessible style={styles.keyText}>
                 {activity.lastChange.title ? (
-                  <HumText type="body-large" color={colors.textPrimary}>
-                    {activity.lastChange.title}
-                  </HumText>
+                  <ActivityTitle text={activity.lastChange.title} />
                 ) : null}
-                <HumText type="body" color={colors.textSecondary}>
+                <HumText
+                  type="body"
+                  text={type.rowMeta}
+                  color={colors.textSecondary}
+                >
                   {activity.lastChange.line}
                 </HumText>
               </View>
             ) : null}
             {activity.keys.length > 0 ? (
               <View accessible style={styles.keyText}>
-                <HumText type="body-large" color={colors.textPrimary}>
-                  {agentScreen.keyLastUsed}
-                </HumText>
-                {activity.keys.map((line) => (
+                <ActivityTitle text={agentScreen.keyLastUsed} />
+                {activity.keys.map(({ ending, used }) => (
                   <HumText
-                    key={line}
+                    key={`${ending} ${used}`}
                     type="body"
-                    mono
+                    text={type.rowMeta}
                     color={colors.textSecondary}
                   >
-                    {line}
+                    <HumText
+                      type="body"
+                      text={type.rowMeta}
+                      mono
+                      color={colors.textSecondary}
+                    >
+                      {ending}
+                    </HumText>
+                    {` · ${used}`}
                   </HumText>
                 ))}
               </View>
             ) : null}
             {activity.recent.length > 0 ? (
               <View style={styles.keyText}>
-                <HumText type="body-large" color={colors.textPrimary}>
-                  {agentGrantCopy.recent}
-                </HumText>
+                <ActivityTitle text={agentGrantCopy.recent} />
                 {activity.recent.map((item) => (
                   <View key={item.id} accessible style={styles.recentItem}>
-                    <HumText type="body" color={colors.textSecondary}>
+                    <HumText
+                      type="body"
+                      text={type.rowMeta}
+                      color={colors.textSecondary}
+                    >
                       {item.line}
                     </HumText>
-                    {item.outcome ? (
-                      <HumText type="meta" color={colors.textMuted}>
-                        {item.outcome}
-                      </HumText>
-                    ) : null}
+                    {item.outcome ? <Tag label={item.outcome} /> : null}
                   </View>
                 ))}
               </View>
             ) : null}
           </Section>
           {onOpenTrail && mayOpenAgentTrail(detail, live, true) ? (
-            <OpenTrail onPress={onOpenTrail} />
+            <TextButton
+              align="start"
+              icon="history"
+              label={agentGrantCopy.openInAuditTrail}
+              onPress={onOpenTrail}
+            />
           ) : null}
         </View>
       ) : null}
     </>
+  );
+}
+
+/** What the lines under it are about: `Last change`, `Key last used`. */
+function ActivityTitle({ text }: { text: string }) {
+  const { colors, type } = useShell();
+  return (
+    <HumText type="body-large" text={type.rowTitle} color={colors.textPrimary}>
+      {text}
+    </HumText>
   );
 }
 
@@ -546,23 +584,20 @@ function ReadOnlyRow({
   disabled: boolean;
   onChange: (on: boolean) => void;
 }) {
-  const { colors, platform, fontScale } = useShell();
+  const { colors, type, fontScale } = useShell();
   const stacked = fontScale >= largeTextScale;
   const label = agentGrantCopy.readOnly;
   const help = agentGrantCopy.readOnlyHelp;
   return (
     <View
       accessible={control === "text"}
-      style={[
-        stacked ? styles.stackedRow : styles.switchRow,
-        { minHeight: touchTarget[platform].size + 8 },
-      ]}
+      style={stacked ? styles.stackedRow : styles.switchRow}
     >
       <View style={stacked ? undefined : styles.fill}>
-        <HumText type="body-large" color={colors.textPrimary}>
+        <HumText type="body-large" text={type.fact} color={colors.textPrimary}>
           {label}
         </HumText>
-        <HumText type="body" color={colors.textSecondary}>
+        <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
           {help}
         </HumText>
       </View>
@@ -579,22 +614,6 @@ function ReadOnlyRow({
         <Tag icon="hold" label={label} />
       ) : null}
     </View>
-  );
-}
-
-function OpenTrail({ onPress }: { onPress: () => void }) {
-  const { colors, platform } = useShell();
-  return (
-    <Press
-      label={agentGrantCopy.openInAuditTrail}
-      onPress={onPress}
-      style={[styles.trailLink, { minHeight: touchTarget[platform].size }]}
-    >
-      <Icon name="history" size={18} color={colors.textPrimary} />
-      <HumText type="body" color={colors.textPrimary} style={styles.strong}>
-        {agentGrantCopy.openInAuditTrail}
-      </HumText>
-    </Press>
   );
 }
 
@@ -621,17 +640,12 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   body: {
     gap: spacing.xl,
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: screenMargin,
     paddingTop: spacing.sm,
   },
-  header: { flexDirection: "row", alignItems: "center", gap: spacing.md },
-  note: {
-    flexDirection: "row",
-    gap: spacing.md,
-    padding: spacing.lg,
-    borderRadius: radius.sheet,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
+  header: { flexDirection: "row", alignItems: "center", gap: spacing.lg },
+  stacked: { flexDirection: "column", alignItems: "flex-start" },
+  who: { gap: spacing.unit / 2 },
   section: { gap: spacing.sm },
   keyRow: {
     gap: spacing.md,
@@ -657,13 +671,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
   },
-  trailLink: {
-    alignSelf: "flex-start",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-  },
-  strong: { fontWeight: "600" },
   revokedRow: {
     flexDirection: "row",
     alignItems: "flex-start",

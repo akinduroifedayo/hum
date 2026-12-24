@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type AllocationBatch,
   type AllocationFault,
@@ -14,50 +15,69 @@ import {
   purchaseDestinationLabel,
   purchaseJobLabel,
   purchasePackLine,
-  spokenText,
+  spokenParts,
   purchaseCopy as w,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { useEffect, useRef, useState } from "react";
-import { TextInput, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Section, SkeletonRows } from "../asset-types/ui";
 import { newDeviceId } from "../auth/device-id.ts";
-import { HumText, useShell } from "../shell/ui";
+import { FieldFrame, Note } from "../auth/ui";
+import { ActionButton } from "../shell/action-button";
+import { useShell } from "../shell/ui";
+import { ListRow, Panel, PanelRow } from "../work-orders/blocks";
 import type { PartsApi } from "./api.ts";
-import { PurchaseChoice } from "./PurchaseFixtureScreen.tsx";
-import { withCode } from "./purchase-code.tsx";
-import type { PhonePurchases } from "./purchase-order-api.ts";
+import { type PurchaseLeave, PurchasePage } from "./PurchasePage.tsx";
 import {
-  VendorButton as Button,
-  VendorNote as Note,
-} from "./vendor-controls.tsx";
+  PurchaseChoice,
+  PurchaseFact,
+  PurchaseField,
+  PurchaseLoadProblem,
+  PurchaseWords,
+} from "./PurchaseParts.tsx";
+import {
+  changeProblem,
+  purchaseDay,
+  purchaseOrderTotal,
+} from "./purchase-look.ts";
+import type { PhonePurchases } from "./purchase-order-api.ts";
 
-const empty = (): AllocationLineDraft => ({ offer: "", units: "", jobs: {} });
+function empty(): AllocationLineDraft {
+  return { offer: "", units: "", jobs: {} };
+}
 
+/** Requests split over vendors, or put together in one order. */
 export function PhonePurchaseAllocations({
   api,
   catalogue,
+  leave,
   site,
+  siteName,
   sources,
   online,
-  onBack,
   onSaved,
   refresh,
   loading,
+  unloaded = false,
 }: {
   api: PhonePurchases;
   catalogue: PartsApi;
+  leave: PurchaseLeave;
   site: string;
+  siteName: string;
   sources: PurchaseRequestRecord[];
   online: boolean;
-  onBack: () => void;
   onSaved: (id: string) => void;
   refresh: () => void;
   loading: boolean;
+  /** The requests didn't arrive, which is not the same as not being allowed. */
+  unloaded?: boolean;
 }) {
-  const { colors } = useShell();
   const [offers, setOffers] = useState<PartVendorSummary[]>();
   const [attempt, setAttempt] = useState(0);
-  const [failed, setFailed] = useState(false);
+  /** `load`: no offers came. `unreachable`: the orders may have been saved. */
+  const [failed, setFailed] = useState<"load" | "refused" | "unreachable">();
   const [draft, setDraft] = useState<Record<string, AllocationLineDraft[]>>({});
   const [invalid, setInvalid] = useState<AllocationFault>();
   const [review, setReview] = useState<{
@@ -93,7 +113,7 @@ export function PhonePurchaseAllocations({
           ? answers.flatMap((answer) => (answer.ok ? answer.value.vendors : []))
           : undefined,
       );
-      setFailed(answers.some((answer) => !answer.ok));
+      setFailed(answers.every((answer) => answer.ok) ? undefined : "load");
     });
     return () => controller.abort();
   }, [catalogue, parts, site, attempt, online]);
@@ -109,7 +129,8 @@ export function PhonePurchaseAllocations({
   function setFields(id: string, rows: AllocationLineDraft[]) {
     setDraft((current) => ({ ...current, [id]: rows }));
     setInvalid(undefined);
-    setFailed(false);
+    // What did not load, or may have been saved, still has to be read again.
+    setFailed((now) => (now === "refused" ? undefined : now));
   }
   async function submit() {
     if (
@@ -117,12 +138,13 @@ export function PhonePurchaseAllocations({
       loading ||
       request.current ||
       !offers?.length ||
-      !sources.length
+      !sources.length ||
+      failed === "unreachable"
     )
       return;
     const controller = new AbortController();
     request.current = controller;
-    setFailed(false);
+    setFailed(undefined);
     setBusy(true);
     try {
       if (review) {
@@ -133,7 +155,7 @@ export function PhonePurchaseAllocations({
         );
         if (controller.signal.aborted) return;
         if (result.kind === "ok") onSaved(result.value.orders[0]?.id ?? "");
-        else setFailed(true);
+        else setFailed(result.kind);
         return;
       }
       const grouped = groupAllocationDraft(
@@ -152,7 +174,8 @@ export function PhonePurchaseAllocations({
       const result = await api.previewAllocation(site, body, controller.signal);
       if (controller.signal.aborted) return;
       if (result.kind === "ok") setReview({ body, value: result.value });
-      else setFailed(true);
+      // Nothing is saved by a preview, whatever became of it.
+      else setFailed("refused");
     } finally {
       if (!controller.signal.aborted) {
         request.current = undefined;
@@ -160,244 +183,311 @@ export function PhonePurchaseAllocations({
       }
     }
   }
-  const inputStyle = {
-    borderWidth: 1,
-    borderColor: colors.hairline,
-    color: colors.textPrimary,
-    padding: spacing.sm,
-  };
+  const reviewed = review && online && sources.length > 0;
+  const total =
+    review &&
+    purchaseOrderTotal(review.value.preview.map((terms) => ({ terms })));
+  const title = review
+    ? w.reviewOrders
+    : sources.length > 1
+      ? w.combine
+      : w.split;
   return (
-    <View style={{ gap: spacing.md }}>
-      <Button
-        disabled={busy}
-        onPress={() => (review ? setReview(undefined) : onBack())}
-      >
-        {w.back}
-      </Button>
-      <HumText
-        type="title-section"
-        accessibilityRole="header"
-        color={colors.textPrimary}
-      >
-        {review ? w.reviewOrders : sources.length > 1 ? w.combine : w.split}
-      </HumText>
-      {online && !loading && sources.length === 0 && <Note>{w.denied}</Note>}
-      {!online && <Note>{w.live}</Note>}
-      {failed && (
-        <>
-          <Note>{w.allocationRefresh}</Note>
-          <Button
-            onPress={() => {
-              setReview(undefined);
-              setOffers(undefined);
-              setFailed(false);
-              setAttempt((n) => n + 1);
-              refresh();
-            }}
-          >
-            {w.refreshRequests}
-          </Button>
-        </>
+    <PurchasePage
+      leave={leave}
+      name={title}
+      site={siteName}
+      offline={online ? undefined : w.live}
+      busy={busy}
+      notes={[online && offers?.length === 0 && !unloaded ? w.noOffers : null]}
+      foot={
+        reviewed && total ? (
+          <PurchaseWords strong>
+            {`${w.total} · ${total.total} ${total.currency}`}
+          </PurchaseWords>
+        ) : null
+      }
+      actions={[
+        ...(review
+          ? [
+              {
+                id: "back",
+                label: w.back,
+                disabled: busy,
+                onPress: () => setReview(undefined),
+              },
+            ]
+          : []),
+        {
+          id: "save",
+          label: review ? w.saveOrders : w.reviewOrders,
+          filled: true,
+          disabled:
+            !online ||
+            loading ||
+            busy ||
+            !offers?.length ||
+            !sources.length ||
+            failed === "unreachable",
+          onPress: () => void submit(),
+        },
+      ]}
+    >
+      {!online || loading || sources.length > 0 ? null : unloaded ? (
+        <PurchaseLoadProblem
+          refused={false}
+          title={t("mobile.purchases.loadFailed")}
+          retry={refresh}
+        />
+      ) : (
+        <PurchaseWords>{w.denied}</PurchaseWords>
       )}
-      {(loading || (!offers && !failed && online)) && (
-        <View accessibilityLiveRegion="polite" style={{ gap: spacing.sm }}>
-          <Note>{w.loadingOffers}</Note>
-          {["100%", "80%", "95%"].map((width) => (
-            <View
-              key={width}
-              accessible={false}
-              style={{
-                width: width as `${number}%`,
-                height: 28,
-                backgroundColor: colors.hairline,
-                borderRadius: spacing.unit,
+      {failed ? (
+        <Note
+          tone="redline"
+          icon="alert"
+          body={
+            failed === "load"
+              ? t("mobile.purchases.optionsFailed")
+              : failed === "unreachable"
+                ? changeProblem(failed)
+                : w.allocationRefresh
+          }
+          action={
+            <ActionButton
+              label={w.refreshRequests}
+              tone="secondary"
+              size="list"
+              onPress={() => {
+                setReview(undefined);
+                setOffers(undefined);
+                setFailed(undefined);
+                setAttempt((n) => n + 1);
+                refresh();
               }}
             />
-          ))}
-        </View>
-      )}
-      {online && !loading && offers?.length === 0 && <Note>{w.noOffers}</Note>}
-      {review && online && sources.length > 0 && (
-        <Note>{`${w.total} · ${formatMinor(review.value.preview.reduce((sum, order) => sum + BigInt(order.total_minor), 0n))} ${review.value.preview[0]?.currency ?? ""}`}</Note>
-      )}
-      {review && online && sources.length > 0
+          }
+        />
+      ) : null}
+      {loading || (!offers && !failed && online) ? (
+        <SkeletonRows flush rows={3} label={w.loadingOffers} />
+      ) : null}
+      {reviewed
         ? review.value.preview.map((order) => (
-            <View
+            <Section
               key={order.vendor_id}
-              style={{
-                gap: spacing.sm,
-                borderTopWidth: 1,
-                borderColor: colors.hairline,
-              }}
+              flush
+              title={
+                offers?.find((offer) => offer.vendor_id === order.vendor_id)
+                  ?.vendor_name
+              }
+              foot={allocationApprovalText(order)}
             >
-              <HumText type="row-title" color={colors.textPrimary}>
-                {
-                  offers?.find((offer) => offer.vendor_id === order.vendor_id)
-                    ?.vendor_name
-                }
-              </HumText>
-              <Note>{`${formatMinor(BigInt(order.total_minor))} ${order.currency} · ${allocationApprovalText(order)}`}</Note>
-              {order.lines.map((line) => {
-                const source = sources.find(({ id }) => id === line.request_id);
-                const destination = source?.destination;
-                return (
-                  <View key={line.request_id}>
-                    <HumText type="meta" color={colors.textSecondary}>
-                      {withCode(
-                        [source?.code, source?.part_name]
-                          .filter(Boolean)
-                          .join(" · "),
-                        source?.code,
-                        { type: "meta", color: colors.textSecondary },
-                      )}
-                    </HumText>
-                    {destination && (
-                      <Note>
-                        {directPurchaseCopy.label(destination.line_kind)} ·{" "}
-                        {purchaseDestinationLabel(destination)}
-                      </Note>
-                    )}
-                    <Note>{`${w.assigned} ${line.units} · ${purchasePackLine(line.terms)} · ${destination ? w.units : w.stockUnits} ${line.terms.stock_units} · ${w.packExcess} ${line.terms.stock_units - line.units}`}</Note>
-                    <Note>{`${w.expected} ${line.terms.expected_date ?? "–"} · ${line.terms.total_cost} ${order.currency}`}</Note>
-                  </View>
-                );
-              })}
-            </View>
+              {order.lines.map((line) => (
+                <OrderedLine
+                  key={line.request_id}
+                  line={line}
+                  currency={order.currency}
+                  source={sources.find(({ id }) => id === line.request_id)}
+                />
+              ))}
+              <PurchaseFact
+                total
+                label={w.total}
+                value={`${formatMinor(BigInt(order.total_minor))} ${order.currency}`}
+              />
+            </Section>
           ))
         : sources.map((source) => (
-            <View
-              key={source.id}
-              style={{
-                gap: spacing.sm,
-                borderTopWidth: 1,
-                borderColor: colors.hairline,
-              }}
-            >
-              <HumText type="row-title" color={colors.textPrimary}>
-                {withCode(
-                  [source.code, source.part_name].filter(Boolean).join(" · "),
-                  source.code,
-                  { type: "row-title", color: colors.textPrimary },
-                )}
-              </HumText>
-              <Note>{`${w.requested} ${source.terms.stock_units} · ${allocationBalanceText(source, fields(source.id))}`}</Note>
-              {!source.allocation_remaining && <Note>{w.noBalance}</Note>}
-              {fields(source.id).map((row, index, all) => {
-                const enabled =
-                  online && !busy && !!source.allocation_remaining;
-                const update = (value: AllocationLineDraft) =>
-                  setFields(
-                    source.id,
-                    all.map((field, i) => (index === i ? value : field)),
-                  );
-                const error = (field: string) =>
-                  invalid?.invalid === source.id &&
-                  invalid.row === index &&
-                  invalid.field === field
-                    ? w.allocationError
-                    : undefined;
-                const message = (field: string) =>
-                  error(field) && (
-                    <View accessibilityLiveRegion="polite">
-                      <Note>{error(field)}</Note>
-                    </View>
-                  );
-                return (
-                  <View key={index} style={{ gap: spacing.sm }}>
-                    <Note>{w.vendor}</Note>
-                    {offers
-                      ?.filter(
-                        (offer) =>
-                          offer.part_id === source.part_id &&
-                          offer.last_price !== null,
-                      )
-                      .map((offer) => (
-                        <PurchaseChoice
-                          key={offer.id}
-                          label={offer.vendor_name}
-                          selected={offer.id === row.offer}
-                          hint={error("offer")}
-                          choose={() => {
-                            if (enabled) update({ ...row, offer: offer.id });
-                          }}
-                        />
-                      ))}
-                    {message("offer")}
-                    <Note>{w.units}</Note>
-                    <TextInput
-                      keyboardType="number-pad"
-                      accessibilityLabel={spokenText(w.units)}
-                      accessibilityHint={error("units")}
-                      editable={enabled}
-                      style={inputStyle}
-                      value={row.units}
-                      onChangeText={(units) => update({ ...row, units })}
-                    />
-                    {message("units")}
-                    {source.allocation_jobs?.map((job) => (
-                      <View key={job.work_order_id}>
-                        <Note>{`${purchaseJobLabel(job)} · ${w.jobUnits} ${job.units}`}</Note>
-                        <TextInput
-                          keyboardType="number-pad"
-                          accessibilityLabel={spokenText(
-                            `${w.jobUnits} ${purchaseJobLabel(job)}`,
-                          )}
-                          accessibilityHint={error(job.work_order_id)}
-                          editable={enabled}
-                          style={inputStyle}
-                          value={row.jobs[job.work_order_id] ?? ""}
-                          onChangeText={(value) =>
-                            update({
-                              ...row,
-                              jobs: { ...row.jobs, [job.work_order_id]: value },
-                            })
-                          }
-                        />
-                        {message(job.work_order_id)}
-                      </View>
-                    ))}
-                    {allocationRowText(
-                      row,
-                      sources.flatMap(({ id }) => fields(id)),
-                      offers ?? [],
-                      Boolean(source.destination),
-                    ).map((text) => (
-                      <Note key={text}>{text}</Note>
-                    ))}
-                    {all.length > 1 && (
-                      <Button
-                        disabled={!enabled}
-                        onPress={() =>
+            <View key={source.id} style={styles.fields}>
+              <Section
+                flush
+                title={[source.code, source.part_name]
+                  .filter(Boolean)
+                  .join(" · ")}
+              >
+                <PanelRow>
+                  <PurchaseWords>
+                    {`${w.requested} ${source.terms.stock_units} · ${allocationBalanceText(source, fields(source.id))}`}
+                  </PurchaseWords>
+                </PanelRow>
+              </Section>
+              {!source.allocation_remaining ? (
+                <PurchaseWords>{w.noBalance}</PurchaseWords>
+              ) : null}
+              {fields(source.id).map((row, index, all) => (
+                <AllocationRow
+                  key={index}
+                  source={source}
+                  row={row}
+                  rows={sources.flatMap(({ id }) => fields(id))}
+                  offers={offers}
+                  fault={
+                    invalid?.invalid === source.id && invalid.row === index
+                      ? invalid.field
+                      : undefined
+                  }
+                  enabled={online && !busy && !!source.allocation_remaining}
+                  change={(value) =>
+                    setFields(
+                      source.id,
+                      all.map((field, i) => (index === i ? value : field)),
+                    )
+                  }
+                  discard={
+                    all.length > 1
+                      ? () =>
                           setFields(
                             source.id,
                             all.filter((_, i) => i !== index),
                           )
-                        }
-                      >
-                        {w.discard}
-                      </Button>
-                    )}
-                  </View>
-                );
-              })}
-              <Button
+                      : undefined
+                  }
+                />
+              ))}
+              <ActionButton
+                label={w.addVendor}
+                tone="secondary"
+                icon="plus"
+                size="list"
                 disabled={busy || !online || !source.allocation_remaining}
                 onPress={() =>
                   setFields(source.id, [...fields(source.id), empty()])
                 }
-              >
-                {w.addVendor}
-              </Button>
+              />
             </View>
           ))}
-      <Button
-        disabled={
-          !online || loading || busy || !offers?.length || !sources.length
-        }
-        onPress={() => void submit()}
-      >
-        {review ? w.saveOrders : w.reviewOrders}
-      </Button>
+    </PurchasePage>
+  );
+}
+
+/** One line of an order before it is saved: what it holds, and its amount. */
+function OrderedLine({
+  line,
+  currency,
+  source,
+}: {
+  line: AllocationPreview["preview"][number]["lines"][number];
+  currency: string;
+  source: PurchaseRequestRecord | undefined;
+}) {
+  const { colors } = useShell();
+  const destination = source?.destination;
+  const name = [source?.code, source?.part_name].filter(Boolean).join(" · ");
+  const amount = `${line.terms.total_cost} ${currency}`;
+  const under = [
+    ...(destination
+      ? [
+          `${directPurchaseCopy.label(destination.line_kind)} · ${purchaseDestinationLabel(destination)}`,
+        ]
+      : []),
+    `${w.assigned} ${line.units} · ${purchasePackLine(line.terms)} · ${destination ? w.units : w.stockUnits} ${line.terms.stock_units} · ${w.packExcess} ${line.terms.stock_units - line.units}`,
+    `${w.expected} ${purchaseDay(line.terms.expected_date)}`,
+  ];
+  return (
+    <ListRow
+      title={name}
+      titleLines="wrap"
+      figure={amount}
+      figureColor={colors.textPrimary}
+      under={under.map((text) => (
+        <PurchaseWords key={text}>{text}</PurchaseWords>
+      ))}
+      label={spokenParts([name, ...under, amount])}
+    />
+  );
+}
+
+/** One vendor's part of a request: who, how many, and for which jobs. */
+function AllocationRow({
+  source,
+  row,
+  rows,
+  offers,
+  fault,
+  enabled,
+  change,
+  discard,
+}: {
+  source: PurchaseRequestRecord;
+  row: AllocationLineDraft;
+  /** Every row on the page: a vendor's order is all of its rows. */
+  rows: AllocationLineDraft[];
+  offers: PartVendorSummary[] | undefined;
+  fault: string | undefined;
+  enabled: boolean;
+  change: (row: AllocationLineDraft) => void;
+  discard: (() => void) | undefined;
+}) {
+  const priced = offers?.filter(
+    (offer) => offer.part_id === source.part_id && offer.last_price !== null,
+  );
+  const error = (field: string) =>
+    fault === field ? w.allocationError : undefined;
+  return (
+    <View style={styles.fields}>
+      <FieldFrame label={w.vendor} named={false} error={error("offer")}>
+        {priced && priced.length > 0 ? (
+          <Panel>
+            {priced.map((offer) => (
+              <PurchaseChoice
+                key={offer.id}
+                label={offer.vendor_name}
+                selected={offer.id === row.offer}
+                disabled={!enabled}
+                choose={() => change({ ...row, offer: offer.id })}
+              />
+            ))}
+          </Panel>
+        ) : priced ? (
+          <PurchaseWords>{w.noOffers}</PurchaseWords>
+        ) : null}
+      </FieldFrame>
+      <PurchaseField
+        label={w.units}
+        value={row.units}
+        numeric
+        disabled={!enabled}
+        error={error("units")}
+        change={(units) => change({ ...row, units })}
+      />
+      {source.allocation_jobs?.map((job) => (
+        <PurchaseField
+          key={job.work_order_id}
+          label={`${purchaseJobLabel(job)} · ${w.jobUnits} ${job.units}`}
+          value={row.jobs[job.work_order_id] ?? ""}
+          numeric
+          disabled={!enabled}
+          error={error(job.work_order_id)}
+          change={(value) =>
+            change({
+              ...row,
+              jobs: { ...row.jobs, [job.work_order_id]: value },
+            })
+          }
+        />
+      ))}
+      {allocationRowText(
+        row,
+        rows,
+        offers ?? [],
+        Boolean(source.destination),
+      ).map((text) => (
+        <PurchaseWords key={text}>{text}</PurchaseWords>
+      ))}
+      {discard ? (
+        <ActionButton
+          label={w.discard}
+          tone="secondary"
+          size="list"
+          disabled={!enabled}
+          onPress={discard}
+        />
+      ) : null}
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  fields: { gap: spacing.md },
+});

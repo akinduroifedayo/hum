@@ -47,7 +47,23 @@ export function FocusProbe({ above }: { above: number }) {
   );
 }
 
+/** The same scroll view on a page of its own, opened part of the way down. */
+export function PageProbe({ from }: { from: number }) {
+  return (
+    <View style={styles.page}>
+      <SheetScrollView style={styles.fill} contentOffset={{ x: 0, y: from }}>
+        <View style={styles.below} />
+        <View style={styles.row}>
+          <TextInput accessibilityLabel="Add a part" />
+        </View>
+        <View style={styles.below} />
+      </SheetScrollView>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  page: { height: 700 },
   fill: { flex: 1 },
   row: { height: 56, justifyContent: "center", paddingHorizontal: spacing.lg },
   gap: { height: 380 },

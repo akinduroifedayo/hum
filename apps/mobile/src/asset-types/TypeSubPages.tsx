@@ -44,11 +44,3 @@ export function TypeRows({
     </Section>
   );
 }
-
-export function SparePartsRow() {
-  return (
-    <Section>
-      <InfoRow plain label={typePage.spareParts} detail={typePage.laterParts} />
-    </Section>
-  );
-}

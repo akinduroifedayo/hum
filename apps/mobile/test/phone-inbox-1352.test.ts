@@ -8,6 +8,7 @@ import {
   clash,
   copy,
   decision,
+  emptyInbox,
   files,
   late,
   NOW,
@@ -578,5 +579,41 @@ describe("a refused document note", () => {
         "[Discard]",
       ],
     );
+  });
+});
+
+describe("the changes on a phone that wait for someone", () => {
+  it("stand 16 under one another, each list in its own card", () => {
+    for (const look of looks) {
+      const drawn = open(
+        "InboxTab",
+        {
+          inbox: {
+            ...emptyInbox,
+            items: [clash()],
+            needsReview: 2,
+            review: [late()],
+            sent: [late({}, { id: "l2" })],
+          },
+          list: "conflicts",
+          openId: null,
+          nameOf: () => null,
+          swipeRead: false,
+        },
+        look,
+      ).show();
+      const cards = drawn.parts
+        .filter((p) => typeName(p) === "Section")
+        .map((p) => frame(p.node));
+      assert.equal(cards.length, 3);
+      for (const [i, card] of cards.entries()) {
+        const above = cards[i - 1];
+        if (above)
+          assert.ok(
+            Math.abs(card.y - (above.y + above.height) - 16) < 0.51,
+            `${card.y - (above.y + above.height)} apart`,
+          );
+      }
+    }
   });
 });

@@ -236,6 +236,12 @@ function MeterInput({
           error={error}
         />
       </FieldGroup>
+      {error ? (
+        // The error takes the help's line, and the last reading shows what to type.
+        <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+          {lastLine}
+        </HumText>
+      ) : null}
       {flag && previewValue !== null ? (
         <View style={styles.preview}>
           <StatusLine

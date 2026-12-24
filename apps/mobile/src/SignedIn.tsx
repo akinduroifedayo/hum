@@ -2521,6 +2521,7 @@ export function SignedIn({
                     reportInputsOf(opened, site.id)),
                   shifts: schedule.shifts,
                   crews: schedule.crews,
+                  people: schedule.people,
                 }),
               };
             },

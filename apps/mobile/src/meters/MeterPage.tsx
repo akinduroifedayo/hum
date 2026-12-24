@@ -437,6 +437,7 @@ function HistoryRow({
     <ListRow
       leading={mark(row.sourceIcon)}
       title={row.value}
+      titleLines={2}
       titleStyle={[styles.figure, row.struck && styles.struck]}
       quiet={row.struck}
       label={[

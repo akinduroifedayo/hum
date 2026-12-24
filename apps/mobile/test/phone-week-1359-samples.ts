@@ -488,6 +488,7 @@ export async function openWeek(look: Look = {}, over: Over = {}) {
             answer,
             shifts: siteShifts,
             crews: siteCrews,
+            people: [],
           } as unknown as Parameters<typeof weekLockOf>[0]),
         };
       },

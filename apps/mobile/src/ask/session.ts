@@ -174,14 +174,18 @@ export function askSession(options: Parameters<typeof askConversation>[0]) {
   let lastView: AskView = "open";
   let draftIndexGeneration = 0;
   let savedDraft: number | null = null;
+  let unasked = false;
 
   const settle = () => {
     const state = conversation.read();
     if (state.kind === "closed") {
       savedDraft = null;
+      if (state.ended !== null) unasked = false;
       return;
     }
     lastView = state.view;
+    if (state.kind === "ready" && state.view === "open")
+      unasked = state.turns.length === 0;
     if (savedDraft === null || state.kind !== "ready" || state.view !== "open")
       return;
     const index = savedDraft;
@@ -193,6 +197,7 @@ export function askSession(options: Parameters<typeof askConversation>[0]) {
   const start = (scope: AskScope, from: AskSource | null = null) => {
     draftIndexGeneration += 1;
     savedDraft = null;
+    unasked = true;
     source = from;
     conversation.start(scope, from);
   };
@@ -266,7 +271,10 @@ export function askSession(options: Parameters<typeof askConversation>[0]) {
     },
     version: () => conversation.version() + covers,
     setReader(next: AskReader | null) {
-      if (reader?.key !== next?.key) draftIndexGeneration += 1;
+      if (reader?.key !== next?.key) {
+        draftIndexGeneration += 1;
+        unasked = false;
+      }
       reader = next;
       conversation.setReader(next);
     },
@@ -295,9 +303,14 @@ export function askSession(options: Parameters<typeof askConversation>[0]) {
     },
     ask(question: string): boolean {
       const asked = conversation.ask(question);
-      if (asked) draftIndexGeneration += 1;
+      if (asked) {
+        draftIndexGeneration += 1;
+        unasked = false;
+      }
       return asked;
     },
+    /** Whether this conversation, or the last one, was left before a question. */
+    unasked: () => unasked,
     restore: conversation.restore,
     recheck: conversation.recheck,
     /** After a sync: checks access, sources and AI settings without a flicker. */
@@ -343,7 +356,22 @@ export function askSession(options: Parameters<typeof askConversation>[0]) {
         end();
       else conversation.minimize();
     },
-    follow: conversation.followCitation,
+    /** Whether a job may still be opened from here: cited, asked again now. */
+    async follow(orderId: string): Promise<boolean> {
+      const isOpen = () => {
+        const state = conversation.read();
+        return state.kind === "ready" && state.view === "open";
+      };
+      return (
+        isOpen() &&
+        (await conversation.confirm(
+          (answer) =>
+            answer.kind === "jobs" &&
+            answer.orders.some((order) => order.id === orderId),
+        )) &&
+        isOpen()
+      );
+    },
     async review(index: number): Promise<AskReview | null> {
       const reviewGeneration = draftIndexGeneration;
       const draft = await conversation.reviewDraft(index);
@@ -353,7 +381,6 @@ export function askSession(options: Parameters<typeof askConversation>[0]) {
         reviewGeneration !== draftIndexGeneration
       )
         return null;
-      conversation.minimize();
       return {
         draft,
         reader: reader.key,

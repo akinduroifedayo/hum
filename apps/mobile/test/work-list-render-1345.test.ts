@@ -8,7 +8,7 @@ import {
   phoneType,
   type Scheme,
 } from "@hum/tokens";
-import { laterTimeOf } from "../src/home/home.ts";
+import { laterTimeOf, plateFilledOf } from "../src/home/home.ts";
 import { buttonLook } from "../src/primitives.ts";
 import {
   recordTextMaxScale,
@@ -20,6 +20,7 @@ import { workOrderCopy } from "../src/work-orders/copy.ts";
 import { formatPhoneDuration } from "../src/work-orders/hold-model.ts";
 import * as list from "../src/work-orders/list.ts";
 import * as model from "../src/work-orders/model.ts";
+import { device } from "./phone-screen.ts";
 import { type Drawn, h, mount } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
@@ -80,7 +81,7 @@ function mounted(
       toolIcon: 22,
       ...extra,
     },
-    ["work-orders/blocks.tsx", "asset-types/ui.tsx"],
+    ["work-orders/blocks.tsx", "asset-types/ui.tsx", "auth/ui.tsx"],
   );
 }
 
@@ -138,7 +139,10 @@ const row = (over: Partial<list.WorkRow> = {}, look: Look = {}) =>
     .at(-1) as Drawn;
 
 describe("a Later today row on Home (#1351)", () => {
-  const spoken = (over: Record<string, unknown>) => {
+  const spoken = (
+    over: Record<string, unknown>,
+    site: Record<string, unknown> = {},
+  ) => {
     const drawn = mounted(
       "work-orders/TodayScreen.tsx",
       "LaterRow",
@@ -190,6 +194,7 @@ describe("a Later today row on Home (#1351)", () => {
             crews: [],
             people: [{ id: "p1", name: "Dana Reyes" }],
           },
+          ...site,
         },
         onOpen: () => {},
       }))
@@ -207,10 +212,89 @@ describe("a Later today row on Home (#1351)", () => {
     assert.match(label, /, Lead Dana Reyes, Unplanned$/);
   });
 
-  it("says neither where it shows neither", () => {
-    const { label } = spoken({});
+  it("says what its plan still needs and that it broke into the week, as it shows them", () => {
+    const needs = spoken({ status: "scheduled", scheduled_day: null });
+    textOf(needs.drawn, session.NEEDS_DAY_AND_SHIFT);
+    assert.ok(needs.label.includes(`, ${session.NEEDS_DAY_AND_SHIFT}`));
+    const broke = spoken({}, { week: { breakIn: new Set(["w1"]) } });
+    textOf(broke.drawn, t("mobile.work-orders.list.breakIn"));
+    assert.ok(
+      broke.label.includes(
+        `, ${t("mobile.work-orders.WorkOrdersScreen.WorkOrdersList.label.3")}`,
+      ),
+    );
+  });
+
+  it("says none of them where it shows none", () => {
+    const { label } = spoken({}, { week: { breakIn: new Set(["w2"]) } });
     assert.match(label, /^WO.1, 09:30, Replace the drive belt, /);
-    assert.doesNotMatch(label, /Lead|Unplanned/);
+    assert.doesNotMatch(label, /Lead|Unplanned|Needs|Break-in/);
+  });
+});
+
+describe("the filled button on a technician's Home (#1351)", () => {
+  // What the page's own cards are told of the plate above them.
+  const told = (over: Record<string, unknown> | null) => {
+    const row = over && {
+      order: { id: "w1", code: "WO-1", title: "Replace the drive belt" },
+      start: "start_work",
+      readiness: { kind: "ready" },
+      ...over,
+    };
+    const calls: [boolean, boolean][] = [];
+    mounted(
+      "work-orders/TodayScreen.tsx",
+      "TodayScreen",
+      {},
+      {
+        plateFilledOf,
+        siteClock: () => ({ day: "2026-12-24", minutes: 600 }),
+        useShellStatus: () => ({ connection: "online", syncError: null }),
+        useHome: () => ({
+          list: {
+            sections: { up_next: row ? [row] : [] },
+            today: "2026-12-24",
+            shift: null,
+          },
+          home: {
+            state: "ready",
+            featured: row && { id: "w1", inProgress: false },
+            groups: { done: [] },
+            count: 1,
+            hours: 1,
+          },
+          refresh: () => {},
+        }),
+        useHandOff: () => ({ leaving: null, at: 0 }),
+        laterTodayOf: () => [],
+        quietLineOf: () => null,
+        onSpotRowShows: () => false,
+        todaySummaryParts: () => [],
+        Fade: ({ children }: { children: unknown }) => h("View", { children }),
+        NowPlate: box(176),
+        MetaLine: box(18),
+        LargeTitle: box(41),
+      },
+    ).show(() => ({
+      data: { timeZone: "UTC" },
+      source: { lastSyncedAt: 1 },
+      contractIdle: false,
+      onOpen: () => {},
+      underPlate: (inProgress: boolean, filled: boolean) => {
+        calls.push([inProgress, filled]);
+        return null;
+      },
+    }));
+    return calls.at(-1);
+  };
+
+  it("is the next job's Start work, unless a check still blocks it", () => {
+    assert.deepEqual(told({}), [false, true]);
+    assert.deepEqual(told({ readiness: { kind: "blocked", unmet: ["x"] } }), [
+      false,
+      false,
+    ]);
+    assert.deepEqual(told(null), [false, false]);
   });
 });
 
@@ -384,7 +468,8 @@ function page(
         maxScale,
         children: text,
       }),
-    // A field the test can type in, whose ref can be focused.
+    // The shared search, with a box the test can type in and focus.
+    ...device,
     TextInput: (p: Record<string, unknown>) => {
       (p.ref as { current: unknown }).current = {
         focus: () => focused.push("focus"),

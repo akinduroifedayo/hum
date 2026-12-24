@@ -26,6 +26,7 @@ export const partUsage = {
   "session.partUsage.place": "Storeroom",
   "session.partUsage.from": "From",
   "session.partUsage.through": "Through",
+  "session.partUsage.anyDay": "Any day",
   "session.partUsage.show": "Show movements",
   "session.partUsage.invalidPeriod": "Choose a valid start and end date.",
   "session.partUsage.issued": "Issued",

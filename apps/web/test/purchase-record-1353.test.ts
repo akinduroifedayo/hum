@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { purchaseCopy } from "@hum/session";
 import {
   type Drawn,
   elements,
@@ -14,6 +15,7 @@ const { LivePurchases } = await import("../src/LivePurchases.tsx");
 const SITE = "a0000000-0000-4000-8000-000000000001";
 const WANTED = "b0000000-0000-4000-8000-000000000001";
 const OTHER = "b0000000-0000-4000-8000-000000000002";
+const ORDER = "e0000000-0000-4000-8000-000000000001";
 const root = `/api/sites/${SITE}/purchase-requests`;
 
 const request = (id: string, code: string, vendor: string) => ({
@@ -149,6 +151,10 @@ async function open(props: Props = {}) {
         .filter((element) => element.type === "p")
         .filter((element) => element.props.role === "alert")
         .map((element) => element.props.children),
+    says: (text: string) =>
+      elements(page.tree()).some(
+        ({ type, props }) => type === "p" && props.children === text,
+      ),
     listed: () =>
       elements(page.tree()).flatMap((element) =>
         element.props["data-purchase-row"]
@@ -285,4 +291,38 @@ describe("A purchase opened by its own link (#1353)", () => {
     assert.equal(pane?.loading, false);
     assert.deepEqual(writes(), []);
   });
+});
+
+describe("why a purchase can't be approved here, on its page", () => {
+  const usd = wanted.terms;
+  const cad = { ...usd, currency: "CAD" };
+  const order = { id: ORDER, version: 1, status: "pending" };
+  const cases: [string, "requests" | "orders", object, boolean][] = [
+    ["a request in the site's currency", "requests", { terms: usd }, true],
+    ["a request in another currency", "requests", { terms: cad }, false],
+    [
+      "an order in the site's currency",
+      "orders",
+      { terms: usd, order: { ...order, terms: usd } },
+      true,
+    ],
+    [
+      "an order whose request was in another currency",
+      "orders",
+      { terms: cad, order: { ...order, terms: usd } },
+      false,
+    ],
+  ];
+  for (const [name, tab, own, said] of cases)
+    it(`${name}: ${said ? "names" : "doesn't name"} the limit`, async () => {
+      const shown = { ...wanted, ...own, available_actions: ["reject"] };
+      record = { status: 200, body: { request: shown } };
+      list.rows = [shown];
+      const page = await open();
+      await page.tab(tab);
+      page.row(WANTED)?.onClick({ currentTarget: {} });
+      await page.settle();
+      assert.deepEqual(page.commands(), ["Reject"]);
+      assert.equal(page.says(purchaseCopy.over), said);
+    });
 });
