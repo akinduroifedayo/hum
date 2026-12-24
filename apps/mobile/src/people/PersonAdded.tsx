@@ -1,13 +1,15 @@
 import type { PersonWithLink } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { spacing } from "@hum/tokens";
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { Tag } from "../asset-types/ui";
 import { TextButton } from "../auth/ui";
 import { ActionButton } from "../shell/action-button";
+import { recordTextMaxScale, screenMargin } from "../shell/layout.ts";
 import { PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell } from "../shell/ui";
 import { BarButton, BarIcon, ScreenBar } from "../sites/ui";
+import { Panel } from "../work-orders/blocks";
 import { linkStep, personScreen } from "./copy.ts";
 import { firstName, linkStepOf, linkUrl, placeLine } from "./model.ts";
 import { Avatar, PinnedPrimary, shareLink } from "./ui";
@@ -33,7 +35,7 @@ export function PersonAdded({
   onAddAnother?: () => void;
   onDone: () => void;
 }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors, platform, type } = useShell();
   const ios = platform === "ios";
   const [shared, setShared] = useState(false);
   const { person, link } = result;
@@ -74,6 +76,7 @@ export function PersonAdded({
             <BarButton
               label={linkStep.done}
               strong
+              link
               align="end"
               onPress={onDone}
             />
@@ -124,9 +127,11 @@ export function PersonAdded({
               />
               <HumText
                 type="title-page"
+                text={type.recordTitle}
                 color={colors.textPrimary}
                 accessibilityRole="header"
-                style={[styles.centre, ios ? styles.strong : styles.regular]}
+                maxScale={recordTextMaxScale}
+                style={styles.centre}
               >
                 {via === "added"
                   ? linkStep.added(person.name)
@@ -145,46 +150,28 @@ export function PersonAdded({
                 <Tag label={linkStep.invited} />
               ) : null}
             </View>
-            <View
-              style={[
-                styles.card,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor:
-                    scheme === "dark" ? colors.hairline : "transparent",
-                },
-              ]}
-            >
-              {step.card ? (
+            <View style={styles.section}>
+              <Panel kind="lead">
+                {step.card ? (
+                  <HumText
+                    type="body-large"
+                    text={type.rowTitle}
+                    color={colors.textPrimary}
+                  >
+                    {step.card}
+                  </HumText>
+                ) : null}
                 <HumText
-                  type="body-large"
-                  color={colors.textPrimary}
-                  style={styles.strong}
+                  type="body"
+                  color={mailOn ? colors.textPrimary : colors.textSecondary}
                 >
-                  {step.card}
+                  {step.emailing ?? step.body}
                 </HumText>
-              ) : null}
-              <HumText
-                type="body"
-                color={mailOn ? colors.textPrimary : colors.textSecondary}
-              >
-                {step.emailing ?? step.body}
-              </HumText>
-              <View
-                style={[
-                  styles.link,
-                  {
-                    backgroundColor:
-                      scheme === "dark" ? colors.canvas : colors.surfaceSubtle,
-                    borderColor: colors.hairline,
-                  },
-                ]}
-              >
                 <HumText type="body" mono selectable color={colors.textPrimary}>
                   {url}
                 </HumText>
-              </View>
-              <HumText type="meta" color={colors.textMuted}>
+              </Panel>
+              <HumText type="body" color={colors.textSecondary}>
                 {step.help}
               </HumText>
             </View>
@@ -197,19 +184,7 @@ export function PersonAdded({
 
 const styles = StyleSheet.create({
   centre: { textAlign: "center" },
-  strong: { fontWeight: "600" },
-  regular: { fontWeight: "400" },
-  body: { gap: spacing["2xl"], padding: spacing.lg },
+  body: { gap: spacing["2xl"], padding: screenMargin },
   hero: { alignItems: "center", gap: spacing.sm, paddingTop: spacing.lg },
-  card: {
-    gap: spacing.md,
-    padding: spacing.lg,
-    borderRadius: radius.sheet,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  link: {
-    padding: spacing.md,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
+  section: { gap: spacing.sm },
 });

@@ -214,14 +214,19 @@ describe("reading list", () => {
     assert.equal(list.count, 2);
     assert.deepEqual(
       list.instructions.map((row) => [row.title, row.detail, row.open.id]),
-      [["Lockout P-101", "PDF · v2 · 1.2 MB", "loto-v2"]],
+      [["Lockout P-101", "PDF · v2 · 1.2\u00a0MB", "loto-v2"]],
     );
     assert.deepEqual(
       list.groups.map((group) => [
         group.source,
         group.rows.map((row) => row.detail),
       ]),
-      [["asset_type", ["Asset type · Centrifugal pump · PDF · v4 · 1.2 MB"]]],
+      [
+        [
+          "asset_type",
+          ["Asset type · Centrifugal pump · PDF · v4 · 1.2\u00a0MB"],
+        ],
+      ],
     );
     assert.equal(findRow(list, "manual")?.open.id, "manual-v4");
   });

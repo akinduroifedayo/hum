@@ -40,7 +40,7 @@ import type { DocumentsApi } from "./api.ts";
 import { UploadDocumentForm } from "./DocumentForms";
 import { DocumentsBar, useDocumentsAccess } from "./DocumentsEntry";
 import { DocumentViewer } from "./DocumentViewer";
-import { documentCopy, fileIcon } from "./model.ts";
+import { documentCopy, fileIcon, sizeOnOneLine } from "./model.ts";
 import {
   localFileFor,
   offlineWorkOrderDocuments,
@@ -864,7 +864,7 @@ function RowScreen({
     online && !!list.powers?.approve && approvesOnScreen(row, file.id);
   return (
     <>
-      <DocumentMeta>{documentFileLine(file)}</DocumentMeta>
+      <DocumentMeta>{sizeOnOneLine(documentFileLine(file))}</DocumentMeta>
       {row.safety || status.length ? (
         <View style={documentStyles.stack}>
           {row.safety ? <Tag label={copy.safety} strong /> : null}

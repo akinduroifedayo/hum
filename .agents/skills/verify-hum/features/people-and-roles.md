@@ -14,7 +14,7 @@ Web: Ada opens `Manage` → `People & roles`. iPhone and Pixel: site sheet → `
 
 Preconditions: Ada online and Dana holding only Technician at D02.
 
-1. Open Dana's roles for Dallas Plant 02. Activate `Change roles at Dallas Plant 02`, keep Technician selected and add Storekeeper. Select `Save roles` on web or `Save` on phone.
+1. Open Dana's roles for Dallas Plant 02. Activate `Change roles at Dallas Plant 02`, keep Technician selected and add Storekeeper. On web the roles open in the page, not in a dialog; click the role's label to tick it. Select `Save roles` on web or `Save` on phone.
 2. Reopen Dana and verify both roles under Dallas Plant 02. Check the same membership with `GET /api/people/:id`, using Dana's ID from the list. Repeat the edit to remove only Storekeeper and confirm Technician remains.
 
 ## Gotchas

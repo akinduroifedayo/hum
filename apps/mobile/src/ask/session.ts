@@ -356,7 +356,22 @@ export function askSession(options: Parameters<typeof askConversation>[0]) {
         end();
       else conversation.minimize();
     },
-    follow: conversation.followCitation,
+    /** Whether a job may still be opened from here: cited, asked again now. */
+    async follow(orderId: string): Promise<boolean> {
+      const isOpen = () => {
+        const state = conversation.read();
+        return state.kind === "ready" && state.view === "open";
+      };
+      return (
+        isOpen() &&
+        (await conversation.confirm(
+          (answer) =>
+            answer.kind === "jobs" &&
+            answer.orders.some((order) => order.id === orderId),
+        )) &&
+        isOpen()
+      );
+    },
     async review(index: number): Promise<AskReview | null> {
       const reviewGeneration = draftIndexGeneration;
       const draft = await conversation.reviewDraft(index);
@@ -366,7 +381,6 @@ export function askSession(options: Parameters<typeof askConversation>[0]) {
         reviewGeneration !== draftIndexGeneration
       )
         return null;
-      conversation.minimize();
       return {
         draft,
         reader: reader.key,

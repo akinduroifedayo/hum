@@ -190,9 +190,14 @@ const base = {
   BusyForm,
   useFormLook: () => fieldLook.formLook(locked),
   RevealField: "reveal",
+  BarInPlaceOfTabs: "bar",
   TextScaleOverride: "scale",
   useContext: (context: string) =>
-    context === "reveal" ? () => {} : context === "scale" ? undefined : {},
+    context === "reveal" || context === "bar"
+      ? () => {}
+      : context === "scale"
+        ? undefined
+        : {},
   BarScope: { Provider: passes },
   Keyboard: {
     dismiss: () => {},
@@ -236,7 +241,6 @@ const base = {
   SheetInsets: passes,
   SheetScrollView: ScrollView,
   SheetFirstField: passes,
-  SheetFieldGroup: host("SheetFieldGroup"),
   useMotion: () => ({ reduced: true }),
   pruneVerifiedFiles: async () => {},
   deleteFile: () => {},

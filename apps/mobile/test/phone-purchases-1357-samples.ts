@@ -260,7 +260,7 @@ const suggestion = {
   moreToRequest: 11,
   jobs: [],
 };
-const preview = () =>
+export const preview = () =>
   ok({
     terms: terms(),
     currency: "USD",
@@ -295,24 +295,30 @@ export const notice = (
   api: Record<string, unknown>,
   target: object | null = null,
   more: Record<string, unknown> = {},
+  extra: object = {},
 ) =>
-  screen("PurchaseOrderNotice.tsx", "PurchaseOrderNotice", {
-    api,
-    target,
-    siteId: site,
-    siteName: "Main Plant",
-    currency: "USD",
-    timeZone: zone,
-    prepare: catalogue(),
-    jobs: [job],
-    canReceive: true,
-    renderReceiptFab: (open: () => void, label: string) =>
-      h("Press", { label, onPress: open }),
-    online: true,
-    onClose: nothing,
-    onOpenJob: nothing,
-    ...more,
-  });
+  screen(
+    "PurchaseOrderNotice.tsx",
+    "PurchaseOrderNotice",
+    {
+      api,
+      target,
+      siteId: site,
+      siteName: "Main Plant",
+      currency: "USD",
+      timeZone: zone,
+      prepare: catalogue(),
+      jobs: [job],
+      canReceive: true,
+      renderReceiptFab: (open: () => void, label: string) =>
+        h("Press", { label, onPress: open }),
+      online: true,
+      onClose: nothing,
+      onOpenJob: nothing,
+      ...more,
+    },
+    extra,
+  );
 export const list = (more: object = {}) => ({
   list: () => ok({ rows, next: null, ...more }),
 });

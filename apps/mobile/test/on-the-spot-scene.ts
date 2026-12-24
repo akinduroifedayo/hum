@@ -330,7 +330,10 @@ export function sheetScene({
       },
     },
     TextScaleCap: { Provider: (p: { children: unknown }) => p.children },
-    useContext: () => barScope,
+    // Any other context (RevealField: this sheet reveals its fields itself)
+    // is render-bar.ts's, with nothing listening.
+    useContext: (context: { current?: unknown }) =>
+      "current" in context ? context.current : barScope,
     // Paint only: drawn absolutely or inside the bar's absolute fade.
     Svg: () => h("View"),
     Defs: () => h("View"),

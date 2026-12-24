@@ -96,6 +96,20 @@ describe("a meter's page on phones (#1354)", () => {
     );
   });
 
+  it("gives a long figure in the history a second line", () => {
+    const drawn = pageOf(hours())();
+    const figure = drawn.parts.find(
+      (p) => p.type === "HumText" && p.props.children === "4,130 hr",
+    );
+    assert.ok(figure);
+    const { lines } = figure.props;
+    assert.equal(
+      typeof lines === "object" && lines ? Object.values(lines)[0] : lines,
+      2,
+      JSON.stringify(lines),
+    );
+  });
+
   it("strikes a void reading out and keeps it quiet", () => {
     const drawn = pageOf(hours())();
     const figure = (value: string) => {
@@ -290,6 +304,30 @@ describe("an asset's meters on phones (#1354)", () => {
     assert.ok(does(draw()).includes("Back to Wash tank"));
   });
 
+  it("shows both of two plans that read the same", () => {
+    const plan = (id: string) => ({
+      id,
+      code: "PM-0001",
+      title: "Oil change",
+      mode: "floating" as const,
+      meter_interval: 500,
+      next_due_reading: 4500,
+      next_due_on: null,
+      state: "on" as const,
+    });
+    const drawn = groupOf({
+      store: { views: [meterOf(history, { plans: [plan("p1"), plan("p2")] })] },
+    })();
+    const lines = drawn.parts.filter(
+      (p) =>
+        p.type === "HumText" && String(p.props.children).includes("Oil change"),
+    );
+    assert.equal(lines.length, 2);
+    assert.equal(lines[0]?.props.children, lines[1]?.props.children);
+    // React would drop one of two lines that have one key.
+    assert.notEqual(lines[0]?.path, lines[1]?.path);
+  });
+
   it("shows and speaks a reading that is not sent yet", () => {
     const waiting = reading("r7", 4950, 15, {
       local: true,
@@ -361,6 +399,17 @@ describe("recording readings on phones (#1354)", () => {
     assert.ok(shows(draw()).includes(wrong), shows(draw()).join(" | "));
   });
 
+  it("keeps the last reading in sight under a wrong number", () => {
+    const draw = recordOf();
+    const last = shows(draw()).find((words) => words.includes("4,223"));
+    assert.ok(last, shows(draw()).join(" | "));
+    type(draw, "Run hours, hr", "4x");
+    leave(draw, "Run hours, hr");
+    const now = shows(draw());
+    assert.ok(now.includes(wrong));
+    assert.equal(now.filter((words) => words.includes("4,223")).length, 1);
+  });
+
   it("warns about an unusual number as soon as the box is left", () => {
     const draw = recordOf();
     type(draw, "Run hours, hr", "9000");
@@ -428,6 +477,58 @@ describe("the words by a meter's chart on phones (#1354)", () => {
         .join(" ");
     assert.match(said(hours()), /Excluded from forecast/);
     assert.doesNotMatch(said(steady()), /Excluded from forecast/);
+  });
+
+  it("keeps a gap between the readings of one day, and an outline open", () => {
+    const drawn = chartOf(
+      meterOf([
+        reading("r1", 4000, 0),
+        reading("r2", 4180, 11),
+        ...[0, 1, 2, 3, 4, 5].map((n) =>
+          reading(`d${n}`, 4300 + n, 12 + n / 24, {
+            status: "flagged",
+            flag: "high_use",
+            flag_rate: 12,
+          }),
+        ),
+      ]),
+    );
+    const outlines = drawn.parts
+      .filter((p) => p.props.stroke === colors.dataLimit)
+      .map(({ props }) => {
+        const { x, width, strokeWidth } = props as Record<string, number>;
+        assert.ok(x !== undefined && width && strokeWidth);
+        assert.ok(width > strokeWidth, `${width} inside ${strokeWidth}`);
+        return [x - strokeWidth / 2, x + width + strokeWidth / 2] as const;
+      });
+    assert.equal(outlines.length, 6);
+    for (const [i, [from]] of outlines.entries())
+      if (i) {
+        const gap = from - (outlines[i - 1]?.[1] ?? 0);
+        assert.ok(gap > 0.4, `${gap} between two columns`);
+      }
+  });
+
+  it("still shows a column for each of forty readings of one day", () => {
+    const columns = chartOf(
+      meterOf([
+        reading("r1", 4000, 0),
+        reading("r2", 4180, 11),
+        ...Array.from({ length: 40 }, (_, n) =>
+          reading(`d${n}`, 4300 + n, 12 + n / 48, {
+            status: "flagged",
+            flag: "high_use",
+            flag_rate: 12,
+          }),
+        ),
+      ]),
+    ).parts.filter((p) => p.props.stroke === colors.dataLimit);
+    assert.equal(columns.length, 40);
+    for (const { props } of columns) {
+      const { width, strokeWidth } = props as Record<string, number>;
+      assert.ok(width && strokeWidth);
+      assert.ok(width + strokeWidth >= 0.99, `${width + strokeWidth} wide`);
+    }
   });
 
   it("makes today's date the strong one of the three", () => {

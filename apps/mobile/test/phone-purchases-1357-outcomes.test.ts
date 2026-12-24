@@ -15,6 +15,7 @@ import {
   notice,
   ordered,
   press,
+  preview,
   ready,
   receiving,
   receivingOrder,
@@ -571,6 +572,164 @@ for (const platform of platforms)
       assert.deepEqual(sent[0], sent[1]);
     });
 
+    it("a delivery someone else moved says so, and keeps what was typed", async () => {
+      const receive = answers({ kind: "refused", error: "version_changed" });
+      const read = answers(
+        { kind: "unreachable" },
+        {
+          kind: "ok",
+          value: {
+            receivingOrder: receivingOrder({
+              receiving: receiving({ due: 2 }),
+            }),
+          },
+        },
+      );
+      const shown = receivingShow(receivingOrder(), {
+        api: { receive: receive.ask, record: read.ask },
+      })(platform);
+      const packs = `${received.packs} = 1`;
+      const lines = await does(
+        shown,
+        type(received.packs, "1"),
+        press(received.review),
+        press(received.record),
+      );
+      assert.equal(receive.calls.length, 1);
+      // The order did not load, so what moved isn't known yet.
+      assert.ok(lines.includes(refused), lines.join(" | "));
+      const after = await does(shown, press(received.refresh));
+      assert.ok(after.includes(received.changed), after.join(" | "));
+      assert.ok(after.includes(packs), after.join(" | "));
+      assert.ok(after.includes(`${received.due}, 2`), after.join(" | "));
+      const typedOn = await does(shown, type(received.packs, "1"));
+      assert.ok(!typedOn.includes(received.changed), typedOn.join(" | "));
+    });
+
+    it("a delivery someone else moved says so once, not again after its review", async () => {
+      const shown = receivingShow(receivingOrder(), {
+        api: {
+          receive: answers({ kind: "refused", error: "version_changed" }).ask,
+          record: answers({
+            kind: "ok",
+            value: { receivingOrder: receivingOrder() },
+          }).ask,
+        },
+      })(platform);
+      const lines = await does(
+        shown,
+        type(received.packs, "1"),
+        press(received.review),
+        press(received.record),
+      );
+      assert.ok(lines.includes(received.changed), lines.join(" | "));
+      const back = await does(
+        shown,
+        press(received.review),
+        press(received.back),
+      );
+      assert.ok(back.includes(`${received.packs} = 1`), back.join(" | "));
+      assert.ok(!back.includes(received.changed), back.join(" | "));
+    });
+
+    for (const [name, open] of [
+      [
+        "a delivery",
+        (ask: unknown) =>
+          receivingShow(receivingOrder(), {
+            api: {
+              receive: ask,
+              record: async () => ({
+                kind: "ok",
+                value: { receivingOrder: receivingOrder() },
+              }),
+            },
+          }),
+      ],
+      [
+        "a split order's delivery",
+        (ask: unknown) => {
+          const order = splitOrder(
+            { status: "dispatched" },
+            {
+              lines: [line({ receiving: receiving({ history: [], due: 12 }) })],
+            },
+          );
+          return splitReceiving({
+            order,
+            api: {
+              receiveAllocated: ask,
+              allocatedOrder: async () => ({ kind: "ok", value: order }),
+            },
+          });
+        },
+      ],
+    ] as const)
+      it(`${name} that is sent again no longer says it was refused`, async () => {
+        const sent = answers({ kind: "refused" });
+        const shown = open((...asked: Call) =>
+          sent.calls.length ? new Promise(() => {}) : sent.ask(...asked),
+        )(platform);
+        const lines = await does(
+          shown,
+          type(received.packs, "1"),
+          press(received.review),
+          press(received.record),
+        );
+        assert.ok(lines.includes(refused), lines.join(" | "));
+        const again = await does(shown, press(received.record));
+        assert.ok(!again.includes(refused), again.join(" | "));
+        assert.ok(!again.includes(received.unconfirmed), again.join(" | "));
+      });
+
+    it("a delivery outlives a new read of its order, unless that is refused", async () => {
+      const order = request({
+        status: "approved",
+        order: {
+          id: "order-1",
+          code: "PO-0007",
+          version: 2,
+          status: "dispatched",
+          terms: terms(),
+        },
+        receivingOrder: receivingOrder(),
+      });
+      const back: ((state: string) => void)[] = [];
+      const record = answers(
+        { kind: "ok", value: order },
+        { kind: "unreachable" },
+        { kind: "refused" },
+      );
+      const shown = notice(
+        { record: record.ask },
+        { kind: "order", id: "order-1" },
+        {},
+        {
+          AppState: {
+            addEventListener: (_: string, listen: (state: string) => void) => {
+              back.push(listen);
+              return { remove: () => {} };
+            },
+          },
+        },
+      )(platform);
+      const packs = `${received.packs} = 1`;
+      const comesBack = () => back.at(-1)?.("active");
+      const lines = await does(
+        shown,
+        press(received.open),
+        type(received.packs, "1"),
+      );
+      assert.ok(lines.includes(packs), lines.join(" | "));
+      const after = await does(shown, comesBack);
+      assert.equal(record.calls.length, 2);
+      assert.ok(after.includes(packs), after.join(" | "));
+      assert.ok(after.includes("[Back to PO-0007]"), after.join(" | "));
+      const gone = await does(shown, comesBack);
+      assert.equal(record.calls.length, 3);
+      assert.ok(!gone.includes(packs), gone.join(" | "));
+    });
+
     it("a split order's delivery can't be left while nobody knows if it was recorded", async () => {
       const shown = splitReceiving({
         api: {
@@ -819,6 +978,83 @@ for (const platform of platforms)
       const missing =
         "Choose a part, where it goes, a vendor and the units first.";
       assert.ok(lines.includes(missing), lines.join(" | "));
+    });
+
+    it("a new request keeps its id and its words across a lost signal", async () => {
+      const submit = answers(
+        { kind: "unreachable" },
+        { kind: "ok", value: request() },
+      );
+      const shown = notice({
+        ...list(),
+        preview,
+        previewDirect: preview,
+        submit: submit.ask,
+        record: () => ok(request()),
+      })(platform);
+      const units = `${w.units} = 12`;
+      const filled = await does(
+        shown,
+        press(w.newRequest),
+        press("Mechanical seal, 45 mm"),
+        press("Main store"),
+        press("Example Seal Supply"),
+        type(w.units, "12"),
+        press(w.submit),
+      );
+      assert.equal(submit.calls.length, 1, filled.join(" | "));
+      const without = await does(shown, () => {
+        shown.show({ online: false });
+      });
+      assert.ok(without.includes(units), without.join(" | "));
+      assert.ok(without.includes(`[${w.submit}] dimmed`), without.join(" | "));
+      assert.ok(without.some((said) => said.includes(w.live)));
+      const back = await does(shown, () => {
+        shown.show({ online: true });
+      });
+      assert.ok(back.includes(units), back.join(" | "));
+      await does(shown, press(w.submit));
+      const [first, second] = submit.calls.map(([, body]) => body);
+      assert.equal(submit.calls.length, 2);
+      assert.deepEqual(second, first);
+    });
+
+    it("a change to an order keeps what was typed across a lost signal", async () => {
+      const shown = notice(
+        {
+          record: () =>
+            ok(ordered({ available_actions: ["edit"] }, { status: "pending" })),
+        },
+        { kind: "order", id: "order-1" },
+      )(platform);
+      const units = `${w.units} = 9`;
+      const lines = await does(shown, press(w.edit), type(w.units, "9"));
+      assert.ok(lines.includes(units), lines.join(" | "));
+      const without = await does(shown, () => {
+        shown.show({ online: false });
+      });
+      assert.ok(without.includes(units), without.join(" | "));
+      assert.ok(without.includes(`[${w.save}] dimmed`), without.join(" | "));
+      const back = await does(shown, () => {
+        shown.show({ online: true });
+      });
+      assert.ok(back.includes(units), back.join(" | "));
+    });
+
+    it("vendors that did not load can be read again, whatever is typed", async () => {
+      const offers = answers({ ok: false });
+      const shown = allocations({
+        catalogue: catalogue({ partVendors: () => ({ offers: offers.ask }) }),
+      })(platform);
+      const failed = "The parts, vendors or prices didn’t load. Try again.";
+      const again = `[${w.refreshRequests}]`;
+      const lines = await does(shown);
+      assert.ok(lines.includes(failed), lines.join(" | "));
+      const typedOn = await does(shown, type(w.units, "3"));
+      assert.ok(typedOn.includes(failed), typedOn.join(" | "));
+      assert.ok(typedOn.includes(again), typedOn.join(" | "));
+      await does(shown, press(w.refreshRequests));
+      assert.equal(offers.calls.length, 2);
     });
 
     it("an order is received only with a signal", async () => {

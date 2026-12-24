@@ -293,7 +293,7 @@ describe("PM page: meter-only", () => {
     const open = row(drawn, "Open work order");
     assert.equal(open?.[1], "WO-1240");
     assert.match(String(open?.[2]), /14,520 hr/);
-    assert.match(String(open?.[2]), /14,470–14,570 hr/);
+    assert.match(String(open?.[2]), /14,470–14,570\u00a0hr/);
     // Read out in the order it is shown: the code, then what is under it.
     const fact = named(drawn, "PmFact").find(
       (r) => r.label === pmCopy.openWorkOrder,
@@ -1023,7 +1023,7 @@ describe("a generated work order's PM group (#519)", () => {
         number: 2,
         version: "Version 2",
         due: "14,520 hr",
-        window: "14,470–14,570 hr",
+        window: "14,470–14,570\u00a0hr",
       },
     );
   });

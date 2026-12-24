@@ -10,7 +10,7 @@ import {
   type SessionView,
   spokenText,
 } from "@hum/session";
-import { assetPicture, spacing } from "@hum/tokens";
+import { spacing } from "@hum/tokens";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
@@ -21,7 +21,7 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import { TypeIconSvg } from "../assets/picture";
+import { AssetPicture } from "../assets/picture";
 import {
   ActivityPanel,
   type AuditAccess,
@@ -40,8 +40,9 @@ import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { largeTextScale, screenMargin } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
-import { HumText, Press, useShell } from "../shell/ui";
+import { HumText, useShell } from "../shell/ui";
 import { Banner, MoreControl, ScreenBar, useArrivalFocus } from "../sites/ui";
+import { Panel, PanelRow } from "../work-orders/blocks";
 import type { TypesSite } from "./AssetTypesScreen";
 import type { AssetTypesApi } from "./api.ts";
 import { CriticalitySheet } from "./CriticalitySheet";
@@ -160,7 +161,7 @@ export function TypeScreen({
   /** Fitting spare parts on this type (#1104), last in Details on phones. */
   spareParts?: SparePartsAccess | null;
 }) {
-  const { colors, platform, fontScale } = useShell();
+  const { colors, platform, fontScale, type: roles } = useShell();
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
@@ -334,7 +335,7 @@ export function TypeScreen({
         onBack={onBack}
         menu={null}
       >
-        <View style={styles.pad}>
+        <View style={ios ? null : styles.pad}>
           {load === "asking" ? (
             <SkeletonRows rows={5} flush />
           ) : (
@@ -465,11 +466,26 @@ export function TypeScreen({
   const activityCount = detail?.activity.length;
 
   const mark = (
-    <TypeIconSvg
-      drawing={type.drawing}
-      size={assetPicture.native.header.icon}
-      color={archived ? colors.textMuted : colors.focus}
+    <AssetPicture
+      assetId={id}
+      name={type.name}
+      mainPhoto={null}
+      type={type}
+      slot="plate"
+      muted={archived}
     />
+  );
+  const name = (
+    <HumText
+      ref={arrival.title}
+      type="title-page"
+      text={roles.recordTitle}
+      color={archived ? colors.textSecondary : colors.textPrimary}
+      accessibilityRole="header"
+      style={styles.shrink}
+    >
+      {type.name}
+    </HumText>
   );
   const nameplate = (
     <View style={[styles.nameplate, ios ? null : styles.androidInset]}>
@@ -487,14 +503,7 @@ export function TypeScreen({
             />
             {archived ? <Tag label={typePage.archivedTag} /> : null}
           </View>
-          <HumText
-            ref={arrival.title}
-            type="title-page"
-            color={archived ? colors.textSecondary : colors.textPrimary}
-            accessibilityRole="header"
-          >
-            {type.name}
-          </HumText>
+          {name}
           <HumText type="body-large" color={colors.textSecondary}>
             {archived
               ? typePage.archivedSubline(total)
@@ -510,15 +519,7 @@ export function TypeScreen({
           {mark}
           <View style={styles.fill}>
             <View style={styles.nameLine}>
-              <HumText
-                ref={arrival.title}
-                type="title-page"
-                color={archived ? colors.textSecondary : colors.textPrimary}
-                accessibilityRole="header"
-                style={[styles.shrink, ios ? null : styles.bold]}
-              >
-                {type.name}
-              </HumText>
+              {name}
               {archived ? <Tag label={typePage.archivedTag} /> : null}
             </View>
             <HumText type="body" color={colors.textSecondary}>
@@ -587,25 +588,20 @@ export function TypeScreen({
       })}
       {type.fields.length === 0 ? <InfoRow label={typePage.noFields} /> : null}
       {ios && editable ? (
-        <Press
+        <PanelRow
           label={typePage.addField}
           onPress={() => setOverlay({ kind: "add-field" })}
-          style={styles.addRow}
         >
-          <Icon
-            name="plus"
-            size={20}
-            strokeWidth={2}
-            color={colors.textPrimary}
-          />
+          <Icon name="plus" size={20} strokeWidth={2} color={colors.link} />
           <HumText
             type="body-large"
-            color={colors.textPrimary}
-            style={styles.bold}
+            text={roles.fact}
+            color={colors.link}
+            style={[styles.fill, styles.bold]}
           >
             {typePage.addField}
           </HumText>
-        </Press>
+        </PanelRow>
       ) : null}
     </Section>
   );
@@ -632,63 +628,50 @@ export function TypeScreen({
       </Section>
     ) : null;
 
-  const critSection = archived ? null : ios ? (
+  const setDefaults = () => setOverlay({ kind: "criticality" });
+  const notScored = (
+    <Note
+      tone="neutral"
+      icon="alert"
+      title={typePage.notScoredTitle}
+      body={typePage.notScoredBody(type.name)}
+      action={
+        ios && editable ? (
+          <TextAction label={typePage.setDefaults} onPress={setDefaults} />
+        ) : undefined
+      }
+    />
+  );
+  const critSection = archived ? null : ios && crit ? (
     <Section
       title={typePage.criticalityGroup}
-      foot={crit ? typePage.criticalityFoot(type.name) : undefined}
+      foot={typePage.criticalityFoot(type.name)}
     >
-      {crit ? (
-        <InfoRow
-          label={typePage.criticalityRow}
-          value={large ? undefined : crit.setter}
-          detail={large ? crit.setter : undefined}
-          trailing={<CritChip level={crit.level} />}
-          onPress={
-            editable ? () => setOverlay({ kind: "criticality" }) : undefined
-          }
-        />
-      ) : (
-        <View style={styles.notePad}>
-          <Note
-            tone="amber"
-            icon="alert"
-            title={typePage.notScoredTitle}
-            body={typePage.notScoredBody(type.name)}
-          />
-          {editable ? (
-            <TextAction
-              label={typePage.setDefaults}
-              onPress={() => setOverlay({ kind: "criticality" })}
-            />
-          ) : null}
-        </View>
-      )}
+      <InfoRow
+        label={typePage.criticalityRow}
+        value={large ? undefined : crit.setter}
+        detail={large ? crit.setter : undefined}
+        trailing={<CritChip level={crit.level} />}
+        onPress={editable ? setDefaults : undefined}
+      />
     </Section>
   ) : (
-    <Section
-      title={typePage.criticalityGroup}
-      action={
-        editable
-          ? {
-              label: typePage.editDefaults,
-              onPress: () => setOverlay({ kind: "criticality" }),
-            }
-          : undefined
-      }
-    >
-      <View style={styles.notePad}>
-        {crit ? (
-          <LevelBanner level={crit.level} title={type.name} body={crit.body} />
-        ) : (
-          <Note
-            tone="amber"
-            icon="alert"
-            title={typePage.notScoredTitle}
-            body={typePage.notScoredBody(type.name)}
-          />
-        )}
-      </View>
-    </Section>
+    <View style={[styles.group, ios ? null : styles.margin]}>
+      <Section
+        flush
+        title={typePage.criticalityGroup}
+        action={
+          !ios && editable
+            ? { label: typePage.editDefaults, onPress: setDefaults }
+            : undefined
+        }
+      />
+      {crit ? (
+        <LevelBanner level={crit.level} title={type.name} body={crit.body} />
+      ) : (
+        notScored
+      )}
+    </View>
   );
 
   const drawingRow = (
@@ -792,6 +775,7 @@ export function TypeScreen({
                   <View style={styles.scoreHead}>
                     <HumText
                       type="body-large"
+                      text={roles.fact}
                       color={colors.textPrimary}
                       style={styles.fill}
                     >
@@ -802,7 +786,12 @@ export function TypeScreen({
                         {criticality.setsLevel}
                       </HumText>
                     ) : null}
-                    <HumText type="body-large" color={colors.textPrimary}>
+                    <HumText
+                      type="body-large"
+                      text={roles.fact}
+                      tabular
+                      color={colors.textPrimary}
+                    >
                       {score} / 5
                     </HumText>
                   </View>
@@ -876,7 +865,7 @@ export function TypeScreen({
         />
       </View>
     ) : !detail ? (
-      <View style={styles.pad}>
+      <View style={ios ? null : styles.pad}>
         {load === "asking" ? (
           <SkeletonRows rows={4} flush />
         ) : (
@@ -886,7 +875,11 @@ export function TypeScreen({
         )}
       </View>
     ) : detail.activity.length === 0 ? (
-      <HumText type="body" color={colors.textSecondary} style={styles.pad}>
+      <HumText
+        type="body"
+        color={colors.textSecondary}
+        style={ios ? null : styles.pad}
+      >
         {typePage.noActivity}
       </HumText>
     ) : (
@@ -906,7 +899,11 @@ export function TypeScreen({
               )}
               style={styles.entry}
             >
-              <HumText type="body-large" color={colors.textPrimary}>
+              <HumText
+                type="body-large"
+                text={roles.fact}
+                color={colors.textPrimary}
+              >
                 {activityTitle(entry)}
               </HumText>
               <HumText type="body" color={colors.textSecondary}>
@@ -965,10 +962,19 @@ export function TypeScreen({
       ) : null}
       {problem ? (
         <View style={ios ? null : styles.notePad}>
-          <Note tone="redline" icon="alert" body={problem.text} />
-          {problem.retry ? (
-            <TextAction label={saveError.tryAgain} onPress={problem.retry} />
-          ) : null}
+          <Note
+            tone="redline"
+            icon="alert"
+            body={problem.text}
+            action={
+              problem.retry ? (
+                <TextAction
+                  label={saveError.tryAgain}
+                  onPress={problem.retry}
+                />
+              ) : undefined
+            }
+          />
         </View>
       ) : null}
     </>
@@ -1085,7 +1091,11 @@ export function TypeScreen({
         />
       ) : null}
       {busy && !bringBack ? (
-        <HumText type="meta" color={colors.textMuted} style={styles.pad}>
+        <HumText
+          type="meta"
+          color={colors.textSecondary}
+          style={ios ? null : styles.pad}
+        >
           {typePage.moving}
         </HumText>
       ) : null}
@@ -1238,7 +1248,9 @@ function Frame({
             onScroll={onScroll}
             scrollEventThrottle={100}
             contentContainerStyle={[
-              ios ? styles.iosBody : styles.androidBody,
+              ios ? styles.iosBody : null,
+              // A page that starts with a heading keeps it off the back control.
+              title === null ? null : styles.belowBar,
               {
                 paddingBottom:
                   clearance ?? bottomInset + spacing["3xl"] + bottomPad,
@@ -1264,37 +1276,31 @@ export function LevelBanner({
   body: string;
   title?: string;
 }) {
-  const { colors, scheme } = useShell();
-  const dark = scheme === "dark";
+  const { colors, type } = useShell();
   return (
-    <View
-      accessible
-      style={[
-        styles.level,
-        {
-          backgroundColor: dark ? colors.surfaceElevated : colors.surface,
-          borderColor: colors.hairlineStrong,
-        },
-      ]}
-    >
-      <View style={[styles.levelTile, { backgroundColor: colors.textPrimary }]}>
-        <HumText type="title-page" color={colors.canvas} maxScale={1.5}>
-          {level}
-        </HumText>
-      </View>
-      <View style={styles.fill}>
-        <HumText
-          type="body-large"
-          color={colors.textPrimary}
-          style={styles.bold}
+    <Panel kind="lead">
+      <View accessible style={styles.level}>
+        <View
+          style={[styles.levelTile, { backgroundColor: colors.textPrimary }]}
         >
-          {title ?? criticality.levelTitle(level)}
-        </HumText>
-        <HumText type="body" color={colors.textSecondary}>
-          {body}
-        </HumText>
+          <HumText type="title-page" color={colors.canvas} maxScale={1.5}>
+            {level}
+          </HumText>
+        </View>
+        <View style={styles.fill}>
+          <HumText
+            type="body-large"
+            text={type.rowTitle}
+            color={colors.textPrimary}
+          >
+            {title ?? criticality.levelTitle(level)}
+          </HumText>
+          <HumText type="body" color={colors.textSecondary}>
+            {body}
+          </HumText>
+        </View>
       </View>
-    </View>
+    </Panel>
   );
 }
 
@@ -1302,9 +1308,10 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   shrink: { flexShrink: 1 },
   bold: { fontWeight: "600" },
-  inline: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  inline: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   iosBody: { paddingHorizontal: spacing.lg, gap: spacing.lg },
-  androidBody: { gap: 0 },
+  belowBar: { paddingTop: spacing.sm },
+  group: { gap: spacing.sm },
   scoreRow: {
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.lg,
@@ -1335,13 +1342,6 @@ const styles = StyleSheet.create({
   },
   androidTabs: { marginTop: spacing.sm, paddingHorizontal: screenMargin },
   readOnly: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  addRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    minHeight: 52,
-    paddingHorizontal: spacing.lg,
-  },
   entry: {
     gap: 2,
     paddingHorizontal: spacing.lg,
@@ -1351,9 +1351,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.md,
-    padding: spacing.lg,
-    borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
   },
   levelTile: {
     width: 48,

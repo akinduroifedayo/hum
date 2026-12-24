@@ -141,7 +141,15 @@ export function phone(look: Look = {}, over: Partial<Page> = {}) {
   const passes = ({ children }: { children?: unknown }) => children ?? null;
   function DetentSheet(props: Record<string, unknown>) {
     const ref = props.ref as { current: unknown } | undefined;
-    if (ref) ref.current = { dismiss: props.onClose };
+    if (ref)
+      ref.current = {
+        dismiss(next?: () => void) {
+          (props.onClose as () => void)();
+          if (!next) return;
+          did.push("the sheet has gone");
+          next();
+        },
+      };
     return h("View", {
       testID: props.full ? "sheet, full" : "sheet",
       style: { backgroundColor: props.background },

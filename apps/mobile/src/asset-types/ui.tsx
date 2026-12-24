@@ -39,6 +39,7 @@ import { Note, SearchField, TextButton, useFormLook } from "../auth/ui";
 import { choiceLook, segmentedLook, segmentsStack } from "../primitives.ts";
 import { ActionButton } from "../shell/action-button";
 import { useBack } from "../shell/back-handler.ts";
+import { SheetScrollView } from "../shell/DetentSheet";
 import { filterOptions } from "../shell/filter-options.ts";
 import {
   AndroidModalFrame,
@@ -56,6 +57,7 @@ import {
   touchTarget,
   wholeWordScale,
 } from "../shell/layout.ts";
+import { useKeyboardShown } from "../shell/pinned-bar";
 import { ChosenMark } from "../shell/SiteSheet";
 import { HumText, Press, useSegmentStack, useShell } from "../shell/ui";
 import { useDisclosure } from "../shell/useDisclosure";
@@ -398,10 +400,13 @@ export function InfoRow({
   actions,
   labelLines,
   plain = false,
+  mono = false,
 }: {
   label: string;
   detail?: string;
   value?: string;
+  /** The value is a code or an ID, like a serial number. */
+  mono?: boolean;
   trailing?: ReactNode;
   /** Android: a ⋮ button at the end opening the row's actions. */
   menu?: { label: string; onPress: () => void };
@@ -450,6 +455,7 @@ export function InfoRow({
           <HumText
             type="body-large"
             text={fact}
+            mono={mono}
             tabular
             color={colors.textSecondary}
           >
@@ -461,6 +467,7 @@ export function InfoRow({
         <HumText
           type="body-large"
           text={fact}
+          mono={mono}
           tabular
           color={colors.textSecondary}
         >
@@ -1282,12 +1289,16 @@ export function FormSheet({
   const { colors, platform, scheme, reduceMotion, fontScale } = useShell();
   const topInset = useTopInset();
   const bottomInset = useBottomInset();
+  const keyboard = useKeyboardShown();
   const ios = platform === "ios";
   // Beside a long confirm, a large title has no room for a whole word.
   const confirmBelow = fontScale >= largeTextScale;
   const androidBottom = !ios && bottom;
+  // The keyboard covers what the body and its bar keep clear of.
   const bodyInset =
-    androidBottom || (!ios && androidSystemInsets) ? 0 : bottomInset;
+    keyboard || androidBottom || (!ios && androidSystemInsets)
+      ? 0
+      : bottomInset;
   const text = confirmLook === "text";
   const confirmInk = text ? colors.textPrimary : colors.ctaPrimaryFg;
   useBack(onClose);
@@ -1298,14 +1309,13 @@ export function FormSheet({
       style={androidBottom ? styles.bottomFormBody : styles.fill}
     >
       {scrollBody ? (
-        <ScrollView
+        <SheetScrollView
           ref={scroll}
           style={androidBottom ? styles.bottomFormScroll : undefined}
           keyboardShouldPersistTaps="handled"
           contentOffset={
             initialScrollY ? { x: 0, y: initialScrollY } : undefined
           }
-          scrollEventThrottle={scrollY ? 16 : undefined}
           onScroll={
             scrollY
               ? (event) => {
@@ -1321,7 +1331,7 @@ export function FormSheet({
           ]}
         >
           {children}
-        </ScrollView>
+        </SheetScrollView>
       ) : (
         children
       )}

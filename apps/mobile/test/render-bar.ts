@@ -300,6 +300,10 @@ function compiler(
     showFullLabel: undefined,
     spokenText: (s: unknown) => s,
     findNodeHandle: (host: unknown) => host ?? null,
+    // A field tells its page when it is in use: here no page listens.
+    RevealField: { current: () => {} },
+    BarInPlaceOfTabs: { current: () => {} },
+    useContext: (context: { current: unknown }) => context.current,
     AccessibilityInfo: {
       setAccessibilityFocus: (node: unknown) => world.focus?.push(node),
     },
@@ -403,6 +407,14 @@ function compiler(
             );
           return compiled.get(held);
         }
+        // The keyboard is down, and a sheet's body scrolls as any other, in a
+        // scene that draws neither file and says nothing else. What covers a
+        // sheet draws what it holds.
+        if (k === "useKeyboardShown") return () => false;
+        if (k === "OverSheet")
+          return ({ children }: { children: unknown }) => children;
+        if (k === "SheetScrollView" && "ScrollView" in target)
+          return target.ScrollView;
         assert.fail(`render-bar: ${file} uses ${k}, which has no stand-in`);
       },
     });
@@ -450,6 +462,13 @@ const words = (children: unknown): string =>
 
 const typeName = (type: unknown) =>
   typeof type === "function" ? type.name : String(type);
+
+/** Fabric's measure: a host's place in its parent, its size and its place. */
+const measureOf =
+  (node: Node) => (done: (...of: [number, number, number, number]) => void) => {
+    const box = node.getComputedLayout();
+    done(box.left, box.top, box.width, box.height);
+  };
 
 /**
  * Fabric's measureLayout: a host's frame from an ancestor host's top left.
@@ -572,13 +591,16 @@ function draw(
   // A host element's ref: the drawn element stands in for its native view,
   // and carries its Yoga node, unlisted, so a stand-in can measure it. Its
   // measureLayout answers its frame from another host's, as Fabric's does.
+  // The same view stays the same host from one draw to the next.
   const ref = props.ref as { current: unknown } | undefined;
   if (typeof type !== "function" && ref && typeof ref === "object") {
+    const was = ref.current as { host?: string } | null;
     ref.current = Object.defineProperties(
-      { host: path },
+      was?.host === path ? was : { host: path },
       {
-        node: { value: node },
-        measureLayout: { value: measureLayoutOf(node) },
+        node: { value: node, configurable: true },
+        measure: { value: measureOf(node), configurable: true },
+        measureLayout: { value: measureLayoutOf(node), configurable: true },
       },
     );
     drawing?.refs.add(ref);
@@ -643,7 +665,12 @@ export function mount(
             width: l.width,
             height: l.height,
           };
-          const said = JSON.stringify(layout);
+          // To a hundredth of a point: a scene draws a scroll as a new top of
+          // the content, and Yoga's rounding then differs in the last digits.
+          // On a phone a scroll lays nothing out.
+          const said = JSON.stringify(layout, (_, v) =>
+            typeof v === "number" ? Math.round(v * 100) / 100 : v,
+          );
           if (sent.get(part.path) === said) continue;
           sent.set(part.path, said);
           onLayout({ nativeEvent: { layout } });

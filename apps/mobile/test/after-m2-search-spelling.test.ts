@@ -13,12 +13,7 @@ import ts from "typescript";
 const src = new URL("../src/", import.meta.url);
 
 /** Each search field: its file and the words that name it, as written. */
-const SEARCH = [
-  ["asset-types/AssetTypesScreen.tsx", "typesScreen.find"],
-  ["labels/ScanScreen.tsx", "words.code"],
-  ["people/PeopleScreen.tsx", "label"],
-  ["work-orders/WorkOrderList.tsx", 't("mobile.workQueue.find")'],
-];
+const SEARCH = [["labels/ScanScreen.tsx", "words.code"]];
 
 /** Every text field's props, by name, as written in its JSX. */
 function fields(file: string) {
@@ -97,6 +92,8 @@ describe("spelling in search fields (A4)", () => {
   for (const [file, label] of [
     ["audit/AuditTrailScreen.tsx", "words.search"],
     ["labels/PrintScreen.tsx", "words.findLabel"],
+    ["people/PeopleScreen.tsx", "label"],
+    ["work-orders/WorkOrderList.tsx", 't("mobile.workQueue.find")'],
   ] as [string, string][])
     it(`is off through the shared search field: ${file}`, () => {
       const [find] = fields(file).filter((f) => named(f) === label);
@@ -129,11 +126,15 @@ describe("spelling in search fields (A4)", () => {
     );
   });
 
-  it("is off in the search for where an asset moves to", () => {
-    for (const file of ["assets/AndroidMovePicker.tsx", "assets/Lifecycle.tsx"])
+  it("is off where a screen uses the shared search field", () => {
+    for (const [file, label] of [
+      ["assets/AndroidMovePicker.tsx", "words.findPlace"],
+      ["assets/Lifecycle.tsx", "words.findPlace"],
+      ["asset-types/AssetTypesScreen.tsx", "typesScreen.find"],
+    ] as const)
       assert.deepEqual(
         fields(file)
-          .filter((f) => named(f) === "words.findPlace")
+          .filter((f) => named(f) === label)
           .map((f) => [f.tag, f.spellCheck, f.autoCorrect]),
         [["SearchField", undefined, undefined]],
         file,

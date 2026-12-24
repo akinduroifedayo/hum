@@ -32,6 +32,7 @@ import type { AskParts } from "../ask/AskHum";
 import { Tag } from "../asset-types/ui";
 import { PrimaryButton } from "../auth/ui";
 import { useBack } from "../shell/back-handler.ts";
+import { SheetScrollView } from "../shell/DetentSheet";
 import { Icon } from "../shell/icons";
 import { KeyboardRoom } from "../shell/keyboard-room";
 import { largeTextScale } from "../shell/layout.ts";
@@ -220,9 +221,10 @@ export function PlannerWeekScreen({
   const [placeReasonError, setPlaceReasonError] = useState<string | null>(null);
   const placeBody = useRef<ScrollViewInstance>(null);
   // The reason is the sheet's last field: what is wrong with it comes in view.
+  const showPlaceReason = () =>
+    placeBody.current?.scrollToEnd({ animated: !reduceMotion });
   useEffect(() => {
-    if (placeReasonError)
-      placeBody.current?.scrollToEnd({ animated: !reduceMotion });
+    if (placeReasonError) showPlaceReason();
   }, [placeReasonError, reduceMotion]);
   const [placeBusy, setPlaceBusy] = useState(false);
   const [footHeight, setFootHeight] = useState(0);
@@ -517,6 +519,8 @@ export function PlannerWeekScreen({
       const problem = moveReasonMessage(placeReason);
       if (problem) {
         setPlaceReasonError(problem);
+        // Said already, and maybe scrolled away from since.
+        if (problem === placeReasonError) showPlaceReason();
         return;
       }
     }
@@ -1194,8 +1198,9 @@ export function PlannerWeekScreen({
               }
             >
               {(clearance) => (
-                <ScrollView
+                <SheetScrollView
                   ref={placeBody}
+                  obscured={clearance}
                   style={styles.fill}
                   keyboardShouldPersistTaps="handled"
                   contentContainerStyle={[
@@ -1320,7 +1325,7 @@ export function PlannerWeekScreen({
                       message={placeReasonError}
                     />
                   ) : null}
-                </ScrollView>
+                </SheetScrollView>
               )}
             </PinnedBarScope>
           </KeyboardRoom>

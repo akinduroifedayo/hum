@@ -266,12 +266,14 @@ describe("a chart's conversation while its report stands", () => {
     assert.match(shown(), /WO-1/);
   });
 
-  it("minimizes for a cited job and comes back to its answer", async () => {
+  it("is put away for a cited job and comes back to its answer", async () => {
     const { talk, read, shown, place, asked } = setup();
     await asked(fromReport(FIRST));
     assert.equal(await talk.cites(JOB), true);
     assert.equal(await talk.follow(JOB), true);
+    talk.leave();
     assert.equal(place(), "strip");
+    await settled();
     assert.match(
       askRestoreText(read()),
       /Sample weekly report · First chart · Line 3/,
