@@ -304,7 +304,7 @@ export function TextAction({
     <TextButton
       align="row"
       label={label}
-      accessibilityLabel={spoken}
+      accessibilityLabel={spokenText(spoken ?? label)}
       icon={icon}
       onPress={onPress}
     />
