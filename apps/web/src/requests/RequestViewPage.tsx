@@ -21,7 +21,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { Badge } from "@/badge.tsx";
 import {
   type CrumbFirst,
   type RequestArrival,
@@ -192,9 +191,6 @@ export function RequestRefused({
           {words.back}
         </button>
         <section className="req-guard" aria-labelledby="rv-refused-title">
-          <span className="req-guard-tile" aria-hidden="true">
-            <Icon id="ban" size={24} />
-          </span>
           <h1 id="rv-refused-title" className="req-guard-title">
             {requestsCopy.noAccessTitle}
           </h1>
@@ -1123,9 +1119,7 @@ function RequestSheet({
                 {t("web.requests.TriagePage.RequestAssetMeta", { level })}
               </span>
             ) : (
-              <Badge color="amber">
-                {t("web.requests.TriagePage.RequestAssetMeta.2")}
-              </Badge>
+              <span>{t("web.requests.TriagePage.RequestAssetMeta.2")}</span>
             )}
             {asset.downtime?.restarted_at === null ? <StoppedSignal /> : null}
           </p>

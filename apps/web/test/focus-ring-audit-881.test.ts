@@ -48,7 +48,8 @@ const AUDITED: Record<string, number> = {
   // .req-photo-remove: the ring moves to ::before.
   "requests.css": 1,
   // Switcher search field: a 2px ring on its own edge so it never clips.
-  "sites.css": 1,
+  // .sites-row-button: the whole row rings, as in locations.css.
+  "sites.css": 2,
   // Each has ui-focus:ui-focus-ring beside it.
   "ui/button.tsx": 1,
   "ui/chip.tsx": 1,

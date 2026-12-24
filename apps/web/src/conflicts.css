@@ -74,26 +74,29 @@
   cursor: pointer;
 }
 .inbox-chip.is-on {
-  background: var(--text-primary);
-  box-shadow: none;
-  color: var(--bg-sheet);
+  background: var(--signal-focus-bg);
+  color: var(--text-primary);
+  font-weight: 600;
 }
 @media (hover: hover) and (pointer: fine) {
   .inbox-chip:hover:not(.is-on) {
     background: var(--bg-tray);
   }
 }
+/* A count, a time or a reading is Geist with level digits. Codes stay mono. */
 .inbox-count,
-.inbox-code,
+.inbox-time,
 .inbox-position,
-.inbox-tag,
-.inbox-mono {
-  font-family: var(--font-mono);
+.inbox-tag {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.agent-mark-time {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .inbox-count,
-.inbox-code {
+.inbox-time {
   font-size: 11px;
   color: var(--text-muted);
 }
@@ -108,23 +111,27 @@
 }
 .inbox-rows {
   margin: 0;
-  padding: 0 var(--space-sm);
+  padding: 0;
   list-style: none;
 }
 .inbox-row {
-  display: flex;
+  display: grid;
   flex-direction: column;
-  gap: var(--space-unit);
+  gap: 0 var(--space-sm);
   width: 100%;
   box-sizing: border-box;
-  padding: 10px var(--space-md);
+  padding: var(--space-sm) 14px;
   border: 0;
-  border-radius: var(--radius-lg);
+  border-radius: 0;
   background: transparent;
   color: var(--text-primary);
   font: inherit;
   text-align: start;
   cursor: pointer;
+  align-content: center;
+  align-items: center;
+  grid-template-columns: 32px auto minmax(0, 1fr) auto;
+  min-height: 56px;
 }
 .inbox-row:active {
   background: var(--bg-tray);
@@ -154,11 +161,14 @@
   white-space: nowrap;
 }
 .inbox-row.is-skeleton {
-  height: 72px;
-  margin: var(--space-sm);
+  height: 56px;
+  margin: 0;
   background: var(--bg-skeleton);
   opacity: 0;
   animation: inbox-skeleton-in 0ms linear 300ms forwards;
+  background-clip: padding-box;
+  border: solid transparent;
+  border-width: var(--space-sm) 14px;
 }
 @keyframes inbox-skeleton-in {
   to {
@@ -182,27 +192,20 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.inbox-dot {
-  flex-shrink: 0;
-  width: 7px;
-  height: 7px;
-  margin-inline-start: auto;
-  border-radius: 50%;
-  background: var(--signal-redline);
-}
-.inbox-dot.is-neutral {
-  background: var(--text-muted);
-}
 .inbox-settled {
   display: flex;
   align-items: center;
   gap: var(--space-sm);
-  margin: var(--space-sm);
-  padding: var(--space-sm) var(--space-md);
-  border-radius: var(--radius-md);
+  margin: 0;
+  padding: var(--space-sm) 14px;
+  border-radius: 0;
   background: var(--bg-sheet);
-  font-size: 12px;
+  font-size: var(--type-meta-size);
   animation: inbox-collapse var(--duration-fade) var(--ease-out) both;
+  border-bottom: 1px solid var(--border-hairline);
+  box-sizing: border-box;
+  line-height: 18px;
+  min-height: 56px;
 }
 .inbox-settled span {
   flex: 1;
@@ -240,11 +243,13 @@
 }
 .inbox-work {
   padding: var(--space-xl) var(--space-2xl);
+  container: inbox-work / inline-size;
+  padding-block: var(--space-lg);
 }
 /* All done (#822): 18px under what is above, where the padding leaves 20px
    (16px on a pushed detail). */
 .inbox-work > .state-quiet {
-  margin-top: calc(18px - var(--space-xl));
+  margin-top: calc(18px - var(--space-lg));
 }
 .inbox-sheet.is-detail .inbox-work > .state-quiet {
   margin-top: calc(18px - var(--space-lg));
@@ -302,7 +307,6 @@
   top: 0;
   z-index: 1;
   padding: var(--space-sm) var(--space-2xl) 0;
-  background: var(--bg-sheet);
 }
 .inbox-sheet.is-detail .inbox-work {
   padding-top: var(--space-lg);
@@ -347,7 +351,7 @@
   box-sizing: border-box;
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-lg);
-  background: var(--bg-elevated);
+  background: var(--bg-sheet);
   color: var(--text-secondary);
 }
 .inbox-record-name {
@@ -429,8 +433,8 @@ h2.inbox-sheet-title {
 }
 .inbox-value mark {
   color: inherit;
-  background: var(--signal-focus-bg);
-  text-decoration: underline;
+  background: none;
+  text-decoration: underline 2px;
   text-underline-offset: 0.16em;
 }
 @supports (grid-template-rows: subgrid) {
@@ -481,17 +485,12 @@ h2.inbox-sheet-title {
 }
 .inbox-value {
   margin: 0;
-  font-size: 17px;
-  font-weight: 600;
-  line-height: 1.3;
-  overflow-wrap: anywhere;
-  white-space: pre-line;
-}
-.inbox-value.is-mono {
-  font-family: var(--font-mono);
   font-size: 22px;
   font-variant-numeric: tabular-nums;
-  word-spacing: -0.22em;
+  font-weight: 600;
+  line-height: 28px;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 .inbox-value.is-struck {
   text-decoration: line-through;
@@ -640,14 +639,6 @@ kbd {
   padding: var(--space-sm) 0;
   border-bottom: 1px solid var(--border-hairline);
 }
-.inbox-history-dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  margin-top: 5px;
-  border-radius: 50%;
-  background: var(--border-strong);
-}
 .inbox-history-body {
   display: grid;
   flex: 1;
@@ -686,13 +677,12 @@ kbd {
 .inbox-history-time {
   flex: none;
   color: var(--text-muted);
-  font-family: var(--font-mono);
   font-size: 11px;
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.inbox-mono {
-  font-size: 12px;
+.inbox-history-value {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
   white-space: pre-line;
 }
 .inbox-toast-region .shell-toast {
@@ -797,8 +787,6 @@ kbd {
   display: grid;
   gap: var(--space-md);
   padding: var(--space-lg);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
 }
 .review-wasnow-field {
   display: grid;
@@ -839,9 +827,13 @@ kbd {
   inline-size: max-content;
   max-inline-size: 100%;
 }
-.review-value-mono,
-.review-reason-count {
+.review-value-mono {
   font-family: var(--font-mono);
+}
+.inbox-history-time,
+.review-reason-count,
+.review-wasnow-row {
+  font-variant-numeric: tabular-nums;
 }
 .review-decisions {
   display: grid;
@@ -978,6 +970,194 @@ kbd {
   outline-offset: 2px;
 }
 
+@media (width >= 1280px) {
+  /* The queue's width, by the window. An open dock leaves the item less room. */
+  .shell:has(.inbox-sheet) {
+    --tray-width: 340px;
+  }
+}
+@media (1280px <= width < 1440px) {
+  .shell:has(.inbox-sheet):has(.dock-toggle[aria-expanded="true"]) {
+    --tray-width: min(
+      300px,
+      calc(
+        100vw -
+        var(--dock-width) -
+        var(--rail-width) -
+        var(--work-sheet-min)
+      )
+    );
+  }
+}
+@media (width >= 1440px) {
+  .shell:has(.inbox-sheet) {
+    --tray-width: 376px;
+  }
+}
+/* Ground, with the queue and the history column in white */
+.inbox-sheet,
+.inbox-pushed-head {
+  background: var(--bg-ground);
+}
+.inbox-tray-plane,
+.inbox-sheet.is-list,
+.shell-rail.inbox-rail {
+  background: var(--bg-sheet);
+}
+@media (width < 768px) {
+  .inbox-work,
+  .inbox-pushed-head,
+  .inbox-offline {
+    padding-inline: var(--space-lg);
+  }
+}
+.inbox-rows-wrap .inbox-group {
+  align-items: center;
+  border-bottom: 1px solid var(--border-hairline);
+  box-sizing: border-box;
+  color: var(--text-secondary);
+  display: flex;
+  font: 600 13px / 18px var(--font-sans);
+  gap: var(--space-unit);
+  margin: 0;
+  min-height: 30px;
+  padding: 0 14px;
+}
+.inbox-rows > li {
+  border-bottom: 1px solid var(--border-hairline);
+}
+/* Icon, code, name and age share the row's grid, whatever wraps them. */
+.inbox-row :is(.inbox-row-line, .inbox-row-text) {
+  display: contents;
+}
+.inbox-row-line > .shell-icon {
+  background: var(--bg-ground);
+  border-radius: var(--radius-md);
+  box-sizing: border-box;
+  color: var(--text-secondary);
+  grid-column: 1;
+  grid-row: 1 / 3;
+  height: 32px;
+  padding: var(--space-sm);
+  width: 32px;
+}
+.inbox-row-line > :is(.hum-tag-id, .inbox-no-code, .ap-new) {
+  grid-column: 2;
+  grid-row: 1;
+}
+.inbox-row-line > .ap-age {
+  grid-column: 4;
+  grid-row: 1;
+}
+.inbox-row .inbox-name {
+  font-size: 14px;
+  font-weight: 500;
+  grid-column: 3;
+  grid-row: 1;
+  line-height: 20px;
+}
+.inbox-row.is-selected .inbox-name {
+  font-weight: 600;
+}
+.inbox-row-line:not(:has(.hum-tag-id, .inbox-no-code, .ap-new))
+  + .inbox-row-text
+  .inbox-name {
+  grid-column: 2 / 4;
+}
+.inbox-row-second {
+  color: var(--text-secondary);
+  font-size: var(--type-meta-size);
+  grid-column: 2 / -1;
+  grid-row: 2;
+  line-height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inbox-row-second > :not([data-badge]) {
+  color: inherit;
+  display: inline;
+  font-size: inherit;
+}
+.inbox-row-second > * + *::before {
+  color: var(--text-secondary);
+  content: "·";
+  font-weight: 400;
+  margin-inline: var(--space-unit);
+}
+.inbox-rows .inbox-row-second [data-badge] {
+  font-size: inherit;
+  margin: 0;
+  vertical-align: top;
+}
+.inbox-row-second .ap-who .shell-icon {
+  display: inline-block;
+  margin-inline-end: var(--space-unit);
+  vertical-align: -2px;
+}
+/* Two values: equal cards, stacked until each has 280px */
+.inbox-work .inbox-cards {
+  grid-auto-rows: 1fr;
+  grid-template-columns: minmax(0, 1fr);
+}
+.inbox-card:not(.is-skeleton) {
+  box-shadow: inset 0 0 0 1px var(--border-hairline);
+}
+/* The source takes the slack, so the line and the button stay level. */
+.inbox-sheet .inbox-work .inbox-comparison .inbox-card {
+  align-content: stretch;
+  grid-row: auto;
+  grid-template-rows: auto auto 1fr auto auto;
+}
+@container inbox-work (width >= 576px) {
+  .inbox-work .inbox-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  @supports (grid-template-rows: subgrid) {
+    .inbox-work .inbox-comparison {
+      grid-auto-rows: auto;
+    }
+    .inbox-sheet .inbox-work .inbox-comparison .inbox-card {
+      grid-row: span 4;
+      grid-template-rows: subgrid;
+    }
+    .inbox-sheet .inbox-work .inbox-comparison .inbox-card:has(.inbox-keep) {
+      grid-row: span 5;
+    }
+  }
+}
+.inbox-card .inbox-tag {
+  box-shadow: none;
+  color: var(--text-secondary);
+  font-size: var(--type-meta-size);
+  font-weight: 400;
+  padding: 0;
+}
+.inbox-sheet-body :is(.inbox-meta, .inbox-was, .inbox-problem, .inbox-footer) {
+  font-size: var(--type-meta-size);
+  line-height: 18px;
+}
+/* The lock stays beside its sentence, which wraps under itself. */
+.inbox-sheet-body .inbox-footer:not(:has(button)) {
+  flex-wrap: nowrap;
+}
+.inbox-sheet-body .inbox-meta {
+  color: var(--text-secondary);
+}
+/* What was entered, what it was and is now, and an agent's proposal */
+.inbox-entered,
+.review-wasnow {
+  background: var(--bg-sheet);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet);
+}
+.inbox-entered {
+  padding: var(--space-lg);
+}
+.inbox-entered .inbox-kv > div:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
 .inbox-row:focus-visible {
   outline: var(--focus-width) solid var(--focus-ring);
   outline-offset: calc(-1 * var(--focus-width));
