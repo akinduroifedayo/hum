@@ -2,11 +2,13 @@ import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
 import { humTheme } from "@hum/tokens";
 import * as fieldLook from "../src/auth/look.ts";
+import { choiceLook } from "../src/primitives.ts";
 import { tabLabels } from "../src/shell/copy.ts";
 import * as states from "../src/shell/states-model.ts";
 import { noConnection } from "../src/sites/copy.ts";
 import * as draftWeek from "../src/work-orders/draft-week.ts";
 import { codeOf, unbroken } from "../src/work-orders/model.ts";
+import * as weekHours from "../src/work-orders/week-hours.ts";
 import * as weekLock from "../src/work-orders/week-lock.ts";
 import * as weekPm from "../src/work-orders/week-pm-phone.ts";
 import { type Look, stage } from "./draw-part.ts";
@@ -16,6 +18,8 @@ import { type Drawn, h } from "./render-bar.ts";
 // source, with the shared parts drawn too. `today` is Wed 16 Dec 2026.
 
 const more = [
+  "work-orders/blocks.tsx",
+  "work-orders/step-blocks.tsx",
   "work-orders/WeekParts.tsx",
   "work-orders/WeekAgendaRows.tsx",
   "work-orders/WeekPmParts.tsx",
@@ -59,6 +63,7 @@ function ScrollView({
   if (ref)
     (ref as { current: unknown }).current = {
       scrollTo: (to: { x?: number; y?: number }) => scrolls.push(to),
+      scrollToEnd: () => scrolls.push({ y: Number.POSITIVE_INFINITY }),
     };
   return h("View", { ...props, children: h("View", { style, children }) });
 }
@@ -91,6 +96,8 @@ const base = {
   ...draftWeek,
   ...weekLock,
   ...weekPm,
+  ...weekHours,
+  choiceLook,
   t,
   tabLabels,
   codeOf,

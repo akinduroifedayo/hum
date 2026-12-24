@@ -112,6 +112,21 @@ const screens: {
     ground: () => ["canvas"],
   },
   {
+    // Its bars hold the place of the baselines, on their panel (#1359).
+    file: "work-orders/ScheduleChangesScreen.tsx",
+    name: "Schedule changes",
+    groundAt: "work-orders/blocks.tsx",
+    proof:
+      /fill = "surface",[\s\S]*backgroundColor: fill === "focus" \? colors\.focusBg : colors\.surface/,
+    chain: [
+      [
+        "work-orders/ScheduleChangesScreen.tsx",
+        /<Panel kind="lead">\s*<SkeletonBars\b/,
+      ],
+    ],
+    ground: () => ["surface"],
+  },
+  {
     file: "documents/DocumentsEntry.tsx",
     name: "Documents",
     proof: /backgroundColor: colors\.canvas/,

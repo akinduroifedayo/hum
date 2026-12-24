@@ -51,6 +51,8 @@ describe("a running timer shows the timer icon (#645)", () => {
   });
 });
 
+// Over its hours warns and never blocks, so its words are amber with the
+// icon, as on web (#1359, DESIGN.md › Planner’s week); red is for refusals.
 describe("planner overload uses the warning icon (#646)", () => {
   const planner = read("../src/work-orders/PlannerWeekScreen.tsx");
 
@@ -61,7 +63,7 @@ describe("planner overload uses the warning icon (#646)", () => {
   it("leads the over-capacity line with the Hum warning icon", () => {
     assert.match(
       planner,
-      /<Icon\s+name="warning"\s+size=\{iconSize\.compact\}\s+color=\{colors\.redlineText\}\s*\/>\s*<HumText type="meta" mono color=\{colors\.redlineText\}>\s*\{overCapacityText\(agenda\.day\.excessHours\)\}/,
+      /<StatusLine\s+icon="warning"\s+label=\{overText\(agenda\.day\.excessHours\)\}\s+color=\{colors\.amberText\}/,
     );
   });
 });
