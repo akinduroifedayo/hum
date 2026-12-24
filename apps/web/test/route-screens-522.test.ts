@@ -327,6 +327,31 @@ describe("routes in the PM list (#522)", () => {
     assert.doesNotMatch(shown, /No routes yet|0 routes/);
   });
 
+  it("says why Routes alone is empty while the routes are missing", () => {
+    const missing = { pms: [lubricate], routes: null, kind: "route" as const };
+    const failed = list({ ...missing, routesFailed: "server_error" });
+    assert.match(failed, /Couldn.t load routes Try again Clear filters/);
+    const offline = list({ ...missing, online: false });
+    assert.match(offline, /Routes aren.t saved on this device/);
+    assert.match(offline, /Clear filters/);
+    for (const shown of [failed, offline])
+      assert.doesNotMatch(shown, /Asset or route|No routes yet|Try again.*Try/);
+  });
+
+  it("says a site with routes has no asset PMs, and offers the way back", () => {
+    const shown = list({ routes: [routeRow()], kind: "asset" });
+    assert.match(shown, /No asset PMs at this site/);
+    assert.match(shown, /Clear filters/);
+    const reader = list({
+      routes: [routeRow()],
+      kind: "asset",
+      role: "Viewer",
+    });
+    assert.match(reader, /Clear filters/);
+    assert.doesNotMatch(reader, /New PM/);
+    assert.doesNotMatch(list({ kind: "asset" }), /Clear filters/);
+  });
+
   it("offers New route to the roles that set one up, and to nobody offline", () => {
     const both = { pms: [lubricate], routes: [routeRow()] };
     for (const role of ["Planner", "Supervisor", "Manager", "Admin"])
@@ -439,6 +464,53 @@ describe("the route page (#522)", () => {
       /Cycle skipped Dana Reyes · “Line 3 down for the changeover”/,
     );
     assert.match(shown, /2 of 2 on time 1 left out, asset paused/);
+    assert.match(
+      shown,
+      /Due point Outcome Work order Mon 7 Dec 1 of 3 on time/,
+      "the cycles are a table with today's columns",
+    );
+  });
+
+  it("names each checkpoint's place beside its asset", () => {
+    const stops = [
+      stopBody(0, { place: { id: LINE, name: "Infeed end" } }),
+      stopBody(1, { place: null }),
+    ];
+    const shown = page(routeDetail({}, { stops }));
+    assert.match(shown, /Conveyor CV-3 1 step .*Infeed end 2 Air Compressor/);
+    assert.equal(shown.split("Infeed end").length, 2);
+  });
+
+  it("says an open order is late once its window has closed", () => {
+    const at = (
+      due: string,
+      progress = {},
+      more: Record<string, unknown> = {},
+    ) =>
+      page(
+        routeDetail(
+          {},
+          {
+            open_work_order: {
+              ...openOrder,
+              pm_due_on: due,
+              pm_tolerance_days: 1,
+              progress: { ...openOrder.progress, ...progress },
+            },
+            ...more,
+          },
+        ),
+      );
+    const late = /WO-2531 .*Late · still open Due /;
+    assert.match(at("2020-12-14"), late);
+    assert.doesNotMatch(at("2099-12-14"), /still open/);
+    // Every checkpoint is walked: nothing is late, whoever closes the order.
+    assert.doesNotMatch(at("2020-12-14", { done: 7, to_do: 0 }), /still open/);
+    // Every asset is paused, so its cycle waits.
+    assert.doesNotMatch(
+      at("2020-12-14", {}, { stops: [stopBody(3)] }),
+      /still open/,
+    );
   });
 
   it("shows four cycles, then offers the rest", () => {

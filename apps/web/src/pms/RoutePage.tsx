@@ -19,7 +19,7 @@ import { type ReactNode, useRef, useState } from "react";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
 import { switchedText } from "../pm-meter-copy.ts";
 import { hoursText, intervalText, toleranceText } from "../pms-copy.ts";
-import { pmDayText, routeDetailView } from "../pms-model.ts";
+import { pmDayText, pmOrderLate, routeDetailView } from "../pms-model.ts";
 import {
   checkpointsText,
   routeDueDayText,
@@ -30,7 +30,12 @@ import {
 import { Icon } from "../shell/Icon.tsx";
 import { PmAfterSave } from "./PmAfterSave.tsx";
 import { SkipDialog } from "./PmDialogs.tsx";
-import { PmFigure, PmFigures, PmRecordHead } from "./PmRecordParts.tsx";
+import {
+  LateOpen,
+  PmFigure,
+  PmFigures,
+  PmRecordHead,
+} from "./PmRecordParts.tsx";
 import {
   Crumbs,
   DetailNotes,
@@ -298,6 +303,12 @@ function RouteReadout({
   const last = pm.last_outcome;
   const paused = view.state === "paused";
   const done = open?.progress ? routeDoneOf(open.progress) : null;
+  // A route is late for the checkpoints still to do, not for its open order.
+  const late =
+    open !== null &&
+    !paused &&
+    (done === null || done.done < done.of) &&
+    pmOrderLate(open, { today });
   const nextDue = (
     <PmFigure label={t("web.routes.nextDue")}>
       <p className="pm-readout-words">{routeNextText(view.next, today)}</p>
@@ -317,8 +328,9 @@ function RouteReadout({
         {open ? (
           <>
             <PmOrderLine open={open} onOpen={onOpenWorkOrder} />
+            {late ? <LateOpen /> : null}
             {open.due_on ? (
-              <p className="route-second">
+              <p className={late ? "route-second is-late" : "route-second"}>
                 {t("web.routes.orderDue", { date: routeDayText(open.due_on) })}
               </p>
             ) : null}
@@ -517,6 +529,9 @@ function RouteStopRow({
           <p className="route-second route-stop-state">{description}</p>
         )}
       </div>
+      {stop.place ? (
+        <p className="route-second route-stop-place">{stop.place.name}</p>
+      ) : null}
     </li>
   );
 }
@@ -545,32 +560,53 @@ function RouteHistory({
           </div>
         </div>
       ) : (
-        <ol className="route-cycles">
-          {shown.map((outcome) => {
-            const order = outcome.work_order_id;
-            return (
-              <li key={outcome.id} className="route-cycle">
-                <p className="route-strong">
-                  {outcome.due_on ? routeDayText(outcome.due_on) : null}
-                </p>
-                <RouteOutcomeView outcome={outcome} stops={pm.stops} history />
-                {outcome.outcome === "paused" ? (
-                  <p className="route-second">{t("web.routes.noWorkOrder")}</p>
-                ) : order &&
-                  outcome.work_order_code &&
-                  outcome.outcome !== "skipped" ? (
-                  <button
-                    type="button"
-                    className="audit-link wo-mono-reading"
-                    onClick={() => onOpenWorkOrder(order)}
-                  >
-                    {outcome.work_order_code}
-                  </button>
-                ) : null}
-              </li>
-            );
-          })}
-        </ol>
+        <table className="pm-history-table route-cycles">
+          <thead>
+            <tr>
+              <th scope="col">{t("web.pms.colDue")}</th>
+              <th scope="col">{t("web.pms.colOutcome")}</th>
+              <th scope="col">
+                {t("web.work-orders-copy.workOrdersCopy.columns.workOrder")}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((outcome) => {
+              const order = outcome.work_order_id;
+              return (
+                <tr key={outcome.id}>
+                  <td className="wo-mono-reading">
+                    {outcome.due_on ? routeDayText(outcome.due_on) : null}
+                  </td>
+                  <td>
+                    <RouteOutcomeView
+                      outcome={outcome}
+                      stops={pm.stops}
+                      history
+                    />
+                  </td>
+                  <td>
+                    {outcome.outcome === "paused" ? (
+                      <span className="route-second">
+                        {t("web.routes.noWorkOrder")}
+                      </span>
+                    ) : order &&
+                      outcome.work_order_code &&
+                      outcome.outcome !== "skipped" ? (
+                      <button
+                        type="button"
+                        className="audit-link hum-tag-id"
+                        onClick={() => onOpenWorkOrder(order)}
+                      >
+                        {outcome.work_order_code}
+                      </button>
+                    ) : null}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       )}
       {outcomes.length > shown.length ? (
         <button
