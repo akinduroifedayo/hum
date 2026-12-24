@@ -76,7 +76,10 @@ registerHooks({
         // A server render asks for what a store holds before the browser runs.
         // Only a store may see a document: react-aria would listen to it.
         const read = (now) => () => {
-          globalThis.document = { documentElement: {} };
+          globalThis.document = {
+            documentElement: {},
+            querySelectorAll: () => [],
+          };
           try {
             return now();
           } finally {

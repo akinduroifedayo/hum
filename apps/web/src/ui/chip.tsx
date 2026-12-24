@@ -28,7 +28,7 @@ import { Glyph, type GlyphId } from "./glyph.tsx";
  * Hum's look (the design lead's #881 target, board 01): the plain chip,
  * 28px tall on `--radius-md`, `--bg-sheet` fill with the control border,
  * 13px / 600 ink, an optional 14px icon before the word and a mono
- * `--text-muted` count after it. Selected is an ink fill with sheet-coloured
+ * `--text-muted` count after it. Selected is a blue fill with sheet-coloured
  * text and a tick in the icon's place, never Marigold or violet.
  *
  * `shape="round"` is the filter chip test only (board 08, B; the shipped
@@ -61,7 +61,7 @@ const styles = {
     "font-sans font-semibold whitespace-nowrap text-text-primary",
     "cursor-pointer select-none outline-none",
     "not-data-selected:ui-hover:shadow-[inset_0_0_0_999px_var(--border-hairline)]",
-    "data-selected:border-transparent data-selected:bg-text-primary data-selected:text-sheet",
+    "data-selected:border-transparent data-selected:bg-link data-selected:text-sheet",
     "button-press-motion ui-focus:ui-focus-ring ui-disabled",
   ].join(" "),
   plain: "h-7 rounded-md px-2.5 text-body",
