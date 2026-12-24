@@ -5,11 +5,13 @@ import {
   requestDescriptionProblem,
   spokenText,
 } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { iconSize, phoneSizes, radius, spacing } from "@hum/tokens";
 import { useEffect, useRef, useState } from "react";
-import { Image, StyleSheet, TextInput, View } from "react-native";
-import { Note, PrimaryButton, TextButton } from "../auth/ui";
+import { Image, StyleSheet, View } from "react-native";
+import { formLook } from "../auth/look.ts";
+import { BusyForm, Field, Note, PrimaryButton, TextButton } from "../auth/ui";
 import { flagCopy } from "../flags/copy.ts";
+import { buttonLook } from "../primitives.ts";
 import {
   DetentSheet,
   type DetentSheetHandle,
@@ -25,6 +27,7 @@ import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
 import { ScreenBar } from "../sites/ui";
 import { PhotoCamera } from "../work-orders/Attachments";
+import { Panel } from "../work-orders/blocks";
 import { workOrderCopy } from "../work-orders/copy.ts";
 
 /** What was typed into a report that closed unsent, by site and label (#824 G1). */
@@ -54,7 +57,7 @@ export function ReportProblemSheet({
     photos: readonly string[],
   ) => Promise<ReportNotice | null>;
 }) {
-  const { colors, fontScale } = useShell();
+  const { colors, fontScale, motion, scheme, type } = useShell();
   const draftKey = `${siteName ?? ""} ${place?.code ?? ""}`;
   const [description, setDescription] = useState(
     () => reportDrafts.get(draftKey) ?? "",
@@ -64,7 +67,6 @@ export function ReportProblemSheet({
   const [kept] = useState(() => description !== "");
   const [bar, setBar] = useState<number | null>(null);
   const [photos, setPhotos] = useState<string[]>([]);
-  const [focused, setFocused] = useState(false);
   const [camera, setCamera] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<ReportNotice | null>(null);
@@ -120,15 +122,16 @@ export function ReportProblemSheet({
   };
 
   const stacked = fontScale >= largeTextScale;
+  const paint = buttonLook(colors, scheme, "secondary", "default", motion);
   const addPhoto =
     !paused && hasRoom ? (
       <Press
         style={[
           styles.capture,
-          sending ? { opacity: 0.5 } : null,
           {
-            backgroundColor: colors.surface,
-            borderColor: colors.hairlineStrong,
+            opacity: formLook(sending).opacity,
+            backgroundColor: paint.backgroundColor,
+            borderColor: paint.borderColor,
           },
         ]}
         label={t("mobile.requests.report.addPhoto")}
@@ -139,9 +142,14 @@ export function ReportProblemSheet({
         state={{ disabled: sending }}
         onPress={sending ? undefined : () => setCamera(true)}
       >
-        <Icon name="camera" size={19} color={colors.textSecondary} />
+        <Icon name="camera" size={iconSize.standard} color={paint.color} />
         {stacked ? (
-          <HumText type="body" color={colors.textPrimary}>
+          <HumText
+            type="body-large"
+            text={type.barButton}
+            color={paint.color}
+            style={styles.words}
+          >
             {t("mobile.requests.report.addPhoto")}
           </HumText>
         ) : null}
@@ -195,41 +203,46 @@ export function ReportProblemSheet({
               { paddingBottom: (bottom ?? 0) + spacing.lg },
             ]}
           >
-            {source ? (
-              <HumText type="meta" color={colors.textSecondary}>
-                {source}
+            <View style={styles.top}>
+              {source ? (
+                <HumText
+                  type="body"
+                  text={type.rowMeta}
+                  color={colors.textSecondary}
+                >
+                  {source}
+                </HumText>
+              ) : null}
+              <HumText
+                type="title-page"
+                color={colors.textPrimary}
+                accessibilityRole="header"
+              >
+                {title}
               </HumText>
-            ) : null}
-            <HumText
-              type="title-page"
-              color={colors.textPrimary}
-              accessibilityRole="header"
-            >
-              {title}
-            </HumText>
-            <View
-              style={[
-                styles.place,
-                fontScale >= largeTextScale ? styles.stacked : null,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.hairline,
-                },
-              ]}
+            </View>
+            <Panel
+              kind="lead"
+              style={stacked ? styles.placeStacked : styles.place}
             >
               <Icon
                 name={origin === "qr" ? "scan" : "assets"}
                 color={colors.textSecondary}
-                size={26}
+                size={iconSize.standard}
               />
               <View style={styles.placeWords}>
-                <HumText type="body-large" color={colors.textPrimary}>
+                <HumText
+                  type="body-large"
+                  text={type.rowTitle}
+                  color={colors.textPrimary}
+                >
                   {place?.name ?? t("mobile.requests.mine.thisLabel")}
                 </HumText>
                 {place ? (
                   <>
                     <HumText
-                      type="meta"
+                      type="body"
+                      text={type.rowMeta}
                       mono
                       color={colors.textSecondary}
                       ellipsizeMode="middle"
@@ -239,7 +252,8 @@ export function ReportProblemSheet({
                     </HumText>
                     {place.path.length ? (
                       <HumText
-                        type="meta"
+                        type="body"
+                        text={type.rowMeta}
                         color={colors.textSecondary}
                         ellipsizeMode="middle"
                         lines={{ normal: 1, large: "wrap" }}
@@ -249,53 +263,45 @@ export function ReportProblemSheet({
                     ) : null}
                   </>
                 ) : (
-                  <HumText type="meta" color={colors.textSecondary}>
+                  <HumText
+                    type="body"
+                    text={type.rowMeta}
+                    color={colors.textSecondary}
+                  >
                     {t("mobile.requests.report.detailsAfter")}
                   </HumText>
                 )}
               </View>
-            </View>
+            </Panel>
             {paused ? (
               <HumText type="body" color={colors.redlineText}>
                 {t("mobile.requests.mine.labelPaused")}
               </HumText>
             ) : (
               <>
-                <HumText type="meta" color={colors.textSecondary}>
+                <HumText
+                  type="body"
+                  text={type.rowMeta}
+                  color={colors.textSecondary}
+                >
                   {t("mobile.requests.report.localDelivery")}
                 </HumText>
                 {/* What's wrong? and its label: the first field, kept whole
                     together above the keyboard's bar (#824 G1). */}
-                <SheetFirstField bar={bar}>
-                  <SheetFieldGroup style={styles.group}>
-                    <HumText type="title-section" color={colors.textPrimary}>
-                      {prompt}
-                    </HumText>
-                    <TextInput
-                      accessibilityLabel={spokenText(prompt)}
-                      editable={!sending}
-                      maxLength={MAX_REQUEST_TEXT}
-                      multiline
-                      placeholder={t("mobile.requests.report.placeholder")}
-                      placeholderTextColor={colors.textMuted}
-                      selectionColor={colors.focus}
-                      onFocus={() => setFocused(true)}
-                      onBlur={() => setFocused(false)}
-                      onChangeText={setDescription}
-                      style={[
-                        styles.input,
-                        {
-                          color: colors.textPrimary,
-                          backgroundColor: colors.surface,
-                          borderColor: focused
-                            ? colors.focus
-                            : colors.hairlineStrong,
-                        },
-                      ]}
-                      value={description}
-                    />
-                  </SheetFieldGroup>
-                </SheetFirstField>
+                <BusyForm value={sending}>
+                  <SheetFirstField bar={bar}>
+                    <SheetFieldGroup>
+                      <Field
+                        label={prompt}
+                        maxLength={MAX_REQUEST_TEXT}
+                        multiline
+                        placeholder={t("mobile.requests.report.placeholder")}
+                        onChangeText={setDescription}
+                        value={description}
+                      />
+                    </SheetFieldGroup>
+                  </SheetFirstField>
+                </BusyForm>
                 {error ? (
                   <View accessibilityLiveRegion="polite">
                     <Note tone={error.tone} body={error.body} />
@@ -326,7 +332,13 @@ export function ReportProblemSheet({
                 )}
                 {photoLimit > 0 ? (
                   <View style={styles.tools}>
-                    <HumText type="meta" mono color={colors.textSecondary}>
+                    <HumText
+                      type="body"
+                      text={type.rowMeta}
+                      tabular
+                      color={colors.textSecondary}
+                      style={styles.words}
+                    >
                       {t("mobile.requests.mine.photoLimit", {
                         count: photos.length,
                         limit: photoLimit,
@@ -377,17 +389,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: screenMargin,
     paddingTop: spacing.md,
   },
-  group: { gap: spacing.md },
-  place: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: spacing.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.md,
-    padding: spacing.md,
-  },
-  placeWords: { flexShrink: 1, gap: spacing.unit },
-  stacked: { alignItems: "flex-start", flexDirection: "column" },
+  top: { gap: spacing.unit },
+  place: { alignItems: "center", flexDirection: "row" },
+  placeStacked: { alignItems: "flex-start" },
+  placeWords: { flexShrink: 1, gap: 2 },
+  words: { flexShrink: 1 },
   actionRow: { flexDirection: "row", alignItems: "center" },
   send: { flex: 1 },
   tools: {
@@ -402,20 +408,12 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    minWidth: 48,
-    minHeight: 48,
+    minWidth: phoneSizes.barButton.height,
+    minHeight: phoneSizes.barButton.height,
     gap: spacing.sm,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.md,
+    borderWidth: 1,
+    borderRadius: phoneSizes.barButton.radius,
     paddingHorizontal: spacing.md,
-  },
-  input: {
-    minHeight: 112,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.md,
-    fontSize: 17,
-    padding: spacing.md,
-    textAlignVertical: "top",
   },
   photos: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   photo: { width: 96, height: 96, borderRadius: radius.sm },

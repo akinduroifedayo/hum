@@ -1,6 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import { spokenText } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { iconSize, phoneSizes, radius, spacing } from "@hum/tokens";
 import { useState } from "react";
 import { Image, StyleSheet, View } from "react-native";
 import {
@@ -33,7 +33,7 @@ export function RequestPhotos({
   content: PhotoSource;
   online: boolean;
 }) {
-  const { colors, reduceMotion } = useShell();
+  const { colors, reduceMotion, type } = useShell();
   const [active, setActive] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const index = active ? Math.max(0, ids.indexOf(active)) : 0;
@@ -71,7 +71,11 @@ export function RequestPhotos({
         ]}
       >
         {blocked ? (
-          <Icon name="image-off" size={22} color={colors.textMuted} />
+          <Icon
+            name="image-off"
+            size={iconSize.standard}
+            color={colors.textMuted}
+          />
         ) : (
           <Image
             key={id}
@@ -83,14 +87,20 @@ export function RequestPhotos({
           />
         )}
         <View style={styles.flex}>
-          <HumText type="body" color={colors.textPrimary}>
+          <HumText type="body" text={type.rowTitle} color={colors.textPrimary}>
             {label}
           </HumText>
-          <HumText type="meta" color={colors.textSecondary}>
+          <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
             {status}
           </HumText>
         </View>
-        {source && <Icon name="eye" size={20} color={colors.textSecondary} />}
+        {source && (
+          <Icon
+            name="eye"
+            size={iconSize.standard}
+            color={colors.textSecondary}
+          />
+        )}
       </Press>
       {active && source ? (
         <FullScreenTask
@@ -333,11 +343,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.md,
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: phoneSizes.card.radius,
+    borderWidth: 1,
     minHeight: 56,
-    padding: spacing.sm,
-    paddingEnd: spacing.md,
+    paddingHorizontal: phoneSizes.panel.padding,
+    paddingVertical: phoneSizes.row.paddingVertical,
   },
   thumb: {
     width: "38%",

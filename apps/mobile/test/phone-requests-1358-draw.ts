@@ -119,6 +119,21 @@ function PhotoCamera(props: { onTaken: (uri: string) => void }) {
 }
 let taken = 1;
 
+/** Where the page was sent to, newest last. */
+export const scrolls: { y: number; animated?: boolean }[] = [];
+function ScrollView({
+  ref,
+  contentContainerStyle: style,
+  children,
+  ...props
+}: Record<string, unknown>) {
+  if (ref)
+    (ref as { current: unknown }).current = {
+      scrollTo: (to: { y: number; animated?: boolean }) => scrolls.push(to),
+    };
+  return h("View", { ...props, children: h("View", { style, children }) });
+}
+
 const host = (name: string) =>
   Object.defineProperty(
     (props: Record<string, unknown>) => h("View", props),
@@ -126,6 +141,18 @@ const host = (name: string) =>
     { value: name },
   );
 const passes = ({ children }: { children?: unknown }) => children ?? null;
+
+/** `BusyForm`: what it holds is locked, and only that. */
+let locked = false;
+const setLock = (value: boolean) =>
+  function Lock() {
+    locked = value;
+    return null;
+  };
+const lock = setLock(true);
+const unlock = setLock(false);
+const BusyForm = ({ value, children }: { value: boolean; children: unknown }) =>
+  h("Fragment", { children: [h(value ? lock : unlock), children, h(unlock)] });
 
 const base = {
   ...session,
@@ -149,6 +176,7 @@ const base = {
   words: { ...workOrderCopy, ...requestsCopy },
   codeOf: ({ code }: { code: string | null }) =>
     code ?? t("mobile.requests.RequestsSection.codeOf"),
+  titleLength: 120,
   newDeviceId: () => "d0000000-0000-4000-8000-000000000001",
   useRecordActivity: (access: unknown) => ({
     thread: access ? {} : null,
@@ -159,7 +187,8 @@ const base = {
   PhoneRequesterMessages: () =>
     h("HumText", { type: "body", children: "(messages)" }),
   usePictureAccess: () => null,
-  useFormLook: () => fieldLook.formLook(false),
+  BusyForm,
+  useFormLook: () => fieldLook.formLook(locked),
   RevealField: "reveal",
   TextScaleOverride: "scale",
   useContext: (context: string) =>
@@ -180,7 +209,7 @@ const base = {
   Image,
   AssetPicture,
   PhotoCamera,
-  ScrollView: "View",
+  ScrollView,
   KeyboardAvoidingView: "View",
   Animated: { View: "View", Image },
   FullScreenTask: host("FullScreenTask"),
@@ -205,7 +234,7 @@ const base = {
   scheduleOnRN: (run: (value: unknown) => void, value: unknown) => run(value),
   DetentSheet: passes,
   SheetInsets: passes,
-  SheetScrollView: host("SheetScrollView"),
+  SheetScrollView: ScrollView,
   SheetFirstField: passes,
   SheetFieldGroup: host("SheetFieldGroup"),
   useMotion: () => ({ reduced: true }),

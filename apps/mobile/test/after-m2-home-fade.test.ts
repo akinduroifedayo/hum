@@ -53,7 +53,11 @@ describe("the fade under Android's add button (P9)", () => {
   });
 
   it("is what the shell draws, and where Home's scroll ends", () => {
-    assert.match(shell, /const bottomFade = ios\s*\? large\s*\? null/);
+    // A request has its own bar and no tabs, so it has no fade either (#1358).
+    assert.match(
+      shell,
+      /const bottomFade = inboxRequest\s*\? null\s*: ios\s*\? large\s*\? null/,
+    );
     assert.match(shell, /: addFade;/);
     assert.match(
       shell,
