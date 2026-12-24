@@ -40,6 +40,8 @@ export function useScrub(
     onUpdate: (e) => scrub(e.x),
   });
   const tap = useTapGesture({
+    // A finger that travels further scrolls the page and leaves the pick alone.
+    maxDistance: spacing.sm,
     onActivate: (e) => {
       last.set(-1);
       scrub(e.x);

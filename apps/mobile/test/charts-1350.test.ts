@@ -40,6 +40,7 @@ const LARGE = 2;
 
 const files = [
   "charts/ChartPlot.tsx",
+  "charts/scrub.ts",
   "charts/LineChart.tsx",
   "charts/FigureRows.tsx",
   "pm-compliance/PeriodFigures.tsx",
@@ -105,8 +106,18 @@ function draw(
       useShell: () => ({ ...shell, type: phoneType[platform] }),
       HumText: ({ text, style, ...rest }: Record<string, unknown>) =>
         h("HumText", { ...rest, style: [text, style] }),
-      GestureDetector: viewed("gesture"),
-      useScrub: () => null,
+      GestureDetector: ({ gesture, children }: Record<string, unknown>) =>
+        h("View", { testID: "gesture", gesture, children }),
+      usePanGesture: (config: object) => config,
+      useTapGesture: (config: object) => config,
+      useCompetingGestures: (...gestures: object[]) => gestures,
+      useSharedValue: (value: unknown) => ({
+        get: () => value,
+        set: (next: unknown) => {
+          value = next;
+        },
+      }),
+      scheduleOnRN: (run: (at: number) => void, at: number) => run(at),
       ChartStep: mark("ChartStep"),
       TextAction: ({ label, onPress }: Record<string, unknown>) =>
         h("Press", { label, onPress, children: [] }),
@@ -602,6 +613,31 @@ describe("the phone line chart", () => {
       });
     assert.deepEqual(order(1), ["10 Dec: 33", "step", "step"]);
     assert.deepEqual(order(LARGE), ["step", "step", "10 Dec: 33"]);
+  });
+
+  it("picks by a tap or a sideways drag, and leaves a scroll to the page", () => {
+    const onPick = mock.fn();
+    const [plotted] = partsOf(show({ onPick }), "View").filter(
+      ({ testID }) => testID === "gesture",
+    );
+    assert.ok(plotted);
+    const [pan, tap] = plotted.gesture as {
+      maxDistance?: number;
+      failOffsetY?: number[];
+      onActivate: (e: { x: number }) => void;
+      onUpdate: (e: { x: number }) => void;
+    }[];
+    tap?.onActivate({ x: 0 });
+    pan?.onActivate({ x: 0 });
+    pan?.onUpdate({ x: 1 });
+    pan?.onUpdate({ x: 1000 });
+    assert.deepEqual(
+      onPick.mock.calls.map(({ arguments: [at] }) => at),
+      [0, 0, 9],
+    );
+    // A finger that goes 8 down is a scroll: neither of the two may take it.
+    assert.deepEqual(pan?.failOffsetY, [-8, 8]);
+    assert.equal(tap?.maxDistance, 8);
   });
 
   for (const platform of platforms)
