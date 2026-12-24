@@ -28,6 +28,7 @@ import {
   list,
   mine,
   myRequests,
+  NOW,
   orders,
   own,
   ownList,
@@ -40,12 +41,13 @@ import {
   suggestion,
   tooMany,
 } from "./phone-requests-1358-samples.ts";
-import type { Drawn } from "./render-bar.ts";
+import { type Drawn, h } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
 // How the request screens look on phones (#1358, DESIGN.md, Phones): what each
 // part is drawn as, at the phones' text sizes and in both themes.
 
+type Laid = { nativeEvent: { layout: { height: number } } };
 type Case = Required<Pick<Look, "platform" | "scheme" | "fontScale">>;
 const looks: Case[] = platforms.flatMap((platform) =>
   schemes.flatMap((scheme) =>
@@ -443,6 +445,103 @@ describe("a request, for whoever decides", () => {
       assert.equal(scrolls.length, before + 3, `${send} goes back to them`);
     }
   });
+
+  // The page's end keeps clear of the docked bar. Over the keyboard the bar is
+  // in the layout instead, so the content ends sooner, and the phone pulls the
+  // page back to its new end before the page itself gives way.
+  for (const [step, first] of [
+    ["Approve into work order", "Title"],
+    ["Reject", "Reason the requester sees"],
+  ] as const)
+    it(`${step}: what is typed in shows above the bar with the keyboard up`, () => {
+      for (const platform of platforms) {
+        // What the bars, and then the keyboard, leave of an iPhone 17's page.
+        const room = { away: 734, up: 374 };
+        let shows = room.away;
+        let keyboard = false;
+        let offset = 0;
+        let height = 0;
+        let content = 0;
+        const Scroll = ({
+          ref,
+          contentContainerStyle,
+          onLayout,
+          children,
+          ...props
+        }: Record<string, unknown>) => {
+          (ref as { current: unknown }).current = {
+            scrollTo: (to: { y: number }) => {
+              offset = Math.max(0, Math.min(to.y, content - height));
+            },
+          };
+          return h("View", {
+            ...props,
+            testID: "page",
+            style: { height: shows },
+            onLayout: (e: Laid) => {
+              height = e.nativeEvent.layout.height;
+              (onLayout as (event: unknown) => void)(e);
+            },
+            children: h("View", {
+              testID: "content",
+              style: [contentContainerStyle, { flexShrink: 0 }],
+              onLayout: (e: Laid) => {
+                content = e.nativeEvent.layout.height;
+                offset = Math.max(0, Math.min(offset, content - height));
+              },
+              children,
+            }),
+          });
+        };
+        const show = at(
+          "RequestsSection.tsx",
+          "RequestSheet",
+          { platform },
+          { ScrollView: Scroll, useKeyboardShown: () => keyboard },
+        );
+        // Longer than the page, as with photos: its fields are at the end.
+        const requests = inbox([row({ description: long.repeat(6) })]);
+        const props = {
+          row: requests.data.rows[0],
+          requests,
+          now: NOW,
+          onDone: () => {},
+          onOpenOrder: () => {},
+        };
+        /** The field, from the top of what shows of the page. */
+        const field = () => {
+          const { parts } = show(props);
+          const part = (id: string) => {
+            const found = parts.find((p) => p.props.testID === id);
+            assert.ok(found, id);
+            return frame(found.node);
+          };
+          const box = part("input");
+          const top = box.y - part("content").y - offset;
+          return { top, bottom: top + box.height };
+        };
+        const where = `${first} on ${platform}`;
+        tap(show(props), step);
+        field();
+        keyboard = true;
+        shows = room.up;
+        const { top, bottom } = field();
+        assert.ok(
+          top >= 0 && bottom <= room.up,
+          `${where}: ${top} to ${bottom} of ${room.up}`,
+        );
+        // The keyboard goes: the page stays where the person has it.
+        offset = 7;
+        shows = room.away;
+        field();
+        keyboard = false;
+        field();
+        // Nor does a notice that takes room above the page move it.
+        shows = room.away - 40;
+        field();
+        assert.equal(offset, 7, where);
+      }
+    });
 
   it("outlines the quick reasons at 3 to 1, and they fill the field, which stays editable", () => {
     for (const look of plain) {
