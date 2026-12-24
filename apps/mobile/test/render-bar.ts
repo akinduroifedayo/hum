@@ -408,8 +408,11 @@ function compiler(
           return compiled.get(held);
         }
         // The keyboard is down, and a sheet's body scrolls as any other, in a
-        // scene that draws neither file and says nothing else.
+        // scene that draws neither file and says nothing else. What covers a
+        // sheet draws what it holds.
         if (k === "useKeyboardShown") return () => false;
+        if (k === "OverSheet")
+          return ({ children }: { children: unknown }) => children;
         if (k === "SheetScrollView" && "ScrollView" in target)
           return target.ScrollView;
         assert.fail(`render-bar: ${file} uses ${k}, which has no stand-in`);

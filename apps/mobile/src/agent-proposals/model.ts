@@ -19,6 +19,8 @@ import {
   dayText,
   dayWithYear,
   decidedLine,
+  estimateProblem,
+  estimateValue,
   formatHours,
   isClock,
   isDay,
@@ -27,7 +29,6 @@ import {
   keyRevokedLine,
   liveCrews,
   liveShifts,
-  MAX_ESTIMATED_HOURS,
   type Priority,
   type ProposalFieldValue,
   type ProposalTarget,
@@ -579,13 +580,10 @@ export function editValue(
     case "text":
     case "multiline":
       return trimmed === "" ? null : trimmed;
-    case "hours": {
-      if (trimmed === "") return null;
-      const hours = Number(trimmed.replace(",", "."));
-      return Number.isFinite(hours) && hours > 0 && hours <= MAX_ESTIMATED_HOURS
-        ? hours
+    case "hours":
+      return estimateProblem(trimmed) === null
+        ? estimateValue(trimmed)
         : undefined;
-    }
     case "clock":
       return trimmed === "" ? null : isClock(trimmed) ? trimmed : undefined;
     case "day":
