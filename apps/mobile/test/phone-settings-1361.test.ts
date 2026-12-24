@@ -1,0 +1,120 @@
+import assert from "node:assert/strict";
+import { describe, it, mock } from "node:test";
+import { mayHere, type Role, roles } from "@hum/session";
+import { editsTypes, mayEditTypes } from "../src/asset-types/list.ts";
+import { previewAs } from "../src/shell/session.ts";
+import { sheetGroups } from "../src/shell/sheet.ts";
+import { platforms } from "./draw-part.ts";
+import { NOW } from "./phone-settings-1361-draw.ts";
+import { parts, today } from "./phone-settings-1361-today.ts";
+
+// The lists ask again after a while and the agent's page waits before it shows
+// its bars; the clock stands still so every screen says the same each time.
+mock.timers.enable({ apis: ["Date", "setTimeout", "setInterval"], now: NOW });
+const { agentShows, aiShows, labourShows } = await import(
+  "./phone-settings-1361-samples.ts"
+);
+const { typeShows } = await import("./phone-settings-1361-types.ts");
+
+const shows = { ...typeShows, ...agentShows, ...aiShows, ...labourShows };
+
+type Lines = readonly string[];
+
+/** The recording with its named parts written out. */
+const recorded = (name: string, platform: string): string[] =>
+  (today[platform === "ios" ? name : `${name}, Android`] ?? today[name] ?? "")
+    .trim()
+    .split("\n")
+    .flatMap((line) =>
+      line.startsWith("(")
+        ? (parts[line.slice(1, -1)]?.trim().split("\n") ?? [line])
+        : [line],
+    );
+
+/** All that is not as it was, and why. Every other screen says the same. */
+const moved: Record<string, (lines: Lines, platform: string) => string[]> = {};
+
+/** A sheet of choices has Cancel on an iPhone; Android closes it with Back. */
+const noCancel = (lines: Lines) =>
+  lines.filter((line) => !/^\[(Cancel|Close)?\]$/.test(line));
+/** One line each, as the recording has them. */
+const written = (lines: Lines) =>
+  lines.map((line) => line.replaceAll("\n", " / ").trimEnd());
+
+describe("The settings screens keep their words, order and actions", () => {
+  it("has every screen it had", () => {
+    assert.deepEqual(
+      Object.keys(shows),
+      Object.keys(today).filter((name) => !name.endsWith(", Android")),
+    );
+  });
+  it("changes no other screen", () => {
+    for (const name of Object.keys(moved)) assert.ok(name in today, name);
+  });
+  for (const platform of platforms)
+    for (const [name, show] of Object.entries(shows))
+      it(`${name}, ${platform}`, async () => {
+        const says = written(await show({ platform }));
+        const was = recorded(name, platform);
+        const before = moved[name]?.(was, platform) ?? was;
+        if (platform === "ios") return assert.deepEqual(says, before);
+        assert.deepEqual(noCancel(says), noCancel(before));
+      });
+});
+
+/**
+ * What a role is offered: the pages of this ticket under Manage, whether it may
+ * change asset types, and which of the two AI pages opens. Who may act on an
+ * agent and who may edit labour money is the server's answer; the screens
+ * above are drawn with both answers.
+ */
+const offered = (role: Role) => {
+  const session = previewAs(role);
+  const ids = sheetGroups(session)
+    .flatMap((group) => group.rows)
+    .flatMap((row) => (row.kind === "screen" ? [row.id] : []));
+  return {
+    pages: ids.filter((id) =>
+      ["asset-types", "agents", "ai", "labour"].includes(id),
+    ),
+    types: editsTypes(role) ? "changes" : "reads",
+    ai: mayHere(session, "editSites") ? "settings" : "features",
+  };
+};
+
+const reader = { pages: ["asset-types"], types: "reads", ai: "features" };
+
+describe("Who is offered which settings", () => {
+  it("is the same for every role", () => {
+    assert.deepEqual(
+      Object.fromEntries(roles.map((role) => [role, offered(role)])),
+      {
+        Requester: { ...reader, pages: [] },
+        Technician: reader,
+        "Team lead": reader,
+        Planner: reader,
+        Supervisor: reader,
+        Storekeeper: reader,
+        Viewer: reader,
+        Manager: {
+          pages: ["labour", "ai", "asset-types"],
+          types: "changes",
+          ai: "features",
+        },
+        Admin: {
+          pages: ["agents", "labour", "ai", "asset-types"],
+          types: "changes",
+          ai: "settings",
+        },
+      },
+    );
+  });
+  it("takes the server's word over the saved role", () => {
+    const reads = { company_role: "Technician" } as never;
+    const edits = { company_role: "Admin" } as never;
+    assert.equal(mayEditTypes(reads, null), false);
+    assert.equal(mayEditTypes(edits, null), true);
+    assert.equal(mayEditTypes(edits, { mayEdit: false }), false);
+    assert.equal(mayEditTypes(reads, { mayEdit: true }), true);
+  });
+});
