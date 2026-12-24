@@ -1258,7 +1258,7 @@ function PartsSection({
   large: boolean;
   onChange: (draft: CloseOutDraft) => void;
 }) {
-  const { colors } = useShell();
+  const { colors, platform } = useShell();
   const [adding, setAdding] = useState(false);
   const [text, setText] = useState("");
   const parts = draft.parts ?? [];
@@ -1377,11 +1377,13 @@ function PartsSection({
               returnKeyType="done"
               onSubmitEditing={() => commit(text, false)}
               trailing={
-                <TextButton
-                  label={words.addThisPart}
-                  align="row"
-                  onPress={() => commit(text, false)}
-                />
+                <View style={{ minWidth: phoneSizes.target[platform] }}>
+                  <TextButton
+                    label={words.addThisPart}
+                    align="stretch"
+                    onPress={() => commit(text, false)}
+                  />
+                </View>
               }
             />
             {offered.map((name) => (
