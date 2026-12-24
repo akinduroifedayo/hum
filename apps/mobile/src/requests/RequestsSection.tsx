@@ -448,7 +448,11 @@ export function RequestSheet({
     </PinnedActionBar>
   );
   return (
-    <Page bar={bar} scroll={scroll}>
+    <Page
+      bar={bar}
+      scroll={scroll}
+      onKeyboard={panel === null ? undefined : toFields}
+    >
       <View style={styles.heading}>
         <RequestTitle text={request.description} />
         <HumText type="body" text={type.status} color={colors.textSecondary}>
@@ -735,13 +739,20 @@ export function RequestSheet({
 function Page({
   bar,
   scroll,
+  onKeyboard,
   children,
 }: {
   bar: ReactNode;
   scroll?: Ref<ScrollViewInstance>;
+  /**
+   * The page has given way to the keyboard. Its end is shorter then, so the
+   * phone has pulled the page back, and its field out of sight.
+   */
+  onKeyboard?: (() => void) | undefined;
   children: ReactNode;
 }) {
   const bottomInset = useBottomInset();
+  const height = useRef(0);
   return (
     <PinnedBarScope bar={bar}>
       {(clearance) => (
@@ -752,6 +763,11 @@ function Page({
             styles.page,
             { paddingBottom: clearance ?? bottomInset + spacing["3xl"] },
           ]}
+          onLayout={(e) => {
+            const was = height.current;
+            height.current = e.nativeEvent.layout.height;
+            if (clearance === null && height.current < was) onKeyboard?.();
+          }}
         >
           {children}
         </ScrollView>
