@@ -1018,7 +1018,7 @@ function PmRecord({
   const late =
     detail.open !== null &&
     view.state !== "paused" &&
-    pmOrderLate(detail.open, {
+    pmOrderLate(detail.open, pm, {
       today,
       reading: pm.meter?.last_confirmed?.value,
     });
