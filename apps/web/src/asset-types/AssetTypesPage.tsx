@@ -558,7 +558,6 @@ export function AssetTypesPage({
             />
           ) : customEmpty ? (
             <div className="at-empty">
-              <Drawing id={null} size={48} />
               <h1 className="hum-type-title-page">{words.noCustomTitle}</h1>
               <p className="hum-type-body at-empty-body">
                 {words.noCustomBody(starters)}

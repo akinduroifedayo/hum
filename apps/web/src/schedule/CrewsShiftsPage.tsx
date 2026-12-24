@@ -588,8 +588,7 @@ function ShiftsSection({
           <div className="sch-row-text">
             <p className="sch-name">{shift.name}</p>
             <p className="sch-meta">
-              <span className="sch-mono">{lines.hours}</span>
-              {` · ${lines.rotation} · ${lines.effective}`}
+              {`${lines.hours} · ${lines.rotation} · ${lines.effective}`}
             </p>
           </div>
           <RowActions
@@ -839,7 +838,7 @@ function ShiftDialog({
                 <input
                   {...control}
                   type="time"
-                  className="hum-input at-input sch-mono"
+                  className="hum-input at-input sch-figures"
                   value={draft.start_time}
                   disabled={busy}
                   onChange={(e) =>
@@ -857,7 +856,7 @@ function ShiftDialog({
                 <input
                   {...control}
                   type="time"
-                  className="hum-input at-input sch-mono"
+                  className="hum-input at-input sch-figures"
                   value={draft.end_time}
                   disabled={busy}
                   onChange={(e) =>
@@ -949,7 +948,7 @@ function ShiftDialog({
               <input
                 {...control}
                 type="date"
-                className="hum-input at-input sch-mono"
+                className="hum-input at-input sch-figures"
                 value={draft.effective_on}
                 disabled={busy}
                 onChange={(e) =>
