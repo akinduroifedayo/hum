@@ -92,6 +92,7 @@ const base = {
   SheetFirstField: passes,
   SheetScrollView: device.ScrollView,
   OverSheet: passes,
+  emptyLineRoom: 32,
   KeyboardRoom: passes,
 };
 
@@ -142,11 +143,11 @@ function screenOf(draw: () => Drawn, did: unknown[]): Screen {
   };
 }
 
-/** Text a mark of its own calls an error. */
+/** Words right after the alert icon. */
 const wrong = (drawn: Drawn, part: Part) => {
   const before = drawn.parts
     .slice(0, drawn.parts.indexOf(part))
-    .filter((p) => typeof p.type !== "function")
+    .filter((p) => typeof p.type !== "function" && p.type !== "View")
     .at(-1);
   return before?.type === "Icon" && before.props.name === "alert";
 };

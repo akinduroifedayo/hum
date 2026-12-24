@@ -739,11 +739,13 @@ function TypedField({
 
 /** Finds rows in a list: a magnifier, the words, and a button that clears them. */
 export function SearchField({
+  ref,
   label,
   value,
   onChangeText,
   placeholder = label,
   spellCheck = false,
+  close,
   ...input
 }: Pick<
   TextInputProps,
@@ -754,6 +756,9 @@ export function SearchField({
   onChangeText: (value: string) => void;
   /** Only where the words typed can be kept as the answer. */
   spellCheck?: boolean;
+  /** Where the search opens and closes: with nothing typed, the button closes it. */
+  close?: { label: string; onPress: () => void };
+  ref?: Ref<TextInputInstance>;
 }) {
   const { colors, platform, type } = useShell();
   const [focused, setFocused] = useState(false);
@@ -761,6 +766,9 @@ export function SearchField({
   const scale = useContext(TextScaleOverride) ?? 1;
   const target = touchTarget[platform].size;
   const { borderWidth, ...box } = fieldBox(colors, platform, { focused });
+  const end = value
+    ? { label: t("mobile.option.clear"), onPress: () => onChangeText("") }
+    : close;
   return (
     <View
       style={[
@@ -777,6 +785,7 @@ export function SearchField({
       <Icon name="search" size={18} color={colors.textSecondary} />
       <TextInput
         {...input}
+        ref={ref}
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
@@ -808,10 +817,10 @@ export function SearchField({
           },
         ]}
       />
-      {value && form.pressable ? (
+      {end && form.pressable ? (
         <Press
-          label={t("mobile.option.clear")}
-          onPress={() => onChangeText("")}
+          label={end.label}
+          onPress={end.onPress}
           style={[
             styles.clear,
             { width: target, height: target, margin: -borderWidth },

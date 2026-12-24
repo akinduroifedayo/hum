@@ -8,6 +8,7 @@ import {
   phoneType,
   type Scheme,
 } from "@hum/tokens";
+import * as fieldLook from "../src/auth/look.ts";
 import { laterTimeOf } from "../src/home/home.ts";
 import { buttonLook } from "../src/primitives.ts";
 import {
@@ -80,7 +81,7 @@ function mounted(
       toolIcon: 22,
       ...extra,
     },
-    ["work-orders/blocks.tsx", "asset-types/ui.tsx"],
+    ["work-orders/blocks.tsx", "asset-types/ui.tsx", "auth/ui.tsx"],
   );
 }
 
@@ -384,7 +385,11 @@ function page(
         maxScale,
         children: text,
       }),
-    // A field the test can type in, whose ref can be focused.
+    // The shared search, with a box the test can type in and focus.
+    ...fieldLook,
+    useFormLook: () => fieldLook.formLook(false),
+    TextScaleOverride: "scale",
+    useContext: () => undefined,
     TextInput: (p: Record<string, unknown>) => {
       (p.ref as { current: unknown }).current = {
         focus: () => focused.push("focus"),
