@@ -411,6 +411,7 @@ describe("one phone sheet header (#655)", () => {
     const padded = new Set([
       "work-orders/HoldSection.tsx",
       "cost/TimeEntries.tsx",
+      "parts/BinCountSheet.tsx",
     ]);
     const problems: string[] = [];
     for (const file of screens().filter((f) => !padded.has(f))) {

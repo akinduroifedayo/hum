@@ -421,6 +421,13 @@ const moves: Move[] = [
     name.startsWith("stock:")
       ? say("No parts yet", "# No parts yet")(lines, name, "")
       : lines,
+  // The list's warning has words beside its colour, and the row says them too.
+  (lines, name) =>
+    name.startsWith("stock:")
+      ? lines.map((line) =>
+          line.replace(/^(\[.*, (?:0|-\d+) \w+ available)/, "$1, None free"),
+        )
+      : lines,
   addPart,
   dueBins,
   // A bin to count first carries a mark; the row that opens it now says so.

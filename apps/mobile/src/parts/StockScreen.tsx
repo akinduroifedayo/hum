@@ -762,6 +762,7 @@ export function StockScreen({
                         scope,
                         bin,
                         words.availableLine(available, part.stock_unit),
+                        noneFree && words.noneFree,
                         held,
                       ]
                         .filter(Boolean)

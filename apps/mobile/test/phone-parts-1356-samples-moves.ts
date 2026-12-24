@@ -696,7 +696,7 @@ const job = {
   route: false,
   checkpoints: [],
 };
-const onIssues = (
+export const onIssues = (
   movements: Props = {},
   props: Props = {},
   api: Props = {},
@@ -720,8 +720,8 @@ const onIssues = (
     },
     ...steps,
   );
-const alone = { job: undefined, part: filter };
-const none = { list: ok({ issues: [] }) };
+export const alone = { job: undefined, part: filter };
+export const none = { list: ok({ issues: [] }) };
 const FILTER = "Oil filter, P-1041";
 const queued = {
   issues: [],
@@ -1091,7 +1091,11 @@ const client =
     send: fails,
     ...over,
   });
-const onTransfers = (over: Props = {}, props: Props = {}, ...steps: Step[]) =>
+export const onTransfers = (
+  over: Props = {},
+  props: Props = {},
+  ...steps: Step[]
+) =>
   opens(
     "Transfers",
     "Transfers",
@@ -1218,7 +1222,7 @@ function onNotice(over: Props = {}, props: Props = {}, ...steps: Step[]) {
 
 // Counting a bin.
 
-const onCount = (send: unknown, props: Props = {}, ...steps: Step[]) =>
+export const onCount = (send: unknown, props: Props = {}, ...steps: Step[]) =>
   opens(
     "BinCountSheet",
     "BinCountSheet",
@@ -1239,7 +1243,7 @@ const onCount = (send: unknown, props: Props = {}, ...steps: Step[]) =>
     ...steps,
   );
 const HOW_MANY = "Counted quantity";
-const counted: Step[] = [
+export const counted: Step[] = [
   [HOW_MANY, "5"],
   ["Reason", "Monthly count"],
   "Record count",

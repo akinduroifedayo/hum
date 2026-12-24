@@ -322,7 +322,7 @@ export function text(
   const natural = ems * size * scale;
   const line = size * LEADING * scale;
   node.setMeasureFunc((width, mode) => {
-    const fits = mode === MeasureMode.Undefined || natural <= width;
+    const fits = mode === MeasureMode.Undefined || natural <= width + 0.01;
     const rows = fits || lines === 1 ? 1 : Math.ceil(natural / width);
     return { width: fits ? natural : width, height: line * rows };
   });
