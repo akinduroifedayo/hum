@@ -9,8 +9,10 @@ import {
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Badge } from "@/badge.tsx";
 import { RadioChoice, RadioDot, RadioGroup } from "@/radio.tsx";
+import { Icon } from "../../shell/Icon.tsx";
 import { SkeletonLines, TryAgain } from "../../shell/States.tsx";
 import type { Pms } from "../usePms.ts";
+import { AiMark } from "./AiMark.tsx";
 import {
   type PmDraftPanel,
   type PmDraftPick,
@@ -166,7 +168,7 @@ export function PmDraftPanelView({
     panel.kind === "drafting" ? (
       <div className="pmd-panel-state">
         <div className="pmd-drafting">
-          <span className="plate-chip">{copy.aiChip}</span>
+          <AiMark>{copy.aiChip}</AiMark>
           <div role="status">
             <p className="pmd-strong">{copy.drafting}</p>
             <p className="pmd-muted">
@@ -274,9 +276,7 @@ export function PmDraftPanelView({
               disabled={!ready}
               onClick={() => create(pick)}
             >
-              <span className="plate-chip" aria-hidden="true">
-                {copy.aiChip}
-              </span>
+              <Icon id="sparkles" size={14} />
               {copy.createDraft}
             </button>
           </div>

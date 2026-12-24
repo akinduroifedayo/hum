@@ -13,6 +13,8 @@ import {
   type ReactNode,
   useState,
 } from "react";
+import { Badge } from "@/badge.tsx";
+import { AiMark } from "./AiMark.tsx";
 import { pmDraftControlText, pmDraftControlValue } from "./pm-drafts-model.ts";
 import type { PmDraftWidth } from "./use-width.ts";
 
@@ -178,11 +180,9 @@ export function PmDraftRowView({
   ) : state === "cleared" ? (
     <s className="pmd-struck">{row.drafted}</s>
   ) : state === "no_support" ? (
-    <div className="hum-input is-not-read pmd-value pmd-hint">{row.hint}</div>
+    <p className="pmd-value pmd-hint">{row.hint}</p>
   ) : (
-    <div className={`hum-input pmd-value${state === "ai" ? " is-ai" : ""}`}>
-      {row.shown}
-    </div>
+    <p className="pmd-value">{row.shown}</p>
   );
 
   const link = row.source ? (
@@ -211,11 +211,9 @@ export function PmDraftRowView({
       <div className="pmd-row-label">
         <span>{label}</span>
         {state === "ai" ? (
-          <span className="plate-chip" aria-hidden="true">
-            {copy.aiChip}
-          </span>
+          <AiMark hidden>{copy.aiChip}</AiMark>
         ) : state === "no_support" ? (
-          <span className="plate-chip is-not-read">{copy.noSupportChip}</span>
+          <Badge>{copy.noSupportChip}</Badge>
         ) : null}
       </div>
       <div className="pmd-row-value">

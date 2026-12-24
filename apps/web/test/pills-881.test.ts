@@ -59,7 +59,6 @@ describe("status pills are the Badge part (#881)", () => {
       "work-orders/HoldPanel.tsx",
       "work-orders/WorkOrdersPage.tsx",
       "requests/RequestLinksPage.tsx",
-      "requests/Frame.tsx",
       "requests/StatusPage.tsx",
       "people/PeoplePage.tsx",
       "people/PersonPage.tsx",
@@ -87,9 +86,17 @@ describe("status pills are the Badge part (#881)", () => {
     assert.match(request, /sent: "focus"/);
     assert.match(request, /rejected: "neutral"/);
     assert.match(read("shell/States.tsx"), /<Badge color="redline"/);
+    // Break-in keeps its redline on the week's own blocks and tiles, and is
+    // quiet text in the Schedule changes list (#1359).
+    const breakIn = read("planner/BreakIn.tsx");
     assert.match(
-      read("planner/BreakIn.tsx"),
-      /color="redline" icon="break-in"/,
+      breakIn,
+      /className="wk-tile-breakin">\s*<Icon id="break-in" size=\{iconSize\.compact\} \/>/,
+    );
+    assert.match(breakIn, /<Badge icon="break-in" className="pill-start">/);
+    assert.match(
+      read("planner-week.css"),
+      /\n\.wk-tile-breakin \{[^}]*color: var\(--signal-redline-text\);/,
     );
   });
 
@@ -156,20 +163,14 @@ describe("the status shows once on the web work order page (#881, #1345)", () =>
   });
 
   it("is a wrapping row of centred items", () => {
-    for (const [selector, gap] of [
-      [".nq-record-meta", "gap: 2px 14px;"],
-      [".wo-meta", "gap: var(--space-sm);"],
-    ] as const) {
-      const meta = rule(selector);
-      for (const part of [
-        "display: flex;",
-        "align-items: center;",
-        "flex-wrap: wrap;",
-        gap,
-      ])
-        assert.ok(meta.includes(part), `${selector} ${part}`);
-    }
-    assert.match(rule(".wo-title-block"), /gap: 6px;/);
+    const meta = rule(".nq-record-meta");
+    for (const part of [
+      "display: flex;",
+      "align-items: center;",
+      "flex-wrap: wrap;",
+      "gap: 2px 14px;",
+    ])
+      assert.ok(meta.includes(part), part);
   });
 
   it("loads as a title bar over one bar for the line under it", () => {

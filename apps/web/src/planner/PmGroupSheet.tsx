@@ -119,7 +119,7 @@ export function PmGroupSheet({
                 <div className="wk-change-title">
                   <span className="hum-tag-id">{codeOf(order)}</span>
                   {pm ? <PmKind text={weekPmKindText(weekPmKind(pm))} /> : null}
-                  <span className="wk-mono">
+                  <span className="wk-figures">
                     {hoursText(order.estimated_hours ?? 0)}
                   </span>
                 </div>
@@ -243,7 +243,12 @@ export function MoveBackDialog({
           >
             {workOrdersCopy.cancel}
           </button>
-          <button type="submit" className="hum-btn" disabled={sending}>
+          <button
+            type="submit"
+            className="hum-btn"
+            aria-busy={sending || undefined}
+            disabled={sending}
+          >
             {sending ? workOrdersCopy.saving : workOrdersCopy.moveBack}
           </button>
         </div>

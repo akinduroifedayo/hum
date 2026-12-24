@@ -14,32 +14,10 @@
 .shell.is-narrow .guest-sheet {
   grid-row: 2;
 }
-.guest-access {
-  display: grid;
-  gap: var(--space-unit);
-  padding: var(--space-md);
-  border: var(--hairline-width) solid var(--border-hairline);
-  border-radius: var(--radius-md);
-  background: var(--bg-elevated);
-}
-.guest-access-title {
-  margin: 0;
-  font-size: var(--type-row-title-size);
-  font-weight: var(--type-row-title-weight);
-}
-.guest-work-head {
-  display: grid;
-  justify-items: start;
-  gap: var(--space-unit);
-}
-.guest-row.is-skeleton {
-  min-height: 72px;
-  background: var(--bg-skeleton);
-}
 .guest-main {
   display: grid;
   align-content: start;
-  gap: var(--space-md);
+  gap: var(--nq-gap);
   width: min(100%, 720px);
   box-sizing: border-box;
   margin: 0 auto;
@@ -50,54 +28,151 @@
   font-family: var(--type-title-page-family);
   font-size: var(--type-title-page-size);
   font-weight: var(--type-title-page-weight);
+  letter-spacing: var(--type-title-page-tracking);
   line-height: var(--type-title-page-line-height);
   overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.guest-work-head {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-unit);
+}
+/* Each part is one white panel on the ground: the lists, and a work order's
+   time, comments, photos, bin count and close-out. */
+.guest-panel,
+.guest-list,
+.guest-main > .co-section {
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet);
+  background: var(--bg-sheet);
+}
+.guest-panel,
+.guest-main > .co-section {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 0 var(--nq-pad) var(--nq-pad);
+}
+.guest-main > .guest-panel {
+  display: grid;
+  align-content: start;
+  gap: var(--space-sm);
+}
+.guest-main > .guest-panel:is(.is-plain, .state-failed) {
+  padding: var(--nq-pad);
+}
+/* The panel's 48px header, over a line that runs edge to edge. */
+.guest-panel:not(.is-plain, .state-failed) > .guest-group-title,
+.guest-panel > .wo-media > h2,
+.guest-main > .co-section > .co-head:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--space-md);
+  box-sizing: border-box;
+  min-height: var(--nq-panel-head);
+  margin: 0 calc(-1 * var(--nq-pad)) var(--space-unit);
+  padding: 7px var(--nq-pad);
+  border-bottom: 1px solid var(--border-hairline);
+}
+.guest-group-title,
+.guest-panel > .wo-media > h2,
+.guest-main > .co-section > .co-head h2 {
+  margin: 0;
+  font-size: var(--type-title-section-size);
+  font-weight: var(--type-title-section-weight);
+  letter-spacing: var(--type-title-section-tracking);
+  line-height: var(--type-title-section-line-height);
+}
+.guest-panel > .hum-btn {
+  justify-self: start;
+}
+/* The no-connection note is one more panel. */
+.guest-main > .auth-note {
+  padding: var(--nq-pad);
+  border-radius: var(--radius-sheet);
+  background: var(--bg-sheet);
 }
 .guest-group {
   display: grid;
   gap: var(--space-sm);
 }
-.guest-group-title {
-  margin: 0;
-  font-size: var(--type-title-section-size);
-  font-weight: var(--type-title-section-weight);
-}
 .guest-list {
   display: grid;
-  gap: var(--space-sm);
   margin: 0;
   padding: 0;
+  overflow: clip;
   list-style: none;
+}
+.guest-list > li + li {
+  border-top: 1px solid var(--border-hairline);
 }
 .guest-row {
   display: grid;
-  gap: var(--space-unit);
+  align-content: center;
+  gap: 2px var(--space-lg);
   width: 100%;
-  min-height: 50px;
-  padding: var(--space-md);
-  border: var(--hairline-width) solid var(--border-hairline);
-  border-radius: var(--radius-md);
-  background: var(--bg-sheet);
+  min-height: 56px;
+  box-sizing: border-box;
+  padding: 10px var(--nq-pad);
+  border: 0;
+  background: transparent;
   color: inherit;
   font: inherit;
   text-align: start;
+  cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) {
+  button.guest-row:hover {
+    background: var(--bg-elevated);
+  }
+}
+button.guest-row:active {
+  background: var(--bg-tray);
+}
+.guest-row.is-skeleton {
+  gap: 10px;
+  cursor: default;
+}
+.guest-row.is-skeleton > :first-child {
+  width: 60%;
+}
+.guest-row.is-skeleton > :last-child {
+  width: 36%;
+}
+/* The status goes to the end of the row where there is room for both. */
+@media (min-width: 600px) {
+  button.guest-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  button.guest-row > :last-child {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
 }
 .guest-row-title {
   font-size: var(--type-row-title-size);
   font-weight: var(--type-row-title-weight);
+  line-height: var(--type-row-title-line-height);
   overflow-wrap: anywhere;
 }
 .guest-row-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-sm);
+  gap: 0 var(--space-sm);
+  font-size: var(--type-meta-size);
+  line-height: var(--type-meta-line-height);
 }
 .guest-row-meta,
 .guest-note {
   margin: 0;
   color: var(--text-secondary);
+}
+.guest-note {
   font-size: var(--type-body-size);
+  line-height: var(--type-body-line-height);
 }
 .guest-body {
   margin: 0;
@@ -110,29 +185,24 @@
   flex-wrap: wrap;
   gap: var(--space-sm);
 }
-.guest-button {
-  min-height: 50px;
-  padding: 0 var(--space-lg);
-  border: 0;
-  border-radius: var(--radius-action);
-  background: var(--btn-primary-bg);
-  color: var(--btn-primary-fg);
-  font: inherit;
-  font-weight: var(--type-row-title-weight);
-}
-.guest-button:disabled {
-  opacity: var(--opacity-disabled);
-}
 .guest-link {
   justify-self: start;
+  min-height: 32px;
+  padding: 0;
   border: 0;
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--link-fg);
   font: inherit;
-  text-decoration: underline;
+  font-size: var(--type-row-title-size);
+  font-weight: var(--type-row-title-weight);
+  text-underline-offset: 2px;
+  cursor: pointer;
 }
-.guest-tab:focus-visible,
-.guest-button:focus-visible,
+@media (hover: hover) and (pointer: fine) {
+  .guest-link:hover {
+    text-decoration: underline;
+  }
+}
 .guest-link:focus-visible {
   outline: var(--focus-width) solid var(--focus-ring);
   outline-offset: var(--focus-width);
@@ -141,4 +211,12 @@
   outline: var(--focus-width) solid var(--focus-ring);
   outline-offset: calc(-1 * var(--focus-width));
   box-shadow: none;
+}
+@media (max-width: 767px) {
+  .guest-main {
+    padding-block: var(--space-lg);
+  }
+  .guest-main :is(.hum-btn, .guest-link) {
+    min-height: 44px;
+  }
 }

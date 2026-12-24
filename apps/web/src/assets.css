@@ -140,24 +140,6 @@
 .asset-form-section h2 {
   margin: 0;
 }
-.asset-rail-items dt {
-  margin-bottom: var(--space-unit);
-  color: var(--text-muted);
-  font-size: var(--type-meta-size);
-}
-.asset-rail-items dd {
-  margin: 0;
-  color: var(--text-primary);
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-.asset-rail-items {
-  margin: 0;
-}
-.asset-rail-items > div {
-  padding-block: var(--space-md);
-  border-bottom: 1px solid var(--border-hairline);
-}
 .asset-rail-path {
   display: flex;
   flex-wrap: wrap;

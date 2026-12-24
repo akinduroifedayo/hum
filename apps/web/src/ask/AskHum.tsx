@@ -13,7 +13,6 @@ import {
   askScopeText,
   type BacklogOrder,
   backlogAssetText,
-  backlogPriorityText,
   MAX_ASK_QUESTION_LENGTH,
 } from "@hum/session";
 import {
@@ -27,6 +26,7 @@ import {
 } from "react";
 import { Icon } from "../shell/Icon.tsx";
 import { OfflineNote, SkeletonLines, TryAgain } from "../shell/States.tsx";
+import { workOrdersCopy } from "../work-orders-copy.ts";
 import { codeOf } from "../work-orders-model.ts";
 import { AskWindow } from "./AskWindow.tsx";
 import "./ask.css";
@@ -283,7 +283,8 @@ function Conversation({
             )}
             {notice ? (
               <p className="ask-notice" role="alert">
-                {notice}
+                <Icon id="warning" size={16} />
+                <span>{notice}</span>
               </p>
             ) : null}
             <Starters
@@ -420,6 +421,7 @@ function Starters({
         <li key={starter.text}>
           <button
             type="button"
+            className={chips ? "hum-btn hum-btn--secondary" : undefined}
             disabled={disabled}
             onClick={() => onPick(starter)}
           >
@@ -479,7 +481,7 @@ function Turns({
                   {onReview ? (
                     <button
                       type="button"
-                      className="hum-btn"
+                      className="hum-btn hum-btn--secondary"
                       onClick={() => onReview(at)}
                     >
                       {t("web.ask.reviewDraft")}
@@ -487,7 +489,7 @@ function Turns({
                   ) : null}
                   <button
                     type="button"
-                    className="hum-btn hum-btn--secondary"
+                    className="ask-text"
                     onClick={() => onReject(at)}
                   >
                     {t("web.ask.rejectDraft")}
@@ -520,7 +522,7 @@ function Records({
                 <span className="ask-record-title">{order.title}</span>
                 <span className="ask-record-meta">
                   <span className="ask-code">{codeOf(order)}</span>
-                  <span>{backlogPriorityText(order.priority)}</span>
+                  <span>{workOrdersCopy.priority(order.priority)}</span>
                   {order.asset ? (
                     <span>{backlogAssetText(order.asset)}</span>
                   ) : null}
@@ -534,7 +536,7 @@ function Records({
       {orders.length > FIRST_RECORDS ? (
         <button
           type="button"
-          className="ask-more"
+          className="ask-text ask-more"
           aria-expanded={all}
           onClick={() => setAll(!all)}
         >

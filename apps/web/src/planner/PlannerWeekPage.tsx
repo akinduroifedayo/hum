@@ -107,6 +107,7 @@ import {
   BacklogCardView,
   BacklogGroupCard,
   PmReading,
+  WeekBlock,
   WeekGroupTile,
   WeekTile,
 } from "./WeekPmTiles.tsx";
@@ -788,11 +789,7 @@ export function PlannerWeekPage({
             </p>
           </div>
         </header>
-        <div className="pw-agenda">
-          <div className="pw-skeleton" style={{ width: "45%" }} />
-          <div className="pw-skeleton" style={{ height: 120 }} />
-          <div className="pw-skeleton" style={{ height: 120 }} />
-        </div>
+        <WeekLoading compact={compact} />
       </main>
     );
   }
@@ -807,7 +804,7 @@ export function PlannerWeekPage({
             </div>
           </div>
         </header>
-        <div className="pw-agenda">
+        <div className="pw-panel">
           <LoadFailed
             title={words.loadFailedTitle}
             body={online ? words.loadFailedBody : words.loadOfflineBody}
@@ -843,6 +840,15 @@ export function PlannerWeekPage({
       crews,
       orders,
     });
+  const projectedText =
+    projected && projected.ok
+      ? [
+          `${capacityRatioText(projected.beforePlanned, projected.availableHours)} → ${capacityRatioText(projected.afterPlanned, projected.availableHours)}`,
+          projected.hours ? null : words.countUnknown(1),
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : "";
   const reportsInHeader =
     !compact && weekLock.load.kind === "loaded" && !!weekView?.week;
   const shownLoad = dayView ? agenda.day : week;
@@ -985,6 +991,7 @@ export function PlannerWeekPage({
                 card={entry.card}
                 weekStart={weekStart}
                 allowMutate={allowMutate}
+                dragging={dragOrderId === entry.card.order.id}
                 onDragStart={(e) => handleDragStart(e, entry.card.order.id)}
                 onDragEnd={handleDragEnd}
                 onOpen={() => onOpenOrder(entry.card.order.id)}
@@ -1072,7 +1079,7 @@ export function PlannerWeekPage({
                         {words.today}
                       </button>
                       <button
-                        className="hum-btn hum-btn--primary"
+                        className="hum-btn hum-btn--secondary"
                         type="submit"
                       >
                         {t("web.planner.go")}
@@ -1196,8 +1203,11 @@ export function PlannerWeekPage({
 
       {dropNotice ? (
         <div className="pw-drop-notice" role="alert">
-          <div>
-            <strong>{words.offShiftDropTitle}:</strong> {dropNotice.message}
+          <div className="pw-notice-words">
+            <Icon id="alert" size={16} />
+            <div>
+              <strong>{words.offShiftDropTitle}:</strong> {dropNotice.message}
+            </div>
           </div>
           <div className="pw-drop-actions">
             {dropNotice.availableShifts.length > 0 ? (
@@ -1256,9 +1266,7 @@ export function PlannerWeekPage({
             {projected && targetRow && target && (
               <div
                 className="pw-projection"
-                data-alert={
-                  !projected.ok || projected.overloadedAfter || undefined
-                }
+                data-alert={projected.ok ? undefined : "refused"}
               >
                 <strong>
                   {targetRow.name} · {dayLabel(target.day)}
@@ -1267,21 +1275,12 @@ export function PlannerWeekPage({
                   <span>
                     {target.working ? projected.message : words.offShift}
                   </span>
+                ) : projected.overloadedAfter ? (
+                  <LoadWarning>
+                    {`${projectedText} · ${excessDeltaText(projected.excessAfter)}`}
+                  </LoadWarning>
                 ) : (
-                  <span>
-                    {capacityRatioText(
-                      projected.beforePlanned,
-                      projected.availableHours,
-                    )}{" "}
-                    →{" "}
-                    {capacityRatioText(
-                      projected.afterPlanned,
-                      projected.availableHours,
-                    )}
-                    {projected.overloadedAfter &&
-                      ` · ${excessDeltaText(projected.excessAfter)}`}
-                    {!projected.hours && ` · ${words.countUnknown(1)}`}
-                  </span>
+                  <span>{projectedText}</span>
                 )}
               </div>
             )}
@@ -1301,7 +1300,7 @@ export function PlannerWeekPage({
           </div>
 
           {primaryOverload ? (
-            <Badge color="redline" role="status">
+            <Badge color="amber" role="status">
               {primaryOverload.shortWeekday} {primaryOverload.dayNumber} ·{" "}
               {capacityRatioText(
                 primaryOverload.plannedHours,
@@ -1357,7 +1356,7 @@ export function PlannerWeekPage({
       ) : null}
 
       {weekFailed ? (
-        <div className="pw-agenda">
+        <div className="pw-panel">
           <LoadFailed
             title={words.loadFailedTitle}
             body={words.loadFailedBody}
@@ -1368,24 +1367,26 @@ export function PlannerWeekPage({
       ) : null}
 
       {week.rows.length === 0 && !weekFailed ? (
-        <div className="wo-empty">
-          <Icon id="calendar" size={24} />
-          <h2 className="hum-type-title-section">{words.emptyWeekTitle}</h2>
-          <p className="hum-type-body">{words.emptyWeekBody}</p>
-          {onCrews ? (
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              onClick={onCrews}
-            >
-              {words.openCrewsAndShifts}
-            </button>
-          ) : null}
+        <div className="pw-panel">
+          <div className="wo-empty">
+            <Icon id="calendar" size={24} />
+            <h2 className="hum-type-title-section">{words.emptyWeekTitle}</h2>
+            <p className="hum-type-body">{words.emptyWeekBody}</p>
+            {onCrews ? (
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={onCrews}
+              >
+                {words.openCrewsAndShifts}
+              </button>
+            ) : null}
+          </div>
         </div>
       ) : null}
 
       {week.rows.length > 0 && !week.hasPlacedWork && !weekFailed ? (
-        <div className="pw-week-empty">
+        <div className="pw-panel">
           <h2 className="hum-type-title-section">{empty.title}</h2>
           <p className="hum-type-body">{empty.body}</p>
           <button
@@ -1416,6 +1417,7 @@ export function PlannerWeekPage({
                 type="button"
                 className="pw-day-chip"
                 aria-pressed={selectedDay === d.day}
+                aria-current={d.day === today ? "date" : undefined}
                 aria-description={`${d.label}, ${capacityRatioText(d.plannedHours, d.availableHours)}${d.overloaded ? `, ${overCapacityText(d.excessHours)}` : ""}`}
                 onClick={() => setSelectedDay(d.day)}
               >
@@ -1518,7 +1520,7 @@ export function PlannerWeekPage({
           <button
             ref={backlogButton}
             type="button"
-            className="hum-btn hum-btn--primary"
+            className="hum-btn hum-btn--secondary"
             aria-haspopup="dialog"
             aria-expanded={backlogSheetOpen}
             onClick={() => setBacklogSheetOpen(true)}
@@ -1598,9 +1600,7 @@ export function PlannerWeekPage({
                           );
                         }}
                       >
-                        <span
-                          className={`pw-day-title${d.overloaded ? " is-over" : ""}`}
-                        >
+                        <span className="pw-day-title">
                           <span>{d.shortWeekday}</span>{" "}
                           <strong>{d.dayNumber}</strong>
                           {d.overloaded ? (
@@ -1615,15 +1615,10 @@ export function PlannerWeekPage({
                         <span className="pw-day-ratio">
                           {capacityRatioText(d.plannedHours, d.availableHours)}
                         </span>
-                        {d.availableHours > 0 && (
-                          <span className="pw-day-load" aria-hidden="true">
-                            <span
-                              style={{
-                                width: `${Math.min(100, (d.plannedHours / d.availableHours) * 100)}%`,
-                              }}
-                            />
-                          </span>
-                        )}
+                        <LoadBar
+                          planned={d.plannedHours}
+                          available={d.availableHours}
+                        />
                       </button>
                     </th>
                   ))}
@@ -1642,24 +1637,21 @@ export function PlannerWeekPage({
                         {row.shiftLabel}
                         {row.hoursLabel ? ` · ${row.hoursLabel}` : ""}
                       </div>
-                      <div className="pw-crew-ratio">
+                      <div
+                        className={`pw-crew-ratio${row.plannedHours > row.availableHours ? " is-over" : ""}`}
+                      >
+                        {row.plannedHours > row.availableHours ? (
+                          <Icon id="warning" size={iconSize.compact} />
+                        ) : null}
                         {capacityRatioText(
                           row.plannedHours,
                           row.availableHours,
                         )}
                       </div>
-                      {row.availableHours > 0 && (
-                        <span className="pw-crew-load" aria-hidden="true">
-                          <span
-                            data-over={
-                              row.plannedHours > row.availableHours || undefined
-                            }
-                            style={{
-                              width: `${Math.min(100, (row.plannedHours * 100) / row.availableHours)}%`,
-                            }}
-                          />
-                        </span>
-                      )}
+                      <LoadBar
+                        planned={row.plannedHours}
+                        available={row.availableHours}
+                      />
                     </th>
                     {row.cells.map((cell) => {
                       if (dayView && cell.day !== agenda.day.day) return null;
@@ -1705,6 +1697,7 @@ export function PlannerWeekPage({
                                     : null
                                 }
                                 hoverTitle
+                                dragging={dragOrderId === tile.order.id}
                                 drag={{
                                   draggable: allowMutate,
                                   onDragStart: (e) =>
@@ -1720,7 +1713,6 @@ export function PlannerWeekPage({
                           )}
                         </div>
                       );
-                      const first = cell.tiles[0];
                       return (
                         <td
                           key={key}
@@ -1730,7 +1722,7 @@ export function PlannerWeekPage({
                               ? `pw-crew-${row.id} pw-${cell.day}`
                               : undefined
                           }
-                          className={`pw-cell${cell.working ? "" : " is-off"}${cell.overloaded ? " is-over" : ""}${dropCellKey === key ? " is-drop-target" : ""}`}
+                          className={`pw-cell${cell.working ? "" : " is-off"}${dropCellKey === key ? " is-drop-target" : ""}`}
                           aria-label={
                             cell.working
                               ? `${row.name}, ${dayLabel(cell.day)}, ${capacityRatioText(cell.plannedHours, cell.availableHours)}`
@@ -1743,9 +1735,7 @@ export function PlannerWeekPage({
                             allowMutate
                               ? (e) => {
                                   e.preventDefault();
-                                  e.dataTransfer.dropEffect = cell.working
-                                    ? "move"
-                                    : "none";
+                                  e.dataTransfer.dropEffect = "move";
                                   setDropCellKey(key);
                                 }
                               : undefined
@@ -1786,17 +1776,16 @@ export function PlannerWeekPage({
                               name={row.name}
                               onOpen={focusDay}
                             />
-                          ) : board === "week" && !roomy && first ? (
+                          ) : board === "week" &&
+                            !roomy &&
+                            cell.tiles.length > 0 ? (
                             <QuickView
                               label={`${row.name} · ${dayLabel(cell.day)}`}
                               trigger={
                                 <ShiftSummary
                                   cell={cell}
-                                  first={
-                                    first.kind === "pm_group"
-                                      ? first.assetName
-                                      : first.order.title
-                                  }
+                                  weekStart={weekStart}
+                                  breakIn={breakIn}
                                 />
                               }
                             >
@@ -1933,9 +1922,12 @@ export function PlannerWeekPage({
             <>
               {placementPlansFirst ? (
                 <div className="pw-banner" role="note">
-                  {placementOrders.length === 1
-                    ? words.placementApprovedNote
-                    : words.placementGroupApprovedNote}
+                  <span className="pw-notice-words">
+                    <Icon id="info" size={16} />
+                    {placementOrders.length === 1
+                      ? words.placementApprovedNote
+                      : words.placementGroupApprovedNote}
+                  </span>
                 </div>
               ) : null}
 
@@ -2042,6 +2034,9 @@ export function PlannerWeekPage({
                       <span
                         className={`pw-preview-ratio${placementPreview.overloadedAfter ? " is-over" : ""}`}
                       >
+                        {placementPreview.overloadedAfter ? (
+                          <Icon id="warning" size={iconSize.compact} />
+                        ) : null}
                         {capacityRatioText(
                           placementPreview.beforePlanned,
                           placementPreview.availableHours,
@@ -2069,11 +2064,14 @@ export function PlannerWeekPage({
                             width: `${Math.min(100, (placementPreview.afterPlanned * 100) / placementPreview.availableHours)}%`,
                           }}
                         />
-                        <span
-                          style={{
-                            width: `${Math.min(100, (placementPreview.beforePlanned * 100) / placementPreview.availableHours)}%`,
-                          }}
-                        />
+                        {placementPreview.overloadedAfter ? null : (
+                          <span
+                            className="is-now"
+                            style={{
+                              width: `${Math.min(100, (placementPreview.beforePlanned * 100) / placementPreview.availableHours)}%`,
+                            }}
+                          />
+                        )}
                       </div>
                     )}
                     {placementReading ? (
@@ -2100,7 +2098,10 @@ export function PlannerWeekPage({
                   </div>
                 ) : (
                   <div className="pw-drop-notice" role="alert">
-                    {placementPreview.message}
+                    <span className="pw-notice-words">
+                      <Icon id="alert" size={16} />
+                      {placementPreview.message}
+                    </span>
                   </div>
                 )
               ) : null}
@@ -2142,7 +2143,10 @@ export function PlannerWeekPage({
 
               {placementError ? (
                 <div className="pw-drop-notice" role="alert">
-                  {placementError}
+                  <span className="pw-notice-words">
+                    <Icon id="alert" size={16} />
+                    {placementError}
+                  </span>
                 </div>
               ) : null}
             </>
@@ -2163,16 +2167,24 @@ export function PlannerWeekPage({
                   type="button"
                   className="hum-btn"
                   onClick={handleSaveAsPlanned}
+                  aria-busy={saving || undefined}
                   disabled={saving}
                 >
+                  {saving ? (
+                    <span className="hum-spinner" aria-hidden="true" />
+                  ) : null}
                   {words.saveAsPlanned}
                 </button>
               ) : (
                 <button
                   type="submit"
                   className="hum-btn"
+                  aria-busy={saving || undefined}
                   disabled={saving || !placementPreview?.ok}
                 >
+                  {saving ? (
+                    <span className="hum-spinner" aria-hidden="true" />
+                  ) : null}
                   {words.confirmSchedule}
                 </button>
               )}
@@ -2264,6 +2276,36 @@ export function PlannerWeekPage({
   );
 }
 
+/** The week's own shape in still bars: a day's crews when narrow, else the grid. */
+function WeekLoading({ compact }: { compact: boolean }) {
+  if (compact)
+    return (
+      <div className="pw-agenda">
+        {["a", "b", "c"].map((crew) => (
+          <div key={crew} className="pw-agenda-crew">
+            <span className="pw-skeleton" style={{ width: "40%" }} />
+            <span className="pw-skeleton" style={{ width: "70%" }} />
+          </div>
+        ))}
+      </div>
+    );
+  return (
+    <div className="pw-body">
+      <div className="pw-grid-wrap">
+        <div className="pw-loading">
+          {Array.from({ length: 8 * 4 }, (_, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: still bars in a fixed grid
+            <span key={i}>
+              <span className="pw-skeleton" style={{ width: "50%" }} />
+              <span className="pw-skeleton" />
+            </span>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 type WeekAction = "draft" | "lock" | "unlock" | "changes";
 
 /** The same icon in the wide header and in Week options; Draft week has none. */
@@ -2302,27 +2344,76 @@ function WeekFilter({
     </ChipMenu>
   );
 }
-function ShiftSummary({ cell, first }: { cell: WeekCell; first: string }) {
+/** A warning in a shift: its icon and words, in amber. */
+function LoadWarning({ children }: { children: string }) {
+  return (
+    <span className="pw-load-warning">
+      <Icon id="warning" size={iconSize.compact} />
+      <span>{children}</span>
+    </span>
+  );
+}
+
+/** Planned over available hours. Past what is available it is full, in the limit colour. */
+function LoadBar({
+  planned,
+  available,
+}: {
+  planned: number;
+  available: number;
+}) {
+  if (available <= 0) return null;
+  return (
+    <span
+      className="pw-load"
+      data-over={planned > available || undefined}
+      aria-hidden="true"
+    >
+      <span
+        style={{ width: `${Math.min(100, (planned * 100) / available)}%` }}
+      />
+    </span>
+  );
+}
+
+/** How many pieces of work a shift draws before `and 2 more`. */
+const BLOCKS_SHOWN = 3;
+
+/** What a shift says before its quick view opens: its hours, its first work, its warnings. */
+function ShiftSummary({
+  cell,
+  weekStart,
+  breakIn,
+}: {
+  cell: WeekCell;
+  weekStart: string;
+  breakIn: ReadonlySet<string>;
+}) {
   const { notReady, unestimated } = cellWorkload(cell);
+  const more = cell.tiles.length - BLOCKS_SHOWN;
   return (
     <>
-      <span className="pw-cell-ratio">
-        {capacityRatioText(cell.plannedHours, cell.availableHours)}
-      </span>
-      <strong>
-        {words.countOrders(cell.orders.length)}
-        <Icon id="chevron-right" size={14} />
-      </strong>
-      <span className="pw-first-job" title={first}>
-        {first}
-      </span>
-      {cell.overloaded && (
-        <span className="pw-load-warning">
-          {overCapacityText(cell.excessHours)}
+      <span className="pw-shift-line">
+        <span className="pw-cell-ratio">
+          {capacityRatioText(cell.plannedHours, cell.availableHours)}
         </span>
+        <span>{words.countOrders(cell.orders.length)}</span>
+      </span>
+      {cell.tiles.slice(0, BLOCKS_SHOWN).map((tile) => (
+        <WeekBlock
+          key={tile.id}
+          tile={tile}
+          day={cell.day}
+          weekStart={weekStart}
+          isBreakIn={tile.kind === "single" && breakIn.has(tile.order.id)}
+        />
+      ))}
+      {more > 0 && <span>{t("web.week-pm.more", { count: more })}</span>}
+      {cell.overloaded && (
+        <LoadWarning>{overCapacityText(cell.excessHours)}</LoadWarning>
       )}
       {notReady > 0 && (
-        <span className="pw-load-warning">{words.countWarnings(notReady)}</span>
+        <LoadWarning>{words.countWarnings(notReady)}</LoadWarning>
       )}
       {unestimated > 0 && <span>{words.countUnknown(unestimated)}</span>}
     </>
@@ -2343,10 +2434,6 @@ function CapacityCell({
   const count = words.countOrders(cell.orders.length);
   const warning = notReady ? words.countWarnings(notReady) : null;
   const missing = unestimated ? words.countUnknown(unestimated) : null;
-  const fill =
-    cell.availableHours > 0
-      ? Math.min(100, (100 * cell.plannedHours) / cell.availableHours)
-      : 0;
   return (
     <button
       className="pw-capacity"
@@ -2359,16 +2446,12 @@ function CapacityCell({
         {!cell.working && words.offShift}
       </span>
       <span className="pw-cell-ratio">{ratio}</span>
-      <span className="pw-day-load" aria-hidden="true">
-        <span style={{ width: `${fill}%` }} />
-      </span>
-      <span className="pw-capacity-count">{count}</span>
+      <LoadBar planned={cell.plannedHours} available={cell.availableHours} />
+      <span>{count}</span>
       {cell.overloaded && (
-        <span className="pw-cell-delta">
-          {excessDeltaText(cell.excessHours)}
-        </span>
+        <LoadWarning>{excessDeltaText(cell.excessHours)}</LoadWarning>
       )}
-      {warning && <span className="pw-load-warning">{warning}</span>}
+      {warning && <LoadWarning>{warning}</LoadWarning>}
       {missing && <span>{missing}</span>}
     </button>
   );

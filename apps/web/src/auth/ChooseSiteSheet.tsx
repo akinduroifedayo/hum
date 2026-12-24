@@ -77,11 +77,11 @@ export function ChooseSiteSheet({
                 className={`choose-row${site.id === last ? " is-last" : ""}`}
                 onClick={() => onOpen(site.id)}
               >
-                <span className="site-tile" aria-hidden="true">
+                <span className="choose-code" aria-hidden="true">
                   {site.code}
                 </span>
                 <span className="choose-text">
-                  <span className="site-name">{site.name}</span>
+                  <span className="choose-name">{site.name}</span>
                   <span className="choose-role">
                     {roleShownAt(session, site.code)}
                     {site.id === last ? ` · ${sitesCopy.lastOpened}` : null}
