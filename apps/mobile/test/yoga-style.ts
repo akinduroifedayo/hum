@@ -112,10 +112,6 @@ const position: Record<string, PositionType> = {
   absolute: PositionType.Absolute,
   relative: PositionType.Relative,
 };
-const display: Record<string, Display> = {
-  flex: Display.Flex,
-  none: Display.None,
-};
 const wrap: Record<string, Wrap> = { wrap: Wrap.Wrap, nowrap: Wrap.NoWrap };
 const overflow: Record<string, Overflow> = {
   visible: Overflow.Visible,
@@ -181,7 +177,6 @@ function apply(node: Node, style: Style) {
     else if (key === "alignSelf") node.setAlignSelf(pick(align, value, key));
     else if (key === "justifyContent")
       node.setJustifyContent(pick(justify, value, key));
-    else if (key === "display") node.setDisplay(pick(display, value, key));
     else if (key === "position")
       node.setPositionType(pick(position, value, key));
     else if (key === "flexWrap") node.setFlexWrap(pick(wrap, value, key));
