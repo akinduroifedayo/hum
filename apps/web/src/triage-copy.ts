@@ -151,6 +151,8 @@ export const triageCopy = {
     t("web.triage-copy.triageCopy.lateNotSaved", { place }),
   lateGone: (place: string) =>
     t("web.triage-copy.triageCopy.lateGone", { place }),
+  lateRoleChanged: (place: string) =>
+    t("web.triage-copy.triageCopy.lateRoleChanged", { place }),
 
   railAsset: t("web.triage-copy.triageCopy.railAsset"),
   railPlace: t("web.triage-copy.triageCopy.railPlace"),

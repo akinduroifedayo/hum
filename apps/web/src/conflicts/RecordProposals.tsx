@@ -13,8 +13,10 @@ import type {
 } from "../agent-proposals-api.ts";
 import { proposalsCopy as copy } from "../agent-proposals-copy.ts";
 import {
+  barredView,
   confirmBody,
   decisionToast,
+  lateLine,
   madeRecord,
   makesRecord,
   type ProposalAct,
@@ -93,6 +95,14 @@ export function RecordProposals({
   const shown = useRef<AgentProposalView[]>([]);
   shown.current = load.kind === "loaded" ? load.proposals : [];
   const asked = useRef(0);
+  /** False once the page is gone: a late answer then speaks from a toast. */
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
 
   const reload = useCallback(() => {
     const ask = ++asked.current;
@@ -167,7 +177,7 @@ export function RecordProposals({
       put(withDecided(view, refusal.state, refusal.decided));
     else if (refusal.kind === "toast") say(refusal.text);
     else if (refusal.kind === "barred") {
-      put({ ...view, may_decide: false });
+      put(barredView(view));
       notify(refusal.text);
     } else if (refusal.kind === "gone") {
       drop(view.id);
@@ -194,7 +204,10 @@ export function RecordProposals({
         : await api.reject(view.id, decision.reason);
     setBusy(false);
     if (!result.ok) {
-      if (result.error.error === "no_connection") say(offlineLine());
+      if (!here.current) {
+        notify(lateLine(view, refusalOf(result.error, decision.kind)));
+        onCountsChanged?.();
+      } else if (result.error.error === "no_connection") say(offlineLine());
       else refused(view, result.error, decision.kind, say);
       return false;
     }

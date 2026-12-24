@@ -27,10 +27,12 @@ import type {
 import { proposalsCopy as copy } from "../agent-proposals-copy.ts";
 import {
   agentChips,
+  barredView,
   confirmBody,
   decisionToast,
   earlierWord,
   keepOpen,
+  lateLine,
   madeRecord,
   makesRecord,
   newRecordWord,
@@ -155,6 +157,13 @@ export function AgentProposalsInbox({
   const closed = useRef(new Set<string>());
   const openId = useRef<string | null>(null);
   openId.current = compact && !pushed ? null : (row?.id ?? null);
+  // Null once the page is gone, so a late answer speaks from a toast.
+  useEffect(
+    () => () => {
+      openId.current = null;
+    },
+    [],
+  );
   const reloadQueue = useCallback(() => {
     const ask = ++queueAsked.current;
     void api.queue(siteId).then((result) => {
@@ -176,8 +185,12 @@ export function AgentProposalsInbox({
   }, [api, siteId]);
 
   const detailAsked = useRef(0);
+  const detailOf = useRef<string | null>(null);
   const loadDetail = useCallback(
     (id: string, quiet = false) => {
+      // A quiet read only freshens: it never takes over from another proposal.
+      if (quiet && detailOf.current !== id) return;
+      detailOf.current = id;
       const ask = ++detailAsked.current;
       if (!quiet) setDetail({ kind: "loading", id });
       void api.detail(id).then((result) => {
@@ -261,10 +274,12 @@ export function AgentProposalsInbox({
         : was,
     );
   const leave = (id: string) => {
-    const next = nextAfter(rows, id);
-    setSelected(next);
     closed.current.delete(id);
     setGone((was) => new Set([...was, id]));
+    // Late, the proposal the person has opened since stays as it is.
+    if (openId.current !== id) return;
+    const next = nextAfter(rows, id);
+    setSelected(next);
     // After the reject dialog has closed and handed focus back.
     requestAnimationFrame(() => {
       const listed = next
@@ -280,22 +295,24 @@ export function AgentProposalsInbox({
     shown: AgentProposalView,
     failure: ProposalFailure,
     act: ProposalAct,
-    say: (text: string) => void,
   ) => {
     const refusal = refusalOf(failure, act);
-    if (refusal.kind === "replace") {
-      put(refusal.view);
-      if (refusal.toast) notify(refusal.toast);
-    } else if (refusal.kind === "decided")
+    // The answer can come after the person opened another proposal or left the
+    // page: a toast then names the one it is about.
+    if (openId.current !== shown.id) notify(lateLine(shown, refusal));
+    else if (refusal.kind === "toast" || refusal.kind === "barred")
+      setUnsaved({ id: shown.id, text: refusal.text });
+    else if (refusal.kind === "gone") notify(refusal.text);
+    else if (refusal.kind !== "decided" && refusal.toast) notify(refusal.toast);
+
+    if (refusal.kind === "replace") put(refusal.view);
+    else if (refusal.kind === "decided")
       put(withDecided(shown, refusal.state, refusal.decided));
-    else if (refusal.kind === "toast") say(refusal.text);
     else if (refusal.kind === "barred") {
-      put({ ...shown, may_decide: false });
-      say(refusal.text);
+      put(barredView(shown));
       loadDetail(shown.id, true);
     } else if (refusal.kind === "gone") {
-      notify(refusal.text);
-      if (openId.current === shown.id) leave(shown.id);
+      leave(shown.id);
       setQueue((was) =>
         was.kind === "loaded"
           ? { ...was, rows: was.rows.filter((r) => r.id !== shown.id) }
@@ -303,10 +320,7 @@ export function AgentProposalsInbox({
       );
       // The next read has the last word on whether it is listed.
       closed.current.add(shown.id);
-    } else {
-      if (refusal.toast) notify(refusal.toast);
-      loadDetail(shown.id, true);
-    }
+    } else if (refusal.kind === "reload") loadDetail(shown.id, true);
     reloadQueue();
     counts.current();
   };
@@ -320,16 +334,18 @@ export function AgentProposalsInbox({
     if (busy || !online) return false;
     setBusy(true);
     setUnsaved(null);
-    const say = (text: string) => setUnsaved({ id: shown.id, text });
     const result =
       decision.kind === "confirm"
         ? await api.confirm(shown.id, confirmBody(shown, decision.pick))
         : await api.reject(shown.id, decision.reason);
     setBusy(false);
     if (!result.ok) {
-      if (result.error.error === "no_connection")
-        say(copy.offline(siteClock(new Date().toISOString(), timeZone)));
-      else refused(shown, result.error, decision.kind, say);
+      if (result.error.error === "no_connection" && openId.current === shown.id)
+        setUnsaved({
+          id: shown.id,
+          text: copy.offline(siteClock(new Date().toISOString(), timeZone)),
+        });
+      else refused(shown, result.error, decision.kind);
       return false;
     }
     const made = madeRecord(result.value);
@@ -365,7 +381,7 @@ export function AgentProposalsInbox({
           ? refusal.text
           : refusal.kind === "reload" && refusal.toast
             ? refusal.toast
-            : conflictsCopy.tooLateToUndo,
+            : copy.notUndone,
       );
       closed.current.add(u.id);
       reloadQueue();

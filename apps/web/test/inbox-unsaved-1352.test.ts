@@ -172,6 +172,14 @@ const said = (tree: unknown) =>
     .filter((element) => nameOf(element) === "SaveProblem")
     .map((element) => element.props.text ?? null);
 
+/** The line in place of the buttons: who else can decide. */
+const waitingLine = (tree: unknown): string => {
+  const line = elements(tree).find((e) => e.props.className === "ap-line");
+  const text = elements(line).find((e) => typeof e.props.children === "string");
+  assert.ok(text);
+  return text.props.children;
+};
+
 const REFUSED: Answer = { outcome: "refused", reason: "invalid" };
 
 for (const [why, answer, says] of [
@@ -292,7 +300,7 @@ const proposal: AgentProposalView = {
   created_at: "2026-12-09T08:12:00.000Z",
   may_decide: true,
   needs: { roles: ["Planner"], site_code: "D02" },
-  waits_for: { names: [], more: 0 },
+  waits_for: { names: ["Pia Planner"], more: 0 },
   state: "waiting",
   final: false,
   decided: null,
@@ -417,10 +425,18 @@ describe("an agent proposal Hum couldn't save", () => {
     assert.deepEqual(said(block.tree()), [null]);
   });
 
-  for (const [what, after] of [
-    ["and a new read says so", { ...proposal, may_decide: false }],
+  const readAfter: [string, AgentProposalView | null][] = [
+    [
+      "and a new read says so",
+      {
+        ...proposal,
+        may_decide: false,
+        waits_for: { names: ["Lena Okafor"], more: 0 },
+      },
+    ],
     ["nor read it", null],
-  ] as const)
+  ];
+  for (const [what, after] of readAfter)
     it(`closes the form and says why once the person may not decide, ${what}`, async () => {
       const { block, props } = await open("role_refused", after);
       const { proposalsCopy } = await import("../src/agent-proposals-copy.ts");
@@ -431,6 +447,8 @@ describe("an agent proposal Hum couldn't save", () => {
       block.update(props());
       assert.equal(formOpen(block.tree()), false);
       assert.deepEqual(said(block.tree()), [proposalsCopy.roleRefused]);
+      // Read before their roles changed, the names could include their own.
+      assert.doesNotMatch(waitingLine(block.tree()), /Pia Planner/);
       assert.equal(
         elements(block.tree()).some((e) => e.props.className === "ap-foot"),
         false,
@@ -452,6 +470,159 @@ describe("an agent proposal Hum couldn't save", () => {
       false,
     );
     assert.deepEqual(toasts, [proposalsCopy.gone]);
+  });
+});
+
+describe("an agent proposal answered late", () => {
+  const other: AgentProposalView = {
+    ...proposal,
+    id: "00000000-0000-4000-8000-0000000000a2",
+    record: {
+      id: "00000000-0000-4000-8000-000000000043",
+      code: "WO-1043",
+      title: "Clean filter",
+      status: "planned",
+    },
+    created_at: "2026-12-09T09:12:00.000Z",
+  };
+
+  /** Two proposals wait; the first is confirmed, and `land` gives the answer. */
+  const confirmFirst = async () => {
+    const { proposalsCopy } = await import("../src/agent-proposals-copy.ts");
+    const toasts: string[] = [];
+    const reads: string[] = [];
+    let answer: (answer: unknown) => void = noop;
+    let hold: (() => void)[] | null = null;
+    const later = () =>
+      new Promise((done) => {
+        answer = done;
+      });
+    const mounted = mount(AgentProposalsInbox as Drawn["type"], {
+      api: {
+        queue: async () => ({
+          ok: true,
+          value: {
+            proposals: [queued, { ...other, fields: ["scheduled_day"] }],
+          },
+        }),
+        detail: async (id: string) => {
+          reads.push(id);
+          if (hold) await new Promise<void>((done) => hold?.push(done));
+          return {
+            ok: true,
+            value: {
+              proposal: id === other.id ? other : proposal,
+              activity: [],
+            },
+          };
+        },
+        confirm: later,
+        reject: later,
+        undo: async () => ({ ok: false, error: { error: "not_found" } }),
+        holdUndo: never,
+      },
+      siteId: SITE,
+      siteName: "North plant",
+      timeZone: "America/Chicago",
+      layout: "wide",
+      online: true,
+      segments: null,
+      notify: (text: string) => toasts.push(text),
+      onOpenRecord: noop,
+      onCountsChanged: noop,
+    });
+    const drain = async () => {
+      mounted.tree();
+      await settle();
+      mounted.tree();
+      await settle();
+    };
+    await drain();
+    const props = () => one(mounted.tree(), "ProposalBlock").props;
+    assert.equal(props().view.id, proposal.id);
+    const block = mount(one(mounted.tree(), "ProposalBlock").type, props());
+    button(block.tree(), proposalsCopy.confirm).props.onClick();
+    return {
+      proposalsCopy,
+      toasts,
+      reads,
+      mounted,
+      props,
+      openOther: async () => {
+        elements(mounted.tree())
+          .find((e) => e.props["data-row-id"] === other.id)
+          ?.props.onClick();
+        await drain();
+      },
+      /** From here on, a read of a proposal waits until it is let go. */
+      holdReads: () => {
+        const held: (() => void)[] = [];
+        hold = held;
+        return async () => {
+          hold = null;
+          for (const done of held) done();
+          await drain();
+        };
+      },
+      land: async (with_: unknown) => {
+        answer(with_);
+        await settle();
+        await settle();
+      },
+    };
+  };
+  const refusal = (error: string) => ({ ok: false, error: { error } });
+  const notSaved =
+    "WO-1042: Hum didn’t save your choice on Plant Copilot’s proposal. If it’s still waiting, try again.";
+
+  for (const [error, says] of [
+    ["internal", notSaved],
+    ["no_connection", notSaved],
+    [
+      "not_found",
+      "WO-1042: Plant Copilot’s proposal isn’t here any more, so nothing was saved.",
+    ],
+  ] as const) {
+    it(`names the proposal a late ${error} is about, and leaves the open one alone`, async () => {
+      const { toasts, props, openOther, land } = await confirmFirst();
+      await openOther();
+      await land(refusal(error));
+      assert.deepEqual(toasts, [says]);
+      assert.equal(props().view.id, other.id);
+      assert.equal(props().problem, null);
+    });
+
+    it(`says a ${error} in a toast when the page is gone before the answer`, async () => {
+      const { toasts, land } = await confirmFirst();
+      unmountAll();
+      await land(refusal(error));
+      assert.deepEqual(toasts, [says]);
+    });
+  }
+
+  it("lets the open proposal finish loading after a late refusal", async () => {
+    const { reads, props, openOther, holdReads, land } = await confirmFirst();
+    const release = holdReads();
+    await openOther();
+    const asked = reads.length;
+    await land(refusal("role_refused"));
+    assert.equal(reads.length, asked);
+    await release();
+    assert.equal(props().view.id, other.id);
+    assert.equal(props().view.may_decide, true);
+  });
+
+  it("leaves the open proposal alone when a late decision is saved", async () => {
+    const { mounted, props, openOther, land } = await confirmFirst();
+    await openOther();
+    await land({ ok: true, value: { proposal } });
+    assert.equal(props().view.id, other.id);
+    assert.equal(
+      elements(mounted.tree()).some(
+        (e) => e.props["data-row-id"] === proposal.id,
+      ),
+      false,
+    );
   });
 });
 
@@ -527,6 +698,16 @@ describe("an agent proposal on its record's page", () => {
     );
   });
 
+  it("names the record in a toast when the page is gone before the answer", async () => {
+    const { toasts, dialog } = await onRecord("internal");
+    const answered = dialog.props.onReject("Wrong machine");
+    unmountAll();
+    assert.equal(await answered, false);
+    assert.deepEqual(toasts, [
+      "WO-1042: Hum didn’t save your choice on Plant Copilot’s proposal. If it’s still waiting, try again.",
+    ]);
+  });
+
   it("closes the form and says why once the person may not decide", async () => {
     const { proposalsCopy, toasts, props, block, dialog } =
       await onRecord("role_refused");
@@ -543,6 +724,8 @@ describe("an agent proposal on its record's page", () => {
       false,
     );
     assert.deepEqual(toasts, [proposalsCopy.roleRefused]);
+    // Read before their roles changed, the names could include their own.
+    assert.doesNotMatch(waitingLine(block.tree()), /Pia Planner/);
   });
 
   it("takes a proposal that's gone away, with a toast that outlives it", async () => {
@@ -714,6 +897,14 @@ describe("a request's choice Hum couldn't save", () => {
       error: { error: "not_found" },
     });
     assert.deepEqual(toasts, [triageCopy.lateGone("Bottling hall")]);
+  });
+
+  it("says a late choice wasn't saved because the person's roles changed", async () => {
+    const toasts = await rejectThenMove({
+      ok: false,
+      error: { error: "role_refused" },
+    });
+    assert.deepEqual(toasts, [triageCopy.lateRoleChanged("Bottling hall")]);
   });
 
   it("leaves the open request alone when a late choice is saved", async () => {

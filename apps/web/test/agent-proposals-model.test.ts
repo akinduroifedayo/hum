@@ -6,8 +6,10 @@ import type {
   AgentProposalView,
   WorkOrderAgentField,
 } from "@hum/session";
+import type { ProposalFailure } from "../src/agent-proposals-api.ts";
 import {
   agentChips,
+  barredView,
   blockMode,
   confirmBody,
   confirmEnabled,
@@ -20,6 +22,7 @@ import {
   isEmptyValue,
   keepOpen,
   keyOffNote,
+  lateLine,
   latestStaleRow,
   madeRecord,
   makesRecord,
@@ -521,12 +524,58 @@ describe("refused decisions", () => {
     });
   });
 
-  it("says the choice was kept when Undo comes after that", () => {
-    for (const error of ["role_refused", "not_found"] as const)
+  it("doesn't say a choice Undo couldn't reach was kept", () => {
+    for (const error of [
+      "role_refused",
+      "not_found",
+      "undo_unavailable",
+    ] as const)
       assert.deepEqual(refusalOf({ error }, "undo"), {
         kind: "reload",
-        toast: "Too late to undo: the choice was kept.",
+        toast:
+          "Hum couldn’t undo your choice. The proposal has changed since, or isn’t here any more.",
       });
+    assert.deepEqual(refusalOf({ error: "undo_too_late" }, "undo"), {
+      kind: "reload",
+      toast: "Too late to undo: the choice was kept.",
+    });
+  });
+
+  it("stops naming who a proposal waits for once the reader is barred", () => {
+    const names = { names: ["Priya Nair", "Lena Okafor"], more: 2 };
+    const barred = barredView(view({ waits_for: names }));
+    assert.deepEqual(blockMode(barred, true, TZ), {
+      kind: "waits",
+      line: "Only a Planner at D02 can confirm this.",
+    });
+  });
+
+  it("names the proposal in a toast once it has left the screen", () => {
+    const late = (error: string) =>
+      lateLine(view(), refusalOf({ error } as ProposalFailure, "confirm"));
+    const notSaved =
+      "WO-1042: Hum didn’t save your choice on Plant Copilot’s proposal. If it’s still waiting, try again.";
+    assert.equal(late("internal"), notSaved);
+    assert.equal(late("no_connection"), notSaved);
+    const { proposal: _, ...decided } = {
+      proposal: null,
+      error: "already_decided",
+      state: "rejected",
+      decided: { by_name: "Lena Okafor", at: "2026-12-09T09:14:00.000Z" },
+    } as const;
+    assert.equal(lateLine(view(), refusalOf(decided)), notSaved);
+    assert.equal(
+      lateLine(createView(), refusalOf({ error: "server_error", status: 500 })),
+      "New work order: Hum didn’t save your choice on Plant Copilot’s proposal. If it’s still waiting, try again.",
+    );
+    assert.equal(
+      late("not_found"),
+      "WO-1042: Plant Copilot’s proposal isn’t here any more, so nothing was saved.",
+    );
+    assert.equal(
+      late("role_refused"),
+      "Your roles here changed, so nothing was saved.",
+    );
   });
 
   it("says why when the work order's own rules refuse the values", () => {
