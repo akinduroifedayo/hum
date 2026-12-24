@@ -50,6 +50,7 @@ import {
   toSettingInput,
 } from "../close-out-settings-model.ts";
 import { onChoice } from "../segments.ts";
+import { SettingsFoot } from "../settings/SettingsFoot.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, SkeletonLines } from "../shell/States.tsx";
 import { copy, type Layout } from "../shell-model.ts";
@@ -167,9 +168,10 @@ export function CloseOutSettingsPage({
 
   const loaded = load.kind === "loaded" ? load : null;
   const dirty = loaded ? isSettingDirty(loaded.saved, loaded.draft) : false;
+  const typedNew = pickLists.some((which) => adding[which].trim() !== "");
   useEffect(() => {
-    onDirty(dirty || renaming !== null);
-  }, [dirty, renaming, onDirty]);
+    onDirty(dirty || renaming !== null || typedNew);
+  }, [dirty, renaming, typedNew, onDirty]);
 
   const update = (next: SettingDraft) => {
     if (!loaded) return;
@@ -181,7 +183,7 @@ export function CloseOutSettingsPage({
     if (!loaded || !online || renaming || phase === "saving") return;
     const problem = settingDraftError(loaded.draft);
     if (problem) {
-      setPhase("error");
+      setPhase("idle");
       setErrorText(problem);
       return;
     }
@@ -318,6 +320,9 @@ export function CloseOutSettingsPage({
   );
 
   const busy = phase === "saving";
+  const noConnection = t(
+    "web.close-out.CloseOutSettingsPage.CloseOutSettingsPage.title",
+  );
   const typeDraft = loaded?.draft[type] ?? null;
 
   const listGroup = (which: PickList, rows: PickRowDraft[]) => {
@@ -328,12 +333,11 @@ export function CloseOutSettingsPage({
     const row = (r: PickRowDraft, index: number) => {
       if (renaming?.which === which && renaming.id === r.id)
         return (
-          <li key={r.id} className="wo-hold-settings-row is-renaming">
-            <span className="wo-hold-row-icon" aria-hidden="true" />
+          <li key={r.id} className="reason-row">
             <input
               ref={renameRef}
               type="text"
-              className="hum-input wo-hold-settings-input"
+              className="hum-input reason-name"
               aria-label={words.renameLabel(r.name)}
               value={renaming.name}
               onChange={(e) =>
@@ -341,7 +345,7 @@ export function CloseOutSettingsPage({
               }
               onKeyDown={onRenameKey}
             />
-            <div className="wo-hold-row-controls">
+            <div className="reason-actions">
               <button
                 type="button"
                 className="hum-btn hum-btn--secondary"
@@ -363,30 +367,25 @@ export function CloseOutSettingsPage({
       return (
         <li
           key={r.id}
-          className={`wo-hold-settings-row${r.retired ? " is-retired" : ""}`}
+          className={`reason-row${r.retired ? " is-retired" : ""}`}
         >
-          <span className="wo-hold-row-icon" aria-hidden="true" />
-          <span className={r.retired ? "wo-hold-retired-name" : "wo-hold-name"}>
-            {r.name}
-          </span>
-          <div className="wo-hold-row-controls">
-            {r.retired ? null : (
-              <button
-                id={renameButtonId(which, r.id)}
-                type="button"
-                className="ai-text-button wo-hold-rename"
-                aria-label={words.renameLabel(r.name)}
-                disabled={renaming !== null || busy}
-                onClick={() => setRenaming({ which, id: r.id, name: r.name })}
-              >
-                {words.rename}
-              </button>
-            )}
+          <span className="reason-name">{r.name}</span>
+          <div className="reason-actions">
             {r.retired ? null : (
               <>
                 <button
+                  id={renameButtonId(which, r.id)}
                   type="button"
-                  className="hum-btn hum-btn--secondary"
+                  className="ai-text-button"
+                  aria-label={words.renameLabel(r.name)}
+                  disabled={renaming !== null || busy}
+                  onClick={() => setRenaming({ which, id: r.id, name: r.name })}
+                >
+                  {words.rename}
+                </button>
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary reason-move"
                   aria-label={words.moveUp(r.name)}
                   disabled={index <= 0 || renaming !== null || busy}
                   onClick={() =>
@@ -398,7 +397,7 @@ export function CloseOutSettingsPage({
                 </button>
                 <button
                   type="button"
-                  className="hum-btn hum-btn--secondary"
+                  className="hum-btn hum-btn--secondary reason-move"
                   aria-label={words.moveDown(r.name)}
                   disabled={
                     index >= liveRows.length - 1 || renaming !== null || busy
@@ -432,32 +431,27 @@ export function CloseOutSettingsPage({
       );
     };
     return (
-      <section key={which} className="cos-group" aria-labelledby={headingId}>
-        <div className="cos-list-head">
-          <h2 id={headingId} className="hum-type-title-section cos-heading">
-            {words.listHeading[which]}
-          </h2>
-          <span className="wo-muted">{listCountLine(rows)}</span>
+      <section key={which} className="form-panel" aria-labelledby={headingId}>
+        <div className="form-panel-head">
+          <h2 id={headingId}>{words.listHeading[which]}</h2>
+          <p>{listCountLine(rows)}</p>
         </div>
-        <ul className="wo-hold-settings-list">
+        <ul className="reason-list">
           {liveRows.map(row)}
-          <li className="wo-hold-settings-row is-retired">
-            <span className="wo-hold-row-icon" aria-hidden="true" />
-            <span className="wo-hold-retired-name cos-other">
-              {words.otherRow}
-            </span>
-            <span className="wo-muted wo-hold-used">{words.otherHelp}</span>
+          <li className="reason-row is-retired">
+            <span className="reason-name">{words.otherRow}</span>
+            <span className="reason-used">{words.otherHelp}</span>
           </li>
         </ul>
-        <form className="wo-hold-add-form" onSubmit={addTo(which)}>
-          <label htmlFor={addId} className="hum-label wo-field-label">
+        <form className="reason-add" onSubmit={addTo(which)}>
+          <label htmlFor={addId} className="hum-label">
             {words.addLabel[which]}
           </label>
-          <div className="wo-hold-add-row">
+          <div className="reason-add-row">
             <input
               id={addId}
               type="text"
-              className="hum-input wo-hold-add-input"
+              className="hum-input"
               value={adding[which]}
               placeholder={words.addPlaceholder[which]}
               disabled={!room || busy}
@@ -476,15 +470,15 @@ export function CloseOutSettingsPage({
             </button>
           </div>
           {room ? null : (
-            <p id={`${addId}-full`} className="wo-muted">
+            <p id={`${addId}-full`} className="hum-field-help">
               {words.listFull(MAX_CHOICES)}
             </p>
           )}
         </form>
         {retired.length > 0 ? (
           <>
-            <p className="wo-muted">{words.retiredNote}</p>
-            <ul className="wo-hold-settings-list">{retired.map(row)}</ul>
+            <p className="ai-row-detail">{words.retiredNote}</p>
+            <ul className="reason-list">{retired.map(row)}</ul>
           </>
         ) : null}
       </section>
@@ -553,28 +547,30 @@ export function CloseOutSettingsPage({
             <p className="hum-type-body">{words.scope(site.name)}</p>
           </div>
 
-          <section className="ai-section wo-settings-body">
+          <div className="settings-page">
             {!online ? (
               <SheetNote
                 tone="neutral"
                 icon="wifi-off"
-                title={t(
-                  "web.close-out.CloseOutSettingsPage.CloseOutSettingsPage.title",
-                )}
+                title={noConnection}
                 body={words.offlineNote}
               />
             ) : null}
 
             {load.kind === "loading" ? (
-              <SkeletonLines label={words.loadingLabel} />
+              <section className="form-panel">
+                <h2>{words.requiredHeading}</h2>
+                <SkeletonLines label={words.loadingLabel} />
+              </section>
             ) : load.kind === "failed" || !loaded || !typeDraft ? (
-              <LoadFailed
-                className="wo-empty is-centred"
-                title={words.loadFailedTitle}
-                body={online ? statesCopy.serverBody : words.loadOfflineBody}
-                offline={!online}
-                onRetry={fetchSetting}
-              />
+              <div className="form-panel">
+                <LoadFailed
+                  title={words.loadFailedTitle}
+                  body={online ? statesCopy.serverBody : words.loadOfflineBody}
+                  offline={!online}
+                  onRetry={fetchSetting}
+                />
+              </div>
             ) : (
               <>
                 <SegmentedControl
@@ -594,20 +590,15 @@ export function CloseOutSettingsPage({
                 </SegmentedControl>
 
                 <section
-                  className="cos-group"
+                  className="form-panel"
                   aria-labelledby={`${baseId}-required`}
                 >
-                  <div className="cos-list-head">
-                    <h2
-                      id={`${baseId}-required`}
-                      className="hum-type-title-section cos-heading"
-                    >
-                      {words.requiredHeading}
-                    </h2>
+                  <div className="form-panel-head">
+                    <h2 id={`${baseId}-required`}>{words.requiredHeading}</h2>
                     {rulesAreDefault(loaded.draft, type) ? (
-                      <span className="wo-muted">{words.humDefault}</span>
+                      <p>{words.humDefault}</p>
                     ) : (
-                      <span className="wo-muted">
+                      <p>
                         {words.changed}{" "}
                         <button
                           type="button"
@@ -618,10 +609,10 @@ export function CloseOutSettingsPage({
                         >
                           {words.reset}
                         </button>
-                      </span>
+                      </p>
                     )}
                   </div>
-                  <p className="wo-muted">{words.requiredHelp}</p>
+                  <p className="ai-row-detail">{words.requiredHelp}</p>
                   <fieldset className="cos-checks">
                     <legend className="sr-only">{words.requiredHeading}</legend>
                     {requiredRows(typeDraft).map((r) => (
@@ -673,47 +664,32 @@ export function CloseOutSettingsPage({
                 {pickLists.map((which) =>
                   listGroup(which, typeDraft.lists[which]),
                 )}
-
-                {errorText ? (
-                  <div className="wo-dialog-error" role="alert">
-                    <span>{errorText}</span>
-                    {phase === "stale" ? (
-                      <button
-                        type="button"
-                        className="hum-btn hum-btn--secondary"
-                        onClick={fetchSetting}
-                      >
-                        {words.reload}
-                      </button>
-                    ) : null}
-                  </div>
-                ) : null}
-
-                <div className="ai-buttons">
-                  <button
-                    type="button"
-                    className="hum-btn hum-btn--primary"
-                    aria-busy={busy}
-                    disabled={!dirty || !online || renaming !== null || busy}
-                    onClick={save}
-                  >
-                    {busy ? words.saving : words.save}
-                  </button>
-                  {dirty ? (
-                    <button
-                      type="button"
-                      className="hum-btn hum-btn--secondary"
-                      disabled={busy}
-                      onClick={discard}
-                    >
-                      {words.discard}
-                    </button>
-                  ) : null}
-                </div>
               </>
             )}
-          </section>
+          </div>
         </div>
+        <SettingsFoot
+          words={words}
+          dirty={dirty}
+          saving={busy}
+          blocked={
+            !online ? noConnection : renaming ? words.finishName : undefined
+          }
+          wrong={phase === "error" ? undefined : (errorText ?? undefined)}
+          failed={phase === "error" ? (errorText ?? undefined) : undefined}
+          onSave={() => void save()}
+          onDiscard={discard}
+        >
+          {phase === "stale" ? (
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              onClick={fetchSetting}
+            >
+              {words.reload}
+            </button>
+          ) : null}
+        </SettingsFoot>
       </main>
     </>
   );

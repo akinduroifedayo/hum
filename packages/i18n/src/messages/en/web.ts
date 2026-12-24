@@ -4068,7 +4068,6 @@ export const web = {
   "web.schedule-copy.scheduleCopy.name": "Name",
   "web.schedule-copy.scheduleCopy.starts": "Starts",
   "web.schedule-copy.scheduleCopy.ends": "Ends",
-  "web.schedule-copy.scheduleCopy.nextDay": "Ends the next day",
   "web.schedule-copy.scheduleCopy.rotation": "Rotation",
   "web.schedule-copy.scheduleCopy.weekly": "Same days each week",
   "web.schedule-copy.scheduleCopy.cycle": "Repeating cycle",
