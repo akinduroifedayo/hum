@@ -1,5 +1,6 @@
 // What each request screen says before the redesign (#1358), in the order a
-// screen reader reads it. Written from the screens as they were.
+// screen reader reads it. Written from the screens as they were, but for
+// `New update`, which Home's change renamed since (#1351).
 export const today: Record<string, string[]> = {
   "requests to decide": [
     "# Requests · 2",
@@ -261,7 +262,7 @@ export const today: Record<string, string[]> = {
     "[This label. Oil on the floor by the motor.. Needs review]",
     "[Drive motor M-307. AST-0307. Guard is loose.. Rejected. Synced]",
     "[Drive motor M-307. AST-0307. Belt slips at start.. Merged. Needs review]",
-    "[Packaging Hall. LOC-0004. The hall door does not close.. Approved. Synced. Unread update]",
+    "[Packaging Hall. LOC-0004. The hall door does not close.. Approved. Synced. New update]",
     "[Drive motor M-307. AST-0307. Grinding noise from the drive end. It gets louder when loaded.. Sent. Queued]",
   ],
   "my requests, none yet": [
@@ -294,7 +295,7 @@ export const today: Record<string, string[]> = {
     "# My requests",
     "[This label. Oil on the floor by the motor.. Queued]",
   ],
-  "my requests on Home": ["[My requests. Unread update]"],
+  "my requests on Home": ["[My requests. New update]"],
   "my report, waiting to be sent": [
     "[Back to Home]",
     "# Drive motor M-307",

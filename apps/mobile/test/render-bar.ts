@@ -232,6 +232,8 @@ const shared = [
   "work-orders/blocks.tsx",
   "work-orders/step-blocks.tsx",
   "work-orders/PartCards.tsx",
+  "home/HomeParts.tsx",
+  "work-orders/WorkOrderRow.tsx",
 ];
 
 /** React's list helpers: a flat array, with nothing for null and false. */

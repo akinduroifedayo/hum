@@ -494,10 +494,16 @@ for (const platform of ["ios", "android"] as const)
     });
 
     it("dismisses the change it shows, and only online", async (test) => {
-      const { server, button } = await card(test);
-      assert.equal(button(copy.dismiss, false).disabled, true);
-      assert.equal(button(copy.hide, false).disabled, true);
-      run(button(copy.dismiss).onPress);
+      const { server, link } = await card(test);
+      const off = (label: string, online: boolean) => {
+        const { state } = link(label, online).props;
+        return state instanceof Object && "disabled" in state;
+      };
+      for (const label of [copy.dismiss, copy.hide]) {
+        assert.equal(off(label, false), true);
+        assert.equal(off(label, true), false);
+      }
+      run(link(copy.dismiss).props.onPress);
       assert.deepEqual(server.asked, [["dismiss", NOW]]);
     });
 

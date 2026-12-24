@@ -305,10 +305,26 @@ export function rowStateOf(order: Checked): RowState {
 }
 
 export interface ThirdItem {
-  key: "sync" | "check" | "stopped" | "plan" | "breakIn" | "unplanned";
+  key: "sync" | "hold" | "check" | "stopped" | "plan" | "breakIn" | "unplanned";
   icon?: IconName;
   label: string;
   tone: StateTone | Pill["tone"];
+}
+
+/** A change still on its way, or one that needs the person's review. */
+export function syncItemOf(
+  sync: WorkOrderNode["sync"],
+  media: WorkOrderNode["media"],
+): ThirdItem | null {
+  const pill = workOrderPill(sync, media);
+  return (
+    pill && {
+      key: "sync",
+      label: pill.label,
+      tone: pill.tone,
+      ...(pill.tone === "redline" ? { icon: "alert" as const } : {}),
+    }
+  );
 }
 
 /**
@@ -319,13 +335,7 @@ export function thirdLineOf(
   order: Checked & Pick<WorkOrderNode, "sync" | "media" | "unplanned">,
   flags: { stopped: boolean; needsDayAndShift: boolean; breakIn: boolean },
 ): ThirdItem[] {
-  const pill = workOrderPill(order.sync, order.media);
-  const sync: ThirdItem | null = pill && {
-    key: "sync",
-    label: pill.label,
-    tone: pill.tone,
-    ...(pill.tone === "redline" ? { icon: "alert" as const } : {}),
-  };
+  const sync = syncItemOf(order.sync, order.media);
   const first = order.sync === "needs_review";
   const check =
     order.status === "on_hold" || order.status === "in_progress"
@@ -444,6 +454,33 @@ export function workRowOf(
     ]
       .filter(Boolean)
       .join(", "),
+  };
+}
+
+/** The list's row on Home: a time for the finish day, and why it is held. */
+export function homeRowOf(
+  order: WorkOrderNode,
+  site: ListSite,
+  {
+    time,
+    held,
+    spoken,
+    large,
+  }: {
+    time: string | null;
+    held: { icon: IconName; label: string } | null;
+    spoken: string;
+    large: boolean;
+  },
+): WorkRow {
+  const row = workRowOf(order, site, { now: 0, plan: false, large });
+  return {
+    ...row,
+    day: { text: time ?? "", late: false },
+    third: held
+      ? [{ key: "hold", tone: "amber", ...held }, ...row.third]
+      : row.third,
+    spoken,
   };
 }
 
