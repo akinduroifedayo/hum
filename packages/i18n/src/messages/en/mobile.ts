@@ -6072,7 +6072,7 @@ export const mobile = {
   "mobile.reportsOverview.trendRange": "Backlog from {from} to {to}",
   "mobile.reportsOverview.limit": "Limit {value}",
   "mobile.reportsOverview.point": "{date}: {value}",
-  "mobile.reportsOverview.noReading": "No reading",
+  "mobile.reportsOverview.noReading": "No record",
   "mobile.reportsOverview.notLoaded": "Not loaded",
   "mobile.reportsOverview.earlier": "Earlier date",
   "mobile.reportsOverview.later": "Later date",
