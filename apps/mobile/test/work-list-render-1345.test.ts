@@ -20,6 +20,7 @@ import { workOrderCopy } from "../src/work-orders/copy.ts";
 import { formatPhoneDuration } from "../src/work-orders/hold-model.ts";
 import * as list from "../src/work-orders/list.ts";
 import * as model from "../src/work-orders/model.ts";
+import { device } from "./phone-screen.ts";
 import { type Drawn, h, mount } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
@@ -80,7 +81,7 @@ function mounted(
       toolIcon: 22,
       ...extra,
     },
-    ["work-orders/blocks.tsx", "asset-types/ui.tsx"],
+    ["work-orders/blocks.tsx", "asset-types/ui.tsx", "auth/ui.tsx"],
   );
 }
 
@@ -384,7 +385,8 @@ function page(
         maxScale,
         children: text,
       }),
-    // A field the test can type in, whose ref can be focused.
+    // The shared search, with a box the test can type in and focus.
+    ...device,
     TextInput: (p: Record<string, unknown>) => {
       (p.ref as { current: unknown }).current = {
         focus: () => focused.push("focus"),
