@@ -27,6 +27,8 @@ function filesUnder(dir: string): string[] {
  * where the ring is drawn instead, or why the element never takes Tab focus.
  */
 const AUDITED: Record<string, number> = {
+  // .ask-composer textarea: the whole question box rings while it holds focus.
+  "ask/ask.css": 1,
   // .asset-page .meter-name-button: the ring moves to ::after, which covers the
   // whole row in the asset's Meters table.
   "asset-record.css": 1,

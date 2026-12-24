@@ -32,12 +32,13 @@
   max-width: 100%;
   max-height: 100%;
   overflow: hidden;
+  border: 1px solid var(--border-hairline);
   border-radius: var(--radius-sheet);
   background: var(--bg-sheet);
   box-shadow: var(--shadow-modal);
   color: var(--text-primary);
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line-height);
   text-align: start;
   pointer-events: auto;
   transform-origin: bottom right;
@@ -77,8 +78,7 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 2px;
-  padding: var(--space-md) var(--space-md) var(--space-md) var(--space-sm);
+  padding: var(--space-sm) var(--space-sm) var(--space-sm) var(--space-unit);
   border-bottom: 1px solid var(--border-hairline);
   cursor: grab;
   touch-action: none;
@@ -90,7 +90,7 @@
 .ask-heading {
   flex: 1;
   min-width: 0;
-  padding-inline-start: var(--space-unit);
+  padding-inline: 2px var(--space-unit);
 }
 .ask-heading h2 {
   font-size: var(--type-title-section-size);
@@ -101,8 +101,8 @@
 .ask-place {
   overflow: hidden;
   color: var(--text-secondary);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--type-meta-size);
+  line-height: var(--type-meta-line-height);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -139,7 +139,11 @@
 }
 .ask-resize::before {
   position: absolute;
-  inset: 4px 0 0 4px;
+  top: 4px;
+  left: 4px;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
   border: solid var(--border-control);
   border-width: 1.5px 0 0 1.5px;
   border-start-start-radius: var(--radius-lg);
@@ -148,13 +152,14 @@
 .shell .ask-resize:focus-visible {
   outline-offset: -2px;
 }
+/* A finger gets 44px for the corner, and the grip starts after it. */
 @media (pointer: coarse) {
   .ask-resize {
-    width: 28px;
-    height: 20px;
+    width: 44px;
+    height: 44px;
   }
-  .ask-resize::before {
-    inset: 4px 12px 4px 4px;
+  .ask-panel:not(.is-sheet) .ask-head {
+    padding-inline-start: 44px;
   }
 }
 
@@ -163,15 +168,21 @@
   flex: 1;
   min-height: 0;
   padding: var(--space-lg);
+  /* Room for the focus ring of a control that Tab scrolls to the edge. */
+  scroll-padding: var(--space-sm);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 .ask-panel .ask-empty {
-  margin: var(--space-unit) 0 var(--space-md);
+  margin-bottom: var(--space-md);
   font-size: 18px;
   font-weight: 600;
   line-height: 24px;
   text-wrap: balance;
+}
+/* The lines wait where the answer will start. */
+.ask-body > .state-skeleton {
+  padding: 0;
 }
 .ask-stopped {
   display: grid;
@@ -179,60 +190,61 @@
   gap: var(--space-md);
 }
 .ask-panel .ask-notice {
+  display: flex;
+  gap: var(--space-sm);
   margin-top: var(--space-lg);
-  padding: var(--space-sm) var(--space-md);
-  border-radius: var(--radius-md);
-  background: var(--signal-amber-bg);
   color: var(--signal-amber-text);
+}
+.ask-notice .shell-icon {
+  margin-top: 2px;
+}
+:is(.ask-starters, .ask-records) {
+  border-block: 1px solid var(--border-hairline);
 }
 :is(.ask-starters, .ask-records) li + li {
   border-top: 1px solid var(--border-hairline);
 }
+/* A row's words line up with the lines; its hover fill reaches past them. */
 :is(.ask-starters, .ask-records) button {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-md);
-  width: 100%;
-  min-height: 48px;
-  padding: 10px var(--space-unit);
+  width: calc(100% + 2 * var(--space-sm));
+  min-height: 40px;
+  margin-inline: calc(-1 * var(--space-sm));
+  padding: var(--space-sm);
   border: 0;
   border-radius: var(--radius-md);
   background: transparent;
   color: inherit;
+  font-weight: 500;
   text-align: start;
   cursor: pointer;
 }
-.ask-starters button {
-  font-weight: 500;
+.shell :is(.ask-starters, .ask-records) button:focus-visible {
+  outline-offset: -2px;
 }
 :is(.ask-starters, .ask-records) .shell-icon {
   color: var(--text-secondary);
 }
-.ask-chips {
+.ask-starters button:disabled {
+  color: var(--text-secondary);
+  cursor: not-allowed;
+}
+.ask-panel .ask-chips {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-sm);
+  margin-top: var(--space-lg);
 }
-.ask-panel .ask-chips {
-  margin-top: var(--space-xl);
-}
-.ask-chips button {
-  min-height: 34px;
-  padding: 6px var(--space-md);
-  border: 0;
-  border-radius: 17px;
-  background: var(--bg-tray);
-  color: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 18px;
+/* A long question wraps inside its button. */
+.ask-chips .hum-btn {
+  height: auto;
+  min-height: 32px;
+  padding-block: 6px;
   text-align: start;
-  cursor: pointer;
-}
-:is(.ask-starters, .ask-chips) button:disabled {
-  color: var(--text-secondary);
-  cursor: not-allowed;
+  white-space: normal;
 }
 
 .ask-turns > li + li {
@@ -255,7 +267,7 @@
   margin-inline-start: auto;
   padding: var(--space-sm) var(--space-md);
   border-radius: var(--radius-action);
-  background: var(--tab-current-bg);
+  background: var(--signal-focus-bg);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
@@ -268,10 +280,9 @@
   text-wrap: pretty;
 }
 .ask-panel .ask-records {
-  margin-top: var(--space-md);
-  border-block: 1px solid var(--border-hairline);
+  margin-top: var(--space-lg);
 }
-.ask-records button {
+.ask-panel .ask-records li > button {
   min-height: 56px;
 }
 .ask-record {
@@ -280,39 +291,40 @@
 }
 .ask-record-title {
   display: block;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 18px;
   overflow-wrap: anywhere;
 }
 .ask-record-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 10px;
-  margin-top: 2px;
+  gap: 0 var(--space-sm);
   color: var(--text-secondary);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--type-meta-size);
+  font-weight: 400;
+  line-height: var(--type-meta-line-height);
+  overflow-wrap: anywhere;
 }
 .ask-code {
-  color: var(--tab-current-fg);
-  font-weight: 500;
+  font-family: var(--font-mono);
+  font-size: 12px;
   white-space: nowrap;
 }
-.ask-more {
-  min-height: 36px;
-  margin-top: var(--space-unit);
-  padding: 6px var(--space-unit);
+.ask-text {
+  min-height: 32px;
+  padding: 0 var(--space-md);
   border: 0;
   border-radius: var(--radius-md);
   background: transparent;
   color: inherit;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
+  line-height: 18px;
   cursor: pointer;
 }
+.ask-more {
+  margin: var(--space-unit) 0 0 calc(-1 * var(--space-md));
+}
 .ask-draft {
-  margin-top: var(--space-md);
+  margin-top: var(--space-lg);
   padding: var(--space-md);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-action);
@@ -323,7 +335,8 @@
 }
 .ask-draft-source {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--type-meta-size);
+  line-height: var(--type-meta-line-height);
   overflow-wrap: anywhere;
 }
 .ask-draft-actions {
@@ -335,7 +348,8 @@
 
 .ask-form {
   flex: none;
-  padding: var(--space-sm) var(--space-md) 10px;
+  padding: var(--space-md);
+  border-top: 1px solid var(--border-hairline);
 }
 .ask-scope {
   display: flex;
@@ -343,9 +357,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 0 var(--space-md);
-  padding: 0 var(--space-unit) var(--space-unit);
+  padding-bottom: var(--space-sm);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--type-meta-size);
+  line-height: var(--type-meta-line-height);
 }
 .ask-scope span {
   min-width: 0;
@@ -356,8 +371,9 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--tab-current-fg);
-  font-weight: 600;
+  color: var(--link-fg);
+  font-size: 13px;
+  font-weight: 500;
   cursor: pointer;
 }
 .ask-composer {
@@ -369,25 +385,39 @@
   border-radius: var(--radius-action);
   background: var(--bg-sheet);
 }
+/* The box looks like the field, so the whole box takes the field's ring. */
+.ask-composer:has(textarea:focus-visible) {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--focus-ring-gap);
+}
 .ask-composer textarea {
   flex: 1;
   box-sizing: border-box;
   min-width: 0;
-  min-height: 34px;
-  max-height: 108px;
-  margin: 0;
-  padding: 6px var(--space-unit) 6px var(--space-sm);
+  min-height: 42px;
+  max-height: 118px;
+  /* Fills the box to its outline, so a press beside the words starts typing. */
+  margin: -5px 0 -5px -5px;
+  padding: 11px var(--space-unit) 11px 13px;
+  /* A long question keeps the same room under the line being typed. */
+  scroll-padding-block: 11px;
   border: 0;
   border-radius: var(--radius-md);
   background: transparent;
   color: inherit;
   font: inherit;
-  line-height: 22px;
   resize: none;
   field-sizing: content;
 }
+@media (pointer: coarse) {
+  .ask-composer textarea {
+    min-height: 54px;
+    padding-block: 17px;
+  }
+}
 .shell .ask-composer textarea:focus-visible {
-  outline-offset: 0;
+  outline: 0;
 }
 .ask-composer textarea::placeholder {
   color: var(--text-secondary);
@@ -397,25 +427,25 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: var(--btn-primary-bg);
   color: var(--btn-primary-fg);
   cursor: pointer;
 }
 .ask-send:disabled {
-  background: var(--bg-tray);
+  background: var(--bg-elevated);
   color: var(--text-secondary);
   cursor: not-allowed;
 }
 .ask-panel .ask-note {
-  padding: 6px var(--space-unit) 0;
+  padding-top: var(--space-sm);
   color: var(--text-secondary);
   font-size: var(--type-meta-size);
-  line-height: 16px;
+  line-height: var(--type-meta-line-height);
 }
 
 .ask-pill {
@@ -428,10 +458,14 @@
   box-sizing: border-box;
   max-width: min(100%, 360px);
   padding: var(--space-unit);
-  border-radius: var(--radius-action);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet);
   background: var(--bg-sheet);
   box-shadow: var(--shadow-float);
   color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
   pointer-events: auto;
 }
 .ask-pill p {
@@ -449,8 +483,7 @@
   border: 0;
   border-radius: var(--radius-md);
   background: transparent;
-  color: var(--tab-current-fg);
-  font-weight: 600;
+  color: var(--link-fg);
   text-align: start;
   cursor: pointer;
 }
@@ -475,6 +508,7 @@
 @media (min-width: 768px) and (min-height: 680px) {
   .shell-status .hum-btn.ask-trigger {
     height: 32px;
+    font-size: 13px;
   }
 }
 .hum-btn.ask-trigger[aria-expanded="true"] {
@@ -483,7 +517,6 @@
 @media (min-width: 1024px) and (min-height: 680px) {
   .shell-status .hum-btn.ask-trigger {
     padding-inline: var(--space-md);
-    font-size: 13px;
   }
 }
 .shell-narrow-head .hum-btn.ask-trigger {
@@ -506,29 +539,28 @@
   }
 }
 
-.ask-frame :is(.ask-icon, .ask-more, .ask-send, .ask-restore),
-:is(.ask-starters, .ask-records, .ask-chips) button {
+.ask-frame :is(.ask-icon, .ask-text, .ask-send, .ask-restore),
+:is(.ask-starters, .ask-records) button {
   transition:
     transform var(--duration-press) var(--ease-out),
     background-color var(--duration-press) ease,
     color var(--duration-press) ease;
 }
-.ask-frame :is(.ask-icon, .ask-more, .ask-send, .ask-restore):active:enabled,
-:is(.ask-starters, .ask-records, .ask-chips) button:active:enabled {
+.ask-frame :is(.ask-icon, .ask-text, .ask-send, .ask-restore):active:enabled,
+:is(.ask-starters, .ask-records) button:active:enabled {
   transform: scale(var(--press-scale));
 }
 @media (hover: hover) and (pointer: fine) {
-  .ask-frame :is(.ask-icon, .ask-restore):hover,
-  :is(.ask-starters, .ask-records) button:hover:enabled {
+  .ask-frame :is(.ask-icon, .ask-text, .ask-restore):hover {
     background: var(--nav-hover-bg);
+  }
+  :is(.ask-starters, .ask-records) button:hover:enabled {
+    background: var(--bg-elevated);
   }
   .ask-frame .ask-icon:hover {
     color: var(--text-primary);
   }
-  .ask-chips button:hover:enabled {
-    background: var(--tab-current-bg);
-  }
-  :is(.ask-more, .ask-scope button):hover {
+  .ask-scope button:hover {
     text-decoration: underline;
     text-underline-offset: 3px;
   }
@@ -542,8 +574,8 @@
   bottom: var(--ask-lift);
   height: min(500px, 62dvh);
   max-height: max(200px, calc(100% - 112px - var(--ask-lift)));
+  border-width: 1px 0 0;
   border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
-  font-size: 15px;
   transition: transform var(--duration-drawer) var(--ease-drawer);
 }
 .ask-panel.is-sheet.is-full {
@@ -559,7 +591,6 @@
   }
 }
 .is-sheet .ask-head {
-  gap: 0;
   padding: var(--space-lg) var(--space-sm) var(--space-sm) var(--space-md);
 }
 .is-sheet .ask-head::before {
@@ -573,44 +604,45 @@
   background: var(--border-control);
   content: "";
 }
-.is-sheet .ask-heading h2 {
-  font-size: 17px;
-  line-height: 22px;
-}
-.is-sheet .ask-place {
-  font-size: 13px;
-  line-height: 18px;
+.is-sheet .ask-heading {
+  padding-inline-start: var(--space-unit);
 }
 .is-sheet .ask-icon {
   width: 44px;
   height: 44px;
 }
-.is-sheet .ask-record-title {
-  font-size: 15px;
-  line-height: 20px;
-}
-.is-sheet .ask-record-meta {
-  font-size: 13px;
-  line-height: 18px;
-}
-.is-sheet :is(.ask-chips button, .ask-more, .ask-scope button, .hum-btn) {
+.is-sheet :is(.ask-starters button, .ask-text, .ask-scope button, .hum-btn) {
   min-height: 44px;
-  font-size: 14px;
 }
-.is-sheet .ask-chips button {
-  border-radius: 22px;
-}
+/* 16px, so the browser doesn't zoom in on the box. */
 .is-sheet .ask-composer textarea {
-  min-height: 44px;
-  padding-block: 11px;
+  min-height: 54px;
+  padding-block: 16px;
   font-size: 16px;
+  line-height: 22px;
 }
 .is-sheet .ask-send {
   width: 44px;
   height: 44px;
 }
-.is-sheet .ask-note {
-  font-size: 12px;
+/* A low window, such as a laptop at 200%, keeps its height for the answer. */
+@media (max-height: 600px) {
+  .is-sheet .ask-head {
+    padding-block: 10px 0;
+  }
+  .is-sheet .ask-body {
+    padding-block: var(--space-sm);
+  }
+  .is-sheet .ask-form {
+    padding-block: var(--space-sm) var(--space-unit);
+  }
+  .is-sheet .ask-scope {
+    margin-top: calc(-1 * var(--space-unit));
+    padding-bottom: 0;
+  }
+  .ask-panel.is-sheet .ask-note {
+    padding-top: var(--space-unit);
+  }
 }
 .shell:is(.is-narrow, .has-touch-targets) .ask-restore {
   min-height: 44px;
@@ -629,8 +661,8 @@
   .ask-turns > li:last-child {
     transition: opacity var(--duration-morph-exit) ease;
   }
-  .ask-frame :is(.ask-icon, .ask-more, .ask-send, .ask-restore):active:enabled,
-  :is(.ask-starters, .ask-records, .ask-chips) button:active:enabled {
+  .ask-frame :is(.ask-icon, .ask-text, .ask-send, .ask-restore):active:enabled,
+  :is(.ask-starters, .ask-records) button:active:enabled {
     transform: none;
   }
   @starting-style {

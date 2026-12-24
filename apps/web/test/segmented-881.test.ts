@@ -89,7 +89,6 @@ describe("segmented controls are the copied part (#881)", () => {
           .filter(
             ([, selector = "", body = ""]) =>
               classes.test(selector) &&
-              !/wo-view-count/.test(selector) &&
               (look.test(body) || /\blabel\b|aria-pressed/.test(selector)),
           )
           .map(([, selector = ""]) => `${name}: ${selector.trim()}`),
