@@ -106,14 +106,23 @@ export function isoWeekday(day: string): number {
   return d === 0 ? 7 : d;
 }
 
+// One for each time zone. A phone takes milliseconds to build a formatter, and
+// Home reads a day for every open work order.
+const dayFormats = new Map<string, Intl.DateTimeFormat>();
+
 /** The calendar day it is now at a site. */
 export function siteToday(now: Date, timeZone: string): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
+  let format = dayFormats.get(timeZone);
+  if (!format) {
+    format = new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+    dayFormats.set(timeZone, format);
+  }
+  return format.format(now);
 }
 
 export const WEEKDAY_SHORT = perLanguage(() => [

@@ -7,8 +7,8 @@ import {
   laterTodayOf,
   onSpotRowShows,
   plateActionsOf,
-  platePillOf,
-  plateReadoutOf,
+  plateFactsOf,
+  plateStateOf,
   quietLineOf,
 } from "../src/home/home.ts";
 import { addActions, tabLayout } from "../src/shell/tabs.ts";
@@ -84,25 +84,25 @@ describe("Later today (#820)", () => {
   });
 });
 
-describe("the Now plate's card and buttons (#820)", () => {
-  it("next job, not started: unlifted, Start work, More", () => {
+describe("the Now plate's buttons (#820)", () => {
+  it("next job, not started: Start work, More", () => {
     assert.deepEqual(
       plateActionsOf({ inProgress: false, start: "start_work", mayHold: true }),
-      { lifted: false, primary: "start_work", secondary: "more" },
+      { primary: "start_work", secondary: "more" },
     );
   });
 
-  it("in progress with my timer stopped: lifted, Start my timer, Put on hold…", () => {
+  it("in progress with my timer stopped: Start my timer, Put on hold…", () => {
     assert.deepEqual(
       plateActionsOf({ inProgress: true, start: "start_timer", mayHold: true }),
-      { lifted: true, primary: "start_timer", secondary: "hold" },
+      { primary: "start_timer", secondary: "hold" },
     );
   });
 
-  it("in progress with my timer running: lifted, no primary, Put on hold… alone", () => {
+  it("in progress with my timer running: no primary, Put on hold… alone", () => {
     assert.deepEqual(
       plateActionsOf({ inProgress: true, start: null, mayHold: true }),
-      { lifted: true, primary: null, secondary: "hold" },
+      { primary: null, secondary: "hold" },
     );
   });
 
@@ -114,72 +114,56 @@ describe("the Now plate's card and buttons (#820)", () => {
     );
   });
 
-  it("shows In progress on a job in progress, Not ready on an unmet check, else no pill", () => {
-    assert.equal(platePillOf({ inProgress: true, unmet: true }), "inProgress");
-    assert.equal(platePillOf({ inProgress: false, unmet: true }), "notReady");
-    assert.equal(platePillOf({ inProgress: false, unmet: false }), null);
+  it("shows In progress on a job in progress, Not ready on an unmet check, else the status alone", () => {
+    assert.equal(plateStateOf({ inProgress: true, unmet: true }), "inProgress");
+    assert.equal(plateStateOf({ inProgress: false, unmet: true }), "notReady");
+    assert.equal(plateStateOf({ inProgress: false, unmet: false }), null);
   });
 });
 
-describe("the Now plate's readout strip (#820)", () => {
-  it("reads my time, priority and estimate on a job in progress", () => {
-    assert.deepEqual(
-      plateReadoutOf({
-        inProgress: true,
-        myTimeMs: 95 * 60_000,
-        steps: { done: 2, total: 6 },
-        priority: 2,
-        estimatedHours: 1.5,
-      }),
-      [
-        { kind: "myTime", value: "1 h 35 min" },
-        { kind: "priority", value: "2" },
-        { kind: "estimate", value: "1.5 h" },
-      ],
-    );
+describe("the Now plate's facts in words (#1351)", () => {
+  const none = {
+    inProgress: false,
+    myTimeMs: 0,
+    steps: null,
+    priority: null,
+    estimatedHours: null,
+  };
+
+  it("says steps, priority and estimate, and has my time only on a job in progress", () => {
+    const known = {
+      myTimeMs: 95 * 60_000,
+      steps: { done: 2, total: 6 },
+      priority: 2,
+      estimatedHours: 1.5,
+    };
+    const words = ["2 of 6 steps", "Priority 2", "Estimate 1.5 h"];
+    assert.deepEqual(plateFactsOf({ ...known, inProgress: true }), {
+      myTime: "1 h 35 min",
+      words,
+    });
+    assert.deepEqual(plateFactsOf({ ...known, inProgress: false }), {
+      myTime: null,
+      words,
+    });
   });
 
-  it("reads steps done over total on a job not started that has a checklist", () => {
-    assert.deepEqual(
-      plateReadoutOf({
-        inProgress: false,
-        myTimeMs: 0,
-        steps: { done: 0, total: 6 },
-        priority: 1,
-        estimatedHours: 2,
-      }).map((cell) => [cell.kind, cell.value]),
-      [
-        ["steps", "0/6"],
-        ["priority", "1"],
-        ["estimate", "2 h"],
-      ],
-    );
+  it("says no steps done as 0, and one step in the singular", () => {
+    const steps = (done: number, total: number) =>
+      plateFactsOf({ ...none, steps: { done, total } }).words;
+    assert.deepEqual(steps(0, 6), ["0 of 6 steps"]);
+    assert.deepEqual(steps(1, 1), ["1 of 1 step"]);
   });
 
-  it("leaves out a cell with no data: no checklist, an empty one, or no estimate", () => {
-    const kinds = (steps: { done: number; total: number } | null) =>
-      plateReadoutOf({
-        inProgress: false,
-        myTimeMs: 0,
-        steps,
-        priority: 3,
-        estimatedHours: null,
-      }).map((cell) => cell.kind);
-    assert.deepEqual(kinds(null), ["priority"]);
-    assert.deepEqual(kinds({ done: 0, total: 0 }), ["priority"]);
+  it("leaves out a fact with no data: no checklist, an empty one, or no estimate", () => {
+    const words = (steps: { done: number; total: number } | null) =>
+      plateFactsOf({ ...none, steps, priority: 3 }).words;
+    assert.deepEqual(words(null), ["Priority 3"]);
+    assert.deepEqual(words({ done: 0, total: 0 }), ["Priority 3"]);
   });
 
-  it("has no cells when nothing is known, so the strip goes", () => {
-    assert.deepEqual(
-      plateReadoutOf({
-        inProgress: false,
-        myTimeMs: 0,
-        steps: null,
-        priority: null,
-        estimatedHours: null,
-      }),
-      [],
-    );
+  it("has no words when nothing is known, so the line goes", () => {
+    assert.deepEqual(plateFactsOf(none), { myTime: null, words: [] });
   });
 });
 

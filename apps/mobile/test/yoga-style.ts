@@ -192,7 +192,7 @@ function apply(node: Node, style: Style) {
       assert.match(value, /^(auto|\d+%)$/, `yoga-style: marginLeft: ${value}`);
       node.setMargin(Edge.Left, value as "auto" | `${number}%`);
     } else if (key === "width" && typeof value === "string") {
-      assert.match(value, /^\d+%$/, `yoga-style: width: ${value}`);
+      assert.match(value, /^\d+(\.\d+)?%$/, `yoga-style: width: ${value}`);
       node.setWidth(value as `${number}%`);
     } else {
       assert.equal(

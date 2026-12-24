@@ -63,14 +63,14 @@ describe("Now plate hand-off (#824 A1)", () => {
   it("guards only the primary: the secondary and the plate open at once", () => {
     const plate = source.slice(
       source.indexOf("function NowPlate("),
-      source.indexOf("function Readout("),
+      source.indexOf("function MoreButton("),
     );
     assert.match(plate, /onPress=\{\(\) => onStart\(order\.id\)\}/);
     assert.match(plate, /onPress=\{\(\) => onOpen\(order\.id, "hold"\)\}/);
     assert.doesNotMatch(plate, /tapsAllowed|handOff/);
   });
 
-  it("animates opacity only, so the lift never moves", () => {
+  it("animates opacity only, so the card never moves", () => {
     const fade = source.slice(
       source.indexOf("function Fade("),
       source.indexOf("/** The words shared by the plate"),
