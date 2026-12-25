@@ -22,6 +22,7 @@ import { AppState } from "react-native";
 import { SkeletonRows } from "../asset-types/ui";
 import { useShell } from "../shell/ui";
 import { useWindowLeave, type WindowHandle } from "../shell/window-leave.ts";
+import { leaveForm } from "../sites/leave-form.ts";
 import { Panel } from "../work-orders/blocks";
 import type { PartsApi } from "./api.ts";
 import { PhoneAllocatedOrder } from "./PhoneAllocatedOrder.tsx";
@@ -301,8 +302,15 @@ export function PurchaseOrderNotice({
     dismiss: (then) => !allocatedReceiptUnconfirmed && leaveFor(then),
   }));
   const inner = useRef<(() => void) | null>(null);
+  /** Whether the open form holds something leaving it would drop. */
+  const [changed, setChanged] = useState(false);
+  const orderEdited =
+    editor && editor !== "new" ? (editor.order?.code ?? w.order) : null;
+  const leaving = (then: () => void) => leaveForm(changed, orderEdited, then);
   function back() {
-    if (allocatedReceiptUnconfirmed) return;
+    if (!allocatedReceiptUnconfirmed) leaving(goBack);
+  }
+  function goBack() {
     if (inner.current) return inner.current();
     if (receiving) {
       setReceiving(null);
@@ -327,9 +335,15 @@ export function PurchaseOrderNotice({
   /** What a page below another goes back to, by its name. */
   const recordName = version?.code ?? (record?.order ? w.order : w.title);
   const leave = (to: string | null = null) => ({ to, onPress: back });
-  const leaveForm = leave(record ? recordName : selection ? null : w.title);
+  const leavePage = leave(record ? recordName : selection ? null : w.title);
   const leaveSelection = leave(target ? null : w.title);
   const open = (opened: PurchaseOpened) => select(opened);
+  const openRequest = (id: string) =>
+    leaving(() => {
+      setReceiving(null);
+      select({ kind: "request", id });
+    });
+  const openJob = onOpenJob && ((id: string) => leaving(() => onOpenJob(id)));
   const reload = () => retry((n) => n + 1);
 
   function page(): ReactNode {
@@ -345,9 +359,9 @@ export function PurchaseOrderNotice({
           suggestion={suggestion}
           alertId={selection.id}
           offline={!online}
-          onOpenRequest={(id) => select({ id, kind: "request" })}
-          onOpenJob={onOpenJob}
-          onCancel={onClose}
+          onOpenRequest={openRequest}
+          onOpenJob={openJob}
+          onChanged={setChanged}
           onSave={onClose}
         />
       ) : (
@@ -387,11 +401,9 @@ export function PurchaseOrderNotice({
           leave={leave(receiving.code ?? w.order)}
           siteName={siteName}
           order={receiving}
-          onOpenRequest={(id) => {
-            setReceiving(null);
-            select({ kind: "request", id });
-          }}
-          onOpenJob={onOpenJob}
+          onOpenRequest={openRequest}
+          onOpenJob={openJob}
+          onChanged={setChanged}
           online={online}
           onSaved={() => {
             setReceiving(null);
@@ -430,8 +442,9 @@ export function PurchaseOrderNotice({
           revision={revision}
           message={message}
           onReceiptUnconfirmed={setAllocatedReceiptUnconfirmed}
-          onOpenRequest={(id) => select({ kind: "request", id })}
-          onOpenJob={onOpenJob}
+          onOpenRequest={openRequest}
+          onOpenJob={openJob}
+          onChanged={setChanged}
         />
       );
     if (allocation && prepare)
@@ -440,15 +453,17 @@ export function PurchaseOrderNotice({
           key={siteId}
           api={api}
           catalogue={prepare}
-          leave={leaveForm}
+          leave={leavePage}
           site={siteId}
           siteName={siteName}
           sources={refreshing || !online ? [] : sources}
           loading={refreshing}
           unloaded={unloaded}
           online={online}
+          onChanged={setChanged}
           onSaved={(id) => {
-            back();
+            setAllocation(null);
+            setSources([]);
             select({ kind: "allocation", id });
             setPicked([]);
             setMessage({ text: w.allocationSaved });
@@ -469,7 +484,7 @@ export function PurchaseOrderNotice({
           site={{ id: siteId, name: siteName, timeZone }}
           record={editor === "new" ? null : editor}
           offline={!online}
-          onCancel={() => setEditor(null)}
+          onChanged={setChanged}
           onUnknown={reload}
           onMoved={() => {
             setEditor(null);

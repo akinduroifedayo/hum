@@ -1,6 +1,8 @@
 import type { PersonDetail } from "@hum/session";
 import * as session from "@hum/session";
 import type { FormCase, Screen } from "./form-exits-1363.ts";
+import * as parts from "./phone-parts-1363-samples.ts";
+import * as buying from "./phone-purchases-1357-samples.ts";
 import { assets, tank, tankType } from "./phone-record-scene.ts";
 import { mine, request } from "./phone-requests-1358-samples.ts";
 import {
@@ -23,7 +25,15 @@ const nothing = () => {};
 const api = new Proxy({}, { get: () => never });
 /** No answer came, and the phone stopped waiting. */
 const lost = async () => ({ kind: "unreachable" });
+/** No answer to the first save, and a no to the next. */
+const lostThen = (no: object) => {
+  const answers = [{ kind: "unreachable" }];
+  return async () => answers.shift() ?? no;
+};
+const refusedFor = (error: string) => ({ kind: "refused", error: { error } });
 const lostApi = new Proxy({}, { get: () => lost });
+
+let reads = 0;
 
 const type = (label: string, text: string) => (screen: Screen) =>
   screen.type(label, text);
@@ -1266,6 +1276,623 @@ export const forms: Record<string, FormCase> = {
       again: type("Reason", "Drove to the depot"),
       body: edits("Luis Ortega · 1 h · Normal"),
     },
+  },
+  "Count a bin": {
+    file: "parts/BinCountSheet.tsx",
+    name: "BinCountSheet",
+    names: { DetentSheet: parts.DetentSheet },
+    props: (onClose) => ({
+      siteId: parts.SITE,
+      siteName: "Riverside plant",
+      part: "Oil filter",
+      unit: "ea",
+      bin: { id: "b-1", storeroom_name: "Main store", bin_name: "A-01" },
+      version: 1,
+      send: never,
+      online: true,
+      onSaved: nothing,
+      onSignedOut: nothing,
+      onClose,
+    }),
+    change: async (screen) => {
+      await screen.type("Counted quantity, ea", "5");
+      await screen.type("Reason", "Monthly count");
+    },
+    send: tap("Record count"),
+    body: NEW,
+    unanswered: { props: { send: lost }, send: tap("Record count") },
+  },
+  "Issue a part": {
+    file: "parts/PartIssues.tsx",
+    name: "MovementSheet",
+    names: parts.phone,
+    props: (onClose) => ({
+      site: parts.SITE,
+      api: parts.service(),
+      movement: {
+        cachedAssets: () => [],
+        assets: lost,
+        onHand: () => null,
+        queue: () => false,
+      },
+      part: parts.filter,
+      online: true,
+      timeZone: "UTC",
+      choices: [],
+      onQueued: nothing,
+      onClose,
+    }),
+    change: type("Reason", "Belt worn"),
+    body: NEW,
+    elsewhere: { part: { ...parts.filter, name: "Fuel filter" } },
+  },
+  "Add bin": {
+    file: "parts/PartRecordView.tsx",
+    name: "AddBinSheet",
+    props: (onClose) => ({
+      siteId: parts.SITE,
+      siteName: "Riverside plant",
+      api: parts.service({ ...parts.rooms, placePartInBin: never }),
+      online: true,
+      part: parts.filter,
+      onSaved: nothing,
+      onSignedOut: nothing,
+      onClose,
+    }),
+    change: async (screen) => {
+      await screen.tap("+ Bin");
+      await screen.type("New bin name", "A-09");
+    },
+    undo: tap("+ Bin", "A-01"),
+    send: tap("Save"),
+    body: NEW,
+    refused: () => ({
+      api: parts.service({
+        ...parts.rooms,
+        createBin: lostThen(refusedFor("role_refused")),
+      }),
+    }),
+    unanswered: {
+      props: { api: parts.service({ ...parts.rooms, createBin: lost }) },
+      send: tap("Save"),
+      again: type("New bin name", "A-10"),
+      body: edits("Oil filter"),
+    },
+  },
+  "Add bin, before its part can be bought": {
+    file: "parts/PartRecordView.tsx",
+    name: "PartRecordView",
+    props: (onBack) => ({
+      siteId: parts.SITE,
+      siteName: "Riverside plant",
+      session: parts.as("Storekeeper"),
+      api: parts.service(parts.rooms),
+      online: true,
+      part: parts.filter,
+      auditAccess: null,
+      placementOnly: true,
+      onSignedOut: nothing,
+      onBack,
+    }),
+    change: tap("+ Bin"),
+    body: NEW,
+  },
+  "Edit stock targets": {
+    file: "parts/PartRecordView.tsx",
+    name: "StockTargetsModal",
+    props: (onClose) => ({
+      room: "Main store",
+      unit: "ea",
+      targets: { minimum: 4, maximum: 12, version: 2 },
+      online: true,
+      save: never,
+      onSaved: nothing,
+      onSignedOut: nothing,
+      onClose,
+    }),
+    change: type("Minimum, ea", "5"),
+    send: tap("Save stock targets"),
+    body: edits("Main store"),
+    elsewhere: { targets: { minimum: 1, maximum: 2, version: 3 } },
+    refused: () => ({ save: lostThen(refusedFor("version_changed")) }),
+    unanswered: {
+      props: { save: lost },
+      send: tap("Save stock targets"),
+      again: type("Minimum, ea", "6"),
+    },
+  },
+  "Add part": {
+    file: "parts/StockScreen.tsx",
+    name: "AddPartSheet",
+    props: (onClose) => ({
+      siteId: parts.SITE,
+      perms: { mayEditLocal: true, mayEditShared: false, mayAddPart: true },
+      api: parts.service({ createPart: never }),
+      online: true,
+      onSaved: nothing,
+      onSignedOut: nothing,
+      onClose,
+    }),
+    change: async (screen) => {
+      await screen.type("Part name", "Oil filter");
+      await screen.type("Stock unit", "ea");
+    },
+    send: tap("Save"),
+    body: NEW,
+    refused: () => ({
+      api: parts.service({
+        createPart: lostThen(refusedFor("duplicate_name")),
+      }),
+    }),
+    unanswered: {
+      props: { api: parts.service({ createPart: lost }) },
+      send: tap("Save"),
+      again: type("Stock unit", "box"),
+      body: edits("Oil filter"),
+    },
+  },
+  "Link a spare part": {
+    file: "parts/SparePartsSection.tsx",
+    name: "LinkPartModal",
+    props: (onClose) => ({
+      visible: true,
+      target: "asset",
+      siteId: parts.SITE,
+      api: parts.service(),
+      online: true,
+      onLink: never,
+      onSignedOut: nothing,
+      onClose,
+    }),
+    change: async (screen) => {
+      await screen.tap("Oil filter, P-1041, Local, 6 available, ea");
+      await screen.type("Note (optional)", "Drive end");
+    },
+    send: tap("Link part"),
+    body: NEW,
+    unanswered: {
+      props: { onLink: async () => ({ error: "Not saved", answered: false }) },
+      send: tap("Link part"),
+      again: type("Note (optional)", "Both ends"),
+      body: edits("Oil filter"),
+    },
+  },
+  "Edit a vendor's terms": {
+    ...parts.vendors,
+    start: tap("Harbor Supply, Local, Preferred", "Edit offer"),
+    field: "Pack label",
+    change: type("Vendor part number", "HF-23"),
+    send: tap("Save"),
+    body: edits("Harbor Supply"),
+    unanswered: {
+      props: parts.vendorsAnswer(parts.unheard),
+      send: tap("Save"),
+      again: type("Vendor part number", "HF-24"),
+    },
+  },
+  "Link a vendor": {
+    ...parts.vendors,
+    start: tap("Choose vendor", "Mill Street Tools, Local"),
+    field: "Vendor part number",
+    change: type("Vendor part number", "HF-23"),
+    send: tap("Link vendor"),
+    body: NEW,
+    unanswered: {
+      props: parts.vendorsAnswer(parts.unheard),
+      send: tap("Link vendor"),
+      again: type("Vendor part number", "HF-24"),
+      body: edits("Mill Street Tools"),
+    },
+  },
+  "Edit a vendor": {
+    ...parts.vendors,
+    start: tap("Harbor Supply, Local, Preferred", "Edit vendor"),
+    field: "Vendor name",
+    change: type("Vendor name", "Harbor"),
+    send: tap("Save"),
+    body: edits("Harbor Supply"),
+    refused: () => {
+      const save = lostThen(refusedFor("duplicate_name"));
+      return parts.vendorsAnswer(async () => {
+        const answer = await save();
+        return "error" in answer
+          ? { ok: false, error: answer.error }
+          : parts.unheard();
+      });
+    },
+    unanswered: {
+      props: parts.vendorsAnswer(parts.unheard),
+      send: tap("Save"),
+      again: type("Vendor name", "Harbour"),
+    },
+  },
+  "Add a vendor": {
+    ...parts.vendors,
+    start: tap("Choose vendor", "Add local vendor"),
+    field: "Vendor name",
+    change: type("Vendor name", "Pier Tools"),
+    send: tap("Save"),
+    body: NEW,
+    unanswered: {
+      props: parts.vendorsAnswer(parts.unheard),
+      send: tap("Save"),
+      again: type("Vendor name", "Pier Street Tools"),
+      body: edits("Pier Tools"),
+    },
+  },
+  "Transfer stock": {
+    file: "parts/Transfers.tsx",
+    name: "Transfers",
+    props: () => ({
+      api: parts.transferClient({ send: never }),
+      site: parts.SITE,
+      session: parts.as("Storekeeper"),
+      part: parts.filter,
+      online: true,
+      signedOut: nothing,
+      updated: nothing,
+      history: false,
+    }),
+    start: tap("Transfer stock"),
+    field: "Quantity",
+    change: async (screen) => {
+      await screen.tap("Destination bin, Choose…", "Main store / A-02");
+      await screen.type("Quantity, ea", "2");
+    },
+    send: tap("Dispatch 2 ea"),
+    body: NEW,
+    unanswered: {
+      props: {
+        api: parts.transferClient(),
+      },
+      send: tap("Dispatch 2 ea"),
+    },
+  },
+  "Link a repair cost": {
+    file: "parts/SerialRepair.tsx",
+    name: "RepairSheet",
+    names: parts.phone,
+    props: (close) => ({
+      api: parts.service({ serialRepair: never }),
+      site: parts.SITE,
+      order: "wo-1",
+      code: "WO-1042",
+      online: true,
+      view: parts.repair,
+      selection: { kind: "cost", row: parts.repair.removed[0], id: "r-1" },
+      refresh: nothing,
+      close,
+    }),
+    change: tap("Courier"),
+    send: tap("Link repair cost"),
+    body: NEW,
+    unanswered: {
+      props: { api: parts.service({ serialRepair: lost }) },
+      send: tap("Link repair cost"),
+      again: tap("Seal shop"),
+      body: edits("Mechanical seal"),
+    },
+  },
+  "Inspect a spare": {
+    file: "parts/SerialSpares.tsx",
+    name: "SerialSpareSheet",
+    names: parts.phone,
+    cancel: "Open repair work order WO-2050",
+    props: (close) => ({
+      part: parts.filter,
+      spare: {
+        cycle: { id: "c-1", serial_number: "MS-0007" },
+        state: { kind: "awaiting_inspection" },
+        eligibility: { inspect: true, release: false },
+        inspection_pending: false,
+        inspector: null,
+        repair_order: { id: "wo-2", code: "WO-2050" },
+      },
+      online: true,
+      pending: false,
+      canInspect: true,
+      onOpenRepairOrder: nothing,
+      save: never,
+      close,
+    }),
+    change: tap("Fail"),
+    send: tap("Record inspection"),
+    body: NEW,
+    unanswered: {
+      props: { save: async () => "uncertain" },
+      send: tap("Record inspection"),
+    },
+  },
+  "Close what is still due": {
+    file: "parts/PhoneDeliveryResolution.tsx",
+    name: "PhoneDeliveryResolution",
+    names: parts.phone,
+    cancel: "Back to PO-0007",
+    props: () => ({
+      api: { resolveDelivery: never, record: lost },
+      order: buying.receivingOrder({
+        receiving: buying.receiving({ can_close: true }),
+      }),
+      online: true,
+      reload: nothing,
+    }),
+    start: tap(session.purchaseExceptionCopy.close),
+    field: "Reason",
+    change: type("Reason", "Discontinued"),
+    send: tap("Close 4 units"),
+    body: NEW,
+    unanswered: {
+      props: { api: { resolveDelivery: lost, record: lost } },
+      send: tap("Close 4 units"),
+      again: type("Reason", "No longer made"),
+      body: edits("PO-0007"),
+    },
+  },
+  "New purchase request": {
+    ...parts.purchases({
+      list: async () => ({ kind: "ok", value: { rows: [], next: null } }),
+      preview: async () => ({
+        kind: "ok",
+        value: { terms: buying.terms(), currency: "USD" },
+      }),
+      submit: lost,
+    }),
+    cancel: "Back to Purchases",
+    start: tap("New request"),
+    field: "Units",
+    change: async (screen) => {
+      await screen.tap("Mechanical seal, 45 mm, P-0045");
+      await screen.tap("Main store, A1");
+      await screen.tap("Example Seal Supply, Preferred");
+      await screen.type("Units", "4");
+    },
+    body: NEW,
+    unanswered: { send: tap("Submit request"), again: type("Units", "5") },
+  },
+  "Amend an order": {
+    ...parts.purchases(
+      {
+        record: async () => ({
+          kind: "ok",
+          value: buying.ordered(
+            { available_actions: ["edit"] },
+            { status: "approved", dispatch: undefined },
+          ),
+        }),
+        amend: lost,
+      },
+      { kind: "order", id: "order-1" },
+    ),
+    cancel: "Back to PO-0007",
+    start: tap("Amend order"),
+    field: "Units",
+    change: type("Units", "16"),
+    body: edits("PO-0007"),
+    unanswered: { send: tap("Save changes"), again: type("Units", "20") },
+  },
+  "Receive a delivery": {
+    ...parts.purchases(
+      { record: async () => parts.received, receive: lost },
+      { kind: "order", id: "order-1" },
+    ),
+    cancel: "Back to PO-0007",
+    start: tap("Receive delivery"),
+    field: "Whole packs",
+    change: type("Whole packs", "1"),
+    body: NEW,
+  },
+  "Receive a delivery of several requests": {
+    ...parts.purchases(
+      {
+        allocatedOrder: async () => ({
+          kind: "ok",
+          value: buying.splitOrder(
+            { status: "dispatched" },
+            {
+              lines: [
+                buying.line({
+                  receiving: buying.receiving({ history: [], due: 12 }),
+                }),
+              ],
+            },
+          ),
+        }),
+      },
+      { kind: "allocation", id: "split-1" },
+    ),
+    cancel: "Back to PO-0009",
+    start: tap("Receive delivery"),
+    field: "Whole packs",
+    change: type("Whole packs", "1"),
+    body: NEW,
+  },
+  "Split a request over vendors": {
+    ...parts.purchases(
+      {
+        record: async () => ({
+          kind: "ok",
+          value: buying.request({
+            status: "approved",
+            allocation_remaining: 12,
+          }),
+        }),
+        previewAllocation: async () => ({
+          kind: "ok",
+          value: { token: "t-1", preview: [] },
+        }),
+        saveAllocation: lost,
+      },
+      { kind: "request", id: "request-1" },
+    ),
+    cancel: "Back to PR-0012",
+    start: async (screen) => {
+      await screen.tap("Split across vendors · Remaining 12");
+      await screen.redraw();
+    },
+    field: "Units",
+    change: async (screen) => {
+      await screen.tap("Example Seal Supply");
+      await screen.type("Units", "12");
+    },
+    body: NEW,
+    unanswered: { send: tap("Review orders", "Save orders") },
+  },
+  "Decide on an order": {
+    ...parts.purchases(
+      {
+        allocatedOrder: async () => ({
+          kind: "ok",
+          value: buying.splitOrder({}, buying.decisions),
+        }),
+        decideAllocation: lost,
+      },
+      { kind: "allocation", id: "split-1" },
+    ),
+    change: type("Decision reason", "Too many"),
+    body: NEW,
+    refused: () => ({
+      api: {
+        allocatedOrder: async () => ({
+          kind: "ok",
+          value: buying.splitOrder({}, buying.decisions),
+        }),
+        decideAllocation: lostThen(refusedFor("version_changed")),
+      },
+    }),
+    unanswered: {
+      send: tap("Reject"),
+      again: type("Decision reason", "Far too many"),
+    },
+  },
+  "Decide on an order that is read again": {
+    ...parts.purchases({}, { kind: "allocation", id: "split-1" }),
+    before: () => {
+      reads = 0;
+    },
+    given: {
+      api: {
+        allocatedOrder: async () =>
+          reads++
+            ? never()
+            : { kind: "ok", value: buying.splitOrder({}, buying.decisions) },
+        decideAllocation: async () => refusedFor("version_changed"),
+      },
+    },
+    change: async (screen) => {
+      await screen.type("Decision reason", "Too many");
+      await screen.tap("Reject");
+    },
+    body: NEW,
+  },
+  "Split a request while it is checked": {
+    ...parts.purchases(
+      {
+        record: async () => ({
+          kind: "ok",
+          value: buying.request({
+            status: "approved",
+            allocation_remaining: 12,
+          }),
+        }),
+        previewAllocation: never,
+      },
+      { kind: "request", id: "request-1" },
+    ),
+    cancel: "Back to PR-0012",
+    start: async (screen) => {
+      await screen.tap("Split across vendors · Remaining 12");
+      await screen.redraw();
+    },
+    field: "Units",
+    change: async (screen) => {
+      await screen.tap("Example Seal Supply");
+      await screen.type("Units", "12");
+      await screen.tap("Review orders");
+    },
+    body: NEW,
+  },
+  "Amend an order of several requests": {
+    ...parts.purchases(
+      {
+        allocatedOrder: async () => ({
+          kind: "ok",
+          value: buying.splitOrder({ status: "approved" }, { can_edit: true }),
+        }),
+        previewAllocatedRevision: async () => ({
+          kind: "ok",
+          value: {
+            token: "t-1",
+            preview: { status: "pending", currency: "USD", lines: [] },
+          },
+        }),
+        saveAllocatedRevision: lost,
+      },
+      { kind: "allocation", id: "split-1" },
+    ),
+    start: tap("Amend order, PR-0012, Mechanical seal, 45 mm"),
+    field: "Units",
+    change: type("Units", "16"),
+    body: NEW,
+    unanswered: {
+      send: tap("Review changes", "Save changes"),
+      again: type("Units", "20"),
+    },
+  },
+  "Buy a part a PM is short of": {
+    file: "parts/ShortagePurchaseScreen.tsx",
+    name: "ShortagePurchaseScreen",
+    names: parts.phone,
+    props: (close) => ({
+      session: parts.as("Storekeeper"),
+      siteId: "site-1",
+      siteName: "Main Plant",
+      timeZone: "UTC",
+      parts: parts.buyable,
+      api: { preview: never },
+      shortage: {
+        workOrderId: "wo-1",
+        partId: "part-1",
+        units: 3,
+        job: "WO-1042 Oil the chain",
+      },
+      online: true,
+      signedOut: nothing,
+      saved: nothing,
+      close,
+    }),
+    change: tap("Main store, A1"),
+    body: NEW,
+  },
+  "Draft a purchase in the test fixture": {
+    file: "parts/PurchaseFixtureScreen.tsx",
+    name: "PurchaseFixtureScreen",
+    names: {
+      ...parts.phone,
+      PurchaseHarness: "harness",
+      useContext: (context: unknown) =>
+        context === "harness" ? null : { keyboard: false },
+    },
+    props: () => ({
+      visible: true,
+      online: true,
+      close: nothing,
+      siteName: "Main Plant",
+      timeZone: "UTC",
+      top: 0,
+      bottom: 0,
+      rootBar: null,
+      rootTitle: null,
+      navigation: () => null,
+    }),
+    start: tap(
+      "Purchase requests",
+      "Fixture controls",
+      "Storekeeper",
+      "New request",
+    ),
+    field: "Units",
+    change: type("Units", "4"),
+    body: NEW,
   },
   "Flag equipment": {
     file: "flags/FlagsScreen.tsx",

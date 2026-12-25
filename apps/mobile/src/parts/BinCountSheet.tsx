@@ -13,6 +13,7 @@ import { DetentSheet, SheetScrollView } from "../shell/DetentSheet";
 import { SheetInsets } from "../shell/frame";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell } from "../shell/ui";
+import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { SheetHeader } from "../sites/ui";
 import type { PartsApi } from "./api.ts";
 import { stockCopy } from "./copy.ts";
@@ -58,6 +59,7 @@ export function BinCountSheet({
   const [refused, setRefused] = useState(false);
   const [attempt, setAttempt] = useState<BinCountInput>();
   const [attemptedOnline, setAttemptedOnline] = useState(false);
+  const { changed, setSent } = useSentDraft({ quantity, reason });
   const started = useRef(false);
   const active = useRef(true);
   useEffect(() => {
@@ -105,23 +107,33 @@ export function BinCountSheet({
         )
           onSignedOut();
         else {
+          setSent(null);
           setRefused(true);
           setMessage(words.refused);
         }
       } else {
+        setSent({ quantity, reason });
         setMessage(words.failed);
       }
     } catch {
-      if (active.current) setMessage(words.failed);
+      if (!active.current) return;
+      if (online) setSent({ quantity, reason });
+      setMessage(words.failed);
     } finally {
       started.current = false;
       if (active.current) setSaving(false);
     }
   };
+  const close = () => {
+    if (!started.current) leaveForm(changed, null, onClose);
+  };
   return (
     <DetentSheet
       background={colors.canvas}
-      mayClose={() => !started.current}
+      mayClose={() => {
+        if (changed) close();
+        return !changed && !started.current;
+      }}
       onClose={onClose}
     >
       <SheetInsets top={0}>
@@ -158,9 +170,7 @@ export function BinCountSheet({
               <SheetHeader
                 title={words.action}
                 cancel={stockCopy.cancel}
-                onClose={() => {
-                  if (!started.current) onClose();
-                }}
+                onClose={close}
               />
               <View>
                 <Quiet>

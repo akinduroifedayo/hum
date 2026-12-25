@@ -20,6 +20,7 @@ import { ActionButton } from "../shell/action-button";
 import { AndroidModalFrame, SheetInsets } from "../shell/frame";
 import { useShell } from "../shell/ui";
 import { Modal } from "../shell/window";
+import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { Panel, PanelRow } from "../work-orders/blocks";
 import { PurchaseButtons, PurchasePage } from "./PurchasePage.tsx";
 import { PurchaseFact, PurchaseWords } from "./PurchaseParts.tsx";
@@ -59,6 +60,7 @@ export function PhoneDeliveryResolution({
   const { colors, platform, reduceMotion } = useShell();
   const [review, setReview] = useState<Review | null>(null);
   const [reason, setReason] = useState("");
+  const { changed, sent, setSent } = useSentDraft(reason);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [busy, setBusy] = useState(false);
   const pending = useRef<AbortController | null>(null);
@@ -84,6 +86,7 @@ export function PhoneDeliveryResolution({
     setProblem(null);
     setChecked(false);
     setReason("");
+    setSent(null);
     operation.current = null;
   }
   async function run(action: (signal: AbortSignal) => Promise<Problem | null>) {
@@ -147,6 +150,7 @@ export function PhoneDeliveryResolution({
         reload();
         return null;
       }
+      setSent(response.kind === "unreachable" ? reason : null);
       if (
         response.kind === "refused" &&
         response.error === "amendment_pending"
@@ -369,6 +373,12 @@ export function PhoneDeliveryResolution({
       </PanelRow>
     ) : null,
   ].filter((row) => row !== null);
+  const leave = () => {
+    if (!busy)
+      leaveForm(changed && !recorded, sent && (orderCode ?? order.part), () =>
+        reset(null),
+      );
+  };
   const reviewed = review ? (
     <DeliveryReview
       review={review}
@@ -387,9 +397,7 @@ export function PhoneDeliveryResolution({
       changed={stale && !problem && !recorded}
       recorded={Boolean(recorded)}
       locked={unchecked || stale}
-      back={() => {
-        if (!busy) reset(null);
-      }}
+      back={leave}
       confirm={() => void confirm()}
     />
   ) : null;
@@ -408,9 +416,7 @@ export function PhoneDeliveryResolution({
           presentationStyle="pageSheet"
           statusBarTranslucent={platform === "android"}
           navigationBarTranslucent={platform === "android"}
-          onRequestClose={() => {
-            if (!busy) reset(null);
-          }}
+          onRequestClose={leave}
         >
           {platform === "android" ? (
             <AndroidModalFrame style={{ backgroundColor: colors.canvas }}>

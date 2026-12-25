@@ -13,6 +13,7 @@ import { workOrderCopy } from "../src/work-orders/copy.ts";
 import { HIDDEN } from "../src/work-orders/live-transcript.ts";
 import { voiceLabelOf, voiceModeOf } from "../src/work-orders/voice-capture.ts";
 import { draw, platforms, schemes, styleOf } from "./draw-part.ts";
+import { stylesOf } from "./yoga-style.ts";
 
 /** The page, a card and its own fill, a raised strip, and the tinted rows. */
 const grounds = [
@@ -46,6 +47,12 @@ const ownOutline: Record<
     extra?: Record<string, unknown>,
   ]
 > = {
+  "a vendor's button": [
+    "parts/vendor-controls.tsx",
+    "VendorButton",
+    { children: "Save", onPress: () => {} },
+    { vendorStyles: stylesOf("parts/vendor-controls.tsx", "vendorStyles") },
+  ],
   "a chart's step": [
     "shell/ChartStep.tsx",
     "ChartStep",

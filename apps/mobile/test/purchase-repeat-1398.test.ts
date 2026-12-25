@@ -135,8 +135,8 @@ async function draft(
   };
   const jobs: unknown[] = [];
   const onSave = (value: unknown) => results.push(value);
-  const onCancel = () => {};
-  const leave = { to: "Purchases", onPress: onCancel };
+  const onChanged = () => {};
+  const leave = { to: "Purchases", onPress: () => {} };
   const told: string[] = [];
   const onUnknown = () => told.push("unknown");
   const onMoved = () => told.push("moved");
@@ -149,7 +149,7 @@ async function draft(
       leave,
       record: null,
       onSave,
-      onCancel,
+      onChanged,
       onUnknown,
       onMoved,
       offline: state.offline,

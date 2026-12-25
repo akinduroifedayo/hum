@@ -105,6 +105,9 @@ export function transferView(props: TransferProps) {
   let chosenSerials: string[] = [];
   let scanDraft = "";
   let readingSerials = false;
+  const typed = () => JSON.stringify([draft, chosenSerials, scanDraft]);
+  /** What was typed when the transfer opened, or was last saved. */
+  let openedAt = typed();
   let version = 0;
   const listeners = new Set<() => void>();
   function emit() {
@@ -291,9 +294,14 @@ export function transferView(props: TransferProps) {
     serialRead++;
     serialOptions = null;
     chosenSerials = [];
+    scanDraft = "";
     readingSerials = false;
     if (id === "new") {
       draft.source = flattenPartBins(part)[0]?.id ?? "";
+      draft.site = site;
+    }
+    openedAt = typed();
+    if (id === "new") {
       void destinations(site);
       void readSerials();
     } else emit();
@@ -456,6 +464,8 @@ export function transferView(props: TransferProps) {
       saving,
       loaded,
       pending,
+      /** Leaving would drop something typed and not sent. */
+      changed: !!active && !pending && !attempt && typed() !== openedAt,
       valid:
         valid &&
         !loading &&
@@ -519,6 +529,7 @@ export function transferView(props: TransferProps) {
       if (!online) {
         if (!attempt && props.queue?.enqueue(intent, selected)) {
           note = w.pending;
+          openedAt = typed();
           if (!selected?.serial_numbers?.length && !part.tracks_serial_spares)
             active = null;
         } else note = w.offline;
@@ -528,6 +539,7 @@ export function transferView(props: TransferProps) {
       if (disposed || !result) return;
       attempt = null;
       active = result.id;
+      openedAt = typed();
       rows = [result, ...rows.filter((x) => x.id !== result.id)];
       refresh = true;
     } catch (e) {
