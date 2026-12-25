@@ -1265,6 +1265,127 @@ It opens to the right of its column, or to the left if there is no room, or else
 
 **Left out:** a source and Hum split view, a page per step, colour fills for changed cells, a confidence percentage, and column resizing.
 
+### Full export and restore (#1458)
+
+What an Admin sees when they take everything out of Hum in one file, and when they bring that file back on a new server. Rules: Import, export and restore rules 8 and 29 to 32, and the *Make and download a full export* line in *What each role may do*. Terms: GLOSSARY *Full export*, *Restore*. The word `Backup` is never used here: it belongs to the self-hoster's database backup.
+
+It is M6 work and web only. No new tokens. It uses the settings page, *Signed-out, report and contractor pages* and *Sign in & First Run (#49)*. Boards: Paper Cloud file `Hum · M6 Move-in and integrations`, page `#1458 Full export and restore`, boards 1 to 6. Where a board and this text differ, the text wins. All names and numbers are invented.
+
+**Where it is.** `Settings › Full export`, in the `Company` group after `Import`. It covers every site, so in this section Admin means a company-level Admin (`Admin · all sites`): a person sees only the sites they belong to (Foundation rule 7), and this file holds them all. A site’s own Admin doesn’t see it. On Hum Cloud only the owner does, and Admin here means the owner. A CSV of one page stays where it is, under *Background export*.
+
+**The page (board 1).** `Full export` / `All of Northfield Foods in one file that is yours to keep, across every site.` Then, `16px` apart:
+
+1. The **export panel**, in one of the states below.
+2. `What’s in it`: one row for each kind, with its count: `People, crews and roles`, `Assets and locations`, `Work orders and requests`, `PMs and routes`, `Parts, stock and purchasing`, `Photos, documents and recordings`, `Audit trail`. A last row has the lock icon: `Never in it: passwords, keys, secrets and who is signed in. Keep the file somewhere safe all the same. It holds people’s names and everything they wrote.`
+3. `Earlier exports`: when, who made it, its size, and `Deleted 1 Oct`. While a file is still kept, `Download` stands there instead. The panel is absent until there is one.
+4. A quiet line: `To bring an export back, set up Hum on a new server and choose Restore from an export.`
+
+**The export panel (board 2).** There is one for the company, not one per person, so every Admin sees the same state. Its title is a section title, `18/24` 600, with its icon before it. The title and icon are blue while it is built, green when ready and red when it failed.
+
+| State | Title | Text | Actions |
+|---|---|---|---|
+| Nothing under way | `Take everything as it is now` | `Hum builds the file in the background, and it holds Hum as it is at the moment you start. Everyone can keep working. The last one took 48 minutes.` The last sentence is absent the first time | `Make a full export`, filled |
+| Being built | `Building the export` | `It holds Hum as it was at 09:40. Everyone can keep working, and you can leave this page. Hum emails you when it’s ready.` Then the progress bar, `Photos, documents and recordings, 3,108 of 8,214`, and `Started 09:40 by Priya Natarajan` | None |
+| Ready | `Ready to download` | `Hum as it was on 24 Dec at 09:40. One ZIP file, 4.2 GB, made by Priya Natarajan.` Then, between two lines, the calendar icon and `Download it by 31 Dec, 10:28.` in 600, `After that Hum deletes the file.` | `Download 4.2 GB`, filled, and `Make a new one`, outlined |
+| Failed | `Couldn’t finish the export` | What happened, when, and what to do: `The server ran out of room at 10:12. The export needs about 4.2 GB free. Nothing in Hum changed, and the unfinished file was deleted.` For a cause Hum doesn't know: `Something went wrong on the server at 10:12. Nothing in Hum changed, and the unfinished file was deleted.` | `Try again`, filled |
+| Too late to download | `This download has expired` | `Hum deleted the file on 31 Dec at 10:28.` No icon colour. It stays until a new export starts | `Make a new one`, filled |
+
+- **Starting** needs no dialog, because it changes nothing in Hum. The button works for a moment, then the panel changes in place and focus goes to its title.
+- **One at a time.** While one is built there is no second button, for any Admin. If two press at once, both see the same one being built.
+- **An earlier file keeps its own day.** Making a new one doesn't remove a file that is still kept. It moves to `Earlier exports` with `Download` until its day ends.
+- **How it is told.** The Admin who started it gets the toast `The full export is ready`, with `Open`, wherever they are in Hum, and an email where mail is set up: through the mail service of the site they started it from, or of any other site that has one. The email's link opens this page after sign-in, never the file. With no mail, the sentence reads `Come back to this page when it’s ready.` A failure is told the same way.
+- **The bar** is `4px` in `--link-fg`, over the whole export. The words under it name the kind being written and its count, in place of a percentage. A screen reader hears a change of kind, not every number.
+- **The audit trail** gets a company-wide entry, `Full export made`, with the Admin and its size.
+
+**A new server: start fresh or restore (board 3).** On the web, first run opens with a choice, before its three steps. It has the signed-out frame and the `480px` sheet, and no step line.
+
+- `Set up Hum` / `This server is new. Start with an empty Hum, or bring one back from a full export.`
+- Two cards, one above the other and `8px` apart, as one radio group. Each has a radio, a name in 600 and a line of help, with radius `8px` and a `1px` `--border-control` outline; the chosen one has a `2px` `--link-fg` outline and the `--signal-focus-bg` fill. They are apart, not *Choices in a box*, because each is a whole way in and not a setting. `Start fresh`, already chosen, `Create your organisation, your admin login and your first site.`; `Restore from an export`, `Bring back a whole Hum as it was: records, photos, people and history.` Then `Continue`, filled.
+- `Start fresh` goes on to the three steps in *Sign in & First Run (#49)*. The first step keeps its title, and its line drops `This server is new.`, which the choice has said.
+- `Restore from an export` has three steps of its own, with the same step line and bars. `Back` is a text button under the filled one and keeps what was entered.
+
+**Step 1, `Choose the export`.** `The ZIP file that Hum made under Settings › Full export. Give this server the old server’s address before you start, so phones find it. Nothing is restored until you say so.` A drop area with a dashed `--border-control` outline: `Drop the ZIP file here` and `Choose file`, filled.
+
+- **Uploading.** The file's name, the bar, `Uploading, 1.6 of 4.2 GB` and `Stop`. The line above says `Keep this page open. If the connection drops, Hum carries on where it stopped.` While it is dropped, the words read `Waiting for the connection, 1.6 of 4.2 GB`. The file belongs to the browser that sent it. Any other browser starts at the choice, sees nothing of it, and can’t go on with it. A file left there is deleted after 24 hours.
+- **Checking.** The bar's words read `Checking 8,214 files`. Hum checks every checksum here, before anything is restored.
+- **Checked.** `Every file is here and none has changed since the export was made.` One outlined group: the green check and the file's name with `Change`, then `From` (organisation and sites), `Made` (when and by whom), `Holds` (records, files, size) and `Hum` (`Version 1.6. This server runs 1.6`). Then `Continue`.
+
+**Step 2, `Create your admin login`.** `Passwords are never in an export. Choose which Admin you are and set a new one.` `You are` is a select with the company-level Admins in the export who still have access, name and email, with nothing chosen if there is more than one. `New password` follows the invite rules and words. Then `Continue`.
+
+**Step 3, what a restore means (board 5).** The title is the point Hum goes back to, `Hum goes back to 24 Dec, 09:40`, with `That is when this export was made.` Then four points, each an `18px` quiet icon, a name in 600 and a sentence. Nothing is folded away, and there is no box to tick:
+
+| Point | Sentence |
+|---|---|
+| `Work done after that isn’t in it` | `Anything saved in the old Hum since 24 Dec, 09:40 won’t come back. Stop work there before you go on.` |
+| `Phones sign in again and download everything` | `Phones look for Hum at the old server’s address, so this server must have it and the old one must be off. Once a phone has everything, changes still waiting on it are sent and saved once. Where one differs from what came back, a person chooses. Changes the old Hum had already saved after 09:40 are not on phones to send again.` |
+| `Everyone sets a new password` | `Work, history and roles are as they were. Passwords and keys were never in the export.` |
+| `Some things come back switched off` | `Webhooks, automation rules, agents and integrations, and invitations. You switch them on afterwards. A restore tells nobody and sends nothing.` |
+
+Then `Restore Northfield Foods`, filled and blue, not red: the server is new, so nothing is lost here.
+
+**When Hum refuses (board 4).** The step line goes, and the sheet has the red alert icon, a title, the reason and one filled button. Hum refuses the whole export and restores none of it.
+
+| Why | Title | Text | Button |
+|---|---|---|---|
+| A checksum doesn't match | `This export can’t be restored` | `One file isn’t the same as when the export was made. It was damaged or changed since.` The file's path in JetBrains Mono with `Changed` in red. `Nothing was restored. Download the export again, or make a new one in the old Hum.` | `Choose another file` |
+| A file is missing | `This export can’t be restored` | `Three files that belong in it are missing.` Each path with `Missing`, then the same last sentence | `Choose another file` |
+| From a newer Hum | `This export is from a newer Hum` | `It was made with Hum 1.8, and this server runs Hum 1.6. Update this server to 1.8 or later, then choose the file again.` | `Choose another file` |
+| Not a full export | `This isn’t a full export from Hum` | `plant-backup.zip isn’t a file that Hum made. Choose the ZIP as it was downloaded, not one packed again.` | `Choose another file` |
+| The server isn't new | `This server is already set up` | `Someone set it up while this page was open. An export only goes into a new server, so nothing here can be overwritten.` | `Go to sign in` |
+
+- Changed and missing files show in one list, up to five. `Show 12 more` opens the rest in place, and the list scrolls inside the sheet past ten.
+- An export from an older Hum is accepted. `Hum` in the checked group then reads `Version 1.4. This server runs 1.6 and brings it up to date`.
+- A server that already has an organisation never offers the choice. The last row is only for two people setting up at once, and Hum checks it again when `Restore` is pressed.
+- Too little room is found before the upload starts, from the file's size. Under the drop area: `This file needs about 9 GB free, and the server has 6 GB. Make room, then choose it again.`
+
+**Restoring (board 5).** `Restoring Northfield Foods` / `You can close this page and open this address again to see how far it is.` The bar, `About 25 minutes left` once Hum can tell, then the kinds in the order they come back: a green check and the count when in, the blue sync icon and `7,204 of 10,946` for the one under way, `Next` in quiet text for the rest. It can't be stopped from here. In a browser that didn't start it, the title is `Restoring an export` and only the bar and the time show, so the company isn't named to a stranger. Phones and other sign-ins wait until it is done.
+
+**If it stops.** `The restore stopped`, with the reason: `The server ran out of room. Hum took everything out again, so this server is new, as before. It needs about 9 GB free.` `Try again`, filled, goes back to step 3 if the server still has the file, and to step 1 if not. A restart of the server counts as stopping.
+
+**After the restore (board 6).** The browser that started it is signed in as the Admin chosen in step 2, and lands on `Settings › Full export`, which is now the list of what is left:
+
+- `Northfield Foods is back` / `Hum is as it was on 24 Dec at 09:40. Nobody else has been told.` A panel with the green check: `512,138 records and 8,214 files came back, all checked`, and when it finished.
+- **`Came back switched off`**, one row for each kind with its count, a line and `Open`. A kind with none is absent.
+
+| Row | Line | `Open` goes to | There each one reads |
+|---|---|---|---|
+| `Webhooks, 2` | `Each gets a new signing secret. Put it in the system that listens.` | The webhook list | Set by #1459 |
+| `Automation rules, 4` | `Look through each one, then switch it on.` | The rule list | Set by #412 |
+| `Agents and integrations, 5` | `Each needs a new key. The old ones don’t work.` | The list, filtered to these | `Off since the restore on 24 Dec`, with `Switch on and issue new key` in place of `Issue new key`. The key is shown once, as always |
+| `Invitations, 3` | `Make a new link for each one. The old links don’t work.` | People, filtered to these | `Invited`, then `Link off since the restore on 24 Dec`, with `Make new link` |
+
+- **`Set up again`**, for what an export never holds: `Mail` (`Type the mail server’s password again. Hum can’t email anyone until then.`; `Mail, 2 sites` when more than one site had it), `Passwords for everyone else, 46` (`With mail set up, each person uses Forgot password. Without it, copy a reset link for each.`) and `AI` (`Enter the provider’s key again. Everything else in Hum works without it.`). A row that didn't apply before the export is absent. `Open` goes to `Mail service`, to People filtered to `No password since the restore`, and to `AI provider setup`. The mail row's count goes down as each site's mail is saved, the passwords row's as each person sets one, and the AI row goes when the key passes its check. Mail or AI that never had a password or key comes back as it was, switched on, and has no row. A person without a password yet reads `No password since the restore` in People.
+- **Mail comes back off**, with every field filled except the password. Its status line reads `Off since the restore on 24 Dec · Type the password, then save. Invites and password resets use copied links until then.` People, invitations and `Forgot password?` behave as they do with mail off until it is saved. This is one more state of *Mail service (#413)*: off, with its settings kept. Its `Save mail service` can be pressed once the password is typed.
+- Nothing is switched on from this page, and there is no `Switch all on`: each one is looked at where it lives. A row's count goes down as they are settled, and the row goes at zero.
+- `7 to finish` stands beside `Full export` in the settings menu, counting rows, for every company-level Admin. Under the panels: `Each line goes when it’s settled. What you leave off stays off.` and `Close this list`, outlined, which needs no dialog. After it, or after the last row, the page is *The page* above again.
+- The audit trail is as it was, with one entry added: `Restored from an export`, with the Admin and the point it went back to.
+
+**Focus and motion.** Focus goes to the title when a step, a refusal or the finished page opens, and to the export panel's title after `Make a full export`, `Try again` or `Make a new one`. A change that arrives by itself is announced politely and moves no focus. Steps cross-fade as in *Sign in & First Run (#49)*. The bars grow without a pulse. Rows leave the finished list at once.
+
+| Width | What changes |
+|---|---|
+| 1024 and up | The settings menu, then the page, at most `720px` |
+| Below 1024 | The page alone, with the way back to Settings, as every settings page |
+| Below 768 | The two buttons stack. In `Earlier exports` the person and size go under the date. The restore sheet fills the width less `16px` on each side, with `44px` buttons. File paths wrap |
+
+| State | What shows |
+|---|---|
+| Loading | The page's title, then still shapes at the panels' sizes |
+| No connection | The last state stays, under the offline note. `Make a full export`, `Download`, `Restore` and `Continue` can't be pressed. The restore itself runs on the server and goes on |
+| Signed out while the page is open | *Session ended*. The export goes on |
+| Not a company-level Admin, or on Hum Cloud not the owner | `Full export` is absent from Settings. Its address says the page isn't there |
+| Workspace is read-only (Hum Cloud) | The page works in full: the owner can still take everything out |
+| Long names and 200% text | Titles, names and buttons wrap. The bar's two lines of words stack |
+
+**Phones.** Neither is on the phone apps.
+
+- In first run on a phone, step 1's footer gains a line: `Bringing back an export? Open this server’s address in a browser on a computer.`
+- After a restore each phone shows *Session ended* with this line in place of the 30 days: `Hum was restored from an export. Sign in to Northfield Foods again to carry on.` The amber note about changes waiting stays. Someone with no password yet uses `Forgot password?`.
+- After signing in, the phone downloads everything, as on a first sign-in, and only then sends the changes that were waiting. A change that differs from what came back goes to the conflict inbox, as any other.
+- If the new server doesn’t answer at the old address, a phone reads as it does with no connection: it stays signed in, its records can be read and its changes wait on it. Nothing is lost and nothing is sent until the address answers. If the old server is still on at that address, phones go on sending to it, and that work isn’t in the restore; that is why step 3 says to turn it off.
+
+**Left out:** a schedule for exports, choosing sites or kinds, a password on the file, a link that opens without signing in, restoring into a Hum in use, stopping a restore, and any message to people that Hum is back.
+
 ### Done when
 
 - Every action the page had before it was converted is still there, under the same permissions.
@@ -3105,7 +3226,7 @@ One organisation, many sites (Sites rules 10–12). Each site has its own time z
 
 ### Sign in & First Run (#49)
 
-*Signed-out, report and contractor pages*, under *Hum's look*, sets how these screens look and wins where it differs. This section sets what it does.
+*Signed-out, report and contractor pages*, under *Hum's look*, sets how these screens look and wins where it differs. This section sets what it does. From M6, first run on the web opens with a choice, `Start fresh` or `Restore from an export` (*Full export and restore (#1458)*). Until that is built, first run is as below.
 
 Email and password only, before SSO (Foundation rule 1): the admin adds a person and can copy an invite link; a forgotten password is reset by a link the admin can copy. When the selected site has a mail service set up, Hum also queues an email with that link (*People & roles › Account emails, mail-on variant*). One login covers every site the person belongs to (Sites rule 10; Foundation rule 7). Out of scope: SSO, guest logins, requesters.
 
@@ -4297,7 +4418,7 @@ Every change to a work order, asset, part, PM, role or setting records who, when
   - **Phones (`56-24`):** the next page loads by itself when the person is 5 rows from the end. 3 skeleton rows (`72dp/pt`, tile + two bars) show meanwhile. If it fails, a row says `Couldn't load older entries.` + `Try again`.
   - **End of list:** the footer reads `That's all 12,480 entries for these filters.` When the `Date` filter is not `Any time`, it adds a `Look further back` link that sets `Date` to `Any time`. Phones show the same sentence centred under the last row.
   - The first load keeps the existing skeleton (`56-07` C, `56-15`).
-- **Background export (Foundation rule 13, `56-23`):** an export of more than a few thousand entries is prepared in the background. The threshold is above 5,000 entries (settled, Foundation rule 13). It is an engineering setting, and the number never appears in the copy.
+- **Background export (Foundation rule 13, `56-23`):** an export of more than a few thousand entries is prepared in the background. This is for one page's entries. Everything in Hum in one file is *Full export and restore (#1458)*. The threshold is above 5,000 entries (settled, Foundation rule 13). It is an engineering setting, and the number never appears in the copy.
   - **Dialog over the threshold (A):** the same 480px dialog. The body reads `This is a large export, so Hum prepares it in the background. You can keep working or leave this page; you'll get a download link here when the file is ready. Entries stay in Hum after you export.` The primary reads `Prepare 12,480 entries`.
   - **Preparing (B):**
     - The dialog closes. On the trail, `Export CSV` is replaced by a status chip, not a button: `Preparing export…`, with a 12px ring (a cobalt arc on a hairline track). Under the title, a tray strip reads `Preparing your export of 12,480 entries` / `Started 09:40. You can keep working or leave this page; we'll tell you when it's ready.`
@@ -5459,7 +5580,7 @@ Ife’s decision (2026-12-08, recorded on [#413](https://github.com/akinduroifed
 - **Page, top to bottom** (work sheet column, fields `max-width 480px`, groups split by a hairline, no cards):
   - `Mail service` (page title), then the lede: `Hum emails invites, password resets, requester updates and the notifications people choose, through your own mail server. Applies to <Site> only.`
   - **Status line** (the #414 relay-status anatomy: one line, `8px` dot, no tint unless something is wrong):
-    - Off: hollow dot (`1.5px` `--text-muted` ring), `Off · Nothing is emailed at <Site>. Invites and password resets use copied links.`
+    - Off: hollow dot (`1.5px` `--text-muted` ring), `Off · Nothing is emailed at <Site>. Invites and password resets use copied links.` After a restore, Off keeps its settings and waits for the password (*Full export and restore (#1458)*).
     - On: emerald dot, `On · last email sent 09:41` (time in mono, site time zone), or `On · no email sent yet`.
     - Last send failed: amber tint banner (the limit-banner anatomy), `warning` icon, `Last send failed · 10:12 today`, the reason in plain words (with the server code in mono when there is one), then the fix hint that goes with that reason (see *Reasons*), `Emails wait and Hum tries again.` and `Open delivery log`. Amber, never red: it’s a delivery state (as in #414). It clears on the next email that sends. Only real emails set it, never the test.
   - **Server:** `Host` (placeholder `smtp.example.com`); `Port` (`120px`, mono) beside `Security` (select: `TLS`, `STARTTLS`, `None`; default `STARTTLS`). Help under the pair: `TLS usually uses port 465, STARTTLS 587. None sends mail unencrypted: use it only inside your own network.` Every change of Security fills the port (`465` / `587` / `25`); the Admin can then type another port.
