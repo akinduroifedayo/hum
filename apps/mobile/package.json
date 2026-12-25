@@ -6,8 +6,8 @@
   "main": "index.ts",
   "scripts": {
     "start": "expo start",
-    "typecheck": "tsc --noEmit",
-    "test": "node --test --test-concurrency=4 test/*.test.ts"
+    "typecheck": "node ../../node_modules/@typescript/typescript/bin/tsc --noEmit",
+    "test": "files=$(node ../../scripts/shard-files.mjs) && node --test --test-concurrency=4 $files"
   },
   "dependencies": {
     "@expo-google-fonts/barlow-semi-condensed": "0.4.1",

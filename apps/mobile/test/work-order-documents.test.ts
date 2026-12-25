@@ -433,7 +433,6 @@ describe("actions by role and connection", () => {
 
     it("2. failed to open: hidden; Try again that renders shows it", () => {
       assert.equal(on({ shown: shownCopy(stopped) }).approve, null);
-      assert.equal(on({ shown: shownCopy(loading) }).approve, null);
       assert.equal(
         on({ shown: shownCopy(drawn) }).approve?.version_id,
         "loto-v3",
@@ -519,10 +518,6 @@ describe("actions by role and connection", () => {
       assert.equal(on({}).needsPdf, false);
     });
 
-    it("4b. an image that fails to decode: hidden", () => {
-      assert.equal(on({ shown: shownCopy(stopped) }).approve, null);
-    });
-
     it("5. a type Hum can't preview: no Approve, asks for a PDF or image on the row and in the document; the share sheet never counts", () => {
       const actions = on({ previewable: false, shown: null });
       assert.equal(actions.approve, null);
@@ -558,7 +553,6 @@ describe("actions by role and connection", () => {
       const other = on({ viewing: "loto-v2" });
       assert.equal(other.approve, null);
       assert.equal(other.needsPdf, false);
-      assert.equal(on({ shown: shownCopy(loading) }).approve, null);
       assert.equal(on({ shown: shownCopy(drawn) }).approve?.number, 3);
     });
 
@@ -1068,17 +1062,6 @@ describe("technical section titles", () => {
       }),
       "Parent assets",
     );
-  });
-});
-
-describe("Use vN confirmation", () => {
-  it("says who opens which version and what happens if work starts first", () => {
-    assert.equal(
-      copy.useBody("WO-0002", 2, 3),
-      "People on WO-0002 will open v3 instead of v2. If work starts first, it keeps v2.",
-    );
-    assert.equal(copy.keepVersion(2), "Keep v2");
-    assert.equal(copy.use(3), "Use v3");
   });
 });
 

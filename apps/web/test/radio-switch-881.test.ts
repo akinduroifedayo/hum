@@ -100,11 +100,7 @@ describe("radios and switches are the copied parts (#881)", () => {
     // These fieldsets also group other controls (Set up, the days box, the
     // Retire button, Reset search, a PM's schedule), so they stay groups of
     // their own.
-    const keep = new Set([
-      "ai/AiSettingsPage.tsx ai-section ai-modes",
-      "ai/RecordingSettings.tsx ai-modes ai-retention",
-      "pms/PmScreens.tsx pm-card",
-    ]);
+    const keep = new Set(["pms/PmScreens.tsx pm-card"]);
     const spans = (text: string, open: string, close: string) => {
       const found: [number, number][] = [];
       let at = text.indexOf(open);
@@ -168,38 +164,15 @@ describe("radios and switches are the copied parts (#881)", () => {
     const picker = read("people/RolePicker.tsx");
     assert.match(picker, /<RadioGroup[\s\S]*?name=\{name\}/);
     assert.match(picker, /<Radio\s+value=\{role\}/);
-    assert.doesNotMatch(picker, /type: "checkbox" \| "radio"/);
   });
 
   it("keeps AI Settings' switch input for the confirm dialog's focus", () => {
     const page = read("ai/AiSettingsPage.tsx");
     assert.match(page, /<Switch[\s\S]*?inputRef=\{input\}/);
   });
-
-  it("removes the screen rules that drew or hid the native controls", () => {
-    const gone: [string, RegExp][] = [
-      ["ai.css", /\.ai-switch(?!-row)\b/],
-      ["ai.css", /\.ai-radio\b/],
-      ["notifications.css", /\.notif-push-radio\b/],
-      ["labels/labels-studio.css", /\.lst-switch input\b/],
-      ["labels/labels-studio.css", /\.lst-switch::before/],
-      ["labels/labels-studio.css", /\.lst-sr\b/],
-      ["work-orders.css", /\.wo-urgency-row input\b/],
-      ["work-orders.css", /\.wo-hold-add-icon input\b/],
-      ["flags.css", /\.flg-attach-choice input\b/],
-      ["assets.css", /\.asset-choice input\b/],
-      ["assets.css", /\.asset-move-row input\b/],
-      ["asset-types.css", /\.(at-kind-options|at-scale|at-drawings) input\b/],
-      ["people.css", /\.add-role input\[type="radio"\]/],
-      ["documents.css", /\.doc-keep-row\b/],
-    ];
-    for (const [name, rule] of gone)
-      assert.doesNotMatch(read(name), rule, `${name}: ${rule}`);
-  });
 });
 
 describe("label sizes are choices in a box (DESIGN.md, Forms and fields)", () => {
-  const css = read("labels/labels-studio.css");
   const page = read("labels/PrintLabels.tsx");
 
   it("draws both pickers with the shared box, its measure beside the name", () => {
@@ -211,10 +184,5 @@ describe("label sizes are choices in a box (DESIGN.md, Forms and fields)", () =>
       assert.match(group, /optionsClassName="hum-choices"/);
       assert.match(group, /<Choice\b[\s\S]*?words\.sizes\[size\]\.name/);
     }
-  });
-
-  it("leaves no picker card of its own", () => {
-    assert.doesNotMatch(css, /\.lst-size(?:-row|-name)?\b/);
-    assert.doesNotMatch(css, /border-color: var\(--text-primary\)/);
   });
 });

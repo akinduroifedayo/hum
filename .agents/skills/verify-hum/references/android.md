@@ -37,7 +37,8 @@ API=$(node -p 'require(process.argv[1]).endpoints.api' "$EV/run.json")    # http
 SERVER_PORT=${API##*:}; METRO=8867; PROXY=8868                            # free host ports you choose
 cd "$ROOT/checkout/apps/mobile"
 CI=1 pnpm exec expo prebuild --platform android --no-install              # android/ is generated, never committed
-(cd android && ./gradlew --no-daemon :app:assembleDebug) > "$EV/logs/android-build.log"
+case $(uname -m) in arm64|aarch64) ABI=arm64-v8a ;; *) ABI=x86_64 ;; esac   # the emulator's only; all four take far longer
+(cd android && ./gradlew --no-daemon :app:assembleDebug -PreactNativeArchitectures=$ABI) > "$EV/logs/android-build.log"
 APK=$PWD/android/app/build/outputs/apk/debug/app-debug.apk
 
 # Metro, owned by you, in its own terminal or background job; keep its pid.

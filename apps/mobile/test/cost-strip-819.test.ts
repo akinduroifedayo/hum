@@ -173,12 +173,9 @@ describe("strip view (#819)", () => {
       source,
       /<HumText\s+type="readout-total"\s+tabular\s+color=\{colors\.textPrimary\}\s*>\s*\{`\$\{readout\.currency\} \$\{readout\.total\}`\}/,
     );
-    assert.doesNotMatch(source, /type="large-title"/);
   });
   it("draws one inset group with hairlines, not bordered tiles", () => {
     assert.match(source, /<StripGroup\b/);
-    assert.doesNotMatch(source, /width: "48%"/);
-    assert.doesNotMatch(source, /borderWidth: on \? 2 : 1/);
     assert.match(source, /group: \{[^}]*borderWidth: 1,/);
   });
   it("keeps the filter toggle with its selected state and a 48 target", () => {

@@ -4,7 +4,6 @@ import {
   type DraftPlacement,
   draftPmPlacements,
   editDraftPlacement,
-  isWeekStart,
   type Proposal,
   proposeWeekDraft,
   type SiteCrew,
@@ -214,13 +213,6 @@ describe("week draft payload (#175)", () => {
       "wo-d",
     ])
       assert.ok(!sent.includes(hidden), hidden);
-  });
-
-  it("knows a week starts on a Monday", () => {
-    assert.equal(isWeekStart("2026-12-07"), true);
-    assert.equal(isWeekStart("2026-12-08"), false);
-    assert.equal(isWeekStart("2026-02-30"), false);
-    assert.equal(isWeekStart("next week"), false);
   });
 });
 

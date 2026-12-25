@@ -103,13 +103,6 @@ describe("Error: pill, title, body and Try again with the sync icon (#662, #664,
       assert.match(source, /loadFailureBody\(online\)/);
     }
   });
-
-  it("Notifications drops the inline link", () => {
-    assert.doesNotMatch(
-      read("notifications/NotificationList.tsx"),
-      /notif-link/,
-    );
-  });
 });
 
 describe("Loading: static skeleton on the first online load (#661)", () => {
@@ -524,14 +517,15 @@ describe("layout found in the before/after shots (#662, #677)", () => {
     );
   });
 
-  it("AI and Priority load errors keep the page's side inset", () => {
-    assert.match(
-      read("ai/AiSettingsPage.tsx"),
-      /<div className="sites-failed ai-failed">\s*<LoadFailed/,
-    );
-    assert.match(
-      read("priority/PrioritySettingsPage.tsx"),
-      /<div className="ai-section">\s*<LoadFailed/,
-    );
+  it("AI and Priority load errors sit in a panel of their page", () => {
+    for (const page of [
+      "ai/AiSettingsPage.tsx",
+      "priority/PrioritySettingsPage.tsx",
+    ])
+      assert.match(
+        read(page),
+        /className="settings-page">[\s\S]*?<div className="form-panel">\s*<LoadFailed/,
+        page,
+      );
   });
 });

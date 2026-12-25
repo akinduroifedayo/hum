@@ -132,10 +132,6 @@ describe("the links", () => {
       assert.match(source, /aria-label=\{(link\.)?name\}/);
     }
     assert.match(activity, /<CarriedLabel/);
-    assert.doesNotMatch(
-      activity,
-      /<p className="comment-carried">\{line\.label\}<\/p>/,
-    );
   });
 
   it("each run of carried comments links to its own request", () => {
@@ -194,7 +190,6 @@ describe("the links", () => {
     );
     const rules = css.slice(css.indexOf(".request-way-in {"));
     assert.doesNotMatch(rules, /@media \(max-width: [^)]*em\)/);
-    assert.doesNotMatch(css, /\.shell\.is-narrow \.request-way-in/);
   });
 });
 

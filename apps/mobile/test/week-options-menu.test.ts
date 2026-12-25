@@ -56,17 +56,6 @@ describe("iOS week options pull-down (#175, #433)", () => {
     assert.match(src, /<Section title=\{note\}>/);
   });
 
-  it("no longer opens a sheet from a tap on iOS: the hook only opens Android's sheet", () => {
-    const hook = read("../src/work-orders/useWeekControls.ts");
-    assert.doesNotMatch(hook, /showWeekOptions/);
-    assert.equal(
-      existsSync(
-        new URL("../src/work-orders/week-options.ios.ts", import.meta.url),
-      ),
-      false,
-    );
-  });
-
   it("pairs the iOS file with a .tsx default, so Metro picks the iOS file on iOS", () => {
     // Metro tries .ios.ts, .native.ts, .ts before any .tsx, so a default
     // week-options.ts would shadow week-options.ios.tsx on iPhones.

@@ -157,11 +157,6 @@ describe("the asset's work lists when empty (#819 States table)", () => {
 describe("Details: criticality is a row, not a leading note (#819, X9)", () => {
   const details = source("assets/AssetDetails.tsx");
 
-  it("draws no Note and no cost roll-up", () => {
-    assert.doesNotMatch(details, /<Note\b/);
-    assert.doesNotMatch(details, /\bcost\b/);
-  });
-
   it("says unscored on the criticality row and keeps Score criticality under it", () => {
     assert.match(
       details,

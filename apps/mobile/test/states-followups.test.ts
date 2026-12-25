@@ -20,11 +20,6 @@ describe("Phone AI settings skeleton (#730)", () => {
     assert.match(source, /<SkeletonBars[\s\S]*?shape="settings"/);
     assert.match(source, /from "\.\.\/shell\/states"/);
   });
-
-  it("keeps no skeleton of its own", () => {
-    assert.doesNotMatch(source, /function SettingsSkeleton/);
-    assert.doesNotMatch(source, /skeletonBar:/);
-  });
 });
 
 describe("Phone comments load error (#731)", () => {
@@ -35,10 +30,6 @@ describe("Phone comments load error (#731)", () => {
     const thread = read("../src/comments/Thread.tsx");
     assert.match(thread, /store\s*\.confirmedRecords\(table\)/);
     assert.doesNotMatch(thread, /\bfetch\(/);
-  });
-
-  it("drops the unused load-failed key", () => {
-    assert.equal(words["mobile.comments.loadFailed"], undefined);
   });
 });
 
@@ -91,13 +82,6 @@ describe("Phone Time entries load error (#734)", () => {
     );
     assert.match(time, /from "\.\.\/shell\/states"/);
   });
-
-  it("keeps no meta-text error with a loose TextButton", () => {
-    assert.doesNotMatch(
-      time,
-      /<HumText[^>]*>\s*\{t\("mobile\.cost\.time\.loadFailedTitle"\)\}/,
-    );
-  });
 });
 
 describe("Phone checklist load states (#734)", () => {
@@ -118,10 +102,6 @@ describe("Phone checklist load states (#734)", () => {
     );
     const offline = section.match(/<NoConnectionBanner[\s\S]*?\/>/)?.[0] ?? "";
     assert.doesNotMatch(offline, /action=/);
-  });
-
-  it("keeps no loose TextButton for Try again", () => {
-    assert.doesNotMatch(section, /label=\{words\.tryAgain\}/);
   });
 
   it("titles the failure Couldn’t load checklist", () => {

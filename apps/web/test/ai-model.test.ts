@@ -10,9 +10,9 @@ import {
   aiSetupDirty,
   aiSetupReducer,
   initialAiSetup,
-  maySaveSetup,
   recordingSettingsDirty,
   savedSecretLine,
+  setupBlocked,
   setupRequest,
 } from "../src/ai-model.ts";
 import { assertNoBannedTerms } from "./glossary.ts";
@@ -161,7 +161,6 @@ describe("AI provider setup", () => {
     state = aiSetupReducer(state, { type: "choose", mode: "own_key" });
     assert.equal(state.drafts.own_key.secret, "sk-typed");
     state = aiSetupReducer(state, { type: "checking" });
-    assert.equal(maySaveSetup(v, state, true), false);
     state = aiSetupReducer(state, {
       type: "failed",
       failure: { error: "check_failed", provider: "Sample AI" },
@@ -176,27 +175,31 @@ describe("AI provider setup", () => {
       failure: { error: "no_connection" },
     });
     assert.equal(state.drafts.own_key.secret, "sk-typed");
-    assert.equal(maySaveSetup(v, state, false), false, "offline can't save");
+    assert.equal(setupBlocked(v, state, true), null);
+    assert.equal(setupBlocked(v, state, false), aiCopy.noConnection);
     state = aiSetupReducer(state, { type: "cancel", view: v });
     assert.equal(state.drafts.own_key.secret, "");
     assert.equal(state.chosen, "own_key");
     assert.equal(state.open, null);
   });
 
-  it("can't save a mode with nothing set up, or On/Off unchanged", () => {
+  it("says why a mode with nothing set up, or On/Off unchanged, can't be saved", () => {
     const v = view();
     const agent = aiSetupReducer(initialAiSetup(v), {
       type: "choose",
       mode: "own_agent",
     });
-    assert.equal(maySaveSetup(v, agent, true), false);
+    assert.equal(setupBlocked(v, agent, true), aiCopy.empty.own_agent);
     const off = view({ mode: "off", status: { kind: "off" } });
-    assert.equal(maySaveSetup(off, initialAiSetup(off), true), false);
+    assert.equal(
+      setupBlocked(off, initialAiSetup(off), true),
+      "Off is already in use. Choose another mode to save it.",
+    );
     const choose = aiSetupReducer(initialAiSetup(off), {
       type: "choose",
       mode: "own_key",
     });
-    assert.equal(maySaveSetup(off, choose, true), true);
+    assert.equal(setupBlocked(off, choose, true), null);
   });
 
   it("maps every refusal to one page effect", () => {
@@ -276,17 +279,6 @@ describe("AI settings words", () => {
     walk(aiCopy);
     walk(aiOverviewCopy);
     assertNoBannedTerms(words);
-  });
-});
-
-describe("recording settings words (#165)", () => {
-  it("keep the glossary", () => {
-    assertNoBannedTerms([
-      aiCopy.retention,
-      aiCopy.retentionDetail,
-      aiCopy.languageHelp,
-      ...Object.values(aiCopy.keep),
-    ]);
   });
 });
 

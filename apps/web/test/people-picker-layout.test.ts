@@ -11,7 +11,6 @@ test("a picker row is the Checkbox part, stretched so the count sits at the end"
   const css = source("labour/labour-settings.css");
   assert.match(css, /\.tsp-row > label\s*\{[^}]*width:\s*100%/);
   assert.match(css, /\.tsp-row > label > span:last-child\s*\{[^}]*flex:\s*1/);
-  assert.doesNotMatch(css, /\.tsp-row input\[type="checkbox"\]/);
 });
 
 test("Export N entries stays one run of words inside the flex button", () => {

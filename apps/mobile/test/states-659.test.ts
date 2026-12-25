@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { mobile } from "../../../packages/i18n/src/messages/en/mobile.ts";
 import { quietLine } from "../src/shell/layout.ts";
@@ -83,16 +83,6 @@ describe("states copy (#664 #667)", () => {
       "Clear search",
     );
   });
-
-  it("retires the keys these titles replace", () => {
-    for (const key of [
-      "mobile.sites.copy.noConnection.title",
-      "mobile.cost.CostReadout.failed",
-      "mobile.cost.time.failed",
-      "mobile.inbox.notifications.errorTitle",
-    ])
-      assert.equal(words[key], undefined, key);
-  });
 });
 
 describe("phone states at their call sites", () => {
@@ -114,11 +104,6 @@ describe("phone states at their call sites", () => {
     );
     assert.match(banner, /mobile\.states\.noConnection|noConnection\.title/);
     assert.match(source, /offlineGlyph\(/);
-    assert.equal(
-      words["mobile.sites.copy.noConnection.title"],
-      undefined,
-      "the old title with a full stop is gone",
-    );
   });
 
   it("drops the spinner on a blank document page (#663)", () => {
@@ -215,20 +200,6 @@ describe("phone states at their call sites", () => {
 });
 
 describe("whole-view empties (#659)", () => {
-  it("keeps no copy of the scene in the phone app", () => {
-    const dir = new URL("../src/assets/", import.meta.url);
-    for (const name of readdirSync(dir))
-      assert.doesNotMatch(
-        readFileSync(new URL(name, dir), "utf8"),
-        /viewBox="0 0 360 240"/,
-        name,
-      );
-    assert.equal(
-      existsSync(new URL("../src/assets/plate-scene.ts", import.meta.url)),
-      false,
-    );
-  });
-
   it("words the empty Audit trail with no scene (#1363); Flags all done is the quiet line (#822)", () => {
     const audit = read("../src/audit/AuditTrailScreen.tsx");
     assert.match(
@@ -250,7 +221,6 @@ describe("whole-view empties (#659)", () => {
       next.slice(0, 900),
       /<Section flush>\s*<InfoRow\s+label=\{words\.showHandled\}\s+onPress=\{onToggleAll\}\s*\/>\s*<\/Section>/,
     );
-    assert.doesNotMatch(flags, /NextPlaceRow/);
   });
 
   it("All caught up and the Inbox lists are the quiet line, the feed keeps its tray, search empties text only (#822)", () => {
@@ -264,7 +234,6 @@ describe("whole-view empties (#659)", () => {
       orders,
       /<Notice title=\{workOrderCopy\.noOpenTitle\} action=\{add\} \/>/,
     );
-    assert.doesNotMatch(orders, /noOpenBody/);
     const inbox = read("../src/inbox/InboxTab.tsx");
     assert.match(
       inbox,

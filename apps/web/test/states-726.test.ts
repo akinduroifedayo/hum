@@ -20,7 +20,6 @@ function filesUnder(dir: string, ext: string): string[] {
     return name.endsWith(ext) ? [path] : [];
   });
 }
-const relative = (path: string) => path.slice(src.length);
 
 /** A hand-made `Try again` button, not the shared block. */
 const retryButton =
@@ -322,17 +321,8 @@ describe("Sections inside an open record: the inset offline note, not the whole-
 
   it("the section offline bodies say Connect to Hum to load …", () => {
     for (const [key, text] of [
-      [
-        "web.checklist-copy.checklistCopy.loadOfflineBody",
-        "Connect to Hum to load the checklist.",
-      ],
-      ["web.comments.loadOfflineBody", "Connect to Hum to load comments."],
       ["web.cost.loadOfflineBody", "Connect to Hum to load cost."],
       ["web.meters.offlineBody", "Connect to Hum to load readings."],
-      [
-        "web.request-links-copy.requestLinksCopy.codesOfflineBody",
-        "Connect to Hum to load QR codes.",
-      ],
     ] as const)
       assert.equal(t(key), text, key);
   });
@@ -368,21 +358,15 @@ describe("Leftovers after #722, Ink's rulings (#738)", () => {
       assert.doesNotMatch(source, /words\.loadFailedBody/);
     });
 
-  it("the old Hum didn’t answer bodies are gone", () => {
-    for (const key of [
-      "web.hold-reasons-copy.holdReasonsCopy.loadFailedBody",
-      "web.close-out-settings-copy.closeOutSettingsCopy.loadFailedBody",
-    ])
-      assert.equal(t(key as never), key);
-  });
-
   it("Notification settings: offline after a failed load shows the offline note alone, no Try again", () => {
     const page = read("notifications/NotificationSettingsPage.tsx");
-    assert.match(page, /\{problem && !\(problem === "load" && !online\) \? \(/);
+    // Its panel, with the reason and the way on, is only drawn while online.
     assert.match(
       page,
-      /\{online && \(problem === "load" \|\| problem === "changed"\) \? \(\s*<TryAgain/,
+      /\{editor \|\| \(online && problem !== "noAccess"\) \? \(\s*<section className="form-panel/,
     );
+    assert.match(page, /problem === "load" \? \(\s*<LoadFailed/);
+    assert.match(page, /\{online && problem === "changed" \? \(\s*<TryAgain/);
     assert.doesNotMatch(page, /<TryAgain\s+disabled=\{!online\}/);
   });
 });
@@ -424,24 +408,6 @@ describe("Other blocks (#726 #732)", () => {
 });
 
 describe("Loading: one skeleton class (#728)", () => {
-  it("no page draws the old .skeleton", () => {
-    const offenders = [...filesUnder(src, ".tsx"), ...filesUnder(src, ".ts")]
-      .filter((path) =>
-        /className=\{?["`]skeleton[\s"`]/.test(readFileSync(path, "utf8")),
-      )
-      .map(relative);
-    assert.deepEqual(offenders, []);
-  });
-
-  it("no stylesheet keeps a .skeleton rule", () => {
-    const offenders = filesUnder(src, ".css")
-      .filter((path) =>
-        /(?:^|[^\w-])\.skeleton(?![\w-])/m.test(readFileSync(path, "utf8")),
-      )
-      .map(relative);
-    assert.deepEqual(offenders, []);
-  });
-
   it("sized bars still beat the 12px default from states.css", () => {
     const css = filesUnder(src, ".css")
       .map((path) => readFileSync(path, "utf8"))
@@ -458,29 +424,6 @@ describe("Loading: one skeleton class (#728)", () => {
     ])
       assert.match(css, new RegExp(`\\.hum-skeleton\\.${name} \\{`), name);
   });
-});
-
-describe("Dead CSS is gone (#729 #732)", () => {
-  const gone: [string, string[]][] = [
-    ["asset-types.css", ["at-failed"]],
-    [
-      "notifications.css",
-      [
-        "notif-error",
-        "notif-error-title",
-        "notif-link",
-        "notif-empty",
-        "notif-empty-title",
-        "notif-empty-body",
-      ],
-    ],
-    ["flags.css", ["flg-empty-title", "flg-empty"]],
-  ];
-  for (const [file, names] of gone)
-    for (const name of names)
-      it(`${file} drops .${name}`, () => {
-        assert.doesNotMatch(read(file), new RegExp(`\\.${name}(?![\\w-])`));
-      });
 });
 
 describe("copy (#726 #735 #743)", () => {

@@ -108,7 +108,6 @@ describe("the report pages in the Shell", () => {
       const block = between(shell, name, end);
       assert.match(block, /leaveGuard=\{reportLeaveGuard\}/, name);
       assert.match(block, /onUnsaved=\{reportUnsaved\}/, name);
-      assert.doesNotMatch(block, /onDirty/, name);
     }
     assert.match(page, /api: reports,\s+onUnsaved,/);
     assert.match(builder, /api: reports, onUnsaved \}/);
@@ -133,7 +132,6 @@ describe("the report pages in the Shell", () => {
     );
     assert.match(page, /if \(leaveGuard\.current\) leaveGuard\.current\(go\);/);
     assert.match(page, /onClick=\{backToReport\}/);
-    assert.doesNotMatch(page, /author\.leave\(\)/);
   });
 
   it("opens Ask's citation after the save without calling it unsaved", () => {

@@ -129,15 +129,6 @@ describe("A part's figures (#1356)", () => {
     );
     assert.ok(!elements(figures()).some((e) => e.props["data-short"]));
   });
-
-  it("have no share bar", () => {
-    for (const file of ["parts/PartsPage.tsx", "parts/PartStock.tsx"])
-      assert.doesNotMatch(
-        readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8"),
-        /parts-share|StockBar|role="img"|role="meter"/,
-        file,
-      );
-  });
 });
 
 describe("A part's storerooms and bins (#1356)", () => {

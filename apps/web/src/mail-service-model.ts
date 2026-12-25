@@ -333,10 +333,6 @@ export function mayTest(state: MailServiceState, online: boolean): boolean {
   );
 }
 
-export function showsCancel(state: MailServiceState): boolean {
-  return state.load === "loaded" && isDirty(state);
-}
-
 export function mayTurnOff(state: MailServiceState, online: boolean): boolean {
   return online && !busy(state) && state.saved?.status === "on";
 }

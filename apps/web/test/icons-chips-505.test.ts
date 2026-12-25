@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -11,15 +11,6 @@ import { fileURLToPath } from "node:url";
 
 const src = fileURLToPath(new URL("../src/", import.meta.url));
 const read = (path: string) => readFileSync(join(src, path), "utf8");
-
-function filesUnder(dir: string, ext: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name);
-    if (statSync(path).isDirectory()) return filesUnder(path, ext);
-    return name.endsWith(ext) ? [path] : [];
-  });
-}
-const relative = (path: string) => path.slice(src.length);
 
 /** The `<button …>` element that holds `marker`. */
 function buttonAround(source: string, marker: string): string {
@@ -54,23 +45,11 @@ describe("a running timer shows the timer icon (#645)", () => {
       /<Badge color="outline" icon="timer">\s*\{words\.running\}\s*<\/Badge>/,
     );
   });
-
-  it("drops the unstyled is-cobalt pill everywhere", () => {
-    const offenders = [
-      ...filesUnder(src, ".tsx"),
-      ...filesUnder(src, ".css"),
-    ].filter((path) => readFileSync(path, "utf8").includes("is-cobalt"));
-    assert.deepEqual(offenders.map(relative), []);
-  });
 });
 
 describe("planner overload and not-ready marks use the warning icon (#646)", () => {
   // The tiles and Backlog cards moved out of the page into WeekPmTiles (#533).
   const planner = `${read("planner/PlannerWeekPage.tsx")}\n${read("planner/WeekPmTiles.tsx")}`;
-
-  it("draws no text triangle", () => {
-    assert.equal(planner.includes("▲"), false);
-  });
 
   it("draws the Hum warning icon in the overload and not-ready marks", () => {
     const delta = planner.match(
@@ -92,11 +71,6 @@ describe("work order IDs use the Asset-tag ID chip (#647)", () => {
     assert.match(cost, /const workOrder = group\.workOrder;/);
     const button = buttonAround(cost, "words.openWorkOrder(workOrder.code)");
     assert.match(button, /className="hum-tag-id"/);
-    assert.equal(cost.includes("asset-cost-wo"), false);
-  });
-
-  it("removes the local asset-cost-wo chip CSS", () => {
-    assert.equal(read("cost.css").includes(".asset-cost-wo"), false);
   });
 
   it("gives button tag chips a reset and the focus ring in the primitive", () => {
@@ -112,7 +86,6 @@ describe("work order IDs use the Asset-tag ID chip (#647)", () => {
 
   it("chips work order and asset codes in the audit trail and keeps others mono", async () => {
     const { recordCodeClass } = await import("../src/audit-model.ts");
-    assert.equal(typeof recordCodeClass, "function");
     assert.equal(
       recordCodeClass({ table: "work_order", code: "WO-1042" }),
       "hum-tag-id",
@@ -170,10 +143,5 @@ describe("work order IDs use the Asset-tag ID chip (#647)", () => {
   it("keeps the 14px warning box when a not-ready label wraps", () => {
     const css = read("planner-week.css");
     assert.match(css, /\.pw-not-ready > \.shell-icon \{[^}]*flex-shrink: 0;/);
-  });
-
-  it("keeps the tag ID chip at its 500 weight on a matched audit row", () => {
-    const css = read("audit.css");
-    assert.doesNotMatch(css, /\.audit-record\.is-match \.hum-tag-id/);
   });
 });

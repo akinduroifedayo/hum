@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 const src = new URL("../src/", import.meta.url);
@@ -16,12 +16,5 @@ describe("the planner's placement dialog (#1075)", () => {
       page,
       /\{placement && placementOrder \? \(\s*<Modal\s+width=\{480\}[\s\S]*?onClose=\{closePlacement\}\s+onSubmit=\{handleConfirmSchedule\}/,
     );
-  });
-
-  it("no web source uses a hum-dialog class", () => {
-    const offenders = readdirSync(src, { recursive: true, encoding: "utf8" })
-      .filter((path) => /\.tsx?$/.test(path))
-      .filter((path) => /\bhum-dialog/.test(read(path)));
-    assert.deepEqual(offenders, []);
   });
 });

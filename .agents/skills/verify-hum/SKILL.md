@@ -126,7 +126,7 @@ SQL
 
 ## 5. Cleanup
 
-Press Ctrl+C in the launcher terminal. In an agent harness, deliver SIGINT or SIGTERM to the original live launcher job. The launcher cancels any active install or seed command it spawned, signals its dev child and waits for the repo to stop the API, Vite and PostgreSQL. Read `cleanup.txt` and `run.json` for the result. A failed teardown records remaining resources and any listener checks it could not verify. If the launcher was forcibly terminated, inspect the run's logs and process ownership before taking action.
+Press Ctrl+C in the launcher terminal. In an agent harness, deliver SIGINT or SIGTERM to the original live launcher job. The launcher cancels any active install or seed command it spawned, signals its dev child and waits for the repo to stop the API, Vite and PostgreSQL. Read `cleanup.txt` and `run.json` for the result. A failed teardown records remaining resources and any listener checks it could not verify. If the launcher was forcibly terminated, the repo stops the API, Vite and PostgreSQL by itself within about 15 seconds, without a `cleanup.txt`. Check the ports below, and inspect process ownership before stopping anything still there.
 
 Shut down and delete only the device and Metro resources you started, following the platform reference. Keep the evidence directory. Check the three chosen ports and confirm the receipt and cleanup log still exist.
 

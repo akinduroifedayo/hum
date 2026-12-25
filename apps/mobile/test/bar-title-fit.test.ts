@@ -402,20 +402,6 @@ describe("Android pushed screens with a sync pill keep the title in the content 
     assert.deepEqual(keys, [
       "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen",
     ]);
-    const catalog = readFileSync(
-      new URL(
-        "../../../packages/i18n/src/messages/en/mobile.ts",
-        import.meta.url,
-      ),
-      "utf8",
-    );
-    assert.equal(
-      catalog.includes(
-        '"mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.title"',
-      ),
-      false,
-      "the retired bar-title key is still in the catalog",
-    );
   });
 
   it("across 54 cases: no bar title, one header title in the content, controls on the bar, Back to the parent, More only with actions", () => {

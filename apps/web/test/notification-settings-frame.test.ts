@@ -57,7 +57,7 @@ describe("Manage › Notifications uses the settings page frame (#723)", () => {
     const body = declarations(css, (s) => s === ".notif-settings-body").join(
       ";",
     );
-    assert.match(body, /padding:\s*var\(--space-2xl\)/);
+    assert.match(body, /padding:\s*var\(--space-lg\) var\(--space-2xl\)/);
     assert.doesNotMatch(body, /margin:\s*0 auto/);
   });
 
