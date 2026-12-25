@@ -222,6 +222,19 @@ describe("Purchasing", () => {
     assert.equal(said(tree(), "m2", "order"), null);
   });
 
+  it("says what changed elsewhere before an amount that is wrong", async () => {
+    const tree = await open();
+    type(tree(), "m1", "request", "750");
+    answers = [{ status: 409, body: { error: "changed" } }];
+    foot(tree()).onSave();
+    await land();
+    // Only reloading goes on from here, whatever is typed.
+    type(tree(), "m1", "request", "5oo");
+    const { note } = footSays(tree()) ?? {};
+    assert.match(note?.text ?? "", /settings changed/);
+    assert.equal(note?.tone, "error");
+  });
+
   it("keeps the way to reload when a change is dropped after a clash", async () => {
     const tree = await open();
     type(tree(), "m1", "request", "750");

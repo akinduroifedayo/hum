@@ -151,10 +151,14 @@ describe("what the foot says", () => {
 /** Just enough of an element for the foot to follow focus with. */
 class Box extends EventTarget {
   isConnected = true;
+  disabled = false;
   scrolled = 0;
   within: Box[] = [];
   contains(other: unknown): boolean {
     return other === this || this.within.some((box) => box === other);
+  }
+  matches(selector: string) {
+    return selector === ":disabled" && this.disabled;
   }
   focus() {
     page.activeElement = this;
@@ -216,6 +220,7 @@ describe("the foot on a page", () => {
     foot.dispatchEvent(
       Object.assign(new Event("focusin"), { relatedTarget: field }),
     );
+    return inFoot;
   };
   afterEach(() => {
     unmountAll();
@@ -283,6 +288,29 @@ describe("the foot on a page", () => {
     page.activeElement = body;
     set({ dirty: false });
     assert.equal(page.activeElement, field);
+  });
+
+  it("goes back to the field when Discard is off after it is pressed", () => {
+    // Someone else changed the page: the foot stays, with nothing to drop.
+    for (const [now, focused] of [
+      ["the button still has focus", true],
+      ["the page has it", false],
+    ] as const) {
+      const { set } = show({ dirty: true, stale: "Reload before saving." });
+      const field = new Box();
+      const discard = arriveFrom(field);
+      discard.disabled = true;
+      if (!focused) page.activeElement = body;
+      set({ dirty: false });
+      assert.equal(page.activeElement, field, now);
+    }
+  });
+
+  it("leaves focus on a button of the foot that can still be pressed", () => {
+    const { set } = show({ dirty: true, stale: "Reload before saving." });
+    const reload = arriveFrom(new Box());
+    set({ dirty: false });
+    assert.equal(page.activeElement, reload);
   });
 
   it("goes back to a field that was locked while it was sent with Enter", () => {
