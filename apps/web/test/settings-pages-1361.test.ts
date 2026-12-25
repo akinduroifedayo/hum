@@ -28,6 +28,9 @@ const { HoldReasonsPage } = await import(
 const { CloseOutSettingsPage } = await import(
   "../src/close-out/CloseOutSettingsPage.tsx"
 );
+const { NotificationSettingsPage } = await import(
+  "../src/notifications/NotificationSettingsPage.tsx"
+);
 const { MailServicePage } = await import(
   "../src/mail-service/MailServicePage.tsx"
 );
@@ -586,6 +589,101 @@ for (const list of [
       assert.equal(says(tree())?.canDiscard, true);
     });
   });
+
+describe("Notifications that someone else changed", () => {
+  const land = () => new Promise((done) => setImmediate(done));
+  const had = { window: globalThis.window, fetch: globalThis.fetch };
+  afterEach(() => {
+    unmountAll();
+    Object.assign(globalThis, had);
+  });
+  const settings = (version: number, urgent: boolean) => ({
+    site_id: "s1",
+    version,
+    mail: false,
+    push_mode: "off",
+    events: [],
+    quiet: null,
+    any_hour_urgent: urgent,
+    crews: [],
+    now: { quiet: null, until: null, held: 0 },
+  });
+  const urgent = (tree: unknown) => {
+    const [found] = elements(tree).filter(
+      (element) => nameOf(element) === "AiSwitch",
+    );
+    assert.ok(found, "the settings are on the page");
+    return found.props;
+  };
+  const foot = (tree: unknown) => one(tree, "SettingsFoot").props;
+  const says = (tree: unknown) => footView(foot(tree) as FootState);
+  const reload = (tree: unknown) =>
+    elements(foot(tree).children).find((e) => nameOf(e) === "TryAgain");
+  /** A change that was refused, on a page that lost its connection since. */
+  const clashOffline = async () => {
+    let saved = settings(3, false);
+    Object.assign(globalThis, {
+      window: {
+        addEventListener() {},
+        removeEventListener() {},
+        setInterval: () => 0,
+        clearInterval() {},
+      },
+      fetch: async (_: string, { method }: { method: string }) => {
+        const refused = method === "PUT";
+        if (refused) saved = settings(4, true);
+        return {
+          ok: !refused,
+          status: refused ? 409 : 200,
+          json: async () =>
+            refused ? { error: "notification_settings_changed" } : saved,
+        };
+      },
+    });
+    const props = {
+      mode: "mine",
+      siteId: "s1",
+      siteName: "Dallas Plant 02",
+      timeZone: "America/Chicago",
+      online: true,
+      onBack: () => {},
+      onSessionChanged: () => {},
+      onDirty: () => {},
+    };
+    const { tree, update } = mount(
+      NotificationSettingsPage as Drawn["type"],
+      props,
+    );
+    tree();
+    await land();
+    urgent(tree()).onChange(true);
+    foot(tree()).onSave();
+    await land();
+    assert.match(says(tree())?.note?.text ?? "", /changed on another device/);
+    update({ ...props, online: false });
+    return { tree, connect: () => update(props) };
+  };
+
+  it("keeps the settings when the change is dropped with no connection", async () => {
+    const { tree, connect } = await clashOffline();
+    assert.equal(says(tree())?.canDiscard, true);
+    foot(tree()).onDiscard();
+    assert.equal(urgent(tree()).checked, false, "what was read last");
+
+    connect();
+    tree();
+    await land();
+    assert.equal(urgent(tree()).checked, false, "it isn't read unasked");
+    const after = says(tree());
+    assert.match(after?.note?.text ?? "", /changed on another device/);
+    assert.equal(after?.canSave, false, "it would be refused again");
+    reload(tree())?.props.onClick();
+    tree();
+    await land();
+    assert.equal(urgent(tree()).checked, true);
+    assert.equal(says(tree()), null);
+  });
+});
 
 describe("Mail service", () => {
   const land = () => new Promise((done) => setImmediate(done));

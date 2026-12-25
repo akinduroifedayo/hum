@@ -54,7 +54,10 @@ describe("Purchasing", () => {
   let sent: Props[];
   /** What the server says to each save, in turn. */
   let answers: { status: number; body: unknown }[];
+  /** What it says to the next reads, in turn, before `saved`. */
+  let reads: number[];
   let saved: ReturnType<typeof settings>;
+  let connect: (online: boolean) => void;
   afterEach(() => {
     unmountAll();
     Object.assign(globalThis, had);
@@ -63,6 +66,7 @@ describe("Purchasing", () => {
   const open = async () => {
     sent = [];
     answers = [];
+    reads = [];
     saved = settings();
     const reply = (status: number, body: unknown) => ({
       ok: status === 200,
@@ -72,7 +76,7 @@ describe("Purchasing", () => {
     Object.assign(globalThis, {
       document: { addEventListener() {}, removeEventListener() {} },
       fetch: async (_: string, init: { method: string; body: string }) => {
-        if (init.method === "GET") return reply(200, saved);
+        if (init.method === "GET") return reply(reads.shift() ?? 200, saved);
         sent.push(JSON.parse(init.body));
         const { status, body } = answers.shift() ?? {
           status: 200,
@@ -81,14 +85,19 @@ describe("Purchasing", () => {
         return reply(status, body);
       },
     });
-    const { tree } = mount(PurchaseApprovalSettingsPage as Drawn["type"], {
+    const props = {
       siteId: "s1",
       online: true,
       compact: false,
       tray: { siteName: "Dallas Plant 02" },
       onDirty: () => {},
       notify: () => {},
-    });
+    };
+    const { tree, update } = mount(
+      PurchaseApprovalSettingsPage as Drawn["type"],
+      props,
+    );
+    connect = (online) => update({ ...props, online });
     tree();
     await land();
     return tree;
@@ -256,5 +265,68 @@ describe("Purchasing", () => {
     await land();
     assert.equal(amount(tree(), "m1", "request").props.value, "640.00");
     assert.equal(footSays(tree()), null);
+  });
+
+  /** An amount typed on settings that someone else changed. */
+  const clash = async () => {
+    const tree = await open();
+    type(tree(), "m1", "request", "750");
+    answers = [{ status: 409, body: { error: "changed" } }];
+    foot(tree()).onSave();
+    await land();
+    saved = settings(5, 640);
+    return tree;
+  };
+  const reload = async (tree: () => unknown) => {
+    button(foot(tree()).children, "Discard and reload").props.onClick();
+    tree();
+    await land();
+  };
+
+  it("still says what changed when the reload after a clash fails", async () => {
+    const tree = await clash();
+    reads = [500];
+    await reload(tree);
+    assert.equal(amount(tree(), "m1", "request").props.value, "750");
+    const after = footSays(tree());
+    assert.match(after?.note?.text ?? "", /settings changed/);
+    assert.equal(after?.canSave, false, "it would be refused again");
+
+    await reload(tree);
+    assert.equal(amount(tree(), "m1", "request").props.value, "640.00");
+    assert.equal(footSays(tree()), null);
+  });
+
+  it("still says it when the change was dropped before that reload", async () => {
+    const tree = await clash();
+    foot(tree()).onDiscard();
+    reads = [500];
+    await reload(tree);
+    assert.equal(amount(tree(), "m1", "request").props.value, "500.00");
+    assert.match(footSays(tree())?.note?.text ?? "", /settings changed/);
+
+    await reload(tree);
+    assert.equal(amount(tree(), "m1", "request").props.value, "640.00");
+    assert.equal(footSays(tree()), null);
+  });
+
+  for (const status of [401, 403, 404])
+    it(`closes the settings when that reload is refused with ${status}`, async () => {
+      const tree = await clash();
+      reads = [status];
+      await reload(tree);
+      assert.equal(around(tree(), "id-m1-request").length, 0);
+      assert.equal(footSays(tree()), null);
+    });
+
+  it("sends nothing with Enter while there is no connection", async () => {
+    const tree = await open();
+    type(tree(), "m1", "request", "750");
+    connect(false);
+    enter(tree());
+    assert.deepEqual(sent, []);
+    connect(true);
+    enter(tree());
+    assert.equal(sent.length, 1, "the same press sends it once it is back");
   });
 });
