@@ -384,6 +384,7 @@ function compiler(
     StyleSheet: {
       absoluteFill: { position: "absolute", left: 0, top: 0 },
       hairlineWidth: 0.5,
+      flatten: flat,
     },
     ...extra,
   };

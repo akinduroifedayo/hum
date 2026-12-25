@@ -3046,6 +3046,9 @@ function Frame({
   );
   const body = (
     <View
+      // Kept a real view: hiding a flattened one moves what is in it to a new
+      // parent, and Android closes and reopens a window that moves, on top.
+      collapsable={false}
       accessibilityElementsHidden={accessibilityHidden}
       importantForAccessibility={
         accessibilityHidden ? "no-hide-descendants" : "auto"
