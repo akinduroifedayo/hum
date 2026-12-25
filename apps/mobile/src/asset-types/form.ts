@@ -10,6 +10,7 @@ import {
   assetTypeProblemMessages,
   type FieldKind,
   fieldInputProblem,
+  MAX_OPTION_LENGTH,
   normaliseFieldInput,
 } from "@hum/session";
 import { fieldForm, saveError } from "./copy.ts";
@@ -110,18 +111,25 @@ export function fieldErrors(
 }
 
 /**
- * The saved choice its message is about: the first empty one, the first said
- * twice, or the longest. -1 when none is left.
+ * The saved choice its message is about, found in the shared rule's order: the
+ * first that is empty, too long or said twice, else the longest. -1 when none
+ * is left.
  */
 export function wrongChoice(options: readonly { label: string }[]): number {
-  const said = options.map((o) => o.label.trim().toLocaleLowerCase());
-  const empty = said.indexOf("");
-  if (empty >= 0) return empty;
-  const twice = said.findIndex((label, i) => said.indexOf(label) < i);
-  if (twice >= 0) return twice;
-  return said.reduce(
+  const labels = options.map((o) => o.label.trim());
+  const said = labels.map((label) => label.toLocaleLowerCase());
+  const wrong = labels.findIndex(
+    (label, i) =>
+      label === "" ||
+      [...label].length > MAX_OPTION_LENGTH ||
+      said.indexOf(label.toLocaleLowerCase()) < i,
+  );
+  if (wrong >= 0) return wrong;
+  return labels.reduce(
     (longest, label, i) =>
-      longest < 0 || label.length > (said[longest]?.length ?? 0) ? i : longest,
+      longest < 0 || label.length > (labels[longest]?.length ?? 0)
+        ? i
+        : longest,
     -1,
   );
 }

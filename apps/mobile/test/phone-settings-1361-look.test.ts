@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
+import { assetTypeProblemMessages as optionProblems } from "@hum/session";
 import { humTheme, phoneSizes } from "@hum/tokens";
 import { fieldOrder, wrongChoice } from "../src/asset-types/form.ts";
 import { touchTarget } from "../src/shell/layout.ts";
@@ -30,7 +31,7 @@ import { frame } from "./yoga-style.ts";
 mock.timers.enable({ apis: ["Date", "setTimeout", "setInterval"], now: NOW });
 const { agentShows, aiShows, LABOUR, labour, labourShown, labourShows, luis } =
   await import("./phone-settings-1361-samples.ts");
-const { conveyor, typePage, typeShows } = await import(
+const { conveyor, drive, menu, typePage, typeShows } = await import(
   "./phone-settings-1361-types.ts"
 );
 const shows = { ...typeShows, ...agentShows, ...aiShows, ...labourShows };
@@ -185,6 +186,29 @@ describe("Every settings screen", () => {
     });
 });
 
+/** What a line says in code letters: all of it, or the words set inside it. */
+const codeIn = (part: Part): string[] => {
+  if (isCode(part)) return [said(part)];
+  return [part.props.children].flat(3).flatMap((child) => {
+    const inside = child as Part | null;
+    return typeof inside === "object" && inside?.props ? codeIn(inside) : [];
+  });
+};
+describe("Code letters on an agent's page", () => {
+  const codes: Record<string, string[]> = {
+    Agent: ["DP02", "7Q2m", "x4Tz", "…7Q2m", "…x4Tz"],
+    "Agent, no roles and nothing done yet": ["x4Tz", "…x4Tz"],
+  };
+  for (const [name, inCode] of Object.entries(codes))
+    onEach(
+      `${name}: its site and each key's ending, no other words`,
+      async (look) => {
+        const drawn = await screen(name, look);
+        assert.deepEqual(texts(drawn).flatMap(codeIn), inCode);
+      },
+    );
+});
+
 describe("A title", () => {
   const titles = {
     "Asset types": "Asset types",
@@ -252,6 +276,18 @@ const noChoices: Show = async (look) => {
   await page.tap("Add");
   page.sheet();
 };
+/** The Drive field's saved choices, sent after `change`. */
+const savedChoices = (
+  change: (page: Awaited<ReturnType<typeof typePage>>) => Promise<unknown>,
+): Show =>
+  menu(conveyor, {}, drive, "Rename or edit", async (page) => {
+    await change(page);
+    await page.tap("Save");
+  });
+const twice = savedChoices((page) => page.type("Choice 2", "Chain"));
+const allGone = savedChoices((page) =>
+  page.tap("Remove choice 1", "Remove choice 1"),
+);
 const category = (over: string): Show =>
   labourShown({}, {}, async (page) => {
     await page.tap("Overtime, × 1.5");
@@ -299,11 +335,39 @@ describe("A refused save", () => {
   it("goes down the field form in its own order", () => {
     assert.deepEqual(fieldOrder, ["name", "kind", "unit", "choices"]);
   });
-  it("names the choice to fix: an empty one, one said twice, the longest", () => {
+  for (const platform of platforms) {
+    const look = { platform, scheme: "light" } as const;
+    it(`says why on the saved choice it is about, ${platform}`, async () => {
+      const drawn = await drawnBy(twice, look);
+      const wrong = drawn.parts.filter(
+        (p) => typeName(p) === "Field" && p.props.error,
+      );
+      assert.deepEqual(
+        wrong.map((p) => [p.props.label, p.props.error, p.props.ref]),
+        [["Choice 2", optionProblems.option_taken, "at choices"]],
+      );
+      assert.deepEqual(wentTo, ["choices"]);
+    });
+    it(`says why above Add choice when none is left, ${platform}`, async () => {
+      const drawn = await drawnBy(allGone, look);
+      const reason = drawn.parts.find((p) => p.props.ref === "at choices");
+      assert.ok(reason, "nowhere to go");
+      assert.deepEqual(
+        texts(drawn)
+          .filter((p) => has(reason, p))
+          .map(said),
+        [optionProblems.too_few_options],
+      );
+      assert.deepEqual(wentTo, ["choices"]);
+    });
+  }
+  it("names the choice to fix: the first wrong one, else the longest", () => {
     const of = (...labels: string[]) =>
       wrongChoice(labels.map((label) => ({ label })));
     assert.equal(of("Red", " ", "Red"), 1);
     assert.equal(of("Red", "Blue", "red "), 2);
+    assert.equal(of("Red", "Red", " "), 1);
+    assert.equal(of("x".repeat(201), ""), 0);
     assert.equal(of("Red", "Turquoise", "Blue"), 1);
     assert.equal(of(), -1);
   });

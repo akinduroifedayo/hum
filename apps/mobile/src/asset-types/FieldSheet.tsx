@@ -10,7 +10,14 @@ import {
 import { spacing } from "@hum/tokens";
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, StyleSheet, Switch, View } from "react-native";
-import { ChoiceField, Field, FieldGroup, Note, PlainField } from "../auth/ui";
+import {
+  ChoiceField,
+  Field,
+  FieldGroup,
+  Message,
+  Note,
+  PlainField,
+} from "../auth/ui";
 import { useProblemFocus } from "../pms/problem-focus";
 import { switchLook } from "../primitives.ts";
 import { HumText, useShell } from "../shell/ui";
@@ -234,6 +241,11 @@ export function FieldSheet({
             </View>
           </View>
         ))}
+        {errors.choices && wrong < 0 ? (
+          <View ref={problem.choice("choices")}>
+            <Message error={errors.choices} />
+          </View>
+        ) : null}
         <TextAction
           label={fieldForm.addChoice}
           onPress={() =>
