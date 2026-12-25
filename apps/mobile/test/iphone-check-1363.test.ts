@@ -3,10 +3,19 @@ import { describe, it } from "node:test";
 import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
 import { refreshNotedOn } from "../src/home/role-today.ts";
-import { checklistCopy } from "../src/work-orders/copy.ts";
+import { largeTextScale } from "../src/shell/layout.ts";
 import { draw, platforms, schemes, styleOf } from "./draw-part.ts";
-import { closeOutSheetWith } from "./phone-fields-1360-draw.ts";
-import { looks, readable, said, texts, typeName } from "./phone-screen.ts";
+import {
+  button,
+  device,
+  isTarget,
+  looks,
+  readable,
+  said,
+  tap,
+  texts,
+  typeName,
+} from "./phone-screen.ts";
 import { h, mount } from "./render-bar.ts";
 
 // What the full iPhone check of the redesign found (#1363), drawn from the
@@ -54,27 +63,31 @@ describe("whether Home already says it couldn't refresh", () => {
 });
 
 describe("what still stops Complete, at large text", () => {
-  const missing = { checklist: { known: false, state: null } };
-  const gapAt = (over: object, fontScale: number) => {
-    const lines = closeOutSheetWith({ ...missing, ...over }, { fontScale });
-    return {
-      underHead: lines[lines.indexOf("# Close out") + 3],
-      overBar: lines.at(-2),
-    };
+  const gap = {
+    title: "5 fields needed to complete",
+    body: "Corrective work needs a problem, a cause and a remedy.",
+    action: "Go to Problem",
   };
-  const gap = checklistCopy.unavailableTitle;
 
-  it("names a checklist the phone hasn't got under the page's head, not in the bar", () => {
-    const large = gapAt({}, 3.1);
-    assert.equal(large.underHead, gap);
-    assert.notEqual(large.overBar, gap);
-    const small = gapAt({}, 1);
-    assert.notEqual(small.underHead, gap);
-    assert.equal(small.overBar, gap);
-  });
-
-  it("isn't there on a finished job", () => {
-    assert.notEqual(gapAt({ status: "complete" }, 3.1).underHead, gap);
+  it("is its title alone in the bar, read out in full and still pressed", () => {
+    for (const look of looks) {
+      let opened = 0;
+      const drawn = draw(
+        "work-orders/BarGap.tsx",
+        "BarGap",
+        { ...gap, onPress: () => opened++ },
+        { ...look, extra: { ...device, Lane: () => null } },
+      );
+      const large = look.fontScale >= largeTextScale;
+      assert.deepEqual(
+        texts(drawn).map(said),
+        large ? [gap.title] : [gap.title, gap.body, gap.action],
+      );
+      const row = button(drawn, `${gap.title}. ${gap.body}. ${gap.action}`);
+      isTarget(row, look.platform);
+      tap(row);
+      assert.equal(opened, 1);
+    }
   });
 });
 

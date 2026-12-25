@@ -640,6 +640,14 @@ describe("Home in the shell", () => {
     );
   });
 
+  it("tells the panels which Home they stand on, for its own note", () => {
+    assert.match(
+      shell,
+      /refreshNotedOn\(\{\s*page: roleFrame \? "role" : todaySource \? "today" : null,/,
+    );
+    assert.match(shell, /refreshNoted=\{refreshNoted\}/);
+  });
+
   it("gives the shell the openers its reads use", () => {
     const signedIn = source("SignedIn.tsx");
     assert.match(signedIn, /openers: homeOpeners,/);
