@@ -404,6 +404,9 @@ const scenes: Record<string, Scene> = {
     tap(d, "Save"),
   ),
   "correct a stop": downtimeForm("correct"),
+  "correct a stop, from another work order": downtimeForm("correct", {
+    orderId: "w2",
+  }),
   "what an asset is": details(),
   "what an asset is, Android": details({}, android),
   "what an asset is, someone who may change it": details({
@@ -1704,6 +1707,18 @@ const today: Record<string, [shows: string[], does: string[]]> = {
       "Restarted now? Set it to 12:00.",
       "Reason for correction",
     ],
+  ],
+  "correct a stop, from another work order": [
+    [
+      "Downtime on Wash tank",
+      "Save downtime",
+      "Enter times in the site’s time zone (America/Chicago).",
+      "Stopped",
+      "Restarted",
+      "Wash tank shows Stopped until a restart time is saved.",
+      "Reason for correction",
+    ],
+    ["Save downtime", "Stopped", "Restarted", "Reason for correction"],
   ],
   "what an asset is": [
     [
