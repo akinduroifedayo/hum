@@ -50,6 +50,7 @@ import {
   PinnedBarScope,
 } from "../shell/pinned-bar";
 import { HumText, LargeTitle, Press, useShell } from "../shell/ui";
+import { useFormChanged, useSentDraft } from "../sites/leave-form.ts";
 import { ListRow, Panel, PanelRow } from "../work-orders/blocks";
 import { PlaceRow } from "../work-orders/RecordTop";
 import { StepInput } from "../work-orders/step-blocks";
@@ -238,6 +239,7 @@ export function RequestSheet({
   requests,
   now,
   agent,
+  onChanged,
   onDone,
   onOpenOrder,
 }: {
@@ -246,6 +248,7 @@ export function RequestSheet({
   now: number;
   /** An agent's triage proposals, under the request text (#575). */
   agent?: ReactNode;
+  onChanged: (changed: boolean) => void;
   onDone: () => void;
   onOpenOrder: (order: TriageOrder) => void;
 }) {
@@ -267,6 +270,15 @@ export function RequestSheet({
   const [includeRelated, setIncludeRelated] = useState(false);
   const [reason, setReason] = useState("");
   const [tried, setTried] = useState(false);
+  const { changed } = useSentDraft({
+    title,
+    workType,
+    ownUrgency,
+    ownTarget,
+    includeRelated,
+    reason,
+  });
+  useFormChanged(changed && !queued, onChanged);
   const [workOrderId] = useState(() => newDeviceId());
   const suggestion = queued ? null : requests.suggestions[request.id];
   const openChoices = mergeChoices(requests.orders, request);

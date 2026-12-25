@@ -413,12 +413,14 @@ export interface Over {
 
 export const planner = ["planWorkOrders", "lockWeek"];
 
-/** The week, open on the phone: what it draws now, and what a press gives. */
-export async function openWeek(look: Look = {}, over: Over = {}) {
+/** What the week is given, and the names its file reads from the phone. */
+export function weekOf(
+  over: Over = {},
+  said: string[] = [],
+  asked: unknown[][] = [],
+) {
   const online = over.online ?? true;
   const orders = over.orders ?? [...placed, ...backlog];
-  const said: string[] = [];
-  const asked: unknown[][] = [];
   const api = online
     ? Object.fromEntries(
         Object.entries({
@@ -496,29 +498,24 @@ export async function openWeek(look: Look = {}, over: Over = {}) {
     ...over.data,
   };
   const answer = over.pms === undefined ? pms : over.pms;
-  const show = at(
-    "work-orders/PlannerWeekScreen.tsx",
-    "PlannerWeekScreen",
-    look,
-    {
-      useWeekPms: () => ({
-        pms: answer,
-        viewOf: () =>
-          over.view ?? {
-            kind: "ready",
-            pms: answer,
-            asLoaded: null,
-            retry: false,
-          },
-        retry: () => asked.push(["ask for the PMs again"]),
-      }),
-      useShellStatus: () => ({
-        sync: { kind: "synced", ago: "just-now" },
-        connection: online ? "online" : "offline",
-        syncError: over.syncError ?? null,
-      }),
-    },
-  );
+  const names = {
+    useWeekPms: () => ({
+      pms: answer,
+      viewOf: () =>
+        over.view ?? {
+          kind: "ready",
+          pms: answer,
+          asLoaded: null,
+          retry: false,
+        },
+      retry: () => asked.push(["ask for the PMs again"]),
+    }),
+    useShellStatus: () => ({
+      sync: { kind: "synced", ago: "just-now" },
+      connection: online ? "online" : "offline",
+      syncError: over.syncError ?? null,
+    }),
+  };
   const props = {
     data,
     onClose: () => said.push("(closed)"),
@@ -526,6 +523,20 @@ export async function openWeek(look: Look = {}, over: Over = {}) {
     onMessage: (text: string) => said.push(text),
     ...over.props,
   };
+  return { props, names };
+}
+
+/** The week, open on the phone: what it draws now, and what a press gives. */
+export async function openWeek(look: Look = {}, over: Over = {}) {
+  const said: string[] = [];
+  const asked: unknown[][] = [];
+  const { props, names } = weekOf(over, said, asked);
+  const show = at(
+    "work-orders/PlannerWeekScreen.tsx",
+    "PlannerWeekScreen",
+    look,
+    names,
+  );
   const week = {
     said,
     asked,

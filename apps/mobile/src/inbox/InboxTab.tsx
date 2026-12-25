@@ -73,6 +73,7 @@ import { Icon } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { QuietLine } from "../shell/parts";
 import { HumText, LargeTitle, RecordTag, useShell } from "../shell/ui";
+import { useFormChanged, useSentDraft } from "../sites/leave-form.ts";
 import { ListRow, Notice, Panel, PanelRow } from "../work-orders/blocks";
 import {
   ChoiceCard,
@@ -117,14 +118,55 @@ import {
 import type { RowTarget } from "./notifications.ts";
 import type { SwipeRead } from "./swipe-read.ts";
 
+type RefusedNote = NonNullable<Inbox["documentNotes"]>[number];
+
+/** What each refused note says now, and whether any was changed. */
+function NoteReviews({
+  notes,
+  discardOnly,
+  onChanged,
+}: {
+  notes: readonly RefusedNote[];
+  discardOnly: boolean;
+  onChanged: (changed: boolean) => void;
+}) {
+  const [typed, setTyped] = useState<
+    Readonly<Record<string, { text: string; from: string }>>
+  >({});
+  useFormChanged(
+    notes.some(({ noteId }) => {
+      const draft = typed[noteId];
+      return draft !== undefined && draft.text !== draft.from;
+    }),
+    onChanged,
+  );
+  return notes.map((note) => (
+    <NoteReview
+      key={note.noteId}
+      item={note}
+      discardOnly={discardOnly}
+      text={typed[note.noteId]?.text ?? note.note}
+      onText={(text) =>
+        setTyped((was) => ({
+          ...was,
+          [note.noteId]: { from: note.note, ...was[note.noteId], text },
+        }))
+      }
+    />
+  ));
+}
+
 function NoteReview({
   item,
   discardOnly,
+  text,
+  onText,
 }: {
-  item: NonNullable<Inbox["documentNotes"]>[number];
+  item: RefusedNote;
   discardOnly: boolean;
+  text: string;
+  onText: (text: string) => void;
 }) {
-  const [text, setText] = useState(item.note);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const { colors, type } = useShell();
@@ -154,7 +196,7 @@ function NoteReview({
         <Field
           label={label}
           value={text}
-          onChangeText={setText}
+          onChangeText={onText}
           maxLength={MAX_DOCUMENT_NOTE}
           editable={!busy}
           multiline
@@ -223,6 +265,10 @@ interface Props {
   onTarget: (target: RowTarget) => void;
   /** Outside agents' proposals (#572); its queue is hidden where the person has none to decide. */
   proposals?: InboxProposals | undefined;
+  /** Whether what is open here has something typed that isn't saved. */
+  onChanged: (changed: boolean) => void;
+  /** Runs what would drop it, once the person agrees. */
+  leave: (onLeave: () => void) => void;
 }
 
 function useTicking(on: boolean): number {
@@ -253,6 +299,8 @@ export function InboxTab({
   swipeRead,
   onTarget,
   proposals,
+  onChanged,
+  leave,
 }: Props) {
   const now = useTicking(
     inbox.items.some(
@@ -308,6 +356,7 @@ export function InboxTab({
               />
             ) : null
           }
+          onChanged={onChanged}
           onDone={() => onOpen(null)}
           onOpenOrder={(order) =>
             actions.openRecord({
@@ -331,6 +380,8 @@ export function InboxTab({
           timeZone={timeZone}
           show={show}
           actions={actions}
+          onChanged={onChanged}
+          leave={leave}
           onDone={() => onOpen(null)}
         />
       </View>
@@ -349,6 +400,8 @@ export function InboxTab({
             siteName={siteName}
             show={show}
             actions={actions}
+            onChanged={onChanged}
+            leave={leave}
           />
         ) : item.kind === "not_applied" ? (
           <NotAppliedSheet
@@ -356,6 +409,8 @@ export function InboxTab({
             discardOnly={inbox.discardOnly}
             show={show}
             actions={actions}
+            onChanged={onChanged}
+            leave={leave}
             onDone={() => onOpen(null)}
             onDiscarded={discarded}
           />
@@ -463,13 +518,11 @@ export function InboxTab({
       <View style={styles.lists}>
         {notes.length > 0 ? (
           <Section flush title={copy.notAppliedYours} count={notes.length}>
-            {notes.map((note) => (
-              <NoteReview
-                key={note.noteId}
-                item={note}
-                discardOnly={inbox.discardOnly}
-              />
-            ))}
+            <NoteReviews
+              notes={notes}
+              discardOnly={inbox.discardOnly}
+              onChanged={onChanged}
+            />
           </Section>
         ) : null}
         {items.length > 0 ? (
@@ -488,7 +541,7 @@ export function InboxTab({
                 item={i}
                 now={now}
                 timeZone={timeZone}
-                onOpen={() => onOpen(i.id)}
+                onOpen={() => leave(() => onOpen(i.id))}
               />
             ))}
           </Section>
@@ -514,7 +567,7 @@ export function InboxTab({
                   item={i}
                   reviewer
                   timeZone={timeZone}
-                  onOpen={() => onOpen(i.id)}
+                  onOpen={() => leave(() => onOpen(i.id))}
                 />
               ),
             )}
@@ -528,7 +581,7 @@ export function InboxTab({
                 item={i}
                 reviewer={false}
                 timeZone={timeZone}
-                onOpen={() => onOpen(i.id)}
+                onOpen={() => leave(() => onOpen(i.id))}
               />
             ))}
           </Section>
@@ -797,6 +850,8 @@ function LateSheet({
   timeZone,
   show,
   actions,
+  onChanged,
+  leave,
   onDone,
 }: {
   item: LateItem;
@@ -805,6 +860,8 @@ function LateSheet({
   timeZone: string;
   show: (value: unknown) => string;
   actions: InboxActions;
+  onChanged: (changed: boolean) => void;
+  leave: (onLeave: () => void) => void;
   onDone: () => void;
 }) {
   const { colors, platform, type } = useShell();
@@ -815,6 +872,10 @@ function LateSheet({
   const [charge, setCharge] = useState<"asset" | "centre" | null>(null);
   const [target, setTarget] = useState("");
   const [assetQuery, setAssetQuery] = useState("");
+  useFormChanged(
+    !decision && (reason !== "" || charge !== null || target !== ""),
+    onChanged,
+  );
   const isMovement = entry.table_name === "part_movement";
   const stock = isMovement ? pendingStockReview(item.now.fields) : null;
   const selectedAsset =
@@ -1187,7 +1248,15 @@ function LateSheet({
           <TextButton
             align="stretch"
             label={copy.cancel}
-            onPress={() => setRejecting(false)}
+            onPress={() =>
+              leave(() => {
+                setRejecting(false);
+                setReason("");
+                setCharge(null);
+                setTarget("");
+                setAssetQuery("");
+              })
+            }
           />
         </View>
       ) : (
@@ -1547,6 +1616,8 @@ function ClashSheet({
   siteName,
   show,
   actions,
+  onChanged,
+  leave,
 }: {
   item: Clash;
   now: number;
@@ -1556,6 +1627,8 @@ function ClashSheet({
   siteName: string;
   show: (value: unknown) => string;
   actions: InboxActions;
+  onChanged: (changed: boolean) => void;
+  leave: (onLeave: () => void) => void;
 }) {
   const { colors, platform, type } = useShell();
   const c = item.conflict;
@@ -1563,7 +1636,9 @@ function ClashSheet({
   const made = madeAt(c.client_made_at, c.client_received_at);
   const kind = correctionFor(c.table_name, c.field);
   const [correcting, setCorrecting] = useState(false);
+  const [openedAt, setOpenedAt] = useState("");
   const [text, setText] = useState("");
+  useFormChanged(correcting && !item.choice && text !== openedAt, onChanged);
   const [problem, setProblem] = useState<string | null>(null);
   const steps = c.server_steps;
   const last = steps.at(-1);
@@ -1666,7 +1741,10 @@ function ClashSheet({
           <PanelRow
             label={`${copy.neither} ${copy.enterCorrected}`}
             onPress={() => {
-              setText(typeof item.now.value === "string" ? item.now.value : "");
+              const now =
+                typeof item.now.value === "string" ? item.now.value : "";
+              setOpenedAt(now);
+              setText(now);
               setProblem(null);
               setCorrecting(true);
             }}
@@ -1737,7 +1815,7 @@ function ClashSheet({
           <TextButton
             align="stretch"
             label={copy.cancel}
-            onPress={() => setCorrecting(false)}
+            onPress={() => leave(() => setCorrecting(false))}
           />
         </View>
       )}
@@ -1864,6 +1942,8 @@ function NotAppliedSheet({
   discardOnly,
   show,
   actions,
+  onChanged,
+  leave,
   onDone,
   onDiscarded,
 }: {
@@ -1871,6 +1951,8 @@ function NotAppliedSheet({
   discardOnly: boolean;
   show: (value: unknown) => string;
   actions: InboxActions;
+  onChanged: (changed: boolean) => void;
+  leave: (onLeave: () => void) => void;
   onDone: () => void;
   onDiscarded?: () => void;
 }) {
@@ -1882,7 +1964,7 @@ function NotAppliedSheet({
   const readingUnavailable =
     Boolean(change.nameplate) && refusal.detail === "nameplate_read_not_found";
   const [correcting, setCorrecting] = useState(false);
-  const [drafts, setDrafts] = useState<Record<string, string>>(() =>
+  const [openedAt] = useState<Record<string, string>>(() =>
     Object.fromEntries(
       Object.entries(change.fields).map(([k, v]) => [
         k,
@@ -1890,6 +1972,8 @@ function NotAppliedSheet({
       ]),
     ),
   );
+  const [drafts, setDrafts] = useState(openedAt);
+  useFormChanged(useSentDraft(drafts).changed, onChanged);
   const [problem, setProblem] = useState<{
     field: string;
     text: string;
@@ -2061,7 +2145,13 @@ function NotAppliedSheet({
           <TextButton
             align="stretch"
             label={copy.cancel}
-            onPress={() => setCorrecting(false)}
+            onPress={() =>
+              leave(() => {
+                setCorrecting(false);
+                setDrafts(openedAt);
+                setProblem(null);
+              })
+            }
           />
         </View>
       ) : (

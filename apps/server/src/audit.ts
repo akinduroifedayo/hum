@@ -575,7 +575,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
              CASE WHEN e.after_value ->> 'work_order_id' IS NOT NULL THEN 'work_order'
                   WHEN e.after_value ->> 'asset_id' IS NOT NULL THEN 'asset'
                   ELSE 'part' END
-           WHEN e.table_name IN ('part_vendor', 'part_transfer_site', 'part_bin_count', 'part_bin_count_reversal', 'part_stock_target') THEN 'part'
+           WHEN e.table_name IN ('part_bin_count', 'part_bin_count_reversal',
+                                 'part_vendor', 'part_transfer_site', 'part_stock_target', 'part_bin', 'part_site_cost', 'part_opening_balance', 'asset_part', 'asset_type_part') THEN 'part'
            ELSE e.table_name END AS subject_table,
       CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure', 'site_guest')
              THEN e.after_value ->> 'person_id'
@@ -614,7 +615,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
            WHEN e.table_name IN ('part_bin_count', 'part_bin_count_reversal') THEN
              (SELECT b.part_id::text FROM part_bin b
               WHERE b.id = (e.after_value ->> 'part_bin_id')::uuid AND b.site_id = e.site_id)
-           WHEN e.table_name IN ('part_vendor', 'part_transfer_site', 'part_stock_target') THEN e.after_value ->> 'part_id'
+           WHEN e.table_name IN ('part_vendor', 'part_transfer_site', 'part_stock_target', 'part_bin', 'part_site_cost', 'part_opening_balance', 'asset_part', 'asset_type_part')
+             THEN e.after_value ->> 'part_id'
            ELSE e.record_id::text END AS subject_id,
       (SELECT coalesce(array_agg(k.key ORDER BY k.key), '{}')
        FROM jsonb_each(e.after_value) k

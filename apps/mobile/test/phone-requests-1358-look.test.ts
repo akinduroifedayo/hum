@@ -514,6 +514,7 @@ describe("a request, for whoever decides", () => {
           row: requests.data.rows[0],
           requests,
           now: NOW,
+          onChanged: () => {},
           onDone: () => {},
           onOpenOrder: () => {},
         };

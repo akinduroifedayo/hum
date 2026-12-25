@@ -17,6 +17,7 @@ import { KeyboardRoom } from "../shell/keyboard-room";
 import { largeTextScale } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell } from "../shell/ui";
+import { useFormChanged } from "../sites/leave-form.ts";
 import { Panel, StatusLine } from "./blocks";
 import { codeOf, unbroken } from "./model.ts";
 import { statusColor } from "./status-color.ts";
@@ -51,6 +52,7 @@ export function WeekGroupSheet({
   onClose,
   asking,
   onAsking,
+  onChanged,
 }: {
   tile: WeekGroupedPmTile;
   day: string;
@@ -67,12 +69,14 @@ export function WeekGroupSheet({
   /** The sheet is asking for the move-back reason. */
   asking: boolean;
   onAsking: (asking: boolean) => void;
+  onChanged: (changed: boolean) => void;
 }) {
   const { colors, type, platform, fontScale } = useShell();
   const large = fontScale >= largeTextScale;
   const [reason, setReason] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  useFormChanged(asking && !busy && reason !== "", onChanged);
   const count = tile.orders.length;
   const sheet = { weekStart, sheet: true };
   const group = weekPmGroupLines(tile.pms, tile.shared, day, sheet);
@@ -110,10 +114,7 @@ export function WeekGroupSheet({
                   label={t(
                     "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.8",
                   )}
-                  onPress={() => {
-                    onAsking(false);
-                    setProblem(null);
-                  }}
+                  onPress={() => onAsking(false)}
                 />
               </>
             ) : (

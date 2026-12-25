@@ -111,6 +111,7 @@ function sheet(reason: string, table?: string) {
     timeZone: "America/Chicago",
     show: String,
     actions: {},
+    onChanged: () => {},
     onDone: () => {},
   }));
 }

@@ -17,10 +17,10 @@ import { view as drafted } from "./pm-draft-samples.ts";
 
 // The phone's forms of #1363, with invented records, and what a person changes.
 
-const NEW = "Nothing has been saved yet.";
-const edits = (name: string) => `Your edits to ${name} aren’t saved.`;
+export const NEW = "Nothing has been saved yet.";
+export const edits = (name: string) => `Your edits to ${name} aren’t saved.`;
 const never = () => new Promise<never>(() => {});
-const nothing = () => {};
+export const nothing = () => {};
 /** Hum, which takes every call and answers none. */
 const api = new Proxy({}, { get: () => never });
 /** No answer came, and the phone stopped waiting. */
@@ -35,9 +35,9 @@ const lostApi = new Proxy({}, { get: () => lost });
 
 let reads = 0;
 
-const type = (label: string, text: string) => (screen: Screen) =>
+export const type = (label: string, text: string) => (screen: Screen) =>
   screen.type(label, text);
-const tap =
+export const tap =
   (...labels: string[]) =>
   (screen: Screen) =>
     screen.tap(...labels);
