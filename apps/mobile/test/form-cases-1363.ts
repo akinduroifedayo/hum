@@ -24,8 +24,16 @@ export const nothing = () => {};
 /** Hum, which takes every call and answers none. */
 const api = new Proxy({}, { get: () => never });
 /** No answer came, and the phone stopped waiting. */
-export const lost = async () => ({ kind: "unreachable" });
+const lost = async () => ({ kind: "unreachable" });
+/** No answer to the first save, and a no to the next. */
+const lostThen = (no: object) => {
+  const answers = [{ kind: "unreachable" }];
+  return async () => answers.shift() ?? no;
+};
+const refusedFor = (error: string) => ({ kind: "refused", error: { error } });
 const lostApi = new Proxy({}, { get: () => lost });
+
+let reads = 0;
 
 export const type = (label: string, text: string) => (screen: Screen) =>
   screen.type(label, text);
@@ -1335,8 +1343,15 @@ export const forms: Record<string, FormCase> = {
       await screen.tap("+ Bin");
       await screen.type("New bin name", "A-09");
     },
+    undo: tap("+ Bin", "A-01"),
     send: tap("Save"),
     body: NEW,
+    refused: () => ({
+      api: parts.service({
+        ...parts.rooms,
+        createBin: lostThen(refusedFor("role_refused")),
+      }),
+    }),
     unanswered: {
       props: { api: parts.service({ ...parts.rooms, createBin: lost }) },
       send: tap("Save"),
@@ -1379,6 +1394,7 @@ export const forms: Record<string, FormCase> = {
     send: tap("Save stock targets"),
     body: edits("Main store"),
     elsewhere: { targets: { minimum: 1, maximum: 2, version: 3 } },
+    refused: () => ({ save: lostThen(refusedFor("version_changed")) }),
     unanswered: {
       props: { save: lost },
       send: tap("Save stock targets"),
@@ -1403,6 +1419,11 @@ export const forms: Record<string, FormCase> = {
     },
     send: tap("Save"),
     body: NEW,
+    refused: () => ({
+      api: parts.service({
+        createPart: lostThen(refusedFor("duplicate_name")),
+      }),
+    }),
     unanswered: {
       props: { api: parts.service({ createPart: lost }) },
       send: tap("Save"),
@@ -1470,6 +1491,15 @@ export const forms: Record<string, FormCase> = {
     change: type("Vendor name", "Harbor"),
     send: tap("Save"),
     body: edits("Harbor Supply"),
+    refused: () => {
+      const save = lostThen(refusedFor("duplicate_name"));
+      return parts.vendorsAnswer(async () => {
+        const answer = await save();
+        return "error" in answer
+          ? { ok: false, error: answer.error }
+          : parts.unheard();
+      });
+    },
     unanswered: {
       props: parts.vendorsAnswer(parts.unheard),
       send: tap("Save"),
@@ -1720,10 +1750,66 @@ export const forms: Record<string, FormCase> = {
     ),
     change: type("Decision reason", "Too many"),
     body: NEW,
+    refused: () => ({
+      api: {
+        allocatedOrder: async () => ({
+          kind: "ok",
+          value: buying.splitOrder({}, buying.decisions),
+        }),
+        decideAllocation: lostThen(refusedFor("version_changed")),
+      },
+    }),
     unanswered: {
       send: tap("Reject"),
       again: type("Decision reason", "Far too many"),
     },
+  },
+  "Decide on an order that is read again": {
+    ...parts.purchases({}, { kind: "allocation", id: "split-1" }),
+    before: () => {
+      reads = 0;
+    },
+    given: {
+      api: {
+        allocatedOrder: async () =>
+          reads++
+            ? never()
+            : { kind: "ok", value: buying.splitOrder({}, buying.decisions) },
+        decideAllocation: async () => refusedFor("version_changed"),
+      },
+    },
+    change: async (screen) => {
+      await screen.type("Decision reason", "Too many");
+      await screen.tap("Reject");
+    },
+    body: NEW,
+  },
+  "Split a request while it is checked": {
+    ...parts.purchases(
+      {
+        record: async () => ({
+          kind: "ok",
+          value: buying.request({
+            status: "approved",
+            allocation_remaining: 12,
+          }),
+        }),
+        previewAllocation: never,
+      },
+      { kind: "request", id: "request-1" },
+    ),
+    cancel: "Back to PR-0012",
+    start: async (screen) => {
+      await screen.tap("Split across vendors · Remaining 12");
+      await screen.redraw();
+    },
+    field: "Units",
+    change: async (screen) => {
+      await screen.tap("Example Seal Supply");
+      await screen.type("Units", "12");
+      await screen.tap("Review orders");
+    },
+    body: NEW,
   },
   "Amend an order of several requests": {
     ...parts.purchases(

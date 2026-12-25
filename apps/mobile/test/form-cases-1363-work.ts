@@ -146,13 +146,19 @@ const DetentSheet = ({
   onClose: () => void;
   children: unknown;
 }) => {
-  const dismiss = () => {
-    if (mayClose?.() ?? true) onClose();
+  const dismiss = (then?: () => void) => {
+    if (!(mayClose?.() ?? true)) return;
+    onClose();
+    then?.();
   };
   ref.current = { dismiss };
-  return h("View", { testID: "window", onRequestClose: dismiss, children });
+  return h("View", {
+    testID: "window",
+    onRequestClose: () => dismiss(),
+    children,
+  });
 };
-const closeOut = {
+export const closeOut = {
   file: "work-orders/CloseOutSheet.tsx",
   name: "CloseOutSheet",
   names: {

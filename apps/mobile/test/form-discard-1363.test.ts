@@ -3,9 +3,10 @@ import { readFile } from "node:fs/promises";
 import { describe, it, mock } from "node:test";
 import { type Look, platforms } from "./draw-part.ts";
 import { forms } from "./form-cases-1363.ts";
-import { workForms } from "./form-cases-1363-work.ts";
+import { closeOut, workForms } from "./form-cases-1363-work.ts";
 import { type FormCase, openForm } from "./form-exits-1363.ts";
 import { answer, asked } from "./phone-settings-1361-draw.ts";
+import { h } from "./render-bar.ts";
 
 // A page that Hum didn't answer keeps asking it on a timer.
 // The samples stop the clock at their own times.
@@ -61,7 +62,7 @@ const closesAtOnce = (closed: () => boolean, exit: string) => {
 describe("Leaving a form asks before it drops what was typed (#1363)", () => {
   for (const platform of platforms)
     for (const [name, form] of Object.entries({ ...forms, ...workForms })) {
-      const { send, elsewhere, unanswered } = form;
+      const { send, elsewhere, unanswered, refused, undo } = form;
       it(`${name}, ${platform}, changed`, () =>
         each(form, { platform }, async ({ screen, closed }, leave, exit) => {
           await form.change(screen);
@@ -75,6 +76,13 @@ describe("Leaving a form asks before it drops what was typed (#1363)", () => {
           leave();
           closesAtOnce(closed, exit);
         }));
+      if (undo)
+        it(`${name}, ${platform}, changed back`, () =>
+          each(form, { platform }, async ({ screen, closed }, leave, exit) => {
+            await undo(screen);
+            leave();
+            closesAtOnce(closed, exit);
+          }));
       if (elsewhere)
         it(`${name}, ${platform}, untouched while someone else changed it`, () =>
           each(form, { platform }, async ({ screen, closed }, leave, exit) => {
@@ -91,6 +99,24 @@ describe("Leaving a form asks before it drops what was typed (#1363)", () => {
             assert.deepEqual(asked, [], exit);
           }));
       if (!unanswered) continue;
+      if (refused)
+        it(`${name}, ${platform}, refused after no answer`, () =>
+          each(
+            {
+              ...form,
+              props: (closed) => ({ ...form.props(closed), ...refused() }),
+            },
+            { platform },
+            async ({ screen, closed }, leave, exit) => {
+              await form.change(screen);
+              await unanswered.send(screen);
+              await screen.redraw();
+              await unanswered.send(screen);
+              await screen.redraw();
+              leave();
+              asks(form.body, closed, exit);
+            },
+          ));
       const unknown = { ...form, given: unanswered.props };
       // What was sent may be saved: only a change since is surely lost.
       it(`${name}, ${platform}, sent with no answer`, () =>
@@ -142,4 +168,46 @@ it("a form that was sent leaves nothing for its page to ask about", async () => 
   await screen.tap("Cancel work order");
   exits()["Android Back"]?.();
   assert.deepEqual(asked, []);
+});
+
+it("Confirm for someone asks before a half-typed part goes, then opens", async () => {
+  let confirming = 0;
+  const { screen } = await openForm(
+    {
+      ...closeOut,
+      props: (onClose) => {
+        const props: Record<string, unknown> = closeOut.props(onClose);
+        return {
+          ...props,
+          closeOut: {
+            ...(props.closeOut as object),
+            draft: () => ({ source_digest: "d-1", attempts: 1 }),
+          },
+          onConfirmForDraft: () => {
+            confirming += 1;
+          },
+        };
+      },
+      names: {
+        ...closeOut.names,
+        CloseOutAiProposal: (props: {
+          onConfirmFor: (edits: object) => void;
+        }) =>
+          h("Press", {
+            label: "Confirm for Ana",
+            onPress: () => props.onConfirmFor({}),
+          }),
+      },
+      change: async () => {},
+      body: "",
+    },
+    { platform: "android" },
+  );
+  await screen.tap("Add a part");
+  await screen.type("Add a part", "Belt");
+  await screen.tap("Confirm for Ana");
+  assert.equal(asked.length, 1);
+  assert.equal(confirming, 0);
+  answer("Discard");
+  assert.equal(confirming, 1);
 });
