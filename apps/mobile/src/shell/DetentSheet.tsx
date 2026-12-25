@@ -68,6 +68,7 @@ import {
   type FocusReveal,
   RevealField,
   useFocusReveal,
+  usePageRoom,
   type ViewRef,
 } from "./focus-reveal.ts";
 import { useTopInset } from "./frame";
@@ -121,7 +122,7 @@ const FieldReveal = createContext<FocusReveal | null>(null);
  * clearance, when it has one. It tells its DetentSheet when it is at its top.
  *
  * A page sets `automaticallyAdjustKeyboardInsets`: an iPhone's keyboard comes
- * up over it, and Android scrolls it by itself (#1363).
+ * up over it, and on Android it ends at the keyboard's top (#1363).
  */
 export function SheetScrollView({
   ref,
@@ -145,8 +146,15 @@ export function SheetScrollView({
     reduceMotion,
     obscured: obscured ?? 0,
     start: props.contentOffset?.y ?? 0,
-    room: insets === undefined ? "body" : ios && insets ? "under" : "none",
+    room: insets === undefined || !ios ? "body" : insets ? "under" : "none",
   });
+  const page = insets !== undefined && !ios;
+  const own = StyleSheet.flatten(props.style)?.marginBottom;
+  const room = usePageRoom(
+    page,
+    reveal.scroll,
+    typeof own === "number" ? own : 0,
+  );
   // At half the content can't scroll: the sheet shows its top (G1 States;
   // #824 G1, design ruling 7654506274), however far it was scrolled at full.
   useEffect(() => {
@@ -162,6 +170,9 @@ export function SheetScrollView({
           else if (ref) ref.current = view;
         }}
         {...props}
+        {...(page
+          ? { style: [props.style, { marginBottom: room.below }] }
+          : null)}
         {...(sheet === outsideSheet ? null : sheet)}
         onScroll={(event) => {
           reveal.onScroll(event);
@@ -169,6 +180,7 @@ export function SheetScrollView({
           onScroll?.(event);
         }}
         onLayout={(event) => {
+          room.measure();
           reveal.onLayout(event);
           onLayout?.(event);
         }}
