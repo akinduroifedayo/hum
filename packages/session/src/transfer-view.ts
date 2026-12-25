@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/session";
 import { flattenPartBins, type PartSummary } from "./parts.ts";
+import { intervalDay } from "./pm-interval-proposal.ts";
 import type { Session } from "./sample-session.ts";
 import {
   arrivalBalance,
@@ -38,6 +39,7 @@ export const transferWords = {
   invalid: t("session.transfer.invalid"),
   preview: t("session.transfer.preview"),
   date: t("session.transfer.date"),
+  original: t("session.transfer.original"),
   unchanged: t("session.transfer.unchanged"),
   rateInvalid: t("session.transfer.rateInvalid"),
   unavailable: t("session.transfer.unavailable"),
@@ -378,13 +380,13 @@ export function transferView(props: TransferProps) {
       detail(w.heading, t("session.transfer.record", { id: r.id }));
       detail(w.from, path(r.source));
       detail(w.to, path(r.destination));
-      detail(w.date, r.shipment_date);
+      detail(w.date, intervalDay(r.shipment_date));
       detail(r.serial_numbers?.length ? w.expected : w.qty, amount(r.quantity));
       if (r.serial_numbers?.length)
         details.push({ label: w.serial, value: "", serials: r.serial_numbers });
       const cost = r.cost;
       if (cost) {
-        detail(w.from, cost.original_currency + " " + cost.original_value);
+        detail(w.original, cost.original_currency + " " + cost.original_value);
         const direction = t("session.transfer.direction", {
           from: cost.original_currency,
           to: cost.receiving_currency,
@@ -475,7 +477,7 @@ export function transferView(props: TransferProps) {
           state: r.status === "received" ? w.received : w.transit,
           amount: amount(r.quantity),
           path: path(r.source) + " → " + path(r.destination),
-          date: r.shipment_date,
+          date: intervalDay(r.shipment_date),
         };
         return { id: r.id, ...row, label: Object.values(row).join(" · ") };
       }),
