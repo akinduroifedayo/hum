@@ -1,5 +1,42 @@
 # iPhone look at #1567 and #1568
 
+## Recheck of the fixes, 25 December 2026, afternoon
+
+| | Commit |
+|---|---|
+| Phone fixes (#1567) | `97247eeeebb69323b4b0ae38cb0bfe217a1d6cae` |
+| iPhone keyboard (#1568) | `6a1facb59ed261b05845f175c8f9ee2c2866c174` |
+| Both merged locally, "Fixed build" | `e4ecd226c7bcb5cd4f28a1732395cc85ef3400b3` |
+| "Earlier build", the first look below | `e37569d93ed5e4b4537862066d4cce05a3438ff3` |
+| "Main" | `6fe7ad83d3cbb86aabd2247120ad3c17c71376af` |
+
+Same iPhone 17 simulator setup, with new invented data. The native code is unchanged. Fixed bundle SHA-256: `63d004cdd3b5ddb403b8d585b19d3366812ec7b12e0e85c2994a30aeb67c6313`. Commits added to #1567 after `97247eee` are not covered.
+
+| | Check | Result | Picture |
+|---|---|---|---|
+| 1 | Notification over `Review order amendment`: the page stays and works; close it, press again, the job opens | Pass 3 of 3 | `recheck-1-review.png` |
+| 1 | The same over `Record supplier return` | Pass 3 of 3 | `recheck-1-supplier-return.png` |
+| 2 | Notification over New request with its list of nine parts open: both stay; close the list, press again, the job opens | Pass 3 of 3 | `recheck-2-new-request-list.png` |
+| 2 | The press lands as the list slides away | Pass 5 of 5. One was filmed, and the press landed mid-slide | the same |
+| 3 | Transfer stock from a part, site picker open | **Fail 3 of 3**, same as main | `recheck-3-FAIL-transfer-picker.png` |
+| 3 | The same with the serial scanner open | **Fail 3 of 3**, same as main | `recheck-3-FAIL-transfer-scanner.png` |
+| 4 | Settings, Notifications: search, drag well down with the keyboard up, flip a switch | Pass 3 of 3, moved 0 points. The earlier build jumped 809 points | `recheck-4-page-stays-where-dragged.png` |
+| 5 | Notification over a plain purchase window; a purchase opened from a work order | Pass, one run each | `recheck-5-purchases.png` |
+| 5 | Keyboard: checklist note, late entry, clash | Pass. Box bottoms 469, 466 and 441.7, buttons 530, the same as the first look | `recheck-5-keyboard.png` |
+| 6 | Notification over a comment being written: the words stay and typing goes on; close it, press again, the job opens | Pass 3 of 3 | `recheck-6-comment.png` |
+
+Checks 2 and 6 also ran once on the earlier build. Both left the empty white window there.
+
+**The failure in 3.** The Inbox shows, but the app ignores every tap, also after leaving and returning, until it is relaunched. With nothing open over the form, the press works. From reading the code: the shell only asks the purchase and transfer windows opened by a notification to make way (`PhoneShell.tsx`, `notice`). This form is `TransferSheet`, opened by the part's page, so the check for an open sheet is never made.
+
+![](recheck-3-FAIL-transfer-picker.png)
+
+Seen in passing: in Settings, Notifications, `Save changes` sits behind the keyboard until the keyboard closes. The earlier build does the same. Main was not checked for this.
+
+## First look, 25 December 2026, morning
+
+What follows is the first look, at older commits. The empty white window it reports is fixed above.
+
 25 December 2026. iPhone 17 simulator, light, normal text. Every name, part, order and price is invented.
 
 | | Commit |
@@ -11,7 +48,7 @@
 
 No app code was changed. Both apps are one existing Release build (native code from `896d8a593`, the same as these commits) with the JavaScript bundle swapped. Bundle SHA-256: after `33364e953dbda165cf28c4aaec4f6fabbf1535aa9d8b87dec7854b1f576e85e1`, before `636be3ad23dba2d6f6a17a753b261c14b6a78332305a793dccdd7457a3e273a6`.
 
-## One failure, new in #1567
+### One failure, new in #1567
 
 **Pressing a notification while a second page is open inside a purchase window leaves an empty white window.** Seen 4 of 4 times. The job never opens. Swiping down, tapping, and leaving the app and returning did not clear it. Relaunching did.
 
@@ -23,13 +60,13 @@ On main the same press leaves the amendment on screen: the job doesn't open, but
 
 ![](10d-FAIL-empty-window.png)
 
-## Already broken on main
+### Already broken on main
 
 With the transfer form opened from a part's page, and its site picker or serial scanner open, a pressed notification shows the Inbox but the app ignores every tap until it is relaunched. After: 2 of 2 for each. Main: 1 of 1 for each. That form isn't the window #1567 changed. The transfer window that a notification opens has no picker or scanner in it.
 
 ![](10d-stuck-picker-and-scanner.png)
 
-## The ten points
+### The ten points
 
 | | Point | Result | Picture |
 |---|---|---|---|
@@ -48,7 +85,7 @@ With the transfer form opened from a part's page, and its site picker or serial 
 | 10d | A pressed notification opens over a purchase or transfer window | Pass over the window itself | `10d-notification-over-purchase.png`, `10d-notification-over-transfer.png` |
 | 10d | The same with something open inside it | **Fail**, see above | `10d-FAIL-empty-window.png` |
 
-## Keyboard
+### Keyboard
 
 Points from the top of an 874 point screen. The keyboard's top edge is 546 with letters and 572 with the number pad. Each case ran three times. In every case a drag made as the keyboard came up held where it was left. Some drags had to be repeated because iOS ignored a touch made during the keyboard's slide.
 
@@ -66,7 +103,7 @@ Points from the top of an 874 point screen. The keyboard's top edge is 546 with 
 
 The late entry on main was measured with an empty reason.
 
-## How it was set up
+### How it was set up
 
 - Notifications were sent with `xcrun simctl push`, not through Apple.
 - Purchase orders reached "Dispatched" through the server's own fixture switch, called from a script, because Hum has no supplier link yet.
