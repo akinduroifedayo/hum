@@ -5,7 +5,7 @@ Hum is an open-source CMMS (maintenance management) for plant maintenance teams,
 ## Start here
 
 - Product spec: `specs/hum-v1.md`. Design system: `DESIGN.md`. Terms: `GLOSSARY.md`. Product framing: `PRODUCT.md`. Setup and commands: `README.md`.
-- Checks: `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm test` (`pnpm check` runs all four). Lint and test failures name the fix; follow them.
+- Checks: `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm test` (`pnpm check` runs all four). `pnpm test:changed` runs only the tests that import or read what your branch changed. Lint and test failures name the fix; follow them.
 - `proofs/` holds throwaway proofs that back spec rules. Don't change their test assertions or logic.
 - Use invented sample data only: no real employer, plant or person names in code, tests, fixtures, docs or staging. Hum Cloud pilot companies may enter their own real data into their own hosted copy (`specs/hum-cloud.md`).
 

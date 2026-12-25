@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
+import { setTimeout } from "node:timers/promises";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import { labelToken, type Role } from "@hum/session";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
@@ -61,6 +62,22 @@ const rowsOf = (body: Answer, table: string): Answer[] =>
 
 const cursorOf = (body: Answer): string =>
   (body.pages as Answer[]).find((p) => p.site_id === site)?.cursor;
+
+/**
+ * A Requester's cursor that is past every label written so far. A pull sends
+ * a row again while a write as old as it is still open anywhere on the
+ * Postgres server, which another test file's can be.
+ */
+async function settledCursor(): Promise<string> {
+  let cursor = cursorOf((await pull("Requester")).body);
+  for (const end = Date.now() + 120_000; Date.now() < end; ) {
+    const { body } = await pull("Requester", { [site]: cursor });
+    if (rowsOf(body, "request_label").length === 0) return cursor;
+    cursor = cursorOf(body);
+    await setTimeout(100);
+  }
+  assert.fail("pulls kept sending labels that hadn't changed");
+}
 
 /** Rosa sends a request from a label, signed in. */
 async function sent(kind: "asset" | "location", id: string): Promise<string> {
@@ -178,14 +195,14 @@ describe("a Requester's phone keeps the site's labels (#287, call 3)", () => {
   });
 
   it("brings a renamed or paused label on the next pull", async () => {
-    const first = await pull("Requester");
+    const cursor = await settledCursor();
     await withActor(h.pool, h.admin, async (tx) => {
       await updateRecord(tx, "location", line, {
         name: "Line 3 (packing)",
         requests_paused: true,
       });
     });
-    const next = await pull("Requester", { [site]: cursorOf(first.body) });
+    const next = await pull("Requester", { [site]: cursor });
     assert.equal(next.status, 200, JSON.stringify(next.body));
     const labels = rowsOf(next.body, "request_label");
     assert.deepEqual(
