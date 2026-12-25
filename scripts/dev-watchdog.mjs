@@ -57,8 +57,9 @@ async function watch() {
   }
   if (!cluster) return;
   // dev.mjs can die while pg_ctl is still starting the cluster, so a stop that
-  // finds nothing is tried again.
-  for (let i = 0; i < 20; i++) {
+  // finds nothing is tried again. Kept short, so it can't stop the cluster of a
+  // new dev run.
+  for (let i = 0; i < 6; i++) {
     if (stopCluster(cluster.binDir, cluster.dataDir, "fast")) return;
     await new Promise((resolve) => setTimeout(resolve, 250));
   }

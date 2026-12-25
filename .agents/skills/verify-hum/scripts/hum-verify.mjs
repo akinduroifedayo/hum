@@ -276,8 +276,7 @@ HUM_VERIFY_READY ${receiptPath}`);
     } catch (error) {
       receipt.error ??= `cannot update the receipt: ${error.message}`;
     }
-    // dev.mjs assigns its Postgres stop callback before printing this line.
-    // Let it register that callback if interrupted during local cluster startup.
+    // Let a local cluster finish starting before asking dev.mjs to stop it.
     if (running(dev)) {
       await waitUntil(
         () => postgresRegistered,
