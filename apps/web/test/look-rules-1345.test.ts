@@ -1057,6 +1057,10 @@ describe("what the full check found (#1363)", () => {
 
   it("keeps a loading bar inside what holds it", () => {
     assert.equal(shown(".hum-skeleton", "max-width"), "100%");
+    assert.equal(
+      shown(".at-skeleton .at-nameplate-text", "grid-template-columns"),
+      "minmax(0, 1fr)",
+    );
   });
 
   it("leaves room for the ring at the ends of Work orders' strip", () => {
