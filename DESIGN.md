@@ -303,7 +303,7 @@ Widths are CSS pixels after zoom, so 200% zoom moves a laptop to a smaller layou
 - **On hold**, whether or not work has started, the Hold panel leads. It sits above `Problem`, as today, and there is no `Next step`. Unmet checks come after `Problem`. While their panel is on the page, the Hold panel leaves out its own checks line and the line above it, so the count shows once.
 - **Your running timer** sits in the `Next step` row: the timer icon, the time since you started it, and an outlined `Stop timer`. The time uses the `Time` group's format (`42 min`, `1 h 20 min`) in fixed-width digits and updates each minute. Its spoken label is `Timer running, 42 min`. `Stop timer` opens today's stop-timer step and is unavailable whenever it is today. On a narrow page the time and button go under the sentence, and the bottom bar stays as today.
 - **Time** keeps its totals, its people and `Add time`. It doesn't repeat `Stop timer` while the `Next step` row has it. If your timer runs and no `Next step` row shows, `Stop timer` stays in `Time`.
-- **Readiness checks** each show their reason. Before work starts, while any is unmet, the heading is `Before this can start`. After work starts, and on hold, the heading is `1 check not met` or `2 checks not met`. The panel replaces the `Not ready` jump. An unmet permit or lockout still blocks starting; other unmet checks keep their warning. From M6 an approval that is waiting or rejected blocks it too and is listed first (*Work order approvals (#1460)*).
+- **Readiness checks** each show their reason. Before work starts, while any is unmet, the heading is `Before this can start`. After work starts, and on hold, the heading is `1 check not met` or `2 checks not met`. The panel replaces the `Not ready` jump. An unmet permit or lockout still blocks starting; other unmet checks keep their warning. From M6 an approval that stops the start, waiting or rejected, blocks it too and is listed first (*Work order approvals (#1460)*).
 - **Machine** shows its picture or type icon, name, code and location. Add the last work order only where the person may see it. No empty placeholder.
 - **Checklist step:** number, type icon, instruction, `Required`, and the answer type on the right. A recorded result sits on one line under the instruction with who and when. Controls appear on the step being answered.
 - **Parts** is one table: part, bin, then `Required`, `Held`, `Picked` and `Short`. The actions column is left out when the person has no action. The storekeeper's pick list uses the same rows with its action at the end. A table laid out with CSS grid keeps its table roles.
@@ -785,7 +785,7 @@ The rules in *Notifications (#409)* apply unchanged. The push title is the code 
 
 | Event | Who | How it reads |
 |---|---|---|
-| An approval is waiting | The approver, or everyone with the role, and the backup | Push: `Waiting for your approval. Asked by Priya Nair.` In the inbox it is the count in `Approvals`, not a feed row |
+| An approval is waiting | The approver, or everyone with the role, and the backup | Push: `Waiting for your approval. Asked by Priya Nair.` Work nobody typed in ends with its source instead, as in the queue: `Raised by the PM Monthly gearbox check.` In the inbox it is the count in `Approvals`, not a feed row |
 | Emergency work started first | The same people | Push: `Started before approval. It’s emergency work, so it didn’t wait for you.` |
 | Approved | Whoever raised the work order and the site’s Planners, but never the person who decided | Inbox: `Approved by Sam Kim. It can start once its other checks are met.` |
 | Rejected | The same | Push: `Rejected by Grace Mensah.` The inbox adds the start of the reason |
@@ -794,7 +794,7 @@ The rules in *Notifications (#409)* apply unchanged. The push title is the code 
 - `Approvals` is the first row in `Waiting for you`, with the stamp, `4 waiting · oldest 2 d` and its count. An approval joins and leaves it as requests do.
 - The phone’s Inbox badge adds approvals waiting for that person to its neutral total. On the web they count in the `Conflict Inbox` neutral badge, with agent proposals. Neither turns red for an approval: red stays for `Needs review`. The boards show a red badge, and that is wrong.
 - An Admin’s number counts only what waits for that Admin. Someone else’s approval is theirs to see, not to be counted, unless nobody is left to decide it.
-- The settings matrix has two events: `Approvals waiting for me`, which is there today, and `Approved, rejected or reassigned`. The first starts with push and inbox on. The second starts with inbox on and a push for a rejection only (Notifications rule 3). Email is off for both.
+- The settings matrix has two events: `Approvals waiting for me`, which is there today, and `Approved, rejected or reassigned`. The first starts with push and inbox on. The second starts with inbox on and a push for a rejection only (Notifications rule 3). Its push switch turns that one push on or off, and says `Rejections only` beside it; an approval or a reassignment never pushes. Email is off for both.
 
 #### Widths, keyboard and large text
 
