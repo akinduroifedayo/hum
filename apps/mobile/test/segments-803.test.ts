@@ -169,4 +169,32 @@ describe("phone segmented controls never split a word (#803)", () => {
     const presses = drawn.parts.filter((p) => p.type === "Press");
     assert.equal(presses.length, 2);
   });
+
+  // Android laid the stacked choices out as All, Routes / Asset PMs, with an
+  // empty row below: a column that may wrap moved its last choice up.
+  it("keeps stacked choices in one column on Android (#1363)", () => {
+    const said = ["All", "Asset PMs", "Routes"];
+    const drawn = settle(
+      world("android", 2, 379.4),
+      "asset-types/ui.tsx",
+      "Segments",
+      {
+        choices: said.map((label) => ({ value: label, label })),
+        value: "All",
+        onChange: () => {},
+        stackLarge: true,
+      },
+    );
+    const boxes = labels(drawn, said).map(({ box }) => box);
+    assert.equal(new Set(boxes.map((box) => box.x)).size, 1, "one column");
+    for (const [i, box] of boxes.slice(1).entries())
+      assert.ok(box.y > (boxes[i]?.y ?? 0), `${said[i + 1]} below ${said[i]}`);
+    const group = drawn.parts.find(
+      (p) => p.props.accessibilityRole === "radiogroup",
+    );
+    assert.equal(
+      Object.assign({}, ...[group?.props.style].flat(9)).flexWrap,
+      "nowrap",
+    );
+  });
 });
