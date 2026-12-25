@@ -8,7 +8,7 @@ import {
   recordBarControls,
   recordBarFit,
 } from "../src/work-orders/record-view.ts";
-import { type Look, type Part, platforms } from "./draw-part.ts";
+import { type Look, type Part, platforms, styleOf } from "./draw-part.ts";
 import { asset, does, shows } from "./phone-assets-scene.ts";
 import { at, NOW, placeRecord, TZ } from "./phone-record-scene.ts";
 import { type Drawn, h } from "./render-bar.ts";
@@ -173,6 +173,23 @@ describe("the top of an asset's page (#1354)", () => {
     const photo = asset({ main_photo: { id: "p1" } } as never);
     assert.equal(pictures({ asset: photo, type: null }), 1);
     assert.equal(pictures({ asset: asset(), type: null }), 0);
+  });
+
+  it("holds the words to the card's width under a picture at large text", () => {
+    const words = (fontScale: number) =>
+      styleOf(
+        head({}, { fontScale })().parts.find((p) =>
+          [p.props.children]
+            .flat(3)
+            .some(
+              (c) =>
+                (c as { type?: { name?: string } } | null)?.type?.name ===
+                "PlacePath",
+            ),
+        ),
+      ).alignSelf;
+    assert.equal(words(3), "stretch");
+    assert.equal(words(1), undefined);
   });
 
   it("names a type the phone doesn't know, and draws no empty panel", () => {
