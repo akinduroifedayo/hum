@@ -30,7 +30,7 @@ const declarations = (selector: string) => {
 
 test("compact person Activity uses the person page gutter", () => {
   const section = declarations(".people-body > .audit-record-section");
-  assert.equal(section["margin-inline"], "var(--people-gutter)");
+  assert.equal(section["margin-inline"], "var(--people-page-side)");
 });
 
 test("compact person Activity spans the uncapped compact person page", () => {

@@ -339,6 +339,7 @@ describe("field outlines", () => {
       ".comment-compose",
       ".part-issue-form",
       ".wo-guest-invite",
+      ".role-editor",
     ];
     assert.ok(tags.some(({ classes }) => classes.includes("is-busy")));
     for (const form of forms) {

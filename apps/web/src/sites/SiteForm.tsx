@@ -1,5 +1,6 @@
 import { normaliseSiteCode } from "@hum/session";
 import { type FormEvent, useEffect, useReducer, useRef } from "react";
+import { Select } from "@/select.tsx";
 import { Modal } from "../asset-types/TypeDialogs.tsx";
 import { Field, SheetNote, TimeZoneInput } from "../auth/Field.tsx";
 import { Icon } from "../shell/Icon.tsx";
@@ -225,25 +226,21 @@ export function SiteForm({
             error={errorFor("currency")}
           >
             {(control) => (
-              <div className="auth-input-wrap auth-chevron">
-                <select
-                  {...control}
-                  className="hum-input auth-input has-trailing"
-                  disabled={saving}
-                  value={values.currency}
-                  onChange={(e) => edit("currency")(e.target.value)}
-                >
-                  {values.currency === "" ? (
-                    <option value="">{sitesCopy.chooseCurrency}</option>
-                  ) : null}
-                  {choices.currencies.map((c) => (
-                    <option key={c.code} value={c.code}>
-                      {c.label}
-                    </option>
-                  ))}
-                </select>
-                <Icon id="chevron-down" size={14} />
-              </div>
+              <Select
+                {...control}
+                disabled={saving}
+                value={values.currency}
+                onChange={(e) => edit("currency")(e.target.value)}
+              >
+                {values.currency === "" ? (
+                  <option value="">{sitesCopy.chooseCurrency}</option>
+                ) : null}
+                {choices.currencies.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.label}
+                  </option>
+                ))}
+              </Select>
             )}
           </Field>
         </div>

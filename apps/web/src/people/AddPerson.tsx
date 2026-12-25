@@ -64,7 +64,7 @@ function TakenCard({
     ]),
   ];
   return (
-    <section className="taken-card" aria-live="polite">
+    <section className="form-panel taken-card" aria-live="polite">
       <div className="taken-card-head">
         <Avatar initials={initials(person.name)} access={person.access} />
         <div>
@@ -93,21 +93,19 @@ function TakenCard({
             <ul>
               {person.sites.map((s) => (
                 <li key={s.id}>
-                  <span className="site-tile is-strong" aria-hidden="true">
+                  <span className="role-site" aria-hidden="true">
                     {s.code}
                   </span>
-                  {s.roles.map((r) => (
-                    <span key={r} className="role-chip is-muted">
-                      {r}
-                    </span>
-                  ))}
+                  <span className="role-words">
+                    {s.roles.map((r) => (
+                      <span key={r}>{r}</span>
+                    ))}
+                  </span>
                 </li>
               ))}
               {person.company_role ? (
                 <li>
-                  <span className="role-chip is-muted">
-                    {person.company_role} · {peopleCopy.everySite}
-                  </span>
+                  {person.company_role} · {peopleCopy.everySite}
                 </li>
               ) : null}
             </ul>
@@ -161,6 +159,7 @@ export function AddPerson({
   const { values, status } = form;
   const editing = status.kind === "editing" ? status : null;
   const problem = editing?.problem ?? null;
+  const note = editing?.note ?? null;
   const taken = editing?.taken ?? null;
   const busy = status.kind === "adding" || status.kind === "restoring";
   const mailOn = useMailOn(api, site.id);
@@ -180,6 +179,14 @@ export function AddPerson({
         ?.querySelector<HTMLElement>('[aria-invalid="true"], input')
         ?.focus();
   }, [problem]);
+
+  // Add stands at the foot of a long form and the note at its head.
+  useEffect(() => {
+    if (note)
+      formRef.current
+        ?.querySelector(".auth-note")
+        ?.scrollIntoView({ block: "center" });
+  }, [note]);
 
   const send = (event: Parameters<typeof addFormReducer>[1]) => {
     const next = addFormReducer(form, event);
@@ -271,14 +278,14 @@ export function AddPerson({
         </h1>
         <p className="hum-type-body add-intro">{peopleCopy.addIntro(mailOn)}</p>
       </header>
-      {editing?.note === "no_connection" ? (
+      {note === "no_connection" ? (
         <SheetNote
           tone="neutral"
           icon="wifi-off"
           title={peopleCopy.offlineTitle}
           body={peopleCopy.offlineChange}
         />
-      ) : editing?.note === "server_error" ? (
+      ) : note === "server_error" ? (
         <SheetNote
           tone="neutral"
           title={authCopy.serverErrorTitle}
@@ -286,7 +293,7 @@ export function AddPerson({
         />
       ) : null}
       <div className={`add-fields${busy ? " is-busy" : ""}`}>
-        <div className="add-pair">
+        <div className="form-panel add-pair">
           <Field label={peopleCopy.fullName} error={errorFor("name")}>
             {(control) => (
               <input
@@ -334,7 +341,7 @@ export function AddPerson({
             onOpen={() => onOpen(holder.id)}
           />
         ) : (
-          <>
+          <div className="form-panel add-places">
             {values.sites.map((row, index) => (
               <div key={row.site_id} className="add-site">
                 <div className="add-site-picker-row">
@@ -344,6 +351,7 @@ export function AddPerson({
                       (s) =>
                         s.id === row.site_id || left.some((l) => l.id === s.id),
                     )}
+                    busy={busy}
                     onPick={(siteId) =>
                       change({ type: "site_picked", index, siteId })
                     }
@@ -357,6 +365,7 @@ export function AddPerson({
                   roles={offeredAt(row.site_id)}
                   picked={row.roles}
                   notice={noticeAt(index, row.site_id)}
+                  busy={busy}
                   onPick={(role) =>
                     change({ type: "role_toggled", index, role })
                   }
@@ -376,6 +385,7 @@ export function AddPerson({
                 name="company-role"
                 roles={COMPANY_ROLES}
                 picked={values.companyRole ? [values.companyRole] : []}
+                busy={busy}
                 onPick={(role) => change({ type: "company_picked", role })}
                 onRemove={() => change({ type: "company_removed" })}
               />
@@ -392,7 +402,8 @@ export function AddPerson({
               {left[0] ? (
                 <button
                   type="button"
-                  className="add-more-button"
+                  className="hum-btn hum-btn--secondary"
+                  disabled={busy}
                   onClick={() =>
                     left[0] &&
                     change({ type: "site_added", siteId: left[0].id })
@@ -405,7 +416,8 @@ export function AddPerson({
               {mayGiveCompanyRole && values.companyRole === undefined ? (
                 <button
                   type="button"
-                  className="add-more-button"
+                  className="hum-btn hum-btn--secondary"
+                  disabled={busy}
                   onClick={() => change({ type: "company_opened" })}
                 >
                   <Icon id="plus" size={iconSize.compact} />
@@ -413,7 +425,7 @@ export function AddPerson({
                 </button>
               ) : null}
             </div>
-          </>
+          </div>
         )}
       </div>
       <div className="add-foot">
@@ -512,7 +524,7 @@ export function PersonAdded({
             {copy}
             <button
               type="button"
-              className="text-button"
+              className="hum-btn hum-btn--secondary"
               onClick={onAddAnother}
             >
               {peopleCopy.addAnother}
@@ -538,7 +550,11 @@ export function PersonAdded({
             >
               {peopleCopy.addAnother}
             </button>
-            <button type="button" className="text-button" onClick={onOpen}>
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              onClick={onOpen}
+            >
               {peopleCopy.openPage(first)}
             </button>
           </div>

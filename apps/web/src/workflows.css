@@ -26,8 +26,12 @@
   outline-offset: 3px;
   border-radius: 3px;
 }
-.row-quantity,
 .can-do summary span {
+  color: var(--text-secondary);
+  font: 400 12.5px / 18px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.row-quantity {
   display: inline-block;
   font: 550 12px / 1.45 var(--font-sans);
   font-variant-numeric: tabular-nums;
@@ -155,7 +159,6 @@
 }
 .can-do > details {
   min-width: 0;
-  border-block-start: 1px solid var(--border-hairline);
 }
 .can-do > details > ul {
   gap: 0;
@@ -544,7 +547,7 @@
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
-:is(.add-foot, .co-actions, .notif-settings-actions) .hum-btn {
+:is(.co-actions, .notif-settings-actions) .hum-btn {
   min-height: 36px;
 }
 @media (min-width: 768px) {
