@@ -4,11 +4,10 @@
  *
  *   node scripts/with-test-postgres.mjs <command> [args...]
  *
- * With DATABASE_URL set, or without PostgreSQL's binaries, it only runs the
- * command. It leaves DATABASE_URL unset, because tests that check throwaway
- * clusters skip when it is there.
+ * It passes the cluster on as DATABASE_URL. With DATABASE_URL already set, or
+ * without PostgreSQL's binaries, it only runs the command.
  */
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { findPostgresBin, startEphemeralPostgres } from "./postgres.mjs";
 
 const [command, ...args] = process.argv.slice(2);
@@ -23,13 +22,17 @@ const postgres =
   process.env.DATABASE_URL || !findPostgresBin()
     ? null
     : await startEphemeralPostgres();
-const { status, error } = spawnSync(command, args, {
+const child = spawn(command, args, {
   stdio: "inherit",
   env: {
     ...process.env,
-    ...(postgres && { HUM_TEST_POSTGRES_URL: postgres.databaseUrl }),
+    ...(postgres && { DATABASE_URL: postgres.databaseUrl }),
   },
 });
-postgres?.stop();
-if (error) throw error;
-process.exit(status ?? 1);
+for (const signal of /** @type {const} */ (["SIGTERM", "SIGINT"]))
+  process.on(signal, () => child.kill(signal));
+child.on("error", (err) => {
+  console.error(err.message);
+  process.exit(1);
+});
+child.on("exit", (status) => process.exit(status ?? 1));
