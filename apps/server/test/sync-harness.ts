@@ -58,7 +58,7 @@ import { createOpeningBalancesService } from "../src/opening-balances.ts";
 import { createPartMovementsService } from "../src/part-movements.ts";
 import { createPartTransfersService } from "../src/part-transfers.ts";
 import { createPartsService } from "../src/parts.ts";
-import { hashPassword } from "../src/passwords.ts";
+import { hashPassword, verifyPassword } from "../src/passwords.ts";
 import { createPeopleService } from "../src/people.ts";
 import { createPmComplianceService } from "../src/pm-compliance.ts";
 import { createPmComplianceViewsService } from "../src/pm-compliance-views.ts";
@@ -91,6 +91,30 @@ import { createWeekPmsService } from "../src/week-pms.ts";
 import { createWorkOrdersService } from "../src/work-orders.ts";
 
 export const PASSWORD = "sample password for tests";
+
+/**
+ * Real hashing, worked out once per input: each hash takes about a quarter
+ * second of CPU, and one test file can sign people in hundreds of times.
+ */
+function hashedOnce() {
+  const hashes = new Map<string, ReturnType<typeof hashPassword>>();
+  const checks = new Map<string, ReturnType<typeof verifyPassword>>();
+  const once = <T>(made: Map<string, T>, key: string, make: () => T): T => {
+    const value = made.get(key) ?? make();
+    made.set(key, value);
+    return value;
+  };
+  return {
+    hashPassword: (password: string) =>
+      once(hashes, password, () => hashPassword(password)),
+    verifyPassword: (password: string, stored: string) =>
+      once(checks, JSON.stringify([password, stored]), () =>
+        verifyPassword(password, stored),
+      ),
+  };
+}
+
+const passwords = hashedOnce();
 
 /**
  * A fixed-offset zone where `now` falls between 12:00 and 13:00, so a site
@@ -150,7 +174,7 @@ export function services(
   ai?: HarnessAi,
   purchasing?: ReturnType<typeof createPurchasingService>,
 ) {
-  const auth = createAuthService({ pool });
+  const auth = createAuthService({ pool, passwords });
   const closeOutDrafts = createCloseOutDrafts({
     pool,
     ...(ai ? { gateway: createAiGateway({ pool, ...ai }) } : {}),
@@ -399,7 +423,7 @@ export async function startSyncHarness(
     /** Adds a person with a login, and a company role when given; returns their person id. */
     async person(name: string, companyRole?: Role): Promise<string> {
       const email = `${name.toLowerCase().replace(/\W+/g, ".")}@example.test`;
-      const passwordHash = await hashPassword(PASSWORD);
+      const passwordHash = await passwords.hashPassword(PASSWORD);
       return withActor(db.pool, admin, async (tx) => {
         const person = await createRecord(tx, "person", {
           organisation_id: organisationId,
