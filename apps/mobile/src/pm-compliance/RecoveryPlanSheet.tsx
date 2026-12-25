@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/mobile";
 import {
   createPmRecoveryPlanner,
+  emptyPmRecoveryForm,
   liveCrews,
   type PmRecoveryChoice,
   type PmRecoveryNames,
@@ -41,6 +42,7 @@ import { DateField } from "../auth/DateField";
 import { ChoiceField, Field, FieldGroup, Note } from "../auth/ui";
 import { Icon } from "../shell/icons";
 import { HumText, useShell } from "../shell/ui";
+import { leaveForm } from "../sites/leave-form.ts";
 import { ReasonField } from "../work-orders/WeekLockSheets";
 
 export interface RecoveryPlanning {
@@ -99,7 +101,13 @@ export function RecoveryPlanSheet({
     if (busy) return;
     if (notice === "save_unknown") onChanged();
     if (!form && online) void planner.back();
-    else onClose(false);
+    else
+      leaveForm(
+        notice !== "save_unknown" &&
+          JSON.stringify(state.form) !== JSON.stringify(emptyPmRecoveryForm),
+        null,
+        () => onClose(false),
+      );
   };
   const again = !form && review === null;
   return (

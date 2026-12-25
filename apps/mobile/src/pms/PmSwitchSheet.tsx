@@ -12,6 +12,7 @@ import { FormSheet } from "../asset-types/ui";
 import { Field, FieldGroup, Note, TextButton } from "../auth/ui";
 import { ActionButton } from "../shell/action-button";
 import { HumText, useShell } from "../shell/ui";
+import { leaveForm } from "../sites/leave-form.ts";
 import type { PmDetail, PmsApi } from "./api.ts";
 import { pmCopy } from "./copy.ts";
 import type { PmEntry } from "./model.ts";
@@ -61,6 +62,7 @@ export function PmControlSheet({
   body,
   ready = true,
   footer = false,
+  changed = false,
   busy,
   notice,
   offline,
@@ -76,6 +78,8 @@ export function PmControlSheet({
   ready?: boolean;
   /** Buttons under the text: the action is too long for an iPhone sheet bar. */
   footer?: boolean;
+  /** Something was typed in `children`. */
+  changed?: boolean;
   busy: boolean;
   notice: PmControlNotice | null;
   offline: string | null;
@@ -86,6 +90,9 @@ export function PmControlSheet({
 }) {
   const { colors } = useShell();
   const order = notice?.order ?? null;
+  const leave = (onLeave: () => void) =>
+    leaveForm(changed && !notice?.closeOnly, null, onLeave);
+  const close = () => leave(onClose);
   const confirm = notice?.closeOnly
     ? undefined
     : {
@@ -107,12 +114,12 @@ export function PmControlSheet({
               label={confirm ? pmControlText.cancel() : pmCopy.close}
               align="stretch"
               disabled={busy}
-              onPress={onClose}
+              onPress={close}
             />
           </>
         ) : undefined
       }
-      onClose={busy ? () => {} : onClose}
+      onClose={busy ? () => {} : close}
     >
       <View style={styles.body}>
         <View style={styles.head}>
@@ -148,10 +155,12 @@ export function PmControlSheet({
                 <TextButton
                   align="start"
                   label={pmControlText.openOrder(order.code)}
-                  onPress={() => {
-                    onClose();
-                    onOpenWorkOrder(order);
-                  }}
+                  onPress={() =>
+                    leave(() => {
+                      onClose();
+                      onOpenWorkOrder(order);
+                    })
+                  }
                 />
               ) : undefined
             }
@@ -211,6 +220,7 @@ export function PmSwitchSheet({
       named={pmNamed(pm)}
       body={asked.body}
       ready={move === "on" || reason.trim() !== ""}
+      changed={reason !== ""}
       busy={busy}
       notice={notice}
       offline={online ? null : pmControlText.offline(move)}

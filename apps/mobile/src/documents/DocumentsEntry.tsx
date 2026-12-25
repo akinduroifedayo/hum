@@ -36,6 +36,7 @@ import { switchLook } from "../primitives.ts";
 import { ActionButton } from "../shell/action-button";
 import { SkeletonBars } from "../shell/states";
 import { HumText, useShell } from "../shell/ui";
+import { leaveForm } from "../sites/leave-form.ts";
 import { PageTitle, ScreenBar, useArrivalFocus } from "../sites/ui";
 import { Notice, StatusLine } from "../work-orders/blocks";
 import { documentsApi } from "./api.ts";
@@ -227,6 +228,7 @@ function RecordDocuments({
     visit: Route | null;
   } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [changed, setChanged] = useState(false);
   // The route visit whose document load last settled, tagged when the load
   // started (#754).
   const [settledFor, setSettledFor] = useState<Route | null>(null);
@@ -290,7 +292,8 @@ function RecordDocuments({
     current.powers.keep_on_phones &&
     (current.owner.kind === "part" || openedPowers.keep_on_phones);
   const back = () => {
-    if (!busy) setRoutes((old) => old.slice(0, -1));
+    if (!busy)
+      leaveForm(changed, null, () => setRoutes((old) => old.slice(0, -1)));
   };
   const push = (next: Route) => setRoutes((old) => [...old, next]);
   // TalkBack's focus on the title once per route visit (#754): at once when
@@ -640,6 +643,7 @@ function RecordDocuments({
           target={{ kind: "new", owner }}
           maxBytes={list.max_file_bytes}
           online={online}
+          onChanged={setChanged}
           onBusy={setBusy}
           onSaved={saved}
         />
@@ -706,6 +710,7 @@ function RecordDocuments({
           target={{ kind: "version", documentId: current.id }}
           maxBytes={current.max_file_bytes}
           online={online}
+          onChanged={setChanged}
           onBusy={setBusy}
           onSaved={saved}
         />
@@ -728,6 +733,7 @@ function RecordDocuments({
             authorName={session.person.name}
             initialNote={route.initialNote}
             replacingNoteId={route.replacingNoteId}
+            onChanged={setChanged}
             onBusy={setBusy}
             onBack={back}
             onSaved={(answer) => {

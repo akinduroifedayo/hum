@@ -8,6 +8,7 @@ import { newDeviceId } from "../auth/device-id.ts";
 import { Field, FieldGroup, Note } from "../auth/ui";
 import { readStatus } from "../pms/contents.ts";
 import { viewsCopy } from "../reports/overview-copy.ts";
+import { leaveForm } from "../sites/leave-form.ts";
 import { complianceCopy } from "./copy.ts";
 import type { ComplianceViewsApi } from "./views-api.ts";
 
@@ -78,6 +79,8 @@ export function SaveViewSheet({
     setFailed(true);
   };
 
+  const close = () => leaveForm(!busy && name !== "", null, onClose);
+
   return (
     <FormSheet
       title={complianceCopy.saveView}
@@ -87,7 +90,7 @@ export function SaveViewSheet({
         busy,
         onPress: () => void save(),
       }}
-      onClose={onClose}
+      onClose={close}
     >
       {failed ? (
         <Note tone="redline" icon="alert" body={viewsCopy.saveFailed} />

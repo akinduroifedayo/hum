@@ -30,6 +30,7 @@ import { KeyboardRoom } from "../shell/keyboard-room";
 import { screenMargin } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell } from "../shell/ui";
+import { leaveForm } from "../sites/leave-form.ts";
 import { SheetHeader } from "../sites/ui";
 import { PickBin } from "./PartCards";
 import type { PickListTarget } from "./pick-list-arrival.ts";
@@ -337,8 +338,10 @@ function KitSheet({
       requestAnimationFrame(() => spot.current?.focus());
     }
   };
+  const [draftAtOpen] = useState(() => JSON.stringify(draft));
   const cancel = () => {
-    if (!editor.busy) close();
+    if (editor.busy) return;
+    leaveForm(!pending && JSON.stringify(draft) !== draftAtOpen, null, close);
   };
   return (
     <Modal

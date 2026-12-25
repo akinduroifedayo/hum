@@ -59,6 +59,7 @@ import { PinnedActionBar, PinnedBarScope } from "../../shell/pinned-bar";
 import { LoadFailedNote, SkeletonBars } from "../../shell/states";
 import { HumText, LargeTitle, useShell } from "../../shell/ui";
 import { showDiscardSheet } from "../../sites/ask-discard";
+import { leaveForm } from "../../sites/leave-form.ts";
 import { ScreenBar } from "../../sites/ui";
 import type { PmDetail } from "../api.ts";
 import { pmCopy } from "../copy.ts";
@@ -845,6 +846,13 @@ function EditSheet({
   onSave: () => void;
   onClose: () => void;
 }) {
+  const [editAtOpen] = useState(edit);
+  const close = () =>
+    leaveForm(
+      JSON.stringify(edit) !== JSON.stringify(editAtOpen),
+      row.label,
+      onClose,
+    );
   const numeric = row.key === "interval_days" || row.key === "lead_days";
   return (
     <FormSheet
@@ -855,7 +863,7 @@ function EditSheet({
         busy,
         onPress: onSave,
       }}
-      onClose={busy ? () => {} : onClose}
+      onClose={busy ? () => {} : close}
     >
       <FieldGroup>
         {edit.kind === "part" ? (
@@ -908,6 +916,7 @@ function RejectSheet({
   const [reason, setReason] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const close = () => leaveForm(reason !== "", null, onClose);
   const confirm = async () => {
     const typed = switchReason(reason);
     if (!typed.ok) return setProblem(reasonProblemText(typed.problem));
@@ -932,11 +941,11 @@ function RejectSheet({
             label={copy.keepReviewing}
             align="stretch"
             disabled={busy}
-            onPress={onClose}
+            onPress={close}
           />
         </>
       }
-      onClose={busy ? () => {} : onClose}
+      onClose={busy ? () => {} : close}
     >
       <View style={styles.sheet}>
         <HumText type="body" color={colors.textSecondary}>

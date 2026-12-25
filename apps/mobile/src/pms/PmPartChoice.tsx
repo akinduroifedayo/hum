@@ -10,6 +10,7 @@ import { StyleSheet, View } from "react-native";
 import { FormSheet, InfoRow, SecondaryAction } from "../asset-types/ui";
 import { Field, Note, SearchField } from "../auth/ui";
 import { HumText, useShell } from "../shell/ui";
+import { leaveForm } from "../sites/leave-form.ts";
 import { Panel } from "../work-orders/blocks";
 import type { PhonePms } from "./PmsScreen";
 
@@ -46,6 +47,7 @@ export function PmPartChoice({
   const key = JSON.stringify([siteId, query, retry]);
   const items = result?.key === key ? result.items : undefined;
   const value = choice && pmPartChoice(choice, quantity);
+  const changed = choice !== initial || quantity !== originalQuantity;
 
   useEffect(() => {
     if (!online || !searching) return;
@@ -84,7 +86,7 @@ export function PmPartChoice({
       title={copy.choose}
       fullScreenOnIOS
       onClose={() => {
-        if (!busy) onCancel();
+        if (!busy) leaveForm(changed, null, onCancel);
       }}
       confirm={
         searching

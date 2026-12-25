@@ -14,6 +14,7 @@ import { ActionButton } from "../shell/action-button";
 import { SheetInsets, useBottomInset, useTopInset } from "../shell/frame";
 import { KeyboardRoom } from "../shell/keyboard-room";
 import { HumText, useShell } from "../shell/ui";
+import { leaveForm } from "../sites/leave-form.ts";
 import { BarButton, ScreenBar } from "../sites/ui";
 import { locationForm, renameDialog } from "./copy.ts";
 import type { EditResult } from "./store.ts";
@@ -54,6 +55,7 @@ export function LocationForm({
     if (answer.ok) onSaved();
     else setResult(answer);
   };
+  const cancel = () => leaveForm(name !== "", null, onCancel);
 
   return (
     <Modal
@@ -61,7 +63,7 @@ export function LocationForm({
       animationType={reduceMotion ? "none" : "slide"}
       presentationStyle={ios ? "pageSheet" : "fullScreen"}
       statusBarTranslucent={!ios}
-      onRequestClose={onCancel}
+      onRequestClose={cancel}
     >
       {/* An iOS sheet starts below the status bar. */}
       <SheetInsets top={ios ? spacing.sm : topInset}>
@@ -75,7 +77,7 @@ export function LocationForm({
             dismiss={{
               cancel: locationForm.cancel,
               close: locationForm.close,
-              onPress: onCancel,
+              onPress: cancel,
             }}
             trailing={
               <BarButton
@@ -175,6 +177,8 @@ export function RenameDialog({
     if (answer.ok) onSaved();
     else setResult(answer);
   };
+  const cancel = () =>
+    leaveForm(name !== location.name, location.name, onCancel);
   const field = (
     <Field
       label={renameDialog.name}
@@ -198,12 +202,12 @@ export function RenameDialog({
       transparent
       animationType={reduceMotion ? "none" : "fade"}
       statusBarTranslucent
-      onRequestClose={onCancel}
+      onRequestClose={cancel}
     >
       <KeyboardAvoidingView behavior="padding" style={styles.centre}>
         <Pressable
           accessible={false}
-          onPress={onCancel}
+          onPress={cancel}
           style={[StyleSheet.absoluteFill, { backgroundColor: shadows.scrim }]}
         />
         <View
@@ -231,7 +235,7 @@ export function RenameDialog({
               label={renameDialog.cancel}
               tone="secondary"
               size="list"
-              onPress={onCancel}
+              onPress={cancel}
             />
             <ActionButton
               label={renameDialog.rename}

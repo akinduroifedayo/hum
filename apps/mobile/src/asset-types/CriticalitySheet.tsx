@@ -15,6 +15,7 @@ import { StyleSheet, View } from "react-native";
 import { Note } from "../auth/ui";
 import { choiceLook } from "../primitives.ts";
 import { HumText, Press, useShell } from "../shell/ui";
+import { leaveForm } from "../sites/leave-form.ts";
 import { Panel } from "../work-orders/blocks";
 import { criticality, saveError } from "./copy.ts";
 import { critSummary } from "./page.ts";
@@ -52,6 +53,10 @@ export function CriticalitySheet({
   }, [online]);
   const answers = complete(draft);
   const summary = critSummary(answers);
+  const changed = criticalityQuestions.some(
+    (q) => draft[q] !== type.defaults?.[q],
+  );
+  const close = () => leaveForm(!saving && changed, type.name, onClose);
 
   const save = () => {
     if (!answers) return setFailed(criticality.incomplete);
@@ -75,7 +80,7 @@ export function CriticalitySheet({
         busy: saving,
         onPress: save,
       }}
-      onClose={onClose}
+      onClose={close}
     >
       {!online ? (
         <OfflineFormNote />

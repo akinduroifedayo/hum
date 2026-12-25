@@ -37,6 +37,7 @@ import { SheetButton, SheetSection } from "../shell/SiteSheet";
 import { SkeletonBars } from "../shell/states";
 import type { Connection } from "../shell/sync.ts";
 import { HumText, LargeTitle, useShell } from "../shell/ui";
+import { leaveForm } from "../sites/leave-form.ts";
 import { Banner, NoConnectionBanner, ScreenBar } from "../sites/ui";
 import { Panel, PanelRow } from "../work-orders/blocks";
 import {
@@ -171,6 +172,8 @@ export function LabourSettingsScreen({
     "loading" | "offline" | "failed" | null
   >(null);
   const [setting, setSetting] = useState<SettingDraft | null>(null);
+  /** The open form as it opened, to know what leaving it would drop. */
+  const [formAtOpen, setFormAtOpen] = useState("");
   const [settingError, setSettingError] = useState<string | null>(null);
   /** The field `settingError` is about; the rest stands above Save. */
   const [settingField, setSettingField] = useState<CategoryField | null>(null);
@@ -249,11 +252,21 @@ export function LabourSettingsScreen({
     if (!offline && admin) void loadOther();
   }, [loadOther, offline, admin]);
 
+  const form = setting ?? draft;
+  const leave = (onLeave: () => void) =>
+    leaveForm(
+      !saving &&
+        !settingSaving &&
+        form !== null &&
+        JSON.stringify(form) !== formAtOpen,
+      draft?.name ?? null,
+      onLeave,
+    );
   useBack(
     setting
-      ? () => setSetting(null)
+      ? () => leave(() => setSetting(null))
       : draft
-        ? () => setDraft(null)
+        ? () => leave(() => setDraft(null))
         : scope
           ? closeExport
           : onClose,
@@ -276,7 +289,9 @@ export function LabourSettingsScreen({
     labour?.may_edit && today
       ? () => {
           setDraftError(null);
-          setDraft({ target, name, rate, from: today });
+          const next = { target, name, rate, from: today };
+          setDraft(next);
+          setFormAtOpen(JSON.stringify(next));
         }
       : undefined;
 
@@ -330,6 +345,7 @@ export function LabourSettingsScreen({
           setSettingField(null);
           setStale(false);
           setSetting(next);
+          setFormAtOpen(JSON.stringify(next));
         }
       : undefined;
   const patchCategory = (fields: Partial<TimeCategoryInput>) => {
@@ -507,7 +523,7 @@ export function LabourSettingsScreen({
         disabled={offline}
         onPress={save}
       />
-      {cancel(() => setDraft(null))}
+      {cancel(() => leave(() => setDraft(null)))}
     </PinnedActionBar>
   ) : setting && !scope ? (
     <PinnedActionBar>
@@ -535,7 +551,7 @@ export function LabourSettingsScreen({
         disabled={offline || stale}
         onPress={saveSetting}
       />
-      {cancel(() => setSetting(null))}
+      {cancel(() => leave(() => setSetting(null)))}
     </PinnedActionBar>
   ) : scope && today ? (
     <PinnedActionBar>
@@ -574,10 +590,11 @@ export function LabourSettingsScreen({
       </PanelRow>
     ) : null;
 
-  const leaveScreen = () => {
-    closeExport();
-    onClose();
-  };
+  const leaveScreen = () =>
+    leave(() => {
+      closeExport();
+      onClose();
+    });
 
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>

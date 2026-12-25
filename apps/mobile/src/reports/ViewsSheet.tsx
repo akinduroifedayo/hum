@@ -38,6 +38,7 @@ import { LoadFailed } from "../pm-compliance/PmComplianceScreens";
 import type { ComplianceViewsApi } from "../pm-compliance/views-api.ts";
 import { readStatus } from "../pms/contents.ts";
 import { ActionButton } from "../shell/action-button";
+import { leaveForm } from "../sites/leave-form.ts";
 import {
   deleteViewText,
   pinDetail,
@@ -327,7 +328,7 @@ export function ViewsSheet({
         library ? t("mobile.customReport.viewsAndReports") : viewsCopy.title
       }
       dismiss={{ label: viewsCopy.close }}
-      onClose={onClose}
+      onClose={() => leaveForm(!busy && name !== "", null, onClose)}
       androidSystemInsets
     >
       {library}

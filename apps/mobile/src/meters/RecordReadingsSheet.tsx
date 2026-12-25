@@ -12,6 +12,7 @@ import { StyleSheet, View } from "react-native";
 import { FormSheet } from "../asset-types/ui";
 import { Field, FieldGroup, Note } from "../auth/ui";
 import { HumText, RecordTag, useShell } from "../shell/ui";
+import { leaveForm } from "../sites/leave-form.ts";
 import { StatusLine } from "../work-orders/blocks";
 import { Lane } from "../work-orders/step-blocks";
 import type { MeterAsset, MetersContext } from "./context.ts";
@@ -46,6 +47,8 @@ export function RecordReadingsSheet({
     views.map((v) => v.meter),
     typed,
   );
+  const close = () =>
+    leaveForm(Object.values(typed).some(Boolean), null, onClose);
 
   const save = () => {
     setTried(true);
@@ -81,7 +84,7 @@ export function RecordReadingsSheet({
         busy: false,
         onPress: save,
       }}
-      onClose={onClose}
+      onClose={close}
     >
       {failed ? (
         <Note

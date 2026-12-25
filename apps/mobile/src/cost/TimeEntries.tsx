@@ -21,6 +21,7 @@ import { largeTextScale } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { LoadFailedNote } from "../shell/states";
 import { HumText, useShell } from "../shell/ui";
+import { leaveForm } from "../sites/leave-form.ts";
 import { NoConnectionBanner, SheetHeader } from "../sites/ui";
 import { Panel } from "../work-orders/blocks";
 import { TimeCategoryField } from "../work-orders/HoldSection";
@@ -336,7 +337,10 @@ function CorrectTimeSheet({
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
-  useBack(onClose);
+  const changed =
+    draft.category !== draft.entry.categoryKey || draft.reason !== "";
+  const close = () => leaveForm(!busy && changed, null, onClose);
+  useBack(close);
 
   // Never retarget: once the row on screen is replaced, saving stops until
   // the person closes and starts again from the newer entry.
@@ -379,7 +383,7 @@ function CorrectTimeSheet({
       visible
       transparent
       animationType={reduceMotion ? "none" : "slide"}
-      onRequestClose={onClose}
+      onRequestClose={close}
     >
       <KeyboardAvoidingView
         behavior={platform === "ios" ? "padding" : undefined}
@@ -398,7 +402,7 @@ function CorrectTimeSheet({
           <SheetHeader
             title={t("mobile.cost.time.title")}
             cancel={t("mobile.cost.correct.cancel")}
-            onClose={onClose}
+            onClose={close}
           />
           <PinnedBarScope
             style={styles.flex}

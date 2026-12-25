@@ -33,6 +33,7 @@ import { ActionButton } from "../shell/action-button";
 import { screenMargin, wholeWordScale } from "../shell/layout.ts";
 import { SkeletonBars } from "../shell/states";
 import { HumText, RecordTag, useShell } from "../shell/ui";
+import { leaveForm } from "../sites/leave-form.ts";
 import { Banner, PageTitle, useArrivalFocus } from "../sites/ui";
 import { Panel, PanelRow, StatusLine } from "../work-orders/blocks";
 import { Lane } from "../work-orders/step-blocks";
@@ -127,6 +128,7 @@ export function WorkOrderDocumentsEntry({
   const [loading, setLoading] = useState(false);
   const [routes, setRoutes] = useState<Route[]>([]);
   const [busy, setBusy] = useState(false);
+  const [changed, setChanged] = useState(false);
   const [refusal, setRefusal] = useState<
     (ApprovalProblem & { route: Route }) | null
   >(null);
@@ -186,10 +188,11 @@ export function WorkOrderDocumentsEntry({
   if (!access || !api) return null;
 
   const back = () => {
-    if (!busy) {
+    if (busy) return;
+    leaveForm(changed, null, () => {
       setRefusal(null);
       setRoutes((old) => old.slice(0, -1));
-    }
+    });
   };
   const push = (next: Route) => {
     setRefusal(null);
@@ -265,6 +268,7 @@ export function WorkOrderDocumentsEntry({
           }}
           maxBytes={route.maxBytes}
           online={online}
+          onChanged={setChanged}
           onBusy={setBusy}
           onSaved={onSaved}
         />
@@ -276,6 +280,7 @@ export function WorkOrderDocumentsEntry({
           target={{ kind: "version", documentId: route.id }}
           maxBytes={route.maxBytes}
           online={online}
+          onChanged={setChanged}
           onBusy={setBusy}
           onSaved={onSaved}
         />
