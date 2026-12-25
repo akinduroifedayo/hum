@@ -8,6 +8,10 @@ const { applyBackCompat } = createRequire(import.meta.url)(
   "../plugins/android-back-compat.cjs",
 ) as { applyBackCompat(source: string): string };
 
+const { applyKeyboardEvents } = createRequire(import.meta.url)(
+  "../plugins/android-keyboard-events.cjs",
+) as { applyKeyboardEvents(source: string): string };
+
 const mainActivity = `class MainActivity : ReactActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     setTheme(R.style.AppTheme);
@@ -88,6 +92,42 @@ describe("Android Back on Android 13 to 15", () => {
     assert.throws(
       () => applyBackCompat(mainActivity.replace("super.onCreate(null)", "")),
       /android-back-compat: MainActivity\.kt has no single "super\.onCreate\(null\)"/,
+    );
+  });
+});
+
+describe("the Android keyboard's events (#1363)", () => {
+  it("asks for a layout when the keyboard's height changes", () => {
+    const app = JSON.parse(
+      fs.readFileSync(new URL("../app.json", import.meta.url), "utf8"),
+    );
+    assert.ok(
+      app.expo.plugins.includes("./plugins/android-keyboard-events.cjs"),
+    );
+    const onCreate = applyKeyboardEvents(mainActivity);
+    assert.match(
+      onCreate,
+      /super\.onCreate\(null\)[\s\S]*Type\.ime\(\)\)\.bottom\n\s+if \(height != keyboard\) \{\n\s+keyboard = height\n\s+requestLayout\(\)/,
+    );
+    assert.match(onCreate, /\.addView\(humKeyboardWatch, 0, 0\)/);
+  });
+
+  it("goes in once, in either order with the Back callback", () => {
+    const once = applyKeyboardEvents(mainActivity);
+    assert.equal(applyKeyboardEvents(once), once);
+    for (const both of [
+      applyKeyboardEvents(applyBackCompat(mainActivity)),
+      applyBackCompat(once),
+    ]) {
+      assert.match(both, /addCallback\(this, humBackCompat\)/);
+      assert.match(both, /addView\(humKeyboardWatch, 0, 0\)/);
+    }
+  });
+
+  it("refuses a template it can't patch", () => {
+    assert.throws(
+      () => applyKeyboardEvents(""),
+      /android-keyboard-events: MainActivity\.kt has no single/,
     );
   });
 });
