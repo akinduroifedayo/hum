@@ -15,6 +15,7 @@ import { Image, Linking, StyleSheet, View } from "react-native";
 import { SectionTitle } from "../asset-types/ui";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { FullScreenTask, Screen, useBottomInset } from "../shell/frame";
+import { inSystemWindow } from "../shell/system-window.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Panel } from "../work-orders/blocks";
 import { StepNote } from "../work-orders/step-blocks";
@@ -158,14 +159,17 @@ export function NameplatePanel({
     choosing.current = true;
     setProblem(false);
     try {
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ["images"],
-        quality: 0.65,
-        base64: true,
-        exif: false,
-        preferredAssetRepresentationMode:
-          ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
-      });
+      const result = await inSystemWindow(() =>
+        ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ["images"],
+          quality: 0.65,
+          base64: true,
+          exif: false,
+          preferredAssetRepresentationMode:
+            ImagePicker.UIImagePickerPreferredAssetRepresentationMode
+              .Compatible,
+        }),
+      );
       if (!result.canceled && result.assets[0]) {
         const next = await platePhoto(result.assets[0]);
         if (mounted.current) usePhoto(next);

@@ -19,6 +19,7 @@ import { newDeviceId } from "../auth/device-id.ts";
 import { Field } from "../auth/ui";
 import { switchLook } from "../primitives.ts";
 import { ActionButton } from "../shell/action-button";
+import { inSystemWindow } from "../shell/system-window.ts";
 import { HumText, useShell } from "../shell/ui";
 import { readPart } from "../work-orders/media-files.ts";
 import type { DocumentsApi } from "./api.ts";
@@ -102,10 +103,12 @@ export function UploadDocumentForm({
     setPicking(true);
     onBusy(true);
     try {
-      const result = await DocumentPicker.getDocumentAsync({
-        copyToCacheDirectory: true,
-        ...(imageOnly ? { type: [...mainPhotoMimeTypes] } : {}),
-      });
+      const result = await inSystemWindow(() =>
+        DocumentPicker.getDocumentAsync({
+          copyToCacheDirectory: true,
+          ...(imageOnly ? { type: [...mainPhotoMimeTypes] } : {}),
+        }),
+      );
       const asset = result.assets?.[0];
       if (!asset) return;
       if (!live.current) {

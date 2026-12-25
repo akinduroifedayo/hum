@@ -331,6 +331,8 @@ function compiler(
       Provider: (p: { children: unknown }) => p.children,
     },
     BarInPlaceOfTabs: { current: () => {} },
+    systemWindows: new Set(),
+    inSystemWindow: (open: () => unknown) => open(),
     createContext,
     useContext: (context: { current: unknown }) => context.current,
     AccessibilityInfo: {

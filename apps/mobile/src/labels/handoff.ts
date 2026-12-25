@@ -5,6 +5,7 @@ import { Directory, File, Paths } from "expo-file-system";
 import { printAsync } from "expo-print";
 import { isAvailableAsync, shareAsync } from "expo-sharing";
 import { Platform } from "react-native";
+import { inSystemWindow } from "../shell/system-window.ts";
 import type { PhoneHandoff } from "./print.ts";
 
 const FONT_FILES = {
@@ -59,13 +60,16 @@ export async function preparePdf(
   }
   return async () => {
     try {
-      if (handoff === "print") await printAsync({ uri: file.uri });
+      if (handoff === "print")
+        await inSystemWindow(() => printAsync({ uri: file.uri }));
       else
-        await shareAsync(file.uri, {
-          mimeType: "application/pdf",
-          UTI: "com.adobe.pdf",
-          dialogTitle: t("mobile.labels.handoff.preparePdf.dialogTitle"),
-        });
+        await inSystemWindow(() =>
+          shareAsync(file.uri, {
+            mimeType: "application/pdf",
+            UTI: "com.adobe.pdf",
+            dialogTitle: t("mobile.labels.handoff.preparePdf.dialogTitle"),
+          }),
+        );
     } finally {
       // Android's spooler and receiving apps can read the file after the sheet returns.
       if (Platform.OS === "ios") directory.delete();

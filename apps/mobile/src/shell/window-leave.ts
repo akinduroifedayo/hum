@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
+import { systemWindows } from "./system-window.ts";
 import { useShell } from "./ui";
 
 /** A window that can make way for another, as a `DetentSheetHandle` does. */
@@ -23,7 +24,8 @@ export const windowsOver = new Map<OpenWindow, OpenWindow>();
  * Lets a window leave before another one opens: an iPhone refuses a window
  * over one that is still leaving, and never asks again. `modal` goes on the
  * window's `Modal`. Android opens another at any time. `leave` answers as
- * `dismiss` does: an iPhone's window stays while another stands over it.
+ * `dismiss` does: an iPhone's window stays while another stands over it, or
+ * while one of the phone's own is up.
  */
 export function useWindowLeave(onClose: () => void) {
   const ios = useShell().platform === "ios";
@@ -38,7 +40,8 @@ export function useWindowLeave(onClose: () => void) {
   return {
     modal: { visible: !away, onDismiss: gone, window },
     leave: (then: () => void) => {
-      if ([...windowsOver.values()].includes(window)) return false;
+      if (systemWindows.size > 0 || [...windowsOver.values()].includes(window))
+        return false;
       opens.current = then;
       if (ios) setAway(true);
       else gone();
@@ -50,7 +53,8 @@ export function useWindowLeave(onClose: () => void) {
 /**
  * A pressed notification, once the window over the shell has made way for it.
  * A window that has to stay keeps its place, and `onStays` drops the press. So
- * does any window with another over it: an iPhone can't close both at once.
+ * does any window with another over it, or one of the phone's own: an iPhone
+ * can't close both at once.
  */
 export function useTapInTheClear<Tap>(
   tap: Tap | null,
@@ -60,7 +64,8 @@ export function useTapInTheClear<Tap>(
   const [clear, setClear] = useState<Tap | null>(null);
   const [left, setLeft] = useState(0);
   useEffect(() => {
-    if (!tap || (!over.current && windowsOver.size === 0)) setClear(tap);
+    const stacked = windowsOver.size + systemWindows.size > 0;
+    if (!tap || (!over.current && !stacked)) setClear(tap);
     else if (!over.current?.dismiss(() => setLeft((n) => n + 1))) onStays();
   }, [tap, left]);
   return clear;
