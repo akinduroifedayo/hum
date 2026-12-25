@@ -26,10 +26,10 @@ export function EditCode({
   onSave: (code: string) => string | null;
 }) {
   const { colors, type } = useShell();
-  const [draft, setDraft] = useState(record.code ?? "");
+  const [codeAtOpen] = useState(record.code ?? "");
+  const [draft, setDraft] = useState(codeAtOpen);
   const [error, setError] = useState<string | null>(null);
-  const close = () =>
-    leaveForm(draft !== (record.code ?? ""), record.name, onClose);
+  const close = () => leaveForm(draft !== codeAtOpen, record.name, onClose);
   useBack(close);
   const save = () => {
     const code = normaliseCode(draft);

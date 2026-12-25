@@ -1444,12 +1444,18 @@ function AddForm({
   );
   const [keepPhoto, setKeepPhoto] = useState(flag.photo_id !== null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [openedAt] = useState({ draft: plate.draft, parent, keepPhoto });
+  const [openedAt] = useState({
+    name,
+    draft: plate.draft,
+    location,
+    parent,
+    keepPhoto,
+  });
   useFormChanged(
-    name !== flag.name ||
+    name !== openedAt.name ||
       JSON.stringify(plate.draft) !== JSON.stringify(openedAt.draft) ||
       state !== "in_service" ||
-      location !== flag.location_id ||
+      location !== openedAt.location ||
       parent !== openedAt.parent ||
       keepPhoto !== openedAt.keepPhoto,
     onChanged,

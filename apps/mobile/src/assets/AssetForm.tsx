@@ -201,10 +201,11 @@ export function AssetForm({
   const pendingRead = plateForm.read.kind === "reading";
   const submittedOnce = useRef(false);
   const [state, setState] = useState<AssetState>("in_service");
-  const [placement, setPlacement] = useState({
+  const [placementAtOpen] = useState({
     locationId,
     parentId: parent?.id ?? null,
   });
+  const [placement, setPlacement] = useState(placementAtOpen);
   const [placePicker, setPlacePicker] = useState<"location" | "parent" | null>(
     null,
   );
@@ -213,8 +214,8 @@ export function AssetForm({
     JSON.stringify(plateForm.draft) !== JSON.stringify(draftAtOpen) ||
     plateForm.photo !== null ||
     state !== "in_service" ||
-    placement.locationId !== locationId ||
-    placement.parentId !== (parent?.id ?? null);
+    placement.locationId !== placementAtOpen.locationId ||
+    placement.parentId !== placementAtOpen.parentId;
   const close = () => leaveForm(changed, assetAtOpen?.name ?? null, onClose);
   const canChoosePlace = !assetAtOpen && !parent;
   const chosenLocation = tree.locations.get(placement.locationId);

@@ -170,15 +170,15 @@ export function RenameDialog({
   const { colors, platform, scheme, reduceMotion } = useShell();
   const background = useBackground();
   const ios = platform === "ios";
-  const [name, setName] = useState(location.name);
+  const [nameAtOpen] = useState(location.name);
+  const [name, setName] = useState(nameAtOpen);
   const [result, setResult] = useState<EditResult | null>(null);
   const rename = () => {
     const answer = onRename(name);
     if (answer.ok) onSaved();
     else setResult(answer);
   };
-  const cancel = () =>
-    leaveForm(name !== location.name, location.name, onCancel);
+  const cancel = () => leaveForm(name !== nameAtOpen, nameAtOpen, onCancel);
   const field = (
     <Field
       label={renameDialog.name}

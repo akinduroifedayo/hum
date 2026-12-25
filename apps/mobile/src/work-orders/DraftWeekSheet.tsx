@@ -524,11 +524,12 @@ function EditPlacement({
   pm: WeekPm | null;
 }) {
   const { colors, type } = useShell();
-  const [to, setTo] = useState<DraftTarget>(initial);
-  const [start, setStart] = useState(initial.startTime ?? "");
+  const [openedAt] = useState(initial);
+  const [to, setTo] = useState<DraftTarget>(openedAt);
+  const [start, setStart] = useState(openedAt.startTime ?? "");
   useFormChanged(
-    JSON.stringify(to) !== JSON.stringify(initial) ||
-      start !== (initial.startTime ?? ""),
+    JSON.stringify(to) !== JSON.stringify(openedAt) ||
+      start !== (openedAt.startTime ?? ""),
     onChanged,
   );
   const validStart = start.trim() === "" || isClock(start.trim());
