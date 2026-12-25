@@ -7,7 +7,7 @@
   "scripts": {
     "start": "expo start",
     "typecheck": "node ../../node_modules/@typescript/typescript/bin/tsc --noEmit",
-    "test": "node --test --test-concurrency=4 test/*.test.ts"
+    "test": "node --test --test-concurrency=4 ${HUM_TEST_SHARD:+--test-shard=$HUM_TEST_SHARD} test/*.test.ts"
   },
   "dependencies": {
     "@expo-google-fonts/barlow-semi-condensed": "0.4.1",
