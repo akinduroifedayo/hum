@@ -26,6 +26,7 @@ Object.assign(globalThis, { __alerts: alerts, __sheets: sheets });
 
 const fake = `
   export const Alert = { alert: (...a) => globalThis.__alerts.push(a) };
+  export const Platform = { OS: "ios" };
   export const ActionSheetIOS = {
     showActionSheetWithOptions: (...a) => globalThis.__sheets.push(a),
   };`;
@@ -39,6 +40,7 @@ register(
 );
 const android = await import("../src/agents/ask-revoke.ts");
 const ios = await import("../src/agents/ask-revoke.ios.ts");
+const { systemWindows } = await import("../src/shell/system-window.ts");
 const { agentsApi } = await import("../src/agents/api.ts");
 const copy = await import("../src/agents/copy.ts");
 const model = await import("../src/agents/model.ts");
@@ -389,12 +391,15 @@ describe("revoke confirm (#571)", () => {
     assert.equal(revoked, 1);
   });
 
-  it("asks on iOS with an action sheet, Revoke key destructive", () => {
+  it("asks on iOS with an action sheet, Revoke key destructive", async () => {
     let revoked = 0;
-    ios.askRevoke("Plant Copilot", () => {
-      revoked += 1;
-    });
-    const [options, pick] = sheets[0] as SheetCall;
+    const ask = () => {
+      ios.askRevoke("Plant Copilot", () => {
+        revoked += 1;
+      });
+      return sheets.at(-1) as SheetCall;
+    };
+    const [options, pick] = ask();
     assert.equal(options.title, "Revoke Plant Copilot’s key?");
     assert.equal(
       options.message,
@@ -402,9 +407,15 @@ describe("revoke confirm (#571)", () => {
     );
     assert.equal(options.options[options.destructiveButtonIndex], "Revoke key");
     assert.equal(options.options[options.cancelButtonIndex], "Keep key");
+    // Hum knows the sheet is up until it is answered (#1363).
+    assert.equal(systemWindows.size, 1);
     pick(options.cancelButtonIndex);
+    await new Promise(setImmediate);
     assert.equal(revoked, 0);
-    pick(options.destructiveButtonIndex);
+    assert.equal(systemWindows.size, 0);
+    const [, pickAgain] = ask();
+    pickAgain(options.destructiveButtonIndex);
+    await new Promise(setImmediate);
     assert.equal(revoked, 1);
   });
 });

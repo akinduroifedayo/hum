@@ -1,5 +1,9 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { type ModalProps, Modal as NativeModal } from "react-native";
+import {
+  initialWindowMetrics,
+  SafeAreaProvider,
+} from "react-native-safe-area-context";
 import { useShell } from "./ui";
 import { type OpenWindow, windowsOver } from "./window-leave.ts";
 
@@ -9,7 +13,9 @@ const InWindow = createContext<OpenWindow | null>(null);
 /**
  * React Native's window, for every window in the app. On an iPhone it says
  * when it stands over another one: told to close the one below, the iPhone
- * closes this one instead, and leaves the other up with nothing in it.
+ * closes this one instead, and leaves the other up with nothing in it. One
+ * over the whole display measures its own status bar: a sheet or a `Screen` it
+ * was opened from would hand it theirs, with no bar to keep clear of.
  */
 export function Modal({
   window,
@@ -31,9 +37,19 @@ export function Modal({
       windowsOver.delete(self);
     };
   }, [self, over]);
+  // Android's window already starts below its status bar.
+  const whole = ios && /fullScreen/i.test(props.presentationStyle ?? "");
   return (
     <NativeModal {...props}>
-      <InWindow.Provider value={self}>{children}</InWindow.Provider>
+      <InWindow.Provider value={self}>
+        {whole ? (
+          <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+            {children}
+          </SafeAreaProvider>
+        ) : (
+          children
+        )}
+      </InWindow.Provider>
     </NativeModal>
   );
 }
