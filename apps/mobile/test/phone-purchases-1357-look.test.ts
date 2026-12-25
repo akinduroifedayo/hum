@@ -379,7 +379,7 @@ describe("the buttons of a purchase", () => {
         const said = `${look.platform}, ${may.join(" and ")}`;
         assert.deepEqual(barred, [w.review, w.cancel], said);
         assert.deepEqual(filled(drawn, look.scheme), [w.review], said);
-        const labels: Record<string, string> = w;
+        const labels: Record<string, unknown> = w;
         const top = (part: Part) => frame(part.node).y;
         const lines = top(wordsOf(drawn, "60.00 USD"));
         const activity = top(wordsOf(drawn, w.activity));
