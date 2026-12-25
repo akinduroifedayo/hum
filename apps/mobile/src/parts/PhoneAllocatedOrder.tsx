@@ -20,10 +20,11 @@ import {
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { type RefObject, useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { type HostInstance, StyleSheet, View } from "react-native";
 import { Section, SectionTitle, SkeletonRows } from "../asset-types/ui";
 import { DateField } from "../auth/DateField";
 import { Field, FieldFrame } from "../auth/ui";
+import { useProblemFocus } from "../pms/problem-focus.ts";
 import { ActionButton } from "../shell/action-button";
 import { useShell } from "../shell/ui";
 import { ListRow, Panel, PanelRow } from "../work-orders/blocks";
@@ -108,6 +109,7 @@ export function PhoneAllocatedOrder({
   const reload = () => setAttempt((n) => n + 1);
   const [draft, setDraft] = useState<AllocatedOrderDraft>();
   const [review, setReview] = useState<AllocatedRevision>();
+  const at = useProblemFocus<"review">();
   const [outcome, setOutcome] = useState<PurchaseMessage | null>();
   const changeDraft = (value: AllocatedOrderDraft | undefined) => {
     setDraft(value);
@@ -184,8 +186,11 @@ export function PhoneAllocatedOrder({
         controller.signal,
       );
       if (controller.signal.aborted) return;
-      if (answer.kind === "ok") setReview(answer.value);
-      else
+      if (answer.kind === "ok") {
+        setReview(answer.value);
+        // It is drawn after the form, which the keyboard or the bar covers.
+        at.focus("review");
+      } else
         problem =
           answer.kind === "refused"
             ? changeProblem("refused")
@@ -367,6 +372,7 @@ export function PhoneAllocatedOrder({
   return (
     <PurchasePage
       leave={leave}
+      scroll={at.scroll}
       name={code ?? w.order}
       title={record.vendor_name}
       state={
@@ -493,6 +499,7 @@ export function PhoneAllocatedOrder({
                 record={record}
                 draft={amending}
                 review={review}
+                reviewed={at.choice("review")}
                 busy={busy}
                 zone={zone}
                 change={changeDraft}
@@ -562,6 +569,7 @@ function AmendLine({
   record,
   draft,
   review,
+  reviewed,
   busy,
   zone,
   change,
@@ -569,6 +577,8 @@ function AmendLine({
   record: AllocatedOrderRecord;
   draft: AllocatedOrderDraft;
   review: AllocatedRevision | undefined;
+  /** Where the page goes once the change was reviewed. */
+  reviewed: (node: HostInstance | null) => void;
   busy: boolean;
   zone: string;
   change: (draft: AllocatedOrderDraft) => void;
@@ -615,7 +625,9 @@ function AmendLine({
       ) : null}
       {review ? (
         <>
-          <PurchaseStatus size="row" status={review.preview.status} />
+          <View ref={reviewed} accessible>
+            <PurchaseStatus size="row" status={review.preview.status} />
+          </View>
           <Panel>
             {review.preview.lines.map((line) => {
               const name = allocatedLineName(record.lines, line.id);

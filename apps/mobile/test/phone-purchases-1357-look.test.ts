@@ -4,6 +4,7 @@ import { t } from "@hum/i18n/mobile";
 import { receivingCopy as received, purchaseCopy as w } from "@hum/session";
 import { humTheme } from "@hum/tokens";
 import { contrastRatio } from "../../../packages/tokens/src/contrast.ts";
+import { pinnedBarClearance } from "../src/shell/pinned-bar-surface.ts";
 import {
   type Look,
   type Part,
@@ -243,6 +244,14 @@ describe("the buttons of a purchase", () => {
             .map((p) => frame(p.node).y + frame(p.node).height),
         );
         assert.ok(last <= box.y, `${state}: words end at ${last}, ${box.y}`);
+        // The page keeps the box being typed in clear of what the bar covers.
+        const page = drawn.parts.filter(
+          (p) => p.type === "View" && p.props.obscured !== undefined,
+        );
+        assert.deepEqual(
+          page.map((p) => p.props.obscured),
+          [pinnedBarClearance(box.height)],
+        );
       }
   });
 

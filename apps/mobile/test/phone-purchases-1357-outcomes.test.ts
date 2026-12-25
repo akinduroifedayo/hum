@@ -7,6 +7,7 @@ import {
   receivingCopy as received,
 } from "@hum/session";
 import { platforms } from "./draw-part.ts";
+import { pageScroll, wentTo } from "./phone-purchases-1357-draw.ts";
 import {
   allocations,
   catalogue,
@@ -32,7 +33,7 @@ import {
   terms,
   type,
 } from "./phone-purchases-1357-samples.ts";
-import { heard } from "./phone-requests-1358-draw.ts";
+import { heard, holds, saidBy } from "./phone-requests-1358-draw.ts";
 
 // A purchase change whose answer was lost says that nobody knows, is read
 // again, and is never offered a second time before it was (#1357). A no is a
@@ -67,6 +68,24 @@ const does = async (shown: Shown, ...steps: ((shown: Shown) => void)[]) => {
 /** The id the first line of a split order's delivery went out with. */
 const sentFirst = ([call = []]: Call[]) =>
   (call[2] as { receipt: { operation_id: string } }[])[0]?.receipt.operation_id;
+const offer = {
+  id: "offer-1",
+  part_id: "part-1",
+  vendor_id: "vendor-1",
+  vendor_name: "Example Seal Supply",
+  last_price: "5.00",
+  lead_time_days: 9,
+};
+const splitRow = {
+  id: "split-1",
+  code: "PO-0009",
+  vendor_name: "Sample Supply",
+  total_cost: "100.00",
+  currency: "USD",
+  first_part_name: "Mechanical seal, 45 mm",
+  first_quantity: 12,
+  line_count: 2,
+};
 const w = purchaseCopy;
 const returns = purchaseExceptionCopy;
 
@@ -172,8 +191,23 @@ for (const platform of platforms)
         },
         { kind: "allocation", id: "split-1" },
       )(platform);
+      wentTo.length = 0;
       const reviewed = await does(shown, press(w.edit), press(w.review));
       assert.ok(reviewed.includes(`[${w.save}]`), reviewed.join(" | "));
+      // The page goes to what the change comes to, below the form.
+      assert.deepEqual(wentTo, ["review"]);
+      const reached = shown.drawn.parts.find(
+        (part) => part.type === "View" && part.props.ref === "at review",
+      );
+      assert.ok(reached?.props.accessible);
+      const state = shown.drawn.parts.filter(
+        (part) => part.type === "HumText" && saidBy(part) === w.pending,
+      );
+      assert.ok(state.some((part) => holds(reached.path, part.path)));
+      const pages = shown.drawn.parts.filter(
+        (part) => part.type === "View" && part.props.ref === pageScroll,
+      );
+      assert.equal(pages.length, 1);
       const lines = await does(shown, press(w.save));
       assert.ok(lines.includes(unknown), lines.join(" | "));
       assert.equal(save.calls.length, 1);
@@ -217,16 +251,7 @@ for (const platform of platforms)
               ready({
                 ok: true,
                 value: {
-                  vendors: [
-                    {
-                      id: "offer-1",
-                      part_id: "part-1",
-                      vendor_id: "vendor-1",
-                      vendor_name: "Example Seal Supply",
-                      last_price: "5.00",
-                      lead_time_days: 9,
-                    },
-                  ],
+                  vendors: [offer],
                 },
               }),
           }),
@@ -1168,16 +1193,7 @@ for (const platform of platforms)
               ready({
                 ok: true,
                 value: {
-                  vendors: [
-                    {
-                      id: "offer-1",
-                      part_id: "part-1",
-                      vendor_id: "vendor-1",
-                      vendor_name: "Example Seal Supply",
-                      last_price: "5.00",
-                      lead_time_days: 9,
-                    },
-                  ],
+                  vendors: [offer],
                 },
               }),
           }),
@@ -1242,7 +1258,11 @@ for (const platform of platforms)
       });
       assert.ok(without.includes(units), without.join(" | "));
       assert.ok(without.includes(`[${w.submit}] dimmed`), without.join(" | "));
-      assert.ok(without.some((said) => said.includes(w.live)));
+      // Over the buttons too: the keyboard leaves the page's top out of sight.
+      assert.ok(
+        without.lastIndexOf(w.live) > without.indexOf(units),
+        without.join(" | "),
+      );
       const back = await does(shown, () => {
         shown.show({ online: true });
       });
@@ -1268,7 +1288,8 @@ for (const platform of platforms)
         shown.show({ online: false });
       });
       assert.ok(without.includes(units), without.join(" | "));
-      assert.ok(without.includes(`[${w.save}] dimmed`), without.join(" | "));
+      const saves = without.indexOf(`[${w.save}] dimmed`);
+      assert.equal(without[saves - 1], w.live, without.join(" | "));
       const back = await does(shown, () => {
         shown.show({ online: true });
       });
@@ -1338,5 +1359,85 @@ for (const platform of platforms)
       assert.ok(!requests.includes(waiting), requests.join(" | "));
       const orders = await does(shown, press(w.orders));
       assert.ok(orders.includes(waiting), orders.join(" | "));
+    });
+
+    it("no number is given for what waits while a split order waits outside the group", async () => {
+      const mine = request({
+        ...decisions,
+        status: "approved",
+        order: {
+          id: "order-1",
+          code: "PO-0007",
+          version: 2,
+          status: "pending",
+          terms: terms(),
+        },
+      });
+      const shared = (status: string) =>
+        ordered({
+          id: "request-4",
+          allocation_orders: [{ ...splitRow, status }],
+        });
+      const titles = async (status: string) => {
+        const shown = notice(list({ rows: [mine, shared(status)] }))(platform);
+        const lines = await does(shown, press(w.orders));
+        assert.ok(lines.some((said) => said.includes(splitRow.code)));
+        return lines.filter((said) => said.startsWith("# Waiting for you"));
+      };
+      assert.deepEqual(await titles("pending"), ["# Waiting for you"]);
+      assert.deepEqual(await titles("approved"), ["# Waiting for you · 1"]);
+    });
+
+    it("what is left of an order is called held only where something is held", async () => {
+      const titles = async (more: object) =>
+        (await does(resolution(more)(platform))).filter((said) =>
+          said.startsWith("# "),
+        );
+      assert.deepEqual(await titles({}), ["# Held and still due"]);
+      assert.deepEqual(await titles({ history: [] }), [`# ${received.due}`]);
+      // Closed, so nothing is due either: the row says it all.
+      const closed = {
+        history: [],
+        due: 0,
+        can_close: false,
+        closure: {
+          id: "closure-1",
+          operation_id: "close-1",
+          units: 4,
+          reason: "No longer made.",
+          created_at: "2026-02-05T09:00:00.000Z",
+        },
+      };
+      assert.deepEqual(await titles(closed), []);
+      const lines = await does(resolution(closed)(platform));
+      assert.ok(
+        lines.some((said) => said.includes("Closed 4 units. No longer made.")),
+        lines.join(" | "),
+      );
+    });
+
+    it("a split form says what is wrong with a field on the field itself", async () => {
+      const shown = allocations({
+        catalogue: catalogue({
+          partVendors: () => ({
+            offers: () => ready({ ok: true, value: { vendors: [offer] } }),
+          }),
+        }),
+      })(platform);
+      const hinted = () =>
+        shown.drawn.parts
+          // What a screen reader stops at: a row, or the box that is typed in.
+          .filter((p) => p.type === "Press" || p.props.accessibilityLabel)
+          .map(({ props }) => [
+            props.label ?? props.accessibilityLabel,
+            props.hint ?? props.accessibilityHint,
+          ])
+          .filter(([, hint]) => hint);
+      await does(shown);
+      assert.deepEqual(hinted(), []);
+      await does(shown, press(w.reviewOrders));
+      assert.deepEqual(hinted(), [[offer.vendor_name, w.allocationError]]);
+      await does(shown, press(offer.vendor_name), press(w.reviewOrders));
+      assert.deepEqual(hinted(), [[w.units, w.allocationError]]);
     });
   });

@@ -1,9 +1,10 @@
 import { transferWords } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import type { ReactNode } from "react";
-import { Modal, ScrollView, StyleSheet, View } from "react-native";
+import type { ReactNode, RefObject } from "react";
+import { Modal, type ScrollViewInstance, StyleSheet, View } from "react-native";
 import { BusyForm, Note } from "../auth/ui";
 import { ActionButton } from "../shell/action-button";
+import { SheetScrollView } from "../shell/DetentSheet";
 import { AndroidModalFrame, SheetInsets, useBottomInset } from "../shell/frame";
 import { KeyboardRoom } from "../shell/keyboard-room";
 import { largeTextScale, screenMargin } from "../shell/layout.ts";
@@ -48,6 +49,7 @@ export function PurchasePage({
   foot,
   actions = [],
   room = 0,
+  scroll,
   children,
 }: {
   /** The page's own title, on the ground, where it isn't the bar's. */
@@ -67,6 +69,8 @@ export function PurchasePage({
   actions?: readonly PurchaseBarAction[];
   /** What a floating button covers at the end of the page. */
   room?: number;
+  /** For a page that moves to a part of itself. */
+  scroll?: RefObject<ScrollViewInstance | null>;
   children: ReactNode;
 } & (
   | {
@@ -129,7 +133,9 @@ export function PurchasePage({
         <BusyForm value={busy}>
           <PinnedBarScope bar={bar}>
             {(clearance) => (
-              <ScrollView
+              <SheetScrollView
+                ref={scroll}
+                obscured={clearance}
                 keyboardDismissMode={
                   platform === "ios" ? "interactive" : "on-drag"
                 }
@@ -151,7 +157,7 @@ export function PurchasePage({
                   </View>
                 ) : null}
                 {children}
-              </ScrollView>
+              </SheetScrollView>
             )}
           </PinnedBarScope>
         </BusyForm>

@@ -216,6 +216,12 @@ export function PhoneDeliveryResolution({
           : review?.kind === "amend" &&
             Boolean(selected?.amendment || selected?.supplier_return);
   const held = data.history.filter((row) => row.held > 0);
+  const left =
+    held.length > 0
+      ? t("mobile.purchases.leftOver")
+      : data.due > 0
+        ? receivingCopy.due
+        : undefined;
   const day = (at: string) => new Date(at).toLocaleDateString();
   const money = (minor: string, currency: string) =>
     `${formatMinor(BigInt(minor))} ${currency}`;
@@ -389,7 +395,7 @@ export function PhoneDeliveryResolution({
   return (
     <>
       {shown.length > 0 ? (
-        <Section flush title={t("mobile.purchases.leftOver")}>
+        <Section flush title={left}>
           {shown}
         </Section>
       ) : null}

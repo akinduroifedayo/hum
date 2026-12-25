@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { pinnedBar } from "../src/shell/pinned-bar-surface.ts";
+import {
+  pinnedBar,
+  pinnedBarClearance,
+} from "../src/shell/pinned-bar-surface.ts";
 import { type Drawn, h, mount } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
@@ -61,4 +64,49 @@ describe("the pinned bar hides the page behind it (A1)", () => {
       assert.equal(height, 1 + 10 + 56 + 10);
     });
   }
+});
+
+describe("a pinned bar that comes up over a page (#1363)", () => {
+  for (const platform of ["ios", "android"] as const)
+    it(`leaves the page's end as it is until it has laid out on ${platform}`, () => {
+      // The end the page pads, draw by draw: null is the page's own.
+      const ends: (number | null)[] = [];
+      const page = mount(
+        {
+          platform,
+          fontScale: 1,
+          width: 412,
+          sync: { kind: "synced", ago: "just-now" },
+        },
+        "shell/pinned-bar.tsx",
+        "PinnedBarScope",
+        {
+          pinnedBarClearance,
+          useShell: () => ({ platform }),
+          BarScope: {
+            Provider: ({ children }: Drawn["parts"][0]["props"]) => children,
+          },
+          Keyboard: {
+            isVisible: () => false,
+            addListener: () => ({ remove: () => {} }),
+          },
+        },
+      );
+      const show = (bar: boolean) => {
+        ends.length = 0;
+        page.show(() => ({
+          bar: bar ? h("View", { style: { height: 77 } }) : null,
+          children: (clearance: number | null) => {
+            ends.push(clearance);
+            return h("View", { style: { height: 300 } });
+          },
+        }));
+        return [...new Set(ends)];
+      };
+      const over = pinnedBarClearance(77);
+      assert.deepEqual(show(false), [null]);
+      assert.deepEqual(show(true), [null, over]);
+      assert.deepEqual(show(false), [null]);
+      assert.deepEqual(show(true), [over]);
+    });
 });
