@@ -1,6 +1,7 @@
 // Prints the test files an app's `test` script runs. HUM_TEST_SHARD ("2/8")
 // picks one share. Shares are split by the seconds in test-times.json, so CI
-// waits for eight even jobs and not for the one that drew the slow files.
+// doesn't wait for one job that drew all the slow files. An app with no times
+// there (web, whose files all take about as long) is split by file count.
 //
 //   node scripts/shard-files.mjs --record apps/server
 //

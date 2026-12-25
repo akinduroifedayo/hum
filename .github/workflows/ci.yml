@@ -80,13 +80,19 @@ jobs:
           HUM_TEST_SHARD: ${{ matrix.shard }}
 
   web:
-    name: Web tests
+    name: Web tests ${{ matrix.shard }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/2, 2/2]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
       - run: pnpm --filter @hum/web run test
+        env:
+          HUM_TEST_SHARD: ${{ matrix.shard }}
 
   # Everything the jobs above don't name, so a new package is tested here.
   rest:
