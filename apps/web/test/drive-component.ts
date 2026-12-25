@@ -47,6 +47,7 @@ export type Drawn = {
   type: string | ((props: Props) => unknown);
   props: Props;
 };
+type Choice = { value: string; words: string; off: boolean; under?: string };
 type Slot = { value?: unknown; deps?: readonly unknown[]; stop?: unknown };
 
 const internals = createRequire(import.meta.url)(
@@ -221,4 +222,69 @@ export function button(tree: unknown, text: string): Drawn {
   );
   if (!found) throw new Error(`no ${text} button`);
   return found;
+}
+
+/** Hum's shared fields and overlays: a test reads what they were given. */
+const PARTS = [
+  "Checkbox",
+  "ComboBox",
+  "DateField",
+  "DateTimeField",
+  "Menu",
+  "Popover",
+  "Radio",
+  "RadioGroup",
+  "SegmentedControl",
+  "Select",
+  "Switch",
+  "TimeField",
+  "Tooltip",
+  "TooltipTrigger",
+];
+
+/** Everything a screen draws, down through the components it is made of. */
+export function deep(type: (props: never) => unknown, props: Props): Drawn[] {
+  const into = (tree: unknown): Drawn[] => {
+    if (Array.isArray(tree)) return tree.flatMap(into);
+    if (!tree || typeof tree !== "object" || !("props" in tree)) return [];
+    const element = tree as Drawn;
+    return typeof element.type === "function" &&
+      !PARTS.includes(nameOf(element))
+      ? [element, ...into(mount(element.type, element.props).tree())]
+      : [element, ...Object.values(element.props).flatMap(into)];
+  };
+  return into(mount(type as Drawn["type"], props).tree());
+}
+
+/** What the list of this name offers: values and words, by their heading. */
+export function choices(drawn: Drawn[], label: string) {
+  const named = drawn.find(
+    ({ type, props }) =>
+      typeof type === "function" &&
+      (props.label === label || props["aria-label"] === label),
+  );
+  const select =
+    named && nameOf(named) !== "Select"
+      ? deep(named.type as (props: Props) => unknown, named.props).find(
+          (e) => nameOf(e) === "Select",
+        )
+      : named;
+  if (!select) throw new Error(`no list named ${label}`);
+  const read = (tree: unknown, under?: string): Choice[] =>
+    (Array.isArray(tree) ? tree : [tree]).flatMap((node) => {
+      if (Array.isArray(node)) return read(node, under);
+      if (!node || typeof node !== "object" || !("props" in node)) return [];
+      const { type, props } = node as Drawn;
+      if (type !== "option") return read(props.children, props.label ?? under);
+      const words = [props.children].flat(9).filter((w) => w || w === 0);
+      return [
+        {
+          value: String(props.value),
+          words: words.join(""),
+          off: Boolean(props.disabled),
+          under,
+        },
+      ];
+    });
+  return read(select.props.children);
 }

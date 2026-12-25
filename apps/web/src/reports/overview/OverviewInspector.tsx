@@ -1,6 +1,7 @@
 // Adapted from BoardUI (settings panel) for Hum.
 // Copyright (c) 2026 Mertcan Dundar Esmergul (BoardUI)
 // MIT License, see ./BOARDUI-LICENSE
+
 import { t } from "@hum/i18n/web";
 import {
   MAX_REPORT_OVERVIEW_TITLE,
@@ -23,6 +24,7 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
+import { Select } from "@/select.tsx";
 import { Switch } from "@/switch.tsx";
 import { WeekSheet } from "../../planner/WeekSheet.tsx";
 import { onChoice } from "../../segments.ts";
@@ -88,6 +90,7 @@ export function OverviewInspector(props: OverviewInspectorProps) {
         form={form}
         className="hum-btn"
         disabled={!changed || saving || !online}
+        aria-busy={saving || undefined}
       >
         {saving
           ? t("web.reports-overview.saving")
@@ -280,23 +283,20 @@ function InspectorFields({
         <label className="hum-label" htmlFor={`${id}-by`}>
           {t("web.reports-overview.breakdown")}
         </label>
-        <span className="rov-select">
-          <select
-            id={`${id}-by`}
-            className="hum-input"
-            value={draft.by}
-            onChange={(event) =>
-              set({ by: event.target.value as ReportOverviewBreakdown })
-            }
-          >
-            {reportOverviewBreakdowns.map((by) => (
-              <option key={by} value={by}>
-                {overviewBreakdownName(by)}
-              </option>
-            ))}
-          </select>
-          <Icon id="chevron-down" size={16} />
-        </span>
+        <Select
+          id={`${id}-by`}
+          className="hum-input"
+          value={draft.by}
+          onChange={(event) =>
+            set({ by: event.target.value as ReportOverviewBreakdown })
+          }
+        >
+          {reportOverviewBreakdowns.map((by) => (
+            <option key={by} value={by}>
+              {overviewBreakdownName(by)}
+            </option>
+          ))}
+        </Select>
       </div>
       <button
         type="button"

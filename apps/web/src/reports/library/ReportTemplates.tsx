@@ -139,6 +139,7 @@ export function ReportTemplates({
                     submit={t("web.report-library.renameSave")}
                     initial={template.name}
                     max={MAX_REPORT_NAME}
+                    busy={action.busy}
                     disabled={!online || action.busy}
                     onSubmit={(name) =>
                       void action.run(

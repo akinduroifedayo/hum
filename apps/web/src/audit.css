@@ -1044,14 +1044,21 @@ dl.audit-export-summary > div {
   position: relative;
   width: 32px;
 }
-.activity-jump select,
-.audit-kind-chip select {
+/* The list's own field lies unseen over the chip, which shows the choice. */
+.activity-jump [role="combobox"],
+.audit-kind-chip [role="combobox"] {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+  overflow: hidden;
   opacity: 0;
-  cursor: pointer;
+}
+/* Whole, so no tip offers the words the chip already shows. */
+.activity-jump [data-slot="field-value"],
+.audit-kind-chip [data-slot="field-value"] {
+  position: absolute;
+  width: max-content;
 }
 .activity-jump:focus-within,
 .audit-kind-chip:focus-within,

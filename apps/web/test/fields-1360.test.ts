@@ -1037,3 +1037,40 @@ describe("the words of a field's labels", () => {
     );
   });
 });
+
+describe("a key pressed in a list or a date", () => {
+  const drawn = (part: unknown, props: Props) =>
+    elements(
+      mountInPage(part as Drawn["type"], { onChange() {}, ...props }).tree(),
+    );
+  const parts = {
+    list: () => drawn(Select, { value: "a" }),
+    date: () => {
+      const [, inner] = drawn(DateField, { value: "", today: "2026-12-24" });
+      return drawn(inner?.type, inner?.props ?? {});
+    },
+  };
+  for (const [name, part] of Object.entries(parts))
+    it(`stays in the ${name} when it is a letter, and only then`, () => {
+      const root = part().find((e) => typeof e.props.render === "function");
+      assert.ok(root);
+      const own: string[] = [];
+      const box = root.props.render({
+        onKeyDown: (event: { key: string }) => own.push(event.key),
+      });
+      const passes = (key: string, held = {}) => {
+        let out = true;
+        const stopPropagation = () => {
+          out = false;
+        };
+        box.props.onKeyDown({ key, stopPropagation, ...held });
+        return out;
+      };
+      assert.equal(passes("a"), false);
+      assert.equal(passes("/"), false);
+      assert.equal(passes("k", { metaKey: true }), true);
+      assert.equal(passes("k", { ctrlKey: true }), true);
+      assert.equal(passes("Escape"), true);
+      assert.deepEqual(own, ["a", "/", "k", "k", "Escape"]);
+    });
+});

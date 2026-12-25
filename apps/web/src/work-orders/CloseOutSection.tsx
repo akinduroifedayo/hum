@@ -26,6 +26,7 @@ import {
 import { useEffect, useId, useRef, useState } from "react";
 import { Checkbox } from "@/checkbox.tsx";
 import { Radio, RadioGroup } from "@/radio.tsx";
+import { Select } from "@/select.tsx";
 import {
   checklistAnchor,
   closeOutChecklistLine,
@@ -431,27 +432,24 @@ export function CloseOutEditor({
           {label}
         </label>
         {lists ? (
-          <div className="auth-input-wrap auth-chevron">
-            <select
-              id={id}
-              className="hum-input auth-input has-trailing co-select"
-              value={current?.key ?? ""}
-              disabled={busy}
-              aria-invalid={error ? true : undefined}
-              aria-describedby={error ? errorId(which) : undefined}
-              onChange={(e) =>
-                edit(choosePick(draft, which, e.target.value, lists[which]))
-              }
-            >
-              <option value="">{words.choose}</option>
-              {pickChoices(lists[which], current).map((o) => (
-                <option key={o.key} value={o.key}>
-                  {o.name}
-                </option>
-              ))}
-            </select>
-            <Icon id="chevron-down" size={14} />
-          </div>
+          <Select
+            id={id}
+            className="hum-input co-select"
+            value={current?.key ?? ""}
+            disabled={busy}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId(which) : undefined}
+            onChange={(e) =>
+              edit(choosePick(draft, which, e.target.value, lists[which]))
+            }
+          >
+            <option value="">{words.choose}</option>
+            {pickChoices(lists[which], current).map((o) => (
+              <option key={o.key} value={o.key}>
+                {o.name}
+              </option>
+            ))}
+          </Select>
         ) : (
           <span className="hum-skeleton co-skeleton" aria-hidden="true" />
         )}
@@ -1159,22 +1157,19 @@ export function CloseOutSummary({
               <label htmlFor={`${base}-for`} className="hum-label">
                 {words.confirmingFor}
               </label>
-              <div className="auth-input-wrap auth-chevron">
-                <select
-                  id={`${base}-for`}
-                  className="hum-input auth-input has-trailing co-select"
-                  value={person.id}
-                  disabled={busy}
-                  onChange={(e) => setForId(e.target.value)}
-                >
-                  {candidates.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-                <Icon id="chevron-down" size={14} />
-              </div>
+              <Select
+                id={`${base}-for`}
+                className="hum-input co-select"
+                value={person.id}
+                disabled={busy}
+                onChange={(e) => setForId(e.target.value)}
+              >
+                {candidates.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </Select>
             </div>
           ) : null}
           <RadioGroup

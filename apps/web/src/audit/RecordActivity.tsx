@@ -19,6 +19,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { Select } from "@/select.tsx";
 import {
   type ActivityPlace,
   type ActivityReturn,
@@ -401,7 +402,7 @@ export function ActivityKindSelect({
           kindName(kind)
         )}
       </span>
-      <select
+      <Select
         aria-label={words.kind}
         value={kind ?? ""}
         onChange={(e) => onChange(e.target.value || null)}
@@ -412,7 +413,7 @@ export function ActivityKindSelect({
             {label(k)}
           </option>
         ))}
-      </select>
+      </Select>
       <Icon id="chevron-down" size={iconSize.compact} />
     </label>
   );
@@ -560,7 +561,7 @@ export function RecordActivity({
       {days.length > 0 ? (
         <label className="activity-jump" title={t("web.activity.jump")}>
           <Icon id="calendar" size={16} />
-          <select
+          <Select
             aria-label={t("web.activity.jump")}
             value=""
             onChange={(e) => {
@@ -580,7 +581,7 @@ export function RecordActivity({
                 {day.label} · {day.key.slice(0, 4)}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
       ) : null}
       <button

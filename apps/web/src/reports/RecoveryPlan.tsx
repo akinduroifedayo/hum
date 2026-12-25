@@ -29,6 +29,9 @@ import {
   pmRecoveryPlanCopy as words,
 } from "@hum/session";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { DateField } from "@/date-field.tsx";
+import { Select } from "@/select.tsx";
+import { TimeField } from "@/time-field.tsx";
 import { WeekSheet } from "../planner/WeekSheet.tsx";
 import { createPmRecoveryPlanApi } from "../pm-recovery-plan-api.ts";
 import type { ScheduleApi } from "../schedule-api.ts";
@@ -138,7 +141,7 @@ export function RecoveryPlan({
           {words.offline}
         </p>
       )}
-      {state.notice ? (
+      {state.notice && !atReason(state) ? (
         <p className="wk-inline-error" role="alert">
           {pmRecoveryNotices[state.notice]}
         </p>
@@ -170,6 +173,10 @@ export function RecoveryPlan({
   );
 }
 
+/** A blank reason is said under its own field. */
+const atReason = ({ notice, review }: PmRecoveryPlannerState) =>
+  notice === "reason_blank" && review !== null && pmRecoveryNeedsReason(review);
+
 const KEEP = "keep";
 const NONE = "none";
 const choiceValue = (choice: PmRecoveryChoice) =>
@@ -195,7 +202,7 @@ function Choice({
   return (
     <label className="hum-field">
       <span className="hum-label">{label}</span>
-      <select
+      <Select
         className="hum-input"
         value={choiceValue(choice)}
         disabled={disabled}
@@ -208,7 +215,7 @@ function Choice({
             {option.name}
           </option>
         ))}
-      </select>
+      </Select>
     </label>
   );
 }
@@ -245,9 +252,7 @@ function Form({
       />
       <label className="hum-field">
         <span className="hum-label">{words.day}</span>
-        <input
-          type="date"
-          className="hum-input"
+        <DateField
           value={form.day}
           disabled={busy}
           onChange={(e) =>
@@ -263,7 +268,7 @@ function Form({
         <>
           <label className="hum-field">
             <span className="hum-label">{words.shift}</span>
-            <select
+            <Select
               className="hum-input"
               value={form.shift}
               disabled={busy}
@@ -275,13 +280,11 @@ function Form({
                   {shift.name} ({shiftHoursLabel(shift)})
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <label className="hum-field">
             <span className="hum-label">{words.start}</span>
-            <input
-              type="time"
-              className="hum-input"
+            <TimeField
               value={form.start}
               disabled={busy}
               onChange={(e) => planner.edit({ ...form, start: e.target.value })}
@@ -303,6 +306,11 @@ function Review({
   setup: ScheduleSetup;
 }) {
   const { review, reason, stale } = state;
+  const reasonRef = useRef<HTMLTextAreaElement>(null);
+  const isBlank = atReason(state);
+  useEffect(() => {
+    if (isBlank) reasonRef.current?.focus();
+  }, [isBlank]);
   if (!review) return null;
   const busy = state.busy !== null;
   const blocked = pmRecoveryBlocked(review);
@@ -372,14 +380,24 @@ function Review({
         <label className="hum-field">
           <span className="hum-label">{words.reason}</span>
           <textarea
+            ref={reasonRef}
             className="hum-input wk-textarea"
             value={reason}
             maxLength={500}
             disabled={busy}
-            aria-invalid={state.notice === "reason_blank"}
-            aria-describedby="pmc-recovery-reason-help"
+            aria-invalid={isBlank || undefined}
+            aria-describedby={`${isBlank ? "pmc-recovery-reason-error " : ""}pmc-recovery-reason-help`}
             onChange={(e) => planner.setReason(e.target.value)}
           />
+          {isBlank ? (
+            <span
+              id="pmc-recovery-reason-error"
+              className="hum-field-error"
+              role="alert"
+            >
+              {pmRecoveryNotices.reason_blank}
+            </span>
+          ) : null}
           <span id="pmc-recovery-reason-help" className="hum-type-meta">
             {words.reasonHelper}
           </span>
@@ -466,6 +484,7 @@ function Actions({
         <button
           type="button"
           className="hum-btn hum-btn--secondary"
+          aria-busy={(busy && state.review === null) || undefined}
           disabled={busy || !online}
           onClick={() => void planner.reviewAgain()}
         >
@@ -476,6 +495,7 @@ function Actions({
         <button
           type="button"
           className="hum-btn"
+          aria-busy={busy || undefined}
           disabled={busy || !online}
           onClick={() => void planner.review()}
         >
@@ -485,6 +505,7 @@ function Actions({
         <button
           type="button"
           className="hum-btn"
+          aria-busy={busy || undefined}
           disabled={!online || !pmRecoveryMaySave(state)}
           onClick={() => void planner.save()}
         >

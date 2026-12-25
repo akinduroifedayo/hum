@@ -19,6 +19,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Select } from "@/select.tsx";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
 import { createAssetsApi } from "../assets-api.ts";
 import {
@@ -43,6 +44,8 @@ import {
   whyLate,
 } from "../review-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { useFieldCheck } from "../shell/useFieldCheck.ts";
+import { useSender } from "../shell/useSender.ts";
 import type { IconId } from "../shell-model.ts";
 import {
   LateChip,
@@ -365,6 +368,7 @@ export function ReviewSheet({
   timeZone,
   path,
   online,
+  busy = false,
   headless = false,
   problem,
   show,
@@ -378,6 +382,8 @@ export function ReviewSheet({
   timeZone: string;
   path?: string;
   online: boolean;
+  /** A decision is on its way: no second one until its answer. */
+  busy?: boolean;
   /** A compact pushed detail: the page draws the `‹ Inbox` header instead. */
   headless?: boolean;
   /** Why the last decision wasn't saved. */
@@ -391,6 +397,7 @@ export function ReviewSheet({
   const { entry } = item;
   const [rejecting, setRejecting] = useState(false);
   const mayReview = !!onAccept && !!onReject;
+  const { sending, sends } = useSender(busy);
   const name = entry.client_name ?? copy.someone;
   const made = entry.client_made_at ?? entry.client_received_at;
   const madeLater =
@@ -646,7 +653,16 @@ export function ReviewSheet({
                         : copy.acceptHelp(name))}
               </p>
             </div>
-            <button type="button" className="hum-btn" onClick={onAccept}>
+            <button
+              type="button"
+              className="hum-btn"
+              disabled={busy}
+              aria-busy={sending || undefined}
+              onClick={(event) => {
+                sends(event.currentTarget);
+                onAccept?.();
+              }}
+            >
               {acceptLabel(item)}
             </button>
           </section>
@@ -658,6 +674,7 @@ export function ReviewSheet({
             <button
               type="button"
               className="hum-btn hum-btn--secondary"
+              disabled={busy}
               onClick={() => setRejecting(true)}
             >
               {copy.rejectWithReason}
@@ -712,7 +729,6 @@ function RejectDialog({
   onReject: (reason: string, recharge?: PartRecharge) => Promise<boolean>;
 }) {
   const [reason, setReason] = useState("");
-  const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [target, setTarget] = useState<"asset" | "centre" | "">("");
@@ -738,21 +754,23 @@ function RejectDialog({
   const recharge =
     movementSite && target ? partRecharge(target, targetName) : null;
   const chargeError =
-    tried && movementSite && !recharge
+    movementSite && !recharge
       ? t("session.part-issue.rechargeRequired")
-      : null;
-  const problem = rejectReasonProblem(reason);
-  const error = !(tried || (movementSite && reason !== ""))
-    ? null
-    : problem === "blank"
-      ? copy.rejectProblem
-      : problem === "too_long"
-        ? copy.rejectTooLong
-        : null;
+      : undefined;
+  const reasonProblem = rejectReasonProblem(reason);
+  const { problems, leave, askAll } = useFieldCheck({
+    reason:
+      reasonProblem === "blank"
+        ? copy.rejectProblem
+        : reasonProblem === "too_long"
+          ? copy.rejectTooLong
+          : undefined,
+    target: target ? undefined : chargeError,
+    name: target ? chargeError : undefined,
+  });
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setTried(true);
-    if (problem || (movementSite && !recharge)) return;
+    if (askAll()) return;
     setBusy(true);
     setFailed(false);
     const done = await onReject(reason, recharge ?? undefined);
@@ -772,7 +790,7 @@ function RejectDialog({
         <>
           <Row
             label={`${copy.rejectReason} ${copy.rejectReasonHint(name)}`}
-            error={error}
+            error={problems.reason}
           >
             {(control) => (
               <>
@@ -785,6 +803,7 @@ function RejectDialog({
                   value={reason}
                   disabled={busy}
                   onChange={(e) => setReason(e.target.value)}
+                  onBlur={(e) => leave("reason", e, reason)}
                 />
                 <p className="review-reason-count">
                   {copy.reasonCount(
@@ -801,10 +820,10 @@ function RejectDialog({
                 label={
                   stockTargetLabel ?? t("session.part-issue.rechargeTarget")
                 }
-                error={target ? null : chargeError}
+                error={problems.target}
               >
                 {(control) => (
-                  <select
+                  <Select
                     {...control}
                     className="hum-input at-input"
                     value={target}
@@ -826,13 +845,16 @@ function RejectDialog({
                     <option value="centre">
                       {t("session.part-issue.centre")}
                     </option>
-                  </select>
+                  </Select>
                 )}
               </Row>
               {target === "asset" ? (
-                <Row label={t("session.part-issue.asset")} error={chargeError}>
+                <Row
+                  label={t("session.part-issue.asset")}
+                  error={problems.name}
+                >
                   {(control) => (
-                    <select
+                    <Select
                       {...control}
                       className="hum-input at-input"
                       value={targetName}
@@ -845,11 +867,14 @@ function RejectDialog({
                           {name}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   )}
                 </Row>
               ) : target === "centre" ? (
-                <Row label={t("session.part-issue.centre")} error={chargeError}>
+                <Row
+                  label={t("session.part-issue.centre")}
+                  error={problems.name}
+                >
                   {(control) => (
                     <input
                       {...control}
@@ -881,7 +906,8 @@ function RejectDialog({
           <button
             type="submit"
             className="hum-btn"
-            disabled={busy || (!!movementSite && (!!problem || !recharge))}
+            disabled={busy}
+            aria-busy={busy || undefined}
           >
             {copy.rejectEntry}
           </button>

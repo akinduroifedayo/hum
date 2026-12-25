@@ -57,6 +57,7 @@ import { FormCheck } from "./form-check.tsx";
 import { Glyph } from "./glyph.tsx";
 import { FieldProblem } from "./hint-text.tsx";
 import { inputFieldClassName } from "./input.tsx";
+import { keepTyping } from "./keep-typing.ts";
 import { labelWords } from "./label.tsx";
 import { dialogAround, popMotion, themeAround } from "./menu.tsx";
 import { MENU_POPOVER_SURFACE } from "./menu-styles.ts";
@@ -339,6 +340,10 @@ function Field({
           {...root}
           onMouseEnter={onMouseEnter}
           onMouseLeave={onMouseLeave}
+          onKeyDown={(event) => {
+            root.onKeyDown?.(event);
+            keepTyping(event);
+          }}
           onFocus={(event) => {
             root.onFocus?.(event);
             onFocus?.(event);

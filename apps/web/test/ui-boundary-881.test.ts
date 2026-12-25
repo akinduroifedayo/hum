@@ -50,6 +50,7 @@ const SHIPPED_PARTS = [
   "src/ui/input.tsx",
   "src/ui/item.tsx",
   "src/ui/kbd.tsx",
+  "src/ui/keep-typing.ts",
   "src/ui/label.tsx",
   "src/ui/menu-styles.ts",
   "src/ui/menu.tsx",

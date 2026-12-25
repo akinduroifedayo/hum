@@ -2675,11 +2675,6 @@ td.wo-muted {
   font-weight: 400;
 }
 
-.wo-time-extra-category select {
-  min-width: 0;
-  max-width: 100%;
-}
-
 .wo-time-categories svg {
   flex: none;
 }

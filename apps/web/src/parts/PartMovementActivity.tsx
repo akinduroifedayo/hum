@@ -305,6 +305,8 @@ export function PartMovementActivity({
                     {...control}
                     required
                     value={from}
+                    from={from}
+                    to={through}
                     onChange={(event) => {
                       resetRequest();
                       setFrom(event.target.value);
@@ -322,6 +324,8 @@ export function PartMovementActivity({
                     {...control}
                     required
                     value={through}
+                    from={from}
+                    to={through}
                     onChange={(event) => {
                       resetRequest();
                       setThrough(event.target.value);

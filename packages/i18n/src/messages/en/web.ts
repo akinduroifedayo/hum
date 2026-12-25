@@ -2473,8 +2473,6 @@ export const web = {
   "web.conflicts.ConflictInboxPage.ClashSheet": " with {noSignal}",
   "web.conflicts.ConflictInboxPage.ClashSheet.2":
     "{value} changed it {inSentence} at {at}{value2}. {value3} changed it in Hum at {at2}. {nothingChanges}",
-  "web.conflicts.ConflictInboxPage.ClashSheet.placeholder": "YYYY-MM-DD",
-  "web.conflicts.RefusalSheet.RefusalSheet.placeholder": "YYYY-MM-DD",
   "web.documents-copy.words.documents": "Documents",
   "web.documents-copy.words.documentsCount": "Documents · {n}",
   "web.documents-copy.words.findFile": "Find technical files",
