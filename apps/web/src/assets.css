@@ -1005,7 +1005,7 @@
     line-height: 16px;
     white-space: nowrap;
   }
-  @container (width < 890px) {
+  @container (width < 1000px) {
     /* The flag sits under the state, so the row grows. */
     .asset-register
       .loc-content-row:has(
@@ -1022,23 +1022,17 @@
       width: 130px;
     }
   }
-  @container (width >= 890px) {
+  /* Wide enough for the longest pair, `Out of service` and its flag. */
+  @container (width >= 1000px) {
     .asset-register
       .asset-table:has(.register-alert, .review-chip)
       .asset-col-state {
-      width: 210px;
+      width: 260px;
     }
     .asset-register .asset-col-state > :is(.register-alert, .review-chip) {
       display: inline-flex;
       margin-inline-start: var(--space-sm);
       vertical-align: middle;
-    }
-  }
-  @container (width >= 1100px) {
-    .asset-register
-      .asset-table:has(.register-alert, .review-chip)
-      .asset-col-state {
-      width: 232px;
     }
   }
   @container (width < 695px) {

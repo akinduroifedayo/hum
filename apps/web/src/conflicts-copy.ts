@@ -80,6 +80,8 @@ export const conflictsCopy = {
   keyUndo: t("web.conflicts-copy.conflictsCopy.keyUndo"),
   settled: (value: string, from: string) =>
     t("web.conflicts-copy.conflictsCopy.settled", { value, from }),
+  settledCorrected: (value: string) =>
+    t("web.conflicts-copy.conflictsCopy.settledCorrected", { value }),
   fromDevice: t("web.conflicts-copy.conflictsCopy.fromDevice"),
   fromHum: t("web.conflicts-copy.conflictsCopy.fromHum"),
   undo: t("web.conflicts-copy.conflictsCopy.undo"),

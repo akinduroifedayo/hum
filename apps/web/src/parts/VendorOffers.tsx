@@ -57,6 +57,9 @@ export function VendorOffers({
   const mayEdit = !state.refused && mayHere(session, "editVendors");
   const mayEditShared = !state.refused && mayHere(session, "editSharedVendors");
   const canWrite = online && !state.busy;
+  // A button that opens a dialog after a read stays focused through it, so the
+  // dialog can give focus back. The owner ignores a press while busy.
+  const reading = state.busy || undefined;
   const selected = state.offers?.find(({ id }) => id === state.selectedId);
 
   useEffect(() => {
@@ -83,7 +86,8 @@ export function VendorOffers({
           <button
             className="hum-btn hum-btn--secondary"
             type="button"
-            disabled={!canWrite}
+            disabled={!online}
+            aria-disabled={reading}
             onClick={() => void owner.chooseVendor()}
           >
             {words.choose}
@@ -241,7 +245,8 @@ export function VendorOffers({
               <button
                 type="button"
                 className="hum-btn hum-btn--secondary"
-                disabled={!canWrite}
+                disabled={!online}
+                aria-disabled={reading}
                 onClick={() => void owner.editVendor(selected.vendor_id)}
               >
                 {words.editVendor}

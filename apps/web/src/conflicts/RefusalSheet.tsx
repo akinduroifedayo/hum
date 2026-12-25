@@ -22,6 +22,7 @@ import {
 import { focusFirstWrong } from "../shell/field-check.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { useFieldCheck } from "../shell/useFieldCheck.ts";
+import { useInlineForm } from "../shell/useInlineForm.ts";
 import { useSender } from "../shell/useSender.ts";
 import {
   NeedsReviewPill,
@@ -65,6 +66,7 @@ export function RefusalSheet({
   const { table_name, record_id, site_id, change_id, op, fields, record } =
     refusal;
   const [edit, setEdit] = useState<Record<string, string> | null>(null);
+  const { form, opener } = useInlineForm(edit !== null);
   const { sending, sends } = useSender(busy);
   // A location goes only where its tree allows: never itself or inside it.
   const places =
@@ -212,7 +214,7 @@ export function RefusalSheet({
         </p>
       ) : null}
       {online && edit ? (
-        <form className="inbox-correct" onSubmit={resend}>
+        <form ref={form} className="inbox-correct" onSubmit={resend}>
           {editable.map((field) => {
             const kind = correctionFor(table_name, field);
             const text = edit[field] ?? "";
@@ -291,6 +293,7 @@ export function RefusalSheet({
             <div className="inbox-inline-action">
               <span>{copy.correctionHelp}</span>
               <button
+                ref={opener}
                 type="button"
                 className="hum-btn"
                 disabled={busy}

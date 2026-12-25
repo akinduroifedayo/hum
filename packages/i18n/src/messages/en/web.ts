@@ -2260,6 +2260,8 @@ export const web = {
   "web.conflicts-copy.conflictsCopy.keyUndo": "⌘Z undo the last choice",
   "web.conflicts-copy.conflictsCopy.settled":
     "Settled · kept {value} from {from}",
+  "web.conflicts-copy.conflictsCopy.settledCorrected":
+    "Settled · saved {value}",
   "web.conflicts-copy.conflictsCopy.fromDevice": "the device",
   "web.conflicts-copy.conflictsCopy.fromHum": "Hum",
   "web.conflicts-copy.conflictsCopy.undo": "Undo",

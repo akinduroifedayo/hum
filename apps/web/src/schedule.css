@@ -14,6 +14,7 @@
   font-variant-numeric: tabular-nums;
 }
 .settings-page .sch-section {
+  container: sch-section / inline-size;
   padding-block-end: 0;
 }
 .settings-page .sch-section > .sch-section-head {
@@ -163,7 +164,7 @@
 .sch-page:first-child svg {
   transform: rotate(180deg);
 }
-@container ai-content (max-width: 610px) {
+@container sch-section (max-width: 610px) {
   .sch-preview {
     display: none;
   }
@@ -174,16 +175,6 @@
   .sch-strip {
     grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: var(--space-unit);
-  }
-}
-@container ai-content (max-width: 480px) {
-  .sch-row,
-  .sch-calendar {
-    padding-inline: var(--space-sm);
-  }
-  .sch-row-head {
-    flex-direction: column;
-    align-items: stretch;
   }
 }
 .sch-form {
