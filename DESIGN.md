@@ -291,11 +291,11 @@ A row marked *inside the rail* sets that token for the rail and what it holds, a
 
 Widths are CSS pixels after zoom, so 200% zoom moves a laptop to a smaller layout.
 
-**List.** Group by finish time in the site's time zone: `Late`, `Today`, `This week`, `Next week`, `Later`. Leave out an empty group. Each work order appears once. A chosen sort, filter or search wins over the grouping. The row shows icon, title, ID, asset code, day and one state word; `Priority 1` appears when it applies. The other priorities stay in the filter, the sort and the record. The lead stays as a column, as a grouping and on the record; there is no filter for it.
+**List.** Group by finish time in the site's time zone: `Late`, `Today`, `This week`, `Next week`, `Later`. Leave out an empty group. Each work order appears once. A chosen sort, filter or search wins over the grouping. The row shows icon, title, ID, asset code, day and one state word; `Priority 1` appears when it applies. The other priorities stay in the filter, the sort and the record. The lead stays as a column, as a grouping and on the record; there is no filter for it. From M6 an approval can take the state word (*Work order approvals (#1460)*).
 
-**Record header.** Title, then one line with ID, status, priority and finish time. It sits on the ground with `14px 24px 12px` padding and a permanent hairline beneath, so scrolled content has an edge. Actions sit on the right. `Follow-up work order` is in the `More` menu. Below 768 the bar is one row, and the title wraps to two lines and scrolls away with the page.
+**Record header.** Title, then one line with ID, status, priority and finish time. From M6 an approval follows the status (*Work order approvals (#1460)*). It sits on the ground with `14px 24px 12px` padding and a permanent hairline beneath, so scrolled content has an edge. Actions sit on the right. `Follow-up work order` is in the `More` menu. Below 768 the bar is one row, and the title wraps to two lines and scrolls away with the page.
 
-**Order of the record.** Problem. The lead. Machine. Checklist. Parts. Close-out. Cost. On `Complete` and `Closed`, close-out and cost move to the top, because the work itself is done. On `Complete`, someone who may close the work order still has `Next step` (`Check the close-out, then close it.`) first, and close-out and cost follow it. For everyone else, and on `Closed`, close-out comes first. A cancelled work order starts with who cancelled it, when and why.
+**Order of the record.** Problem. The lead. Machine. Checklist. Parts. Close-out. Cost. On `Complete` and `Closed`, close-out and cost move to the top, because the work itself is done. On `Complete`, someone who may close the work order still has `Next step` (`Check the close-out, then close it.`) first, and close-out and cost follow it. For everyone else, and on `Closed`, close-out comes first. A cancelled work order starts with who cancelled it, when and why. From M6 *Similar past fixes (#1461)* comes straight after `Machine`, and a rejection that stops the start leads the record. A cancelled work order has no approval left, so it still starts with who cancelled it.
 
 - **Problem** is left out while it has nothing to show. The lead is then the first panel.
 - **The lead before work starts** is the readiness checks whenever any apply. The panel also holds the start action, for a person who has one, so there is no separate `Next step`. While any check is unmet they are listed. Once all are met the panel is one `Ready to start` row in the same place, still holding the start action, and `Show checks` opens the list. Where no checks apply, the lead is `Next step`.
@@ -303,7 +303,7 @@ Widths are CSS pixels after zoom, so 200% zoom moves a laptop to a smaller layou
 - **On hold**, whether or not work has started, the Hold panel leads. It sits above `Problem`, as today, and there is no `Next step`. Unmet checks come after `Problem`. While their panel is on the page, the Hold panel leaves out its own checks line and the line above it, so the count shows once.
 - **Your running timer** sits in the `Next step` row: the timer icon, the time since you started it, and an outlined `Stop timer`. The time uses the `Time` group's format (`42 min`, `1 h 20 min`) in fixed-width digits and updates each minute. Its spoken label is `Timer running, 42 min`. `Stop timer` opens today's stop-timer step and is unavailable whenever it is today. On a narrow page the time and button go under the sentence, and the bottom bar stays as today.
 - **Time** keeps its totals, its people and `Add time`. It doesn't repeat `Stop timer` while the `Next step` row has it. If your timer runs and no `Next step` row shows, `Stop timer` stays in `Time`.
-- **Readiness checks** each show their reason. Before work starts, while any is unmet, the heading is `Before this can start`. After work starts, and on hold, the heading is `1 check not met` or `2 checks not met`. The panel replaces the `Not ready` jump. An unmet permit or lockout still blocks starting; other unmet checks keep their warning.
+- **Readiness checks** each show their reason. Before work starts, while any is unmet, the heading is `Before this can start`. After work starts, and on hold, the heading is `1 check not met` or `2 checks not met`. The panel replaces the `Not ready` jump. An unmet permit or lockout still blocks starting; other unmet checks keep their warning. From M6 an approval that stops the start, waiting or rejected, blocks it too and is listed first (*Work order approvals (#1460)*).
 - **Machine** shows its picture or type icon, name, code and location. Add the last work order only where the person may see it. No empty placeholder.
 - **Checklist step:** number, type icon, instruction, `Required`, and the answer type on the right. A recorded result sits on one line under the instruction with who and when. Controls appear on the step being answered.
 - **Parts** is one table: part, bin, then `Required`, `Held`, `Picked` and `Short`. The actions column is left out when the person has no action. The storekeeper's pick list uses the same rows with its action at the end. A table laid out with CSS grid keeps its table roles.
@@ -364,14 +364,15 @@ Sizes are `pt` on iPhone and `dp` on Android, at the standard text size.
 
 1. `On hold` with the hold icon, in amber. The reason and since when are in the spoken label and the Hold panel.
 2. `In progress` in `--text-primary`, or `Complete` in `--signal-clear-text`.
-3. The first unmet check in amber, permit or lockout before the rest, with `+N` for others.
-4. Any other status in quiet text. A cancelled title is quiet text too.
+3. From M6, `Waiting for approval` with the stamp or `Rejected` with the circle and cross, in amber, while it stops the start (*Work order approvals (#1460)*).
+4. The first unmet check in amber, permit or lockout before the rest, with `+N` for others.
+5. Any other status in quiet text. A cancelled title is quiet text too.
 
-A third line appears only when there is something to say: the first unmet check of a held or running work order, `Asset stopped`, the day and shift warning, `Break-in`, `Unplanned`, and any sync state that is not `Synced`. `Needs review` and a failed change come first there and never get cut. `Break-in` and `Unplanned` are quiet text. The warnings on this line keep their colour, so a row that needs one may hold more than one coloured word. `Plan` adds its lines below, as today. The spoken label still reads everything.
+A third line appears only when there is something to say: the first unmet check of a held or running work order, `Asset stopped`, the day and shift warning, `Break-in`, `Unplanned`, and any sync state that is not `Synced`. From M6 it also says, in quiet text, `Approved` before the start, `Started before approval`, and `Waiting for approval` on emergency work. `Needs review` and a failed change come first there and never get cut. `Break-in` and `Unplanned` are quiet text. The warnings on this line keep their colour, so a row that needs one may hold more than one coloured word. `Plan` adds its lines below, as today. The spoken label still reads everything.
 
-**Record, top.** The ID is centred in the iPhone top bar and sits beside Back on Android. It is not repeated below. When it does not fit whole, because of the sync pill, large text or a long ID, it moves to the line above the title. The sync pill, Ask Hum, sections and `More` keep their places and rules. `Activity` stays in the bottom bar, so the comment button on the boards is left out. The status is an icon and a word under the title.
+**Record, top.** The ID is centred in the iPhone top bar and sits beside Back on Android. It is not repeated below. When it does not fit whole, because of the sync pill, large text or a long ID, it moves to the line above the title. The sync pill, Ask Hum, sections and `More` keep their places and rules. `Activity` stays in the bottom bar, so the comment button on the boards is left out. The status is an icon and a word under the title. From M6 an approval has its own line under it.
 
-**Record, order.** Title and status. Any refused change, `Needs review` or offline note. Machine. The lead. The facts: asset location, priority, finish time, lead and crew, and work type, as far as the record shows them today. Then everything else in today's order, including the problem and its photos. On `Complete` and `Closed`, close-out and cost move up to follow the machine. On `Complete`, `Next step` comes between the machine and the close-out where it shows. A cancelled work order starts with who cancelled it, when and why.
+**Record, order.** Title and status. Any refused change, `Needs review` or offline note. From M6 a rejected approval that stops the start. Machine. The lead. From M6 a rejection that came after the start. The facts: asset location, priority, finish time, lead and crew, and work type, as far as the record shows them today. From M6 `Labour hours`, `Estimated cost` and the row `Similar past fixes` follow them. Then everything else in today's order, including the problem and its photos. On `Complete` and `Closed`, close-out and cost move up to follow the machine. On `Complete`, `Next step` comes between the machine and the close-out where it shows. A cancelled work order starts with who cancelled it, when and why.
 
 - **The lead before work starts** is the readiness panel while any check is unmet. It replaces `Next step`. Once all are met, or none apply, `Next step` leads. As today, `Next step` does not show to someone who may not start the work.
 - **On hold.** While a work order is on hold, the Hold panel leads, whether or not work has started. Unmet checks follow it. While their panel is on the screen, the Hold panel leaves out its own checks line and the line above it, so the count shows once.
@@ -383,7 +384,7 @@ A third line appears only when there is something to say: the first unmet check 
 - **Readiness once the work is over**, on `Complete`, `Closed` and `Cancelled`, stays where it is today, met or not.
 - **Machine** shows the asset's photo, cropped square from the centre. A missing, broken or not yet downloaded photo shows the type icon. With neither, the machine is a plain row with its name. The panel uses `--signal-focus-bg`.
 
-**Bottom bar.** A solid `--bg-sheet` bar with a `1px` line above it, in place of the blur and fade. *Work order lead slot* still decides which buttons it holds. `Start work` is locked only by an unmet permit or lockout, with the reason shown. Any other unmet check keeps its warning and `Start anyway`. While `Start work` can be used it is the one filled button, and the check buttons are outlined. While it is locked, the permit or lockout check's button is filled if the person may mark it; if not, nothing is filled. In every other state the check buttons are outlined. Slide to complete stays in the Close-out sheet, with its button beneath.
+**Bottom bar.** A solid `--bg-sheet` bar with a `1px` line above it, in place of the blur and fade. *Work order lead slot* still decides which buttons it holds. `Start work` is locked only by an unmet permit or lockout, with the reason shown, and from M6 by an approval that is waiting or rejected. Any other unmet check keeps its warning and `Start anyway`. While `Start work` can be used it is the one filled button, and the check buttons are outlined. While it is locked, the permit or lockout check's button is filled if the person may mark it; if not, nothing is filled. In every other state the check buttons are outlined. Slide to complete stays in the Close-out sheet, with its button beneath.
 
 **Always kept.** Phones save work offline and send it later. Every action that works offline today still does; the web's *Offline* row above is not for phones. Sync problems and `needs review` stay reachable from every work order screen, including those with no tab bar. At the largest text sizes, titles wrap, rows grow and buttons stack.
 
@@ -612,6 +613,8 @@ What may be decided, by whom, with which words and keys is in *Conflict Inbox (#
 
 **A request.** The request’s words, photo, asset and who sent it come first. Hum’s suggestion and a likely duplicate follow, marked as Hum’s. The actions stay in view at the foot: `Approve into work order` is the filled one, `Merge…` and `Reject…` are outlined. The work order it would become is shown only where the page shows it today.
 
+**Approvals.** From M6 the Inbox also holds work orders that wait for a person’s yes. Their queue, item and decisions are in *Work order approvals (#1460)*, with rows of `60px` and no `Undo`.
+
 **The queue.** Rows are `56px`: kind icon, code and name, then the field and who. Group headings are `30px` with real counts. The number to review stays on the rail, in the footer and on the Inbox tab, and all three agree. In a count badge the figure reaches 4.5:1 on its fill in light and dark. Nothing about sync or review is moved into a menu.
 
 **After a choice.** The row says what was kept, with `Undo` for the time it has today, and focus moves to the next item. If the choice can’t be saved it stays open, with the message above the buttons and anything typed still there.
@@ -632,6 +635,221 @@ What may be decided, by whom, with which words and keys is in *Conflict Inbox (#
 | Long value or code | Wraps in full in both cards. The buttons stay level |
 
 **Phones.** The two cards stack, each with its own outlined button in it, `Keep device` and `Keep server`, at the size in *Conflict Inbox (#57)*. There is no choice to mark first and no single `Keep` at the foot. `Enter corrected value` follows as a row. A proposal shows the agent’s name, what it would change as a grouped card, then its reason and sources; its three buttons stack at full width, outlined. A request keeps its bottom bar with `Approve into work order` filled. The bar is solid with a `1px` line above it. With no signal, each decision that works offline today still does, and says it will send later. At the largest text the cards and buttons grow and the page scrolls; the bar never covers a value.
+
+### Work order approvals (#1460)
+
+What a site sees when some work needs a yes before it starts: the rules an Admin sets, the estimated cost they read, the approval on the work order, and the screen where a person decides. Rules: *Approval rules* 1 to 14, AI rule 13, and Labour and other cost rule 7. Terms: GLOSSARY *Approval rule*, *Approval*, *Approver*, *Backup approver*, *Started before approval*, *Estimated cost*, *Approver’s brief*.
+
+It is M6 work. Until it is built the app stays as it is. No new tokens. It uses the settings page, the work order page, the Inbox page and *Phones*. A purchase approval keeps its own screens and doesn’t change. Boards: Paper Cloud file `Hum · M6 Move-in and integrations`, page `#1460 Approvals and similar past fixes`, boards 1 to 7 and 9. Where a board and this text differ, the text wins. All names and numbers are invented.
+
+**Four states.** Each is an icon and words, never a pill, and never red: an approval waits on a person, it is not a fault. A work order no rule matches shows nothing at all, not even a dash, and neither does an imported one until an edit crosses a rule.
+
+| State | Icon | Tone |
+|---|---|---|
+| `Waiting for approval` | `approval`, the stamp | Amber while the work can’t start |
+| `Rejected` | Circle with a cross | Amber while the work can’t start, quiet once it has started or is over |
+| `Approved` | Circle with a check | Quiet |
+| `Started before approval` | `approval` | Quiet |
+
+Amber means someone has to act before the work can start, as it does for an unmet check. Emergency work that is still waiting can start, so its `Waiting for approval` is quiet. The stamp and the check are files we have; the check is free for this once *To plan* has its own icon (#1511). The circle with a cross is one new file in the same style, `brand/icons/work-order-status/rejected.svg`.
+
+**Not the same thing.** Approval is not a readiness check: nobody marks it met by hand, and `Not ready`, its tab and its counts stay the four checks. The hold reason `Waiting for approval` stays in the list. It means someone outside these rules has to agree, and Hum never puts work on hold for an approval. `Awaiting approval` on a count adjustment belongs to the storeroom.
+
+#### Setting up the rules
+
+**Where it is.** `Settings › Approval rules`, on the web, for Admins, in the group named after the site, after `Work rules`. Phones have no entry.
+
+**The page.** The title is `Approval rules`, over `Work that matches a rule can be planned, but it can’t start until one person approves it.` First comes one switch in a row of its own, `Ask for approval at Dallas Plant 02`. It is off until an Admin turns it on. On, its line reads `Applies to work orders created or edited after you switch a rule on.` Off, it reads `Off. Work starts without an approval here.` Under it is a panel, `Rules, read from the top`, with `The first one that matches decides who is asked.` and a filled `Add rule`. The page ends with one quiet line: `Emergency work can always start. Its approval is asked for afterwards.`
+
+**A rule’s row**, from left to right:
+
+1. Its place in the list, as a number.
+2. Its name, with `4 waiting` in amber beside it, or `Off` in quiet text. The number opens those approvals.
+3. What it matches, as one sentence: `Estimated cost over $2,500`, or `Improvement work on Line 1, with anything under it`. With no conditions it says `Every work order at this site`.
+4. Who decides, quiet: `Grace Mensah decides. Sam Kim is the backup.` For a role it is `Any Supervisor decides. Grace Mensah is the backup.`
+5. Move up, move down, more, and the switch. The rows are ordered with the two buttons, not by dragging. The first row’s up and the last row’s down are disabled. `More` holds `Edit` and `Remove`.
+
+**Overlap.** When two rules that are on can match the same work order, the lower one says so in amber with the alert icon: `Can match the same work order as rule 1. Rule 1 is higher, so it decides.` It is a warning, and both stay on.
+
+**Adding and editing** is a side sheet, `440px` wide, over the list. `Rule name` comes first. The rest is in two groups.
+
+- **`When a work order matches all of these`**, with `At Dallas Plant 02. Leave out what doesn’t matter.` The fields are `Work type`, `Estimated cost over` and `Asset or location`. An empty cost field shows `Any cost, or a limit such as $2,500`. An asset or location reads `Line 1, with anything under it`. Priority and who raised the work are not offered.
+- **`Who decides`**: `One person` or `Anyone with a role`, then the person or the role, then `Backup`, which is always a person (`Can decide whenever the approver hasn’t.`). A role says how many hold it: `2 people. The first to decide settles it.` People and roles that can’t approve, Requesters and Viewers, are not in the lists. Last is a switch, `Nobody approves their own request`, off by default, with `If the approver asked for the work, the backup decides.`
+
+An overlap shows here too, before saving, as a notice: `Can match the same work as Big jobs`, `Big jobs is higher in the list, so it decides. Move this rule up if it should decide instead.`, with `Move up`. The foot has `Cancel` and a filled `Save rule`. A new rule goes to the end of the list and starts switched on. Saving is never blocked by an overlap. It is blocked by a missing name (`Give the rule a name.`), a missing approver or backup (`Choose who decides.`, `Choose a backup.`), and a backup who is also the approver (`Choose someone other than the approver.`). Each message sits under its field.
+
+**Switching off and removing.** If approvals wait under the rule, a dialog comes first: `Switch off “Big jobs”?`, then `4 work orders are waiting for Grace Mensah under this rule. Their approvals end now, and the work can start once its other checks are met.` It lists the first three with code, title and estimated cost, then `1 more`, which opens the rest in place. Under them: `What was already approved or rejected keeps its record. Switching the rule on again asks only for work created or edited after that.` The buttons are `Keep it on`, then `Switch off and end 4 approvals`. Removing uses the same dialog with `Remove “Big jobs”?`, `Keep it` and `Remove and end 4 approvals`, and its last sentence stops after `keeps its record`. The site’s own switch does the same for every rule: `Switch off approvals at Dallas Plant 02?` With nothing waiting, a switch acts at once and `Remove` still asks. A work order that was already rejected stays `Rejected` and still can’t start. Because its rule is gone, `Submit again` is open without a change, and pressing it ends the approval if no other rule matches. Every change to a rule, its order and these switches is in the audit trail.
+
+| State | What shows |
+|---|---|
+| No rules yet | `No approval rules yet`, `A rule names the work that needs a yes, and the person who gives it. For example, any job with an estimated cost over a limit you set.`, and `Add the first rule`, the only filled button |
+| Site switch off | The rules stay in the list and can be edited. Their switches keep their place, and nothing is asked |
+| The approver has left, or changed to a role that can’t approve | In amber under the rule: `Grace Mensah can’t approve here any more. Sam Kim decides until you choose someone.` With no backup left either: `Nobody can decide this one. Choose an approver.` |
+| Nobody holds the role | The same line: `Nobody at this site is a Supervisor. Grace Mensah decides until someone is.` |
+| Loading | Still skeleton rows at the final height |
+| The list fails to load | `Couldn’t load the approval rules` with `Try again`, and no switches |
+| Save fails | The sheet stays open with everything typed, and the message sits above its buttons |
+| Someone else changed the rule | `Priya Natarajan changed this rule at 09:20.` with `Show their version`. Nothing is overwritten |
+| No connection | The rules can be read. `No connection. Changing approval rules needs a connection; the web keeps nothing on this computer.` |
+| Not an Admin | `Approval rules` is absent from Settings |
+
+#### Estimated cost
+
+One figure for the whole job, in the site’s currency. A person who may edit the estimate types it, and everyone who can open the work order sees it. It is one of the six facts in `Details` on the web, after `Labour hours`, and a fact row on phones. With none it says `None`, never `$0`, and a typed `0` is a real zero.
+
+**On the web** it is a field in the `Edit estimate` side sheet, under `Planned crew size`, `Estimated duration` and `Labour hours`, which keep their rules. It is marked `Optional`. Hum’s suggestion is a quiet block above it: `Reserved parts come to $3,940.00`, `Labour hours 10 h, not in this amount`, and an outlined `Use $3,940`, which fills the field and saves nothing. With no part reserved the block reads `No parts reserved yet` and has no button. If a reserved part has no price, it says so: `1 reserved part has no price, so it isn’t counted.` Hum never works a labour rate or a labour cost into it. Under the field: `One figure for the whole job. Everyone who can open the work order sees it.`
+
+**Before a save that asks someone,** the sheet says so above its foot, with the stamp: `Over $2,500, so saving asks Grace Mensah to approve it before work starts.` Any other edit that crosses a rule carries the same line above its save button, with its own reason (`Improvement work on Line 1, so saving asks…`). That covers a new work order, a change of work type, and a change of asset or location. If the work has started the line ends `The work carries on.` The line is information. It never blocks a save or asks for a second yes.
+
+**On phones** the fact row `Estimated cost` opens a sheet with one field, `Amount`, the same suggestion (`Reserved parts, $3,940`, `Use it`) and `Save`. For anyone who can’t edit the estimate the row has no chevron. With no signal it can still be typed. The sheet says `No signal since 07:50`, `What you save here goes when you’re back.`, the suggestion adds `As of 07:50, before the signal went.`, the approval line ends `once this phone syncs`, and the button is `Save on this phone`. The new figure shows at once with the usual waiting-to-send mark. The approval shows when the server has asked. If someone else changed the figure meanwhile, the usual *Conflict Inbox (#57)* card shows both.
+
+#### On the work order
+
+**Beside the status.** On the web the approval follows the status on the header’s one line: `WO-1067 · Planned · Waiting for approval · Corrective · Finish by Fri 8 Jan`. On phones it has a line of its own under the status. It also shows on `Complete` and `Closed`.
+
+**In lists** one state still shows per row. The order is `On hold`, `In progress` or `Complete`, then `Waiting for approval` or `Rejected`, then the first unmet check, then any other status. The two quiet ones, `Approved` and `Started before approval`, never push out anything a person has to act on. On the web each replaces one plain status word. `Approved` replaces `To plan`, `Planned` or `Scheduled`, and only when every check is met; with a check unmet the row names the check. Once the work starts it is gone. `Started before approval` replaces `In progress` until someone decides. After that the row says `In progress`. `On hold` and `Complete` are never replaced. On phones both are the third line, under the status, for as long as they would show on the web. Emergency work that is waiting shows its status as usual, with `Waiting for approval` in quiet text after it on the web and as the third line on phones. The row’s spoken label has both.
+
+**In the week** an approval that stops the start, waiting or rejected, is a mark of its own on the compact block: the stamp and `Approval`, in amber, before the checks. Emergency work that is waiting, and work that has started, has no approval mark there. The full tile and the quick view name the approval in full, above the checks, in amber or quiet as in the table above. The `not ready` counts don’t include it.
+
+**The Approval check.** While an approval stops the start it is the first row in `Before this can start`, above the permit. The heading counts it with the checks. Its line says who and since when: `Waiting for Grace Mensah since Tue 22 Dec. Sam Kim is the backup.` For a role: `Waiting for any Supervisor since…`. Its one action depends on the reader. The approver and the backup have a filled `Review`, which opens the item in the Inbox. An Admin who is neither has `Reassign`, outlined. Everyone else has none. When `Review` shows it is the one filled button, before a permit’s. Once approved, the row goes and the decision is in Activity.
+
+**A start that is stopped.** `Start work` stays in its place, locked, with the reason beside it on the web and above it on phones: `Can’t start yet. This is waiting for approval from Grace Mensah.` It is the same for every role. The way to `In progress` in `Change status` is disabled with the same words. So is `Resume work` when the work was put on hold before it ever started. Away from the work order, in an agent’s proposal or a refused change, the line names it: `This work order is waiting for approval from Grace Mensah.` Both an approval and a permit can stop a start. The line then gives the approval first and `1 more check stops it too`. Planning, kitting, scheduling, comments and photos all still work.
+
+**Rejected.** A panel leads the record, above `Problem`: `Rejected by Grace Mensah`, `Wed 23 Dec, 14:20`, and the reason in full, in quotation marks. For someone who may change the work order it ends with `Change the work order and submit it again, or cancel it. It can’t start until it is approved.`
+
+- `Submit again` is for Planners. While its rule is on, it stays locked with `Nothing has changed since it was rejected` until the title, description, work type, asset or location, parts or estimate has changed. Pressing it reads the rules again. If one matches, that approver is asked and the panel goes. If none does any more, the approval ends and the work can start.
+- `Cancel work order`, outlined, is there for whoever may cancel, and opens today’s step with its reason.
+- The Approval check reads `Rejected. Submit it again to ask for a new decision.`
+- On phones the panel is a card straight after the title and status, before the machine, with the reason and `A planner changes it and submits it again on the web.` The check reads `Rejected. A planner has to submit it again.`, and the bar `Can’t start. Grace Mensah rejected this.` A planner’s phone shows the same: changing and submitting again is web work in M6.
+
+**Emergency work** starts without waiting. That is urgency `Emergency`, or a Breakdown or Safety work order raised on the spot. Before the start, `Start work` is filled as usual, no Approval check is listed, and one quiet line says `Emergency work doesn’t wait. Grace Mensah is asked, and decides when they can.` After it, the approval reads `Started before approval`, and a row in the lead says `Emergency work doesn’t wait. Grace Mensah still decides, and either answer goes on the record. Work carries on.` An urgency an agent chose doesn’t count until a person confirms it, so that work order waits like any other. Emergency work rejected before it starts is an ordinary `Rejected`.
+
+**After a late decision** the header shows the decision, `Approved` or `Rejected`, in quiet text, and Activity keeps `Started before approval`. A late rejection stops nothing. Its panel says `Work had already started, so it carries on.` with the reason, no `Submit again`, and sits after the lead, not above it. It is the same on phones.
+
+**An edit after approval.** If the estimated cost rises past the limit, or the work type, asset or location changes to one a rule covers, the approval goes back to `Waiting for approval`. The check says why: `Asked again because the estimated cost went from $2,400 to $4,850.` Work that had started carries on, can be put on hold and resumed, and reads `Started before approval`. The same goes for work a technician started with no signal while it went back to waiting. Their work is never refused or sent to the Inbox for that. Any other edit leaves the approval as it is. A lower estimate on work that is still waiting doesn’t end the wait; the approver sees the new figure.
+
+**Cancelling the work order ends its approval**, waiting or rejected. Nobody is asked any more: it leaves the Inbox and its counts, and the header, the lists and the week say only `Cancelled`. The rejection panel and the Approval check go too. Activity keeps every earlier entry with its reason and adds `Approval ended`, `Wed 23 Dec, 14:40. The work order was cancelled.` An approval that was already given stays in Activity only. The approver gets no message of their own.
+
+**When a rule ends** its waiting approvals, they leave the header, the list and the Inbox. Activity says `Approval ended`, `Today, 08:30. Priya Natarajan switched off the rule “Big jobs”.`
+
+**Activity** has one entry for each of these: asked, approved, rejected, reassigned, submitted again, asked again, started before approval, ended, and every change of the estimated cost. A decision says who, when, the rule and the estimated cost at that moment: `Grace Mensah approved this`, `Wed 23 Dec, 14:20, rule “Big jobs”, at $4,850`. A person who approved work they asked for reads `…approved this, their own request`.
+
+**No signal, on phones.** The header, the check and the locked start show what the phone last knew, with when: `Can’t start yet. Waiting for approval from Grace Mensah, as of 07:50.` The notice says `You can still read this, comment and add photos. They go when you’re back.`
+
+#### Where a person decides
+
+**Who has it.** `Approvals` is in the Inbox for anyone who can be asked: a person named in a rule that is on, as approver, backup or holder of its role, a person an approval was reassigned to, and the site’s Admins. For everyone else it is absent, not disabled. It shows one site at a time, as the Inbox does. *Home* doesn’t change: its `Waiting for your approval` table is for purchases.
+
+**The queue, on the web.** `Approvals` is a row in the queue switch, between `Sent for review` and `Agent proposals`. The page title is `Approvals`, with `Work orders at Dallas Plant 02 that wait for your answer.` Rows are `60px`, oldest first: the machine’s tile, the title on one line, how long it has waited, `Asked by Priya Nair`, and the estimated cost on the right, or `No estimate`. *Asked by* is always the person who raised the work order. When it came from a request, that is the planner who accepted it, never the person who sent the request. Work that started reads `Emergency, already started`, or `Already started`. Work nobody typed in names its source: `Raised by the PM Monthly gearbox check`, or the automation rule. An Admin can switch `Waiting for: me` to `Waiting for: everyone`; the second line then says who it waits for.
+
+**The item** has the same order on the web and on phones:
+
+1. The title, the code, the machine and its place, `Open work order`, and `1 of 4` with previous and next.
+2. **`Brief`**, only with AI on: what the work is, why it is asked for, and what similar work took and cost. It has the AI chip of *#154*, links to its sources and when it was written. It gives no advice and no score, and it names a labour cost only to someone who may see one.
+3. **The facts.** On the web, one strip: `Estimated cost` in 600, `Reserved parts`, `Labour hours`, `Finish by`. On phones, rows that start with the estimated cost, then the machine, who asked, the rule, labour hours and finish time.
+4. **`Why it’s needed`**: the planner’s own words, then who, the work type and the priority.
+5. **`Similar past fixes`**, as in the next section, with what each took and cost.
+
+From 1280 a side column has `Why you’re asked` (the rule, what matched, who asked and when, approver, backup) and `Before it can start`, the readiness checks. An Admin who isn’t asked sees it as `About this approval`. Below 1280 it is a panel under `Why it’s needed`.
+
+**Deciding.** The foot is solid with a `1px` line and stays in view: `Nobody can start this until you or Sam Kim approve it.`, an outlined `Reject…` and a filled `Approve`. For work that started it says `Work has started and carries on. Your answer goes on the record.` `Approve` acts at once, without a second question, because opening the item was the first step. There is no `Undo`: the planners are told straight away. After a decision the row says `Approved` or `Rejected`, the count drops, and focus moves to the next item’s title.
+
+**Rejecting** asks for the reason in a `560px` dialog, `Reject this work order?`, with `It goes back to the planners with your reason. It can’t start until someone changes it and you or Sam Kim approve it.` The field is `Reason`, with `Everyone who can open the work order reads this`. The buttons are `Go back` and a filled `Reject`, in blue and not red: nothing is lost. An empty reason shows `Write a reason to reject.` under the field. For work that started, the text is `The work carries on. Your reason goes on its record, and the planners are told.` On phones it is a sheet with the same words.
+
+**Reassigning** is for Admins, on the web and on phones. For an Admin who isn’t asked, the foot reads `Grace Mensah or Sam Kim decides this one.` with `Reassign…`. One who is asked has it under `More`. The dialog, `Reassign this approval?`, says `Grace Mensah is no longer asked. The new approver is told now, and so are the planners. It goes on the work order’s record.` It has one select, `New approver`, with only the people who could be named in a rule, and `Sam Kim stays the backup. The rule “Big jobs” doesn’t change, so the next one still goes to Grace Mensah.` The buttons are `Keep Grace Mensah` and `Reassign`. When the rule names a role the words follow it: `Supervisors at Dallas Plant 02 are no longer asked.`, `…so the next one still goes to any Supervisor.` and `Keep Supervisors`. The select leaves out everyone who can already decide, the backup too, and says so under it: `Sam Kim can already decide, as the backup.` It also leaves out a person the rule bars from approving their own request. If the backup can’t approve any more, the sentence about them is left out.
+
+**Someone decided first.** If it happens while the item is open, the buttons go and a notice says who, when and why they could: `Sam Kim approved this at 09:14`, `Sam is the backup approver. What you typed wasn’t sent. You can copy it before you go on.` `Copy my reason` shows only when there is something to copy. The foot has `Next approval`. On phones the card is `Sam Kim decided first`, over `What you typed` and `Copy what I typed`. A decision is never sent twice and never replaces the first one.
+
+**No signal, on phones.** What the phone holds can be read. `Approve` and `Reject` leave the bar, and nothing is queued: `You can read this. Approving and rejecting need a connection, so nobody decides on old facts.` The bar says `Approve and Reject come back when you reconnect.` and has `Open work order`. The brief shows only if this phone fetched it, with `Written and fetched today, 07:42`. A signal that goes while a decision is being sent says `Not sent. Hum doesn’t know if this was recorded.` with `Check again`, and keeps the reason. The web shows its usual offline note and disables both buttons.
+
+| State | What shows |
+|---|---|
+| Nothing waiting | `Nothing is waiting for your approval`, as one calm line. The queue row stays, without a number |
+| Loading | The old item for up to `150ms`, then still skeleton bars. The buttons come with the facts, never before |
+| An item fails to load | The queue stays. The item says so with `Try again`, and has no buttons |
+| AI off for the site or for this feature | The same page without `Brief`. Nothing says something is missing |
+| The AI provider doesn’t answer | The same as off, for this visit. Deciding never waits for the brief |
+| No estimated cost | `None` in the facts and `No estimate` in the queue |
+| No similar work | The line in the next section |
+| You asked for it, and the rule allows it | One line above the buttons: `You asked for this yourself. The record will show it.` |
+| You asked for it, and the rule forbids it | No buttons, and it doesn’t count in your number. The line names who is left: `You asked for this, so Sam Kim decides.` For the backup it is `…so Grace Mensah decides.`, and under a role `…so another Supervisor or Sam Kim decides.` |
+| Nobody is left to decide, because the others have left or asked for it themselves | In amber: `Nobody can decide this one. An Admin has to reassign it.` An Admin has `Reassign…` under it, and it counts in every Admin’s number until one does |
+| The approval ended | Opened from an old notification, or while the item was open: `This approval has ended`, then why, who and when, and `Open work order`. Either `Priya Natarajan switched off the rule “Big jobs” today, 08:30.` or `Priya Nair cancelled the work order on Wed 23 Dec, 14:40.` A reason being typed can be copied |
+| Not allowed to decide | It reads in full on the work order, with who decides. Nothing in the Inbox |
+| Changed while you read it | The facts update, and one line above the buttons says which: `Priya Nair changed the estimated cost to $5,200 at 09:20.` An answer given on the older facts isn’t recorded: the item shows the line, keeps a typed reason, and the person answers again |
+| Long title or reason | Two lines in the item, one in the queue. A reason wraps in full, always |
+
+#### Who is told
+
+The rules in *Notifications (#409)* apply unchanged. The push title is the code and title, and the body says what happened. No cost and no reason goes in a push or an email.
+
+| Event | Who | How it reads |
+|---|---|---|
+| An approval is waiting | The approver, or everyone with the role, and the backup | Push: `Waiting for your approval. Asked by Priya Nair.` Work nobody typed in ends with its source instead, as in the queue: `Raised by the PM Monthly gearbox check.` In the inbox it is the count in `Approvals`, not a feed row |
+| Emergency work started first | The same people | Push: `Started before approval. It’s emergency work, so it didn’t wait for you.` |
+| Approved | Whoever raised the work order and the site’s Planners, but never the person who decided | Inbox: `Approved by Sam Kim. It can start once its other checks are met.` |
+| Rejected | The same | Push: `Rejected by Grace Mensah.` The inbox adds the start of the reason |
+| Reassigned | The same. The new approver gets the waiting one | Inbox: `The approval moved to Omar Haddad. Reassigned by Priya Natarajan.` |
+
+- `Approvals` is the first row in `Waiting for you`, with the stamp, `4 waiting · oldest 2 d` and its count. An approval joins and leaves it as requests do.
+- The phone’s Inbox badge adds approvals waiting for that person to its neutral total. On the web they count in the `Conflict Inbox` neutral badge, with agent proposals. Neither turns red for an approval: red stays for `Needs review`. The boards show a red badge, and that is wrong.
+- An Admin’s number counts only what waits for that Admin. Someone else’s approval is theirs to see, not to be counted, unless nobody is left to decide it.
+- The settings matrix has two events: `Approvals waiting for me`, which is there today, and `Approved, rejected or reassigned`. The first starts with push and inbox on. The second starts with inbox on and a push for a rejection only (Notifications rule 3). Its push switch turns that one push on or off, and says `Rejections only` beside it; an approval or a reassignment never pushes. Email is off for both.
+
+#### Widths, keyboard and large text
+
+| Width | What changes |
+|---|---|
+| 1280 and up | Rules: menu, then the section at most `720px`. Deciding: queue, item, side column |
+| 1024 to 1279 | The side column becomes a panel in the item. The queue or the item, with Back and `1 of 4` |
+| 768 to 1023 | The same. The facts strip wraps to two by two |
+| Below 768 | One column. Side sheets fill the screen, dialogs become the confirmation sheet, and move up and down go into `More`. The foot sits above the bottom navigation with its line of text on top |
+
+**Keyboard.** In the rules list, Tab goes from row to row through name, move up, move down, more and switch. After a move, focus stays on the button that was pressed, and a screen reader hears `Big jobs is now 2 of 3`. In the queue, Up and Down move between items and Enter goes into one. `Approve` and `Reject` have no single-key shortcut, so a stray key never decides anything. Escape closes a dialog and gives focus back to its button.
+
+**Screen readers** hear the approval after the status: `Planned. Waiting for approval from Grace Mensah.` A locked `Start work` stays reachable and reads its reason. At 200% text the header line wraps, the facts stack, and the foot’s buttons go under each other. On phones the bar grows and never covers the reason field.
+
+**Motion.** Nothing new. The Approval check leaves with the same `120ms` fade as the last met check.
+
+**References.** The rule as conditions, then who decides, comes from [Melio](https://mobbin.com/screens/40add1a4-c284-4930-8f9a-d8a706843b3a) and [Remote](https://mobbin.com/screens/91a78e12-4e06-49a0-ab96-e97b9018ea28). Reading a rule as a sentence comes from [Acctual](https://mobbin.com/screens/b93029f7-b707-4eeb-8162-e9593a972c54), editing it in a sheet over the ordered list from [Airwallex](https://mobbin.com/screens/4048e7c4-c32c-4d5b-97df-0eea64c9a305), and a switch on each rule from [Aboard](https://mobbin.com/screens/15206ae4-8fd2-4c40-9e4d-2f30798f0b18). The approver’s phone, with the amount first and the decision fixed at the foot, comes from [Airwallex on iPhone](https://mobbin.com/screens/94e0c040-22b2-4151-b2a9-029c5b2fcd54), and who it waits for from [Revolut Business](https://mobbin.com/screens/9a34e3c2-65fa-49e0-9a6f-5833c749d333). The queue beside the item comes from [Mercury](https://mobbin.com/screens/cbeea523-ac61-492f-b65f-2d715ab9be54) and [Airwallex on the web](https://mobbin.com/screens/89c96631-be20-4176-be78-d24175e013ed).
+
+**Left out:** deciding from *Home*, from a list or from the notification itself; approving several at once; more than one step; timed reminders or escalation; a filter by approval; a chart of approval times; a recommended answer from AI; and rule setup on phones.
+
+### Similar past fixes (#1461)
+
+Up to three earlier work orders most like the open one, with what fixed them. Rules: AI rule 14, and Labour and other cost rule 7. Terms: GLOSSARY *Similar past fixes*. It is M6 work, with no new tokens. Board 8 on the same page, and boards 6 and 7 for the approver.
+
+**Where it is.** On the web, a panel straight after `Machine`, titled `Similar past fixes` with its count. On phones, one row among the facts, `Similar past fixes 3`, which opens a screen of its own with close and `For WO-1067, conveyor C-14`. On the approver’s item it comes after `Why it’s needed`. It is on every work order, whatever its status.
+
+**Each fix** leads with the problem in 600, its code as a link, and the date it was completed (`12 Aug 2026`). Under it are quiet labels with their values: `Cause`, `Remedy`, `Parts` (`2 × Bearing 6208, 1 × Shaft seal`), `Time` (`3 h 20 min`) and `Where`: `This conveyor`, or `C-09, same type`. On phones the code, where and date share the second line, and the whole fix is one button to its record. Values wrap and are never cut. A label with nothing recorded is left out. A fix with no cause, remedy or parts says `Closed without notes`. Imported work orders look the same as the rest.
+
+**Order.** This asset first, then others of its type at this site. In each, the same work type first, then the newest. The list never says why a work order was picked beyond `Where`, and never shows a match score.
+
+**Cost** shows only on the approver’s item, after the time: `3 h 20 min, $412 in all` for someone who may see labour cost, and `3 h 20 min, $186 in parts` for anyone else.
+
+**The AI lines.** With AI on, one or two lines sit on top of the list, on the same surface, with the AI chip, `From` and the linked codes, and when they were written: `Written today, 07:58`. They sum up what the listed work orders say and nothing else. They name no cost to anyone, because a labour cost could be read out of it. They have no buttons, change nothing, and are written again only when the list changes.
+
+**AI off, or down,** is the same list without the lines. Nothing mentions AI, and nothing looks missing. While Hum writes, two still skeleton bars hold their place and the list under them is already there. If nothing has come after three seconds the bars go.
+
+**No signal, on phones.** The list is the earlier work on this asset that the phone already holds, under a notice: `No signal`, `Showing earlier work on this conveyor that this phone holds. Work on others like it needs a connection.` The AI lines show only if this phone fetched them, with `Written and fetched today, 07:58`. The row’s count is what the phone can show. If it holds none: `No earlier work on this conveyor is on this phone. Hum looks again when you’re back.` It never says that none exists.
+
+| State | What shows |
+|---|---|
+| None found | `No similar work finished yet`, `Nothing complete or closed on this pump, or on another of its type at this site.` On phones the row says `None yet` and still opens |
+| The work order is on a location, or its asset has no type | Only earlier work on the same place or asset. None found reads `Nothing complete or closed here yet.` |
+| One or two found | Just those, with their number. No empty places |
+| Loading | Still skeleton rows at the height of one fix. The rest of the record doesn’t wait |
+| It fails to load | `Couldn’t look for similar work` with `Try again`, in the panel only |
+| Work this person may not see | It isn’t in the list or the count, and nothing says so |
+| No connection, web | What was read stays, under the usual offline note |
+
+**Widths.** At 768 and up each label sits left of its value. Below 768 the date goes under the title. At 200% text, and at the largest phone sizes, each label goes above its value. The panel never scrolls inside itself.
+
+**Keyboard and screen readers.** Each fix is a list item with its problem as a heading and its code as the one link. The AI lines read `AI` first, then the text, then the sources.
+
+**References.** The short linked list, with a summary marked as AI in one line, comes from [Plain](https://mobbin.com/screens/399cc7cd-e9d4-44ee-af18-5cdaca859af5). Saying when the summary was written comes from [Gorgias](https://mobbin.com/screens/d57c5727-cccd-465e-942b-4be092926533).
+
+**Left out:** more than three, a `Show all` link, a copy-this-fix button, a refresh button, a match score, and hiding a fix from the list.
 
 ### Forms and fields
 
@@ -970,7 +1188,7 @@ These rules cover the week on web and on a phone, with its backlog, PMs, lock an
 
 - `--bg-sheet`, a `1px` `--border-hairline` outline, radius `6px`, padding `6px 8px`, `4px` between blocks.
 - The name comes first and has the full width, `12.5/16` 500. It wraps to two lines, or three when the day column is narrower than `120px`. Past that it is cut, and the quick view has it whole.
-- Under it, one line: hours in tabular figures, then at most one mark. The first that applies wins: break-in, not ready, a PM that is late where it sits, then PM. Break-in is its `14px` icon and word in redline. Not ready is the amber warning icon and one short word for the first missing check: `Permit`, `Parts`, `Machine` or `Tools`. Permit or lockout still comes before the rest, with `+N` for the others as today. The icon is always the warning, never the check's own, because it is what says not ready. A late PM is its icon and `Late here` in amber. PM is its icon and today's kind, in quiet text. If hours and mark don't fit on one line, the mark goes under the hours and can wrap. Neither is cut.
+- Under it, one line: hours in tabular figures, then at most one mark. The first that applies wins: break-in, from M6 an approval that stops the start, not ready, a PM that is late where it sits, then PM. The approval mark is the stamp and `Approval` in amber (*Work order approvals (#1460)*). Break-in is its `14px` icon and word in redline. Not ready is the amber warning icon and one short word for the first missing check: `Permit`, `Parts`, `Machine` or `Tools`. Permit or lockout still comes before the rest, with `+N` for the others as today. The icon is always the warning, never the check's own, because it is what says not ready. A late PM is its icon and `Late here` in amber. PM is its icon and today's kind, in quiet text. If hours and mark don't fit on one line, the mark goes under the hours and can wrap. Neither is cut.
 - Ready work has no mark, colour or fill. An outline never carries a state.
 
 **Full tile.** `Wide columns`, the day view and the quick view keep the full tile with everything it says today: kind or work type, hours, name, ID, break-in, the missing checks and the PM reading. The checks show as today: every one, or the first with `+N` for the others where the tile is narrower than `14rem`. It takes the block's surface and radius with `8px` padding. Its name is `14/20` 500 and wraps in full, also in narrow tiles, where it stops at three lines today. Its break-in marker is the same `14px` icon and word as the block's. It stays one button and drags where it does today. The phone's rows are under *Phones* below.
@@ -1265,6 +1483,127 @@ It opens to the right of its column, or to the left if there is no room, or else
 **Phones.** Import is web only. A phone says `Import is done on a computer`, shows how a running import is going, and lists past imports. Undo is on the web too.
 
 **Left out:** a source and Hum split view, a page per step, colour fills for changed cells, a confidence percentage, and column resizing.
+
+### Full export and restore (#1458)
+
+What an Admin sees when they take everything out of Hum in one file, and when they bring that file back on a new server. Rules: Import, export and restore rules 8 and 29 to 32, and the *Make and download a full export* line in *What each role may do*. Terms: GLOSSARY *Full export*, *Restore*. The word `Backup` is never used here: it belongs to the self-hoster's database backup.
+
+It is M6 work and web only. No new tokens. It uses the settings page, *Signed-out, report and contractor pages* and *Sign in & First Run (#49)*. Boards: Paper Cloud file `Hum · M6 Move-in and integrations`, page `#1458 Full export and restore`, boards 1 to 6. Where a board and this text differ, the text wins. All names and numbers are invented.
+
+**Where it is.** `Settings › Full export`, in the `Company` group after `Import`. It covers every site, so in this section Admin means a company-level Admin (`Admin · all sites`): a person sees only the sites they belong to (Foundation rule 7), and this file holds them all. A site’s own Admin doesn’t see it. On Hum Cloud only the owner does, and Admin here means the owner. A CSV of one page stays where it is, under *Background export*.
+
+**The page (board 1).** `Full export` / `All of Northfield Foods in one file that is yours to keep, across every site.` Then, `16px` apart:
+
+1. The **export panel**, in one of the states below.
+2. `What’s in it`: one row for each kind, with its count: `People, crews and roles`, `Assets and locations`, `Work orders and requests`, `PMs and routes`, `Parts, stock and purchasing`, `Photos, documents and recordings`, `Audit trail`. A last row has the lock icon: `Never in it: passwords, keys, secrets and who is signed in. Keep the file somewhere safe all the same. It holds people’s names and everything they wrote.`
+3. `Earlier exports`: when, who made it, its size, and `Deleted 1 Oct`. While a file is still kept, `Download` stands there instead. The panel is absent until there is one.
+4. A quiet line: `To bring an export back, set up Hum on a new server and choose Restore from an export.`
+
+**The export panel (board 2).** There is one for the company, not one per person, so every Admin sees the same state. Its title is a section title, `18/24` 600, with its icon before it. The title and icon are blue while it is built, green when ready and red when it failed.
+
+| State | Title | Text | Actions |
+|---|---|---|---|
+| Nothing under way | `Take everything as it is now` | `Hum builds the file in the background, and it holds Hum as it is at the moment you start. Everyone can keep working. The last one took 48 minutes.` The last sentence is absent the first time | `Make a full export`, filled |
+| Being built | `Building the export` | `It holds Hum as it was at 09:40. Everyone can keep working, and you can leave this page. Hum emails you when it’s ready.` Then the progress bar, `Photos, documents and recordings, 3,108 of 8,214`, and `Started 09:40 by Priya Natarajan` | None |
+| Ready | `Ready to download` | `Hum as it was on 24 Dec at 09:40. One ZIP file, 4.2 GB, made by Priya Natarajan.` Then, between two lines, the calendar icon and `Download it by 31 Dec, 10:28.` in 600, `After that Hum deletes the file.` | `Download 4.2 GB`, filled, and `Make a new one`, outlined |
+| Failed | `Couldn’t finish the export` | What happened, when, and what to do: `The server ran out of room at 10:12. The export needs about 4.2 GB free. Nothing in Hum changed, and the unfinished file was deleted.` For a cause Hum doesn't know: `Something went wrong on the server at 10:12. Nothing in Hum changed, and the unfinished file was deleted.` | `Try again`, filled |
+| Too late to download | `This download has expired` | `Hum deleted the file on 31 Dec at 10:28.` No icon colour. It stays until a new export starts | `Make a new one`, filled |
+
+- **Starting** needs no dialog, because it changes nothing in Hum. The button works for a moment, then the panel changes in place and focus goes to its title.
+- **One at a time.** While one is built there is no second button, for any Admin. If two press at once, both see the same one being built.
+- **An earlier file keeps its own day.** Making a new one doesn't remove a file that is still kept. It moves to `Earlier exports` with `Download` until its day ends.
+- **How it is told.** The Admin who started it gets the toast `The full export is ready`, with `Open`, wherever they are in Hum, and an email where mail is set up: through the mail service of the site they started it from, or of any other site that has one. The email's link opens this page after sign-in, never the file. With no mail, the sentence reads `Come back to this page when it’s ready.` A failure is told the same way.
+- **The bar** is `4px` in `--link-fg`, over the whole export. The words under it name the kind being written and its count, in place of a percentage. A screen reader hears a change of kind, not every number.
+- **The audit trail** gets a company-wide entry, `Full export made`, with the Admin and its size.
+
+**A new server: start fresh or restore (board 3).** On the web, first run opens with a choice, before its three steps. It has the signed-out frame and the `480px` sheet, and no step line.
+
+- `Set up Hum` / `This server is new. Start with an empty Hum, or bring one back from a full export.`
+- Two cards, one above the other and `8px` apart, as one radio group. Each has a radio, a name in 600 and a line of help, with radius `8px` and a `1px` `--border-control` outline; the chosen one has a `2px` `--link-fg` outline and the `--signal-focus-bg` fill. They are apart, not *Choices in a box*, because each is a whole way in and not a setting. `Start fresh`, already chosen, `Create your organisation, your admin login and your first site.`; `Restore from an export`, `Bring back a whole Hum as it was: records, photos, people and history.` Then `Continue`, filled.
+- `Start fresh` goes on to the three steps in *Sign in & First Run (#49)*. The first step keeps its title, and its line drops `This server is new.`, which the choice has said.
+- `Restore from an export` has three steps of its own, with the same step line and bars. `Back` is a text button under the filled one and keeps what was entered.
+
+**Step 1, `Choose the export`.** `The ZIP file that Hum made under Settings › Full export. Give this server the old server’s address before you start, so phones find it. Nothing is restored until you say so.` A drop area with a dashed `--border-control` outline: `Drop the ZIP file here` and `Choose file`, filled.
+
+- **Uploading.** The file's name, the bar, `Uploading, 1.6 of 4.2 GB` and `Stop`. The line above says `Keep this page open. If the connection drops, Hum carries on where it stopped.` While it is dropped, the words read `Waiting for the connection, 1.6 of 4.2 GB`. The file belongs to the browser that sent it. Any other browser starts at the choice, sees nothing of it, and can’t go on with it. A file left there is deleted after 24 hours.
+- **Checking.** The bar's words read `Checking 8,214 files`. Hum checks every checksum here, before anything is restored.
+- **Checked.** `Every file is here and none has changed since the export was made.` One outlined group: the green check and the file's name with `Change`, then `From` (organisation and sites), `Made` (when and by whom), `Holds` (records, files, size) and `Hum` (`Version 1.6. This server runs 1.6`). Then `Continue`.
+
+**Step 2, `Create your admin login`.** `Passwords are never in an export. Choose which Admin you are and set a new one.` `You are` is a select with the company-level Admins in the export who still have access, name and email, with nothing chosen if there is more than one. `New password` follows the invite rules and words. Then `Continue`.
+
+**Step 3, what a restore means (board 5).** The title is the point Hum goes back to, `Hum goes back to 24 Dec, 09:40`, with `That is when this export was made.` Then four points, each an `18px` quiet icon, a name in 600 and a sentence. Nothing is folded away, and there is no box to tick:
+
+| Point | Sentence |
+|---|---|
+| `Work done after that isn’t in it` | `Anything saved in the old Hum since 24 Dec, 09:40 won’t come back. Stop work there before you go on.` |
+| `Phones sign in again and download everything` | `Phones look for Hum at the old server’s address, so this server must have it and the old one must be off. Once a phone has everything, changes still waiting on it are sent and saved once. Where one differs from what came back, a person chooses. Changes the old Hum had already saved after 09:40 are not on phones to send again.` |
+| `Everyone sets a new password` | `Work, history and roles are as they were. Passwords and keys were never in the export.` |
+| `Some things come back switched off` | `Webhooks, automation rules, agents and integrations, and invitations. You switch them on afterwards. A restore tells nobody and sends nothing.` |
+
+Then `Restore Northfield Foods`, filled and blue, not red: the server is new, so nothing is lost here.
+
+**When Hum refuses (board 4).** The step line goes, and the sheet has the red alert icon, a title, the reason and one filled button. Hum refuses the whole export and restores none of it.
+
+| Why | Title | Text | Button |
+|---|---|---|---|
+| A checksum doesn't match | `This export can’t be restored` | `One file isn’t the same as when the export was made. It was damaged or changed since.` The file's path in JetBrains Mono with `Changed` in red. `Nothing was restored. Download the export again, or make a new one in the old Hum.` | `Choose another file` |
+| A file is missing | `This export can’t be restored` | `Three files that belong in it are missing.` Each path with `Missing`, then the same last sentence | `Choose another file` |
+| From a newer Hum | `This export is from a newer Hum` | `It was made with Hum 1.8, and this server runs Hum 1.6. Update this server to 1.8 or later, then choose the file again.` | `Choose another file` |
+| Not a full export | `This isn’t a full export from Hum` | `plant-backup.zip isn’t a file that Hum made. Choose the ZIP as it was downloaded, not one packed again.` | `Choose another file` |
+| The server isn't new | `This server is already set up` | `Someone set it up while this page was open. An export only goes into a new server, so nothing here can be overwritten.` | `Go to sign in` |
+
+- Changed and missing files show in one list, up to five. `Show 12 more` opens the rest in place, and the list scrolls inside the sheet past ten.
+- An export from an older Hum is accepted. `Hum` in the checked group then reads `Version 1.4. This server runs 1.6 and brings it up to date`.
+- A server that already has an organisation never offers the choice. The last row is only for two people setting up at once, and Hum checks it again when `Restore` is pressed.
+- Too little room is found before the upload starts, from the file's size. Under the drop area: `This file needs about 9 GB free, and the server has 6 GB. Make room, then choose it again.`
+
+**Restoring (board 5).** `Restoring Northfield Foods` / `You can close this page and open this address again to see how far it is.` The bar, `About 25 minutes left` once Hum can tell, then the kinds in the order they come back: a green check and the count when in, the blue sync icon and `7,204 of 10,946` for the one under way, `Next` in quiet text for the rest. It can't be stopped from here. In a browser that didn't start it, the title is `Restoring an export` and only the bar and the time show, so the company isn't named to a stranger. Phones and other sign-ins wait until it is done.
+
+**If it stops.** `The restore stopped`, with the reason: `The server ran out of room. Hum took everything out again, so this server is new, as before. It needs about 9 GB free.` `Try again`, filled, goes back to step 3 if the server still has the file, and to step 1 if not. A restart of the server counts as stopping.
+
+**After the restore (board 6).** The browser that started it is signed in as the Admin chosen in step 2, and lands on `Settings › Full export`, which is now the list of what is left:
+
+- `Northfield Foods is back` / `Hum is as it was on 24 Dec at 09:40. Nobody else has been told.` A panel with the green check: `512,138 records and 8,214 files came back, all checked`, and when it finished.
+- **`Came back switched off`**, one row for each kind with its count, a line and `Open`. A kind with none is absent.
+
+| Row | Line | `Open` goes to | There each one reads |
+|---|---|---|---|
+| `Webhooks, 2` | `Each gets a new signing secret. Put it in the system that listens.` | The webhook list | Set by #1459 |
+| `Automation rules, 4` | `Look through each one, then switch it on.` | The rule list | Set by #412 |
+| `Agents and integrations, 5` | `Each needs a new key. The old ones don’t work.` | The list, filtered to these | `Off since the restore on 24 Dec`, with `Switch on and issue new key` in place of `Issue new key`. The key is shown once, as always |
+| `Invitations, 3` | `Make a new link for each one. The old links don’t work.` | People, filtered to these | `Invited`, then `Link off since the restore on 24 Dec`, with `Make new link` |
+
+- **`Set up again`**, for what an export never holds: `Mail` (`Type the mail server’s password again. Hum can’t email anyone until then.`; `Mail, 2 sites` when more than one site had it), `Passwords for everyone else, 46` (`With mail set up, each person uses Forgot password. Without it, copy a reset link for each.`) and `AI` (`Enter the provider’s key again. Everything else in Hum works without it.`). A row that didn't apply before the export is absent. `Open` goes to `Mail service`, to People filtered to `No password since the restore`, and to `AI provider setup`. The mail row's count goes down as each site's mail is saved, the passwords row's as each person sets one, and the AI row goes when the key passes its check. Mail or AI that never had a password or key comes back as it was, switched on, and has no row. A person without a password yet reads `No password since the restore` in People.
+- **Mail comes back off**, with every field filled except the password. Its status line reads `Off since the restore on 24 Dec · Type the password, then save. Invites and password resets use copied links until then.` People, invitations and `Forgot password?` behave as they do with mail off until it is saved. This is one more state of *Mail service (#413)*: off, with its settings kept. Its `Save mail service` can be pressed once the password is typed.
+- Nothing is switched on from this page, and there is no `Switch all on`: each one is looked at where it lives. A row's count goes down as they are settled, and the row goes at zero.
+- `7 to finish` stands beside `Full export` in the settings menu, counting rows, for every company-level Admin. Under the panels: `Each line goes when it’s settled. What you leave off stays off.` and `Close this list`, outlined, which needs no dialog. After it, or after the last row, the page is *The page* above again.
+- The audit trail is as it was, with one entry added: `Restored from an export`, with the Admin and the point it went back to.
+
+**Focus and motion.** Focus goes to the title when a step, a refusal or the finished page opens, and to the export panel's title after `Make a full export`, `Try again` or `Make a new one`. A change that arrives by itself is announced politely and moves no focus. Steps cross-fade as in *Sign in & First Run (#49)*. The bars grow without a pulse. Rows leave the finished list at once.
+
+| Width | What changes |
+|---|---|
+| 1024 and up | The settings menu, then the page, at most `720px` |
+| Below 1024 | The page alone, with the way back to Settings, as every settings page |
+| Below 768 | The two buttons stack. In `Earlier exports` the person and size go under the date. The restore sheet fills the width less `16px` on each side, with `44px` buttons. File paths wrap |
+
+| State | What shows |
+|---|---|
+| Loading | The page's title, then still shapes at the panels' sizes |
+| No connection | The last state stays, under the offline note. `Make a full export`, `Download`, `Restore` and `Continue` can't be pressed. The restore itself runs on the server and goes on |
+| Signed out while the page is open | *Session ended*. The export goes on |
+| Not a company-level Admin, or on Hum Cloud not the owner | `Full export` is absent from Settings. Its address says the page isn't there |
+| Workspace is read-only (Hum Cloud) | The page works in full: the owner can still take everything out |
+| Long names and 200% text | Titles, names and buttons wrap. The bar's two lines of words stack |
+
+**Phones.** Neither is on the phone apps.
+
+- In first run on a phone, step 1's footer gains a line: `Bringing back an export? Open this server’s address in a browser on a computer.`
+- After a restore each phone shows *Session ended* with this line in place of the 30 days: `Hum was restored from an export. Sign in to Northfield Foods again to carry on.` The amber note about changes waiting stays. Someone with no password yet uses `Forgot password?`.
+- After signing in, the phone downloads everything, as on a first sign-in, and only then sends the changes that were waiting. A change that differs from what came back goes to the conflict inbox, as any other.
+- If the new server doesn’t answer at the old address, a phone reads as it does with no connection: it stays signed in, its records can be read and its changes wait on it. Nothing is lost and nothing is sent until the address answers. If the old server is still on at that address, phones go on sending to it, and that work isn’t in the restore; that is why step 3 says to turn it off.
+
+**Left out:** a schedule for exports, choosing sites or kinds, a password on the file, a link that opens without signing in, restoring into a Hum in use, stopping a restore, and any message to people that Hum is back.
 
 ### Your first week (#1461)
 
@@ -1617,6 +1956,7 @@ On phones: a plain inset group directly under the nameplate and any exception no
 | State (first match wins) | `Next step` reads | Pinned bar |
 |---|---|---|
 | On hold | No `Next step` group: the *Hold panel* is the lead | `Resume work` (primary) with the Hold panel's consequence line under it, for a person who may resume, as built; no `Change status` beside it |
+| From M6: not started, approval waiting or rejected, and not emergency work that is still waiting | The reason from *Work order approvals (#1460)* | `Start work` disabled with the reason above it; `Change status` (secondary) |
 | Not started, a Permit or lockout check unmet | The block reason from *Readiness (#159)* | `Start work` disabled with the reason under it; `Change status` (secondary) |
 | Not started, another check unmet | `Not ready: <first unmet check>. You can still start.` (two or more: `Not ready: 2 checks. You can still start.`) | `Start work` (primary; the start warning in *Readiness (#159)* still asks); `Change status` (secondary) |
 | Not started, ready | `Ready to start.` | `Start work` (primary); `Change status` (secondary) |
@@ -3011,7 +3351,7 @@ Why: Ife sent the first #158 boards back on 2026-12-06 ("some of these are still
     - **`to-plan` (#1511)** is a ring in six dashes: accepted, with nothing planned yet. Path on the `24` grid: `M20.3 13.85A8.5 8.5 0 0 1 17.75 18.26M14.54 20.11A8.5 8.5 0 0 1 9.46 20.11M6.25 18.26A8.5 8.5 0 0 1 3.7 13.85M3.7 10.15A8.5 8.5 0 0 1 6.25 5.74M9.46 3.89A8.5 8.5 0 0 1 14.54 3.89M17.75 5.74A8.5 8.5 0 0 1 20.3 10.15`. Draw it as this path, never as a dashed stroke, so web and phones match. It never turns or moves, so it can't be read as loading. It is not a calendar, which keeps it apart from `Planned` and `Scheduled`.
     - **`approved` is not a work order status icon (#1511).** It marks a request's `Approved` state, and it is the icon for the `Approved` approval state beside a work order's status (Approval rule 4).
     - **Until the M6 build.** The app keeps saying `Approved`, with the `approved` icon, for this status until #1453 (server and web) and #1514 (phones) rename it. Layout B work doesn't rename it.
-  - **Hold reasons** (`brand/icons/hold-reasons/` unless noted): `Waiting for parts` → `part` (`brand/icons/part.svg`), `Waiting for machine access` → `machine-access`, `Waiting for vendor` → `vendor`, `Waiting for approval` → `approval`, `Waiting for information` → `information`. Each reason in the site list stores an `icon_key`; an admin adding a reason picks from the set, `hold` first. A renamed reason keeps its icon; a reason locked by a policy keeps its icon. **Icon picker (web settings, #480):** a radio group of `44px` squares, `8px` gap, `8px` radius, `20px` glyphs, under the label `Icon`, between the name field and `Add reason` (tab order: name, icon, add). Unselected: `1px` `--border-control` border (not the hairline: a control boundary needs `3:1`), glyph `--text-secondary`, no fill. Selected: `--bg-tray` fill, glyph `--text-primary`, and a `2px` `--text-primary` border drawn inset (box-shadow), so the square never changes size. Hover: glyph `--text-primary`. Keyboard: arrow keys move the selection, and focus uses the standard `--focus-ring` with its `--focus-ring-gap`, the same as every other control. While saving, the whole group is disabled at `50%` opacity. The selected icon's name shows as a muted line under the group (`13px`, `--text-secondary`, e.g. `Vendor`; `aria-hidden`, since each radio already carries its name), and each square has the same name as its tooltip, so the meaning never depends on the glyph alone.
+  - **Hold reasons** (`brand/icons/hold-reasons/` unless noted): `Waiting for parts` → `part` (`brand/icons/part.svg`), `Waiting for machine access` → `machine-access`, `Waiting for vendor` → `vendor`, `Waiting for approval` → `approval` (someone outside Hum’s approval rules has to agree; not the approval beside a status, *Work order approvals (#1460)*), `Waiting for information` → `information`. Each reason in the site list stores an `icon_key`; an admin adding a reason picks from the set, `hold` first. A renamed reason keeps its icon; a reason locked by a policy keeps its icon. **Icon picker (web settings, #480):** a radio group of `44px` squares, `8px` gap, `8px` radius, `20px` glyphs, under the label `Icon`, between the name field and `Add reason` (tab order: name, icon, add). Unselected: `1px` `--border-control` border (not the hairline: a control boundary needs `3:1`), glyph `--text-secondary`, no fill. Selected: `--bg-tray` fill, glyph `--text-primary`, and a `2px` `--text-primary` border drawn inset (box-shadow), so the square never changes size. Hover: glyph `--text-primary`. Keyboard: arrow keys move the selection, and focus uses the standard `--focus-ring` with its `--focus-ring-gap`, the same as every other control. While saving, the whole group is disabled at `50%` opacity. The selected icon's name shows as a muted line under the group (`13px`, `--text-secondary`, e.g. `Vendor`; `aria-hidden`, since each radio already carries its name), and each square has the same name as its tooltip, so the meaning never depends on the glyph alone.
   - **Time:** `timer` (`brand/icons/timer.svg`) marks a running timer and each person's time.
   - **Week:** `break-in` (`brand/icons/break-in.svg`, an arrow into the week) marks Break-in work in a Locked week, in redline in the week's own band and tiles, and in quiet text elsewhere (#175). The week lock uses `lock`, and Schedule changes uses `history`.
   - The reason icon is `--signal-amber` only inside the hold panel and the `On hold` row; everywhere else icons are `currentColor` ink or `--text-secondary`.
@@ -3208,7 +3548,7 @@ One organisation, many sites (Sites rules 10–12). Each site has its own time z
 
 ### Sign in & First Run (#49)
 
-*Signed-out, report and contractor pages*, under *Hum's look*, sets how these screens look and wins where it differs. This section sets what it does.
+*Signed-out, report and contractor pages*, under *Hum's look*, sets how these screens look and wins where it differs. This section sets what it does. From M6, first run on the web opens with a choice, `Start fresh` or `Restore from an export` (*Full export and restore (#1458)*). Until that is built, first run is as below.
 
 Email and password only, before SSO (Foundation rule 1): the admin adds a person and can copy an invite link; a forgotten password is reset by a link the admin can copy. When the selected site has a mail service set up, Hum also queues an email with that link (*People & roles › Account emails, mail-on variant*). One login covers every site the person belongs to (Sites rule 10; Foundation rule 7). Out of scope: SSO, guest logins, requesters.
 
@@ -3352,7 +3692,7 @@ PM rule 10, WO rule 18, slice #517 (its acceptance checks, screens included, are
   1. Title row (lane icon `40`, name `20/600`, `Counter · cycles · <asset>`), then three inline pairs, no hero numbers: `Last confirmed`, `Forecast` (projected dates by PM, sub `Average use per day, last 30 days`, or `No forecast` / `A forecast needs two confirmed readings in the last 30 days.`, or `No forecast` / `A forecast needs readings at least a day apart in the last 30 days.` when the confirmed readings span less than 1 day), `Flag at` (configured multiple, e.g. `3 ×` / `the 30-day average, set by an Admin`).
   2. **Amber note** when a reading waits: `1 reading to check` / `140 cycles on 8 Dec 09:41 is lower than the last confirmed reading (8,412). It's saved. Hum leaves it out of the forecast and due points until someone confirms it or records a rollover or replacement.` + secondary `Confirm reading` + secondary `Record rollover or replacement` (Team lead, Planner, Supervisor). Other roles read `A Team lead, Planner or Supervisor can confirm it.`
   3. **`Use per day · Last 30 days`:** bars show daily use calculated between confirmed readings (square columns in `--data-series-1`), placed on the later reading's date. Leave gaps on days without a usable reading interval. An interval between confirmed readings less than 1 day apart is not usable: it draws no bar and shows no rate, in a tooltip or anywhere else. Add the average as a `1px` solid `--border-control` line labelled `avg 41 a day` only when there is a forecast rate; with `No forecast` (including confirmed readings less than a day apart) there is no average line. When a flagged reading has a calculable rate, show it as a column with a `1.5px` solid outline in `--data-limit`, no fill and no hatching, with the caption `The flagged reading. Not counted until someone checks it.` No chart before two confirmed readings in the period, or while the confirmed readings in the window span less than 1 day; the `Forecast` pair already says why. For a meter PM, the reading ruler shows the due point and a lead tick at the due point minus the configured lead share of the interval. The default share is 10%, so a 500-hour cycle due at 500 has its lead tick at 450 confirmed hours. A confirmed reading reaching the tick raises work according to PM rules 4 and 5, regardless of forecast. Advance the next due point under PM rule 3's Never behind rule.
-  4. **`Readings N`** with a segmented filter `All | To check N | Void N`. Table `When | Reading | Use | By · source | (status) | ⋯`: `Reading` and `Use` right-aligned (header too) so tabular digits line up by place; use since previous in mono (`+38`); source as a `12px` icon + word under the name (`Typed`, `Scanned`, `Route checkpoint`, `Sensor` later); status column holds the flag reason, `Flagged, confirmed by <name> <date>` muted, muted `ban` icon and `Void · <name>: <reason>` with the reading struck through (when and the role are in Activity), or a rollover/replacement row. The row's `⋯` (Team lead, Planner, Supervisor; a voided row has none) is a `28px` hit area around the `16px` icon (WCAG 2.2 target size) and holds `Show in Activity` and `Void reading…`.
+  4. **`Readings N`** with a segmented filter `All | To check N | Void N`. Table `When | Reading | Use | By · source | (status) | ⋯`: `Reading` and `Use` right-aligned (header too) so tabular digits line up by place; use since previous in mono (`+38`); source as a `12px` icon + word under the name (`Typed`, `Scanned`, `Route checkpoint`, `Sensor` later; from M6 `API`, after the program’s badge and name, *Integrations and four more writes for outside programs (#1462)*); status column holds the flag reason, `Flagged, confirmed by <name> <date>` muted, muted `ban` icon and `Void · <name>: <reason>` with the reading struck through (when and the role are in Activity), or a rollover/replacement row. The row's `⋯` (Team lead, Planner, Supervisor; a voided row has none) is a `28px` hit area around the `16px` icon (WCAG 2.2 target size) and holds `Show in Activity` and `Void reading…`.
   - **Void reading (`520px`, `530-03`):** title `Void this reading?`, sub `<meter> · <asset>`; a readout of the reading (`6 Dec 17:30 · Sam Ortiz · Typed`) beside `Last confirmed before it`; body `It stays in the history, struck through, with who voided it, when and why. It's never deleted. It counts for nothing: new readings compare with the last confirmed reading that isn't void, and the forecast and due points are worked out again.`; required `Reason` (`Required. Everyone who opens the meter sees it.`); footer `Goes in Activity and the audit trail.`, `Cancel` + ink `Void reading` (not destructive red: nothing is lost). A void is never deleted or undone. A work order already raised from the reading stays, and a finished cycle isn't scored again. The correct value is recorded as a new reading.
   - Rail: `Kind`, `Unit`, `Asset` (+ mono code chip), `Flag at` (`3 × the 30-day average · Admin`), `Added`, `Counts: Confirmed readings only`. `Activity · N` gains the `Readings` kind.
 - **Record readings (web `560px` dialog, `530-03`):** title `Record readings`, sub `<asset> · <code>`. One block per meter, hairline-divided: lane icon + name, trailing `Last confirmed 14,280 hr · 7 Dec 08:55`; a mono `hum-input` (`200px`) with the unit as a muted suffix and placeholder `Leave blank to skip`; a live `+18 hr since 7 Dec` beside it. Footer `Taken now, 8 Dec 09:41. Readings are added, never edited.` + `Cancel` + primary `Save N readings` (counts filled fields). A blank field is skipped, never an error. Bad input (letters, two decimal points) uses `hum-field-error` under the field on blur: `Use numbers only, like 14,298.` A failed save keeps the dialog and everything typed, with a red note at the top: `Couldn't save. Nothing was saved, and what you typed is still here. Try Save again.` (`530-03`).
@@ -4349,12 +4689,14 @@ Every change to a work order, asset, part, PM, role or setting records who, when
   - Time zone note. Buttons: `Cancel` and primary `Export 1,284 entries` (the count is always on the button).
   - iOS/Android: `Export` sits in the top app bar.
   - At or under the background-export threshold this dialog is unchanged and the file downloads at once. Over it, see **Background export**.
-- **Sources (Foundation rule 13, `56-22`, `56-24`):** every entry records one source: `Person`, `Import`, `Sensor feed`, `Agent` or `Hum`. In the foundation people make every change, so entries are `Person`, with one exception: `Hum` records the sign-in lock (`Sign-in locked after 10 wrong tries`, see **What an entry shows**). The field, the filter and the labels below are built now so later sources land without a redraw.
+- **Sources (Foundation rule 13, `56-22`, `56-24`):** every entry records one source: `Person`, `Import`, `Sensor feed`, `Agent` or `Hum`. In the foundation people make every change, so entries are `Person`, with one exception: `Hum` records the sign-in lock (`Sign-in locked after 10 wrong tries`, see **What an entry shows**). The field, the filter and the labels below are built now so later sources land without a redraw. From M6 `Integration` and `Automation rule` are sources too, after `Agent` (*Integrations and four more writes for outside programs (#1462)*).
   - **Person:** unchanged. `<Name> · <Role>` in the `Who` cell, avatar and role in the entry panel.
   - **Automatic sources are never shown as people.** No avatar circle, no initials, no person silhouette, no made-up name. They use a line glyph drawn to the SIG-02 drafting spec (`24×24` viewBox, `2px` safe margin, round caps and joins, `1.55px` stroke at `14–16px`, `1.4px` at `20px` and up, monochrome ink):
     - `Import`: a tray with a down arrow.
     - `Sensor feed`: a dot with two pairs of arcs.
     - `Agent`: a chamfered square with two linked nodes. Never sparkles.
+    - `Integration` (from M6): a plug. In the `Who` cell its badge is its mark, as for an agent.
+    - `Automation rule` (from M6): a dot whose line forks to two dots.
     - `Hum`: the monochrome Hum mark (*Hum mark: files and sizes*). Hum acts only as the system (the sign-in lock), never as a person.
   - **Table `Who` cell (web):** 14px glyph in `#4C5059` (`#D2D4DA` dark) + label at 13/400 `#14161C` + ` · <name>` muted `#636A75` (`Import · assets-dallas-02.csv`, `Sensor feed · Line 3 PLC`). With no name, the label stands alone. An agent uses the existing `Agent` audit badge (AI rule 7) + the agent's name, with no glyph: the badge is its mark.
   - **Source tile (entry panel, Run panel, phone rows):** a square, never a circle. `28px`, `6px` radius on web; `36px`, `8px` radius on phones. Tray fill `#ECEEF2` with an inset 1px hairline `rgba(20,22,28,0.08)` and the glyph in `#14161C`; dark `#1B1E24`, `rgba(255,255,255,0.08)`, `#F3F4F8`.
@@ -4365,7 +4707,7 @@ Every change to a work order, asset, part, PM, role or setting records who, when
   - A `Source: All` chip right after `Change`, same chip as the others.
   - Web menu: 248px popover in the shared menu shell (*Menus and action pop-ups (web) (#870)*, which replaces the older `6px` padding, `8px` radius and inset strong border here). Rows are 32px: checkbox, 14px glyph, label, and a mono count on the right that respects the other filters. `All sources` sits on top, then a hairline, then `Person`, `Import`, `Sensor feed`, `Agent`, `Hum` (Hum after Agent).
   - Several sources can be picked. The chip reads `Source: Import`, `Source: Import, Sensor feed`, or `Source: 3 sources`. An active chip uses the selection ring + `×`, like the others.
-  - All five options are always listed, including those with a `0` count. Picking an empty one shows the filtered empty state with a source sentence, for example `No sensor feed has sent readings to Dallas Plant 02 in the last 30 days.`
+  - Every option is always listed, including those with a `0` count. Picking an empty one shows the filtered empty state with a source sentence, for example `No sensor feed has sent readings to Dallas Plant 02 in the last 30 days.`
   - Phones: the `Source` chip opens the platform bottom sheet with the same rows (44pt/48dp tall). An active Source chip moves to the front of the chip row and shows its glyph, label and `×` (`56-24`).
 - **Run groups (Foundation rule 13, `56-22`, `56-24`):** entries that one automatic source made in one run are grouped into one line. A run of one entry is shown as a normal entry. Runs never mix sources. People's entries are never grouped.
   - **Collapsed row (web):**
@@ -4400,7 +4742,7 @@ Every change to a work order, asset, part, PM, role or setting records who, when
   - **Phones (`56-24`):** the next page loads by itself when the person is 5 rows from the end. 3 skeleton rows (`72dp/pt`, tile + two bars) show meanwhile. If it fails, a row says `Couldn't load older entries.` + `Try again`.
   - **End of list:** the footer reads `That's all 12,480 entries for these filters.` When the `Date` filter is not `Any time`, it adds a `Look further back` link that sets `Date` to `Any time`. Phones show the same sentence centred under the last row.
   - The first load keeps the existing skeleton (`56-07` C, `56-15`).
-- **Background export (Foundation rule 13, `56-23`):** an export of more than a few thousand entries is prepared in the background. The threshold is above 5,000 entries (settled, Foundation rule 13). It is an engineering setting, and the number never appears in the copy.
+- **Background export (Foundation rule 13, `56-23`):** an export of more than a few thousand entries is prepared in the background. This is for one page's entries. Everything in Hum in one file is *Full export and restore (#1458)*. The threshold is above 5,000 entries (settled, Foundation rule 13). It is an engineering setting, and the number never appears in the copy.
   - **Dialog over the threshold (A):** the same 480px dialog. The body reads `This is a large export, so Hum prepares it in the background. You can keep working or leave this page; you'll get a download link here when the file is ready. Entries stay in Hum after you export.` The primary reads `Prepare 12,480 entries`.
   - **Preparing (B):**
     - The dialog closes. On the trail, `Export CSV` is replaced by a status chip, not a button: `Preparing export…`, with a 12px ring (a cobalt arc on a hairline track). Under the title, a tray strip reads `Preparing your export of 12,480 entries` / `Started 09:40. You can keep working or leave this page; we'll tell you when it's ready.`
@@ -4847,6 +5189,7 @@ The planner's queue of new requests: approve one into a work order, merge it int
   - **Q8:** only a Planner triages requests and picks their urgency (role table).
   - **Q9:** the requester leaves urgency to the Planner. After approval or merge, the requester sees the request state and the work order’s status (WO rule 3).
   - **Q13:** work approved from a request starts as To plan (WO rule 24).
+- **Raised by a program (from M6):** `Raised by` shows the agent or integration by glyph and name in the row and by badge and name on the request. Triage treats it like any other (*Integrations and four more writes for outside programs (#1462)*).
 - **Review history:** `147-21` records the alternate roles, requester-supplied urgency, request-state-only view and different starting status. The early merge boards show waiting requests in the search. In the settled flow a waiting request can be an additional source, and the merge target is an existing work order.
 - **References (Mobbin):** Linear (web, grouped list with counts), Klaviyo Helpdesk (web, three panes with actions in the header), Quo (web, matching records in a side rail, used for likely duplicates), Rover (iOS, request inbox rows and filter chips), Slack Later (iOS, inline row actions with counts). Taken as patterns only.
 - **Competitor checks (`147-22` to `147-24`, same scale, cropped real screens):** `147-22` web queue vs Atlas (work orders table; requests are a menu item with a count) and UpKeep (work order grab cards; contact details in the capture blurred by us); `147-23` deciding vs Atlas's work order drawer; `147-24` phone vs MaintainX (work order with an AI brief and a sparkle button), UpKeep and Atlas (status-bucket homes). None of the captures shows a competitor approving, merging or rejecting a request, or any offline state. Better in ours: the request, photo, Hum's reasons and the asset's open work on one screen, so a duplicate is caught before it becomes a second work order.
@@ -5300,6 +5643,7 @@ The first build of crews, shifts, assignment and scheduling ([#157](https://gith
 - **Plan block on the work order page.** Heading `Plan`, with the trailing action `Assign and schedule…` (secondary) for roles that may plan. Others see the muted line `Only the planner changes it.` Fields, label (`meta`) over value (`body`):
   - `Day and shift`: `Mon 7 Dec · Day shift`, then mono `06:00–14:00 · start time not set` or `· starts 07:30`. Values: `Not scheduled` (muted) or the amber marker.
   - `Estimated duration`: mono `2.5 h`.
+  - From M6, `Estimated cost`: `$4,850`, or `None` (*Work order approvals (#1460)*).
   - `Planned crew size`: mono `4`, whoever is assigned. `Labour hours`: `10 h`, `7.5 h set by a planner`, or what is missing, like `Needs a crew size` (#1251). Below `768px` both follow Estimated duration.
   - `Lead`: the accountable technician, or `No lead yet` (muted).
   - `With`: other technicians, then `Crew: <name>`, then the muted note `Each person logs their own time`, then the link `Crews and shifts`. Empty: `Nobody else yet`.
@@ -5381,7 +5725,7 @@ Revised for product review. Uses Quiet Flow, [Conflict Inbox (#57)](https://gith
 | Request links | “Require sign-in” applies at the current site. Turning it off at a site with Requesters confirms first, with the count (*Request by QR & Requester Status (#146) › Turning off “Require sign-in”*). Show editable limits per code and per device per hour and photos per request, with initial values of 10, 5 and 5. The QR codes row shows the site’s real count and a way in (`124 active · 3 paused ›`) on web and phone; it never names a single code. Pause a single code by name from that list and show the consequence before confirming. |
 | File size | “Maximum file size” shows the unit and the site scope. The proposed initial value is 100 MB. |
 
-**AI settings.** Display the effective mode and provider above the feature rows. Each feature names the kinds of data it currently sends to that provider. The Paper board labels the managed provider as an example. No cloud provider has been selected. The live list must describe the actual integration configuration. Copy “Customer data is never used for model training.” Expose Off for the whole site and per feature. Integration setup for Own key, Own agent and Local model belongs on web. Local model is selectable on self-host only, regardless of theme. Phone keeps provider, data, current mode, feature settings and recording retention. A site set to Off sends no new data through these features and manual work remains available. The overview lists seven feature switches (#164, AI rule 1): `Structured close-out`, `Ask Hum` (questions with linked sources), `Triage suggestions`, `PM drafts` (manual-cited), `PM interval proposals`, `Week drafts` and `Purchase suggestions`. From M6 `First week suggestions` joins them (*Your first week (#1461)*). Boards 13–15 show the first four without `PM interval proposals`; the others use the same row. The two PM features also say how often their drafts are confirmed unchanged, and a Manager reads this list without switches (*AI PM drafts and suggestions (#525, #526) › How often drafts are kept*). The `Recording retention` row ships with #165, not #164. Until the first Work settings ticket, AI settings sits in the existing Manage tray; the #151 Site settings tray (WORK, AI AND DATA) arrives with it. “Proposal” and “Confirm” are the canonical controls for applying drafted changes. The recording choices are retention for a set time, keep recordings, or delete once the draft is confirmed. The default shown is 90 days. The transcript stays on the record. Outside agents’ keys, read-only and direct-write grants live on each agent’s detail, opened from People filtered to `Agents` (Manage › `Agents` opens that view; *Outside agents: proposals and agent settings (#229, #554)*); company-wide policy locks stay for their own milestone.
+**AI settings.** Display the effective mode and provider above the feature rows. Each feature names the kinds of data it currently sends to that provider. The Paper board labels the managed provider as an example. No cloud provider has been selected. The live list must describe the actual integration configuration. Copy “Customer data is never used for model training.” Expose Off for the whole site and per feature. Integration setup for Own key, Own agent and Local model belongs on web. Local model is selectable on self-host only, regardless of theme. Phone keeps provider, data, current mode, feature settings and recording retention. A site set to Off sends no new data through these features and manual work remains available. The overview lists seven feature switches (#164, AI rule 1): `Structured close-out`, `Ask Hum` (questions with linked sources), `Triage suggestions`, `PM drafts` (manual-cited), `PM interval proposals`, `Week drafts` and `Purchase suggestions`. M6 adds three: `Approver’s brief` (*Work order approvals (#1460)*), `Similar past fixes`, whose switch turns off only the summary and never the list (*Similar past fixes (#1461)*), and `First week suggestions` (*Your first week (#1461)*). Boards 13–15 show the first four without `PM interval proposals`; the others use the same row. The two PM features also say how often their drafts are confirmed unchanged, and a Manager reads this list without switches (*AI PM drafts and suggestions (#525, #526) › How often drafts are kept*). The `Recording retention` row ships with #165, not #164. Until the first Work settings ticket, AI settings sits in the existing Manage tray; the #151 Site settings tray (WORK, AI AND DATA) arrives with it. “Proposal” and “Confirm” are the canonical controls for applying drafted changes. The recording choices are retention for a set time, keep recordings, or delete once the draft is confirmed. The default shown is 90 days. The transcript stays on the record. Outside agents’ keys, read-only and direct-write grants live on each agent’s detail, opened from People filtered to `Agents` (Manage › `Agents` opens that view; *Outside agents: proposals and agent settings (#229, #554)*); company-wide policy locks stay for their own milestone.
 
 **Provider setup fields (#164; design lead's call, extends boards 16, 17 and 27; no separate field board).** The `AI provider setup` page keeps its layout: one row per mode, `Save provider mode` + `Cancel` under the `Data follows the provider` note. The mode list is a single choice, and the trailing lane says which row is chosen (`Selected`).
 - **Inline, not a dialog.** `Set up` chooses that mode and opens its fields directly under the row, in the same column: a `--bg-tray` panel with a hairline top, `16px` padding, fields `max-width 480px`. No coloured edge, no card border. Only one mode is open at a time; choosing another closes the first and keeps its typed values until `Cancel` or leaving the page. `On` and `Off` have no fields. Focus moves to the first field; `Escape` or `Cancel` closes the panel, restores the saved mode and returns focus to the row's `Set up`.
@@ -5446,6 +5790,7 @@ Approved by Ife on 2026-12-07 (relayed by the product lead: “I agree with ever
   - **Web below 768 (and 200% zoom):** a `44px` bell in the header opens the full list as a page. `Back` returns to the record.
   - **Phones:** the `Inbox` tab leads with **Waiting for you**, then **Notifications** (the feed, grouped `Today` / `Earlier`). On Android the `Waiting for you` heading and its rows come first too, and the feed’s filter chips sit under the `Notifications` heading.
     - **Waiting for you rows**, each with a `16pt` icon, label, sub-line (`4 waiting · oldest 2 h` / `Nothing to review`), a count and a chevron, opening its list:
+      - `Approvals`, from M6, first: people who can be asked, and the site’s Admins (*Work order approvals (#1460)*). Neutral count.
       - `Requests`: roles that triage only. Hidden, not greyed, for everyone else.
       - `Conflicts and review`: every role with a Conflict Inbox, holding *Needs review*, *Not applied · yours* and, for Supervisors, Managers and Admins, the Review queue (#57).
       - `Agent proposals` (#554): roles that could confirm a waiting agent proposal (AI rule 2), after `Conflicts and review`. Neutral count; agent proposals send no notification (rule 13). See *Outside agents: proposals and agent settings (#229, #554)*.
@@ -5455,7 +5800,8 @@ Approved by Ife on 2026-12-07 (relayed by the product lead: “I agree with ever
 - **Queues versus notifications, and how the inbox still keeps every notification (Notifications rules 3–4):** the `Inbox` tab and the web panel are one inbox in two parts. Queue events are **delivered as the count rows** in *Waiting for you*, never as feed rows (rule 4, as amended):
   - a new request waiting for triage (Planners);
   - a change of mine needs review, or my conflict is waiting (its author);
-  - a new entry in the review queue (Supervisors).
+  - a new entry in the review queue (Supervisors);
+  - from M6, an approval waiting for me (the approver and the backup).
   - **While it waits:** the row’s count goes up, its sub-line keeps the queue’s age (`4 waiting · oldest 2 h`), and the tab badge follows (see *Badges*). The list behind the row holds the item.
   - **Once settled** (decided, merged, rejected, resolved or discarded, by anyone): it leaves the count (Notifications rule 4, as amended 2026-12-07). The record’s Activity keeps what happened.
   - Push and email choices never remove a notification from the inbox (rule 4, glossary *Notification inbox*).
@@ -5473,8 +5819,8 @@ Approved by Ife on 2026-12-07 (relayed by the product lead: “I agree with ever
   - unread: a `7px` **ink** dot in the trailing slot, never red.
   - Updates to one record within 2 minutes group into one row, `N updates`, which opens in place to list them (Notifications rule 6). Tapping a row opens the record at the thing that changed.
 - **Badges (this replaces the #147 rule that the tab badge shows the waiting count):**
-  - **Phone `Inbox` tab (iOS tab bar, Android navigation bar), one badge:** crimson with the *Needs review* count while anything needs review (#57). Otherwise neutral (ink fill, `--bg-sheet` mono `11`): unread notifications plus waiting requests for roles that triage, plus waiting agent proposals the person could confirm (#554). No badge at 0.
-  - **Web sidebar `Notifications`:** neutral (`#F3F4F8` fill, ink mono `10px`; dark `--bg-elevated`, `--text-primary`), counting unread notifications. `Conflict Inbox` keeps its own badge: the crimson *Needs review* count wins, and when nothing needs review a neutral count of waiting agent proposals the person could confirm shows in its place (*Outside agents: proposals and agent settings (#229, #554) › Counts and notifications*). The status bar keeps `N need review`, which never counts agent proposals.
+  - **Phone `Inbox` tab (iOS tab bar, Android navigation bar), one badge:** crimson with the *Needs review* count while anything needs review (#57). Otherwise neutral (ink fill, `--bg-sheet` mono `11`): unread notifications plus waiting requests for roles that triage, plus waiting agent proposals the person could confirm (#554), plus, from M6, approvals waiting for that person. No badge at 0.
+  - **Web sidebar `Notifications`:** neutral (`#F3F4F8` fill, ink mono `10px`; dark `--bg-elevated`, `--text-primary`), counting unread notifications. `Conflict Inbox` keeps its own badge: the crimson *Needs review* count wins, and when nothing needs review a neutral count of waiting agent proposals the person could confirm, and from M6 of approvals waiting for them, shows in its place (*Outside agents: proposals and agent settings (#229, #554) › Counts and notifications*). The status bar keeps `N need review`, which never counts agent proposals.
 - **Motion:**
   - panel enter: `180ms` ease-out, `translateX(-12px)` → 0 with opacity 0 → 1;
   - exit: `120ms`;
@@ -5562,7 +5908,7 @@ Ife’s decision (2026-12-08, recorded on [#413](https://github.com/akinduroifed
 - **Page, top to bottom** (work sheet column, fields `max-width 480px`, groups split by a hairline, no cards):
   - `Mail service` (page title), then the lede: `Hum emails invites, password resets, requester updates and the notifications people choose, through your own mail server. Applies to <Site> only.`
   - **Status line** (the #414 relay-status anatomy: one line, `8px` dot, no tint unless something is wrong):
-    - Off: hollow dot (`1.5px` `--text-muted` ring), `Off · Nothing is emailed at <Site>. Invites and password resets use copied links.`
+    - Off: hollow dot (`1.5px` `--text-muted` ring), `Off · Nothing is emailed at <Site>. Invites and password resets use copied links.` After a restore, Off keeps its settings and waits for the password (*Full export and restore (#1458)*).
     - On: emerald dot, `On · last email sent 09:41` (time in mono, site time zone), or `On · no email sent yet`.
     - Last send failed: amber tint banner (the limit-banner anatomy), `warning` icon, `Last send failed · 10:12 today`, the reason in plain words (with the server code in mono when there is one), then the fix hint that goes with that reason (see *Reasons*), `Emails wait and Hum tries again.` and `Open delivery log`. Amber, never red: it’s a delivery state (as in #414). It clears on the next email that sends. Only real emails set it, never the test.
   - **Server:** `Host` (placeholder `smtp.example.com`); `Port` (`120px`, mono) beside `Security` (select: `TLS`, `STARTTLS`, `None`; default `STARTTLS`). Help under the pair: `TLS usually uses port 465, STARTTLS 587. None sends mail unencrypted: use it only inside your own network.` Every change of Security fills the port (`465` / `587` / `25`); the Admin can then type another port.
@@ -5695,7 +6041,7 @@ Approved by Ife on 2026-12-07 (relayed by the product lead), direction A, “One
   - **iPhone:** a `Write a comment…` field at the top of Activity opens a form sheet with the composer and the keyboard. The pinned `Start` / `Resume work` bar stays the view’s one pinned action.
   - **Android:** an Extended FAB, `Comment` (`comment` icon), on the Activity tab. It opens the composer as a Material 3 bottom sheet over the keyboard (design lead’s call; only the FAB is drawn).
 - **Comment row:**
-  - avatar (`28px` web / `34pt` phone);
+  - avatar (`28px` web / `34pt` phone). From M6 a program’s comment has its tile and badge here instead (*Integrations and four more writes for outside programs (#1462)*);
   - the name, and the role at the time the comment was posted (`Dana Reyes · Team lead`);
   - mono time;
   - the body (`13/19` web, `16/22` phone);
@@ -5946,6 +6292,8 @@ Approved by Ife on 2026-12-08: layout B + A, with the small calls recorded in [I
 
 *Inbox and requests to decide* sets how a proposal looks; the behaviour here stands.
 
+**From M6,** *Integrations and four more writes for outside programs (#1462)*, the next section, adds programs that aren’t AI and four more kinds of write. Until it is built, the app follows this section alone.
+
 An outside agent is an AI program that connects through Hum’s API or MCP server with its own key and a role. By default every change it makes is a **proposal** that a person confirms, the same as Hum’s own AI. An Admin can grant it direct writes, make it read-only, or revoke its key.
 
 - **Sample agents (boards and copy):** `Plant Copilot` (service account, Planner at D02 and FW1, 2 direct-write grants at D02, key `…7Q2m`), `Lena’s assistant` (acts for Lena Okafor, own key), `Parts Sync` (Storekeeper at D02, read-only), `ERP bridge (old)` (key revoked). These are agents, not people, so they aren’t in the *Sample Cast* table. Write names with typographic apostrophes.
@@ -6058,6 +6406,160 @@ An outside agent is an AI program that connects through Hum’s API or MCP serve
 - **Do:** name the agent and the role it acted as on every proposal; show Now and Proposed side by side in the record’s words; say plainly when an agent gave no support or the record changed since; keep the person as who on every decision.
 - **Don’t:** use the `AI · N` chip, sparkles or an avatar for an agent; send a notification for an agent proposal; colour a proposal crimson or count it in `N need review`; pick a stale value for the person; offer `Send back to agent` in V1; show a grant switch for a never-grantable row; show a key a second time; put grants or new keys on phones; build a separate agents list; preselect or mark the agent’s urgency; show a working switch for a write agents can’t do yet; write part of a call directly and propose the rest; write an agent’s title or description directly; offer Undo on a confirmed create or triage approve; place a create proposal on a record.
 - **Variants considered (`554-00`):** C, a rail tab on the record, was dropped (Ife, 2026-12-08): the rail is too narrow for the Now → Proposed table and doesn’t exist on phones.
+
+### Integrations and four more writes for outside programs (#1462)
+
+What changes in M6 for a program that connects with its own key. It can now be an **agent** (AI) or an **integration** (not AI), and there are four new things either one may do: move a work order's status, comment on a work order, raise a request and record a meter reading. Rules: API and MCP rules 1 and 2, AI rules 4 to 7, Comments rules 1 to 3, 6, 7 and 10, Approval rules 5, 6 and 12, PM rule 10, WO rules 6 and 22. Terms: GLOSSARY *Agent*, *Integration*, *Direct-write grant*, *Service account*, *Proposal*.
+
+This section adds to *Outside agents: proposals and agent settings (#229, #554)*. Everything there stands unless this section says otherwise, and until the M6 build the app follows that section alone. No new tokens and no new pattern. Boards: Paper Cloud file `Hum · M6 Move-in and integrations`, page `#1462 Agents and integrations`, boards 1 to 6. Where a board and this text differ, the text wins.
+
+**Sample programs (invented).** `Shift Log` (integration, Planner at D02, four direct writes, key `…9K3f`), `Line Watch` (integration, Planner at D02, proposals only, `…2Hd6`), `Meter Bridge` (integration, Technician at D02, `…4T8c`), beside the agents `Plant Copilot`, `Lena’s assistant` and `Parts Sync`.
+
+**How a program is marked, everywhere**
+- An integration gets an `Integration` badge in exactly the style of the `Agent` badge, then its name. Its glyph is a plug, in the same square tile an agent's glyph sits in. Never an avatar, initials, sparkles or an AI chip.
+- `Integration` never appears without the program's name. Wherever a person reads who did or wrote something, the name comes with its badge, or with its glyph where a row has no room for the badge (the queue, a triage row); there a screen reader says `Integration Line Watch`. A name stands without either only inside a sentence on a screen that already shows the badge: a toast or a switch's promise.
+- Copy that names the kind follows the kind: `About this integration`, `Added by Priya Natarajan`, `Revoke Shift Log’s key?`. Copy that covers both says `agent or integration`. The queue keeps its name, `Agent proposals`: one queue, one name.
+- The kind is chosen once and can't be changed, so an old entry always reads as it did. Every program added before M6 stays an agent.
+
+**Adding one (web, Admin; board 1)**
+- One list holds both. In People & roles the segment `Agents` becomes `Agents & integrations`, the button becomes `Add agent or integration`, the count under the list reads `3 agents, 2 integrations` (a kind with none is left out), and the Manage row reads `Agents and integrations`. The list isn't split or filtered by kind: the badge says it.
+- The button opens the usual side sheet, titled `Add an agent or integration`. The fields, in order:
+  1. `What is it?`: two cards side by side, a radio group, with **nothing chosen**. `Agent`: `An AI program, such as an assistant that plans work.` `Integration`: `A program that isn’t AI, such as a sensor gateway or an ERP.` Under both: `Both follow the same rules: a key, a role, and changes that wait for a person until you allow them.`
+  2. `Name`.
+  3. `Acts for`: `Nobody, it’s a service account`, or a person.
+  4. The role editor, as today, with only the sites and roles this Admin may give.
+- Under the fields, once a kind and a name are given, a quiet block shows the mark it will carry (tile, badge, name, a time), with `Everything it does will be marked like this. The kind can’t be changed later.`
+- The filled button names the choice: `Add integration and issue key` or `Add agent and issue key`. Before a kind is chosen it reads `Add and issue key`; pressing it with something missing marks the first missing field (`Choose what it is.`, `Give it a name.`) and moves focus there. The key is then shown once, as today.
+
+**What it may do directly (web, Admin; board 2)**
+- The panel is titled `What Shift Log may do directly`, with `At Dallas Plant 02. Anything switched off still works, but waits for a person to confirm it.` Its rows sit in three groups with `30px` headings, in this order. The new rows are in bold:
+
+| Group | Rows |
+|---|---|
+| Work orders | `Create, assign and schedule work orders`; `Edit a work order’s title, work type, sub-type, description and estimate`; `Override a work order’s priority with a reason`; **`Move a work order’s status`**; **`Comment on work orders`** |
+| Requests | **`Raise requests`**; `Triage requests and pick their urgency` |
+| Assets and meters | `Add and edit assets and locations`; **`Record meter readings`** |
+
+- A row shows only when the program's role could do that by hand at that site. A group with no row is left out. The five older rows keep their words and promises.
+- Each row has its title, one line under it, and a switch. Off, the line is `Proposals only`. On, it is the row's promise:
+
+| Row | On | Shown when the role can |
+|---|---|---|
+| `Move a work order’s status` | `Moves it as far as a Planner may. Every check a person’s move passes still applies.` (the program's own role; with two roles, `Moves it as far as its roles allow. …`) | make any status move |
+| `Comment on work orders` | `Posts directly, marked as written by Shift Log. People it mentions are told.` | comment on a record |
+| `Raise requests` | `Sends them straight to triage. A person still approves each one.` | send a request |
+| `Record meter readings` | `Records them directly. A reading that looks wrong is still flagged for a person.` | record a reading |
+
+- **All four start off**, for new programs and for those added before M6. No older grant covers any of them: a program that may plan work orders still can't move a status.
+- A switch saves at once with a toast that repeats the promise: `Shift Log now moves work order status directly at D02. Every check still applies.`, `Shift Log now comments on work orders directly at D02.`, `Shift Log now sends requests straight to triage at D02.`, `Shift Log now records meter readings directly at D02.` Off: `Shift Log now proposes: <row> at D02.`
+- One switch covers every move the role may make: start, hold, resume, complete, move back, cancel, close and reopen. There is no switch per status.
+- Writes a program still can't do stay collapsed under the groups as today. The status moves, readings and requests the new switches cover leave that list and its count. On an integration's page the words are `not yet for integrations`.
+
+**Never granted (board 2 shows four of the rows; all of them stay)**
+- Help line: `No agent or integration can be given these.`
+- `Comment on a record and mention people` stays locked, with its own line: `A person always does this, except on a work order, which has its own grant above.` When the program's role can't comment there is no grant above, and the line is `A person always does this`.
+- `Post a message to a requester on their request` stays locked with no exception, and so do the rest.
+
+**The four proposals (boards 3 and 4)**
+
+Each uses the proposal block as it is: badge and name, `proposed 07:52, acting as Planner at D02`, what would change, `Why:`, sources, then `Confirm`, `Edit` and `Reject`, outlined.
+
+| Proposal | Rows in the block | Waits | Row in the queue |
+|---|---|---|---|
+| Status move | `Status`, `Now` → `Proposed`, each with its icon and word, then every value the move carries (`Hold reason`, a cancel reason, close-out fields) | On the work order and in the queue | `Put it on hold`, `Start it`, `Complete it` |
+| Comment | `Comment`, in full. `Tells`: `Dana Reyes, when you confirm` (absent when nobody is mentioned) | On the work order and in the queue | `New comment` |
+| Meter reading | `Meter`, `Last reading` → `New reading`, each with its unit and the date it was read | On the asset and in the queue | `New reading, Run hours` |
+| Request | `On` (asset or place), `What’s wrong`, photos when there are any | In the queue only: there is no record yet | `New request on M-304` |
+
+- **Who can confirm:** only a person whose own role could make that change at that site (a program's edit of its own comment: see *Comment* below). Others who can read the record see the block with the usual line naming who can. Requesters and Viewers never see the queue.
+- **The queue** lists all kinds together, oldest first. The filter chips per program give way to one select, `From: everyone`, because a site can now have many programs.
+- **`Edit`** opens the usual controls in place. A comment, reading or request a person changed before confirming still reads as the program's, and says `Edited and confirmed by Priya Nair`.
+- **Undo.** After `Confirm` on a status move, a comment or a reading, the toast offers `Undo` for 10 seconds. Nothing is saved and nobody is told until those seconds end. Hum then checks once more and saves once; if a check now fails, a toast gives the reason and the proposal comes back to the queue. The wait runs in Hum, so closing the page doesn't cancel it. A confirmed request has made a record, so it has no Undo: `Request sent to triage` with `Open request`.
+
+**Status move**
+- **Checked twice.** Hum runs the checks a person's move gets (the role, the move table, readiness, required close-out fields, approval) when the program asks, and again on `Confirm`. A move that fails when asked is refused with the reason. It never becomes a proposal and leaves nothing on the work order.
+- **Something changed while it waited.** An amber note above the table gives the reason in the words a person would get, `Confirm` is disabled, and the words beside the buttons say what it waits for. For approval: `Can’t start yet. This work order is waiting for approval from Grace Mensah.` and `Waits for the approval`. After a rejection: `Can’t start. Grace Mensah rejected the approval.` and `Needs a new approval`. The note goes and `Confirm` comes back as soon as the reason does. `Edit` and `Reject` stay.
+- The approval words are set with the approval screens (#1460); this section follows them.
+- Work already started can still go On hold and resume, whatever its approval says.
+- **Status moved by someone else meanwhile:** the usual changed-since pattern. A proposed status the work order can no longer move to can't be picked, and its reason sits under it.
+- **`Edit`** offers only the statuses the person's own role may move to from here, and the fields that status needs.
+- **A program never signs off a checklist** (WO rule 22). When a move needs the checklist signed off and it isn't, the program's move stops where a person's would, whether it asks or has the grant, with `The checklist isn’t signed off yet.` Once the person who completed the checklist has signed it off, the move goes ahead like any other.
+- No program marks a readiness check, a permit or a lockout, and none makes work emergency.
+
+**Comment**
+- The text shows in full, with mentions as they will read. A name the program can't mention (a person or crew who can't read the work order) is refused when it asks, not dropped.
+- On a Closed or Cancelled work order it can still be confirmed, as a person's comment could be posted.
+- Mentions tell people as any comment does. The notification names the program with its badge: `Plant Copilot mentioned you on WO-1042`.
+- **The program's own edit or withdrawal** (Comments rule 6). It can edit its comment for 15 minutes after it is posted, not after it was proposed, and withdraw it at any time. Nobody else edits it once it is posted.
+  - A withdrawal goes ahead at once, with or without the grant, because a withdrawal is always accepted. It is never a proposal. A program set to read only can't withdraw either, because read only stops every write; nobody else can withdraw it for the program, so an Admin lets it write again first. Any edit of that comment still waiting closes with it.
+  - With the comment grant, an edit happens directly too. Without it, the edit is a proposal of its own on the work order and in the queue. It shows `Comment`, `Now` → `Proposed`, both in full, and the row reads `Edit a comment`. If the edit adds a mention, `Tells` names only the people the edit adds.
+  - Anyone whose own role can comment on that work order can confirm the edit, the same people who can confirm a new comment. They let the program's own edit through; they aren't editing it. So the block has `Confirm` and `Reject` and no `Edit`.
+  - It has to be confirmed inside the same 15 minutes, and the block says until when: `Can be confirmed until 08:35`. After that it closes, and the program gets the reason.
+  - An edited comment names whoever confirmed the words now shown, or ends `Written under grant`. So nobody's name stands beside words they didn't confirm.
+
+**Meter reading**
+- A reading that would be flagged from a person is flagged here, and the block says so before anyone confirms: `54 hours in 1 day. An hour meter can’t run more than 24 hours a day. If you confirm it, it’s saved as flagged and doesn’t count towards due points until someone checks it.` The first sentences are the flag's usual words. `Confirm` stays available.
+- Confirming the proposal isn't confirming the flag. The flag waits in the meter's `To check` list for a role that may clear it, as always.
+- If a newer reading arrives first, `Last reading` updates in place with `Changed` beside it and the flag check runs again.
+- A program never confirms a flag, voids a reading or records a rollover.
+
+**Request**
+- The preview is a page of its own, titled `New request on M-304`. No urgency control: the Planner picks it at triage.
+- Once confirmed, or sent under a grant, it is a request like any other: same place in the queue, same duplicate check, same `Approve into work order`, `Merge…` and `Reject…`. Email words and `To requester` behave as for a requester who gave no email.
+
+**How it reads afterwards (board 5)**
+
+| Place | Confirmed by a person | Written under a grant |
+|---|---|---|
+| Comment in Activity | Program tile in the avatar's place, badge and name, time, the text, then `Confirmed by Priya Nair` | The same, ending `Written under grant` |
+| Status move in Activity | The person who confirmed made the change, with `Proposed by`, the badge, then `Line Watch · confirmed by Priya Nair` under it | Program tile, badge and name, time, `Moved the work order to On hold. Reason: Waiting for parts.`, `Written under grant` |
+| Meter history | Badge and name with the source word `API`, then `Accepted by Marco Vélez` under them, so it isn't read as the flag's `Flagged, confirmed by …` in the status column | Badge and name, `API` |
+| Confirmed field on the record | `Proposed by`, badge, name, then `· confirmed by Priya Nair` (or `· edited by`), under the value | `Written by`, badge, name, then `under grant · 09:12`, under the value |
+| Triage row and request | Row: `Raised by`, glyph, name. Request: `Raised by`, badge, name, time, `confirmed by Lena Okafor` | The same, without the person |
+| Audit trail | A comment, request or reading is recorded as made by the program, with `confirmed by …`. The decision is recorded as the person's, as today | Recorded as made by the program, with the grant it used |
+
+- **Never a person's words.** Everywhere a program's comment or request is read (a work order made from the request, an export, a print, a notification, search, a phone with no signal), the badge and name come with it.
+- **Audit trail source.** `Integration` is a source of its own, after `Agent`: `Person`, `Import`, `Sensor feed`, `Agent`, `Integration`, `Automation rule`, `Hum` (Foundation rule 13). The `Who` cell shows an integration's badge and name, with no glyph. The filter, the grouped lines and the export carry it too. Older entries don't change. With nothing to show, the filter says `No integration has changed anything at Dallas Plant 02 in the last 30 days.`, and the same for `No automation rule`.
+- **`Automation rule` as a source** (Automation rules 5 and 10). It uses the anatomy of the other automatic sources. The glyph is a dot whose line forks to two dots. The `Who` cell reads `Automation rule · Hot bearing on Line 3`: the glyph, the label, then the rule's name. The entry panel adds `Rule by Priya Nair, Planner` under the source, as an import's panel adds `Started by`; that person isn't the author of the change. On the record's Activity the meta line is `Automation rule · Hot bearing on Line 3 · 08:05`. Everything else about rules is designed with #412. An import keeps its file name and `Started by`, as in *Sources*.
+
+**On the phone (board 6; iPhone and Android)**
+- `Agent proposals` holds all four kinds beside the older ones, oldest first. Its sub-line becomes `What agents and integrations want to change at Dallas Plant 02. Nothing is saved until a person confirms.`, on the web queue as well. A row has the record's icon, the record's name, what would change, then the program's glyph and name, and the age.
+- A status, comment or reading row opens the record, scrolled to the proposal block, as today. A request row opens its preview page. Both show the same block.
+- The block, top to bottom: the program's tile, badge and name with `Proposed 07:52, acting as Planner at D02`; any amber note; what would change; `Why`; its sources. A status move shows `Scheduled → In progress` on one line and stacks when it doesn't fit.
+- `Confirm`, `Edit` and `Reject` stack at full width at the end of the block, outlined, with `Nothing saved until you confirm` under them. They scroll with the block; nothing is pinned to the foot of the screen. A `Confirm` that can't be used shows a lock, and that line says what it waits for.
+- **No signal:** the list and every proposal already on the phone can be read. In place of the buttons the block ends with `No connection since 09:20. You can read proposals. Confirm, Edit and Reject come back when you reconnect, so a decision is never made on old data.` Nothing is kept to send later.
+- Adding a program, grants and new keys stay on the web: `Agents, integrations, grants and new keys are set on the web.`
+
+**States**
+
+| State | What shows |
+|---|---|
+| No programs yet | `No agents or integrations connected`, `Add one to give it a role and a key. It can read what that role can and propose changes for a person to confirm.` and `Add agent or integration` |
+| Nothing waiting | `Nothing to review`, with `When an agent or integration proposes a change you could make yourself, it waits here and in your Inbox.` On the phone, `New proposals show up here and in your Inbox.` |
+| Loading, couldn't load, someone decided first | As *Outside agents* |
+| Add fails | The sheet stays open with everything typed, and the message above the buttons: `Couldn’t add Meter Bridge. Nothing was saved.` No key was issued |
+| Read-only, key revoked, person's access ended | As *Outside agents*. The four new switches pause with the rest |
+| Work order closed, or asset retired, while a proposal waits | As *Outside agents*: `Confirm` is refused where a person's same change would be, the proposal closes and the program gets the reason. A waiting comment can still be confirmed |
+| Offline, web | Proposals can be read, no decision buttons. Settings are read-only |
+| Role changed so a row no longer applies | The row goes: a program never writes past its role. Its waiting proposals stay for a person to decide |
+
+**Width, long text and large text**
+- From 1280 the page has its list, the program and the key column. From 768 to 1279 the key column moves under the program's panels. Below 768 it is one column with Back.
+- The two kind cards stack when either would be under `180px`. The sheet fills the screen below 768.
+- Program names wrap beside the badge and never push it out; in list rows they end in `…`. Comments, reasons and `What’s wrong` always show in full. At 200% text, `Now` sits above `Proposed`, and each switch goes under its words.
+
+**Keyboard and screen readers**
+- `What is it?` is one tab stop: arrow keys choose, and the card's sentence is read with its name. Choosing a kind announces the new button name only when focus reaches it.
+- Each switch's name is its row title, and its line is its description. Its group heading is announced on entry.
+- A status row reads `Status, from In progress to On hold`. A disabled `Confirm` can still take focus and reads its reason. When the reason goes, `You can confirm now` is announced politely, once.
+- Queue keys stay `J`, `K`, `C`, `E`. `C` does nothing while `Confirm` is disabled.
+
+**Motion.** Nothing new. The mark preview fades in over `150ms`; notes and status words don't animate. Reduce Motion: no fade.
+
+- **Do:** put the kind and the name on everything a program wrote; say what a switch allows and what it still can't; give the reason a move is held, with the name of who it waits for; show who a comment will tell before it is confirmed.
+- **Don't:** use *Connector*, *bot* or *API user* on screen; make a separate list or a different set of rules for integrations; choose a kind for the Admin; switch on a new grant because an older one was on; put a program's comment under the name of the person who confirmed it; show a refused call as a proposal; let one confirmation both save a reading and clear its flag.
+- **References (Mobbin):** [Figma, connector settings](https://mobbin.com/screens/7bd717fe-d815-4484-bec4-da5c1a081cd5) (one row for each thing it may do, asking first by default), [incident.io on Slack, app permissions](https://mobbin.com/screens/2f1ac8d9-baab-40e2-83b3-bd82d4a66dbd) (groups with plain verbs), [ClickUp, choosing permissions](https://mobbin.com/screens/cdcbf8d3-e0e7-4634-b98d-b7f4b0e05481) (two cards with one line each before any detail), [Base44, comments](https://mobbin.com/screens/2a85a34f-951a-4bc4-b602-6ea764c7a28a) (a badge beside the author's name), [Linear, issue activity](https://mobbin.com/screens/f00cc4fb-4083-43fc-a0fb-703a6c4ef771) (comments and changes in one stream). Patterns only.
+- **Design lead's calls:** one list for both kinds; nothing preselected; one switch for all status moves; `Undo` holding the save for 10 seconds; the filter as a select; keeping the queue's name; the kind that can't be changed; a program's own edit confirmed by anyone who can comment there, inside the same 15 minutes; its withdrawal always direct, except while it is read only.
 
 ### Complete State Matrix (Mandatory for Every Surface)
 
