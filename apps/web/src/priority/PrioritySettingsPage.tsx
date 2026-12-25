@@ -68,7 +68,18 @@ type Load =
   | { kind: "failed" }
   | { kind: "loaded"; saved: PrioritySetting; draft: PriorityDraft };
 
-type Phase = "idle" | "saving" | "stale" | "offline" | "error";
+/**
+ * After a clash Hum reads the setting again: `rereading` until their values
+ * are shown (`stale`), or `reloadFailed`.
+ */
+type Phase =
+  | "idle"
+  | "saving"
+  | "rereading"
+  | "reloadFailed"
+  | "stale"
+  | "offline"
+  | "error";
 
 /** Below 768px the matrix is one group per urgency; one widget per cell either way. */
 const groupsQuery = "(width < 768px)";
@@ -194,25 +205,37 @@ export function PrioritySettingsPage({
       setPhase(effect === "no_connection" ? "offline" : "error");
       return;
     }
+    await reread();
+  };
+
+  /** Puts what was changed here on top of what the server holds now. */
+  const reread = async () => {
     const latest = await api.prioritySetting(site.id);
     if (!live.current) return;
     if (!latest.ok) {
-      setPhase("error");
+      const refusedNow = priorityFailureEffect(latest.error) === "refused";
+      setPhase(refusedNow ? "idle" : "reloadFailed");
+      if (refusedNow) refuse();
       return;
     }
-    setLoad({
-      kind: "loaded",
-      saved: latest.value,
-      draft: rebase(loaded.draft, loaded.saved, latest.value),
-    });
-    setPhase("stale");
+    setLoad((was) =>
+      was.kind === "loaded"
+        ? {
+            kind: "loaded",
+            saved: latest.value,
+            draft: rebase(was.draft, was.saved, latest.value),
+          }
+        : was,
+    );
+    setPhase(dirty ? "stale" : "idle");
   };
 
+  const unread = phase === "rereading" || phase === "reloadFailed";
   const discard = () => {
     if (!loaded) return;
     edit(draftOfSetting(loaded.saved));
     setTried(0);
-    setPhase("idle");
+    if (!unread) setPhase("idle");
   };
 
   const closeDrawer = () => {
@@ -419,6 +442,8 @@ export function PrioritySettingsPage({
           dirty={dirty && !refused}
           saving={busy}
           blocked={online ? undefined : words.noConnection}
+          stale={unread ? words.changed : undefined}
+          reloadFailed={phase === "reloadFailed"}
           wrong={Object.keys(errors).length > 0 ? words.fixTargets : undefined}
           failed={
             phase === "offline"
@@ -429,7 +454,21 @@ export function PrioritySettingsPage({
           }
           onSave={() => void save()}
           onDiscard={discard}
-        />
+        >
+          {unread ? (
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              disabled={!online}
+              onClick={() => {
+                setPhase("rereading");
+                void reread();
+              }}
+            >
+              {words.reload}
+            </button>
+          ) : null}
+        </SettingsFoot>
       </main>
     </>
   );
