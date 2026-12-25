@@ -1584,7 +1584,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.unit,
   },
   segmentText: { flexShrink: 1, textAlign: "center" },
-  trackStacked: { flexDirection: "column" },
+  trackStacked: { flexDirection: "column", flexWrap: "nowrap" },
   segmentStacked: {
     flex: 0,
     justifyContent: "flex-start",

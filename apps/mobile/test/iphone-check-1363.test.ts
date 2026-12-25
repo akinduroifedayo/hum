@@ -17,6 +17,7 @@ import {
   typeName,
 } from "./phone-screen.ts";
 import { h, mount } from "./render-bar.ts";
+import { frame } from "./yoga-style.ts";
 
 // What the full iPhone check of the redesign found (#1363), drawn from the
 // shipped source.
@@ -161,6 +162,31 @@ describe("a place's path", () => {
         normal: 2,
         large: "wrap",
       });
+    }
+  });
+});
+
+describe("a row's mark at large text", () => {
+  it("stands over the start of its words", () => {
+    for (const look of looks) {
+      if (look.fontScale < largeTextScale) continue;
+      const drawn = draw(
+        "work-orders/blocks.tsx",
+        "ListRow",
+        {
+          leading: h("Icon", { size: 20, style: { width: 20, height: 20 } }),
+          title: "Dallas Plant 02",
+          under: "Technician",
+          onPress: () => {},
+        },
+        { ...look, extra: device },
+      );
+      const mark = drawn.parts.find((part) => typeName(part) === "Icon");
+      const [title] = texts(drawn);
+      assert.ok(mark && title);
+      const [above, words] = [frame(mark.node), frame(title.node)];
+      assert.ok(above.y < words.y);
+      assert.equal(above.x, words.x);
     }
   });
 });

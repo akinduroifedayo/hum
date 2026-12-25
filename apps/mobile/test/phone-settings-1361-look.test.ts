@@ -486,3 +486,20 @@ describe("Quiet and blue", () => {
     }
   });
 });
+
+describe("Asset types at large text", () => {
+  onEach("gives its search and each view a full row", async (look) => {
+    const drawn = await screen("Asset types", { ...look, fontScale: 2 });
+    const views = drawn.parts.filter(
+      (part) => isPress(part) && /^(All|Starter|Custom) · /.test(said(part)),
+    );
+    const search = drawn.parts.find((part) => typeName(part) === "TextInput");
+    assert.ok(search);
+    assert.equal(views.length, 3);
+    for (const part of [...views, search])
+      assert.ok(
+        frame(part.node).width > 320,
+        `${said(part) || "the search"} is ${frame(part.node).width} wide`,
+      );
+  });
+});

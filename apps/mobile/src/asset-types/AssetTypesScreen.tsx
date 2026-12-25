@@ -735,7 +735,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   searchTools: { flexDirection: "row", gap: spacing.sm, flexWrap: "wrap" },
-  stacked: { flexDirection: "column" },
+  stacked: { flexDirection: "column", flexWrap: "nowrap" },
   order: {
     justifyContent: "center",
     alignItems: "center",
