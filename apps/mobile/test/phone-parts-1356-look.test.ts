@@ -133,11 +133,11 @@ const cardOf = (drawn: Drawn, part: Part, scheme: Theme) => {
 const linesIn = (drawn: Drawn, card: Part) =>
   drawn.parts.filter((p) => has(card, p) && styleOf(p).height === 1).length;
 const outlinedButton = (part: Part, scheme: Theme) => {
-  const { surface, hairlineStrong } = humTheme[scheme];
+  const { surface, controlLine } = humTheme[scheme];
   const { backgroundColor, borderColor, borderWidth } = styleOf(part);
   assert.deepEqual(
     [backgroundColor, borderColor, borderWidth],
-    [surface, hairlineStrong, 1],
+    [surface, controlLine, 1],
     `${labelOf(part)} is outlined`,
   );
 };

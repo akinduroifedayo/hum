@@ -256,7 +256,7 @@ describe("the buttons of a purchase", () => {
       );
       const reject = pressed(drawn, w.reject);
       const { borderWidth, borderColor } = styleOf(reject);
-      assert.deepEqual([borderWidth, borderColor], [1, colors.hairlineStrong]);
+      assert.deepEqual([borderWidth, borderColor], [1, colors.controlLine]);
       const word = texts(drawn).find((p) => has(reject, p));
       assert.equal(word && inkOf(word), colors.redlineText);
     }
@@ -335,7 +335,7 @@ describe("the buttons of a purchase", () => {
       const reject = pressed(drawn, w.reject);
       assert.ok(has(barOf(drawn), reject));
       const { borderWidth, borderColor } = styleOf(reject);
-      assert.deepEqual([borderWidth, borderColor], [1, colors.hairlineStrong]);
+      assert.deepEqual([borderWidth, borderColor], [1, colors.controlLine]);
       const word = texts(drawn).find((p) => has(reject, p));
       assert.equal(word && inkOf(word), colors.redlineText);
     }

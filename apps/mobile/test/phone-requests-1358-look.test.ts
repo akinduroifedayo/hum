@@ -116,11 +116,11 @@ const outlined = (part: Part, scheme: "light" | "dark") => {
 };
 /** The shared outlined button: its fill is the bar's, its line the button's. */
 const outlinedButton = (part: Part, scheme: "light" | "dark") => {
-  const { surface, hairlineStrong } = humTheme[scheme];
+  const { surface, controlLine } = humTheme[scheme];
   const { backgroundColor, borderColor, borderWidth } = styleOf(part);
   assert.deepEqual(
     [backgroundColor, borderColor, borderWidth],
-    [surface, hairlineStrong, 1],
+    [surface, controlLine, 1],
     `${part.props.label} is outlined`,
   );
 };

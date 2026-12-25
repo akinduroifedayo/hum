@@ -999,7 +999,7 @@ describe("who may do what with a flag", () => {
         for (const label of [words.attach, words.dismissWithReason])
           assert.equal(
             styleOf(button(drawn, label)).borderColor,
-            humTheme[scheme].hairlineStrong,
+            humTheme[scheme].controlLine,
           );
       }
   });

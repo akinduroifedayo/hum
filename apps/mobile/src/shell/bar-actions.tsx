@@ -43,7 +43,7 @@ export function ActivityLink({
                 styles.activitySquare,
                 {
                   backgroundColor: colors.surface,
-                  borderColor: colors.hairlineStrong,
+                  borderColor: colors.controlLine,
                 },
                 styles.activity,
               ]
