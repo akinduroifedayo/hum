@@ -1,4 +1,43 @@
-# iPhone looks at #1567, #1568 and #1571
+# iPhone looks at #1567, #1568, #1571 and #1572
+
+## #1572: a notification pressed with something open over a form, 25 December 2026
+
+| | Commit | Bundle SHA-256 |
+|---|---|---|
+| First version | `7838d0b13861cc135b8e04abae791d33af623952` | `d9b957648674953a9cacdf7ea934bc6b7ccd88b1d823e0c12f61ac310bc7160c` |
+| Repair | `e7e8dc992f442a8f0ddff6a6d89213755d322882` | `077dd07c5ddf03722cac99692316efc3a52c7c799cedb99bd22dac0eb50ea197` |
+| main | `8e1758068eaf040bc69d399b2abc76d4afc62d35` | `9013af3f932545ef7e15f6763693ffa8f8f311dd49b360abaa63a85b0f781958` |
+
+Both versions already contain that main. Same iPhone 17 simulator, invented data, native code unchanged.
+
+"Stays" means everything readable on screen was the same before and after the press, the typed words were still there once the top window was closed, and a new press then opened the job, which took taps.
+
+| Open when the notification was pressed | 7838d0b1 | e7e8dc99 |
+|---|---|---|
+| Report a problem, its camera page over it | **Fails 4 of 4**: no freeze, but the report closes, its words are lost and no job opens | Stays, 3 of 3 |
+| New asset type (Manage), its extra fields list over it | **Fails 3 of 3**: the same | Stays, 3 of 3 |
+| Transfer stock, site list over it | Stays, 3 of 3 | Stays, 1 of 1 |
+| Transfer stock, serial scanner over it | Stays, 3 of 3 | Stays, 1 of 1 |
+| New work order, asset list over it | Stays, 3 of 3 | Stays, 1 of 1 |
+| Edit asset, type list over it | Stays, 3 of 3 | Stays, 1 of 1 |
+| Purchase, a comment being written | Words stay and typing goes on, 3 of 3 | The same, 1 of 1 |
+| A list straight from a part page | Job opens, 3 of 3 | not repeated |
+| A purchase opened from a work order | Job opens, 3 of 3 | not repeated |
+
+Opened and closed once each on e7e8dc99: Change status (Work), Asset state (Assets), Add bin (Parts), Schedule state and New PM (PMs), Add person (Manage), Ask Hum. The Settings page itself has no sheet, so Add person stands in for it. All fine.
+
+### For information, not caused by #1572
+
+- **Report a problem alone, no camera:** the press opens the job. Its typed words are gone when the report is reopened, 3 of 3 on e7e8dc99.
+- **One press in nine did nothing** with only the report open. No picture was kept, so it is not known whether the tap missed the banner. The next five, each pictured, all opened.
+- **The iPhone's own photo library** still breaks: New asset, Choose from Photos, then a press leaves a blank window and no taps work. One run on e7e8dc99 and one on main, the same. Leaving the app and swiping the window down did not help. Report a problem has no photo library button, so New asset was used.
+- **The serial scanner's X** sits under the clock and does not answer taps, the same on main. `Type code` closes the scanner.
+
+The simulator has no camera, so the camera page is the one that asks to allow it.
+
+![](press-over-report-camera.png)
+![](press-over-manage-form.png)
+![](press-over-photo-library.png)
 
 ## #1571: Save changes above the keyboard, 25 December 2026
 
