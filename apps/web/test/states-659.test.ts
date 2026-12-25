@@ -239,9 +239,9 @@ describe("Empty (whole view) (#659)", () => {
       /<p>\{t\("web\.orderPage\.noMatch"\)\}<\/p>\s*<button\s+type="button"\s+className="hum-btn hum-btn--secondary"\s+onClick=\{clearAll\}/,
     );
     assert.doesNotMatch(beside.slice(0, 400), /art=|onNew/);
-    const list = page.slice(page.indexOf(") : empty ? ("));
+    const list = page.slice(page.indexOf("const noMatches ="));
     assert.match(
-      list.slice(0, 120),
+      list.slice(0, 140),
       /<EmptyView\s+className="wo-empty"\s+title=/,
     );
     assert.match(list.slice(0, 600), /\{words\[empty\.reset\]\}/);
@@ -260,7 +260,7 @@ describe("Empty (whole view) (#659)", () => {
     );
     assert.ok(!("noMatches" in workOrdersCopy));
     const page = read("work-orders/WorkOrdersPage.tsx");
-    const at = page.indexOf(") : empty ? (");
+    const at = page.indexOf("const noMatches =");
     const list = page.slice(at, at + 1200);
     assert.match(list, /words\.noResults\(query\.trim\(\)\)/);
     assert.match(
