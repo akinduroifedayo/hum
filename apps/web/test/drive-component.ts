@@ -139,6 +139,12 @@ export function mount(
     useEffect: effect,
     useLayoutEffect: effect,
     useImperativeHandle: () => {},
+    // What it calls always sees the last render.
+    useEffectEvent: (run: (...args: unknown[]) => unknown) => {
+      const s = slot(() => undefined);
+      s.value = run;
+      return (...args: unknown[]) => (s.value as typeof run)(...args);
+    },
     useId: () => "id",
     useContext: (context: { _currentValue: unknown }) => context._currentValue,
     useSyncExternalStore: (_: unknown, get: () => unknown) => get(),
