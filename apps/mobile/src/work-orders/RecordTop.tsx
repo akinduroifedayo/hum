@@ -133,10 +133,19 @@ export function PicturePanel({
   children: ReactNode;
 }) {
   const large = useShell().fontScale >= largeTextScale;
+  const pictured = Boolean(picture.mainPhoto || picture.type);
   const words = (
-    <View style={large ? styles.text : styles.fillText}>{children}</View>
+    <View
+      style={[
+        large ? styles.text : styles.fillText,
+        // Under the picture: the card's width, so a wrapped line can't pass it.
+        large && pictured && styles.wide,
+      ]}
+    >
+      {children}
+    </View>
   );
-  if (!picture.mainPhoto && !picture.type)
+  if (!pictured)
     return (
       <Panel>
         <PanelRow>{words}</PanelRow>
@@ -456,6 +465,7 @@ function FactBox({
 const styles = StyleSheet.create({
   title: { gap: spacing.sm },
   text: { gap: spacing.unit, flexShrink: 1 },
+  wide: { alignSelf: "stretch" },
   fill: { flex: 1 },
   fillText: { flex: 1, gap: 2 },
   top: { alignItems: "flex-start" },
