@@ -434,6 +434,7 @@ function AllocationRow({
                 key={offer.id}
                 label={offer.vendor_name}
                 selected={offer.id === row.offer}
+                hint={error("offer")}
                 disabled={!enabled}
                 choose={() => change({ ...row, offer: offer.id })}
               />

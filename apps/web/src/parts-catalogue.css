@@ -195,6 +195,7 @@
 }
 /* Whole or not at all: a fact that doesn't fit its line wraps out of sight. */
 .parts-result-meta > :is(.parts-result-bin, .purchase-item) {
+  position: relative;
   display: flex;
   flex-shrink: 1;
   flex-wrap: wrap;

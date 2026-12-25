@@ -34,6 +34,8 @@ export const priorityCopy = {
   refusedBody: (site: string) =>
     t("web.priority-copy.priorityCopy.refusedBody", { site }),
   staleBody: t("web.priority-copy.priorityCopy.staleBody"),
+  changed: t("web.priority-copy.priorityCopy.changed"),
+  reload: t("web.priority-copy.priorityCopy.reload"),
   leaveTitle: t("web.priority-copy.priorityCopy.leaveTitle"),
   leaveIntro: (site: string) =>
     t("web.priority-copy.priorityCopy.leaveIntro", { site }),

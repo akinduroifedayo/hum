@@ -29,10 +29,13 @@ interface DayProps extends DayLimits {
   onClear?: () => void;
 }
 
+/** Folds the calendar opened last: a sheet has no room for two. */
+let foldLast = () => {};
+
 /**
  * The system's own date picker: Android's dialog, or the iPhone calendar in
- * place under its field. A day counts as soon as it is tapped, so closing
- * either one without a tap leaves the date as it was.
+ * place under its field, one at a time. A day counts as soon as it is tapped,
+ * so closing either one without a tap leaves the date as it was.
  */
 function useDayPicker({
   value,
@@ -56,16 +59,21 @@ function useDayPicker({
     maximumDate: maximum ? atNoon(maximum) : undefined,
     onValueChange: (_: unknown, date: Date) => onChange(calendarDay(date)),
   };
+  const close = () => setOpened(false);
   return {
     off,
     opacity: form.opacity,
     open,
-    close: () => setOpened(false),
+    close,
     press: off
       ? undefined
       : platform === "android"
         ? () => void DateTimePickerAndroid.open(picker)
-        : () => setOpened(!open),
+        : () => {
+            foldLast();
+            foldLast = close;
+            setOpened(!open);
+          },
     calendar: open ? (
       <View>
         <DateTimePicker

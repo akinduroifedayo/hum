@@ -96,6 +96,15 @@ const DateField = (props: Record<string, unknown>) => [
   }),
 ];
 
+/** The parts of a page it was moved to, newest last. */
+export const wentTo: string[] = [];
+export const pageScroll = { current: null };
+const useProblemFocus = () => ({
+  scroll: pageScroll,
+  choice: (part: string) => `at ${part}`,
+  focus: (part: string) => void wentTo.push(part),
+});
+
 const passes = ({ children }: { children?: unknown }) => children ?? null;
 
 /** `BusyForm`: what it holds is locked, and only that. */
@@ -146,6 +155,7 @@ const base = {
   },
   useBottomInset: () => 34,
   useBack: () => {},
+  useProblemFocus,
   useKeyboardShown: () => false,
   sheetDrafts,
   filterOptions,

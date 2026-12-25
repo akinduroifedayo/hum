@@ -9,6 +9,7 @@ import {
   jobsOf,
   many,
   openCustom,
+  type Net as RecordsNet,
   uncover,
 } from "./phone-reports-1350-custom.ts";
 import { scrolls } from "./phone-reports-1350-draw.ts";
@@ -68,6 +69,16 @@ const laidOut: Step = ({ drawn }) => {
   for (const { props } of drawn.parts)
     if (props.onLayout) (props.onLayout as (event: object) => void)(layout);
 };
+/** Whether Hum gives the pages after the first. */
+const laterPages =
+  (how: "fail" | "answer"): Step =>
+  ({ props }) => {
+    const net = props.net as RecordsNet;
+    Object.defineProperty(net, "evidenceDown", {
+      configurable: true,
+      get: () => how === "fail" && (net.asked.at(-1)?.from ?? 0) > 0,
+    });
+  };
 const layout = {
   nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 900 } },
 };
@@ -265,6 +276,80 @@ describe("back from a record", () => {
       assert.deepEqual(scrolls.slice(from), [{ y: 4200, animated: false }]);
       laidOut(page);
       assert.equal(scrolls.length, from + 1, "once: the person scrolls on");
+    });
+
+    it(`${platform}: records whose later page fails go back as far as they were read, then on to the place (#1363)`, async () => {
+      // Page 1 comes back, page 2 fails, and Try again reads the rest.
+      const moves = async (y: number) => {
+        const from = scrolls.length;
+        const seen: unknown[] = [];
+        const note: Step = () => {
+          seen.push(scrolls.slice(from + seen.flat().length).map((to) => to.y));
+        };
+        await openCustom(
+          { net: { orders: many }, props: { openable } },
+          [
+            "View records behind Work orders",
+            "Show more",
+            scrolledTo(y),
+            "Sample job 3,",
+            cover,
+            laterPages("fail"),
+            uncover,
+            note,
+            laterPages("answer"),
+            "Try again",
+            note,
+          ],
+          look,
+        );
+        return seen;
+      };
+      assert.deepEqual(
+        await moves(8000),
+        [[8000], [8000]],
+        "as far as the rows go, then on to the place, once",
+      );
+      assert.deepEqual(
+        await moves(300),
+        [[300], []],
+        "a place that was reached is left for good",
+      );
+    });
+
+    it(`${platform}: records go back once a slow later page fails, the rows long laid out (#1363)`, async () => {
+      const from = scrolls.length;
+      let fail = () => {};
+      const waits: Step = ({ props }) => {
+        const net = props.net as RecordsNet;
+        net.evidenceWaits = () =>
+          net.asked.length > 3
+            ? new Promise((done) => {
+                fail = done;
+              })
+            : Promise.resolve();
+      };
+      const seen: number[] = [];
+      const note: Step = () => void seen.push(scrolls.length - from);
+      await openCustom(
+        { net: { orders: many }, props: { openable } },
+        [
+          "View records behind Work orders",
+          "Show more",
+          scrolledTo(300),
+          "Sample job 3,",
+          cover,
+          laterPages("fail"),
+          waits,
+          uncover,
+          note,
+          () => fail(),
+          note,
+        ],
+        look,
+      );
+      assert.deepEqual(seen, [0, 1]);
+      assert.deepEqual(scrolls.at(-1), { y: 300, animated: false });
     });
 
     it(`${platform}: another figure's records start at their top`, async () => {

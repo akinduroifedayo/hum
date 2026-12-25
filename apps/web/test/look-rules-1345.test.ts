@@ -1007,13 +1007,40 @@ describe("a tick box in a table under a finger", () => {
           /not (all and )?\(pointer: coarse\)/.test(each),
         ),
     );
+    // The page's side is 16px at its narrowest.
+    const side = "calc(var(--gutter) + ";
     const widths = columns
       .filter(({ selector }) => selector.startsWith(".loc-table"))
       .flatMap(({ rule }) => rule.declarations)
       .filter(([name]) => name === "width")
-      .map(([, value]) => Number.parseFloat(value));
+      .map(([, value]) =>
+        value.startsWith(side)
+          ? 16 + Number.parseFloat(value.slice(side.length))
+          : Number.parseFloat(value),
+      );
     assert.ok(widths.length > 0);
     assert.ok(Math.min(...widths) >= 44, widths.join());
+  });
+
+  it("keeps the box on the page's side, with its target inside the column", () => {
+    const target = 44;
+    const box = 18;
+    const pulled = Number.parseFloat(
+      shown(
+        ".loc-table .lbl-choice-cell:first-child .lbl-choice",
+        "margin-inline-start",
+        "@media (pointer: coarse)",
+      ) ?? "0",
+    );
+    assert.equal(pulled + (target - box) / 2, 0);
+    assert.equal(
+      shown(
+        ".loc-table :is(th, td).lbl-choice-cell:first-child",
+        "width",
+        "@media (pointer: coarse)",
+      ),
+      `calc(var(--gutter) + ${pulled + target}px)`,
+    );
   });
 });
 

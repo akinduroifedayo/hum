@@ -300,16 +300,23 @@ describe("the buttons in a box", () => {
 });
 
 describe("the sheet itself", () => {
-  const sheet = (props: Record<string, unknown>) =>
+  const sheet = (
+    props: Record<string, unknown>,
+    platform: (typeof platforms)[number] = "ios",
+  ) =>
     reportScene({
-      platform: "ios",
+      platform,
       fontScale: 1,
       file: "work-orders/CloseOutSheet.tsx",
       name: "CloseOutSheet",
       props,
       more: {
         ...sheetParts,
-        outsideSheet: { scrollEnabled: true, onScroll: () => {} },
+        outsideSheet: {
+          scrollEnabled: true,
+          overScrollMode: "auto",
+          onScroll: () => {},
+        },
         KeyboardRoom: ({ children }: { children: unknown }) => children,
       },
     });
@@ -322,6 +329,23 @@ describe("the sheet itself", () => {
     scene.press("Problem, Required: Choose from the site list");
     assert.equal(scene.detent(), "half");
     assert.equal(scene.scrollEnabled(), true);
+    scene.unmount();
+  });
+
+  // Android draws the list inside the sheet, which stands at full under it.
+  it("leaves a list over it its own scroll on Android", () => {
+    const scene = sheet(sheetProps([]), "android");
+    const lists = (drawn: ReturnType<typeof scene.show>) =>
+      drawn.parts
+        .filter(
+          ({ type }) =>
+            typeof type === "function" && type.name === "ScrollView",
+        )
+        // Unset, React Native takes "auto".
+        .map((part) => part.props.overScrollMode ?? "auto");
+    assert.deepEqual(lists(scene.show()), ["never"]);
+    const open = scene.press("Problem, Required: Choose from the site list");
+    assert.deepEqual(lists(open), ["never", "auto"]);
     scene.unmount();
   });
 

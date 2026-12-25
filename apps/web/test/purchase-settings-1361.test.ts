@@ -289,8 +289,16 @@ describe("Purchasing", () => {
     await reload(tree);
     assert.equal(amount(tree(), "m1", "request").props.value, "750");
     const after = footSays(tree());
-    assert.match(after?.note?.text ?? "", /settings changed/);
+    assert.match(after?.note?.title ?? "", /settings changed/);
+    assert.match(after?.note?.text ?? "", /couldn’t reload/);
     assert.equal(after?.canSave, false, "it would be refused again");
+
+    // The sign goes while it is read again, so a second failure is news too.
+    reads = [500];
+    button(foot(tree()).children, "Discard and reload").props.onClick();
+    assert.match(footSays(tree())?.note?.text ?? "", /settings changed/);
+    await land();
+    assert.match(footSays(tree())?.note?.text ?? "", /couldn’t reload/);
 
     await reload(tree);
     assert.equal(amount(tree(), "m1", "request").props.value, "640.00");
@@ -303,11 +311,53 @@ describe("Purchasing", () => {
     reads = [500];
     await reload(tree);
     assert.equal(amount(tree(), "m1", "request").props.value, "500.00");
-    assert.match(footSays(tree())?.note?.text ?? "", /settings changed/);
+    assert.match(footSays(tree())?.note?.title ?? "", /settings changed/);
 
     await reload(tree);
     assert.equal(amount(tree(), "m1", "request").props.value, "640.00");
     assert.equal(footSays(tree()), null);
+  });
+
+  it("still says it when the connection comes back and that read fails too", async () => {
+    const tree = await clash();
+    reads = [500];
+    await reload(tree);
+    connect(false);
+    tree();
+    reads = [500];
+    connect(true);
+    tree();
+    await land();
+    assert.match(footSays(tree())?.note?.title ?? "", /settings changed/);
+    assert.match(footSays(tree())?.note?.text ?? "", /couldn’t reload/);
+    button(foot(tree()).children, "Discard and reload");
+  });
+
+  for (const status of [400, 500])
+    it(`doesn't blame the connection for a save refused with ${status}`, async () => {
+      const tree = await open();
+      type(tree(), "m1", "request", "750");
+      answers = [{ status, body: { error: "refused" } }];
+      foot(tree()).onSave();
+      await land();
+      const after = footSays(tree());
+      assert.equal(after?.note?.text, "Hum couldn’t save that. Try again.");
+      assert.equal(after?.primary, "retry");
+      foot(tree()).onDiscard();
+      assert.equal(footSays(tree()), null);
+    });
+
+  it("says when a save didn't reach the server", async () => {
+    const tree = await open();
+    type(tree(), "m1", "request", "750");
+    Object.assign(globalThis, {
+      fetch: async () => {
+        throw new TypeError("fetch failed");
+      },
+    });
+    foot(tree()).onSave();
+    await land();
+    assert.match(footSays(tree())?.note?.text ?? "", /couldn’t reach/);
   });
 
   for (const status of [401, 403, 404])

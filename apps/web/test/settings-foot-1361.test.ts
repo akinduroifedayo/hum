@@ -30,6 +30,20 @@ describe("what the foot says", () => {
     });
   });
 
+  it("says beside a clash that reading the page again failed", () => {
+    const clash = { ...still, stale: "These settings changed." };
+    assert.deepEqual(footView({ ...clash, reloadFailed: true })?.note, {
+      tone: "error",
+      title: "These settings changed.",
+      text: "Hum couldn’t reload the saved settings. Try again.",
+    });
+    assert.equal(
+      footView({ ...clash, reloadFailed: true, blocked: "No connection" })?.note
+        ?.text,
+      "No connection",
+    );
+  });
+
   it("offers Save and Discard with the first change", () => {
     assert.deepEqual(footView({ ...still, dirty: true }), {
       note: { tone: "quiet", text: "Unsaved changes" },

@@ -657,6 +657,8 @@ function ChartActions({
 interface RecordsPlace {
   ask: RecordsState["ask"];
   y: number;
+  /** It was gone back to, but a page that failed stood before it. */
+  short?: true;
 }
 
 type RecordsProps = Pick<
@@ -689,12 +691,18 @@ function Records({
     left.current = { ask, y: y.current };
     onOpenOrder(id);
   };
-  // Its rows are read again on the way back, so the place waits for them.
+  // Its rows are read again on the way back, so the place waits for them. Once
+  // a page fails it goes as far as they reach, and on when the rest is there.
+  const bottom = useRef(0);
   const restore = () => {
-    if (loading || !left.current) return;
-    if (left.current.ask === ask)
-      scroll.current?.scrollTo({ y: left.current.y, animated: false });
-    left.current = null;
+    const place = left.current;
+    if (loading || !place || (problem && place.short)) return;
+    const here = place.ask === ask;
+    if (here) scroll.current?.scrollTo({ y: place.y, animated: false });
+    left.current =
+      here && problem && place.y > bottom.current
+        ? { ...place, short: true }
+        : null;
   };
   const chart = state.definition.charts.find(({ id }) => id === ask.chart);
   const currency = recordsCurrency(state.results, ask.chart);
@@ -713,7 +721,12 @@ function Records({
       androidSystemInsets
     >
       {rows.length > 0 ? (
-        <View onLayout={restore}>
+        <View
+          onLayout={({ nativeEvent: { layout } }) => {
+            bottom.current = layout.y + layout.height;
+            restore();
+          }}
+        >
           <Section
             title={chart ? chartName(chart) : undefined}
             foot={
@@ -766,15 +779,17 @@ function Records({
       )}
       {loading ? <SkeletonRows rows={rows.length > 0 ? 2 : 5} /> : null}
       {problem ? (
-        <LoadFailed
-          title={t("mobile.customReport.records.failed")}
-          body={
-            problem === "offline"
-              ? t("mobile.customReport.records.failedOffline")
-              : t("mobile.customReport.records.failedBody")
-          }
-          onRetry={() => void store.moreRecords()}
-        />
+        <View onLayout={restore}>
+          <LoadFailed
+            title={t("mobile.customReport.records.failed")}
+            body={
+              problem === "offline"
+                ? t("mobile.customReport.records.failedOffline")
+                : t("mobile.customReport.records.failedBody")
+            }
+            onRetry={() => void store.moreRecords()}
+          />
+        </View>
       ) : next !== null && !loading ? (
         <TextAction
           label={t("mobile.customReport.records.more")}

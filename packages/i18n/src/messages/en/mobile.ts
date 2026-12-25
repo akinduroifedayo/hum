@@ -218,6 +218,8 @@ export const mobile = {
   "mobile.purchases.requestUnknown":
     "Hum didn’t answer, so it isn’t known whether this request was saved. Submit it again from here and it won’t be raised twice.",
   "mobile.purchases.enterDelivery": "Enter the units that arrived.",
+  "mobile.purchases.nothingDue":
+    "Nothing is due any more: the rest was received or closed first. This delivery wasn’t recorded.",
   "mobile.purchases.rejectReason": "Write a reason to reject.",
   "mobile.purchases.closeReason": "Write a reason to close units.",
   "mobile.purchases.dateFailed": "The date didn’t save. Try again.",
