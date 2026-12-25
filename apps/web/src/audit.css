@@ -179,6 +179,9 @@
   font: inherit;
   font-size: 13px;
 }
+.audit-search input::placeholder {
+  color: var(--text-muted);
+}
 .audit-search input::-webkit-search-cancel-button {
   display: none;
 }
@@ -495,6 +498,8 @@
   font-weight: 600;
 }
 .audit-inline-more {
+  /* Holds the spoken words, which are placed on their own, inside the cut. */
+  position: relative;
   color: var(--text-muted);
   font-size: 11px;
   overflow: hidden;

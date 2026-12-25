@@ -1344,3 +1344,57 @@ button.quick-line:enabled:is(:hover, :focus-visible) {
   --text-muted: var(--text-primary);
   background-image: linear-gradient(var(--nav-press-bg), var(--nav-press-bg));
 }
+/* Every other row and small control that opens something says it is held, over
+   whatever ground it has. A chosen row is already filled, so its quieter words
+   take full ink. */
+:is(.shell, .auth-canvas)
+  :is(
+    .settings-item,
+    .person-row,
+    .at-row,
+    .at-order,
+    .dpm-row-open,
+    .ai-section-link,
+    .ai-row-link,
+    .loc-row-more,
+    .auth-eye,
+    .audit-chip-wrap > .audit-chip,
+    .ai-text-button,
+    .at-link,
+    .at-crumb,
+    .ai-crumb,
+    .dlog-crumb,
+    .loc-crumb,
+    .rv-crumb,
+    .audit-link,
+    .reason-name
+  ):enabled:active {
+  background-image: linear-gradient(var(--nav-press-bg) 0 0);
+}
+.shell
+  :is(.person-row[aria-current="true"], .at-row.is-selected):enabled:active {
+  --text-secondary: var(--text-primary);
+  --text-muted: var(--text-primary);
+}
+/* A control that is only words has no edge, so the fill reaches past them. */
+.shell
+  :is(
+    .ai-text-button,
+    .at-link,
+    .at-crumb,
+    .ai-crumb,
+    .dlog-crumb,
+    .loc-crumb,
+    .rv-crumb,
+    .audit-link,
+    .reason-name
+  ):enabled:active {
+  color: var(--text-primary);
+  box-shadow: 0 0 0 4px var(--nav-press-bg);
+}
+/* The blue press shows nothing on a blue fill. */
+.shell .audit-chip-wrap.is-active > .audit-chip:enabled:active {
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--text-primary) 16%, transparent) 0 0
+  );
+}

@@ -81,6 +81,7 @@ import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, QuietLine } from "../shell/States.tsx";
 import type { ToastAction } from "../shell/Toast.tsx";
 import { useFieldCheck } from "../shell/useFieldCheck.ts";
+import { useInlineForm } from "../shell/useInlineForm.ts";
 import { useSender } from "../shell/useSender.ts";
 import type { Layout } from "../shell-model.ts";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
@@ -217,6 +218,7 @@ export function ConflictInboxPage({
   );
   const reviewItem =
     reviewIndex >= 0 ? review.items[reviewIndex] : review.items[0];
+  const shownId = reviewing ? reviewItem?.entry.id : item?.id;
 
   // Compact web: the list is one screen and an item's detail is pushed.
   const compact = layout === "compact";
@@ -225,6 +227,7 @@ export function ConflictInboxPage({
     load.kind === "loaded" && (reviewing ? !!reviewItem : !!item);
   const screen = inboxScreen(layout, pushed, hasDetail);
   const mainRef = useRef<HTMLElement>(null);
+  const trayRef = useRef<HTMLDivElement>(null);
   const backRef = useRef<HTMLButtonElement>(null);
   const listScroll = useRef(0);
   const push = () => {
@@ -234,13 +237,15 @@ export function ConflictInboxPage({
   };
   /** Focuses a list row by item id, else the list's title; never scrolls the page past it. */
   const focusRow = (id: string | undefined) => {
-    const main = mainRef.current;
+    const list = trayRef.current;
     const row = id
-      ? main?.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(id)}"]`)
+      ? list?.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(id)}"]`)
       : null;
-    (row ?? main?.querySelector<HTMLElement>(".inbox-title"))?.focus({
-      preventScroll: true,
-    });
+    (
+      row ??
+      list?.querySelector<HTMLElement>(".inbox-title") ??
+      backRef.current
+    )?.focus({ preventScroll: true });
     row?.scrollIntoView({ block: "nearest" });
   };
   // Leaving compact, or nothing left to show, drops the push for good, so a
@@ -262,15 +267,20 @@ export function ConflictInboxPage({
       backRef.current?.focus();
     } else if (screen === "list" && was === "detail") {
       main.scrollTop = listScroll.current;
-      focusRow(reviewing ? reviewItem?.entry.id : item?.id);
+      focusRow(shownId);
     }
   });
   // J and K on the list move the selection; focus follows it to its row.
   const followSelection = useRef(false);
+  // An item just answered leaves with the button that had the focus, so focus
+  // goes on to the item that takes its place (DESIGN.md › After a choice).
+  const answered = useRef<string | null>(null);
   useEffect(() => {
-    if (!followSelection.current) return;
+    const goneOn = answered.current !== null && answered.current !== shownId;
+    if (!followSelection.current && !goneOn) return;
     followSelection.current = false;
-    focusRow(reviewing ? reviewItem?.entry.id : item?.id);
+    answered.current = null;
+    focusRow(shownId);
   });
 
   useEffect(() => {
@@ -396,6 +406,8 @@ export function ConflictInboxPage({
   };
 
   const sayUnsaved = (id: string, text: string) => setUnsaved({ id, text });
+  const notTaken = (answer: { outcome: "failed" } | null, failed: string) =>
+    answer ? failed : copy.offline(clock(new Date().toISOString(), timeZone));
 
   const choose = async (clash: Clash, keep: Keep, value?: unknown) => {
     if (busy || !online) return;
@@ -405,13 +417,11 @@ export function ConflictInboxPage({
     setBusy(false);
     const open =
       !receipt ||
+      receipt.outcome === "failed" ||
       (receipt.outcome === "refused" && receipt.reason !== "settled_first");
     if (!open) setCorrecting(false);
-    if (!receipt)
-      return sayUnsaved(
-        clash.id,
-        copy.offline(clock(new Date().toISOString(), timeZone)),
-      );
+    if (!receipt || receipt.outcome === "failed")
+      return sayUnsaved(clash.id, notTaken(receipt, copy.failed));
     if (receipt.outcome === "refused") {
       if (receipt.reason === "settled_first") setSelected(receipt.change_id);
       else sayUnsaved(clash.id, refusalText(receipt.reason, receipt.detail));
@@ -427,11 +437,17 @@ export function ConflictInboxPage({
       clash.id,
       receipt.change_id,
       clash.conflict,
-      copy.settled(kept, keep === "device" ? copy.fromDevice : copy.fromHum),
+      keep === "corrected"
+        ? copy.settledCorrected(kept)
+        : copy.settled(
+            kept,
+            keep === "device" ? copy.fromDevice : copy.fromHum,
+          ),
       Date.now(),
     );
     setSettled(started);
     tellHum(started, false);
+    answered.current = clash.id;
     const next = items[index + 1] ?? items[index - 1];
     setSelected(next && next.id !== clash.id ? next.id : null);
   };
@@ -447,13 +463,19 @@ export function ConflictInboxPage({
     setBusy(false);
     if (receipt?.outcome === "refused")
       return notify(refusalText(receipt.reason, receipt.detail));
-    if (receipt) setSelected(itemId);
+    if (receipt && receipt.outcome !== "failed") setSelected(itemId);
   };
 
   const ok = async (late: Late) => {
     setBusy(true);
-    await send(okChange(late));
+    const receipt = await send(okChange(late));
     setBusy(false);
+    if (
+      receipt &&
+      receipt.outcome !== "refused" &&
+      receipt.outcome !== "failed"
+    )
+      answered.current = late.id;
   };
 
   /** Accept or reject a late entry; true once Hum took it. */
@@ -467,8 +489,8 @@ export function ConflictInboxPage({
     const receipt = await send(decisionChange(late, decision));
     setBusy(false);
     const say = (text: string) => sayUnsaved(late.entry.id, text);
-    if (!receipt) {
-      say(copy.offline(clock(new Date().toISOString(), timeZone)));
+    if (!receipt || receipt.outcome === "failed") {
+      say(notTaken(receipt, copy.reviewFailed));
       return false;
     }
     if (receipt.outcome === "refused") {
@@ -478,6 +500,7 @@ export function ConflictInboxPage({
       else say(text);
       return receipt.reason === "settled_first";
     }
+    answered.current = late.entry.id;
     const author = late.entry.client_name ?? copy.someone;
     setSettled(null);
     decisionUndo.start(
@@ -510,7 +533,7 @@ export function ConflictInboxPage({
     setBusy(false);
     if (receipt?.outcome === "refused")
       return notify(refusalText(receipt.reason, receipt.detail));
-    if (receipt) {
+    if (receipt && receipt.outcome !== "failed") {
       setMode("review_queue");
       setReviewSelected(d.entryId);
     }
@@ -527,10 +550,13 @@ export function ConflictInboxPage({
     setUnsaved(null);
     const receipt = await send(change);
     setBusy(false);
-    if (!receipt)
-      sayUnsaved(id, copy.offline(clock(new Date().toISOString(), timeZone)));
+    if (!receipt || receipt.outcome === "failed")
+      sayUnsaved(id, notTaken(receipt, copy.failed));
     else if (receipt.outcome === "refused") sayUnsaved(id, copy.failed);
-    else if (lastForViewer) notify(copy.discardedKept);
+    else {
+      answered.current = id;
+      if (lastForViewer) notify(copy.discardedKept);
+    }
   };
 
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
@@ -634,7 +660,7 @@ export function ConflictInboxPage({
     ) : null;
 
   const tray = (
-    <div className="inbox-tray">
+    <div ref={trayRef} className="inbox-tray">
       <div className="tray-head inbox-tray-head">
         <h1 className="hum-type-title-page inbox-title" tabIndex={-1}>
           {copy.title}
@@ -1156,6 +1182,7 @@ function ClashSheet({
         ? TOP_LEVEL
         : "",
   );
+  const { form, opener } = useInlineForm(correcting);
   const { sending, sends } = useSender(busy);
   const corrected = correctedValue(
     c.table_name,
@@ -1288,6 +1315,7 @@ function ClashSheet({
       {online && kind !== null ? (
         correcting ? (
           <form
+            ref={form}
             className="inbox-correct"
             onSubmit={save}
             onKeyDown={(e) => {
@@ -1315,7 +1343,6 @@ function ClashSheet({
                 ) : kind === "date" ? (
                   <DateField
                     {...control}
-                    autoFocus
                     value={text}
                     today={siteToday(new Date(), timeZone)}
                     disabled={busy}
@@ -1325,8 +1352,6 @@ function ClashSheet({
                   <input
                     {...control}
                     className="hum-input"
-                    // biome-ignore lint/a11y/noAutofocus: the person asked to enter it
-                    autoFocus
                     value={text}
                     disabled={busy}
                     onChange={(e) => setText(e.target.value)}
@@ -1360,6 +1385,7 @@ function ClashSheet({
               <strong>{copy.neither}</strong> {copy.neitherHelp(field)}
             </span>
             <button
+              ref={opener}
               type="button"
               className="hum-btn hum-btn--secondary"
               disabled={busy}

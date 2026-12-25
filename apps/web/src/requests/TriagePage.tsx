@@ -1424,6 +1424,15 @@ function RequestSheet({
               >
                 {words.mergeTitle}
               </legend>
+              {triedMerge && !picked ? (
+                <p
+                  id={`triage-merge-${request.id}-problem`}
+                  className="hum-field-error at-error"
+                  role="alert"
+                >
+                  {words.pickTarget}
+                </p>
+              ) : null}
               {(
                 [
                   [words.humsMatch, suggestedMatch ? [suggestedMatch] : []],
@@ -1461,15 +1470,6 @@ function RequestSheet({
               )}
               {targets.onAsset.length + targets.others.length === 0 ? (
                 <p className="at-help">{words.noOpenWork}</p>
-              ) : null}
-              {triedMerge && !picked ? (
-                <p
-                  id={`triage-merge-${request.id}-problem`}
-                  className="hum-field-error at-error"
-                  role="alert"
-                >
-                  {words.pickTarget}
-                </p>
               ) : null}
             </fieldset>
           </RadioGroup>

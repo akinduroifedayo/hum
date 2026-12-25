@@ -12,12 +12,14 @@ export type ConflictsLoad =
   | { kind: "failed" }
   | { kind: "loaded"; view: ConflictsView; at: number };
 
+/** Hum's answer, `failed` when it could not take one, or null with no connection. */
+export type SendAnswer = InboxReceipt | { outcome: "failed" } | null;
+
 export interface Conflicts {
   load: ConflictsLoad;
   view: ConflictsView | null;
   reload: () => void;
-  /** Hum's answer, or null with no connection. */
-  send: (change: InboxChange) => Promise<InboxReceipt | null>;
+  send: (change: InboxChange) => Promise<SendAnswer>;
   holdUndo: (
     conflictId: string,
     changeId: string,
@@ -82,7 +84,7 @@ export function useConflicts({
   }, [api, online, read]);
 
   const send = useCallback(
-    async (change: InboxChange) => {
+    async (change: InboxChange): Promise<SendAnswer> => {
       if (!api) return null;
       const result = await api.send(change);
       reload();
@@ -92,7 +94,9 @@ export function useConflicts({
         result.error.error === "session_ended"
       )
         onSignedOut();
-      return null;
+      return result.error.error === "server_error"
+        ? { outcome: "failed" }
+        : null;
     },
     [api, reload, onSignedOut],
   );

@@ -2873,12 +2873,12 @@ td.wo-muted {
 .nq-list-head > .nq-tabs + .nq-icon-button {
   margin-inline-start: 8px;
 }
-/* A second button leaves less room, and 376px still has to hold all four views. */
-.nq-list-head:has(> .nq-icon-button + .nq-icon-button) > .nq-tabs {
-  gap: 8px;
-}
+/* A second button leaves less room, and all four views still have to fit. */
 .nq-list-head:has(> .nq-icon-button + .nq-icon-button) {
   padding-inline-end: 4px;
+}
+.nq-list-head:has(> .nq-icon-button + .nq-icon-button) > .nq-tabs {
+  gap: 8px;
 }
 .nq-tabs {
   align-items: stretch;
@@ -2913,7 +2913,13 @@ td.wo-muted {
   color: var(--text-secondary);
   font-weight: 400;
 }
-/* 340px holds one count, the current view's. */
+/* Beside two buttons there is room for one count, the current view's. */
+.nq-list-head:has(> .nq-icon-button + .nq-icon-button)
+  > .nq-tabs
+  > :not([data-selected])
+  .nq-tab-count {
+  display: none;
+}
 @media (max-width: 1439px) {
   .nq-tabs {
     gap: 8px;
@@ -2921,8 +2927,20 @@ td.wo-muted {
   .nq-list-head {
     padding-inline-end: 4px;
   }
-  .nq-tabs > :not([data-selected]) .nq-tab-count {
+  .nq-tabs > :not([data-selected]) .nq-tab-count,
+  .nq-list-head:has(> .nq-icon-button + .nq-icon-button) .nq-tab-count {
     display: none;
+  }
+}
+@media (max-width: 1439px) and (pointer: coarse) {
+  .nq-list-head:has(> .nq-icon-button + .nq-icon-button) {
+    padding-inline-end: 0;
+  }
+  .nq-list-head > .nq-tabs:has(+ .nq-icon-button + .nq-icon-button) {
+    gap: 6px;
+  }
+  .nq-list-head > .nq-tabs + .nq-icon-button:has(+ .nq-icon-button) {
+    margin-inline-start: 0;
   }
 }
 .nq-icon-button {
@@ -3700,7 +3718,8 @@ li[data-met="true"] .nq-check-state {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px 0;
 }
-.wo-record-left > .part-issues > * {
+/* A dialog in here keeps the margins that centre it in the window. */
+.wo-record-left > .part-issues > :not(dialog) {
   grid-column: 1 / -1;
   margin-block: 0;
 }

@@ -67,6 +67,11 @@
 .settings-page .ai-row:has(> .ai-lane.is-field) {
   padding-block: 18px 17px;
 }
+/* The label grows, so the field sits right beside it and starts level with it
+   when it wraps under. */
+.settings-page .ai-lane.is-field {
+  margin-left: 0;
+}
 .settings-page .ai-row:has(> .ai-lane > .hum-btn) {
   padding-block: 14px 13px;
 }

@@ -70,7 +70,11 @@ function clash(id: string, field: string, device: unknown, hum: unknown) {
   };
 }
 
-function inbox(open: unknown[], layout: string) {
+function inbox(
+  open: unknown[],
+  layout: string,
+  send: () => Promise<unknown> = async () => null,
+) {
   const view = parseConflictsView({
     open,
     settled_first: [],
@@ -83,7 +87,7 @@ function inbox(open: unknown[], layout: string) {
       load: { kind: "loaded", view, at: 0 },
       view,
       reload: noop,
-      send: async () => null,
+      send,
       holdUndo: () => new Promise(noop),
     },
     personId: ME,
@@ -124,14 +128,19 @@ describe("the selected row", () => {
   it("is no row while the list is on its own, before and after an item", () => {
     const mounted = inbox(two, "compact");
     const focused: string[] = [];
-    const main = one(mounted.tree(), "main");
-    main.props.ref.current = {
+    const list = {
       scrollTop: 0,
       querySelector: (selector: string) => ({
         focus: () => focused.push(selector),
         scrollIntoView: noop,
       }),
     };
+    const tray = elements(mounted.tree()).find(
+      ({ props }) => props.className === "inbox-tray",
+    );
+    assert.ok(tray);
+    for (const { props } of [one(mounted.tree(), "main"), tray])
+      props.ref.current = list;
     const rows = () => one(mounted.tree(), "InboxRows").props;
     assert.equal(rows().selected, null);
     const { id } = rows().items[1];
@@ -140,6 +149,31 @@ describe("the selected row", () => {
     head.props.back.onBack();
     assert.equal(rows().selected, null);
     assert.match(focused.at(-1) ?? "", new RegExp(`data-row-id="${id}"`));
+  });
+});
+
+describe("the keyboard after a clash is settled (#1360)", () => {
+  it("goes on to the clash that takes its place", async () => {
+    const mounted = inbox(two, "wide", async () => ({
+      outcome: "applied",
+      change_id: "change-1",
+    }));
+    const focused: string[] = [];
+    const tray = elements(mounted.tree()).find(
+      ({ props }) => props.className === "inbox-tray",
+    );
+    assert.ok(tray);
+    tray.props.ref.current = {
+      querySelector: (selector: string) => ({
+        focus: () => focused.push(selector),
+        scrollIntoView: noop,
+      }),
+    };
+    one(mounted.tree(), "InboxRows").props.onSelect("c1");
+    one(mounted.tree(), "ClashSheet").props.onChoose("device");
+    await new Promise(setImmediate);
+    mounted.tree();
+    assert.deepEqual(focused, ['[data-row-id="c2"]']);
   });
 });
 
