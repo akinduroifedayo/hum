@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { describe, it, mock } from "node:test";
 import { platforms } from "./draw-part.ts";
 import { complianceShows } from "./phone-reports-1350-compliance.ts";
 import { customShows } from "./phone-reports-1350-custom.ts";
 import { overviewShows } from "./phone-reports-1350-samples.ts";
 import { parts, today } from "./phone-reports-1350-today.ts";
+
+// A report offers dates up to today, and it was recorded on this day.
+mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-24T18:00:00Z") });
 
 const shows = { ...overviewShows, ...customShows, ...complianceShows };
 
