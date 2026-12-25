@@ -14,6 +14,7 @@ import { UploadDocumentForm } from "../documents/DocumentForms";
 import { useDocumentsApi } from "../documents/DocumentsEntry";
 import { DocumentProblem, documentStyles } from "../documents/ui";
 import { ActionButton } from "../shell/action-button";
+import { SheetInsets } from "../shell/frame";
 import { HumText, useShell } from "../shell/ui";
 import { Modal } from "../shell/window";
 import { BarButton, ScreenBar } from "../sites/ui";
@@ -36,7 +37,7 @@ export function MainPhotoScreen({
   onClose: () => void;
   onSaved: (message: string) => void;
 }) {
-  const { colors, reduceMotion } = useShell();
+  const { colors, platform, reduceMotion } = useShell();
   const access = usePictureAccess();
   const server = access?.server;
   const token = access?.token;
@@ -119,6 +120,22 @@ export function MainPhotoScreen({
     timeZone,
   });
 
+  const bar = (
+    <ScreenBar
+      kind="sheet"
+      title={upload ? words.uploadMainPhoto : words.mainPhoto}
+      leading={
+        <BarButton
+          label={t(
+            "mobile.assets.MainPhotoScreen.MainPhotoScreen.leading.label",
+          )}
+          disabled={busy}
+          onPress={close}
+        />
+      }
+    />
+  );
+
   return (
     <Modal
       animationType={reduceMotion ? "none" : "slide"}
@@ -126,22 +143,10 @@ export function MainPhotoScreen({
       onRequestClose={close}
     >
       <SafeAreaView
-        edges={["top", "left", "right", "bottom"]}
+        edges={["left", "right", "bottom"]}
         style={{ flex: 1, backgroundColor: colors.canvas }}
       >
-        <ScreenBar
-          kind="sheet"
-          title={upload ? words.uploadMainPhoto : words.mainPhoto}
-          leading={
-            <BarButton
-              label={t(
-                "mobile.assets.MainPhotoScreen.MainPhotoScreen.leading.label",
-              )}
-              disabled={busy}
-              onPress={close}
-            />
-          }
-        />
+        {platform === "ios" ? <SheetInsets top={0}>{bar}</SheetInsets> : bar}
         <ScrollView
           contentContainerStyle={styles.body}
           keyboardShouldPersistTaps="handled"
