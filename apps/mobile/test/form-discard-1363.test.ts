@@ -1,12 +1,20 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { describe, it, mock } from "node:test";
 import { type Look, platforms } from "./draw-part.ts";
 import { forms } from "./form-cases-1363.ts";
+import { closeOut, workForms } from "./form-cases-1363-work.ts";
 import { type FormCase, openForm } from "./form-exits-1363.ts";
 import { answer, asked } from "./phone-settings-1361-draw.ts";
+import { h } from "./render-bar.ts";
 
 // A page that Hum didn't answer keeps asking it on a timer.
-mock.timers.enable({ apis: ["setInterval"] });
+// The samples stop the clock at their own times.
+mock.timers.reset();
+mock.timers.enable({
+  apis: ["Date", "setInterval"],
+  now: new Date("2026-12-15T15:00:00Z"),
+});
 
 // Every way out of a form asks before it drops what was typed (#1363).
 
@@ -53,7 +61,7 @@ const closesAtOnce = (closed: () => boolean, exit: string) => {
 
 describe("Leaving a form asks before it drops what was typed (#1363)", () => {
   for (const platform of platforms)
-    for (const [name, form] of Object.entries(forms)) {
+    for (const [name, form] of Object.entries({ ...forms, ...workForms })) {
       const { send, elsewhere, unanswered, refused, undo } = form;
       it(`${name}, ${platform}, changed`, () =>
         each(form, { platform }, async ({ screen, closed }, leave, exit) => {
@@ -130,4 +138,76 @@ describe("Leaving a form asks before it drops what was typed (#1363)", () => {
           asks(body, closed, exit);
         }));
     }
+});
+
+it("the Inbox's Back and the tab bar ask too, as its test page does", async () => {
+  const shell = await readFile(
+    new URL("../src/shell/PhoneShell.tsx", import.meta.url),
+    "utf8",
+  );
+  const frame = shell.slice(shell.indexOf("\nfunction Frame("));
+  assert.match(frame, /onChanged=\{setInboxChanged\}\s+leave=\{leaveInbox\}/);
+  assert.match(frame, /const inboxPop = \(\) =>\s+leaveInbox\(/);
+  assert.match(
+    frame,
+    /onSettle=\{\(itemId\) =>\s+leaveInbox\(\(\) => \{\s+setWorkOrderOpen\(null\);/,
+  );
+  assert.match(frame, /useBack\(inboxPop, inboxPushed\);/);
+  assert.match(frame, /else leaveInbox\(\(\) => selectTab\(id\)\);/);
+  assert.deepEqual(
+    [...new Set(frame.match(/onSelect=\{\w+\}/g))],
+    ["onSelect={pressTab}"],
+  );
+});
+
+it("a form that was sent leaves nothing for its page to ask about", async () => {
+  const form = workForms["Cancel a work order"];
+  assert.ok(form);
+  const { screen, exits } = await openForm(form, { platform: "android" });
+  await form.change(screen);
+  await screen.tap("Cancel work order");
+  exits()["Android Back"]?.();
+  assert.deepEqual(asked, []);
+});
+
+it("Confirm for someone asks before a half-typed part goes, then opens", async () => {
+  let confirming = 0;
+  const { screen } = await openForm(
+    {
+      ...closeOut,
+      props: (onClose) => {
+        const props: Record<string, unknown> = closeOut.props(onClose);
+        return {
+          ...props,
+          closeOut: {
+            ...(props.closeOut as object),
+            draft: () => ({ source_digest: "d-1", attempts: 1 }),
+          },
+          onConfirmForDraft: () => {
+            confirming += 1;
+          },
+        };
+      },
+      names: {
+        ...closeOut.names,
+        CloseOutAiProposal: (props: {
+          onConfirmFor: (edits: object) => void;
+        }) =>
+          h("Press", {
+            label: "Confirm for Ana",
+            onPress: () => props.onConfirmFor({}),
+          }),
+      },
+      change: async () => {},
+      body: "",
+    },
+    { platform: "android" },
+  );
+  await screen.tap("Add a part");
+  await screen.type("Add a part", "Belt");
+  await screen.tap("Confirm for Ana");
+  assert.equal(asked.length, 1);
+  assert.equal(confirming, 0);
+  answer("Discard");
+  assert.equal(confirming, 1);
 });

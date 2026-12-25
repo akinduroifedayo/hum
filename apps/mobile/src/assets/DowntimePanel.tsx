@@ -17,6 +17,7 @@ import { type ScrollViewInstance, StyleSheet } from "react-native";
 import { FormHint, FormSheet, SecondaryAction } from "../asset-types/ui";
 import { Field, FieldGroup, Note, TextButton } from "../auth/ui";
 import { HumText, useShell } from "../shell/ui";
+import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { PanelRow, StatusLine } from "../work-orders/blocks";
 import { StepNote } from "../work-orders/step-blocks";
 
@@ -158,6 +159,9 @@ function DowntimeForm({
   );
   const [restartNow, setRestartNow] = useState<string | null>(null);
   const [reason, setReason] = useState("");
+  const { changed } = useSentDraft({ stop, restart, reason });
+  const close = () =>
+    leaveForm(changed, mode === "correct" ? asset.name : null, onClose);
   const [problem, setProblem] = useState<string | null>(null);
   const scroll = useRef<ScrollViewInstance>(null);
   // It is said at the top, and `Save` may be pressed from the last field.
@@ -214,7 +218,7 @@ function DowntimeForm({
         busy: false,
         onPress: save,
       }}
-      onClose={onClose}
+      onClose={close}
       scroll={scroll}
     >
       {problem ? <Note tone="redline" icon="alert" body={problem} /> : null}

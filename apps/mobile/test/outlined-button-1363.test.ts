@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { durationText } from "@hum/session";
+import { durationText, humMarkTiles } from "@hum/session";
 import {
   contrastRatio,
   contrastThreshold,
@@ -9,6 +9,8 @@ import {
   motionFor,
 } from "@hum/tokens";
 import { buttonLook } from "../src/primitives.ts";
+import { header } from "../src/shell/copy.ts";
+import { largeTextScale } from "../src/shell/layout.ts";
 import { workOrderCopy } from "../src/work-orders/copy.ts";
 import { HIDDEN } from "../src/work-orders/live-transcript.ts";
 import { voiceLabelOf, voiceModeOf } from "../src/work-orders/voice-capture.ts";
@@ -45,6 +47,7 @@ const ownOutline: Record<
     name: string,
     props: Record<string, unknown>,
     extra?: Record<string, unknown>,
+    fontScale?: number,
   ]
 > = {
   "a vendor's button": [
@@ -90,6 +93,40 @@ const ownOutline: Record<
       },
     },
   ],
+  "the site and Scan": [
+    "shell/PhoneShell.tsx",
+    "HeaderBar",
+    {
+      session: { person: { initials: "MO" } },
+      onOpenSheet: () => {},
+      onScan: () => {},
+    },
+    {
+      header,
+      humMarkTiles,
+      HumMarkTile: () => null,
+      currentSite: () => ({ code: "D02", name: "Dallas Plant 02" }),
+    },
+  ],
+  "which work orders a list shows": [
+    "work-orders/WorkOrdersScreen.tsx",
+    "AssetWorkSection",
+    {
+      data: { assets: [], schedule: {}, timeZone: "UTC" },
+      assetId: "a-1",
+      open: [],
+      history: [],
+      childAssets: 1,
+    },
+    {
+      words: workOrderCopy,
+      t: (key: string) => key,
+      Section: () => null,
+      assetWorkLook: () => ({ kind: "list" }),
+      assetWorkScope: () => ({ open: [], history: [] }),
+    },
+    largeTextScale,
+  ],
   "a source's tick box": [
     "audit/AuditTrailScreen.tsx",
     "Check",
@@ -116,13 +153,21 @@ describe("the line round something a person can press", () => {
         }
       });
 
-    for (const [name, [file, part, props, extra]] of Object.entries(ownOutline))
+    for (const [name, [file, part, props, extra, fontScale]] of Object.entries(
+      ownOutline,
+    ))
       it(`is 3 to 1 on every ground round ${name} in ${scheme}`, () => {
         for (const platform of platforms) {
-          const drawn = draw(file, part, props, { platform, scheme, extra });
+          const drawn = draw(file, part, props, {
+            platform,
+            scheme,
+            extra,
+            fontScale,
+          });
           const outlined = drawn.parts.filter((p) => styleOf(p).borderColor);
-          assert.equal(outlined.length, 1);
-          readsOnEveryGround(styleOf(outlined[0]).borderColor, colors);
+          assert.ok(outlined.length > 0);
+          for (const part of outlined)
+            readsOnEveryGround(styleOf(part).borderColor, colors);
         }
       });
   }

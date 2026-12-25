@@ -207,6 +207,7 @@ export const record = (
     requests,
     now: NOW,
     agent,
+    onChanged: press,
     onDone,
     onOpenOrder: press,
   };

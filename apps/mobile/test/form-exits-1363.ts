@@ -46,12 +46,25 @@ export interface FormCase {
   refused?: () => Record<string, unknown>;
   /** Names its files import that nothing here answers. */
   names?: Record<string, unknown>;
-  /** A button that closes it other than Cancel or Close. */
+  /** How a button that closes it starts, other than Cancel or Close. */
   cancel?: string;
 }
 
 const Modal = ({ visible = true, ...props }: Record<string, unknown>) =>
   visible ? h("View", { ...props, testID: "window" }) : null;
+/** An iPhone says when a window has gone. */
+const IosModal = ({
+  onDismiss,
+  ...props
+}: Record<string, unknown> & { onDismiss?: () => void }) => {
+  const { visible = true } = props;
+  const shown = standInHooks.useRef(visible) as { current: unknown };
+  standInHooks.useEffect(() => {
+    if (shown.current && !visible) onDismiss?.();
+    shown.current = visible;
+  }, [visible]);
+  return Modal(props);
+};
 
 Object.assign(TextInput, { State: { currentlyFocusedInput: () => null } });
 const useReducer = <S, A>(
@@ -125,7 +138,7 @@ export async function openForm(form: FormCase, look: Look) {
     },
     {
       ...names,
-      Modal,
+      Modal: look.platform === "ios" ? IosModal : Modal,
       SheetInsets: ({ children }: { children: unknown }) => children,
       useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
       useReducer,
@@ -152,13 +165,16 @@ export async function openForm(form: FormCase, look: Look) {
   const exits = (): Record<string, () => void> => {
     backs = [];
     const { parts }: Drawn = screen.drawn();
-    const words = ["Cancel", "Close", form.cancel];
+    const leaves = (label: string) =>
+      label === "Cancel" ||
+      label === "Close" ||
+      (form.cancel !== undefined && label.startsWith(form.cancel));
     const buttons = parts.filter(
       (p) =>
         isPress(p) &&
         !dimmed(p) &&
-        words.includes(
-          (p.props.label ?? p.props.accessibilityLabel ?? saidBy(p)) as string,
+        leaves(
+          String(p.props.label ?? p.props.accessibilityLabel ?? saidBy(p)),
         ),
     );
     // A window in a window is the one on top.

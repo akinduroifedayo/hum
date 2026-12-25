@@ -64,6 +64,11 @@ import { largeTextScale } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
 import { Modal } from "../shell/window";
+import {
+  leaveForm,
+  useFormChanged,
+  useSentDraft,
+} from "../sites/leave-form.ts";
 import { Attachments, type PhoneMedia } from "./Attachments";
 import type { ChecklistOnPhone } from "./checklist.ts";
 import {
@@ -306,10 +311,11 @@ export function CloseOutSheet({
   // Complete waits for a checklist and the phone holds none (#400).
   const noChecklist = view.state.checklistGap === "none";
   const needsChecklist = words.needsChecklist(typeLabel(order.work_type));
-  const goToChecklist = () => {
-    keepTyped();
-    onGoToChecklist?.(firstStep?.step.id, firstStep?.number, requiredSteps);
-  };
+  const goToChecklist = () =>
+    leaveForm(wouldLose(), null, () => {
+      keepTyped();
+      onGoToChecklist?.(firstStep?.step.id, firstStep?.number, requiredSteps);
+    });
   const lists = closeOut.listsKnown ? "lists" : online ? "loading" : "typed";
   const Answers = lists === "typed" ? FieldGroup : Box;
   const local = closeOutGapsOf(
@@ -372,6 +378,28 @@ export function CloseOutSheet({
   const sheetRef = useRef<DetentSheetHandle>(null);
   const leave = () => sheetRef.current?.dismiss();
   useBack(leave);
+  // Closing keeps the answers, but not a part or an Other still being typed,
+  // and none of them once one is refused.
+  const [addingPart, setAddingPart] = useState(false);
+  const [typingOther, setTypingOther] = useState(false);
+  const wouldLose = () =>
+    addingPart ||
+    typingOther ||
+    closeOutChangesProblem(
+      draftChanges(draft, shown, true),
+      closeOut.setting.lists[order.work_type],
+    ) !== null;
+  const discarded = useRef(false);
+  const askThenLeave = (then?: () => void) =>
+    leaveForm(wouldLose(), null, () => {
+      discarded.current = true;
+      sheetRef.current?.dismiss(then);
+    });
+  const mayClose = () => {
+    if (discarded.current || !wouldLose()) return true;
+    askThenLeave();
+    return false;
+  };
 
   const toTop = (announce: string) => {
     scroll.current?.scrollTo({ y: 0, animated: !reduceMotion });
@@ -758,8 +786,7 @@ export function CloseOutSheet({
                   mayDecide={mayDecideDraft}
                   onConfirmFor={
                     onConfirmForDraft &&
-                    ((edits) =>
-                      sheetRef.current?.dismiss(() => onConfirmForDraft(edits)))
+                    ((edits) => askThenLeave(() => onConfirmForDraft(edits)))
                   }
                   waitingFor={draftWaitingFor}
                   mayKeepFollowUp={mayKeepFollowUp}
@@ -938,6 +965,7 @@ export function CloseOutSheet({
                     siteCode={closeOut.siteCode}
                     suggestions={closeOut.suggestions}
                     large={large}
+                    onAdding={setAddingPart}
                     onChange={change}
                   />
                 </View>
@@ -1010,7 +1038,8 @@ export function CloseOutSheet({
             change({ ...draft, [picking]: pick });
             setPicking(null);
           }}
-          onBack={() => setPicking(null)}
+          onChanged={setTypingOther}
+          onBack={() => leaveForm(typingOther, null, () => setPicking(null))}
         />
       ) : null}
     </View>
@@ -1022,6 +1051,7 @@ export function CloseOutSheet({
     <DetentSheet
       ref={sheetRef}
       full={picking !== null && !ios}
+      mayClose={mayClose}
       onClose={cancel}
       firstField={Boolean(media)}
     >
@@ -1250,6 +1280,7 @@ function PartsSection({
   siteCode,
   suggestions,
   large,
+  onAdding,
   onChange,
 }: {
   draft: CloseOutDraft;
@@ -1259,11 +1290,14 @@ function PartsSection({
   siteCode: string;
   suggestions: (typed: string) => string[];
   large: boolean;
+  /** Told whether a part is typed but not added yet. */
+  onAdding: (typed: boolean) => void;
   onChange: (draft: CloseOutDraft) => void;
 }) {
   const { colors, platform } = useShell();
   const [adding, setAdding] = useState(false);
   const [text, setText] = useState("");
+  useFormChanged(text !== "", onAdding);
   const parts = draft.parts ?? [];
   const offered = adding
     ? suggestions(text)
@@ -1565,6 +1599,7 @@ function PickListScreen({
   value,
   onPick,
   onLeaveOut,
+  onChanged,
   onBack,
   over = "sheet",
 }: {
@@ -1575,6 +1610,7 @@ function PickListScreen({
   value: PickValue | null;
   onPick: (pick: PickValue) => void;
   onLeaveOut?: () => void;
+  onChanged: (changed: boolean) => void;
   onBack: () => void;
 }) {
   const { colors, platform } = useShell();
@@ -1582,6 +1618,8 @@ function PickListScreen({
   const bottomInset = useBottomInset();
   const [other, setOther] = useState(value?.key === OTHER_KEY);
   const [text, setText] = useState(value?.key === OTHER_KEY ? value.text : "");
+  const { changed } = useSentDraft(text);
+  useFormChanged(changed, onChanged);
   const [blank, setBlank] = useState(false);
   const [doneHeight, setDoneHeight] = useState(0);
   useBack(onBack);
@@ -1689,6 +1727,7 @@ export function ConfirmForScreen({
   who,
   me,
   confirmsDraft = false,
+  onChanged,
   onSubmit,
   onCancel,
   over = "page",
@@ -1696,6 +1735,7 @@ export function ConfirmForScreen({
   who: WaitingFor;
   me: string;
   confirmsDraft?: boolean;
+  onChanged: (changed: boolean) => void;
   onSubmit: (
     reason: ConfirmReason,
     note: string | null,
@@ -1707,6 +1747,7 @@ export function ConfirmForScreen({
   const divider = useDivider();
   const [reason, setReason] = useState<ConfirmReason | null>(null);
   const [note, setNote] = useState("");
+  useFormChanged(reason !== null || note !== "", onChanged);
   const [error, setError] = useState<string | null>(null);
   useBack(onCancel);
   const submit = () => {
@@ -2113,6 +2154,7 @@ export function CloseOutAiProposal({
   const [original, showOriginal] = useState(false);
   const [edits, setEdits] = useState<DraftEdits>({});
   const [editing, setEditing] = useState<ProposalField | null>(null);
+  const [changed, setChanged] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const proposal = proposalOf(draft, values, source);
@@ -2123,7 +2165,7 @@ export function CloseOutAiProposal({
   const needsOmission =
     proposal.kind === "ready" &&
     standInNeedsFollowUpOmission(proposal.offer, edits, mayKeepFollowUp);
-  const cancelEdit = () => setEditing(null);
+  const cancelEdit = () => leaveForm(changed, null, () => setEditing(null));
   const edit = (field: ProposalField, value: DraftProposal[ProposalField]) => {
     if (proposal.kind !== "ready") return;
     setEdits((was) => {
@@ -2134,7 +2176,7 @@ export function CloseOutAiProposal({
       return next;
     });
     setError(null);
-    cancelEdit();
+    setEditing(null);
   };
   const decide = (confirm: boolean) => {
     if (proposal.kind !== "ready" || beforeDecision?.() === false) return;
@@ -2376,6 +2418,7 @@ export function CloseOutAiProposal({
               order={order}
               siteName={siteName}
               large={fontScale >= largeTextScale}
+              onChanged={setChanged}
               onSave={(next) => edit(editing, next)}
               onCancel={cancelEdit}
             />
@@ -2394,6 +2437,7 @@ function ProposalEditor({
   order,
   siteName,
   large,
+  onChanged,
   onSave,
   onCancel,
 }: {
@@ -2403,6 +2447,7 @@ function ProposalEditor({
   order: CloseOutOrder;
   siteName: string;
   large: boolean;
+  onChanged: (changed: boolean) => void;
   onSave: (value: DraftProposal[ProposalField]) => void;
   onCancel: () => void;
 }) {
@@ -2415,6 +2460,7 @@ function ProposalEditor({
         value={value && "key" in value ? value : null}
         onPick={onSave}
         onLeaveOut={() => onSave(null)}
+        onChanged={onChanged}
         onBack={onCancel}
         over="proposal"
       />
@@ -2426,6 +2472,7 @@ function ProposalEditor({
       large={large}
       closeOut={closeOut}
       order={order}
+      onChanged={onChanged}
       onSave={onSave}
       onCancel={onCancel}
     />
@@ -2438,6 +2485,7 @@ function ProposalTextEditor({
   large,
   closeOut,
   order,
+  onChanged,
   onSave,
   onCancel,
 }: {
@@ -2446,6 +2494,7 @@ function ProposalTextEditor({
   large: boolean;
   closeOut: PhoneCloseOut;
   order: CloseOutOrder;
+  onChanged: (changed: boolean) => void;
   onSave: (value: DraftProposal[ProposalField]) => void;
   onCancel: () => void;
 }) {
@@ -2458,6 +2507,9 @@ function ProposalTextEditor({
   const [title, setTitle] = useState(
     initial && "title" in initial ? initial.title : "",
   );
+  const [adding, setAdding] = useState(false);
+  const { changed } = useSentDraft({ parts: parts.parts, title });
+  useFormChanged(changed || adding, onChanged);
   const [error, setError] = useState<string | null>(null);
   useBack(onCancel);
   const done = () => {
@@ -2525,6 +2577,7 @@ function ProposalTextEditor({
                   siteCode={closeOut.siteCode}
                   suggestions={closeOut.suggestions}
                   large={large}
+                  onAdding={setAdding}
                   onChange={(next) => {
                     setParts(next);
                     setError(null);
