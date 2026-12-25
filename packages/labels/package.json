@@ -11,7 +11,7 @@
     "./fonts/*": "./fonts/*"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "node ../../node_modules/@typescript/typescript/bin/tsc --noEmit",
     "test": "node --test --test-concurrency=4 test/*.test.ts",
     "metrics": "node scripts/metrics.mjs"
   },

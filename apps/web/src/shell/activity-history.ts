@@ -27,7 +27,7 @@ import type { RequestWayIn } from "../request-ways-in-model.ts";
 // order or asset Activity. Hum stamps two entries, and one more for a record
 // or page the reader opens after Back, and keeps the rest native.
 
-/** The Navigation API, which TypeScript's DOM types don't have yet. */
+/** The part of the Navigation API that Hum uses. */
 interface TabNavigation {
   readonly currentEntry: { readonly index: number } | null;
   readonly canGoForward: boolean;
@@ -44,7 +44,7 @@ interface TabNavigation {
  * Forward stay the browser's own.
  */
 const tabNavigation = () =>
-  (window as Window & { navigation?: TabNavigation }).navigation ?? null;
+  (window as { navigation?: TabNavigation }).navigation ?? null;
 
 export interface ActivityHistory {
   /** The Activity a traversal is putting back, until it lands or the reader moves on. */

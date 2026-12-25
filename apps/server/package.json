@@ -12,7 +12,7 @@
     "relay": "node src/relay.ts",
     "start:relay": "node dist/relay.js",
     "build": "tsc -p tsconfig.build.json",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "node ../../node_modules/@typescript/typescript/bin/tsc --noEmit",
     "test": "node --test --test-concurrency=4 test/*.test.ts"
   },
   "dependencies": {
