@@ -352,7 +352,7 @@ export function heard(drawn: Drawn): string[] {
 /** Presses what a person reads as `label`. */
 export function tap(drawn: Drawn, label: string) {
   const found = drawn.parts.find(
-    (p) => isPress(p) && labelOf(p) === label && !dimmed(p),
+    (p) => isPress(p) && (labelOf(p) ?? saidBy(p)) === label && !dimmed(p),
   );
   if (!found)
     throw new Error(`no button ${label} in:\n${heard(drawn).join("\n")}`);

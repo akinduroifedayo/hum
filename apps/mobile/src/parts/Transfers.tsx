@@ -25,6 +25,7 @@ import { ScanScreen } from "../labels/ScanScreen";
 import { ActionButton } from "../shell/action-button";
 import { Icon } from "../shell/icons";
 import { HumText, Press, useShell } from "../shell/ui";
+import { leaveForm } from "../sites/leave-form.ts";
 import { ListRow, Panel } from "../work-orders/blocks";
 import { Fact, Quiet } from "./facts";
 import { ScanSheet } from "./scan-sheet";
@@ -205,6 +206,7 @@ export function useTransferForm(
   ) : null;
   return {
     sending: s.saving,
+    changed: s.changed,
     footer: button ? (
       <>
         {note}
@@ -350,11 +352,13 @@ export function useTransferForm(
 /** A transfer's sheet. It stays open while the transfer is sent. */
 export function TransferSheet({
   sending = false,
+  changed = false,
   close,
   ...sheet
 }: Pick<ComponentProps<typeof ScanSheet>, "footer" | "modal" | "children"> & {
   camera?: ReactNode;
   sending?: boolean;
+  changed?: boolean;
   close: () => void;
 }) {
   return (
@@ -362,7 +366,7 @@ export function TransferSheet({
       title={w.heading}
       dismiss={{ label: w.cancel }}
       onClose={() => {
-        if (!sending) close();
+        if (!sending) leaveForm(changed, null, close);
       }}
       camera={null}
       {...sheet}

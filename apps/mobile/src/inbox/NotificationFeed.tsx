@@ -39,7 +39,7 @@ import { TextButton } from "../auth/ui";
 import type { RequestsInbox } from "../requests/model.ts";
 import { landingOf } from "../shell/gestures.ts";
 import { Icon } from "../shell/icons";
-import { rowMark, touchTarget } from "../shell/layout.ts";
+import { largeTextScale, rowMark, touchTarget } from "../shell/layout.ts";
 import { EmptyState } from "../shell/parts";
 import { LoadFailedNote } from "../shell/states";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
@@ -193,8 +193,9 @@ function Feed({
   timeZone: string;
   onTarget: (target: RowTarget) => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, fontScale } = useShell();
   const ios = platform === "ios";
+  const large = fontScale >= largeTextScale;
   const [filter, setFilter] = useState<NotificationFilter>("all");
   const { state } = feed;
   // Hum sends only the open site's rows and rows with no site. A row swiped
@@ -234,18 +235,18 @@ function Feed({
 
   return (
     <View style={styles.feed}>
-      <View style={styles.feedHead}>
+      <View style={[styles.feedHead, large && styles.feedHeadStacked]}>
         <HumText
           type={ios ? "title-section" : "body-large"}
           color={colors.textPrimary}
           accessibilityRole="header"
-          style={[styles.fill, styles.strong]}
+          style={[!large && styles.fill, styles.strong]}
         >
           {copy.feedHeading}
         </HumText>
         {countUnread(here) > 0 ? (
           <TextButton
-            align="row"
+            align={large ? "start" : "row"}
             label={copy.markAllRead}
             onPress={() => feed.markRead(unread)}
           />
@@ -395,8 +396,8 @@ function FeedRow({
                 fontWeight: row.unread ? type.rowTitle.fontWeight : "400",
               }}
               color={colors.textPrimary}
-              // Titles clamp to one line in rows and wrap in full on the record (#409).
-              lines={{ normal: 1, large: 1 }}
+              // One line in rows (#409); at large sizes nothing is cut.
+              lines={{ normal: 1, large: "wrap" }}
             >
               {text.title}
             </HumText>
@@ -725,6 +726,11 @@ const styles = StyleSheet.create({
   strong: { fontWeight: "600" },
   feed: { gap: spacing.sm, marginTop: spacing.lg },
   feedHead: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  feedHeadStacked: {
+    flexDirection: "column",
+    alignItems: "flex-start",
+    gap: 0,
+  },
   feedRow: {
     flexDirection: "row",
     alignItems: "flex-start",

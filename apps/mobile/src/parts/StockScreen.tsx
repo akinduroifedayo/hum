@@ -45,6 +45,7 @@ import { barShowsTitle, touchTarget } from "../shell/layout.ts";
 import { EmptyState } from "../shell/parts";
 import { LoadFailedNote } from "../shell/states";
 import { HumText, LargeTitle, Press, useShell } from "../shell/ui";
+import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { Banner, ScreenBar } from "../sites/ui";
 import { ListRow, Notice, Panel, StatusLine } from "../work-orders/blocks";
 import type { PartsApi } from "./api.ts";
@@ -156,20 +157,6 @@ export function StockScreen({
   }, [countsSite, perms.mayRead, siteId]);
   const [addPartOpen, setAddPartOpen] = useState(false);
 
-  // Add part modal form state
-  const [newName, setNewName] = useState("");
-  const [newUnit, setNewUnit] = useState("");
-  const [newScope, setNewScope] = useState<PartScope>(
-    perms.mayEditLocal ? "local" : "shared",
-  );
-  const [addPartErrors, setAddPartErrors] = useState<
-    Partial<Record<"name" | "stock_unit" | "scope", string>>
-  >({});
-  const [addPartFormError, setAddPartFormError] = useState<string | null>(null);
-  const [savingPart, setSavingPart] = useState(false);
-  const nameInputRef = useRef<TextInputInstance>(null);
-  const unitInputRef = useRef<TextInputInstance>(null);
-
   const onPartUpdated = useCallback(
     (part: PartSummary) => dispatch({ type: "part_saved", siteId, part }),
     [siteId],
@@ -180,12 +167,7 @@ export function StockScreen({
     onRecordOpenChange?.(state.openPartId !== null);
   }, [state.openPartId, onRecordOpenChange]);
 
-  // Hardware/back gesture returns from Add part modal.
   useBack(() => {
-    if (addPartOpen) {
-      setAddPartOpen(false);
-      return true;
-    }
     if (showCounts && state.openPartId === null) {
       closeCounts();
       return true;
@@ -326,60 +308,6 @@ export function StockScreen({
       active = false;
     };
   }, [siteId, state.openPartId, api, online, perms.mayRead]);
-
-  const handleSavePart = async () => {
-    if (!online) {
-      setAddPartFormError(words.offlineSaveBlocked);
-      return;
-    }
-    const checked = validateMobileAddPart(
-      { name: newName, stock_unit: newUnit, scope: newScope },
-      perms,
-    );
-    setAddPartErrors(checked.errors);
-    if (checked.firstInvalid === "name") {
-      nameInputRef.current?.focus();
-      return;
-    }
-    if (checked.firstInvalid === "stock_unit") {
-      unitInputRef.current?.focus();
-      return;
-    }
-    if (checked.firstInvalid) return;
-
-    setSavingPart(true);
-    setAddPartFormError(null);
-    const res = await api.createPart(siteId, {
-      name: newName.trim(),
-      stock_unit: newUnit.trim(),
-      scope: newScope,
-    });
-    setSavingPart(false);
-    if (res.kind !== "ok") {
-      if (
-        res.kind === "refused" &&
-        (res.error.error === "signed_out" ||
-          res.error.error === "session_ended")
-      ) {
-        onSignedOut();
-        return;
-      }
-      setAddPartFormError(
-        res.kind === "refused" && res.error.error === "duplicate_name"
-          ? words.duplicateName
-          : res.kind === "refused" && res.error.error === "role_refused"
-            ? words.sharedDenied
-            : words.saveFailed,
-      );
-      return;
-    }
-    setNewName("");
-    setNewUnit("");
-    setAddPartErrors({});
-    setAddPartFormError(null);
-    setAddPartOpen(false);
-    dispatch({ type: "part_saved", siteId, part: res.value.part });
-  };
 
   // Pushed full record screen (plain ground, no top-level wash).
   if (state.siteId === siteId && state.openPartId !== null && state.openPart) {
@@ -803,55 +731,155 @@ export function StockScreen({
         </ScrollView>
 
         {addPartOpen ? (
-          <FormSheet
-            title={words.addPartTitle}
-            androidSystemInsets
-            dismiss={{ label: words.cancel }}
-            confirm={{
-              label: words.save,
-              disabled: false,
-              busy: savingPart,
-              onPress: () => void handleSavePart(),
+          <AddPartSheet
+            siteId={siteId}
+            perms={perms}
+            api={api}
+            online={online}
+            onSaved={(part) => {
+              setAddPartOpen(false);
+              dispatch({ type: "part_saved", siteId, part });
             }}
+            onSignedOut={onSignedOut}
             onClose={() => setAddPartOpen(false)}
-          >
-            {addPartFormError ? (
-              <Note tone="redline" icon="alert" body={addPartFormError} />
-            ) : null}
-            <FieldGroup>
-              <Field
-                ref={nameInputRef}
-                label={words.nameLabel}
-                value={newName}
-                onChangeText={setNewName}
-                error={addPartErrors.name}
-              />
-              <Field
-                ref={unitInputRef}
-                label={words.stockUnitLabel}
-                value={newUnit}
-                onChangeText={setNewUnit}
-                error={addPartErrors.stock_unit}
-              />
-              <SegmentedField
-                label={words.scopeLabel}
-                value={newScope}
-                onChange={setNewScope}
-                choices={[
-                  ...(perms.mayEditLocal
-                    ? [{ value: "local" as const, label: words.scopeLocal }]
-                    : []),
-                  ...(perms.mayEditShared
-                    ? [{ value: "shared" as const, label: words.scopeShared }]
-                    : []),
-                ]}
-                error={addPartErrors.scope}
-              />
-            </FieldGroup>
-          </FormSheet>
+          />
         ) : null}
       </Screen>
     </>
+  );
+}
+
+function AddPartSheet({
+  siteId,
+  perms,
+  api,
+  online,
+  onSaved,
+  onSignedOut,
+  onClose,
+}: {
+  siteId: string;
+  perms: ReturnType<typeof stockPermissions>;
+  api: PartsApi;
+  online: boolean;
+  onSaved: (part: PartSummary) => void;
+  onSignedOut: () => void;
+  onClose: () => void;
+}) {
+  const [newName, setNewName] = useState("");
+  const [newUnit, setNewUnit] = useState("");
+  const [newScope, setNewScope] = useState<PartScope>(
+    perms.mayEditLocal ? "local" : "shared",
+  );
+  const [addPartErrors, setAddPartErrors] = useState<
+    Partial<Record<"name" | "stock_unit" | "scope", string>>
+  >({});
+  const [addPartFormError, setAddPartFormError] = useState<string | null>(null);
+  const [savingPart, setSavingPart] = useState(false);
+  const nameInputRef = useRef<TextInputInstance>(null);
+  const unitInputRef = useRef<TextInputInstance>(null);
+  const draft = { newName, newUnit, newScope };
+  const { changed, sent, setSent } = useSentDraft(draft);
+
+  const handleSavePart = async () => {
+    if (!online) {
+      setAddPartFormError(words.offlineSaveBlocked);
+      return;
+    }
+    const checked = validateMobileAddPart(
+      { name: newName, stock_unit: newUnit, scope: newScope },
+      perms,
+    );
+    setAddPartErrors(checked.errors);
+    if (checked.firstInvalid === "name") {
+      nameInputRef.current?.focus();
+      return;
+    }
+    if (checked.firstInvalid === "stock_unit") {
+      unitInputRef.current?.focus();
+      return;
+    }
+    if (checked.firstInvalid) return;
+
+    setSavingPart(true);
+    setAddPartFormError(null);
+    const res = await api.createPart(siteId, {
+      name: newName.trim(),
+      stock_unit: newUnit.trim(),
+      scope: newScope,
+    });
+    setSavingPart(false);
+    if (res.kind !== "ok") {
+      if (
+        res.kind === "refused" &&
+        (res.error.error === "signed_out" ||
+          res.error.error === "session_ended")
+      ) {
+        onSignedOut();
+        return;
+      }
+      setSent(res.kind === "unreachable" ? draft : null);
+      setAddPartFormError(
+        res.kind === "refused" && res.error.error === "duplicate_name"
+          ? words.duplicateName
+          : res.kind === "refused" && res.error.error === "role_refused"
+            ? words.sharedDenied
+            : words.saveFailed,
+      );
+      return;
+    }
+    onSaved(res.value.part);
+  };
+
+  return (
+    <FormSheet
+      title={words.addPartTitle}
+      androidSystemInsets
+      dismiss={{ label: words.cancel }}
+      confirm={{
+        label: words.save,
+        disabled: false,
+        busy: savingPart,
+        onPress: () => void handleSavePart(),
+      }}
+      onClose={() => {
+        if (!savingPart) leaveForm(changed, sent?.newName ?? null, onClose);
+      }}
+    >
+      {addPartFormError ? (
+        <Note tone="redline" icon="alert" body={addPartFormError} />
+      ) : null}
+      <FieldGroup>
+        <Field
+          ref={nameInputRef}
+          label={words.nameLabel}
+          value={newName}
+          onChangeText={setNewName}
+          error={addPartErrors.name}
+        />
+        <Field
+          ref={unitInputRef}
+          label={words.stockUnitLabel}
+          value={newUnit}
+          onChangeText={setNewUnit}
+          error={addPartErrors.stock_unit}
+        />
+        <SegmentedField
+          label={words.scopeLabel}
+          value={newScope}
+          onChange={setNewScope}
+          choices={[
+            ...(perms.mayEditLocal
+              ? [{ value: "local" as const, label: words.scopeLocal }]
+              : []),
+            ...(perms.mayEditShared
+              ? [{ value: "shared" as const, label: words.scopeShared }]
+              : []),
+          ]}
+          error={addPartErrors.scope}
+        />
+      </FieldGroup>
+    </FormSheet>
   );
 }
 

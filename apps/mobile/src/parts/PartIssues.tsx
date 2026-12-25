@@ -33,6 +33,7 @@ import {
 } from "../auth/ui";
 import { ScanScreen } from "../labels/ScanScreen";
 import { HumText, useShell, useShellStatus } from "../shell/ui";
+import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { ListRow, Panel, PanelRow } from "../work-orders/blocks";
 import { StepBones, StepButton, StepNote } from "../work-orders/step-blocks";
 import type { PartsApi } from "./api.ts";
@@ -655,6 +656,16 @@ function MovementSheet({
   const targetRef = useRef<TextInputInstance>(null);
   const reasonRef = useRef<TextInputInstance>(null);
   const written = useRef(false);
+  const { changed } = useSentDraft([
+    item?.id,
+    binId,
+    checkpoint,
+    charge,
+    target,
+    reason,
+    quantity,
+    serial,
+  ]);
 
   const bins = item ? item.storerooms.flatMap((room) => room.bins) : [];
   const bin =
@@ -868,7 +879,7 @@ function MovementSheet({
     <ScanSheet
       title={label}
       dismiss={{ label: t("session.part-issue.cancel") }}
-      onClose={onClose}
+      onClose={() => leaveForm(changed, null, onClose)}
       camera={camera}
       footer={
         item && (

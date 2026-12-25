@@ -106,6 +106,10 @@ const useProblemFocus = () => ({
   focus: (part: string) => void wentTo.push(part),
 });
 
+type Choice = { text: string; onPress?: () => void };
+/** What a page asked before it closed, newest last. */
+export const asked: { title: string; choices: Choice[] }[] = [];
+
 const passes = ({ children }: { children?: unknown }) => children ?? null;
 
 /** `BusyForm`: what it holds is locked, and only that. */
@@ -153,6 +157,10 @@ const base = {
         ? undefined
         : (typeof context === "object" && context.current) || {},
   BarScope: { Provider: passes },
+  Alert: {
+    alert: (title: string, _: string, choices: Choice[]) =>
+      asked.push({ title, choices }),
+  },
   Keyboard: {
     dismiss: () => {},
     isVisible: () => false,

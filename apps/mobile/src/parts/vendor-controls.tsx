@@ -21,7 +21,7 @@ export function VendorButton({
       onPress={onPress}
       style={[
         vendorStyles.button,
-        { borderColor: colors.hairlineStrong, opacity: disabled ? 0.5 : 1 },
+        { borderColor: colors.controlLine, opacity: disabled ? 0.5 : 1 },
       ]}
     >
       <HumText type="row-title" color={colors.textPrimary}>

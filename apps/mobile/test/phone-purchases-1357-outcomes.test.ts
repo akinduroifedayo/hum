@@ -7,7 +7,7 @@ import {
   receivingCopy as received,
 } from "@hum/session";
 import { platforms } from "./draw-part.ts";
-import { pageScroll, wentTo } from "./phone-purchases-1357-draw.ts";
+import { asked, pageScroll, wentTo } from "./phone-purchases-1357-draw.ts";
 import {
   allocations,
   catalogue,
@@ -64,6 +64,12 @@ const does = async (shown: Shown, ...steps: ((shown: Shown) => void)[]) => {
     await settle(shown);
   }
   return heard(shown.drawn);
+};
+/** Answers the question a changed page asks before it closes. */
+const discard = () => {
+  const { title, choices = [] } = asked.pop() ?? {};
+  assert.equal(title, "Discard your changes?");
+  choices.find(({ text }) => text === "Discard")?.onPress?.();
 };
 /** The id the first line of a split order's delivery went out with. */
 const sentFirst = ([call = []]: Call[]) =>
@@ -144,6 +150,32 @@ for (const platform of platforms)
         assert.ok(!lines.some((said) => said.startsWith(`[${w.approve}]`)));
       });
     }
+
+    it("leaving a combined order asks about what isn't being saved", async () => {
+      const waits = () => new Promise<never>(() => {});
+      const opened = () =>
+        notice(
+          {
+            allocatedOrder: () =>
+              ok(splitOrder({}, { ...decisions, can_edit: true })),
+            previewAllocatedRevision: waits,
+            decideAllocation: waits,
+          },
+          { kind: "allocation", id: "split-1" },
+        )(platform);
+      const amend = press("Amend order, PR-0012, Mechanical seal, 45 mm");
+      const reason = type(w.decisionReason, "Too many");
+      const units = type(w.units, "16");
+      for (const [asks, ...steps] of [
+        [false, amend, reason, press(w.reject)],
+        [true, amend, reason, units, press(w.reject)],
+        [true, amend, units, press(w.review)],
+      ] as const) {
+        asked.length = 0;
+        await does(opened(), ...steps, press("Close"));
+        assert.equal(asked.length, asks ? 1 : 0);
+      }
+    });
 
     it("someone who may only reject an order rejects it", async () => {
       const { ask, calls } = answers({ kind: "ok", value: request() });
@@ -880,9 +912,15 @@ for (const platform of platforms)
         { kind: "allocation", id: "split-1" },
       )(platform);
       const open = `[${received.open}]`;
-      for (const [shown, reads, back, ...steps] of [
-        [one, read, "Back to PO-0007"],
-        [two, several, w.back, press(received.nextItem("Conveyor bearing"))],
+      // With nothing left to receive there is nothing to discard.
+      for (const [shown, reads, out, ...steps] of [
+        [one, read, [press("Back to PO-0007")]],
+        [
+          two,
+          several,
+          [press(w.back), discard],
+          press(received.nextItem("Conveyor bearing")),
+        ],
       ] as const) {
         const before = await does(
           shown,
@@ -893,7 +931,7 @@ for (const platform of platforms)
           press(received.record),
         );
         assert.equal(reads.calls.length, 2, before.join(" | "));
-        const after = await does(shown, press(back));
+        const after = await does(shown, ...out);
         assert.equal(reads.calls.length, 3, after.join(" | "));
         assert.ok(!after.includes(open), after.join(" | "));
       }
