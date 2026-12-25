@@ -37,7 +37,7 @@ import { closeOutCopy as words } from "./copy.ts";
 import { formatPhoneDuration } from "./hold-model.ts";
 
 // Pure phone view-models for close-out by hand (#162; WO rules 10, 11, 18
-// and 23; DESIGN.md "Close-out by hand (#162): v4 boards").
+// and 23; DESIGN.md "Close-out by hand (#162)").
 
 export type PickField = PickList;
 
