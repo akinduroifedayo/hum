@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import * as tokens from "@hum/tokens";
 import ts from "typescript";
 import type { Node } from "yoga-layout";
+import { pmCopy } from "../src/pms/copy.ts";
 import * as primitives from "../src/primitives.ts";
 import * as layout from "../src/shell/layout.ts";
 import * as pinnedBarSurface from "../src/shell/pinned-bar-surface.ts";
@@ -13,7 +14,7 @@ import {
   syncPill,
 } from "../src/shell/sync.ts";
 import * as backStep from "../src/sites/back-step.ts";
-import { bar } from "../src/sites/copy.ts";
+import { bar, discard } from "../src/sites/copy.ts";
 import { statusColor } from "../src/work-orders/status-color.ts";
 import * as stepModel from "../src/work-orders/step-model.ts";
 import { box, flat, frame, type Style, stylesOf, text } from "./yoga-style.ts";
@@ -243,6 +244,8 @@ const files = [
   "shell/PhoneShell.tsx",
   "shell/parts.tsx",
   "shell/ui.tsx",
+  "sites/ask-discard.ts",
+  "sites/leave-form.ts",
 ];
 
 /** The shared pieces screens draw. A screen's own files keep first claim on a name. */
@@ -295,6 +298,9 @@ function compiler(
     ...pinnedBarSurface,
     ...backStep,
     bar,
+    discard,
+    pmCopy,
+    Keyboard: { dismiss: () => {} },
     syncPill: (state: SyncState) => world.pill ?? syncPill(state),
     shellSyncPill: (state: SyncState) => world.pill ?? shellSyncPill(state),
     showFullLabel: undefined,

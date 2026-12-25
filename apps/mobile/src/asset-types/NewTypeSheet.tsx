@@ -16,6 +16,7 @@ import { choiceLook } from "../primitives.ts";
 import { useBottomInset, useTopInset } from "../shell/frame";
 import { largeTextScale } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
+import { leaveForm } from "../sites/leave-form.ts";
 import { SheetHeader } from "../sites/ui";
 import type { AssetTypesApi } from "./api.ts";
 import { newType, saveError, typePage } from "./copy.ts";
@@ -60,12 +61,10 @@ export function NewTypeSheet(props: Props) {
   const { colors } = useShell();
   const editing = props.editing;
   const online = props.online;
-  const [name, setName] = useState(
-    editing?.name ?? (props.editing ? "" : props.startName),
-  );
-  const [drawing, setDrawing] = useState<string | null>(
-    editing?.drawing ?? null,
-  );
+  const startName = props.editing ? props.editing.name : props.startName;
+  const startDrawing = editing?.drawing ?? null;
+  const [name, setName] = useState(startName);
+  const [drawing, setDrawing] = useState<string | null>(startDrawing);
   const [copyFrom, setCopyFrom] = useState<string>(BLANK);
   const [nameError, setNameError] = useState<string | undefined>();
   const [failed, setFailed] = useState<string | null>(null);
@@ -78,6 +77,14 @@ export function NewTypeSheet(props: Props) {
   const wrong = useProblemFocus<"name">();
   const copyable = copyableTypes(props.types);
   const copyName = copyable.find((t) => t.id === copyFrom)?.name;
+
+  const close = () =>
+    leaveForm(
+      !saving &&
+        (name !== startName || drawing !== startDrawing || copyFrom !== BLANK),
+      editing?.name ?? null,
+      props.onClose,
+    );
 
   const refuseName = (text: string) => {
     setNameError(text);
@@ -132,7 +139,7 @@ export function NewTypeSheet(props: Props) {
         busy: saving,
         onPress: save,
       }}
-      onClose={props.onClose}
+      onClose={close}
       scroll={wrong.scroll}
     >
       {!online ? (

@@ -50,6 +50,13 @@ export function fieldDraftOf(field: AssetTypeField): FieldDraft {
   };
 }
 
+const saysOf = ({ options, ...draft }: FieldDraft) =>
+  JSON.stringify([draft, options.map(({ id, label }) => [id, label])]);
+
+/** Something was typed, chosen, moved or removed since the form opened. */
+export const fieldDraftChanged = (draft: FieldDraft, openedAt: FieldDraft) =>
+  saysOf(draft) !== saysOf(openedAt);
+
 /** Choices as typed: split on commas and new lines, blanks dropped. */
 export function splitChoices(text: string): string[] {
   return text

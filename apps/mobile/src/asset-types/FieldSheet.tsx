@@ -21,12 +21,14 @@ import {
 import { useProblemFocus } from "../pms/problem-focus";
 import { switchLook } from "../primitives.ts";
 import { HumText, useShell } from "../shell/ui";
+import { leaveForm } from "../sites/leave-form.ts";
 import { Panel, PanelRow } from "../work-orders/blocks";
 import { fieldForm, saveError } from "./copy.ts";
 import {
   addImpact,
   type FieldDraft,
   type FieldErrors,
+  fieldDraftChanged,
   fieldDraftOf,
   fieldErrors,
   fieldInput,
@@ -65,9 +67,10 @@ export function FieldSheet({
 }) {
   const { colors, platform, type: roles } = useShell();
   const ios = platform === "ios";
-  const [draft, setDraft] = useState<FieldDraft>(() =>
+  const [openedAt] = useState<FieldDraft>(() =>
     field ? fieldDraftOf(field) : newFieldDraft(),
   );
+  const [draft, setDraft] = useState(openedAt);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [failed, setFailed] = useState<string | null>(null);
   // A failure from before the drop must not come back on reconnect.
@@ -125,6 +128,13 @@ export function FieldSheet({
       setFailed(r.text);
     });
   };
+
+  const close = () =>
+    leaveForm(
+      !saving && fieldDraftChanged(draft, openedAt),
+      field?.name ?? null,
+      onClose,
+    );
 
   const errorCount = Object.keys(errors).length;
   const name = (
@@ -269,7 +279,7 @@ export function FieldSheet({
         busy: saving,
         onPress: save,
       }}
-      onClose={onClose}
+      onClose={close}
       scroll={problem.scroll}
     >
       <HumText type="body" color={colors.textSecondary} style={styles.strong}>
