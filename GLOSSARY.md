@@ -119,6 +119,9 @@ How many people a work order needs, as a whole number a planner enters. It doesn
 **Labour hours**:
 A work order's estimated duration times its planned crew size, or the hours a planner sets instead. Without either it is a missing estimate, never zero. Not the same as time worked or capacity.
 
+**Estimated cost**:
+One figure for what a whole work order is expected to cost, typed by a person who may edit its estimate. Everyone who can open the work order sees it. Hum may suggest the cost of the reserved parts, and never works a labour rate or a labour cost into it. Without a figure there is none, never zero.
+
 **Unlocked week**:
 A week whose schedule has not been locked. Break-in work and schedule compliance are not counted.
 
