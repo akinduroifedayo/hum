@@ -15,6 +15,7 @@ import {
 } from "./inbox-1352.ts";
 import { reasonProps, sheetProps } from "./phone-fields-1360-draw.ts";
 import { heard } from "./phone-requests-1358-draw.ts";
+import { request, suggested } from "./phone-requests-1358-samples.ts";
 import {
   order as orderOf,
   planner,
@@ -228,6 +229,15 @@ const inbox = (over: object, openId: string | null) =>
       copy: inboxCopy,
       PushIn: phone.PushIn,
       FieldWithButton: phone.PushIn,
+      requestItemId: phone.requestItemId,
+      RequestPhotos: () => null,
+      PinnedBarScope: ({
+        bar,
+        children,
+      }: {
+        bar: unknown;
+        children: (clearance: number | null) => unknown;
+      }) => [children(null), bar],
       offlineNoteCopy: phone.offlineNoteCopy,
     },
     props: (onClose: () => void) => ({
@@ -359,6 +369,37 @@ export const workForms: Record<string, FormCase> = {
     change: type("Add a part", "Belt"),
     body: NEW,
   },
+  "Go to a job's step from a close-out part": {
+    ...closeOut,
+    props: (onClose) => ({
+      ...sheetProps([]),
+      onClose,
+      onGoToChecklist: onClose,
+      checklist: {
+        known: true,
+        state: {
+          total: 4,
+          required_left: 1,
+          sections: [
+            { steps: [{ missing: true, number: 3, step: { id: "s-3" } }] },
+          ],
+        },
+      },
+    }),
+    cancel: "Go to step",
+    start: tap("Add a part"),
+    change: type("Add a part", "Belt"),
+    body: NEW,
+  },
+  "Answer a close-out with more than Hum keeps": {
+    ...closeOut,
+    change: async (screen) => {
+      await press("Problem", "Other")(screen);
+      await type("Problem, Other", "x".repeat(201))(screen);
+      await tap("Done")(screen);
+    },
+    body: NEW,
+  },
   "Type a close-out problem": {
     ...closeOut,
     start: press("Problem", "Other"),
@@ -397,6 +438,17 @@ export const workForms: Record<string, FormCase> = {
         version: 2,
       },
     },
+  },
+  "Change a request before it is decided": {
+    ...inbox({}, request(1).id),
+    given: { requests: suggested(), list: "requests" },
+    // Its own Cancel closes the decision and keeps what was typed.
+    change: async (screen) => {
+      await press("Reject")(screen);
+      await type("Reason the requester sees", "Raised twice")(screen);
+      await tap("Cancel")(screen);
+    },
+    body: NEW,
   },
   "Reject a late entry": {
     ...inbox({ review: [late()] }, "l1"),

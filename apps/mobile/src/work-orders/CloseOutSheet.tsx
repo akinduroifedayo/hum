@@ -311,10 +311,11 @@ export function CloseOutSheet({
   // Complete waits for a checklist and the phone holds none (#400).
   const noChecklist = view.state.checklistGap === "none";
   const needsChecklist = words.needsChecklist(typeLabel(order.work_type));
-  const goToChecklist = () => {
-    keepTyped();
-    onGoToChecklist?.(firstStep?.step.id, firstStep?.number, requiredSteps);
-  };
+  const goToChecklist = () =>
+    leaveForm(wouldLose(), null, () => {
+      keepTyped();
+      onGoToChecklist?.(firstStep?.step.id, firstStep?.number, requiredSteps);
+    });
   const lists = closeOut.listsKnown ? "lists" : online ? "loading" : "typed";
   const Answers = lists === "typed" ? FieldGroup : Box;
   const local = closeOutGapsOf(
@@ -377,12 +378,20 @@ export function CloseOutSheet({
   const sheetRef = useRef<DetentSheetHandle>(null);
   const leave = () => sheetRef.current?.dismiss();
   useBack(leave);
-  // Closing keeps the answers, but not a part or an Other still being typed.
+  // Closing keeps the answers, but not a part or an Other still being typed,
+  // and none of them once one is refused.
   const [addingPart, setAddingPart] = useState(false);
   const [typingOther, setTypingOther] = useState(false);
+  const wouldLose = () =>
+    addingPart ||
+    typingOther ||
+    closeOutChangesProblem(
+      draftChanges(draft, shown, true),
+      closeOut.setting.lists[order.work_type],
+    ) !== null;
   const discarded = useRef(false);
   const mayClose = () => {
-    if (discarded.current || !(addingPart || typingOther)) return true;
+    if (discarded.current || !wouldLose()) return true;
     leaveForm(true, null, () => {
       discarded.current = true;
       leave();
