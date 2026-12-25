@@ -52,20 +52,17 @@ Hum is an open-source CMMS (maintenance management) for plant maintenance teams,
 
 ## Merge authority
 
-Merge authority: any agent that ships its own PR by the pstack Shipping playbook (`poteto-mode`, `playbooks/shipping.md`) may merge it to `main` after an independent Shipping PASS (Ife, 2026-12-11). A `DESIGN.md` correction, as defined below, needs no PASS while GitHub Actions is off.
+Merge authority: any agent that ships its own PR by the pstack Shipping playbook (`poteto-mode`, `playbooks/shipping.md`) may merge it to `main` after an independent Shipping PASS (Ife, 2026-12-11).
 
-### While GitHub Actions is off
+### Before you merge
 
-Remove this section once CI runs again (Ife, 2026-12-13; docs-only, 2026-12-10; `DESIGN.md` corrections, 2026-12-23).
+CI checks `main` after each push, not pull requests, so run these yourself.
 
 - **Ordinary PR.** Before merge: `pnpm lint`, `pnpm typecheck`, the tests for what changed and for code that depends on it, and one independent PASS. No full `pnpm check` on each head. Merge one PR at a time, bottom-up.
 - **Risky PR:** anything that changes how offline sync, photo or file upload, or PM scheduling behaves. When unsure, it's risky. Before merge, with `main` merged in, the final version needs a full `pnpm check`, the [verify-sync-model](.agents/skills/verify-sync-model/SKILL.md) run and an independent PASS. Save the full run for that version.
 - **Any PR that touches a file verify-sync-model covers:** compare the diff with the model and write the result on the PR. No effect: say why and don't rerun; the independent verifier confirms it. On a risky PR, still run the model for the area it changes, with its mutants and witnesses, even with no effect. Affects sync, media or PM: update the model in the same PR if needed, then rerun that model with its mutants and witnesses. Run `/maintain-formal-verification-skill` at the end of each milestone and before final QA.
-- **Docs-only or test-only PR,** except a `DESIGN.md` correction: `pnpm lint`, `pnpm typecheck`, any tests it changes, and one short independent verdict.
+- **Docs-only or test-only PR:** `pnpm lint`, `pnpm typecheck`, any tests it changes, and one short independent verdict.
 - **`DESIGN.md` edits,** docs-only PRs included: run the tests that read it before merging. `git grep -lE '/DESIGN\.md"|/(glossary|design-md)\.ts"' -- '*.test.ts'` lists them.
-- **`DESIGN.md` correction:** a PR that changes only `DESIGN.md`, and only to correct rules it already has, needs `pnpm lint` and the tests that read it. It needs no typecheck and no independent verdict (Ife, 2026-12-23). A `DESIGN.md` PR that adds a new screen or pattern isn't a correction: it follows the docs-only rule and keeps its one short independent verdict.
-- **Batch run.** A batch is the code PRs merged since the last `main` commit that passed a full `pnpm check`; docs-only PRs don't count. Run one full `pnpm check` on a fixed copy of `main` at the first of these: the 4th code PR merges (the lane that merges it starts the run); 2 hours after the batch's first merge; the end of the day's work; the end of a milestone, before final QA, or before any release. Only one full run goes at a time. Other ordinary PRs may merge while it runs and count in the next batch.
-- **Record each batch run** as a comment on the exact commit it ran on: pass or fail, and the PRs it covers.
-- **If a batch run fails,** every lane stops merging. Rerun only the failing test, to rule out a machine glitch. If it still fails, one lane finds the PR and fixes it quickly or reverts it with a normal revert PR, never a force-push. Merging restarts when another full run passes.
-- **Reviews.** Every PR gets an independent verdict, except a `DESIGN.md` correction. Don't request or wait for the Codex review on GitHub.
+- **If CI fails on `main`,** every lane stops merging. Rerun only the failing test, to rule out a machine glitch. If it still fails, one lane finds the PR and fixes it quickly or reverts it with a normal revert PR, never a force-push. Merging restarts when CI passes on `main`.
+- **Reviews.** Every PR gets an independent verdict. Don't request or wait for the Codex review on GitHub.
 - **On the shared build Mac,** lint and small test files that start no database, server or browser run without `slot`, one at a time per lane. Typecheck, database tests, builds, installs and full runs go through `slot`.
