@@ -359,7 +359,6 @@ button.rov-stat {
   color: inherit;
   font: inherit;
   text-align: start;
-  transition: background-color var(--duration-press) var(--ease-out);
 }
 button.rov-group {
   cursor: pointer;

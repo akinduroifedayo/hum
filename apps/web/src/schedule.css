@@ -14,7 +14,6 @@
   font-variant-numeric: tabular-nums;
 }
 .settings-page .sch-section {
-  container: sch-section / inline-size;
   padding-block-end: 0;
 }
 .settings-page .sch-section > .sch-section-head {
@@ -164,7 +163,7 @@
 .sch-page:first-child svg {
   transform: rotate(180deg);
 }
-@container sch-section (max-width: 610px) {
+@media (max-width: 767px) {
   .sch-preview {
     display: none;
   }

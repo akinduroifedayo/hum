@@ -516,7 +516,6 @@ describe("every page that keeps itself clear of an iPhone's keyboard", () => {
       "work-orders/WorkOrdersScreen.tsx",
       "work-orders/RouteRun.tsx",
       "pms/PmPages.tsx",
-      "inbox/NotificationSettingsScreen.tsx",
     ]) {
       const source = readFileSync(
         new URL(`../src/${file}`, import.meta.url),

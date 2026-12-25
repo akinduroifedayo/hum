@@ -446,11 +446,19 @@ export function PartsPage({
   } = countRegister(due, counts ?? { room: null, query: "" });
 
   // A bin just counted leaves the list with its button, so focus goes on to the
-  // row that takes its place.
+  // row that takes its place. While the list can't be read again, it waits on
+  // Try again.
   const counted = useRef<{ bin: string; row: number } | null>(null);
+  const tryAgain = useRef<HTMLButtonElement>(null);
+  const loadKind = state.load.kind;
+  useEffect(() => {
+    if (loadKind === "failed" && counted.current)
+      restoreFocus(null, document, () => tryAgain.current);
+  }, [loadKind]);
   useEffect(() => {
     const was = counted.current;
-    if (!was || dueBins.some(({ bin }) => bin.id === was.bin)) return;
+    if (!was || loadKind !== "loaded") return;
+    if (dueBins.some(({ bin }) => bin.id === was.bin)) return;
     counted.current = null;
     restoreFocus(null, document, () => {
       const buttons = listPane.current?.querySelectorAll<HTMLElement>(
@@ -624,6 +632,7 @@ export function PartsPage({
             <h2 className="hum-type-title-section">{words.loadFailedTitle}</h2>
             <p>{words.loadFailedBody}</p>
             <button
+              ref={tryAgain}
               type="button"
               className="hum-btn hum-btn--secondary"
               onClick={() => void loadList(siteId, state.query)}

@@ -98,7 +98,7 @@ import {
   SheetTitle,
 } from "./SheetParts.tsx";
 import { holdHandlers, UndoToast } from "./UndoToast.tsx";
-import type { Conflicts } from "./useConflicts.ts";
+import type { Conflicts, SendAnswer } from "./useConflicts.ts";
 import { useDecisionUndo } from "./useDecisionUndo.ts";
 
 type Clash = Extract<InboxItem, { kind: "clash" }>;
@@ -282,6 +282,13 @@ export function ConflictInboxPage({
     answered.current = null;
     focusRow(shownId);
   });
+  // Undo leaves with its button too, so focus goes to the item it brings back.
+  const broughtBack = useRef<string | null>(null);
+  useEffect(() => {
+    if (broughtBack.current === null || broughtBack.current !== shownId) return;
+    broughtBack.current = null;
+    if (document.activeElement === document.body) focusRow(shownId);
+  });
 
   useEffect(() => {
     if (opening === null) return;
@@ -452,6 +459,28 @@ export function ConflictInboxPage({
     setSelected(next && next.id !== clash.id ? next.id : null);
   };
 
+  /**
+   * True once Hum took an undo. Otherwise it says why not, and the focus that
+   * left with the Undo button goes to the item on screen.
+   */
+  const undone = (receipt: SendAnswer) => {
+    if (
+      receipt &&
+      receipt.outcome !== "refused" &&
+      receipt.outcome !== "failed"
+    )
+      return true;
+    notify(
+      !receipt
+        ? copy.undoUnknown
+        : receipt.outcome === "failed"
+          ? copy.undoFailed
+          : refusalText(receipt.reason, receipt.detail),
+    );
+    if (document.activeElement === document.body) focusRow(shownId);
+    return false;
+  };
+
   const undo = async () => {
     const s = settledRef.current;
     if (!s || busy) return;
@@ -461,9 +490,9 @@ export function ConflictInboxPage({
     setBusy(true);
     const receipt = await send(undoChange(conflict, changeId));
     setBusy(false);
-    if (receipt?.outcome === "refused")
-      return notify(refusalText(receipt.reason, receipt.detail));
-    if (receipt && receipt.outcome !== "failed") setSelected(itemId);
+    if (!undone(receipt)) return;
+    broughtBack.current = itemId;
+    setSelected(itemId);
   };
 
   const ok = async (late: Late) => {
@@ -531,12 +560,10 @@ export function ConflictInboxPage({
     setBusy(true);
     const receipt = await decisionUndo.undo();
     setBusy(false);
-    if (receipt?.outcome === "refused")
-      return notify(refusalText(receipt.reason, receipt.detail));
-    if (receipt && receipt.outcome !== "failed") {
-      setMode("review_queue");
-      setReviewSelected(d.entryId);
-    }
+    if (receipt === undefined || !undone(receipt)) return;
+    broughtBack.current = d.entryId;
+    setMode("review_queue");
+    setReviewSelected(d.entryId);
   };
 
   const actOnRefusal = async (id: string, change: InboxChange) => {

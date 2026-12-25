@@ -2323,6 +2323,10 @@ export const web = {
   "web.conflicts-copy.conflictsCopy.changed":
     "Changed the value in Hum since you looked. Choose again with what’s there now.",
   "web.conflicts-copy.conflictsCopy.failed": "Hum couldn’t apply that choice.",
+  "web.conflicts-copy.conflictsCopy.undoFailed":
+    "Hum couldn’t undo that choice.",
+  "web.conflicts-copy.conflictsCopy.undoUnknown":
+    "No connection. Hum can’t tell if that choice was undone.",
   "web.conflicts-copy.conflictsCopy.tooLateToUndo":
     "Too late to undo: the choice was kept.",
   "web.conflicts-copy.conflictsCopy.recordNeedsReview": "{field} needs review",

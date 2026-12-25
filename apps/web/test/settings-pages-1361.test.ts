@@ -115,31 +115,16 @@ describe("settings pages line up", () => {
     );
   });
 
-  it("gives Crews & shifts the container its narrow calendar asks about", () => {
-    const rules = cssRules(read("schedule.css"));
-    const drawn = read("schedule/CrewsShiftsPage.tsx");
-    const asked = new Set(
-      rules.flatMap(({ within }) =>
-        within.flatMap((each) => /^@container ([\w-]+)/.exec(each)?.[1] ?? []),
-      ),
-    );
-    assert.ok(asked.size > 0);
-    for (const name of asked) {
-      const holders = rules
-        .filter(({ declarations }) =>
-          declarations.some(
-            ([property, value]) =>
-              property === "container" && value.startsWith(`${name} /`),
-          ),
-        )
-        .flatMap(({ selectors }) => selectors.map(subject));
-      assert.ok(
-        holders.some((holder) =>
-          new RegExp(`["\\s]${holder.slice(1)}["\\s]`).test(drawn),
-        ),
-        `nothing on the page is the ${name} container`,
-      );
-    }
+  it("shows a week of Crews & shifts below 768px, and two from there", () => {
+    const within = cssRules(read("schedule.css"))
+      .filter(({ selectors }) =>
+        [".sch-preview", ".sch-week"].some((each) => selectors.includes(each)),
+      )
+      .map((rule) => rule.within.join());
+    assert.deepEqual([...new Set(within)].sort(), [
+      "",
+      "@media (max-width: 767px)",
+    ]);
   });
 
   it("holds the panels and the foot to the same 720px", () => {

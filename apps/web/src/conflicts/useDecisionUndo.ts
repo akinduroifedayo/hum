@@ -112,12 +112,12 @@ export function useDecisionUndo({
       tellHum(d, false);
     },
     hold,
-    /** Sends the undo; null with no connection or once the time is up. */
-    undo: async (): Promise<SendAnswer> => {
+    /** Sends the undo; nothing is sent once the time is up. */
+    undo: async (): Promise<SendAnswer | undefined> => {
       const d = ref.current;
-      if (!d) return null;
+      if (!d) return;
       setDecided(null);
-      if (decidedLeft(d, Date.now()) === 0) return null;
+      if (decidedLeft(d, Date.now()) === 0) return;
       return send(undoDecisionChange(d));
     },
   };

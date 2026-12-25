@@ -1358,6 +1358,9 @@ button.quick-line:enabled:is(:hover, :focus-visible) {
     .ai-row-link,
     .loc-row-more,
     .auth-eye,
+    .rov-stat,
+    .rov-group,
+    .wo-order-sort,
     .audit-chip-wrap > .audit-chip,
     .ai-text-button,
     .at-link,
@@ -1371,8 +1374,16 @@ button.quick-line:enabled:is(:hover, :focus-visible) {
   ):enabled:active {
   background-image: linear-gradient(var(--nav-press-bg) 0 0);
 }
+.shell :is(.can-do > details, .permission-lookup) > summary:active,
+.shell .loc-content-row:has(.loc-open:active) > td {
+  background-image: linear-gradient(var(--nav-press-bg) 0 0);
+}
 .shell
-  :is(.person-row[aria-current="true"], .at-row.is-selected):enabled:active {
+  :is(
+    .person-row[aria-current="true"],
+    .at-row.is-selected,
+    .rov-group[aria-pressed="true"]
+  ):enabled:active {
   --text-secondary: var(--text-primary);
   --text-muted: var(--text-primary);
 }
@@ -1387,8 +1398,10 @@ button.quick-line:enabled:is(:hover, :focus-visible) {
     .loc-crumb,
     .rv-crumb,
     .audit-link,
-    .reason-name
-  ):enabled:active {
+    .reason-name,
+    .wo-order-sort
+  ):enabled:active,
+.shell :is(.can-do > details, .permission-lookup) > summary:active {
   color: var(--text-primary);
   box-shadow: 0 0 0 4px var(--nav-press-bg);
 }
