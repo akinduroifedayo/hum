@@ -73,12 +73,12 @@ const folders = {
   shell: ["shell/GuestAccount.tsx"],
 };
 
-/** `const <name> = …` of a file, as it ships, worked out with `names`. */
-function constOf(
-  file: string,
-  wanted: string,
-  names: Record<string, unknown> = {},
-): unknown {
+const emitted = new Map<string, string>();
+/** `const <name> = …` of a file as plain JS; each is read and transpiled once. */
+function constSource(file: string, wanted: string): string {
+  const key = `${file}#${wanted}`;
+  const had = emitted.get(key);
+  if (had !== undefined) return had;
   const text = readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
   const tree = ts.createSourceFile(
     file,
@@ -110,6 +110,17 @@ function constOf(
     .outputText.replace(/^"use strict";/, "")
     .trim()
     .replace(/;$/, "");
+  emitted.set(key, js);
+  return js;
+}
+
+/** `const <name> = …` of a file, as it ships, worked out with `names`. */
+function constOf(
+  file: string,
+  wanted: string,
+  names: Record<string, unknown> = {},
+): unknown {
+  const js = constSource(file, wanted);
   const scope = new Proxy(names, {
     has: (_, key) => typeof key === "string" && !(key in globalThis),
     get: (all, key) => {
