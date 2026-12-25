@@ -52,6 +52,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
+      - name: Skip Postgres's crash safety, since this database is thrown away
+        run: >-
+          docker exec ${{ job.services.postgres.id }} psql -v ON_ERROR_STOP=1 -U hum -d hum_test
+          -c "ALTER SYSTEM SET fsync = off"
+          -c "ALTER SYSTEM SET synchronous_commit = off"
+          -c "ALTER SYSTEM SET full_page_writes = off"
+          -c "SELECT pg_reload_conf()"
       - run: pnpm --filter @hum/server run test
         env:
           HUM_TEST_SHARD: ${{ matrix.shard }}
