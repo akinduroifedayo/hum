@@ -108,3 +108,46 @@ it("Comments reopens a canceled draft at full before focus (#977)", () => {
     s.unmount();
   }
 });
+
+it("Comments keeps what was typed when a pressed notification closes it (#1363)", () => {
+  const drafts = sheetDrafts<{ body: string }>();
+  const id = "00000000-0000-4000-8000-000000000978";
+  const controls = {
+    editing: { comment: null } as { comment: null } | null,
+    start: () => {},
+    close: () => {},
+  };
+  const s = reportScene({
+    platform: "ios",
+    fontScale: 1,
+    file: "comments/Thread.tsx",
+    name: "PhoneCommentComposer",
+    props: {
+      controls,
+      thread: {
+        ref: { table: "work_order", id },
+        people: [],
+        mayWrite: true,
+        mayMessage: false,
+      },
+      label: "WO-0008",
+    },
+    more: {
+      commentDrafts: drafts,
+      commentMentionQuery,
+      commentProblem,
+      moveCommentMentions,
+      trimCommentDraft,
+    },
+  });
+  try {
+    s.show();
+    s.focus(spokenText(t("mobile.comments.write")));
+    s.type("Belt slipping");
+    controls.editing = null;
+    s.show();
+    assert.equal(drafts.get(`work_order ${id} new`)?.body, "Belt slipping");
+  } finally {
+    s.unmount();
+  }
+});
