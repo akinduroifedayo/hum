@@ -6,7 +6,7 @@ import {
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { useEffect, useMemo, useState } from "react";
-import { Modal, ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { PickRow, Section } from "../asset-types/ui";
 import { apiCaller } from "../auth/api.ts";
@@ -15,6 +15,7 @@ import { useDocumentsApi } from "../documents/DocumentsEntry";
 import { DocumentProblem, documentStyles } from "../documents/ui";
 import { ActionButton } from "../shell/action-button";
 import { HumText, useShell } from "../shell/ui";
+import { Modal } from "../shell/window";
 import { leaveForm } from "../sites/leave-form.ts";
 import { BarButton, ScreenBar } from "../sites/ui";
 import { assetCopy as words } from "./copy.ts";

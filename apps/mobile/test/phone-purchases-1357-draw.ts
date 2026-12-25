@@ -17,6 +17,7 @@ import { type Drawn, h } from "./render-bar.ts";
 // drawn too. `heard` in phone-requests-1358-draw.ts reads what comes out.
 
 const more = [
+  "shell/window.tsx",
   "parts/PurchaseOrderNotice.tsx",
   "parts/PhoneAllocatedOrder.tsx",
   "parts/PhoneDeliveryResolution.tsx",
@@ -96,6 +97,15 @@ const DateField = (props: Record<string, unknown>) => [
   }),
 ];
 
+/** The parts of a page it was moved to, newest last. */
+export const wentTo: string[] = [];
+export const pageScroll = { current: null };
+const useProblemFocus = () => ({
+  scroll: pageScroll,
+  choice: (part: string) => `at ${part}`,
+  focus: (part: string) => void wentTo.push(part),
+});
+
 const passes = ({ children }: { children?: unknown }) => children ?? null;
 
 /** `BusyForm`: what it holds is locked, and only that. */
@@ -136,8 +146,12 @@ const base = {
   useFormLook: () => fieldLook.formLook(locked),
   RevealField: "reveal",
   TextScaleOverride: "scale",
-  useContext: (context: string) =>
-    context === "reveal" ? () => {} : context === "scale" ? undefined : {},
+  useContext: (context: string | { current: unknown } | undefined) =>
+    context === "reveal"
+      ? () => {}
+      : context === "scale"
+        ? undefined
+        : (typeof context === "object" && context.current) || {},
   BarScope: { Provider: passes },
   Keyboard: {
     dismiss: () => {},
@@ -146,6 +160,7 @@ const base = {
   },
   useBottomInset: () => 34,
   useBack: () => {},
+  useProblemFocus,
   useKeyboardShown: () => false,
   sheetDrafts,
   filterOptions,

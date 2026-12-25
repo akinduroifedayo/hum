@@ -426,11 +426,23 @@ describe("a part's page", () => {
     }
   });
 
-  it("says Any day for a date nobody chose, never Unavailable", async () => {
+  // Nothing is listed until both are chosen, so neither may read as optional.
+  it("asks for a day where nobody chose one, never Any day or Unavailable (#1363)", async () => {
     const drawn = await show("moves: all of them, no dates yet", {});
     const said = texts(drawn).map(saidBy);
-    assert.equal(said.filter((text) => text === "Any day").length, 2);
-    assert.ok(!said.includes("Unavailable"));
+    assert.equal(said.filter((text) => text === "Choose a day").length, 2);
+    assert.ok(!said.includes("Any day") && !said.includes("Unavailable"));
+  });
+
+  // Two filters often differ only in their last words.
+  it("gives a spare part's name every line it needs (#1363)", async () => {
+    const drawn = await show("fit: three parts", {});
+    const names = drawn.parts
+      .filter(named("ListRow"))
+      .map((p) => p.props)
+      .filter((row) => typeof row.figure === "string");
+    assert.equal(names.length, 3);
+    for (const row of names) assert.equal(row.titleLines, "wrap");
   });
 
   // The database sends three places after the point. Details never showed them.

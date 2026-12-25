@@ -24,7 +24,7 @@
   width: 28px;
   height: 28px;
   border-radius: var(--radius-md);
-  background: var(--brand-violet);
+  background: var(--brand-blue);
 }
 .req-site {
   flex: 1;
@@ -684,32 +684,12 @@ a.req-link {
 }
 
 /* Settings › Request links */
-.req-limit {
-  padding: var(--space-md) 0;
-  border-bottom: 1px solid var(--border-hairline);
-}
 .req-limit-input {
-  max-width: 120px;
+  width: 120px;
   font-variant-numeric: tabular-nums;
 }
-@container ai-content (width >= 20rem) {
-  .req-limit .auth-field {
-    grid-template-columns: minmax(0, 1fr) 96px;
-    gap: var(--space-unit) var(--space-lg);
-  }
-  .req-limit .auth-label-row,
-  .req-limit .auth-help-text,
-  .req-limit .auth-error {
-    grid-column: 1;
-  }
-  .req-limit .req-limit-input,
-  .req-limit .hum-skeleton {
-    grid-area: 1 / 2 / 3;
-    align-self: center;
-  }
-}
-.req-settings .ai-buttons {
-  margin-top: var(--space-lg);
+.hum-skeleton.req-limit-input {
+  height: var(--height-input);
 }
 .req-code-counts {
   display: inline-flex;

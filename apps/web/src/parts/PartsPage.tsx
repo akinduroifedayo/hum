@@ -44,7 +44,7 @@ import { DocumentsSection } from "../documents/DocumentsSection.tsx";
 import type { DocumentsApi } from "../documents-api.ts";
 import { words as documentsCopy } from "../documents-copy.ts";
 import { ownerDocumentsList } from "../documents-model.ts";
-import { restoreFocus } from "../focus-return.ts";
+import { pageHeading, restoreFocus } from "../focus-return.ts";
 import type { PartsApi } from "../parts-api.ts";
 import { partsCopy as words } from "../parts-copy.ts";
 import {
@@ -183,6 +183,7 @@ export function PartsPage({
     draft?: StockTargetDraft;
   }>();
   const [qrRetryPart, setQrRetryPart] = useState<LabelRecord | null>(null);
+  const listPane = useRef<HTMLElement>(null);
   const selectedRowRef = useRef<HTMLButtonElement | null>(null);
   const openedFrom = useRef<{
     link: HTMLElement;
@@ -193,6 +194,12 @@ export function PartsPage({
     const area = scrollParent(link);
     openedFrom.current = { link, area, scrollTop: area.scrollTop };
     dispatch({ type: "select", partId });
+    // The part takes the list's place, so it starts at its own name.
+    if (oneColumn || showCounts)
+      requestAnimationFrame(() => {
+        area.scrollTop = 0;
+        recordTitle.current?.focus({ preventScroll: true });
+      });
   };
   const closePart = () => {
     dispatch({ type: "select", partId: null });
@@ -220,12 +227,12 @@ export function PartsPage({
   }, [siteId, perms.mayRead]);
 
   const loadList = useCallback(
-    async (activeSiteId: string, query: string) => {
+    async (activeSiteId: string, query: string, keepRows = false) => {
       if (!perms.mayRead) {
         dispatch({ type: "access_lost", siteId: activeSiteId });
         return;
       }
-      dispatch({ type: "loading" });
+      if (!keepRows) dispatch({ type: "loading" });
       const res = await api.listParts(activeSiteId, query);
       if (!res.ok) {
         if (
@@ -438,6 +445,29 @@ export function PartsPage({
     total,
   } = countRegister(due, counts ?? { room: null, query: "" });
 
+  // A bin just counted leaves the list with its button, so focus goes on to the
+  // row that takes its place. While the list can't be read again, it waits on
+  // Try again.
+  const counted = useRef<{ bin: string; row: number } | null>(null);
+  const tryAgain = useRef<HTMLButtonElement>(null);
+  const loadKind = state.load.kind;
+  useEffect(() => {
+    if (loadKind === "failed" && counted.current)
+      restoreFocus(null, document, () => tryAgain.current);
+  }, [loadKind]);
+  useEffect(() => {
+    const was = counted.current;
+    if (!was || loadKind !== "loaded") return;
+    if (dueBins.some(({ bin }) => bin.id === was.bin)) return;
+    counted.current = null;
+    restoreFocus(null, document, () => {
+      const buttons = listPane.current?.querySelectorAll<HTMLElement>(
+        ".count-register tbody .hum-btn",
+      );
+      return buttons?.[Math.min(was.row, buttons.length - 1)] ?? pageHeading();
+    });
+  });
+
   const openQrLabel = (record: LabelRecord) => {
     if (!onPrintLabel) {
       setQrRetryPart(record);
@@ -483,7 +513,11 @@ export function PartsPage({
       className={`parts-page${showCounts ? " is-counting" : ""}${state.narrowDetailOpen && state.selectedId ? " has-selected" : ""}`}
       data-testid="parts-page"
     >
-      <section className="parts-list-pane" aria-label={words.pageTitle}>
+      <section
+        ref={listPane}
+        className="parts-list-pane"
+        aria-label={words.pageTitle}
+      >
         <div className="parts-list-head">
           <h1 className="hum-type-title-page">
             {showCounts ? words.dueBins : words.pageTitle}
@@ -598,6 +632,7 @@ export function PartsPage({
             <h2 className="hum-type-title-section">{words.loadFailedTitle}</h2>
             <p>{words.loadFailedBody}</p>
             <button
+              ref={tryAgain}
               type="button"
               className="hum-btn hum-btn--secondary"
               onClick={() => void loadList(siteId, state.query)}
@@ -668,16 +703,9 @@ export function PartsPage({
                           <button
                             type="button"
                             className="count-link"
-                            onClick={(event) => {
-                              openPart(event.currentTarget, part.id);
-                              requestAnimationFrame(() =>
-                                document
-                                  .querySelector<HTMLButtonElement>(
-                                    ".parts-page.is-counting .parts-detail-back button",
-                                  )
-                                  ?.focus(),
-                              );
-                            }}
+                            onClick={(event) =>
+                              openPart(event.currentTarget, part.id)
+                            }
                           >
                             {part.name}
                           </button>
@@ -1296,7 +1324,12 @@ export function PartsPage({
           onClose={() => setCountTarget(null)}
           onSaved={(queued) => {
             setCountTarget(null);
-            void loadList(siteId, state.query);
+            const { id } = countTarget.bin;
+            counted.current = {
+              bin: id,
+              row: dueBins.findIndex(({ bin }) => bin.id === id),
+            };
+            void loadList(siteId, state.query, true);
             notify(
               queued ? words.binCount.awaiting : words.binCount.recorded,
               true,

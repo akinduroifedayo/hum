@@ -45,7 +45,7 @@ export function changed<T extends object>(now: T, start: T): boolean {
   return JSON.stringify(now) !== JSON.stringify(start);
 }
 
-const FIELDS = "input, textarea, button, [tabindex]";
+export const FIELDS = "input, textarea, button, [tabindex]";
 
 /** Puts focus on a form's first wrong field, with its label in view. */
 export function focusFirstWrong(form: ParentNode | null): boolean {

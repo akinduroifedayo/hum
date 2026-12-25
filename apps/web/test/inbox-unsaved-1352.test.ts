@@ -3,7 +3,12 @@ import { after, afterEach, before, describe, it } from "node:test";
 import { t } from "@hum/i18n/session";
 import type { AgentProposalView, SiteRequest } from "@hum/session";
 import { buildTree, conflictFieldLabel } from "@hum/session";
-import { parseConflictsView } from "../src/conflicts-api.ts";
+import type { Conflicts } from "../src/conflicts/useConflicts.ts";
+import {
+  type ConflictsApi,
+  type InboxChange,
+  parseConflictsView,
+} from "../src/conflicts-api.ts";
 import { conflictsCopy as copy } from "../src/conflicts-copy.ts";
 import { triageCopy } from "../src/triage-copy.ts";
 import {
@@ -29,6 +34,7 @@ import {
 
 // A choice Hum didn't take stays open: what the person typed is still there,
 // and the reason sits on the item instead of in a toast that leaves (#1352).
+const { useConflicts } = await import("../src/conflicts/useConflicts.ts");
 const { ConflictInboxPage } = await import(
   "../src/conflicts/ConflictInboxPage.tsx"
 );
@@ -147,7 +153,7 @@ const late = {
 
 type Answer = { outcome: string; reason?: string; change_id?: string } | null;
 
-function inbox(answer: Answer, over: Props = {}) {
+function inbox(answer: Answer | (() => Answer), over: Props = {}) {
   const sent: unknown[] = [];
   const toasts: string[] = [];
   const shown = { ...view, review: [late] };
@@ -158,7 +164,7 @@ function inbox(answer: Answer, over: Props = {}) {
       reload: noop,
       send: async (change: unknown) => {
         sent.push(change);
-        return answer;
+        return typeof answer === "function" ? answer() : answer;
       },
       holdUndo: never,
     },
@@ -198,6 +204,7 @@ const REFUSED: Answer = { outcome: "refused", reason: "invalid" };
 for (const [why, answer, says] of [
   ["no connection", null, /connection/i],
   ["a refusal", REFUSED, new RegExp(copy.failed)],
+  ["a server error", { outcome: "failed" }, new RegExp(copy.failed)],
 ] as const) {
   describe(`a clash's own value, with ${why}`, () => {
     it("stays typed, and says so in its form", async () => {
@@ -251,6 +258,27 @@ for (const [why, answer, says] of [
     });
   });
 }
+
+describe("an Undo of a clash's choice", () => {
+  for (const [why, answer, says] of [
+    ["Hum took", { outcome: "applied", change_id: "u1" }, []],
+    ["Hum couldn't take", { outcome: "failed" }, [copy.undoFailed]],
+    ["that got no answer", null, [copy.undoUnknown]],
+  ] as const) {
+    it(`${why} says ${says.length ? "so" : "nothing"}`, async () => {
+      const answers: Answer[] = [
+        { outcome: "applied", change_id: "k1" },
+        answer,
+      ];
+      const { mounted, toasts } = inbox(() => answers.shift() ?? null);
+      one(mounted.tree(), "ClashSheet").props.onChoose("device");
+      await settle();
+      one(mounted.tree(), "UndoToast").props.onUndo();
+      await settle();
+      assert.deepEqual(toasts, says);
+    });
+  }
+});
 
 const reasonField = (tree: unknown) =>
   one(one(tree, "Row").props.children({}), "textarea");
@@ -1181,7 +1209,8 @@ describe("a clash's form while its choice is sent (#1360)", () => {
       sheet.update(props());
       return sheet.tree();
     };
-    return { sent, props, sheet: { ...sheet, tree } };
+    const rows = () => one(mounted.tree(), "InboxRows").props;
+    return { sent, props, rows, sheet: { ...sheet, tree } };
   }
 
   it("stays there, locked, with one button working", () => {
@@ -1218,6 +1247,16 @@ describe("a clash's form while its choice is sent (#1360)", () => {
     assert.equal(sent.length, 3);
     assert.deepEqual([sent[1], sent[2]], [sent[0], sent[0]]);
     assert.deepEqual([props().correcting, props().unsaved], [false, null]);
+  });
+
+  it("says the value it saved, not that it was kept from Hum", async () => {
+    const taken = { outcome: "applied", change_id: "change-2" };
+    const { props, sheet, rows } = clash(taken);
+    props().setCorrecting(true);
+    type(sheet, name, "Pump Room 2");
+    send(sheet);
+    await settle();
+    assert.equal(rows().settled.text, "Settled · saved Pump Room 2");
   });
 
   it("stays, unsaved and as typed, once the person's role no longer allows it", async () => {
@@ -1389,6 +1428,44 @@ describe("a change Hum didn't take, sent again (#1360)", () => {
     );
     assert.deepEqual(working(sheet.tree()), [copy.discard]);
     assert.deepEqual(pressable(sheet.tree()), []);
+  });
+});
+
+describe("a choice Hum couldn't take", () => {
+  const answerTo = async (error: object) => {
+    const asked = {
+      api: {
+        list: never,
+        poll: never,
+        holdUndo: never,
+        send: async () => ({ ok: false, error }),
+      } as unknown as ConflictsApi,
+      siteId: SITE,
+      online: true,
+      onSignedOut: noop,
+    };
+    const hook = mount(() => useConflicts(asked), {});
+    return (hook.tree() as Conflicts).send({} as InboxChange);
+  };
+
+  it("tells a server error from no connection", async () => {
+    assert.deepEqual(await answerTo({ error: "server_error", status: 500 }), {
+      outcome: "failed",
+    });
+    assert.equal(await answerTo({ error: "no_connection" }), null);
+  });
+
+  it("says a rejected entry's decision couldn't be applied", async () => {
+    const { mounted } = inbox(
+      { outcome: "failed" },
+      { opening: late.entry.id },
+    );
+    one(mounted.tree(), "ReviewSheet").props.onAccept();
+    await settle();
+    assert.equal(
+      one(mounted.tree(), "ReviewSheet").props.problem,
+      copy.reviewFailed,
+    );
   });
 });
 

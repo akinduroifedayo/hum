@@ -109,6 +109,7 @@ import {
 import { createCostApi } from "../cost-api.ts";
 import { WorkOrderDocuments } from "../documents/WorkOrderDocuments.tsx";
 import type { DocumentsApi } from "../documents-api.ts";
+import { restoreFocus } from "../focus-return.ts";
 import { createGuestsApi } from "../guest-api.ts";
 import { ShortagePurchaseDialog } from "../LivePurchaseDraft.tsx";
 import { AssetPicture } from "../locations/AssetPicture.tsx";
@@ -597,6 +598,8 @@ export function WorkOrdersPage({
   const statusRef = useRef<HTMLButtonElement>(null);
   const returnTo = useRef<HTMLElement | null>(null);
   const recordBody = useRef<HTMLDivElement>(null);
+  /** The job another screen opened; that screen took its focus with it. */
+  const entering = useRef<string | null>(null);
   const listRef = useRef<HTMLElement>(null);
   const railId = useId();
   const barReasonId = useId();
@@ -606,6 +609,7 @@ export function WorkOrdersPage({
     setBoard("work_orders");
     setOpenedFrom("elsewhere");
     setSelected(opening);
+    entering.current = opening;
     onOpened();
   }, [opening, onOpened]);
 
@@ -962,6 +966,14 @@ export function WorkOrdersPage({
       ?.focus({ preventScroll: true });
     entered();
   }, [enterRecord]);
+  const landed = order?.id ?? null;
+  useEffect(() => {
+    if (landed === null || landed !== entering.current) return;
+    entering.current = null;
+    restoreFocus(null, document, () =>
+      document.querySelector<HTMLElement>(".wo-record-sheet .wo-title"),
+    );
+  }, [landed]);
   // A menu row hands focus back to its trigger before it runs (the menu
   // part), so what has focus here is the button the dialog returns to.
   const openDialog = (next: WorkOrderDialog) => {
@@ -2791,6 +2803,31 @@ function WorkOrderList({
     rows.length === 0
       ? workOrdersEmptyOf({ query, chosen, view: shown, filtered: narrowed })
       : null;
+  const noMatches =
+    empty && "reset" in empty ? (
+      <EmptyView
+        className="wo-empty"
+        title={
+          empty.kind === "search"
+            ? words.noResults(query.trim())
+            : words.noFilterMatches
+        }
+        body={
+          empty.kind === "search"
+            ? words.searchScope(shown, siteName)
+            : undefined
+        }
+        actions={
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            onClick={clear}
+          >
+            {words[empty.reset]}
+          </button>
+        }
+      />
+    ) : null;
   const { sort } = filters;
   const active =
     shown === "closed"
@@ -2806,6 +2843,9 @@ function WorkOrderList({
     ["waiting", readinessCopy.notReady, counts.waitingTotal],
     ["closed", t("web.register.history"), counts.closed],
   ] as const;
+  // Nothing was read yet, so there is nothing to count.
+  const counted =
+    list.kind === "loaded" || (list.kind === "failed" && list.view !== null);
   return (
     <main className="shell-sheet wo-list-sheet is-washed register">
       <h1 className="sr-only">{words.workOrders}</h1>
@@ -2828,9 +2868,10 @@ function WorkOrderList({
             <SegmentedControlItem
               key={id}
               id={id}
-              aria-label={`${label} ${count}`}
+              aria-label={counted ? `${label} ${count}` : label}
             >
-              {label} <span className="register-count">{count}</span>
+              {label}{" "}
+              {counted ? <span className="register-count">{count}</span> : null}
             </SegmentedControlItem>
           ))}
         </SegmentedControl>
@@ -2838,11 +2879,13 @@ function WorkOrderList({
           className={tabular && filtered ? "wo-list-count" : "sr-only"}
           role="status"
         >
-          {filtered
-            ? words.filteredCount(rows.length, counts.total)
-            : shown === "open"
-              ? words.openCount(counts.open)
-              : words.closedCount(counts.closed)}
+          {!counted
+            ? null
+            : filtered
+              ? words.filteredCount(rows.length, counts.total)
+              : shown === "open"
+                ? words.openCount(counts.open)
+                : words.closedCount(counts.closed)}
         </p>
         {layoutTools}
       </div>
@@ -2927,29 +2970,8 @@ function WorkOrderList({
           title={words.emptyClosedTitle}
           body={words.emptyClosedBody}
         />
-      ) : empty ? (
-        <EmptyView
-          className="wo-empty"
-          title={
-            empty.kind === "search"
-              ? words.noResults(query.trim())
-              : words.noFilterMatches
-          }
-          body={
-            empty.kind === "search"
-              ? words.searchScope(shown, siteName)
-              : undefined
-          }
-          actions={
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              onClick={clear}
-            >
-              {words[empty.reset]}
-            </button>
-          }
-        />
+      ) : empty && !tabular ? (
+        noMatches
       ) : (
         <div className="wo-table-wrap wash-card">
           {list.kind === "failed" && !online ? (
@@ -3173,23 +3195,25 @@ function WorkOrderList({
               />
             </ul>
           )}
-          <p className="wo-list-foot">
-            {words.listFooter(
-              rows.length,
-              counts.total,
-              shown === "open",
-              sort
-                ? t(
-                    sort.descending
-                      ? "web.workQueue.descending"
-                      : "web.workQueue.ascending",
-                    { column: words.columns[sort.column] },
-                  )
-                : shown === "open" && display.group === null
-                  ? t("web.orderPage.soonestFirst")
-                  : undefined,
-            )}
-          </p>
+          {noMatches ?? (
+            <p className="wo-list-foot">
+              {words.listFooter(
+                rows.length,
+                counts.total,
+                shown === "open",
+                sort
+                  ? t(
+                      sort.descending
+                        ? "web.workQueue.descending"
+                        : "web.workQueue.ascending",
+                      { column: words.columns[sort.column] },
+                    )
+                  : shown === "open" && display.group === null
+                    ? t("web.orderPage.soonestFirst")
+                    : undefined,
+              )}
+            </p>
+          )}
         </div>
       )}
     </main>

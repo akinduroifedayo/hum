@@ -34,7 +34,7 @@ A cut shoulder, a punched hole and a rounded lowercase h identify Hum. The clipp
 | Secondary | #606D83 | #ADBBD2 |
 | Divider | #E3E7ED | #2D3749 |
 
-Use the semantic roles in [tokens.ts](packages/tokens/src/tokens.ts). The contrast table in [DESIGN.md](DESIGN.md) records foreground and ground for both modes. Existing violet identifiers are compatibility names. Keep green for successful checks, amber for attention and red for stoppages or failures. Pair status with a label and a symbol.
+Use the semantic roles in [tokens.ts](packages/tokens/src/tokens.ts). The contrast table in [DESIGN.md](DESIGN.md) records foreground and ground for both modes. Keep green for successful checks, amber for attention and red for stoppages or failures. Pair status with a label and a symbol.
 
 ## 4. Type
 

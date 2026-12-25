@@ -24,7 +24,6 @@ import {
   ActivityIndicator,
   Animated,
   KeyboardAvoidingView,
-  Modal,
   Pressable,
   ScrollView,
   type ScrollViewInstance,
@@ -61,6 +60,7 @@ import { useKeyboardShown } from "../shell/pinned-bar";
 import { ChosenMark } from "../shell/SiteSheet";
 import { HumText, Press, useSegmentStack, useShell } from "../shell/ui";
 import { useDisclosure } from "../shell/useDisclosure";
+import { Modal } from "../shell/window";
 import { BackControl, SheetDismiss } from "../sites/ui";
 import { Panel } from "../work-orders/blocks";
 import { fieldForm, saveError, typePage, typesScreen } from "./copy.ts";
@@ -1262,6 +1262,7 @@ export function FormSheet({
   scroll,
   scrollY,
   footer,
+  modal = { visible: true },
   children,
 }: {
   title: string;
@@ -1284,6 +1285,11 @@ export function FormSheet({
   scroll?: Ref<ScrollViewInstance>;
   scrollY?: { current: number };
   footer?: ReactNode;
+  /** From `useWindowLeave`, for one that makes way for another. */
+  modal?: Pick<
+    ComponentProps<typeof Modal>,
+    "visible" | "onDismiss" | "window"
+  >;
   children: ReactNode;
 }) {
   const { colors, platform, scheme, reduceMotion, fontScale } = useShell();
@@ -1354,7 +1360,7 @@ export function FormSheet({
   if (ios)
     return (
       <Modal
-        visible
+        {...modal}
         animationType={reduceMotion ? "none" : "slide"}
         presentationStyle={fullScreenOnIOS ? "fullScreen" : "formSheet"}
         onRequestClose={onClose}

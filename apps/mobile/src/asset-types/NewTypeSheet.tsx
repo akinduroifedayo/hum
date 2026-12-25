@@ -8,7 +8,7 @@ import {
 } from "@hum/session";
 import { assetPicture, iconSize, spacing } from "@hum/tokens";
 import { useEffect, useState } from "react";
-import { Modal, ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { TypeIconSvg } from "../assets/picture";
 import { ChoiceField, Field, FieldGroup, Note } from "../auth/ui";
 import { useProblemFocus } from "../pms/problem-focus";
@@ -16,6 +16,7 @@ import { choiceLook } from "../primitives.ts";
 import { useBottomInset, useTopInset } from "../shell/frame";
 import { largeTextScale } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
+import { Modal } from "../shell/window";
 import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { SheetHeader } from "../sites/ui";
 import type { AssetTypesApi } from "./api.ts";

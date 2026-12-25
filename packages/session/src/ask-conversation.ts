@@ -152,6 +152,12 @@ export function askConversation({
     return check(current);
   };
 
+  const putAway = (current: Thread, verified: Verified): void => {
+    current.view = "minimized";
+    current.verified = { ...verified, turns: [] };
+    changed();
+  };
+
   const turnAt = (index: number): AskTurn | undefined =>
     thread && !thread.busy ? thread.verified?.turns[index] : undefined;
 
@@ -237,10 +243,13 @@ export function askConversation({
       );
       if (thread !== current || current.busy || !verified || !cited)
         return false;
-      current.view = "minimized";
-      current.verified = { ...verified, turns: [] };
-      changed();
+      putAway(current, verified);
       return true;
+    },
+
+    /** Minimizes what has only just been checked, without asking again. */
+    minimizeChecked(): void {
+      if (thread?.verified) putAway(thread, thread.verified);
     },
 
     /**

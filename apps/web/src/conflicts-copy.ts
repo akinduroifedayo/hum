@@ -80,6 +80,8 @@ export const conflictsCopy = {
   keyUndo: t("web.conflicts-copy.conflictsCopy.keyUndo"),
   settled: (value: string, from: string) =>
     t("web.conflicts-copy.conflictsCopy.settled", { value, from }),
+  settledCorrected: (value: string) =>
+    t("web.conflicts-copy.conflictsCopy.settledCorrected", { value }),
   fromDevice: t("web.conflicts-copy.conflictsCopy.fromDevice"),
   fromHum: t("web.conflicts-copy.conflictsCopy.fromHum"),
   undo: t("web.conflicts-copy.conflictsCopy.undo"),
@@ -137,6 +139,8 @@ export const conflictsCopy = {
   someone: t("web.conflicts-copy.conflictsCopy.someone"),
   changed: t("web.conflicts-copy.conflictsCopy.changed"),
   failed: t("web.conflicts-copy.conflictsCopy.failed"),
+  undoFailed: t("web.conflicts-copy.conflictsCopy.undoFailed"),
+  undoUnknown: t("web.conflicts-copy.conflictsCopy.undoUnknown"),
   tooLateToUndo: t("web.conflicts-copy.conflictsCopy.tooLateToUndo"),
   recordNeedsReview: (field: string) =>
     t("web.conflicts-copy.conflictsCopy.recordNeedsReview", { field }),

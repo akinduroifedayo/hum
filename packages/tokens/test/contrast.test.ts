@@ -22,7 +22,7 @@ describe("DESIGN.md contrast matrix", () => {
   ];
 
   it("states every pair, in order, from today's tokens", () => {
-    assert.equal(pairs.length, 78);
+    assert.equal(pairs.length, 76);
     assert.deepEqual(
       rows.map(([, row, scheme, fg, bg]) => ({ row, scheme, fg, bg })),
       pairs.map(({ row, scheme, fg, bg }) => ({ row, scheme, fg, bg })),

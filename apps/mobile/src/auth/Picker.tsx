@@ -1,13 +1,14 @@
 import { spokenText } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { useMemo, useState } from "react";
-import { FlatList, Modal, StyleSheet, View } from "react-native";
+import { FlatList, StyleSheet, View } from "react-native";
 import { sheet } from "../shell/copy.ts";
 import { useBottomInset, useTopInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
 import { ChosenMark } from "../shell/SiteSheet";
 import { HumText, Press, ShellProvider, useShell } from "../shell/ui";
+import { Modal } from "../shell/window";
 import { firstRun } from "./copy.ts";
 import { SearchField } from "./ui";
 

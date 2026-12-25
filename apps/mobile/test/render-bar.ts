@@ -44,6 +44,26 @@ export const h = (type: unknown, props: Record<string, unknown> = {}) => ({
   props: { children: [], ...props },
 });
 
+/** An `extra` that draws a name as its own file ships it, over a stand-in. */
+export const asShipped = Symbol("as shipped");
+
+/** A context whose value reaches only what its provider draws, as in React. */
+const createContext = (current: unknown) => {
+  const context = {
+    current,
+    Provider: {
+      within: (value: unknown) => {
+        const was = context.current;
+        context.current = value;
+        return () => {
+          context.current = was;
+        };
+      },
+    },
+  };
+  return context;
+};
+
 const src = (file: string) =>
   readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
 
@@ -222,7 +242,11 @@ class Tree {
     this.seen.clear();
   }
   snapshot() {
-    return JSON.stringify([...this.instances].map(([p, h]) => [p, h.states]));
+    return JSON.stringify(
+      [...this.instances].map(([p, h]) => [p, h.states]),
+      // A timer kept in a ref draws nothing, and points back at itself.
+      (_, v) => (v?.constructor?.name === "Timeout" ? undefined : v),
+    );
   }
   private hooks() {
     assert.ok(this.current, "render-bar: a hook outside a component");
@@ -256,6 +280,7 @@ const shared = [
   "work-orders/PartCards.tsx",
   "home/HomeParts.tsx",
   "work-orders/WorkOrderRow.tsx",
+  "shell/window-leave.ts",
 ];
 
 /** React's list helpers: a flat array, with nothing for null and false. */
@@ -307,8 +332,12 @@ function compiler(
     spokenText: (s: unknown) => s,
     findNodeHandle: (host: unknown) => host ?? null,
     // A field tells its page when it is in use: here no page listens.
-    RevealField: { current: () => {} },
+    RevealField: {
+      current: () => {},
+      Provider: (p: { children: unknown }) => p.children,
+    },
     BarInPlaceOfTabs: { current: () => {} },
+    createContext,
     useContext: (context: { current: unknown }) => context.current,
     AccessibilityInfo: {
       setAccessibilityFocus: (node: unknown) => world.focus?.push(node),
@@ -318,6 +347,17 @@ function compiler(
     useEffect: hooks.useEffect,
     // Effects run as the render commits, so a layout effect is one too.
     useLayoutEffect: hooks.useEffect,
+    useImperativeHandle: (
+      ref: { current: unknown } | undefined,
+      make: () => unknown,
+    ) =>
+      hooks.useEffect(() => {
+        if (!ref) return;
+        ref.current = make();
+        return () => {
+          ref.current = null;
+        };
+      }),
     useCallback: hooks.useCallback,
     useMemo: hooks.useMemo,
     useReducer: <S, A>(reduce: (state: S, action: A) => S, init: S) => {
@@ -389,7 +429,7 @@ function compiler(
             Fragment: "Fragment",
           };
         if (k === "styles") return styles;
-        if (k in target) return target[k];
+        if (k in target && target[k] !== asShipped) return target[k];
         const own = sources.get(file)?.has(k);
         // A name the file gave an import is that import, whoever else has a
         // part called the same.
@@ -548,6 +588,16 @@ function draw(
   };
   // A context provider: no host view of its own.
   if (type === "Inert") return kids();
+  if (type && typeof type === "object" && "within" in type) {
+    const leave = (type as { within: (value: unknown) => () => void }).within(
+      props.value,
+    );
+    try {
+      return kids();
+    } finally {
+      leave();
+    }
+  }
   // Nor is a fragment: its children lay out in what holds it.
   if (type === "Fragment") return kids();
   let node: Node;

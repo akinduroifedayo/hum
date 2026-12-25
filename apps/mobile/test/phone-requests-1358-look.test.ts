@@ -800,7 +800,7 @@ describe("a request in the shell", () => {
       page,
       /<InboxBar[\s\S]*?<KeyboardRoom key=\{inboxId\}>\{inboxTab\}<\/KeyboardRoom>/,
     );
-    assert.doesNotMatch(page, /<ScrollView/);
+    assert.doesNotMatch(page, /<(Sheet)?ScrollView/);
   });
 
   it("tells the shell how high its bar is, so messages stand above it", () => {

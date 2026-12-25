@@ -12,18 +12,13 @@ import {
 } from "@hum/session";
 import { nativeSheet, radius, spacing } from "@hum/tokens";
 import { useEffect, useState } from "react";
-import {
-  AccessibilityInfo,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { AccessibilityInfo, ScrollView, StyleSheet, View } from "react-native";
 import { Section } from "../asset-types/ui";
 import { useBack } from "../shell/back-handler.ts";
 import { SheetInsets, useBottomInset } from "../shell/frame";
 import { screenMargin } from "../shell/layout.ts";
 import { HumText, ShellProvider, useShell } from "../shell/ui";
+import { Modal } from "../shell/window";
 import { leaveForm } from "../sites/leave-form.ts";
 import { Banner, BarButton, ScreenBar } from "../sites/ui";
 import { Notice, Panel } from "../work-orders/blocks";

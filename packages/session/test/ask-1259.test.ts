@@ -355,10 +355,13 @@ describe("one Ask Hum conversation", () => {
   it("follows a citation, then restores the original scope", async () => {
     const { talk, last, open, ready, shown } = setup();
     await open(line3, "Line 3", jobs("1"));
+    const drawn: unknown[] = [];
+    talk.subscribe(() => drawn.push(talk.read()));
     const followed = talk.followCitation("1");
     assert.deepEqual(talk.read(), { kind: "checking", view: "open" });
     await last().answer(ready(["Line 3"], jobs("1")));
     assert.equal(await followed, true);
+    assert.deepEqual(drawn.at(-1), talk.read(), "whoever draws it was told");
     assert.partialDeepStrictEqual(talk.read(), {
       kind: "ready",
       view: "minimized",

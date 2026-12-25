@@ -56,9 +56,9 @@ export function useKeyboardShown(): boolean {
 
 /**
  * A screen's scrolling content with its pinned bar over the bottom.
- * `children` gets the clearance its scroll end pads. With a keyboard, the dock
- * takes up layout space so native scroll-to-focus sees the actual unobstructed
- * viewport.
+ * `children` gets the clearance its scroll end pads, null where nothing docked
+ * covers it. With a keyboard, the dock takes up layout space so native
+ * scroll-to-focus sees the actual unobstructed viewport.
  */
 export function PinnedBarScope({
   bar,
@@ -74,7 +74,9 @@ export function PinnedBarScope({
   onBarHeight?: (height: number) => void;
   children: (clearance: number | null) => ReactNode;
 }) {
-  const [height, setHeight] = useState(0);
+  // Null until a bar has laid out: the page keeps its own end till then, so a
+  // bar that comes up doesn't pull a page that is read to its end back down.
+  const [height, setHeight] = useState<number | null>(null);
   const keyboard = useKeyboardShown();
   const shown = bar !== null && bar !== undefined && bar !== false;
   // With no bar there's no layout to tell a sheet's first field the height.
@@ -84,7 +86,11 @@ export function PinnedBarScope({
   return (
     <View style={[styles.fill, style]}>
       <View style={styles.fill}>
-        {children(shown && !keyboard ? pinnedBarClearance(height) : null)}
+        {children(
+          shown && !keyboard && height !== null
+            ? pinnedBarClearance(height)
+            : null,
+        )}
       </View>
       {shown ? (
         <View

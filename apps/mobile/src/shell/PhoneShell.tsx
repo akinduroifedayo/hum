@@ -41,7 +41,6 @@ import {
   Animated,
   Easing,
   RefreshControl,
-  ScrollView,
   type ScrollViewInstance,
   StyleSheet,
   useWindowDimensions,
@@ -226,6 +225,7 @@ import {
 } from "../work-orders/WorkOrdersScreen";
 import { useBack } from "./back-handler.ts";
 import { addSheet, header, syncError, tabLabels, toast } from "./copy.ts";
+import { SheetScrollView } from "./DetentSheet";
 import { fabFill } from "./fab.ts";
 import { useBottomInset, useTopInset } from "./frame";
 import { showFullLabel } from "./full-label";
@@ -292,6 +292,7 @@ import {
   useShellStatus,
 } from "./ui";
 import { useJobWait } from "./use-job-wait.ts";
+import { useTapInTheClear, type WindowHandle } from "./window-leave.ts";
 
 type WorkOrderPageOpen = Extract<WorkOrderOpen, { kind: "page" }>;
 
@@ -1181,6 +1182,8 @@ export interface PhoneShellProps {
   /** A tapped push waiting to open (#414). */
   pushTap?: TapTarget | null;
   onPushTapOpened?: () => void;
+  /** The tap opens nothing, and whatever is up stays as it is. */
+  onPushTapDropped?: () => void;
   onExportNoticeBottom?: (bottom: number) => void;
   /** Live asset types the phone last saw at this site, for the sheet's row. */
   typesCount: number | null;
@@ -1290,8 +1293,9 @@ function Frame({
   onOpenScreen,
   auditPlace,
   onAuditPlaceOpened,
-  pushTap,
+  pushTap: pressedTap = null,
   onPushTapOpened,
+  onPushTapDropped,
   onExportNoticeBottom,
   typesCount,
   onSignOut,
@@ -2073,6 +2077,11 @@ function Frame({
   }, [scrollTopAsked]);
   /** The tap whose site is opening; it carries on once `site.id` moves. */
   const tapSwitching = useRef<TapTarget | null>(null);
+  /** The purchase or transfer window. */
+  const notice = useRef<WindowHandle>(null);
+  const pushTap = useTapInTheClear(pressedTap, notice, () =>
+    onPushTapDropped?.(),
+  );
   useEffect(() => {
     if (!pushTap) return;
     const here = {
@@ -2971,6 +2980,38 @@ function Frame({
         });
     },
   });
+  // Over an open work order, whose page is a Modal too, it stands in that page.
+  const purchaseWindow = showingPurchase ? (
+    <PurchaseOrderNotice
+      ref={notice}
+      key={JSON.stringify([orderScope, purchaseNotice.target])}
+      api={purchaseNotice.api}
+      target={purchaseNotice.target}
+      siteId={site.id}
+      siteName={site.name}
+      timeZone={site.time_zone}
+      currency={site.currency}
+      prepare={
+        held.some((role) => can(role, "preparePurchases"))
+          ? parts?.api
+          : undefined
+      }
+      jobs={workOrders?.orders ?? []}
+      canReceive={held.some((role) => can(role, "recordPurchaseReceipt"))}
+      renderReceiptFab={(onPress, label) => (
+        <View style={[styles.androidFab, { bottom: safeBottom + spacing.lg }]}>
+          <Fab onPress={onPress} label={label} />
+        </View>
+      )}
+      online={status.connection === "online"}
+      onClose={closePurchase}
+      onOpenJob={(id) =>
+        notice.current?.dismiss(() =>
+          openHeldOrder({ kind: "page", id, returnLabel: tabLabels[tab] }),
+        )
+      }
+    />
+  ) : null;
   const scanFromRequests =
     !ios &&
     visibleMyRequests &&
@@ -3315,7 +3356,7 @@ function Frame({
                 rootBar
               )}
             </View>
-            <ScrollView
+            <SheetScrollView
               ref={bodyScroll}
               key={
                 inboxDetail
@@ -3520,7 +3561,7 @@ function Frame({
               ) : (
                 inboxTab
               )}
-            </ScrollView>
+            </SheetScrollView>
           </>
         )}
 
@@ -3905,6 +3946,7 @@ function Frame({
           data={workData}
           open={workOrderOpen}
           ask={askParts}
+          over={purchaseWindow}
           renderPurchase={
             parts && purchaseOrder
               ? (shortage, close) => (
@@ -3975,6 +4017,7 @@ function Frame({
       ) : null}
       {showingTransfer ? (
         <TransferNotice
+          ref={notice}
           key={JSON.stringify([
             site.id,
             transferNotice.id,
@@ -3990,37 +4033,7 @@ function Frame({
           onClose={() => setTransferNotice(null)}
         />
       ) : null}
-      {showingPurchase ? (
-        <PurchaseOrderNotice
-          key={JSON.stringify([orderScope, purchaseNotice.target])}
-          api={purchaseNotice.api}
-          target={purchaseNotice.target}
-          siteId={site.id}
-          siteName={site.name}
-          timeZone={site.time_zone}
-          currency={site.currency}
-          prepare={
-            held.some((role) => can(role, "preparePurchases"))
-              ? parts?.api
-              : undefined
-          }
-          jobs={workOrders?.orders ?? []}
-          canReceive={held.some((role) => can(role, "recordPurchaseReceipt"))}
-          renderReceiptFab={(onPress, label) => (
-            <View
-              style={[styles.androidFab, { bottom: safeBottom + spacing.lg }]}
-            >
-              <Fab onPress={onPress} label={label} />
-            </View>
-          )}
-          online={status.connection === "online"}
-          onClose={closePurchase}
-          onOpenJob={(id) => {
-            closePurchase();
-            openHeldOrder({ kind: "page", id, returnLabel: tabLabels[tab] });
-          }}
-        />
-      ) : null}
+      {openOrderId === null ? purchaseWindow : null}
       <SiteSheet
         visible={showingSheet}
         session={session}

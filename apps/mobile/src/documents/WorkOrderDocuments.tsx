@@ -18,7 +18,6 @@ import {
 } from "react";
 import {
   Alert,
-  Modal,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -33,6 +32,7 @@ import { ActionButton } from "../shell/action-button";
 import { screenMargin, wholeWordScale } from "../shell/layout.ts";
 import { SkeletonBars } from "../shell/states";
 import { HumText, RecordTag, useShell } from "../shell/ui";
+import { Modal } from "../shell/window";
 import { leaveForm } from "../sites/leave-form.ts";
 import { Banner, PageTitle, useArrivalFocus } from "../sites/ui";
 import { Panel, PanelRow, StatusLine } from "../work-orders/blocks";

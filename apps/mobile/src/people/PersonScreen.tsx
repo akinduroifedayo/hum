@@ -14,7 +14,6 @@ import {
 import { iconSize, nativeSheet, shadows, spacing } from "@hum/tokens";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import {
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -41,6 +40,7 @@ import {
   ShellProvider,
   useShell,
 } from "../shell/ui";
+import { Modal } from "../shell/window";
 import { Banner, Snackbar } from "../sites/ui";
 import { ListRow, Notice, Panel } from "../work-orders/blocks";
 import type { PeopleAnswer, PeopleApi } from "./api.ts";

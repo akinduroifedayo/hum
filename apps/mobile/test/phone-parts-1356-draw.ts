@@ -265,7 +265,6 @@ const base = {
   SheetInsets: passes,
   SheetScrollView: ScrollView,
   SheetFirstField: passes,
-  SheetFieldGroup: host("SheetFieldGroup"),
   DateTimePicker: host("DateTimePicker"),
   DateTimePickerAndroid: { open: () => {} },
 };

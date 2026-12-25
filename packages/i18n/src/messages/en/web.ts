@@ -39,6 +39,8 @@ export const web = {
   "web.settings.foot.discard": "Discard",
   "web.settings.foot.unsaved": "Unsaved changes",
   "web.settings.foot.notSaved": "These changes weren’t saved",
+  "web.settings.foot.reloadFailed":
+    "Hum couldn’t reload the saved settings. Try again.",
   "web.sidebar.toggle": "Toggle sidebar",
   "web.register.workspace": "Workspace",
   "web.register.maintenance": "Maintenance",
@@ -97,6 +99,7 @@ export const web = {
   "web.purchase-approval.title": "Limits and escalation",
   "web.purchase-approval.loading": "Loading purchasing settings",
   "web.purchase-approval.loadFailed": "Couldn’t load the purchasing settings",
+  "web.purchase-approval.saveFailed": "Hum couldn’t save that. Try again.",
   "web.purchase-approval.reload": "Discard and reload",
   "web.purchase-approval.stale":
     "These settings changed. Reload before saving.",
@@ -2260,6 +2263,8 @@ export const web = {
   "web.conflicts-copy.conflictsCopy.keyUndo": "⌘Z undo the last choice",
   "web.conflicts-copy.conflictsCopy.settled":
     "Settled · kept {value} from {from}",
+  "web.conflicts-copy.conflictsCopy.settledCorrected":
+    "Settled · saved {value}",
   "web.conflicts-copy.conflictsCopy.fromDevice": "the device",
   "web.conflicts-copy.conflictsCopy.fromHum": "Hum",
   "web.conflicts-copy.conflictsCopy.undo": "Undo",
@@ -2321,6 +2326,10 @@ export const web = {
   "web.conflicts-copy.conflictsCopy.changed":
     "Changed the value in Hum since you looked. Choose again with what’s there now.",
   "web.conflicts-copy.conflictsCopy.failed": "Hum couldn’t apply that choice.",
+  "web.conflicts-copy.conflictsCopy.undoFailed":
+    "Hum couldn’t undo that choice.",
+  "web.conflicts-copy.conflictsCopy.undoUnknown":
+    "No connection. Hum can’t tell if that choice was undone.",
   "web.conflicts-copy.conflictsCopy.tooLateToUndo":
     "Too late to undo: the choice was kept.",
   "web.conflicts-copy.conflictsCopy.recordNeedsReview": "{field} needs review",
@@ -3658,6 +3667,9 @@ export const web = {
     "You no longer manage priority settings at {site}. Ask an Admin there if you need access.",
   "web.priority-copy.priorityCopy.staleBody":
     "Another Admin changed these settings. Hum shows their values, with your changes on top. Review them, then save again.",
+  "web.priority-copy.priorityCopy.changed":
+    "These settings changed. Reload before saving.",
+  "web.priority-copy.priorityCopy.reload": "Reload settings",
   "web.priority-copy.priorityCopy.leaveTitle": "Discard your changes?",
   "web.priority-copy.priorityCopy.leaveIntro":
     "Your changes to priority at {site} aren’t saved. Leaving discards them.",
@@ -3774,6 +3786,10 @@ export const web = {
   "web.request-links-copy.requestLinksCopy.whole": "Enter a whole number.",
   "web.request-links-copy.requestLinksCopy.outOfRange":
     "Enter a number from {min} to {max}.",
+  "web.request-links-copy.requestLinksCopy.wrong": {
+    one: "Check the 1 field marked above.",
+    other: "Check the {count} fields marked above.",
+  },
   "web.request-links-copy.requestLinksCopy.save": "Save changes",
   "web.request-links-copy.requestLinksCopy.saving": "Saving…",
   "web.request-links-copy.requestLinksCopy.discard": "Discard",

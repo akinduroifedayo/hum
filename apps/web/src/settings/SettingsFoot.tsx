@@ -55,7 +55,7 @@ export function SettingsFoot({
       from.current = null;
     }
   }, [shown]);
-  const { saving, dirty } = state;
+  const { saving, dirty, stale } = state;
   useLayoutEffect(() => {
     // Discarded, and the foot stays, as after a clash: its button is off now
     // and can't keep the focus.
@@ -65,6 +65,15 @@ export function SettingsFoot({
       (place.current?.contains(at) && at?.matches(":disabled"));
     if (!dirty && lost && from.current?.isConnected) from.current.focus();
   }, [dirty]);
+  useLayoutEffect(() => {
+    // Read again: the button that asked for it is gone.
+    if (
+      !stale &&
+      from.current?.isConnected &&
+      document.activeElement === document.body
+    )
+      from.current.focus();
+  }, [stale]);
   useLayoutEffect(() => {
     const field = document.activeElement;
     if (!saving) {

@@ -29,7 +29,7 @@ import { Glyph, type GlyphId } from "./glyph.tsx";
  * 28px tall on `--radius-md`, `--bg-sheet` fill with the control border,
  * 13px / 600 ink, an optional 14px icon before the word and a mono
  * `--text-muted` count after it. Selected is a blue fill with sheet-coloured
- * text and a tick in the icon's place, never Marigold or violet.
+ * text and a tick in the icon's place.
  *
  * `shape="round"` is the filter chip test only (board 08, B; the shipped
  * `triage-chip` and `inbox-chip`): 36px, a full pill, 11px / 600. It needs

@@ -7,7 +7,6 @@
 .shell {
   --register-key: var(--tab-current-fg);
   --register-tint: var(--tab-current-bg);
-  --wash-page: none;
   color: var(--text-primary);
 }
 @media (min-width: 1240px) and (min-height: 660px) {
@@ -135,6 +134,44 @@
   --gutter: clamp(16px, 2vw, 32px);
   font-family: var(--font-sans);
 }
+/* The sides of a register's words: the page's own where the table fills the
+   page, 16px where it fills a panel. A table too wide for the page scrolls in
+   the page's sheet, so its header keeps the top edge. */
+.loc-sheet {
+  --gutter: var(--space-page);
+}
+.pm-list-sheet {
+  --gutter: var(--space-lg);
+}
+@media (max-width: 767px) {
+  .loc-sheet {
+    --gutter: var(--space-lg);
+  }
+}
+@media (min-width: 768px) {
+  :is(
+      .register .wo-table,
+      .asset-register .asset-table,
+      .pm-list-sheet .pm-table
+    )
+    :is(th, td):first-child {
+    padding-inline-start: var(--gutter);
+  }
+  :is(
+      .register .wo-table,
+      .asset-register .asset-table,
+      .pm-list-sheet .pm-table
+    )
+    :is(th, td):last-child {
+    padding-inline-end: var(--gutter);
+  }
+  .pm-list-sheet .pm-table-wrap {
+    min-width: min-content;
+  }
+  .pm-list-sheet .pm-table button {
+    scroll-margin-block-start: 3rem;
+  }
+}
 .register-scopes {
   display: flex;
   align-items: center;
@@ -150,7 +187,11 @@
   gap: 8px;
 }
 .register-tabs {
-  max-width: 100%;
+  /* Room at each end for the focus ring, which the strip would cut off. */
+  --ring-room: 6px;
+  max-width: calc(100% + 2 * var(--ring-room));
+  margin-inline: calc(-1 * var(--ring-room));
+  padding-inline: var(--ring-room);
   overflow: auto;
   scrollbar-width: thin;
 }
@@ -163,6 +204,18 @@
 }
 .register .register-tabs button[data-selected] {
   color: var(--register-key);
+}
+.register-tabs button:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.register-tabs button:focus-visible::after {
+  position: absolute;
+  inset: 0 calc(-1 * var(--ring-room));
+  border-radius: 6px;
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-width));
+  content: "";
 }
 .register-tabs .motion-thumb {
   background: var(--register-key);
@@ -221,12 +274,6 @@
 .register .wo-table td,
 .register .wo-table th {
   padding-inline: 9px;
-}
-.register .wo-table :is(td, th):first-child {
-  padding-inline-start: var(--gutter);
-}
-.register .wo-table :is(td, th):last-child {
-  padding-inline-end: var(--gutter);
 }
 .register .wo-table td {
   font-size: 13px;
@@ -412,7 +459,7 @@
 }
 @media (max-width: 460px) {
   .register .register-tabs {
-    width: 100%;
+    width: calc(100% + 2 * var(--ring-room));
     justify-content: space-between;
     gap: 3px;
   }
@@ -1053,13 +1100,14 @@ hr.list-divider {
 .pm-asset-head[aria-expanded="true"] > svg:first-child {
   transform: rotate(90deg);
 }
-.asset-register .loc-col-code:has(.quick-trigger) {
-  padding-inline: 5px;
+.asset-register .loc-col-code {
+  padding-inline: 7px 5px;
 }
 .asset-register .loc-col-code .quick-trigger {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   max-width: 100%;
+  margin-inline-start: -2px;
   padding: 0 2px;
   gap: 2px;
   color: var(--text-secondary);
@@ -1343,4 +1391,71 @@ button.quick-line:enabled:is(:hover, :focus-visible) {
   --text-secondary: var(--text-primary);
   --text-muted: var(--text-primary);
   background-image: linear-gradient(var(--nav-press-bg), var(--nav-press-bg));
+}
+/* Every other row and small control that opens something says it is held, over
+   whatever ground it has. A chosen row is already filled, so its quieter words
+   take full ink. */
+:is(.shell, .auth-canvas)
+  :is(
+    .settings-item,
+    .person-row,
+    .at-row,
+    .at-order,
+    .dpm-row-open,
+    .ai-section-link,
+    .ai-row-link,
+    .loc-row-more,
+    .auth-eye,
+    .rov-stat,
+    .rov-group,
+    .wo-order-sort,
+    .audit-chip-wrap > .audit-chip,
+    .ai-text-button,
+    .at-link,
+    .at-crumb,
+    .ai-crumb,
+    .dlog-crumb,
+    .loc-crumb,
+    .rv-crumb,
+    .audit-link,
+    .reason-name
+  ):enabled:active {
+  background-image: linear-gradient(var(--nav-press-bg) 0 0);
+}
+.shell :is(.can-do > details, .permission-lookup) > summary:active,
+.shell .loc-content-row:has(.loc-open:active) > td {
+  background-image: linear-gradient(var(--nav-press-bg) 0 0);
+}
+.shell
+  :is(
+    .person-row[aria-current="true"],
+    .at-row.is-selected,
+    .rov-group[aria-pressed="true"]
+  ):enabled:active {
+  --text-secondary: var(--text-primary);
+  --text-muted: var(--text-primary);
+}
+/* A control that is only words has no edge, so the fill reaches past them. */
+.shell
+  :is(
+    .ai-text-button,
+    .at-link,
+    .at-crumb,
+    .ai-crumb,
+    .dlog-crumb,
+    .loc-crumb,
+    .rv-crumb,
+    .audit-link,
+    .reason-name,
+    .wo-order-sort
+  ):enabled:active,
+.shell :is(.can-do > details, .permission-lookup) > summary:active {
+  color: var(--text-primary);
+  box-shadow: 0 0 0 4px var(--nav-press-bg);
+}
+/* The blue press shows nothing on a blue fill. */
+.shell .audit-chip-wrap.is-active > .audit-chip:enabled:active {
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--text-primary) 16%, transparent) 0 0
+  );
 }

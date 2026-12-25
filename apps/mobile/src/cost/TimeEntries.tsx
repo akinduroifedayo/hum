@@ -9,7 +9,6 @@ import { phoneSizes, radius, spacing } from "@hum/tokens";
 import { useEffect, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
-  Modal,
   ScrollView,
   StyleSheet,
   View,
@@ -21,6 +20,7 @@ import { largeTextScale } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { LoadFailedNote } from "../shell/states";
 import { HumText, useShell } from "../shell/ui";
+import { Modal } from "../shell/window";
 import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { NoConnectionBanner, SheetHeader } from "../sites/ui";
 import { Panel } from "../work-orders/blocks";

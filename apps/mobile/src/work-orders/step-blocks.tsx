@@ -519,6 +519,37 @@ export function StepInput({
   );
 }
 
+const quiet = () => {};
+
+/**
+ * A field and all that follows it up to its button. While the field is in use
+ * the page keeps them in sight together, or as much as fits over the keyboard:
+ * the label and the box, then the box (`useFocusReveal`).
+ */
+export function FieldWithButton({ children }: { children: ReactNode }) {
+  const group = useRef<ViewRef>(null);
+  const used = useRef(false);
+  const reveal = useContext(RevealField);
+  const tell = (on: boolean) => {
+    used.current = on;
+    if (group.current) reveal(group.current, on);
+  };
+  return (
+    <View
+      ref={group}
+      collapsable={false}
+      style={styles.fieldWithButton}
+      onFocus={() => tell(true)}
+      onBlur={() => tell(false)}
+      onLayout={() => {
+        if (used.current) tell(true);
+      }}
+    >
+      <RevealField.Provider value={quiet}>{children}</RevealField.Provider>
+    </View>
+  );
+}
+
 /** Rows to choose one of. */
 export function ChoiceCard({
   label,
@@ -759,6 +790,7 @@ const styles = StyleSheet.create({
     fontVariant: ["tabular-nums"],
   },
   field: { gap: 6 },
+  fieldWithButton: { gap: spacing.md },
   input: {
     minHeight: 48,
     borderRadius: phoneSizes.check.buttonRadius,

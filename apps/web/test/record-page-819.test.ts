@@ -348,7 +348,7 @@ describe("work order lead slot (#819)", () => {
   });
 });
 
-describe("one Marigold (#819)", () => {
+describe("one filled button (#819)", () => {
   it("Add its steps is a secondary whenever the lead shows a button", () => {
     assert.equal(templateWeight(block(lead("scheduled"))), "secondary");
     assert.equal(

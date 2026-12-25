@@ -1238,7 +1238,7 @@ describe("a plan for overdue PMs", () => {
     loads: [],
   };
   /** The sheet with its rota there, and one of its parts as it is now. */
-  async function planned() {
+  async function planned(shift: string = DAY_SHIFT.id) {
     const setup = { shifts: [DAY_SHIFT], crews: [CREW_A], people: [] };
     const told: string[] = [];
     const props = {
@@ -1269,7 +1269,7 @@ describe("a plan for overdue PMs", () => {
       target: { value: "2026-12-28" },
     });
     one(part("Form").tree(), "Select").props.onChange({
-      target: { value: DAY_SHIFT.id },
+      target: { value: shift },
     });
     return { now, part, told };
   }
@@ -1292,6 +1292,27 @@ describe("a plan for overdue PMs", () => {
     assert.equal(fields(), 0);
     assert.equal(working(part("Actions").tree()).length, 1);
     assert.deepEqual(pressable(part("Actions").tree()), []);
+  });
+
+  it("asks for a missing shift under its field, and nowhere else", async () => {
+    const { now, part } = await planned("");
+    buttons(part("Actions"))[1]?.props.onClick();
+    assert.equal(sent.length, 0, "nothing is reviewed without it");
+    const { place_incomplete } = pmRecoveryNotices;
+    assert.deepEqual(says(part("Form").tree()), [place_incomplete]);
+    const shift = one(part("Form").tree(), "Select").props;
+    assert.equal(shift["aria-invalid"], true);
+    assert.equal(
+      elements(part("Form").tree()).find(({ props }) => props.role === "alert")
+        ?.props.id,
+      shift["aria-describedby"],
+    );
+    assert.deepEqual(
+      elements(now()).filter(({ props }) => props.role === "alert"),
+      [],
+    );
+    shift.onChange({ target: { value: DAY_SHIFT.id } });
+    assert.deepEqual(says(part("Form").tree()), []);
   });
 
   it("asks for a missing reason under its field, and nowhere else", async () => {

@@ -13,7 +13,6 @@ import { radius, spacing } from "@hum/tokens";
 import { type ComponentRef, useLayoutEffect, useRef, useState } from "react";
 import {
   Keyboard,
-  Modal,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
@@ -33,6 +32,7 @@ import { Icon } from "../shell/icons";
 import { largeTextScale, recordTextMaxScale } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
+import { Modal } from "../shell/window";
 import { leaveForm } from "../sites/leave-form.ts";
 import {
   followSheetKeyboardTop,

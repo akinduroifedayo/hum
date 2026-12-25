@@ -23,7 +23,6 @@ import {
 } from "react";
 import {
   Alert,
-  Modal,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -36,6 +35,7 @@ import { switchLook } from "../primitives.ts";
 import { ActionButton } from "../shell/action-button";
 import { SkeletonBars } from "../shell/states";
 import { HumText, useShell } from "../shell/ui";
+import { Modal } from "../shell/window";
 import { leaveForm } from "../sites/leave-form.ts";
 import { PageTitle, ScreenBar, useArrivalFocus } from "../sites/ui";
 import { Notice, StatusLine } from "../work-orders/blocks";

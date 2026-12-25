@@ -164,17 +164,17 @@
   opacity: 1;
 }
 .loc-row.is-selected .loc-row-more,
-.loc-content-row:focus-within .loc-row-more {
+:is(.loc-content-row, .at-fields tr):focus-within .loc-row-more {
   opacity: 1;
 }
 @media (hover: hover) and (pointer: fine) {
   .loc-row:hover .loc-row-more,
-  .loc-content-row:hover .loc-row-more {
+  :is(.loc-content-row, .at-fields tr):hover .loc-row-more {
     opacity: 1;
   }
 }
 @media (hover: none) {
-  .loc-content-row .loc-row-more {
+  :is(.loc-content-row, .at-fields) .loc-row-more {
     opacity: 1;
   }
 }
@@ -306,10 +306,10 @@ button.loc-crumb {
 .loc-title {
   display: grid;
   gap: var(--space-unit);
-  padding: var(--space-xl) var(--space-3xl) var(--space-lg);
+  padding: var(--space-xl) var(--gutter) var(--space-lg);
 }
 .loc-proposals {
-  padding-inline: var(--space-3xl);
+  padding-inline: var(--gutter);
 }
 .loc-eyebrow {
   display: flex;
@@ -349,12 +349,12 @@ button.loc-crumb {
   border-collapse: separate;
   border-spacing: 0;
   table-layout: fixed;
+  border-block-start: 1px solid var(--border-hairline);
   font-size: 13px;
 }
 .loc-table th {
   text-align: left;
   padding-inline: var(--space-md);
-  border-block-start: 1px solid var(--border-hairline);
 }
 .loc-table td {
   height: var(--web-row-height);
@@ -364,10 +364,10 @@ button.loc-crumb {
   vertical-align: middle;
 }
 .loc-table :is(th, td):first-child {
-  padding-left: var(--space-3xl);
+  padding-left: var(--gutter);
 }
 .loc-table :is(th, td):last-child {
-  padding-right: var(--space-3xl);
+  padding-right: var(--gutter);
 }
 .loc-col-code {
   width: 92px;
@@ -401,6 +401,7 @@ button.loc-crumb {
   cursor: pointer;
 }
 .loc-open span {
+  position: relative;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -584,17 +585,9 @@ button.loc-crumb {
   .is-compact .loc-rail-rows {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .loc-title,
-  .loc-proposals,
   .loc-offline,
   .loc-failed {
     padding-inline: var(--space-lg);
-  }
-  .loc-table :is(th, td):first-child {
-    padding-left: var(--space-lg);
-  }
-  .loc-table :is(th, td):last-child {
-    padding-right: var(--space-lg);
   }
   .loc-col-code {
     width: 76px;
@@ -634,6 +627,10 @@ button.loc-crumb {
 .loc-content-row:has(.loc-open:focus-visible) {
   outline: var(--focus-width) solid var(--focus-ring);
   outline-offset: calc(-1 * var(--focus-width));
+}
+/* The tick's cell is painted over the ring, so its line would cut the edge. */
+.loc-content-row:has(.loc-open:focus-visible) > .lbl-choice-cell {
+  border-block-end-color: transparent;
 }
 .loc-content-row .loc-open:focus-visible {
   outline: none;

@@ -54,6 +54,6 @@ export const humMarkTiles = {
     ios: { tile: 44, radius: 12, mark: 28 },
     android: { tile: 48, radius: 12, mark: 30 },
   },
-  /** The automated `Hum` source in the audit trail: monochrome, no violet. */
+  /** The automated `Hum` source in the audit trail: monochrome, no blue. */
   source: { mark: 16 },
 } as const;

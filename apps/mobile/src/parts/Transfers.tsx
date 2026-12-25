@@ -352,7 +352,7 @@ export function TransferSheet({
   sending = false,
   close,
   ...sheet
-}: Pick<ComponentProps<typeof ScanSheet>, "footer" | "children"> & {
+}: Pick<ComponentProps<typeof ScanSheet>, "footer" | "modal" | "children"> & {
   camera?: ReactNode;
   sending?: boolean;
   close: () => void;

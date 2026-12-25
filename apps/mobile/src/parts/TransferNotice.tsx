@@ -1,6 +1,7 @@
 import { type Session, transferView, transferWords as w } from "@hum/session";
-import { useEffect, useState } from "react";
+import { type Ref, useEffect, useImperativeHandle, useState } from "react";
 import { SecondaryAction } from "../asset-types/ui";
+import { useWindowLeave, type WindowHandle } from "../shell/window-leave.ts";
 import type { PartsApi } from "./api.ts";
 import { Quiet } from "./facts";
 import {
@@ -11,6 +12,7 @@ import {
 } from "./Transfers.tsx";
 
 export function TransferNotice({
+  ref,
   api,
   projectionId,
   site,
@@ -19,6 +21,7 @@ export function TransferNotice({
   onSignedOut,
   onClose,
 }: {
+  ref?: Ref<WindowHandle>;
   api: NonNullable<PartsApi["transferNotice"]>;
   projectionId: string;
   site: string;
@@ -72,6 +75,10 @@ export function TransferNotice({
     online,
     alone: true,
   });
+  const { modal, leave } = useWindowLeave(onClose);
+  useImperativeHandle(ref, () => ({
+    dismiss: (then) => !form?.sending && leave(then),
+  }));
   const trouble = online ? error : w.offline;
   const waiting = trouble ? (
     <TransferNote
@@ -91,5 +98,11 @@ export function TransferNotice({
   );
   // One sheet from the first moment to the last: an iPhone doesn't open a
   // second one while the first is still sliding away.
-  return <TransferSheet close={onClose} {...(form ?? { children: waiting })} />;
+  return (
+    <TransferSheet
+      modal={modal}
+      close={onClose}
+      {...(form ?? { children: waiting })}
+    />
+  );
 }

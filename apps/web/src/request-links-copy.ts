@@ -19,6 +19,8 @@ export const requestLinksCopy = {
   whole: t("web.request-links-copy.requestLinksCopy.whole"),
   outOfRange: (min: number, max: number) =>
     t("web.request-links-copy.requestLinksCopy.outOfRange", { min, max }),
+  wrong: (count: number) =>
+    t("web.request-links-copy.requestLinksCopy.wrong", { count }),
   save: t("web.request-links-copy.requestLinksCopy.save"),
   saving: t("web.request-links-copy.requestLinksCopy.saving"),
   discard: t("web.request-links-copy.requestLinksCopy.discard"),

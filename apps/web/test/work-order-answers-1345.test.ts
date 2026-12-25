@@ -315,6 +315,18 @@ describe("an answer that comes after the person moved on", () => {
     });
   }
 
+  it("starts a job another screen opened at its title (#1360)", async () => {
+    let focused = 0;
+    const title = { isConnected: true, focus: () => (focused += 1) };
+    const page = document as unknown as Props;
+    page.querySelector = (selector: string) =>
+      selector === ".wo-record-sheet .wo-title" ? title : null;
+    const { settle } = await open();
+    assert.equal(focused, 1);
+    await settle();
+    assert.equal(focused, 1, "once, not on each later read");
+  });
+
   it("says a refused hold in its own dialog", async () => {
     const { settle } = await open(working);
     (await startHold(settle)).onSubmit("waiting_for_parts", null);

@@ -374,12 +374,7 @@
   font-weight: 600;
 }
 .asset-moved-out.is-location {
-  padding-inline: var(--space-3xl);
-}
-@media (max-width: 640px) {
-  .asset-moved-out.is-location {
-    padding-inline: var(--space-lg);
-  }
+  padding-inline: var(--gutter);
 }
 .asset-moved-out ul {
   display: grid;
@@ -513,13 +508,12 @@
   }
 }
 .asset-register {
-  --register-margin: var(--space-3xl);
   margin-block: var(--space-2xl);
   container-type: inline-size;
   min-width: 0;
 }
 .register-head {
-  padding-inline: var(--register-margin);
+  padding-inline: var(--gutter);
 }
 .register-head h2 {
   margin: 0 0 var(--space-sm);
@@ -572,9 +566,6 @@
 }
 .asset-register th[aria-sort] button {
   color: var(--text-primary);
-}
-.asset-register tr :is(th, td):last-child {
-  padding-inline-end: var(--space-sm);
 }
 .asset-register .asset-col-type {
   width: 18%;
@@ -669,14 +660,22 @@
   }
 }
 .loc-table :is(th, td).lbl-choice-cell:first-child {
-  width: 46px;
-  padding-inline: 0;
-  text-align: center;
+  width: calc(var(--gutter) + 30px);
+  padding-inline: var(--gutter) 0;
+  text-align: start;
   vertical-align: middle;
 }
 .loc-table .lbl-choice-cell .lbl-choice {
   vertical-align: middle;
-  justify-content: center;
+}
+@media (pointer: coarse) {
+  /* The 44px target reaches 13px into the side, so its box stands on the edge. */
+  .loc-table :is(th, td).lbl-choice-cell:first-child {
+    width: calc(var(--gutter) + 31px);
+  }
+  .loc-table .lbl-choice-cell:first-child .lbl-choice {
+    margin-inline-start: -13px;
+  }
 }
 .register-compact {
   display: flex;
@@ -695,7 +694,7 @@
 @media not all and (pointer: coarse) {
   @container (width < 600px) {
     .loc-table :is(th, td).lbl-choice-cell:first-child {
-      width: 38px;
+      width: calc(var(--gutter) + 22px);
     }
   }
 }
@@ -746,9 +745,6 @@
   min-height: 44px;
 }
 
-.asset-register tr .register-work:last-child {
-  padding-inline-end: var(--register-margin);
-}
 .asset-register .register-id-narrow,
 .asset-register .register-work-narrow {
   display: none;
@@ -824,9 +820,6 @@
 @container (width < 585px) {
   .asset-register .asset-col-crit {
     display: none;
-  }
-  .register-head {
-    padding-inline: var(--space-lg);
   }
   .register-filters button {
     min-height: 44px;
@@ -1005,7 +998,7 @@
     line-height: 16px;
     white-space: nowrap;
   }
-  @container (width < 890px) {
+  @container (width < 1000px) {
     /* The flag sits under the state, so the row grows. */
     .asset-register
       .loc-content-row:has(
@@ -1022,23 +1015,17 @@
       width: 130px;
     }
   }
-  @container (width >= 890px) {
+  /* Wide enough for the longest pair, `Out of service` and its flag. */
+  @container (width >= 1000px) {
     .asset-register
       .asset-table:has(.register-alert, .review-chip)
       .asset-col-state {
-      width: 210px;
+      width: 260px;
     }
     .asset-register .asset-col-state > :is(.register-alert, .review-chip) {
       display: inline-flex;
       margin-inline-start: var(--space-sm);
       vertical-align: middle;
-    }
-  }
-  @container (width >= 1100px) {
-    .asset-register
-      .asset-table:has(.register-alert, .review-chip)
-      .asset-col-state {
-      width: 232px;
     }
   }
   @container (width < 695px) {

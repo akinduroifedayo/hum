@@ -51,6 +51,7 @@ function draw(platform: "ios" | "android", fontScale: number) {
       refreshMs: 30_000,
       // The page fills the screen.
       StyleSheet: { absoluteFill: { width }, hairlineWidth: 0.5 },
+      KeyboardRoom: boxOf,
       ScreenBar: nothing,
       PinnedBarScope: (p: { children: (clearance: null) => unknown }) =>
         p.children(null),

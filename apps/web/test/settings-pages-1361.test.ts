@@ -7,7 +7,13 @@ import {
   sampleSession,
 } from "@hum/session";
 import { type FootState, footView } from "../src/settings-foot.ts";
-import { cssRules, spelledOut } from "./css-rules.ts";
+import {
+  compareWeight,
+  cssRules,
+  spelledOut,
+  subject,
+  weight,
+} from "./css-rules.ts";
 import {
   button,
   type Drawn,
@@ -66,6 +72,7 @@ const withFoot = {
   Notifications: "notifications/NotificationSettingsPage.tsx",
   Priority: "priority/PrioritySettingsPage.tsx",
   Purchasing: "PurchaseApprovalSettingsPage.tsx",
+  "Request links": "requests/RequestLinksPage.tsx",
 };
 
 describe("settings pages line up", () => {
@@ -98,6 +105,29 @@ describe("settings pages line up", () => {
     );
   });
 
+  it("adds no second side space around the Notifications panels", () => {
+    const columns = ".settings-page.notif-settings-columns";
+    const inner = `.shell .notif-settings ${columns}`;
+    const { padding } = looks(cssRules(read("notifications.css")), inner);
+    assert.equal(padding, "0");
+    assert.ok(
+      compareWeight(weight(inner), weight(".shell.is-narrow .settings-page")) >
+        0,
+    );
+  });
+
+  it("shows a week of Crews & shifts below 768px, and two from there", () => {
+    const within = cssRules(read("schedule.css"))
+      .filter(({ selectors }) =>
+        [".sch-preview", ".sch-week"].some((each) => selectors.includes(each)),
+      )
+      .map((rule) => rule.within.join());
+    assert.deepEqual([...new Set(within)].sort(), [
+      "",
+      "@media (max-width: 767px)",
+    ]);
+  });
+
   it("holds the panels and the foot to the same 720px", () => {
     const page = looks(settings, ".settings-page")["max-width"];
     assert.match(page ?? "", /720px/);
@@ -114,7 +144,7 @@ describe("settings pages line up", () => {
     for (const [name, file] of Object.entries(withFoot))
       assert.match(
         read(file),
-        /<\/div>\s*(\{refused \? null : \(\s*)?<SettingsFoot[\s\S]*?(<\/SettingsFoot>|\s\/>)\s*(\)\}\s*)?<\/main>/,
+        /<\/div>\s*(\{[\w| ]+ \? null : \(\s*)?<SettingsFoot[\s\S]*?(<\/SettingsFoot>|\s\/>)\s*(\)\}\s*)?<\/main>/,
         `${name}: the foot is the last thing in the page, after what scrolls`,
       );
   });

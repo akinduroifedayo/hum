@@ -15,7 +15,6 @@ import {
 import { nativeMonoFallback, spacing } from "@hum/tokens";
 import { type ComponentRef, useMemo, useRef, useState } from "react";
 import {
-  Modal,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
@@ -36,6 +35,7 @@ import { KeyboardRoom } from "../shell/keyboard-room";
 import { screenMargin, touchTarget } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
+import { Modal } from "../shell/window";
 import { BarButton, ScreenBar, Snackbar } from "../sites/ui";
 import { Panel, PanelRow } from "../work-orders/blocks";
 import { labelCopy as words } from "./copy.ts";

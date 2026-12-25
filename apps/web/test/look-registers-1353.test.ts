@@ -349,6 +349,68 @@ describe("register rows", () => {
   });
 });
 
+describe("a register's edges", () => {
+  const rules = [
+    "asset-record",
+    "locations",
+    "assets",
+    "register",
+    "parts-catalogue",
+    "pms",
+  ].flatMap((sheet) =>
+    cssRules(readFileSync(new URL(`${sheet}.css`, src), "utf8")),
+  );
+  const set = (selector: string, name: string) =>
+    rules
+      .filter((rule) => rule.selectors.includes(selector))
+      .flatMap((rule) => rule.declarations)
+      .filter(([property]) => property === name)
+      .map(([, value]) => value);
+
+  it("starts and ends every register's words on one side", () => {
+    const table =
+      ":is( .register .wo-table, .asset-register .asset-table, .pm-list-sheet .pm-table )";
+    for (const [edge, padding] of [
+      [":first-child", "padding-inline-start"],
+      [":last-child", "padding-inline-end"],
+    ] as const)
+      assert.deepEqual(set(`${table} :is(th, td)${edge}`, padding), [
+        "var(--gutter)",
+      ]);
+    // Assets fills the page, so it takes the page's sides. PMs is a panel.
+    assert.deepEqual(set(".loc-sheet", "--gutter"), [
+      "var(--space-page)",
+      "var(--space-lg)",
+    ]);
+    assert.deepEqual(set(".pm-list-sheet", "--gutter"), ["var(--space-lg)"]);
+  });
+
+  it("widens the PMs panel with its table, so no column is cut off", () => {
+    assert.deepEqual(set(".pm-list-sheet .pm-table-wrap", "min-width"), [
+      "min-content",
+    ]);
+  });
+
+  it("draws one line over a table, not two under an asset panel's head", () => {
+    assert.deepEqual(set(".loc-table", "border-block-start"), [
+      "1px solid var(--border-hairline)",
+    ]);
+    assert.deepEqual(set(".asset-page .loc-table", "border-block-start"), [
+      "0",
+    ]);
+  });
+
+  // Spoken words are placed on their own. Without this they pass a cut line's
+  // end and the page scrolls sideways to words nobody sees.
+  for (const line of [
+    ".loc-open span",
+    ".parts-result-meta > :is(.parts-result-bin, .purchase-item)",
+  ])
+    it(`holds the spoken words of a cut line: ${line}`, () => {
+      assert.ok(set(line, "position").includes("relative"));
+    });
+});
+
 describe("a register row's small facts", () => {
   const rules = ["assets", "audit", "parts-catalogue", "routes"].flatMap(
     (sheet) => cssRules(readFileSync(new URL(`${sheet}.css`, src), "utf8")),

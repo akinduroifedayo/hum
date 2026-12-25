@@ -460,21 +460,22 @@ export function PurchaseDraftScreen({
     !covered &&
     (!hasDestination || !vendor || (!coveredDraft && units === ""));
   const loadingOffers = part && offers?.part !== part && !problem && !offline;
+  const reconnect = offline
+    ? coveredDraft
+      ? replenishmentWords.offline()
+      : w.live
+    : null;
   return (
     <PurchasePage
       leave={leave}
       name={before ? w.edit : w.newRequest}
       site={site.name}
-      offline={
-        offline
-          ? coveredDraft
-            ? replenishmentWords.offline()
-            : w.live
-          : undefined
-      }
+      offline={reconnect ?? undefined}
       busy={busy}
       notes={[
-        !offline && incomplete ? t("mobile.purchases.draftIncomplete") : null,
+        // Over the keyboard too, which leaves the page's top out of sight.
+        reconnect ??
+          (incomplete ? t("mobile.purchases.draftIncomplete") : null),
         !destination && !validJobs
           ? t("mobile.purchases.jobUnitsInvalid")
           : null,

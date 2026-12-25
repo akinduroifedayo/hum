@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { after, afterEach, before, it } from "node:test";
+import { after, afterEach, before, describe, it } from "node:test";
 import { sampleSession } from "@hum/session";
 import { partsCopy as words } from "../src/parts-copy.ts";
 import {
@@ -96,4 +96,118 @@ it("goes Back to the part's row, where the list was, still searched and filtered
   assert.equal(list.scrollTop, 640);
   assert.deepEqual(focused, [{ preventScroll: true }]);
   assert.deepEqual(narrowed(), ["bearing", "ordered"]);
+});
+
+describe("a part or a count opened from a list (#1353)", () => {
+  const due = (n: number, bins: number[]) => ({
+    ...part(n),
+    storerooms: [
+      {
+        id: "room",
+        name: "Main",
+        totals: part(n).totals,
+        bins: bins.map((bin) => ({
+          id: `bin-${bin}`,
+          bin_id: `place-${bin}`,
+          bin_name: `A${bin}`,
+          storeroom_id: "room",
+          storeroom_name: "Main",
+          on_hand: 4,
+          reserved: 1,
+          available: 3,
+          on_order: 2,
+          needs_count: true,
+          balance_version: 1,
+        })),
+      },
+    ],
+  });
+  const site = sampleSession.sites.find(
+    (each) => each.code === sampleSession.currentSiteCode,
+  );
+  async function parts(listParts: () => Promise<unknown>) {
+    const mounted = mount(PartsPage as Drawn["type"], {
+      siteId: site?.id,
+      siteName: site?.name,
+      session: { ...sampleSession, rolesAt: { D02: ["Storekeeper"] } },
+      api: { listParts, detail: never, listStorerooms: never },
+      online: true,
+      notify: noop,
+      onSignedOut: noop,
+    });
+    mounted.tree();
+    await new Promise(setImmediate);
+    return mounted;
+  }
+  const answer = (list: unknown[]) => ({ ok: true, value: { parts: list } });
+
+  it("starts the part at its name when it takes the list's place", async () => {
+    page.matchMedia = () => ({
+      matches: true,
+      addEventListener: noop,
+      removeEventListener: noop,
+    });
+    const mounted = await parts(async () => answer([part(1), part(2)]));
+    list.scrollTop = 640;
+    elements(mounted.tree())
+      .find(({ props }) => props.title === "Bearing 2")
+      ?.props.onClick({ currentTarget: { parentElement: list } });
+    mounted.tree();
+    await new Promise(setImmediate);
+    assert.equal(list.scrollTop, 0);
+  });
+
+  it("keeps the bins on screen while a saved count is read again", async () => {
+    let reads = 0;
+    const mounted = await parts(() => {
+      reads += 1;
+      return reads === 1
+        ? Promise.resolve(answer([due(1, [1, 2])]))
+        : (never() as Promise<unknown>);
+    });
+    button(mounted.tree(), words.counts).props.onClick();
+    const counts = () =>
+      elements(mounted.tree()).filter(
+        ({ type, props }) =>
+          type === "button" && props.children === words.binCount.action,
+      );
+    assert.equal(counts().length, 2);
+    counts()[0]?.props.onClick();
+    one(mounted.tree(), "BinCountDialog").props.onSaved(false);
+    assert.equal(counts().length, 2);
+    assert.equal(reads, 2);
+  });
+
+  it("goes on to Try again when a saved count can't be read again", async () => {
+    let reads = 0;
+    const mounted = await parts(async () => {
+      reads += 1;
+      return reads === 1
+        ? answer([due(1, [1, 2])])
+        : { ok: false, error: { error: "server_error" } };
+    });
+    button(mounted.tree(), words.counts).props.onClick();
+    elements(mounted.tree())
+      .find(
+        ({ type, props }) =>
+          type === "button" && props.children === words.binCount.action,
+      )
+      ?.props.onClick();
+    one(mounted.tree(), "BinCountDialog").props.onSaved(false);
+    await new Promise(setImmediate);
+    let focused = 0;
+    const tryAgain = button(mounted.tree(), words.tryAgain);
+    (tryAgain.props.ref as { current: unknown }).current = {
+      isConnected: true,
+      focus: () => {
+        focused += 1;
+      },
+    };
+    // Each try that fails draws the button again.
+    tryAgain.props.onClick();
+    mounted.tree();
+    await new Promise(setImmediate);
+    mounted.tree();
+    assert.equal(focused, 1);
+  });
 });

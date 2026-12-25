@@ -81,8 +81,12 @@ function shown(
   property: string,
   within = "",
 ): string | undefined {
-  const names =
-    property === "border-color" ? ["border", "border-color"] : [property];
+  const shorthands: Record<string, string> = {
+    "border-color": "border",
+    "background-image": "background",
+    "padding-inline": "padding",
+  };
+  const names = [shorthands[property] ?? property, property];
   let winner: { value: string; weighs: ReturnType<typeof weight> } | undefined;
   for (const { selector: other, rule } of written) {
     if (rule.within.length > 0 && rule.within.join() !== within) continue;
@@ -749,6 +753,92 @@ describe("what a held mouse shows", () => {
   });
 });
 
+describe("a held mouse on the settings pages (#1361)", () => {
+  const mouse = "@media (hover: hover) and (pointer: fine)";
+  const held = (place: string) =>
+    shown(`${place}:enabled:hover:active`, "background-image", mouse) ?? "";
+
+  it("shows on each row and small control, over its hover", () => {
+    for (const name of [
+      "settings-item",
+      "person-row",
+      "at-row",
+      "at-order",
+      "dpm-row-open",
+      "ai-section-link",
+      "ai-row-link",
+      "loc-row-more",
+      "ai-text-button",
+      "at-link",
+      "at-crumb",
+      "ai-crumb",
+      "dlog-crumb",
+      "loc-crumb",
+      "rv-crumb",
+      "audit-link",
+      "reason-name",
+      "rov-stat",
+      "rov-group",
+      "wo-order-sort",
+    ])
+      assert.match(held(`.shell button.${name}`), /nav-press-bg/, name);
+    for (const place of [
+      ".auth-canvas button.auth-eye",
+      ".shell .audit-chip-wrap > button.audit-chip",
+      ".shell .wo-display .audit-chip-wrap > button.audit-chip",
+    ])
+      assert.match(held(place), /nav-press-bg/, place);
+  });
+
+  it("shows on a heading that folds, and on a row pressed by its name", () => {
+    const says = (selector: string) =>
+      written.some(
+        (each) =>
+          each.selector === selector &&
+          each.rule.declarations.some(
+            ([name, is]) =>
+              name === "background-image" && is.includes("--nav-press-bg"),
+          ),
+      );
+    for (const place of [
+      ".shell .can-do > details > summary:active",
+      ".shell .permission-lookup > summary:active",
+      ".shell .loc-content-row:has(.loc-open:active) > td",
+    ])
+      assert.ok(says(place), place);
+  });
+
+  it("finds the menu of an asset type's field in view", () => {
+    for (const [row, within] of [
+      [".at-fields tr:focus-within", ""],
+      [".at-fields tr:hover", mouse],
+      [".at-fields", "@media (hover: none)"],
+    ] as const)
+      assert.equal(shown(`${row} .loc-row-more`, "opacity", within), "1", row);
+  });
+
+  it("shows on a chosen one too, in full ink", () => {
+    for (const place of [
+      '.shell button.person-row[aria-current="true"]',
+      ".shell button.at-row.is-selected",
+      '.shell button.rov-group[aria-pressed="true"]',
+    ]) {
+      assert.match(held(place), /nav-press-bg/, place);
+      for (const ink of ["--text-secondary", "--text-muted"])
+        assert.equal(
+          shown(`${place}:enabled:active`, ink),
+          "var(--text-primary)",
+          `${ink} on ${place}`,
+        );
+    }
+    // Blue over the blue of a chosen filter would show nothing.
+    assert.match(
+      held(".shell .audit-chip-wrap.is-active > button.audit-chip"),
+      /var\(--text-primary\)/,
+    );
+  });
+});
+
 describe("a row of Work Orders", () => {
   it("shows a press that differs from the hover", () => {
     for (const [row, hover] of [
@@ -789,6 +879,22 @@ describe("a row of Work Orders", () => {
     assert.equal(shown(edge, "inset-block"), "0");
     assert.equal(shown(edge, "inset-inline-end"), "100%");
     assert.equal(shown(edge, "width"), "8px");
+  });
+});
+
+describe("the count beside the view being shown", () => {
+  it("leaves below 1440px only for a finger, whose buttons need the room", () => {
+    const leaves = written
+      .filter(
+        ({ selector, rule }) =>
+          selector.endsWith(" .nq-tab-count") &&
+          !selector.includes(":not([data-selected])") &&
+          says(rule, "display", "none"),
+      )
+      .map(({ rule }) => rule.within.join());
+    assert.deepEqual(leaves, [
+      "@media (max-width: 1439px) and (pointer: coarse)",
+    ]);
   });
 });
 
@@ -901,13 +1007,71 @@ describe("a tick box in a table under a finger", () => {
           /not (all and )?\(pointer: coarse\)/.test(each),
         ),
     );
+    // The page's side is 16px at its narrowest.
+    const side = "calc(var(--gutter) + ";
     const widths = columns
       .filter(({ selector }) => selector.startsWith(".loc-table"))
       .flatMap(({ rule }) => rule.declarations)
       .filter(([name]) => name === "width")
-      .map(([, value]) => Number.parseFloat(value));
+      .map(([, value]) =>
+        value.startsWith(side)
+          ? 16 + Number.parseFloat(value.slice(side.length))
+          : Number.parseFloat(value),
+      );
     assert.ok(widths.length > 0);
     assert.ok(Math.min(...widths) >= 44, widths.join());
+  });
+
+  it("keeps the box on the page's side, with its target inside the column", () => {
+    const target = 44;
+    const box = 18;
+    const pulled = Number.parseFloat(
+      shown(
+        ".loc-table .lbl-choice-cell:first-child .lbl-choice",
+        "margin-inline-start",
+        "@media (pointer: coarse)",
+      ) ?? "0",
+    );
+    assert.equal(pulled + (target - box) / 2, 0);
+    assert.equal(
+      shown(
+        ".loc-table :is(th, td).lbl-choice-cell:first-child",
+        "width",
+        "@media (pointer: coarse)",
+      ),
+      `calc(var(--gutter) + ${pulled + target}px)`,
+    );
+  });
+});
+
+describe("what the full check found (#1363)", () => {
+  it("keeps a purchase's box in the middle of its target", () => {
+    for (const way of ["align-items", "justify-content"])
+      assert.equal(shown(".purchase-pick > label", way), "center", way);
+  });
+
+  it("writes every hint in a token, not the browser's own grey", () => {
+    for (const hint of ["input::placeholder", "textarea::placeholder"])
+      assert.equal(shown(hint, "color"), "var(--text-muted)", hint);
+  });
+
+  it("keeps a loading bar inside what holds it", () => {
+    assert.equal(shown(".hum-skeleton", "max-width"), "100%");
+    for (const grid of [".at-skeleton .at-nameplate-text", ".dpm-skeleton-row"])
+      assert.equal(
+        shown(grid, "grid-template-columns"),
+        "minmax(0, 1fr)",
+        grid,
+      );
+  });
+
+  it("leaves room for the ring at the ends of Work orders' strip", () => {
+    const room = "var(--ring-room)";
+    assert.equal(shown(".register-tabs", "padding-inline"), room);
+    assert.equal(
+      shown(".register-tabs button:focus-visible::after", "inset"),
+      `0 calc(-1 * ${room})`,
+    );
   });
 });
 
@@ -1198,6 +1362,18 @@ const reachingOnly = (page: Set<string>) =>
   });
 
 // An asset's page has a job's columns, and its sections fail the same way.
+describe("a dialog a job's record holds", () => {
+  it("keeps the margins that centre it (#1360)", () => {
+    assert.equal(
+      shown(
+        ".wo-record-left > .part-issues > dialog.part-dialog",
+        "margin-block",
+      ),
+      undefined,
+    );
+  });
+});
+
 describe("the panels of a job's record", () => {
   const onAsset = classesOf("locations/AssetPage.tsx", "shell/States.tsx");
   const reaching = reachingOnly(onAsset);
@@ -1280,4 +1456,14 @@ it("lets a step's minimum, maximum and unit shrink to their thirds", () => {
       ),
       each,
     );
+});
+
+it("cuts the spoken words of an audit row's other fields with the rest", () => {
+  assert.ok(
+    written.some(
+      ({ selector, rule }) =>
+        /(^| )\.audit-inline-more$/.test(selector) &&
+        says(rule, "position", "relative"),
+    ),
+  );
 });

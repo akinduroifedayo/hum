@@ -53,7 +53,10 @@ export function PurchaseApprovalSettingsPage({
   const [draft, setDraft] = useState<PurchaseApprovalDraft>();
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<"error" | "stale" | "denied">();
+  const [problem, setProblem] = useState<
+    "unreached" | "refused" | "stale" | "reloadFailed" | "denied"
+  >();
+  const stale = problem === "stale" || problem === "reloadFailed";
   const path = purchaseApprovalSettingsPath(siteId);
   const input = view && draft ? purchaseApprovalInput(view, draft) : null;
   const dirty = Boolean(
@@ -89,7 +92,11 @@ export function PurchaseApprovalSettingsPage({
           setDraft(undefined);
         }
         setProblem((was) =>
-          denied ? "denied" : was === "stale" ? "stale" : "error",
+          denied
+            ? "denied"
+            : was === "stale" || was === "reloadFailed"
+              ? "reloadFailed"
+              : "unreached",
         );
       }
     });
@@ -100,8 +107,7 @@ export function PurchaseApprovalSettingsPage({
     trigger.current?.focus();
   };
   async function save() {
-    if (!dirty || !input || pending.current || !online || problem === "stale")
-      return;
+    if (!dirty || !input || pending.current || !online || stale) return;
     const request = new AbortController();
     pending.current = request;
     setBusy(true);
@@ -125,7 +131,8 @@ export function PurchaseApprovalSettingsPage({
         setView(undefined);
         setDraft(undefined);
         setProblem("denied");
-      } else setProblem(status === 409 ? "stale" : "error");
+      } else if (status === 409) setProblem("stale");
+      else setProblem(status ? "refused" : "unreached");
     }
   }
 
@@ -370,7 +377,7 @@ export function PurchaseApprovalSettingsPage({
               </form>
             ) : (
               <section className="form-panel">
-                {problem === "error" || !online ? (
+                {problem === "unreached" || !online ? (
                   <LoadFailed
                     title={t("web.purchase-approval.loadFailed")}
                     body={online ? statesCopy.serverBody : words.live}
@@ -396,29 +403,37 @@ export function PurchaseApprovalSettingsPage({
           form={`${drawer}-form`}
           dirty={dirty}
           saving={busy}
-          stale={
-            problem === "stale" ? t("web.purchase-approval.stale") : undefined
-          }
+          stale={stale ? t("web.purchase-approval.stale") : undefined}
+          reloadFailed={problem === "reloadFailed"}
           blocked={
             !online
               ? statesCopy.noConnection
-              : !input && problem !== "stale"
+              : !input && !stale
                 ? t("web.purchase-approval.invalid")
                 : undefined
           }
-          failed={problem === "error" ? statesCopy.serverBody : undefined}
+          failed={
+            problem === "unreached"
+              ? statesCopy.serverBody
+              : problem === "refused"
+                ? t("web.purchase-approval.saveFailed")
+                : undefined
+          }
           onSave={() => void save()}
           onDiscard={() => {
             if (view) setDraft(purchaseApprovalDraft(view));
-            if (problem === "error") setProblem(undefined);
+            if (!stale) setProblem(undefined);
           }}
         >
-          {problem === "stale" ? (
+          {stale ? (
             <button
               type="button"
               className="hum-btn hum-btn--secondary"
               disabled={!online}
-              onClick={() => setAttempt(attempt + 1)}
+              onClick={() => {
+                setProblem("stale");
+                setAttempt(attempt + 1);
+              }}
             >
               {t("web.purchase-approval.reload")}
             </button>

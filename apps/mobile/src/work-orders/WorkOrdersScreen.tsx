@@ -13,6 +13,7 @@ import {
   type CriticalityAnswers,
   calculatedLabourText,
   type DraftEdits,
+  type DraftProblems,
   dayAndShift,
   directPurchaseCopy,
   draftChanges,
@@ -98,6 +99,7 @@ import {
   Fragment,
   isValidElement,
   type ReactNode,
+  type Ref,
   type RefObject,
   useEffect,
   useMemo,
@@ -108,8 +110,8 @@ import {
   AccessibilityInfo,
   Alert,
   findNodeHandle,
+  type HostInstance,
   Keyboard,
-  Modal,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
@@ -164,6 +166,7 @@ import type { PhonePurchases } from "../parts/purchase-order-api.ts";
 import { GuestEndDate } from "../people/GuestEndDate";
 import { pmCopy } from "../pms/copy.ts";
 import { orderProvenance } from "../pms/meter-page.ts";
+import { useProblemFocus } from "../pms/problem-focus.ts";
 import { routeCopy } from "../pms/route-copy.ts";
 import { orderFlag } from "../pms/state-controls.ts";
 import { dottedText } from "../primitives.ts";
@@ -176,7 +179,6 @@ import { useBottomInset, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { KeyboardRoom } from "../shell/keyboard-room";
 import {
-  barText,
   largeTextScale,
   pinnedAction,
   recordTextMaxScale,
@@ -193,6 +195,7 @@ import {
   useShell,
   useShellStatus,
 } from "../shell/ui";
+import { Modal } from "../shell/window";
 import {
   BarButton,
   ScreenBar,
@@ -681,6 +684,7 @@ export function WorkOrderScreens({
   data,
   open,
   ask,
+  over,
   pmVersion,
   renderPurchase,
   onOpen,
@@ -692,6 +696,8 @@ export function WorkOrderScreens({
   open: WorkOrderOpen;
   /** Ask Hum for the order page, which is a Modal over the shell's own. */
   ask: AskParts | null;
+  /** The shell's window over the order page, which draws it for the same reason. */
+  over: ReactNode;
   pmVersion: PmVersionPage | null;
   renderPurchase?:
     | ((shortage: ShortagePurchase, close: () => void) => ReactNode)
@@ -761,6 +767,7 @@ export function WorkOrderScreens({
       data={data}
       order={order}
       ask={ask}
+      over={over}
       fromToday={open.fromToday}
       fromInbox={open.fromInbox}
       fromPm={open.fromPm}
@@ -832,6 +839,7 @@ function WorkOrderPage({
   data,
   order,
   ask,
+  over,
   fromToday,
   fromInbox,
   fromPm,
@@ -850,6 +858,7 @@ function WorkOrderPage({
   data: PhoneWorkOrders;
   order: WorkOrderNode;
   ask: AskParts | null;
+  over: ReactNode;
   fromToday?: true;
   fromInbox?: true;
   fromPm?: string;
@@ -2496,7 +2505,7 @@ function WorkOrderPage({
           {(clearance) => {
             view.current.clear = clearance ?? 0;
             return (
-              <ScrollView
+              <SheetScrollView
                 // Activity starts at its top, not where the record was.
                 key={showingActivity ? "activity" : "page"}
                 contentOffset={
@@ -2549,7 +2558,7 @@ function WorkOrderPage({
                 ) : (
                   pageParts
                 )}
-              </ScrollView>
+              </SheetScrollView>
             );
           }}
         </PinnedBarScope>
@@ -2896,6 +2905,7 @@ function WorkOrderPage({
             back: { label: order.code ?? pmCopy.openWorkOrder, onPress: back },
           })
         : null}
+      {over}
       {ask?.panel}
     </Modal>
   );
@@ -4030,10 +4040,13 @@ function PlanScreen({
 
 /** `Urgency` as a radio list with each level's one-liner (WO rule 6). */
 export function UrgencyList({
+  ref,
   value,
   error,
   onChange,
 }: {
+  /** The first level. */
+  ref?: Ref<HostInstance>;
   value: Urgency | null;
   error: string | null;
   onChange: (urgency: Urgency) => void;
@@ -4061,6 +4074,7 @@ export function UrgencyList({
               />
             ) : null}
             <Press
+              ref={i === 0 ? ref : undefined}
               label={`${urgencyLabels[u]}, ${urgencyLines[u]}`}
               role="radio"
               state={{ checked: u === value }}
@@ -4090,6 +4104,18 @@ export function UrgencyList({
     </View>
   );
 }
+
+/** The form's fields that can hold a save back, down the page. */
+const formFields = [
+  "place",
+  "title",
+  "hours",
+  "headcount",
+  "labour_override",
+  "urgency",
+  "priority_reason",
+  "description",
+] as const satisfies readonly (keyof DraftProblems)[];
 
 function WorkOrderForm({
   data,
@@ -4153,9 +4179,12 @@ function WorkOrderForm({
   const given = preview?.given ?? null;
   const problems = tried ? draftProblems(draft, editing, given) : {};
   const subs = subTypesFor(data.subTypes, draft.work_type);
+  const toFix = useProblemFocus<(typeof formFields)[number]>();
   const save = () => {
     setTried(true);
-    if (Object.keys(draftProblems(draft, editing, given)).length > 0) return;
+    const found = draftProblems(draft, editing, given);
+    const first = formFields.find((field) => found[field]);
+    if (first) return toFix.focus(first);
     if (order) {
       const result = data.edit(order.id, draftChanges(draft, order));
       if (result.ok) onSaved(order.id);
@@ -4216,25 +4245,28 @@ function WorkOrderForm({
           },
         ]}
       >
-        <View style={styles.nav}>
-          <SheetDismiss
-            cancel={words.cancel}
-            close={words.close}
-            onPress={onCancel}
-          />
+        {/* The title comes first to the screen reader, as in SheetHeader. */}
+        <View style={styles.formHead}>
           <HumText
             type="title-section"
             color={colors.textPrimary}
             accessibilityRole="header"
-            // The bar's words grow together, so the title keeps its code whole.
-            maxScale={barText.maxScale[platform]}
-            style={[styles.fill, ios && styles.centred]}
+            maxScale={recordTextMaxScale}
+            style={styles.formTitle}
           >
             {title}
           </HumText>
-          <BarButton label={act} strong align="end" onPress={save} />
+          <View style={styles.nav}>
+            <SheetDismiss
+              cancel={words.cancel}
+              close={words.close}
+              onPress={onCancel}
+            />
+            <BarButton label={act} strong align="end" onPress={save} />
+          </View>
         </View>
         <SheetScrollView
+          ref={toFix.scroll}
           contentContainerStyle={[
             styles.body,
             { paddingBottom: bottomInset + spacing["3xl"] },
@@ -4270,6 +4302,7 @@ function WorkOrderForm({
               />
               {draft.on === "asset" ? (
                 <Choice
+                  ref={toFix.choice("place")}
                   label={words.asset}
                   value={draft.asset_id}
                   placeholder={words.chooseAsset}
@@ -4289,6 +4322,7 @@ function WorkOrderForm({
                     {words.locationNote}
                   </HumText>
                   <Choice
+                    ref={toFix.choice("place")}
                     label={words.location}
                     value={draft.location_id}
                     placeholder={words.chooseLocation}
@@ -4334,6 +4368,7 @@ function WorkOrderForm({
             />
           ) : null}
           <StepInput
+            inputRef={toFix.input("title")}
             label={words.title}
             value={draft.title}
             onChange={(title) => set({ title })}
@@ -4342,6 +4377,7 @@ function WorkOrderForm({
             }
           />
           <StepInput
+            inputRef={toFix.input("hours")}
             label={words.hoursLabel}
             help={words.hoursHelp}
             value={draft.hours}
@@ -4354,6 +4390,7 @@ function WorkOrderForm({
           {data.may("planWorkOrders") ? (
             <>
               <StepInput
+                inputRef={toFix.input("headcount")}
                 label={labourCopy.crewSize}
                 help={labourCopy.crewSizeHelp}
                 value={draft.headcount}
@@ -4362,6 +4399,7 @@ function WorkOrderForm({
                 error={problems.headcount ? labourCopy.crewSizeProblem : null}
               />
               <StepInput
+                inputRef={toFix.input("labour_override")}
                 label={labourCopy.overrideLabel}
                 help={labourCopy.overrideHelp(calculatedLabourText(draft))}
                 value={draft.labour_override}
@@ -4382,6 +4420,7 @@ function WorkOrderForm({
           ) : null}
           {editing ? null : (
             <UrgencyList
+              ref={toFix.choice("urgency")}
               value={draft.urgency}
               error={problems.urgency ? words.pickUrgency : null}
               onChange={(urgency) => set({ urgency })}
@@ -4399,6 +4438,7 @@ function WorkOrderForm({
           ) : null}
           {preview?.card.changed ? (
             <StepInput
+              inputRef={toFix.input("priority_reason")}
               label={words.reason}
               help={words.overrideNote}
               value={draft.priority_reason}
@@ -4412,6 +4452,7 @@ function WorkOrderForm({
             />
           ) : null}
           <StepInput
+            inputRef={toFix.input("description")}
             label={words.problemOptional}
             value={draft.description}
             multiline
@@ -4979,6 +5020,7 @@ function GuestInvitePanel({
 }
 
 export function Choice<T extends string | null>({
+  ref,
   label,
   value,
   placeholder,
@@ -4987,6 +5029,7 @@ export function Choice<T extends string | null>({
   onChange,
   disabled,
 }: {
+  ref?: Ref<HostInstance>;
   label: string;
   value: T;
   placeholder?: string;
@@ -5004,6 +5047,7 @@ export function Choice<T extends string | null>({
     <View style={styles.field}>
       <FieldLabel>{label}</FieldLabel>
       <Press
+        ref={ref}
         label={`${label}: ${chosen?.label ?? placeholder ?? ""}`}
         state={{ disabled, expanded: open && !disabled }}
         pressedStyle={{ backgroundColor: colors.surfaceSubtle }}
@@ -5078,9 +5122,12 @@ const styles = StyleSheet.create({
   stack: { gap: spacing.md },
   strong: { fontWeight: "600" },
   centred: { textAlign: "center" },
+  formHead: { flexDirection: "column-reverse" },
+  formTitle: { paddingHorizontal: screenMargin, paddingBottom: spacing.sm },
   nav: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "space-between",
     gap: spacing.sm,
     minHeight: 48,
     paddingHorizontal: screenMargin,
@@ -5183,7 +5230,6 @@ const styles = StyleSheet.create({
   },
   history: { gap: spacing.sm },
   historyBox: { padding: spacing.md },
-  // The lift draws its own ring (`--lift-shadow`), so no hairline.
   historyRow: {
     flexDirection: "row",
     flexWrap: "wrap",

@@ -15,6 +15,8 @@ export interface FootState {
    * goes on from here, so this stays when the person drops their own change.
    */
   stale?: string | undefined;
+  /** That reading it again failed, so `stale` still holds. */
+  reloadFailed?: boolean;
   /** What to put right before a save can work. */
   wrong?: string | undefined;
   /** Why the last save didn't work. */
@@ -40,6 +42,7 @@ export function footView({
   waiting,
   blocked,
   stale,
+  reloadFailed,
   wrong,
   failed,
 }: FootState): FootView | null {
@@ -64,7 +67,13 @@ export function footView({
     };
   if (stale)
     return {
-      note: { tone: "error", text: stale },
+      note: reloadFailed
+        ? {
+            tone: "error",
+            title: stale,
+            text: t("web.settings.foot.reloadFailed"),
+          }
+        : { tone: "error", text: stale },
       primary: "save",
       canSave: false,
       canDiscard: dirty,

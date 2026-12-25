@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { t } from "@hum/i18n/mobile";
 import { receivingCopy as received, purchaseCopy as w } from "@hum/session";
 import { humTheme } from "@hum/tokens";
 import { contrastRatio } from "../../../packages/tokens/src/contrast.ts";
+import { pinnedBarClearance } from "../src/shell/pinned-bar-surface.ts";
 import {
   type Look,
   type Part,
@@ -11,11 +13,13 @@ import {
   styleOf,
 } from "./draw-part.ts";
 import {
+  dispatch,
   line,
   list,
   notice,
   opened,
   ordered,
+  press,
   receiving,
   receivingOrder,
   rows,
@@ -240,13 +244,24 @@ describe("the buttons of a purchase", () => {
             .map((p) => frame(p.node).y + frame(p.node).height),
         );
         assert.ok(last <= box.y, `${state}: words end at ${last}, ${box.y}`);
+        // The page keeps the box being typed in clear of what the bar covers.
+        const page = drawn.parts.filter(
+          (p) => p.type === "View" && p.props.obscured !== undefined,
+        );
+        assert.deepEqual(
+          page.map((p) => p.props.obscured),
+          [pinnedBarClearance(box.height)],
+        );
       }
   });
 
   it("outline Reject, in red words, beside a filled Approve", async () => {
-    for (const look of plain) {
+    for (const [state, look] of [
+      "record, waiting for this person",
+      "split order, a reason written",
+    ].flatMap((state) => plain.map((look) => [state, look] as const))) {
       const colors = humTheme[look.scheme];
-      const drawn = await open("record, waiting for this person", look);
+      const drawn = await open(state, look);
       const bar = barOf(drawn);
       assert.deepEqual(
         presses(drawn)
@@ -254,6 +269,7 @@ describe("the buttons of a purchase", () => {
           .map(nameOf),
         [w.approve, w.reject],
       );
+      assert.deepEqual(filled(drawn, look.scheme), [w.approve]);
       const reject = pressed(drawn, w.reject);
       const { borderWidth, borderColor } = styleOf(reject);
       assert.deepEqual([borderWidth, borderColor], [1, colors.controlLine]);
@@ -339,6 +355,57 @@ describe("the buttons of a purchase", () => {
       const word = texts(drawn).find((p) => has(reject, p));
       assert.equal(word && inkOf(word), colors.redlineText);
     }
+  });
+
+  it("stay on a split order while a line is amended: the bar has the amendment's own", async () => {
+    for (const look of plain)
+      for (const may of [["approve", "reject"], ["dispatch"], ["reject"], []]) {
+        const shown = split(
+          splitOrder(
+            { status: may[0] === "dispatch" ? "approved" : "pending" },
+            {
+              available_actions: may,
+              can_edit: true,
+              dispatch,
+              lines: [
+                line({ receiving: receiving({ history: [], due: 12 }) }),
+                secondLine(),
+              ],
+            },
+          ),
+        )(look.platform, look);
+        await settle(shown);
+        press(w.edit)(shown);
+        const { drawn } = await settle(shown);
+        const bar = barOf(drawn);
+        const buttons = presses(drawn);
+        const barred = buttons.filter((part) => has(bar, part)).map(nameOf);
+        const said = `${look.platform}, ${may.join(" and ")}`;
+        assert.deepEqual(barred, [w.review, w.cancel], said);
+        assert.deepEqual(filled(drawn, look.scheme), [w.review], said);
+        const labels: Record<string, unknown> = w;
+        const top = (part: Part) => frame(part.node).y;
+        const lines = top(wordsOf(drawn, "60.00 USD"));
+        const activity = top(wordsOf(drawn, w.activity));
+        const page = [
+          ...may.map((action) => pressed(drawn, String(labels[action]))),
+          ...(may.length > 0 ? [wordsOf(drawn, w.decisionReason)] : []),
+        ];
+        for (const part of page)
+          assert.ok(
+            top(part) > lines && top(part) < activity && !has(bar, part),
+            `${nameOf(part)}: ${said}`,
+          );
+        // What can be received still can, from the page.
+        assert.ok(!has(bar, pressed(drawn, received.open)), said);
+        if (may.includes("reject"))
+          wordsOf(drawn, t("mobile.purchases.rejectReason"));
+        // Why nobody can approve it here stands with the decision.
+        if (may.length === 1 && may[0] === "reject")
+          assert.ok(
+            top(wordsOf(drawn, w.over)) < top(pressed(drawn, w.reject)),
+          );
+      }
   });
 
   it("say above them why a decision is off, in web's words", async () => {

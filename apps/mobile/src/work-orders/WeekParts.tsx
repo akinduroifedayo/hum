@@ -3,7 +3,6 @@ import { spokenText } from "@hum/session";
 import { iconSize, phoneSizes, radius, shadows, spacing } from "@hum/tokens";
 import { type ReactNode, useState } from "react";
 import {
-  Modal,
   type ModalProps,
   ScrollView,
   StyleSheet,
@@ -19,6 +18,7 @@ import { KeyboardRoom } from "../shell/keyboard-room";
 import { largeTextScale } from "../shell/layout.ts";
 import { useKeyboardShown } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
+import { Modal } from "../shell/window";
 import { SheetHeader } from "../sites/ui";
 import { StatusLine } from "./blocks";
 import { draftCopy, preparingLine } from "./draft-week.ts";

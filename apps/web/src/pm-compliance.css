@@ -774,7 +774,8 @@ details.pmc-cycles-note {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-sm);
-  padding: var(--space-md) var(--space-xl);
+  /* The sides of the rows under it, so every tick is in one column. */
+  padding: var(--space-md);
   border-bottom: 1px solid var(--border-hairline);
 }
 .pmc-recovery-note {

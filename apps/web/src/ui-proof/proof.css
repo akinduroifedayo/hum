@@ -131,17 +131,6 @@
 .proof-role {
   display: grid;
 }
-.proof-site-value {
-  padding-inline-start: var(--select-leading-tile-inset);
-}
-/* The add-more links: ghost Buttons drawn as today's plain links, so the row
-   and the footer under it keep today's offsets. */
-.proof-add-more > button {
-  height: auto;
-  padding-inline: 0;
-  gap: var(--compact-space);
-  border: 0;
-}
 
 /* Dialog checks. */
 .proof-checks {

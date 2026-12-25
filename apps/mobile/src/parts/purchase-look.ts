@@ -100,6 +100,13 @@ export function purchaseTone(status: string): Tone {
 /** A line of a delivery before anything is written in it. */
 export const nothingEntered = { packs: "", looseUnits: "", damagedUnits: "" };
 
+/** Every unit was received, or its balance closed, before this delivery was. */
+export function nothingDue(
+  receiving: { enabled: boolean; due: number } | undefined,
+): boolean {
+  return receiving !== undefined && !receiving.enabled && receiving.due === 0;
+}
+
 /** What a change that went wrong says: refused, or not known to be saved. */
 export function changeProblem(kind: "refused" | "unreachable"): string {
   return kind === "refused"

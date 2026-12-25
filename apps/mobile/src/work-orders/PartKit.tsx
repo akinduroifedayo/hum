@@ -17,7 +17,6 @@ import { type ReactNode, useReducer, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   type HostInstance,
-  Modal,
   ScrollView,
   StyleSheet,
   type TextInputInstance,
@@ -30,6 +29,7 @@ import { KeyboardRoom } from "../shell/keyboard-room";
 import { screenMargin } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell } from "../shell/ui";
+import { Modal } from "../shell/window";
 import { leaveForm } from "../sites/leave-form.ts";
 import { SheetHeader } from "../sites/ui";
 import { PickBin } from "./PartCards";

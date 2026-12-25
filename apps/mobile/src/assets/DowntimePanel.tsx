@@ -250,17 +250,19 @@ function DowntimeForm({
             })}
           </StepNote>
         ) : null}
-        <TextButton
-          label={t("mobile.assets.DowntimePanel.DowntimeForm.label", {
-            siteClock: siteClock(new Date(), timeZone),
-          })}
-          align="start"
-          onPress={() => {
-            const now = new Date().toISOString();
-            setRestart(localInput(now, timeZone));
-            setRestartNow(now);
-          }}
-        />
+        {mode !== "correct" || interval?.work_order_id === orderId ? (
+          <TextButton
+            label={t("mobile.assets.DowntimePanel.DowntimeForm.label", {
+              siteClock: siteClock(new Date(), timeZone),
+            })}
+            align="start"
+            onPress={() => {
+              const now = new Date().toISOString();
+              setRestart(localInput(now, timeZone));
+              setRestartNow(now);
+            }}
+          />
+        ) : null}
         {mode === "correct" ? (
           <Field
             label={t("mobile.assets.DowntimePanel.DowntimeForm.5")}

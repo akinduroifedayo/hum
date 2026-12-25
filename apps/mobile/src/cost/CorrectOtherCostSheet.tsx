@@ -1,13 +1,14 @@
 import { t } from "@hum/i18n/mobile";
 import { spacing } from "@hum/tokens";
 import { useLayoutEffect, useRef, useState } from "react";
-import { Keyboard, Modal, ScrollView, StyleSheet, View } from "react-native";
+import { Keyboard, ScrollView, StyleSheet, View } from "react-native";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { useTopInset } from "../shell/frame";
 import { KeyboardRoom } from "../shell/keyboard-room";
 import { screenMargin } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell } from "../shell/ui";
+import { Modal } from "../shell/window";
 import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { NoConnectionBanner, SheetHeader } from "../sites/ui";
 import { StepInput } from "../work-orders/step-blocks";
