@@ -572,7 +572,7 @@ export const recordPageCopy = {
   startTimer: t("mobile.work-orders.record-page.startTimer"),
 } as const;
 
-/** Close-out by hand on the phone (#162; DESIGN.md v4 boards P1 to P13). */
+/** Close-out by hand on the phone (#162; DESIGN.md, boards P1 to P13). */
 export const closeOutCopy = {
   title: t("mobile.work-orders.copy.closeOutCopy.title"),
   cancel: t("mobile.work-orders.copy.closeOutCopy.cancel"),
