@@ -9,6 +9,7 @@ import { screenMargin } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell } from "../shell/ui";
 import { Modal } from "../shell/window";
+import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { NoConnectionBanner, SheetHeader } from "../sites/ui";
 import { StepInput } from "../work-orders/step-blocks";
 import { Choice } from "../work-orders/WorkOrdersScreen";
@@ -89,10 +90,12 @@ export function CorrectOtherCostSheet({
     onDraft({ ...draft, ...patch });
   };
 
-  const cancel = () => {
-    live.current = false;
-    onClose();
-  };
+  const { changed, sent, setSent } = useSentDraft(draft);
+  const cancel = () =>
+    leaveForm(!busy && changed, sent?.description ?? null, () => {
+      live.current = false;
+      onClose();
+    });
   const submit = async () => {
     if (!live.current || submitting.current || newer) return;
     if (!online) {
@@ -116,6 +119,7 @@ export function CorrectOtherCostSheet({
         return;
       }
       if (result.kind === "offline") {
+        setSent(draft);
         setProblem(t("mobile.cost.correct.offline"));
         return;
       }

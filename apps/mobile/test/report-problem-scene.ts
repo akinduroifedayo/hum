@@ -521,8 +521,9 @@ export function reportScene({
     useAnimatedStyle: (make: () => unknown) => make(),
     withSpring: animate,
     withTiming: animate,
-    scheduleOnRN: (run: (...a: unknown[]) => void, ...args: unknown[]) =>
-      run(...args),
+    scheduleOnRN:
+      more.scheduleOnRN ??
+      ((run: (...a: unknown[]) => void, ...args: unknown[]) => run(...args)),
     Svg: () => h("View"),
     Defs: () => h("View"),
     LinearGradient: () => h("View"),

@@ -26,6 +26,7 @@ import { Field, FieldGroup, PrimaryButton, TextButton } from "../auth/ui";
 import { KeyboardRoom } from "../shell/keyboard-room";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell } from "../shell/ui";
+import { leaveForm, useFormChanged } from "../sites/leave-form.ts";
 import { Panel, StatusLine } from "./blocks";
 import {
   type DraftAction,
@@ -121,6 +122,9 @@ export function DraftWeekSheet({
     ]);
   }, [state.askDiscard, dispatch]);
 
+  const [changed, setChanged] = useState(false);
+  const closeEdit = () =>
+    leaveForm(changed, null, () => dispatch({ type: "edit", id: null }));
   const editing = state.editing
     ? state.proposal.rows.find((r) => r.order.id === state.editing)
     : undefined;
@@ -134,7 +138,7 @@ export function DraftWeekSheet({
         state.confirming
           ? undefined
           : editing
-            ? dispatch({ type: "edit", id: null })
+            ? closeEdit()
             : dispatch({ type: "cancel" })
       }
     >
@@ -159,6 +163,8 @@ export function DraftWeekSheet({
             crews={crews}
             people={people}
             dispatch={dispatch}
+            onChanged={setChanged}
+            onClose={closeEdit}
             pm={
               draftPms?.pms?.find(
                 (pm) => pm.work_order_id === editing.order.id,
@@ -501,6 +507,8 @@ function EditPlacement({
   crews,
   people,
   dispatch,
+  onChanged,
+  onClose,
   pm,
 }: {
   state: OpenDraft;
@@ -511,11 +519,19 @@ function EditPlacement({
   crews: readonly SiteCrew[];
   people: readonly SitePerson[];
   dispatch: (action: DraftAction) => void;
+  onChanged: (changed: boolean) => void;
+  onClose: () => void;
   pm: WeekPm | null;
 }) {
   const { colors, type } = useShell();
-  const [to, setTo] = useState<DraftTarget>(initial);
-  const [start, setStart] = useState(initial.startTime ?? "");
+  const [openedAt] = useState(initial);
+  const [to, setTo] = useState<DraftTarget>(openedAt);
+  const [start, setStart] = useState(openedAt.startTime ?? "");
+  useFormChanged(
+    JSON.stringify(to) !== JSON.stringify(openedAt) ||
+      start !== (openedAt.startTime ?? ""),
+    onChanged,
+  );
   const validStart = start.trim() === "" || isClock(start.trim());
   const { preview, lines, reading } = editPreviewOf(
     state.proposal,
@@ -540,7 +556,7 @@ function EditPlacement({
           label={draftCopy.title}
           tone="neutral"
           align="start"
-          onPress={() => dispatch({ type: "edit", id: null })}
+          onPress={onClose}
         />
         <HumText
           type="title-section"
@@ -566,10 +582,7 @@ function EditPlacement({
                 })
               }
             />
-            <TextButton
-              label={draftCopy.cancel}
-              onPress={() => dispatch({ type: "edit", id: null })}
-            />
+            <TextButton label={draftCopy.cancel} onPress={onClose} />
           </PinnedActionBar>
         }
       >

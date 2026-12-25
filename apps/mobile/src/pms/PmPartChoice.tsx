@@ -10,6 +10,7 @@ import { StyleSheet, View } from "react-native";
 import { FormSheet, InfoRow, SecondaryAction } from "../asset-types/ui";
 import { Field, Note, SearchField } from "../auth/ui";
 import { HumText, useShell } from "../shell/ui";
+import { leaveForm } from "../sites/leave-form.ts";
 import { Panel } from "../work-orders/blocks";
 import type { PhonePms } from "./PmsScreen";
 
@@ -19,6 +20,7 @@ export function PmPartChoice({
   quantity: originalQuantity,
   original,
   searchFirst,
+  sent = null,
   busy = false,
   onCancel,
   onConfirm,
@@ -28,6 +30,8 @@ export function PmPartChoice({
   quantity: string;
   original?: string | null;
   searchFirst?: boolean;
+  /** What a save that Hum never answered sent. */
+  sent?: LinkedPlannedPart | null;
   busy?: boolean;
   onCancel: () => void;
   onConfirm: (value: LinkedPlannedPart) => void;
@@ -36,8 +40,10 @@ export function PmPartChoice({
   const { siteId, partsApi, online, onLost } = data;
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(searchFirst || !initial);
+  const [initialId] = useState(initial?.part_id);
   const [choice, setChoice] = useState(initial);
-  const [quantity, setQuantity] = useState(originalQuantity);
+  const [quantityAtOpen] = useState(originalQuantity);
+  const [quantity, setQuantity] = useState(quantityAtOpen);
   const [retry, setRetry] = useState(0);
   const [result, setResult] = useState<{
     key: string;
@@ -46,6 +52,11 @@ export function PmPartChoice({
   const key = JSON.stringify([siteId, query, retry]);
   const items = result?.key === key ? result.items : undefined;
   const value = choice && pmPartChoice(choice, quantity);
+  const changed =
+    (choice?.part_id !== initialId || quantity !== quantityAtOpen) &&
+    (!sent ||
+      value?.part_id !== sent.part_id ||
+      value.quantity !== sent.quantity);
 
   useEffect(() => {
     if (!online || !searching) return;
@@ -84,7 +95,7 @@ export function PmPartChoice({
       title={copy.choose}
       fullScreenOnIOS
       onClose={() => {
-        if (!busy) onCancel();
+        if (!busy) leaveForm(changed, sent?.name ?? null, onCancel);
       }}
       confirm={
         searching

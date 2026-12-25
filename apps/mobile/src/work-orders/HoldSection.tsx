@@ -30,6 +30,7 @@ import { largeTextScale } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Modal } from "../shell/window";
+import { leaveForm } from "../sites/leave-form.ts";
 import { SheetHeader } from "../sites/ui";
 import { HoldFields, HoldFooter, HoldPanel, TimeTotal } from "./HoldPanel";
 import {
@@ -94,7 +95,9 @@ export function PutOnHoldSheet({
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [noteError, setNoteError] = useState<string | null>(null);
 
-  useBack(onClose);
+  const close = () =>
+    leaveForm(reasonKey !== null || note !== "", null, onClose);
+  useBack(close);
 
   const confirm = () => {
     if (!reasonKey) {
@@ -141,7 +144,7 @@ export function PutOnHoldSheet({
       visible
       transparent
       animationType={reduceMotion ? "none" : "slide"}
-      onRequestClose={onClose}
+      onRequestClose={close}
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -153,7 +156,7 @@ export function PutOnHoldSheet({
               codeOf: codeOf(order),
             })}
             cancel={t("mobile.work-orders.HoldSection.PutOnHoldSheet.label")}
-            onClose={onClose}
+            onClose={close}
           />
 
           <SheetScrollView
@@ -362,6 +365,7 @@ function TimeEntrySheet({
   onClose,
   children,
   manual = false,
+  changed = false,
   disabled = false,
 }: {
   title: string;
@@ -371,6 +375,8 @@ function TimeEntrySheet({
   onClose: () => void;
   children: ReactNode;
   manual?: boolean;
+  /** Something was typed in `children`. */
+  changed?: boolean;
   disabled?: boolean;
 }) {
   const { colors, fontScale, platform, reduceMotion } = useShell();
@@ -380,14 +386,16 @@ function TimeEntrySheet({
     ? category
     : NORMAL_CATEGORY;
 
-  useBack(onClose);
+  const close = () =>
+    leaveForm(changed || selected !== NORMAL_CATEGORY, null, onClose);
+  useBack(close);
 
   return (
     <Modal
       visible
       transparent
       animationType={reduceMotion ? "none" : "slide"}
-      onRequestClose={onClose}
+      onRequestClose={close}
     >
       <KeyboardAvoidingView
         behavior={platform === "ios" ? "padding" : undefined}
@@ -407,7 +415,7 @@ function TimeEntrySheet({
           <SheetHeader
             title={title}
             cancel={t("mobile.work-orders.HoldSection.ManualTimeSheet.label")}
-            onClose={onClose}
+            onClose={close}
           />
           <PinnedBarScope
             style={styles.timeBody}
@@ -499,6 +507,7 @@ export function ManualTimeSheet({
       categories={categories}
       onSubmit={confirm}
       onClose={onClose}
+      changed={hours !== "0" || minutes !== "30"}
     >
       <TimeTotal total={amount} wrong={wrong} />
       <View

@@ -403,7 +403,7 @@ export function Attachments({
       : undefined;
   const tileLook = [
     styles.tile,
-    { backgroundColor: colors.surface, borderColor: colors.hairlineStrong },
+    { backgroundColor: colors.surface, borderColor: colors.controlLine },
   ];
   return (
     <View style={styles.group}>

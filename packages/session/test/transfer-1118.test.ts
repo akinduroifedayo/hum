@@ -74,6 +74,24 @@ import {
 } from "../src/sample-session.ts";
 import { transferView, transferWords } from "../src/transfer-view.ts";
 
+/** Names each fact once, and gives the shipment's day in any time zone. */
+function readsAsFacts(model: ReturnType<typeof transferView>) {
+  const labels = model.snapshot().details.map((d) => d.label);
+  assert.equal(new Set(labels).size, labels.length, "a name is used twice");
+  const zone = process.env.TZ;
+  try {
+    for (const tz of ["Pacific/Pago_Pago", "UTC", "Pacific/Kiritimati"]) {
+      process.env.TZ = tz;
+      const { details, rows } = model.snapshot();
+      const day = details.find((d) => d.label === transferWords.date)?.value;
+      assert.deepEqual([day, rows[0]?.date], ["1 Jan 2026", "1 Jan 2026"], tz);
+    }
+  } finally {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  }
+}
+
 test("both clients gate shipment-date conversion on the receiving cost role and hide value offline", async () => {
   const site = currentSite(sampleSession).id;
   const part = parsePartDetail({
@@ -137,6 +155,12 @@ test("both clients gate shipment-date conversion on the receiving cost role and 
       await model.load();
       assert.ok(model.snapshot().loaded);
       model.choose("shipment");
+      readsAsFacts(model);
+      assert.equal(
+        model.snapshot().details.find((d) => d.label === "Original amount")
+          ?.value,
+        "USD 100.0000",
+      );
       const allowed = role === "Manager" && receiving;
       const wrong = () =>
         model.snapshot().fields.find((field) => field.key === "rate")?.problem;
@@ -322,6 +346,7 @@ test("tracked transfer dispatch uses the selected source serials as its quantity
           source: end,
           destination: end,
           status: "in_transit",
+          shipment_date: "2026-01-01",
           needs_rate: false,
           cost: null,
         };

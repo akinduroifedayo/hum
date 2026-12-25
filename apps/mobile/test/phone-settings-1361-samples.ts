@@ -353,7 +353,7 @@ const KEPT = {
         : undefined,
   })),
 };
-const aiRoutes = (routes: Routes = {}): Routes => ({
+export const aiRoutes = (routes: Routes = {}): Routes => ({
   [`GET ${AI}`]: ok(ai()),
   [`GET /api/sites/${SITE.id}/ai-acceptance`]: ok(KEPT),
   "GET /api/sites": ok({ sites: [site()], may_create: true }),
@@ -576,7 +576,7 @@ const otherCosts: OtherCostCategories = {
     },
   ],
 };
-const labourRoutes = (routes: Routes = {}): Routes => ({
+export const labourRoutes = (routes: Routes = {}): Routes => ({
   [`GET ${LABOUR}`]: ok(labour()),
   [`GET ${OTHER}`]: ok(otherCosts),
   ...routes,

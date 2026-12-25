@@ -823,7 +823,7 @@ function MoreButton({
           ? { borderColor: colors.railTextQuiet }
           : {
               backgroundColor: colors.surface,
-              borderColor: colors.hairlineStrong,
+              borderColor: colors.controlLine,
             },
       ]}
     >

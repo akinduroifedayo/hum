@@ -1413,7 +1413,7 @@ describe("labels on a record", () => {
       for (const press of pressable(drawn)) {
         const style = styleOf(press);
         assert.equal(style.backgroundColor, colors.surface);
-        assert.equal(style.borderColor, colors.hairlineStrong);
+        assert.equal(style.borderColor, colors.controlLine);
         assert.equal(style.borderRadius, phoneSizes.check.buttonRadius);
         isTarget(press, look.platform);
       }

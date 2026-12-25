@@ -16,6 +16,7 @@ import { formLook } from "../auth/look.ts";
 import { BusyForm, Field, FieldGroup, Note, SegmentedField } from "../auth/ui";
 import { Icon } from "../shell/icons";
 import { HumText, useShell } from "../shell/ui";
+import { leaveForm } from "../sites/leave-form.ts";
 import { Panel, StatusLine } from "../work-orders/blocks";
 import { Lane } from "../work-orders/step-blocks";
 import {
@@ -240,12 +241,15 @@ export function ResetSheet({
   const [initial] = useState(() =>
     changedAt(reading, view.history.last_confirmed),
   );
-  const [typed, setTyped] = useState({
+  const [typedAtOpen] = useState({
     kind: "rollover" as ResetTyped["kind"],
     oldFinal: "",
     newStart: "",
     when: typedWhen(initial, tz),
   });
+  const [typed, setTyped] = useState(typedAtOpen);
+  const changed = JSON.stringify(typed) !== JSON.stringify(typedAtOpen);
+  const close = () => leaveForm(!write.held && changed, null, onClose);
   const [tried, setTried] = useState(false);
   const draft = resetDraft(history, reading, typed, initial, tz);
   const errors: Partial<typeof draft.errors> = tried ? draft.errors : {};
@@ -276,7 +280,7 @@ export function ResetSheet({
             decide(context, write, meter.id, typed.kind, draft.decision);
         },
       }}
-      onClose={onClose}
+      onClose={close}
     >
       {context.online ? null : <OfflineFormNote />}
       <FormProblem error={write.error} />
@@ -398,6 +402,7 @@ export function VoidSheet({
   const write = useMeterWrite(context, onClose);
   const [reason, setReason] = useState("");
   const [tried, setTried] = useState(false);
+  const close = () => leaveForm(!write.held && reason !== "", null, onClose);
   const { meter } = view;
   const before = view.history.confirmed.findLast(
     (p) =>
@@ -424,7 +429,7 @@ export function VoidSheet({
             });
         },
       }}
-      onClose={onClose}
+      onClose={close}
     >
       {context.online ? null : <OfflineFormNote />}
       <FormProblem error={write.error} />
@@ -485,13 +490,17 @@ export function MeterForm({
   const { type } = useShell();
   const write = useMeterWrite(context, onClose);
   const meter = view?.meter ?? null;
-  const [typed, setTyped] = useState({
+  const [typedAtOpen] = useState({
     name: meter?.name ?? "",
     kind: meter?.kind ?? ("hours" as Meter["kind"]),
     unit: meter?.kind === "counter" ? meter.unit : "",
     multiple: String(meter?.flag_multiple ?? 3),
     start: "",
   });
+  const [typed, setTyped] = useState(typedAtOpen);
+  const changed = JSON.stringify(typed) !== JSON.stringify(typedAtOpen);
+  const close = () =>
+    leaveForm(!write.held && changed, meter?.name ?? null, onClose);
   const [startId] = useState(newDeviceId);
   const [tried, setTried] = useState(false);
   const locked =
@@ -538,7 +547,7 @@ export function MeterForm({
           );
         },
       }}
-      onClose={onClose}
+      onClose={close}
     >
       {context.online ? null : <OfflineFormNote />}
       <FormProblem error={write.error} />

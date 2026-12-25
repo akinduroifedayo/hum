@@ -6,14 +6,15 @@ import { DetentSheet, type DetentSheetHandle } from "../src/shell/DetentSheet";
 export function LeavingSheet({
   sheet,
   mayClose,
-  onClose,
+  closing,
 }: {
   sheet: Ref<DetentSheetHandle>;
   mayClose?: () => boolean;
-  onClose: () => void;
+  /** What closing means, read as it is drawn. */
+  closing: { current: () => void };
 }) {
   return (
-    <DetentSheet ref={sheet} mayClose={mayClose} onClose={onClose}>
+    <DetentSheet ref={sheet} mayClose={mayClose} onClose={closing.current}>
       <View />
     </DetentSheet>
   );

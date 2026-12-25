@@ -196,6 +196,7 @@ import {
   useShellStatus,
 } from "../shell/ui";
 import { Modal } from "../shell/window";
+import { useWindowLeave } from "../shell/window-leave.ts";
 import {
   BarButton,
   ScreenBar,
@@ -3283,6 +3284,8 @@ function MoveSheet({
   const topInset = useTopInset();
   const bottomInset = useBottomInset();
   const { height, width } = useWindowDimensions();
+  // Close out opens in a window of its own, so this one goes first.
+  const { modal, leave } = useWindowLeave(onClose);
   const ios = platform === "ios";
   const fit = sheetLayout(platform, fontScale);
   const tallest = height - topInset - spacing.sm;
@@ -3300,6 +3303,7 @@ function MoveSheet({
     startNotice?.kind === "blocked" ? onReviewPermit : undefined;
   return (
     <Modal
+      {...modal}
       transparent
       animationType={reduceMotion ? "fade" : "slide"}
       onRequestClose={onClose}
@@ -3365,7 +3369,12 @@ function MoveSheet({
                     <Press
                       key={row.kind}
                       label={`${row.label}. ${effect}`}
-                      onPress={() => onPick(row)}
+                      // A held start is reviewed in this same sheet.
+                      onPress={() =>
+                        notice?.kind === "blocked"
+                          ? onPick(row)
+                          : leave(() => onPick(row))
+                      }
                       style={styles.row}
                     >
                       <Icon
@@ -3422,7 +3431,7 @@ function MoveSheet({
                     label={t(
                       "mobile.work-orders.WorkOrdersScreen.MoveSheet.label",
                     )}
-                    onPress={onPutOnHold}
+                    onPress={() => leave(onPutOnHold)}
                     style={styles.row}
                   >
                     <Icon name="hold" size={20} color={colors.amberText} />

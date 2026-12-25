@@ -59,6 +59,7 @@ import { PinnedActionBar, PinnedBarScope } from "../../shell/pinned-bar";
 import { LoadFailedNote, SkeletonBars } from "../../shell/states";
 import { HumText, LargeTitle, useShell } from "../../shell/ui";
 import { showDiscardSheet } from "../../sites/ask-discard";
+import { leaveForm } from "../../sites/leave-form.ts";
 import { ScreenBar } from "../../sites/ui";
 import type { PmDetail } from "../api.ts";
 import { pmCopy } from "../copy.ts";
@@ -118,6 +119,8 @@ export function DraftReview({
   const [editing, setEditing] = useState<{
     key: PmDraftKey;
     edit: FieldEdit;
+    /** What a save that Hum never answered sent. */
+    sent?: FieldEdit;
   } | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
   const [fieldError, setFieldError] = useState<{
@@ -217,11 +220,13 @@ export function DraftReview({
   const decide = async (
     key: PmDraftKey,
     body: ReturnType<typeof pmDraftActionBody> & { value?: unknown },
-  ): Promise<boolean> => {
+  ) => {
     setBusy(true);
     setNotice(null);
     const answer = await drafts.decide(view.id, body);
     if (answer.kind !== "ok") {
+      if (answer.kind === "unreachable" && editing)
+        setEditing((was) => was && { ...was, sent: editing.edit });
       const stale =
         answer.kind === "refused" &&
         "problem" in answer.error &&
@@ -229,7 +234,7 @@ export function DraftReview({
       if (stale) await refreshParts(key, stale);
       else await refuse(reviewRefusal(answer, view), key);
       setBusy(false);
-      return false;
+      return answer.kind;
     }
     setBusy(false);
     setFieldError(null);
@@ -237,7 +242,7 @@ export function DraftReview({
     const counts = pmDraftCountLine(answer.value.counts);
     if (counts) AccessibilityInfo.announceForAccessibility(counts);
     setFocus({ key, to: "button" });
-    return true;
+    return answer.kind;
   };
 
   const act = (row: PmDraftRow, action: "confirm" | "clear" | "undo") =>
@@ -248,7 +253,7 @@ export function DraftReview({
     const result = pmDraftSaveField(view, key, editedValue(key, edit, current));
     if (result.kind === "unchanged") return setEditing(null);
     if (result.kind === "invalid") return setEditError(draftsCopy.invalid);
-    if (await decide(key, result.body)) setEditing(null);
+    if ((await decide(key, result.body)) === "ok") setEditing(null);
   };
 
   const startEdit = (row: PmDraftRow) => {
@@ -539,11 +544,12 @@ export function DraftReview({
         <EditSheet
           row={editRow}
           edit={editing.edit}
+          sent={editing.sent}
           error={editError}
           busy={busy}
           onChange={(edit) => {
             setEditError(null);
-            setEditing({ key: editing.key, edit });
+            setEditing({ ...editing, edit });
           }}
           onSave={() => void save(editing.key, editing.edit)}
           onClose={() => setEditing(null)}
@@ -831,6 +837,7 @@ function SafetyBlock({
 function EditSheet({
   row,
   edit,
+  sent,
   error,
   busy,
   onChange,
@@ -839,12 +846,21 @@ function EditSheet({
 }: {
   row: PmDraftRow;
   edit: FieldEdit;
+  sent?: FieldEdit;
   error: string | null;
   busy: boolean;
   onChange: (edit: FieldEdit) => void;
   onSave: () => void;
   onClose: () => void;
 }) {
+  const [editAtOpen] = useState(edit);
+  const close = () =>
+    leaveForm(
+      JSON.stringify(edit) !== JSON.stringify(editAtOpen) &&
+        JSON.stringify(edit) !== JSON.stringify(sent),
+      row.label,
+      onClose,
+    );
   const numeric = row.key === "interval_days" || row.key === "lead_days";
   return (
     <FormSheet
@@ -855,7 +871,7 @@ function EditSheet({
         busy,
         onPress: onSave,
       }}
-      onClose={busy ? () => {} : onClose}
+      onClose={busy ? () => {} : close}
     >
       <FieldGroup>
         {edit.kind === "part" ? (
@@ -908,6 +924,7 @@ function RejectSheet({
   const [reason, setReason] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const close = () => leaveForm(reason !== "", null, onClose);
   const confirm = async () => {
     const typed = switchReason(reason);
     if (!typed.ok) return setProblem(reasonProblemText(typed.problem));
@@ -932,11 +949,11 @@ function RejectSheet({
             label={copy.keepReviewing}
             align="stretch"
             disabled={busy}
-            onPress={onClose}
+            onPress={close}
           />
         </>
       }
-      onClose={busy ? () => {} : onClose}
+      onClose={busy ? () => {} : close}
     >
       <View style={styles.sheet}>
         <HumText type="body" color={colors.textSecondary}>
