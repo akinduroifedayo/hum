@@ -5718,8 +5718,8 @@ export const web = {
   "web.meters.excluded": "Flagged · Excluded from forecast",
   "web.meters.findReading": "Show reading",
   "web.meters.chartAverage": "avg {value} a day",
-  "web.meters.chartFlagged":
-    "Hatched: the flagged reading. Not counted until someone checks it.",
+  "web.meters.chartFlaggedOutline":
+    "The flagged reading. Not counted until someone checks it.",
   "web.meters.readingsTitle": "Readings",
   "web.meters.filters": "Reading filters",
   "web.meters.all": "All",
