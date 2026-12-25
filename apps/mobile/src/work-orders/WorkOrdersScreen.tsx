@@ -198,6 +198,11 @@ import {
 import { Modal } from "../shell/window";
 import { useWindowLeave } from "../shell/window-leave.ts";
 import {
+  leaveForm,
+  useFormChanged,
+  useSentDraft,
+} from "../sites/leave-form.ts";
+import {
   BarButton,
   ScreenBar,
   SheetDismiss,
@@ -592,7 +597,7 @@ function useQueueChoice() {
         styles.queueChoice,
         {
           borderRadius: platform === "ios" ? radius.md : radius.lg,
-          borderColor: selected ? colors.textPrimary : colors.hairlineStrong,
+          borderColor: selected ? colors.textPrimary : colors.controlLine,
           backgroundColor: selected ? colors.textPrimary : colors.surface,
         },
       ]}
@@ -968,7 +973,8 @@ function WorkOrderPage({
         animated: !reduceMotion,
       });
   };
-  const back = () => {
+  const [changed, setChanged] = useState(false);
+  const leaveStep = () => {
     if (step.kind === "page") onClose();
     else if (step.kind === "skipCheckpoint")
       setStep({ ...step, kind: "checkpoint" });
@@ -977,6 +983,14 @@ function WorkOrderPage({
     else if (step.kind === "activity" && step.from) setStep(step.from);
     else setStep({ kind: "page" });
   };
+  const back = () =>
+    leaveForm(
+      changed,
+      step.kind === "plan" || step.kind === "priority" || step.kind === "checks"
+        ? codeOf(order)
+        : null,
+      leaveStep,
+    );
   useBack(back);
   const events = data.eventsOf(order.id);
   const agentProposals = useWorkOrderProposals(
@@ -2725,6 +2739,7 @@ function WorkOrderPage({
           who={step.who}
           me={data.personName}
           confirmsDraft={step.draft !== undefined}
+          onChanged={setChanged}
           onSubmit={(reason, note) => {
             const input = { for: step.who.id, reason, note };
             const result = step.draft
@@ -2787,6 +2802,7 @@ function WorkOrderPage({
               ? dayAndShift(order, data.schedule.shifts)
               : null
           }
+          onChanged={setChanged}
           onCancel={back}
           onSubmit={(reason) =>
             queue(
@@ -2804,6 +2820,7 @@ function WorkOrderPage({
         <ChecksScreen
           code={code}
           order={order}
+          onChanged={setChanged}
           onCancel={back}
           onSubmit={(commands) => {
             for (const command of commands) data.readiness(order.id, command);
@@ -2816,6 +2833,7 @@ function WorkOrderPage({
         <SetBackScreen
           code={code}
           check={step.check}
+          onChanged={setChanged}
           onCancel={back}
           onSubmit={(note) => {
             const result = data.readiness(order.id, {
@@ -2852,6 +2870,7 @@ function WorkOrderPage({
           data={data}
           order={order}
           events={events}
+          onChanged={setChanged}
           onCancel={back}
           onSubmit={(change) => {
             const result = data.overridePriority(order.id, change);
@@ -2868,6 +2887,7 @@ function WorkOrderPage({
           data={data}
           order={order}
           schedule={step.schedule}
+          onChanged={setChanged}
           onCancel={back}
           onSaved={() => {
             if (step.schedule === "schedule") {
@@ -3103,11 +3123,13 @@ function ServiceBookings({
 function ChecksScreen({
   code,
   order,
+  onChanged,
   onCancel,
   onSubmit,
 }: {
   code: string;
   order: WorkOrderNode;
+  onChanged: (changed: boolean) => void;
   onCancel: () => void;
   onSubmit: (commands: ReadinessCommand[]) => void;
 }) {
@@ -3119,6 +3141,7 @@ function ChecksScreen({
         choices.filter((c) => c.applies).map((c) => c.check),
       ),
   );
+  useFormChanged(useSentDraft([...ticked].sort()).changed, onChanged);
   const toggle = (check: ReadinessCheckName) =>
     setTicked((was) => {
       const next = new Set(was);
@@ -3167,16 +3190,19 @@ function ChecksScreen({
 function SetBackScreen({
   code,
   check,
+  onChanged,
   onCancel,
   onSubmit,
 }: {
   code: string;
   check: ReadinessCheckName;
+  onChanged: (changed: boolean) => void;
   onCancel: () => void;
   onSubmit: (note: string | null) => WorkOrderResult;
 }) {
   const { colors } = useShell();
   const [note, setNote] = useState("");
+  useFormChanged(note !== "", onChanged);
   const [problem, setProblem] = useState<string | null>(null);
   const label = readinessCheckLabels[check];
   return (
@@ -3567,6 +3593,7 @@ function ReasonScreen({
   move,
   to,
   offDay,
+  onChanged,
   onCancel,
   onSubmit,
 }: {
@@ -3575,11 +3602,13 @@ function ReasonScreen({
   move: "back" | "cancel" | "reopen";
   to: WorkOrderStatus;
   offDay: string | null;
+  onChanged: (changed: boolean) => void;
   onCancel: () => void;
   onSubmit: (reason: string) => MoveResult;
 }) {
   const { colors, platform } = useShell();
   const [reason, setReason] = useState("");
+  useFormChanged(reason !== "", onChanged);
   const [problem, setProblem] = useState<string | null>(null);
   const text = reasonScreenOf(move, code, to, offDay);
   const submit = () => {
@@ -3688,18 +3717,21 @@ function PriorityScreen({
   data,
   order,
   events,
+  onChanged,
   onCancel,
   onSubmit,
 }: {
   data: PhoneWorkOrders;
   order: WorkOrderNode;
   events: readonly WorkOrderEvent[];
+  onChanged: (changed: boolean) => void;
   onCancel: () => void;
   onSubmit: (change: PriorityChange) => WorkOrderResult;
 }) {
   const { colors } = useShell();
   const [picked, setPicked] = useState<Priority>(order.priority);
   const [reason, setReason] = useState("");
+  useFormChanged(useSentDraft({ picked, reason }).changed, onChanged);
   const [problem, setProblem] = useState<string | null>(null);
   const text = changePriorityOf(
     order,
@@ -3764,6 +3796,7 @@ function PlanScreen({
   data,
   order,
   schedule,
+  onChanged,
   onCancel,
   onSaved,
 }: {
@@ -3771,12 +3804,17 @@ function PlanScreen({
   order: WorkOrderNode;
   /** Opened from a move to Scheduled: the day and shift are required (WO rule 7). */
   schedule?: "schedule" | "back";
+  onChanged: (changed: boolean) => void;
   onCancel: () => void;
   /** False when what came after the save (the move) didn't go through. */
   onSaved: () => boolean;
 }) {
   const { colors } = useShell();
   const [form, setForm] = useState<PlanForm>(() => planFormOf(order));
+  const [inviting, setInviting] = useState(false);
+  const draft = { ...form, assignee_ids: [...form.assignee_ids].sort() };
+  const { changed, setSent } = useSentDraft(draft);
+  useFormChanged(changed || inviting, onChanged);
   const [problem, setProblem] = useState<string | null>(null);
   const set = (next: PlanForm) => {
     setForm(next);
@@ -3837,7 +3875,10 @@ function PlanScreen({
       setProblem(
         "plan" in saved ? words.planProblems[saved.plan] : words.reasonLong,
       );
-    else if (!onSaved()) setProblem(words.planProblems.needs_schedule);
+    else {
+      setSent(draft);
+      if (!onSaved()) setProblem(words.planProblems.needs_schedule);
+    }
   };
   return (
     <ReasonFrame
@@ -3939,6 +3980,7 @@ function PlanScreen({
         {data.inviteGuest ? (
           <GuestInvitePanel
             invite={data.inviteGuest}
+            onChanged={setInviting}
             onGuest={(guest) => {
               setInvited((was) => [
                 ...was,
@@ -4170,6 +4212,8 @@ function WorkOrderForm({
               },
         ),
   );
+  const { changed } = useSentDraft(draft);
+  const close = () => leaveForm(changed, order && codeOf(order), onCancel);
   const [tried, setTried] = useState(false);
   const set = (patch: Partial<WorkOrderDraft>) =>
     setDraft((was) => ({ ...was, ...patch }));
@@ -4243,7 +4287,7 @@ function WorkOrderForm({
     <Modal
       animationType={reduceMotion ? "none" : "slide"}
       presentationStyle={ios ? "formSheet" : "fullScreen"}
-      onRequestClose={onCancel}
+      onRequestClose={close}
     >
       <KeyboardRoom
         style={[
@@ -4269,7 +4313,7 @@ function WorkOrderForm({
             <SheetDismiss
               cancel={words.cancel}
               close={words.close}
-              onPress={onCancel}
+              onPress={close}
             />
             <BarButton label={act} strong align="end" onPress={save} />
           </View>
@@ -4914,9 +4958,11 @@ function Fact({
  */
 function GuestInvitePanel({
   invite,
+  onChanged,
   onGuest,
 }: {
   invite: NonNullable<PhoneWorkOrders["inviteGuest"]>;
+  onChanged: (changed: boolean) => void;
   onGuest: (guest: SiteGuest) => void;
 }) {
   const { colors } = useShell();
@@ -4930,6 +4976,10 @@ function GuestInvitePanel({
   const [sending, setSending] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [url, setUrl] = useState<string | null>(null);
+  useFormChanged(
+    url === null && Object.values(form).some((text) => text !== ""),
+    onChanged,
+  );
   // With the site's mail on, Hum emails the invite itself (#413, #759).
   const [emailing, setEmailing] = useState<string | null>(null);
   const [shared, setShared] = useState(false);

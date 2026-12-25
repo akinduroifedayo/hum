@@ -36,6 +36,7 @@ describe("changing what Hum proposed in Close out", () => {
         large: look.fontScale >= 1.5,
         closeOut: {},
         order: { work_type: "corrective" },
+        onChanged: () => {},
         onSave: () => {},
         onCancel: () => {},
       });
