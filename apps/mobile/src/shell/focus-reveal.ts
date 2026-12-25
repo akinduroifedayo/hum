@@ -51,7 +51,7 @@ export interface FocusReveal {
   onField(field: ViewRef, on: boolean): void;
   /** The scroll view's onScroll: where it is. */
   onScroll(event: NativeSyntheticEvent<NativeScrollEvent>): void;
-  /** The scroll view's onLayout: a body the keyboard shrank reveals. */
+  /** The scroll view's onLayout: a body that shrank reveals, unless dragged. */
   onLayout(event: LayoutChangeEvent): void;
   /** The scroll view's onFocus, bubbled from a field in it. */
   onFocus(): void;
@@ -98,7 +98,8 @@ function windowOf(view: ViewRef) {
  * (#1363). onLayout tells of a height the native scroll view reaches only as
  * its animation ends, and until then it goes no further than its old height
  * lets it: in a short sheet, nowhere. `keyboardDidShow` is still too early.
- * A person who drags the page meanwhile has placed it, and it stays there.
+ * A person who drags the page has placed it: it stays there, also when a bar
+ * then comes or grows, until a field takes focus or the one in use grows.
  *
  * On a page that takes its `room` under the content, an iPhone first brings
  * the typed line over the keyboard by itself, so this asks only once the
@@ -249,7 +250,7 @@ export function useFocusReveal({
     onLayout: (event) => {
       height.current = event.nativeEvent.layout.height;
       laidOutAt.current = Date.now();
-      reveal();
+      if (!ios || !dragged.current) reveal();
       askAtRest();
     },
     onFocus: () => {

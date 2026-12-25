@@ -37,9 +37,12 @@ export function StepPage({
   step,
   above,
   plain = false,
+  action = 52,
 }: {
   step: Props;
   above: number;
+  /** How tall what the bar holds is. */
+  action?: number;
   /** In React Native's own scroll view, as the page was before #1363. */
   plain?: boolean;
 }) {
@@ -50,7 +53,7 @@ export function StepPage({
       <PinnedBarScope
         bar={
           <PinnedActionBar>
-            <View style={styles.action} />
+            <View style={{ height: action }} />
           </PinnedActionBar>
         }
       >
@@ -105,6 +108,5 @@ const styles = StyleSheet.create({
   header: { height: 118 },
   fill: { flex: 1 },
   body: { paddingHorizontal: spacing.lg, paddingBottom: spacing["3xl"] },
-  action: { height: 52 },
   rest: { height: 700 },
 });

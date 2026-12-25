@@ -394,6 +394,23 @@ describe("a field low on a page, with an iPhone's keyboard up", () => {
     }
   });
 
+  it("and stays where a person dragged it when its bar grows", () => {
+    for (const drag of [true, false]) {
+      const props = { step: step("note"), above: 560, action: 52 };
+      const scene = open("StepPage", props);
+      scene.focus(noteBox);
+      scene.keyboardUp();
+      if (drag) scene.scrollTo(40);
+      props.action = 160;
+      scene.show();
+      clock(2000);
+      const drawn = scene.show();
+      if (drag) assert.equal(Math.round(scrolled(drawn)), 40);
+      else sees(scene, drawn, noteBox, checklistCopy.saveNote);
+      scene.unmount();
+    }
+  });
+
   it("and stays at its end while the field there is in sight", () => {
     const scene = open("InboxPage", { clash: { ...item, item: clash() } });
     scene.press("Neither is right? Enter corrected value");
