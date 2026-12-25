@@ -98,7 +98,8 @@ export function PurchaseApprovalSettingsPage({
     trigger.current?.focus();
   };
   async function save() {
-    if (!input || pending.current || !online || problem === "stale") return;
+    if (!dirty || !input || pending.current || !online || problem === "stale")
+      return;
     const request = new AbortController();
     pending.current = request;
     setBusy(true);
@@ -137,7 +138,11 @@ export function PurchaseApprovalSettingsPage({
           view.managers.flatMap(({ id }) =>
             wrongLimits(view, draft, id).map((kind) => [
               `${id}-${kind}`,
-              t("web.purchase-approval.invalid"),
+              draft.limits[id]?.[kind].trim()
+                ? t("web.purchase-approval.invalid")
+                : kind === "request"
+                  ? t("web.purchase-approval.missing-request")
+                  : t("web.purchase-approval.missing-order"),
             ]),
           ),
         )
@@ -220,9 +225,15 @@ export function PurchaseApprovalSettingsPage({
                 {words.denied}
               </p>
             ) : view && draft ? (
-              <section
+              <form
+                id={`${drawer}-form`}
                 className="form-panel"
                 aria-labelledby={`${drawer}-title`}
+                noValidate
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void save();
+                }}
               >
                 <h2 id={`${drawer}-title`}>
                   {t("web.purchase-approval.title")}
@@ -244,85 +255,82 @@ export function PurchaseApprovalSettingsPage({
                   </div>
                 </div>
                 {draft.enabled &&
-                  view.managers.map(({ id, name }) => {
-                    const problem = limitKinds
-                      .map((kind) => check.problems[`${id}-${kind}`])
-                      .find(Boolean);
-                    const problemId = `${drawer}-${id}-problem`;
-                    return (
-                      <fieldset key={id} className="ai-row is-dependent">
-                        <legend className="sr-only">{name}</legend>
-                        <div className="ai-row-text">
-                          <span className="ai-row-label" aria-hidden="true">
-                            {name}
-                          </span>
-                          {problem ? (
-                            <p
-                              id={problemId}
-                              className="hum-field-error"
-                              role="alert"
-                            >
-                              {problem}
-                            </p>
-                          ) : null}
-                        </div>
-                        <div className="pur-limits">
-                          {limitKinds.map((kind) => {
-                            const field = `${id}-${kind}`;
-                            return (
-                              <div key={kind} className="pur-limit">
-                                <label
-                                  className="hum-label"
-                                  htmlFor={`${drawer}-${field}`}
-                                >
-                                  {kind === "request"
-                                    ? t("web.purchase-approval.request")
-                                    : t("web.purchase-approval.order")}
-                                </label>
-                                <UnitInput
-                                  id={`${drawer}-${field}`}
-                                  unit={view.currency}
-                                  inputMode="decimal"
-                                  type="text"
-                                  disabled={busy}
-                                  aria-invalid={
-                                    check.problems[field] ? true : undefined
-                                  }
-                                  aria-describedby={
-                                    check.problems[field]
-                                      ? problemId
-                                      : undefined
-                                  }
-                                  value={draft.limits[id]?.[kind] ?? ""}
-                                  onBlur={(event) =>
-                                    check.leave(
-                                      field,
-                                      event,
-                                      event.target.value,
-                                    )
-                                  }
-                                  onChange={(event) =>
-                                    setDraft({
-                                      ...draft,
-                                      limits: {
-                                        ...draft.limits,
-                                        [id]: {
-                                          request: "",
-                                          order: "",
-                                          ...draft.limits[id],
-                                          [kind]: event.target.value,
-                                        },
+                  view.managers.map(({ id, name }) => (
+                    <fieldset
+                      key={id}
+                      className="ai-row is-dependent"
+                      onBlur={(event) =>
+                        check.leaveGroup(
+                          limitKinds.map((kind) => `${id}-${kind}`),
+                          event,
+                        )
+                      }
+                    >
+                      <legend className="sr-only">{name}</legend>
+                      <div className="ai-row-text">
+                        <span className="ai-row-label" aria-hidden="true">
+                          {name}
+                        </span>
+                      </div>
+                      <div className="pur-limits">
+                        {limitKinds.map((kind) => {
+                          const field = `${id}-${kind}`;
+                          const problem = check.problems[field];
+                          const problemId = `${drawer}-${field}-problem`;
+                          return (
+                            <div key={kind} className="pur-limit">
+                              <label
+                                className="hum-label"
+                                htmlFor={`${drawer}-${field}`}
+                              >
+                                {kind === "request"
+                                  ? t("web.purchase-approval.request")
+                                  : t("web.purchase-approval.order")}
+                              </label>
+                              <UnitInput
+                                id={`${drawer}-${field}`}
+                                unit={view.currency}
+                                inputMode="decimal"
+                                type="text"
+                                disabled={busy}
+                                aria-invalid={problem ? true : undefined}
+                                aria-describedby={
+                                  problem ? problemId : undefined
+                                }
+                                value={draft.limits[id]?.[kind] ?? ""}
+                                onBlur={(event) =>
+                                  check.leave(field, event, event.target.value)
+                                }
+                                onChange={(event) =>
+                                  setDraft({
+                                    ...draft,
+                                    limits: {
+                                      ...draft.limits,
+                                      [id]: {
+                                        request: "",
+                                        order: "",
+                                        ...draft.limits[id],
+                                        [kind]: event.target.value,
                                       },
-                                    })
-                                  }
-                                />
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </fieldset>
-                    );
-                  })}
+                                    },
+                                  })
+                                }
+                              />
+                              {problem ? (
+                                <p
+                                  id={problemId}
+                                  className="hum-field-error"
+                                  role="alert"
+                                >
+                                  {problem}
+                                </p>
+                              ) : null}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </fieldset>
+                  ))}
                 <div className="ai-row">
                   <label
                     className="ai-row-text"
@@ -357,7 +365,7 @@ export function PurchaseApprovalSettingsPage({
                     </Select>
                   </div>
                 </div>
-              </section>
+              </form>
             ) : (
               <section className="form-panel">
                 {problem === "error" || !online ? (
@@ -383,16 +391,18 @@ export function PurchaseApprovalSettingsPage({
             saving: sitesCopy.saving,
             discard: words.discard,
           }}
+          form={`${drawer}-form`}
           dirty={dirty}
           saving={busy}
+          stale={
+            problem === "stale" ? t("web.purchase-approval.stale") : undefined
+          }
           blocked={
             !online
               ? statesCopy.noConnection
-              : problem === "stale"
-                ? t("web.purchase-approval.stale")
-                : !input
-                  ? t("web.purchase-approval.invalid")
-                  : undefined
+              : !input && problem !== "stale"
+                ? t("web.purchase-approval.invalid")
+                : undefined
           }
           failed={problem === "error" ? statesCopy.serverBody : undefined}
           onSave={() => void save()}

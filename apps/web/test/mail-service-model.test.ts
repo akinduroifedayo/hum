@@ -25,7 +25,6 @@ import {
   mayTurnOff,
   passwordLine,
   saveBody,
-  showsCancel,
   statusLine,
   testLine,
 } from "../src/mail-service-model.ts";
@@ -177,7 +176,6 @@ describe("mail service form", () => {
   it("keeps Save enabled on the untouched Off form and shows every field error", () => {
     const state = loaded(off);
     assert.equal(maySave(state, true), true);
-    assert.equal(showsCancel(state), false);
     const errors = checkDraft(state);
     assert.deepEqual(errors.sort(), [
       "from_address",
@@ -198,10 +196,8 @@ describe("mail service form", () => {
     let state = loaded(on());
     assert.equal(isDirty(state), false);
     assert.equal(maySave(state, true), false);
-    assert.equal(showsCancel(state), false);
     state = mailServiceReducer(state, edit("fromName", "Sample Team"));
     assert.equal(maySave(state, true), true);
-    assert.equal(showsCancel(state), true);
     state = mailServiceReducer(state, { type: "cancel" });
     assert.equal(state.draft.fromName, "Sample Maintenance");
     assert.equal(maySave(state, true), false);

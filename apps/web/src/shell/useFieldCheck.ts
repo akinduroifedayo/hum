@@ -2,6 +2,7 @@ import { type FocusEvent, useEffect, useRef, useState } from "react";
 import {
   checksOnLeaving,
   type FieldProblems,
+  isLeaving,
   shownProblems,
   stillWrong,
 } from "./field-check.ts";
@@ -29,20 +30,34 @@ export function useFieldCheck(now: FieldProblems) {
     document.addEventListener("mousedown", down, true);
     return () => document.removeEventListener("mousedown", down, true);
   }, []);
+  const nextAfter = (event: FocusEvent) => {
+    const next = pressed.current ?? event.relatedTarget;
+    return next && { tagName: next.tagName, role: next.getAttribute("role") };
+  };
   return {
     problems: shownProblems(wrong, now),
     /** For a field's `onBlur`. */
     leave: (field: string, event: FocusEvent, value: string) => {
-      const next = pressed.current ?? event.relatedTarget;
       if (
         now[field] &&
         !wrong.includes(field) &&
-        checksOnLeaving(
-          value,
-          next && { tagName: next.tagName, role: next.getAttribute("role") },
-        )
+        checksOnLeaving(value, nextAfter(event))
       )
         setAsked([...wrong, field]);
+    },
+    /**
+     * For the `onBlur` around fields that only go together. Once focus is out
+     * of them all, each wrong one speaks: an empty one is what is missing.
+     */
+    leaveGroup: (fields: readonly string[], event: FocusEvent) => {
+      if (
+        !event.currentTarget.contains(event.relatedTarget) &&
+        isLeaving(nextAfter(event))
+      )
+        setAsked((was) => [
+          ...was,
+          ...fields.filter((field) => now[field] && !was.includes(field)),
+        ]);
     },
     /** For a save: every wrong field speaks. */
     askAll: () => setAsked(Object.keys(now)),

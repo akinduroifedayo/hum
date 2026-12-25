@@ -538,7 +538,7 @@ function Filters({
   const folded = narrow && !expanded;
   const hidden = folded ? chips.filter((c) => !c.active).length : 0;
   return (
-    <fieldset className="audit-filters dlog-filters" disabled={!online}>
+    <fieldset className="audit-filters" disabled={!online}>
       <legend className="sr-only">{words.filters()}</legend>
       {chips.filter((c) => !folded || c.active).map((c) => c.chip)}
       {narrow && (hidden > 0 || expanded) ? (

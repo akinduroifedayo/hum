@@ -10,6 +10,11 @@ export interface FootState {
   waiting?: string | undefined;
   /** Why nothing can be sent now, such as no connection. */
   blocked?: string | undefined;
+  /**
+   * That someone else changed the page since it was read. Only reading it again
+   * goes on from here, so this stays when the person drops their own change.
+   */
+  stale?: string | undefined;
   /** What to put right before a save can work. */
   wrong?: string | undefined;
   /** Why the last save didn't work. */
@@ -34,10 +39,11 @@ export function footView({
   open,
   waiting,
   blocked,
+  stale,
   wrong,
   failed,
 }: FootState): FootView | null {
-  if (!dirty && !saving && !open) return null;
+  if (!dirty && !saving && !open && !stale) return null;
   const unsaved = t("web.settings.foot.unsaved");
   if (saving)
     return {
@@ -54,7 +60,14 @@ export function footView({
         : { tone: "quiet", text: held },
       primary: "save",
       canSave: false,
-      canDiscard: !waiting,
+      canDiscard: !waiting && (dirty || !!open),
+    };
+  if (stale)
+    return {
+      note: { tone: "error", text: stale },
+      primary: "save",
+      canSave: false,
+      canDiscard: dirty,
     };
   if (wrong)
     return {

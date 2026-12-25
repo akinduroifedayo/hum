@@ -102,6 +102,10 @@ export const web = {
     "These settings changed. Reload before saving.",
   "web.purchase-approval.invalid":
     "Enter a valid amount for both limits, or leave both blank.",
+  "web.purchase-approval.missing-request":
+    "Add a request limit, or leave both blank.",
+  "web.purchase-approval.missing-order":
+    "Add an order limit, or leave both blank.",
   "web.purchase-approval.limits": "Approval limits",
   "web.purchase-approval.request": "Request limit",
   "web.purchase-approval.order": "Order limit",

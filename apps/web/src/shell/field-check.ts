@@ -23,18 +23,19 @@ export function shownProblems(
   );
 }
 
+type Next = { tagName: string; role: string | null } | null;
+
 /**
- * Whether leaving a field checks it. One left empty waits for the save. A
- * press on a button isn't leaving either: an error that pushes the page down
- * would move the button from under the pointer.
+ * A press on a button isn't leaving: an error that pushes the page down would
+ * move the button from under the pointer.
  */
-export function checksOnLeaving(
-  value: string,
-  next: { tagName: string; role: string | null } | null,
-): boolean {
-  return (
-    value.trim() !== "" && (next?.tagName !== "BUTTON" || next.role !== null)
-  );
+export function isLeaving(next: Next): boolean {
+  return next?.tagName !== "BUTTON" || next.role !== null;
+}
+
+/** Whether leaving a field checks it. One left empty waits for the save. */
+export function checksOnLeaving(value: string, next: Next): boolean {
+  return value.trim() !== "" && isLeaving(next);
 }
 
 const FIELDS = "input, textarea, button, [tabindex]";

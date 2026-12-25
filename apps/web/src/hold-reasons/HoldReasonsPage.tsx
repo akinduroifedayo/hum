@@ -140,8 +140,7 @@ export function HoldReasonsPage({
       saved: result.value,
       draft: draftOfHoldReasons(result.value),
     });
-    onDirty(false);
-  }, [api, site.id, onDirty, onRefused]);
+  }, [api, site.id, onRefused]);
 
   useEffect(() => {
     void fetchList();
@@ -162,7 +161,7 @@ export function HoldReasonsPage({
   const updateDraft = (next: HoldReasonDraftRow[]) => {
     if (!loaded) return;
     setLoad({ ...loaded, draft: next });
-    if (errorText) setErrorText(null);
+    if (errorText && phase !== "stale") setErrorText(null);
   };
 
   const addNew = (event: FormEvent) => {
@@ -175,9 +174,11 @@ export function HoldReasonsPage({
   };
 
   const save = async () => {
-    if (!loaded || !online || renaming || phase === "saving") return;
+    if (!loaded || !online || renaming) return;
+    if (phase === "saving" || phase === "stale") return;
     const problem = holdReasonsDraftError(loaded.draft);
     if (problem) {
+      setPhase("idle");
       setErrorText(problem);
       return;
     }
@@ -227,9 +228,11 @@ export function HoldReasonsPage({
     if (!loaded) return;
     setLoad({ ...loaded, draft: draftOfHoldReasons(loaded.saved) });
     onDirty(false);
+    setRenaming(null);
+    // The list is still older than the server's: Reload list stays.
+    if (phase === "stale") return;
     setPhase("idle");
     setErrorText(null);
-    setRenaming(null);
   };
 
   const renameButtonId = (id: string) => `${rowId}-${id}-rename`;
@@ -616,7 +619,8 @@ export function HoldReasonsPage({
           blocked={
             !online ? noConnection : renaming ? words.finishName : undefined
           }
-          wrong={phase === "error" ? undefined : (errorText ?? undefined)}
+          stale={phase === "stale" ? (errorText ?? undefined) : undefined}
+          wrong={phase === "idle" ? (errorText ?? undefined) : undefined}
           failed={phase === "error" ? (errorText ?? undefined) : undefined}
           onSave={() => void save()}
           onDiscard={discard}

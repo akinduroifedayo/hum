@@ -822,7 +822,7 @@ export function MailServicePage({
         <div className="sites-body mail-body">
           <div className="sites-title">
             <h1 className="hum-type-title-page">{words.title()}</h1>
-            <p className="hum-type-body mail-lede">{words.lede(site.name)}</p>
+            <p className="hum-type-body">{words.lede(site.name)}</p>
           </div>
           {body}
         </div>

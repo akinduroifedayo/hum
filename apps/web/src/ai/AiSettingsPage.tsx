@@ -966,7 +966,7 @@ function ProviderSetup({
               name={`${groupId}-mode`}
               value={state.chosen}
               onChange={(mode) => choose(mode as AiMode)}
-              optionsClassName="ai-modes"
+              optionsClassName=""
             >
               {rows.map((row) => {
                 const blocked =

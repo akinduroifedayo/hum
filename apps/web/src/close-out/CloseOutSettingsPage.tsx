@@ -159,8 +159,7 @@ export function CloseOutSettingsPage({
       saved: result.value,
       draft: draftOfSetting(result.value),
     });
-    onDirty(false);
-  }, [api, site.id, onDirty, onRefused]);
+  }, [api, site.id, onRefused]);
 
   useEffect(() => {
     void fetchSetting();
@@ -180,7 +179,8 @@ export function CloseOutSettingsPage({
   };
 
   const save = async () => {
-    if (!loaded || !online || renaming || phase === "saving") return;
+    if (!loaded || !online || renaming) return;
+    if (phase === "saving" || phase === "stale") return;
     const problem = settingDraftError(loaded.draft);
     if (problem) {
       setPhase("idle");
@@ -227,9 +227,11 @@ export function CloseOutSettingsPage({
     if (!loaded) return;
     setLoad({ ...loaded, draft: draftOfSetting(loaded.saved) });
     onDirty(false);
+    setRenaming(null);
+    // The setting is still older than the server's: the way to reload stays.
+    if (phase === "stale") return;
     setPhase("idle");
     setErrorText(null);
-    setRenaming(null);
   };
 
   const renameButtonId = (which: PickList, id: string) =>
@@ -675,7 +677,8 @@ export function CloseOutSettingsPage({
           blocked={
             !online ? noConnection : renaming ? words.finishName : undefined
           }
-          wrong={phase === "error" ? undefined : (errorText ?? undefined)}
+          stale={phase === "stale" ? (errorText ?? undefined) : undefined}
+          wrong={phase === "idle" ? (errorText ?? undefined) : undefined}
           failed={phase === "error" ? (errorText ?? undefined) : undefined}
           onSave={() => void save()}
           onDiscard={discard}
