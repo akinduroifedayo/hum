@@ -1279,7 +1279,7 @@ A short list of six setup steps the first Admin sees after first run. Rules: AI 
 | Step | Done when | Its button |
 |---|---|---|
 | `Bring in your data` | An import has finished, or the first asset was added by hand | `Import`, with `Add an asset` beside it |
-| `Print QR labels` | The first label file was made | `Print labels` |
+| `Print QR labels` | The first label file with an asset in it was made. One with only parts or locations doesn’t count | `Print labels` |
 | `Invite your people` | One other person was invited | `Invite people` |
 | `Review and switch on your PMs` | One PM was switched on | `Review 12 PMs`, or `Add a PM` when there are none |
 | `Close a work order from a phone` | One work order was closed in the phone app. Closing on the web doesn’t count | `Open the 3`, or `Open work orders` when none is ready |
@@ -1300,26 +1300,26 @@ A short list of six setup steps the first Admin sees after first run. Rules: AI 
 | Closing | `No work orders yet` | `3 are complete, ready to close` | `WO-1041, by Sam Kim on Wed 30 Dec` |
 | Report | `There’s something to read once work is closed` | `9 work orders closed this week, so there is something to read` | `Work closed by week, today` |
 
-**The one filled button.** The next step’s button is filled only when Home has none of the filled buttons that come before it (*Home*). Otherwise it is outlined. `Add an asset` is always outlined.
+**The one filled button.** The next step’s button is filled only when Home has none of the filled buttons that come before it (*Home*). Otherwise it is outlined. On the web `Add an asset` is always outlined.
 
 **Skipping.** `Skip` acts at once, with no question. The row says `Skipped.` before its fact, and its button becomes `Put it back`. The next step moves on. The head says `2 of 6 done, 1 skipped`. A skipped step still opens, and turns done by itself when the real thing happens.
 
 **The AI suggestion.** With AI on, one short text sits inside the next step, under its fact: the AI chip, the suggestion, then `From` with the records it used as links, and when it was written.
 
 - It reads what is in the data and proposes what to do first: `All 12 imported PMs are still switched off, and three are on critical assets: boiler BP-1, compressor K-2 and chiller CH-1. Start with those three.`, then `From PM-0107 PM-0112 PM-0118 and 9 more. Today, 07:58`.
-- It has no button of its own and changes nothing. The person acts with the step’s button. Nothing switches on, sends or prints from it. There is nothing to confirm or reject, so the audit trail records what the person then does, as their own change.
+- It has no button of its own and changes nothing. The person acts with the step’s button. Nothing switches on, sends or prints from it. It proposes an order to work in, not a change to a record, so there is nothing to confirm or reject (*Design lead’s calls*). The audit trail records what the person then does, as their own change.
 - It is about the next step in the fixed order. It never reorders the list, and only shows when the data gives a reason. With nothing worth saying there is no text and no gap.
 - It is written when the list opens and again when the step or its records change, never while someone reads. While Hum writes, two still skeleton bars hold its place. If nothing has come after three seconds they go.
-- `AI settings` lists it as one more feature, `First week suggestions`, with the data it sends: the site’s counts, and the codes, names and criticality of assets and PMs. An Admin can switch it off there like the others (AI rule 8).
+- `AI settings` lists it as one more feature, `First week suggestions`, with the data it sends: the site’s counts, and the codes, names and criticality of assets and PMs, whether each PM is on, and whether it came in with an import. An Admin can switch it off there like the others (AI rule 8).
 
 **Ask Hum from the list.** `Ask Hum` in the head opens the same panel as everywhere, about `Dallas Plant 02 · Your first week`. Its suggested questions fit the next step, such as `Which PMs should I switch on first?` and `Which critical assets have no PM?`. An answer never changes a step.
 
 **Going away and coming back.**
 
-- **All six done.** The panel shows once more, with six ticks and `That’s the first week done. This list won’t be here next time. It stays in your account menu.` The next time Home opens it is gone.
+- **All six done.** The panel shows once more, with six ticks and `That’s the first week done. This list won’t be here next time. It stays in your account menu.` The next time Home opens it is gone. Seen on the web or on a phone, it counts as seen on both.
 - **Only skipped ones left.** `Everything you didn’t skip is done.` with `Hide this list`, outlined. It stays until hidden.
 - **Hiding.** `⋯` has one row, `Hide this list`. The panel goes at once, and a toast says `Your first week is hidden` with `Undo`. Focus moves to the next panel’s heading.
-- **Back again.** The account menu has a row, `Your first week`, with the count. It opens Home with the list back as the first panel, whether it was hidden or finished. A finished list opened this way stays until the Admin leaves Home. There is no page of its own on the web.
+- **Back again.** The account menu has a row, `Your first week`, with the count. It opens Home with the list back as the first panel. A hidden list is then no longer hidden, on the web or on phones, until it is hidden again. A finished list stays only until the Admin leaves Home. There is no page of its own on the web.
 
 | State | What shows |
 |---|---|
@@ -1329,7 +1329,7 @@ A short list of six setup steps the first Admin sees after first run. Rules: AI 
 | AI off at the site | The same list and facts. No suggestion, no `Ask Hum`, no gap, and nothing mentions AI |
 | `First week suggestions` off, `Ask Hum` on | No suggestion. `Ask Hum` stays |
 | The AI provider doesn’t answer | No suggestion. The list doesn’t mention it. `Ask Hum` stays and says so itself |
-| No connection, web | What was read stays, with `as of 13:20` after the count. The step’s button, `Skip`, `Put it back` and `Ask Hum` can’t be used. No suggestion |
+| No connection, web | What was read stays, with `as of 13:20` after the count. The step’s button, `Skip`, `Put it back`, `Hide this list` and `Ask Hum` can’t be used. No suggestion |
 | A step’s screen can’t be used, because the workspace is read only | The step’s button is off with the reason the rest of the app gives |
 | After a restore | As it stood in the export: part done, hidden or finished. It never shows as new |
 | Upgraded from before M6 | It isn’t shown to a company that finished first run before this was built |
@@ -1341,11 +1341,11 @@ A short list of six setup steps the first Admin sees after first run. Rules: AI 
 
 - **On `Today`** one grouped card comes before the site’s figures. A running work order still leads. The card has `Your first week` with `3 of 6 done`, the next step with its fact, the suggestion, and the step’s button at `48`. `See all six steps` is the last row. The button is filled when the leading card has no filled button.
 - **All six** open on a page of their own, with back, `Your first week` and the site’s name. Under the header are the count and `Ask Hum`, outlined, `44` high on iPhone and `48` on Android. Then one card with six rows, each opening its screen. Only the next step shows `Skip`, because a button on every row makes the list hard to read. A skipped row shows `Put it back`. `⋯` has `Hide this list`.
-- **A step a phone can’t do.** Importing is the only one. On the phone the first step’s filled button is `Add an asset`, and the row under it says `Import from another system`, `Done on a computer`. It opens a sheet, `Import is done on a computer`: `Open this address in a browser and sign in as you do here. This step turns done here too when the import finishes.`, then the address in JetBrains Mono, which can be selected, and `Share the address`, filled, which opens the phone’s own share sheet. While an import runs, the step’s fact shows how far it is.
+- **A step a phone can’t do.** Importing is the only one. On the phone the first step’s button is `Add an asset`, filled on the page of all six and, on `Today`, by the rule above. The row under it says `Import from another system`, `Done on a computer`. It opens a sheet, `Import is done on a computer`: `Open this address in a browser and sign in as you do here. This step turns done here too when the import finishes.`, then the address in JetBrains Mono, which can be selected, and `Share the address`, filled, which opens the phone’s own share sheet. While an import runs, the step’s fact shows how far it is.
 - **No signal.** The list opens from what the phone last read: `3 of 6 done, as of 07:50`, with a notice, `No signal since 07:50`, `These are the counts this phone last had. A step you skip is kept here and sent when you reconnect.` Skipping, putting back and hiding work and wait to be sent. A step still opens, and its screen says what it can do without signal. What was done on this phone but not yet sent counts as done only once Hum has it. The suggestion shows only if this phone holds it, with `Written and fetched today, 07:42`. `Ask Hum` opens and says it needs a connection.
 - **Ask Hum** opens the usual sheet over the list, about `Dallas Plant 02 · Your first week`, with `What do you need to know?` and up to four questions. Closing it returns to the list, with focus on `Ask Hum`.
 - **All six done** says `That’s the first week done. This list won’t be on Today next time. It stays in More.`
-- **Back again.** `Your first week`, with its count, is a row in `More` and in the site and account sheet, straight above `Settings`. It opens the page. If the list was hidden, `⋯` there has `Show on Today` instead.
+- **Back again.** `Your first week`, with its count, is a row in `More` and in the site and account sheet, straight above `Settings`. It opens the page. Opening the page doesn’t bring back a hidden list. `⋯` there has `Show on Today`, which does, on the web too.
 - **Largest text.** Buttons stack, the count goes under the title, and the mark lines up with the first line.
 
 **Keyboard and screen readers.** The panel is a region named `Your first week` and the steps are an ordered list. A step reads as `Step 4 of 6, Review and switch on your PMs, not done, next`, then its fact. `Skip` reads as `Skip Print QR labels`. In a row the link comes first, then `Skip`. After `Skip` focus stays on `Put it back`, and `Print QR labels skipped. 2 of 6 done, 1 skipped.` is announced once. A step that turns done while the page is open is announced once and doesn’t move focus. The suggestion reads `AI suggestion` first.
@@ -1361,6 +1361,7 @@ A short list of six setup steps the first Admin sees after first run. Rules: AI 
 - A step counts from its first real one, and stays done.
 - Labels count from the record Hum already keeps when a label file is made, on the web or a phone. Hum can’t know that a printer ran.
 - The order of the steps never changes. AI suggests what to do in the next step, not which step is next.
+- A suggestion isn’t confirmed or rejected. AI rule 15 calls it a proposal, but it changes no record, so AI rule 6 has nothing to record beyond the change the person makes.
 - `First week suggestions` has a switch of its own, because AI rule 8 lets an Admin switch AI off per feature. It isn’t part of `Ask Hum`, which stays when it is off.
 - Finished and hidden lists stay reachable for good.
 - The list doesn’t pass to another Admin.
