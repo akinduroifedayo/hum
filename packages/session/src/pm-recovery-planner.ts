@@ -114,6 +114,15 @@ export interface PmRecoveryPlanApi {
   ): Promise<PmRecoveryAnswered<PmRecoverySaved>>;
 }
 
+/** What Hum is doing, by the action that asked for it. */
+type PmRecoveryBusy =
+  | "review"
+  | "review_again"
+  | "back"
+  | "leave_out"
+  | "plan_first"
+  | "save";
+
 export interface PmRecoveryPlannerState {
   ids: readonly string[];
   form: PmRecoveryForm;
@@ -123,7 +132,7 @@ export interface PmRecoveryPlannerState {
   /** Null once an unanswered save leaves the last review in doubt. */
   review: PmRecoveryReview | null;
   reason: string;
-  busy: "review" | "save" | null;
+  busy: PmRecoveryBusy | null;
   notice: PmRecoveryNotice | null;
   /** The work orders that changed after the Planner reviewed them. */
   stale: readonly string[];
@@ -225,9 +234,13 @@ export function createPmRecoveryPlanner({
     }
   }
 
-  async function check(of: readonly string[], change: PmRecoveryChange) {
+  async function check(
+    of: readonly string[],
+    change: PmRecoveryChange,
+    busy: PmRecoveryBusy = "review",
+  ) {
     if (state.busy) return;
-    set({ busy: "review", notice: null, stale: [] });
+    set({ busy, notice: null });
     const answer = await api.review({ work_order_ids: [...of], change });
     if (answer.kind === "unreachable")
       set({ busy: null, notice: "review_failed" });
@@ -239,6 +252,7 @@ export function createPmRecoveryPlanner({
         review: answer.value,
         step: "review",
         busy: null,
+        stale: [],
         notice:
           pmRecoveryBlocked(answer.value).length === 0 &&
           pmRecoveryChanging(answer.value).length === 0
@@ -269,7 +283,7 @@ export function createPmRecoveryPlanner({
 
     /** Asks for the same change again, as things stand now. */
     async reviewAgain() {
-      if (state.change) await check(state.ids, state.change);
+      if (state.change) await check(state.ids, state.change, "review_again");
     },
 
     async back() {
@@ -277,7 +291,7 @@ export function createPmRecoveryPlanner({
       if (after) {
         const { ids: all, change } = after;
         after = null;
-        await check(all, change);
+        await check(all, change, "back");
       } else set({ step: "form", notice: null, stale: [] });
     },
 
@@ -287,7 +301,8 @@ export function createPmRecoveryPlanner({
         (row) => row.work_order.id,
       );
       const rest = state.ids.filter((id) => !blocked.includes(id));
-      if (rest.length > 0 && state.change) await check(rest, state.change);
+      if (rest.length > 0 && state.change)
+        await check(rest, state.change, "leave_out");
     },
 
     /** Reviews the move to Planned for the Approved work, then comes back to this change. */
@@ -295,7 +310,7 @@ export function createPmRecoveryPlanner({
       const { ids: all, change, busy } = state;
       const approved = pmRecoveryToPlan(state).map((row) => row.work_order.id);
       if (busy || !change || approved.length === 0) return;
-      await check(approved, { kind: "plan" });
+      await check(approved, { kind: "plan" }, "plan_first");
       if (state.change?.kind === "plan") after = { ids: all, change };
     },
 

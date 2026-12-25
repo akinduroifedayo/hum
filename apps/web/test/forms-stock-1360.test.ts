@@ -630,6 +630,45 @@ describe("a form with something in it", () => {
       question(page)?.props.onLeave();
       assert.equal(closed, 2);
     });
+
+  it("Skip a PM cycle: asks when only the box of a paused PM was changed", () => {
+    const page = form(SkipDialog, {
+      target: {
+        cycle_index: 3,
+        due_on: null,
+        order: null,
+        pausedBy: "in_storage",
+      },
+      today: "2026-12-24",
+      onSkip: unanswered,
+    });
+    const set = (on: boolean) =>
+      one(page.tree(), "Checkbox").props.onChange(on);
+    set(false);
+    dismiss(page);
+    assert.equal(closed, 0);
+    question(page)?.props.onStay();
+    set(true);
+    dismiss(page);
+    assert.equal(question(page), undefined, "back as it opened");
+    assert.equal(closed, 1);
+  });
+});
+
+it("names the guest and the bin before the count is assigned", async () => {
+  const assign = forms["Assign a bin count"];
+  assert.ok(assign);
+  const page = await assign.open();
+  const shown = () =>
+    elements(page.tree())
+      .filter((e) => e.props["aria-hidden"] === "true")
+      .map((e) => [e.props.children].flat().join(""));
+  const line = "Alex Doe · Filter · North · B1";
+  type(page, assign.label, assign.value);
+  assert.ok(!shown().includes(line));
+  for (const [other, entered] of Object.entries(assign.rest ?? {}))
+    type(page, other, entered);
+  assert.ok(shown().includes(line), String(shown()));
 });
 
 describe("a form while it is being sent", () => {
