@@ -6,11 +6,20 @@ import {
   type ReportActivityFilter,
   reportActivityEvents,
 } from "@hum/session";
-import { useCallback, useId, useMemo, useState } from "react";
+import {
+  type FocusEvent,
+  useCallback,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { DateField } from "@/date-field.tsx";
 import { groupBySiteDay } from "../../audit-model.ts";
 import { usePmRead } from "../../pms/usePms.ts";
 import { createReportOwnershipApi } from "../../report-ownership-api.ts";
 import { Icon } from "../../shell/Icon.tsx";
+import { useLeftCheck } from "../../shell/useLeftCheck.ts";
 import { ActionNotice, Choice, Loaded } from "./pieces.tsx";
 import {
   activityDetailText,
@@ -157,33 +166,23 @@ export function ReportActivity({
         </Choice>
       </div>
       <div className="rl-inline">
-        <Day
-          label={t("web.report-library.activity.from")}
-          value={asked.from}
-          wrong={wrongDates}
-          onChange={(from) => ask({ from })}
-        />
-        <Day
-          label={t("web.report-library.activity.to")}
-          value={asked.to}
-          wrong={wrongDates}
-          onChange={(to) => ask({ to })}
+        <Days
+          from={asked.from}
+          to={asked.to}
+          problem={wrongDates ? t("web.report-library.activity.dates") : null}
+          onChange={ask}
         />
         {narrowed ? (
           <button
             type="button"
-            className="hum-btn hum-btn--secondary"
+            className="hum-btn hum-btn--secondary rl-clear"
             onClick={() => setAsked(ANYTHING)}
           >
             {t("web.report-library.activity.clear")}
           </button>
         ) : null}
       </div>
-      {wrongDates ? (
-        <p className="rl-notice is-failed" role="alert">
-          {t("web.report-library.activity.dates")}
-        </p>
-      ) : (
+      {wrongDates ? null : (
         <Loaded
           read={read}
           online={online}
@@ -264,31 +263,59 @@ function Options({
   );
 }
 
-function Day({
-  label,
-  value,
-  wrong,
+function Days({
+  from,
+  to,
+  problem,
   onChange,
 }: {
-  label: string;
-  value: string;
-  wrong: boolean;
-  onChange: (day: string) => void;
+  from: string;
+  to: string;
+  problem: string | null;
+  onChange: (days: { from: string } | { to: string }) => void;
 }) {
   const id = useId();
+  const { error, leave } = useLeftCheck(problem);
+  // Going on to the end leaves only half of the pair.
+  const pair = useRef<HTMLDivElement>(null);
+  const left = (event: FocusEvent<Element>) => {
+    if (!pair.current?.contains(event.relatedTarget)) leave();
+  };
   return (
-    <div className="rl-field">
-      <label className="hum-label" htmlFor={id}>
-        {label}
-      </label>
-      <input
-        id={id}
-        type="date"
-        className="hum-input"
-        value={value}
-        aria-invalid={wrong || undefined}
-        onChange={(event) => onChange(event.target.value)}
-      />
+    <div ref={pair} className="hum-day-pair rl-days">
+      <div className="rl-field">
+        <label className="hum-label" htmlFor={`${id}-from`}>
+          {t("web.report-library.activity.from")}
+        </label>
+        <DateField
+          id={`${id}-from`}
+          value={from}
+          from={from}
+          to={to}
+          onChange={(event) => onChange({ from: event.target.value })}
+          onBlur={left}
+        />
+      </div>
+      <div className="rl-field">
+        <label className="hum-label" htmlFor={`${id}-to`}>
+          {t("web.report-library.activity.to")}
+        </label>
+        <DateField
+          id={`${id}-to`}
+          value={to}
+          from={from}
+          to={to}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-to-error` : undefined}
+          onChange={(event) => onChange({ to: event.target.value })}
+          onBlur={left}
+        />
+        {error ? (
+          <p id={`${id}-to-error`} className="hum-field-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+      </div>
     </div>
   );
 }

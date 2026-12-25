@@ -763,27 +763,6 @@
   flex-wrap: wrap;
   gap: 8px;
 }
-.purchase-draft .parts-field {
-  min-width: 0;
-  color: var(--text-primary);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 18px;
-}
-.purchase-draft .parts-field :is(input, select) {
-  width: 100%;
-  min-width: 0;
-  font-size: 16px;
-  font-weight: 400;
-}
-@media (min-width: 768px) {
-  .purchase-draft .parts-field :is(input, select) {
-    font-size: 14px;
-  }
-}
-:is(.purchase-draft, .purchase-panel-body) .parts-field [aria-invalid="true"] {
-  border-color: var(--signal-redline-text);
-}
 :is(.purchase-record, .purchase-resolve)[aria-busy="true"]
   :is(:disabled, [data-disabled]) {
   opacity: 1;
@@ -944,12 +923,13 @@
   }
 }
 
-dialog.parts-dialog.purchase-shortage-dialog {
-  width: min(46rem, calc(100% - 2rem));
-  max-width: none;
-  max-height: calc(100dvh - 2rem);
-  padding: 0;
+.at-dialog.purchase-shortage-dialog {
   overflow: hidden;
+}
+@media (min-width: 768px) {
+  .at-dialog.purchase-shortage-dialog {
+    width: min(46rem, calc(100% - 2rem));
+  }
 }
 .purchase-shortage-dialog[open] {
   display: flex;
@@ -971,19 +951,6 @@ dialog.parts-dialog.purchase-shortage-dialog {
 .purchase-fixture summary {
   cursor: pointer;
   color: var(--text-secondary);
-}
-.purchase-fixture label:where(:has(select, input:not([type="checkbox"]))) {
-  display: grid;
-  gap: var(--space-unit);
-}
-.purchase-fixture :is(select, input:where(:not([type="checkbox"]))) {
-  padding: var(--space-sm);
-  border: 1px solid var(--border-control);
-  border-radius: var(--radius-sm);
-  font: inherit;
-  color: var(--text-primary);
-  background: var(--bg-sheet);
-  min-height: 44px;
 }
 .purchase-fixture-controls {
   display: flex;

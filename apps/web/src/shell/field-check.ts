@@ -1,3 +1,5 @@
+import { toPlainButton } from "../pressed-button.ts";
+
 /** What is wrong with each field now, in the words its error shows. */
 export type FieldProblems = Partial<Record<string, string>>;
 
@@ -30,12 +32,17 @@ type Next = { tagName: string; role: string | null } | null;
  * move the button from under the pointer.
  */
 export function isLeaving(next: Next): boolean {
-  return next?.tagName !== "BUTTON" || next.role !== null;
+  return !toPlainButton(next);
 }
 
 /** Whether leaving a field checks it. One left empty waits for the save. */
 export function checksOnLeaving(value: string, next: Next): boolean {
   return value.trim() !== "" && isLeaving(next);
+}
+
+/** Whether a form holds anything other than what it opened with. */
+export function changed<T extends object>(now: T, start: T): boolean {
+  return JSON.stringify(now) !== JSON.stringify(start);
 }
 
 const FIELDS = "input, textarea, button, [tabindex]";
@@ -50,4 +57,18 @@ export function focusFirstWrong(form: ParentNode | null): boolean {
   field.focus({ preventScroll: true });
   (wrong.closest(".hum-field") ?? wrong).scrollIntoView({ block: "nearest" });
   return true;
+}
+
+/**
+ * Focus once an answer is in: on the first field it refused, else back where
+ * the save left from. A field is locked while it saves and so loses focus.
+ */
+export function focusAfterAnswer(
+  form: ParentNode | null,
+  left: HTMLElement | null,
+) {
+  if (focusFirstWrong(form) || !left?.isConnected) return;
+  const { activeElement, body } = left.ownerDocument;
+  if (activeElement === null || activeElement === body)
+    left.focus({ preventScroll: true });
 }

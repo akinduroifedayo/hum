@@ -29,6 +29,9 @@
   color: var(--text-muted);
   font-size: var(--type-meta-size);
 }
+.meter-chart figcaption {
+  margin-block-start: var(--space-sm);
+}
 .meter-signal {
   color: var(--signal-amber-text);
   font-weight: 600;
@@ -169,48 +172,96 @@
   padding-block: var(--space-unit);
   text-align: left;
 }
-.meter-chart figure > svg {
-  display: block;
-  width: 100%;
-  height: clamp(104px, 15vw, 166px);
+/* The scale stands beside the plot and the dates under it. A name on a line at
+   the very top still has a line's height over it. */
+.meter-plot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-sm);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+}
+.meter-ticks {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  margin-block: 8px -8px;
+  text-align: end;
+}
+.meter-days {
+  position: relative;
+  height: 160px;
+  margin-block-start: 16px;
   touch-action: pan-y pinch-zoom;
 }
-.meter-chart-baseline {
-  stroke: var(--border-strong);
+.meter-days > *,
+.meter-days > * > * {
+  position: absolute;
 }
-.meter-cursor {
-  fill: var(--tab-current-fg);
-  opacity: 0.09;
+.meter-gridline,
+.meter-average {
+  bottom: calc(var(--at) * 100%);
+  height: 1px;
+  background: var(--border-hairline);
+  inset-inline: 0;
 }
-.meter-chart .is-inspected .meter-bar-confirmed {
-  fill: var(--tab-current-fg);
-  opacity: 1;
+.meter-gridline:first-child {
+  background: var(--border-strong);
 }
-.meter-chart .is-inspected .meter-bar-flagged {
-  stroke-width: 2;
+.meter-day {
+  --ground: var(--bg-sheet);
+  inset-block: 0;
+  cursor: pointer;
 }
-.meter-bar-confirmed {
-  fill: var(--text-secondary);
-  opacity: 0.55;
+.meter-day[data-chosen] {
+  --ground: var(--bg-elevated);
+  background: var(--ground);
+  box-shadow: 0 2px var(--link-fg);
 }
-.meter-hatch,
-.meter-bar-flagged {
-  stroke: var(--signal-amber-text);
+.meter-use {
+  bottom: 0;
+  left: 50%;
+  width: max(1px, min(38px, 100% - max(2px, 30%)));
+  background: var(--data-series-1);
+  translate: -50% 0;
 }
-.meter-hatch {
-  opacity: 0.65;
+.meter-use[data-flagged] {
+  background: none;
+  outline: 1.5px solid var(--data-limit);
+  outline-offset: -1.5px;
 }
-.meter-bar-break {
-  fill: var(--bg-sheet);
-  stroke: var(--signal-amber-text);
-  stroke-width: 1;
+/* A cut across a column that is higher than the plot. */
+.meter-break {
+  top: 8px;
+  height: 7px;
+  background: var(--ground);
+  clip-path: polygon(0 4px, 100% 0, 100% 3px, 0 100%);
+  inset-inline: 0;
 }
 .meter-average {
+  background: var(--border-control);
   pointer-events: none;
-  stroke: var(--text-secondary);
-  stroke-dasharray: 4 3;
 }
-.meter-chart-head,
+.meter-average > span {
+  padding-inline: 4px;
+  -webkit-text-stroke: 4px var(--bg-sheet);
+  paint-order: stroke fill;
+  white-space: nowrap;
+}
+.meter-average > [data-spot*="Bottom"] {
+  bottom: 2px;
+}
+.meter-average > [data-spot*="Top"] {
+  top: 2px;
+}
+.meter-average > [data-spot$="Left"] {
+  left: 0;
+}
+.meter-average > [data-spot$="Right"] {
+  right: 0;
+}
 .meter-axis,
 .meter-inspect,
 .meter-sample,
@@ -220,24 +271,14 @@
   gap: var(--space-unit) var(--space-md);
   flex-wrap: wrap;
 }
-.meter-chart-head,
 .meter-axis {
+  grid-column: 2;
   justify-content: space-between;
+  margin-block-start: 4px;
 }
-.meter-average-label,
-.meter-axis {
-  color: var(--text-secondary);
-  font-size: 12.5px;
-  font-variant-numeric: tabular-nums;
-  line-height: 18px;
-}
-.meter-average-label::before {
-  content: "";
-  display: inline-block;
-  width: 1.75em;
-  margin-inline-end: var(--space-sm);
-  vertical-align: middle;
-  border-top: 1px dashed currentColor;
+.meter-axis > :last-child {
+  color: var(--text-primary);
+  font-weight: 600;
 }
 .meter-inspect {
   margin-block-start: var(--space-md);

@@ -13,6 +13,7 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
+import { Select } from "@/select.tsx";
 import { usePmRead } from "../../pms/usePms.ts";
 import { createReportBuilderApi } from "../../report-builder-api.ts";
 import { onChoice } from "../../segments.ts";
@@ -180,7 +181,7 @@ export function FindReports({
           {t("web.report-library.reports.favorites")}
         </button>
         {tags.length > 0 ? (
-          <select
+          <Select
             className="hum-input"
             aria-label={t("web.report-library.reports.tag")}
             value={tag}
@@ -192,10 +193,10 @@ export function FindReports({
                 {each}
               </option>
             ))}
-          </select>
+          </Select>
         ) : null}
         {folders.length > 0 ? (
-          <select
+          <Select
             className="hum-input"
             aria-label={t("web.report-library.folder.label")}
             value={folder}
@@ -214,7 +215,7 @@ export function FindReports({
                     })}
               </option>
             ))}
-          </select>
+          </Select>
         ) : null}
         {narrowed ? (
           <button

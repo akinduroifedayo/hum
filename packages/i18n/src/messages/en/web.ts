@@ -973,7 +973,8 @@ export const web = {
     "Default criticality: Not scored",
   "web.asset-types-copy.assetTypesCopy.newNotScoredBody":
     "You can set the four default criticality answers on the type page after creating it. Until then, new {name} assets with no parent asset start as Not scored (treated as C).",
-  "web.asset-types-copy.assetTypesCopy.newTypePlaceholder": "this type",
+  "web.asset-types-copy.assetTypesCopy.newNotScoredUnnamed":
+    "You can set the four default criticality answers on the type page after creating it. Until then, new assets of this type with no parent asset start as Not scored (treated as C).",
   "web.asset-types-copy.assetTypesCopy.createType": "Create asset type",
   "web.asset-types-copy.assetTypesCopy.creatingType": "Creating…",
   "web.asset-types-copy.assetTypesCopy.typeProblems.nameBlank":
@@ -2483,8 +2484,6 @@ export const web = {
   "web.conflicts.ConflictInboxPage.ClashSheet": " with {noSignal}",
   "web.conflicts.ConflictInboxPage.ClashSheet.2":
     "{value} changed it {inSentence} at {at}{value2}. {value3} changed it in Hum at {at2}. {nothingChanges}",
-  "web.conflicts.ConflictInboxPage.ClashSheet.placeholder": "YYYY-MM-DD",
-  "web.conflicts.RefusalSheet.RefusalSheet.placeholder": "YYYY-MM-DD",
   "web.documents-copy.words.documents": "Documents",
   "web.documents-copy.words.documentsCount": "Documents · {n}",
   "web.documents-copy.words.findFile": "Find technical files",
@@ -5732,8 +5731,8 @@ export const web = {
   "web.meters.excluded": "Flagged · Excluded from forecast",
   "web.meters.findReading": "Show reading",
   "web.meters.chartAverage": "avg {value} a day",
-  "web.meters.chartFlagged":
-    "Hatched: the flagged reading. Not counted until someone checks it.",
+  "web.meters.chartFlaggedOutline":
+    "The flagged reading. Not counted until someone checks it.",
   "web.meters.readingsTitle": "Readings",
   "web.meters.filters": "Reading filters",
   "web.meters.all": "All",
@@ -9562,4 +9561,5 @@ export const web = {
   "web.orderPage.asTable": "Show as table",
   "web.orderPage.leaveTyping":
     "What you typed on this work order isn’t saved. Leaving discards it.",
+  "web.leaveAsk.entered": "What you entered isn’t saved. Leaving discards it.",
 } as const satisfies Catalog;

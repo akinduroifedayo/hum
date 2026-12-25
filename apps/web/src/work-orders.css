@@ -2589,11 +2589,6 @@ td.wo-muted {
   font-weight: 400;
 }
 
-.wo-time-extra-category select {
-  min-width: 0;
-  max-width: 100%;
-}
-
 .wo-time-categories svg {
   flex: none;
 }
@@ -2836,15 +2831,8 @@ td.wo-muted {
   min-height: 44px;
   white-space: normal;
 }
-.wo-kit-dialog label {
-  display: grid;
-  gap: var(--space-unit);
-  min-width: 0;
-}
-.wo-kit-dialog label .hum-input {
-  width: 100%;
-  min-height: 44px;
-  box-sizing: border-box;
+.wo-kit-dialog .at-dialog-body :is(p, strong) {
+  margin: 0;
 }
 :root {
   --nq-list: 300px;
