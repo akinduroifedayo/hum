@@ -9,6 +9,7 @@ import {
   logReducer,
   logView,
   monoSegments,
+  outcomeIcon,
   outcomeView,
   personChipLabel,
   pickReport,
@@ -310,6 +311,27 @@ describe("delivery log rows", () => {
     });
     assert.equal(view?.label, "Request · Warehouse aisle 12");
     assert.equal(view?.target, null);
+    // `Request` is a word; only a code is set in mono (#1361).
+    assert.equal(view?.kind, "Request");
+    assert.equal(view?.code, null);
+    const order = recordView({
+      kind: "work_order",
+      code: "WO-1042",
+      title: "Pump down",
+      target: null,
+    });
+    assert.equal(order?.label, "WO-1042 · Pump down");
+    assert.equal(order?.kind, null);
+    assert.equal(order?.code, "WO-1042");
+  });
+
+  it("gives each outcome its own icon beside its word (#1361)", () => {
+    assert.deepEqual(outcomeIcon, {
+      sent: "send",
+      delivered: "check-circle",
+      failed: "warning",
+      not_sent: "ban",
+    });
   });
 
   it("says why every failure and drop happened, in the source's words", () => {

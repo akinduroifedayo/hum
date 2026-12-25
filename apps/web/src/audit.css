@@ -17,11 +17,13 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* It holds the words only a screen reader gets, like `.settings-page`. */
 .audit-body {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: var(--space-xl) var(--space-2xl) var(--space-2xl);
+  padding: var(--space-lg) var(--space-2xl) var(--space-2xl);
 }
 .is-compact .audit-body {
   overflow: visible;
@@ -48,14 +50,9 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-sm);
-  height: 28px;
-  padding: 0 var(--space-md);
-  border-radius: var(--radius-pill);
-  background: var(--bg-tray);
-  box-shadow: inset 0 0 0 1px var(--border-hairline);
   color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 12.5px;
+  line-height: 18px;
 }
 
 /* 12px ring: a cobalt arc on a hairline track, one turn a second. */
@@ -82,10 +79,10 @@
   align-items: center;
   gap: var(--space-md);
   margin-bottom: var(--space-lg);
-  padding: var(--space-md) 14px;
-  border-radius: var(--radius-md);
-  background: var(--bg-tray);
-  box-shadow: inset 0 0 0 1px var(--border-hairline);
+  padding: var(--space-md) var(--space-lg);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet);
+  background: var(--bg-sheet);
   animation: audit-fade var(--duration-fade) var(--ease-out);
 }
 .audit-strip > div,
@@ -101,12 +98,6 @@
 }
 .audit-offline {
   align-items: flex-start;
-  padding: 10px 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow:
-    inset 0 1px 0 var(--border-hairline),
-    inset 0 -1px 0 var(--border-hairline);
   color: var(--text-secondary);
 }
 .audit-offline > .shell-icon {
@@ -115,12 +106,15 @@
 }
 .audit-strip-title {
   margin: 0;
-  font-size: 13px;
+  color: var(--text-primary);
+  font-size: 14px;
   font-weight: 600;
+  line-height: 20px;
 }
 .audit-strip-body {
-  margin: 2px 0 0;
-  font-size: 12px;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 18px;
   color: var(--text-secondary);
 }
 .audit-offline .audit-strip-body {
@@ -358,10 +352,11 @@
   width: 56px;
 }
 .audit-ledger .audit-day th {
+  box-sizing: border-box;
   height: 30px;
-  padding: var(--space-md) var(--space-sm) var(--space-unit);
+  padding: 0 var(--space-sm);
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 600;
   text-align: left;
 }
@@ -390,6 +385,15 @@
 }
 .audit-row.is-selected td {
   background: var(--signal-focus-bg);
+}
+/* Under a held mouse the row is darker than under a resting one, and its
+   quieter words take full ink. */
+.audit-row:not(.is-skeleton):active {
+  --text-secondary: var(--text-primary);
+  --text-muted: var(--text-primary);
+}
+.audit-row:not(.is-skeleton):active td {
+  background-image: linear-gradient(var(--nav-press-bg) 0 0);
 }
 .audit-row.is-skeleton {
   cursor: default;
@@ -450,11 +454,11 @@
   cursor: pointer;
 }
 
-/* Marks: neutral chips, never signal colours. */
+/* Marks: quiet words, never signal colours. */
 .audit-marks {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 0 var(--space-md);
 }
 .audit-mark {
   display: inline-flex;
@@ -496,8 +500,18 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.audit-marks > .audit-mark {
+  height: auto;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 18px;
+}
 .audit-empty {
-  color: var(--text-muted);
+  color: var(--text-secondary);
   font-style: italic;
 }
 .audit-wasnow {
@@ -741,7 +755,8 @@ dl.audit-dismissal > div {
   line-height: 19px;
 }
 
-/* Entry rail; under 1280 a 340px overlay with a shadow and no scrim. */
+/* The entry: a side column, or over the page under 1280 with a shadow and no
+   scrim. */
 .audit-rail {
   min-width: 0;
 }
@@ -766,21 +781,27 @@ dl.audit-dismissal > div {
 .audit-rail-head {
   justify-content: space-between;
 }
+.audit-rail > .audit-rail-head {
+  padding: 0 var(--space-sm) 0 var(--space-lg);
+}
 .audit-rail-heading {
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
+  line-height: 20px;
 }
 .audit-rail-body {
   flex: 1;
   display: grid;
   align-content: start;
-  gap: var(--space-sm);
+  gap: var(--space-md);
+  padding: var(--space-lg);
 }
 .audit-rail-title {
   margin: 0;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
+  line-height: 22px;
   overflow-wrap: anywhere;
 }
 .audit-rail-record {
@@ -788,18 +809,24 @@ dl.audit-dismissal > div {
   align-items: center;
   gap: 6px;
   margin: 0;
-  font-size: 13px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 20px;
   overflow-wrap: anywhere;
 }
-.audit-rail-section {
+.audit-rail-section,
+.audit-rail .audit-wasnow {
+  margin: 0;
   padding-top: var(--space-md);
   border-top: 1px solid var(--border-hairline);
 }
-.audit-rail-section h3 {
-  margin: 0 0 6px;
-  color: var(--text-muted);
-  font-size: 11px;
+.audit-rail-section h3,
+.audit-rail .audit-field-label {
+  margin: 0 0 var(--space-unit);
+  color: var(--text-primary);
+  font-size: 14px;
   font-weight: 600;
+  line-height: 20px;
 }
 .audit-rail-person {
   display: flex;
@@ -820,15 +847,40 @@ dl.audit-dismissal > div {
 }
 .audit-rail-strong {
   margin: 0;
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 14px;
+  line-height: 20px;
   overflow-wrap: anywhere;
 }
 .audit-rail-sub {
-  margin: 2px 0 0;
-  color: var(--text-muted);
-  font-size: 12px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 18px;
   overflow-wrap: anywhere;
+}
+.audit-rail .audit-wasnow {
+  gap: var(--space-md);
+}
+.audit-rail .audit-wasnow dl > div {
+  --audit-label-width: 36px;
+}
+.audit-rail .is-clash dl > div {
+  --audit-label-width: 96px;
+}
+.audit-rail :is(.audit-wasnow dt, .audit-also-heading) {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.audit-rail .audit-wasnow dt {
+  font-weight: 400;
+}
+.audit-rail .audit-wasnow dd {
+  font-size: 14px;
+  line-height: 20px;
+}
+.audit-rail .audit-wasnow .audit-link {
+  font-size: 12.5px;
 }
 .audit-rail-foot {
   display: grid;
@@ -847,19 +899,24 @@ dl.audit-dismissal > div {
   display: flex;
   gap: 6px;
   margin: 0;
-  color: var(--text-muted);
-  font-size: 12px;
-  line-height: 17px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 18px;
 }
 .audit-lock .shell-icon {
   flex-shrink: 0;
-  margin-top: 1px;
+  margin-top: 2px;
 }
 .audit-reason {
   margin: 4px 0 0;
   color: var(--text-secondary);
   font-size: 13px;
   overflow-wrap: anywhere;
+}
+.audit-rail .audit-reason {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
 }
 
 /* Source tile: a square, never a circle. */
@@ -931,16 +988,56 @@ dl.audit-export-summary > div {
   font-size: 12px;
   font-weight: 600;
 }
-.audit-export-problem {
-  margin: var(--space-md) 0 0;
-  color: var(--signal-redline-text);
-  font-size: 13px;
-}
 .audit-export-actions {
   display: flex;
   justify-content: flex-end;
   gap: var(--space-sm);
   margin-top: var(--space-xl);
+}
+
+/* `Export audit trail` in the shared dialog. */
+.audit-export-dialog .audit-export-summary {
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 14px;
+  line-height: 20px;
+}
+.audit-export-dialog .audit-export-summary > div {
+  grid-template-columns: 96px minmax(0, 1fr);
+  padding-block: 10px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+.audit-export-dialog .audit-export-summary > div:first-child {
+  padding-top: 0;
+}
+.audit-export-dialog .audit-export-summary > div:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.audit-export-dialog .audit-export-summary dt {
+  color: var(--text-secondary);
+}
+.audit-export-dialog .audit-export-summary dd {
+  font-variant-numeric: tabular-nums;
+}
+.audit-export-row > p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.audit-export-row > .hum-label {
+  margin-bottom: 6px;
+  color: var(--text-primary);
+}
+.audit-export-row > p + p {
+  margin-top: var(--space-sm);
+}
+.audit-export-row > .hum-label + p {
+  margin-top: 0;
 }
 
 /* Record Activity: the same entry anatomy in every rail. */
@@ -1044,14 +1141,21 @@ dl.audit-export-summary > div {
   position: relative;
   width: 32px;
 }
-.activity-jump select,
-.audit-kind-chip select {
+/* The list's own field lies unseen over the chip, which shows the choice. */
+.activity-jump [role="combobox"],
+.audit-kind-chip [role="combobox"] {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+  overflow: hidden;
   opacity: 0;
-  cursor: pointer;
+}
+/* Whole, so no tip offers the words the chip already shows. */
+.activity-jump [data-slot="field-value"],
+.audit-kind-chip [data-slot="field-value"] {
+  position: absolute;
+  width: max-content;
 }
 .activity-jump:focus-within,
 .audit-kind-chip:focus-within,
@@ -1438,9 +1542,6 @@ button.audit-activity-more {
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-sheet);
 }
-.audit-sheet :is(.audit-strip, .audit-preparing) {
-  background: var(--bg-sheet);
-}
 .audit-ledger tbody tr:last-child > :first-child {
   border-end-start-radius: calc(var(--radius-sheet) - 1px);
 }
@@ -1514,12 +1615,17 @@ button.audit-activity-more {
   min-width: 0;
 }
 /* The line sits in the ledger's own panel, under the header it keeps. */
+:is(.audit-body, .dlog-body) .audit-ledger:has(+ .audit-state) {
+  border-bottom: 0;
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+}
 .audit-ledger + .audit-state {
   justify-items: start;
   max-width: none;
-  margin: -1px 0 0;
+  margin: 0;
   padding: var(--space-lg);
   border: 1px solid var(--border-hairline);
+  border-top: 0;
   border-radius: 0 0 var(--radius-sheet) var(--radius-sheet);
   background: var(--bg-sheet);
 }
@@ -1550,6 +1656,19 @@ button.audit-activity-more {
 .audit-sheet .audit-ledger:not(.is-narrow) .audit-col-change {
   width: 220px;
 }
+/* Beside an open entry every column gives a little, so the value keeps room for
+   what it was and what it is. */
+.audit-sheet:has(+ .audit-rail:not(.is-overlay)) .audit-col-who {
+  width: 16%;
+}
+.audit-sheet:has(+ .audit-rail:not(.is-overlay)) .audit-col-record {
+  width: 22%;
+}
+.audit-sheet:has(+ .audit-rail:not(.is-overlay))
+  .audit-ledger:not(.is-narrow)
+  .audit-col-change {
+  width: 24%;
+}
 .audit-sheet .is-narrow .audit-col-who {
   width: 24%;
 }
@@ -1561,10 +1680,7 @@ button.audit-activity-more {
 }
 /* A day's heading stops under the table's header, not over it. */
 .audit-body .audit-day th {
-  box-sizing: border-box;
   top: 32px;
-  height: 30px;
-  padding-block: 0;
 }
 .audit-row > td {
   box-sizing: border-box;
@@ -1611,22 +1727,18 @@ button.audit-activity-more {
   flex: 0 1 auto;
   min-width: 0;
 }
-/* Where both values don't fit, the new one stays and the old one wraps out of
-   sight above it. */
-.audit-row .audit-inline-line:has(> .audit-inline-was) {
-  display: flex;
-  flex-wrap: wrap;
-  align-content: flex-end;
-  height: 18px;
-  line-height: 18px;
+/* Both values are always there. Where they don't fit, each takes half and the
+   long one is cut; the entry has them whole. */
+.audit-row .audit-inline-line:has(> .audit-inline-next) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, max-content));
 }
-.audit-row .audit-inline-was {
-  margin-right: 0.25em;
-}
-.audit-row .audit-inline-next {
-  max-width: 100%;
+.audit-row .audit-inline-line > * {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.audit-row .audit-inline-next {
+  white-space: pre;
 }
 .audit-row .audit-inline-more > span {
   white-space: pre;

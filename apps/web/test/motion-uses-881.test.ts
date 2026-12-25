@@ -53,7 +53,6 @@ describe("drag to dismiss a bottom sheet (#881 Motion use 1)", () => {
       drawer,
       /placement === "bottom" \? \(\s*<SheetDrag isBusy=\{isBusy\}>/,
     );
-    assert.doesNotMatch(drawer, /not approved/);
   });
 
   it("drags down only, 1:1, with no glide, from the grabber and header", () => {

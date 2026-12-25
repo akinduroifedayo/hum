@@ -10,8 +10,8 @@
   "scripts": {
     "migrate": "node src/cli.ts migrate",
     "check:schema": "node src/cli.ts check",
-    "typecheck": "tsc --noEmit",
-    "test": "node --test --test-concurrency=4 test/*.test.ts"
+    "typecheck": "node ../../node_modules/@typescript/typescript/bin/tsc --noEmit",
+    "test": "node ../../scripts/with-test-postgres.mjs node --test --test-concurrency=4 test/*.test.ts"
   },
   "dependencies": {
     "pg": "^8.23.1"

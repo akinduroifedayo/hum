@@ -16,6 +16,8 @@ const devLogFile = path.join(repoRoot, ".hum", "postgres.log");
 const devDatabase = "hum_dev";
 const pgEnv = { ...process.env, LC_ALL: "C", LANG: "C" };
 
+/** @typedef {{ binDir: string, dataDir: string }} Cluster */
+
 /**
  * @typedef {object} RunningPostgres
  * @property {string} databaseUrl
@@ -65,9 +67,10 @@ export async function isReachable(databaseUrl) {
 /**
  * Database for `pnpm dev`: DATABASE_URL if reachable, else a repo-local
  * cluster in .hum/pgdata, else the docker compose service.
+ * @param {(cluster: Cluster, stop: () => void) => void} onStart Called just before a repo-local cluster starts.
  * @returns {Promise<RunningPostgres>}
  */
-export async function ensureDevPostgres() {
+export async function ensureDevPostgres(onStart) {
   const envUrl = process.env.DATABASE_URL;
   if (envUrl) {
     if (await isReachable(envUrl)) {
@@ -80,7 +83,7 @@ export async function ensureDevPostgres() {
 
   const port = Number(process.env.HUM_PG_PORT ?? 54329);
   const binDir = findPostgresBin();
-  if (binDir) return startLocalDevCluster(binDir, port);
+  if (binDir) return startLocalDevCluster(binDir, port, onStart);
   if (dockerAvailable()) return startDockerPostgres(port);
 
   throw new Error(
@@ -144,9 +147,10 @@ export async function startEphemeralPostgres() {
 /**
  * @param {string} binDir
  * @param {number} requestedPort
+ * @param {(cluster: Cluster, stop: () => void) => void} onStart
  * @returns {Promise<RunningPostgres>}
  */
-async function startLocalDevCluster(binDir, requestedPort) {
+async function startLocalDevCluster(binDir, requestedPort, onStart) {
   if (!fs.existsSync(path.join(devDataDir, "PG_VERSION"))) {
     // initdb into a scratch dir and rename, so an interrupted init never
     // leaves a half-built cluster where the next run would try to use it.
@@ -160,11 +164,15 @@ async function startLocalDevCluster(binDir, requestedPort) {
 
   const alreadyRunning = clusterRunning(binDir, devDataDir);
   const port = alreadyRunning ? runningClusterPort(devDataDir) : requestedPort;
-  if (!alreadyRunning) startCluster(binDir, devDataDir, port, devLogFile);
-
   const stop = alreadyRunning
     ? () => {}
-    : () => stopCluster(binDir, devDataDir, "fast");
+    : () => {
+        stopCluster(binDir, devDataDir, "fast");
+      };
+  if (!alreadyRunning) {
+    onStart({ binDir, dataDir: devDataDir }, stop);
+    startCluster(binDir, devDataDir, port, devLogFile);
+  }
   try {
     await ensureDatabase(
       `postgres://hum@127.0.0.1:${port}/postgres`,
@@ -259,8 +267,9 @@ function startCluster(binDir, dataDir, port, logFile) {
  * @param {string} binDir
  * @param {string} dataDir
  * @param {"fast" | "immediate"} mode
+ * @returns {boolean} False if there was nothing to stop.
  */
-function stopCluster(binDir, dataDir, mode) {
+export function stopCluster(binDir, dataDir, mode) {
   try {
     execFileSync(
       path.join(binDir, "pg_ctl"),
@@ -270,8 +279,9 @@ function stopCluster(binDir, dataDir, mode) {
         env: pgEnv,
       },
     );
+    return true;
   } catch {
-    // Already stopped.
+    return false;
   }
 }
 

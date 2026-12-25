@@ -416,7 +416,7 @@ export function InboxTab({
     );
   }
 
-  // All done (#822): the quiet line on the wash, no card or tile.
+  // All done (#822): the quiet line on the ground, no card or tile.
   const nothing = (
     <QuietLine text={copy.listEmpty[list]} spaceAbove={spacing.lg} />
   );

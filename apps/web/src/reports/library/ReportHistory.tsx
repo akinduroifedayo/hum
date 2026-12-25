@@ -286,6 +286,7 @@ export function ReportSnapshots({
           label={t("web.report-library.snapshots.name")}
           submit={t("web.report-library.snapshots.capture")}
           max={MAX_REPORT_NAME}
+          busy={action.busy}
           disabled={locked}
           onSubmit={(name, clear) => {
             const key = `${runId}:${name}`;
@@ -386,11 +387,13 @@ function SnapshotReaders({
                 head.captured_by.person_id,
                 ...readers.map(({ person_id }) => person_id),
               ])}
+              busy={action.busy}
               disabled={locked}
-              onAdd={(person) =>
+              onAdd={(person, clear) =>
                 void action.run(
                   () => snapshots.addReader(siteId, head.id, person),
                   (now) => {
+                    clear();
                     read.put(now);
                     return t("web.report-library.share.changed");
                   },

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
-import { describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 import {
   type Backlog,
   type BacklogAnswer,
@@ -43,6 +43,7 @@ import {
   sortOverview,
   toggleOverviewFilter,
 } from "../src/reports/overview/overview-model.ts";
+import { choices, deep, unmountAll } from "./drive-component.ts";
 
 const src = new URL("../src/", import.meta.url);
 registerHooks({
@@ -633,19 +634,20 @@ const report = (over: Record<string, unknown> = {}) => ({
   place: { current: null },
   ...over,
 });
+const given = (over: Record<string, unknown> = {}) => ({
+  report: report(over),
+  siteName: "Example Bottling",
+  timeZone: "America/Chicago",
+  onOpenOrder: noop,
+});
 const draw = (
   over: Record<string, unknown> = {},
   props: Record<string, unknown> = {},
 ) =>
   renderToStaticMarkup(
-    createElement(ReportsOverview, {
-      report: report(over),
-      siteName: "Example Bottling",
-      timeZone: "America/Chicago",
-      onOpenOrder: noop,
-      ...props,
-    }),
+    createElement(ReportsOverview, { ...given(over), ...props }),
   );
+afterEach(unmountAll);
 
 describe("the Reports overview", () => {
   it("shows the site, the four figures and the records behind them", () => {
@@ -805,7 +807,7 @@ describe("the Reports overview", () => {
     const places = [
       "4 weeks",
       "Compared with the previous 4 weeks",
-      "Opened on or before 14 Dec",
+      'aria-label="Opened"',
       'aria-label="Remove filter: 15 to 28 days"',
       'aria-label="Remove filter: Dana Reyes"',
       "Clear filters",
@@ -929,7 +931,11 @@ describe("the Reports overview", () => {
       html,
       /rov-compact">[^<]*<span class="rov-opened">, Opened 1 Dec 2026<\/span>, 20 days open</,
     );
-    assert.match(html, /Opened on or before 14 Dec/);
+    assert.ok(
+      choices(deep(ReportsOverview, given()), "Opened").some(
+        ({ words }) => words === "Opened on or before 14 Dec",
+      ),
+    );
     assert.doesNotMatch(html, /[Oo]pen since|Still open/);
     const without = draw({ backlog: backlog([gone]) });
     assert.match(without, /Replace seal[\s\S]*Not available/);

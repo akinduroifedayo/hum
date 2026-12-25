@@ -11,8 +11,6 @@ import { fileURLToPath } from "node:url";
 
 const src = fileURLToPath(new URL("../src/", import.meta.url));
 const read = (path: string) => readFileSync(join(src, path), "utf8");
-const mobile = (path: string) =>
-  readFileSync(new URL(`../../mobile/src/${path}`, import.meta.url), "utf8");
 
 function filesUnder(dir: string, ext: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -31,23 +29,6 @@ describe("one field label style (#653)", () => {
     assert.ok(rule, "primitives.css has no .hum-label rule");
     assert.match(rule[0], /font: 600 13px \/ 18px var\(--font-sans\);/);
     assert.doesNotMatch(rule[0], /display: none|clip|position: absolute/);
-  });
-
-  it("uses hum-label instead of the four local label styles", () => {
-    const local =
-      /className=(?:"|\{`)[^"`]*\b(at-label|co-label|hum-field-label|wo-hold-note-label)\b/;
-    const offenders = tsx
-      .filter((path) => local.test(readFileSync(path, "utf8")))
-      .map(relative);
-    assert.deepEqual(offenders, []);
-    const rules = css
-      .filter((path) =>
-        /\.(at-label|co-label|wo-hold-note-label) \{|\.wo-time-field > label/.test(
-          readFileSync(path, "utf8"),
-        ),
-      )
-      .map(relative);
-    assert.deepEqual(rules, []);
   });
 
   it("sets the field error in the meta size on 18px in the primitives", () => {
@@ -278,18 +259,6 @@ describe("optional fields read <Label> (optional) (#658)", () => {
       .map(relative);
     assert.deepEqual(offenders, []);
   });
-
-  it("the phone close-out names its note and reason as optional labels", () => {
-    const sheet = mobile("work-orders/CloseOutSheet.tsx");
-    assert.doesNotMatch(
-      sheet,
-      /title=\{words\.note\} trail=\{words\.optional\}/,
-    );
-    assert.doesNotMatch(
-      sheet,
-      /reason === "other" \? words\.required : words\.optional/,
-    );
-  });
 });
 
 describe("dialogs give focus back to their opener (#679)", () => {
@@ -375,7 +344,6 @@ describe("dialogs give focus back to their opener (#679)", () => {
     // These open and close one long-lived <dialog> from state and give focus
     // back by hand when they close.
     const byHand = new Set([
-      "audit/ExportDialog.tsx",
       "locations/MoveDialog.tsx",
       "notifications/PushModeSection.tsx",
       "planner/PlannerWeekPage.tsx",

@@ -1375,7 +1375,9 @@ test("two servers: a sweep that read the last-sweep mark before another server's
   // Wait until A is waiting on the lock.
   for (let i = 0; i < 100; i++) {
     const waiting = await s.h.pool.query(
-      "SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted",
+      `SELECT 1 FROM pg_locks
+           WHERE locktype = 'advisory' AND NOT granted
+             AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`,
     );
     if ((waiting.rowCount ?? 0) > 0) break;
     await new Promise((r) => setTimeout(r, 20));

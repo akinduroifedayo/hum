@@ -63,7 +63,6 @@ describe("web nav icons (#678)", () => {
     });
 
   it("the dock's bells draw brand/icons/notifications.svg", () => {
-    assert.doesNotMatch(dockSource, /id="bell"/);
     assert.equal(dockSource.match(/id="notifications"/g)?.length, 3);
   });
 

@@ -9,6 +9,7 @@ import { createElement, type FocusEvent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import {
+  changed,
   checksOnLeaving,
   focusFirstWrong,
   shownProblems,
@@ -156,6 +157,64 @@ describe("when a field says what is wrong with it", () => {
       });
   });
 
+  it("asks the fields that go together once they are all left", () => {
+    let pair = {} as ReturnType<typeof useFieldCheck>;
+    Object.assign(globalThis, {
+      document: { addEventListener() {}, removeEventListener() {} },
+    });
+    const { tree } = mount(() => {
+      pair = useFieldCheck({ first: "Add one", other: "Add two", more: "No" });
+      return null;
+    }, {});
+    const node = (tagName: string, inside = false) => ({
+      tagName,
+      inside,
+      getAttribute: () => null,
+    });
+    const leave = (relatedTarget: ReturnType<typeof node> | null) => {
+      tree();
+      const event = {
+        relatedTarget,
+        currentTarget: { contains: (to: typeof relatedTarget) => !!to?.inside },
+      } as unknown as FocusEvent;
+      pair.leave("first", event, "12x");
+      pair.leaveGroup(["first", "other"], event);
+      tree();
+      return pair.problems;
+    };
+    assert.deepEqual(leave(node("BUTTON")), {}, "a pressed button waits");
+    assert.deepEqual(leave(node("INPUT", true)), { first: "Add one" });
+    // An empty one too, and no field outside the group.
+    const both = { first: "Add one", other: "Add two" };
+    assert.deepEqual(leave(null), both);
+    assert.deepEqual(leave(node("INPUT")), both);
+  });
+
+  it("tells a save whether anything is wrong", () => {
+    let form = {} as ReturnType<typeof useFieldCheck>;
+    const page = mount(
+      ({ now }) => {
+        form = useFieldCheck(now);
+        return null;
+      },
+      { now: { name: "Enter a name", amount: undefined } },
+    );
+    page.tree();
+    assert.equal(form.askAll(), true);
+    page.tree();
+    assert.deepEqual(form.problems, { name: "Enter a name" });
+    page.update({ now: { name: undefined, amount: undefined } });
+    page.tree();
+    assert.equal(form.askAll(), false);
+  });
+
+  it("knows a form that holds something new from one put back", () => {
+    const start = { name: "", bins: ["B1"] };
+    assert.equal(changed({ name: "Seal", bins: ["B1"] }, start), true);
+    assert.equal(changed({ name: "", bins: [] }, start), true);
+    assert.equal(changed({ name: "", bins: ["B1"] }, start), false);
+  });
+
   it("puts focus on the first wrong field, its label in view", () => {
     const seen: string[] = [];
     const box = { scrollIntoView: () => seen.push("box in view") };
@@ -229,7 +288,7 @@ describe("the forms on the shared fields", () => {
   const having = (rule: RegExp) =>
     screens.filter(({ text }) => rule.test(text)).map(({ name }) => name);
 
-  it("leave a browser's own list only where the next pages move it", () => {
+  it("leave a browser's own list only in the settings, which move next", () => {
     assert.deepEqual(having(/<select\b/).filter(moved), []);
   });
 
@@ -246,7 +305,7 @@ describe("the forms on the shared fields", () => {
       .flatMap(({ name, text }) =>
         [...text.matchAll(/<(?:p|span|div)\s[^>]*?hum-field-error[^>]*>/g)]
           .map(([tag]) => tag)
-          .filter((tag) => !/role="alert"|aria-live=/.test(tag))
+          .filter((tag) => !/role=(\{[^}]*)?"alert"|aria-live=/.test(tag))
           .map((tag) => `${name}: ${tag.replace(/\s+/g, " ")}`),
       );
     assert.deepEqual(
@@ -302,9 +361,9 @@ describe("the forms on the shared fields", () => {
   });
 });
 
-/** Screens moved so far. Settings are #1361; work orders keep the browser's. */
+/** Every screen but the settings, which are #1361, and the colour sample. */
 function moved(name: string): boolean {
-  return !/^(ai|audit|conflicts|labour|mail-service|notifications|parts|people|priority|reports|requests|schedule|sites|work-orders)\/|^(Live|Purchase|ServiceVendor|TokensSample)/.test(
+  return !/^(ai|labour|mail-service|notifications|people|priority|schedule|sites)\/|^(PurchaseApprovalSettings|TokensSample)/.test(
     name,
   );
 }

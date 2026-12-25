@@ -32,6 +32,7 @@ import {
   toggleHoldReasonRetired,
   toHoldReasonsInput,
 } from "../hold-reasons-model.ts";
+import { SettingsFoot } from "../settings/SettingsFoot.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, SkeletonLines } from "../shell/States.tsx";
 import { copy, type Layout } from "../shell-model.ts";
@@ -139,8 +140,7 @@ export function HoldReasonsPage({
       saved: result.value,
       draft: draftOfHoldReasons(result.value),
     });
-    onDirty(false);
-  }, [api, site.id, onDirty, onRefused]);
+  }, [api, site.id, onRefused]);
 
   useEffect(() => {
     void fetchList();
@@ -153,14 +153,15 @@ export function HoldReasonsPage({
   const renameChanged =
     renaming !== null &&
     loaded?.draft.find((row) => row.id === renaming.id)?.name !== renaming.name;
+  const typedNew = newName.trim() !== "";
   useEffect(() => {
-    onDirty(dirty || renameChanged);
-  }, [dirty, renameChanged, onDirty]);
+    onDirty(dirty || renameChanged || typedNew);
+  }, [dirty, renameChanged, typedNew, onDirty]);
 
   const updateDraft = (next: HoldReasonDraftRow[]) => {
     if (!loaded) return;
     setLoad({ ...loaded, draft: next });
-    if (errorText) setErrorText(null);
+    if (errorText && phase !== "stale") setErrorText(null);
   };
 
   const addNew = (event: FormEvent) => {
@@ -173,9 +174,11 @@ export function HoldReasonsPage({
   };
 
   const save = async () => {
-    if (!loaded || !online || renaming || phase === "saving") return;
+    if (!loaded || !online || renaming) return;
+    if (phase === "saving" || phase === "stale") return;
     const problem = holdReasonsDraftError(loaded.draft);
     if (problem) {
+      setPhase("idle");
       setErrorText(problem);
       return;
     }
@@ -225,9 +228,11 @@ export function HoldReasonsPage({
     if (!loaded) return;
     setLoad({ ...loaded, draft: draftOfHoldReasons(loaded.saved) });
     onDirty(false);
+    setRenaming(null);
+    // The list is still older than the server's: Reload list stays.
+    if (phase === "stale") return;
     setPhase("idle");
     setErrorText(null);
-    setRenaming(null);
   };
 
   const renameButtonId = (id: string) => `${rowId}-${id}-rename`;
@@ -297,6 +302,10 @@ export function HoldReasonsPage({
     />
   );
 
+  const busy = phase === "saving";
+  const noConnection = t(
+    "web.hold-reasons.HoldReasonsPage.HoldReasonsPage.title",
+  );
   const activeRows = loaded ? loaded.draft.filter((r) => !r.retired) : [];
   const retiredRows = loaded ? loaded.draft.filter((r) => r.retired) : [];
 
@@ -363,53 +372,51 @@ export function HoldReasonsPage({
             <p className="hum-type-body">{words.scope(site.name)}</p>
           </div>
 
-          <section className="ai-section wo-settings-body">
+          <div className="settings-page">
             {!online ? (
               <SheetNote
                 tone="neutral"
                 icon="wifi-off"
-                title={t(
-                  "web.hold-reasons.HoldReasonsPage.HoldReasonsPage.title",
-                )}
+                title={noConnection}
                 body={words.offlineNote}
               />
             ) : null}
 
             {load.kind === "loading" ? (
-              <SkeletonLines label={words.loadingLabel} />
+              <section className="form-panel">
+                <h2>{words.activeHeading}</h2>
+                <SkeletonLines label={words.loadingLabel} />
+              </section>
             ) : load.kind === "failed" || !loaded ? (
-              <LoadFailed
-                className="wo-empty is-centred"
-                title={words.loadFailedTitle}
-                body={online ? statesCopy.serverBody : words.loadOfflineBody}
-                offline={!online}
-                onRetry={fetchList}
-              />
+              <div className="form-panel">
+                <LoadFailed
+                  title={words.loadFailedTitle}
+                  body={online ? statesCopy.serverBody : words.loadOfflineBody}
+                  offline={!online}
+                  onRetry={fetchList}
+                />
+              </div>
             ) : (
               <>
-                <form className="wo-hold-add-form" onSubmit={addNew}>
-                  <label htmlFor={addId} className="hum-label wo-field-label">
+                <form className="form-panel reason-add" onSubmit={addNew}>
+                  <label htmlFor={addId} className="hum-label">
                     {words.addLabel}
                   </label>
-                  <div className="wo-hold-add-row">
-                    <input
-                      id={addId}
-                      type="text"
-                      className="hum-input wo-hold-add-input"
-                      value={newName}
-                      placeholder={words.addPlaceholder}
-                      onChange={(e) => setNewName(e.target.value)}
-                    />
-                  </div>
+                  <input
+                    id={addId}
+                    type="text"
+                    className="hum-input"
+                    value={newName}
+                    placeholder={words.addPlaceholder}
+                    disabled={busy}
+                    onChange={(e) => setNewName(e.target.value)}
+                  />
                   <fieldset
                     role="presentation"
-                    className="wo-hold-add-icons"
-                    disabled={phase === "saving"}
+                    className="reason-icons"
+                    disabled={busy}
                   >
-                    <legend
-                      id={`${iconName}-legend`}
-                      className="hum-label wo-field-label"
-                    >
+                    <legend id={`${iconName}-legend`} className="hum-label">
                       {words.iconLegend}
                     </legend>
                     <RadioGroup
@@ -417,13 +424,13 @@ export function HoldReasonsPage({
                       name={iconName}
                       value={newIcon}
                       onChange={(icon) => setNewIcon(icon as HoldReasonIcon)}
-                      isDisabled={phase === "saving"}
-                      optionsClassName="wo-hold-add-icon-row"
+                      isDisabled={busy}
+                      optionsClassName="reason-icon-row"
                     >
                       {holdReasonIconChoices().map(({ icon, label }) => (
                         <RadioChoice
                           key={icon}
-                          className={`wo-hold-add-icon${newIcon === icon ? " is-selected" : ""}`}
+                          className="hum-choice-tile reason-icon-tile"
                           title={label}
                           value={icon}
                         >
@@ -433,7 +440,7 @@ export function HoldReasonsPage({
                       ))}
                     </RadioGroup>
                     {/* Screen readers already hear the checked radio's name. */}
-                    <p className="wo-hold-add-icon-name" aria-hidden="true">
+                    <p className="hum-field-help" aria-hidden="true">
                       {
                         holdReasonIconChoices().find(
                           ({ icon }) => icon === newIcon,
@@ -444,45 +451,29 @@ export function HoldReasonsPage({
                   {/* Name, then icon, then Add: the order a keyboard reaches them. */}
                   <button
                     type="submit"
-                    className="hum-btn hum-btn--secondary wo-hold-add-submit"
-                    disabled={!newName.trim() || phase === "saving"}
+                    className="hum-btn hum-btn--secondary"
+                    disabled={!newName.trim() || busy}
                   >
                     <Icon id="plus" size={16} />
                     {words.addButton}
                   </button>
                 </form>
 
-                <section className="wo-hold-settings-group">
-                  <h2 className="hum-type-title-section">
-                    {words.activeHeading}
-                  </h2>
-                  <ul className="wo-hold-settings-list">
+                <section className="form-panel">
+                  <h2>{words.activeHeading}</h2>
+                  <ul className="reason-list">
                     {activeRows.map((row) => {
                       const index = loaded.draft.findIndex(
                         (r) => r.id === row.id,
                       );
-                      const icon = (
-                        <span
-                          className="wo-hold-option-icon wo-hold-row-icon"
-                          aria-hidden="true"
-                        >
-                          <Icon
-                            id={holdReasonIconOf(draftRowReason(row))}
-                            size={18}
-                          />
-                        </span>
-                      );
                       if (renaming?.id === row.id)
                         return (
-                          <li
-                            key={row.id}
-                            className="wo-hold-settings-row is-renaming"
-                          >
-                            {icon}
+                          <li key={row.id} className="reason-row">
+                            <ReasonIcon row={row} />
                             <input
                               ref={renameRef}
                               type="text"
-                              className="hum-input wo-hold-settings-input"
+                              className="hum-input reason-name"
                               aria-label={words.renameLabel(row.name)}
                               value={renaming.name}
                               onChange={(e) =>
@@ -493,7 +484,7 @@ export function HoldReasonsPage({
                               }
                               onKeyDown={onRenameKey}
                             />
-                            <div className="wo-hold-row-controls">
+                            <div className="reason-actions">
                               <button
                                 type="button"
                                 className="hum-btn hum-btn--secondary"
@@ -513,37 +504,37 @@ export function HoldReasonsPage({
                           </li>
                         );
                       return (
-                        <li key={row.id} className="wo-hold-settings-row">
-                          {icon}
+                        <li key={row.id} className="reason-row">
+                          <ReasonIcon row={row} />
                           {/* The name is a pointer shortcut; Rename is the keyboard path. */}
                           <button
                             type="button"
                             tabIndex={-1}
-                            className="wo-hold-name"
-                            disabled={renaming !== null}
+                            className="reason-name"
+                            disabled={renaming !== null || busy}
                             onClick={() => startRename(row)}
                           >
                             {row.name}
                           </button>
-                          <span className="wo-muted wo-hold-used">
+                          <span className="reason-used">
                             {words.usedCount(row.used)}
                           </span>
-                          <div className="wo-hold-row-controls">
+                          <div className="reason-actions">
                             <button
                               id={renameButtonId(row.id)}
                               type="button"
-                              className="ai-text-button wo-hold-rename"
+                              className="ai-text-button"
                               aria-label={words.renameLabel(row.name)}
-                              disabled={renaming !== null}
+                              disabled={renaming !== null || busy}
                               onClick={() => startRename(row)}
                             >
                               {words.rename}
                             </button>
                             <button
                               type="button"
-                              className="hum-btn hum-btn--secondary"
+                              className="hum-btn hum-btn--secondary reason-move"
                               aria-label={words.moveUp(row.name)}
-                              disabled={index <= 0}
+                              disabled={index <= 0 || busy}
                               onClick={() =>
                                 updateDraft(
                                   moveHoldReasonRow(loaded.draft, row.id, -1),
@@ -554,9 +545,11 @@ export function HoldReasonsPage({
                             </button>
                             <button
                               type="button"
-                              className="hum-btn hum-btn--secondary"
+                              className="hum-btn hum-btn--secondary reason-move"
                               aria-label={words.moveDown(row.name)}
-                              disabled={index >= loaded.draft.length - 1}
+                              disabled={
+                                index >= loaded.draft.length - 1 || busy
+                              }
                               onClick={() =>
                                 updateDraft(
                                   moveHoldReasonRow(loaded.draft, row.id, 1),
@@ -568,7 +561,7 @@ export function HoldReasonsPage({
                             <button
                               type="button"
                               className="hum-btn hum-btn--secondary"
-                              disabled={activeRows.length <= 1}
+                              disabled={activeRows.length <= 1 || busy}
                               onClick={() =>
                                 updateDraft(
                                   toggleHoldReasonRetired(loaded.draft, row.id),
@@ -585,36 +578,22 @@ export function HoldReasonsPage({
                 </section>
 
                 {retiredRows.length > 0 ? (
-                  <section className="wo-hold-settings-group">
-                    <h2 className="hum-type-title-section">
-                      {words.retiredHeading}
-                    </h2>
-                    <p className="wo-muted">{words.retiredNote}</p>
-                    <ul className="wo-hold-settings-list">
+                  <section className="form-panel">
+                    <h2>{words.retiredHeading}</h2>
+                    <p className="ai-row-detail">{words.retiredNote}</p>
+                    <ul className="reason-list">
                       {retiredRows.map((row) => (
-                        <li
-                          key={row.id}
-                          className="wo-hold-settings-row is-retired"
-                        >
-                          <span
-                            className="wo-hold-option-icon wo-hold-row-icon"
-                            aria-hidden="true"
-                          >
-                            <Icon
-                              id={holdReasonIconOf(draftRowReason(row))}
-                              size={18}
-                            />
-                          </span>
-                          <span className="wo-hold-retired-name">
-                            {row.name}
-                          </span>
-                          <span className="wo-muted wo-hold-used">
+                        <li key={row.id} className="reason-row is-retired">
+                          <ReasonIcon row={row} />
+                          <span className="reason-name">{row.name}</span>
+                          <span className="reason-used">
                             {words.usedCount(row.used)}
                           </span>
-                          <div className="wo-hold-row-controls">
+                          <div className="reason-actions">
                             <button
                               type="button"
                               className="hum-btn hum-btn--secondary"
+                              disabled={busy}
                               onClick={() =>
                                 updateDraft(
                                   toggleHoldReasonRetired(loaded.draft, row.id),
@@ -629,53 +608,42 @@ export function HoldReasonsPage({
                     </ul>
                   </section>
                 ) : null}
-
-                {errorText ? (
-                  <div className="wo-dialog-error" role="alert">
-                    <span>{errorText}</span>
-                    {phase === "stale" ? (
-                      <button
-                        type="button"
-                        className="hum-btn hum-btn--secondary"
-                        onClick={fetchList}
-                      >
-                        {words.reload}
-                      </button>
-                    ) : null}
-                  </div>
-                ) : null}
-
-                <div className="ai-buttons">
-                  <button
-                    type="button"
-                    className="hum-btn hum-btn--primary"
-                    aria-busy={phase === "saving"}
-                    disabled={
-                      !dirty ||
-                      !online ||
-                      renaming !== null ||
-                      phase === "saving"
-                    }
-                    onClick={save}
-                  >
-                    {phase === "saving" ? words.saving : words.save}
-                  </button>
-                  {dirty ? (
-                    <button
-                      type="button"
-                      className="hum-btn hum-btn--secondary"
-                      disabled={phase === "saving"}
-                      onClick={discard}
-                    >
-                      {words.discard}
-                    </button>
-                  ) : null}
-                </div>
               </>
             )}
-          </section>
+          </div>
         </div>
+        <SettingsFoot
+          words={words}
+          dirty={dirty}
+          saving={busy}
+          blocked={
+            !online ? noConnection : renaming ? words.finishName : undefined
+          }
+          stale={phase === "stale" ? (errorText ?? undefined) : undefined}
+          wrong={phase === "idle" ? (errorText ?? undefined) : undefined}
+          failed={phase === "error" ? (errorText ?? undefined) : undefined}
+          onSave={() => void save()}
+          onDiscard={discard}
+        >
+          {phase === "stale" && errorText ? (
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              onClick={fetchList}
+            >
+              {words.reload}
+            </button>
+          ) : null}
+        </SettingsFoot>
       </main>
     </>
+  );
+}
+
+function ReasonIcon({ row }: { row: HoldReasonDraftRow }) {
+  return (
+    <span className="reason-icon" aria-hidden="true">
+      <Icon id={holdReasonIconOf(draftRowReason(row))} size={18} />
+    </span>
   );
 }

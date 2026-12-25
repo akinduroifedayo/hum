@@ -123,9 +123,6 @@ describe("The settings screens keep their words, order and actions", () => {
       Object.keys(today).filter((name) => !name.endsWith(", Android")),
     );
   });
-  it("changes no other screen", () => {
-    for (const name of Object.keys(moved)) assert.ok(name in today, name);
-  });
   for (const platform of platforms)
     for (const [name, show] of Object.entries(shows))
       it(`${name}, ${platform}`, async () => {

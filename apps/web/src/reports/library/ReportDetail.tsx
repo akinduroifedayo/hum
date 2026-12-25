@@ -17,6 +17,7 @@ import { createHomePinsApi } from "../../home-pins-api.ts";
 import { usePmRead } from "../../pms/usePms.ts";
 import { createReportBuilderApi } from "../../report-builder-api.ts";
 import { createReportLibraryApi } from "../../report-library-api.ts";
+import { useSender } from "../../shell/useSender.ts";
 import { CombinedLeftOut } from "../combined/CombinedLeftOut.tsx";
 import {
   ActionNotice,
@@ -281,6 +282,7 @@ function NamedViews({
                         submit={t("web.report-library.renameSave")}
                         initial={view.name}
                         max={MAX_REPORT_NAME}
+                        busy={action.busy}
                         disabled={!online || action.busy}
                         taken={(name) =>
                           views.some(
@@ -320,6 +322,7 @@ function NamedViews({
                 label={t("web.report-library.views.saveCurrent")}
                 submit={t("web.report-library.views.save")}
                 max={MAX_REPORT_NAME}
+                busy={action.busy}
                 disabled={!online || action.busy}
                 taken={(name) =>
                   views.some((view) => sameName(view.name, name))
@@ -379,6 +382,7 @@ function ReuseReport({
   );
   const [chart, setChart] = useState("");
   const action = useLibraryAction(onSignedOut);
+  const { sending, sends } = useSender(action.busy);
   const ids = useRequestIds();
   const locked = !online || action.busy;
   return (
@@ -402,6 +406,7 @@ function ReuseReport({
                 <Choice
                   label={t("web.report-library.pin.chart")}
                   value={picked?.id ?? ""}
+                  disabled={action.busy}
                   onChange={setChart}
                 >
                   <option value="">
@@ -417,7 +422,9 @@ function ReuseReport({
                   type="button"
                   className="hum-btn hum-btn--secondary"
                   disabled={locked || !picked}
-                  onClick={() => {
+                  aria-busy={sending || undefined}
+                  onClick={(event) => {
+                    sends(event.currentTarget);
                     if (pin) {
                       void action.run(
                         () => pins.remove(siteId, pin.id),
@@ -464,6 +471,7 @@ function ReuseReport({
                 submit={t("web.report-library.templates.save")}
                 initial={report.name}
                 max={MAX_REPORT_NAME}
+                busy={action.busy}
                 disabled={locked}
                 onSubmit={(name) =>
                   void action.run(

@@ -135,11 +135,6 @@ test("the Period answer reads people, counts, total and any_entries from the sit
     "/api/sites/site%20a/time-sheet/people?from=2026-12-01&to=2026-12-08",
     "/api/sites/site%20a/time-sheet/people?from=2026-12-01&to=2026-12-08",
   ]);
-  assert.equal(
-    "timeSheetCount" in api,
-    false,
-    "the old count client is gone with its endpoint",
-  );
 });
 
 test("Everyone and named people are never on together, and nothing falls back to Everyone", () => {

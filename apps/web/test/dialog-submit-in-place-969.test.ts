@@ -38,7 +38,7 @@ describe("dialog submits stay in the page (#969)", () => {
     const modal = /export function Modal\(([\s\S]*?)\n}\n/.exec(src)?.[1] ?? "";
     assert.match(
       modal,
-      /<form\s+onSubmit=\{submitInPlace\(\(event\) => \{\s*flushSync\(\(\) => onSubmit\(event\)\);/,
+      /<form\s+onSubmit=\{submitInPlace\(\(event\) => \{\s*if \(busy\) return;\s*flushSync\(\(\) => onSubmit\(event\)\);/,
     );
     assert.doesNotMatch(modal, /<form onSubmit=\{onSubmit\}/);
   });

@@ -686,7 +686,9 @@ async function slowClaimFixture(t: import("node:test").TestContext) {
     async () =>
       (
         await pool.query(
-          "SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted",
+          `SELECT 1 FROM pg_locks
+           WHERE locktype = 'advisory' AND NOT granted
+             AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`,
         )
       ).rowCount !== 0,
     "the claim waits on the site's mail lock",

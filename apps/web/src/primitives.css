@@ -537,13 +537,22 @@ input.hum-input[type="search"] {
     .co-section,
     .comment-compose,
     .part-issue-form,
+    .wo-guest-invite,
     .role-editor
   ).is-busy
   :is(:disabled, [data-disabled]),
-:is(form, dialog):has(button[aria-busy="true"])
+:is(form, dialog, .ap-block):has(button[aria-busy="true"])
   :is(:disabled, [data-disabled]):not(.hum-btn) {
   opacity: 1;
   cursor: progress;
+}
+/* A first and a last day side by side, one above the other where a date
+   wouldn't fit whole (DESIGN.md › Dates and times). */
+.hum-day-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: start;
+  gap: var(--space-md);
 }
 /* Error and help under a field, and its label above (DESIGN.md › Forms and
    fields). */

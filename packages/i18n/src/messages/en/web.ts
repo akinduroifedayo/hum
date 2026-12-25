@@ -36,6 +36,9 @@ export const web = {
   "web.sidebar.shortcuts": "Quick access",
   "web.settings.find": "Find a setting",
   "web.settings.noResults": "No matching settings",
+  "web.settings.foot.discard": "Discard",
+  "web.settings.foot.unsaved": "Unsaved changes",
+  "web.settings.foot.notSaved": "These changes weren’t saved",
   "web.sidebar.toggle": "Toggle sidebar",
   "web.register.workspace": "Workspace",
   "web.register.maintenance": "Maintenance",
@@ -92,11 +95,17 @@ export const web = {
   "web.workQueue.chosenStatuses": "Status: {statuses}",
   "web.purchase-approval.section": "Purchasing",
   "web.purchase-approval.title": "Limits and escalation",
+  "web.purchase-approval.loading": "Loading purchasing settings",
+  "web.purchase-approval.loadFailed": "Couldn’t load the purchasing settings",
   "web.purchase-approval.reload": "Discard and reload",
   "web.purchase-approval.stale":
     "These settings changed. Reload before saving.",
   "web.purchase-approval.invalid":
     "Enter a valid amount for both limits, or leave both blank.",
+  "web.purchase-approval.missing-request":
+    "Add a request limit, or leave both blank.",
+  "web.purchase-approval.missing-order":
+    "Add an order limit, or leave both blank.",
   "web.purchase-approval.limits": "Approval limits",
   "web.purchase-approval.request": "Request limit",
   "web.purchase-approval.order": "Order limit",
@@ -964,7 +973,8 @@ export const web = {
     "Default criticality: Not scored",
   "web.asset-types-copy.assetTypesCopy.newNotScoredBody":
     "You can set the four default criticality answers on the type page after creating it. Until then, new {name} assets with no parent asset start as Not scored (treated as C).",
-  "web.asset-types-copy.assetTypesCopy.newTypePlaceholder": "this type",
+  "web.asset-types-copy.assetTypesCopy.newNotScoredUnnamed":
+    "You can set the four default criticality answers on the type page after creating it. Until then, new assets of this type with no parent asset start as Not scored (treated as C).",
   "web.asset-types-copy.assetTypesCopy.createType": "Create asset type",
   "web.asset-types-copy.assetTypesCopy.creatingType": "Creating…",
   "web.asset-types-copy.assetTypesCopy.typeProblems.nameBlank":
@@ -2141,6 +2151,8 @@ export const web = {
     "Rename {name}",
   "web.close-out-settings-copy.closeOutSettingsCopy.saveName": "Keep",
   "web.close-out-settings-copy.closeOutSettingsCopy.cancelName": "Cancel",
+  "web.close-out-settings-copy.closeOutSettingsCopy.finishName":
+    "Keep or cancel the new name first.",
   "web.close-out-settings-copy.closeOutSettingsCopy.retire": "Retire",
   "web.close-out-settings-copy.closeOutSettingsCopy.retireLabel":
     "Retire {name}",
@@ -2472,8 +2484,6 @@ export const web = {
   "web.conflicts.ConflictInboxPage.ClashSheet": " with {noSignal}",
   "web.conflicts.ConflictInboxPage.ClashSheet.2":
     "{value} changed it {inSentence} at {at}{value2}. {value3} changed it in Hum at {at2}. {nothingChanges}",
-  "web.conflicts.ConflictInboxPage.ClashSheet.placeholder": "YYYY-MM-DD",
-  "web.conflicts.RefusalSheet.RefusalSheet.placeholder": "YYYY-MM-DD",
   "web.documents-copy.words.documents": "Documents",
   "web.documents-copy.words.documentsCount": "Documents · {n}",
   "web.documents-copy.words.findFile": "Find technical files",
@@ -2769,6 +2779,8 @@ export const web = {
   "web.hold-reasons-copy.holdReasonsCopy.renameLabel": "Rename {name}",
   "web.hold-reasons-copy.holdReasonsCopy.saveName": "Save",
   "web.hold-reasons-copy.holdReasonsCopy.cancelName": "Cancel",
+  "web.hold-reasons-copy.holdReasonsCopy.finishName":
+    "Save or cancel the new name first.",
   "web.hold-reasons-copy.holdReasonsCopy.retire": "Retire",
   "web.hold-reasons-copy.holdReasonsCopy.restore": "Restore",
   "web.hold-reasons-copy.holdReasonsCopy.moveUp": "Move {name} up",
@@ -4060,7 +4072,6 @@ export const web = {
   "web.schedule-copy.scheduleCopy.name": "Name",
   "web.schedule-copy.scheduleCopy.starts": "Starts",
   "web.schedule-copy.scheduleCopy.ends": "Ends",
-  "web.schedule-copy.scheduleCopy.nextDay": "Ends the next day",
   "web.schedule-copy.scheduleCopy.rotation": "Rotation",
   "web.schedule-copy.scheduleCopy.weekly": "Same days each week",
   "web.schedule-copy.scheduleCopy.cycle": "Repeating cycle",
@@ -5243,6 +5254,9 @@ export const web = {
   "web.documents-copy.words.sourceNamed.parent": "From {name}",
   "web.documents-copy.words.sourceNamed.asset_type": "From asset type {name}",
   "web.documents-copy.words.sourceNamed.location": "From location {name}",
+  "web.ai.features.onlyAdmin": "Only an Admin can change AI settings.",
+  "web.ai.setup.modeInUse":
+    "{mode} is already in use. Choose another mode to save it.",
   "web.ai.recordings.days": "Days kept",
   "web.ai.recordings.daysHelp": "1 to {max} days",
   "web.ai.recordings.heading": "Recordings and language",
@@ -5717,8 +5731,8 @@ export const web = {
   "web.meters.excluded": "Flagged · Excluded from forecast",
   "web.meters.findReading": "Show reading",
   "web.meters.chartAverage": "avg {value} a day",
-  "web.meters.chartFlagged":
-    "Hatched: the flagged reading. Not counted until someone checks it.",
+  "web.meters.chartFlaggedOutline":
+    "The flagged reading. Not counted until someone checks it.",
   "web.meters.readingsTitle": "Readings",
   "web.meters.filters": "Reading filters",
   "web.meters.all": "All",
@@ -6158,12 +6172,10 @@ export const web = {
   },
   "web.mailService.offline":
     "No connection. Mail settings need a connection to save or test. What you type stays.",
-  "web.mailService.loadFailedPill": "Load failed",
   "web.mailService.loadFailedTitle": "Couldn’t load mail service",
   "web.mailService.loadFailedBody":
     "Hum couldn’t reach the server. Nothing was changed.",
   "web.mailService.offlineLoadBody": "Connect to Hum to load mail service.",
-  "web.mailService.tryAgain": "Try again",
   "web.mailService.refusedTitle": "Your role changed",
   "web.mailService.refusedBody":
     "You no longer manage the mail service at {site}. Ask an Admin there if you need access.",
@@ -9549,4 +9561,5 @@ export const web = {
   "web.orderPage.asTable": "Show as table",
   "web.orderPage.leaveTyping":
     "What you typed on this work order isn’t saved. Leaving discards it.",
+  "web.leaveAsk.entered": "What you entered isn’t saved. Leaving discards it.",
 } as const satisfies Catalog;

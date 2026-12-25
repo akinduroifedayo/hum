@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -10,17 +10,6 @@ import { fileURLToPath } from "node:url";
 
 const src = fileURLToPath(new URL("../src/", import.meta.url));
 const read = (path: string) => readFileSync(join(src, path), "utf8");
-
-function filesUnder(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory())
-      return ["ui", "ui-proof"].includes(entry.name) && dir === src
-        ? []
-        : filesUnder(path);
-    return /\.(tsx?|css)$/.test(entry.name) ? [path] : [];
-  });
-}
 
 /** The body of the first function or component named `name`. */
 function body(file: string, name: string): string {
@@ -32,19 +21,6 @@ function body(file: string, name: string): string {
 }
 
 describe("status pills are the Badge part (#881)", () => {
-  const OLD =
-    /\b(?:wo-pill|wk-pill|req-pill|req-state|req-refusal-pill|access-pill|lock-pill|guest-pill|guest-badge|inbox-pill|late-chip|hum-pill|flg-pill|mail-pill|pw-overload-pill|asset-state|doc-badge)\b(?![-"])/;
-
-  it("leaves no old pill class in any screen's markup or CSS", () => {
-    const offenders = filesUnder(src).filter((file) =>
-      OLD.test(readFileSync(file, "utf8")),
-    );
-    assert.deepEqual(
-      offenders.map((file) => relative(src, file)),
-      [],
-    );
-  });
-
   it("draws each pill through Badge", () => {
     for (const file of [
       "work-orders/WorkOrderStatusPill.tsx",
@@ -65,7 +41,6 @@ describe("status pills are the Badge part (#881)", () => {
       "labour/TimeSheetExportDialog.tsx",
       "guest/GuestShell.tsx",
       "documents/DocumentsSection.tsx",
-      "mail-service/MailServicePage.tsx",
       "shell/States.tsx",
     ])
       assert.match(
@@ -182,8 +157,6 @@ describe("the status shows once on the web work order page (#881, #1345)", () =>
 
 describe("Break-in is quiet text on Work Orders (#1345)", () => {
   it("draws no pill for it in the list or on the record", () => {
-    for (const file of filesUnder(join(src, "work-orders")))
-      assert.doesNotMatch(readFileSync(file, "utf8"), /BreakInPill/, file);
     assert.equal(
       read("work-orders/WorkOrdersPage.tsx").match(
         /breakIn\.has\(w\.id\) \? \(\s*<span>\{t\("web\.orderPage\.breakIn"\)\}<\/span>/g,

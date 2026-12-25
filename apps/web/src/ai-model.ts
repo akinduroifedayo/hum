@@ -271,21 +271,20 @@ export function recordingSettingsDirty(
   return !built.ok || Object.keys(built.changes).length > 0;
 }
 
-/** Whether `Save provider mode` can run. */
-export function maySaveSetup(
+/** Why `Save provider mode` can't run now, or null when it can. */
+export function setupBlocked(
   view: AiSettingsView,
   state: AiSetupState,
   online: boolean,
-): boolean {
-  if (!online || state.phase.kind === "checking") return false;
-  const row = aiModeRows(view, state.chosen).find(
-    (r) => r.mode === state.chosen,
-  );
-  if (row?.trailing === "self_host_only" || row?.trailing === "cloud_only")
-    return false;
-  if (isAiSetupMode(state.chosen))
-    return aiChoices(view, state.chosen).length > 0;
-  return state.chosen !== view.mode;
+): string | null {
+  const { chosen } = state;
+  if (!online) return aiCopy.noConnection;
+  const row = aiModeRows(view, chosen).find((r) => r.mode === chosen);
+  if (row?.trailing === "self_host_only") return aiCopy.selfHostOnly;
+  if (row?.trailing === "cloud_only") return aiCopy.cloudOnly;
+  if (isAiSetupMode(chosen))
+    return aiChoices(view, chosen).length > 0 ? null : aiCopy.empty[chosen];
+  return chosen === view.mode ? aiCopy.modeInUse(AI_MODE_LABELS[chosen]) : null;
 }
 
 /** The provider request, or the field messages that stop it. */

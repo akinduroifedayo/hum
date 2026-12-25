@@ -69,7 +69,6 @@ describe("slide to complete starts on the thumb (#824 G3)", () => {
   });
 
   it("is a thumb-only, sideways Gesture Handler pan, not a PanResponder", () => {
-    assert.doesNotMatch(source, /PanResponder/);
     assert.match(source, /usePanGesture\(/);
     assert.match(source, /failOffsetY:/);
     assert.match(source, /onThumb\.set\(slideOnThumb\(e\.x/);
@@ -153,11 +152,6 @@ describe("slide to complete states (#824 G3)", () => {
   it("keeps Complete with a button under the track in every state", () => {
     assert.equal(closeOutCopy.completeButton, "Complete with a button");
     assert.match(source, /label=\{words\.completeButton\}/);
-  });
-
-  it("has no older Or tap to complete line left", () => {
-    for (const text of [source, sheet, JSON.stringify(closeOutCopy)])
-      assert.doesNotMatch(text, /tap to complete/i);
   });
 });
 

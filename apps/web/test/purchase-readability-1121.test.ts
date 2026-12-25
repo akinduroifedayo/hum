@@ -83,9 +83,11 @@ test("splitting a request names its work order and uses the shared fields", () =
   );
   assert.ok(!html.includes(work));
   assert.match(html, /WO-0001 · Replace bearing on M-304/);
-  const controls = html.match(/<(?:input|select)\b[^>]*>/g) ?? [];
-  assert.equal(controls.length, 3);
-  for (const control of controls) assert.match(control, /hum-input at-input/);
+  const inputs = html.match(/<input\b(?![^>]*type="hidden")[^>]*>/g) ?? [];
+  assert.equal(inputs.length, 2);
+  for (const input of inputs) assert.match(input, /hum-input at-input/);
+  assert.equal(html.match(/<button\b[^>]*role="combobox"/g)?.length, 1);
+  assert.doesNotMatch(html, /<select\b[^>]*class="hum-input/);
 });
 
 test("received work is named, and the link still opens the exact work order", () => {

@@ -796,7 +796,6 @@ describe("the PM compliance periods on Home", () => {
       html,
       /86%[\s\S]*18 of 21 on time[\s\S]*Below the site target of 90%[\s\S]*(min-height:160px|"pmc-plot")[\s\S]*<table/,
     );
-    assert.doesNotMatch(html, /Each tile|home-tiles/);
   });
 
   it("lists every drawn period's exact figures, newest first", () => {

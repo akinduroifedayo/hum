@@ -220,7 +220,6 @@ describe("field outlines", () => {
 
   /** Outlines that are not what shows where to type or pick. */
   const left: Record<string, string> = {
-    ".notif-push-card": "its radio dot has the outline",
     ".purchase-offer": "its radio dot has the outline",
     ".wo-compose .wo-urgency-row": "its radio dot has the outline",
     ".wo-hold-reason-option": "its radio dot has the outline",
@@ -338,6 +337,7 @@ describe("field outlines", () => {
       ".co-section",
       ".comment-compose",
       ".part-issue-form",
+      ".wo-guest-invite",
       ".role-editor",
     ];
     assert.ok(tags.some(({ classes }) => classes.includes("is-busy")));

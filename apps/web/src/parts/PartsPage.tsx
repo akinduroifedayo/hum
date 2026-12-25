@@ -29,6 +29,7 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
+import { Select } from "@/select.tsx";
 import {
   Table,
   TableBody,
@@ -533,8 +534,8 @@ export function PartsPage({
           />
           {showCounts && counts ? (
             <>
-              <select
-                className="hum-input"
+              <Select
+                className="parts-count-room"
                 aria-label={shelf.rooms}
                 value={counts.room ?? ""}
                 onChange={(e) =>
@@ -552,7 +553,7 @@ export function PartsPage({
                 {counts.room && !rooms.some((r) => r.id === counts.room) && (
                   <option value={counts.room}>{shelf.empty}</option>
                 )}
-              </select>
+              </Select>
               <span role="status">
                 {dueBins.length} / {due.length}
               </span>

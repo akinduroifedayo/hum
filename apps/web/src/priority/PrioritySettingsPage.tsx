@@ -23,7 +23,8 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
+import { Select } from "@/select.tsx";
+import { Modal } from "../asset-types/TypeDialogs.tsx";
 import { priorityCopy as words } from "../priority-copy.ts";
 import {
   draftOfSetting,
@@ -37,6 +38,8 @@ import {
   withCell,
   withTarget,
 } from "../priority-model.ts";
+import { SettingsFoot } from "../settings/SettingsFoot.tsx";
+import { focusFirstWrong } from "../shell/field-check.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed } from "../shell/States.tsx";
 import { copy, type Layout } from "../shell-model.ts";
@@ -102,12 +105,14 @@ export function PrioritySettingsPage({
   const site = currentSite(session);
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [page, setPage] = useState<"table" | "targets">("table");
-  const [tried, setTried] = useState(false);
+  /** Saves pressed while a target finish time can't be read. */
+  const [tried, setTried] = useState(0);
   const [phase, setPhase] = useState<Phase>("idle");
   const [refused, setRefused] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const drawerId = useId();
   const drawerRef = useRef<HTMLElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const live = useRef(true);
   useEffect(() => {
@@ -119,6 +124,9 @@ export function PrioritySettingsPage({
   useLayoutEffect(() => {
     if (drawerOpen) drawerRef.current?.querySelector("button")?.focus();
   }, [drawerOpen]);
+  useLayoutEffect(() => {
+    if (tried) focusFirstWrong(bodyRef.current);
+  }, [tried]);
 
   const loaded = load.kind === "loaded" ? load : null;
   const dirty = loaded ? isDirty(loaded.draft, loaded.saved) : false;
@@ -158,7 +166,7 @@ export function PrioritySettingsPage({
     if (!loaded || phase === "saving") return;
     const setting = settingOfDraft(loaded.draft, loaded.saved.version);
     if (!setting) {
-      setTried(true);
+      setTried((times) => times + 1);
       setPage("targets");
       return;
     }
@@ -171,7 +179,7 @@ export function PrioritySettingsPage({
         saved: result.value,
         draft: draftOfSetting(result.value),
       });
-      setTried(false);
+      setTried(0);
       setPhase("idle");
       notify(words.saved(site.name), true);
       return;
@@ -203,7 +211,7 @@ export function PrioritySettingsPage({
   const discard = () => {
     if (!loaded) return;
     edit(draftOfSetting(loaded.saved));
-    setTried(false);
+    setTried(0);
     setPhase("idle");
   };
 
@@ -329,7 +337,7 @@ export function PrioritySettingsPage({
             </ol>
           </nav>
         </header>
-        <div className="sites-body ai-body">
+        <div className="sites-body ai-body" ref={bodyRef}>
           {refused ? (
             <div className="sites-banner" role="alert">
               <div>
@@ -354,36 +362,37 @@ export function PrioritySettingsPage({
             <h1 className="hum-type-title-page">{title}</h1>
             <p className="hum-type-body">{words.scope(site.name)}</p>
           </div>
-          {refused ? null : load.kind === "failed" ? (
-            <div className="ai-section">
-              <LoadFailed
-                title={words.loadFailed}
-                body={
-                  loadFailureBody(online) === "server"
-                    ? statesCopy.serverBody
-                    : words.loadOfflineBody
-                }
-                offline={!online}
-                onRetry={() => {
-                  setLoad({ kind: "loading" });
-                  fetchSetting();
-                }}
-              />
-            </div>
-          ) : !loaded ? (
-            <div
-              className="ai-section pri-skeleton"
-              role="status"
-              aria-busy="true"
-            >
-              <span className="sr-only">{words.loading}</span>
-              {[0, 1, 2, 3, 4].map((i) => (
-                <span key={i} className="hum-skeleton" />
-              ))}
-            </div>
-          ) : (
-            <section className="ai-section">
-              {page === "table" ? (
+          {refused ? null : (
+            <div className="settings-page">
+              {load.kind === "failed" ? (
+                <div className="form-panel">
+                  <LoadFailed
+                    title={words.loadFailed}
+                    body={
+                      loadFailureBody(online) === "server"
+                        ? statesCopy.serverBody
+                        : words.loadOfflineBody
+                    }
+                    offline={!online}
+                    onRetry={() => {
+                      setLoad({ kind: "loading" });
+                      fetchSetting();
+                    }}
+                  />
+                </div>
+              ) : !loaded ? (
+                <div
+                  className="form-panel pri-skeleton"
+                  role="status"
+                  aria-busy="true"
+                >
+                  <h2>{words.tableTitle}</h2>
+                  <span className="sr-only">{words.loading}</span>
+                  {[0, 1, 2, 3, 4].map((i) => (
+                    <span key={i} className="hum-skeleton" />
+                  ))}
+                </div>
+              ) : page === "table" ? (
                 <TablePage
                   draft={loaded.draft}
                   disabled={busy}
@@ -398,37 +407,29 @@ export function PrioritySettingsPage({
                   onEdit={edit}
                 />
               )}
-              {phase === "offline" || phase === "error" ? (
-                <p className="hum-field-error ai-inline-error" role="alert">
-                  {phase === "offline" ? words.offlineBody : words.serverError}
-                </p>
-              ) : tried && Object.keys(errors).length > 0 ? (
-                <p className="hum-field-error ai-inline-error" role="alert">
-                  {words.fixTargets}
-                </p>
-              ) : null}
-              <div className="ai-buttons pri-buttons">
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--primary"
-                  aria-busy={busy}
-                  disabled={!online || busy || !dirty}
-                  onClick={() => void save()}
-                >
-                  {busy ? words.saving : words.saveChanges}
-                </button>
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--secondary"
-                  disabled={busy || !dirty}
-                  onClick={discard}
-                >
-                  {words.discard}
-                </button>
-              </div>
-            </section>
+            </div>
           )}
         </div>
+        <SettingsFoot
+          words={{
+            save: words.saveChanges,
+            saving: words.saving,
+            discard: words.discard,
+          }}
+          dirty={dirty && !refused}
+          saving={busy}
+          blocked={online ? undefined : words.noConnection}
+          wrong={Object.keys(errors).length > 0 ? words.fixTargets : undefined}
+          failed={
+            phase === "offline"
+              ? words.offlineBody
+              : phase === "error"
+                ? words.serverError
+                : undefined
+          }
+          onSave={() => void save()}
+          onDiscard={discard}
+        />
       </main>
     </>
   );
@@ -447,9 +448,8 @@ function TablePage({
 }) {
   const groups = useUrgencyGroups();
   const cell = (urgency: Urgency, level: CriticalityLevel) => (
-    <select
-      className="hum-input pri-select"
-      data-priority={draft.table[urgency][level]}
+    <Select
+      className="pri-select"
       aria-label={words.cellLabel(urgencyLabels[urgency], level)}
       value={draft.table[urgency][level]}
       disabled={disabled}
@@ -464,16 +464,17 @@ function TablePage({
           {t("web.priority.PrioritySettingsPage.TablePage.cell", { p })}
         </option>
       ))}
-    </select>
+    </Select>
   );
   return (
-    <>
-      <p className="ai-row-detail pri-intro">{words.tableIntro}</p>
+    <section className="form-panel">
+      <h2>{words.tableTitle}</h2>
+      <p className="ai-row-detail">{words.tableIntro}</p>
       {groups ? (
         <div className="pri-groups">
           {urgencies.map((urgency) => (
             <section key={urgency} className="pri-group">
-              <h2 className="pri-group-name">{urgencyLabels[urgency]}</h2>
+              <h3 className="pri-group-name">{urgencyLabels[urgency]}</h3>
               <p className="ai-row-detail">{urgencyLines[urgency]}</p>
               <ul className="pri-group-rows">
                 {criticalityLevels.map((level) => (
@@ -536,7 +537,7 @@ function TablePage({
         </span>
         <Icon id="chevron-right" size={14} />
       </button>
-    </>
+    </section>
   );
 }
 
@@ -551,46 +552,59 @@ function TargetsPage({
   disabled: boolean;
   onEdit: (draft: PriorityDraft) => void;
 }) {
+  const id = useId();
   return (
-    <>
-      <p className="ai-row-detail pri-intro">{words.targetsIntro}</p>
-      <div className="pri-targets">
-        {priorities.map((p) => (
-          <Row key={p} label={words.finishWithin(p)} error={errors[p]}>
-            {(control) => (
-              <div className="pri-target">
-                <input
-                  {...control}
-                  className="hum-input"
-                  inputMode="numeric"
-                  value={draft.targets[p].typed}
-                  disabled={disabled}
-                  onChange={(e) =>
-                    onEdit(withTarget(draft, p, { typed: e.target.value }))
-                  }
-                />
-                <select
-                  className="hum-input"
-                  aria-label={words.unit(p)}
-                  value={draft.targets[p].unit}
-                  disabled={disabled}
-                  onChange={(e) =>
-                    onEdit(
-                      withTarget(draft, p, {
-                        unit: e.target.value as TargetUnit,
-                      }),
-                    )
-                  }
-                >
-                  <option value="hours">{words.hours}</option>
-                  <option value="days">{words.days}</option>
-                </select>
-              </div>
-            )}
-          </Row>
-        ))}
-      </div>
-    </>
+    <section className="form-panel">
+      <p className="ai-row-detail">{words.targetsIntro}</p>
+      {priorities.map((p) => {
+        const field = `${id}-${p}`;
+        const error = errors[p];
+        return (
+          <div key={p} className="ai-row">
+            <div className="ai-row-text">
+              <label className="ai-row-label" htmlFor={field}>
+                {words.finishWithin(p)}
+              </label>
+              {error ? (
+                <p id={`${field}-error`} className="hum-field-error">
+                  {error}
+                </p>
+              ) : null}
+            </div>
+            <div className="ai-lane is-field pri-target">
+              <input
+                id={field}
+                className="hum-input"
+                inputMode="numeric"
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? `${field}-error` : undefined}
+                value={draft.targets[p].typed}
+                disabled={disabled}
+                onChange={(e) =>
+                  onEdit(withTarget(draft, p, { typed: e.target.value }))
+                }
+              />
+              <Select
+                className="pri-unit"
+                aria-label={words.unit(p)}
+                value={draft.targets[p].unit}
+                disabled={disabled}
+                onChange={(e) =>
+                  onEdit(
+                    withTarget(draft, p, {
+                      unit: e.target.value as TargetUnit,
+                    }),
+                  )
+                }
+              >
+                <option value="hours">{words.hours}</option>
+                <option value="days">{words.days}</option>
+              </Select>
+            </div>
+          </div>
+        );
+      })}
+    </section>
   );
 }
 

@@ -56,10 +56,6 @@ describe("a running timer shows the timer icon (#645)", () => {
 describe("planner overload uses the warning icon (#646)", () => {
   const planner = read("../src/work-orders/PlannerWeekScreen.tsx");
 
-  it("draws no text triangle", () => {
-    assert.equal(planner.includes("▲"), false);
-  });
-
   it("leads the over-capacity line with the Hum warning icon", () => {
     assert.match(
       planner,

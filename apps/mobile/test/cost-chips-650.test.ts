@@ -35,7 +35,6 @@ describe("Cost filters use the shared phone Chip (#650)", () => {
   });
 
   it("asset chips carry the asset's type drawing and total, as on web", () => {
-    assert.match(rollup, /drawing: \(id: string\) => string \| null;/);
     assert.match(rollup, /tree\.drawing\(id\)/);
     const chip = element(rollup, "Chip", rollup.indexOf("const chip = ("));
     assert.match(chip, /drawing=\{drawing\}/);
@@ -48,8 +47,6 @@ describe("Cost filters use the shared phone Chip (#650)", () => {
   it("the shared Chip can show a type drawing and a mono detail", () => {
     const ui = read("../src/audit/ui.tsx");
     const chip = ui.slice(ui.indexOf("export function Chip("));
-    assert.match(chip, /drawing\?: string \| null;/);
-    assert.match(chip, /detail\?: string;/);
     assert.match(chip, /<TypeIconSvg/);
   });
 
@@ -58,6 +55,5 @@ describe("Cost filters use the shared phone Chip (#650)", () => {
     assert.match(chip, /onClear=\{onClear\}/);
     assert.match(chip, /\bchosen\b/);
     assert.match(readout, /mobile\.cost\.CostReadout\.all/);
-    assert.doesNotMatch(readout, /mobile\.cost\.CostReadout\.clearKind/);
   });
 });

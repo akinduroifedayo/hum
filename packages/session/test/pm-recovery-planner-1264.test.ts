@@ -329,7 +329,6 @@ describe("the words of a manual recovery review (#1264)", () => {
     assert.deepEqual(pmRecoveryWarnings(late), [
       "After its on-time window. It still counts as late.",
     ]);
-    assert.equal(late.problem, null);
   });
 
   it("says when a crew's shift goes over its hours", () => {

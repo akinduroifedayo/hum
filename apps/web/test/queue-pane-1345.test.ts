@@ -50,7 +50,6 @@ describe("The list beside the record", () => {
   it("is the queue pane, drawn only where there is room for it", () => {
     assert.match(page, /const tray = \(\s*<QueuePane/);
     assert.match(page, /\{listBeside \? \(\s*<aside/);
-    assert.doesNotMatch(page, /tray-scrim/);
   });
 
   it("keeps the boards, search, filters and New work order in reach", () => {

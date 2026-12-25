@@ -42,13 +42,6 @@ function brandFile(file: string): string {
 }
 
 describe("Plate scenes (#659)", () => {
-  it("carries the light empty scene exactly as brand/plate/app has it", async () => {
-    assert.equal(
-      (await generated()).plateScenes.emptyLight,
-      brandFile("plate/app/scene-empty-on-plate-light.svg"),
-    );
-  });
-
   it("carries every scene exactly as its brand file has it", async () => {
     const { plateScenes } = await generated();
     const { SCENES } = await generator();

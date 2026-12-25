@@ -62,14 +62,14 @@ export function SourceTile({ source }: { source: AuditSource }) {
   );
 }
 
-/** `Made offline` and `Company-wide`: neutral chips, never signal colours. */
+/** `Made offline` and `Company-wide`: quiet words, never signal colours. */
 export function Marks({ entry }: { entry: AuditEntryView }) {
   if (!entry.offline && !entry.companyWide) return null;
   return (
     <span className="audit-marks">
       {entry.offline ? (
         <span className="audit-mark">
-          <Icon id="phone" size={10} />
+          <Icon id="phone" size={14} />
           {words.madeOffline}
         </span>
       ) : null}

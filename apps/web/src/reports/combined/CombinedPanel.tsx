@@ -19,9 +19,11 @@ import {
   workOrderActivities,
   workOrderActivityText,
 } from "@hum/session";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Checkbox } from "@/checkbox.tsx";
+import { DateField } from "@/date-field.tsx";
 import { LoadFailed } from "../../shell/States.tsx";
+import { useLeftCheck } from "../../shell/useLeftCheck.ts";
 import {
   DaysField,
   inOrder,
@@ -39,6 +41,7 @@ import {
   filterOf,
   groupBy,
   hasMeasure,
+  isBackwards,
   newFilterDraft,
   recordMeasures,
   removeFilter,
@@ -75,7 +78,7 @@ function ValueInput({
   onChange,
 }: {
   label: string;
-  type: "text" | "number" | "date";
+  type: "text" | "number";
   value: string;
   onChange: (value: string) => void;
 }) {
@@ -99,17 +102,66 @@ function ValueInput({
   );
 }
 
-function FilterValue({
-  field,
-  draft,
-  onDraft,
-}: {
+interface ValueProps {
   field: CombinedReportField;
   draft: FilterDraft;
+  /** The site's own day. */
+  today: string;
   onDraft: (draft: FilterDraft) => void;
-}) {
+}
+
+/** Either end can stay open, so each can be cleared. */
+function DateRange({ field, draft, today, onDraft }: ValueProps) {
+  const id = useId();
+  const pair = useRef<HTMLDivElement>(null);
+  const { error, leave } = useLeftCheck(
+    isBackwards(field, draft)
+      ? t("web.report-builder.period.wrongOrder")
+      : null,
+  );
+  return (
+    <div ref={pair} className="rb-days">
+      {(["from", "to"] as const).map((end) => {
+        const wrong = end === "to" ? error : null;
+        return (
+          <div key={end} className="hum-field rb-field">
+            <label htmlFor={`${id}-${end}`} className="hum-label">
+              {t(`web.report-combined.filter.${end}`)}
+            </label>
+            <DateField
+              id={`${id}-${end}`}
+              today={today}
+              value={draft[end]}
+              from={draft.from}
+              to={draft.to}
+              aria-invalid={wrong ? true : undefined}
+              aria-describedby={wrong ? `${id}-error` : undefined}
+              onChange={(event) =>
+                onDraft({ ...draft, [end]: event.target.value })
+              }
+              onBlur={(event) => {
+                if (!pair.current?.contains(event.relatedTarget)) leave();
+              }}
+            />
+            {wrong ? (
+              <p id={`${id}-error`} className="hum-field-error" role="alert">
+                {wrong}
+              </p>
+            ) : null}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function FilterValue(props: ValueProps) {
+  const id = useId();
+  const { field, draft, today, onDraft } = props;
   const { kind } = field;
-  const type = kind === "number" || kind === "date" ? kind : "text";
+  const type = kind === "number" ? kind : "text";
+  if (draft.mode === "range" && kind === "date")
+    return <DateRange {...props} />;
   if (draft.mode === "range")
     return (
       <div className="rb-pair">
@@ -161,6 +213,20 @@ function FilterValue({
         onChange={(text) => onDraft({ ...draft, text })}
       />
     );
+  if (kind === "date")
+    return (
+      <div className="hum-field rb-field">
+        <label htmlFor={id} className="hum-label">
+          {t("web.report-combined.filter.value")}
+        </label>
+        <DateField
+          id={id}
+          today={today}
+          value={draft.text}
+          onChange={(event) => onDraft({ ...draft, text: event.target.value })}
+        />
+      </div>
+    );
   return (
     <ValueInput
       label={t("web.report-combined.filter.value")}
@@ -173,9 +239,11 @@ function FilterValue({
 
 function NewFilter({
   fields,
+  today,
   onAdd,
 }: {
   fields: readonly CombinedReportField[];
+  today: string;
   onAdd: (filter: ReportFilter) => void;
 }) {
   const [fieldId, setFieldId] = useState(NONE);
@@ -190,6 +258,8 @@ function NewFilter({
     );
   };
   const add = () => {
+    // The pair of dates says so itself.
+    if (field && isBackwards(field, draft)) return;
     const filter = field && filterOf(field, draft);
     setWrong(!filter);
     if (!filter) return;
@@ -226,6 +296,7 @@ function NewFilter({
           <FilterValue
             field={field}
             draft={draft}
+            today={today}
             onDraft={(next) => {
               setWrong(false);
               setDraft(next);
@@ -249,7 +320,13 @@ function NewFilter({
   );
 }
 
-function Filters({ item, fields, disabled, onChange }: PartProps) {
+function Filters({
+  item,
+  fields,
+  timeZone,
+  disabled,
+  onChange,
+}: PartProps & Pick<SettingsProps, "timeZone">) {
   const { filters } = item.report;
   return (
     <>
@@ -280,6 +357,7 @@ function Filters({ item, fields, disabled, onChange }: PartProps) {
       {disabled || filters.length >= MAX_COMBINED_FILTERS ? null : (
         <NewFilter
           fields={fields}
+          today={dayIn(timeZone, new Date())}
           onAdd={(filter) => onChange((now) => addFilter(now, filter))}
         />
       )}
@@ -500,7 +578,7 @@ export function CombinedSettings({
         <Dates {...part} timeZone={timeZone} />
       </Section>
       <Section title={t("web.report-builder.section.filters")} open>
-        <Filters {...part} />
+        <Filters {...part} timeZone={timeZone} />
       </Section>
       <Section title={t("web.report-combined.credit.title")} open>
         <SelectField<CreditMethod | "">

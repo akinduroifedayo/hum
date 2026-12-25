@@ -126,7 +126,7 @@ SQL
 
 ## 5. Cleanup
 
-Press Ctrl+C in the launcher terminal. In an agent harness, deliver SIGINT or SIGTERM to the original live launcher job. The launcher cancels any active install or seed command it spawned, signals its dev child and waits for the repo to stop the API, Vite and PostgreSQL. Read `cleanup.txt` and `run.json` for the result. A failed teardown records remaining resources and any listener checks it could not verify. If the launcher was forcibly terminated, inspect the run's logs and process ownership before taking action.
+Press Ctrl+C in the launcher terminal. In an agent harness, deliver SIGINT or SIGTERM to the original live launcher job. The launcher cancels any active install or seed command it spawned, signals its dev child and waits for the repo to stop the API, Vite and PostgreSQL. Read `cleanup.txt` and `run.json` for the result. A failed teardown records remaining resources and any listener checks it could not verify. If the launcher was forcibly terminated, the repo stops the API, Vite and PostgreSQL by itself within about 15 seconds, without a `cleanup.txt`. Check the ports below, and inspect process ownership before stopping anything still there.
 
 Shut down and delete only the device and Metro resources you started, following the platform reference. Keep the evidence directory. Check the three chosen ports and confirm the receipt and cleanup log still exist.
 
@@ -141,7 +141,7 @@ test -s "$ROOT/evidence/run.json" && test -s "$ROOT/evidence/cleanup.txt"
 
 Post `PASS`, `PASS+NOTES` or `FAIL` on the PR, naming the exact head SHA, the model that ran the verification, and each surface you ran (web, server API, iPhone, Pixel) with its result.
 
-Phone steps are opt-in. An ordinary PR is verified on the surface it changes (web or the server API), and a phone step it didn't run is not a finding. When the brief asks for the phone steps (a milestone's work check, or a PR whose change shows only on the phone), both the iPhone Simulator and the Pixel steps run on the exact head, and either one not running or not passing makes the verdict `FAIL`. Fix the tooling (prerequisites in [references/ios.md](references/ios.md) and [references/android.md](references/android.md)) and rerun. If you can't, say what is missing in the `FAIL` comment.
+Phone steps are opt-in. An ordinary PR is verified on the surface it changes (web or the server API), and a phone step it didn't run is not a finding. When the brief asks for the phone steps (a milestone's work check, or a PR whose change shows only on the phone), run the iPhone Simulator and the Pixel steps on the exact head. One that runs and doesn't pass makes the verdict `FAIL`. One this machine can't run is `not run`: say what is missing and what that leaves unproven, and give the verdict on the surfaces you did run. Ife then decides whether to merge without it.
 
 ## Helpers
 

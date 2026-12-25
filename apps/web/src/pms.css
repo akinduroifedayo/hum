@@ -82,7 +82,6 @@
   display: block;
   width: 176px;
 }
-/* On the wash's top 150px: secondary, never muted (DESIGN.md "Pass 2 look"). */
 .pm-list-count {
   margin: 0 0 0 auto;
   color: var(--text-secondary);

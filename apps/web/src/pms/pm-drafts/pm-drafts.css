@@ -566,11 +566,6 @@
   min-width: 0;
 }
 
-/* AI settings: how often each feature's drafts were kept. */
-.ai-acceptance-note {
-  margin: 0 0 var(--space-sm);
-}
-
 @media (width < 1280px) {
   .pmd-review {
     --pmd-inset: var(--space-2xl);

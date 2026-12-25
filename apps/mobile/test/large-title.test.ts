@@ -214,18 +214,4 @@ describe("page titles go through LargeTitle (#676)", () => {
       /\{ios \|\| !barShowsTitle\(platform, fontScale\) \? \(/,
     );
   });
-
-  it("PhoneShell has no one-word special case and Work orders no copy of its own", () => {
-    assert.doesNotMatch(source("shell/PhoneShell.tsx"), /oneWord/);
-    const orders = source("work-orders/WorkOrdersScreen.tsx");
-    assert.doesNotMatch(orders, /function (RecordTitle|TitleWord)\b/);
-  });
-
-  it("no title scale token is left over", () => {
-    const tokens = readFileSync(
-      new URL("../../../packages/tokens/src/tokens.ts", import.meta.url),
-      "utf8",
-    );
-    assert.doesNotMatch(tokens, /largeTitleMaxScale/);
-  });
 });

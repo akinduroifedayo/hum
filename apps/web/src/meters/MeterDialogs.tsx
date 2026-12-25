@@ -1032,6 +1032,7 @@ export function ResetDialog({
                 ).slice(0, 10)}
                 value={when}
                 onChange={(e) => setWhen(e.target.value)}
+                onBlur={(e) => check.leave("when", e, when)}
                 required
                 disabled={editDisabled}
               />

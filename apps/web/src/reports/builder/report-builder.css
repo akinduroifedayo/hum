@@ -301,8 +301,10 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-sm);
 }
-.rb-days > .hum-field-error {
-  grid-column: 1 / -1;
+/* The last day goes under the first where two dates don't fit. */
+.rb-days {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: start;
 }
 .rb-section {
   border-top: 1px solid var(--border-hairline);
@@ -715,6 +717,10 @@
   :is(.rb-builder, .rb-inspector) .hum-input {
     min-height: 44px;
     font-size: 16px;
+  }
+  /* The fields that hold more than one part: a record picker, a date. */
+  :is(.rb-builder, .rb-inspector) :is(.rb-record, .rb-field) [role="group"] {
+    min-height: 44px;
   }
   :is(.rb-builder, .rb-inspector)
     :is(.hum-btn, .rb-text-btn, .rb-icon-btn, .rb-tab) {

@@ -95,17 +95,17 @@ export function AiFeaturesReadOnly({
       <div className="sites-title">
         <h1 className="hum-type-title-page">{aiCopy.ai}</h1>
       </div>
-      <section
-        className="ai-section ai-overview"
-        aria-busy={load === "loading"}
-        aria-label={load === "loading" ? aiCopy.loading : undefined}
-      >
-        <h2 className="ai-group">{aiCopy.features}</h2>
-        <p className="ai-row-detail ai-acceptance-note">
-          {pmDraftReviewCopy.acceptanceNote(siteName)}
-        </p>
-        {load === "failed" ? (
-          <div className="sites-failed ai-failed">
+      <div className="settings-page">
+        <section
+          className="form-panel"
+          aria-busy={load === "loading"}
+          aria-label={load === "loading" ? aiCopy.loading : undefined}
+        >
+          <h2>{aiCopy.features}</h2>
+          <p className="ai-row-detail">
+            {pmDraftReviewCopy.acceptanceNote(siteName)} · {aiCopy.onlyAdmin}
+          </p>
+          {load === "failed" ? (
             <LoadFailed
               title={aiCopy.loadFailed}
               body={
@@ -116,36 +116,40 @@ export function AiFeaturesReadOnly({
               offline={!online}
               onRetry={onRetry}
             />
-          </div>
-        ) : (
-          <ul className="ai-features">
-            {load === "loading"
-              ? [0, 1, 2].map((i) => (
-                  <li key={i} className="ai-row is-skeleton" aria-hidden="true">
-                    <span className="ai-row-text">
-                      <span className="hum-skeleton" style={{ width: 140 }} />
-                      <span className="hum-skeleton" style={{ width: 210 }} />
-                    </span>
-                    <span className="hum-skeleton" style={{ width: 24 }} />
-                  </li>
-                ))
-              : load.map((row) => (
-                  <li key={row.feature} className="ai-row ai-switch-row">
-                    <span className="ai-row-text">
-                      <span className="ai-row-label">{row.label}</span>
-                      {row.where ? (
-                        <span className="ai-row-detail">{row.where}</span>
-                      ) : null}
-                      <KeptLines row={row} />
-                    </span>
-                    <span className="ai-lane ai-provider-value">
-                      {row.state}
-                    </span>
-                  </li>
-                ))}
-          </ul>
-        )}
-      </section>
+          ) : (
+            <ul className="ai-features">
+              {load === "loading"
+                ? [0, 1, 2].map((i) => (
+                    <li
+                      key={i}
+                      className="ai-row is-skeleton"
+                      aria-hidden="true"
+                    >
+                      <span className="ai-row-text">
+                        <span className="hum-skeleton" style={{ width: 140 }} />
+                        <span className="hum-skeleton" style={{ width: 210 }} />
+                      </span>
+                      <span className="hum-skeleton" style={{ width: 24 }} />
+                    </li>
+                  ))
+                : load.map((row) => (
+                    <li key={row.feature} className="ai-row">
+                      <span className="ai-row-text">
+                        <span className="ai-row-label">{row.label}</span>
+                        {row.where ? (
+                          <span className="ai-row-detail">{row.where}</span>
+                        ) : null}
+                        <KeptLines row={row} />
+                      </span>
+                      <span className="ai-lane ai-provider-value">
+                        {row.state}
+                      </span>
+                    </li>
+                  ))}
+            </ul>
+          )}
+        </section>
+      </div>
     </>
   );
 }

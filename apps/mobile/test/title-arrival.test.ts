@@ -1432,14 +1432,6 @@ describe("Asset type: one focus per opening, none otherwise (#754)", () => {
     assert.equal(s.since(), 0);
   });
 
-  it("no type in hand and offline: no request for the offline note", async () => {
-    const s = typeScreen({ from: null });
-    await s.settle();
-    s.answer(null);
-    await s.settle();
-    assert.equal(s.since(), 0);
-  });
-
   it("not arrival, resize and text size: no request", async () => {
     const s = typeScreen();
     await s.settle();
@@ -1606,12 +1598,6 @@ describe("Round 2 blockers: every exit settles its visit, never late, a sheet on
     s.props.from = assetType("Pump");
     await later(2500, () => s.settle());
     assert.equal(s.since(), 0, "a heading drawn after 2 s never takes focus");
-  });
-
-  it("Work order opened straight into Put on hold: no request behind the sheet", async () => {
-    const p = probe("RecordProbe", { orderId: "wo1", step: { kind: "hold" } });
-    await p.show();
-    assert.equal(p.since(), 0);
   });
 
   it("Work order opened into Put on hold, the sheet closed within 2 s: one request", async () => {

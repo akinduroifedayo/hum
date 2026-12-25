@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
-import { describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 import {
   type HomeDefault,
   type HomeDefaultWidget,
@@ -27,6 +27,7 @@ import {
   tiedDefaults,
 } from "../src/home/home-default-author.ts";
 import { reopensHome } from "../src/home/useHome.ts";
+import { choices, deep, unmountAll } from "./drive-component.ts";
 
 const src = new URL("../src/", import.meta.url);
 registerHooks({
@@ -143,6 +144,8 @@ async function open(desk: ReturnType<typeof server>) {
   await author.load();
   return author;
 }
+
+afterEach(unmountAll);
 
 function fill(author: DefaultAuthor) {
   author.open(undefined, "Day shift");
@@ -451,18 +454,18 @@ describe("the panel", () => {
     left: 0,
     unread: 0,
   };
+  const given = (author: DefaultAuthor) => ({
+    author,
+    now: author.current(),
+    source,
+    crews,
+    online: true,
+    onChanged: () => {},
+    onClose: () => {},
+  });
   const draw = (author: DefaultAuthor, over: object = {}) =>
     renderToStaticMarkup(
-      createElement(HomeDefaultsEditor, {
-        author,
-        now: author.current(),
-        source,
-        crews,
-        online: true,
-        onChanged: () => {},
-        onClose: () => {},
-        ...over,
-      }),
+      createElement(HomeDefaultsEditor, { ...given(author), ...over }),
     );
 
   it("lists each layout with who gets it, and marks a tie", async () => {
@@ -482,9 +485,14 @@ describe("the panel", () => {
     fill(author);
     const html = draw(author);
     assert.match(html, /Everyone at this site/);
-    assert.match(html, /Role: Planner/);
-    assert.match(html, /Crew: Fixture crew/);
-    assert.doesNotMatch(html, /Role: Requester/);
+    const offered = choices(
+      deep(HomeDefaultsEditor, given(author)),
+      "Who gets it",
+    ).map(({ words }) => words);
+    assert.ok(offered.includes("Everyone at this site"), offered.join());
+    assert.ok(offered.includes("Role: Planner"), offered.join());
+    assert.ok(offered.includes("Crew: Fixture crew"), offered.join());
+    assert.ok(!offered.includes("Role: Requester"), offered.join());
     assert.match(html, /Shares its audience with Layout 1/);
     assert.equal(isOff(buttonNamed(html, "Publish")), false);
   });
