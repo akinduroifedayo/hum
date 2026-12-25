@@ -62,7 +62,7 @@ const closesAtOnce = (closed: () => boolean, exit: string) => {
 describe("Leaving a form asks before it drops what was typed (#1363)", () => {
   for (const platform of platforms)
     for (const [name, form] of Object.entries({ ...forms, ...workForms })) {
-      const { send, elsewhere, unanswered } = form;
+      const { send, elsewhere, unanswered, refused, undo } = form;
       it(`${name}, ${platform}, changed`, () =>
         each(form, { platform }, async ({ screen, closed }, leave, exit) => {
           await form.change(screen);
@@ -76,6 +76,13 @@ describe("Leaving a form asks before it drops what was typed (#1363)", () => {
           leave();
           closesAtOnce(closed, exit);
         }));
+      if (undo)
+        it(`${name}, ${platform}, changed back`, () =>
+          each(form, { platform }, async ({ screen, closed }, leave, exit) => {
+            await undo(screen);
+            leave();
+            closesAtOnce(closed, exit);
+          }));
       if (elsewhere)
         it(`${name}, ${platform}, untouched while someone else changed it`, () =>
           each(form, { platform }, async ({ screen, closed }, leave, exit) => {
@@ -92,6 +99,24 @@ describe("Leaving a form asks before it drops what was typed (#1363)", () => {
             assert.deepEqual(asked, [], exit);
           }));
       if (!unanswered) continue;
+      if (refused)
+        it(`${name}, ${platform}, refused after no answer`, () =>
+          each(
+            {
+              ...form,
+              props: (closed) => ({ ...form.props(closed), ...refused() }),
+            },
+            { platform },
+            async ({ screen, closed }, leave, exit) => {
+              await form.change(screen);
+              await unanswered.send(screen);
+              await screen.redraw();
+              await unanswered.send(screen);
+              await screen.redraw();
+              leave();
+              asks(form.body, closed, exit);
+            },
+          ));
       const unknown = { ...form, given: unanswered.props };
       // What was sent may be saved: only a change since is surely lost.
       it(`${name}, ${platform}, sent with no answer`, () =>

@@ -27,6 +27,11 @@ import { Field, FieldFrame } from "../auth/ui";
 import { useProblemFocus } from "../pms/problem-focus.ts";
 import { ActionButton } from "../shell/action-button";
 import { useShell } from "../shell/ui";
+import {
+  leaveForm,
+  useFormChanged,
+  useSentDraft,
+} from "../sites/leave-form.ts";
 import { ListRow, Panel, PanelRow } from "../work-orders/blocks";
 import { PhoneAllocatedReceiving } from "./PhoneAllocatedReceiving.tsx";
 import { PhoneDeliveryResolution } from "./PhoneDeliveryResolution.tsx";
@@ -77,6 +82,7 @@ export function PhoneAllocatedOrder({
   message,
   onOpenRequest,
   onOpenJob,
+  onChanged,
   onReceiptUnconfirmed,
 }: {
   api: PhonePurchases;
@@ -95,6 +101,7 @@ export function PhoneAllocatedOrder({
   message: PurchaseMessage | null;
   onOpenRequest: (id: string) => void;
   onOpenJob?: ((id: string) => void) | undefined;
+  onChanged: (changed: boolean) => void;
   onReceiptUnconfirmed: (unconfirmed: boolean) => void;
 }) {
   const [record, setRecord] = useState<AllocatedOrderRecord>();
@@ -104,10 +111,19 @@ export function PhoneAllocatedOrder({
     order: PurchaseOrderRecord;
   }>();
   const [reason, setReason] = useState("");
+  const { changed: reasoned, setSent: setSentReason } = useSentDraft(reason);
   const [failed, setFailed] = useState<"refused" | "unreachable">();
   const [attempt, setAttempt] = useState(0);
   const reload = () => setAttempt((n) => n + 1);
   const [draft, setDraft] = useState<AllocatedOrderDraft>();
+  const [openedAt, setOpenedAt] = useState<AllocatedOrderDraft>();
+  /** What a save Hum never answered held. */
+  const [sent, setSent] = useState<AllocatedOrderDraft>();
+  const amended =
+    draft !== undefined &&
+    [openedAt, sent].every(
+      (known) => JSON.stringify(known) !== JSON.stringify(draft),
+    );
   const [review, setReview] = useState<AllocatedRevision>();
   const at = useProblemFocus<"review">();
   const [outcome, setOutcome] = useState<PurchaseMessage | null>();
@@ -116,11 +132,18 @@ export function PhoneAllocatedOrder({
     setReview(undefined);
     setOutcome(null);
   };
+  const openDraft = (value: AllocatedOrderDraft | undefined) => {
+    setOpenedAt(value);
+    setSent(undefined);
+    changeDraft(value);
+  };
   useEffect(() => {
     setDraft(undefined);
     setReview(undefined);
   }, [site, id]);
   const [busy, setBusy] = useState(false);
+  /** What is being saved, where Hum isn't only checking the new terms. */
+  const [saving, setSaving] = useState<"terms" | "decision" | null>(null);
   const write = useRef<AbortController | null>(null);
   useEffect(() => () => write.current?.abort(), []);
   useEffect(() => {
@@ -141,6 +164,19 @@ export function PhoneAllocatedOrder({
     return () => controller.abort();
   }, [api, site, id, online, revision, attempt]);
   const over = Boolean(receipt || service);
+  /** Whether the delivery open over the order has changed. */
+  const [delivered, setDelivered] = useState(false);
+  // While the order is read again the reason is still here to be lost.
+  const decides = record
+    ? record.available_actions.length > 0
+    : failed !== "refused";
+  useFormChanged(
+    over
+      ? delivered
+      : (amended && saving !== "terms") ||
+          (decides && reasoned && saving !== "decision"),
+    onChanged,
+  );
   useEffect(() => {
     if (!over) return;
     inner.current = () => {
@@ -166,6 +202,7 @@ export function PhoneAllocatedOrder({
     const controller = new AbortController();
     write.current = controller;
     setBusy(true);
+    setSaving(save ? "terms" : null);
     setOutcome(null);
     let problem: string | null = null;
     if (save && review) {
@@ -177,6 +214,7 @@ export function PhoneAllocatedOrder({
         controller.signal,
       );
       if (answer.kind !== "ok") problem = changeProblem(answer.kind);
+      setSent(answer.kind === "unreachable" ? draft : undefined);
     } else {
       const answer = await api.previewAllocatedRevision(
         site,
@@ -199,12 +237,13 @@ export function PhoneAllocatedOrder({
     if (controller.signal.aborted) return;
     write.current = null;
     setBusy(false);
+    setSaving(null);
     if (problem) {
       setOutcome({ text: problem, problem: true });
       setReview(undefined);
       reload();
     } else if (save) {
-      changeDraft(undefined);
+      openDraft(undefined);
       reload();
     }
   }
@@ -219,6 +258,7 @@ export function PhoneAllocatedOrder({
     const controller = new AbortController();
     write.current = controller;
     setBusy(true);
+    setSaving("decision");
     setOutcome(null);
     const answer = await api.decideAllocation(
       site,
@@ -233,8 +273,10 @@ export function PhoneAllocatedOrder({
     if (controller.signal.aborted) return;
     write.current = null;
     setBusy(false);
-    if (answer.kind !== "ok")
-      setOutcome({ text: changeProblem(answer.kind), problem: true });
+    setSaving(null);
+    if (answer.kind === "ok") setReason("");
+    else setOutcome({ text: changeProblem(answer.kind), problem: true });
+    setSentReason(answer.kind === "unreachable" ? reason : null);
     reload();
   }
   const code = record?.order.code;
@@ -268,8 +310,8 @@ export function PhoneAllocatedOrder({
         instead={online && !record ? (problem ?? loading) : null}
         onOpenRequest={onOpenRequest}
         onOpenJob={onOpenJob}
+        onChanged={setDelivered}
         onUnconfirmed={onReceiptUnconfirmed}
-        onBack={finish}
         onSaved={finish}
       />
     );
@@ -282,6 +324,7 @@ export function PhoneAllocatedOrder({
         order={service.order}
         allocationLine={service.line}
         online={online}
+        onChanged={setDelivered}
         onOpenRequest={onOpenRequest}
         onOpenJob={onOpenJob}
         onSaved={finish}
@@ -360,7 +403,7 @@ export function PhoneAllocatedOrder({
           id: "cancel",
           label: w.cancel,
           disabled: busy,
-          onPress: () => changeDraft(undefined),
+          onPress: () => leaveForm(amended, null, () => openDraft(undefined)),
         },
       ]
     : [
@@ -485,7 +528,7 @@ export function PhoneAllocatedOrder({
                 label={w.edit}
                 spoken={spokenParts([w.edit, lineName(line.id)])}
                 onPress={() =>
-                  changeDraft({
+                  openDraft({
                     line: line.id,
                     units: String(line.assigned_units),
                     date: line.terms.expected_date ?? "",

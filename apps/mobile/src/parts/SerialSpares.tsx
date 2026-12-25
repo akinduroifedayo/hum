@@ -25,6 +25,7 @@ import {
 } from "../auth/ui";
 import type { IconName } from "../shell/icons";
 import { HumText, useShell, useShellStatus } from "../shell/ui";
+import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { ListRow, Notice, Panel, StatusLine } from "../work-orders/blocks";
 import type { PartsApi } from "./api.ts";
 import { Fact, Quiet } from "./facts";
@@ -242,6 +243,7 @@ function SerialSpareSheet({
   const [message, setMessage] = useState<"uncertain" | "changed" | null>(null);
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
+  const { changed, setSent } = useSentDraft(choice);
   const inspect = spare.eligibility.inspect && canInspect && !pending;
   const release = spare.eligibility.release && online && !pending;
   const label = inspect ? "inspect" : release ? "release" : "details";
@@ -263,7 +265,11 @@ function SerialSpareSheet({
     setRetry(result === "uncertain" ? (retry ?? next) : null);
     if (result === "saved") close();
     if (result === "changed") setChoice(null);
+    setSent(result === "uncertain" ? choice : null);
   }
+  const leave = (then: () => void) => {
+    if (!running.current) leaveForm(inspect && changed, null, then);
+  };
   return (
     <FormSheet
       androidSystemInsets
@@ -275,9 +281,7 @@ function SerialSpareSheet({
             : "session.serial-spare.done",
         ),
       }}
-      onClose={() => {
-        if (!running.current) close();
-      }}
+      onClose={() => leave(close)}
       footer={
         inspect || release ? (
           <PrimaryButton
@@ -316,11 +320,13 @@ function SerialSpareSheet({
               label={t("session.serial-spare.openOrder", {
                 code: spare.repair_order.code,
               })}
-              onPress={() => {
-                close();
-                if (spare.repair_order)
-                  onOpenRepairOrder(spare.repair_order.id);
-              }}
+              onPress={() =>
+                leave(() => {
+                  close();
+                  if (spare.repair_order)
+                    onOpenRepairOrder(spare.repair_order.id);
+                })
+              }
             />
           ) : (
             <Quiet>

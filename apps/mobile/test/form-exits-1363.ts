@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
 import type { Look } from "./draw-part.ts";
-import { dimmed, isPress } from "./phone-requests-1358-draw.ts";
+import { dimmed, isPress, saidBy } from "./phone-requests-1358-draw.ts";
 import { asked, opened, TextInput } from "./phone-settings-1361-draw.ts";
 import { type Drawn, h, standInHooks } from "./render-bar.ts";
 
@@ -24,6 +24,8 @@ export interface FormCase {
   field?: string;
   /** What a person changes in it. */
   change: (screen: Screen) => Promise<unknown>;
+  /** Changes it, then puts back what it opened with. */
+  undo?: (screen: Screen) => Promise<unknown>;
   /** Sends it to a server that never answers. */
   send?: (screen: Screen) => Promise<unknown>;
   /** What the question says is lost. */
@@ -40,6 +42,8 @@ export interface FormCase {
     /** What the question then says is lost. */
     body?: string;
   };
+  /** Its props where a save Hum never answered is then refused. */
+  refused?: () => Record<string, unknown>;
   /** Names its files import that nothing here answers. */
   names?: Record<string, unknown>;
   /** How a button that closes it starts, other than Cancel or Close. */
@@ -169,7 +173,9 @@ export async function openForm(form: FormCase, look: Look) {
       (p) =>
         isPress(p) &&
         !dimmed(p) &&
-        leaves(String(p.props.label ?? p.props.accessibilityLabel)),
+        leaves(
+          String(p.props.label ?? p.props.accessibilityLabel ?? saidBy(p)),
+        ),
     );
     // A window in a window is the one on top.
     const window = parts

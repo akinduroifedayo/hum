@@ -39,6 +39,7 @@ import {
   SegmentedField,
 } from "../auth/ui";
 import { ActionButton } from "../shell/action-button";
+import { useFormChanged, useSentDraft } from "../sites/leave-form.ts";
 import { ListRow, Panel } from "../work-orders/blocks";
 import type { PartsApi } from "./api.ts";
 import { type PurchaseLeave, PurchasePage } from "./PurchasePage.tsx";
@@ -125,7 +126,7 @@ export function PurchaseDraftScreen({
   site,
   record,
   onSave,
-  onCancel,
+  onChanged,
   onUnknown,
   onMoved,
   suggestion,
@@ -143,7 +144,7 @@ export function PurchaseDraftScreen({
   site: { id: string; name: string; timeZone: string };
   record: PurchaseRequestRecord | null;
   onSave: (next: PurchaseRequestRecord) => void;
-  onCancel: () => void;
+  onChanged: (changed: boolean) => void;
   /** Nobody knows whether the change to an order was saved. */
   onUnknown?: () => void;
   /** Read again, the order is no longer the version being changed. */
@@ -193,6 +194,17 @@ export function PurchaseDraftScreen({
   const [date, setDate] = useState(before?.terms.expected_date ?? "");
   const [links, setLinks] = useState<Record<string, string>>({});
   const [showJobs, setShowJobs] = useState(false);
+  const draft = {
+    kind,
+    destinationWork,
+    part,
+    bin,
+    vendor,
+    units,
+    date,
+    links,
+  };
+  const { changed, setSent } = useSentDraft(draft);
   const [preview, setPreview] = useState<{
     key: string;
     value: PurchaseRequestPreview;
@@ -206,6 +218,8 @@ export function PurchaseDraftScreen({
   const [operation] = useState(() => newDeviceId());
   // The covered draft sent last, while nobody knows whether it was saved.
   const [unanswered, setUnanswered] = useState<NewPurchaseRequest>();
+  const [saving, setSaving] = useState(false);
+  useFormChanged(!saving && changed, onChanged);
   useEffect(() => () => writing.current?.abort(), []);
   useEffect(() => {
     if (before) return;
@@ -396,6 +410,7 @@ export function PurchaseDraftScreen({
     const controller = new AbortController();
     writing.current = controller;
     setBusy(true);
+    setSaving(true);
     setProblem(null);
     const body = resend ?? request;
     const response =
@@ -416,7 +431,9 @@ export function PurchaseDraftScreen({
     if (controller.signal.aborted) return;
     writing.current = null;
     setBusy(false);
+    setSaving(false);
     if (response.kind === "ok") return onSave(response.value);
+    setSent(response.kind === "unreachable" ? draft : null);
     if (coveredDraft && response.kind === "refused") {
       setUnanswered(undefined);
       setRefreshRequired(true);
@@ -445,8 +462,10 @@ export function PurchaseDraftScreen({
     writing.current = null;
     setBusy(false);
     if (answer.kind !== "ok") return;
-    if (answer.value.order?.version === before.version) setProblem("notSaved");
-    else onMoved?.();
+    if (answer.value.order?.version === before.version) {
+      setProblem("notSaved");
+      setSent(null);
+    } else onMoved?.();
   }
 
   const covered = currentSuggestion?.moreToRequest === 0;
@@ -519,7 +538,12 @@ export function PurchaseDraftScreen({
               },
             ]
           : []),
-        { id: "cancel", label: w.cancel, disabled: busy, onPress: onCancel },
+        {
+          id: "cancel",
+          label: w.cancel,
+          disabled: busy,
+          onPress: leave.onPress,
+        },
       ]}
     >
       {refreshRequired ? (
