@@ -35,6 +35,7 @@ export const holdReasonsCopy = {
     t("web.hold-reasons-copy.holdReasonsCopy.renameLabel", { name }),
   saveName: t("web.hold-reasons-copy.holdReasonsCopy.saveName"),
   cancelName: t("web.hold-reasons-copy.holdReasonsCopy.cancelName"),
+  finishName: t("web.hold-reasons-copy.holdReasonsCopy.finishName"),
   retire: t("web.hold-reasons-copy.holdReasonsCopy.retire"),
   restore: t("web.hold-reasons-copy.holdReasonsCopy.restore"),
   moveUp: (name: string) =>

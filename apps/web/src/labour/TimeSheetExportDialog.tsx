@@ -3,6 +3,7 @@
 // People field; narrow web and 200% text push a People view inside the
 // full-screen sheet. The words and the winning state come from the model.
 import { t } from "@hum/i18n/web";
+import { dayIn } from "@hum/session";
 import { settle } from "@hum/tokens";
 import {
   type KeyboardEvent,
@@ -18,6 +19,7 @@ import {
 } from "react";
 import { Badge } from "@/badge.tsx";
 import { Checkbox } from "@/checkbox.tsx";
+import { DateField } from "@/date-field.tsx";
 import { markMotion } from "@/menu.tsx";
 import { assetTypesCopy } from "../asset-types-copy.ts";
 import { createLabourApi, type SiteLabour } from "../labour-api.ts";
@@ -372,7 +374,7 @@ function PeopleList({
             footer.text
           ) : (
             <>
-              <span className="wo-mono-reading">{footer.count}</span>
+              <span className="labour-figures">{footer.count}</span>
               {footer.text.replace(String(footer.count), "")}
             </>
           )}
@@ -420,7 +422,7 @@ function PrimaryLabel({
   return (
     <span>
       {label.slice(0, at)}
-      <span className="wo-mono-reading">{entries}</span>
+      <span className="labour-figures">{entries}</span>
       {label.slice(at + entries.length)}
     </span>
   );
@@ -479,6 +481,7 @@ export function TimeSheetExportDialog({
   const fromId = useId();
   const toId = useId();
 
+  const today = dayIn(data.time_zone, new Date());
   const [selection, select] = useState(initial);
   const dirty = draftChanged(initial, selection);
   useEffect(() => {
@@ -732,7 +735,9 @@ export function TimeSheetExportDialog({
 
   const field = (
     <div className="labour-field tsp-field-wrap" ref={wrapRef}>
-      <span id={peopleLabelId}>{t("web.labour.people")}</span>
+      <span id={peopleLabelId} className="hum-label">
+        {t("web.labour.people")}
+      </span>
       <button
         ref={fieldRef}
         type="button"
@@ -821,34 +826,42 @@ export function TimeSheetExportDialog({
             {field}
             {message("people")}
             <fieldset className="labour-period">
-              <legend>{t("web.labour.period")}</legend>
+              <legend className="hum-label">{t("web.labour.period")}</legend>
               <div className="labour-fields">
-                <label className="labour-field" htmlFor={fromId}>
-                  <span>{t("web.labour.from")}</span>
-                  <input
+                <div className="labour-field">
+                  <label className="hum-label" htmlFor={fromId}>
+                    {t("web.labour.from")}
+                  </label>
+                  <DateField
                     id={fromId}
-                    className="hum-input"
-                    type="date"
                     max={to || undefined}
+                    from={from}
+                    to={to}
+                    today={today}
                     value={from}
-                    onChange={(event) =>
-                      select((was) => ({ ...was, from: event.target.value }))
-                    }
+                    onChange={(event) => {
+                      const day = event.target.value;
+                      select((was) => ({ ...was, from: day }));
+                    }}
                   />
-                </label>
-                <label className="labour-field" htmlFor={toId}>
-                  <span>{t("web.labour.through")}</span>
-                  <input
+                </div>
+                <div className="labour-field">
+                  <label className="hum-label" htmlFor={toId}>
+                    {t("web.labour.through")}
+                  </label>
+                  <DateField
                     id={toId}
-                    className="hum-input"
-                    type="date"
                     min={from || undefined}
+                    from={from}
+                    to={to}
+                    today={today}
                     value={to}
-                    onChange={(event) =>
-                      select((was) => ({ ...was, to: event.target.value }))
-                    }
+                    onChange={(event) => {
+                      const day = event.target.value;
+                      select((was) => ({ ...was, to: day }));
+                    }}
                   />
-                </label>
+                </div>
               </div>
             </fieldset>
             {message("period")}
