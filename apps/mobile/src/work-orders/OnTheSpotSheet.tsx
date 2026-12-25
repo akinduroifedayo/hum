@@ -33,6 +33,7 @@ import { Icon } from "../shell/icons";
 import { largeTextScale, recordTextMaxScale } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
+import { leaveForm } from "../sites/leave-form.ts";
 import {
   followSheetKeyboardTop,
   formSheetKeyboardInset,
@@ -74,7 +75,14 @@ export function OnTheSpotSheet({
   const scroll = useRef<ScrollViewInstance>(null);
   const offset = useRef(0);
   const problem = useRef<ComponentRef<typeof View>>(null);
-  useBack(onClose);
+  const changed =
+    type !== "breakdown" ||
+    assetId !== null ||
+    title !== "" ||
+    urgency !== null ||
+    stopped;
+  const close = () => leaveForm(changed, null, onClose);
+  useBack(close);
   const assets = data.assets.filter((a) => a.state !== "retired");
   const asset = assets.find((a) => a.id === assetId);
   const alreadyStopped = asset?.downtime?.restarted_at === null;
@@ -152,7 +160,7 @@ export function OnTheSpotSheet({
     <Modal
       animationType={reduceMotion ? "none" : "slide"}
       presentationStyle={platform === "ios" ? "formSheet" : "fullScreen"}
-      onRequestClose={onClose}
+      onRequestClose={close}
     >
       <View
         style={[
@@ -186,7 +194,7 @@ export function OnTheSpotSheet({
           </View>
           <TextButton
             label={words.cancel}
-            onPress={onClose}
+            onPress={close}
             align={large ? "end" : undefined}
           />
         </View>

@@ -20,6 +20,7 @@ import { Field } from "../auth/ui";
 import { switchLook } from "../primitives.ts";
 import { ActionButton } from "../shell/action-button";
 import { HumText, useShell } from "../shell/ui";
+import { useFormChanged } from "../sites/leave-form.ts";
 import { readPart } from "../work-orders/media-files.ts";
 import type { DocumentsApi } from "./api.ts";
 import {
@@ -54,6 +55,7 @@ export function UploadDocumentForm({
   target,
   maxBytes,
   online,
+  onChanged,
   onBusy,
   onSaved,
   imageOnly = false,
@@ -62,6 +64,7 @@ export function UploadDocumentForm({
   target: Target;
   maxBytes: number;
   online: boolean;
+  onChanged: (changed: boolean) => void;
   onBusy: (busy: boolean) => void;
   onSaved: (id: string, version: string) => void;
   imageOnly?: boolean;
@@ -81,6 +84,7 @@ export function UploadDocumentForm({
   const [submitted, setSubmitted] = useState(false);
   const [picking, setPicking] = useState(false);
   const [safety, setSafety] = useState(false);
+  useFormChanged(file !== null || title !== "" || safety, onChanged);
   const instruction =
     target.kind === "new" &&
     (target.owner.kind === "work_order" || target.owner.kind === "pm");
@@ -291,6 +295,7 @@ export function DocumentNoteForm({
   authorName,
   initialNote = "",
   replacingNoteId,
+  onChanged,
   onBusy,
   onSaved,
   onQueued,
@@ -304,6 +309,7 @@ export function DocumentNoteForm({
   authorName?: string;
   initialNote?: string;
   replacingNoteId?: string;
+  onChanged: (changed: boolean) => void;
   onBusy: (busy: boolean) => void;
   onSaved: (answer: DocumentDetail) => void;
   onQueued?: () => void;
@@ -315,6 +321,7 @@ export function DocumentNoteForm({
   const pendingNote = useRef<{ id: string; stamp: DocumentNoteStamp } | null>(
     null,
   );
+  useFormChanged(note !== initialNote, onChanged);
   const canQueueOffline = siteCode !== undefined;
 
   function changeNote(next: string) {

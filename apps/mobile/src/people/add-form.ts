@@ -77,6 +77,14 @@ export function newAddForm(
   };
 }
 
+/** Whether leaving would lose anything: `openedAt` is the site it began at. */
+export const addFormChanged = (state: AddFormState, openedAt: string) =>
+  state.name !== "" ||
+  state.email !== "" ||
+  pickedCompanyRole(state) !== null ||
+  state.grants.length > 1 ||
+  state.grants.some((g) => g.siteId !== openedAt || g.roles.length > 0);
+
 /** The company-level role the form will save, if any. */
 export function pickedCompanyRole(state: AddFormState): Role | null {
   return state.companyOpen ? state.companyRole : null;

@@ -67,7 +67,7 @@ const more = [
 ];
 
 /** What a person types in: its lines, or its placeholder. */
-function TextInput(props: Record<string, unknown>) {
+export function TextInput(props: Record<string, unknown>) {
   const value = String(props.value ?? "");
   return h("View", {
     ...props,
@@ -91,6 +91,7 @@ function ScrollView({
   if (ref)
     (ref as { current: unknown }).current = {
       scrollTo: (to: { x?: number; y?: number }) => scrolls.push(to),
+      getInnerViewRef: () => null,
       scrollToEnd: () => scrolls.push({ y: Number.POSITIVE_INFINITY }),
     };
   return h("View", { ...props, children: h("View", { style, children }) });
@@ -435,9 +436,12 @@ export const at = (
 ): ((props: Record<string, unknown>) => Drawn) =>
   stage(file, name, {
     ...look,
-    more: more
-      .filter((each) => each !== file)
-      .sort((a, b) => Number(near(b, file)) - Number(near(a, file))),
+    more: [
+      ...(look.more ?? []),
+      ...more
+        .filter((each) => each !== file)
+        .sort((a, b) => Number(near(b, file)) - Number(near(a, file))),
+    ],
     extra: {
       ...without(file),
       Platform: { OS: look.platform ?? "ios" },

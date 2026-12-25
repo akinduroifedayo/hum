@@ -20,9 +20,11 @@ import {
   View,
 } from "react-native";
 import { Section } from "../asset-types/ui";
+import { useBack } from "../shell/back-handler.ts";
 import { SheetInsets, useBottomInset } from "../shell/frame";
 import { screenMargin } from "../shell/layout.ts";
 import { HumText, ShellProvider, useShell } from "../shell/ui";
+import { leaveForm } from "../sites/leave-form.ts";
 import { Banner, BarButton, ScreenBar } from "../sites/ui";
 import { Notice, Panel } from "../work-orders/blocks";
 import { RoleList } from "./AddPersonSheet";
@@ -99,17 +101,20 @@ export function RolesSheet({
     />
   ) : null;
   const changed =
-    !refused &&
-    (edit.scope === "company"
+    edit.scope === "company"
       ? edit.role !== edit.from
-      : edit.roles.length > 0 && !sameRoles(edit.roles, edit.from));
+      : !sameRoles(edit.roles, edit.from);
+  const ready =
+    changed && !refused && (edit.scope === "company" || edit.roles.length > 0);
+  const close = () => leaveForm(!busy && changed, person.name, onClose);
+  useBack(close);
   const save = (
     <BarButton
       label={roleSheet.save}
       strong
       link
       align="end"
-      disabled={!live || busy || !changed}
+      disabled={!live || busy || !ready}
       onPress={() => saveEdit(edit)}
     />
   );
@@ -134,7 +139,7 @@ export function RolesSheet({
         dismiss={{
           cancel: addPerson.cancel,
           close: addPerson.close,
-          onPress: onClose,
+          onPress: close,
         }}
         trailing={save}
       />
@@ -230,7 +235,7 @@ export function RolesSheet({
       visible
       animationType={reduceMotion ? "none" : "slide"}
       presentationStyle="pageSheet"
-      onRequestClose={onClose}
+      onRequestClose={close}
     >
       <ShellProvider platform={platform}>
         <SheetInsets top={0}>{page}</SheetInsets>

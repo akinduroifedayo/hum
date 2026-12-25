@@ -11,13 +11,7 @@ import {
   siteClock,
   siteToday,
 } from "@hum/session";
-import {
-  iconSize,
-  nativeSheet,
-  peopleStyle,
-  shadows,
-  spacing,
-} from "@hum/tokens";
+import { iconSize, nativeSheet, shadows, spacing } from "@hum/tokens";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import {
   Modal,
@@ -376,16 +370,7 @@ export function PersonScreen({
                   variant="detail"
                 />
                 <View style={[styles.who, large ? null : styles.fill]}>
-                  <LargeTitle
-                    text={shown.name}
-                    kind="record"
-                    margin={
-                      large
-                        ? undefined
-                        : screenMargin +
-                          (peopleStyle.native.avatar.detail + spacing.lg) / 2
-                    }
-                  />
+                  <LargeTitle text={shown.name} kind="record" />
                   {role ? (
                     <HumText
                       type="body-large"

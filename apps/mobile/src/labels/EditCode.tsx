@@ -12,6 +12,7 @@ import { useBack } from "../shell/back-handler.ts";
 import { FullScreenTask, Screen } from "../shell/frame";
 import { screenMargin } from "../shell/layout.ts";
 import { HumText, useShell } from "../shell/ui";
+import { leaveForm } from "../sites/leave-form.ts";
 import { BarButton, ScreenBar } from "../sites/ui";
 import { labelCopy as words } from "./copy.ts";
 
@@ -27,20 +28,22 @@ export function EditCode({
   const { colors, type } = useShell();
   const [draft, setDraft] = useState(record.code ?? "");
   const [error, setError] = useState<string | null>(null);
-  useBack(onClose);
+  const close = () =>
+    leaveForm(draft !== (record.code ?? ""), record.name, onClose);
+  useBack(close);
   const save = () => {
     const code = normaliseCode(draft);
     const problem = codeProblem(record.kind, code);
     setError(problem ? CODE_MESSAGES[problem] : onSave(code));
   };
   return (
-    <FullScreenTask onRequestClose={onClose}>
+    <FullScreenTask onRequestClose={close}>
       <Screen style={[styles.screen, { backgroundColor: colors.canvas }]}>
         <ScreenBar
           kind="sheet"
           title={words.editCode}
           leading={
-            <BarButton label={words.back} icon="close" onPress={onClose} />
+            <BarButton label={words.back} icon="close" onPress={close} />
           }
         />
         <View style={styles.form}>

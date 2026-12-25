@@ -5,6 +5,7 @@ import { StyleSheet, View } from "react-native";
 import { FormSheet } from "../asset-types/ui";
 import { Field, FieldGroup, Footnote, Note, SegmentedField } from "../auth/ui";
 import { HumText, useShell } from "../shell/ui";
+import { leaveForm } from "../sites/leave-form.ts";
 import { pmCopy } from "./copy.ts";
 import { readingOf } from "./meter-page.ts";
 import { skipWords } from "./model.ts";
@@ -36,6 +37,9 @@ export function SkipSheet({
   );
   const [problem, setProblem] = useState<"blank" | "too_long" | null>(null);
   const words = skipWords(target, readingOf(unit));
+  const [whyAtOpen] = useState(why);
+  const close = () =>
+    leaveForm(reason !== "" || why !== whyAtOpen, null, onClose);
   const confirm = () => {
     const result = data.skip(
       pmId,
@@ -56,7 +60,7 @@ export function SkipSheet({
         busy: false,
         onPress: confirm,
       }}
-      onClose={onClose}
+      onClose={close}
     >
       <View style={styles.sheetBody}>
         <HumText type="body-large" color={colors.textPrimary}>

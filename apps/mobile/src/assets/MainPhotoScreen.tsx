@@ -15,6 +15,7 @@ import { useDocumentsApi } from "../documents/DocumentsEntry";
 import { DocumentProblem, documentStyles } from "../documents/ui";
 import { ActionButton } from "../shell/action-button";
 import { HumText, useShell } from "../shell/ui";
+import { leaveForm } from "../sites/leave-form.ts";
 import { BarButton, ScreenBar } from "../sites/ui";
 import { assetCopy as words } from "./copy.ts";
 import { usePictureAccess } from "./picture";
@@ -52,6 +53,7 @@ export function MainPhotoScreen({
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
   const [upload, setUpload] = useState(false);
+  const [changed, setChanged] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -109,7 +111,7 @@ export function MainPhotoScreen({
 
   const close = () => {
     if (busy) return;
-    if (upload) setUpload(false);
+    if (upload) leaveForm(changed, null, () => setUpload(false));
     else onClose();
   };
   const date = new Intl.DateTimeFormat(undefined, {
@@ -172,6 +174,7 @@ export function MainPhotoScreen({
               maxBytes={maxBytes}
               online={online}
               imageOnly
+              onChanged={setChanged}
               onBusy={setUploading}
               onSaved={(_id, version) =>
                 void save({ kind: "document_version", id: version })

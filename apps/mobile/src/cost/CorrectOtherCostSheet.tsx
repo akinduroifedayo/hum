@@ -8,6 +8,7 @@ import { KeyboardRoom } from "../shell/keyboard-room";
 import { screenMargin } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell } from "../shell/ui";
+import { leaveForm } from "../sites/leave-form.ts";
 import { NoConnectionBanner, SheetHeader } from "../sites/ui";
 import { StepInput } from "../work-orders/step-blocks";
 import { Choice } from "../work-orders/WorkOrdersScreen";
@@ -88,10 +89,13 @@ export function CorrectOtherCostSheet({
     onDraft({ ...draft, ...patch });
   };
 
-  const cancel = () => {
-    live.current = false;
-    onClose();
-  };
+  const [draftAtOpen] = useState(draft);
+  const changed = JSON.stringify(draft) !== JSON.stringify(draftAtOpen);
+  const cancel = () =>
+    leaveForm(!busy && changed, null, () => {
+      live.current = false;
+      onClose();
+    });
   const submit = async () => {
     if (!live.current || submitting.current || newer) return;
     if (!online) {

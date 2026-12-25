@@ -137,6 +137,7 @@ const handling = (name: string, props: object = {}): Scene => [
     flag: flag({ photo_id: "p1" }),
     types,
     onDone: none,
+    onChanged: none,
     ...props,
   },
 ];

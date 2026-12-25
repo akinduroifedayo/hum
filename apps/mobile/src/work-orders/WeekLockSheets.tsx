@@ -4,6 +4,7 @@ import { StyleSheet, View } from "react-native";
 import { Field } from "../auth/ui";
 import { Icon } from "../shell/icons";
 import { HumText, useShell } from "../shell/ui";
+import { leaveForm } from "../sites/leave-form.ts";
 import { DialogFailure, WeekDialog } from "./WeekParts";
 import { type LockPreview, unlockReason, weekCopy } from "./week-lock.ts";
 
@@ -107,7 +108,7 @@ export function UnlockWeekSheet({
       }}
       secondary={weekCopy.keepLocked}
       busy={busy}
-      onClose={onClose}
+      onClose={() => leaveForm(!busy && text !== "", null, onClose)}
     >
       <HumText type="body" text={type.fact} color={colors.textPrimary}>
         {body}
