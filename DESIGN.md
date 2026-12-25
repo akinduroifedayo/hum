@@ -956,9 +956,9 @@ The one filled button sits in the bottom bar at `56` and rises with the keyboard
 
 Home opens on the work this person can act on, then the figures behind it. Who sees which section, in what order and with which actions stays as it is today, including several duties at once, and nobody sees another site or a new ranking here. Each section still shows once. These rules set how it looks. Panels, rows, charts and fields follow the sections above. Times, counts and their words come from the page as it is now.
 
-**Page head.** `Home`, with the site and day under it, on the ground. Layouts, `Full screen`, `Add widget` and `Customize` sit on the right, outlined or quiet. Site warnings follow in one panel, a row each: icon and sentence. No tinted box.
+**Page head.** `Home`, with the site and day under it, on the ground. Layouts, `Full screen`, `Add widget` and `Customize` sit on the right, outlined or quiet. Site warnings follow in one panel, a row each: icon and sentence. No tinted box. From M6 the first Admin’s *Your first week (#1461)* is the panel after them.
 
-**The one filled button** is the first of these that the page has: `Stop timer` or `Start timer` in the details beside `My shift`; the first `Review` in `Needs your review`; `Report a problem`, on the Home of someone whose only duty is sending requests. Every other button is outlined. A Home with none of them, such as a Viewer’s, has no filled button. Rows that open as a whole keep their chevron. While Home is being customized, only `Save` is filled.
+**The one filled button** is the first of these that the page has: `Stop timer` or `Start timer` in the details beside `My shift`; the first `Review` in `Needs your review`; `Report a problem`, on the Home of someone whose only duty is sending requests. Every other button is outlined. From M6, the next step’s button in *Your first week (#1461)* comes last in this list. A Home with none of them, such as a Viewer’s, has no filled button. Rows that open as a whole keep their chevron. While Home is being customized, only `Save` is filled.
 
 **Your own running work order** is the one dark card: `--rail-bg`, white text, a `1px` line in dark, no shadow. It appears only while your timer runs. No drawing and no progress blocks. Nothing on Home has a shadow.
 
@@ -1039,6 +1039,7 @@ Home opens on the work this person can act on, then the figures behind it. Who s
 - **Storekeeper.** Five groups in today’s order: out of stock, low, short for a work order, kits to pick, then deliveries due. Each row has its figures in words.
 - **Requester.** `Last 3 days` and `Earlier`, each a card of rows: the request’s words, the status with its icon, and the day. An unread one is marked as on the web. `Work order status`, or the reason it was rejected, is its own line. Nothing names the technician. The board’s `Something wrong?` card is left out, because the app already has its one `Request` action.
 - **PM compliance and Backlog**, for a Manager or Supervisor, are a card each and follow *Charts › Phones*, with the same four ages. Where the periods aren’t there to read, PM compliance is its figures in words.
+- **Your first week**, from M6 and for the first Admin only, is a card after the leading work order and before every other section (*Your first week (#1461)*).
 - **What a person adds** stays in one column. Arranging uses today’s buttons, `44` on iPhone and `48` on Android, and `Save` is in the bottom bar.
 - **Largest text.** Buttons stack, figures go one to a line, the time moves above the title, and nothing is cut.
 - **Everything else** stays: offline work and its note, pull to refresh, `Try again` on one section, the saved copy with its time, Back to the same row, and the rail on Android tablets.
@@ -1604,6 +1605,108 @@ Then `Restore Northfield Foods`, filled and blue, not red: the server is new, so
 
 **Left out:** a schedule for exports, choosing sites or kinds, a password on the file, a link that opens without signing in, restoring into a Hum in use, stopping a restore, and any message to people that Hum is back.
 
+### Your first week (#1461)
+
+A short list of six setup steps the first Admin sees after first run. Rules: AI rule 15. Terms: GLOSSARY *First week list*. It is M6 work. Until it is built the app stays as it is. No new tokens. Boards: Paper Cloud file `Hum · M6 Move-in and integrations`, page `#1461 Your first week`, boards 1 to 4. Where a board and this text differ, the text wins. All names and numbers are invented.
+
+**Who sees it.** The first Admin of the organisation, for the organisation’s first site. Nobody else sees the list, its count or its row in a menu, other Admins included. At another site their Home has no list, and the row in the menu goes to the first site. If they stop being an Admin there, the list goes and passes to nobody. It never sends a notification or an email, and it adds nothing to a badge.
+
+**Where it is, on the web.** The first panel on *Home*, under the page head and any site warnings. It isn’t a widget: it has no place in `Customize` and can’t be moved. When it goes, Home closes up and is as it was.
+
+**The panel.** The head holds `Your first week` in `14/20` 600, the count after it in quiet text (`3 of 6 done`), then `Ask Hum` as an outlined button and `⋯`. Under it are the six steps in one fixed order:
+
+| Step | Done when | Its button |
+|---|---|---|
+| `Bring in your data` | An import has finished, or the first asset was added by hand | `Import`, with `Add an asset` beside it |
+| `Print QR labels` | The first label file with an asset in it was made. One with only parts or locations doesn’t count | `Print labels` |
+| `Invite your people` | One other person was invited | `Invite people` |
+| `Review and switch on your PMs` | One PM was switched on | `Review 12 PMs`, or `Add a PM` when there are none |
+| `Close a work order from a phone` | One work order was closed in the phone app. Closing on the web doesn’t count | `Open the 3`, or `Open work orders` when none is ready |
+| `Look at your first report` | The Admin opened a report in Reports | `Open Reports` |
+
+- **Done is a fact, not a tick.** The mark isn’t a control and can’t be pressed. A step is done at its first real one and stays done, even if that asset, person or PM is later removed. Its count goes on. Steps can be done in any order, and by anyone at the site, except the report, which is the Admin’s own.
+- **A row** is `56` high or taller: the mark, the title in `14/20` 500, one line of fact in `12.5/18` quiet text, then `Skip` as a quiet text button and a chevron. The row opens the screen where the step is done. Coming back returns to the same row.
+- **The mark** is `20`: a filled green tick when done, a hollow ring when not, the same ring in blue for the next step, and a quiet dash when skipped. The words carry the meaning too.
+- **The next step** is the first one that is neither done nor skipped. It is open in place, on `--signal-focus-bg`: its fact, the AI suggestion when there is one, then its button. The other rows show no button.
+- **The fact** always says what is really there:
+
+| Step | Nothing yet | Part way | Done |
+|---|---|---|---|
+| Data | `Nothing here yet. Import from the system you use now, or add your first assets by hand.` | `An import is running: 640 of 1,728` | `412 assets, 1,304 parts and 12 PMs came in on Mon 21 Dec` |
+| Labels | `Anyone can scan one to report a problem` | Not used | `60 of 412 assets have a label` |
+| People | `Only you so far`, or `38 came in with the import, none invited yet` | Not used | `14 invited, 9 have joined` |
+| PMs | `No PMs yet` | `12 came in switched off, so none has raised work yet` | `12 of 12 are on` |
+| Closing | `No work orders yet` | `3 are complete, ready to close` | `WO-1041, by Sam Kim on Wed 30 Dec` |
+| Report | `There’s something to read once work is closed` | `9 work orders closed this week, so there is something to read` | `Work closed by week, today` |
+
+**The one filled button.** The next step’s button is filled only when Home has none of the filled buttons that come before it (*Home*). Otherwise it is outlined. On the web `Add an asset` is always outlined.
+
+**Skipping.** `Skip` acts at once, with no question. The row says `Skipped.` before its fact, and its button becomes `Put it back`. The next step moves on. The head says `2 of 6 done, 1 skipped`. A skipped step still opens, and turns done by itself when the real thing happens.
+
+**The AI suggestion.** With AI on, one short text sits inside the next step, under its fact: the AI chip, the suggestion, then `From` with the records it used as links, and when it was written.
+
+- It reads what is in the data and proposes what to do first: `All 12 imported PMs are still switched off, and three are on critical assets: boiler BP-1, compressor K-2 and chiller CH-1. Start with those three.`, then `From PM-0107 PM-0112 PM-0118 and 9 more. Today, 07:58`.
+- It has no button of its own and changes nothing. The person acts with the step’s button. Nothing switches on, sends or prints from it. It proposes an order to work in, not a change to a record, so there is nothing to confirm or reject (*Design lead’s calls*). The audit trail records what the person then does, as their own change.
+- It is about the next step in the fixed order. It never reorders the list, and only shows when the data gives a reason. With nothing worth saying there is no text and no gap.
+- It is written when the list opens and again when the step or its records change, never while someone reads. While Hum writes, two still skeleton bars hold its place. If nothing has come after three seconds they go.
+- `AI settings` lists it as one more feature, `First week suggestions`, with the data it sends: the site’s counts, and the codes, names and criticality of assets and PMs, whether each PM is on, and whether it came in with an import. An Admin can switch it off there like the others (AI rule 8).
+
+**Ask Hum from the list.** `Ask Hum` in the head opens the same panel as everywhere, about `Dallas Plant 02 · Your first week`. Its suggested questions fit the next step, such as `Which PMs should I switch on first?` and `Which critical assets have no PM?`. An answer never changes a step.
+
+**Going away and coming back.**
+
+- **All six done.** The panel shows once more, with six ticks and `That’s the first week done. This list won’t be here next time. It stays in your account menu.` The next time Home opens it is gone. Seen on the web or on a phone, it counts as seen on both.
+- **Only skipped ones left.** `Everything you didn’t skip is done.` with `Hide this list`, outlined. It stays until hidden.
+- **Hiding.** `⋯` has one row, `Hide this list`. The panel goes at once, and a toast says `Your first week is hidden` with `Undo`. Focus moves to the next panel’s heading.
+- **Back again.** The account menu has a row, `Your first week`, with the count. It opens Home with the list back as the first panel. A hidden list is then no longer hidden, on the web or on phones, until it is hidden again. A finished list stays only until the Admin leaves Home. There is no page of its own on the web.
+
+| State | What shows |
+|---|---|
+| First load | Six skeleton rows at their final height under the real title. No count until all six are known |
+| One count fails | That row says `The count didn’t load` with the warning icon and `Try again`. The other rows work, and the head keeps the last count it had |
+| The whole list fails | `Your first week didn’t load` with `Try again`, in this panel only |
+| AI off at the site | The same list and facts. No suggestion, no `Ask Hum`, no gap, and nothing mentions AI |
+| `First week suggestions` off, `Ask Hum` on | No suggestion. `Ask Hum` stays |
+| The AI provider doesn’t answer | No suggestion. The list doesn’t mention it. `Ask Hum` stays and says so itself |
+| No connection, web | What was read stays, with `as of 13:20` after the count. The step’s button, `Skip`, `Put it back`, `Hide this list` and `Ask Hum` can’t be used. No suggestion |
+| A step’s screen can’t be used, because the workspace is read only | The step’s button is off with the reason the rest of the app gives |
+| After a restore | As it stood in the export: part done, hidden or finished. It never shows as new |
+| Upgraded from before M6 | It isn’t shown to a company that finished first run before this was built |
+| Long names and other languages | Titles, facts and the suggestion wrap. Nothing is cut |
+
+**Widths.** From 768 up, a row is one line of title and one of fact, with `Skip` on the right. Below 768 and at 200% text, `Skip` goes under the fact, buttons take the full width one above the other, and controls are at least `44` high.
+
+**Phones.** The same list, count and marks, kept on the server, so a step skipped on one is skipped on the other.
+
+- **On `Today`** one grouped card comes before the site’s figures. A running work order still leads. The card has `Your first week` with `3 of 6 done`, the next step with its fact, the suggestion, and the step’s button at `48`. `See all six steps` is the last row. The button is filled when the leading card has no filled button.
+- **All six** open on a page of their own, with back, `Your first week` and the site’s name. Under the header are the count and `Ask Hum`, outlined, `44` high on iPhone and `48` on Android. Then one card with six rows, each opening its screen. Only the next step shows `Skip`, because a button on every row makes the list hard to read. A skipped row shows `Put it back`. `⋯` has `Hide this list`.
+- **A step a phone can’t do.** Importing is the only one. On the phone the first step’s button is `Add an asset`, filled on the page of all six and, on `Today`, by the rule above. The row under it says `Import from another system`, `Done on a computer`. It opens a sheet, `Import is done on a computer`: `Open this address in a browser and sign in as you do here. This step turns done here too when the import finishes.`, then the address in JetBrains Mono, which can be selected, and `Share the address`, filled, which opens the phone’s own share sheet. While an import runs, the step’s fact shows how far it is.
+- **No signal.** The list opens from what the phone last read: `3 of 6 done, as of 07:50`, with a notice, `No signal since 07:50`, `These are the counts this phone last had. A step you skip is kept here and sent when you reconnect.` Skipping, putting back and hiding work and wait to be sent. A step still opens, and its screen says what it can do without signal. What was done on this phone but not yet sent counts as done only once Hum has it. The suggestion shows only if this phone holds it, with `Written and fetched today, 07:42`. `Ask Hum` opens and says it needs a connection.
+- **Ask Hum** opens the usual sheet over the list, about `Dallas Plant 02 · Your first week`, with `What do you need to know?` and up to four questions. Closing it returns to the list, with focus on `Ask Hum`.
+- **All six done** says `That’s the first week done. This list won’t be on Today next time. It stays in More.`
+- **Back again.** `Your first week`, with its count, is a row in `More` and in the site and account sheet, straight above `Settings`. It opens the page. Opening the page doesn’t bring back a hidden list. `⋯` there has `Show on Today`, which does, on the web too.
+- **Largest text.** Buttons stack, the count goes under the title, and the mark lines up with the first line.
+
+**Keyboard and screen readers.** The panel is a region named `Your first week` and the steps are an ordered list. A step reads as `Step 4 of 6, Review and switch on your PMs, not done, next`, then its fact. `Skip` reads as `Skip Print QR labels`. In a row the link comes first, then `Skip`. After `Skip` focus stays on `Put it back`, and `Print QR labels skipped. 2 of 6 done, 1 skipped.` is announced once. A step that turns done while the page is open is announced once and doesn’t move focus. The suggestion reads `AI suggestion` first.
+
+**Motion.** A tick appears at once. The next step opens in `160ms` as other rows in Hum do, and at once with reduced motion. No confetti, no progress ring that fills.
+
+**References.** The panel on Home with a tick, a title and one button comes from [Expensify](https://mobbin.com/screens/0394b364-c134-4f3f-bb52-9095c2ce759b). A row that opens its screen, and a plain count, come from [HoneyBook](https://mobbin.com/screens/92570251-40d6-464c-9433-ad24a60f68fe). Keeping a way back after hiding comes from [Slack](https://mobbin.com/screens/532ae7f6-e30e-4b03-9b01-381ba8524c44) and [Front](https://mobbin.com/screens/30357952-2dfc-4f82-9743-002cb5a22936). On phones, a card on the day’s page comes from [Google Health](https://mobbin.com/screens/fe7208b2-ff98-4e64-be36-31f8c23435a3), and a line of fact under each step from [Wealthfront](https://mobbin.com/screens/f6ed11c9-7adf-4e8e-a071-c4c7eaf0a515).
+
+**Left out:** a tour, pop-ups that point at things, a percentage or a progress bar, a box to tick by hand, a time estimate per step, badges and rewards, a list for each site or each role, and a page of its own on the web.
+
+**Design lead’s calls.** The spec doesn’t settle these. Each can change without touching the rest.
+
+- A step counts from its first real one, and stays done.
+- Labels count from the record Hum already keeps when a label file is made, on the web or a phone. Hum can’t know that a printer ran.
+- The order of the steps never changes. AI suggests what to do in the next step, not which step is next.
+- A suggestion isn’t confirmed or rejected. AI rule 15 calls it a proposal, but it changes no record, so AI rule 6 has nothing to record beyond the change the person makes.
+- `First week suggestions` has a switch of its own, because AI rule 8 lets an Admin switch AI off per feature. It isn’t part of `Ask Hum`, which stays when it is off.
+- Finished and hidden lists stay reachable for good.
+- The list doesn’t pass to another Admin.
+
+**For the product lead.** A company that finished first run before this is built never sees the list. The spec says “after first run” and is silent on them, so this is the narrow reading.
+
 ### Done when
 
 - Every action the page had before it was converted is still there, under the same permissions.
@@ -2007,7 +2110,7 @@ Resulting bars for the built-in roles (derived, not a second rule; when these ta
 - **Add (`+` iOS / FAB Android):** the add sheet lists every add action the person's permissions allow, in this order: `Work order` (Planner; technicians for on-the-spot work, WO rule 4), `Request`, `Flag equipment`, `Asset` (who may add assets), `Receive delivery` (when receiving ships). No add action, no `+` and no FAB (Viewer, Guest). The sheet's title is `Add` (Section title type), and it shows only when there are two or more add actions. When `Request` is the only one, the button opens the request form directly, with no one-item sheet: on iOS it is the same detached `56×56pt` round `+` every other role has, at every width, with the accessible name and Large Content Viewer title `Request`; on Android it is the extended FAB `Request`. **The iOS `+ Request` pill is withdrawn** (#857; design lead's fit call): beside the Requester's 4-item bar a labelled pill of about `124pt` (its size was never written; the Android extended FAB's measures) leaves each equal tab cell about `50pt` at `375pt` and `54pt` at `393pt`, less than `Requests` needs. Label-sized cells (*Bar size*) would save that bar, but not the 5-item bar of a person who is a Viewer and a Requester, whose only add action is also `Request`: its cells need `232pt` and the pill leaves `199pt` at `375pt` and `217pt` at `393pt`. The pill's label would also grow with text size while tab labels stay at `1×`. With the round `+` the Requester's tabs have `66pt` or more each from `375pt` up, at every text size, and the 5-item bar has `267pt`. The shape follows the icon-only iOS flag button, which also opens its form directly while Android shows the label (*Equipment Flags (#97)*). No add control floats above the bar.
 - **What each tab opens:** `Home` replaces `Today`, becomes the default tab, and keeps what `Today` shows that person now (the technician's job-first list, #161), restyled with the wash and the lift (Now plate, #820); nothing else is added (below). `Work` = work orders. `Scan` = the scanner (*QR Labels & Scanning (#55)*); people without a `Scan` tab keep the header Scan button, except Guest, who gets no Scan anywhere (as shipped, #176, `PhoneShell`). `Stock` = the Parts module (the web sidebar keeps `Parts`). `Requests` = `My requests` for a Requester and the triage list for those who triage. `Inbox` = *Notifications (#409)* with `Waiting for you` and Conflict Inbox, unchanged. Purchase orders and receiving are a `More` row (`Purchases`) for those permitted, not a tab.
 - **Inbox in `More`** (whenever `Inbox` is permitted but not on the bar; never for Guest, who has no guest feed, or a Requester): `Inbox` is the first row of `More`, and `More` carries the Inbox badge (crimson while anything needs review, otherwise neutral; *Notifications (#409) › Badges*). Its accessible name says which: crimson `More, Inbox, N need review`; neutral (unread only) `More, Inbox, N new`.
-- **`More`** is a tab page: the overflowed tabs and other permitted destinations (for example `PMs`, `Purchases`), then the site and account rows of *Phone site & account sheet (#48)* (`Site`, `Manage` by permission, `Settings`, `Sign out`). The site chip at the top left still opens the #48 sheet.
+- **`More`** is a tab page: the overflowed tabs and other permitted destinations (for example `PMs`, `Purchases`), then the site and account rows of *Phone site & account sheet (#48)* (`Site`, `Manage` by permission, `Settings`, `Sign out`). From M6 the first Admin also has `Your first week` with its count, straight above `Settings`, here and in the #48 sheet (*Your first week (#1461)*). The site chip at the top left still opens the #48 sheet.
 - **Home is a restyle only in group 3** (Ife, 2026-12-10). Keep the existing content, wash and lift until the corresponding *Phone Today by role (#861)* view ships after group 3.
 - **Open, Ife's call: `Scan` as a tab.** Raised in the design lead's vet of the tab rule: whether `Scan` earns a bar slot, or stays a header button and add-sheet action, is not settled. Until he answers, the launch bars keep `Scan` as the approved rule gives it; if he says no, `Scan` leaves the fixed order and the next permitted tab moves up (for staff, `Assets` back on the bar).
 - **Unbuilt modules are absent** (see *Permitted and built* above): `Stock`, `Reports`, the triage list and `Purchases` appear on no bar, `More` row or add sheet until they ship. `Receive delivery` is absent from the add sheet until receiving ships.
@@ -2924,7 +3027,7 @@ One shell and one row anatomy for every web action menu and action pop-up: the `
 
 - `--bg-elevated`, `1px solid var(--border-hairline)`, `--shadow-float`, in both themes (*Component sources* › Surfaces and copy). Light menus move from the shipped `--bg-sheet` white to `--bg-elevated` on purpose.
 - Radius `10px` (`--radius-lg`), padding `4px`, so the `6px` rows nest by the *Shapes* rule. The filter chip menu and the meter pop-up move from `8px` to this radius.
-- Width: `220px` minimum, growing with the labels to `320px`. Named widths stay: `Change status` `360px`, the filter chip menu `248px`, the account menu `272px`.
+- Width: `220px` minimum, growing with the labels to `320px`. Named widths stay: `Change status` `360px`, the filter chip menu `248px`, the account menu `272px`. From M6 the first Admin’s account menu also has `Your first week` with its count, straight above `Settings` (*Your first week (#1461)*).
 - Place it `4px` from its trigger: under a `⋯`, aligned to the trigger’s trailing edge; under a labelled button or chip, aligned to its leading edge. With no room below it flips above; near a side edge it shifts to stay `8px` inside the window. A menu opened by right-click opens at the pointer; opened by the ContextMenu key or `Shift+F10` it opens at the focused row.
 - Height: never taller than the room between the trigger and the window edge, less `8px`; the rows scroll inside the shell. The filter chip menu keeps its `320px` cap.
 
@@ -5622,7 +5725,7 @@ Revised for product review. Uses Quiet Flow, [Conflict Inbox (#57)](https://gith
 | Request links | “Require sign-in” applies at the current site. Turning it off at a site with Requesters confirms first, with the count (*Request by QR & Requester Status (#146) › Turning off “Require sign-in”*). Show editable limits per code and per device per hour and photos per request, with initial values of 10, 5 and 5. The QR codes row shows the site’s real count and a way in (`124 active · 3 paused ›`) on web and phone; it never names a single code. Pause a single code by name from that list and show the consequence before confirming. |
 | File size | “Maximum file size” shows the unit and the site scope. The proposed initial value is 100 MB. |
 
-**AI settings.** Display the effective mode and provider above the feature rows. Each feature names the kinds of data it currently sends to that provider. The Paper board labels the managed provider as an example. No cloud provider has been selected. The live list must describe the actual integration configuration. Copy “Customer data is never used for model training.” Expose Off for the whole site and per feature. Integration setup for Own key, Own agent and Local model belongs on web. Local model is selectable on self-host only, regardless of theme. Phone keeps provider, data, current mode, feature settings and recording retention. A site set to Off sends no new data through these features and manual work remains available. The overview lists seven feature switches (#164, AI rule 1): `Structured close-out`, `Ask Hum` (questions with linked sources), `Triage suggestions`, `PM drafts` (manual-cited), `PM interval proposals`, `Week drafts` and `Purchase suggestions`. M6 adds two: `Approver’s brief` (*Work order approvals (#1460)*) and `Similar past fixes`, whose switch turns off only the summary and never the list (*Similar past fixes (#1461)*). Boards 13–15 show the first four without `PM interval proposals`; the others use the same row. The two PM features also say how often their drafts are confirmed unchanged, and a Manager reads this list without switches (*AI PM drafts and suggestions (#525, #526) › How often drafts are kept*). The `Recording retention` row ships with #165, not #164. Until the first Work settings ticket, AI settings sits in the existing Manage tray; the #151 Site settings tray (WORK, AI AND DATA) arrives with it. “Proposal” and “Confirm” are the canonical controls for applying drafted changes. The recording choices are retention for a set time, keep recordings, or delete once the draft is confirmed. The default shown is 90 days. The transcript stays on the record. Outside agents’ keys, read-only and direct-write grants live on each agent’s detail, opened from People filtered to `Agents` (Manage › `Agents` opens that view; *Outside agents: proposals and agent settings (#229, #554)*); company-wide policy locks stay for their own milestone.
+**AI settings.** Display the effective mode and provider above the feature rows. Each feature names the kinds of data it currently sends to that provider. The Paper board labels the managed provider as an example. No cloud provider has been selected. The live list must describe the actual integration configuration. Copy “Customer data is never used for model training.” Expose Off for the whole site and per feature. Integration setup for Own key, Own agent and Local model belongs on web. Local model is selectable on self-host only, regardless of theme. Phone keeps provider, data, current mode, feature settings and recording retention. A site set to Off sends no new data through these features and manual work remains available. The overview lists seven feature switches (#164, AI rule 1): `Structured close-out`, `Ask Hum` (questions with linked sources), `Triage suggestions`, `PM drafts` (manual-cited), `PM interval proposals`, `Week drafts` and `Purchase suggestions`. M6 adds three: `Approver’s brief` (*Work order approvals (#1460)*), `Similar past fixes`, whose switch turns off only the summary and never the list (*Similar past fixes (#1461)*), and `First week suggestions` (*Your first week (#1461)*). Boards 13–15 show the first four without `PM interval proposals`; the others use the same row. The two PM features also say how often their drafts are confirmed unchanged, and a Manager reads this list without switches (*AI PM drafts and suggestions (#525, #526) › How often drafts are kept*). The `Recording retention` row ships with #165, not #164. Until the first Work settings ticket, AI settings sits in the existing Manage tray; the #151 Site settings tray (WORK, AI AND DATA) arrives with it. “Proposal” and “Confirm” are the canonical controls for applying drafted changes. The recording choices are retention for a set time, keep recordings, or delete once the draft is confirmed. The default shown is 90 days. The transcript stays on the record. Outside agents’ keys, read-only and direct-write grants live on each agent’s detail, opened from People filtered to `Agents` (Manage › `Agents` opens that view; *Outside agents: proposals and agent settings (#229, #554)*); company-wide policy locks stay for their own milestone.
 
 **Provider setup fields (#164; design lead's call, extends boards 16, 17 and 27; no separate field board).** The `AI provider setup` page keeps its layout: one row per mode, `Save provider mode` + `Cancel` under the `Data follows the provider` note. The mode list is a single choice, and the trailing lane says which row is chosen (`Selected`).
 - **Inline, not a dialog.** `Set up` chooses that mode and opens its fields directly under the row, in the same column: a `--bg-tray` panel with a hairline top, `16px` padding, fields `max-width 480px`. No coloured edge, no card border. Only one mode is open at a time; choosing another closes the first and keeps its typed values until `Cancel` or leaving the page. `On` and `Off` have no fields. Focus moves to the first field; `Escape` or `Cancel` closes the panel, restores the saved mode and returns focus to the row's `Set up`.
