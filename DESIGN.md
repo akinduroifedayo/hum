@@ -200,7 +200,7 @@ components:
 
 Start with *Hum's look*, below. It is the one current look, and it wins over every older section. [`BRAND.md`](BRAND.md) sets the mark, tag and lockup. The generated token blocks, the contrast matrix and the installed components hold the exact values.
 
-**Drawn version.** [Hum · Design system](https://app.paper.design/file/01MAJ71CMXRBNHP2DEWVV9XJJ3) in Paper draws this look: values, icons, layers, every shared part in its states in light and dark, the web and phone layouts, and a short "use this, not that" beside each part. Copy parts from there for a new board. It adds no new look. Where it differs from this file, this file wins and the drawing gets fixed. When a value, part or pattern changes here, the design lead updates the drawing in the same piece of work. Hum uses no shaders (Ife, 2026-12-23: "we can leave shaders out"); the drawing's *Shaders* page is only a record of what was tried.
+**Drawn version.** The current drawings are in one Paper folder, [Hum · Current designs (start here)](https://app.paper.design/files/01MAND0ARJQJB78SG0C0SD15RJ). It has three files: [1, the design system and the M6 pages](https://app.paper.design/file/01MAN1N69PT4M7ZHT5RQJYBWV1), [2, the approved web, iPhone and Android screens](https://app.paper.design/file/01MAFTF9FNV9NMFKJJDFFFP6FH) and [3, Import](https://app.paper.design/file/01MAMJBEMBSEQX7R62CSZ9Z8Y6). Any other Paper file linked below is an earlier board, kept for reference only. The design system pages in file 1 draw this look: values, icons, layers, every shared part in its states in light and dark, the web and phone layouts, and a short "use this, not that" beside each part. Copy parts from there for a new board. It adds no new look. Where it differs from this file, this file wins and the drawing gets fixed. When a value, part or pattern changes here, the design lead updates the drawing in the same piece of work. Hum uses no shaders (Ife, 2026-12-23: "we can leave shaders out"); the drawing's *Shaders* page is only a record of what was tried.
 
 ## Hum's look (2026-12-22)
 
@@ -336,7 +336,7 @@ Widths are CSS pixels after zoom, so 200% zoom moves a laptop to a smaller layou
 
 The iPhone and Android apps follow this section on the work list, the work order record and the screens opened from it: checklist, readiness checks, parts, hold, add time and cost, change status, the start warning, assign and schedule, new and edit work order, route checkpoints, activity, close-out and sections. Those without a board take Hum's colours, type, buttons and cards and keep today's arrangement. An asset, PM, part, purchase or request record follows *Asset, PM, part, purchase and request records*. Reports on phones follow *Charts* and *Reports pages*, below. Lists, settings, the Inbox and requests follow the phone paragraphs in *Pages and panels*, *Registers and lists* and *Inbox and requests to decide*. Forms outside work orders follow those in *Forms and fields* and *Dates and times*. Home follows *Home*, and the week follows *Planner's week*. Everything else follows *Ask Hum*, *Signed-out, report and contractor pages* and *Command menu, labels, scanning, documents and the audit trail*.
 
-**Which source wins.** The [approved phone boards](https://app.paper.design/file/01MAFTF9FNV9NMFKJJDFFFP6FH) set the arrangement and sizes. *Web sizes* does not apply, and phones do not get denser. Where the boards differ from each other or from this section, this section wins. Colours come from *Colours* above, not from the boards. *Sharp, quiet surfaces* applies, apart from its web radii. The older phone sections still set what each screen does: which action shows in each state, permissions, gestures, sheets, large text and sync. A board that leaves out an action does not remove it.
+**Which source wins.** The [approved phone boards](https://app.paper.design/file/01MAFTF9FNV9NMFKJJDFFFP6FH/Pa8) set the arrangement and sizes. *Web sizes* does not apply, and phones do not get denser. Where the boards differ from each other or from this section, this section wins. Colours come from *Colours* above, not from the boards. *Sharp, quiet surfaces* applies, apart from its web radii. The older phone sections still set what each screen does: which action shows in each state, permissions, gestures, sheets, large text and sync. A board that leaves out an action does not remove it.
 
 Sizes are `pt` on iPhone and `dp` on Android, at the standard text size.
 
@@ -640,7 +640,7 @@ What may be decided, by whom, with which words and keys is in *Conflict Inbox (#
 
 What a site sees when some work needs a yes before it starts: the rules an Admin sets, the estimated cost they read, the approval on the work order, and the screen where a person decides. Rules: *Approval rules* 1 to 14, AI rule 13, and Labour and other cost rule 7. Terms: GLOSSARY *Approval rule*, *Approval*, *Approver*, *Backup approver*, *Started before approval*, *Estimated cost*, *Approver’s brief*.
 
-It is M6 work. Until it is built the app stays as it is. No new tokens. It uses the settings page, the work order page, the Inbox page and *Phones*. A purchase approval keeps its own screens and doesn’t change. Boards: Paper Cloud file `Hum · M6 Move-in and integrations`, page `#1460 Approvals and similar past fixes`, boards 1 to 7 and 9. Where a board and this text differ, the text wins. All names and numbers are invented.
+It is M6 work. Until it is built the app stays as it is. No new tokens. It uses the settings page, the work order page, the Inbox page and *Phones*. A purchase approval keeps its own screens and doesn’t change. Boards: Paper file [Hum · 1 Start here, design system and M6](https://app.paper.design/file/01MAN1N69PT4M7ZHT5RQJYBWV1), page `#1460 Approvals and similar past fixes`, boards 1 to 7 and 9. Where a board and this text differ, the text wins. All names and numbers are invented.
 
 **Four states.** Each is an icon and words, never a pill, and never red: an approval waits on a person, it is not a fault. A work order no rule matches shows nothing at all, not even a dash, and neither does an imported one until an edit crosses a rule.
 
@@ -1369,7 +1369,7 @@ These rules finish the screens without a section of their own. *Command menu*, *
 
 ### Import
 
-Import is one sheet from file to result (Ife, 2026-12-24, picked from the [#1424](https://github.com/akinduroifedayo/hum/issues/1424) prototype). The file's own grid stays open while Hum reads it, while the Admin decides, and after the import. There are no numbered steps, no separate preview page and no before and after switch. What an import does to records is set in the spec, under *Import, export and restore rules*. This section sets how it looks and behaves. It is web only, for Admins, and it lives in `Settings › Import`.
+Import is one sheet from file to result (Ife, 2026-12-24, picked from the [#1424](https://github.com/akinduroifedayo/hum/issues/1424) prototype). The file's own grid stays open while Hum reads it, while the Admin decides, and after the import. There are no numbered steps, no separate preview page and no before and after switch. What an import does to records is set in the spec, under *Import, export and restore rules*. This section sets how it looks and behaves. It is web only, for Admins, and it lives in `Settings › Import`. Boards: Paper file [Hum · 3 Import (One sheet)](https://app.paper.design/file/01MAMJBEMBSEQX7R62CSZ9Z8Y6). Where a board and this text differ, the text wins.
 
 | Part | Size |
 |---|---|
@@ -1560,7 +1560,7 @@ It opens to the right of its column, or to the left if there is no room, or else
 
 What an Admin sees when they take everything out of Hum in one file, and when they bring that file back on a new server. Rules: Import, export and restore rules 8 and 29 to 32, and the *Make and download a full export* line in *What each role may do*. Terms: GLOSSARY *Full export*, *Restore*. The word `Backup` is never used here: it belongs to the self-hoster's database backup.
 
-It is M6 work and web only. No new tokens. It uses the settings page, *Signed-out, report and contractor pages* and *Sign in & First Run (#49)*. Boards: Paper Cloud file `Hum · M6 Move-in and integrations`, page `#1458 Full export and restore`, boards 1 to 6. Where a board and this text differ, the text wins. All names and numbers are invented.
+It is M6 work and web only. No new tokens. It uses the settings page, *Signed-out, report and contractor pages* and *Sign in & First Run (#49)*. Boards: Paper file [Hum · 1 Start here, design system and M6](https://app.paper.design/file/01MAN1N69PT4M7ZHT5RQJYBWV1), page `#1458 Full export and restore`, boards 1 to 6. Where a board and this text differ, the text wins. All names and numbers are invented.
 
 **Where it is.** `Settings › Full export`, in the `Company` group after `Import`. It covers every site, so in this section Admin means a company-level Admin (`Admin · all sites`): a person sees only the sites they belong to (Foundation rule 7), and this file holds them all. A site’s own Admin doesn’t see it. On Hum Cloud only the owner does, and Admin here means the owner. A CSV of one page stays where it is, under *Background export*.
 
@@ -1679,7 +1679,7 @@ Then `Restore Northfield Foods`, filled and blue, not red: the server is new, so
 
 ### Your first week (#1461)
 
-A short list of six setup steps the first Admin sees after first run. Rules: AI rule 15. Terms: GLOSSARY *First week list*. It is M6 work. Until it is built the app stays as it is. No new tokens. Boards: Paper Cloud file `Hum · M6 Move-in and integrations`, page `#1461 Your first week`, boards 1 to 4. Where a board and this text differ, the text wins. All names and numbers are invented.
+A short list of six setup steps the first Admin sees after first run. Rules: AI rule 15. Terms: GLOSSARY *First week list*. It is M6 work. Until it is built the app stays as it is. No new tokens. Boards: Paper file [Hum · 1 Start here, design system and M6](https://app.paper.design/file/01MAN1N69PT4M7ZHT5RQJYBWV1), page `#1461 Your first week`, boards 1 to 4. Where a board and this text differ, the text wins. All names and numbers are invented.
 
 **Who sees it.** The first Admin of the organisation, for the organisation’s first site. Nobody else sees the list, its count or its row in a menu, other Admins included. At another site their Home has no list, and the row in the menu goes to the first site. If they stop being an Admin there, the list goes and passes to nobody. It never sends a notification or an email, and it adds nothing to a badge.
 
@@ -6708,7 +6708,7 @@ An outside agent is an AI program that connects through Hum’s API or MCP serve
 
 What changes in M6 for a program that connects with its own key. It can now be an **agent** (AI) or an **integration** (not AI), and there are four new things either one may do: move a work order's status, comment on a work order, raise a request and record a meter reading. Rules: API and MCP rules 1 and 2, AI rules 4 to 7, Comments rules 1 to 3, 6, 7 and 10, Approval rules 5, 6 and 12, PM rule 10, WO rules 6 and 22. Terms: GLOSSARY *Agent*, *Integration*, *Direct-write grant*, *Service account*, *Proposal*.
 
-This section adds to *Outside agents: proposals and agent settings (#229, #554)*. Everything there stands unless this section says otherwise, and until the M6 build the app follows that section alone. No new tokens and no new pattern. Boards: Paper Cloud file `Hum · M6 Move-in and integrations`, page `#1462 Agents and integrations`, boards 1 to 6. Where a board and this text differ, the text wins.
+This section adds to *Outside agents: proposals and agent settings (#229, #554)*. Everything there stands unless this section says otherwise, and until the M6 build the app follows that section alone. No new tokens and no new pattern. Boards: Paper file [Hum · 1 Start here, design system and M6](https://app.paper.design/file/01MAN1N69PT4M7ZHT5RQJYBWV1), page `#1462 Agents and integrations`, boards 1 to 6. Where a board and this text differ, the text wins.
 
 **Sample programs (invented).** `Shift Log` (integration, Planner at D02, four direct writes, key `…9K3f`), `Line Watch` (integration, Planner at D02, proposals only, `…2Hd6`), `Meter Bridge` (integration, Technician at D02, `…4T8c`), beside the agents `Plant Copilot`, `Lena’s assistant` and `Parts Sync`.
 
