@@ -376,6 +376,12 @@ export interface WorkOrdersPageProps {
   onAsk?: (orderId: string) => void;
 }
 
+/** A refusal, with the job it is about. */
+interface OrderProblem {
+  orderId: string;
+  text: string;
+}
+
 export function WorkOrdersPage({
   reservationClient,
   purchaseParts,
@@ -559,14 +565,14 @@ export function WorkOrdersPage({
   const [popover, setPopover] = useState(false);
   const [more, setMore] = useState(false);
   const [moving, setMoving] = useState(false);
-  const [moveProblem, setMoveProblem] = useState<string | null>(null);
+  const [moveProblem, setMoveProblem] = useState<OrderProblem | null>(null);
   const [nowIso, setNowIso] = useState(() => new Date().toISOString());
   const [holdReasons, setHoldReasons] = useState<readonly HoldReason[]>(
     defaultHoldReasons.reasons,
   );
   const [holdDialogOpen, setHoldDialogOpen] = useState(false);
   const [holdBusy, setHoldBusy] = useState(false);
-  const [holdError, setHoldError] = useState<string | null>(null);
+  const [holdError, setHoldError] = useState<OrderProblem | null>(null);
   const [timeEntry, setTimeEntry] = useState<{
     kind: "manual" | "stop";
     orderId: string;
@@ -606,6 +612,14 @@ export function WorkOrdersPage({
   useEffect(() => onSelected?.(selected), [selected, onSelected]);
   const boardShown = board === "requests" && !triages ? "work_orders" : board;
   useLayoutEffect(() => onBoard?.(boardShown), [boardShown, onBoard]);
+  const onScreen = useRef<string | null>(null);
+  const orderShown = boardShown === "work_orders" ? selected : null;
+  useLayoutEffect(() => {
+    onScreen.current = orderShown;
+    return () => {
+      onScreen.current = null;
+    };
+  }, [orderShown]);
 
   useEffect(() => {
     if (!requestsOpening) return;
@@ -972,6 +986,24 @@ export function WorkOrdersPage({
     onRefused();
   }, [reload, loadDetail, selected, checklist.reload, onRefused]);
 
+  /** Says a refusal on its own job, or in a toast once that job is left. */
+  const sayRefused = (
+    asked: WorkOrder,
+    text: string,
+    show = setMoveProblem,
+  ) => {
+    if (onScreen.current === asked.id) {
+      show({ orderId: asked.id, text });
+      return;
+    }
+    const code = codeOf(asked);
+    notify(
+      text.includes(code)
+        ? text
+        : t("web.orderPage.refusedElsewhere", { code, reason: text }),
+    );
+  };
+
   const pick = async (option: MoveOption) => {
     if (!order) return;
     // WO rule 7: into Scheduled with no day and shift asks for them first.
@@ -1004,7 +1036,7 @@ export function WorkOrdersPage({
       if (block) {
         setPopover(false);
         setMissingChecklistFor(order.id);
-        setMoveProblem(block.title);
+        setMoveProblem({ orderId: order.id, text: block.title });
         requestAnimationFrame(() =>
           document.getElementById(stepAnchor(block.stepId))?.focus(),
         );
@@ -1041,7 +1073,8 @@ export function WorkOrdersPage({
         setResumeFocusFor(order.id);
       return;
     }
-    setMoveProblem(
+    sayRefused(
+      order,
       refusalText(result.error, codeOf(order), null, {
         workType: order.work_type,
         mayAuthor: may("buildChecklists"),
@@ -1058,7 +1091,7 @@ export function WorkOrdersPage({
       notify(readinessCopy.markedMet(readinessCheckLabels[check]), true);
       return;
     }
-    setMoveProblem(refusalText(result.error, codeOf(order), null));
+    sayRefused(order, refusalText(result.error, codeOf(order), null));
     if (refusalReloads(result.error)) refused();
   };
 
@@ -1173,7 +1206,7 @@ export function WorkOrdersPage({
       );
       return;
     }
-    setHoldError(holdFailureMessage(result.error));
+    sayRefused(order, holdFailureMessage(result.error), setHoldError);
     if (refusalReloads(result.error)) refused();
   };
 
@@ -1197,7 +1230,7 @@ export function WorkOrdersPage({
       setResumeFocusFor(order.id);
       return;
     }
-    setMoveProblem(holdFailureMessage(result.error));
+    sayRefused(order, holdFailureMessage(result.error));
     if (refusalReloads(result.error)) refused();
   };
 
@@ -1214,7 +1247,7 @@ export function WorkOrdersPage({
       if (!pinned) setResumeFocusFor(order.id);
       return;
     }
-    setMoveProblem(holdFailureMessage(result.error));
+    sayRefused(order, holdFailureMessage(result.error));
     if (refusalReloads(result.error)) refused();
   };
 
@@ -2092,10 +2125,10 @@ export function WorkOrdersPage({
               ) : null}
             </div>
           ) : null}
-          {moveProblem ? (
+          {moveProblem?.orderId === selected ? (
             <div className="wo-note is-redline" role="alert">
               <Icon id="alert" size={16} />
-              <p>{moveProblem}</p>
+              <p>{moveProblem.text}</p>
             </div>
           ) : null}
           {detail && order && !(loading || failed) ? (
@@ -2514,7 +2547,7 @@ export function WorkOrdersPage({
           timersWarning={timersWarning.text}
           online={online}
           busy={holdBusy}
-          error={holdError}
+          error={holdError?.orderId === order.id ? holdError.text : null}
           onSubmit={(reasonKey, note) => void submitHold(reasonKey, note)}
           onClose={() => setHoldDialogOpen(false)}
         />
