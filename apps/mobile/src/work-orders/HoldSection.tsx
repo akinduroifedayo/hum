@@ -14,7 +14,6 @@ import { phoneSizes, phoneType, radius, spacing } from "@hum/tokens";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
-  Modal,
   Platform,
   ScrollView,
   type ScrollViewInstance,
@@ -30,6 +29,7 @@ import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
+import { Modal } from "../shell/window";
 import { SheetHeader } from "../sites/ui";
 import { HoldFields, HoldFooter, HoldPanel, TimeTotal } from "./HoldPanel";
 import {

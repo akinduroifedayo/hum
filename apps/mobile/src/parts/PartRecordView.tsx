@@ -22,7 +22,6 @@ import {
   useState,
 } from "react";
 import {
-  Modal,
   ScrollView,
   StyleSheet,
   type TextInputInstance,
@@ -52,6 +51,7 @@ import { SheetInsets, useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { barShowsTitle, largeTextScale } from "../shell/layout";
 import { HumText, LargeTitle, useShell } from "../shell/ui";
+import { Modal } from "../shell/window";
 import { useWindowLeave } from "../shell/window-leave.ts";
 import { ScreenBar } from "../sites/ui";
 import { Notice, Panel, PanelRow } from "../work-orders/blocks";

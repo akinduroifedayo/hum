@@ -24,8 +24,6 @@ import {
   ActivityIndicator,
   Animated,
   KeyboardAvoidingView,
-  Modal,
-  type ModalProps,
   Pressable,
   ScrollView,
   type ScrollViewInstance,
@@ -62,7 +60,7 @@ import { useKeyboardShown } from "../shell/pinned-bar";
 import { ChosenMark } from "../shell/SiteSheet";
 import { HumText, Press, useSegmentStack, useShell } from "../shell/ui";
 import { useDisclosure } from "../shell/useDisclosure";
-import { useSheetOver } from "../shell/window-leave.ts";
+import { Modal } from "../shell/window";
 import { BackControl, SheetDismiss } from "../sites/ui";
 import { Panel } from "../work-orders/blocks";
 import { fieldForm, saveError, typePage, typesScreen } from "./copy.ts";
@@ -909,7 +907,6 @@ export function OptionSheet({
   const { colors, platform, scheme, reduceMotion } = useShell();
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
-  useSheetOver();
   const [query, setQuery] = useState("");
   const { height, width } = useWindowDimensions();
   const searchable = options.length > 7;
@@ -1289,7 +1286,10 @@ export function FormSheet({
   scrollY?: { current: number };
   footer?: ReactNode;
   /** From `useWindowLeave`, for one that makes way for another. */
-  modal?: Pick<ModalProps, "visible" | "onDismiss">;
+  modal?: Pick<
+    ComponentProps<typeof Modal>,
+    "visible" | "onDismiss" | "window"
+  >;
   children: ReactNode;
 }) {
   const { colors, platform, scheme, reduceMotion, fontScale } = useShell();

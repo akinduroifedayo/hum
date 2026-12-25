@@ -751,7 +751,7 @@ export function SignedIn({
   });
   // Self-hosted push (#414): this session's device, and a tapped push.
   usePushRegistration({ platform, server, token, siteId });
-  const [pushTap, pushTapOpened] = usePushTap();
+  const [pushTap, clearPushTap] = usePushTap();
   const [thisDevice, setThisDevice] = useState("");
   useEffect(() => {
     loadDeviceId().then(setThisDevice, () => {});
@@ -2705,8 +2705,9 @@ export function SignedIn({
               // A tapped push opens over whatever screen was up.
               setScreen(null);
               setLabelScreen(null);
-              pushTapOpened();
+              clearPushTap();
             }}
+            onPushTapDropped={clearPushTap}
             onExportNoticeBottom={setExportNoticeBottom}
             typesCount={typesCount}
             onSignOut={confirmSignOut}

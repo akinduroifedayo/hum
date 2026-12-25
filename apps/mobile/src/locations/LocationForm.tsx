@@ -3,7 +3,6 @@ import { radius, shadows, spacing } from "@hum/tokens";
 import { useState } from "react";
 import {
   KeyboardAvoidingView,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,6 +13,7 @@ import { ActionButton } from "../shell/action-button";
 import { SheetInsets, useBottomInset, useTopInset } from "../shell/frame";
 import { KeyboardRoom } from "../shell/keyboard-room";
 import { HumText, useShell } from "../shell/ui";
+import { Modal } from "../shell/window";
 import { BarButton, ScreenBar } from "../sites/ui";
 import { locationForm, renameDialog } from "./copy.ts";
 import type { EditResult } from "./store.ts";

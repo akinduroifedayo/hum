@@ -1182,6 +1182,8 @@ export interface PhoneShellProps {
   /** A tapped push waiting to open (#414). */
   pushTap?: TapTarget | null;
   onPushTapOpened?: () => void;
+  /** The tap opens nothing, and whatever is up stays as it is. */
+  onPushTapDropped?: () => void;
   onExportNoticeBottom?: (bottom: number) => void;
   /** Live asset types the phone last saw at this site, for the sheet's row. */
   typesCount: number | null;
@@ -1293,6 +1295,7 @@ function Frame({
   onAuditPlaceOpened,
   pushTap: pressedTap = null,
   onPushTapOpened,
+  onPushTapDropped,
   onExportNoticeBottom,
   typesCount,
   onSignOut,
@@ -2077,7 +2080,7 @@ function Frame({
   /** The purchase or transfer window. */
   const notice = useRef<WindowHandle>(null);
   const pushTap = useTapInTheClear(pressedTap, notice, () =>
-    onPushTapOpened?.(),
+    onPushTapDropped?.(),
   );
   useEffect(() => {
     if (!pushTap) return;

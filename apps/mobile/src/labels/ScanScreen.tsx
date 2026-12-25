@@ -9,7 +9,6 @@ import {
   Keyboard,
   KeyboardAvoidingView,
   Linking,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -31,7 +30,7 @@ import {
 import { BarPill, BarText } from "../shell/parts";
 import { shellSyncPill } from "../shell/sync.ts";
 import { HumText, Press, useShell, useShellStatus } from "../shell/ui";
-import { useSheetOver } from "../shell/window-leave.ts";
+import { Modal } from "../shell/window";
 import { ListRow, Panel } from "../work-orders/blocks";
 import { labelCopy as words } from "./copy.ts";
 import type { LabelVia, PhoneLabelOutcome } from "./lookup.ts";
@@ -108,7 +107,6 @@ export function ScanScreen({
     onClose();
   };
   useBack(close);
-  useSheetOver();
 
   const settle = (outcome: PhoneLabelOutcome, via: LabelVia) => {
     if (outcome.outcome === "open") {

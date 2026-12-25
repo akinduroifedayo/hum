@@ -14,7 +14,6 @@ import { iconSize, nativeSheet, radius, spacing } from "@hum/tokens";
 import { useEffect, useReducer, useRef, useState } from "react";
 import {
   AccessibilityInfo,
-  Modal,
   StyleSheet,
   type TextInputInstance,
   View,
@@ -44,6 +43,7 @@ import {
   ShellProvider,
   useShell,
 } from "../shell/ui";
+import { Modal } from "../shell/window";
 import { Banner, ScreenBar, SheetHeader } from "../sites/ui";
 import { Panel } from "../work-orders/blocks";
 import {

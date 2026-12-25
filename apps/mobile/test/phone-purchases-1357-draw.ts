@@ -17,6 +17,7 @@ import { type Drawn, h } from "./render-bar.ts";
 // drawn too. `heard` in phone-requests-1358-draw.ts reads what comes out.
 
 const more = [
+  "shell/window.tsx",
   "parts/PurchaseOrderNotice.tsx",
   "parts/PhoneAllocatedOrder.tsx",
   "parts/PhoneDeliveryResolution.tsx",
@@ -145,8 +146,12 @@ const base = {
   useFormLook: () => fieldLook.formLook(locked),
   RevealField: "reveal",
   TextScaleOverride: "scale",
-  useContext: (context: string) =>
-    context === "reveal" ? () => {} : context === "scale" ? undefined : {},
+  useContext: (context: string | { current: unknown } | undefined) =>
+    context === "reveal"
+      ? () => {}
+      : context === "scale"
+        ? undefined
+        : (typeof context === "object" && context.current) || {},
   BarScope: { Provider: passes },
   Keyboard: {
     dismiss: () => {},

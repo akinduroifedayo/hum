@@ -1,7 +1,7 @@
 import { currentSite, roleName, type Session, spokenText } from "@hum/session";
 import { iconSize, peopleStyle, radius, shadows, spacing } from "@hum/tokens";
 import { type ReactNode, useRef } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Panel } from "../work-orders/blocks";
 import { comingLater, sheet } from "./copy.ts";
 import { useBottomInset, useTopInset } from "./frame";
@@ -16,6 +16,7 @@ import {
   siteDetail,
 } from "./sheet.ts";
 import { HumText, inverse, Press, RecordTag, useShell } from "./ui";
+import { Modal } from "./window";
 
 const linkIcons: Record<LinkId | ScreenId, IconName> = {
   sites: "building",

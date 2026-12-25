@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { t } from "@hum/i18n/mobile";
 import {
@@ -10,6 +10,7 @@ import {
   receivingCopy,
   trimCommentDraft,
 } from "@hum/session";
+import ts from "typescript";
 import { typePage } from "../src/asset-types/copy.ts";
 import { labelCopy } from "../src/labels/copy.ts";
 import { sheetDrafts } from "../src/shell/detent-sheet.ts";
@@ -44,7 +45,7 @@ import {
   type as write,
 } from "./phone-purchases-1357-samples.ts";
 import { heard, tap } from "./phone-requests-1358-draw.ts";
-import { h } from "./render-bar.ts";
+import { asShipped, h } from "./render-bar.ts";
 
 // #1363, point 14: a window opened from the app's root never came up on an
 // iPhone while another window was over the root: a printed label from a part,
@@ -69,6 +70,14 @@ function windows() {
     },
   };
 }
+
+/** The app's own window, over a stand-in for React Native's. */
+const realWindow = () => ({
+  Modal: asShipped,
+  NativeModal: ({ visible = true, children }: Props) =>
+    visible ? children : null,
+  windowsOver: new Map(),
+});
 
 /** A part, opened from an asset's spare parts. */
 function partOn(platform: (typeof platforms)[number], prints = true) {
@@ -344,7 +353,7 @@ describe("a window with a sheet open over it", () => {
           api,
           target,
           { ...props, ref: over, onClose: () => did.push("closed") },
-          { Modal: ({ children }: Props) => children },
+          realWindow(),
         )(platform);
         await settle(shown);
         for (const label of open) {
@@ -363,17 +372,26 @@ describe("a window with a sheet open over it", () => {
         assert.equal(leaveFor(over, did), true);
       });
 
+  it("leaves when it is the one on top, over a work order", () => {
+    const over = windowOf();
+    stage("../test/window-leaves-first-probe.tsx", "NoticeInOrder", {
+      more: ["shell/window.tsx"],
+      extra: realWindow(),
+    })({ ref: over });
+    assert.equal(leaveFor(over, []), true);
+  });
+
   it("a transfer's camera", () => {
     for (const platform of platforms) {
       const over = windowOf();
       const did: string[] = [];
       const show = stage("../test/window-leaves-first-probe.tsx", "ScanOver", {
         platform,
-        more: ["labels/ScanScreen.tsx"],
+        more: ["labels/ScanScreen.tsx", "shell/window.tsx"],
         extra: {
           useCameraPermissions: () => [{ granted: false, canAskAgain: false }],
           useBack: () => {},
-          Modal: "View",
+          ...realWindow(),
           ScrollView: "View",
           StatusBar: () => null,
           ScannerBar: () => null,
@@ -399,11 +417,15 @@ describe("a window with a sheet open over it", () => {
         "CommentOver",
         {
           platform,
-          more: ["comments/Thread.tsx"],
+          more: [
+            "comments/Thread.tsx",
+            "shell/window.tsx",
+            "../test/window-leaves-first-probe.tsx",
+          ],
           extra: {
             t,
             PrimaryButton: () => null,
-            DetentSheet: "View",
+            ...realWindow(),
             SheetScrollView: "View",
             Field: () => null,
             StepButton: () => null,
@@ -482,6 +504,126 @@ describe("a pressed notification", () => {
   });
 });
 
+const part = { opens: "a part" };
+
+/** An iPhone closes only the one on top, and then ignores every tap. */
+describe("a notification pressed with windows open over the shell", () => {
+  const press = (
+    platform: (typeof platforms)[number],
+    windows: boolean[],
+    over: WindowHandle | null = null,
+  ) => {
+    const stays: string[] = [];
+    const show = stage("../test/window-leaves-first-probe.tsx", "PressedOver", {
+      platform,
+      more: ["shell/window.tsx"],
+      extra: realWindow(),
+    });
+    const props = {
+      over: { current: over },
+      onStays: () => stays.push("dropped"),
+    };
+    show({ ...props, windows, tap: null });
+    const opens = (windows: boolean[], tap: { opens: string } | null) =>
+      heard(show({ ...props, windows, tap })).join();
+    return { opens, stays };
+  };
+  it("opens over one window, whatever it is", () => {
+    for (const platform of platforms) {
+      const { opens, stays } = press(platform, [true]);
+      assert.equal(opens([true], part), "a part", platform);
+      assert.deepEqual(stays, []);
+    }
+  });
+
+  it("is dropped on an iPhone while one stands over another", () => {
+    for (const windows of [
+      [true, true],
+      [true, true, true],
+    ]) {
+      const { opens, stays } = press("ios", windows);
+      assert.equal(opens(windows, part), "nothing");
+      assert.deepEqual(stays, ["dropped"]);
+    }
+  });
+
+  it("opens again once the one on top has gone, or is put away", () => {
+    for (const left of [[true], [true, false]]) {
+      const { opens, stays } = press("ios", [true, true]);
+      assert.equal(opens(left, null), "nothing");
+      assert.equal(opens(left, part), "a part");
+      assert.deepEqual(stays, []);
+    }
+  });
+
+  it("opens on Android all the same", () => {
+    const { opens, stays } = press("android", [true, true]);
+    assert.equal(opens([true, true], part), "a part");
+    assert.deepEqual(stays, []);
+  });
+});
+
+/** What the app hands the shell for a pressed notification, as it ships. */
+function handedOver(name: string, names: Record<string, unknown>) {
+  const tree = ts.createSourceFile(
+    "SignedIn.tsx",
+    readFileSync(new URL("../src/SignedIn.tsx", import.meta.url), "utf8"),
+    ts.ScriptTarget.Latest,
+    true,
+  );
+  const find = (node: ts.Node): string | undefined =>
+    ts.isJsxAttribute(node) &&
+    node.name.getText() === name &&
+    node.initializer &&
+    ts.isJsxExpression(node.initializer)
+      ? node.initializer.expression?.getText()
+      : ts.forEachChild(node, find);
+  return new Function(...Object.keys(names), `return ${find(tree)}`)(
+    ...Object.values(names),
+  );
+}
+
+describe("a page being filled in, with its camera or a list open", () => {
+  for (const at of ["screen", "labelScreen"])
+    it(`keeps what was typed when a press is dropped: ${at}`, () => {
+      let cleared = 0;
+      const show = stage(
+        "../test/window-leaves-first-probe.tsx",
+        "PagesUnderPress",
+        { more: ["shell/window.tsx"], extra: realWindow() },
+      );
+      const props = {
+        at,
+        open: true,
+        wired: (sets: Record<string, unknown>) => ({
+          onPushTapDropped: handedOver("onPushTapDropped", {
+            ...sets,
+            clearPushTap: () => cleared++,
+          }),
+        }),
+      };
+      tap(show({ ...props, tap: null }), "Type");
+      show({ ...props, tap: null });
+      for (const pressed of [part, null]) {
+        const words = heard(show({ ...props, tap: pressed }));
+        assert.ok(words.includes("the belt slips"), words.join());
+      }
+      assert.equal(cleared, 1);
+    });
+});
+
+it("every window in the app is the shell's own", () => {
+  const src = new URL("../src/", import.meta.url);
+  const native = readdirSync(src, { recursive: true, encoding: "utf8" })
+    .filter((file) => file.endsWith(".tsx"))
+    .filter((file) =>
+      /import \{[^}]*\bModal\b[^}]*\} from "react-native"/.test(
+        readFileSync(new URL(file, src), "utf8"),
+      ),
+    );
+  assert.deepEqual(native, ["shell/window.tsx"]);
+});
+
 it("a purchase window that makes way for nothing is simply up", () => {
   const { isUp, Modal } = windows();
   purchaseAt("PurchasePage.tsx", "PurchaseWindow", { extra: { Modal } })({
@@ -506,6 +648,6 @@ it("gives the shell's windows their place", () => {
     assert.match(shell, new RegExp(`<${name}\\s+ref=\\{notice\\}`));
   assert.match(
     shell,
-    /const pushTap = useTapInTheClear\(pressedTap, notice, \(\) =>\s*onPushTapOpened\?\.\(\),?\s*\)/,
+    /const pushTap = useTapInTheClear\(pressedTap, notice, \(\) =>\s*onPushTapDropped\?\.\(\),?\s*\)/,
   );
 });

@@ -43,7 +43,6 @@ import { type ReactNode, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   Alert,
-  Modal,
   type ScrollViewInstance,
   StyleSheet,
   View,
@@ -64,6 +63,7 @@ import { KeyboardRoom } from "../shell/keyboard-room";
 import { largeTextScale } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
+import { Modal } from "../shell/window";
 import { Attachments, type PhoneMedia } from "./Attachments";
 import type { ChecklistOnPhone } from "./checklist.ts";
 import {
