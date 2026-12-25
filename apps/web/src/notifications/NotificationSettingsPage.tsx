@@ -197,20 +197,18 @@ export function NotificationSettingsPage({
     setEditor(null);
     setReload((value) => value + 1);
   };
-  /**
-   * Puts back what Hum has. A page that changed elsewhere is read again, or
-   * keeps what it read last, and says so, until there is a connection.
-   */
-  const discard = () => {
+  const dropDraft = () => {
     if (!editor) return;
-    const changed = problem === "changed";
-    if (changed && online) return reloadAll();
     setEditor(
       editor.mode === "mine"
         ? { ...editor, draft: myNotificationDraft(editor.view) }
         : { ...editor, draft: editor.view.events },
     );
-    if (!changed) setProblem(null);
+  };
+  const discard = () => {
+    if (problem === "changed" && online) return reloadAll();
+    dropDraft();
+    if (problem !== "changed") setProblem(null);
   };
   const disabled = saving || problem === "changed" || problem === "noAccess";
   const quiet = editor?.mode === "mine" ? editor.draft.quiet : null;
