@@ -14,7 +14,7 @@
 // runs every test. It prints the changed files no test names or imports.
 //
 // It reads code, not runs, so a path built some other way can be missed. It
-// doesn't replace the full `pnpm check` that AGENTS.md asks for.
+// doesn't replace CI, which runs every test on the pull request.
 
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";

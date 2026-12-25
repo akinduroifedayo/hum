@@ -141,7 +141,7 @@ test -s "$ROOT/evidence/run.json" && test -s "$ROOT/evidence/cleanup.txt"
 
 Post `PASS`, `PASS+NOTES` or `FAIL` on the PR, naming the exact head SHA, the model that ran the verification, and each surface you ran (web, server API, iPhone, Pixel) with its result.
 
-Phone steps are opt-in. An ordinary PR is verified on the surface it changes (web or the server API), and a phone step it didn't run is not a finding. When the brief asks for the phone steps (a milestone's work check, or a PR whose change shows only on the phone), both the iPhone Simulator and the Pixel steps run on the exact head, and either one not running or not passing makes the verdict `FAIL`. Fix the tooling (prerequisites in [references/ios.md](references/ios.md) and [references/android.md](references/android.md)) and rerun. If you can't, say what is missing in the `FAIL` comment.
+Phone steps are opt-in. An ordinary PR is verified on the surface it changes (web or the server API), and a phone step it didn't run is not a finding. When the brief asks for the phone steps (a milestone's work check, or a PR whose change shows only on the phone), run the iPhone Simulator and the Pixel steps on the exact head. One that runs and doesn't pass makes the verdict `FAIL`. One this machine can't run is `not run`: say what is missing and what that leaves unproven, and give the verdict on the surfaces you did run. Ife then decides whether to merge without it.
 
 ## Helpers
 

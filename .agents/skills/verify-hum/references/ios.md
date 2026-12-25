@@ -6,7 +6,7 @@ Headless: `simctl` boots and screenshots the device without Simulator.app, and a
 
 - Xcode with an iOS runtime that offers the `iPhone 17` device type. Select it with `DEVELOPER_DIR=<Xcode.app>/Contents/Developer` when it isn't the default.
 - CocoaPods (`pod`), for `pod install` after `expo prebuild`.
-- An AXe binary (the open-source simulator accessibility CLI: `describe-ui`, `tap --label`, `type`, `key`) at `HUM_AXE`. The skill doesn't install it. If it's missing on a run whose brief asks for the phone steps, the verdict is `FAIL` ([Verdict](../SKILL.md#verdict)), with what is missing named.
+- An AXe binary (the open-source simulator accessibility CLI: `describe-ui`, `tap --label`, `type`, `key`) at `HUM_AXE`. The skill doesn't install it. If it's missing on a run whose brief asks for the phone steps, report iPhone as `not run` and name what is missing ([Verdict](../SKILL.md#verdict)).
 - `node .agents/skills/verify-hum/scripts/hum-verify.mjs doctor --evidence "$EV" --ios` passes.
 
 On the build Mac, `pod` and AXe are installed off the default `PATH`. Set them before doctor:

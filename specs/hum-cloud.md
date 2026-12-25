@@ -15,7 +15,7 @@
 
 ## Exceptions to `AGENTS.md` (Ife, 2026-12-09, Q1 and Q14)
 
-1. **Deployment, for Hum Cloud** (standing, not pilot-only). CI builds, tests and publishes one image per release tag. Self-hosters pull the same image. The image stays private until the pre-launch gates for a public repo clear (`hum-v1.md` Pre-launch gates); the domain may be public before that (Ife, 2026-12-09). The control service's wave tool rolls it out: staging first, then one customer copy at a time. CI stays the only build pipeline.
+1. **Deployment, for Hum Cloud** (standing, not pilot-only). CI builds, tests and publishes one image per release tag. Self-hosters pull the same image. The image stays private until the pre-launch gates clear (`hum-v1.md` Pre-launch gates); the domain may be public before that (Ife, 2026-12-09). The control service's wave tool rolls it out: staging first, then one customer copy at a time. CI stays the only build pipeline.
 2. **Real hosting and paid services, for the pilot.** Hum Cloud may run on paid hosting and paid services (Fly.io, Postmark, Stripe, the AI vendor, the Apple and Google developer accounts), even though `AGENTS.md` bans paid services.
 3. **Real company data, for the pilot.** Pilot companies enter their own real data under a one-page pilot agreement: what we keep, for how long, where (United States), and that it is a test. Staging and every test still use invented data only.
 
