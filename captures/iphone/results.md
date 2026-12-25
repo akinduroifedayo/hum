@@ -1,6 +1,34 @@
-# iPhone look at #1567 and #1568
+# iPhone looks at #1567, #1568 and #1571
 
-## Recheck of the fixes, 25 December 2026, afternoon
+## #1571: Save changes above the keyboard, 25 December 2026
+
+| | Commit |
+|---|---|
+| #1571 | `7ba707f3d39429199d4d1ca0d8a0c94110db0ff3` |
+| main, "Before" | `f9b327aa9e00ff0e667122df0fc20b5edc0897ea` |
+| Both merged locally, "After" | `6c446fe509f619202b98dfdea0217eab386ab3a9` |
+
+Same iPhone 17 simulator setup, invented data, native code unchanged. Bundle SHA-256: after `cfe5a256dff9fcf6f46e0a62868b6f5eaa807a0a16269f5232258bd5e4fc8543`, before `82af8d14bfeafeb059dddf26b0ab9e33cb5248e8632132959a2388f2193277b2`.
+
+Settings, Notifications. Points from the top of an 874 point screen. The keyboard's top edge is 546 with its suggestion bar and about 572 without.
+
+| Check | Main | After | Result |
+|---|---|---|---|
+| Last field, `To` in Quiet hours: `Save changes` | 808 to 864, behind the keyboard | 480 to 536 | Pass 3 of 3 |
+| First field, `Find an event`: `Save changes` | 808 to 864, behind the keyboard | 507 to 563 | Pass 3 of 3 |
+| The field being typed in | in view | in view | Pass 6 of 6 |
+| `Save changes` pressed with the keyboard up | not reachable | saves on one tap | Pass 3 of 3, from `To` |
+| Keyboard closed: page and `Save changes` go back to the bottom | not checked | 774 to 830, no gap | Pass 6 of 6 |
+| Page dragged with the keyboard up, then a switch flipped | not checked | moved 0 points | Pass 3 of 3 |
+| Page dragged while typing in `To`, then typed on | not checked | moved 0 points | Pass, one run |
+| AI settings, `Days kept` | box 404.7 to 452.7, Save 506 to 562 | the same | No change |
+| Labour and cost, `Find a person` | box 350.7 to 390.7 | the same | No change |
+
+![](save-above-keyboard-last-field.png)
+![](save-above-keyboard-first-field.png)
+![](save-above-keyboard-other-pages.png)
+
+## #1567 and #1568: recheck of the fixes, 25 December 2026, afternoon
 
 | | Commit |
 |---|---|
@@ -33,7 +61,7 @@ Checks 2 and 6 also ran once on the earlier build. Both left the empty white win
 
 Seen in passing: in Settings, Notifications, `Save changes` sits behind the keyboard until the keyboard closes. The earlier build does the same. Main was not checked for this.
 
-## First look, 25 December 2026, morning
+## #1567 and #1568: first look, 25 December 2026, morning
 
 What follows is the first look, at older commits. The empty white window it reports is fixed above.
 
